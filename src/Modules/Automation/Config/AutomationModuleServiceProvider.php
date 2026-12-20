@@ -8,6 +8,7 @@ namespace App\Modules\Automation\Config;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Modules\Automation\Application\Listener\WorkflowRecordLifecycleListener;
 use App\Modules\Automation\Application\Service\GatekeeperIngestDrainService;
 use App\Modules\Automation\Application\Service\GatekeeperTokenService;
@@ -40,7 +41,11 @@ final class AutomationModuleServiceProvider
             WorkflowDagEngine::class => static fn(ContainerInterface $c): WorkflowDagEngine
                 => new WorkflowDagEngine(
                     $c->get(SqlWorkflowRepository::class),
-                    $c->has(PDO::class) ? $c->get(PDO::class) : null
+                    $c->has(PDO::class) ? $c->get(PDO::class) : null,
+                    crudServiceResolver: static fn(): ?UniversalCrudServiceInterface
+                        => $c->has(UniversalCrudServiceInterface::class)
+                            ? $c->get(UniversalCrudServiceInterface::class)
+                            : null
                 ),
 
             WorkflowRecordLifecycleListener::class => static fn(ContainerInterface $c): WorkflowRecordLifecycleListener

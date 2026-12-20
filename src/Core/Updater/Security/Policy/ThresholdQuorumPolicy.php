@@ -14,6 +14,7 @@ use App\Core\Updater\Dto\KeyRingEntryDto;
 use App\Core\Updater\Dto\ManifestSignatureDto;
 use App\Core\Updater\Dto\UpdateManifestDto;
 use App\Core\Updater\Security\Algorithm\SignatureAlgorithmRegistry;
+use App\Core\Updater\Security\KeyRing\JsonFileKeyRing;
 use DateTimeImmutable;
 use DateTimeZone;
 use Exception;
@@ -132,26 +133,35 @@ final class ThresholdQuorumPolicy implements UpdatePolicyInterface
         $registry = $this->registry ?? new SignatureAlgorithmRegistry();
         $payload = $manifest->getSignablePayload();
 
-        $validKeys = [];
+        /** @var array<string, true> $validKeyFingerprints */
+        $validKeyFingerprints = [];
         /** @var array<string, bool> $satisfiedRoles */
         $satisfiedRoles = [];
 
         foreach ($manifest->signatures as $sig) {
-            [$sigError, $role] = $this->verifySingleSignature($sig, $manifest, $payload, $keyRing, $registry);
+            [$sigError, $role, $fingerprint] = $this->verifySingleSignature(
+                $sig,
+                $manifest,
+                $payload,
+                $keyRing,
+                $registry
+            );
             if ($sigError !== null) {
                 $errors[] = $sigError;
                 continue;
             }
-            $validKeys[$sig->keyId] = true;
+            if ($fingerprint !== null) {
+                $validKeyFingerprints[$fingerprint] = true;
+            }
             if ($role !== null) {
                 $satisfiedRoles[$role] = true;
             }
         }
 
-        if (count($validKeys) < $this->minSignatures) {
+        if (count($validKeyFingerprints) < $this->minSignatures) {
             $errors[] = sprintf(
                 'Quorum requirement not met: %d valid signature(s) present, %d required.',
-                count($validKeys),
+                count($validKeyFingerprints),
                 $this->minSignatures
             );
         }
@@ -165,7 +175,7 @@ final class ThresholdQuorumPolicy implements UpdatePolicyInterface
         return $errors;
     }
 
-    /** @return array{0: ?string, 1: ?string} */
+    /** @return array{0: ?string, 1: ?string, 2: ?string} */
     private function verifySingleSignature(
         ManifestSignatureDto $sig,
         UpdateManifestDto $manifest,
@@ -190,7 +200,7 @@ final class ThresholdQuorumPolicy implements UpdatePolicyInterface
             default => null,
         };
         if ($keyEntry === null || $keyError !== null) {
-            return [$keyError, null];
+            return [$keyError, null, null];
         }
 
         $resolvedAlgo = strtolower(trim($keyEntry->algorithm));
@@ -203,13 +213,13 @@ final class ThresholdQuorumPolicy implements UpdatePolicyInterface
             default => null,
         };
         if ($cryptoError !== null) {
-            return [$cryptoError, null];
+            return [$cryptoError, null, null];
         }
         $pathViolation = $this->findDisallowedManifestPath($manifest, $keyEntry);
 
         return $pathViolation !== null
-            ? [sprintf('Key ID "%s" is not authorized to modify path "%s".', $sig->keyId, $pathViolation), null]
-            : [null, $keyEntry->role];
+            ? [sprintf('Key ID "%s" is not authorized to modify path "%s".', $sig->keyId, $pathViolation), null, null]
+            : [null, $keyEntry->role, JsonFileKeyRing::keyFingerprint($keyEntry)];
     }
 
     private function findDisallowedManifestPath(UpdateManifestDto $manifest, KeyRingEntryDto $keyEntry): ?string

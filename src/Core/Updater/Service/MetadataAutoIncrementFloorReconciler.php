@@ -14,17 +14,17 @@ use Exception;
 use PDO;
 
 /**
- * Ensures customer-created metadata rows allocate primary keys above Clean Core reserved ID ranges.
+ * Protects customer and extension metadata rows from primary-key collisions with core SQL seeds.
  *
- * `CREATE TABLE ... LIKE` clones reset `AUTO_INCREMENT` to `1` in MySQL/MariaDB, and legacy installations
- * started with `AUTO_INCREMENT=1000`. Raising `AUTO_INCREMENT` is a non-destructive metadata operation
- * that never alters existing rows (`InnoDB` automatically keeps `MAX(id) + 1` when already higher).
+ * Modules and UiTypes are addressed logically by unique `name`, while surrogate `AUTO_INCREMENT`
+ * sequences on core metadata tables stay above static core SQL seed ranges during upgrades.
  */
 final readonly class MetadataAutoIncrementFloorReconciler
 {
-    /** @var array<string, int> Base core metadata table -> minimum custom AUTO_INCREMENT floor. */
+    /** @var array<string, int> Base core metadata table -> minimum surrogate AUTO_INCREMENT floor. */
     public const array TABLE_FLOORS = [
         'core_module_records'         => 10_000,
+        'core_uitype_records'         => 10_000,
         'core_filter_records'         => 10_000,
         'core_tag_records'            => 10_000,
         'core_field_records'          => 50_000,
@@ -55,6 +55,10 @@ final readonly class MetadataAutoIncrementFloorReconciler
                 if (!isset($liveTables[$fullTable])) {
                     continue;
                 }
+                $currentAi = $this->readCurrentAutoIncrement($fullTable);
+                if ($currentAi !== null && $currentAi >= $floor) {
+                    continue;
+                }
                 $quoted = SqlIdentifierValidator::quote($fullTable);
                 try {
                     $this->pdo->exec(sprintf('ALTER TABLE %s AUTO_INCREMENT = %d', $quoted, $floor));
@@ -66,5 +70,13 @@ final readonly class MetadataAutoIncrementFloorReconciler
         }
 
         return $adjusted;
+    }
+
+    private function readCurrentAutoIncrement(string $tableName): ?int
+    {
+        return \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::readTableAutoIncrement(
+            $this->pdo,
+            $tableName
+        );
     }
 }

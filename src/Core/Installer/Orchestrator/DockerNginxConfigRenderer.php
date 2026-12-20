@@ -10,6 +10,9 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Installer\Dto\InstallBlueprintDto;
 use App\Core\Installer\Service\DockerTierManifestResolver;
+use App\Core\Security\Http\ClientIpResolver;
+use App\Core\Tier\Domain\Service\TierRegistry;
+use ReflectionProperty;
 
 /**
  * Renders Nginx TLS ingress configuration (`nginx-gateway.generated.conf`) scoped to enabled tiers
@@ -27,8 +30,8 @@ final readonly class DockerNginxConfigRenderer
         $this->rateLimits = new NginxRateLimitPolicy();
     }
 
-    /** @param array<string, mixed> $tlsMeta */
-    public function render(InstallBlueprintDto $blueprint, array $tlsMeta): string
+    /** @param array<string, mixed> $tlsMeta @param array<string, string> $envVars */
+    public function render(InstallBlueprintDto $blueprint, array $tlsMeta, array $envVars = []): string
     {
         $tiers = $blueprint->enabledTiers;
         $certPath = (string) ($tlsMeta['container_cert_path'] ?? '/etc/ammonly/tls/fullchain.pem');
@@ -49,18 +52,23 @@ final readonly class DockerNginxConfigRenderer
         }
 
         $httpRedirects = $this->renderPort80RedirectBlocks($blueprint, $acme);
+        $rawFwd = strtolower(trim(
+            $envVars['TRUST_FORWARDED_HEADER'] ?? $envVars['AMMONLY_TRUST_FORWARDED_HEADER'] ?? ''
+        ));
+        $trustFwd = in_array($rawFwd, ['1', 'true', 'yes', 'on'], true);
         $serverBlocks = $blueprint->routingMode === InstallBlueprintDto::ROUTING_SUBDOMAINS
-            ? $this->renderSubdomainServers($blueprint)
-            : $this->renderSingleDomainServer($blueprint);
+            ? $this->renderSubdomainServers($blueprint, $trustFwd)
+            : $this->renderSingleDomainServer($blueprint, null, $trustFwd);
         $defaultBodyMb = $this->rateLimits->defaultMaxBodySizeMb();
 
         return "user nginx;\nworker_processes auto;\npid /var/run/nginx.pid;\n"
             . "error_log /var/log/nginx/error.log warn;\nevents { worker_connections 2048; }\nhttp {\n"
             . "    include /etc/nginx/mime.types;\n    default_type application/octet-stream;\n"
             . "    server_tokens off;\n    client_max_body_size {$defaultBodyMb}M;\n"
+            . $this->renderRealIpDirectives($envVars)
             . $this->rateLimits->renderZones()
             . $this->renderCompressionDirectives()
-            . $this->renderShopCookieSanitizerMaps()
+            . $this->renderTierCookieSanitizerMaps($tiers)
             . implode("\n", $upstreams) . "\n"
             . "    map \$request_uri \$effective_backend {\n" . implode("\n", $uriMaps) . "\n"
             . "        default {$defaultPool};\n    }\n"
@@ -72,6 +80,24 @@ final readonly class DockerNginxConfigRenderer
             . "    server {\n        listen 443 ssl default_server;\n        http2 on;\n        server_name _;\n"
             . "        location / { return 444; }\n    }\n"
             . $serverBlocks . "}\n";
+    }
+
+    /** @param array<string, string> $envVars */
+    private function renderRealIpDirectives(array $envVars): string
+    {
+        $trustedProxies = ClientIpResolver::parseTrustedProxiesList($envVars['AMMONLY_TRUSTED_PROXIES'] ?? '');
+        if ($trustedProxies === []) {
+            return '';
+        }
+
+        $lines = array_map(
+            static fn(string $entry): string => "    set_real_ip_from {$entry};\n",
+            $trustedProxies
+        );
+
+        return implode('', $lines)
+            . '    real_ip_header ' . ClientIpResolver::HEADER_FORWARDED_FOR . ";\n"
+            . "    real_ip_recursive on;\n";
     }
 
     private function renderCompressionDirectives(): string
@@ -97,31 +123,86 @@ final readonly class DockerNginxConfigRenderer
         return '        ~^/(' . implode('|', $patterns) . ")(/|\\?|$) php_{$tier};";
     }
 
-    private function renderShopCookieSanitizerMaps(): string
+    /** @param list<string> $tiers */
+    private function renderTierCookieSanitizerMaps(array $tiers): string
     {
-        return "    map \$http_cookie \$cookie_no_panel {\n"
-            . "        '~^(.*)(?:^|;\\s*)(?:__Host-)?ammonly_panel_sess=[^;]*(.*)\$' \"\$1\$2\";\n"
-            . "        default \$http_cookie;\n    }\n"
-            . "    map \$cookie_no_panel \$cookie_no_crm {\n"
-            . "        '~^(.*)(?:^|;\\s*)(?:__Host-)?ammonly_crm_sess=[^;]*(.*)\$' \"\$1\$2\";\n"
-            . "        default \$cookie_no_panel;\n    }\n"
-            . "    map \$cookie_no_crm \$shop_sanitized_cookie {\n"
-            . "        '~^(.*)(?:^|;\\s*)(?:__Host-)?ammonly_helpdesk_sess=[^;]*(.*)\$' \"\$1\$2\";\n"
-            . "        default \$cookie_no_crm;\n    }\n"
+        $enabled = array_values(array_unique(array_map(
+            static fn(string $raw): string => DockerTierManifestResolver::assertSafeTierIdentifier($raw),
+            $tiers
+        )));
+        $allKnown = array_values(array_unique([...$enabled, 'panel', 'crm', 'helpdesk', 'shop']));
+        $maps = '';
+        $forwardEntries = '';
+
+        foreach ($enabled as $target) {
+            $safeTarget = str_replace('-', '_', $target);
+            $foreign = array_values(array_filter($allKnown, static fn(string $t): bool => $t !== $target));
+            $foreignCookies = $this->collectForeignSessionCookieNames($foreign, $target);
+            $maps .= $this->renderSingleTierCookieMapChain($safeTarget, $foreignCookies);
+            $forwardEntries .= "        php_{$target} \${$safeTarget}_sanitized_cookie;\n";
+        }
+
+        return $maps
             . "    map \$effective_backend \$forwarded_http_cookie {\n"
-            . "        php_shop \$shop_sanitized_cookie;\n"
+            . $forwardEntries
             . "        default  \$http_cookie;\n    }\n";
+    }
+
+    /** @param list<string> $foreignTiers @return list<string> */
+    private function collectForeignSessionCookieNames(array $foreignTiers, string $targetTier): array
+    {
+        $prop = new ReflectionProperty($this->tierResolver, 'rootDir');
+        $rawRoot = $prop->getValue($this->tierResolver);
+        $rootDir = is_string($rawRoot) && trim($rawRoot) !== '' ? $rawRoot : null;
+        $physical = $rootDir !== null ? TierRegistry::discoverPhysical($rootDir) : [];
+        $targetCookies = $this->resolveTierSessionCookieBases($targetTier, $physical, $rootDir);
+        $cookies = [];
+        foreach ($foreignTiers as $foreign) {
+            foreach ($this->resolveTierSessionCookieBases($foreign, $physical, $rootDir) as $cookieBase) {
+                if (!in_array($cookieBase, $targetCookies, true)) {
+                    $cookies[] = $cookieBase;
+                }
+            }
+        }
+        return array_values(array_unique($cookies));
+    }
+
+    /** @param array<string, \App\Core\Tier\Domain\Model\TierDescriptor> $physical @return list<string> */
+    private function resolveTierSessionCookieBases(string $tier, array $physical, ?string $rootDir): array
+    {
+        $desc = $physical[$tier] ?? TierRegistry::descriptor($tier, $rootDir);
+        $raw = $desc !== null ? trim($desc->sessionCookie) : '';
+        $base = str_starts_with($raw, '__Host-') ? substr($raw, 7) : $raw;
+        $names = ($base !== '' && preg_match('/\A[A-Za-z0-9_-]{1,64}\z/', $base) === 1) ? [$base] : [];
+        $names[] = "ammonly_{$tier}_sess";
+        return array_values(array_unique($names));
+    }
+
+    /** @param list<string> $foreignCookies */
+    private function renderSingleTierCookieMapChain(string $safeTarget, array $foreignCookies): string
+    {
+        $out = '';
+        $prevVar = '$http_cookie';
+        $lastIdx = count($foreignCookies) - 1;
+        foreach ($foreignCookies as $idx => $cookie) {
+            $midVar = "\$ck_{$safeTarget}_{$idx}a";
+            $nextVar = $idx === $lastIdx ? "\${$safeTarget}_sanitized_cookie" : "\$ck_{$safeTarget}_{$idx}";
+            $lead = "        '~^\\s*(?:__Host-)?{$cookie}=[^;]*(?:;\\s*(.*))?\$' \"\$1\";\n";
+            $tail = "        '~^(.*?)(?:;\\s*(?:__Host-)?{$cookie}=[^;]*)+(.*)\$' \"\$1\$2\";\n";
+            $out .= "    map {$prevVar} {$midVar} {\n{$lead}{$tail}        default {$prevVar};\n    }\n"
+                . "    map {$midVar} {$nextVar} {\n{$lead}{$tail}        default {$midVar};\n    }\n";
+            $prevVar = $nextVar;
+        }
+        return $out;
     }
 
     private function renderPort80RedirectBlocks(InstallBlueprintDto $blueprint, string $acme): string
     {
-        $hosts = $this->collectCanonicalHttpHosts($blueprint);
         $blocks = [];
-        foreach ($hosts as $host) {
+        foreach ($this->collectCanonicalHttpHosts($blueprint) as $host) {
             $blocks[] = "    server {\n        listen 80;\n        server_name {$host};\n{$acme}"
                 . "        location / { return 301 https://\$server_name\$request_uri; }\n    }\n";
         }
-
         return implode('', $blocks);
     }
 
@@ -151,6 +232,7 @@ final readonly class DockerNginxConfigRenderer
     private function renderSingleDomainServer(
         InstallBlueprintDto $blueprint,
         ?string $explicitServerNames = null,
+        bool $trustForwarded = false,
     ): string {
         $baseName = $blueprint->baseDomain ?: 'localhost';
         $serverNames = $explicitServerNames ?? ($baseName === 'ingress' ? 'ingress' : "{$baseName} ingress");
@@ -167,11 +249,11 @@ final readonly class DockerNginxConfigRenderer
             . $this->renderRateLimitedLocations($blueprint)
             . "        location = / { try_files /portal.html /index.php?\$query_string; }\n"
             . "        location / { try_files \$uri /index.php?\$query_string; }\n"
-            . $this->renderFastCgiLocations('$effective_backend', '')
+            . $this->renderFastCgiLocations('$effective_backend', '', $trustForwarded)
             . "    }\n";
     }
 
-    private function renderSubdomainServers(InstallBlueprintDto $blueprint): string
+    private function renderSubdomainServers(InstallBlueprintDto $blueprint, bool $trustForwarded = false): string
     {
         $blocks = [];
         foreach ($blueprint->enabledTiers as $rawTier) {
@@ -189,10 +271,10 @@ final readonly class DockerNginxConfigRenderer
                 . $this->renderUploadsLocation()
                 . $this->renderRateLimitedLocations($blueprint)
                 . "        location / { try_files \$uri /index.php?\$query_string; }\n"
-                . $this->renderFastCgiLocations("php_{$tier}", $profileParam)
+                . $this->renderFastCgiLocations("php_{$tier}", $profileParam, $trustForwarded)
                 . "    }\n";
         }
-        $blocks[] = $this->renderSingleDomainServer($blueprint, 'ingress');
+        $blocks[] = $this->renderSingleDomainServer($blueprint, 'ingress', $trustForwarded);
 
         return implode('', $blocks);
     }
@@ -249,13 +331,18 @@ final readonly class DockerNginxConfigRenderer
             . "        }\n";
     }
 
-    private function renderFastCgiLocations(string $upstream, string $extraParam): string
+    private function renderFastCgiLocations(string $upstream, string $extraParam, bool $trustForwarded = false): string
     {
-        $cookieFilter = match ($upstream) {
-            'php_shop'           => "            fastcgi_param HTTP_COOKIE \$shop_sanitized_cookie;\n",
-            '$effective_backend' => "            fastcgi_param HTTP_COOKIE \$forwarded_http_cookie;\n",
-            default              => '',
+        $cookieVar = match (true) {
+            $upstream === '$effective_backend' => '$forwarded_http_cookie',
+            str_starts_with($upstream, 'php_') => '$' . str_replace('-', '_', substr($upstream, 4))
+                . '_sanitized_cookie',
+            default                            => '',
         };
+        $cookieFilter = $cookieVar !== '' ? "            fastcgi_param HTTP_COOKIE {$cookieVar};\n" : '';
+        $fwdParam = $trustForwarded
+            ? "            fastcgi_param HTTP_FORWARDED \$http_forwarded;\n"
+            : "            fastcgi_param HTTP_FORWARDED \"\";\n";
         $base = "            include fastcgi_params;\n"
             . $cookieFilter
             . "            fastcgi_intercept_errors off;\n"
@@ -263,7 +350,9 @@ final readonly class DockerNginxConfigRenderer
             . "            fastcgi_pass {$upstream};\n"
             . $extraParam
             . "            fastcgi_param DOCUMENT_ROOT /var/www/html/public;\n"
-            . "            fastcgi_param HTTP_PROXY \"\";\n";
+            . "            fastcgi_param HTTP_PROXY \"\";\n"
+            . $fwdParam
+            . "            fastcgi_param HTTP_X_CLIENT_CERT_FINGERPRINT \"\";\n";
 
         return "        location = /index.php {\n{$base}"
             . "            fastcgi_param SCRIPT_FILENAME /var/www/html/public/index.php;\n        }\n"

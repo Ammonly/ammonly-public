@@ -18,6 +18,7 @@ use App\Core\Security\Sso\Domain\Model\SsoProviderConfig;
 use App\Core\Security\Sso\Domain\Repository\SsoProviderRepositoryInterface;
 use App\Core\Security\Sso\Oidc\OidcDiscoveryService;
 use App\Core\Security\Sso\Saml\SamlXmlSignatureVerifier;
+use App\Core\Security\StepUp\ReAuthenticationService;
 use App\Core\Security\StepUp\ReAuthenticationServiceInterface;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Security\Application\DTO\SsoProviderDeleteRequestDto;
@@ -215,7 +216,7 @@ final readonly class SsoProviderManagementApiController
         }
         $dto = $val->dto;
         $tierId = isset($request->getQueryParams()['tier_id']) ? $this->resolveTargetTierId($request) : $dto->tierId;
-        return [$tierId, $this->checkTierAndStepUp($context, $tierId, $dto->currentPassword, $dto->mfaCode)];
+        return [$tierId, $this->checkTierAndStepUp($request, $context, $tierId, $dto->currentPassword, $dto->mfaCode)];
     }
 
     /** @return array{0: ?SsoProviderUpsertRequestDto, 1: ?ResponseInterface} */
@@ -238,20 +239,17 @@ final readonly class SsoProviderManagementApiController
             return [null, $this->jsonError($this->responseFactory, $val->getFirstError() ?? 'Invalid payload.', 422)];
         }
         $dto = $val->dto;
-        $err = $this->checkTierAndStepUp($context, $dto->tierId, $dto->currentPassword, $dto->mfaCode);
+        $err = $this->checkTierAndStepUp($request, $context, $dto->tierId, $dto->currentPassword, $dto->mfaCode);
         return $err === null ? [$dto, null] : [null, $err];
     }
 
     private function checkTierAndStepUp(
-        PermissionContext $context,
-        int $tierId,
-        string $password,
-        string $mfaCode
+        ServerRequestInterface $req, PermissionContext $ctx, int $tierId, string $pw, string $code
     ): ?ResponseInterface {
         return match (true) {
-            !$this->isCrossTierAllowed($context, $tierId) =>
+            !$this->isCrossTierAllowed($ctx, $tierId) =>
                 $this->jsonError($this->responseFactory, 'Cross-tier SSO mutation denied.', 403),
-            !$this->verifyStepUp($context->actorUserId, $password, $mfaCode) =>
+            !$this->verifyStepUp($req, $ctx->actorUserId, $pw, $code) =>
                 $this->jsonError($this->responseFactory, self::ERR_STEP_UP, 403),
             default => null,
         };
@@ -315,7 +313,7 @@ final readonly class SsoProviderManagementApiController
         );
     }
 
-    private function verifyStepUp(int $userId, string $password, string $mfaCode): bool
+    private function verifyStepUp(ServerRequestInterface $request, int $userId, string $pw, string $code): bool
     {
         if ($this->reAuthService === null || $this->session === null) {
             return false;
@@ -323,13 +321,11 @@ final readonly class SsoProviderManagementApiController
         if ($this->reAuthService->hasFreshAuth($this->session)) {
             return true;
         }
-
-        return $this->reAuthService->verifyStepUp(
-            $userId,
-            $this->session,
-            $password !== '' ? $password : null,
-            $mfaCode !== '' ? $mfaCode : null
-        );
+        $p = $pw !== '' ? $pw : null;
+        $c = $code !== '' ? $code : null;
+        return $this->reAuthService instanceof ReAuthenticationService
+            ? $this->reAuthService->verifyStepUpForRequest($userId, $this->session, $request, $p, $c)
+            : $this->reAuthService->verifyStepUp($userId, $this->session, $p, $c);
     }
 
     private function resolveTargetTierId(ServerRequestInterface $request): int

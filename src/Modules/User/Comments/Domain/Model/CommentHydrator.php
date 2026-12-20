@@ -188,19 +188,19 @@ final class CommentHydrator
 
     private static function translateRelativeKey(string $key, int $count, string $lang, string $fallback): string
     {
-        if ($lang === 'en') {
-            return $fallback;
-        }
-        $file = dirname(__DIR__, 6) . "/resources/translations/{$lang}/app_part18.php";
-        if (!is_file($file)) {
-            return $fallback;
-        }
-        $catalog = require $file;
+        $file = $lang !== 'en' ? dirname(__DIR__, 6) . "/resources/translations/{$lang}/app_part18.php" : '';
+        $catalog = ($file !== '' && is_file($file)) ? require $file : null;
         $tpl = is_array($catalog) && isset($catalog[$key]) && is_string($catalog[$key]) ? $catalog[$key] : '';
+        if ($tpl === '') {
+            return $fallback;
+        }
+        $icu = (str_contains($tpl, 'plural') && class_exists(\MessageFormatter::class))
+            ? \MessageFormatter::formatMessage($lang, $tpl, ['count' => $count])
+            : false;
 
-        return $tpl !== ''
-            ? strtr($tpl, ['{count}' => (string) $count, '%count%' => (string) $count])
-            : $fallback;
+        return (is_string($icu) && $icu !== '')
+            ? $icu
+            : strtr($tpl, ['{count}' => (string) $count, '%count%' => (string) $count]);
     }
 
     /**

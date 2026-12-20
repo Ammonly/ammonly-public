@@ -28,6 +28,7 @@ final readonly class DockerComposeStackReconciler
     public const string GOTENBERG_ALLOW_LIST_FLAG =
         '--chromium-allow-list=^file:///tmp/.*|^data:image/(?:png|jpeg|jpg|gif|webp);base64,';
     public const string GOTENBERG_DENY_LIST_FLAG = '--chromium-deny-list=^file:(?!///tmp/).*';
+    public const string MAINTENANCE_LOCK_CONTAINER_DIR = '/var/www/html/storage/maintenance-lock';
     private const string GOTENBERG_HOME_TMPFS = '/home/gotenberg:rw,noexec,nosuid,size=64m,uid=1001,gid=1001';
 
     /** @return list<string> */
@@ -132,36 +133,8 @@ final readonly class DockerComposeStackReconciler
     public static function reconcileComposeYaml(string $yaml): string
     {
         $normalized = str_replace("\r\n", "\n", $yaml);
-        $lines = explode("\n", $normalized);
-        $currentService = '';
-        $serviceReadOnly = [];
-        $serviceHasHomeTmpfs = [];
-
-        foreach ($lines as $idx => $line) {
-            if (preg_match('/^  ([a-z0-9_]+):\s*$/', $line, $m) === 1) {
-                $currentService = $m[1];
-                continue;
-            }
-            if (preg_match('/^\S/', $line) === 1 && !str_starts_with($line, '#')) {
-                $currentService = '';
-                continue;
-            }
-            if ($currentService === '') {
-                continue;
-            }
-            if (preg_match('/^\s{4}read_only:\s*true\s*$/', $line) === 1) {
-                $serviceReadOnly[$currentService] = true;
-            }
-            if (str_contains($line, '/home/gotenberg:')) {
-                $serviceHasHomeTmpfs[$currentService] = true;
-            }
-            $lines[$idx] = self::reconcileServiceLine($currentService, $line);
-        }
-
-        if (($serviceReadOnly['gotenberg'] ?? false) && !($serviceHasHomeTmpfs['gotenberg'] ?? false)) {
-            $lines = self::injectGotenbergHomeTmpfs($lines);
-        }
-
+        $lines = self::reconcileServices(explode("\n", $normalized));
+        $lines = self::ensureTopLevelMaintenanceLockVolume($lines);
         $reconciled = implode("\n", $lines);
 
         return str_contains($yaml, "\r\n") ? str_replace("\n", "\r\n", $reconciled) : $reconciled;
@@ -177,53 +150,192 @@ final readonly class DockerComposeStackReconciler
                 self::GOTENBERG_IMAGE,
             ],
             ['db_mysql', '/^(\s{4}image:\s*)mariadb:12\.(?![^\s#]*@sha256:)[^\s#]+(.*)$/', self::MARIADB_IMAGE],
-            [
-                'gotenberg',
-                '/^(\s{6}-\s*")--chromium-allow-list=[^"]+(".*)$/',
-                self::GOTENBERG_ALLOW_LIST_FLAG,
-            ],
-            [
-                'gotenberg',
-                '/^(\s{6}-\s*")--chromium-deny-list=[^"]+(".*)$/',
-                self::GOTENBERG_DENY_LIST_FLAG,
-            ],
+            ['gotenberg', '/^(\s{6}-\s*")--chromium-allow-list=[^"]+(".*)$/', self::GOTENBERG_ALLOW_LIST_FLAG],
+            ['gotenberg', '/^(\s{6}-\s*")--chromium-deny-list=[^"]+(".*)$/', self::GOTENBERG_DENY_LIST_FLAG],
         ];
         foreach ($rules as [$targetSvc, $rx, $replacement]) {
             if ($service === $targetSvc && preg_match($rx, $line, $m) === 1) {
                 return $m[1] . $replacement . $m[2];
             }
         }
-        if (str_starts_with($service, 'app_')
-            && preg_match('/^(\s{6}-\s*)\/tmp:rw,noexec,nosuid,size=64m(\s*)$/', $line, $m) === 1) {
-            return $m[1] . self::APP_TMP_TMPFS . $m[2];
+        if (!self::isTierRuntimeService($service)) {
+            return $line;
         }
+        if (preg_match('/^(\s{6}-\s*)\/tmp:rw,noexec,nosuid,size=64m(\s*)$/', $line, $m) === 1) {
+            $line = $m[1] . self::APP_TMP_TMPFS . $m[2];
+        }
+        $settingsRx = '/^(\s{6}-\s*vol_[a-z0-9_-]+_settings:\/var\/www\/html\/config\/settings)(?::rw)?(\s*(?:#.*)?)$/';
 
-        return $line;
+        return preg_match($settingsRx, $line, $m) === 1 ? ($m[1] . ':ro' . $m[2]) : $line;
     }
 
-    /**
-     * @param list<string> $lines
-     * @return list<string>
-     */
-    private static function injectGotenbergHomeTmpfs(array $lines): array
+    private static function isTierRuntimeService(string $service): bool
+    {
+        return preg_match('/^(?:app|cron)_[a-z0-9_-]+$/', $service) === 1;
+    }
+
+    /** @param list<string> $lines @return list<string> */
+    private static function reconcileServices(array $lines): array
     {
         $out = [];
-        $inGotenberg = false;
-        $injected = false;
+        $section = '';
+        $activeSvc = '';
+        /** @var list<string> $svcBlock */
+        $svcBlock = [];
 
         foreach ($lines as $line) {
-            $out[] = $line;
-            if (preg_match('/^  ([a-z0-9_]+):\s*$/', $line, $m) === 1) {
-                $inGotenberg = $m[1] === 'gotenberg';
+            if (preg_match('/^([a-zA-Z0-9_-]+):\s*(?:#.*)?$/', $line, $top) === 1) {
+                $out = [...$out, ...self::renderReconciledServiceBlock($activeSvc, $svcBlock)];
+                $activeSvc = '';
+                $svcBlock = [];
+                $section = $top[1];
+                $out[] = $line;
                 continue;
             }
-            if ($inGotenberg && !$injected && preg_match('/^(\s{6}-\s*)\/tmp:[^\s#]+/', $line, $m) === 1) {
-                $out[] = $m[1] . self::GOTENBERG_HOME_TMPFS;
-                $injected = true;
+            if ($section === 'services' && preg_match('/^  ([a-z0-9_-]+):\s*(?:#.*)?$/', $line, $m) === 1) {
+                $out = [...$out, ...self::renderReconciledServiceBlock($activeSvc, $svcBlock)];
+                $activeSvc = $m[1];
+                $svcBlock = [$line];
+                continue;
+            }
+            if ($activeSvc !== '') {
+                $svcBlock[] = self::reconcileServiceLine($activeSvc, $line);
+            } else {
+                $out[] = $line;
             }
         }
 
-        return $out;
+        return [...$out, ...self::renderReconciledServiceBlock($activeSvc, $svcBlock)];
+    }
+
+    /** @param list<string> $svcBlock @return list<string> */
+    private static function renderReconciledServiceBlock(string $activeSvc, array $svcBlock): array
+    {
+        if ($activeSvc === '' || $svcBlock === []) {
+            return [];
+        }
+        /** @var list<string> $trailing */
+        $trailing = [];
+        while ($svcBlock !== [] && trim((string) end($svcBlock)) === '') {
+            array_unshift($trailing, (string) array_pop($svcBlock));
+        }
+        if ($activeSvc === 'gotenberg') {
+            $svcBlock = self::ensureGotenbergHomeTmpfs($svcBlock);
+        } elseif (self::isTierRuntimeService($activeSvc)) {
+            $svcBlock = self::ensureServiceMaintenanceLockVolume($activeSvc, $svcBlock);
+            $svcBlock = self::ensureServiceMaintenanceLockEnv($svcBlock);
+        }
+
+        return [...$svcBlock, ...$trailing];
+    }
+
+    /** @param list<string> $block @return list<string> */
+    private static function ensureGotenbergHomeTmpfs(array $block): array
+    {
+        $isReadOnly = array_any(
+            $block,
+            static fn(string $l): bool => preg_match('/^\s{4}read_only:\s*true\s*$/', $l) === 1
+        );
+        $hasHome = array_any($block, static fn(string $l): bool => str_contains($l, '/home/gotenberg:'));
+        if (!$isReadOnly || $hasHome) {
+            return $block;
+        }
+        foreach ($block as $idx => $line) {
+            if (preg_match('/^(\s{6}-\s*)\/tmp:[^\s#]+/', $line, $m) === 1) {
+                array_splice($block, $idx + 1, 0, [$m[1] . self::GOTENBERG_HOME_TMPFS]);
+                break;
+            }
+        }
+
+        return $block;
+    }
+
+    /** @param list<string> $block @return list<string> */
+    private static function ensureServiceMaintenanceLockVolume(string $service, array $block): array
+    {
+        $hasLockMount = array_any(
+            $block,
+            static fn(string $l): bool => str_contains($l, self::MAINTENANCE_LOCK_CONTAINER_DIR)
+                || str_contains($l, 'vol_maintenance_lock:')
+        );
+        if ($hasLockMount) {
+            return $block;
+        }
+        $suffix = ($service === 'app_panel' || $service === 'cron_panel') ? '' : ':ro';
+        $mountLine = '      - vol_maintenance_lock:' . self::MAINTENANCE_LOCK_CONTAINER_DIR . $suffix;
+        $volIdx = self::findLineIndex($block, '/^\s{4}volumes:\s*$/');
+        $storageIdx = self::findLineIndex($block, '/^\s{6}-\s*vol_[a-z0-9_-]+_storage:\/var\/www\/html\/storage\b/');
+        if ($storageIdx !== null || $volIdx !== null) {
+            array_splice($block, ($storageIdx ?? $volIdx) + 1, 0, [$mountLine]);
+        } else {
+            $afterRx = '/^\s{4}(?:environment|networks|depends_on):\s*$/';
+            $insertAt = self::findLineIndex($block, $afterRx) ?? count($block);
+            array_splice($block, $insertAt, 0, ['    volumes:', $mountLine]);
+        }
+
+        return $block;
+    }
+
+    /** @param list<string> $block @return list<string> */
+    private static function ensureServiceMaintenanceLockEnv(array $block): array
+    {
+        if (array_any($block, static fn(string $l): bool => str_contains($l, 'AMMONLY_MAINTENANCE_LOCK_DIR'))) {
+            return $block;
+        }
+        $envIdx = self::findLineIndex($block, '/^\s{4}environment:\s*$/');
+        if ($envIdx !== null) {
+            $isList = str_starts_with($block[$envIdx + 1] ?? '', '      - ');
+            $envLine = ($isList ? '      - AMMONLY_MAINTENANCE_LOCK_DIR=' : '      AMMONLY_MAINTENANCE_LOCK_DIR: ')
+                . self::MAINTENANCE_LOCK_CONTAINER_DIR;
+            array_splice($block, $envIdx + 1, 0, [$envLine]);
+        } else {
+            $insertAt = self::findLineIndex($block, '/^\s{4}(?:networks|depends_on):\s*$/') ?? count($block);
+            array_splice($block, $insertAt, 0, [
+                '    environment:',
+                '      AMMONLY_MAINTENANCE_LOCK_DIR: ' . self::MAINTENANCE_LOCK_CONTAINER_DIR,
+            ]);
+        }
+
+        return $block;
+    }
+
+    /** @param list<string> $lines */
+    private static function findLineIndex(array $lines, string $regex): ?int
+    {
+        foreach ($lines as $idx => $line) {
+            if (preg_match($regex, $line) === 1) {
+                return $idx;
+            }
+        }
+
+        return null;
+    }
+
+    /** @param list<string> $lines @return list<string> */
+    private static function ensureTopLevelMaintenanceLockVolume(array $lines): array
+    {
+        $usesLockVol = array_any($lines, static fn(string $l): bool => str_contains($l, 'vol_maintenance_lock:'));
+        $declaresLockVol = self::findLineIndex($lines, '/^  vol_maintenance_lock:\s*$/') !== null;
+        if (!$usesLockVol || $declaresLockVol) {
+            return $lines;
+        }
+        $volIdx = self::findLineIndex($lines, '/^volumes:\s*$/');
+        if ($volIdx !== null) {
+            array_splice($lines, $volIdx + 1, 0, [
+                '  vol_maintenance_lock:',
+                '    name: ammonly_vol_maintenance_lock',
+            ]);
+        } else {
+            $svcIdx = self::findLineIndex($lines, '/^services:\s*$/') ?? 0;
+            array_splice($lines, $svcIdx, 0, [
+                'volumes:',
+                '  vol_maintenance_lock:',
+                '    name: ammonly_vol_maintenance_lock',
+                '',
+            ]);
+        }
+
+        return $lines;
     }
 
     private static function readWritableComposeFile(string $composePath): ?string

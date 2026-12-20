@@ -253,7 +253,8 @@ readonly class PdfWebController
             if ($hasCustom) {
                 $options['filename'] = $this->sanitizeFilename($customFilename);
             }
-            $pdf = $this->generator->generateForRecord($templateId, $module, $recordId, null, $options);
+            $userMeta = ($ctx !== null && $ctx->actorUserId > 0) ? ['id' => $ctx->actorUserId] : null;
+            $pdf = $this->generator->generateForRecord($templateId, $module, $recordId, $userMeta, $options);
             $rawName = $hasCustom ? $customFilename : (string) ($pdf['filename'] ?? 'document.pdf');
 
             return $this->createPdfStreamResponse((string) $pdf['content'], $this->sanitizeFilename($rawName));

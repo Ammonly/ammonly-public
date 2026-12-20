@@ -16,6 +16,7 @@ use App\Core\Translation\Domain\Repository\LanguageRepositoryInterface;
 use App\Core\Translation\Domain\Security\TranslationSecurityValidator;
 use App\Core\Translation\Infrastructure\Repository\SqlLanguageRepository;
 use App\Core\Translation\Infrastructure\Storage\SafeTranslationFileStorage;
+use App\Shared\Infrastructure\Http\ApiJsonResponder;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use PDO;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -88,29 +89,16 @@ final class TranslationApiController implements TranslationSourceProviderInterfa
         }
 
         $messages = $this->fetchMessagesFromDb($category, $locale);
-        $payload = [
+        $responder = new ApiJsonResponder($this->responseFactory);
+        $json = (string) $responder->payload([
             'success'  => true,
             'status'   => true,
             'category' => $category,
             'locale'   => $locale,
             'messages' => $messages,
-        ];
-        $json = json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        $etag = '"' . hash('sha256', $json) . '"';
+        ])->getBody();
 
-        if ($request->getHeaderLine('If-None-Match') === $etag) {
-            return $this->responseFactory->createResponse(304)
-                ->withHeader('ETag', $etag)
-                ->withHeader('Cache-Control', self::CACHE_CONTROL_HEADER);
-        }
-
-        $response = $this->responseFactory->createResponse(200);
-        $response->getBody()->write($json);
-
-        return $response
-            ->withHeader('Content-Type', 'application/json; charset=utf-8')
-            ->withHeader('ETag', $etag)
-            ->withHeader('Cache-Control', self::CACHE_CONTROL_HEADER);
+        return $responder->cached($json, $request, self::CACHE_CONTROL_HEADER);
     }
 
     private function resolveValidatedLocale(ServerRequestInterface $request, string $category): ?string
@@ -137,16 +125,10 @@ final class TranslationApiController implements TranslationSourceProviderInterfa
      */
     public function activeLanguages(?ServerRequestInterface $request = null): ResponseInterface
     {
-        $languages = $this->languageRepository->getActiveLanguages();
+        $responder = new ApiJsonResponder($this->responseFactory);
+        $json = (string) $responder->success($this->languageRepository->getActiveLanguages())->getBody();
 
-        $payload = [
-            'success' => true,
-            'status'  => true,
-            'data'    => $languages,
-        ];
-        $json = json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-
-        return $this->jsonCached($this->responseFactory, $json, $request, self::CACHE_CONTROL_HEADER);
+        return $responder->cached($json, $request, self::CACHE_CONTROL_HEADER);
     }
 
     /**
@@ -271,13 +253,6 @@ final class TranslationApiController implements TranslationSourceProviderInterfa
      */
     private function errorResponse(string $message, int $status): ResponseInterface
     {
-        $res = $this->responseFactory->createResponse($status);
-        $res->getBody()->write((string) json_encode([
-            'status'  => false,
-            'error'   => $message,
-            'message' => $message,
-        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
-
-        return $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+        return (new ApiJsonResponder($this->responseFactory))->error($message, $status);
     }
 }

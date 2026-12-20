@@ -152,9 +152,10 @@
                                     }}</span>
                                 </a>
                             {% endif %}
-                            {% if view_mode == 'detail' and (
-                                can_action('export', module.name) or can_action('export_data', module.name)
-                            ) %}
+                            {% set rec_ctx = record|default({})|merge({'module_name': module.name}) %}
+                            {% if view_mode == 'detail'
+                                and can_record(rec_ctx, 'read')
+                                and (can_action('export', module.name) or can_action('export_data', module.name)) %}
                                 <button type="button"
                                         class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center
                                                gap-1 btn-trigger-grid-export"
@@ -169,7 +170,6 @@
                                     }}</span>
                                 </button>
                             {% endif %}
-                            {% set rec_ctx = record|default({})|merge({'module_name': module.name}) %}
                             {% set can_edit_rec = can_action('edit', module.name) and can_record(rec_ctx, 'edit') %}
                             {% set can_delete_rec = can_action('delete', module.name)
                                 and can_record(rec_ctx, 'delete') %}

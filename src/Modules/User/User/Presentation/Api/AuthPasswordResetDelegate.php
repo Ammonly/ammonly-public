@@ -8,8 +8,10 @@ namespace App\Modules\User\Presentation\Api;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Application\Service\AppUrlResolver;
 use App\Modules\User\Application\DTO\PasswordResetConfirmRequestDto;
 use App\Modules\User\Application\DTO\PasswordResetInitiateRequestDto;
+use App\Modules\User\Application\Service\PasswordResetService;
 use App\Modules\User\Application\Service\PasswordResetServiceInterface;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Security\TrustedDomainService;
@@ -63,9 +65,24 @@ final readonly class AuthPasswordResetDelegate
         /** @var PasswordResetInitiateRequestDto $dto */
         $dto = $validation->getDto();
 
+        return $this->dispatchPasswordReset($request, $service, $dto);
+    }
+
+    private function dispatchPasswordReset(
+        ServerRequestInterface $request,
+        PasswordResetServiceInterface $service,
+        PasswordResetInitiateRequestDto $dto
+    ): ResponseInterface {
         $ip = $this->userContextResolver->resolveClientIp($request);
         $ua = (string) ($request->getHeaderLine('User-Agent') ?: 'API-Client');
         $baseUrl = $this->resolveBaseUrl($request);
+        if ($baseUrl === '') {
+            return $this->buildJsonResponse($this->responseFactory, [
+                'status'  => true,
+                'success' => true,
+                'message' => PasswordResetService::GENERIC_SUCCESS_MESSAGE,
+            ]);
+        }
 
         $queryParams = $request->getQueryParams();
         $acceptHeader = strtolower($request->getHeaderLine('Accept-Language'));
@@ -118,23 +135,23 @@ final readonly class AuthPasswordResetDelegate
 
     private function resolveBaseUrl(ServerRequestInterface $request): string
     {
-        $envBaseUrl = (string) ($_ENV['APP_BASE_URL'] ?? getenv('APP_BASE_URL') ?: '');
-        if ($envBaseUrl !== '') {
-            return rtrim($envBaseUrl, '/');
+        $tier = $this->userContextResolver->resolveTier($request);
+        $resolved = AppUrlResolver::resolveTierUrl(
+            $tier,
+            $request,
+            requireAbsolute: true,
+            requireExplicitWildcard: true,
+            trustedDomainService: $this->trustedDomainService
+        );
+        if ($resolved === null || $resolved === '') {
+            error_log('[AuthPasswordResetDelegate] Password reset link generation failed closed.');
+            return '';
         }
+        $clean = rtrim($resolved, '/');
+        $suffix = '/' . strtolower($tier->folderName());
 
-        $uri = $request->getUri();
-        $host = $uri->getHost();
-        if ($host === '' || !$this->trustedDomainService->isHostTrusted($host)) {
-            $allowed = $this->trustedDomainService->getAllowedDomains();
-            $fallbackHost = !empty($allowed) ? $allowed[0] : 'localhost';
-            return 'https://' . $fallbackHost;
-        }
-
-        $scheme = $uri->getScheme() !== '' ? $uri->getScheme() : 'https';
-        $port = $uri->getPort();
-        $portStr = ($port !== null && $port !== 80 && $port !== 443) ? ':' . $port : '';
-
-        return "{$scheme}://{$host}{$portStr}";
+        return str_ends_with(strtolower($clean), $suffix)
+            ? substr($clean, 0, -strlen($suffix))
+            : $clean;
     }
 }

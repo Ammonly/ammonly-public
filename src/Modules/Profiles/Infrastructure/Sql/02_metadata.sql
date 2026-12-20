@@ -146,17 +146,22 @@ ON DUPLICATE KEY UPDATE
     `is_default` = VALUES(`is_default`),
     `special_access` = VALUES(`special_access`);
 
+UPDATE `s_mod_profiles_records`
+SET `name` = 'Shop Administrator', `code` = 'admin', `is_default` = 1
+WHERE `id` = 1 AND `tier_id` = 4 AND `code` = 'storefront_customer';
+
 INSERT INTO `s_mod_profiles_records`
 (`id`, `tier_id`, `name`, `code`, `description`, `is_default`, `app_profile`, `status`, `special_access`,
  `created_by`, `owner`)
 VALUES
-(1, 4, 'Storefront Customer', 'storefront_customer',
- 'Storefront customer profile with standard e-commerce permissions', 1, 'user', 'active', 1, 1, 1),
+(1, 4, 'Shop Administrator', 'admin',
+ 'Shop administrator profile with full access to shop modules and fields', 1, 'user', 'active', 1, 1, 1),
 (2, 4, 'Storefront Guest', 'readonly', 'Read-only storefront profile with view-only permissions',
- 0, 'user', 'active', 1, 1, 1)
+ 0, 'user', 'active', 1, 1, 1),
+(3, 4, 'Storefront Customer', 'storefront_customer',
+ 'Storefront customer profile with zero backoffice module grants', 0, 'user', 'active', 1, 1, 1)
 ON DUPLICATE KEY UPDATE
     `name` = VALUES(`name`),
-    `code` = VALUES(`code`),
     `description` = VALUES(`description`),
     `is_default` = VALUES(`is_default`),
     `special_access` = VALUES(`special_access`);
@@ -254,6 +259,23 @@ ON DUPLICATE KEY UPDATE
  `can_view` = VALUES(`can_view`), `can_create` = VALUES(`can_create`),
  `can_edit` = 0, `can_delete` = 0, `can_export` = 0, `can_import` = 0;
 
+INSERT INTO `s_core_profile_modules`
+(`profile_id`, `module_id`, `module_name`, `tier_id`, `can_view`, `can_create`,
+ `can_edit`, `can_delete`, `can_export`, `can_import`)
+SELECT 3, `id`, `name`, 4, 1, 1,
+       CASE WHEN `name` IN ('shop_orders', 'shop_cart') THEN 1 ELSE 0 END,
+       0, 0, 0
+FROM `s_core_module_records`
+WHERE `is_active` = 1
+  AND `name` IN (
+    'shop_orders', 'shop_cart', 'shop_checkout', 'shop_inquiries', 'shop_newsletter',
+    'shop_product_chats', 'shop_tickets', 'shop_returns', 'shop_complaints'
+  )
+ON DUPLICATE KEY UPDATE
+ `module_id` = VALUES(`module_id`),
+ `can_view` = VALUES(`can_view`), `can_create` = VALUES(`can_create`),
+ `can_edit` = VALUES(`can_edit`), `can_delete` = 0, `can_export` = 0, `can_import` = 0;
+
 -- 11. Seed Default Plugin Functional Capabilities in Profile Actions (Zero Hardcoding)
 INSERT INTO `p_core_profile_actions` (`profile_id`, `tier_id`, `module_name`, `action_name`, `is_permitted`)
 VALUES
@@ -307,5 +329,14 @@ VALUES
 (2, 4, '', 'shop.order_grace_update', 1),
 (2, 4, '', 'shop.submit_inquiry', 1),
 (2, 4, '', 'shop.request_quote', 1),
-(2, 4, '', 'shop.book_appointment', 1)
+(2, 4, '', 'shop.book_appointment', 1),
+(3, 4, '', 'shop.manage_cart', 1),
+(3, 4, '', 'shop.place_order', 1),
+(3, 4, '', 'shop.cancel_unpaid_order', 1),
+(3, 4, '', 'shop.submit_complaint', 1),
+(3, 4, '', 'shop.submit_return', 1),
+(3, 4, '', 'shop.submit_inquiry', 1),
+(3, 4, '', 'shop.request_quote', 1),
+(3, 4, '', 'shop.book_appointment', 1),
+(3, 4, '', 'shop.order_grace_update', 1)
 ON DUPLICATE KEY UPDATE `is_permitted` = VALUES(`is_permitted`);

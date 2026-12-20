@@ -178,13 +178,12 @@ final readonly class ModuleDependencyResolver
         }
 
         $result = [];
-        $lowerProfile = strtolower($activeProfile);
         foreach ($manifests as $name => $manifest) {
-            $allowed = array_map(
-                static fn(mixed $p): string => strtolower((string) $p),
-                $manifest->getAllowedProfiles()
-            );
-            if ($allowed === [] || in_array('all', $allowed, true) || in_array($lowerProfile, $allowed, true)) {
+            if (\App\Core\Tier\Application\Policy\ProfileAllowListMatcher::isAllowed(
+                $manifest->getAllowedProfiles(),
+                $activeProfile,
+                true
+            )) {
                 $result[$name] = $manifest;
             }
         }

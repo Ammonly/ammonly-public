@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Security\Sanitizer\GlobalInputSanitizer;
 use App\Core\Security\Sanitizer\InputSanitizerInterface;
 use App\Core\Security\Sanitizer\SanitizedUploadedFile;
+use App\Shared\Infrastructure\Http\ApiJsonResponder;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use OverflowException;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -202,17 +203,7 @@ final readonly class InputSanitizerMiddleware implements MiddlewareInterface
      */
     private function createJsonBadRequestResponse(string $message): ResponseInterface
     {
-        $payload = (string) json_encode([
-            'success' => false,
-            'error'   => $message,
-            'code'    => 400,
-        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-
-        $response = $this->responseFactory->createResponse(400)
-            ->withHeader('Content-Type', 'application/json; charset=utf-8');
-        $response->getBody()->write($payload);
-
-        return $response;
+        return (new ApiJsonResponder($this->responseFactory))->error($message, 400);
     }
 }
 

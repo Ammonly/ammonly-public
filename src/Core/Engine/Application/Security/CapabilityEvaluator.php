@@ -12,6 +12,7 @@ use App\Core\Access\Domain\Repository\AccessRepositoryInterface;
 use App\Core\Engine\Application\Security\Support\RecordCapabilityEvaluator;
 use App\Core\Engine\Application\Security\Support\TierScopedSuperuserGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Sharing\Application\Service\SharingFieldPolicyService;
 use App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
 
@@ -63,7 +64,7 @@ final readonly class CapabilityEvaluator
 
     private function evaluateViewPolicy(PermissionContext $context, string $view, ?string $module): bool
     {
-        if ($view === 'all_companies' && $context->actorTierId === 2) {
+        if ($view === 'all_companies' && TierAccessPolicy::hasCompanyIsolationForContext($context)) {
             return $this->profileRepo !== null
                 && $context->actorProfileId !== null
                 && $context->actorProfileId > 0

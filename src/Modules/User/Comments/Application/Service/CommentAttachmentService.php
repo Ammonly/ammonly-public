@@ -9,8 +9,8 @@ namespace App\Modules\Comments\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Path\SafeStoragePathResolver;
-use App\Core\Security\Sanitizer\SvgXmlSanitizerService;
 use App\Core\Security\Sanitizer\SvgXmlSanitizerServiceInterface;
+use App\Core\Security\Validation\FileValidatorService;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Application\Service\TierStoragePathResolver;
@@ -36,6 +36,7 @@ final readonly class CommentAttachmentService implements CommentAttachmentServic
     private const string DEFAULT_MIME = 'application/octet-stream';
 
     private CommentFileValidatorService $fileValidator;
+    private FileValidatorService $coreFileValidator;
 
     public function __construct(
         private CommentRepositoryInterface $repository,
@@ -45,7 +46,8 @@ final readonly class CommentAttachmentService implements CommentAttachmentServic
         private ?PDO $pdo = null,
         ?CommentFileValidatorService $fileValidator = null,
     ) {
-        $this->fileValidator = $fileValidator ?? new CommentFileValidatorService();
+        $this->coreFileValidator = new FileValidatorService($this->svgSanitizer);
+        $this->fileValidator = $fileValidator ?? new CommentFileValidatorService($this->coreFileValidator);
     }
 
     /**
@@ -336,8 +338,7 @@ final readonly class CommentAttachmentService implements CommentAttachmentServic
     private function sanitizeStoredSvgOrCleanup(string $destination): void
     {
         try {
-            $sanitizer = $this->svgSanitizer ?? new SvgXmlSanitizerService();
-            $sanitizer->sanitizeFile($destination);
+            $this->coreFileValidator->sanitizeSvgFile($destination);
         } catch (Exception $e) {
             $this->removeFileSafely($destination);
             throw CommentAttachmentException::forStorageFailure('SVG sanitization failed: ' . $e->getMessage());
@@ -358,8 +359,7 @@ final readonly class CommentAttachmentService implements CommentAttachmentServic
 
     private function detectStoredFileMime(string $destination): string
     {
-        $finfo = finfo_open(FILEINFO_MIME_TYPE);
-        $mime = $finfo !== false ? (string) finfo_file($finfo, $destination) : '';
+        $mime = $this->coreFileValidator->detectMimeFromFile($destination);
 
         return $mime !== '' ? $mime : self::DEFAULT_MIME;
     }

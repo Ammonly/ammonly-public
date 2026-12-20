@@ -83,9 +83,26 @@ final readonly class BrowserExtensionPackageBuilderService
      */
     public function buildUniversalXpiArchive(): string
     {
+        [$path, $isTemp] = $this->buildUniversalXpiFile();
+        try {
+            return (string) file_get_contents($path);
+        } finally {
+            if ($isTemp && is_file($path)) {
+                @unlink($path);
+            }
+        }
+    }
+
+    /**
+     * Resolves a pre-signed persistent `.xpi` path or assembles a temporary `.xpi` file ready for streaming.
+     *
+     * @return array{0: string, 1: bool} [filePath, isTemporary]
+     */
+    public function buildUniversalXpiFile(): array
+    {
         $signedPath = SafeStoragePathResolver::resolve($this->templateRoot, 'dist/' . self::XPI_FILENAME);
         if ($signedPath !== null && is_file($signedPath)) {
-            return (string) file_get_contents($signedPath);
+            return [$signedPath, false];
         }
 
         $manifestPath = SafeStoragePathResolver::resolve($this->templateRoot, 'manifest.firefox.json');
@@ -93,18 +110,36 @@ final readonly class BrowserExtensionPackageBuilderService
             throw new BrowserExtensionException('Firefox browser extension manifest template is missing.');
         }
 
-        return $this->assembleArchiveBytes(
-            (string) file_get_contents($manifestPath),
-            null,
-            self::SHARED_FILES,
-            '.xpi'
-        );
+        return [
+            $this->assembleArchiveTempFile((string) file_get_contents($manifestPath), null, self::SHARED_FILES, '.xpi'),
+            true,
+        ];
     }
 
     /**
      * Assembles and returns the binary `.zip` archive bytes for a single-use Chromium pairing download.
      */
     public function buildZipArchive(
+        string $crmOrigin,
+        string $pairingId,
+        string $rawPairingKey,
+        string $keyHint,
+        string $locale = 'pl',
+    ): string {
+        $tmpArchivePath = $this->buildZipArchiveTempFile($crmOrigin, $pairingId, $rawPairingKey, $keyHint, $locale);
+        try {
+            return (string) file_get_contents($tmpArchivePath);
+        } finally {
+            if (is_file($tmpArchivePath)) {
+                @unlink($tmpArchivePath);
+            }
+        }
+    }
+
+    /**
+     * Assembles a temporary `.zip` file on disk for streaming Chromium extension delivery.
+     */
+    public function buildZipArchiveTempFile(
         string $crmOrigin,
         string $pairingId,
         string $rawPairingKey,
@@ -130,7 +165,7 @@ final readonly class BrowserExtensionPackageBuilderService
             'generated_at'   => gmdate('c'),
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | self::JSON_SAFE_MASK | JSON_THROW_ON_ERROR);
 
-        return $this->assembleArchiveBytes(
+        return $this->assembleArchiveTempFile(
             $manifestJson,
             $preconfigJson,
             [...self::SHARED_FILES, ...self::CHROMIUM_ONLY_FILES],
@@ -151,7 +186,7 @@ final readonly class BrowserExtensionPackageBuilderService
     }
 
     /** @param list<string> $templateFiles */
-    private function assembleArchiveBytes(
+    private function assembleArchiveTempFile(
         string $manifestJson,
         ?string $preconfigJson,
         array $templateFiles,
@@ -168,6 +203,8 @@ final readonly class BrowserExtensionPackageBuilderService
             throw new BrowserExtensionException('Failed to initialize extension archive builder.');
         }
 
+        $isOpen = true;
+        $completed = false;
         try {
             $zip->addFromString('manifest.json', $manifestJson);
             if ($preconfigJson !== null) {
@@ -184,10 +221,15 @@ final readonly class BrowserExtensionPackageBuilderService
                 $zip->addFromString($relFile, (string) file_get_contents($resolved));
             }
             $zip->close();
+            $isOpen = false;
+            $completed = true;
 
-            return (string) file_get_contents($tmpArchivePath);
+            return $tmpArchivePath;
         } finally {
-            if (is_file($tmpArchivePath)) {
+            if ($isOpen) {
+                $zip->close();
+            }
+            if (!$completed && is_file($tmpArchivePath)) {
                 @unlink($tmpArchivePath);
             }
         }

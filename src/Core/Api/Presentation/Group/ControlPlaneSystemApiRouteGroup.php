@@ -16,6 +16,7 @@ use App\Core\Sync\Presentation\Api\SystemSyncOutboxInboxApiController;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Admin\SystemApi\Presentation\Api\SystemApiAuditAndRollbackController;
 use App\Modules\Admin\SystemApi\Presentation\Api\SystemApiInspectorController;
+use App\Shared\Infrastructure\Http\ApiJsonResponder;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -50,13 +51,7 @@ final readonly class ControlPlaneSystemApiRouteGroup
     {
         $method = strtoupper($req->getMethod());
         if ($path === self::PATH_HEALTH && $method === 'GET') {
-            $res = $this->factory->createResponse(200)->withHeader('Content-Type', 'application/json');
-            $res->getBody()->write((string) json_encode([
-                'success' => true,
-                'data'    => ['plane' => 'system', 'status' => 'ok'],
-            ], JSON_THROW_ON_ERROR));
-
-            return $res;
+            return (new ApiJsonResponder($this->factory))->success(['plane' => 'system', 'status' => 'ok']);
         }
 
         return $this->updatesRouteGroup?->route($path, $req, $ctx)
@@ -80,13 +75,13 @@ final readonly class ControlPlaneSystemApiRouteGroup
             return null;
         }
         if (!$this->isAuthorizedForSyncPlane($req)) {
-            $denied = $this->factory->createResponse(403)->withHeader('Content-Type', 'application/json');
-            $denied->getBody()->write((string) json_encode([
-                'success' => false,
-                'error'   => 'Forbidden: System sync plane requires verified Panel S2S transport.',
-            ], JSON_THROW_ON_ERROR));
-
-            return $denied;
+            return (new ApiJsonResponder($this->factory))->error(
+                'Forbidden: System sync plane requires verified Panel S2S transport.',
+                403,
+                null,
+                null,
+                $req
+            );
         }
 
         return match (true) {

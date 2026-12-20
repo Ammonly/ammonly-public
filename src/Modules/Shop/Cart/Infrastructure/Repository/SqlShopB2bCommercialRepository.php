@@ -20,10 +20,10 @@ final readonly class SqlShopB2bCommercialRepository
 {
     private string $tablePrefix;
 
-    public function __construct(
-        private PDO $pdo,
-        ?string $tablePrefix = null
-    ) {
+    private const string SQL_UPDATE_OPEN = 'UPDATE `';
+
+    public function __construct(private PDO $pdo, ?string $tablePrefix = null)
+    {
         $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
     }
 
@@ -66,8 +66,8 @@ final readonly class SqlShopB2bCommercialRepository
         }
         $whereSql = implode(' OR ', $clauses);
         $stmt = $this->pdo->prepare(
-            'SELECT `id`, `crm_quote_id`, `subject`, `quote_number`, `quote_stage`, `valid_until`, `currency`, '
-            . '`subtotal`, `tax_total`, `grand_total`, `created_at` '
+            'SELECT `id`, `crm_quote_id`, `subject`, `quote_number`, `quote_stage`, `order_id`, `ordered_at`, '
+            . '`valid_until`, `currency`, `subtotal`, `tax_total`, `grand_total`, `created_at` '
             . $this->fromQuotesSql() . "WHERE ({$whereSql}) AND `special_access` = 1 "
             . 'ORDER BY `id` DESC LIMIT 50'
         );
@@ -85,11 +85,11 @@ final readonly class SqlShopB2bCommercialRepository
         }
         $today = (new \DateTimeImmutable())->format('Y-m-d');
         $stmt = $this->pdo->prepare(
-            'SELECT `id`, `crm_quote_id`, `user_id`, `company_id`, `crm_company_id`, `quote_stage`, '
+            'SELECT `id`, `crm_quote_id`, `user_id`, `company_id`, `crm_company_id`, `quote_stage`, `order_id`, '
             . '`valid_until`, `currency`, `items_json`, `rfq_notes` '
             . $this->fromQuotesSql()
             . "WHERE `id` = :id AND `special_access` = 1 AND `quote_stage` IN ('sent', 'approved', 'accepted') "
-            . 'AND (`valid_until` IS NULL OR `valid_until` >= :today) LIMIT 1'
+            . 'AND `order_id` IS NULL AND (`valid_until` IS NULL OR `valid_until` >= :today) LIMIT 1'
         );
         $stmt->execute([':id' => $quoteId, ':today' => $today]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -97,12 +97,47 @@ final readonly class SqlShopB2bCommercialRepository
         return is_array($row) ? $row : null;
     }
 
-    public function markQuoteAccepted(int $quoteId): void
+    public function markQuoteAccepted(int $quoteId): bool
     {
         $upd = $this->pdo->prepare(
-            'UPDATE `' . $this->quotesTable() . "` SET `quote_stage` = 'accepted' WHERE `id` = :id"
+            self::SQL_UPDATE_OPEN . $this->quotesTable() . "` SET `quote_stage` = 'accepted' "
+            . "WHERE `id` = :id AND `special_access` = 1 AND `quote_stage` <> 'ordered' AND `order_id` IS NULL"
         );
         $upd->execute([':id' => $quoteId]);
+
+        return $upd->rowCount() === 1;
+    }
+
+    public function consumeQuoteForOrder(int $quoteId, int $orderId, string $orderedAt): bool
+    {
+        if ($quoteId <= 0 || $orderId <= 0 || !$this->hasQuotesTable()) {
+            return false;
+        }
+        $today = (new \DateTimeImmutable())->format('Y-m-d');
+        $upd = $this->pdo->prepare(
+            self::SQL_UPDATE_OPEN . $this->quotesTable() . "` SET `quote_stage` = 'ordered', "
+            . '`order_id` = :oid, `ordered_at` = :oat '
+            . "WHERE `id` = :id AND `special_access` = 1 AND `quote_stage` = 'accepted' "
+            . 'AND `order_id` IS NULL AND (`valid_until` IS NULL OR `valid_until` >= :today)'
+        );
+        $upd->execute([':oid' => $orderId, ':oat' => $orderedAt, ':id' => $quoteId, ':today' => $today]);
+
+        return $upd->rowCount() === 1;
+    }
+
+    public function consumeLockedSharedCart(string $selector): bool
+    {
+        $tbl = $this->tablePrefix . 'mod_shared_carts_records';
+        if ($selector === '' || SqlTableSchemaHelper::getTableColumns($this->pdo, $tbl) === []) {
+            return false;
+        }
+        $upd = $this->pdo->prepare(
+            self::SQL_UPDATE_OPEN . $tbl . '` SET `special_access` = 0 '
+            . 'WHERE `selector` = :sel AND `is_price_locked` = 1 AND `special_access` = 1'
+        );
+        $upd->execute([':sel' => $selector]);
+
+        return $upd->rowCount() === 1;
     }
 
     /** @param array<string, mixed> $params */
@@ -171,10 +206,7 @@ final readonly class SqlShopB2bCommercialRepository
         return is_array($matched) ? $matched : null;
     }
 
-    /**
-     * @param list<int> $companyIds
-     * @return list<array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     public function fetchOrdersByCompanyIds(array $companyIds): array
     {
         $ordersTable = $this->tablePrefix . 'mod_orders_records';
@@ -184,12 +216,10 @@ final readonly class SqlShopB2bCommercialRepository
         [$inSql, $params] = $this->buildInClause($companyIds, 'ord_cid');
         $stmt = $this->pdo->prepare(
             'SELECT `id`, `order_number`, `status`, `payment_status`, `payment_method`, '
-            . '`total_net`, `total_gross`, `currency`, `created_at` '
-            . "FROM `{$ordersTable}` WHERE `company_id` IN ({$inSql}) "
-            . 'AND `special_access` = 1 ORDER BY `id` DESC LIMIT 40'
+            . "`total_net`, `total_gross`, `currency`, `created_at` FROM `{$ordersTable}` "
+            . "WHERE `company_id` IN ({$inSql}) AND `special_access` = 1 ORDER BY `id` DESC LIMIT 40"
         );
         $stmt->execute($params);
-
         /** @var list<array<string, mixed>> */
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
@@ -294,10 +324,7 @@ final readonly class SqlShopB2bCommercialRepository
         return $upd->rowCount() === 1;
     }
 
-    /**
-     * @param list<int> $companyIds
-     * @return list<array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     public function fetchCompanyApprovals(array $companyIds): array
     {
         $approvalsTable = $this->approvalsTable();
@@ -307,11 +334,10 @@ final readonly class SqlShopB2bCommercialRepository
         [$inSql, $params] = $this->buildInClause($companyIds, 'cid');
         $stmt = $this->pdo->prepare(
             'SELECT `id`, `requester_user_id`, `status`, `total_gross`, `currency`, `note`, `created_at` '
-            . "FROM `{$approvalsTable}` WHERE `company_id` IN ({$inSql}) "
-            . 'AND `special_access` = 1 ORDER BY `id` DESC LIMIT 30'
+            . "FROM `{$approvalsTable}` WHERE `company_id` IN ({$inSql}) AND `special_access` = 1 "
+            . 'ORDER BY `id` DESC LIMIT 30'
         );
         $stmt->execute($params);
-
         /** @var list<array<string, mixed>> */
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
@@ -344,25 +370,11 @@ final readonly class SqlShopB2bCommercialRepository
         return $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
     }
 
-    private function quotesTable(): string
-    {
-        return $this->tablePrefix . 'mod_quotes_records';
-    }
+    private function quotesTable(): string { return $this->tablePrefix . 'mod_quotes_records'; }
+    private function fromQuotesSql(): string { return 'FROM `' . $this->quotesTable() . '` '; }
+    private function approvalsTable(): string { return $this->tablePrefix . 'mod_b2b_cart_approvals_records'; }
 
-    private function fromQuotesSql(): string
-    {
-        return 'FROM `' . $this->quotesTable() . '` ';
-    }
-
-    private function approvalsTable(): string
-    {
-        return $this->tablePrefix . 'mod_b2b_cart_approvals_records';
-    }
-
-    /**
-     * @param list<int> $ids
-     * @return array{0: string, 1: array<string, int>}
-     */
+    /** @param list<int> $ids @return array{0: string, 1: array<string, int>} */
     private function buildInClause(array $ids, string $prefix): array
     {
         $placeholders = [];
@@ -372,7 +384,6 @@ final readonly class SqlShopB2bCommercialRepository
             $placeholders[] = $ph;
             $params[$ph] = $id;
         }
-
         return [implode(', ', $placeholders), $params];
     }
 }

@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\Relation\RelationMmFieldResolver;
+use App\Core\Engine\Application\Service\Relation\RelationMmLinkHookRegistry;
 use App\Core\Engine\Application\Service\Relation\RelationMmPivotSchemaResolver;
 use App\Core\Engine\Application\Service\Relation\RelationMmQueryResolver;
 use App\Core\Engine\Application\Service\Relation\RelationMmRecordAuthorizer;
@@ -20,7 +21,6 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Model\RelationMmMetadata;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Modules\User\Campaigns\Application\Service\CampaignNewsletterMmLinkSynchronizer;
 use PDO;
 
 /**
@@ -38,6 +38,7 @@ final readonly class RelationMmManager
     private RelationMmFieldResolver $fieldResolver;
     private RelationMmQueryResolver $queryResolver;
     private RelationMmRecordAuthorizer $authorizer;
+    private RelationMmLinkHookRegistry $linkHookRegistry;
 
     public function __construct(
         private MetadataRepositoryInterface $metadata,
@@ -45,10 +46,12 @@ final readonly class RelationMmManager
         ?RelationMmFieldResolver $fieldResolver = null,
         ?RelationMmQueryResolver $queryResolver = null,
         ?PermissionGuard $guard = null,
+        ?RelationMmLinkHookRegistry $linkHookRegistry = null,
     ) {
         $this->fieldResolver = $fieldResolver ?? new RelationMmFieldResolver();
         $this->queryResolver = $queryResolver ?? new RelationMmQueryResolver($guard, null, $pdo);
         $this->authorizer = new RelationMmRecordAuthorizer($pdo, $guard ?? $this->queryResolver->getGuard());
+        $this->linkHookRegistry = $linkHookRegistry ?? new RelationMmLinkHookRegistry();
     }
 
     /** Resolves the M:M relation definition between source module and target module. */
@@ -251,15 +254,13 @@ final readonly class RelationMmManager
 
         /** @var RelationMmMetadata $relation */
         $info = $this->resolveRelationIdentifiers($sourceModule, $targetModule, $relation);
-        $campSync = new CampaignNewsletterMmLinkSynchronizer($this->pdo, $this->metadata);
-        $pair = $campSync->matchCampaignContactPair($sourceModule, $sourceRecordId, $targetModule, $targetRecordId);
-        $nwlCamp = $pair !== null ? $campSync->assertLinkAllowed($pair['campaign_module'], $pair['campaign_id']) : null;
+        $pendingHooks = $this->linkHookRegistry->runBeforeLink(
+            $sourceModule, $sourceRecordId, $targetModule, $targetRecordId, $context
+        );
         $linked = (new RelationMmPivotSchemaResolver($this->fieldResolver))
             ->executeLink($this->pdo, $info, $sourceRecordId, $targetRecordId);
-        if ($linked && $pair !== null && $nwlCamp !== null) {
-            $campSync->recordManualConfirmationIfNeeded(
-                $nwlCamp, $pair['contact_module'], $pair['contact_id'], $context
-            );
+        if ($linked && $pendingHooks !== []) {
+            $this->linkHookRegistry->runAfterLink($pendingHooks, $context);
         }
 
         return $linked;

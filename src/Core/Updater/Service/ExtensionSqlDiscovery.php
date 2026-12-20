@@ -83,9 +83,15 @@ final class ExtensionSqlDiscovery
         if (is_link($filePath) || !is_file($filePath) || !is_readable($filePath)) {
             return false;
         }
+        $lowerBase = strtolower(basename($filePath));
+        if (str_starts_with($lowerBase, '01_') || str_contains($lowerBase, 'schema')) {
+            return false;
+        }
         $contents = AtomicFileWriter::invokeFilesystem(static fn(): string|false => file_get_contents($filePath));
 
-        return is_string($contents) && self::containsTopLevelDmlStatements($contents);
+        return is_string($contents)
+            && !self::containsTopLevelDdlStatements($contents)
+            && self::containsTopLevelDmlStatements($contents);
     }
 
     /**

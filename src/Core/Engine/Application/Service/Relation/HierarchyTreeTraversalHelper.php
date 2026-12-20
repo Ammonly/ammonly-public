@@ -9,6 +9,7 @@ namespace App\Core\Engine\Application\Service\Relation;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -311,7 +312,7 @@ final readonly class HierarchyTreeTraversalHelper
     {
         if (
             $this->guard === null
-            || $ctx->actorTierId !== 2
+            || !TierAccessPolicy::hasCompanyIsolationForContext($ctx)
             || $this->guard->canView($ctx, 'all_companies', $modName)
         ) {
             return true;

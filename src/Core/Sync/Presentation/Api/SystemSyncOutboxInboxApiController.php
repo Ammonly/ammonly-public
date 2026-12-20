@@ -89,7 +89,8 @@ final readonly class SystemSyncOutboxInboxApiController extends AbstractTierApiC
             );
             $response = $this->jsonSuccess($this->responseFactory, $result);
         } catch (DomainException $e) {
-            $response = $this->jsonError($this->responseFactory, $e->getMessage(), 422);
+            $status = in_array($e->getCode(), [409, 503], true) ? $e->getCode() : 422;
+            $response = $this->jsonError($this->responseFactory, $e->getMessage(), $status);
         }
 
         return $response;

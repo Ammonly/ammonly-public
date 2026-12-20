@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\StepUp\Http\MfaStepUpResponseBuilder;
 use App\Core\Security\StepUp\ReAuthenticationServiceInterface;
+use App\Shared\Infrastructure\Http\ApiJsonResponder;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -149,24 +150,18 @@ final readonly class SudoModeMiddleware implements MiddlewareInterface
      */
     private function buildSudoRequiredResponse(ServerRequestInterface $request): ResponseInterface
     {
-        $response = $this->responseFactory->createResponse(403)
-            ->withHeader('Content-Type', 'application/json');
-
-        if ($request->hasHeader('HX-Request')) {
-            $response = $response->withHeader('HX-Trigger', '{"requireSudo":true}');
-        }
-
-        $payload = [
+        $response = (new ApiJsonResponder($this->responseFactory))->payload([
             'status'       => false,
             'success'      => false,
+            'http_status'  => 403,
             'error'        => 'SUDO_REQUIRED',
+            'error_code'   => 'SUDO_REQUIRED',
             'message'      => self::ERROR_MESSAGE,
             'require_sudo' => true,
-        ];
+        ], 403);
 
-        $encoded = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        $response->getBody()->write($encoded !== false ? $encoded : '{"error":"SUDO_REQUIRED"}');
-
-        return $response;
+        return $request->hasHeader('HX-Request')
+            ? $response->withHeader('HX-Trigger', '{"requireSudo":true}')
+            : $response;
     }
 }

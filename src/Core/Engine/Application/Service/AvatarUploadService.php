@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Exception\ImageUploadException;
 use App\Core\Security\Path\SafeStoragePathResolver;
+use App\Core\Security\Validation\FileValidatorService;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use Closure;
 use InvalidArgumentException;
@@ -51,6 +52,7 @@ final readonly class AvatarUploadService implements AvatarUploadServiceInterface
         private string $publicPath,
         private ?string $tier = null,
         private ?bool $webpSupported = null,
+        private FileValidatorService $fileValidator = new FileValidatorService(),
     ) {
     }
 
@@ -178,37 +180,16 @@ final readonly class AvatarUploadService implements AvatarUploadServiceInterface
 
     private function assertBoundedImageDimensions(string $path): void
     {
-        $info = $this->invokeQuietly(static fn(): array|false => getimagesize($path));
-        if (!is_array($info) || (int) $info[0] <= 0 || (int) $info[1] <= 0) {
-            throw new InvalidArgumentException('Corrupted or unreadable image header.');
-        }
-
-        $width = (int) $info[0];
-        $height = (int) $info[1];
-        if (
-            $width > self::MAX_IMAGE_DIMENSION
-            || $height > self::MAX_IMAGE_DIMENSION
-            || ($width * $height) > self::MAX_IMAGE_PIXELS
-        ) {
-            throw new InvalidArgumentException(
-                'Image dimensions exceed maximum allowed bounds (8192x8192 / 25 MP).'
-            );
-        }
+        $this->fileValidator->assertBoundedImageDimensions(
+            $path,
+            self::MAX_IMAGE_DIMENSION,
+            self::MAX_IMAGE_PIXELS
+        );
     }
 
     private function detectMimeType(string $path): string
     {
-        if (function_exists('finfo_open')) {
-            $finfo = finfo_open(FILEINFO_MIME_TYPE);
-            $mime = $finfo !== false ? finfo_file($finfo, $path) : false;
-            if (is_string($mime) && $mime !== '') {
-                return strtolower($mime);
-            }
-        }
-
-        $info = $this->invokeQuietly(static fn(): array|false => getimagesize($path));
-
-        return is_array($info) ? strtolower((string) $info['mime']) : 'application/octet-stream';
+        return $this->fileValidator->detectMimeFromFile($path);
     }
 
     private function processAndSaveSquareImage(string $sourcePath, string $destPath, string $mimeType): void

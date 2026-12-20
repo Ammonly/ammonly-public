@@ -89,14 +89,15 @@ final class SqlSystemMailTemplateRepository implements ResettableCacheInterface
 
     /**
      * Resolves a localized template from DB first, degrading cleanly to `config/mail/default_templates.php`.
+     * Returns `null` when neither the database nor the default catalog defines `$code`.
      *
-     * @return ResolvedMailTemplate
+     * @return ResolvedMailTemplate|null
      */
     public function resolveTemplateWithDefaults(
         string $code,
         string $locale = 'en',
         bool $includeFallbackTiers = false
-    ): array {
+    ): ?array {
         $dbRow = $this->findTemplate($code, $locale, $includeFallbackTiers);
         if ($dbRow !== null) {
             return $dbRow;
@@ -107,25 +108,34 @@ final class SqlSystemMailTemplateRepository implements ResettableCacheInterface
 
     /**
      * Resolves a template exclusively from `config/mail/default_templates.php`.
+     * Never substitutes an unrelated template such as `SECURITY_ALERT` for unknown codes.
      *
-     * @return ResolvedMailTemplate
+     * @return ResolvedMailTemplate|null
      */
-    public static function resolveFallbackTemplate(string $code, string $locale = 'en'): array
+    public static function resolveFallbackTemplate(string $code, string $locale = 'en'): ?array
     {
+        $cleanCode = trim($code);
         $catalog = self::loadDefaultTemplates();
+        $variants = $cleanCode !== '' ? ($catalog[$cleanCode] ?? null) : null;
+        if (!is_array($variants)) {
+            error_log(sprintf('[SqlSystemMailTemplateRepository] Missing mail template code: %s', $cleanCode));
+
+            return null;
+        }
         $short = strtolower(substr(trim($locale), 0, 2));
         $lang = ($short !== '' && ctype_alpha($short)) ? $short : 'en';
-        $variants = $catalog[$code] ?? $catalog['SECURITY_ALERT'] ?? [];
-        $picked = $variants[$lang] ?? $variants['en'] ?? (is_array($variants) ? reset($variants) : false);
+        $picked = $variants[$lang] ?? $variants['en'] ?? reset($variants);
 
         if (!is_array($picked)) {
-            return ['id' => 0, 'smtp_id' => null, 'subject' => $code, 'body_html' => '', 'body_text' => null];
+            error_log(sprintf('[SqlSystemMailTemplateRepository] Empty template variants for code: %s', $cleanCode));
+
+            return null;
         }
 
         return [
             'id'        => 0,
             'smtp_id'   => null,
-            'subject'   => (string) ($picked['subject'] ?? $code),
+            'subject'   => (string) ($picked['subject'] ?? $cleanCode),
             'body_html' => (string) ($picked['body_html'] ?? ''),
             'body_text' => isset($picked['body_text']) ? (string) $picked['body_text'] : null,
         ];

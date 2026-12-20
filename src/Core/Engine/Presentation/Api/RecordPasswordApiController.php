@@ -17,6 +17,7 @@ use App\Core\Engine\Domain\Repository\AuditRepositoryInterface;
 use App\Core\Engine\Domain\Repository\RecordPasswordRepositoryInterface;
 use App\Core\Engine\Infrastructure\Factory\EnginePresentationWiringFactory;
 use App\Core\Security\Password\CompromisedPasswordValidatorInterface;
+use App\Core\Security\StepUp\ReAuthenticationService;
 use App\Core\Security\StepUp\ReAuthenticationServiceInterface;
 use App\Modules\User\Domain\Repository\UserPasswordTargetInspectorInterface;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
@@ -55,7 +56,7 @@ final readonly class RecordPasswordApiController
         ?PermissionGuard $permissionGuard = null,
         private ?SessionInterface $session = null,
         ?UserPasswordTargetInspectorInterface $targetInspector = null,
-        ?ReAuthenticationServiceInterface $reAuthService = null
+        private ?ReAuthenticationServiceInterface $reAuthService = null
     ) {
         $this->passwordRepository = EnginePresentationWiringFactory::resolveRecordPasswordRepository($repoOrPdo);
         $this->compromisedValidator = $compromisedValidator
@@ -136,7 +137,10 @@ final readonly class RecordPasswordApiController
             ? ($dto->currentPassword !== ''
                 && $this->passwordRepository->verifyCurrentPassword($effectiveModule, $id, $dto->currentPassword))
             : $this->authPolicy->verifyOperatorCredentials($context, $dto->currentPassword, $dto->mfaCode);
-        if (!$verified && $actorId > 0 && $dto->currentPassword !== '') {
+        $shouldRecordFailure = $isSelf
+            || $this->session === null
+            || !$this->reAuthService instanceof ReAuthenticationService;
+        if (!$verified && $shouldRecordFailure && $actorId > 0 && $dto->currentPassword !== '') {
             $ip = \App\Core\Security\Http\ClientIpResolver::fromEnvironment()->resolve($request);
             $this->lockoutManager?->logAndEvaluateFailedPasswordCheck(
                 $identifier, $ip, $request->getHeaderLine('User-Agent'), $actorId, $context->actorTierId

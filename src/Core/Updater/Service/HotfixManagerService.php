@@ -252,9 +252,8 @@ final readonly class HotfixManagerService
         $backupsDir = $this->projectRoot . '/storage/backups';
         $backupPath = $runCtx['rollback']->createPreUpdateBackup($backupManifest, $backupsDir);
         [$dbBackup, $sqlBackupPath] = $manifest->requiresSchemaSync
-            ? PostUpdateFinalizerService::createSelectiveTierBackup(
-                $this->pdo, $this->postUpdateFinalizer, null, $runCtx['tier'],
-                'hotfix_' . $patchId, $backupsDir, $report
+            ? PostUpdateFinalizerService::createFullTierBackup(
+                $this->pdo, null, 'hotfix_' . $patchId, $backupsDir, $report
             ) : [null, null];
         $packageHash = hash_file('sha256', $runCtx['zip']) ?: null;
         $rawSize = max(0, (int) (@filesize($runCtx['zip']) ?: 0));
@@ -359,7 +358,7 @@ final readonly class HotfixManagerService
         }
         $manifest = $state->loadInstalledManifest();
 
-        return $manifest !== null ? $manifest->version : SystemVersionRepositoryInterface::INITIAL_BASELINE_VERSION;
+        return $manifest?->version;
     }
     private function resolveEffectiveTier(?AppTier $explicitTier): AppTier
     {

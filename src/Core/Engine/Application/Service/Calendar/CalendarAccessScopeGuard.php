@@ -22,6 +22,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Grid\GridRequest;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
@@ -135,9 +136,10 @@ final readonly class CalendarAccessScopeGuard
         PermissionContext $context,
         string $activePrefix
     ): void {
-        $helpdeskPrefix = AppTier::helpdesk()->prefix();
+        $hasCompanyIsolation = TierAccessPolicy::hasCompanyIsolationForContext($context)
+            || ($activePrefix !== '' && TierAccessPolicy::hasCompanyIsolationForPrefix($activePrefix));
         if (
-            ($activePrefix !== $helpdeskPrefix && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
+            !$hasCompanyIsolation
             || $this->guard->canView($context, 'all_companies', $moduleName)
             || !array_key_exists('company_id', $row)
         ) {
@@ -161,11 +163,10 @@ final readonly class CalendarAccessScopeGuard
         string &$whereClause,
         array &$params,
     ): bool {
-        $helpdeskPrefix = AppTier::helpdesk()->prefix();
-        if (
-            (!str_starts_with($table, $helpdeskPrefix) && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
-            || $this->guard->canView($context, 'all_companies', $moduleName)
-        ) {
+        $tablePrefix = $this->extractIsolationTablePrefix($table);
+        $hasCompanyIsolation = TierAccessPolicy::hasCompanyIsolationForContext($context)
+            || ($tablePrefix !== null && TierAccessPolicy::hasCompanyIsolationForPrefix($tablePrefix));
+        if (!$hasCompanyIsolation || $this->guard->canView($context, 'all_companies', $moduleName)) {
             return true;
         }
         if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {
@@ -346,22 +347,51 @@ final readonly class CalendarAccessScopeGuard
         );
         $cleanWhere = trim((string) preg_replace('/^\s*WHERE\s+/i', '', $rawWhere));
 
-        $isHelpdeskScope = $context->actorTierId === AppTier::from('helpdesk')->tierId()
-            || str_starts_with($scopedModule->tableName, AppTier::helpdesk()->prefix());
-        if ($isHelpdeskScope && !$this->guard->canView($context, 'all_companies', $scopedModule->name)) {
-            if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {
-                return ['1 = 0', $params, $filterName];
-            }
-            if (
-                !str_contains($cleanWhere, 'company_id')
-                && SqlTableSchemaHelper::hasColumn($pdo, $scopedModule->tableName, 'company_id')
-            ) {
-                $hdClause = SqlIdentifierValidator::quote($scopedModule->tableAlias) . '.`company_id` = :_cal_hd_cid';
-                $cleanWhere = $cleanWhere !== '' ? "({$cleanWhere}) AND ({$hdClause})" : $hdClause;
-                $params[':_cal_hd_cid'] = $context->actorCompanyId;
-            }
+        return $this->applyCompanyIsolationWhere($pdo, $scopedModule, $context, $cleanWhere, $params, $filterName);
+    }
+
+    /**
+     * @param array<string, mixed> $params
+     * @return array{0: string, 1: array<string, mixed>, 2: string}
+     */
+    private function applyCompanyIsolationWhere(
+        PDO $pdo,
+        ModuleMetadata $scopedModule,
+        PermissionContext $context,
+        string $cleanWhere,
+        array $params,
+        string $filterName
+    ): array {
+        $tablePrefix = $this->extractIsolationTablePrefix($scopedModule->tableName);
+        $isCompanyScoped = TierAccessPolicy::hasCompanyIsolationForContext($context)
+            || ($tablePrefix !== null && TierAccessPolicy::hasCompanyIsolationForPrefix($tablePrefix));
+        if (!$isCompanyScoped || $this->guard->canView($context, 'all_companies', $scopedModule->name)) {
+            return [$cleanWhere, $params, $filterName];
+        }
+        if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {
+            return ['1 = 0', $params, $filterName];
+        }
+        if (
+            !str_contains($cleanWhere, 'company_id')
+            && SqlTableSchemaHelper::hasColumn($pdo, $scopedModule->tableName, 'company_id')
+        ) {
+            $hdClause = SqlIdentifierValidator::quote($scopedModule->tableAlias) . '.`company_id` = :_cal_hd_cid';
+            $cleanWhere = $cleanWhere !== '' ? "({$cleanWhere}) AND ({$hdClause})" : $hdClause;
+            $params[':_cal_hd_cid'] = $context->actorCompanyId;
         }
 
         return [$cleanWhere, $params, $filterName];
+    }
+
+    private function extractIsolationTablePrefix(string $tableName): ?string
+    {
+        $registered = TierRegistry::extractTablePrefix($tableName);
+        if ($registered !== null) {
+            return $registered;
+        }
+
+        return preg_match('/^([a-z0-9]{1,8}_)(?:mod|core|rel)_/i', trim($tableName), $m) === 1
+            ? strtolower($m[1])
+            : null;
     }
 }

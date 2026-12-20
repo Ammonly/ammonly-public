@@ -125,6 +125,11 @@ final readonly class CalendarInvitationMailer
         try {
             $orgLang = $this->resolveAttendeeLanguage(['email' => $organizer['email']]);
             $tpl = $this->mailTemplateRepo->resolveTemplateWithDefaults('CALENDAR_RSVP_NOTICE', $orgLang);
+            if ($tpl === null) {
+                error_log('[CalendarInvitationMailer] Missing CALENDAR_RSVP_NOTICE mail template.');
+
+                return false;
+            }
             $statusText = match ($response) {
                 'accepted' => 'Accepted',
                 'declined' => 'Declined',
@@ -225,6 +230,11 @@ final readonly class CalendarInvitationMailer
                 default  => 'CALENDAR_INVITE',
             };
             $tpl = $this->mailTemplateRepo->resolveTemplateWithDefaults($tplCode, $lang);
+            if ($tpl === null) {
+                error_log(sprintf('[CalendarInvitationMailer] Missing %s mail template.', $tplCode));
+
+                return false;
+            }
             $context = $this->buildTemplateContext($record, $attendees, $organizer, $att, $action, $lang, $token);
             $subject = $this->renderPlainText($tpl['subject'], $context);
             $htmlBody = $this->compiler->render($tpl['body_html'], $context);

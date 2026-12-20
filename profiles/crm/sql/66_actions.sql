@@ -25,6 +25,8 @@ VALUES
  'bi bi-arrow-counterclockwise', 'dropdown-item text-warning', 1,
  'Are you sure you want to clear the cache and reset views for this user?',
  10, 1, 1, 1, 1, 1),
+(10, NULL, 'export_data', 'Export Data (Excel/CSV)', 'grid_bulk', 'bulk', 'engine-grid-export',
+ 'bi bi-file-earmark-spreadsheet', 'btn-outline-success', 0, NULL, 25, 1, 1, 1, 1, 1),
 (34, NULL, 'merge_records', 'Merge Selected Records', 'grid_bulk', 'bulk',
  'engine-bulk-merge', 'bi bi-intersect', 'btn-outline-warning', 1,
  'Are you sure you want to merge the selected records into one master record?', 42, 1, 1, 1, 1, 1),

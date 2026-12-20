@@ -10,7 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\DataExchange\Infrastructure\Reader\XmlPayloadSecurityGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Modules\Documents\Application\Service\DocumentFileValidator;
+use App\Core\Security\Validation\FileValidatorService;
 use InvalidArgumentException;
 use Psr\Http\Message\UploadedFileInterface;
 
@@ -28,7 +28,7 @@ final readonly class ImportUploadStagingService
     private const array ALLOWED_EXTENSIONS = ['csv', 'xlsx', 'txt', 'json', 'xml'];
 
     public function __construct(
-        private DocumentFileValidator $fileValidator,
+        private FileValidatorService $fileValidator,
         private ImportStagingPathResolver $stagingPathResolver,
         private XmlPayloadSecurityGuard $xmlSecurityGuard,
     ) {
@@ -83,19 +83,6 @@ final readonly class ImportUploadStagingService
         return $this->validateStagedFile($tempPath, $clientFilename, $ext);
     }
 
-    /** @var list<string> */
-    private const array FORBIDDEN_XML_MIMES = [
-        'application/x-dosexec',
-        'application/x-executable',
-        'application/x-sharedlib',
-        'text/x-php',
-        'application/x-httpd-php',
-        'text/x-shellscript',
-        'application/x-sh',
-        'text/html',
-        'application/xhtml+xml',
-    ];
-
     /**
      * @return array{ok: true, path: string}|array{ok: false, status: int, message: string}
      */
@@ -103,7 +90,7 @@ final readonly class ImportUploadStagingService
     {
         try {
             if ($ext === 'xml') {
-                $this->assertSafeXmlMime($tempPath);
+                $this->fileValidator->assertSafeMime($this->fileValidator->detectMimeFromFile($tempPath));
                 $this->xmlSecurityGuard->assertSafeXmlFile($tempPath);
             } else {
                 $this->fileValidator->validateMagicBytesAndSanitize($tempPath, $clientFilename);
@@ -114,18 +101,6 @@ final readonly class ImportUploadStagingService
             $this->safeUnlink($tempPath);
 
             return ['ok' => false, 'status' => 400, 'message' => 'Dangerous file payload rejected.'];
-        }
-    }
-
-    private function assertSafeXmlMime(string $tempPath): void
-    {
-        $detectedMime = $this->fileValidator->detectMagicMime($tempPath);
-        foreach (self::FORBIDDEN_XML_MIMES as $badMime) {
-            if (str_contains($detectedMime, $badMime)) {
-                throw new InvalidArgumentException(
-                    sprintf('Dangerous file payload rejected: detected MIME %s.', $detectedMime)
-                );
-            }
         }
     }
 

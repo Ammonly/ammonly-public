@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Query\Clause\Filter\CoOwnerClauseBuilder;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\DataExchange\Domain\Model\ImportMappingConfig;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
@@ -171,7 +172,10 @@ final readonly class SqlImportDeduplicationLookup
         array &$params
     ): string {
         $modName = $module !== null ? $module->name : 'helpdesk';
-        if ($context->actorTierId !== 2 || $this->guard->canView($context, 'all_companies', $modName)) {
+        if (
+            !TierAccessPolicy::hasCompanyIsolationForContext($context)
+            || $this->guard->canView($context, 'all_companies', $modName)
+        ) {
             return '';
         }
         if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {

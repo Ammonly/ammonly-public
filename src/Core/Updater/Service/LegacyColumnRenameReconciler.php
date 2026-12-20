@@ -26,25 +26,14 @@ final readonly class LegacyColumnRenameReconciler
 
     /** @var list<array{suffix: string, legacy_col: string, target_col: string, relax_mysql_type: ?string}> */
     private const array RENAME_RULES = [
-        [
-            'suffix' => 'mod_currencies_records', 'legacy_col' => 'nbp_table_no',
-            'target_col' => 'rate_table_no', 'relax_mysql_type' => null,
-        ],
-        [
-            'suffix' => 'mod_currency_rates_history', 'legacy_col' => 'nbp_table_no',
-            'target_col' => 'rate_table_no', 'relax_mysql_type' => 'VARCHAR(64) NULL DEFAULT NULL',
-        ],
-        [
-            'suffix' => 'mod_customer_addresses_records', 'legacy_col' => 'paczkomat_code',
-            'target_col' => 'locker_code', 'relax_mysql_type' => null,
-        ],
+        ['suffix' => 'mod_currencies_records', 'legacy_col' => 'nbp_table_no',
+            'target_col' => 'rate_table_no', 'relax_mysql_type' => null],
+        ['suffix' => 'mod_currency_rates_history', 'legacy_col' => 'nbp_table_no',
+            'target_col' => 'rate_table_no', 'relax_mysql_type' => 'VARCHAR(64) NULL DEFAULT NULL'],
+        ['suffix' => 'mod_customer_addresses_records', 'legacy_col' => 'paczkomat_code',
+            'target_col' => 'locker_code', 'relax_mysql_type' => null],
     ];
-
-    public function __construct(
-        private PDO $pdo,
-        private SchemaDriverIntrospector $introspector
-    ) {
-    }
+    public function __construct(private PDO $pdo, private SchemaDriverIntrospector $introspector) {}
 
     public static function isLegacyRenamedColumn(string $tableName, string $colName): bool
     {
@@ -114,25 +103,32 @@ final readonly class LegacyColumnRenameReconciler
     private function dropTableLegacyColumns(string $tableName, string $driver): int
     {
         $liveCols = $this->introspector->fetchLiveColumns($tableName, $driver);
-        $quotedTable = SqlIdentifierValidator::quote($tableName);
+        $qTbl = SqlIdentifierValidator::quote($tableName);
         $dropped = 0;
-
         foreach (self::RENAME_RULES as $rule) {
-            $legacy = $rule['legacy_col'];
-            $target = $rule['target_col'];
+            [$legacy, $target] = [$rule['legacy_col'], $rule['target_col']];
             if (!str_ends_with($tableName, $rule['suffix']) || !isset($liveCols[$legacy], $liveCols[$target])) {
                 continue;
             }
-            if ($this->execSafe(sprintf(
-                'ALTER TABLE %s DROP COLUMN %s',
-                $quotedTable,
-                SqlIdentifierValidator::quote($legacy)
-            ))) {
+            if (!$this->isRenameCopyVerified($qTbl, $legacy, $target)) {
+                error_log(self::LOG_PREFIX . "Keeping {$tableName}.{$legacy}: uncopied rows remain.");
+                continue;
+            }
+            if ($this->execSafe("ALTER TABLE {$qTbl} DROP COLUMN " . SqlIdentifierValidator::quote($legacy))) {
                 $dropped++;
             }
         }
-
         return $dropped;
+    }
+    private function isRenameCopyVerified(string $qTbl, string $legacy, string $target): bool
+    {
+        [$qL, $qT] = [SqlIdentifierValidator::quote($legacy), SqlIdentifierValidator::quote($target)];
+        try {
+            $s = $this->pdo->query(
+                "SELECT COUNT(*) FROM {$qTbl} WHERE {$qL} IS NOT NULL AND {$qL} <> '' AND ({$qT} IS NULL OR {$qT} = '')"
+            );
+            return $s !== false && (int) $s->fetchColumn() === 0;
+        } catch (Exception $e) { error_log(self::LOG_PREFIX . $e->getMessage()); return false; }
     }
 
     /**
@@ -322,65 +318,40 @@ final readonly class LegacyColumnRenameReconciler
     {
         try {
             $stmt = $this->pdo->query('SELECT COUNT(*) FROM ' . SqlIdentifierValidator::quote($tableName));
-
             return $stmt !== false && (int) $stmt->fetchColumn() === 0;
-        } catch (Exception $e) {
-            error_log(self::LOG_PREFIX . $e->getMessage());
-
-            return false;
-        }
+        } catch (Exception $e) { error_log(self::LOG_PREFIX . $e->getMessage()); return false; }
     }
-
     private function execSafe(string $sql): bool
     {
-        try {
-            $this->pdo->exec($sql);
-
-            return true;
-        } catch (Exception $e) {
-            error_log(self::LOG_PREFIX . $e->getMessage());
-
-            return false;
-        }
+        try { $this->pdo->exec($sql); return true; }
+        catch (Exception $e) { error_log(self::LOG_PREFIX . $e->getMessage()); return false; }
     }
-
     private function reconcileSingleTable(string $tableName, string $driver): int
     {
         $applied = 0;
         $liveCols = $this->introspector->fetchLiveColumns($tableName, $driver);
-        $quotedTable = SqlIdentifierValidator::quote($tableName);
-
+        $qTbl = SqlIdentifierValidator::quote($tableName);
         foreach (self::RENAME_RULES as $rule) {
-            if (!str_ends_with($tableName, $rule['suffix'])) {
+            [$legacy, $target] = [$rule['legacy_col'], $rule['target_col']];
+            if (!str_ends_with($tableName, $rule['suffix']) || !isset($liveCols[$legacy], $liveCols[$target])) {
                 continue;
             }
-            $legacy = $rule['legacy_col'];
-            $target = $rule['target_col'];
-            if (!isset($liveCols[$legacy]) || !isset($liveCols[$target])) {
-                continue;
-            }
-
-            [$quotedLegacy, $quotedTarget] = [
-                SqlIdentifierValidator::quote($legacy), SqlIdentifierValidator::quote($target),
-            ];
+            [$qLeg, $qTgt] = [SqlIdentifierValidator::quote($legacy), SqlIdentifierValidator::quote($target)];
             try {
                 if ($driver !== 'sqlite' && $rule['relax_mysql_type'] !== null
                     && ($liveCols[$legacy]['nullable'] ?? true) === false
                 ) {
-                    $relaxType = $rule['relax_mysql_type'];
-                    $this->pdo->exec("ALTER TABLE {$quotedTable} MODIFY COLUMN {$quotedLegacy} {$relaxType}");
+                    $this->pdo->exec("ALTER TABLE {$qTbl} MODIFY COLUMN {$qLeg} {$rule['relax_mysql_type']}");
                 }
                 $this->pdo->exec(
-                    "UPDATE {$quotedTable} SET {$quotedTarget} = {$quotedLegacy} "
-                    . "WHERE ({$quotedTarget} IS NULL OR {$quotedTarget} = '') "
-                    . "AND {$quotedLegacy} IS NOT NULL AND {$quotedLegacy} <> ''"
+                    "UPDATE {$qTbl} SET {$qTgt} = {$qLeg} WHERE ({$qTgt} IS NULL OR {$qTgt} = '') "
+                    . "AND {$qLeg} IS NOT NULL AND {$qLeg} <> ''"
                 );
                 $applied++;
             } catch (Exception $e) {
-                error_log(sprintf('[LegacyColumnRenameReconciler] %s: %s', $tableName, $e->getMessage()));
+                error_log(sprintf('%s%s: %s', self::LOG_PREFIX, $tableName, $e->getMessage()));
             }
         }
-
         return $applied;
     }
 

@@ -27,6 +27,9 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
     private const string SQL_INSERT = 'INSERT INTO';
     private const string DRIVER_SQLITE = 'sqlite';
     private const string TABLE_MODULES = 'core_module_records';
+    private const string SHOP_CUSTOMER_MODULES_SQL = "('shop_orders', 'shop_cart', 'shop_checkout', "
+        . "'shop_inquiries', 'shop_newsletter', 'shop_product_chats', 'shop_tickets', "
+        . "'shop_returns', 'shop_complaints')";
     private const string SQL_SETTINGS_COLS = '(`category`, `setting_key`, `setting_value`, '
         . '`value_type`, `description`, `is_system`, `created_by`, `owner`) VALUES ';
 
@@ -126,15 +129,11 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
             ['general', 'timezone', 'UTC', 'string', 'Default tier timezone'],
             ['security', 'session_lifetime_seconds', '28800', 'integer', 'Authenticated session lifetime in seconds'],
             ['ui', 'datagrid_default_limit', '25', 'integer', 'Default DataGrid page size'],
+            ['general', 'record_360_timeline_default_limit', '10', 'integer', 'Default 360 timeline page size'],
+            ['general', 'record_360_relation_default_limit', '5', 'integer', 'Default 360 right-column tab page size'],
         ];
         foreach ($defaults as [$cat, $key, $val, $type, $desc]) {
-            $stmt->execute([
-                ':cat' => $cat,
-                ':skey' => $key,
-                ':sval' => $val,
-                ':vtype' => $type,
-                ':descr' => $desc,
-            ]);
+            $stmt->execute([':cat' => $cat, ':skey' => $key, ':sval' => $val, ':vtype' => $type, ':descr' => $desc]);
         }
     }
 
@@ -195,12 +194,27 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
             "SELECT 1, `id`, `name`, {$tierId}, 1, 1, 1, 1 FROM {$modulesTable} WHERE `is_active` = 1{$dupAdmin}";
         $pdo->exec($adminSql);
 
-        // Profile 2: View Only (ReadOnly)
+        // Profile 2: View Only (ReadOnly / Storefront Guest)
         $readSql = "{$verb} {$profileModulesTable} " .
             '(`profile_id`, `module_id`, `module_name`, `tier_id`, `can_view`, `can_create`, ' .
             '`can_edit`, `can_delete`) ' .
             "SELECT 2, `id`, `name`, {$tierId}, 1, 0, 0, 0 FROM {$modulesTable} WHERE `is_active` = 1{$dupRead}";
         $pdo->exec($readSql);
+
+        if ($prefix === AppTier::shop()->prefix() || $tierId === AppTier::shop()->tierId()) {
+            $dupCust = $isSqlite
+                ? ''
+                : ' ON DUPLICATE KEY UPDATE `can_view` = 1, `can_create` = 1, `can_edit` = VALUES(`can_edit`), '
+                    . '`can_delete` = 0, `module_id` = VALUES(`module_id`), `tier_id` = VALUES(`tier_id`)';
+            $pdo->exec(
+                "{$verb} {$profileModulesTable} (`profile_id`, `module_id`, `module_name`, `tier_id`, "
+                . '`can_view`, `can_create`, `can_edit`, `can_delete`) '
+                . "SELECT 3, `id`, `name`, {$tierId}, 1, 1, "
+                . "CASE WHEN `name` IN ('shop_orders', 'shop_cart') THEN 1 ELSE 0 END, 0 "
+                . "FROM {$modulesTable} WHERE `is_active` = 1 AND `name` IN " . self::SHOP_CUSTOMER_MODULES_SQL
+                . $dupCust
+            );
+        }
     }
 
     private function provisionProfileFields(PDO $pdo, string $prefix, int $tierId = 1): void
@@ -214,30 +228,22 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
 
         $isSqlite = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === self::DRIVER_SQLITE;
         $verb = $isSqlite ? self::SQL_INSERT_REPLACE : self::SQL_INSERT;
-        $dupEdit = $isSqlite
-            ? ''
-            : ' ON DUPLICATE KEY UPDATE `permission` = \'edit\', ' .
-              '`module_id` = VALUES(`module_id`), `tier_id` = VALUES(`tier_id`)';
-        $dupView = $isSqlite
-            ? ''
-            : ' ON DUPLICATE KEY UPDATE `permission` = \'view\', ' .
-              '`module_id` = VALUES(`module_id`), `tier_id` = VALUES(`tier_id`)';
+        $dupEdit = $isSqlite ? '' : " ON DUPLICATE KEY UPDATE `permission` = 'edit', "
+            . '`module_id` = VALUES(`module_id`), `tier_id` = VALUES(`tier_id`)';
+        $dupView = $isSqlite ? '' : " ON DUPLICATE KEY UPDATE `permission` = 'view', "
+            . '`module_id` = VALUES(`module_id`), `tier_id` = VALUES(`tier_id`)';
 
-        // Profile 1: Edit permissions on all active fields
-        $adminFieldsSql = "{$verb} {$profileFieldsTable} " .
-            '(`profile_id`, `module_id`, `module_name`, `tier_id`, `field_key`, `permission`) ' .
-            "SELECT 1, m.`id`, m.`name`, {$tierId}, f.`field_key`, 'edit' " .
-            "FROM {$fieldsTable} f JOIN {$modulesTable} m ON m.`id` = f.`module_id` " .
-            "WHERE m.`is_active` = 1{$dupEdit}";
-        $pdo->exec($adminFieldsSql);
-
-        // Profile 2: View permissions on all active fields
-        $readFieldsSql = "{$verb} {$profileFieldsTable} " .
-            '(`profile_id`, `module_id`, `module_name`, `tier_id`, `field_key`, `permission`) ' .
-            "SELECT 2, m.`id`, m.`name`, {$tierId}, f.`field_key`, 'view' " .
-            "FROM {$fieldsTable} f JOIN {$modulesTable} m ON m.`id` = f.`module_id` " .
-            "WHERE m.`is_active` = 1{$dupView}";
-        $pdo->exec($readFieldsSql);
+        // Profile 1 & 2: Edit / View permissions on all active fields
+        $cols = '(`profile_id`, `module_id`, `module_name`, `tier_id`, `field_key`, `permission`)';
+        $from = "FROM {$fieldsTable} f JOIN {$modulesTable} m ON m.`id` = f.`module_id` WHERE m.`is_active` = 1";
+        $pdo->exec(
+            "{$verb} {$profileFieldsTable} {$cols} SELECT 1, m.`id`, m.`name`, {$tierId}, f.`field_key`, "
+            . "'edit' {$from}{$dupEdit}"
+        );
+        $pdo->exec(
+            "{$verb} {$profileFieldsTable} {$cols} SELECT 2, m.`id`, m.`name`, {$tierId}, f.`field_key`, "
+            . "'view' {$from}{$dupView}"
+        );
     }
 
     private function provisionProfileActions(PDO $pdo, string $prefix, int $tierId = 1): void
@@ -324,10 +330,16 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
             $cols = '(`profile_id`, `module_id`, `module_name`, `tier_id`, '
                 . '`can_view`, `can_create`, `can_edit`, `can_delete`)';
             $mFrom = "FROM `{$modTable}` WHERE `is_active` = 1";
-            \App\Core\Installer\Service\TierCatalogTableSyncHelper::execBatch($pdo, [
+            $batch = [
                 "{$verb} `{$pMod}` {$cols} SELECT 1, `id`, `name`, {$tierExpr}, 1, 1, 1, 1 {$mFrom}",
                 "{$verb} `{$pMod}` {$cols} SELECT 2, `id`, `name`, {$tierExpr}, 1, 0, 0, 0 {$mFrom}",
-            ]);
+            ];
+            if ($prefix === AppTier::shop()->prefix() || $tierId === AppTier::shop()->tierId()) {
+                $editExpr = "CASE WHEN `name` IN ('shop_orders', 'shop_cart') THEN 1 ELSE 0 END";
+                $batch[] = "{$verb} `{$pMod}` {$cols} SELECT 3, `id`, `name`, {$tierExpr}, 1, 1, {$editExpr}, 0 "
+                    . "{$mFrom} AND `name` IN " . self::SHOP_CUSTOMER_MODULES_SQL;
+            }
+            \App\Core\Installer\Service\TierCatalogTableSyncHelper::execBatch($pdo, $batch);
         }
         if (\App\Core\Installer\Service\TierCatalogTableSyncHelper::isBaseTable($pdo, $fld)
             && \App\Core\Installer\Service\TierCatalogTableSyncHelper::isBaseTable($pdo, $pFld)

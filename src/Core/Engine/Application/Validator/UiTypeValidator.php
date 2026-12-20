@@ -8,54 +8,45 @@ namespace App\Core\Engine\Application\Validator;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\Registry\BuiltInUiTypeDefinitions;
+use App\Core\Engine\Application\Registry\UiTypeRegistry;
+use App\Core\Engine\Application\Registry\UiTypeRegistryFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Application\Validator\Type\DateTimeUiTypeValidator;
-use App\Core\Engine\Application\Validator\Type\NumericUiTypeValidator;
-use App\Core\Engine\Application\Validator\Type\SecurityUiTypeValidator;
-use App\Core\Engine\Application\Validator\Type\SelectionUiTypeValidator;
-use App\Core\Engine\Application\Validator\Type\StructuredUiTypeValidator;
-use App\Core\Engine\Application\Validator\Type\TextualUiTypeValidator;
+use App\Core\Engine\Domain\Contract\UiTypeValueValidatorInterface;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use Yiisoft\Validator\Validator;
 use Yiisoft\Validator\ValidatorInterface;
 
 /**
- * Universal UiType Validation Facade.
+ * Universal UiType Validation Facade backed by `UiTypeRegistry`.
  *
- * Coordinates specialized validators across all 46 system UiTypes using Yii3 Validator
- * and domain engines (Brick\Math, Symfony HTML Sanitizer, ext-sodium, and IANA timezones).
+ * Delegates validation of all 53 built-in system UiTypes and module-registered custom UiTypes
+ * through the centralized `UiTypeRegistry`, falling back to the core composite validator for
+ * legacy short aliases (e.g. `email`, `integer`, `date`).
  *
  * @package App\Core\Engine\Application\Validator
  */
 final readonly class UiTypeValidator
 {
-    private NumericUiTypeValidator $numericValidator;
-    private TextualUiTypeValidator $textualValidator;
-    private DateTimeUiTypeValidator $dateTimeValidator;
-    private SelectionUiTypeValidator $selectionValidator;
-    private StructuredUiTypeValidator $structuredValidator;
-    private SecurityUiTypeValidator $securityValidator;
+    private UiTypeRegistry $registry;
+    private UiTypeValueValidatorInterface $fallbackCoreValidator;
 
     /**
      * @param ValidatorInterface|null $validator Optional Yii3 validator instance.
      * @param PermissionGuard|null    $guard     Optional permission guard (security checks fail closed when null).
+     * @param UiTypeRegistry|null     $registry  Optional central UiType registry (defaults to built-in 53 catalog).
      */
     public function __construct(
         ?ValidatorInterface $validator = null,
         ?PermissionGuard $guard = null,
+        ?UiTypeRegistry $registry = null,
     ) {
-        $v = $validator ?? new Validator();
-        $this->numericValidator = new NumericUiTypeValidator($v);
-        $this->textualValidator = new TextualUiTypeValidator($v);
-        $this->dateTimeValidator = new DateTimeUiTypeValidator();
-        $this->selectionValidator = new SelectionUiTypeValidator($v);
-        $this->structuredValidator = new StructuredUiTypeValidator($v);
-        $this->securityValidator = new SecurityUiTypeValidator($guard);
+        $this->registry = $registry ?? UiTypeRegistryFactory::createDefault(null, $guard, $validator);
+        $this->fallbackCoreValidator = BuiltInUiTypeDefinitions::createCoreValueValidator($validator, $guard);
     }
 
     /**
-     * Validates field value format against its UiType definition.
+     * Validates field value format against its registered UiType definition.
      *
      * @param FieldMetadata          $field    Field definition.
      * @param mixed                  $value    Non-empty value to validate.
@@ -67,13 +58,19 @@ final readonly class UiTypeValidator
         FieldMetadata $field,
         mixed $value,
         ?int $recordId = null,
-        ?PermissionContext $context = null
+        ?PermissionContext $context = null,
     ): ?string {
-        return $this->securityValidator->validate($field, $value, $recordId, $context)
-            ?? $this->numericValidator->validate($field, $value)
-            ?? $this->textualValidator->validate($field, $value)
-            ?? $this->dateTimeValidator->validate($field, $value)
-            ?? $this->selectionValidator->validate($field, $value)
-            ?? $this->structuredValidator->validate($field, $value);
+        $registeredValidator = $this->registry->get($field->uitypeName)?->validator();
+        if ($registeredValidator !== null) {
+            return $registeredValidator->validate($field, $value, $recordId, $context);
+        }
+        if (!BuiltInUiTypeDefinitions::isKnownBuiltInOrAlias($field->uitypeName)) {
+            return sprintf(
+                "Unknown or unregistered UiType '%s' (missing server-side validator).",
+                $field->uitypeName
+            );
+        }
+
+        return $this->fallbackCoreValidator->validate($field, $value, $recordId, $context);
     }
 }

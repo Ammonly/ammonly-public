@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Grid\Widget\DeclarativeWidgetInterface;
+use App\Core\Tier\Application\Policy\ProfileAllowListMatcher;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use ReflectionClass;
@@ -175,16 +176,12 @@ final readonly class ModuleWidgetAutoInstaller
     private static function canInstallWidget(PDO $pdo, array $config, string $profile, string $prefix): bool
     {
         $allowedProfiles = $config['allowed_profiles'] ?? null;
-        if (is_array($allowedProfiles) && $allowedProfiles !== []) {
-            $activeTier = AppTier::fromProfile($profile);
-            $matched = array_any(
-                $allowedProfiles,
-                static fn(mixed $p): bool => is_string($p)
-                    && ($p === $profile || AppTier::tryFromProfile($p) === $activeTier)
-            );
-            if (!$matched) {
-                return false;
-            }
+        if (
+            is_array($allowedProfiles)
+            && $allowedProfiles !== []
+            && !ProfileAllowListMatcher::isAllowed($allowedProfiles, $profile, true)
+        ) {
+            return false;
         }
 
         $sourceModule = (string) ($config['source_module']

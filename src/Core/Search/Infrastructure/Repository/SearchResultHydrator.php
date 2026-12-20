@@ -9,6 +9,7 @@ namespace App\Core\Search\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -134,7 +135,7 @@ final readonly class SearchResultHydrator
             return false;
         }
 
-        if ($ctx->actorTierId === 2 && !$guard->canRecord($ctx, $payload, 'read')) {
+        if (TierAccessPolicy::hasCompanyIsolationForContext($ctx) && !$guard->canRecord($ctx, $payload, 'read')) {
             return false;
         }
 

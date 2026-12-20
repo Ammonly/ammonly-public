@@ -77,9 +77,11 @@ final readonly class DockerGatewayConfigReconciler
                         return null;
                     }
                     $tlsMeta = self::extractTlsMetadata($existingNginx, $topology);
+                    $envPath = $root . '/.env.docker';
+                    $envVars = !is_link($envPath) ? DockerTierManifestResolver::parseEnvFile($envPath) : [];
                     $renderer = new DockerNginxConfigRenderer(new DockerTierManifestResolver($root));
 
-                    return $renderer->render($blueprint, $tlsMeta);
+                    return $renderer->render($blueprint, $tlsMeta, $envVars);
                 }
             );
         } catch (Exception $e) {

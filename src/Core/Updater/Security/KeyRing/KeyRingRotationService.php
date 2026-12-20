@@ -255,15 +255,15 @@ final readonly class KeyRingRotationService
 
         $rawSigs = is_array($decoded['signatures'] ?? null) ? $decoded['signatures'] : [];
         $payload = self::buildSignablePayload($decoded);
-        /** @var array<string, true> $verifiedNewRootIds */
-        $verifiedNewRootIds = [];
+        /** @var array<string, true> $verifiedNewRootFingerprints */
+        $verifiedNewRootFingerprints = [];
         foreach ($rawSigs as $sigItem) {
-            $verifiedKeyId = $this->resolveVerifiedRootKeyId($sigItem, $payload, $nextRing);
-            if ($verifiedKeyId !== null) {
-                $verifiedNewRootIds[$verifiedKeyId] = true;
+            $verifiedFingerprint = $this->resolveVerifiedRootKeyFingerprint($sigItem, $payload, $nextRing);
+            if ($verifiedFingerprint !== null) {
+                $verifiedNewRootFingerprints[$verifiedFingerprint] = true;
             }
         }
-        $validCount = count($verifiedNewRootIds);
+        $validCount = count($verifiedNewRootFingerprints);
         if ($validCount < $newThreshold) {
             throw new UpdaterException(sprintf(
                 'Keyring rotation incoming root quorum not met: %d distinct valid incoming root signature(s), '
@@ -285,7 +285,7 @@ final readonly class KeyRingRotationService
                 && !$entry->isRevoked()
                 && $entry->isTimeValid($this->simulatedNow)
             ) {
-                $map[$entry->keyId] = strtolower(trim($entry->algorithm) . ':' . trim($entry->publicKey));
+                $map[$entry->keyId] = JsonFileKeyRing::keyFingerprint($entry);
             }
         }
         ksort($map);
@@ -303,15 +303,15 @@ final readonly class KeyRingRotationService
 
         $requiredThreshold = $currentRing instanceof JsonFileKeyRing ? $currentRing->getRootThreshold() : 1;
         $payload = self::buildSignablePayload($decoded);
-        /** @var array<string, true> $verifiedRootKeyIds */
-        $verifiedRootKeyIds = [];
+        /** @var array<string, true> $verifiedRootFingerprints */
+        $verifiedRootFingerprints = [];
         foreach ($rawSigs as $sigItem) {
-            $verifiedKeyId = $this->resolveVerifiedRootKeyId($sigItem, $payload, $currentRing);
-            if ($verifiedKeyId !== null) {
-                $verifiedRootKeyIds[$verifiedKeyId] = true;
+            $verifiedFingerprint = $this->resolveVerifiedRootKeyFingerprint($sigItem, $payload, $currentRing);
+            if ($verifiedFingerprint !== null) {
+                $verifiedRootFingerprints[$verifiedFingerprint] = true;
             }
         }
-        $validCount = count($verifiedRootKeyIds);
+        $validCount = count($verifiedRootFingerprints);
         if ($validCount === 0) {
             throw new UpdaterException('Keyring rotation signature verification failed: active root key required.');
         }
@@ -324,7 +324,7 @@ final readonly class KeyRingRotationService
         }
     }
 
-    private function resolveVerifiedRootKeyId(
+    private function resolveVerifiedRootKeyFingerprint(
         mixed $sigItem,
         string $payload,
         KeyRingInterface $currentRing,
@@ -349,25 +349,28 @@ final readonly class KeyRingRotationService
         }
         $handler = $this->registry->find($algo);
 
-        return ($handler !== null && $handler->verify($payload, $sigB64, $entry->publicKey)) ? $entry->keyId : null;
+        return ($handler !== null && $handler->verify($payload, $sigB64, $entry->publicKey))
+            ? JsonFileKeyRing::keyFingerprint($entry)
+            : null;
     }
 
     private function assertAntiLockoutInvariants(JsonFileKeyRing $nextRing): void
     {
-        $activeRootCount = 0;
+        /** @var array<string, true> $activeRootFingerprints */
+        $activeRootFingerprints = [];
         $hasActiveRelease = false;
         foreach ($nextRing->getAllKeys() as $entry) {
             if (!$entry->isActive() || $entry->isRevoked() || !$entry->isTimeValid($this->simulatedNow)) {
                 continue;
             }
             if ($entry->role === KeyRingEntryDto::ROLE_ROOT) {
-                $activeRootCount++;
+                $activeRootFingerprints[JsonFileKeyRing::keyFingerprint($entry)] = true;
             } elseif ($entry->role === KeyRingEntryDto::ROLE_RELEASE) {
                 $hasActiveRelease = true;
             }
         }
 
-        if (!$hasActiveRelease || $activeRootCount < $nextRing->getRootThreshold()) {
+        if (!$hasActiveRelease || count($activeRootFingerprints) < $nextRing->getRootThreshold()) {
             throw new UpdaterException(
                 'Refusing self-locking keyring rotation: rotated keyring must retain active root quorum and release '
                 . 'keys.'

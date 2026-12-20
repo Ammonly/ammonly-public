@@ -26,11 +26,14 @@
    Universal Engine Action Icon Buttons (Transparent Background & Micro-Zoom)
    ========================================================================== */
 
-.btn-icon,
+.btn-icon:where(:not(.btn-primary, .btn-secondary, .btn-success, .btn-danger,
+    .btn-warning, .btn-info, .btn-dark, .btn-light, [class*="btn-outline-"])),
 .btn-ghost-secondary.btn-icon,
 .btn-ghost-primary.btn-icon,
 .btn-ghost-danger.btn-icon,
 .btn-ghost-success.btn-icon,
+.btn-ghost-warning.btn-icon,
+.btn-ghost-info.btn-icon,
 .engine-view-switch-btn,
 .extension-tab-add-btn,
 .btn-unlink-mm,
@@ -63,17 +66,20 @@
     border-color: transparent;
     box-shadow: none;
     outline: 2px solid transparent;
+    border-radius: 5px;
     text-decoration: none;
-    opacity: 0.82;
-    transition: opacity 0.15s ease, transform 0.15s ease, color 0.15s ease;
+    opacity: 0.85;
+    transition: opacity 0.14s ease, color 0.14s ease, background-color 0.14s ease;
 }
 
-.btn-icon:hover,
-.btn-icon:active,
-.btn-ghost-secondary.btn-icon:hover,
-.btn-ghost-primary.btn-icon:hover,
-.btn-ghost-danger.btn-icon:hover,
-.btn-ghost-success.btn-icon:hover,
+.btn-icon:where(:not(.btn-primary, .btn-secondary, .btn-success, .btn-danger,
+    .btn-warning, .btn-info, .btn-dark, .btn-light, [class*="btn-outline-"])):is(:hover, :active),
+.btn-ghost-secondary.btn-icon:is(:hover, :active),
+.btn-ghost-primary.btn-icon:is(:hover, :active),
+.btn-ghost-danger.btn-icon:is(:hover, :active),
+.btn-ghost-success.btn-icon:is(:hover, :active),
+.btn-ghost-warning.btn-icon:is(:hover, :active),
+.btn-ghost-info.btn-icon:is(:hover, :active),
 .engine-view-switch-btn:hover,
 .extension-tab-add-btn:hover,
 .btn-unlink-mm:hover,
@@ -100,14 +106,18 @@
 [id^="btn-edit-record-"]:hover,
 [id^="btn-wizard-edit-"]:hover,
 [id^="tab-add-btn-"]:hover {
-    background: transparent;
-    background-color: transparent;
+    background-color: #e8f1fc;
     border: none;
     border-color: transparent;
     box-shadow: none;
     text-decoration: none;
     opacity: 1;
-    transform: scale(1.22);
+}
+
+[data-bs-theme="dark"] .btn-icon:where(:not(.btn-primary, .btn-secondary, .btn-success, .btn-danger,
+    .btn-warning, .btn-info, .btn-dark, .btn-light, [class*="btn-outline-"])):is(:hover, :active) {
+    color: #bfdbfe;
+    background-color: #1e3a5f;
 }
 
 .btn-icon:focus-visible,
@@ -162,6 +172,7 @@
 [id^="btn-wizard-edit-"]:hover,
 [id^="tab-add-btn-"]:hover {
     color: #1a569b;
+    background-color: #e8f1fc;
 }
 
 [data-bs-theme="dark"] .btn-ghost-primary.btn-icon,
@@ -193,7 +204,28 @@
 [data-bs-theme="dark"] [id^="btn-edit-record-"]:hover,
 [data-bs-theme="dark"] [id^="btn-wizard-edit-"]:hover,
 [data-bs-theme="dark"] [id^="tab-add-btn-"]:hover {
-    color: #7dd3fc;
+    color: #bfdbfe;
+    background-color: #1e3a5f;
+}
+
+/* Semantic Success, Warning & Info Ghost Icon Accents (Prevent White-on-White Hover) */
+.btn-ghost-success.btn-icon { color: #15803d; }
+.btn-ghost-success.btn-icon:is(:hover, :active) { color: #14532d; background-color: #dcfce7; }
+[data-bs-theme="dark"] .btn-ghost-success.btn-icon { color: #4ade80; }
+[data-bs-theme="dark"] .btn-ghost-success.btn-icon:is(:hover, :active) {
+    color: #bbf7d0; background-color: #14532d;
+}
+.btn-ghost-warning.btn-icon { color: #b45309; }
+.btn-ghost-warning.btn-icon:is(:hover, :active) { color: #92400e; background-color: #fef3c7; }
+[data-bs-theme="dark"] .btn-ghost-warning.btn-icon { color: #fbbf24; }
+[data-bs-theme="dark"] .btn-ghost-warning.btn-icon:is(:hover, :active) {
+    color: #fef08a; background-color: #78350f;
+}
+.btn-ghost-info.btn-icon { color: #0369a1; }
+.btn-ghost-info.btn-icon:is(:hover, :active) { color: #075985; background-color: #e0f2fe; }
+[data-bs-theme="dark"] .btn-ghost-info.btn-icon { color: #38bdf8; }
+[data-bs-theme="dark"] .btn-ghost-info.btn-icon:is(:hover, :active) {
+    color: #bae6fd; background-color: #0c4a6e;
 }
 
 /* Danger Color Accents (Delete, Unlink) */
@@ -208,7 +240,8 @@
 .btn-unlink-mm:hover,
 .btn-delete-record:hover,
 [id^="btn-delete-"]:hover {
-    color: #b91c1c;
+    color: #991b1b;
+    background-color: #fee2e2;
 }
 
 [data-bs-theme="dark"] .btn-ghost-danger.btn-icon,
@@ -222,7 +255,8 @@
 [data-bs-theme="dark"] .btn-unlink-mm:hover,
 [data-bs-theme="dark"] .btn-delete-record:hover,
 [data-bs-theme="dark"] [id^="btn-delete-"]:hover {
-    color: #fca5a5;
+    color: #fecaca;
+    background-color: #7f1d1d;
 }
 
 /* Secondary Color Accents (Back, Cancel, Navigation, Close, Filters Gear, Clear) */
@@ -250,7 +284,8 @@
 #btn-back-record:hover,
 #btn-cancel-card-header:hover,
 #btn-cancel-record:hover {
-    color: var(--tblr-primary, #206bc4);
+    color: #1a569b;
+    background-color: #e8f1fc;
 }
 
 [data-bs-theme="dark"] .btn-ghost-secondary.btn-icon,
@@ -276,7 +311,8 @@
 [data-bs-theme="dark"] #btn-back-record:hover,
 [data-bs-theme="dark"] #btn-cancel-card-header:hover,
 [data-bs-theme="dark"] #btn-cancel-record:hover {
-    color: #38bdf8;
+    color: #bfdbfe;
+    background-color: #1e3a5f;
 }
 
 .engine-filter-tab-item .dropdown-menu.show {

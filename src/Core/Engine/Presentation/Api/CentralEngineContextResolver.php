@@ -173,7 +173,7 @@ final readonly class CentralEngineContextResolver
             $rawRecord = $remoteRes['data']['record'] ?? $remoteRes['record'] ?? $remoteRes['data'] ?? $remoteRes;
 
             return is_array($rawRecord)
-                ? $this->sanitizeRemoteRichTextFields($moduleName, $rawRecord)
+                ? $this->adaptRemoteRecordForWeb($moduleName, $rawRecord)
                 : [];
         }
 
@@ -199,38 +199,88 @@ final readonly class CentralEngineContextResolver
         }
     }
 
+    private const array STRUCTURED_JSON_WEB_UITYPES = [
+        'fields_selector', 'reminder_builder', 'tree_select', 'tree_categories', 'hierarchical_tree',
+        'multi_select', 'event_attendees', 'shared_emails', 'json_display', 'json', 'multi_image',
+        'images_gallery', '6003', '6007', '6009', '6015', '7006', '7009', '8002', '8003',
+    ];
+
     /**
+     * Adapts a canonical REST `/api/v1/*` remote record snapshot back to local `crudService->read()` shape.
+     *
      * @param array<string, mixed> $record
      * @return array<string, mixed>
      */
-    private function sanitizeRemoteRichTextFields(string $moduleName, array $record): array
+    private function adaptRemoteRecordForWeb(string $moduleName, array $record): array
     {
+        $fieldMap = [];
         $richKeys = [];
         try {
             $meta = $this->crudService->getMetadataRepository();
             $mod = $meta->findModule($moduleName);
             foreach ($meta->findFields($mod->id) as $field) {
-                if (
-                    $field instanceof FieldMetadata
-                    && in_array($field->uitypeName, ['editor_fullscreen', 'editor', 'rich_text'], true)
-                ) {
-                    $richKeys[$field->fieldKey] = true;
+                if ($field instanceof FieldMetadata) {
+                    $fieldMap[$field->fieldKey] = $field;
+                    if (in_array($field->uitypeName, ['editor_fullscreen', 'editor', 'rich_text'], true)) {
+                        $richKeys[$field->fieldKey] = true;
+                    }
                 }
             }
         } catch (Exception) {
+            $fieldMap = [];
             $richKeys = [];
         }
 
         foreach ($record as $key => $val) {
-            if (!is_string($val) || $val === '' || !str_contains($val, '<')) {
-                continue;
-            }
-            if (isset($richKeys[$key]) || $richKeys === []) {
-                $record[$key] = HtmlSanitizerService::sanitizeRichText($val);
+            $field = $fieldMap[$key] ?? null;
+            $record[$key] = $this->adaptRemoteFieldValue($key, $val, $field, $record, $richKeys);
+            if (
+                $field !== null
+                && ($field->hasRelation() || $field->uitypeName === 'relation_polymorphic')
+                && !isset($record[$key . '_label'])
+                && isset($record[$key . '_display'])
+                && is_string($record[$key . '_display'])
+            ) {
+                $record[$key . '_label'] = $record[$key . '_display'];
             }
         }
 
         return $record;
+    }
+
+    /**
+     * @param array<string, mixed> $record
+     * @param array<string, bool>  $richKeys
+     */
+    private function adaptRemoteFieldValue(
+        string $key,
+        mixed $val,
+        ?FieldMetadata $field,
+        array $record,
+        array $richKeys,
+    ): mixed {
+        if (is_string($val) && $val !== '' && str_contains($val, '<') && (isset($richKeys[$key]) || $richKeys === [])) {
+            return HtmlSanitizerService::sanitizeRichText($val);
+        }
+        if ($field === null) {
+            return $val;
+        }
+        $type = strtolower(trim($field->uitypeName));
+        $disp = $record[$key . '_display'] ?? null;
+
+        return match (true) {
+            is_array($val) && $key !== 'structures' && in_array($type, self::STRUCTURED_JSON_WEB_UITYPES, true)
+                => json_encode($val, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '[]',
+            is_bool($val) && in_array($type, ['boolean_toggle', 'boolean', 'toggle', '5001'], true)
+                => $val ? '1' : '0',
+            is_string($val) && in_array($type, ['datetime_picker', 'datetime', '4002'], true)
+                => (preg_replace('/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})Z$/', '$1 $2', $val) ?? $val),
+            (is_int($val) || is_float($val)) && in_array($type, ['currency_amount', 'currency', '3001'], true)
+                => (is_string($disp) && preg_match('/^-?\d+(?:\.\d+)?$/', $disp) === 1)
+                    ? $disp
+                    : number_format((float) $val, 2, '.', ''),
+            default => $val,
+        };
     }
 
     public function fetchNavigation(

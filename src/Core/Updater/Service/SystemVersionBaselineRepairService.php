@@ -13,7 +13,6 @@ use App\Core\Installer\Service\InstallerReleaseVersionResolver;
 use App\Core\Installer\Service\TierCatalogTableSyncHelper;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
-use App\Core\Updater\Domain\Repository\SystemVersionRepositoryInterface;
 use App\Core\Updater\Infrastructure\Repository\SqlSystemVersionRepository;
 use App\Shared\Infrastructure\Config\InstanceConfigPaths;
 use Exception;
@@ -80,6 +79,9 @@ final readonly class SystemVersionBaselineRepairService
         }
         $earliestRow = $this->fetchEarliestRow($pdo, $verTable);
         $ver = $this->resolveBaselineVersion($pdo, $projectRoot, $prefix, $earliestRow, $isFreshInstall);
+        if ($ver === '') {
+            return false;
+        }
         $epoch = $isFreshInstall ? InstallerReleaseVersionResolver::resolveEpoch($projectRoot) : 1;
         $ts = self::resolveInitialInstallTimestamp($projectRoot, $pdo, $earliestRow);
         $msg = $isFreshInstall
@@ -233,14 +235,14 @@ final readonly class SystemVersionBaselineRepairService
             $fromVer = ltrim(trim((string) ($earliestRow['from_version'] ?? '')), 'vV');
             return preg_match(self::SAFE_SEMVER_REGEX, $fromVer) === 1
                 ? $fromVer
-                : SystemVersionRepositoryInterface::INITIAL_BASELINE_VERSION;
+                : (string) ($earliestRow['version'] ?? '');
         }
         $panelVer = $prefix !== AppTier::panel()->prefix() ? self::queryPanelBaselineColumn($pdo, 'version') : null;
         $cleanPanel = $panelVer !== null ? ltrim($panelVer, 'vV') : '';
         $manifestData = self::readJsonFileSafe(rtrim($projectRoot, '/\\') . '/manifest.json');
         $fallbackVer = is_array($manifestData) && empty($manifestData['from_version'])
             ? InstallerReleaseVersionResolver::resolveVersion($projectRoot)
-            : SystemVersionRepositoryInterface::INITIAL_BASELINE_VERSION;
+            : '';
 
         return preg_match(self::SAFE_SEMVER_REGEX, $cleanPanel) === 1 ? $cleanPanel : $fallbackVer;
     }

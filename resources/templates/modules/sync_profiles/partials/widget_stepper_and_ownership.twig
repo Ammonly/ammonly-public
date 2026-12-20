@@ -152,10 +152,13 @@
                 <button type="submit" class="btn btn-sm btn-primary py-1 px-2">
                     {{ 'Save options'|trans }}
                 </button>
+                {% set del_m_url = (base_path|default('')) ~ '/htmx/sync/profiles/'
+                    ~ profile.id ~ '/module/' ~ selected_module.id ~ '/delete' %}
                 <button type="button"
                         class="btn btn-icon btn-sm btn-outline-danger"
-                        hx-delete="/htmx/sync/profiles/{{ profile.id }}/module/{{ selected_module.id }}"
+                        hx-delete="{{ del_m_url }}"
                         hx-target="#sync-profile-manager-root"
+                        hx-confirm="{{ 'sync_confirm_delete_module_pair'|trans|default('Remove this module pair?') }}"
                         aria-label="{{ 'sync_delete_module_pair'|trans }}"
                         title="{{ 'sync_delete_module_pair'|trans }}">
                     <i class="bi bi-trash" aria-hidden="true"></i>

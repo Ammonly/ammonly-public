@@ -3,80 +3,280 @@
 "use strict";
 
 /**
- * Ammonly Record Form - Client-side & Server-side Validation Handler.
- * Implements interactive Spotlight walkthrough mode, right-side pointer arrow hints,
- * tab error indicators & badges, friendly translated labels, and real-time completion tracking.
+ * Ammonly Record Form - Client-side & Server-side Validation Adapter.
  * @package Ammonly\Engine\Assets
  */
 (function (root) {
-    const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const __t = (s) => (root.AmmonlyUtils?.t || root.t)?.(s) ?? s;
+    const ROW_SEL = ".engine-form-field-group, .engine-hero-title-group, .engine-descriptive-field-card";
     const VIEW_SCOPE_SEL = ".engine-quick-view-wrapper:not(.d-none), .engine-full-view-wrapper:not(.d-none)";
-    const INVALID_GROUP_SEL = ".engine-form-field-group.is-invalid, .engine-descriptive-field-card.is-invalid, " +
-        ".engine-hero-title-group.is-invalid";
-    function getAlertContainer(form) {
-        return document.getElementById("form-alert-container") || form?.querySelector(".modal-alert-container");
-    }
-    function parseTimestamp(val) {
-        return (root.AmmonlyAdvancedUiTypes?.parseDateTime || ((v) => new Date(v)))(val)?.getTime?.() ?? Number.NaN;
-    }
-    /** Clears all validation error messages, borders, badges, and spotlight styling. */
-    function clearFormErrors(form) {
-        delete form.dataset.lastTourIndex;
-        form.classList.remove("engine-form-spotlight-active");
-        form.closest(".modal-dialog")?.classList.remove("modal-dialog-spotlight");
-        form.querySelectorAll(".engine-field-pointer-hint, .engine-tab-error-badge").forEach((el) => el.remove());
-        form.querySelectorAll(".is-invalid, .has-validation-error, [id^='password-row-']")
-            .forEach((el) => el.classList.remove("is-invalid", "has-validation-error", "border-danger"));
-        form.querySelectorAll(".invalid-feedback")
-            .forEach((el) => { el.textContent = ""; el.classList.add("visually-hidden"); });
-        document.querySelectorAll(".engine-section-tab-btn.has-validation-error, .engine-tab-error-badge")
-            .forEach((el) => {
-                el.classList.remove("has-validation-error");
-                if (el.tagName !== "BUTTON") el.remove();
+    const INVALID_GROUP_SEL = ".engine-form-field-group.is-invalid, .engine-descriptive-field-card.is-invalid, "
+        + ".engine-hero-title-group.is-invalid";
+
+    function createStandaloneCore() {
+        const cssEscape = (v) => {
+            const s = String(v ?? "");
+            return typeof CSS !== "undefined" && typeof CSS.escape === "function"
+                ? CSS.escape(s) : s.replace(/([^\w-])/g, "\\$1");
+        };
+        const normalizeFieldKey = (k, id = "") => (k ? String(k) : String(id || "").replace(
+            /^(field|display|select|quick-field)-/, ""
+        )).replace(/\[\]$/, "");
+        const fieldSelector = (cleanKey) => {
+            const k = cssEscape(cleanKey);
+            return `[name="${k}"], [name="${k}[]"], #field-${k}, `
+                + `#quick-field-${k}, #display-${k}, #select-${k}, [data-field-key="${k}"]`;
+        };
+        const getFieldLabel = (input, fieldKey) => {
+            if (input?.dataset?.label) return input.dataset.label;
+            const txt = input?.closest?.(ROW_SEL)?.querySelector?.(".engine-field-label-text")
+                ?.textContent?.trim().replace(/[:*]/g, "").trim();
+            if (txt) return txt;
+            const ph = input?.getAttribute?.("placeholder");
+            return (ph && !ph.startsWith("••••")) ? ph : fieldKey;
+        };
+        const unlinkDesc = (el, errId) => {
+            const cur = el?.getAttribute?.("aria-describedby") || "";
+            if (!cur) return;
+            const next = cur.split(/\s+/).filter((id) => id && (errId ? id !== errId : !id.startsWith("error-")));
+            if (next.length) el.setAttribute("aria-describedby", next.join(" "));
+            else el.removeAttribute?.("aria-describedby");
+        };
+        const upsertPointerHint = (row, cleanKey, errorMsg) => {
+            if (!row) return;
+            row.classList.add("is-invalid");
+            const existing = row.querySelector(".engine-field-pointer-hint");
+            if (existing) {
+                const txt = existing.querySelector(".engine-pointer-text");
+                if (txt && errorMsg) txt.textContent = errorMsg;
+                return;
+            }
+            const hint = Object.assign(document.createElement("div"), {
+                className: "engine-field-pointer-hint", id: `hint-${cleanKey}`,
             });
-        const alertBox = getAlertContainer(form);
-        if (alertBox) { alertBox.replaceChildren(); alertBox.classList.add("d-none"); }
+            hint.setAttribute("aria-hidden", "true");
+            const icon = Object.assign(document.createElement("i"), {
+                className: "bi bi-arrow-left-circle-fill engine-pointer-arrow",
+            });
+            const span = Object.assign(document.createElement("span"), {
+                className: "engine-pointer-text", textContent: errorMsg || __t("Required field"),
+            });
+            hint.append(icon, span);
+            row.appendChild(hint);
+        };
+        const applyFieldError = (form, cleanKey, rawError, options = {}) => {
+            const k = cssEscape(cleanKey);
+            const errorMsg = Array.isArray(rawError) ? rawError.join(", ") : String(rawError?.message ?? rawError);
+            const inputs = form.querySelectorAll(fieldSelector(cleanKey));
+            let firstVisible = null;
+            const focusSel = "input:not([type='hidden']), select, textarea";
+            inputs.forEach((input) => {
+                input.classList.add("is-invalid");
+                input.setAttribute?.("aria-invalid", "true");
+                input.tomselect?.control?.classList.add("is-invalid");
+                input.tomselect?.wrapper?.classList.add("is-invalid");
+                upsertPointerHint(
+                    input.closest?.(ROW_SEL) || (options.fallbackParent ? input.parentElement : null),
+                    cleanKey,
+                    errorMsg
+                );
+                const errId = `error-${cleanKey}`;
+                const cur = input.getAttribute?.("aria-describedby") || "";
+                if (!cur.split(/\s+/).includes(errId)) {
+                    input.setAttribute?.("aria-describedby", cur ? `${cur} ${errId}` : errId);
+                }
+                const focusEl = input.matches?.(focusSel) ? input : (input.querySelector?.(focusSel) || input);
+                if (!firstVisible && !focusEl.closest?.(".d-none, [hidden]") && !focusEl.disabled) {
+                    firstVisible = focusEl;
+                }
+            });
+            form.querySelectorAll(`#password-row-${k}, [id^="password-row-${k}"]`).forEach((pwdRow) => {
+                pwdRow.classList.add("is-invalid", "border-danger");
+                pwdRow.closest?.(".engine-form-field-group")?.classList.add("is-invalid");
+            });
+            form.querySelectorAll(`#error-${k}`).forEach((fb) => {
+                fb.textContent = errorMsg;
+                fb.classList.remove("d-none", "visually-hidden");
+            });
+            return firstVisible || inputs[0] || null;
+        };
+        const clearFieldError = (form, cleanKey) => {
+            const k = cssEscape(cleanKey);
+            form.querySelectorAll(fieldSelector(cleanKey)).forEach((inp) => {
+                inp.classList.remove("is-invalid");
+                inp.removeAttribute?.("aria-invalid");
+                inp.tomselect?.control?.classList.remove("is-invalid");
+                inp.tomselect?.wrapper?.classList.remove("is-invalid");
+                unlinkDesc(inp, `error-${cleanKey}`);
+                const grp = inp.closest?.(ROW_SEL);
+                grp?.classList.remove("is-invalid");
+                grp?.querySelector?.(".engine-field-pointer-hint")?.remove();
+            });
+            form.querySelectorAll(`#password-row-${k}, [id^="password-row-${k}"]`)
+                .forEach((r) => r.classList.remove("is-invalid", "border-danger"));
+            form.querySelectorAll(`#error-${k}`).forEach((fb) => {
+                fb.textContent = "";
+                fb.classList.add("d-none");
+                fb.classList.remove("visually-hidden");
+            });
+        };
+        const clearFormErrors = (form, alertBox) => {
+            if (!form) return;
+            if (form.dataset) delete form.dataset.lastTourIndex;
+            form.classList.remove("engine-form-spotlight-active");
+            form.closest?.(".modal-dialog")?.classList.remove("modal-dialog-spotlight");
+            form.querySelectorAll(".engine-field-pointer-hint, .engine-tab-error-badge").forEach((el) => el.remove());
+            form.querySelectorAll(".is-invalid, .has-validation-error, [id^='password-row-']").forEach((el) => {
+                el.classList.remove("is-invalid", "has-validation-error", "border-danger");
+                el.removeAttribute?.("aria-invalid");
+                unlinkDesc(el, null);
+            });
+            form.querySelectorAll(".invalid-feedback").forEach((fb) => {
+                fb.textContent = "";
+                fb.classList.add("d-none");
+                fb.classList.remove("visually-hidden");
+            });
+            document.querySelectorAll?.(".engine-section-tab-btn.has-validation-error, .engine-tab-error-badge")
+                ?.forEach((el) => {
+                    el.classList.remove("has-validation-error");
+                    if (el.tagName !== "BUTTON") el.remove();
+                });
+            if (alertBox) { alertBox.replaceChildren(); alertBox.classList.add("d-none"); }
+        };
+        const updateTabErrorBadges = (form) => {
+            if (!form) return;
+            const scope = form.querySelector(VIEW_SCOPE_SEL) || form;
+            scope.querySelectorAll(".tab-pane").forEach((pane) => {
+                if (!pane.id) return;
+                const pid = cssEscape(pane.id);
+                const sel = `[data-bs-target="#${pid}"], [href="#${pid}"], [data-section-target="#${pid}"]`;
+                const tabBtn = form.querySelector(sel) || document.querySelector?.(sel);
+                if (!tabBtn) return;
+                const count = pane.querySelectorAll(INVALID_GROUP_SEL).length;
+                tabBtn.classList.toggle("has-validation-error", count > 0);
+                let badge = tabBtn.querySelector(".engine-tab-error-badge");
+                if (count > 0) {
+                    if (!badge) {
+                        badge = document.createElement("span");
+                        badge.className = "badge bg-danger text-white rounded-pill ms-1 engine-tab-error-badge";
+                        tabBtn.appendChild(badge);
+                    }
+                    badge.textContent = String(count);
+                } else badge?.remove();
+            });
+        };
+        const activateTabForField = (form, field) => {
+            const tabPane = field?.closest?.(".tab-pane");
+            if (!tabPane?.id) return;
+            const pid = cssEscape(tabPane.id);
+            const sel = `[data-bs-target="#${pid}"], [href="#${pid}"], [data-section-target="#${pid}"]`;
+            const tabBtn = form?.querySelector?.(sel) || document.querySelector?.(sel);
+            if (tabBtn && root.bootstrap?.Tab) {
+                try { root.bootstrap.Tab.getOrCreateInstance(tabBtn).show(); } catch { tabBtn.click?.(); }
+            } else tabBtn?.click?.();
+            if (!tabPane.classList.contains("active")) {
+                tabPane.parentElement?.querySelectorAll?.(".tab-pane.active")
+                    ?.forEach((p) => p.classList.remove("show", "active"));
+                tabPane.classList.add("show", "active");
+                tabBtn?.classList.add("active");
+                tabBtn?.setAttribute?.("aria-selected", "true");
+            }
+        };
+        const focusInvalidField = (field) => {
+            if (!field) return;
+            if (field.classList?.contains("tomselected") && field.tomselect) {
+                try { field.tomselect.focus(); return; } catch (err) { root.AmmonlyDebug?.(err); }
+            }
+            try {
+                field.focus?.({ preventScroll: true });
+                if (typeof field.select === "function" && field.type !== "button") field.select();
+            } catch (err) { root.AmmonlyDebug?.(err); }
+            field.scrollIntoView?.({ behavior: "smooth", block: "center" });
+        };
+        const createAlertBanner = (errors) => {
+            const cls = "alert alert-danger alert-dismissible fade show d-flex align-items-center gap-2 mb-2 shadow-sm";
+            const box = Object.assign(document.createElement("div"), { className: cls });
+            box.setAttribute("role", "alert");
+            const icon = Object.assign(document.createElement("i"), {
+                className: "bi bi-exclamation-triangle-fill fs-4 flex-shrink-0 text-danger",
+            });
+            icon.setAttribute("aria-hidden", "true");
+            const col = Object.assign(document.createElement("div"), { className: "flex-grow-1 small" });
+            errors.forEach((m) => col.appendChild(Object.assign(document.createElement("div"), {
+                textContent: String(m ?? ""),
+            })));
+            const closeBtn = Object.assign(document.createElement("button"), {
+                type: "button", className: "btn-close",
+            });
+            closeBtn.setAttribute("data-bs-dismiss", "alert");
+            closeBtn.setAttribute("aria-label", __t("Close"));
+            box.append(icon, col, closeBtn);
+            return box;
+        };
+        const partitionErrors = (form, errors) => {
+            const fieldErrors = [];
+            const unmappedErrors = [];
+            for (const [rawKey, rawMsg] of Object.entries(errors || {})) {
+                const cleanKey = normalizeFieldKey(rawKey);
+                const msg = Array.isArray(rawMsg) ? rawMsg.join(", ") : String(rawMsg);
+                if (cleanKey && form?.querySelector?.(fieldSelector(cleanKey))) {
+                    fieldErrors.push({ key: cleanKey, msg });
+                } else unmappedErrors.push(msg);
+            }
+            return { fieldErrors, unmappedErrors };
+        };
+        const hasRemainingFieldErrors = (form) => Boolean(
+            (form?.querySelector?.(VIEW_SCOPE_SEL) || form)?.querySelectorAll?.(INVALID_GROUP_SEL)?.length
+        );
+        return {
+            cssEscape, normalizeFieldKey, fieldSelector, getFieldLabel, applyFieldError, clearFieldError,
+            clearFormErrors, updateTabErrorBadges, activateTabForField, focusInvalidField, createAlertBanner,
+            partitionErrors, hasRemainingFieldErrors,
+        };
     }
-    /** Extracts friendly translated label for user-facing error messages. */
-    function getFieldLabel(input, fieldKey) {
-        if (input.dataset.label) return input.dataset.label;
-        const labelEl = input.closest(".engine-form-field-group, .engine-descriptive-field-card")
-            ?.querySelector(".engine-field-label-text");
-        const txt = labelEl?.textContent.trim().replace(/[:*]/g, "").trim();
-        if (txt) return txt;
-        const placeholder = input.getAttribute("placeholder");
-        return (placeholder && !placeholder.startsWith("••••")) ? placeholder : fieldKey;
+
+    const getCore = () => root.AmmonlyFormValidationCore || (root.AmmonlyFormValidationCore = createStandaloneCore());
+    const getAlertContainer = (form) => document.getElementById("form-alert-container")
+        || form?.querySelector?.(".modal-alert-container");
+    const parseTimestamp = (val) =>
+        (root.AmmonlyAdvancedUiTypes?.parseDateTime || ((v) => new Date(v)))(val)?.getTime?.() ?? Number.NaN;
+
+    function clearFormErrors(form) {
+        getCore().clearFormErrors(form, getAlertContainer(form));
     }
+
     function validateJsonTextarea(input, fieldKey) {
-        const isJson = fieldKey === "visible_fields" || input.dataset.uitype === "json"
-            || input.classList.contains("engine-json-editor");
+        const isJson = fieldKey === "visible_fields"
+            || input.dataset?.uitype === "json" || input.classList.contains("engine-json-editor");
         if (!isJson || !input.value?.trim()) return null;
-        try { JSON.parse(input.value.trim()); return null; } catch {
-            return __t("Entered value is not valid JSON.");
-        }
+        try { JSON.parse(input.value.trim()); return null; } catch { return __t("Entered value is not valid JSON."); }
     }
-    function validateDateRelations(input, fieldKey) {
-        const afterKey = input.dataset.afterOrEqual;
-        const maxDurationHours = input.dataset.maxDurationHours
-            ? Number.parseFloat(input.dataset.maxDurationHours) : null;
-        if ((!afterKey && !maxDurationHours) || !input.value) return null;
-        const refInput = input.closest("form")?.querySelector(`[name="${afterKey || "start_date"}"]`);
+
+    function validateDateRelations(input) {
+        const core = getCore();
+        const afterKey = input.dataset?.afterOrEqual;
+        const maxHours = input.dataset?.maxDurationHours ? Number.parseFloat(input.dataset.maxDurationHours) : null;
+        if ((!afterKey && !maxHours) || !input.value) return null;
+        const refKey = afterKey || "start_date";
+        const refInput = input.closest("form")?.querySelector(`[name="${core.cssEscape(refKey)}"]`);
         if (!refInput?.value) return null;
         const [t1, t2] = [parseTimestamp(refInput.value), parseTimestamp(input.value)];
         if (Number.isNaN(t1) || Number.isNaN(t2)) return null;
         if (afterKey && t2 < t1) {
-            return `${__t("Value must be later than or equal to field \"")}${getFieldLabel(refInput, afterKey)}”.`;
+            return `${__t("Value must be later than or equal to field \"")}${core.getFieldLabel(refInput, afterKey)}”.`;
         }
-        if (maxDurationHours && maxDurationHours > 0 && ((t2 - t1) / 3600000) > maxDurationHours) {
-            return `${__t("Duration cannot exceed")} ${maxDurationHours} ${__t("hrs.")}`;
+        if (maxHours && maxHours > 0 && ((t2 - t1) / 3600000) > maxHours) {
+            return `${__t("Duration cannot exceed")} ${maxHours} ${__t("hrs.")}`;
         }
         return null;
     }
+
     function updateDurationHoursField(form, endInput) {
         if (!form || !endInput) return;
         const durationInput = form.querySelector('[name="duration_hours"], #field-duration_hours');
         if (!durationInput || durationInput.disabled) return;
-        const startInput = form.querySelector(`[name="${endInput.dataset?.afterOrEqual || "start_date"}"]`);
+        const refKey = getCore().cssEscape(endInput.dataset?.afterOrEqual || "start_date");
+        const startInput = form.querySelector(`[name="${refKey}"]`);
         if (!startInput?.value || !endInput.value) return;
         const [t1, t2] = [parseTimestamp(startInput.value), parseTimestamp(endInput.value)];
         if (!Number.isNaN(t1) && !Number.isNaN(t2) && t2 >= t1) {
@@ -84,177 +284,59 @@
             durationInput.value = Number.isInteger(diffHours) ? String(diffHours) : diffHours.toFixed(2);
         }
     }
+
     function validateSingleInput(input) {
         if (input.disabled || input.closest(".d-none")) return null;
         const fieldKey = input.name || input.id;
         if (!fieldKey) return null;
-        if ((input.required || (input.type === "hidden" && input.dataset.required === "1")) && !input.value?.trim()) {
-            return `${__t("Field \"")}${getFieldLabel(input, fieldKey)}${__t("\" is required.")}`;
+        const isReq = input.required || (input.type === "hidden" && input.dataset?.required === "1");
+        if (isReq && !input.value?.trim()) {
+            return `${__t("Field \"")}${getCore().getFieldLabel(input, fieldKey)}${__t("\" is required.")}`;
         }
-        return validateDateRelations(input, fieldKey) || validateJsonTextarea(input, fieldKey);
+        return validateDateRelations(input) || validateJsonTextarea(input, fieldKey);
     }
+
     function validateClientSide(form) {
+        const core = getCore();
         const errors = {};
         form.querySelectorAll("input, select, textarea").forEach((input) => {
             const error = validateSingleInput(input);
-            const cleanKey = (input.name || input.id || "").replace(/\[\]$/, "");
+            const cleanKey = core.normalizeFieldKey(input.name, input.id);
             if (error && cleanKey && !errors[cleanKey]) errors[cleanKey] = error;
         });
         return errors;
     }
-    function cssEscape(val) {
-        const s = String(val ?? "");
-        return typeof CSS !== "undefined" && typeof CSS.escape === "function"
-            ? CSS.escape(s) : s.replace(/([^\w-])/g, "\\$1");
-    }
-    function fieldSelector(cleanKey) {
-        const k = cssEscape(cleanKey);
-        return `[name="${k}"], [name="${k}[]"], #field-${k}, ` +
-            `#quick-field-${k}, #display-${k}, #select-${k}, [data-field-key="${k}"]`;
-    }
+
     function highlightInvalidField(form, cleanKey, errorMsg) {
-        const k = cssEscape(cleanKey);
-        const inputs = form.querySelectorAll(fieldSelector(cleanKey));
-        let firstVisibleInput = null;
-        const rowSel = ".engine-form-field-group, .engine-hero-title-group, .engine-descriptive-field-card";
-        inputs.forEach((input) => {
-            input.classList.add("is-invalid");
-            input.setAttribute("aria-invalid", "true");
-            if (input.classList.contains("tomselected") && input.tomselect) {
-                input.tomselect.control?.classList.add("is-invalid");
-            }
-            const row = input.closest(rowSel) || input.parentElement;
-            if (row && !row.querySelector(".engine-field-pointer-hint")) {
-                row.classList.add("is-invalid");
-                const hint = Object.assign(document.createElement("div"), {
-                    className: "engine-field-pointer-hint", id: `hint-${cleanKey}`,
-                    innerHTML: '<i class="bi bi-arrow-left-circle-fill engine-pointer-arrow"></i>' +
-                        '<span class="engine-pointer-text">' + __t("Required field") + '</span>',
-                });
-                hint.setAttribute("aria-hidden", "true");
-                row.appendChild(hint);
-            }
-            const focusSel = "input:not([type='hidden']), select, textarea";
-            const focusEl = input.matches(focusSel) ? input : input.querySelector(focusSel);
-            if (!firstVisibleInput && focusEl && !focusEl.closest(".d-none, [hidden]") && !focusEl.disabled) {
-                firstVisibleInput = focusEl;
-            }
-        });
-        form.querySelectorAll(`[id^="password-row-${k}"]`).forEach((pwdRow) => {
-            pwdRow.classList.add("is-invalid", "border-danger");
-            pwdRow.closest(".engine-form-field-group")?.classList.add("is-invalid");
-        });
-        form.querySelectorAll(`#error-${k}`)
-            .forEach((fb) => { fb.textContent = errorMsg; fb.classList.remove("d-none"); });
-        return firstVisibleInput || inputs[0] || null;
+        return getCore().applyFieldError(form, cleanKey, errorMsg, { fallbackParent: true });
     }
 
-    /** Updates error counts and red badges on section tabs and accordion items. */
     function updateTabErrorBadges(form) {
-        if (!form) return;
-        const scope = form.querySelector(VIEW_SCOPE_SEL) || form;
-        scope.querySelectorAll(".tab-pane").forEach((pane) => {
-            const count = pane.querySelectorAll(INVALID_GROUP_SEL).length;
-            const sel = `[data-bs-target="#${pane.id}"], [href="#${pane.id}"], [data-section-target="#${pane.id}"]`;
-            const tabBtn = form.querySelector(sel) || document.querySelector(sel);
-            if (!tabBtn) return;
-            tabBtn.classList.toggle("has-validation-error", count > 0);
-            let badge = tabBtn.querySelector(".engine-tab-error-badge");
-            if (count > 0) {
-                if (!badge) {
-                    badge = Object.assign(document.createElement("span"), {
-                        className: "badge bg-danger text-white rounded-pill ms-1.5 engine-tab-error-badge",
-                    });
-                    tabBtn.appendChild(badge);
-                }
-                badge.textContent = String(count);
-            } else {
-                badge?.remove();
-            }
-        });
+        getCore().updateTabErrorBadges(form);
     }
 
     function shakeFormContainer(form) {
         const el = form.closest(".modal-content, .modal-dialog, .card, .engine-modal-content") || form;
         el.classList.remove("engine-form-shake");
-        el.getBoundingClientRect?.(); el.classList.add("engine-form-shake");
+        el.getBoundingClientRect?.();
+        el.classList.add("engine-form-shake");
         setTimeout(() => el.classList.remove("engine-form-shake"), 600);
     }
 
-    function activateTabForField(form, field) {
-        const tabPane = field?.closest(".tab-pane");
-        if (!tabPane) return;
-        const sel = `[data-bs-target="#${tabPane.id}"], [href="#${tabPane.id}"], ` +
-            `[data-section-target="#${tabPane.id}"]`;
-        const tabBtn = form?.querySelector(sel) || document.querySelector(sel);
-        if (tabBtn && root.bootstrap?.Tab) {
-            try { root.bootstrap.Tab.getOrCreateInstance(tabBtn).show(); } catch { tabBtn.click(); }
-        } else tabBtn?.click();
-        if (!tabPane.classList.contains("active")) {
-            tabPane.parentElement?.querySelectorAll(".tab-pane.active")
-                ?.forEach((p) => p.classList.remove("show", "active"));
-            tabPane.classList.add("show", "active");
-            tabBtn?.parentElement?.parentElement?.querySelectorAll(".nav-link.active")
-                ?.forEach((b) => { b.classList.remove("active"); b.setAttribute("aria-selected", "false"); });
-            tabBtn?.classList.add("active");
-            tabBtn?.setAttribute("aria-selected", "true");
-        }
-    }
-
-    function focusInvalidField(field) {
-        if (!field) return;
-        if (field.classList.contains("tomselected") && field.tomselect) {
-            try { field.tomselect.focus(); return; } catch (err) { globalThis.AmmonlyDebug?.(err); }
-        }
-        try {
-            field.focus({ preventScroll: true });
-            if (typeof field.select === "function" && field.type !== "button") field.select();
-        } catch (err) { globalThis.AmmonlyDebug?.(err); }
-        field.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
-
-    function createUnmappedAlert(errors) {
-        const box = Object.assign(document.createElement("div"), {
-            className: "alert alert-danger alert-dismissible fade show d-flex " +
-                "align-items-center gap-2 mb-2.5 shadow-sm",
-        });
-        box.setAttribute("role", "alert");
-        const icon = Object.assign(document.createElement("i"), {
-            className: "bi bi-exclamation-triangle-fill fs-4 flex-shrink-0 text-danger",
-        });
-        icon.setAttribute("aria-hidden", "true");
-        const col = Object.assign(document.createElement("div"), { className: "flex-grow-1 small" });
-        errors.forEach((m) => col.appendChild(Object.assign(document.createElement("div"), { textContent: m })));
-        const closeBtn = Object.assign(document.createElement("button"), { type: "button", className: "btn-close" });
-        closeBtn.setAttribute("data-bs-dismiss", "alert");
-        closeBtn.setAttribute("aria-label", __t("Close"));
-        box.append(icon, col, closeBtn);
-        return box;
-    }
-
     function displayFormErrors(form, errors) {
+        const core = getCore();
         clearFormErrors(form);
         const alertBox = getAlertContainer(form);
-        const fieldErrors = [];
-        const unmappedErrors = [];
-        for (const [rawKey, rawMsg] of Object.entries(errors || {})) {
-            const cleanKey = rawKey.replace(/\[\]$/, "");
-            const msg = Array.isArray(rawMsg) ? rawMsg.join(", ") : String(rawMsg);
-            if (form.querySelector(fieldSelector(cleanKey))) fieldErrors.push({ key: cleanKey, msg });
-            else unmappedErrors.push(msg);
-        }
-
+        const { fieldErrors, unmappedErrors } = core.partitionErrors(form, errors);
         if (alertBox) {
             alertBox.replaceChildren();
-            if (unmappedErrors.length > 0) {
+            const showUnmapped = unmappedErrors.length > 0;
+            if (showUnmapped) {
                 alertBox.className = "mb-3";
-                alertBox.appendChild(createUnmappedAlert(unmappedErrors));
-                alertBox.classList.remove("d-none");
-            } else {
-                alertBox.classList.add("d-none");
+                alertBox.appendChild(core.createAlertBanner(unmappedErrors, "danger"));
             }
+            alertBox.classList.toggle("d-none", !showUnmapped);
         }
-
         shakeFormContainer(form);
         if (fieldErrors.length === 0) return;
         form.classList.add("engine-form-spotlight-active");
@@ -264,56 +346,48 @@
             const input = highlightInvalidField(form, key, msg);
             if (!firstInvalid && input) firstInvalid = input;
         });
-        updateTabErrorBadges(form);
+        core.updateTabErrorBadges(form);
         if (firstInvalid) {
-            activateTabForField(form, firstInvalid);
-            focusInvalidField(firstInvalid); setTimeout(() => focusInvalidField(firstInvalid), 150);
+            core.activateTabForField(form, firstInvalid);
+            core.focusInvalidField(firstInvalid);
+            setTimeout(() => core.focusInvalidField(firstInvalid), 150);
         }
     }
 
     function initFormValidationListeners(form) {
         const handleFieldInteraction = (target) => {
-            const fieldKey = target.name || target.id;
-            if (!fieldKey) return;
+            const core = getCore();
+            const cleanKey = core.normalizeFieldKey(target.name, target.id);
+            if (!cleanKey) return;
             if (Boolean(target.value?.trim())) {
-                target.classList.remove("is-invalid");
-                target.removeAttribute("aria-invalid");
-                target.tomselect?.control?.classList.remove("is-invalid");
-                const grp = target.closest(
-                    ".engine-form-field-group, .engine-descriptive-field-card, .engine-hero-title-group"
-                );
-                grp?.classList.remove("is-invalid");
-                grp?.querySelector(".engine-field-pointer-hint")?.remove();
-                if (target.dataset.passwordField === "true") {
-                    form.querySelector(`[id^="password-row-"]`)?.classList.remove("is-invalid", "border-danger");
+                core.clearFieldError(form, cleanKey);
+                if (target.dataset?.passwordField === "true") {
+                    form.querySelector('[id^="password-row-"]')?.classList.remove("is-invalid", "border-danger");
                 }
             }
-            updateTabErrorBadges(form);
-            const scope = form.querySelector(VIEW_SCOPE_SEL) || form;
-            const remaining = scope.querySelectorAll(INVALID_GROUP_SEL).length;
-            if (remaining === 0) {
+            core.updateTabErrorBadges(form);
+            if (!core.hasRemainingFieldErrors(form)) {
                 form.classList.remove("engine-form-spotlight-active");
                 form.closest(".modal-dialog")?.classList.remove("modal-dialog-spotlight");
             }
         };
-
-        const handleEvent = (e) => e.target.matches("input, select, textarea") && handleFieldInteraction(e.target);
-        form.addEventListener("input", handleEvent);
-        form.addEventListener("change", handleEvent);
+        const onEvent = (e) => e.target?.matches?.("input, select, textarea") && handleFieldInteraction(e.target);
+        form.addEventListener("input", onEvent);
+        form.addEventListener("change", onEvent);
     }
 
     function displaySuccessAlert(message) {
         const alertBox = getAlertContainer();
         if (!alertBox) return;
-        alertBox.replaceChildren();
-        alertBox.className = "alert alert-success alert-dismissible mb-3 shadow-sm d-flex align-items-center gap-2";
         const okIcon = Object.assign(document.createElement("i"), {
             className: "bi bi-check-circle-fill fs-3 text-success",
         });
+        okIcon.setAttribute("aria-hidden", "true");
         const okText = Object.assign(document.createElement("div"), {
             className: "text-success small fw-medium", textContent: message,
         });
-        alertBox.append(okIcon, okText);
+        alertBox.className = "alert alert-success alert-dismissible mb-3 shadow-sm d-flex align-items-center gap-2";
+        alertBox.replaceChildren(okIcon, okText);
         alertBox.classList.remove("d-none");
     }
 

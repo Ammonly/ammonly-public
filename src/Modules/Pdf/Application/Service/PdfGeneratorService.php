@@ -118,6 +118,16 @@ final class PdfGeneratorService implements PdfGeneratorServiceInterface
         $binary = $this->driver->renderPdf($bodyHtml, $renderOptions);
         $checksum = hash('sha256', $binary);
 
+        $permCtx = $options['permission_context'] ?? null;
+        $ctxUser = is_array($context['user'] ?? null) ? $context['user'] : [];
+        $actorId = isset($user['id']) ? (int) $user['id'] : (int) ($ctxUser['id'] ?? 0);
+        if ($actorId <= 0 && $permCtx instanceof \App\Core\Engine\Domain\Model\PermissionContext) {
+            $actorId = $permCtx->actorUserId;
+        }
+        if ($this->pdo !== null && $actorId <= 0) {
+            throw new \InvalidArgumentException('PDF generation requires a valid authenticated actor user ID.');
+        }
+
         (new SqlPdfMetadataLookupRepository($this->pdo, $this->tablePrefix))->saveVerificationRecord(
             $verificationHash,
             $templateId,
@@ -125,7 +135,7 @@ final class PdfGeneratorService implements PdfGeneratorServiceInterface
             $recordId,
             $filename,
             $checksum,
-            (int) ($user['id'] ?? 1)
+            $actorId
         );
 
         return [

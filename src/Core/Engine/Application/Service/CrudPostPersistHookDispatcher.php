@@ -8,30 +8,29 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Model\AppTier;
-use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Core\Bootstrap\Configurator\ModuleDiKeyAggregator;
 use App\Core\Engine\Domain\Event\RecordLifecycleHookContext;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Infrastructure\Repository\SqlWorkflowPresenceInspector;
 use App\Core\Event\SystemEventDispatcher;
-use App\Modules\Admin\MailReputation\Application\Service\MailReputationLifecycleHandler;
-use App\Modules\Automation\Application\Service\Dag\WorkflowDomainLifecycleActionHandler;
-use App\Modules\Automation\Domain\Model\WorkflowExecutionContext;
-use App\Modules\Automation\Infrastructure\Repository\SqlWorkflowDomainActionRepository;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 use Psr\EventDispatcher\EventDispatcherInterface;
 
 /**
- * Declarative CRUD post-persist hook bridge.
+ * Declarative CRUD post-persist hook bridge (zero `App\Modules\*` imports in Core Engine).
  *
  * Yields to `#65 Workflows` (`{prefix}mod_workflows_records` via `SystemEventDispatcher`) when
- * workflow definitions exist in the database, and falls back to `config/automation/domain_hooks.php`
- * in pre-DB or minimal unit-test schemas without seeded workflow tables.
+ * workflow definitions exist in the database, and otherwise dispatches registered handlers from
+ * `PostPersistActionRegistry` using `config/automation/domain_hooks.php` action bindings.
  */
 final readonly class CrudPostPersistHookDispatcher
 {
     /** @var array<string, string> */
     private array $postPersistActions;
+    private PostPersistActionRegistry $actionRegistry;
 
     /**
      * @param array<string, string>|null $postPersistActions
@@ -41,8 +40,22 @@ final readonly class CrudPostPersistHookDispatcher
         private ?EventDispatcherInterface $eventDispatcher = null,
         ?array $postPersistActions = null,
         private ?RecordLifecycleHookRegistry $lifecycleHookRegistry = null,
+        ?PostPersistActionRegistry $actionRegistry = null,
     ) {
         $this->postPersistActions = $postPersistActions ?? self::loadPostPersistActions();
+        $this->actionRegistry = $actionRegistry ?? self::createDefaultActionRegistry($this->pdo);
+    }
+
+    private static function createDefaultActionRegistry(?PDO $pdo): PostPersistActionRegistry
+    {
+        $handlers = ModuleDiKeyAggregator::resolveMapFromBasePath(
+            dirname(__DIR__, 5),
+            null,
+            ModuleDiKeyAggregator::POST_PERSIST_ACTIONS_KEY,
+            [PDO::class => $pdo]
+        );
+
+        return new PostPersistActionRegistry($handlers);
     }
 
     /**
@@ -56,12 +69,6 @@ final readonly class CrudPostPersistHookDispatcher
         ?array $snapshot = null,
         ?int $actorUserId = null,
     ): void {
-        \App\Modules\Mail\Application\Service\Security\MailCredentialAadMigrationService::rebindCrudRecordIfNeeded(
-            $this->pdo,
-            $module->tableName,
-            $recordId,
-            $data
-        );
         $crmPrefix = AppTier::crm()->prefix();
         if ($this->lifecycleHookRegistry !== null && $recordId > 0) {
             $phase = $snapshot === null ? 'after_create' : 'after_update';
@@ -82,43 +89,22 @@ final readonly class CrudPostPersistHookDispatcher
             return;
         }
 
-        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($module->tableName))) ?? $crmPrefix;
-        $repo = new SqlWorkflowDomainActionRepository($this->pdo, $prefix);
+        $prefix = TierRegistry::extractTablePrefix(strtolower((string) $module->tableName)) ?? $crmPrefix;
         if (
             $this->eventDispatcher instanceof SystemEventDispatcher
-            && $repo->hasConfiguredWorkflowForModule($module->name, $prefix)
+            && SqlWorkflowPresenceInspector::hasConfiguredWorkflowForModule($this->pdo, $module->name, $prefix)
         ) {
             return;
         }
 
-        $triggerType = $snapshot === null ? 'after_create' : 'after_update';
-        $execContext = new WorkflowExecutionContext(
-            runId: 'crud_hook_' . $module->name . '_' . $recordId,
-            workflowId: 0,
-            triggerType: $triggerType,
-            moduleName: $module->name,
-            recordId: $recordId,
-            currentData: $data,
-            previousSnapshot: $snapshot,
-            actorUserId: $actorUserId
+        $this->actionRegistry->dispatch(
+            $actionType,
+            $this->pdo,
+            $prefix,
+            $module,
+            $recordId,
+            ['data' => $data, 'snapshot' => $snapshot, 'actor_user_id' => $actorUserId]
         );
-        $params = ['table_name' => $module->tableName, '_node_id' => $actionType];
-        $handler = new WorkflowDomainLifecycleActionHandler($this->pdo, $prefix, $repo);
-
-        match ($actionType) {
-            'evaluate_ticket_sla'           => $handler->executeEvaluateTicketSla($execContext, $params),
-            'recalculate_contract_budget'   => $handler->executeRecalculateContractBudget($execContext, $params),
-            'sync_account_lockout'          => $handler->executeSyncAccountLockout($execContext, $params),
-            'sync_mail_reputation_override' => MailReputationLifecycleHandler::handlePostPersist(
-                $this->pdo,
-                $prefix,
-                $recordId,
-                $data,
-                $snapshot,
-                $actorUserId
-            ),
-            default                         => $execContext,
-        };
     }
 
     /**

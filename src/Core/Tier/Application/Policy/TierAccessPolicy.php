@@ -8,6 +8,7 @@ namespace App\Core\Tier\Application\Policy;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Metadata\BootstrapModuleCatalogConfig;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Module\Domain\Contract\CrudModuleManifestInterface;
@@ -24,56 +25,28 @@ final readonly class TierAccessPolicy
 {
     /** @var array<string, string> Canonical module slug aliases shared across tiers. */
     private const array GLOBAL_MODULE_ALIASES = [
-        'system_users' => 'users',
-        'structure' => 'system_structure',
-        'pages' => 'shop_pages',
-        'menu' => 'system_menu',
-        'modules' => 'system_modules',
-        'fields' => 'system_fields',
-        'sections' => 'system_sections',
-        'filters' => 'system_filters',
-        'picklists' => 'system_picklists',
-        'tags' => 'system_tags',
-        'uitypes' => 'system_uitypes',
-        'prefixes' => 'system_prefixes',
-        'actions' => 'system_actions',
-        'profiles' => 'system_profiles',
-        'access' => 'system_access',
-        'relations_1m' => 'system_relations_1m',
-        'relations_mm' => 'system_relations_mm',
-        'relations_grid' => 'system_relations_grid',
-        'widgets' => 'system_widgets',
-        'widgets_layout' => 'layout_widgets',
-        'system_widgets_layout' => 'layout_widgets',
-        'settings' => 'settings_parameters',
-        'platform_settings' => 'settings_parameters',
-        'cron' => 'automation_cron',
-        'queue' => 'automation_queue',
-        'instances' => 'server_instances',
-        'serverinstances' => 'server_instances',
-        'system_instances' => 'server_instances',
-        'system_view_templates' => 'view_templates',
-        'about' => 'about_licenses',
-        'system_logs' => 'logs_api',
-        'systemlogs' => 'logs_api',
-        'usermailboxes' => 'user_mailboxes',
-        'mail' => 'webmail',
-        'accounts' => 'companies',
+        'system_users' => 'users', 'structure' => 'system_structure', 'pages' => 'shop_pages',
+        'menu' => 'system_menu', 'modules' => 'system_modules', 'fields' => 'system_fields',
+        'sections' => 'system_sections', 'filters' => 'system_filters', 'picklists' => 'system_picklists',
+        'tags' => 'system_tags', 'uitypes' => 'system_uitypes', 'prefixes' => 'system_prefixes',
+        'actions' => 'system_actions', 'profiles' => 'system_profiles', 'access' => 'system_access',
+        'relations_1m' => 'system_relations_1m', 'relations_mm' => 'system_relations_mm',
+        'relations_grid' => 'system_relations_grid', 'widgets' => 'system_widgets',
+        'widgets_layout' => 'layout_widgets', 'system_widgets_layout' => 'layout_widgets',
+        'settings' => 'settings_parameters', 'platform_settings' => 'settings_parameters',
+        'cron' => 'automation_cron', 'queue' => 'automation_queue',
+        'instances' => 'server_instances', 'serverinstances' => 'server_instances',
+        'system_instances' => 'server_instances', 'system_view_templates' => 'view_templates',
+        'about' => 'about_licenses', 'system_logs' => 'logs_api', 'systemlogs' => 'logs_api',
+        'usermailboxes' => 'user_mailboxes', 'mail' => 'webmail', 'accounts' => 'companies',
     ];
 
     /** @var array<string, string> Storefront-specific aliases mapped on `storefront` tiers. */
     private const array STOREFRONT_MODULE_ALIASES = [
-        'orders' => 'shop_orders',
-        'order' => 'shop_orders',
-        'cart' => 'shop_cart',
-        'checkout' => 'shop_checkout',
-        'products' => 'shop_products',
-        'services' => 'shop_services',
-        'shop' => 'shop_catalog',
-        'store' => 'shop_catalog',
-        'product_variants' => 'shop_products',
-        'product_attributes' => 'shop_products',
-        'product_media' => 'shop_products',
+        'orders' => 'shop_orders', 'order' => 'shop_orders', 'cart' => 'shop_cart',
+        'checkout' => 'shop_checkout', 'products' => 'shop_products', 'services' => 'shop_services',
+        'shop' => 'shop_catalog', 'store' => 'shop_catalog', 'product_variants' => 'shop_products',
+        'product_attributes' => 'shop_products', 'product_media' => 'shop_products',
     ];
 
     /** @var list<string> API path prefixes restricted strictly to `control_plane` tiers. */
@@ -103,7 +76,8 @@ final readonly class TierAccessPolicy
         $direct = $desc !== null ? $desc->hasCapability($capability) : match ($capability) {
             'control_plane', 'admin' => $tier->value === 'panel',
             'storefront', 'shop' => $tier->value === 'shop',
-            'helpdesk', 'support', 'tickets', 'company_isolation' => $tier->value === 'helpdesk',
+            'helpdesk', 'support', 'tickets' => $tier->value === 'helpdesk',
+            'company_isolation' => true,
             'crm', 'sales', 'commerce_catalog', 'sales_conversions', 'dav' => $tier->value === 'crm',
             default => false,
         };
@@ -114,6 +88,30 @@ final readonly class TierAccessPolicy
         return ($capability === 'commerce_catalog' || $capability === 'sales_conversions')
             && $desc !== null
             && $desc->hasCapability('sales');
+    }
+
+    public static function hasCompanyIsolationForContext(PermissionContext $ctx): bool
+    {
+        return self::hasCompanyIsolationForTierId($ctx->actorTierId);
+    }
+
+    /** Fails closed (`true`) when a positive tier ID has no registered descriptor. */
+    public static function hasCompanyIsolationForTierId(?int $tierId): bool
+    {
+        if ($tierId === null || $tierId <= 0) {
+            return false;
+        }
+        $tier = AppTier::tryFromTierId($tierId);
+
+        return $tier === null || self::hasCapability($tier, 'company_isolation');
+    }
+
+    /** Fails closed (`true`) when a table prefix has no registered tier descriptor. */
+    public static function hasCompanyIsolationForPrefix(string $prefix): bool
+    {
+        $tier = AppTier::tryFromPrefix($prefix);
+
+        return $tier === null || self::hasCapability($tier, 'company_isolation');
     }
 
     public static function allowsModule(AppTier $tier, string $moduleSlug, ?string $projectRoot = null): bool
@@ -307,7 +305,7 @@ final readonly class TierAccessPolicy
             self::canManageSystemMetadata($targetTier) =>
                 $manifest->isConfiguration()
                 || self::allowsModule($targetTier, $modSlug)
-                || self::matchesExplicitAllowedProfile($manifest->getAllowedProfiles(), $targetTier, true),
+                || ProfileAllowListMatcher::isAllowed($manifest->getAllowedProfiles(), $targetTier->value, false),
             default => $isWorkloadSys || self::isCoreWorkloadManifestCompatible($manifest, $rel, $targetTier, $modSlug),
         };
     }
@@ -319,8 +317,9 @@ final readonly class TierAccessPolicy
         string $modSlug,
     ): bool {
         $allowed = $manifest->getAllowedProfiles();
-        if (array_any($allowed, static fn(string $p): bool => strtolower(trim($p)) !== 'all')) {
-            return self::matchesExplicitAllowedProfile($allowed, $targetTier, false);
+        $explicit = self::filterNonWildcardProfiles($allowed);
+        if ($explicit !== []) {
+            return ProfileAllowListMatcher::isAllowed($explicit, $targetTier->value, false);
         }
         if (self::allowsModule($targetTier, $modSlug)) {
             return true;
@@ -343,8 +342,9 @@ final readonly class TierAccessPolicy
         string $modSlug,
     ): bool {
         $allowed = $manifest->getAllowedProfiles();
-        if (array_any($allowed, static fn(string $p): bool => strtolower(trim($p)) !== 'all')) {
-            return self::matchesExplicitAllowedProfile($allowed, $targetTier, false);
+        $explicit = self::filterNonWildcardProfiles($allowed);
+        if ($explicit !== []) {
+            return ProfileAllowListMatcher::isAllowed($explicit, $targetTier->value, false);
         }
         if (
             self::allowsModule($targetTier, $modSlug)
@@ -369,29 +369,20 @@ final readonly class TierAccessPolicy
         if ($manifestTier !== null && $manifestTier->hasCapability('helpdesk')) {
             return $targetTier->hasCapability('helpdesk');
         }
-        $allowed = array_map('strtolower', $manifest->getAllowedProfiles());
 
         return !($targetTier->hasCapability('helpdesk') && str_contains($rel, '/Modules/User/'))
-            || in_array('helpdesk', $allowed, true)
-            || in_array('all', $allowed, true);
+            || ProfileAllowListMatcher::isAllowed($manifest->getAllowedProfiles(), $targetTier->value, false);
     }
 
-    /** @param list<string> $allowed */
-    private static function matchesExplicitAllowedProfile(
-        array $allowed,
-        AppTier $targetTier,
-        bool $allowAll,
-    ): bool {
-        return array_any(
+    /**
+     * @param list<string> $allowed
+     * @return list<string>
+     */
+    private static function filterNonWildcardProfiles(array $allowed): array
+    {
+        return array_values(array_filter(
             $allowed,
-            static function (string $raw) use ($targetTier, $allowAll): bool {
-                $clean = strtolower(trim($raw));
-                if ($clean === 'all') {
-                    return $allowAll;
-                }
-
-                return $clean !== '' && AppTier::tryFromProfile($clean) === $targetTier;
-            }
-        );
+            static fn(string $p): bool => !in_array(strtolower(trim($p)), ['', 'all', '*'], true)
+        ));
     }
 }

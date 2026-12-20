@@ -63,7 +63,7 @@ final readonly class RecordTimelineSourceLoader
         $sql = 'SELECT `id`, `content`, `is_pinned`, `created_by`, `owner`, `created_at`' . $extra . ' '
              . self::SQL_FROM . SqlIdentifierValidator::quote($table)
              . " WHERE `target_module` = :mod AND `target_record_id` = :rid AND `special_access` = 1{$hdSuffix} "
-             . 'ORDER BY `is_pinned` DESC, `created_at` DESC LIMIT 40';
+             . 'ORDER BY `is_pinned` DESC, `created_at` DESC LIMIT 80';
         $rows = $this->securityFilter->filterAuthorizedRows(
             $this->safeFetchAll($sql, $params), self::MOD_COMMENTS, $context, $guard
         );
@@ -106,7 +106,7 @@ final readonly class RecordTimelineSourceLoader
         $sql = 'SELECT `id`, `subject`, `status`, `event_type`, `owner`, `start_date`, `created_at`'
              . $extra . ' ' . self::SQL_FROM . SqlIdentifierValidator::quote($table)
              . " WHERE ({$matchClause}) AND `special_access` = 1{$hdSuffix} "
-             . 'ORDER BY COALESCE(`start_date`, `created_at`) DESC LIMIT 30';
+             . 'ORDER BY COALESCE(`start_date`, `created_at`) DESC LIMIT 60';
         $rows = $this->securityFilter->filterAuthorizedRows(
             $this->safeFetchAll($sql, $params), self::MOD_CALENDAR, $context, $guard
         );
@@ -143,7 +143,7 @@ final readonly class RecordTimelineSourceLoader
              . '`completed_by`, `completed_at`, `updated_at`' . $extra . ' '
              . self::SQL_FROM . SqlIdentifierValidator::quote($table)
              . " WHERE `target_module` = :mod AND `target_record_id` = :rid AND `special_access` = 1{$hdSuffix} "
-             . 'ORDER BY COALESCE(`completed_at`, `updated_at`) DESC LIMIT 25';
+             . 'ORDER BY COALESCE(`completed_at`, `updated_at`) DESC LIMIT 50';
         $rows = $this->securityFilter->filterAuthorizedRows(
             $this->safeFetchAll($sql, $params), self::MOD_CHECKLIST, $context, $guard
         );
@@ -187,7 +187,7 @@ final readonly class RecordTimelineSourceLoader
         $sql = 'SELECT `id`, `subject`, `from_email`, ' . SqlIdentifierValidator::quote($dateCol) . ' AS `dt`'
              . $extra . ' ' . self::SQL_FROM . SqlIdentifierValidator::quote($table)
              . " WHERE ({$matchClause}) AND `special_access` = 1{$scopeSql} "
-             . 'ORDER BY `id` DESC LIMIT 20';
+             . 'ORDER BY `id` DESC LIMIT 60';
         $canBody = $guard->canField($context, self::MOD_EMAILS, 'body_html', 'read');
         $hideBody = $canBody ? [] : ['body_html' => true, 'body_text' => true];
 
@@ -227,7 +227,7 @@ final readonly class RecordTimelineSourceLoader
         $sql = 'SELECT `id`, `document_name`, `created_at`' . $extra . ' '
              . self::SQL_FROM . SqlIdentifierValidator::quote($table)
              . " WHERE ({$matchClause}) AND `special_access` = 1{$hdSuffix} "
-             . 'ORDER BY `id` DESC LIMIT 25';
+             . 'ORDER BY `id` DESC LIMIT 60';
         $rows = $this->securityFilter->filterAuthorizedRows(
             $this->safeFetchAll($sql, $params), self::MOD_DOCUMENTS, $context, $guard
         );
@@ -303,7 +303,7 @@ final readonly class RecordTimelineSourceLoader
         $sql = "SELECT `id`, {$fieldExpr}, {$actorExpr}, `created_at`{$extra} "
              . self::SQL_FROM . SqlIdentifierValidator::quote($table)
              . " WHERE (`module_name` = :mod OR `module_name` = :qmod) AND `record_id` = :rid"
-             . "{$saClause}{$profClause}{$hdSuffix} ORDER BY `id` DESC LIMIT 20";
+             . "{$saClause}{$profClause}{$hdSuffix} ORDER BY `id` DESC LIMIT 60";
         $rows = $this->securityFilter->filterAuthorizedRows(
             $this->safeFetchAll($sql, $params), self::MOD_AUDIT, $context, $guard
         );

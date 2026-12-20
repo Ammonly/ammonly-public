@@ -9,6 +9,7 @@ namespace App\Modules\Automation\Queue\Application\Task;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Access\Infrastructure\Repository\SqlAccessRepository;
+use App\Core\Bootstrap\Configurator\ModuleDiKeyAggregator;
 use App\Core\Concurrency\Application\Service\DistributedLockService;
 use App\Core\Cron\Domain\Contract\CronTaskInterface;
 use App\Core\Database\MultiDbRouter;
@@ -91,6 +92,7 @@ final readonly class ProcessQueueTask implements CronTaskInterface
                 break;
             }
             $processedCount++;
+            \App\Core\Database\Transaction\SqlTransactionManager::clearPendingCallbacks($pdo);
             RuntimeMemoryCleaner::collectAndReset();
         }
 
@@ -152,21 +154,52 @@ final readonly class ProcessQueueTask implements CronTaskInterface
         $filterBuilder = new UniversalFilterClauseBuilder(pdo: $pdo, guard: $guard);
         $queryBuilder = new UniversalQueryBuilder($pdo, new RelationResolver($pdo), $filterBuilder);
         $persistenceManager = new UniversalPersistenceManager($pdo, null, $this->tablePrefix);
-        $transformers = DefaultTransformersFactory::createPipeline();
-        $validator = new UniversalValidationEngine($pdo);
+        $tierProfile = \App\Core\Tier\Domain\Model\AppTier::tryFromPrefix($this->tablePrefix)?->value;
+        $uiTypeRegistry = \App\Core\Engine\Application\Registry\UiTypeRegistryFactory::fromBasePath(
+            dirname(__DIR__, 6), $tierProfile, null, $guard
+        );
+        $transformers = DefaultTransformersFactory::createPipeline(null, $uiTypeRegistry->transformers());
+        $uiTypeVal = new \App\Core\Engine\Application\Validator\UiTypeValidator(null, $guard, $uiTypeRegistry);
+        $validator = new UniversalValidationEngine($pdo, uiTypeValidator: $uiTypeVal, guard: $guard);
         $dispatcher = SystemEventDispatcherFactory::createForPdo($pdo, $this->tablePrefix);
         $auditRepo = new SqlAuditRepository($pdo, $this->tablePrefix);
         $lockService = strtolower((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) === 'mysql'
             ? DistributedLockService::createMysql($pdo)
             : null;
         $prefixGen = new PrefixGeneratorService(new SqlPrefixRepository($pdo, $this->tablePrefix), $lockService);
+        $basePath = dirname(__DIR__, 6);
+        $hookDeps = [
+            PDO::class => $pdo,
+            \App\Core\Engine\Domain\Repository\MetadataRepositoryInterface::class => $metaRepo,
+            PermissionGuard::class => $guard,
+        ];
+        $lifecycleHooks = new \App\Core\Engine\Application\Service\RecordLifecycleHookRegistry(
+            metadata: $metaRepo,
+            permissionGuard: $guard,
+            initialHooks: ModuleDiKeyAggregator::resolveListFromBasePath(
+                $basePath, $tierProfile, ModuleDiKeyAggregator::RECORD_LIFECYCLE_HOOKS_KEY, $hookDeps
+            )
+        );
+        $postPersistRegistry = new \App\Core\Engine\Application\Service\PostPersistActionRegistry(
+            ModuleDiKeyAggregator::resolveMapFromBasePath(
+                $basePath, $tierProfile, ModuleDiKeyAggregator::POST_PERSIST_ACTIONS_KEY, $hookDeps
+            )
+        );
         $collaborators = (new UniversalCrudCollaborators(
             $dispatcher,
             null,
             $auditRepo,
             null,
-            $prefixGen
-        ))->withProfileRepo($profileRepo);
+            $prefixGen,
+            $lifecycleHooks
+        ))->withProfileRepo($profileRepo)->withLifecycleHookRegistry($lifecycleHooks);
+        $postPersist = new \App\Core\Engine\Application\Service\CrudPostPersistHookDispatcher(
+            $pdo, $dispatcher, null, $lifecycleHooks, $postPersistRegistry
+        );
+        $components = \App\Core\Engine\Application\Service\UniversalCrudSubcomponents::createDefault(
+            $metaRepo, $guard, $persistenceManager, $transformers, $dispatcher, $collaborators,
+            ['postPersistDispatcher' => $postPersist]
+        );
 
         $crudService = new UniversalCrudService(
             $metaRepo,
@@ -175,10 +208,17 @@ final readonly class ProcessQueueTask implements CronTaskInterface
             $persistenceManager,
             $transformers,
             $validator,
-            $collaborators
+            $collaborators->withComponents($components)
         );
 
-        return new DataImportService($crudService, $pdo, $this->tablePrefix, $guard);
+        $rowNormalizer = new \App\Core\DataExchange\Domain\Service\ImportRowNormalizer(
+            new \App\Core\DataExchange\Domain\Service\UiTypeImportValidator(null, $uiTypeRegistry)
+        );
+
+        return new DataImportService(
+            $crudService, $pdo, $this->tablePrefix, $guard,
+            DataImportService::MAX_SYNC_ROWS, DataImportService::MAX_BACKGROUND_ROWS, [], $rowNormalizer
+        );
     }
 
     private function resolvePdo(): PDO

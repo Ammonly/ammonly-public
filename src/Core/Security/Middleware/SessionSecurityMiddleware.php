@@ -11,7 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Bootstrap\Configurator\SessionSecurityValidator;
 use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Security\Tier\Service\TierOriginIsolationPolicyEvaluator;
-use Nyholm\Psr7\Factory\Psr17Factory;
+use App\Shared\Infrastructure\Http\ApiJsonResponder;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
@@ -36,15 +36,17 @@ final readonly class SessionSecurityMiddleware implements MiddlewareInterface
         $evaluator = $this->originEvaluator ?? new TierOriginIsolationPolicyEvaluator();
         $originCheck = $evaluator->evaluate(null, ClientIpResolver::isHttps($request));
         if ($originCheck['blocked']) {
-            $res = (new Psr17Factory())->createResponse(403)
-                ->withHeader('Content-Type', 'application/json; charset=UTF-8');
-            $res->getBody()->write((string) json_encode([
-                'status'  => false,
-                'code'    => 'SUBDOMAIN_ORIGIN_ISOLATION_REQUIRED',
-                'message' => 'Dedicated subdomain routing is required by security.routing_origin_isolation_mode.',
-            ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+            $msg = 'Dedicated subdomain routing is required by security.routing_origin_isolation_mode.';
 
-            return $res;
+            return (new ApiJsonResponder())->payload([
+                'status'      => false,
+                'success'     => false,
+                'http_status' => 403,
+                'code'        => 'SUBDOMAIN_ORIGIN_ISOLATION_REQUIRED',
+                'error_code'  => 'SUBDOMAIN_ORIGIN_ISOLATION_REQUIRED',
+                'error'       => $msg,
+                'message'     => $msg,
+            ], 403)->withHeader('Content-Type', 'application/json; charset=UTF-8');
         }
         $this->sessionSecurityValidator->validate($request);
 

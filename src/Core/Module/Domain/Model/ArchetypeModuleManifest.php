@@ -9,13 +9,16 @@ namespace App\Core\Module\Domain\Model;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Module\Domain\Contract\ArchetypeModuleManifestInterface;
+use App\Core\Module\Domain\Contract\UiTypeProviderManifestInterface;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 
 /**
  * Immutable value object representing an archetype or reference-derived module manifest.
  */
-final readonly class ArchetypeModuleManifest implements ArchetypeModuleManifestInterface
+final readonly class ArchetypeModuleManifest implements
+    ArchetypeModuleManifestInterface,
+    UiTypeProviderManifestInterface
 {
     private const string SUFFIX_RECORD = ' record';
 
@@ -97,7 +100,8 @@ final readonly class ArchetypeModuleManifest implements ArchetypeModuleManifestI
         private array $widgets = [],
         private array $requirements = [],
         private bool $isConfiguration = false,
-        private array $assets = []
+        private array $assets = [],
+        private array $uitypes = []
     ) {
         $cleanName = str_replace('_', '-', $this->name);
         $this->routeUrl = $routeUrl ?? ('/' . $cleanName);
@@ -356,5 +360,11 @@ final readonly class ArchetypeModuleManifest implements ArchetypeModuleManifestI
     public function getAssets(): array
     {
         return $this->assets;
+    }
+
+    /** @inheritDoc */
+    public function getUiTypes(): array
+    {
+        return $this->uitypes;
     }
 }

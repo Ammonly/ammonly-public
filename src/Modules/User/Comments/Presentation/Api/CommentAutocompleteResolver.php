@@ -9,6 +9,7 @@ namespace App\Modules\Comments\Presentation\Api;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Search\Application\Service\GlobalSearchServiceInterface;
 use App\Core\Search\Domain\Model\SearchMode;
 use App\Core\Search\Domain\Model\SearchQuery;
@@ -71,7 +72,7 @@ final readonly class CommentAutocompleteResolver
         if ($ctx !== null && $ctx->actorTierId === 4) {
             return [];
         }
-        if ($ctx !== null && $ctx->actorTierId === 2) {
+        if ($ctx !== null && TierAccessPolicy::hasCompanyIsolationForContext($ctx)) {
             return $this->resolveHelpdeskCompanyMentions($query, $limit, $ctx);
         }
 

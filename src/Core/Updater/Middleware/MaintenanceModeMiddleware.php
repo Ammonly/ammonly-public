@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Updater\Service\MaintenanceModeLockService;
 use App\Core\Updater\Service\OfflineHtmlRenderer;
+use App\Shared\Infrastructure\Http\ApiJsonResponder;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -49,25 +50,30 @@ final readonly class MaintenanceModeMiddleware implements MiddlewareInterface
             || str_contains(strtolower($request->getHeaderLine('Accept')), 'application/json')
             || $request->hasHeader('HX-Request');
 
-        $response = $this->responseFactory->createResponse(503)
-            ->withHeader('Retry-After', $retryAfter)
-            ->withHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-
         if ($isJson) {
-            $payload = (string) json_encode([
-                'success' => false,
-                'error'   => [
+            $msg = 'System maintenance update is currently in progress. Please retry shortly.';
+
+            return (new ApiJsonResponder($this->responseFactory))->payload([
+                'success'     => false,
+                'status'      => false,
+                'http_status' => 503,
+                'error_code'  => 'SYSTEM_UPDATING',
+                'message'     => $msg,
+                'error'       => [
                     'code'           => 'SYSTEM_UPDATING',
-                    'message'        => 'System maintenance update is currently in progress. Please retry shortly.',
+                    'message'        => $msg,
                     'target_version' => $targetVersion,
                     'retry_after'    => (int) $retryAfter,
                 ],
-            ], JSON_UNESCAPED_SLASHES);
-            $response->getBody()->write($payload);
-
-            return $response->withHeader('Content-Type', 'application/json; charset=UTF-8');
+            ], 503)
+                ->withHeader('Content-Type', 'application/json; charset=UTF-8')
+                ->withHeader('Retry-After', $retryAfter)
+                ->withHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
         }
 
+        $response = $this->responseFactory->createResponse(503)
+            ->withHeader('Retry-After', $retryAfter)
+            ->withHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
         $html = OfflineHtmlRenderer::renderSystemUpdating($targetVersion, (int) $retryAfter);
         $response->getBody()->write($html);
 

@@ -15,10 +15,12 @@ use App\Core\AnalyticalReports\Domain\Model\AnalyticalReportExportFile;
 use App\Core\AnalyticalReports\Domain\Model\AnalyticalReportResult;
 use App\Core\AnalyticalReports\Domain\Model\ReportColumnDefinition;
 use App\Core\AnalyticalReports\Domain\Model\ReportSummaryType;
+use App\Core\Database\MultiDbRouter;
 use App\Core\DataExchange\Infrastructure\Writer\CsvTabularStreamWriter;
 use App\Core\DataExchange\Infrastructure\Writer\TabularStreamWriterInterface;
 use App\Core\DataExchange\Infrastructure\Writer\XlsxTabularStreamWriter;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use Exception;
 
 /**
  * Exports `AnalyticalReportResult` datasets to native **CSV** (UTF-8 BOM + formula injection guard)
@@ -50,6 +52,7 @@ final readonly class AnalyticalReportExportService implements AnalyticalReportEx
 
         $targetPath = $outputPath ?? $this->allocateOutputPath($result->report->key, $normalizedFormat);
         $writer = $this->createWriter($normalizedFormat, $targetPath);
+        $succeeded = false;
 
         try {
             $headers = array_map(static fn(ReportColumnDefinition $c): string => $c->label, $result->columns);
@@ -64,8 +67,19 @@ final readonly class AnalyticalReportExportService implements AnalyticalReportEx
                     $writer->writeRow($summaryRow);
                 }
             }
+            $succeeded = true;
         } finally {
-            $writer->close();
+            try {
+                $writer->close();
+            } catch (Exception $closeEx) {
+                if ($succeeded) {
+                    $this->cleanupFailedExportPath($targetPath);
+                    throw $closeEx;
+                }
+            }
+            if (!$succeeded) {
+                $this->cleanupFailedExportPath($targetPath);
+            }
         }
 
         $safeSlug = (string) preg_replace('/[^a-zA-Z0-9_-]/', '_', $result->report->key);
@@ -92,10 +106,31 @@ final readonly class AnalyticalReportExportService implements AnalyticalReportEx
         if ($this->reportEngine === null) {
             throw new AnalyticalReportException('Report engine is required to execute exportByKey().');
         }
+        $engine = $this->reportEngine;
+        if ($engine instanceof AnalyticalReportEngine) {
+            $engine->assertExportAllowed($reportKey, $context);
 
-        $result = $this->reportEngine->execute($reportKey, $rawParams, $context);
+            return MultiDbRouter::withStatementTimeoutDisabled(
+                $engine->getPdo(),
+                fn(): AnalyticalReportExportFile => $this->exportResult(
+                    $engine->execute($reportKey, $rawParams, $context),
+                    $format,
+                    $outputPath,
+                    $includeSummaries,
+                ),
+            );
+        }
+
+        $result = $engine->execute($reportKey, $rawParams, $context);
 
         return $this->exportResult($result, $format, $outputPath, $includeSummaries);
+    }
+
+    private function cleanupFailedExportPath(string $targetPath): void
+    {
+        if ($targetPath !== '' && is_file($targetPath)) {
+            unlink($targetPath);
+        }
     }
 
     private function createWriter(string $format, string $outputPath): TabularStreamWriterInterface

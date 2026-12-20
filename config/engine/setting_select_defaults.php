@@ -66,6 +66,8 @@ return [
         'auth_lockout_duration_seconds'           => [30, 86400, 's'],
         'cron_max_execution_time'                 => [10, 3600, 's'],
         'datagrid_default_limit'                  => [5, 500, null],
+        'record_360_timeline_default_limit'       => [5, 100, null],
+        'record_360_relation_default_limit'       => [3, 25, null],
         'inventory_catalog_picker_limit'          => [1, 500, null],
         'helpdesk.sla_monitor_batch_limit'        => [1, 2000, null],
         'helpdesk.default_sla_response_minutes'   => [1, 10080, 'min'],

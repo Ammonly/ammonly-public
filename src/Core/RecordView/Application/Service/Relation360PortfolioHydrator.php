@@ -12,6 +12,7 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\RecordWidget\Application\Service\RecordTimelineAggregatorService;
 use App\Core\RecordWidget\Application\Service\RecordTimelineRollupResolver;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use PDO;
 
 /**
@@ -78,24 +79,7 @@ final readonly class Relation360PortfolioHydrator
             'module_name' => $moduleName, 'record_id' => $recordId,
             'view_slug' => is_string($record['_record_view_slug'] ?? null)
                 ? $record['_record_view_slug'] : 'summary_360',
-            'layout_archetype' => is_string($viewConfig['layout_archetype'] ?? null)
-                ? $viewConfig['layout_archetype'] : 'crm_three_column',
-            'hidden_blocks' => is_array($viewConfig['hidden_blocks'] ?? null) ? $viewConfig['hidden_blocks'] : [],
-            'pinned_fields' => is_array($viewConfig['pinned_fields'] ?? null) ? $viewConfig['pinned_fields'] : [],
-            'visible_fields' => is_array($viewConfig['visible_fields'] ?? null) ? $viewConfig['visible_fields'] : [],
-            'has_explicit_visible_fields' => !empty($viewConfig['has_explicit_visible_fields']),
-            'highlighted_fields' => is_array($viewConfig['highlighted_fields'] ?? null)
-                ? $viewConfig['highlighted_fields'] : [],
-            'fields_display_mode' => is_string($viewConfig['fields_display_mode'] ?? null)
-                ? $viewConfig['fields_display_mode'] : '',
-            'hide_empty_fields' => !empty($viewConfig['hide_empty_fields']),
-            'hide_header_duplicates' => (bool) ($viewConfig['hide_header_duplicates'] ?? true),
-            'highlighted_relations' => is_array($viewConfig['highlighted_relations'] ?? null)
-                ? $viewConfig['highlighted_relations'] : [],
-            'overflow_relations' => is_array($viewConfig['overflow_relations'] ?? null)
-                ? $viewConfig['overflow_relations'] : [],
-            'expanded_blocks' => is_array($viewConfig['expanded_blocks'] ?? null)
-                ? $viewConfig['expanded_blocks'] : [],
+            ...$this->extractLayoutViewFlags($viewConfig),
             'zones_hydrated' => false,
             'hero' => $this->heroAndRail->buildHeroSummary(
                 $safeRecord, $viewConfig, $owner, $parentLinks, $health, $kpis
@@ -103,7 +87,10 @@ final readonly class Relation360PortfolioHydrator
             'module_relation_blocks' => [], 'pinned_relation_cards' => [],
             'portfolio_groups' => [], 'quick_create_pills' => [],
             'right_rail' => $this->buildRightRailMeta($moduleName, $recordId, $context, $guard, [], []),
-            'timeline' => ['entries' => [], 'counts' => ['all' => 0]],
+            'timeline' => [
+                'entries' => [], 'counts' => ['all' => 0],
+                'per_page' => 10, 'default_limit' => 10, 'allowed_limits' => [5, 10, 15, 25, 50],
+            ],
             'can_post_comment' => $this->canPostComments($context, $guard),
             'timeline_actions' => [],
         ];
@@ -149,9 +136,12 @@ final readonly class Relation360PortfolioHydrator
         $relations = $this->queryHelper->fetchAuthorizedRelations(
             $pdo, $prefix, $moduleName, $recordId, $context, $guard, $rollupMods !== [] ? $rollupMods : null
         );
+        $tlLimit = isset($viewConfig['timeline_limit']) && is_numeric($viewConfig['timeline_limit'])
+            ? (int) $viewConfig['timeline_limit'] : null;
         $timeline = $this->timelineResolver->resolveUnifiedTimeline(
             new RecordTimelineAggregatorService($pdo, $prefix, $guard),
-            $prefix, $moduleName, $recordId, $context, $relations, $rollupMods
+            $prefix, $moduleName, $recordId, $context, $relations,
+            ['rollup_modules' => $rollupMods, 'per_page' => $tlLimit]
         );
 
         return [
@@ -186,7 +176,9 @@ final readonly class Relation360PortfolioHydrator
 
         return [
             'module_name' => $moduleName, 'record_id' => $recordId,
-            'right_rail' => $this->buildRightRailMeta($moduleName, $recordId, $context, $guard, $tasks, $people),
+            'right_rail' => $this->buildRightRailMeta(
+                $moduleName, $recordId, $context, $guard, $tasks, $people, $this->resolveRailLimit($pdo, $prefix)
+            ),
             'oob_open_actions_count' => count($tasks), 'hx_oob' => true,
         ];
     }
@@ -219,7 +211,10 @@ final readonly class Relation360PortfolioHydrator
             'hidden_blocks' => $hidden, 'expanded_blocks' => $expanded,
             'module_relation_blocks' => $moduleBlocks, 'pinned_relation_cards' => $moduleBlocks,
             'portfolio_groups' => [], 'quick_create_pills' => [],
-            'right_rail' => $this->buildRightRailMeta($moduleName, $recordId, $context, $guard, $tasks, []),
+            'right_rail' => $this->buildRightRailMeta(
+                $moduleName, $recordId, $context, $guard, $tasks, [], $this->resolveRailLimit($pdo, $prefix)
+            ),
+            'can_send_email' => $guard->canView($context, 'module', 'webmail'),
             'oob_linked_count' => $this->sumRelationCounts($relations),
             'oob_open_actions_count' => count($tasks), 'hx_oob' => true,
         ];
@@ -247,9 +242,12 @@ final readonly class Relation360PortfolioHydrator
         );
         $rollupMods = is_array($viewConfig['rollup_relations'] ?? null)
             ? array_values(array_filter($viewConfig['rollup_relations'], 'is_string')) : [];
+        $tlLimit = isset($viewConfig['timeline_limit']) && is_numeric($viewConfig['timeline_limit'])
+            ? (int) $viewConfig['timeline_limit'] : null;
         $timeline = $this->timelineResolver->resolveUnifiedTimeline(
             new RecordTimelineAggregatorService($pdo, $prefix, $guard),
-            $prefix, $moduleName, $recordId, $context, $relations, $rollupMods
+            $prefix, $moduleName, $recordId, $context, $relations,
+            ['rollup_modules' => $rollupMods, 'per_page' => $tlLimit]
         );
 
         $upcomingTasks = $this->heroAndRail->extractUpcomingAndOverdueTasks($relations);
@@ -268,35 +266,21 @@ final readonly class Relation360PortfolioHydrator
 
         return [
             'module_name' => $moduleName, 'record_id' => $recordId,
-            'layout_archetype' => is_string($viewConfig['layout_archetype'] ?? null)
-                ? $viewConfig['layout_archetype'] : 'crm_three_column',
-            'hidden_blocks' => is_array($viewConfig['hidden_blocks'] ?? null) ? $viewConfig['hidden_blocks'] : [],
-            'visible_fields' => is_array($viewConfig['visible_fields'] ?? null) ? $viewConfig['visible_fields'] : [],
-            'has_explicit_visible_fields' => !empty($viewConfig['has_explicit_visible_fields']),
-            'highlighted_fields' => is_array($viewConfig['highlighted_fields'] ?? null)
-                ? $viewConfig['highlighted_fields'] : [],
-            'fields_display_mode' => is_string($viewConfig['fields_display_mode'] ?? null)
-                ? $viewConfig['fields_display_mode'] : '',
-            'hide_empty_fields' => !empty($viewConfig['hide_empty_fields']),
-            'hide_header_duplicates' => (bool) ($viewConfig['hide_header_duplicates'] ?? true),
-            'highlighted_relations' => is_array($viewConfig['highlighted_relations'] ?? null)
-                ? $viewConfig['highlighted_relations'] : [],
-            'expanded_blocks' => is_array($viewConfig['expanded_blocks'] ?? null)
-                ? $viewConfig['expanded_blocks'] : [],
+            ...$this->extractLayoutViewFlags($viewConfig),
             'zones_hydrated' => true,
             'hero' => $this->heroAndRail->buildHeroSummary(
                 $safeRecord, $viewConfig, $owner, $parentLinks, $health, $kpis
             ),
             'module_relation_blocks' => $moduleBlocks, 'pinned_relation_cards' => $moduleBlocks,
             'portfolio_groups' => $groups, 'quick_create_pills' => $quickCreatePills,
-            'right_rail'            => $this->buildRightRailMeta(
-                $moduleName, $recordId, $context, $guard, $upcomingTasks, $peopleAndOrgs
+            'right_rail' => $this->buildRightRailMeta(
+                $moduleName, $recordId, $context, $guard,
+                $upcomingTasks, $peopleAndOrgs, $this->resolveRailLimit($pdo, $prefix)
             ),
+            'can_send_email' => $guard->canView($context, 'module', 'webmail'),
             'timeline' => $timeline,
             'can_post_comment' => $this->canPostComments($context, $guard),
-            'timeline_actions' => $this->buildTimelineActions(
-                $moduleName, $recordId, $safeRecord, $context, $guard
-            ),
+            'timeline_actions' => $this->buildTimelineActions($moduleName, $recordId, $safeRecord, $context, $guard),
         ];
     }
 
@@ -308,32 +292,40 @@ final readonly class Relation360PortfolioHydrator
         $phone = trim((string) ($safeRecord['phone'] ?? $safeRecord['mobile'] ?? $safeRecord['work_phone'] ?? ''));
         $canCal = $guard->canView($ctx, 'module', 'calendar') && $guard->canAction($ctx, 'create', 'calendar');
         $canDoc = $guard->canView($ctx, 'module', 'documents') && $guard->canAction($ctx, 'create', 'documents');
-        $prefillField = self::CALENDAR_PREFILL_MAP[$mod] ?? 'related_party_ref';
+        $prefill = self::CALENDAR_PREFILL_MAP[$mod] ?? 'related_party_ref';
         return [
-            'can_comment'            => $this->canPostComments($ctx, $guard),
-            'can_schedule'           => $canCal,
-            'can_add_document'       => $canDoc,
-            'schedule_prefill_field' => $prefillField,
-            'document_prefill_field' => $prefillField === 'contact_ref' ? 'related_party_ref' : $prefillField,
-            'schedule_prefill_value' => $mod . ':' . $id,
-            'can_send_email'         => $guard->canView($ctx, 'module', 'webmail') || $email !== '',
-            'recipient_email'        => $email,
-            'recipient_phone'        => $phone,
+            'can_comment' => $this->canPostComments($ctx, $guard),
+            'can_schedule' => $canCal, 'can_add_document' => $canDoc,
+            'schedule_prefill_field' => $prefill, 'schedule_prefill_value' => $mod . ':' . $id,
+            'document_prefill_field' => $prefill === 'contact_ref' ? 'related_party_ref' : $prefill,
+            'can_send_email' => $guard->canView($ctx, 'module', 'webmail') || $email !== '',
+            'recipient_email' => $email, 'recipient_phone' => $phone,
         ];
+    }
+
+    private function resolveRailLimit(?PDO $pdo, ?string $prefix): int
+    {
+        return max(3, min(25, RuntimeSettingResolver::getInt('record_360_relation_default_limit', $pdo, $prefix)));
     }
 
     private function buildRightRailMeta(
         string $mod, int $id, PermissionContext $ctx, PermissionGuard $guard,
-        array $upcomingTasks, array $peopleAndOrgs,
+        array $upcomingTasks, array $peopleAndOrgs, int $limit = 5,
     ): array {
+        $allowed = array_values(array_unique([3, 5, 10, 15, 25, $limit]));
+        sort($allowed);
         return [
-            'upcoming_tasks'         => array_slice($upcomingTasks, 0, 6),
-            'can_schedule'           => $guard->canView($ctx, 'module', 'calendar')
+            'upcoming_tasks' => array_slice($upcomingTasks, 0, $limit),
+            'all_upcoming_tasks' => array_slice($upcomingTasks, 0, 100), 'tasks_total_count' => count($upcomingTasks),
+            'can_schedule' => $guard->canView($ctx, 'module', 'calendar')
                 && $guard->canAction($ctx, 'create', 'calendar'),
+            'can_send_email' => $guard->canView($ctx, 'module', 'webmail'),
             'schedule_prefill_field' => self::CALENDAR_PREFILL_MAP[$mod] ?? 'related_party_ref',
             'schedule_prefill_value' => $mod . ':' . $id,
-            'calendar_deep_url'      => '/calendar?view=calendar&regarding=' . rawurlencode($mod . ':' . $id),
-            'people_and_orgs'        => array_slice($peopleAndOrgs, 0, 8),
+            'calendar_deep_url' => '/calendar?view=calendar&regarding=' . rawurlencode($mod . ':' . $id),
+            'people_and_orgs' => array_slice($peopleAndOrgs, 0, $limit),
+            'all_people_and_orgs' => array_slice($peopleAndOrgs, 0, 100), 'people_total_count' => count($peopleAndOrgs),
+            'page_limit' => $limit, 'allowed_limits' => $allowed,
         ];
     }
 
@@ -363,28 +355,43 @@ final readonly class Relation360PortfolioHydrator
         return $filtered;
     }
 
+    /** @param array<string, mixed> $cfg @return array<string, mixed> */
+    private function extractLayoutViewFlags(array $cfg): array
+    {
+        $arr = static fn(string $k): array => is_array($cfg[$k] ?? null) ? $cfg[$k] : [];
+        return [
+            'layout_archetype' => is_string($cfg['layout_archetype'] ?? null)
+                ? $cfg['layout_archetype'] : 'crm_three_column',
+            'hidden_blocks' => $arr('hidden_blocks'), 'pinned_fields' => $arr('pinned_fields'),
+            'visible_fields' => $arr('visible_fields'),
+            'has_explicit_visible_fields' => !empty($cfg['has_explicit_visible_fields']),
+            'highlighted_fields' => $arr('highlighted_fields'),
+            'fields_display_mode' => is_string($cfg['fields_display_mode'] ?? null) ? $cfg['fields_display_mode'] : '',
+            'hide_empty_fields' => !empty($cfg['hide_empty_fields']),
+            'hide_header_duplicates' => (bool) ($cfg['hide_header_duplicates'] ?? true),
+            'highlighted_relations' => $arr('highlighted_relations'),
+            'overflow_relations' => $arr('overflow_relations'), 'expanded_blocks' => $arr('expanded_blocks'),
+        ];
+    }
+
     /** @return array<string, mixed> */
     public function emptyWorkspace(string $moduleName, int $recordId): array
     {
+        $idle = ['state' => 'idle', 'label' => 'No Next Step', 'color' => 'secondary', 'icon' => 'bi bi-circle'];
         return [
             'module_name' => $moduleName, 'record_id' => $recordId, 'view_slug' => 'summary_360',
             'layout_archetype' => 'crm_three_column', 'hidden_blocks' => [], 'pinned_fields' => [],
             'visible_fields' => [], 'has_explicit_visible_fields' => false, 'highlighted_fields' => [],
             'fields_display_mode' => '', 'hide_empty_fields' => false, 'hide_header_duplicates' => true,
             'highlighted_relations' => [], 'zones_hydrated' => false,
-            'hero' => [
-                'status' => '', 'progress' => null, 'owner' => null, 'parent_links' => [],
-                'health' => ['state' => 'idle', 'label' => 'No Next Step', 'color' => 'secondary',
-                    'icon' => 'bi bi-circle'],
-                'kpis' => [], 'email' => '', 'phone' => '',
-            ],
+            'hero' => ['status' => '', 'progress' => null, 'owner' => null, 'parent_links' => [],
+                'health' => $idle, 'kpis' => [], 'email' => '', 'phone' => ''],
             'module_relation_blocks' => [], 'pinned_relation_cards' => [],
             'portfolio_groups' => [], 'quick_create_pills' => [],
-            'right_rail' => [
-                'upcoming_tasks' => [], 'can_schedule' => false,
-                'calendar_deep_url' => '/calendar', 'people_and_orgs' => [],
-            ],
-            'timeline' => ['entries' => [], 'counts' => ['all' => 0]],
+            'right_rail' => ['upcoming_tasks' => [], 'can_schedule' => false,
+                'calendar_deep_url' => '/calendar', 'people_and_orgs' => []],
+            'timeline' => ['entries' => [], 'counts' => ['all' => 0],
+                'per_page' => 10, 'default_limit' => 10, 'allowed_limits' => [5, 10, 15, 25, 50]],
             'can_post_comment' => false, 'timeline_actions' => [],
         ];
     }

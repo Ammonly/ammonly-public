@@ -8,6 +8,8 @@ namespace App\Core\Console\Command;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Console\Kernel\CliTierContainerFactory;
+use App\Core\Cron\Application\Service\CronTaskResolver;
 use App\Core\Cron\Domain\Contract\CronTaskInterface;
 use App\Modules\Automation\Queue\Application\Task\ProcessQueueTask;
 use App\Modules\Mail\Application\Task\ProcessMailQueueTask;
@@ -29,11 +31,13 @@ final class QueueRunCommand extends Command
      *
      * @param CronTaskInterface|null $queueWorker Optional queue task worker.
      * @param CronTaskInterface|null $mailWorker  Optional mail queue task worker.
+     * @param string|null            $basePath    Application root used to build the tier-scoped CLI DI container.
      */
     public function __construct(
         private ?CronTaskInterface $queueWorker = null,
         private ?CronTaskInterface $mailWorker = null,
-        private readonly ?ContainerInterface $container = null,
+        private ?ContainerInterface $container = null,
+        private readonly ?string $basePath = null,
     ) {
         parent::__construct('queue:run');
     }
@@ -77,13 +81,10 @@ final class QueueRunCommand extends Command
      */
     private function resolveTaskFromContainer(string $taskClass): CronTaskInterface
     {
-        if ($this->container !== null && $this->container->has($taskClass)) {
-            $resolved = $this->container->get($taskClass);
-            if ($resolved instanceof CronTaskInterface) {
-                return $resolved;
-            }
+        if ($this->container === null && $this->basePath !== null) {
+            $this->container = CliTierContainerFactory::createForConfiguredTier($this->basePath);
         }
 
-        return new $taskClass();
+        return (new CronTaskResolver($this->container))->resolve($taskClass);
     }
 }

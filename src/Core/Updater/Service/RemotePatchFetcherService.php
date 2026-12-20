@@ -191,12 +191,15 @@ final readonly class RemotePatchFetcherService
         $maxBytes = $this->maxBytes;
         $overflowed = false;
 
+        $totalTimeout = max(60, min(600, (int) ceil($this->maxBytes / 262_144)));
         $ch = curl_init();
         curl_setopt_array($ch, $pinnedOpts + [
             CURLOPT_URL            => $url,
             CURLOPT_HTTPGET        => true,
-            CURLOPT_CONNECTTIMEOUT => 5,
-            CURLOPT_TIMEOUT        => 30,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_LOW_SPEED_LIMIT => 10_240,
+            CURLOPT_LOW_SPEED_TIME => 30,
+            CURLOPT_TIMEOUT        => $totalTimeout,
             CURLOPT_USERAGENT      => 'Ammonly-Hotfix-Updater/1.0',
             CURLOPT_HTTPHEADER     => ['Accept: application/zip, application/octet-stream'],
         ]);

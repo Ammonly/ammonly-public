@@ -128,10 +128,7 @@ final readonly class CommerceApiRouteGroup
 
     private function jsonForbidden(string $error): ResponseInterface
     {
-        $res = $this->factory->createResponse(403)->withHeader('Content-Type', 'application/json; charset=UTF-8');
-        $res->getBody()->write((string) json_encode(['success' => false, 'error' => $error], JSON_THROW_ON_ERROR));
-
-        return $res;
+        return (new \App\Shared\Infrastructure\Http\ApiJsonResponder($this->factory))->error($error, 403);
     }
 
     private function routeClientPricingEndpoints(string $path, ServerRequestInterface $req): ?ResponseInterface

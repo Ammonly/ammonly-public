@@ -9,6 +9,7 @@ namespace App\Core\Engine\Application\Validator;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Transformer\PolymorphicRelationTransformer;
@@ -247,7 +248,10 @@ final readonly class RelationTargetAccessValidator
     private function passesHelpdeskIsolation(array $row, array $cols, array $target, PermissionContext $ctx): bool
     {
         $hdScope = $target['module'] !== '' ? $target['module'] : 'helpdesk';
-        if ($ctx->actorTierId !== 2 || ($this->guard?->canView($ctx, 'all_companies', $hdScope) ?? false)) {
+        if (
+            !TierAccessPolicy::hasCompanyIsolationForContext($ctx)
+            || ($this->guard?->canView($ctx, 'all_companies', $hdScope) ?? false)
+        ) {
             return true;
         }
         $coId = (int) ($ctx->actorCompanyId ?? 0);

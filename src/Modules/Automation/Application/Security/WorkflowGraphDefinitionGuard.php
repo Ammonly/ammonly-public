@@ -42,6 +42,7 @@ final readonly class WorkflowGraphDefinitionGuard
         'action_assign_round_robin', 'assign_round_robin', 'action_send_newsletter',
         'action_newsletter_resolve_contact', 'action_newsletter_evaluate_campaign',
         'action_newsletter_link_campaign_mm', 'action_newsletter_finalize_status',
+        'action_convert_record',
     ];
 
     /** @var array<string, array{0: string, 1: string}> Node type -> [targetModule, requiredActionOrView]. */

@@ -144,7 +144,7 @@
     justify-content: center;
 }
 
-/* 2. Detail View Field Quick Edit */
+/* 2. Detail View Field Quick Edit & Unified Inline Field Action Icons (Copy, Edit, etc.) */
 .engine-detail-editable {
     position: relative;
     transition: background-color 0.15s ease-in-out;
@@ -154,44 +154,59 @@
     background-color: var(--tblr-bg-surface-secondary, rgba(241, 245, 249, 0.4));
 }
 
-.engine-detail-quick-edit-btn {
-    opacity: 0;
-    flex-shrink: 0;
-    width: 24px;
-    height: 24px;
-    min-width: 24px;
-    min-height: 24px;
+.engine-detail-quick-edit-btn,
+.engine-field-action-btn,
+.engine-form-field-group .form-control .js-composite-copy-btn {
+    width: 22px;
+    height: 22px;
+    min-width: 22px;
+    min-height: 22px;
     padding: 0;
+    margin: 0;
+    flex-shrink: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     border-radius: 4px;
-    color: var(--tblr-secondary, #64748b);
-    background: transparent;
     border: none;
+    background: transparent;
+    background-color: transparent;
+    box-shadow: none;
+    color: var(--tblr-secondary-color, #64748b);
     cursor: pointer;
-    transition: opacity 0.15s ease, transform 0.15s ease, color 0.15s, background-color 0.15s;
-    transform: scale(0.9);
+    transition: opacity 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+
+.engine-detail-quick-edit-btn {
+    opacity: 0;
+}
+
+.engine-field-action-btn,
+.engine-form-field-group .form-control .js-composite-copy-btn {
+    opacity: 0.78;
 }
 
 /* Inside standard field groups, anchor edit button inside field on the right */
 .engine-form-field-group .engine-detail-quick-edit-btn {
     position: absolute;
-    right: 5px;
+    right: 4px;
     top: 50%;
-    transform: translateY(-50%) scale(0.9);
+    transform: translateY(-50%);
     z-index: 5;
-    margin: 0;
 }
 
 .engine-form-field-group:has(.btn-relation-actions-dropdown) .engine-detail-quick-edit-btn,
 .engine-form-field-group:has(.dropdown.engine-relation-actions-dropdown) .engine-detail-quick-edit-btn {
-    right: 37px;
+    right: 36px;
 }
 
 .engine-detail-quick-edit-btn i,
-.engine-detail-quick-edit-btn i::before {
-    font-size: 0.75rem;
+.engine-detail-quick-edit-btn i::before,
+.engine-field-action-btn i,
+.engine-field-action-btn i::before,
+.engine-form-field-group .form-control .js-composite-copy-btn i,
+.engine-form-field-group .form-control .js-composite-copy-btn i::before {
+    font-size: 0.8125rem;
     line-height: 1;
     vertical-align: 0;
     display: inline-flex;
@@ -203,43 +218,62 @@
 .engine-detail-editable:focus-within .engine-detail-quick-edit-btn {
     opacity: 1;
     visibility: visible;
-    transform: scale(1);
 }
 
-.engine-form-field-group.engine-detail-editable:hover .engine-detail-quick-edit-btn,
-.engine-form-field-group.engine-detail-editable:focus-within .engine-detail-quick-edit-btn {
-    transform: translateY(-50%) scale(1);
+.engine-detail-quick-edit-btn:is(:hover, :focus-visible),
+.engine-field-action-btn:is(:hover, :focus-visible),
+.engine-form-field-group .form-control .js-composite-copy-btn:is(:hover, :focus-visible) {
+    opacity: 1;
+    color: #1a569b;
+    background-color: #e8f1fc;
+    transform: none;
 }
 
-.engine-detail-quick-edit-btn:hover {
-    color: var(--tblr-primary, #0054a6);
-    background-color: var(--tblr-primary-subtle, rgba(0, 84, 166, 0.1));
-    transform: scale(1.1);
+.engine-form-field-group .engine-detail-quick-edit-btn:is(:hover, :focus-visible) {
+    transform: translateY(-50%);
 }
 
-.engine-form-field-group .engine-detail-quick-edit-btn:hover {
-    transform: translateY(-50%) scale(1.15);
-}
-
-.engine-detail-quick-edit-btn:focus-visible {
-    color: var(--tblr-primary, #0054a6);
-    background-color: var(--tblr-primary-subtle, rgba(0, 84, 166, 0.1));
-    transform: scale(1.1);
+.engine-detail-quick-edit-btn:focus-visible,
+.engine-field-action-btn:focus-visible,
+.engine-form-field-group .form-control .js-composite-copy-btn:focus-visible {
     outline: 2px solid var(--tblr-primary, #0054a6);
     outline-offset: 1px;
 }
 
-.engine-form-field-group .engine-detail-quick-edit-btn:focus-visible {
-    transform: translateY(-50%) scale(1.15);
-}
-
-[data-bs-theme="dark"] .engine-detail-quick-edit-btn {
+[data-bs-theme="dark"] .engine-detail-quick-edit-btn,
+[data-bs-theme="dark"] .engine-field-action-btn,
+[data-bs-theme="dark"] .engine-form-field-group .form-control .js-composite-copy-btn,
+[data-bs-theme="dark"] .engine-form-field-group .form-control .js-composite-copy-btn i {
     color: #94a3b8;
+    -webkit-text-fill-color: #94a3b8;
 }
 
-[data-bs-theme="dark"] .engine-detail-quick-edit-btn:hover {
+[data-bs-theme="dark"] .engine-detail-quick-edit-btn:is(:hover, :focus-visible),
+[data-bs-theme="dark"] .engine-field-action-btn:is(:hover, :focus-visible),
+[data-bs-theme="dark"] .engine-form-field-group .form-control .js-composite-copy-btn:is(:hover, :focus-visible),
+[data-bs-theme="dark"] .engine-form-field-group .form-control .js-composite-copy-btn:is(:hover, :focus-visible) i {
+    color: #bfdbfe;
+    -webkit-text-fill-color: #bfdbfe;
+}
+
+[data-bs-theme="dark"] .engine-detail-quick-edit-btn:is(:hover, :focus-visible),
+[data-bs-theme="dark"] .engine-field-action-btn:is(:hover, :focus-visible),
+[data-bs-theme="dark"] .engine-form-field-group .form-control .js-composite-copy-btn:is(:hover, :focus-visible) {
+    background-color: #1e3a5f;
+}
+
+:root[data-theme="wcag"] .engine-detail-quick-edit-btn,
+:root[data-theme="wcag"] .engine-field-action-btn,
+:root[data-theme="wcag"] .engine-form-field-group .form-control .js-composite-copy-btn {
+    color: #000000;
+}
+
+:root[data-theme="wcag"] .engine-detail-quick-edit-btn:is(:hover, :focus-visible),
+:root[data-theme="wcag"] .engine-field-action-btn:is(:hover, :focus-visible),
+:root[data-theme="wcag"] .engine-form-field-group .form-control .js-composite-copy-btn:is(:hover, :focus-visible) {
     color: #ffffff;
-    background-color: #2563eb;
+    background-color: #003e8a;
+    outline: 2px solid #000000;
 }
 
 /* 2B. Detail View Non-Editable Field Spacer (Hidden now that edit button is anchored inside) */

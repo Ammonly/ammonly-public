@@ -38,7 +38,9 @@
                                 {% endif %}
                             </div>
                             {% set r_mod = r.sourceModule|default('') %}
-                            {% set can_exp = (r_mod != '' and can_action('export', r_mod)) or can_tool('data_export') %}
+                            {% set can_exp = (r_mod != '' and (
+                                can_action('export', r_mod) or can_action('export_data', r_mod)
+                            )) or can_tool('data_export') %}
                             {% if can_exp %}
                             <div class="btn-group btn-group-sm flex-shrink-0">
                                 <a href="{{ base_path|default('') }}/reports/{{ r.key|url_encode }}/export?format=csv"
@@ -70,7 +72,9 @@
                     </span>
                 </div>
                 {% set res_mod = result.report.sourceModule|default('') %}
-                {% if (res_mod != '' and can_action('export', res_mod)) or can_tool('data_export') %}
+                {% if (res_mod != '' and (
+                    can_action('export', res_mod) or can_action('export_data', res_mod)
+                )) or can_tool('data_export') %}
                 <div class="btn-group btn-group-sm">
                     <a href="{{ base_path|default('') }}/reports/{{
                         result.report.key|url_encode }}/export?format=csv{{ export_qs|default('') }}"

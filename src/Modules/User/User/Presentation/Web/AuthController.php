@@ -125,16 +125,34 @@ readonly class AuthController
     /** Handles submitted MFA second factor verification code or WebAuthn passkey assertion via DTO validation. */
     public function mfaVerifySubmit(ServerRequestInterface $request): ResponseInterface
     {
+        $sessionTicket = $this->resolveSessionMfaTicket();
+        if ($sessionTicket === '') {
+            $this->clearMfaSession();
+            return $this->redirect($this->sessionEstablisher->resolveBasePath($request) . self::ROUTE_LOGIN);
+        }
+
         $validation = $this->validationService->validateRequest($request, WebMfaVerifyRequestDto::class);
         if (!$validation->isValid() || !$validation->dto instanceof WebMfaVerifyRequestDto) {
             $err = $validation->getFirstError() ?? 'Invalid MFA verification payload.';
-            return $this->renderMfaVerify($request, $err, $this->resolveSessionMfaTicket(), 422);
+            return $this->renderMfaVerify($request, $err, $sessionTicket, 422);
         }
 
-        $dto = $validation->dto;
-        $ticket = $dto->mfaTicket !== '' ? $dto->mfaTicket : $this->resolveSessionMfaTicket();
+        return $this->processMfaVerifyDto($request, $validation->dto, $sessionTicket);
+    }
+
+    private function processMfaVerifyDto(
+        ServerRequestInterface $request,
+        WebMfaVerifyRequestDto $dto,
+        string $sessionTicket
+    ): ResponseInterface {
+        $submittedTicket = trim($dto->mfaTicket);
+        if ($submittedTicket !== '' && !hash_equals($sessionTicket, $submittedTicket)) {
+            $this->clearMfaSession();
+            return $this->redirect($this->sessionEstablisher->resolveBasePath($request) . self::ROUTE_LOGIN);
+        }
+
         $apiResponse = $this->authApiController->mfaVerify(
-            $request->withMethod('POST')->withParsedBody($dto->toApiPayload($ticket))
+            $request->withMethod('POST')->withParsedBody($dto->toApiPayload($sessionTicket))
         );
         $statusCode = $apiResponse->getStatusCode();
         $payload = JsonArrayHelper::decode((string) $apiResponse->getBody());
@@ -146,7 +164,7 @@ readonly class AuthController
                 ?? $this->redirect($this->sessionEstablisher->resolveBasePath($request) . self::ROUTE_LOGIN);
         }
 
-        return $this->finalizeMfaVerifyResponse($statusCode, $payload, $ticket, $request);
+        return $this->finalizeMfaVerifyResponse($statusCode, $payload, $sessionTicket, $request);
     }
 
     /** @param array<string, mixed> $payload */

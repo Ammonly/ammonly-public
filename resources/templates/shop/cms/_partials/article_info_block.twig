@@ -40,7 +40,7 @@
                 <i class="bi bi-calendar3 text-info" aria-hidden="true"></i>
                 <span>{{ 'published_at'|trans('shop')|default('Published:') }}</span>
                 <time class="fw-semibold tabular-nums" datetime="{{ pub_date|date('c') }}">
-                    {{- pub_date|date('d.m.Y') -}}
+                    {{- pub_date|localized_date -}}
                 </time>
             </span>
         {% endif %}
@@ -49,7 +49,7 @@
                 <i class="bi bi-clock-history text-info" aria-hidden="true"></i>
                 <span>{{ 'last_updated_at'|trans('shop')|default('Last updated:') }}</span>
                 <time class="fw-semibold tabular-nums" datetime="{{ mod_date|date('c') }}">
-                    {{- mod_date|date('d.m.Y') -}}
+                    {{- mod_date|localized_date -}}
                 </time>
             </span>
         {% endif %}

@@ -90,8 +90,8 @@ final readonly class SqlStorefrontGuestBindingRepository implements StorefrontGu
     {
         $shopPrefix = AppTier::shop()->prefix();
         $shopUsersTable = AppTier::shop()->moduleTable('users');
-        $defaults = DefaultUserRoleAssignmentResolver::resolve($this->pdo, $shopPrefix, $defaultProfileId);
-        $fallbackProf = $defaults['profile_id'] ?? 0;
+        $defaults = DefaultUserRoleAssignmentResolver::resolve($this->pdo, $shopPrefix);
+        $fallbackProf = $this->resolveStorefrontCustomerProfileId($shopPrefix, $defaultProfileId);
         $fallbackAcc = $defaults['access_id'] ?? 0;
         $result = [$fallbackProf, $fallbackAcc];
         $cols = $userId > 0 ? SqlTableSchemaHelper::getTableColumns($this->pdo, $shopUsersTable) : [];
@@ -111,7 +111,7 @@ final readonly class SqlStorefrontGuestBindingRepository implements StorefrontGu
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
             $stmt->closeCursor();
             if (is_array($row)) {
-                $result = $this->hydrateUserProfileTuple($row, $hasSpecialAccess, $fallbackProf, $fallbackAcc);
+                $result = $this->hydrateUserProfileTuple($row, $hasSpecialAccess, $fallbackAcc);
             }
         } catch (PDOException $e) {
             error_log($e->getMessage());
@@ -121,6 +121,38 @@ final readonly class SqlStorefrontGuestBindingRepository implements StorefrontGu
         return $result;
     }
 
+    private function resolveStorefrontCustomerProfileId(string $shopPrefix, int $defaultProfileId): int
+    {
+        $profilesTable = $shopPrefix . 'mod_profiles_records';
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $profilesTable);
+        if (!isset($cols['code'])) {
+            return $defaultProfileId > 1 ? $defaultProfileId : 0;
+        }
+
+        try {
+            $conds = ["`code` = 'storefront_customer'", '`id` <> 1'];
+            if (isset($cols['special_access'])) {
+                $conds[] = '`special_access` = 1';
+            }
+            if (isset($cols['status'])) {
+                $conds[] = "`status` = 'active'";
+            }
+            $stmt = $this->pdo->query(
+                "SELECT `id` FROM `{$profilesTable}` WHERE " . implode(' AND ', $conds) . ' ORDER BY `id` ASC LIMIT 1'
+            );
+            $found = $stmt !== false ? $stmt->fetchColumn() : false;
+            if ($stmt !== false) {
+                $stmt->closeCursor();
+            }
+
+            return $found !== false && (int) $found > 1 ? (int) $found : 0;
+        } catch (PDOException $e) {
+            error_log($e->getMessage());
+
+            return 0;
+        }
+    }
+
     /**
      * @param array<string, mixed> $row
      * @return array{0: int, 1: int}
@@ -128,15 +160,15 @@ final readonly class SqlStorefrontGuestBindingRepository implements StorefrontGu
     private function hydrateUserProfileTuple(
         array $row,
         bool $hasSpecialAccess,
-        int $fallbackProf,
         int $fallbackAcc
     ): array {
         if ($hasSpecialAccess && (int) ($row['special_access'] ?? 1) !== 1) {
             return [0, 0];
         }
-        $prof = isset($row['profile_id']) && (int) $row['profile_id'] > 0
-            ? (int) $row['profile_id']
-            : $fallbackProf;
+        $prof = isset($row['profile_id']) && (int) $row['profile_id'] > 0 ? (int) $row['profile_id'] : 0;
+        if ($prof <= 0) {
+            return [0, 0];
+        }
         $acc = isset($row['access_id']) && (int) $row['access_id'] > 0 ? (int) $row['access_id'] : $fallbackAcc;
 
         return [$prof, $acc];

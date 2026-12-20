@@ -19,8 +19,11 @@ use App\Core\Engine\Infrastructure\Listener\AuditUpdateListener;
 use App\Core\Engine\Infrastructure\Repository\SqlAuditRepository;
 use App\Core\Engine\Infrastructure\Settings\EngineSettings;
 use App\Core\RecordWidget\Application\Listener\RecordTimelineReadStampListener;
+use Error;
+use Exception;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\EventDispatcher\ListenerProviderInterface;
+use Throwable;
 use Yiisoft\EventDispatcher\Dispatcher\Dispatcher;
 use Yiisoft\EventDispatcher\Provider\ListenerCollection;
 use Yiisoft\EventDispatcher\Provider\Provider;
@@ -32,10 +35,13 @@ use Yiisoft\EventDispatcher\Provider\Provider;
  * Registers non-bypassable `AuditCreateListener`, `AuditUpdateListener`, and `AuditDeleteListener`
  * LAST inside the active transaction so the `FOR UPDATE` hash-chain lock window is minimized and
  * never held across Workflow DAG, Sync, DAV, Calendar, or extension listener execution.
+ * Exceptions raised by extension listeners are deferred until after Core Audit executes so an
+ * extension failure can never skip audit logging, then rethrown to roll back the transaction.
  */
-final readonly class SystemEventDispatcher implements EventDispatcherInterface
+final class SystemEventDispatcher implements EventDispatcherInterface
 {
-    private Dispatcher $dispatcher;
+    private readonly Dispatcher $dispatcher;
+    private ?\stdClass $deferredExtensionError = null;
 
     public function __construct(
         SqlAuditRepository|ListenerProviderInterface $source,
@@ -52,15 +58,18 @@ final readonly class SystemEventDispatcher implements EventDispatcherInterface
             return;
         }
 
+        $slot = (object) ['first' => null];
         $collection = self::buildProviderCollection(
             $source,
             $settings,
             [$davListener, $workflowListener, $calendarListener, $syncListener],
             $sessionListener,
-            null
+            null,
+            $slot
         );
 
         $this->dispatcher = new Dispatcher(new Provider($collection));
+        $this->deferredExtensionError = $slot;
     }
 
     /**
@@ -73,15 +82,20 @@ final readonly class SystemEventDispatcher implements EventDispatcherInterface
         ?object $sessionListener = null,
         ?RecordEventListenerRegistry $extensionRegistry = null,
     ): self {
+        $slot = (object) ['first' => null];
         $collection = self::buildProviderCollection(
             $auditRepo,
             $settings,
             $moduleListeners,
             $sessionListener,
-            $extensionRegistry
+            $extensionRegistry,
+            $slot
         );
 
-        return new self(new Provider($collection));
+        $instance = new self(new Provider($collection));
+        $instance->deferredExtensionError = $slot;
+
+        return $instance;
     }
 
     /**
@@ -93,19 +107,46 @@ final readonly class SystemEventDispatcher implements EventDispatcherInterface
         array $moduleListeners,
         ?object $sessionListener,
         ?RecordEventListenerRegistry $extensionRegistry,
+        \stdClass $errorSlot,
     ): ListenerCollection {
         $collection = self::registerPreModuleCoreListeners($auditRepo, $sessionListener);
         $moduleRegistry = new RecordEventListenerRegistry(array_values(array_filter($moduleListeners)));
         $collection = $moduleRegistry->appendToCollection($collection, includeGlobals: false);
+        $isolator = static function (callable $listener) use ($errorSlot): callable {
+            return static function (object $event) use ($listener, $errorSlot): void {
+                try {
+                    $listener($event);
+                } catch (Exception|Error $e) {
+                    error_log('[SystemEventDispatcher] Extension listener failed: ' . $e->getMessage());
+                    $errorSlot->first ??= $e;
+                }
+            };
+        };
         $collection = ($extensionRegistry ?? new RecordEventListenerRegistry())
-            ->appendToCollection($collection, includeGlobals: true);
+            ->appendToCollection($collection, includeGlobals: true, wrapper: $isolator);
 
         return self::appendNonBypassableAuditListeners($collection, $auditRepo, $settings);
     }
 
     public function dispatch(object $event): object
     {
-        return $this->dispatcher->dispatch($event);
+        if ($this->deferredExtensionError === null) {
+            return $this->dispatcher->dispatch($event);
+        }
+        $previous = $this->deferredExtensionError->first;
+        $this->deferredExtensionError->first = null;
+        try {
+            $result = $this->dispatcher->dispatch($event);
+            /** @var Throwable|null $deferred */
+            $deferred = $this->deferredExtensionError->first;
+        } finally {
+            $this->deferredExtensionError->first = $previous;
+        }
+        if ($deferred !== null) {
+            throw $deferred;
+        }
+
+        return $result;
     }
 
     private static function registerPreModuleCoreListeners(

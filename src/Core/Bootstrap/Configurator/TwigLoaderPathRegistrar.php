@@ -56,6 +56,7 @@ final class TwigLoaderPathRegistrar implements ResettableCacheInterface
         AppTier $activeTier,
         bool $appDebug,
         ?SessionInterface $session = null,
+        ?\App\Core\Engine\Application\Registry\UiTypeRegistry $uiTypeRegistry = null,
     ): TwigEnvironment {
         RuntimeMemoryRegistry::register(self::class);
         $tierPathResolver = new TierStoragePathResolver();
@@ -130,6 +131,7 @@ final class TwigLoaderPathRegistrar implements ResettableCacheInterface
         $twig->addExtension(new \App\Core\Translation\Presentation\Twig\LocaleCollateTwigExtension());
         $twig->addExtension(new \App\Core\Template\Infrastructure\Twig\FlagTwigExtension());
         $twig->addExtension(new \App\Core\Engine\Presentation\Twig\TwigSurfaceNavigationExtension());
+        $twig->addExtension(new \App\Core\Engine\Presentation\Twig\TwigUiTypeExtension($uiTypeRegistry));
 
         return $twig;
     }

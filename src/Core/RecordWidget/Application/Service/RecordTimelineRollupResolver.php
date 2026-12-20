@@ -9,6 +9,7 @@ namespace App\Core\RecordWidget\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 
 /**
  * Aggregates a unified 360° chronological stream for a parent record together with
@@ -18,16 +19,22 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 final readonly class RecordTimelineRollupResolver
 {
     private const array CHILD_SOURCES = ['comments', 'calendar', 'emails', 'documents'];
-    private const int MAX_CHILD_RECORDS = 4;
+    private const int MAX_CHILD_RECORDS = 6;
+    private const int MAX_STREAM_ENTRIES = 150;
+    public const string SETTING_DEFAULT_LIMIT = 'record_360_timeline_default_limit';
+    public const string SETTING_ALLOWED_LIMITS = 'record_360_timeline_allowed_limits';
 
     /**
-     * @param list<array<string, mixed>> $hydratedRelations Authorized relation descriptors.
-     * @param list<string>               $rollupModules     Module names eligible for child timeline roll-up.
+     * @param list<array<string, mixed>>                                      $hydratedRelations
+     * @param list<string>|array{rollup_modules?: list<string>, per_page?: ?int} $rollupOptions
      * @return array{
      *     entries: list<array<string, mixed>>,
      *     counts: array{all: int, comment: int, calendar: int, email: int, document: int, checklist: int, audit: int},
      *     unread_count: int,
-     *     last_read_at: ?string
+     *     last_read_at: ?string,
+     *     per_page: int,
+     *     default_limit: int,
+     *     allowed_limits: list<int>
      * }
      */
     public function resolveUnifiedTimeline(
@@ -37,8 +44,16 @@ final readonly class RecordTimelineRollupResolver
         int $recordId,
         PermissionContext $context,
         array $hydratedRelations = [],
-        array $rollupModules = [],
+        array $rollupOptions = [],
     ): array {
+        $rollupModules = [];
+        if (isset($rollupOptions['rollup_modules']) && is_array($rollupOptions['rollup_modules'])) {
+            $rollupModules = $rollupOptions['rollup_modules'];
+        } elseif (array_is_list($rollupOptions)) {
+            $rollupModules = $rollupOptions;
+        }
+        $perPageOverride = isset($rollupOptions['per_page']) && is_int($rollupOptions['per_page'])
+            ? $rollupOptions['per_page'] : null;
         $emptyCounts = [
             'all'       => 0,
             'comment'   => 0,
@@ -48,8 +63,14 @@ final readonly class RecordTimelineRollupResolver
             'checklist' => 0,
             'audit'     => 0,
         ];
+        [$perPage, $defaultLimit, $allowedLimits] = $this->resolvePaginationBounds(
+            $aggregator, $prefix, $perPageOverride
+        );
         if ($moduleName === '' || $recordId <= 0 || !$context->isAuthenticated()) {
-            return ['entries' => [], 'counts' => $emptyCounts, 'unread_count' => 0, 'last_read_at' => null];
+            return [
+                'entries' => [], 'counts' => $emptyCounts, 'unread_count' => 0, 'last_read_at' => null,
+                'per_page' => $perPage, 'default_limit' => $defaultLimit, 'allowed_limits' => $allowedLimits,
+            ];
         }
 
         $seenIds = [];
@@ -66,18 +87,48 @@ final readonly class RecordTimelineRollupResolver
             return $pinCmp !== 0 ? $pinCmp : $dateCmp;
         });
 
-        $sliced = $aggregator->hydrateEntryAuthors($prefix, array_slice($merged, 0, 35), $context);
+        $sliced = $aggregator->hydrateEntryAuthors(
+            $prefix, array_slice($merged, 0, self::MAX_STREAM_ENTRIES), $context
+        );
         $actorId = $context->getAuditActorUserId() > 0 ? $context->getAuditActorUserId() : $context->actorUserId;
         $readSvc = new RecordTimelineReadStateService($aggregator->getPdo(), $prefix);
         $lastReadAt = $readSvc->getLastReadAt($moduleName, $recordId, $actorId, $prefix);
         $annotated = $readSvc->annotateEntries($sliced, $lastReadAt, $actorId);
 
         return [
-            'entries'      => $annotated['entries'],
-            'counts'       => $this->computeEntryTypeCounts($annotated['entries'], $emptyCounts),
-            'unread_count' => $annotated['unread_count'],
-            'last_read_at' => $annotated['last_read_at'],
+            'entries'        => $annotated['entries'],
+            'counts'         => $this->computeEntryTypeCounts($annotated['entries'], $emptyCounts),
+            'unread_count'   => $annotated['unread_count'],
+            'last_read_at'   => $annotated['last_read_at'],
+            'per_page'       => $perPage,
+            'default_limit'  => $defaultLimit,
+            'allowed_limits' => $allowedLimits,
         ];
+    }
+
+    /**
+     * @return array{0: int, 1: int, 2: list<int>}
+     */
+    private function resolvePaginationBounds(
+        RecordTimelineAggregatorService $aggregator,
+        string $prefix,
+        ?int $perPageOverride,
+    ): array {
+        $pdo = $aggregator->getPdo();
+        $rawDefault = RuntimeSettingResolver::getInt(self::SETTING_DEFAULT_LIMIT, $pdo, $prefix, 100);
+        $defaultLimit = max(5, min(100, $rawDefault > 0 ? $rawDefault : 10));
+        $perPage = ($perPageOverride !== null && $perPageOverride >= 5 && $perPageOverride <= 100)
+            ? $perPageOverride
+            : $defaultLimit;
+        $rawAllowed = RuntimeSettingResolver::getIntList(self::SETTING_ALLOWED_LIMITS, $pdo, $prefix);
+        $baseAllowed = $rawAllowed !== [] ? $rawAllowed : [5, 10, 15, 25, 50];
+        $merged = array_values(array_unique(array_map(
+            static fn(int $n): int => max(5, min(100, $n)),
+            [...$baseAllowed, $defaultLimit, $perPage]
+        )));
+        sort($merged);
+
+        return [$perPage, $defaultLimit, $merged];
     }
 
     /**
@@ -92,7 +143,9 @@ final readonly class RecordTimelineRollupResolver
         PermissionContext $context,
         array &$seenIds,
     ): array {
-        $direct = $aggregator->aggregateStream($moduleName, $recordId, null, null, 35, $prefix, $context);
+        $direct = $aggregator->aggregateStream(
+            $moduleName, $recordId, null, null, self::MAX_STREAM_ENTRIES, $prefix, $context
+        );
         $out = [];
         foreach ($direct as $entry) {
             $eid = (string) ($entry['id'] ?? '');
@@ -123,7 +176,7 @@ final readonly class RecordTimelineRollupResolver
             $child['module'],
             $child['id'],
             self::CHILD_SOURCES,
-            8,
+            15,
             $prefix,
             $context
         );

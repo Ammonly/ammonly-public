@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Audit\Application\Service\SecurityAuditLogger;
 use App\Core\Security\Http\ClientIpResolver;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -34,6 +35,9 @@ final readonly class RateLimiterMiddleware implements MiddlewareInterface
     use ApiResponseTrait;
 
     private Counter $counter;
+    private StorageInterface $storage;
+    private int $periodInSeconds;
+    private ?TimerInterface $timer;
 
     /**
      * RateLimiterMiddleware constructor.
@@ -55,7 +59,10 @@ final readonly class RateLimiterMiddleware implements MiddlewareInterface
         private string $keyPrefix = 'rl_',
         ?TimerInterface $timer = null,
     ) {
-        $this->counter = new Counter($storage, $this->limit, $periodInSeconds, timer: $timer);
+        $this->storage = $storage;
+        $this->periodInSeconds = max(1, $periodInSeconds);
+        $this->timer = $timer;
+        $this->counter = new Counter($storage, $this->limit, $this->periodInSeconds, timer: $timer);
     }
 
     /**
@@ -99,12 +106,7 @@ final readonly class RateLimiterMiddleware implements MiddlewareInterface
         $state = $this->counter->hit($counterKey);
 
         if ($state->isLimitReached()) {
-            $reqId = $request->getHeaderLine('X-Request-ID');
-            $this->securityLogger?->logRateLimitExceeded(
-                $clientIp,
-                (string) $request->getUri(),
-                $reqId !== '' ? $reqId : null
-            );
+            $this->logExceedanceOncePerWindow($counterKey, $clientIp, $request);
 
             return $this->createRateLimitExceededResponse($state->getResetTime());
         }
@@ -112,6 +114,7 @@ final readonly class RateLimiterMiddleware implements MiddlewareInterface
         $response = $handler->handle($request);
         $resetTime = $state->getResetTime();
         $remaining = $state->getRemaining();
+        $now = $this->currentTimestampSeconds();
 
         return $response
             ->withHeader('X-RateLimit-Limit', (string) $this->limit)
@@ -119,7 +122,7 @@ final readonly class RateLimiterMiddleware implements MiddlewareInterface
             ->withHeader('X-RateLimit-Reset', (string) $resetTime)
             ->withHeader('RateLimit-Limit', (string) $this->limit)
             ->withHeader('RateLimit-Remaining', (string) $remaining)
-            ->withHeader('RateLimit-Reset', (string) max(0, $resetTime - time()));
+            ->withHeader('RateLimit-Reset', (string) max(0, $resetTime - $now));
     }
 
     /**
@@ -128,6 +131,45 @@ final readonly class RateLimiterMiddleware implements MiddlewareInterface
     private function resolveClientIp(ServerRequestInterface $request): string
     {
         return ClientIpResolver::fromEnvironment()->resolve($request);
+    }
+
+    /**
+     * Emits at most one audit record per rate-limit window per tier, bucket, and client IP.
+     */
+    private function logExceedanceOncePerWindow(
+        string $counterKey,
+        string $clientIp,
+        ServerRequestInterface $request
+    ): void {
+        if ($this->securityLogger === null) {
+            return;
+        }
+        $now = $this->currentTimestampSeconds();
+        $tierPrefix = (new TierPrefixResolver())->resolvePrefix();
+        $dedupKey = 'rl_logged_' . $tierPrefix . $counterKey;
+        $existing = $this->storage->get($dedupKey);
+        if ($existing !== null && $existing > (float) $now) {
+            return;
+        }
+        $nextExpiry = (float) ($now + $this->periodInSeconds);
+        $saved = $existing === null
+            ? $this->storage->saveIfNotExists($dedupKey, $nextExpiry, $this->periodInSeconds)
+            : $this->storage->saveCompareAndSwap($dedupKey, $existing, $nextExpiry, $this->periodInSeconds);
+        if ($saved) {
+            $reqId = $request->getHeaderLine('X-Request-ID');
+            $this->securityLogger->logRateLimitExceeded(
+                $clientIp,
+                (string) $request->getUri(),
+                $reqId !== '' ? $reqId : null
+            );
+        }
+    }
+
+    private function currentTimestampSeconds(): int
+    {
+        return $this->timer !== null
+            ? (int) floor($this->timer->nowInMilliseconds() / 1000.0)
+            : time();
     }
 
     /**
@@ -142,7 +184,7 @@ final readonly class RateLimiterMiddleware implements MiddlewareInterface
         );
 
         return $response
-            ->withHeader('Retry-After', (string) max(1, $resetTime - time()))
+            ->withHeader('Retry-After', (string) max(1, $resetTime - $this->currentTimestampSeconds()))
             ->withHeader('X-RateLimit-Remaining', '0')
             ->withHeader('X-RateLimit-Reset', (string) $resetTime);
     }

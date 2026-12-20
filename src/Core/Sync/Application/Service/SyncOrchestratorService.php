@@ -64,8 +64,15 @@ final readonly class SyncOrchestratorService implements SyncOrchestratorServiceI
             ? $this->profileRepo->findById($profileId)
             : $this->profileRepo->findDefaultProfile();
 
-        if ($profile === null || !$profile->isActive) {
-            return ['status' => 'skipped', 'reason' => 'Sync profile inactive or missing'];
+        $targetModule = $profile === null || !$profile->isActive
+            ? null
+            : $profile->resolveTargetModule($sourceModule);
+        if ($profile === null || !$profile->isActive || $targetModule === null) {
+            $reason = $profile === null || !$profile->isActive
+                ? 'Sync profile inactive or missing'
+                : sprintf("Module '%s' is not mapped in sync profile.", $sourceModule);
+
+            return ['status' => 'skipped', 'reason' => $reason];
         }
 
         $ctx = new SyncInvocationContext(
@@ -73,7 +80,7 @@ final readonly class SyncOrchestratorService implements SyncOrchestratorServiceI
             sourceTier: $sourceTier,
             targetTier: $profile->resolveTargetTier($sourceTier),
             sourceModule: $sourceModule,
-            targetModule: $profile->resolveTargetModule($sourceModule),
+            targetModule: $targetModule,
             recordId: $recordId,
             traceId: bin2hex(random_bytes(16))
         );

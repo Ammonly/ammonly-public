@@ -89,6 +89,7 @@ final readonly class RecordViewBlockCustomizationService
                 'fields_display_mode'    => $effective['fields_display_mode'],
                 'hide_empty_fields'      => $effective['hide_empty_fields'],
                 'hide_header_duplicates' => $effective['hide_header_duplicates'],
+                'timeline_limit'         => $effective['timeline_limit'],
                 'has_user_prefs'         => $userPrefs !== [],
                 'blocks'                => array_map(
                     static fn(RecordSectionBlockDescriptor $b): array => $b->toArray(),
@@ -143,6 +144,9 @@ final readonly class RecordViewBlockCustomizationService
             'hide_empty_fields'      => $sanitized['hide_empty_fields'],
             'hide_header_duplicates' => $sanitized['hide_header_duplicates'],
         ];
+        if ($sanitized['timeline_limit'] !== null) {
+            $toPersist['timeline_limit'] = $sanitized['timeline_limit'];
+        }
         if (!array_key_exists('visible_fields', $mergedPrefs)) {
             unset($toPersist['visible_fields']);
         }
@@ -204,14 +208,16 @@ final readonly class RecordViewBlockCustomizationService
 
     private function isPartialResetScope(string $normScope): bool
     {
-        return in_array($normScope, ['fields', 'relations'], true) || str_starts_with($normScope, 'block:');
+        return in_array($normScope, ['fields', 'relations', 'timeline'], true) || str_starts_with($normScope, 'block:');
     }
 
     private function applyScopedPreferenceReset(
         PDO $pdo, string $prefix, int $userId, string $moduleName, string $safeSlug, string $normScope,
     ): void {
         $existing = $this->registry->readUserPreferences($pdo, $prefix, $userId, $moduleName, $safeSlug);
-        if (str_starts_with($normScope, 'block:')) {
+        if ($normScope === 'timeline') {
+            unset($existing['timeline_limit']);
+        } elseif (str_starts_with($normScope, 'block:')) {
             $targetBlockMod = substr($normScope, 6);
             if (is_array($existing['relation_block_configs'] ?? null)) {
                 unset($existing['relation_block_configs'][$targetBlockMod]);

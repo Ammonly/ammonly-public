@@ -1,0 +1,80 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/record_360/_mini_pagination.twig
+  @description Ultra-compact mini-pagination bar for 360° right-column relation & rail tabs.
+               Remains hidden (`d-none`) until record count exceeds the active limit (e.g. >= 6 for limit 5).
+  @var int      total_count    Total matched items in this tab.
+  @var int      page_limit     Active rows per page (default 5).
+  @var iterable allowed_limits Allowed mini page-size choices.
+  @var string   target_module  Optional target module machine name for persisting block limit.
+#}
+{% types {
+    total_count: 'int',
+    page_limit: 'int',
+    allowed_limits?: 'iterable',
+    target_module?: 'string'
+} %}
+{% set safe_limit = page_limit > 0 ? page_limit : 5 %}
+{% set limits_list = allowed_limits|default([3, 5, 10, 15, 25]) %}
+{% set total_pages = total_count > 0 ? (((total_count - 1) // safe_limit) + 1) : 1 %}
+{% set show_pager = total_count > safe_limit %}
+{% set range_end = total_count < safe_limit ? total_count : safe_limit %}
+{% set win_end = total_pages < 3 ? total_pages : 3 %}
+{% set lbl_per_page = 'records_per_page'|trans('app')|default('Records per page') %}
+{% set lbl_nav = 'r360_mini_pagination_aria'|trans('app')|default('Related records pagination') %}
+{% set lbl_prev = 'Previous page'|trans('app')|default('Previous page') %}
+{% set lbl_next = 'Next page'|trans('app')|default('Next page') %}
+{% set lbl_page = 'Page'|trans('app')|default('Page') %}
+
+<div class="engine-r360-mini-pager{{ not show_pager ? ' d-none' : '' }}"
+     data-r360-mini-pager="1"
+     data-target-module="{{ target_module|default('')|e('html_attr') }}"
+     data-page="1"
+     data-limit="{{ safe_limit }}"
+     data-total="{{ total_count }}"
+     data-label-prev="{{ lbl_prev|e('html_attr') }}"
+     data-label-next="{{ lbl_next|e('html_attr') }}"
+     data-label-page="{{ lbl_page|e('html_attr') }}">
+    <div class="d-flex align-items-center gap-1 min-w-0">
+        <span class="engine-r360-mini-pager-info text-body-secondary engine-r360-tabular"
+              data-r360-mini-role="info">
+            {{- total_count > 0 ? ('1–' ~ range_end ~ ' / ' ~ total_count) : '0' -}}
+        </span>
+        <select class="form-select form-select-sm engine-r360-mini-limit text-body-secondary"
+                data-r360-mini-role="limit"
+                title="{{ lbl_per_page|e('html_attr') }}"
+                aria-label="{{ lbl_per_page|e('html_attr') }}">
+            {% for opt in limits_list %}
+                <option value="{{ opt }}" {{ opt == safe_limit ? 'selected' : '' }}>{{ opt }}</option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <nav aria-label="{{ lbl_nav|e('html_attr') }}">
+        <ul class="pagination engine-r360-mini-pages m-0" data-r360-mini-role="pages">
+            <li class="page-item disabled">
+                <a class="page-link" href="#" data-page="1"
+                   title="{{ lbl_prev|e('html_attr') }}"
+                   aria-label="{{ lbl_prev|e('html_attr') }}">
+                    <i class="bi bi-chevron-left" aria-hidden="true"></i>
+                </a>
+            </li>
+            {% for p in 1..win_end %}
+                <li class="page-item{{ p == 1 ? ' active' : '' }}">
+                    <a class="page-link" href="#" data-page="{{ p }}"
+                       {% if p == 1 %}aria-current="page"{% endif %}
+                       title="{{ (lbl_page ~ ' ' ~ p)|e('html_attr') }}"
+                       aria-label="{{ (lbl_page ~ ' ' ~ p)|e('html_attr') }}">{{ p }}</a>
+                </li>
+            {% endfor %}
+            <li class="page-item{{ total_pages <= 1 ? ' disabled' : '' }}">
+                <a class="page-link" href="#" data-page="{{ total_pages > 1 ? 2 : 1 }}"
+                   title="{{ lbl_next|e('html_attr') }}"
+                   aria-label="{{ lbl_next|e('html_attr') }}">
+                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                </a>
+            </li>
+        </ul>
+    </nav>
+</div>

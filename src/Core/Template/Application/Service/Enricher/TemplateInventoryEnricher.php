@@ -127,9 +127,10 @@ final class TemplateInventoryEnricher implements ResettableCacheInterface
         ?string $moduleName = null,
         ?PermissionContext $context = null,
         ?PermissionGuard $guard = null,
+        bool $allowSystemContext = true,
     ): array {
         $quotedTable = SqlIdentifierValidator::quote($invTable);
-        if ($this->pdo === null) {
+        if ($this->pdo === null || ($context === null && !$allowSystemContext)) {
             return [];
         }
         if ($context !== null && (!$context->isAuthenticated() || $guard === null)) {
@@ -150,13 +151,16 @@ final class TemplateInventoryEnricher implements ResettableCacheInterface
                 continue;
             }
             $item = $this->normalizeItemAliases($row);
-            $normalized[] = $this->applyFieldSecurity($item, $effectiveModule, $context, $guard);
+            $normalized[] = $this->applyFieldSecurity($item, $effectiveModule, $context, $guard, $allowSystemContext);
         }
 
         return $normalized;
     }
 
     /**
+     * Enforces field-level CBAC on inventory line items; strips cost/margin fields without `purchase_cost` read.
+     * A `null` context is permitted strictly for non-HTTP system/workflow callers (`$allowSystemContext = true`).
+     *
      * @param array<string, mixed> $item
      * @return array<string, mixed>
      */
@@ -165,9 +169,10 @@ final class TemplateInventoryEnricher implements ResettableCacheInterface
         string $moduleName,
         ?PermissionContext $context,
         ?PermissionGuard $guard,
+        bool $allowSystemContext = true,
     ): array {
         if ($context === null) {
-            return $item;
+            return $allowSystemContext ? $item : [];
         }
         $filtered = TemplateRowSecurityFilter::filterRowFields($item, $moduleName, $context, $guard);
         $canCost = $guard !== null && $guard->canField($context, $moduleName, 'purchase_cost', 'read');

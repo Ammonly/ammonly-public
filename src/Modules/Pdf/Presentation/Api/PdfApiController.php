@@ -189,7 +189,7 @@ final readonly class PdfApiController
         }
 
         try {
-            $updated = $this->versionRepo->rollbackToVersion($templateId, $versionId);
+            $updated = $this->versionRepo->rollbackToVersion($templateId, $versionId, $context->actorUserId);
 
             return $this->jsonSuccess($this->responseFactory, [
                 'status'   => 'restored',

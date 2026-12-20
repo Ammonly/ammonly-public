@@ -183,19 +183,93 @@ final readonly class SlaBusinessHoursCalculatorService
     }
 
     /**
-     * Shifts an existing SLA due date forward by the duration of a customer-wait pause.
+     * Measures elapsed business seconds between `$start` and `$end` under the active schedule and holiday calendar.
+     *
+     * @param array<int, string> $customHolidays
+     */
+    public function calculateBusinessSecondsBetween(
+        DateTimeImmutable $start,
+        DateTimeImmutable $end,
+        ?string $supportSchedule = null,
+        ?string $calendarCode = null,
+        array $customHolidays = [],
+    ): int {
+        $normalizedEnd = $end->setTimezone($start->getTimezone());
+        if ($normalizedEnd <= $start) {
+            return 0;
+        }
+        $schedule = $this->resolveNonEmptyOrDefault($supportSchedule, $this->defaultSchedule);
+        $cal = $this->resolveNonEmptyOrDefault($calendarCode, $this->defaultCalendarCode);
+        [$windowStartHour, $windowEndHour, $workingDays, $is24x7] = $this->resolveScheduleWindow($schedule);
+        if ($is24x7) {
+            return $normalizedEnd->getTimestamp() - $start->getTimestamp();
+        }
+        $spanSeconds = $normalizedEnd->getTimestamp() - $start->getTimestamp();
+        $maxDays = max($this->maxScanDays, (int) ceil($spanSeconds / 86400) + 2);
+        $cursor = $start;
+        $totalSeconds = 0;
+        for ($scannedDays = 0; $cursor < $normalizedEnd && $scannedDays < $maxDays; $scannedDays++) {
+            if ($this->isWorkingDay($cursor, $workingDays, $cal, $customHolidays)) {
+                $totalSeconds += $this->overlapSecondsForDay($cursor, $normalizedEnd, $windowStartHour, $windowEndHour);
+            }
+            $cursor = $this->advanceToNextDayWindow($cursor, $windowStartHour);
+        }
+
+        return $totalSeconds;
+    }
+
+    private function resolveNonEmptyOrDefault(?string $value, string $fallback): string
+    {
+        $trimmed = $value !== null ? trim($value) : '';
+
+        return $trimmed !== '' ? $trimmed : $fallback;
+    }
+
+    private function overlapSecondsForDay(
+        DateTimeImmutable $cursor,
+        DateTimeImmutable $end,
+        int $windowStartHour,
+        int $windowEndHour,
+    ): int {
+        $dayStart = $cursor->setTime($windowStartHour, 0, 0);
+        $dayEnd = $cursor->setTime($windowEndHour, 0, 0);
+        $sliceStart = $cursor < $dayStart ? $dayStart : $cursor;
+        $sliceEnd = $end < $dayEnd ? $end : $dayEnd;
+
+        return $sliceEnd > $sliceStart ? ($sliceEnd->getTimestamp() - $sliceStart->getTimestamp()) : 0;
+    }
+
+    /**
+     * Shifts an existing SLA due date forward by the exact duration of a customer-wait pause in seconds.
+     *
+     * @param array<int, string> $customHolidays
      */
     public function shiftDueDateByPausedSeconds(
         DateTimeImmutable $currentDue,
         int $pausedSeconds,
         ?string $supportSchedule = null,
         ?string $calendarCode = null,
+        array $customHolidays = [],
     ): DateTimeImmutable {
         if ($pausedSeconds <= 0) {
             return $currentDue;
         }
+        $schedule = $this->resolveNonEmptyOrDefault($supportSchedule, $this->defaultSchedule);
+        $cal = $this->resolveNonEmptyOrDefault($calendarCode, $this->defaultCalendarCode);
+        [$windowStartHour, $windowEndHour, $workingDays, $is24x7] = $this->resolveScheduleWindow($schedule);
+        if ($is24x7) {
+            return $currentDue->modify(sprintf('+%d seconds', $pausedSeconds));
+        }
 
-        return $this->calculateDueDate($currentDue, (int) ceil($pausedSeconds / 60), $supportSchedule, $calendarCode);
+        return $this->walkScheduleSeconds(
+            $currentDue,
+            $pausedSeconds,
+            $windowStartHour,
+            $windowEndHour,
+            $workingDays,
+            $cal,
+            $customHolidays
+        );
     }
 
     /**
@@ -214,7 +288,7 @@ final readonly class SlaBusinessHoursCalculatorService
         }
 
         $current = $now ?? new DateTimeImmutable();
-        $due = new DateTimeImmutable($resolutionDue);
+        $due = new DateTimeImmutable($resolutionDue, $current->getTimezone());
         $diffSeconds = $due->getTimestamp() - $current->getTimestamp();
 
         return match (true) {

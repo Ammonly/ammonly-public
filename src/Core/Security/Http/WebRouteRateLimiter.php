@@ -112,7 +112,22 @@ final class WebRouteRateLimiter implements ResettableCacheInterface
         ?ClientIpResolver $ipResolver = null,
     ): ?ResponseInterface {
         $ip = ($ipResolver ?? ClientIpResolver::fromEnvironment())->resolve($request);
-        $key = $scope . ':' . $ip;
+
+        return self::checkKeyOrReject($responseFactory, $scope, $ip, $limit, $windowSeconds, $jsonResponse);
+    }
+
+    /**
+     * Checks rate limit for an explicit bucket key (e.g. authenticated user ID), returning a 429 when exceeded.
+     */
+    public static function checkKeyOrReject(
+        ResponseFactoryInterface $responseFactory,
+        string $scope,
+        string $bucketKey,
+        int $limit,
+        int $windowSeconds = 60,
+        bool $jsonResponse = false,
+    ): ?ResponseInterface {
+        $key = $scope . ':' . $bucketKey;
         $now = time();
         $effectiveWindow = max(1, $windowSeconds);
 

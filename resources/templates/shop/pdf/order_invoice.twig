@@ -33,7 +33,7 @@
         <div class="doc-number">{{ order.order_number|e('html') }}</div>
         <div class="doc-meta">
             {{ 'order_date_col'|trans('shop')|default('Order Date') }}:
-            {{ order.created_at|date('d.m.Y H:i') }}<br>
+            {{ order.created_at|localized_datetime }}<br>
             {{ 'status_col'|trans('shop')|default('Status') }}: {{ order.status|upper|e('html') }}
             | {{ 'payment_col'|trans('shop')|default('Payment') }}: {{ order.payment_status|upper|e('html') }}
         </div>

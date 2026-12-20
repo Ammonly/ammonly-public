@@ -44,16 +44,19 @@ final readonly class SecurityUiTypeValidator
         ?int $recordId = null,
         ?PermissionContext $context = null
     ): ?string {
-        if ($field->uitypeName === 'superuser_toggle' || $field->fieldKey === 'is_superuser') {
+        if (
+            in_array($field->uitypeName, ['superuser_toggle', '5004'], true)
+            || $field->fieldKey === 'is_superuser'
+        ) {
             return $this->validateSuperuser($field, $value, $recordId, $context);
         }
 
         return match ($field->uitypeName) {
-            'encrypted_string', 'encrypted', '1030' => $this->validateEncrypted($field, $value),
-            'qrcode', 'qr_code', '1020'             => $this->validateQrCode($field, $value),
-            'editor_fullscreen', 'zen_editor', '1019' => $this->validateEditor($field, $value),
+            'encrypted_string', 'encrypted', '1030'             => $this->validateEncrypted($field, $value),
+            'qrcode', 'qr_code', '1020'                         => $this->validateQrCode($field, $value),
+            'editor_fullscreen', 'zen_editor', 'wysiwyg', '1019' => $this->validateEditor($field, $value),
             'virtual_composite', '1010',
-            'virtual_relation_omnibox', '7011'        => $this->validateVirtualComposite($field),
+            'virtual_relation_omnibox', '7011'                  => $this->validateVirtualComposite($field),
             default => null,
         };
     }

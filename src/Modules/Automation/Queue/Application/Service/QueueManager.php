@@ -106,12 +106,14 @@ final class QueueManager
     {
         $jobId = $job->getId();
         $jobType = $job->getJobType();
+        $attempt = $job->getAttempts() > 0 ? $job->getAttempts() : null;
 
         if (!isset($this->handlers[$jobType])) {
             $this->queueRepository->markFailed(
                 $jobId,
                 "No registered handler found for job type '{$jobType}'.",
-                $now
+                $now,
+                $attempt
             );
             return;
         }
@@ -122,11 +124,11 @@ final class QueueManager
             $outputLog = $handler->handle($job, $this->queueRepository);
             $this->abortLeakedWorkerTransaction();
             $completionNow = new DateTimeImmutable();
-            $this->queueRepository->markCompleted($jobId, $completionNow, $outputLog);
+            $this->queueRepository->markCompleted($jobId, $completionNow, $outputLog, $attempt);
         } catch (Exception|Error $e) {
             $this->abortLeakedWorkerTransaction();
             $failureNow = new DateTimeImmutable();
-            $this->queueRepository->markFailed($jobId, $e->getMessage(), $failureNow);
+            $this->queueRepository->markFailed($jobId, $e->getMessage(), $failureNow, $attempt);
         }
     }
 

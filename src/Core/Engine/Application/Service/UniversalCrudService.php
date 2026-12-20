@@ -59,20 +59,16 @@ final readonly class UniversalCrudService implements UniversalCrudServiceInterfa
     }
     public static function resetMemoryState(): void { ProfilePermissionService::clearCompiledMatrixCache(); }
     public function getMetadataRepository(): MetadataRepositoryInterface {
-        if (!array_key_exists('metadata', get_object_vars($this))) {
-            throw new UnexpectedValueException('Metadata repository is not initialized.');
-        }
-        return $this->metadata;
+        return array_key_exists('metadata', get_object_vars($this))
+            ? $this->metadata : throw new UnexpectedValueException('Metadata repository is not initialized.');
     }
     public function getSystemLevelResolver(): SystemLevelResolverInterface {
         return array_key_exists('components', get_object_vars($this))
             ? $this->components->systemLevelResolver : new SystemLevelResolver();
     }
     public function getGuard(): PermissionGuard {
-        if (!array_key_exists('guard', get_object_vars($this))) {
-            throw new UnexpectedValueException('Permission guard is not initialized.');
-        }
-        return $this->guard;
+        return array_key_exists('guard', get_object_vars($this))
+            ? $this->guard : throw new UnexpectedValueException('Permission guard is not initialized.');
     }
     public function getPermissionGuard(): PermissionGuard { return $this->getGuard(); }
     public function getProfileRepository(): ?ProfilePermissionRepositoryInterface { return $this->profileRepo; }
@@ -82,10 +78,8 @@ final readonly class UniversalCrudService implements UniversalCrudServiceInterfa
     public function getEventDispatcher(): EventDispatcherInterface { return $this->eventDispatcher; }
     public function getWorkflowEngine(): ?WorkflowEngineInterface { return $this->workflowEngine; }
     public function getPersistenceManager(): UniversalPersistenceManager {
-        if (!array_key_exists('persistence', get_object_vars($this))) {
-            throw new UnexpectedValueException('Persistence manager is not initialized.');
-        }
-        return $this->persistence;
+        return array_key_exists('persistence', get_object_vars($this))
+            ? $this->persistence : throw new UnexpectedValueException('Persistence manager is not initialized.');
     }
     public function list(
         string $moduleName, GridRequest $request, PermissionContext $context, ?int $filterId = null
@@ -149,11 +143,17 @@ final readonly class UniversalCrudService implements UniversalCrudServiceInterfa
         $data = $policy->sanitizeWriteFields($moduleName, $transformed, $context);
         $policy->enforceHelpdeskWriteCompanyScope($moduleName, $fields, $data, $context, true);
         $data = $this->components->lifecycleEnricher->prepareCreatePayload(
-            $moduleName, $module, $fields, $data, $safeInput, $context
+            $moduleName, $module, $fields, $data, $safeInput, $context, false
         );
-        $this->validator->validate($fields, $data, $module->tableName, null, [], $context);
+        $autoKeys = $this->components->lifecycleEnricher->getAutoPrefixTargetFieldKeys($module, $fields);
+        $preValFields = $autoKeys === [] ? $fields : array_values(array_filter(
+            $fields, static fn(FieldMetadata $f): bool => !in_array($f->fieldKey, $autoKeys, true)
+                || (isset($data[$f->fieldKey]) && $data[$f->fieldKey] !== '' && $data[$f->fieldKey] !== '[auto]')
+        ));
+        $this->validator->validate($preValFields, $data, $module->tableName, null, [], $context);
         $tx = SqlTransactionManager::forPdo($this->persistence->getPdo());
         $newId = $tx->transactional(function () use ($moduleName, $module, $fields, $data, $safeInput, $context): int {
+            $data = $this->components->lifecycleEnricher->allocateCreatePrefixes($module, $fields, $data);
             $id = $this->persistence->insert($module, $data, $context);
             $this->components->lifecycleEnricher->handlePostCreateSideEffects(
                 $module, $id, $data, $safeInput, $context

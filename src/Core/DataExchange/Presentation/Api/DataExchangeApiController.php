@@ -12,19 +12,23 @@ use App\Core\Database\Security\DatabaseErrorSanitizer;
 use App\Core\DataExchange\Application\Dto\ExportRequestDto;
 use App\Core\DataExchange\Application\Dto\ImportAnalyzeRequestDto;
 use App\Core\DataExchange\Application\Dto\ImportExecuteRequestDto;
+use App\Core\DataExchange\Application\Security\DataExchangeCapabilityPolicy;
 use App\Core\DataExchange\Application\Service\DataExportServiceInterface;
 use App\Core\DataExchange\Application\Service\DataImportServiceInterface;
 use App\Core\DataExchange\Application\Service\ExportStorageManager;
 use App\Core\DataExchange\Application\Service\ImportJobRepositoryFactory;
 use App\Core\DataExchange\Application\Service\ImportStagingPathResolver;
 use App\Core\DataExchange\Domain\Repository\ImportJobRepositoryInterface;
+use App\Core\DataExchange\Presentation\Http\ExportDownloadResponseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\StepUp\Exception\MfaStepUpRequiredException;
-use App\Core\Security\StepUp\Http\MfaStepUpResponseBuilder;
+use App\Shared\Infrastructure\Http\ApiJsonResponder;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Exception;
+use InvalidArgumentException;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -61,10 +65,20 @@ final readonly class DataExchangeApiController
         object $jobRepoOrConnection,
         ?string $tablePrefix = null,
         private ?PermissionGuard $permissionGuard = null,
-        ?ImportStagingPathResolver $stagingPathResolver = null,
-        ?RequestValidationService $validationService = null,
-        ?ExportStorageManager $exportStorageManager = null,
+        mixed ...$options,
     ) {
+        $stagingPathResolver = null;
+        $validationService = null;
+        $exportStorageManager = null;
+        foreach ($options as $option) {
+            if ($option instanceof ImportStagingPathResolver) {
+                $stagingPathResolver = $option;
+            } elseif ($option instanceof RequestValidationService) {
+                $validationService = $option;
+            } elseif ($option instanceof ExportStorageManager) {
+                $exportStorageManager = $option;
+            }
+        }
         $this->jobRepository = ImportJobRepositoryFactory::resolve($jobRepoOrConnection, $tablePrefix);
         $this->stagingPathResolver = $stagingPathResolver ?? new ImportStagingPathResolver();
         $this->validationService = $validationService ?? new RequestValidationService();
@@ -94,30 +108,48 @@ final readonly class DataExchangeApiController
             );
         }
 
-        return $this->executeExportForDto($validation->dto, $moduleName, $ctx);
+        return $this->executeExportForDto($request, $validation->dto, $moduleName, $ctx);
     }
 
     private function executeExportForDto(
+        ServerRequestInterface $request,
         ExportRequestDto $dto,
         string $moduleName,
         PermissionContext $ctx
     ): ResponseInterface {
         $exportedPath = '';
+        $status = 500;
+        $errorMsg = 'Failed to stream generated export file.';
         try {
             $result = $this->exportService->export($moduleName, $dto->toExportConfig($moduleName), $ctx);
             $exportedPath = (string) ($result['file_path'] ?? '');
-
-            return $this->jsonSuccess($this->psr17, [
-                'file_name'  => $result['file_name'],
-                'total_rows' => $result['total_rows'],
-                'size_bytes' => $result['size_bytes'],
-            ]);
-        } catch (Exception $e) {
-            return $this->jsonError($this->psr17, DatabaseErrorSanitizer::sanitizeMessage($e), 400);
-        } finally {
-            if ($exportedPath !== '') {
-                $this->exportStorageManager->deleteExportFile($exportedPath);
+            $streamResponse = ExportDownloadResponseBuilder::build($result, $this->exportStorageManager);
+            if ($streamResponse !== null) {
+                return $streamResponse;
             }
+        } catch (MfaStepUpRequiredException $e) {
+            $this->cleanupExportPath($exportedPath);
+
+            return (new ApiJsonResponder($this->psr17))->fromException($e, $request);
+        } catch (PermissionDeniedException $e) {
+            $status = 403;
+            $errorMsg = DatabaseErrorSanitizer::sanitizeMessage($e);
+        } catch (InvalidArgumentException $e) {
+            $status = 422;
+            $errorMsg = DatabaseErrorSanitizer::sanitizeMessage($e);
+        } catch (Exception $e) {
+            $status = 400;
+            $errorMsg = DatabaseErrorSanitizer::sanitizeMessage($e);
+        }
+        $this->cleanupExportPath($exportedPath);
+
+        return $this->jsonError($this->psr17, $errorMsg, $status);
+    }
+
+    private function cleanupExportPath(string $exportedPath): void
+    {
+        if ($exportedPath !== '') {
+            $this->exportStorageManager->deleteExportFile($exportedPath);
         }
     }
 
@@ -144,7 +176,7 @@ final readonly class DataExchangeApiController
             );
         }
 
-        return $this->executeAnalyzeForFile($validation->dto->filePath, $moduleName, $ctx);
+        return $this->executeAnalyzeForFile($request, $validation->dto->filePath, $moduleName, $ctx);
     }
 
     /**
@@ -212,6 +244,7 @@ final readonly class DataExchangeApiController
     }
 
     private function executeAnalyzeForFile(
+        ServerRequestInterface $request,
         string $rawFilePath,
         string $moduleName,
         PermissionContext $ctx
@@ -222,10 +255,14 @@ final readonly class DataExchangeApiController
         }
 
         try {
-            return $this->jsonSuccess($this->psr17, $this->importService->analyzeFile($target, $moduleName, $ctx));
+            $response = $this->jsonSuccess($this->psr17, $this->importService->analyzeFile($target, $moduleName, $ctx));
+        } catch (MfaStepUpRequiredException $e) {
+            $response = (new ApiJsonResponder($this->psr17))->fromException($e, $request);
         } catch (Exception $e) {
-            return $this->jsonError($this->psr17, DatabaseErrorSanitizer::sanitizeMessage($e), 400);
+            $response = $this->jsonError($this->psr17, DatabaseErrorSanitizer::sanitizeMessage($e), 400);
         }
+
+        return $response;
     }
 
     private function executeImportForDto(
@@ -248,7 +285,7 @@ final readonly class DataExchangeApiController
             );
             $response = $this->jsonSuccess($this->psr17, $result->toArray());
         } catch (MfaStepUpRequiredException $e) {
-            $response = MfaStepUpResponseBuilder::buildFromException($this->psr17, $e, $request);
+            $response = (new ApiJsonResponder($this->psr17))->fromException($e, $request);
         } catch (Exception $e) {
             $response = $this->jsonError($this->psr17, DatabaseErrorSanitizer::sanitizeMessage($e), 400);
         }
@@ -278,23 +315,11 @@ final readonly class DataExchangeApiController
 
     private function canExport(PermissionContext $context, string $moduleName): bool
     {
-        if (!$context->isAuthenticated() || $this->permissionGuard === null) {
-            return false;
-        }
-
-        return $this->permissionGuard->canView($context, $moduleName, $moduleName)
-            && ($this->permissionGuard->canAction($context, 'export', $moduleName)
-                || $this->permissionGuard->canAction($context, 'export_data', $moduleName));
+        return DataExchangeCapabilityPolicy::canExport($this->permissionGuard, $context, $moduleName);
     }
 
     private function canImport(PermissionContext $context, string $moduleName): bool
     {
-        if (!$context->isAuthenticated() || $this->permissionGuard === null) {
-            return false;
-        }
-
-        return $this->permissionGuard->canView($context, $moduleName, $moduleName)
-            && ($this->permissionGuard->canAction($context, 'import', $moduleName)
-                || $this->permissionGuard->canAction($context, 'import_data', $moduleName));
+        return DataExchangeCapabilityPolicy::canImport($this->permissionGuard, $context, $moduleName);
     }
 }

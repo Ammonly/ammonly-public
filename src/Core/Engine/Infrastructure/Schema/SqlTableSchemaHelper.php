@@ -17,12 +17,13 @@ use PDO;
  *Bounded cached schema introspection with strict SQL identifier validation.
  *
  * @phpstan-type IndexDef array{unique: bool, type: string, columns: list<string>, sub_part?: bool}
+ * @phpstan-type ColDef array{name: string, type: string, is_nullable: bool, default: mixed}
  */
 final class SqlTableSchemaHelper implements ResettableCacheInterface
 {
     private const int MAX_SCHEMA_TABLES = 256;
 
-    /** @var array<string, array<string, array{name: string, type: string, is_nullable: bool, default: mixed}>> */
+    /** @var array<string, array<string, ColDef>> */
     private static array $schemaCache = [];
     /** @var array<string, bool> */
     private static array $failedTables = [];
@@ -49,11 +50,7 @@ final class SqlTableSchemaHelper implements ResettableCacheInterface
         self::$indexCache = [];
     }
 
-    /**
-     * Inspects and caches columns metadata for a physical database table.
-     *
-     * @return array<string, array{name: string, type: string, is_nullable: bool, default: mixed}>
-     */
+    /** @return array<string, ColDef> */
     public static function getTableColumns(PDO $pdo, string $tableName): array
     {
         $validTable = SqlIdentifierValidator::assertIdentifier($tableName, 'table_name');
@@ -85,7 +82,7 @@ final class SqlTableSchemaHelper implements ResettableCacheInterface
         return $columns;
     }
 
-    /** @return array<string, array{name: string, type: string, is_nullable: bool, default: mixed}>|null */
+    /** @return array<string, ColDef>|null */
     private static function readApcuColumns(?string $apcuKey, string $cacheKey): ?array
     {
         if ($apcuKey === null || !function_exists('apcu_fetch')) {
@@ -123,11 +120,7 @@ final class SqlTableSchemaHelper implements ResettableCacheInterface
         return "ammonly_tbl_cols_v1:{$epoch}:{$validTable}";
     }
 
-    /**
-     * Tells whether a physical table (or view) exists, through the same request- and APCu-cached column map.
-     *
-     * Request-path code MUST use this (and hasColumn) instead of querying `information_schema` itself.
-     */
+    /** Request-path code MUST use this (and hasColumn) instead of querying `information_schema` itself. */
     public static function tableExists(PDO $pdo, string $tableName): bool
     {
         return self::getTableColumns($pdo, $tableName) !== [];
@@ -274,11 +267,7 @@ final class SqlTableSchemaHelper implements ResettableCacheInterface
         return implode(', ', array_map(static fn(string $c): string => SqlIdentifierValidator::quote($c), $cols));
     }
 
-    /**
-     * Fetches a single record row by primary key using explicit introspected columns.
-     *
-     * @return array<string, mixed>|null
-     */
+    /** @return array<string, mixed>|null */
     public static function fetchRecordById(PDO $pdo, string $tableName, int $id): ?array
     {
         $safeTable = SqlIdentifierValidator::quote($tableName);
@@ -294,69 +283,53 @@ final class SqlTableSchemaHelper implements ResettableCacheInterface
         return is_array($row) ? $row : null;
     }
 
-    /**
-     * Introspects columns for SQLite tables using PRAGMA table_info.
-     *
-     * @return array<string, array{name: string, type: string, is_nullable: bool, default: mixed}>
-     */
+    /** @return array<string, ColDef> */
     private static function fetchSqliteColumns(PDO $pdo, string $tableName): array
     {
         $columns = [];
-        $safeTable = SqlIdentifierValidator::quote($tableName);
-        $stmt = $pdo->query("PRAGMA table_info({$safeTable})");
+        $stmt = $pdo->query('PRAGMA table_info(' . SqlIdentifierValidator::quote($tableName) . ')');
         if ($stmt !== false) {
             /** @var array<int, array<string, mixed>> $rows */
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
             foreach ($rows as $row) {
                 $fieldName = (string) ($row['name'] ?? '');
-                if ($fieldName === '') {
-                    continue;
+                if ($fieldName !== '') {
+                    $columns[$fieldName] = [
+                        'name' => $fieldName, 'type' => (string) ($row['type'] ?? ''),
+                        'is_nullable' => ((int) ($row['notnull'] ?? 0)) === 0,
+                        'default' => $row['dflt_value'] ?? null,
+                    ];
                 }
-                $columns[$fieldName] = [
-                    'name'        => $fieldName,
-                    'type'        => (string) ($row['type'] ?? ''),
-                    'is_nullable' => ((int) ($row['notnull'] ?? 0)) === 0,
-                    'default'     => $row['dflt_value'] ?? null,
-                ];
             }
         }
 
         return $columns;
     }
 
-    /**
-     * Introspects columns for MySQL tables using SHOW COLUMNS.
-     *
-     * @return array<string, array{name: string, type: string, is_nullable: bool, default: mixed}>
-     */
+    /** @return array<string, ColDef> */
     private static function fetchMysqlColumns(PDO $pdo, string $tableName): array
     {
         $columns = [];
-        $safeTable = SqlIdentifierValidator::quote($tableName);
-        $stmt = $pdo->query("SHOW COLUMNS FROM {$safeTable}");
+        $stmt = $pdo->query('SHOW COLUMNS FROM ' . SqlIdentifierValidator::quote($tableName));
         if ($stmt !== false) {
             /** @var array<int, array<string, mixed>> $rows */
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
             foreach ($rows as $row) {
                 $fieldName = isset($row['Field']) ? (string) $row['Field'] : '';
-                if ($fieldName === '') {
-                    continue;
+                if ($fieldName !== '') {
+                    $columns[$fieldName] = [
+                        'name' => $fieldName, 'type' => (string) ($row['Type'] ?? ''),
+                        'is_nullable' => ((string) ($row['Null'] ?? '')) === 'YES',
+                        'default' => $row['Default'] ?? null,
+                    ];
                 }
-                $columns[$fieldName] = [
-                    'name'        => $fieldName,
-                    'type'        => (string) ($row['Type'] ?? ''),
-                    'is_nullable' => ((string) ($row['Null'] ?? '')) === 'YES',
-                    'default'     => $row['Default'] ?? null,
-                ];
             }
         }
 
         return $columns;
     }
 
-    /**
-     * Fallback verification when table metadata cannot be introspected.
-     */
+    /** Fallback verification when table metadata cannot be introspected. */
     private static function hasColumnFallback(PDO $pdo, string $tableName, string $columnName): bool
     {
         $safeCol = SqlIdentifierValidator::quote($columnName);
@@ -393,5 +366,26 @@ final class SqlTableSchemaHelper implements ResettableCacheInterface
         }
 
         return array_values(array_filter($columns, static fn(string $c): bool => !isset($bin[$c])));
+    }
+
+    public static function readTableAutoIncrement(PDO $pdo, string $tableName): ?int
+    {
+        try {
+            $stmt = $pdo->prepare(
+                'SELECT `AUTO_INCREMENT` FROM `information_schema`.`TABLES` '
+                . 'WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = :tbl LIMIT 1'
+            );
+            if ($stmt === false) {
+                return null;
+            }
+            $stmt->execute([':tbl' => $tableName]);
+            $val = $stmt->fetchColumn();
+
+            return is_numeric($val) ? (int) $val : null;
+        } catch (\Exception $e) {
+            error_log('[SqlTableSchemaHelper] readTableAutoIncrement failed: ' . $e->getMessage());
+
+            return null;
+        }
     }
 }

@@ -9,6 +9,7 @@ namespace App\Core\Api\Middleware;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Domain\Model\ResolvedApiRouteContext;
+use App\Core\Security\Tier\Policy\ConfiguredPublicApiRouteMatcher;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use Nyholm\Psr7\Stream;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -159,11 +160,38 @@ final readonly class ApiPayloadGuardMiddleware implements MiddlewareInterface
         if (!in_array($method, self::BODY_ENFORCED_METHODS, true)) {
             return true;
         }
+        $rawPath = $request->getUri()->getPath();
+        $resolved = $request->getAttribute(ResolvedApiRouteContext::ATTRIBUTE_NAME);
+        $normalizedPath = $resolved instanceof ResolvedApiRouteContext
+            ? $resolved->normalizedHandlerPath
+            : $this->normalizePublicIntegrationPath($rawPath);
+
         $isJson = str_contains($contentType, 'application/json')
             || str_contains($contentType, '+json')
             || str_contains($contentType, 'application/csp-report');
+        $isUpload = $isMultipart && ($this->isUploadRoute($rawPath) || $this->isUploadRoute($normalizedPath));
+        $permitted = $isJson || $isUpload;
+        if (
+            !$permitted
+            && str_contains(strtolower($normalizedPath), '/integrations/')
+            && ConfiguredPublicApiRouteMatcher::matches($normalizedPath)
+        ) {
+            $permitted = array_any(
+                ['application/x-www-form-urlencoded', 'application/xml', 'text/xml', 'text/plain'],
+                static fn(string $mime): bool => str_contains($contentType, $mime)
+            );
+        }
 
-        return $isJson || ($isMultipart && $this->isUploadRoute($request->getUri()->getPath()));
+        return $permitted;
+    }
+
+    private function normalizePublicIntegrationPath(string $path): string
+    {
+        return preg_replace(
+            '#^/api/v1/(?:[a-z0-9_-]{1,64}/)?(?:guest/)?(integrations/.*)$#i',
+            '/api/v1/$1',
+            $path
+        ) ?? $path;
     }
 
     private function isUploadRoute(string $path): bool

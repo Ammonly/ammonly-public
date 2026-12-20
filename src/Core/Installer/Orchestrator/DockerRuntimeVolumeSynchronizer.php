@@ -12,7 +12,6 @@ use App\Core\Installer\{
     Contract\ShellCommandRunnerInterface, Dto\InstallBlueprintDto, Infrastructure\NativeShellCommandRunner,
     InstallerException, Service\DockerTierManifestResolver, Service\InstallerFileSystemHelper,
 };
-use App\Core\Updater\Service\DockerComposeStackReconciler;
 use Closure;
 
 /**
@@ -194,6 +193,9 @@ final readonly class DockerRuntimeVolumeSynchronizer
     /** Distributes tier-scoped settings & cluster certs into Docker volumes, reloads FPM/Nginx, and registers CRON. */
     public function hydrateVolumesAndCron(InstallBlueprintDto $blueprint): void
     {
+        if (preg_match('/[\r\n\0]/', $this->rootDir) === 1) {
+            throw new InstallerException('Root directory path contains illegal newline or null characters.');
+        }
         $storageDir = rtrim($this->rootDir, '/\\') . '/storage';
         if (is_file($storageDir . '/topology.php')) {
             $this->assignContainerWwwDataOwnerIfRoot($storageDir . '/topology.php');
@@ -206,7 +208,6 @@ final readonly class DockerRuntimeVolumeSynchronizer
             ['docker', 'exec', 'ammonly_ingress', 'nginx', '-s', 'reload'],
             'Nginx ingress reload failed'
         );
-        $this->registerHostCronJobs($blueprint);
     }
 
     /** Runs a post-startup HTTP smoke probe against `ammonly_ingress` to confirm live readiness. */
@@ -227,35 +228,25 @@ final readonly class DockerRuntimeVolumeSynchronizer
         }
         $safeTier = $desc->name;
         $container = 'ammonly_' . $safeTier;
-        $this->repairTierVolumeOwnership($safeTier, $panelWritableCode);
         $scopedFiles = $this->configScoper->renderScopedConfigs($this->rootDir, $safeTier);
-
         $stagingDir = InstallerFileSystemHelper::createPrivateTempDir('ammonly_cfg_stage_' . $safeTier . '_');
         try {
+            $settingsStage = $stagingDir . '/settings';
+            InstallerFileSystemHelper::ensureDirectory($settingsStage, 0750);
             foreach ($scopedFiles as $fileName => $phpCode) {
-                $stagedPath = $stagingDir . '/' . $fileName;
-                InstallerFileSystemHelper::writeSecretFile($stagedPath, $phpCode, 0640);
-                $this->assignContainerWwwDataOwnerIfRoot($stagedPath);
-                $this->runDockerOrFail(
-                    ['docker', 'cp', $stagedPath, "{$container}:/var/www/html/config/settings/{$fileName}"],
-                    sprintf("Failed to copy scoped '%s' into container '%s'", $fileName, $container)
-                );
+                InstallerFileSystemHelper::writeSecretFile($settingsStage . '/' . $fileName, $phpCode, 0640);
             }
+            $this->repairAndSyncTierVolumes($safeTier, $panelWritableCode, $scopedFiles !== [] ? $settingsStage : null);
             $this->stageAndCopyClusterAssets($desc->isPanel, $storageDir, $stagingDir, $container);
         } finally {
             InstallerFileSystemHelper::removeDirectoryRecursive($stagingDir);
         }
-
         $sharedReset = ($safeTier === 'panel' && $panelWritableCode)
-            ? '&& touch /var/www/html/runtime/.opcache_reset '
-            : '';
+            ? '&& touch /var/www/html/runtime/.opcache_reset ' : '';
         $fixAndReload = 'mkdir -p /var/www/html/storage/cluster /var/www/html/storage/runtime '
-            . '/var/www/html/storage/cache /var/www/html/storage/logs '
-            . '/var/www/html/storage/uploads /var/www/html/storage/temp /var/www/html/config/settings '
-            . '&& touch /var/www/html/storage/runtime/.opcache_reset '
-            . $sharedReset
-            . '&& chmod 0750 /var/www/html/config/settings '
-            . '&& (chmod 0640 /var/www/html/config/settings/*.php 2>/dev/null || true) '
+            . '/var/www/html/storage/cache /var/www/html/storage/logs /var/www/html/storage/updates '
+            . '/var/www/html/storage/uploads /var/www/html/storage/temp '
+            . '&& touch /var/www/html/storage/runtime/.opcache_reset ' . $sharedReset
             . '&& (kill -USR2 1 2>/dev/null || true)';
         $this->runDockerOrFail(
             ['docker', 'exec', '-u', 'www-data', $container, 'sh', '-c', $fixAndReload],
@@ -263,28 +254,40 @@ final readonly class DockerRuntimeVolumeSynchronizer
         );
     }
 
-    private function repairTierVolumeOwnership(string $safeTier, bool $panelWritableCode): void
+    private function repairAndSyncTierVolumes(string $safeTier, bool $panelWritableCode, ?string $settingsStage): void
     {
         $root = rtrim($this->rootDir, '/\\');
         $mounts = [
             '-v', "ammonly_vol_{$safeTier}_storage:/mnt/storage",
             '-v', "ammonly_vol_{$safeTier}_cluster:/mnt/cluster",
             '-v', "ammonly_vol_{$safeTier}_settings:/mnt/settings",
+            '-v', 'ammonly_vol_maintenance_lock:/mnt/maintenance-lock',
         ];
-        $targets = ['/mnt/storage', '/mnt/cluster', '/mnt/settings'];
+        $runtimeTargets = ['/mnt/storage', '/mnt/cluster', '/mnt/maintenance-lock'];
         if ($safeTier === 'panel' && $panelWritableCode) {
             foreach (self::PANEL_CODE_DIRS as $dir) {
                 if (is_dir($root . '/' . $dir)) {
                     array_push($mounts, '-v', "{$root}/{$dir}:/mnt/{$dir}");
-                    $targets[] = "/mnt/{$dir}";
+                    $runtimeTargets[] = "/mnt/{$dir}";
                 }
             }
         }
-        $cmd = [
-            'docker', 'run', '--rm', '--user', 'root', ...$mounts,
-            '--entrypoint', 'chown', "ammonly/app:{$safeTier}", '-R', 'www-data:www-data', ...$targets,
-        ];
-        $this->runDockerOrFail($cmd, sprintf("Failed to normalize Docker volume ownership for tier '%s'", $safeTier));
+        $copyCfg = '';
+        if ($settingsStage !== null) {
+            array_push($mounts, '-v', "{$settingsStage}:/mnt/staged_cfg:ro");
+            $copyCfg = 'mkdir -p /mnt/settings && cp -f /mnt/staged_cfg/*.php /mnt/settings/ && ';
+        }
+        $script = $copyCfg . 'chown -R www-data:www-data ' . implode(' ', $runtimeTargets)
+            . ' && chmod 0750 /mnt/maintenance-lock'
+            . ' && chown -R root:www-data /mnt/settings && chmod 0750 /mnt/settings'
+            . ' && (chmod 0640 /mnt/settings/*.php 2>/dev/null || true)';
+        $this->runDockerOrFail(
+            [
+                'docker', 'run', '--rm', '--user', 'root', ...$mounts,
+                '--entrypoint', 'sh', "ammonly/app:{$safeTier}", '-c', $script,
+            ],
+            sprintf("Failed to normalize Docker volume ownership for tier '%s'", $safeTier)
+        );
     }
 
     private function stageAndCopyClusterAssets(
@@ -329,55 +332,6 @@ final readonly class DockerRuntimeVolumeSynchronizer
                 $detail !== '' ? "{$contextLabel}: {$detail}" : "{$contextLabel} (exit {$res['exitCode']})."
             );
         }
-    }
-
-    private function registerHostCronJobs(InstallBlueprintDto $blueprint): void
-    {
-        if (preg_match('/[\r\n\0]/', $this->rootDir) === 1) {
-            throw new InstallerException('Root directory path contains illegal newline or null characters.');
-        }
-        $cronLines = [];
-        foreach ($blueprint->enabledTiers as $tier) {
-            $desc = $this->tierResolver->resolve($tier);
-            if ($desc === null) {
-                throw new InstallerException(sprintf("Unsupported tier '%s' in host CRON registration.", $tier));
-            }
-            $safeTier = $desc->name;
-            $cronLines[] = "* * * * * docker exec ammonly_{$safeTier} php bin/cron --tier={$safeTier} >/dev/null 2>&1";
-        }
-        if ($blueprint->tlsMode === InstallBlueprintDto::TLS_LETSENCRYPT) {
-            $mountArg = escapeshellarg(rtrim($this->rootDir, '/\\') . '/storage/certbot:/var/www/certbot');
-            $certbotImage = $blueprint->resolveDockerImage('certbot', DockerComposeStackReconciler::CERTBOT_IMAGE);
-            $cronLines[] = '15 3 * * * docker run --rm -v /etc/letsencrypt:/etc/letsencrypt '
-                . '-v ' . $mountArg . ' ' . $certbotImage . ' renew --quiet '
-                . '&& docker exec ammonly_ingress nginx -s reload >/dev/null 2>&1';
-        }
-        $readRes = $this->commandRunner->run(['crontab', '-l'], [], $this->rootDir);
-        $merged = $readRes['exitCode'] === 0 ? $this->splitNonEmptyLines($readRes['stdout']) : [];
-        foreach ($cronLines as $entry) {
-            if (!in_array($entry, $merged, true)) {
-                $merged[] = $entry;
-            }
-        }
-        $writeRes = $this->commandRunner->run(['crontab', '-'], [], $this->rootDir, implode("\n", $merged) . "\n");
-        if ($writeRes['exitCode'] !== 0) {
-            throw new InstallerException(
-                'Failed to install host CRON jobs: ' . trim($writeRes['stderr'] ?: $writeRes['stdout'])
-            );
-        }
-    }
-
-    /** @return list<string> */
-    private function splitNonEmptyLines(string $raw): array
-    {
-        $out = [];
-        foreach (preg_split('/\r?\n/', $raw) ?: [] as $line) {
-            $clean = rtrim($line, "\r\n");
-            if (trim($clean) !== '') {
-                $out[] = $clean;
-            }
-        }
-        return $out;
     }
 
     private function canResolveDbHostDirectly(string $dbHost): bool

@@ -161,16 +161,22 @@ final readonly class OpenApiCatalogSpecBuilder
                 'schema'   => ['type' => 'string'],
             ];
         }
-        if (OpenApiComponentSchemaBuilder::isPaginatedGetOperation($verb, $def->routePattern, $def->methodCode)) {
+        if (OpenApiComponentSchemaBuilder::isPaginatedGetOperation(
+            $verb,
+            $def->routePattern,
+            $def->methodCode,
+            $def->paginated
+        )) {
             $params = array_merge($params, OpenApiComponentSchemaBuilder::paginationParameterRefs());
         }
 
+        $isExport = OpenApiComponentSchemaBuilder::isExportOperation($verb, $def->routePattern, $def->methodCode);
         $op = [
             'operationId' => $def->methodCode,
             'tags'        => [$def->moduleName !== '' ? $def->moduleName : $def->category],
             'summary'     => $def->description !== '' ? $def->description : $def->methodCode,
             'security'    => self::resolveSecurity($def),
-            'responses'   => OpenApiSpecFilterService::canonicalResponses($verb),
+            'responses'   => OpenApiSpecFilterService::canonicalResponses($verb, null, $isExport),
         ];
         if ($params !== []) {
             $op['parameters'] = $params;

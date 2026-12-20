@@ -48,8 +48,8 @@
                     <i class="bi bi-chevron-down" aria-hidden="true"></i>
                 </button>
             {% endif %}
-            {% set folderUrl = base_path ~ '/htmx/mail/messages?mailbox_id=' ~ mbox.id
-                ~ '&folder=' ~ folder.path|e('url') %}
+            {% set folderUrl = base_path ~ '/htmx/mail/messages?folder=' ~ folder.path|e('url')
+                ~ '&mailbox_id=' ~ mbox.id %}
             <button type="button"
                     class="webmail-folder-link d-flex align-items-center justify-content-start flex-grow-1
                            text-truncate border-0 bg-transparent p-0 shadow-none text-start min-w-0

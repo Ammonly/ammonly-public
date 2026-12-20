@@ -9,8 +9,6 @@ namespace App\Modules\Logs\Presentation\Api;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Audit\Application\Service\SecurityAuditLogger;
-use App\Core\Audit\Domain\Model\SecurityEventSeverity;
-use App\Core\Audit\Domain\Model\SecurityEventType;
 use App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
@@ -55,12 +53,13 @@ final readonly class JsErrorLogApiController
     public function __construct(
         private ResponseFactoryInterface $responseFactory,
         private string $logDirectory,
-        private ?SecurityAuditLogger $securityLogger = null,
+        ?SecurityAuditLogger $securityLogger = null,
         private ?TierStoragePathResolverInterface $pathResolver = null,
         private ?PermissionGuard $permissionGuard = null,
         private ?AppTier $activeTier = null,
         private ?SessionInterface $session = null,
     ) {
+        unset($securityLogger);
     }
 
     /** Handles browser JS error submission. */
@@ -129,17 +128,6 @@ final readonly class JsErrorLogApiController
             $originalPolicy !== '' ? $originalPolicy : 'N/A', self::ENTRY_DELIMITER
         );
         $this->appendLog(self::LOG_FILE_CSP, $entry);
-
-        $this->securityLogger?->log(
-            SecurityEventType::CSP_VIOLATION,
-            SecurityEventSeverity::HIGH,
-            "CSP violation on {$documentUri}: blocked '{$blockedUri}', directive '{$violatedDirective}'",
-            [
-                'document_uri' => $documentUri, 'blocked_uri' => $blockedUri,
-                'violated_directive' => $violatedDirective, 'effective_directive' => $effectiveDirective,
-            ],
-            $request
-        );
 
         return $this->createJsonResponse(201, [
             'success' => true, 'status' => true, 'message' => 'CSP violation logged successfully', 'data' => null,

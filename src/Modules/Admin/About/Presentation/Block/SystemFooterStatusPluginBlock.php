@@ -8,6 +8,7 @@ namespace App\Modules\About\Presentation\Block;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Installer\Service\InstallerReleaseVersionResolver;
 use App\Core\Layout\Presentation\Block\AbstractConfigurablePluginBlock;
 use App\Core\Tier\Domain\Service\TierRegistry;
 
@@ -34,7 +35,7 @@ final readonly class SystemFooterStatusPluginBlock extends AbstractConfigurableP
         $tier = strtolower(trim((string) ($options['active_tier'] ?? $options['app_profile'] ?? 'panel')));
         $appEnv = strtolower(trim((string) ($options['app_env'] ?? 'prod')));
         $appDebug = !empty($options['app_debug']);
-        $version = (string) ($options['system_version'] ?? '0.0.1');
+        $version = (string) ($options['system_version'] ?? InstallerReleaseVersionResolver::DEFAULT_VERSION);
         $rawExec = $options['execution_time_ms'] ?? 0;
         $execStr = is_scalar($rawExec) || (is_object($rawExec) && method_exists($rawExec, '__toString'))
             ? (string) $rawExec

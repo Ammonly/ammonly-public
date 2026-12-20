@@ -75,13 +75,98 @@ final readonly class ApiFieldProjectionGuard
     ];
 
     /** @var list<string> Structural metadata keys preserved on authorized record reads. */
-    private const array STRUCTURAL_READ_KEYS = [
+    public const array STRUCTURAL_READ_KEYS = [
         'id',
         'uuid',
         'special_access',
         'created_at',
         'updated_at',
     ];
+
+    /** @var list<string> Canonical enrichment companion suffixes bound to a readable base field. */
+    public const array COMPANION_SUFFIXES = [
+        '_display',
+        '_label',
+        '_labels',
+        '_badge',
+        '_badges',
+        '_id',
+        '_module',
+        '_avatar',
+        '_unlinked',
+    ];
+
+    /**
+     * Checks if a lowercased key is permanently denylisted (`<secret>` or `<secret><companion_suffix>`).
+     */
+    public static function isPermanentlySecretKey(string $lowerKey): bool
+    {
+        if (in_array($lowerKey, self::PERMANENT_SECRET_DENYLIST, true)) {
+            return true;
+        }
+        foreach (self::COMPANION_SUFFIXES as $suffix) {
+            if (str_ends_with($lowerKey, $suffix)) {
+                $base = substr($lowerKey, 0, -strlen($suffix));
+                if ($base !== '' && in_array($base, self::PERMANENT_SECRET_DENYLIST, true)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Checks if a lowercased key matches an allowed base field or `<base><companion_suffix>` in `$allowedLookup`.
+     *
+     * @param array<string, bool> $allowedLookup
+     */
+    public static function isAllowedReadOrCompanionKey(string $lowerKey, array $allowedLookup): bool
+    {
+        if (isset($allowedLookup[$lowerKey])) {
+            return true;
+        }
+        foreach (self::COMPANION_SUFFIXES as $suffix) {
+            if (str_ends_with($lowerKey, $suffix)) {
+                $base = substr($lowerKey, 0, -strlen($suffix));
+                if ($base !== '' && isset($allowedLookup[$base])) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Filters projected rows for `?fields=a,b` while keeping companion keys of requested base fields.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    public static function filterRequestedFields(array $rows, string $csvFields): array
+    {
+        $tokens = array_filter(
+            array_map(static fn(string $f): string => strtolower(trim($f)), explode(',', $csvFields)),
+            static fn(string $f): bool => $f !== '' && !self::isPermanentlySecretKey($f)
+        );
+        if ($tokens === []) {
+            return array_fill(0, count($rows), []);
+        }
+        $lookup = array_fill_keys($tokens, true);
+
+        return array_map(static function (array $row) use ($lookup): array {
+            $filtered = [];
+            foreach ($row as $k => $v) {
+                $lower = strtolower((string) $k);
+                if (!self::isPermanentlySecretKey($lower) && self::isAllowedReadOrCompanionKey($lower, $lookup)) {
+                    $filtered[$k] = $v;
+                }
+            }
+
+            return $filtered;
+        }, $rows);
+    }
 
     /**
      * Filters raw field list by removing permanently denylisted secret columns.
@@ -93,7 +178,7 @@ final readonly class ApiFieldProjectionGuard
     {
         $clean = [];
         foreach ($fields as $field) {
-            if ($field !== '' && !in_array(strtolower($field), self::PERMANENT_SECRET_DENYLIST, true)) {
+            if ($field !== '' && !self::isPermanentlySecretKey(strtolower($field))) {
                 $clean[] = $field;
             }
         }
@@ -146,10 +231,10 @@ final readonly class ApiFieldProjectionGuard
         $projected = [];
         foreach ($record as $key => $value) {
             $lower = strtolower((string) $key);
-            if (in_array($lower, self::PERMANENT_SECRET_DENYLIST, true)) {
+            if (self::isPermanentlySecretKey($lower)) {
                 continue;
             }
-            if ($allowedLookup !== null && !isset($allowedLookup[$lower])) {
+            if ($allowedLookup !== null && !self::isAllowedReadOrCompanionKey($lower, $allowedLookup)) {
                 continue;
             }
             $projected[$key] = $value;

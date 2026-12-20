@@ -25,6 +25,9 @@ use Psr\Http\Message\ServerRequestInterface;
  */
 final readonly class TierWebManifestResponder
 {
+    /** Canonical manifest file name shared by routes, the public-route matcher, and this responder. */
+    public const string FILE_NAME = 'manifest.webmanifest';
+
     private const string CONTENT_TYPE = 'application/manifest+json; charset=utf-8';
     private const string DEFAULT_THEME_COLOR = '#206bc4';
     private const string DEFAULT_BG_COLOR = '#0b0f17';
@@ -129,7 +132,7 @@ final readonly class TierWebManifestResponder
 
         $uriPath = $request->getUri()->getPath();
         $segments = array_values(array_filter(explode('/', trim($uriPath, '/'))));
-        if (count($segments) >= 2 && $segments[1] === 'manifest.webmanifest') {
+        if (count($segments) >= 2 && $segments[1] === self::FILE_NAME) {
             $fromSegment = AppTier::tryFromProfile($segments[0]);
             if ($fromSegment !== null) {
                 return [$fromSegment, '/' . trim($fromSegment->folderName(), '/')];
@@ -138,7 +141,7 @@ final readonly class TierWebManifestResponder
 
         $tier = ActiveTierRequestResolver::resolve($request, $appProfile);
         $folderPrefix = '/' . trim($tier->folderName(), '/');
-        $isFolderMounted = $uriPath === $folderPrefix . '/manifest.webmanifest'
+        $isFolderMounted = $uriPath === $folderPrefix . '/' . self::FILE_NAME
             || str_starts_with($uriPath, $folderPrefix . '/');
 
         return [$tier, $isFolderMounted ? $folderPrefix : ''];

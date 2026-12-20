@@ -43,7 +43,7 @@ final class AtomicFileWriter
     {
         self::assertSafeWriteDestination($filePath);
         $parentDir = dirname($filePath);
-        self::ensureSafeDirectory($parentDir);
+        self::ensureSafeDirectory($parentDir, null, 0700);
         if (!is_writable($parentDir)) {
             throw new UpdaterException(sprintf('Target directory is not writable: %s', $parentDir));
         }
@@ -194,11 +194,11 @@ final class AtomicFileWriter
     }
 
     /**
-     * Ensures a non-symlink directory exists and optionally tightens its permissions.
+     * Ensures a non-symlink directory exists, applying `$createMode` only when creating it or `$mode` unconditionally.
      *
      * @throws UpdaterException If the directory path is a symlink, file, or cannot be created.
      */
-    public static function ensureSafeDirectory(string $directory, ?int $mode = null): void
+    public static function ensureSafeDirectory(string $directory, ?int $mode = null, int $createMode = 0755): void
     {
         if (is_link($directory)) {
             throw new UpdaterException(sprintf('Refusing to use symlinked directory: %s', $directory));
@@ -209,7 +209,7 @@ final class AtomicFileWriter
 
         if (!is_dir($directory)) {
             try {
-                FileHelper::ensureDirectory($directory, $mode ?? 0755);
+                FileHelper::ensureDirectory($directory, $mode ?? $createMode);
             } catch (RuntimeException $e) {
                 throw new UpdaterException(sprintf('Unable to create directory %s: %s', $directory, $e->getMessage()));
             }

@@ -13,6 +13,7 @@ use App\Core\Translation\Domain\Contract\LocaleContextInterface;
 use App\Core\Translation\Middleware\LocaleDetectionMiddleware;
 use App\Modules\User\Application\DTO\SetLocaleDto;
 use App\Modules\User\Domain\Repository\UserRepositoryInterface;
+use App\Shared\Infrastructure\Http\ApiJsonResponder;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Nyholm\Psr7\Factory\Psr17Factory;
@@ -66,12 +67,16 @@ final readonly class LocaleApiController
      */
     public function setLocale(ServerRequestInterface $request): ResponseInterface
     {
+        $responder = new ApiJsonResponder($this->psr17Factory);
         $valResult = $this->validationService->validateRequest($request, SetLocaleDto::class);
         if (!$valResult->isValid) {
-            return $this->jsonResponse([
-                'success' => false,
-                'error'   => $valResult->getFirstError() ?? 'Invalid or unsupported language locale.',
-            ], 400);
+            return $responder->error(
+                $valResult->getFirstError() ?? 'Invalid or unsupported language locale.',
+                400,
+                null,
+                'INVALID_LOCALE',
+                $request
+            );
         }
 
         /** @var SetLocaleDto $dto */
@@ -79,10 +84,13 @@ final readonly class LocaleApiController
         $locale = strtolower(trim($dto->locale));
 
         if (!$this->localeContext->isValidLocale($locale)) {
-            return $this->jsonResponse([
-                'success' => false,
-                'error'   => 'Invalid or unsupported language locale.',
-            ], 400);
+            return $responder->error(
+                'Invalid or unsupported language locale.',
+                400,
+                null,
+                'INVALID_LOCALE',
+                $request
+            );
         }
 
         $this->localeContext->setLocale($locale);
@@ -103,12 +111,7 @@ final readonly class LocaleApiController
         $isSecure = \App\Core\Security\Http\ClientIpResolver::isHttps($request);
         $tier = UiPreferencesContract::resolveTier($request, $this->session);
 
-        return $this->jsonResponse([
-            'success' => true,
-            'data'    => [
-                'locale' => $locale,
-            ],
-        ])->withAddedHeader(
+        return $responder->success(['locale' => $locale])->withAddedHeader(
             'Set-Cookie',
             UiPreferencesContract::buildSetCookieHeader(
                 UiPreferencesContract::COOKIE_LOCALE,
@@ -117,22 +120,5 @@ final readonly class LocaleApiController
                 tier: $tier,
             )
         );
-    }
-
-    /**
-     * Builds standard JSON response.
-     *
-     * @param array<string, mixed> $data       Payload data array.
-     * @param int                  $statusCode HTTP status code.
-     * @return ResponseInterface Formatted JSON response.
-     */
-    private function jsonResponse(array $data, int $statusCode = 200): ResponseInterface
-    {
-        $response = $this->psr17Factory->createResponse($statusCode)
-            ->withHeader('Content-Type', self::JSON_CONTENT_TYPE);
-        $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        $response->getBody()->write($json !== false ? $json : '{}');
-
-        return $response;
     }
 }

@@ -15,6 +15,7 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
@@ -308,10 +309,9 @@ final readonly class CalendarUsersDirectoryService
         array &$params,
     ): bool {
         $userTable = "{$prefix}mod_users_records";
-        if (
-            ($prefix !== AppTier::helpdesk()->prefix() && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
-            || $guard->canView($context, 'all_companies', $moduleName)
-        ) {
+        $isCompanyScoped = TierAccessPolicy::hasCompanyIsolationForContext($context)
+            || ($prefix !== '' && TierAccessPolicy::hasCompanyIsolationForPrefix($prefix));
+        if (!$isCompanyScoped || $guard->canView($context, 'all_companies', $moduleName)) {
             return true;
         }
         if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {

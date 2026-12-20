@@ -13,6 +13,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\StepUp\Middleware\SudoModeMiddleware;
 use App\Core\Security\StepUp\Policy\HighRiskAdminSudoGate;
 use App\Core\Security\StepUp\ReAuthenticationService;
+use App\Core\Security\Validation\FileValidatorService;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Dto\StagedHotfixPreviewDto;
 use App\Core\Updater\Exception\UpdaterException;
@@ -25,7 +26,7 @@ use App\Shared\Infrastructure\Filesystem\SafeDirectory;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Exception;
-use finfo;
+use InvalidArgumentException;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -52,20 +53,27 @@ final readonly class SystemHotfixesApiController
         private ResponseFactoryInterface $responseFactory,
         string $basePath,
         ?RequestValidationService $validator = null,
-        ?ProfileMfaPermissionRepositoryInterface $profileMfaRepo = null,
-        ?SudoModeMiddleware $sudoMiddleware = null,
-        ?SystemUpdatesApiController $parentController = null,
+        mixed ...$extraDeps
     ) {
+        $profileMfaRepo = $extraDeps['profileMfaRepo'] ?? ($extraDeps[0] ?? null);
+        $sudoMiddleware = $extraDeps['sudoMiddleware'] ?? ($extraDeps[1] ?? null);
+        $parentCtrl = $extraDeps['parentController'] ?? ($extraDeps[2] ?? null);
         $this->validator = $validator ?? new RequestValidationService();
-        $this->parentController = $parentController ?? new SystemUpdatesApiController(
-            $updatesService,
-            $permissionGuard,
-            $responseFactory,
-            $basePath,
-            $this->validator,
-            $profileMfaRepo,
-            $sudoMiddleware
-        );
+        if ($parentCtrl instanceof SystemUpdatesApiController) {
+            $this->parentController = $parentCtrl;
+        } else {
+            $mfaRepo = $profileMfaRepo instanceof ProfileMfaPermissionRepositoryInterface ? $profileMfaRepo : null;
+            $sudoMw = $sudoMiddleware instanceof SudoModeMiddleware ? $sudoMiddleware : null;
+            $this->parentController = new SystemUpdatesApiController(
+                $updatesService,
+                $permissionGuard,
+                $responseFactory,
+                $basePath,
+                $this->validator,
+                $mfaRepo,
+                $sudoMw
+            );
+        }
     }
 
     public function list(ServerRequestInterface $request, PermissionContext $ctx): ResponseInterface
@@ -261,7 +269,9 @@ final readonly class SystemHotfixesApiController
             $stream->rewind();
         }
 
-        return ($hdr === "PK\x03\x04" || $hdr === "PK\x05\x06") ? null : 'Invalid ZIP magic bytes rejected.';
+        return (new FileValidatorService())->hasZipMagicBytes($hdr)
+            ? null
+            : 'Invalid ZIP magic bytes rejected.';
     }
 
     public static function persistVerifiedTempUpload(string $basePath, UploadedFileInterface $file): string
@@ -275,10 +285,11 @@ final readonly class SystemHotfixesApiController
         }
         file_put_contents($tempPath, $stream->getContents());
         @chmod($tempPath, 0600);
-        $mime = strtolower((string) (new finfo(FILEINFO_MIME_TYPE))->file($tempPath));
-        if (!in_array($mime, ['application/zip', 'application/x-zip-compressed', 'application/octet-stream'], true)) {
+        try {
+            (new FileValidatorService())->assertValidZipFile($tempPath);
+        } catch (InvalidArgumentException $e) {
             @unlink($tempPath);
-            throw new UpdaterException(sprintf('Disallowed archive MIME type "%s" rejected.', $mime));
+            throw new UpdaterException($e->getMessage(), 0, $e);
         }
 
         return $tempPath;

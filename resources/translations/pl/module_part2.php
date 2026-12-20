@@ -113,4 +113,5 @@ return [
         . 'powiązany z Kontaktami i Kampaniami',
     'Per-user storefront newsletter event ledger (subscribe, confirm, unsubscribe)' =>
         'Izolowany per użytkownik rejestr zdarzeń newslettera w sklepie (zapis, potwierdzenie, wypisanie)',
+    'API Accounts Studio & Inspector' => 'Studio i inspektor kont API',
 ];

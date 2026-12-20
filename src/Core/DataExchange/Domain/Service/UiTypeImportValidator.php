@@ -8,6 +8,7 @@ namespace App\Core\DataExchange\Domain\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Domain\Contract\UiTypeImportValidatorLookupInterface;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 
 /**
@@ -25,8 +26,10 @@ final readonly class UiTypeImportValidator
 
     private ImportDateNormalizer $dateNormalizer;
 
-    public function __construct(?ImportDateNormalizer $dateNormalizer = null)
-    {
+    public function __construct(
+        ?ImportDateNormalizer $dateNormalizer = null,
+        private ?UiTypeImportValidatorLookupInterface $registry = null,
+    ) {
         $this->dateNormalizer = $dateNormalizer ?? new ImportDateNormalizer();
     }
 
@@ -43,11 +46,14 @@ final readonly class UiTypeImportValidator
         $stringVal = (string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $stringVal);
 
         if ($stringVal === '') {
-            if ($field->isMandatory) {
-                return ['valid' => false, 'value' => null, 'error' => "Field '{$field->label}' is mandatory."];
-            }
+            return $field->isMandatory
+                ? ['valid' => false, 'value' => null, 'error' => "Field '{$field->label}' is mandatory."]
+                : ['valid' => true, 'value' => null, 'error' => null];
+        }
 
-            return ['valid' => true, 'value' => null, 'error' => null];
+        $registeredValidator = $this->registry?->getImportValidator($field->uitypeName);
+        if ($registeredValidator !== null) {
+            return $registeredValidator->validateAndNormalize($stringVal, $field);
         }
 
         return match ($field->uitypeName) {
@@ -55,7 +61,8 @@ final readonly class UiTypeImportValidator
             'phone_input'                      => $this->validatePhone($stringVal, $field),
             'url_input'                        => $this->validateUrl($stringVal, $field),
             'integer_number', 'user_reference' => $this->validateInteger($stringVal, $field),
-            'currency_input', 'decimal_number' => $this->validateDecimal($stringVal, $field),
+            'currency_amount', 'currency_input', 'decimal_number' =>
+                $this->validateDecimal($stringVal, $field),
             'date_picker'                      => $this->dateNormalizer->validateDate($stringVal, $field),
             'datetime_picker'                  => $this->dateNormalizer->validateDateTime($stringVal, $field),
             'boolean_toggle'                   => $this->validateBoolean($stringVal, $field),

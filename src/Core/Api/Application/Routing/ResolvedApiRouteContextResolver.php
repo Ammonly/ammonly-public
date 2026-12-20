@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Domain\Model\ApiPlane;
 use App\Core\Api\Domain\Model\ResolvedApiRouteContext;
+use App\Core\Security\Tier\Policy\ConfiguredPublicApiRouteMatcher;
 use App\Core\Tier\Application\Service\RequestTierResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use Psr\Http\Message\ServerRequestInterface;
@@ -281,7 +282,8 @@ final readonly class ResolvedApiRouteContextResolver
         }
 
         return str_starts_with($normPath, '/api/v1/auth/webauthn/')
-            || str_starts_with($normPath, '/api/v1/auth/sso/');
+            || str_starts_with($normPath, '/api/v1/auth/sso/')
+            || ConfiguredPublicApiRouteMatcher::matches($normPath);
     }
 
     private function checkRequiresIdempotency(string $method, string $handlerPath): bool

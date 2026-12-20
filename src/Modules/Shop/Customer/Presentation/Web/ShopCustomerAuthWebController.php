@@ -259,7 +259,7 @@ final readonly class ShopCustomerAuthWebController
     ): ResponseInterface {
         $loc = StorefrontWebContextHelper::resolveShopLocale($request);
         $ip = ClientIpResolver::fromEnvironment()->resolve($request);
-        $host = $request->getUri()->getHost();
+        $host = ClientIpResolver::fromEnvironment()->resolveHost($request);
         $existing = $this->customerService->findCustomerByEmail($dto->email);
         $ret = StorefrontWebContextHelper::resolveSafeShopReturnUrl($request, self::ROUTE_ACCOUNT);
         $checkEmailUrl = self::ROUTE_LOGIN . '?notice=check_email'

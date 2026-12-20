@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Access\Infrastructure\Repository\SqlAccessRepository;
 use App\Core\Database\Security\DatabaseErrorSanitizer;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\DataExchange\Application\Security\DataExchangeCapabilityPolicy;
 use App\Core\DataExchange\Application\Service\DataImportServiceInterface;
 use App\Core\DataExchange\Application\Service\ImportStagingPathResolver;
 use App\Core\DataExchange\Domain\Model\ImportMappingConfig;
@@ -79,6 +80,23 @@ final class ImportQueueJobHandler implements JobHandlerInterface
             throw new InvalidArgumentException('Import job record not found or module mismatch.');
         }
 
+        $currentStatus = strtolower(trim((string) ($jobRecord['status'] ?? 'pending')));
+        if ($currentStatus === 'completed') {
+            return sprintf(
+                'Import job #%d for [%s] was already completed (skipped duplicate run).',
+                $importJobId,
+                $moduleName
+            );
+        }
+        if ($currentStatus !== 'pending') {
+            throw new InvalidArgumentException(sprintf(
+                'Import job #%d cannot be re-executed from status "%s" (processed_rows=%d).',
+                $importJobId,
+                $currentStatus,
+                (int) ($jobRecord['processed_rows'] ?? 0)
+            ));
+        }
+
         $this->updateImportJobStatus($importJobId, 'processing');
 
         try {
@@ -90,14 +108,15 @@ final class ImportQueueJobHandler implements JobHandlerInterface
             }
 
             $mappingConfig = ImportMappingConfig::fromArray((array) ($payload['mapping_config'] ?? []));
+            $attempt = $job->getAttempts() > 0 ? $job->getAttempts() : null;
             $result = $this->importService->executeImport(
                 $moduleName,
                 $safeFilePath,
                 $mappingConfig,
                 $context,
-                function (int $processed, int $total) use ($importJobId, $queueRepository, $job): void {
+                function (int $processed, int $total) use ($importJobId, $queueRepository, $job, $attempt): void {
                     $this->updateImportJobProgress($importJobId, $processed);
-                    $queueRepository->updateProgress($job->id, $processed, $total, new DateTimeImmutable());
+                    $queueRepository->updateProgress($job->id, $processed, $total, new DateTimeImmutable(), $attempt);
                 }
             );
 
@@ -115,11 +134,7 @@ final class ImportQueueJobHandler implements JobHandlerInterface
     private function assertImportAuthorization(PermissionContext $context, string $moduleName): void
     {
         $guard = $this->resolvePermissionGuard();
-        if (
-            !$context->isAuthenticated()
-            || !$guard->canView($context, $moduleName, $moduleName)
-            || !$guard->canAction($context, 'import', $moduleName)
-        ) {
+        if (!DataExchangeCapabilityPolicy::canImport($guard, $context, $moduleName, true)) {
             throw new PermissionDeniedException(sprintf(
                 'Actor %d is not authorized to import into module [%s].',
                 $context->actorUserId,
@@ -152,7 +167,9 @@ final class ImportQueueJobHandler implements JobHandlerInterface
     private function findImportJobRecord(int $importJobId): ?array
     {
         $table = SqlIdentifierValidator::quote($this->tablePrefix . self::IMPORT_JOBS_SUFFIX);
-        $stmt = $this->pdo->prepare("SELECT id, module_name, created_by FROM {$table} WHERE id = :id LIMIT 1");
+        $stmt = $this->pdo->prepare(
+            "SELECT id, module_name, created_by, status, processed_rows FROM {$table} WHERE id = :id LIMIT 1"
+        );
         $stmt->execute([':id' => $importJobId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         $stmt->closeCursor();

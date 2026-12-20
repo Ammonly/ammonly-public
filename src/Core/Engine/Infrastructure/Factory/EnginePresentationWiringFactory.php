@@ -250,12 +250,26 @@ final readonly class EnginePresentationWiringFactory
 
     public static function createExtendedActionGateway(
         ?object $connection,
-        UniversalCrudService $crudService
+        UniversalCrudService $crudService,
+        ?string $tablePrefix = null,
     ): HtmxEngineExtendedActionGateway {
-        return new HtmxEngineExtendedActionGateway(
-            self::extractPdoOrNull($connection, $crudService),
-            $crudService->getPermissionGuard()
+        $pdo = self::extractPdoOrNull($connection, $crudService);
+        $guard = $crudService->getPermissionGuard();
+        $profile = $tablePrefix !== null && $tablePrefix !== ''
+            ? \App\Core\Tier\Domain\Model\AppTier::tryFromPrefix($tablePrefix)?->value
+            : null;
+        $factories = \App\Core\Bootstrap\Configurator\ModuleDiKeyAggregator::resolveMapFromBasePath(
+            dirname(__DIR__, 5),
+            $profile,
+            \App\Core\Bootstrap\Configurator\ModuleDiKeyAggregator::EXTENDED_ACTION_FACTORIES_KEY,
+            [
+                PDO::class => $pdo,
+                MetadataRepositoryInterface::class => $crudService->getMetadataRepository(),
+                PermissionGuard::class => $guard,
+            ]
         );
+
+        return new HtmxEngineExtendedActionGateway($pdo, $guard, $factories);
     }
 
     public static function createModuleTierGuard(

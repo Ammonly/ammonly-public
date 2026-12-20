@@ -112,7 +112,7 @@ final readonly class RecordTimelineAggregatorService
         $activeSources = $sources !== null && $sources !== [] ? $sources : self::DEFAULT_SOURCES;
         $entries = $this->collectAuthorizedSourceEntries($prefix, $mod, $recordId, $activeSources, $context);
 
-        return $this->finalizeSortedEntries($entries, $prefix, $typeFilter, max(1, min(100, $limit)), $context);
+        return $this->finalizeSortedEntries($entries, $prefix, $typeFilter, max(1, min(250, $limit)), $context);
     }
 
     /**

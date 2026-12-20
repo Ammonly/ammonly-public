@@ -51,7 +51,7 @@
             </h1>
             <div class="shop-text-muted small tabular-nums">
                 {{ 'order_detail_placed_on'|trans('shop')|default('Placed on') }}
-                {{ order.created_at|date('d.m.Y H:i') }}
+                {{ order.created_at|localized_datetime }}
             </div>
         </div>
 

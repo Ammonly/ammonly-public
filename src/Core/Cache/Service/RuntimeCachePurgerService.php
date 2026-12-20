@@ -68,6 +68,7 @@ final class RuntimeCachePurgerService
         }
 
         $singleFiles = [
+            $base . self::STORAGE_CACHE_REL . $workerSeg . 'module_di_' . $profile . '.json',
             $base . self::STORAGE_CACHE_REL . $workerSeg . 'module_di_' . $profile . '.php',
             $base . self::RUNTIME_CACHE_REL . $workerSeg . 'metadata_' . $profile . '.php',
         ];

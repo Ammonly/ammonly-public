@@ -8,6 +8,7 @@ namespace App\Modules\Shop\Customer\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Security\Http\ClientIpResolver;
 use App\Modules\Shop\Cart\Application\Service\ShopCartService;
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
 use App\Modules\Shop\Customer\Application\DTO\ShopCustomerEmailVerificationConfirmDto;
@@ -99,7 +100,7 @@ final readonly class ShopCustomerEmailVerificationWebController
         $sent = $this->registrationMailer?->sendEmailVerification(
             $customer,
             StorefrontWebContextHelper::resolveShopLocale($request),
-            $request->getUri()->getHost()
+            ClientIpResolver::fromEnvironment()->resolveHost($request)
         ) ?? false;
 
         return $this->renderState($request, $sent ? self::STATE_RESENT : self::STATE_RESEND_WAIT);

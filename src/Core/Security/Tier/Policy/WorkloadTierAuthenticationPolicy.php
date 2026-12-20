@@ -20,7 +20,6 @@ use Psr\Http\Message\ServerRequestInterface;
 final readonly class WorkloadTierAuthenticationPolicy implements TierAuthenticationPolicyInterface
 {
     private const string LOGIN_SUFFIX = '/login';
-    private const string PORTAL_PREFIX = '/portal/';
     private const string DAV_PREFIX = '/dav/';
     private const string API_V1_PREFIX = '/api/v1/';
 
@@ -92,8 +91,6 @@ final readonly class WorkloadTierAuthenticationPolicy implements TierAuthenticat
         $corsPrefixes = [
             '/api/',
             '/' . $slug . '/api/',
-            self::PORTAL_PREFIX,
-            '/' . $slug . self::PORTAL_PREFIX,
             self::DAV_PREFIX,
         ];
 
@@ -118,14 +115,6 @@ final readonly class WorkloadTierAuthenticationPolicy implements TierAuthenticat
             '/' . $slug . '/assets/',
             '/assets/',
             '/public/',
-            self::PORTAL_PREFIX,
-            '/' . $slug . self::PORTAL_PREFIX,
-            self::API_V1_PREFIX . 'portal/',
-            self::API_V1_PREFIX . $slug . self::PORTAL_PREFIX,
-            self::API_V1_PREFIX . 'integrations/',
-            self::API_V1_PREFIX . $slug . '/integrations/',
-            '/api/webservice/',
-            '/' . $slug . '/api/webservice/',
         ];
     }
 

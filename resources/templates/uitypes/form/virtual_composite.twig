@@ -63,19 +63,19 @@
 {% if is_detail_view %}
     <div class="form-control form-control-sm bg-body-tertiary d-flex align-items-center
                 justify-content-between js-detail-display-box">
-        <span class="engine-field-value-text text-truncate"
+        <span class="engine-field-value-text text-truncate min-w-0"
               title="{{ composite_display_val|e('html_attr') }}">
             {{ composite_display_val|default('—')|e('html') }}
         </span>
-        <div class="d-flex align-items-center gap-1 ms-2{% if composite_display_val is empty %} d-none{% endif %}
-                    js-composite-actions-box">
+        <div class="d-flex align-items-center gap-1 ms-1 flex-shrink-0{%
+            if composite_display_val is empty %} d-none{% endif %} js-composite-actions-box">
             <button type="button"
-                    class="btn btn-icon btn-sm btn-ghost-secondary p-0 border-0 js-composite-copy-btn"
+                    class="engine-field-action-btn js-composite-copy-btn"
                     title="{{ 'copy'|trans('action')|default('Copy') }}"
                     data-action="clipboard-copy"
                     data-copy-value="{{ composite_display_val|e('html_attr') }}"
                     aria-label="{{ 'copy'|trans('action')|default('Copy') }}">
-                <i class="bi bi-clipboard fs-4" aria-hidden="true"></i>
+                <i class="bi bi-clipboard" aria-hidden="true"></i>
             </button>
         </div>
     </div>

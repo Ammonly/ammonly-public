@@ -36,12 +36,12 @@ $app = new Application('Ammonly App Admin Console', InstallerReleaseVersionResol
 
 $commands = [
     new CacheClearCommand($basePath),
-    new CronRunCommand(),
+    new CronRunCommand(null, null, $basePath),
     new DatabaseBackupCommand($basePath),
     new DataMigrateConsoleCommand($basePath),
     new InstallRunCommand($basePath),
     new LogsCleanupCommand($basePath),
-    new QueueRunCommand(),
+    new QueueRunCommand(null, null, null, $basePath),
     new SyncQueueWorkerConsoleCommand(null, $basePath),
     new SyncRecordConsoleCommand(null, $basePath),
     new SystemHotfixConsoleCommand($basePath),

@@ -15,6 +15,7 @@ use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Application\Service\Contract\AdminTierContextServiceInterface;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Pdf\Application\Service\PdfExportAccessPolicy;
 use App\Modules\Pdf\Application\Service\PdfTemplateApplicationService;
 use App\Modules\Pdf\Domain\Model\PdfTemplate;
 use Exception;
@@ -45,6 +46,7 @@ final readonly class PdfWebAccessGuard
         private ?PermissionGuard $permissionGuard = null,
         private ?AdminTierContextServiceInterface $tierContext = null,
         private ?TranslatorInterface $translator = null,
+        private PdfExportAccessPolicy $accessPolicy = new PdfExportAccessPolicy(),
     ) {
     }
 
@@ -119,17 +121,8 @@ final readonly class PdfWebAccessGuard
         if ($authErr !== null || $context === null || $guard === null) {
             return [];
         }
-        $cleanModule = strtolower(trim($module));
-        $allowed = [];
-        foreach ($templates as $template) {
-            $tplModule = strtolower(trim($template->targetModule));
-            $matches = $tplModule === '' || $tplModule === 'global' || $tplModule === $cleanModule;
-            if ($matches && $guard->canRecord($context, $this->buildTemplateRecordSubject($template), 'read')) {
-                $allowed[] = $template;
-            }
-        }
 
-        return $allowed;
+        return $this->accessPolicy->filterReadableTemplates($context, $guard, $module, $templates);
     }
 
     public function plainTextResponse(string $message, int $status): ResponseInterface
@@ -163,7 +156,7 @@ final readonly class PdfWebAccessGuard
             return $this->plainTextResponse('Invalid module name.', 400);
         }
         foreach ($requiredActions as $action) {
-            if (!$guard->canAction($context, $action, $module)) {
+            if (!$this->accessPolicy->canExportModule($context, $guard, $module, [$action])) {
                 return $this->plainTextResponse('Permission denied for PDF action.', 403);
             }
         }
@@ -187,12 +180,11 @@ final readonly class PdfWebAccessGuard
         if ($template === null) {
             return $this->plainTextResponse(self::MSG_TPL_NOT_FOUND, 404);
         }
-        $tplModule = strtolower(trim($template->targetModule));
-        $moduleMismatch = $tplModule !== '' && $tplModule !== 'global' && $tplModule !== $module;
+        $moduleMismatch = !$this->accessPolicy->isTemplateCompatibleWithModule($template, $module);
         $errorMsg = null;
         if ($moduleMismatch) {
             $errorMsg = 'PDF template does not belong to the requested module.';
-        } elseif (!$guard->canRecord($context, $this->buildTemplateRecordSubject($template), 'read')) {
+        } elseif (!$this->accessPolicy->canReadTemplate($context, $guard, $template, $module)) {
             $errorMsg = self::MSG_TEMPLATE_FORBIDDEN;
         }
 
@@ -228,12 +220,7 @@ final readonly class PdfWebAccessGuard
     /** @return array<string, mixed> */
     private function buildTemplateRecordSubject(PdfTemplate $template): array
     {
-        return array_merge($template->toArray(), [
-            'module'         => self::MODULE_PDF_TEMPLATES,
-            'module_name'    => self::MODULE_PDF_TEMPLATES,
-            'special_access' => $template->recordStatus,
-            'co_owners'      => $template->coOwners,
-        ]);
+        return $this->accessPolicy->buildTemplateRecordSubject($template);
     }
 
     /** @param list<int> $recordIds */

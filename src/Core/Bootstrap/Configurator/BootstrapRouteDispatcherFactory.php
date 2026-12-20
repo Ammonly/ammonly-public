@@ -350,9 +350,12 @@ final readonly class BootstrapRouteDispatcherFactory
             ),
         ];
         $exportService = new DataExportService($crudService, $pdo, $tierPrefix, $permissionGuard, $pkgProviders);
+        $rowNormalizer = new \App\Core\DataExchange\Domain\Service\ImportRowNormalizer(
+            new \App\Core\DataExchange\Domain\Service\UiTypeImportValidator(null, $engineFactory->uiTypeRegistry)
+        );
         $importService = new DataImportService(
             $crudService, $pdo, $tierPrefix, $permissionGuard,
-            DataImportService::MAX_SYNC_ROWS, DataImportService::MAX_BACKGROUND_ROWS, $pkgProviders
+            DataImportService::MAX_SYNC_ROWS, DataImportService::MAX_BACKGROUND_ROWS, $pkgProviders, $rowNormalizer
         );
         $dataExchangePortal = new \App\Core\DataExchange\Application\Service\DataExchangePortalService(
             $metadataRepo, new SqlImportJobRepository($pdo, $tierPrefix)

@@ -331,4 +331,10 @@ return [
     'r360_toast_rescheduled' => 'Przełożono termin działania.',
     'r360_toast_complete_failed' => 'Nie udało się zamknąć działania.',
     'r360_toast_completed' => 'Oznaczono działanie jako zakończone.',
+    'r360_timeline_pagination_aria' => 'Stronicowanie zintegrowanej osi czasu 360°',
+    'r360_mini_pagination_aria' => 'Stronicowanie rekordów powiązanych',
+    'r360_row_actions_aria' => 'Akcje rekordu',
+    'r360_edit_record' => 'Edytuj rekord',
+    'r360_send_email' => 'Wyślij e-mail',
+    'r360_call_phone' => 'Zadzwoń',
 ];

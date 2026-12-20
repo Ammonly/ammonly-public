@@ -37,7 +37,8 @@
     }
     const jsonHeaders = () => ({
         "Content-Type": "application/json", Accept: "application/json", "X-CSRF-Token": csrfHeader(),
-    });    function switchMobileColumn(workspaceEl, colName) {
+    });
+    function switchMobileColumn(workspaceEl, colName) {
         (workspaceEl.querySelectorAll?.("[data-r360-mobile-col]") || []).forEach((t) => {
             const active = t.dataset.r360MobileCol === colName;
             t.classList.toggle("active", active);
@@ -55,18 +56,14 @@
                 switchMobileColumn(workspaceEl, tab.dataset.r360MobileCol || "details"));
         });
     }
-    const ensureStreamVisibleOnMobile = (workspaceEl) => {
-        if (typeof globalThis.innerWidth === "number" && globalThis.innerWidth < 992) {
-            switchMobileColumn(workspaceEl, "stream");
-        }
+    const ensureStreamVisibleOnMobile = (ws) => {
+        if (typeof globalThis.innerWidth === "number" && globalThis.innerWidth < 992) switchMobileColumn(ws, "stream");
     };
-
     function bindNoteFocusShortcuts(workspaceEl) {
         (workspaceEl.querySelectorAll?.('[data-r360-action="focus-note"]') || []).forEach((btn) => {
             if (!markBound(btn)) return;
             btn.addEventListener("click", (e) => {
-                e.stopPropagation?.();
-                ensureStreamVisibleOnMobile(workspaceEl);
+                e.stopPropagation?.(); ensureStreamVisibleOnMobile(workspaceEl);
                 const tlCard = workspaceEl.querySelector?.('[data-r360-timeline="1"]');
                 if (globalThis.AmmonlyRecord360TimelineActions?.openNoteModal && tlCard) {
                     globalThis.AmmonlyRecord360TimelineActions.openNoteModal(workspaceEl, tlCard);
@@ -82,10 +79,9 @@
             if (!markBound(btn)) return;
             btn.addEventListener("click", (e) => {
                 e.preventDefault?.(); e.stopPropagation?.();
-                const to = btn.dataset.emailTo || "";
+                const to = btn.dataset.emailTo || "", presentation = btn.dataset.presentation || "";
                 const module = btn.dataset.module || workspaceEl.dataset?.module || "";
                 const recId = Number.parseInt(btn.dataset.recordId || workspaceEl.dataset?.recordId || "0", 10) || 0;
-                const presentation = btn.dataset.presentation || "";
                 if (typeof globalThis.openMailComposer === "function") {
                     const opts = { to, module, recordId: recId };
                     if (presentation) opts.presentation = presentation;
@@ -143,60 +139,55 @@
         });
     }
 
-    function mkEl(tag, className, text = null) {
+    const mkEl = (tag, cls, txt = null) => {
         const el = document.createElement(tag);
-        if (className) el.className = className;
-        if (text !== null) el.textContent = text;
+        if (cls) el.className = cls;
+        if (txt !== null) el.textContent = txt;
         return el;
-    }
+    };
     const ALLOWED_TL_TYPES = new Set(["email", "calendar", "comment", "document", "checklist", "audit"]);
     function createNoteTimelineNode(content, meta = {}) {
         const row = mkEl("div", "engine-r360-timeline-item engine-r360-timeline-item--comment");
-        row.dataset.r360TimelineType = "comment";
-        row.dataset.r360Unread = "0";
+        Object.assign(row.dataset, { r360TimelineType: "comment", r360Unread: "0" });
         const card = mkEl("div", "engine-r360-tl-card engine-r360-tl-card--comment engine-r360-tl-card--read");
-        const header = mkEl("div", "d-flex align-items-center justify-content-between gap-2");
+        const header = mkEl("div", "engine-r360-tl-header d-flex align-items-start justify-content-between gap-2");
         const titleWrap = mkEl("div", "d-flex flex-wrap align-items-center gap-1 min-w-0");
         const iconBox = mkEl("span", "engine-r360-tl-inline-icon engine-r360-tl-inline-icon--comment");
         iconBox.appendChild(mkEl("i", "bi bi-chat-left-text-fill"));
-        const noteLabel = __t("Note");
-        const stamp = new Date().toISOString().slice(0, 16).replace("T", " ");
+        const noteLabel = __t("Note"), stamp = new Date().toISOString().slice(0, 16).replace("T", " ");
         titleWrap.appendChild(iconBox);
         titleWrap.appendChild(mkEl("span", "fw-semibold text-body engine-r360-tl-title", noteLabel));
         if (meta.isPinned) {
-            titleWrap.appendChild(
-                mkEl("span", "badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fs-xs",
-                    __t("Pinned"))
-            );
+            const pCls = "badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fs-xs";
+            titleWrap.appendChild(mkEl("span", pCls, __t("Pinned")));
         }
         if (meta.docRefLabel) {
             titleWrap.appendChild(mkEl("span", "badge bg-purple-lt text-purple fs-xs", meta.docRefLabel));
         }
-        const rightWrap = mkEl("div", "d-flex align-items-center gap-1 flex-shrink-0");
-        const prevBtn = mkEl("button", "btn btn-icon btn-xs btn-ghost-secondary");
-        prevBtn.type = "button";
+        const rightWrap = mkEl("div", "engine-r360-tl-date-wrap d-flex align-items-center gap-1 flex-shrink-0");
+        rightWrap.appendChild(
+            mkEl("span", "engine-r360-tl-date text-body-secondary fs-xs engine-r360-tabular text-nowrap", stamp)
+        );
+        header.appendChild(titleWrap); header.appendChild(rightWrap);
+        const footer = mkEl("div", "engine-r360-tl-footer d-flex align-items-end justify-content-between gap-2 mt-1");
+        const snippet = mkEl("div", "engine-r360-tl-body-line flex-grow-1 min-w-0 text-body text-break", content);
+        snippet.dataset.r360SnippetOpen = "1";
+        const actions = mkEl("div", "engine-r360-tl-hover-actions hstack gap-1 flex-shrink-0 align-self-end");
+        const prevBtn = Object.assign(mkEl("button", "engine-r360-tl-action-btn"), { type: "button" });
         Object.assign(prevBtn.dataset, {
             r360PreviewTrigger: "1", previewType: "comment", previewTypeLabel: noteLabel,
             previewIcon: "bi bi-chat-left-text-fill", previewTitle: noteLabel, previewWhen: stamp, previewBody: content,
         });
         prevBtn.appendChild(mkEl("i", "bi bi-eye"));
-        rightWrap.appendChild(prevBtn);
-        rightWrap.appendChild(mkEl("span", "text-body-secondary fs-xs engine-r360-tabular text-nowrap", stamp));
-        header.appendChild(titleWrap); header.appendChild(rightWrap);
-        const snippet = mkEl("div", "engine-r360-tl-body-line mt-1 text-body text-break", content);
-        snippet.dataset.r360SnippetOpen = "1";
-        card.appendChild(header); card.appendChild(snippet);
-        row.appendChild(card);
+        actions.appendChild(prevBtn); footer.appendChild(snippet); footer.appendChild(actions);
+        card.appendChild(header); card.appendChild(footer); row.appendChild(card);
         return row;
     }
 
-    function resolvePreviewModal(timelineCard) {
-        return timelineCard.querySelector?.('[data-r360-role="timeline-preview-modal"]')
-            || document.getElementById?.(`r360-tl-preview-modal-${timelineCard.dataset?.recordId || "0"}`);
-    }
+    const resolvePreviewModal = (tc) => tc.querySelector?.('[data-r360-role="timeline-preview-modal"]')
+        || document.getElementById?.(`r360-tl-preview-modal-${tc.dataset?.recordId || "0"}`);
     function applyPreviewModalHeader(modalEl, ds) {
-        const rawType = ds.previewType || "comment";
-        const type = ALLOWED_TL_TYPES.has(rawType) ? rawType : "comment";
+        const type = ALLOWED_TL_TYPES.has(ds.previewType || "comment") ? (ds.previewType || "comment") : "comment";
         const iconWrap = modalEl.querySelector?.('[data-r360-preview-role="icon-wrap"]');
         if (iconWrap) iconWrap.className = `engine-r360-tl-icon engine-r360-tl-icon--${type} flex-shrink-0`;
         const iconEl = modalEl.querySelector?.('[data-r360-preview-role="icon"]');
@@ -206,30 +197,24 @@
     }
     function applyPreviewModalLink(modalEl, rawUrl) {
         const linkEl = modalEl.querySelector?.('[data-r360-preview-role="record-link"]');
-        const url = (rawUrl || "").trim();
-        const safeRel = url.startsWith("/") && !url.startsWith("//");
+        const url = (rawUrl || "").trim(), safeRel = url.startsWith("/") && !url.startsWith("//");
         if (linkEl && safeRel) linkEl.setAttribute("href", url);
-        linkEl?.classList?.toggle("d-none", !safeRel);
-        linkEl?.classList?.toggle("d-inline-flex", safeRel);
+        linkEl?.classList?.toggle("d-none", !safeRel); linkEl?.classList?.toggle("d-inline-flex", safeRel);
     }
     function openTimelineEntryPreview(timelineCard, btn) {
         const modalEl = btn ? resolvePreviewModal(timelineCard) : null;
         if (!modalEl) return;
-        const ds = btn.dataset || {};
-        const type = applyPreviewModalHeader(modalEl, ds);
+        const ds = btn.dataset || {}, type = applyPreviewModalHeader(modalEl, ds);
         const setTxt = (role, val) => {
             const el = modalEl.querySelector?.(`[data-r360-preview-role="${role}"]`);
             if (el) el.textContent = val;
             return el;
         };
-        setTxt("type-badge", ds.previewTypeLabel || type);
-        setTxt("when", ds.previewWhen || "");
-        setTxt("title", ds.previewTitle || "");
-        setTxt("author", ds.previewAuthor || "—");
-        const m1 = (ds.previewMetaPrimary || "").trim();
+        setTxt("type-badge", ds.previewTypeLabel || type); setTxt("when", ds.previewWhen || "");
+        setTxt("title", ds.previewTitle || ""); setTxt("author", ds.previewAuthor || "—");
+        const m1 = (ds.previewMetaPrimary || "").trim(), m2 = (ds.previewMetaSecondary || "").trim();
         setTxt("meta-primary", m1);
         modalEl.querySelector?.('[data-r360-preview-role="meta-primary-wrap"]')?.classList?.toggle("d-none", !m1);
-        const m2 = (ds.previewMetaSecondary || "").trim();
         setTxt("meta-secondary", m2)?.classList?.toggle("d-none", !m2);
         setTxt("body", (ds.previewBody || "").trim() || "—");
         applyPreviewModalLink(modalEl, ds.previewUrl);
@@ -238,12 +223,10 @@
     }
 
     function syncTimelineContextualActions(timelineCard, filterType) {
-        const addBtns = timelineCard.querySelectorAll?.("[data-r360-activity-btn]") || [];
-        addBtns.forEach((btn) => {
-            const channel = btn.dataset.r360ActivityBtn || "";
-            const highlight = filterType !== "all" && filterType !== "audit" && channel === filterType;
-            btn.classList.toggle("btn-primary", highlight);
-            btn.classList.toggle("btn-ghost-primary", !highlight);
+        (timelineCard.querySelectorAll?.("[data-r360-activity-btn]") || []).forEach((btn) => {
+            const highlight = filterType !== "all" && filterType !== "audit"
+                && (btn.dataset.r360ActivityBtn || "") === filterType;
+            btn.classList.toggle("btn-primary", highlight); btn.classList.toggle("btn-ghost-primary", !highlight);
         });
     }
 
@@ -254,6 +237,7 @@
         if (feedEl.prepend) feedEl.prepend(node);
         else feedEl.appendChild(node);
         if (countBadge) countBadge.textContent = String((Number.parseInt(countBadge.textContent || "0", 10) || 0) + 1);
+        globalThis.AmmonlyRecord360Pagination?.syncTimelinePagination?.(timelineCard, { page: 1 });
         const tabCnt = timelineCard?.querySelector?.('[data-r360-tab-count="comment"]');
         if (tabCnt) {
             tabCnt.textContent = String((Number.parseInt(tabCnt.textContent || "0", 10) || 0) + 1);
@@ -280,6 +264,11 @@
             c.setAttribute("aria-pressed", isActive ? "true" : "false");
         });
         syncTimelineContextualActions(timelineCard, filterType);
+        const pagerApi = globalThis.AmmonlyRecord360Pagination;
+        if (pagerApi?.applyTimelineFilterAndPaginate) {
+            pagerApi.applyTimelineFilterAndPaginate(timelineCard, filterType);
+            return;
+        }
         let visible = 0;
         (feedEl?.querySelectorAll?.("[data-r360-timeline-type]") || []).forEach((item) => {
             const matches = filterType === "all" || item.dataset.r360TimelineType === filterType;
@@ -337,15 +326,11 @@
                 selectTimelineFilterByType(workspaceEl, card.classList.contains("active") ? "all" : ch);
             });
         });
-
         const timelineCard = workspaceEl.querySelector?.('[data-r360-timeline="1"]');
         if (!timelineCard || !markBound(timelineCard)) return;
-        (timelineCard.querySelectorAll?.("[data-r360-timeline-filter]") || []).forEach((btn) => {
-            btn.addEventListener("click", () => {
-                selectTimelineFilterByType(workspaceEl, btn.dataset.r360TimelineFilter || "all");
-            });
-        });
-
+        (timelineCard.querySelectorAll?.("[data-r360-timeline-filter]") || []).forEach((btn) =>
+            btn.addEventListener("click", () =>
+                selectTimelineFilterByType(workspaceEl, btn.dataset.r360TimelineFilter || "all")));
         const feedEl = timelineCard.querySelector?.('[data-r360-role="timeline-feed"]');
         const countBadge = timelineCard.querySelector?.('[data-r360-role="timeline-count"]');
         bindFeedPreviewClicks(timelineCard, feedEl);
@@ -364,7 +349,12 @@
                 const res = await globalThis.AmmonlyApiClient.raw(prefixPath(path, workspaceEl), {
                     method: "POST", headers: jsonHeaders(), body: JSON.stringify({ status: "completed" }),
                 });
-                if (res.ok) workspaceEl.querySelector?.(`[data-r360-task-row="${eventId}"]`)?.remove?.();
+                if (res.ok) {
+                    const row = workspaceEl.querySelector?.(`[data-r360-task-row="${eventId}"]`);
+                    const scope = row?.closest?.('[data-r360-paged-scope="1"]');
+                    row?.remove?.();
+                    if (scope) globalThis.AmmonlyRecord360Pagination?.syncMiniPagerScope?.(scope);
+                }
             });
         });
     }
@@ -378,11 +368,15 @@
         (workspaceEl.querySelectorAll?.('[data-fields-customizer="1"]') || [])
             .forEach((d) => custApi.mountFieldsDrawer?.(d));
     }
-    const mountWorkspace = (el) => el && [
-        bindMobileColumnSwitcher, bindNoteFocusShortcuts, bindCommunicationAndCopyShortcuts,
-        bindPortfolioTabs, bindQuickCreateModals, bindChannelStripAndTimeline,
-        bindTaskCompletion, bindCustomizerDelegates,
-    ].forEach((fn) => fn(el));
+    const mountWorkspace = (el) => {
+        if (!el) return;
+        [
+            bindMobileColumnSwitcher, bindNoteFocusShortcuts, bindCommunicationAndCopyShortcuts,
+            bindPortfolioTabs, bindQuickCreateModals, bindChannelStripAndTimeline,
+            bindTaskCompletion, bindCustomizerDelegates,
+        ].forEach((fn) => fn(el));
+        globalThis.AmmonlyRecord360Pagination?.mountWorkspacePagination?.(el);
+    };
     const init = (scope = document) =>
         (scope?.querySelectorAll?.('[data-r360-workspace="1"]') || []).forEach(mountWorkspace);
     function handleHtmxAfterSwap(event) {

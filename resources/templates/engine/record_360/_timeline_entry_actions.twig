@@ -1,0 +1,144 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/record_360/_timeline_entry_actions.twig
+  @description Unified bottom-right contextual action dock for 360° Timeline entry cards.
+               All icons share identical dimensions, rest color, and accessible pill hover states.
+#}
+<div class="engine-r360-tl-hover-actions hstack gap-1 flex-shrink-0 align-self-end"
+     role="group"
+     aria-label="{{ 'Actions'|trans('app')|default('Actions')|e('html_attr') }}">
+    {% if item_type == 'calendar' and raw_id > 0 and can_edit_item %}
+        {% if not item.is_completed|default(false) %}
+            {% set lbl_done = 'r360_mark_done'|trans('app')|default('Complete') %}
+            <button type="button"
+                    class="engine-r360-tl-action-btn engine-r360-tl-action-btn--success"
+                    data-r360-entry-action="complete-calendar"
+                    data-event-id="{{ raw_id }}"
+                    data-event-title="{{ item.title|default('Activity')|e('html_attr') }}"
+                    title="{{ lbl_done|e('html_attr') }}"
+                    aria-label="{{ lbl_done|e('html_attr') }}">
+                <i class="bi bi-check2-circle" aria-hidden="true"></i>
+            </button>
+        {% endif %}
+        {% set lbl_resched = 'r360_reschedule_title'|trans('app')|default('Reschedule') %}
+        <button type="button"
+                class="engine-r360-tl-action-btn"
+                data-r360-entry-action="reschedule-calendar"
+                data-event-id="{{ raw_id }}"
+                data-event-title="{{ item.title|default('Activity')|e('html_attr') }}"
+                data-start-date="{{ item.start_date_raw|default('')|e('html_attr') }}"
+                data-end-date="{{ item.end_date_raw|default('')|e('html_attr') }}"
+                title="{{ lbl_resched|e('html_attr') }}"
+                aria-label="{{ lbl_resched|e('html_attr') }}">
+            <i class="bi bi-calendar-range" aria-hidden="true"></i>
+        </button>
+    {% elseif item_type == 'email' and can_mail|default(false) %}
+        {% set lbl_reply = 'Reply'|trans('app')|default('Reply') %}
+        {% set lbl_fwd = 'Forward'|trans('app')|default('Forward') %}
+        {% set reply_addr = item.direction|default('') == 'outbound'
+            ? item.to_label|default('') : item.from_email|default('') %}
+        <button type="button"
+                class="engine-r360-tl-action-btn"
+                data-r360-entry-action="reply-email"
+                data-email-to="{{ reply_addr|e('html_attr') }}"
+                data-email-subject="{{ item.title|default('')|e('html_attr') }}"
+                data-email-from="{{ item.from_label|default('')|e('html_attr') }}"
+                data-email-when="{{ date_tooltip|e('html_attr') }}"
+                data-email-body="{{ full_body|e('html_attr') }}"
+                data-in-reply-to="{{ item.message_id|default('')|e('html_attr') }}"
+                title="{{ lbl_reply|e('html_attr') }}"
+                aria-label="{{ lbl_reply|e('html_attr') }}">
+            <i class="bi bi-reply" aria-hidden="true"></i>
+        </button>
+        <button type="button"
+                class="engine-r360-tl-action-btn"
+                data-r360-entry-action="forward-email"
+                data-email-subject="{{ item.title|default('')|e('html_attr') }}"
+                data-email-from="{{ item.from_label|default('')|e('html_attr') }}"
+                data-email-to="{{ item.to_label|default('')|e('html_attr') }}"
+                data-email-when="{{ date_tooltip|e('html_attr') }}"
+                data-email-body="{{ full_body|e('html_attr') }}"
+                title="{{ lbl_fwd|e('html_attr') }}"
+                aria-label="{{ lbl_fwd|e('html_attr') }}">
+            <i class="bi bi-forward" aria-hidden="true"></i>
+        </button>
+    {% elseif item_type == 'document' and raw_id > 0 %}
+        {% if can_mail|default(false) %}
+            {% set lbl_md = 'r360_send_doc_email'|trans('app')|default('Send document via email') %}
+            <button type="button"
+                    class="engine-r360-tl-action-btn"
+                    data-r360-entry-action="email-document"
+                    data-document-id="{{ raw_id }}"
+                    data-document-title="{{ item.title|default('')|e('html_attr') }}"
+                    title="{{ lbl_md|e('html_attr') }}"
+                    aria-label="{{ lbl_md|e('html_attr') }}">
+                <i class="bi bi-envelope-arrow-up" aria-hidden="true"></i>
+            </button>
+        {% endif %}
+        {% if can_note|default(false) %}
+            {% set lbl_nd = 'r360_note_on_document'|trans('app')|default('Add note referencing document') %}
+            <button type="button"
+                    class="engine-r360-tl-action-btn"
+                    data-r360-entry-action="note-on-document"
+                    data-document-id="{{ raw_id }}"
+                    data-document-title="{{ item.title|default('')|e('html_attr') }}"
+                    title="{{ lbl_nd|e('html_attr') }}"
+                    aria-label="{{ lbl_nd|e('html_attr') }}">
+                <i class="bi bi-chat-left-quote" aria-hidden="true"></i>
+            </button>
+        {% endif %}
+    {% elseif item_type == 'comment' %}
+        {% if can_note|default(false) %}
+            {% set lbl_rn = 'r360_reply_note'|trans('app')|default('Reply with note') %}
+            <button type="button"
+                    class="engine-r360-tl-action-btn"
+                    data-r360-entry-action="reply-note"
+                    data-author-username="{{ author_uname|e('html_attr') }}"
+                    data-author-name="{{ author_txt|e('html_attr') }}"
+                    title="{{ lbl_rn|e('html_attr') }}"
+                    aria-label="{{ lbl_rn|e('html_attr') }}">
+                <i class="bi bi-reply" aria-hidden="true"></i>
+            </button>
+        {% endif %}
+        {% if can_edit_item and raw_id > 0 %}
+            {% set lbl_pin = 'r360_toggle_pin'|trans('app')|default('Pin / unpin note') %}
+            {% set is_pinned_note = item.is_pinned|default(false) %}
+            <button type="button"
+                    class="engine-r360-tl-action-btn engine-r360-tl-action-btn--warning{{
+                        is_pinned_note ? ' is-active' : '' }}"
+                    data-r360-entry-action="pin-note"
+                    data-comment-id="{{ raw_id }}"
+                    title="{{ lbl_pin|e('html_attr') }}"
+                    aria-label="{{ lbl_pin|e('html_attr') }}">
+                <i class="bi {{ is_pinned_note ? 'bi-pin-angle-fill' : 'bi-pin-angle' }}" aria-hidden="true"></i>
+            </button>
+        {% endif %}
+    {% endif %}
+
+    <button type="button"
+            class="engine-r360-tl-action-btn"
+            data-r360-preview-trigger="1"
+            data-preview-type="{{ item_type|e('html_attr') }}"
+            data-preview-type-label="{{ type_lbl|e('html_attr') }}"
+            data-preview-icon="bi {{ i_cls }}"
+            data-preview-title="{{ (item.title|default(heading_txt))|e('html_attr') }}"
+            data-preview-author="{{ author_txt|e('html_attr') }}"
+            data-preview-when="{{ date_tooltip|e('html_attr') }}"
+            data-preview-meta-primary="{{ meta_prim|e('html_attr') }}"
+            data-preview-meta-secondary="{{ meta_sec|e('html_attr') }}"
+            data-preview-body="{{ full_body|e('html_attr') }}"
+            data-preview-url="{{ rec_full_url|e('html_attr') }}"
+            title="{{ lbl_preview|e('html_attr') }}"
+            aria-label="{{ lbl_preview|e('html_attr') }}">
+        <i class="bi bi-eye" aria-hidden="true"></i>
+    </button>
+    {% if rec_full_url != '' %}
+        <a href="{{ rec_full_url|e('html_attr') }}"
+           class="engine-r360-tl-action-btn"
+           title="{{ lbl_open_rec|e('html_attr') }}"
+           aria-label="{{ lbl_open_rec|e('html_attr') }}">
+            <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+        </a>
+    {% endif %}
+</div>

@@ -227,7 +227,7 @@
                                                 </a>
                                                 {% if pres and pres.showPublishDate and art.publish_up|default('') %}
                                                     <span class="shop-text-muted tabular-nums">
-                                                        {{- art.publish_up|date('d.m.Y') -}}
+                                                        {{- art.publish_up|localized_date -}}
                                                     </span>
                                                 {% endif %}
                                             </li>

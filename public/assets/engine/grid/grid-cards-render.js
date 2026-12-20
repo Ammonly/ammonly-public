@@ -68,7 +68,7 @@
 
     function readDisplayString(record, key) {
         if (!record || !key || key === SENTINEL_NONE) return "";
-        const raw = record[`${key}_label`] ?? record[key];
+        const raw = record[`${key}_display`] ?? record[`${key}_label`] ?? record[key];
         if (raw === null || raw === undefined) return "";
         if (typeof raw === "object") {
             return Array.isArray(raw) ? raw.map((x) => x?.name || x?.label || String(x)).join(", ") : "";

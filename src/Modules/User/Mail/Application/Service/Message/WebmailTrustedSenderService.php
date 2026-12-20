@@ -10,8 +10,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\FallbackPdoResolver;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Admin\MailReputation\Application\Service\MailReputationEvaluatorService;
 use App\Modules\Admin\MailReputation\Infrastructure\Repository\SqlMailReputationRepository;
 use Exception;
@@ -290,7 +290,6 @@ final readonly class WebmailTrustedSenderService
 
     private function resolveEvaluator(): ?MailReputationEvaluatorService
     {
-        $helpdeskPrefix = AppTier::helpdesk()->prefix();
         if ($this->reputationEvaluator !== null) {
             return $this->reputationEvaluator;
         }
@@ -302,7 +301,9 @@ final readonly class WebmailTrustedSenderService
         $prefix = (new TierPrefixResolver())->resolvePrefix($this->tierPrefix);
         $lookback = RuntimeSettingResolver::getInt('mail.reputation_lookback_days', $pdo, $prefix, 90);
         $rawCid = $this->session?->get('company_id');
-        $companyId = ($prefix === $helpdeskPrefix && is_numeric($rawCid) && (int) $rawCid > 0) ? (int) $rawCid : null;
+        $companyId = (
+            TierAccessPolicy::hasCompanyIsolationForPrefix($prefix) && is_numeric($rawCid) && (int) $rawCid > 0
+        ) ? (int) $rawCid : null;
 
         return new MailReputationEvaluatorService(
             new SqlMailReputationRepository($pdo, $prefix, $companyId),

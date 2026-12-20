@@ -126,7 +126,7 @@
                             </a>
                             {% if lnk.pagePublishUp() or lnk.pageCreatedAt() %}
                                 <span class="small text-body-secondary">
-                                    {{ (lnk.pagePublishUp()|default(lnk.pageCreatedAt()))|date('Y-m-d') }}
+                                    {{ (lnk.pagePublishUp()|default(lnk.pageCreatedAt()))|localized_date }}
                                 </span>
                             {% endif %}
                         </li>

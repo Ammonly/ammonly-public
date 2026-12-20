@@ -40,7 +40,7 @@
 
                         {% if mailbox.lastSyncAt %}
                             <div class="text-body-secondary extra-small mt-1">
-                                {{ 'Last synchronization:'|trans }} {{ mailbox.lastSyncAt|date('Y-m-d H:i') }}
+                                {{ 'Last synchronization:'|trans }} {{ mailbox.lastSyncAt|localized_datetime }}
                             </div>
                         {% endif %}
                     </div>

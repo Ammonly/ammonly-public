@@ -9,6 +9,7 @@ namespace App\Modules\User\Tickets\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Metadata\SqlPicklistSemanticsRepository;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\User\Contracts\Application\Service\SlaBusinessHoursCalculatorService;
 use App\Modules\User\Tickets\Infrastructure\Repository\SqlTicketSlaLifecycleRepository;
@@ -32,8 +33,9 @@ final readonly class SlaPauseLifecycleService
         private PDO $pdo,
         ?SlaBusinessHoursCalculatorService $calculator = null,
         ?SqlTicketSlaLifecycleRepository $repository = null,
+        ?string $tablePrefix = null,
     ) {
-        $this->calculator = $calculator ?? new SlaBusinessHoursCalculatorService(null, $this->pdo);
+        $this->calculator = $calculator ?? new SlaBusinessHoursCalculatorService(null, $this->pdo, $tablePrefix);
         $this->repository = $repository ?? new SqlTicketSlaLifecycleRepository($this->pdo);
     }
 
@@ -48,10 +50,8 @@ final readonly class SlaPauseLifecycleService
         string $newStatus,
         ?DateTimeImmutable $now = null,
     ): array {
-        $helpdeskPrefix = AppTier::helpdesk()->prefix();
-        $crmPrefix = AppTier::crm()->prefix();
         $current = $now ?? new DateTimeImmutable();
-        $prefix = str_starts_with($tableName, $helpdeskPrefix) ? $helpdeskPrefix : $crmPrefix;
+        $prefix = $this->extractTablePrefix($tableName);
         $semantics = new SqlPicklistSemanticsRepository($this->pdo, $prefix);
         $pausable = array_values(array_unique(array_merge(
             $semantics->getValuesByCategories('ticket_status', ['on_hold']),
@@ -101,7 +101,7 @@ final readonly class SlaPauseLifecycleService
 
     /**
      * Resumes the SLA clock on a ticket and shifts `resolution_due` and `first_response_due`
-     * forward by the elapsed pause duration.
+     * forward by the exact elapsed business-seconds pause duration.
      *
      * @return array{sla_is_paused: bool, sla_status: string, resolution_due: string|null, paused_total_seconds: int}
      */
@@ -110,6 +110,7 @@ final readonly class SlaPauseLifecycleService
         int $ticketId,
         ?DateTimeImmutable $now = null,
         ?string $supportSchedule = null,
+        ?string $calendarCode = null,
     ): array {
         $current = $now ?? new DateTimeImmutable();
         $row = $this->repository->fetchTicketSlaRow($tableName, $ticketId);
@@ -136,22 +137,40 @@ final readonly class SlaPauseLifecycleService
             ];
         }
 
-        $schedule = $supportSchedule ?? $this->calculator->getDefaultSchedule();
+        [$schedule, $calendar] = $this->resolveTicketScheduleAndCalendar(
+            $tableName,
+            $ticketId,
+            $row,
+            $supportSchedule,
+            $calendarCode
+        );
+        $tz = $current->getTimezone();
         $pausedAtRaw = !empty($row['sla_paused_at']) ? (string) $row['sla_paused_at'] : null;
         $deltaSeconds = $pausedAtRaw !== null
-            ? max(0, $current->getTimestamp() - (new DateTimeImmutable($pausedAtRaw))->getTimestamp())
+            ? $this->calculator->calculateBusinessSecondsBetween(
+                new DateTimeImmutable($pausedAtRaw, $tz),
+                $current,
+                $schedule,
+                $calendar
+            )
             : 0;
 
         $newTotalPaused = $totalPaused + $deltaSeconds;
         if ($resolutionDue !== null && $deltaSeconds > 0) {
-            $resolutionDue = $this->calculator
-                ->shiftDueDateByPausedSeconds(new DateTimeImmutable($resolutionDue), $deltaSeconds, $schedule)
-                ->format(self::DATETIME_FORMAT);
+            $resolutionDue = $this->calculator->shiftDueDateByPausedSeconds(
+                new DateTimeImmutable($resolutionDue, $tz),
+                $deltaSeconds,
+                $schedule,
+                $calendar
+            )->format(self::DATETIME_FORMAT);
         }
         if ($firstResponseDue !== null && empty($row['first_response_at']) && $deltaSeconds > 0) {
-            $firstResponseDue = $this->calculator
-                ->shiftDueDateByPausedSeconds(new DateTimeImmutable($firstResponseDue), $deltaSeconds, $schedule)
-                ->format(self::DATETIME_FORMAT);
+            $firstResponseDue = $this->calculator->shiftDueDateByPausedSeconds(
+                new DateTimeImmutable($firstResponseDue, $tz),
+                $deltaSeconds,
+                $schedule,
+                $calendar
+            )->format(self::DATETIME_FORMAT);
         }
 
         $newSlaStatus = $this->calculator->evaluateSlaStatus($resolutionDue, false, $current);
@@ -170,5 +189,77 @@ final readonly class SlaPauseLifecycleService
             'resolution_due'       => $resolutionDue,
             'paused_total_seconds' => $newTotalPaused,
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $slaRow
+     * @return array{0: string, 1: string}
+     */
+    private function resolveTicketScheduleAndCalendar(
+        string $tableName,
+        int $ticketId,
+        array $slaRow,
+        ?string $supportSchedule,
+        ?string $calendarCode,
+    ): array {
+        $explicitSchedule = $supportSchedule !== null ? trim($supportSchedule) : '';
+        $explicitCalendar = $calendarCode !== null ? trim($calendarCode) : '';
+        if ($explicitSchedule !== '' && $explicitCalendar !== '') {
+            return [$explicitSchedule, $explicitCalendar];
+        }
+
+        [$contractSchedule, $contractCalendar] = $this->loadContractScheduleAndCalendar(
+            $tableName,
+            $ticketId,
+            isset($slaRow['contract_id']) ? (int) $slaRow['contract_id'] : 0
+        );
+
+        return [
+            $this->firstNonEmpty($explicitSchedule, $contractSchedule, $this->calculator->getDefaultSchedule()),
+            $this->firstNonEmpty($explicitCalendar, $contractCalendar, $this->calculator->getDefaultCalendarCode()),
+        ];
+    }
+
+    private function firstNonEmpty(string $primary, string $secondary, string $fallback): string
+    {
+        if ($primary !== '') {
+            return $primary;
+        }
+
+        return $secondary !== '' ? $secondary : $fallback;
+    }
+
+    /** @return array{0: string, 1: string} */
+    private function loadContractScheduleAndCalendar(string $tableName, int $ticketId, int $knownContractId): array
+    {
+        $contractId = $knownContractId;
+        if ($contractId <= 0 && SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, 'contract_id')) {
+            $ticketRow = SqlTableSchemaHelper::fetchRecordById($this->pdo, $tableName, $ticketId);
+            $contractId = is_array($ticketRow) ? (int) ($ticketRow['contract_id'] ?? 0) : 0;
+        }
+        if ($contractId <= 0) {
+            return ['', ''];
+        }
+        $prefix = $this->extractTablePrefix($tableName);
+        $contract = $this->repository->fetchContractRow($prefix . 'mod_contracts_records', $contractId);
+        if (!is_array($contract)) {
+            return ['', ''];
+        }
+
+        return [
+            trim((string) ($contract['support_hours'] ?? '')),
+            trim((string) ($contract['holiday_calendar'] ?? '')),
+        ];
+    }
+
+    private function extractTablePrefix(string $tableName): string
+    {
+        foreach ([AppTier::helpdesk(), AppTier::crm(), AppTier::panel(), AppTier::shop()] as $tier) {
+            if (str_starts_with($tableName, $tier->prefix())) {
+                return $tier->prefix();
+            }
+        }
+
+        return AppTier::crm()->prefix();
     }
 }

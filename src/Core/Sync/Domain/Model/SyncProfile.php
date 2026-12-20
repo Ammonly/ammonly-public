@@ -107,20 +107,23 @@ final readonly class SyncProfile
     /**
      * Resolves mapped target module name using direct or reverse profile configuration.
      */
-    public function resolveTargetModule(string $sourceModule): string
+    public function resolveTargetModule(string $sourceModule): ?string
     {
         foreach ($this->modules as $mod) {
-            if (($mod['source_module'] ?? '') === $sourceModule && !empty($mod['target_module'])) {
-                return (string) $mod['target_module'];
+            if (($mod['source_module'] ?? '') === $sourceModule && !empty($mod['is_active'])) {
+                return !empty($mod['target_module']) ? (string) $mod['target_module'] : $sourceModule;
             }
         }
 
         foreach ($this->modules as $mod) {
-            if (($mod['target_module'] ?? '') === $sourceModule && !empty($mod['source_module'])) {
+            if (($mod['target_module'] ?? '') === $sourceModule
+                && !empty($mod['is_active'])
+                && !empty($mod['source_module'])
+            ) {
                 return (string) $mod['source_module'];
             }
         }
 
-        return $sourceModule;
+        return null;
     }
 }

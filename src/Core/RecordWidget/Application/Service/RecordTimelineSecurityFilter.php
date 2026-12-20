@@ -9,6 +9,7 @@ namespace App\Core\RecordWidget\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
@@ -74,7 +75,8 @@ final readonly class RecordTimelineSecurityFilter
         PermissionGuard $guard,
         array &$params,
     ): ?string {
-        $isHelpdesk = $prefix === AppTier::helpdesk()->prefix() || $context->actorTierId === 2;
+        $isHelpdesk = $prefix === AppTier::helpdesk()->prefix()
+            || TierAccessPolicy::hasCompanyIsolationForContext($context);
         if (!$isHelpdesk || $guard->canView($context, 'all_companies', $moduleName)) {
             return '';
         }

@@ -13,8 +13,9 @@ use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\{
     Command\SystemUpdateConsoleCommand, Contract\KeyRingInterface, Dto\KeyRingEntryDto, Dto\UpdateManifestDto,
     Exception\UpdaterException, Security\KeyRing\JsonFileKeyRing, Security\KeyRing\KeyRingRotationService,
-    Security\KeyRing\TufKeyringPersistenceHelper, Security\ZipSecurityGuard, Service\DeclarativeSchemaSynchronizer,
-    Service\PostUpdateFinalizerService, Service\UpdateStatePersistenceService, Validator\ManifestValidator,
+    Security\KeyRing\TufKeyringPersistenceHelper, Security\ZipSecurityGuard, Service\DatabaseBackupService,
+    Service\DeclarativeSchemaSynchronizer, Service\MaintenanceModeLockService, Service\PostUpdateFinalizerService,
+    Service\UpdateStatePersistenceService, Validator\ManifestValidator,
 };
 use App\Shared\Infrastructure\Config\InstanceConfigPaths;
 use Exception;
@@ -196,21 +197,15 @@ final readonly class InstallationModeDetector
 
         $force = isset($options['force']) || isset($options['f']) || isset($options['non-interactive']);
         $inputParams = ['package' => $this->resolvePackageFilePath($rawPackagePath), '--profile' => $profile];
-        if ($force) {
-            $inputParams['--force'] = true;
-        }
-        if (isset($options['allow-unsupported-jump'])) {
-            $inputParams['--allow-unsupported-jump'] = true;
-        }
+        if ($force) { $inputParams['--force'] = true; }
+        if (isset($options['allow-unsupported-jump'])) { $inputParams['--allow-unsupported-jump'] = true; }
         if (($adminUser = trim((string) ($options['db-admin-user'] ?? ''))) !== '') {
             $inputParams['--db-admin-user'] = $adminUser;
         }
         if (isset($options['db-admin-pass']) && is_string($options['db-admin-pass'])) {
             $inputParams['--db-admin-pass'] = $options['db-admin-pass'];
         }
-        if (isset($options['insecure-cli-secrets'])) {
-            $inputParams['--insecure-cli-secrets'] = true;
-        }
+        if (isset($options['insecure-cli-secrets'])) { $inputParams['--insecure-cli-secrets'] = true; }
         $input = new ArrayInput($inputParams);
         $input->setInteractive(!$force);
         $cmd = $this->updateCommand ?? new SystemUpdateConsoleCommand($this->rootDir, pdo: $this->pdo);
@@ -263,21 +258,41 @@ final readonly class InstallationModeDetector
                 "[AUTO-DETECT] Reconciling unpacked release v%s (from installed v%s) on tier '%s'...\n",
                 $manifest->version, $installedVersion, $profile
             );
-            if ($pdo !== null) {
-                $sync = new DeclarativeSchemaSynchronizer($pdo, $this->rootDir);
-                (new PostUpdateFinalizerService(
-                    $this->rootDir, $pdo, $sync, new TierPhysicalTableSynchronizer(), true, $profile
-                ))->finalize();
+            $lock = new MaintenanceModeLockService($this->rootDir);
+            $lock->acquire($manifest->version);
+            $dbBackup = null;
+            $sqlBackupPath = null;
+            try {
+                if ($pdo !== null) {
+                    $backupDir = rtrim($this->rootDir, '/\\') . '/storage/backups';
+                    $dbBackup = new DatabaseBackupService($pdo, $backupDir);
+                    $sqlBackupPath = $dbBackup->createBackup(
+                        $manifest->version,
+                        DatabaseBackupService::PREFIX_PRE_UPDATE
+                    );
+                    $sync = new DeclarativeSchemaSynchronizer($pdo, $this->rootDir);
+                    (new PostUpdateFinalizerService(
+                        $this->rootDir, $pdo, $sync, new TierPhysicalTableSynchronizer(), true, $profile
+                    ))->finalize();
+                }
+                TufKeyringPersistenceHelper::persistCommittedRotation(
+                    $this->rootDir, $rings['anchor'], $rings['effective']
+                );
+                $state->persistVersionState($manifest->version, $manifest->epoch, null, $this->rootDir, [
+                    'from_version' => $installedVersion, 'operation_type' => 'cli_unpacked',
+                    'applied_by' => 'bin/install',
+                ]);
+                $state->purgeCache();
+                echo sprintf("Successfully upgraded instance to v%s.\n", $manifest->version);
+                $exitCode = 0;
+            } catch (Exception $finalizeErr) {
+                if ($dbBackup !== null && $sqlBackupPath !== null && is_file($sqlBackupPath)) {
+                    $dbBackup->restoreBackup($sqlBackupPath);
+                }
+                throw $finalizeErr;
+            } finally {
+                $lock->release();
             }
-            $state->persistVersionState($manifest->version, $manifest->epoch, null, $this->rootDir, [
-                'from_version' => $installedVersion, 'operation_type' => 'cli_unpacked', 'applied_by' => 'bin/install',
-            ]);
-            TufKeyringPersistenceHelper::persistCommittedRotation(
-                $this->rootDir, $rings['anchor'], $rings['effective']
-            );
-            $state->purgeCache();
-            echo sprintf("Successfully upgraded instance to v%s.\n", $manifest->version);
-            $exitCode = 0;
         } catch (Exception $e) {
             fwrite(STDERR, 'Error finalizing in-place upgrade: ' . $e->getMessage() . "\n");
             $exitCode = 1;
@@ -316,42 +331,30 @@ final readonly class InstallationModeDetector
         $raw = isset($options['package']) && is_string($options['package']) ? trim($options['package']) : '';
         return $raw !== '' ? $raw : null;
     }
-
     private function resolvePackageFilePath(string $rawPath): string
     {
         return (str_starts_with($rawPath, '/') || preg_match('/^[A-Za-z]:[\\\\\/]/', $rawPath) === 1)
-            ? $rawPath
-            : rtrim($this->rootDir, '/\\') . '/' . ltrim($rawPath, '/\\');
+            ? $rawPath : rtrim($this->rootDir, '/\\') . '/' . ltrim($rawPath, '/\\');
     }
-
     /** @param array<string, mixed> $options */
     private function resolveActiveProfile(array $options): string
     {
         $explicit = strtolower(trim((string) ($options['profile'] ?? $options['tier'] ?? $options['p'] ?? '')));
-        if ($explicit !== '' && AppTier::tryFromProfile($explicit) !== null) {
-            return $explicit;
-        }
+        if ($explicit !== '' && AppTier::tryFromProfile($explicit) !== null) { return $explicit; }
         $topology = TopologyManifestWriter::load($this->rootDir);
         $enabled = is_array($topology['enabled_tiers'] ?? null) ? $topology['enabled_tiers'] : [];
-        if (in_array('panel', $enabled, true)) {
-            return 'panel';
-        }
+        if (in_array('panel', $enabled, true)) { return 'panel'; }
         $firstEnabled = ($enabled !== [] && is_string($enabled[0]) && AppTier::tryFromProfile($enabled[0]) !== null)
-            ? $enabled[0]
-            : null;
-
+            ? $enabled[0] : null;
         return $firstEnabled ?? UpdateStatePersistenceService::detectInstalledTier($this->rootDir)->value;
     }
-
     private function resolveInstalledVersion(): ?string
     {
         $tier = AppTier::tryFromProfile($this->resolveActiveProfile([])) ?? AppTier::from('panel');
         $pdo = $this->pdo ?? FallbackPdoResolver::resolveDefaultConnection();
         $state = new UpdateStatePersistenceService($this->rootDir, $pdo, null, $tier);
-
         return $state->resolveCurrentVersion() ?? $state->loadInstalledManifest()?->version;
     }
-
     private function readRootManifest(): ?UpdateManifestDto
     {
         $file = rtrim($this->rootDir, '/\\') . '/manifest.json';
@@ -360,10 +363,8 @@ final readonly class InstallationModeDetector
         }
         $raw = (string) @file_get_contents($file);
         $data = $raw !== '' && json_validate($raw) ? json_decode($raw, true) : null;
-
         return is_array($data) ? UpdateManifestDto::fromArray($data) : null;
     }
-
     private function resolveBundledKeyRing(): ?JsonFileKeyRing
     {
         $root = rtrim($this->rootDir, '/\\');
@@ -380,16 +381,11 @@ final readonly class InstallationModeDetector
         }
         return null;
     }
-
     private function restoreExecutablePermissions(): void
     {
-        if (is_file($this->rootDir . '/install.sh')) {
-            @chmod($this->rootDir . '/install.sh', 0755);
-        }
+        if (is_file($this->rootDir . '/install.sh')) { @chmod($this->rootDir . '/install.sh', 0755); }
         foreach (glob($this->rootDir . '/bin/*') ?: [] as $binFile) {
-            if (is_file($binFile) && !str_ends_with($binFile, '.php')) {
-                @chmod($binFile, 0755);
-            }
+            if (is_file($binFile) && !str_ends_with($binFile, '.php')) { @chmod($binFile, 0755); }
         }
     }
 }

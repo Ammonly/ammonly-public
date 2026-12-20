@@ -74,7 +74,8 @@ final class DeclarativeSchemaSynchronizer
             ExtensionSqlDiscovery::isDdlSqlFile(...),
             $discovered
         );
-        foreach (ExtensionSqlDiscovery::discoverExtensionDdlFiles($root) as $extFile) {
+        $activeTierNames = $this->resolveActiveTierNames($root);
+        foreach (ExtensionSqlDiscovery::discoverExtensionDdlFiles($root, $activeTierNames) as $extFile) {
             $discovered[$extFile] = true;
         }
 
@@ -223,6 +224,20 @@ final class DeclarativeSchemaSynchronizer
             $this->resolveActiveTierPrefixes($additionalPrefixes),
             $this->projectRoot
         );
+    }
+
+    /** @return list<string> */
+    private function resolveActiveTierNames(string $root): array
+    {
+        $names = [];
+        foreach ($this->resolveActiveTierPrefixes() as $prefix) {
+            $desc = TierRegistry::findByPrefix($prefix, $root);
+            if ($desc !== null) {
+                $names[] = $desc->name;
+            }
+        }
+
+        return array_values(array_unique($names));
     }
 
     /**

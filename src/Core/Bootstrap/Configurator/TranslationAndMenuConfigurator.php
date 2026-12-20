@@ -144,6 +144,10 @@ final readonly class TranslationAndMenuConfigurator
         );
         $this->translator = new Translator('en', 'en', 'app', null, new IntlMessageFormatter());
         $this->translator->addCategorySources(...$categories);
+        $translator = $this->translator;
+        \App\Core\Engine\Application\Formatter\DateTimeFormatter::setTranslator(
+            static fn(string $k, array $p, string $l): string => $translator->translate($k, $p, 'app', $l)
+        );
 
         $twig->addExtension(new TwigTranslationExtension(
             $this->translator,

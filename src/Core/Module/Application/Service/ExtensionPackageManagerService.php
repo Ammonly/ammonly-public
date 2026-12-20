@@ -174,24 +174,11 @@ final readonly class ExtensionPackageManagerService
 
     private function isAllowedForProfile(ExtensionManifestInterface $manifest, string $profile): bool
     {
-        $allowed = array_values(array_filter(array_map(
-            static fn(string $p): string => strtolower(trim($p)),
-            $manifest->getAllowedProfiles()
-        )));
-        if ($allowed === [] || in_array('all', $allowed, true) || in_array('*', $allowed, true)) {
-            return true;
-        }
-        $tier = \App\Core\Tier\Domain\Model\AppTier::tryFromProfile($profile);
-        $isStorefront = $tier !== null
-            && \App\Core\Tier\Application\Policy\TierAccessPolicy::hasCapability($tier, 'storefront');
-        $matchesCapability = $tier !== null && (
-            (in_array('@non_storefront', $allowed, true) && !$isStorefront)
-            || (in_array('@storefront', $allowed, true) && $isStorefront)
+        return \App\Core\Tier\Application\Policy\ProfileAllowListMatcher::isAllowed(
+            $manifest->getAllowedProfiles(),
+            $profile,
+            true
         );
-
-        return $matchesCapability
-            || in_array($profile, $allowed, true)
-            || ($tier !== null && in_array($tier->value, $allowed, true));
     }
 
     /** @return array<string, mixed> */

@@ -9,24 +9,30 @@ namespace App\Core\DataExchange\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\DataExchange\Domain\Exception\DataExchangeException;
+use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\Path\SafeStoragePathResolver;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use DirectoryIterator;
 
 /**
  * Confines tabular export file creation, stale-file purging, and cleanup strictly within
- * `storage/runtime/exports` via SafeStoragePathResolver with symlink rejection.
+ * `storage/runtime/exports/{tier}/{userId}` via SafeStoragePathResolver with symlink rejection.
  *
  * @package App\Core\DataExchange\Application\Service
  */
 final readonly class ExportStorageManager
 {
     public const int STALE_EXPORT_TTL_SECONDS = 3600;
+    private const int MAX_PURGE_DEPTH = 4;
     private const string ERR_STORAGE_UNAVAILABLE = 'Export storage directory is unavailable or not writable.';
 
     private string $baseExportsRoot;
 
-    public function __construct(?string $baseExportsRoot = null)
-    {
+    public function __construct(
+        ?string $baseExportsRoot = null,
+        private ?string $defaultTierCode = null,
+    ) {
         $this->baseExportsRoot = ($baseExportsRoot !== null && trim($baseExportsRoot) !== '')
             ? rtrim($baseExportsRoot, '/\\')
             : dirname(__DIR__, 5) . DIRECTORY_SEPARATOR . 'storage'
@@ -53,14 +59,47 @@ final readonly class ExportStorageManager
     }
 
     /**
+     * Resolves and ensures the tier- and actor-isolated export directory (`{root}/{tier}/{userId}`).
+     * Falls back to `{root}/{tier}` when no authenticated user context is provided.
+     *
+     * @throws DataExchangeException When export directory is a symlink, missing, or unwritable.
+     */
+    public function resolveScopedExportDirectory(?PermissionContext $context = null): string
+    {
+        $realBase = $this->resolveExportDirectory();
+        $tierSegment = $this->resolveTierSegment($context);
+        $tierDir = rtrim($realBase, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $tierSegment;
+        $hasActor = $context !== null && $context->isAuthenticated() && $context->actorUserId > 0;
+        $targetDir = $hasActor ? ($tierDir . DIRECTORY_SEPARATOR . $context->actorUserId) : $tierDir;
+        if (is_link($tierDir) || is_link($targetDir) || !$this->ensureDirectory($targetDir)) {
+            throw new DataExchangeException(self::ERR_STORAGE_UNAVAILABLE);
+        }
+        $realTarget = realpath($targetDir);
+        if (
+            $realTarget === false
+            || is_link($realTarget)
+            || !is_writable($realTarget)
+            || !SafeStoragePathResolver::isWithinBoundary($realBase, $realTarget)
+        ) {
+            throw new DataExchangeException(self::ERR_STORAGE_UNAVAILABLE);
+        }
+
+        return $realTarget;
+    }
+
+    /**
      * Purges expired exports and allocates a new sandboxed writable export file path.
      *
      * @throws DataExchangeException When export storage or target path cannot be safely resolved.
      */
-    public function allocateExportFilePath(string $moduleName, string $format): string
-    {
-        $dir = $this->resolveExportDirectory();
-        $this->purgeStaleExportFiles($dir);
+    public function allocateExportFilePath(
+        string $moduleName,
+        string $format,
+        ?PermissionContext $context = null,
+    ): string {
+        $realBase = $this->resolveExportDirectory();
+        $this->purgeStaleExportFiles($realBase);
+        $dir = $this->resolveScopedExportDirectory($context);
 
         $safeMod = preg_replace('/[^\w-]/', '', $moduleName) ?: 'module';
         $safeExt = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $format) ?: 'bin');
@@ -75,7 +114,7 @@ final readonly class ExportStorageManager
     }
 
     /**
-     * Removes stale export artifacts inside the sandboxed export directory while ignoring symlinks.
+     * Removes stale export artifacts recursively inside the sandboxed export directory while ignoring symlinks.
      *
      * @return int Number of stale export files deleted.
      */
@@ -89,31 +128,25 @@ final readonly class ExportStorageManager
             return 0;
         }
 
-        $cutoff = time() - max(0, $ttlSeconds);
-        $deleted = 0;
-
-        foreach (new DirectoryIterator($realDir) as $entry) {
-            if ($this->shouldDeleteStaleEntry($entry, $realDir, $cutoff)) {
-                $deleted++;
-            }
-        }
-
-        return $deleted;
+        return $this->purgeDirectoryRecursive($realDir, time() - max(0, $ttlSeconds), 0);
     }
 
     /**
-     * Safely deletes a single generated export file strictly within the export storage root.
+     * Safely deletes a single generated export file strictly within the export storage root
+     * (supporting nested `{tier}/{userId}` directories while rejecting symlinks).
      */
     public function deleteExportFile(string $filePath): bool
     {
         $trimmed = trim($filePath);
-        $realDir = realpath($this->baseExportsRoot);
+        $realBase = realpath($this->baseExportsRoot);
+        $realDir = $trimmed !== '' ? realpath(dirname($trimmed)) : false;
         if (
             $trimmed === ''
+            || $realBase === false
             || $realDir === false
             || is_link($this->baseExportsRoot)
             || is_link($trimmed)
-            || realpath(dirname($trimmed)) !== $realDir
+            || !SafeStoragePathResolver::isWithinBoundary($realBase, $realDir)
         ) {
             return false;
         }
@@ -124,6 +157,39 @@ final readonly class ExportStorageManager
         }
 
         return $this->safeUnlink($safePath);
+    }
+
+    private function purgeDirectoryRecursive(string $realDir, int $cutoff, int $depth): int
+    {
+        if ($depth > self::MAX_PURGE_DEPTH) {
+            return 0;
+        }
+
+        $deleted = 0;
+        foreach (new DirectoryIterator($realDir) as $entry) {
+            if ($entry->isDot() || $entry->isLink()) {
+                continue;
+            }
+            if ($entry->isDir()) {
+                $subReal = realpath($entry->getPathname());
+                if ($subReal !== false && SafeStoragePathResolver::isWithinBoundary($realDir, $subReal)) {
+                    $deleted += $this->purgeDirectoryRecursive($subReal, $cutoff, $depth + 1);
+                }
+            } elseif ($this->shouldDeleteStaleEntry($entry, $realDir, $cutoff)) {
+                $deleted++;
+            }
+        }
+
+        return $deleted;
+    }
+
+    private function resolveTierSegment(?PermissionContext $context): string
+    {
+        $tier = ($context !== null ? AppTier::tryFromTierId($context->actorTierId) : null)
+            ?? ($this->defaultTierCode !== null ? AppTier::tryFrom($this->defaultTierCode) : null)
+            ?? (new TierPrefixResolver())->resolveTier();
+
+        return $tier->value;
     }
 
     private function shouldDeleteStaleEntry(DirectoryIterator $entry, string $realDir, int $cutoff): bool

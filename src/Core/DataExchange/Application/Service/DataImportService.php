@@ -8,7 +8,10 @@ namespace App\Core\DataExchange\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Database\MultiDbRouter;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Database\Transaction\SqlTransactionManager;
+use App\Core\DataExchange\Application\Security\DataExchangeCapabilityPolicy;
 use App\Core\DataExchange\Domain\Contract\ModulePackageExportProviderInterface;
 use App\Core\DataExchange\Domain\Model\ImportMappingConfig;
 use App\Core\DataExchange\Domain\Model\ImportResultDto;
@@ -22,12 +25,13 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\NestedSetBatchDeferralContext;
 use App\Core\Engine\Application\Service\UniversalCrudService;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
+use App\Core\Engine\Domain\Exception\ValidationException;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Infrastructure\Repository\SqlAuditRepository;
 use App\Core\Memory\Application\Service\RuntimeMemoryCleaner;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use DomainException;
 use Exception;
 use InvalidArgumentException;
 use PDO;
@@ -58,12 +62,13 @@ final class DataImportService implements DataImportServiceInterface
         ?PermissionGuard $guard = null,
         private readonly int $maxSyncRows = self::MAX_SYNC_ROWS,
         private readonly int $maxBackgroundRows = self::MAX_BACKGROUND_ROWS,
-        private readonly array $packageProviders = []
+        private readonly array $packageProviders = [],
+        ?ImportRowNormalizer $rowNormalizer = null,
     ) {
         $rawPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $validatedPrefix = SqlIdentifierValidator::assertIdentifier($rawPrefix);
         $this->guard = $guard ?? $this->crudService->getPermissionGuard();
-        $this->rowNormalizer = new ImportRowNormalizer();
+        $this->rowNormalizer = $rowNormalizer ?? new ImportRowNormalizer();
         $this->dedupLookup = new SqlImportDeduplicationLookup($this->pdo, $validatedPrefix, $this->guard);
     }
 
@@ -122,16 +127,34 @@ final class DataImportService implements DataImportServiceInterface
         $metaRepo = $this->crudService->getMetadataRepository();
         $module = $metaRepo->findModule($moduleName);
         $this->verifyImportPermission($moduleName, $context);
-        if (!$config->isDryRun) {
-            $this->guard->assertActionMfaStepUp($context, 'import', $moduleName);
-            $this->guard->assertOperationMfaStepUp($context, $moduleName, 'create', $module->name);
-            if ($config->deduplicationStrategy === ImportMappingConfig::STRATEGY_UPDATE_DUPLICATES) {
-                $this->guard->assertOperationMfaStepUp($context, $moduleName, 'edit', $module->name);
-            }
-        }
-        $fieldsByKey = $this->resolveWritableFieldsByKey($metaRepo->findFields($module->id), $moduleName, $context);
-
+        $this->assertImportMfaIfNeeded($config, $context, $moduleName, $module->name);
         $reader = $this->resolveReader($filePath, $moduleName);
+
+        return MultiDbRouter::withStatementTimeoutDisabled(
+            $this->pdo,
+            fn(): ImportResultDto => $this->streamAndFlushImportRows(
+                $moduleName,
+                $module,
+                $reader,
+                $filePath,
+                $config,
+                $context,
+                $onProgress
+            )
+        );
+    }
+
+    private function streamAndFlushImportRows(
+        string $moduleName,
+        ModuleMetadata $module,
+        TabularStreamReaderInterface $reader,
+        string $filePath,
+        ImportMappingConfig $config,
+        PermissionContext $context,
+        ?callable $onProgress,
+    ): ImportResultDto {
+        $metaRepo = $this->crudService->getMetadataRepository();
+        $fieldsByKey = $this->resolveWritableFieldsByKey($metaRepo->findFields($module->id), $moduleName, $context);
         $maxRows = $onProgress !== null ? $this->maxBackgroundRows : $this->maxSyncRows;
         $counters = ['total' => 0, 'imported' => 0, 'updated' => 0, 'skipped' => 0, 'failed' => 0];
         /** @var list<array{row: int, message: string}> $errors */
@@ -144,26 +167,24 @@ final class DataImportService implements DataImportServiceInterface
             if ($counters['total'] > $maxRows) {
                 throw new InvalidArgumentException(sprintf('Import exceeds maximum allowed row limit (%d).', $maxRows));
             }
-
             $processed = $this->rowNormalizer->normalizeRow($fileRow, $config, $fieldsByKey);
             if ($processed['errors'] !== []) {
                 $counters['failed']++;
                 $this->appendRowError($errors, $rowNumber, $processed['errors']);
                 continue;
             }
-
             $uniqueKey = $this->rowNormalizer->extractNormalizedUniqueKey($processed['data'], $config);
             $chunkBuffer[] = ['row' => $rowNumber, 'data' => $processed['data'], 'uniqueKey' => $uniqueKey];
-
             if (count($chunkBuffer) >= self::IMPORT_CHUNK_SIZE) {
-                $this->flushAndReport($moduleName, $module, $chunkBuffer, $config, $context, $counters, $onProgress);
+                $this->flushImportChunk($moduleName, $module, $chunkBuffer, $config, $context, $counters, $errors);
+                $this->reportProgress($onProgress, $counters['total']);
                 $chunkBuffer = [];
                 RuntimeMemoryCleaner::reclaimUnusedHeap();
             }
         }
-
         if ($chunkBuffer !== []) {
-            $this->flushAndReport($moduleName, $module, $chunkBuffer, $config, $context, $counters, $onProgress);
+            $this->flushImportChunk($moduleName, $module, $chunkBuffer, $config, $context, $counters, $errors);
+            $this->reportProgress($onProgress, $counters['total']);
         }
 
         return new ImportResultDto(
@@ -207,26 +228,7 @@ final class DataImportService implements DataImportServiceInterface
     /**
      * @param list<array{row: int, data: array<string, mixed>, uniqueKey: string}> $chunkBuffer
      * @param array<string, int>                                                   $counters
-     * @param (callable(int, int):void)|null                                       $onProgress
-     */
-    private function flushAndReport(
-        string $moduleName,
-        ModuleMetadata $module,
-        array $chunkBuffer,
-        ImportMappingConfig $config,
-        PermissionContext $context,
-        array &$counters,
-        ?callable $onProgress
-    ): void {
-        $this->flushImportChunk($moduleName, $module, $chunkBuffer, $config, $context, $counters);
-        if ($onProgress !== null) {
-            $onProgress($counters['total'], 0);
-        }
-    }
-
-    /**
-     * @param list<array{row: int, data: array<string, mixed>, uniqueKey: string}> $chunkBuffer
-     * @param array<string, int>                                                   $counters
+     * @param list<array{row: int, message: string}>                               $errors
      */
     private function flushImportChunk(
         string $moduleName,
@@ -234,7 +236,8 @@ final class DataImportService implements DataImportServiceInterface
         array $chunkBuffer,
         ImportMappingConfig $config,
         PermissionContext $context,
-        array &$counters
+        array &$counters,
+        array &$errors
     ): void {
         $chunkKeys = array_values(array_filter(
             array_map(static fn(array $item): string => $item['uniqueKey'], $chunkBuffer),
@@ -249,32 +252,52 @@ final class DataImportService implements DataImportServiceInterface
         );
         unset($chunkKeys);
 
-        SqlAuditRepository::beginBatchHashChain();
+        $txManager = SqlTransactionManager::forPdo($this->pdo);
+        $state = ['counters' => &$counters, 'errors' => &$errors];
         try {
             NestedSetBatchDeferralContext::runDeferred(function () use (
-                $moduleName, $chunkBuffer, &$existingLookup, $config, $context, &$counters
+                $moduleName, $chunkBuffer, &$existingLookup, $config, $context, &$state, $txManager
             ): void {
-                $startedTx = !$config->isDryRun && !$this->pdo->inTransaction() && $this->pdo->beginTransaction();
-                try {
-                    foreach ($chunkBuffer as $item) {
-                        $outcome = $this->applyDeduplication(
-                            $moduleName, $item['data'], $item['uniqueKey'], $existingLookup, $config, $context
-                        );
-                        $counters[$outcome]++;
-                    }
-                    if ($startedTx) {
-                        $this->pdo->commit();
-                    }
-                } catch (\Exception|\Error $e) {
-                    if ($startedTx && $this->pdo->inTransaction()) {
-                        $this->pdo->rollBack();
-                    }
-                    throw $e;
+                foreach ($chunkBuffer as $item) {
+                    $this->processImportRow(
+                        $moduleName, $item, $existingLookup, $config, $context, $state, $txManager
+                    );
                 }
             });
         } finally {
-            SqlAuditRepository::endBatchHashChain();
             unset($existingLookup);
+        }
+    }
+
+    /**
+     * Processes one import row inside its own savepoint-aware transaction so invalid rows never abort the chunk,
+     * prefix locks are released immediately per row, and `afterCommit` sync/workflow listeners fire reliably.
+     *
+     * @param array{row: int, data: array<string, mixed>, uniqueKey: string} $item
+     * @param array<string, int>                                             $existingLookup
+     * @param array{counters: array<string, int>, errors: list<array{row: int, message: string}>} $state
+     */
+    private function processImportRow(
+        string $moduleName,
+        array $item,
+        array &$existingLookup,
+        ImportMappingConfig $config,
+        PermissionContext $context,
+        array &$state,
+        SqlTransactionManager $txManager
+    ): void {
+        try {
+            $runner = fn(): string => $this->applyDeduplication(
+                $moduleName, $item['data'], $item['uniqueKey'], $existingLookup, $config, $context
+            );
+            $outcome = $config->isDryRun ? $runner() : $txManager->transactional($runner);
+            $state['counters'][$outcome]++;
+        } catch (ValidationException $e) {
+            $state['counters']['failed']++;
+            $this->appendRowError($state['errors'], $item['row'], array_values($e->getErrors()));
+        } catch (PermissionDeniedException|InvalidArgumentException|DomainException $e) {
+            $state['counters']['failed']++;
+            $this->appendRowError($state['errors'], $item['row'], [$e->getMessage()]);
         }
     }
 
@@ -331,9 +354,34 @@ final class DataImportService implements DataImportServiceInterface
         return 'imported';
     }
 
+    private function assertImportMfaIfNeeded(
+        ImportMappingConfig $config,
+        PermissionContext $context,
+        string $moduleName,
+        string $targetModule,
+    ): void {
+        if ($config->isDryRun) {
+            return;
+        }
+        DataExchangeCapabilityPolicy::assertImportMfaStepUp(
+            $this->guard,
+            $context,
+            $moduleName,
+            $targetModule,
+            $config->deduplicationStrategy === ImportMappingConfig::STRATEGY_UPDATE_DUPLICATES
+        );
+    }
+
+    private function reportProgress(?callable $onProgress, int $processed): void
+    {
+        if ($onProgress !== null) {
+            $onProgress($processed, 0);
+        }
+    }
+
     private function verifyImportPermission(string $moduleName, PermissionContext $context): void
     {
-        if (!$context->isAuthenticated() || !$this->guard->canAction($context, 'import', $moduleName)) {
+        if (!DataExchangeCapabilityPolicy::canImport($this->guard, $context, $moduleName, false)) {
             throw new PermissionDeniedException(self::ERR_IMPORT_PERMISSION);
         }
     }

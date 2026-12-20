@@ -145,8 +145,19 @@ final class SecurityServiceProvider implements ServiceProviderInterface
         } elseif ($c->has(PDO::class)) {
             $mfaSvc = new \App\Modules\User\Application\Service\UserMfaDeviceService($c->get(PDO::class), $userRepo);
         }
+        $lockout = $c->has(\App\Modules\Security\Application\Service\AccountLockoutManager::class)
+            ? $c->get(\App\Modules\Security\Application\Service\AccountLockoutManager::class)
+            : null;
+        if ($lockout === null && $c->has(PDO::class)) {
+            $pdo = $c->get(PDO::class);
+            $lockout = new \App\Modules\Security\Application\Service\AccountLockoutManager(
+                new \App\Modules\Security\Infrastructure\Repository\SqlAccountLockoutRepository($pdo),
+                $userRepo,
+                new \App\Core\Settings\Infrastructure\Repository\SqlSettingsRepository($pdo)
+            );
+        }
 
-        return new \App\Core\Security\StepUp\ReAuthenticationService($userRepo, $mfaSvc);
+        return new \App\Core\Security\StepUp\ReAuthenticationService($userRepo, $mfaSvc, $lockout);
     }
 
     private static function createSudoApiController(

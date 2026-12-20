@@ -212,12 +212,15 @@ final readonly class WorkflowExecutionControlService
         try {
             $trace = $this->dispatchExecutionBody($workflow, $req, $context, $stepObserver);
             $ms = max(1, (int) round((microtime(true) - $t0) * 1000));
-            $this->lifecycleRepo->finishRun($runId, $wfId, 'success', $ms, null, $trace);
+            $status = is_string($trace['status'] ?? null) && $trace['status'] !== '' ? $trace['status'] : 'success';
+            $errorMessage = $status === 'success' ? null : $this->extractFirstTraceError($trace, $status);
+            $this->lifecycleRepo->finishRun($runId, $wfId, $status, $ms, $errorMessage, $trace);
 
             return [
                 'run_id'       => $runId,
                 'workflow_id'  => $wfId,
-                'status'       => 'success',
+                'status'       => $status,
+                'error'        => $errorMessage,
                 'dry_run'      => $req->dryRun,
                 'duration_ms'  => $ms,
                 'trace'        => $trace,
@@ -368,5 +371,23 @@ final readonly class WorkflowExecutionControlService
         $ts = strtotime($hbRaw . ' UTC');
 
         return $ts === false || (time() - $ts) >= self::STALE_HEARTBEAT_SECONDS;
+    }
+
+    /** @param array<string, mixed> $trace */
+    private function extractFirstTraceError(array $trace, string $status): string
+    {
+        if (is_string($trace['error'] ?? null) && trim($trace['error']) !== '') {
+            return $trace['error'];
+        }
+        $nodes = is_array($trace['node_executions'] ?? null) ? $trace['node_executions'] : [];
+        foreach ($nodes as $out) {
+            if (is_array($out) && ($out['status'] ?? null) === 'failed') {
+                return (string) ($out['error'] ?? ($out['error_message'] ?? 'Workflow node execution failed.'));
+            }
+        }
+
+        return $status === 'blocked_by_guard'
+            ? 'Workflow owner is missing or inactive.'
+            : 'Workflow execution failed.';
     }
 }

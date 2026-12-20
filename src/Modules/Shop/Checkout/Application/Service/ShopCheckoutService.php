@@ -280,6 +280,7 @@ final readonly class ShopCheckoutService
         $orderItems = $this->orderRepo->insertOrderItems(
             $orderId, $orderCart->items, $adjustedTax->isReverseCharge || $adjustedTax->isExport
         );
+        $settlement->consumeSourceQuotesAndLockedSharedCarts($cart, $orderId);
         $useEwallet = $currSnap['is_base']
             && $authUserId !== null
             && (!empty($formData['use_ewallet']) || !empty($formData['useEwallet']));

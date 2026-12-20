@@ -12,6 +12,7 @@ use App\Core\Module\Application\Service\ModuleArchetypeCompiler;
 use App\Core\Module\Application\Service\ModuleManifestLoader;
 use App\Core\Module\Domain\Contract\ArchetypeModuleManifestInterface;
 use App\Core\Module\Domain\Contract\CrudModuleManifestInterface;
+use App\Core\Tier\Application\Policy\ProfileAllowListMatcher;
 use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
@@ -276,22 +277,8 @@ final class ModuleDatasetResolver
             : [];
 
         return $allowed !== []
-            ? $this->matchesExplicitAllowedProfiles($allowed, $profile)
+            ? ProfileAllowListMatcher::isAllowed($allowed, $profile, false, false)
             : $this->isDirectoryAllowedForProfile($modDir, $rootDir, $profile, $metaArr ?? $manifest);
-    }
-
-    /** @param array<int|string, mixed> $allowed */
-    private function matchesExplicitAllowedProfiles(array $allowed, string $profile): bool
-    {
-        $lowerAllowed = array_map(static fn(mixed $p): string => strtolower((string) $p), $allowed);
-        $targetTier = AppTier::tryFromProfile($profile);
-
-        return ($targetTier !== null && $targetTier->isControlPlane() && in_array('all', $lowerAllowed, true))
-            || in_array(strtolower($profile), $lowerAllowed, true)
-            || ($targetTier !== null && array_any(
-                $lowerAllowed,
-                static fn(string $p): bool => $p !== 'all' && AppTier::tryFromProfile($p) === $targetTier
-            ));
     }
 
     private function isDirectoryAllowedForProfile(

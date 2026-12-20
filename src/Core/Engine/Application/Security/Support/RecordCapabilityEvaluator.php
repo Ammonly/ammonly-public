@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Access\Domain\Repository\AccessRepositoryInterface;
 use App\Core\Engine\Application\Transformer\SharedEmailsTransformer;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Sharing\Application\Service\SharingFieldPolicyService;
 use App\Core\Sharing\Domain\Model\SharingFieldPolicy;
 use Closure;
@@ -177,6 +178,9 @@ final readonly class RecordCapabilityEvaluator
         }
         /** @var array<string, mixed> $data */
         $data = is_object($record) ? (array) $record : $record;
+        if ($this->hasZeroedForeignSurrogates($context, $data)) {
+            return false;
+        }
         $module = (string) ($data['module_name'] ?? $data['module'] ?? '');
         $policy = $this->resolvePolicy($context, $module);
         $ownerRaw = $data['owner_id'] ?? $data['owner'] ?? null;
@@ -185,6 +189,19 @@ final readonly class RecordCapabilityEvaluator
         return ($policy->enableOwner && $this->matchesDirectOrStructureOwner($context, $data, $ownerId))
             || ($policy->enableCoOwners && $this->matchesCoOwner($context, $data))
             || ($policy->enableSharedWith && $this->matchesSharedEmail($context, $data));
+    }
+
+    /** @param array<string, mixed> $data */
+    private function hasZeroedForeignSurrogates(PermissionContext $context, array $data): bool
+    {
+        if ($context->isSuperuser) {
+            return false;
+        }
+        if ($context->actorProfileId === 0 || $context->actorAccessId === 0) {
+            return true;
+        }
+
+        return isset($data['record_tier_id']) && (int) $data['record_tier_id'] !== $context->actorTierId;
     }
 
     private function resolvePolicy(PermissionContext $context, string $module): SharingFieldPolicy
@@ -259,7 +276,7 @@ final readonly class RecordCapabilityEvaluator
         Closure $canView
     ): bool {
         if (
-            $context->actorTierId !== 2
+            !TierAccessPolicy::hasCompanyIsolationForContext($context)
             || $context->isSuperuser
             || $canView('all_companies', $module !== '' ? $module : 'helpdesk')
         ) {
@@ -327,7 +344,7 @@ final readonly class RecordCapabilityEvaluator
         string $module,
         string $operation
     ): bool {
-        if ($module === '' || $this->accessRepo === null) {
+        if ($module === '' || $this->accessRepo === null || $this->hasZeroedForeignSurrogates($context, $data)) {
             return false;
         }
 

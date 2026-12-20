@@ -17,6 +17,7 @@ use App\Core\Engine\Infrastructure\Metadata\BootstrapModuleCatalogConfig;
 use App\Core\Engine\Infrastructure\Metadata\SqlRelationCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 use PDO;
@@ -54,7 +55,6 @@ final readonly class RelatedWorkTimeService
         ?PermissionContext $context = null,
         ?string $tierPrefix = null,
     ): array {
-        $helpdeskPrefix = AppTier::helpdesk()->prefix();
         $prefix = $this->resolveAuthorizedTierPrefix($moduleName, $context, $tierPrefix);
         if ($prefix === null) {
             return $this->emptyWorkTimeResult();
@@ -80,7 +80,8 @@ final readonly class RelatedWorkTimeService
 
         if (
             $context !== null
-            && ($prefix === $helpdeskPrefix || $context->actorTierId === AppTier::from('helpdesk')->tierId())
+            && (TierAccessPolicy::hasCompanyIsolationForContext($context)
+                || ($prefix !== '' && TierAccessPolicy::hasCompanyIsolationForPrefix($prefix)))
             && !$context->isSuperuser
         ) {
             if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {

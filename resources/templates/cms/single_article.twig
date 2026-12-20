@@ -104,13 +104,13 @@
                                 {% if (pres is null or pres.showPublishDate) and pubDate %}
                                     <span>
                                         <i class="bi bi-calendar3 me-1" aria-hidden="true"></i>
-                                        {{- pubDate|date('Y-m-d') -}}
+                                        {{- pubDate|localized_date -}}
                                     </span>
                                 {% endif %}
                                 {% if (pres and pres.showModifiedDate) and page.updatedAt|default(null) %}
                                     <span>
                                         <i class="bi bi-clock-history me-1" aria-hidden="true"></i>
-                                        {{- page.updatedAt|date('Y-m-d') -}}
+                                        {{- page.updatedAt|localized_date -}}
                                     </span>
                                 {% endif %}
                                 {% if (pres is null or pres.showAuthor) and page.authorName %}
@@ -156,7 +156,7 @@
                             {% if (pres and pres.showModifiedDate) and page.updatedAt|default(null) %}
                                 <span>
                                     <i class="bi bi-clock-history me-1" aria-hidden="true"></i>
-                                    {{- page.updatedAt|date('Y-m-d') -}}
+                                    {{- page.updatedAt|localized_date -}}
                                 </span>
                             {% endif %}
                             {% if (pres is null or pres.showHits) and page.hits is defined %}

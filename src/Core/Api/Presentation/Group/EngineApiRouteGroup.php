@@ -22,6 +22,7 @@ use App\Core\Engine\Presentation\Api\PicklistValuesApiController;
 use App\Core\Engine\Presentation\Api\RecordPasswordApiController;
 use App\Modules\Automation\Checklist\Presentation\Api\ChecklistApiController;
 use App\Modules\Structure\Presentation\Api\OwnershipApiController;
+use App\Shared\Infrastructure\Http\ApiJsonResponder;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -159,9 +160,9 @@ final readonly class EngineApiRouteGroup
 
         return match (true) {
             $path === '/api/v1/engine/uitypes'
-                => $req->getMethod() === 'GET' ? $this->jsonUiTypesCatalog() : $this->factory->createResponse(405),
+                => $req->getMethod() === 'GET' ? $this->jsonUiTypesCatalog() : $this->methodNotAllowed('GET', $req),
             $path === '/api/v1/engine/ownership/autocomplete'
-                => $this->ownershipApi?->autocomplete($req, $ctx) ?? $this->factory->createResponse(404),
+                => $this->ownershipApi?->autocomplete($req, $ctx) ?? $this->notFound($req),
             $path === '/api/v1/engine/shared-emails/autocomplete'
                 => $req->getMethod() === 'GET'
                     ? EngineSubControllerFactory::createSharedEmailsApi(
@@ -169,7 +170,7 @@ final readonly class EngineApiRouteGroup
                         $this->factory,
                         $this->permissionGuard
                     )->autocomplete($req, $ctx)
-                    : $this->factory->createResponse(405),
+                    : $this->methodNotAllowed('GET', $req),
             $path === '/api/v1/engine/avatar/catalog' && $req->getMethod() === 'GET'
                 => $this->avatarApi->getCatalog($req, $ctx),
             $path === '/api/v1/engine/avatar/generate' && $req->getMethod() === 'POST'
@@ -177,7 +178,7 @@ final readonly class EngineApiRouteGroup
             $path === '/api/v1/engine/avatar/upload' && $req->getMethod() === 'POST'
                 => $this->avatarApi->uploadPhoto($req, $ctx),
             $path === '/api/v1/engine/media/upload' && $req->getMethod() === 'POST'
-                => $this->mediaUploadApi?->actionUpload($req, $ctx) ?? $this->factory->createResponse(404),
+                => $this->mediaUploadApi?->actionUpload($req, $ctx) ?? $this->notFound($req),
             default => null,
         };
     }
@@ -185,10 +186,8 @@ final readonly class EngineApiRouteGroup
     private function jsonUiTypesCatalog(): ResponseInterface
     {
         $rows = EngineSubControllerFactory::loadUiTypeCatalog($this->engineApi);
-        $res = $this->factory->createResponse(200)->withHeader('Content-Type', 'application/json');
-        $res->getBody()->write(json_encode(['success' => true, 'data' => $rows], JSON_THROW_ON_ERROR));
 
-        return $res;
+        return (new ApiJsonResponder($this->factory))->success($rows);
     }
 
     private function routeModuleRecordEndpoints(
@@ -204,8 +203,8 @@ final readonly class EngineApiRouteGroup
                 => $req->getMethod() === 'POST'
                     ? (EngineSubControllerFactory::createFilterSaveFromColumnsApi(
                         $this->engineApi, $this->factory, $this->permissionGuard
-                    )?->actionCreate($req, $m[1], $ctx) ?? $this->factory->createResponse(404))
-                    : $this->factory->createResponse(405),
+                    )?->actionCreate($req, $m[1], $ctx) ?? $this->notFound($req))
+                    : $this->methodNotAllowed('POST', $req),
             (bool) preg_match($filterRegex, $path, $m)
                 => $this->dispatchFilterColumnAction($req, $m[1], (int) $m[2], $m[3], $ctx),
             (bool) preg_match('#^/api/v1/engine/([a-z0-9_]+)/(\d+)/([a-z-]+)$#', $path, $m)
@@ -227,17 +226,17 @@ final readonly class EngineApiRouteGroup
 
         return match ([$sub, $req->getMethod()]) {
             ['columns/reset', 'POST'] => $this->filterColumnsApi?->actionReset($req, $mod, $filterId, $ctx)
-                ?? $this->factory->createResponse(404),
+                ?? $this->notFound($req),
             ['columns', 'POST']       => $this->filterColumnsApi?->actionSave($req, $mod, $filterId, $ctx)
-                ?? $this->factory->createResponse(404),
+                ?? $this->notFound($req),
             ['columns-modal', 'GET']  => $this->filterColumnsApi?->actionModal($req, $mod, $filterId, $ctx)
-                ?? $this->factory->createResponse(404),
+                ?? $this->notFound($req),
             ['cards/reset', 'POST']   => $cardsApi?->actionReset($req, $mod, $filterId, $ctx)
-                ?? $this->factory->createResponse(404),
+                ?? $this->notFound($req),
             ['cards', 'POST']         => $cardsApi?->actionSave($req, $mod, $filterId, $ctx)
-                ?? $this->factory->createResponse(404),
+                ?? $this->notFound($req),
             ['cards-modal', 'GET']    => $cardsApi?->actionModal($req, $mod, $filterId, $ctx)
-                ?? $this->factory->createResponse(404),
+                ?? $this->notFound($req),
             default                   => null,
         };
     }
@@ -252,23 +251,23 @@ final readonly class EngineApiRouteGroup
 
         return match (true) {
             $action === 'list'                 => $this->engineApi?->actionList($req, $mod, $ctx)
-                ?? $this->factory->createResponse(404),
+                ?? $this->notFound($req),
             $action === 'calendar-events'      => $this->engineApi?->actionCalendarEvents($req, $mod, $ctx)
-                ?? $this->factory->createResponse(404),
+                ?? $this->notFound($req),
             $action === 'calendar-users'       => $this->engineApi?->actionCalendarUsers($req, $mod, $ctx)
-                ?? $this->factory->createResponse(404),
+                ?? $this->notFound($req),
             $action === 'bulk-actions'         => $this->engineApi?->actionBulkActionsList($mod, $ctx)
-                ?? $this->factory->createResponse(404),
+                ?? $this->notFound($req),
             $action === 'bulk-editable-fields' => $this->engineApi?->actionBulkEditableFields($mod, $ctx)
-                ?? $this->factory->createResponse(404),
+                ?? $this->notFound($req),
             $action === 'bulk-action' && $isPost => $this->engineApi?->actionBulkAction($req, $mod, $ctx)
-                ?? $this->factory->createResponse(404),
+                ?? $this->notFound($req),
             $action === 'relation-options'     => $this->engineApi?->actionRelationOptions($req, $mod, $ctx)
-                ?? $this->factory->createResponse(404),
+                ?? $this->notFound($req),
             $action === 'fields'               => $this->engineApi?->actionFields($mod, $ctx, $req)
-                ?? $this->factory->createResponse(404),
+                ?? $this->notFound($req),
             $action === 'schema'               => $this->engineApi?->actionSchema($mod, $ctx, $req)
-                ?? $this->factory->createResponse(404),
+                ?? $this->notFound($req),
             $action === 'check-password' && $isPost => $this->passwordApi->actionCheckPassword($req, $mod, 0, $ctx),
             default => $this->extendedSubActionRouter->routeModuleSubAction($req, $mod, $action, $ctx),
         };
@@ -285,19 +284,19 @@ final readonly class EngineApiRouteGroup
 
         return match (true) {
             $action === 'navigation'        => $this->engineApi?->actionNavigation($req, $mod, $id, $ctx)
-                ?? $this->factory->createResponse(404),
+                ?? $this->notFound($req),
             $action === 'timeline'          => $this->engineApi?->actionTimeline($mod, $id, $ctx, $req)
-                ?? $this->factory->createResponse(404),
+                ?? $this->notFound($req),
             $action === 'calendar-events'   => $this->engineApi?->actionRelatedCalendarEvents($req, $mod, $id, $ctx)
-                ?? $this->factory->createResponse(404),
+                ?? $this->notFound($req),
             $action === 'work-time-records' => $this->engineApi?->actionRelatedWorkTime($req, $mod, $id, $ctx)
-                ?? $this->factory->createResponse(404),
+                ?? $this->notFound($req),
             $action === 'hierarchy'         => $this->engineApi?->actionHierarchy($mod, $id, $ctx, $req)
-                ?? $this->factory->createResponse(404),
+                ?? $this->notFound($req),
             $action === 'favorite' && $isPost => $this->engineApi?->actionToggleFavorite($mod, $id, $ctx)
-                ?? $this->factory->createResponse(404),
+                ?? $this->notFound($req),
             $action === 'pin' && $isPost    => $this->engineApi?->actionTogglePin($mod, $id, $ctx)
-                ?? $this->factory->createResponse(404),
+                ?? $this->notFound($req),
             ($action === 'state' && $req->getMethod() === 'PATCH')
                 || ($action === 'status' && $req->getMethod() === 'PUT')
                 => $this->dispatchRecordStateTransition($req, $mod, $id, $ctx),
@@ -315,20 +314,20 @@ final readonly class EngineApiRouteGroup
         if (preg_match('#^/api/v1/engine/([a-z0-9_]+)/(\d+)$#', $path, $m)) {
             return match ($req->getMethod()) {
                 'GET'    => $this->engineApi?->actionRead($m[1], (int) $m[2], $ctx, $req)
-                    ?? $this->factory->createResponse(404),
+                    ?? $this->notFound($req),
                 'PUT'    => $this->engineApi?->actionUpdate($req, $m[1], (int) $m[2], $ctx)
-                    ?? $this->factory->createResponse(404),
+                    ?? $this->notFound($req),
                 'DELETE' => $this->engineApi?->actionDelete($m[1], (int) $m[2], $ctx, $req)
-                    ?? $this->factory->createResponse(404),
-                default  => $this->factory->createResponse(405),
+                    ?? $this->notFound($req),
+                default  => $this->methodNotAllowed('GET, PUT, DELETE', $req),
             };
         }
 
         if (preg_match('#^/api/v1/engine/([a-z0-9_]+)$#', $path, $m)) {
             return match ($req->getMethod()) {
-                'GET'    => $this->engineApi?->actionList($req, $m[1], $ctx) ?? $this->factory->createResponse(404),
-                'POST'   => $this->engineApi?->actionCreate($req, $m[1], $ctx) ?? $this->factory->createResponse(404),
-                default  => $this->factory->createResponse(405),
+                'GET'    => $this->engineApi?->actionList($req, $m[1], $ctx) ?? $this->notFound($req),
+                'POST'   => $this->engineApi?->actionCreate($req, $m[1], $ctx) ?? $this->notFound($req),
+                default  => $this->methodNotAllowed('GET, POST', $req),
             };
         }
 
@@ -345,17 +344,26 @@ final readonly class EngineApiRouteGroup
         $dto = $validation->dto;
         $status = ($validation->isValid() && $dto instanceof RecordStateTransitionDto) ? $dto->resolveState() : null;
         if ($status === null) {
-            return $this->jsonError('Invalid special_access state (expected integer 0..3).', 422);
+            return $this->jsonError('Invalid special_access state (expected integer 0..3).', 422, $req);
         }
 
-        return $this->engineApi?->actionStatus($mod, $id, $status, $ctx, $req) ?? $this->factory->createResponse(404);
+        return $this->engineApi?->actionStatus($mod, $id, $status, $ctx, $req) ?? $this->notFound($req);
     }
 
-    private function jsonError(string $message, int $status): ResponseInterface
+    private function notFound(?ServerRequestInterface $req = null): ResponseInterface
     {
-        $res = $this->factory->createResponse($status)->withHeader('Content-Type', 'application/json');
-        $res->getBody()->write(json_encode(['success' => false, 'error' => $message], JSON_THROW_ON_ERROR));
+        return (new ApiJsonResponder($this->factory))->error('Resource not found.', 404, null, 'NOT_FOUND', $req);
+    }
 
-        return $res;
+    private function methodNotAllowed(string $allow, ?ServerRequestInterface $req = null): ResponseInterface
+    {
+        return (new ApiJsonResponder($this->factory))
+            ->error('Method not allowed.', 405, null, 'METHOD_NOT_ALLOWED', $req)
+            ->withHeader('Allow', $allow);
+    }
+
+    private function jsonError(string $message, int $status, ?ServerRequestInterface $req = null): ResponseInterface
+    {
+        return (new ApiJsonResponder($this->factory))->error($message, $status, null, null, $req);
     }
 }

@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Exception\DatabaseConnectionException;
 use App\Core\Tier\Domain\Model\AppTier;
+use Closure;
 use PDO;
 use Yiisoft\Cache\ArrayCache;
 use Yiisoft\Db\Cache\SchemaCache;
@@ -90,11 +91,12 @@ final class MultiDbRouter
         );
 
         if (str_starts_with($dsn, 'mysql:')) {
-            $timeoutSeconds = $this->resolveStatementTimeoutSeconds($name, $config);
+            $version = strtolower((string) $pdo->getAttribute(PDO::ATTR_SERVER_VERSION));
+            $isMariaDb = str_contains($version, 'mariadb');
+            $timeoutSeconds = $this->resolveStatementTimeoutSeconds($name, $config, $isMariaDb);
             if ($timeoutSeconds > 0) {
                 try {
-                    $version = strtolower((string) $pdo->getAttribute(PDO::ATTR_SERVER_VERSION));
-                    $timeoutSql = $this->buildStatementTimeoutSql(str_contains($version, 'mariadb'), $timeoutSeconds);
+                    $timeoutSql = $this->buildStatementTimeoutSql($isMariaDb, $timeoutSeconds);
                     if ($timeoutSql !== null) {
                         $pdo->exec($timeoutSql);
                     }
@@ -139,9 +141,12 @@ final class MultiDbRouter
     /**
      * Resolves per-connection statement timeout in seconds (`0` disables the session timeout).
      *
+     * On MariaDB the default is `0` because `max_statement_time` also aborts DML and maintenance queries;
+     * on MySQL the default remains 5s because `max_execution_time` applies strictly to `SELECT`.
+     *
      * @param array<string, mixed> $config
      */
-    public function resolveStatementTimeoutSeconds(string $name, array $config = []): int
+    public function resolveStatementTimeoutSeconds(string $name, array $config = [], bool $isMariaDb = false): int
     {
         $explicit = $config['statement_timeout_seconds'] ?? $config['statement_timeout'] ?? null;
         if (is_int($explicit) || is_float($explicit) || (is_string($explicit) && is_numeric(trim($explicit)))) {
@@ -149,7 +154,7 @@ final class MultiDbRouter
         }
 
         $isCli = $this->isCliRuntime ?? (PHP_SAPI === 'cli');
-        if ($name === 'schema_admin' || $isCli) {
+        if ($name === 'schema_admin' || $isCli || $isMariaDb) {
             return 0;
         }
 
@@ -165,6 +170,92 @@ final class MultiDbRouter
         return $isMariaDb
             ? sprintf('SET SESSION max_statement_time = %d', $timeoutSeconds)
             : sprintf('SET SESSION max_execution_time = %d', $timeoutSeconds * 1000);
+    }
+
+    /**
+     * Prefixes a standalone `SELECT` query with MariaDB per-statement timeout when applicable.
+     */
+    public static function buildSelectWithTimeoutSql(string $selectSql, bool $isMariaDb, int $timeoutSeconds): string
+    {
+        $trimmed = ltrim($selectSql);
+        if (!$isMariaDb || $timeoutSeconds <= 0 || stripos($trimmed, 'SELECT') !== 0) {
+            return $selectSql;
+        }
+
+        return sprintf('SET STATEMENT max_statement_time = %d FOR %s', $timeoutSeconds, $trimmed);
+    }
+
+    /**
+     * Executes `$callback` with a temporary per-session statement timeout (`0` disables it) and restores the prior one.
+     *
+     * @template T
+     * @param Closure(PDO): T $callback
+     * @return T
+     */
+    public static function runWithStatementTimeout(PDO $pdo, int $timeoutSeconds, Closure $callback): mixed
+    {
+        if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') {
+            return $callback($pdo);
+        }
+
+        $version = strtolower((string) $pdo->getAttribute(PDO::ATTR_SERVER_VERSION));
+        $isMariaDb = str_contains($version, 'mariadb');
+        $varName = $isMariaDb ? 'max_statement_time' : 'max_execution_time';
+        $previous = self::readSessionTimeoutVariable($pdo, $varName);
+        $targetVal = max(0, $timeoutSeconds) * ($isMariaDb ? 1 : 1000);
+
+        try {
+            $pdo->exec(sprintf('SET SESSION %s = %d', $varName, $targetVal));
+
+            return $callback($pdo);
+        } finally {
+            if ($previous !== null) {
+                self::restoreSessionTimeoutVariable($pdo, $varName, $previous);
+            }
+        }
+    }
+
+    /**
+     * Executes `$callback` with session statement timeout temporarily disabled (e.g. backup, sync, import, export).
+     *
+     * @template T
+     * @param Closure(PDO): T $callback
+     * @return T
+     */
+    public static function withStatementTimeoutDisabled(PDO $pdo, Closure $callback): mixed
+    {
+        return self::runWithStatementTimeout($pdo, 0, $callback);
+    }
+
+    private static function readSessionTimeoutVariable(PDO $pdo, string $varName): ?float
+    {
+        $sql = match ($varName) {
+            'max_statement_time' => 'SELECT @@SESSION.max_statement_time',
+            'max_execution_time' => 'SELECT @@SESSION.max_execution_time',
+            default              => null,
+        };
+        if ($sql === null) {
+            return null;
+        }
+        try {
+            $stmt = $pdo->query($sql);
+            $val = $stmt !== false ? $stmt->fetchColumn() : false;
+
+            return is_numeric($val) ? (float) $val : null;
+        } catch (\PDOException $e) {
+            error_log('[MultiDbRouter] Failed reading ' . $varName . ': ' . $e->getMessage());
+
+            return null;
+        }
+    }
+
+    private static function restoreSessionTimeoutVariable(PDO $pdo, string $varName, float $previous): void
+    {
+        try {
+            $pdo->exec(sprintf('SET SESSION %s = %s', $varName, rtrim(rtrim(sprintf('%.3F', $previous), '0'), '.')));
+        } catch (\PDOException $e) {
+            error_log('[MultiDbRouter] Failed restoring ' . $varName . ': ' . $e->getMessage());
+        }
     }
 
     /**

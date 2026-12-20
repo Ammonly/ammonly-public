@@ -8,40 +8,27 @@ namespace App\Modules\Documents\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Security\Sanitizer\SvgXmlSanitizerService;
 use App\Core\Security\Sanitizer\SvgXmlSanitizerServiceInterface;
+use App\Core\Security\Validation\FileValidatorService;
 use App\Modules\Documents\Domain\Exception\FileSizeExceededException;
 use App\Modules\Documents\Domain\Exception\InvalidExtensionException;
 use InvalidArgumentException;
 
 /**
- * Validates document upload extensions, file size limits, magic bytes, and sanitizes SVG/XML payloads.
+ * Validates document upload extensions, file size limits, magic bytes, and sanitizes SVG/XML payloads
+ * by delegating low-level content verification to centralized {@see FileValidatorService} (`ADR-0042`).
  *
  * @package App\Modules\Documents\Application\Service
  */
 final readonly class DocumentFileValidator
 {
-    private const array FORBIDDEN_MIMES = [
-        'application/x-dosexec',
-        'application/x-executable',
-        'application/x-sharedlib',
-        'text/x-php',
-        'application/x-httpd-php',
-        'text/x-shellscript',
-        'application/x-sh',
-        'text/html',
-        'application/xhtml+xml',
-    ];
-    private const array FORBIDDEN_EXTENSIONS = [
-        'php', 'php8', 'phtml', 'pht', 'phtm', 'phar', 'sh', 'exe', 'dll',
-        'html', 'htm', 'xhtml', 'svgz', 'js', 'mjs', 'bat', 'ps1', 'hta',
-    ];
+    private FileValidatorService $fileValidator;
 
-    private SvgXmlSanitizerServiceInterface $sanitizer;
-
-    public function __construct(?SvgXmlSanitizerServiceInterface $sanitizer = null)
-    {
-        $this->sanitizer = $sanitizer ?? new SvgXmlSanitizerService();
+    public function __construct(
+        ?SvgXmlSanitizerServiceInterface $sanitizer = null,
+        ?FileValidatorService $fileValidator = null,
+    ) {
+        $this->fileValidator = $fileValidator ?? new FileValidatorService($sanitizer);
     }
 
     /**
@@ -63,8 +50,7 @@ final readonly class DocumentFileValidator
 
         $ext = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
         if (
-            $ext === ''
-            || in_array($ext, self::FORBIDDEN_EXTENSIONS, true)
+            $this->fileValidator->isForbiddenExtension($ext)
             || (!$settings['allow_other'] && !in_array($ext, $settings['allowed_extensions'], true))
         ) {
             throw InvalidExtensionException::forExtension($ext, $settings['allowed_extensions']);
@@ -72,44 +58,18 @@ final readonly class DocumentFileValidator
     }
 
     /**
-     * Validates file magic bytes to block executable binaries and sanitizes SVG/XML content.
+     * Validates file magic bytes to block executable/active payloads and sanitizes SVG/XML content.
      */
     public function validateMagicBytesAndSanitize(string $tempPath, string $clientName): void
     {
-        if (!is_file($tempPath)) {
-            throw new InvalidArgumentException('Uploaded temporary file is missing or unreadable.');
-        }
-
-        $detectedMime = $this->detectMagicMime($tempPath);
-        foreach (self::FORBIDDEN_MIMES as $badMime) {
-            if (str_contains($detectedMime, $badMime)) {
-                throw new InvalidArgumentException(
-                    sprintf('Dangerous file payload rejected: detected MIME %s.', $detectedMime)
-                );
-            }
-        }
-
-        $ext = strtolower(pathinfo($clientName, PATHINFO_EXTENSION));
-        if ($ext === 'svg' || $ext === 'xml' || str_contains($detectedMime, 'xml')) {
-            $this->sanitizer->sanitizeFile($tempPath);
-        }
+        $this->fileValidator->validateMagicBytesAndSanitize($tempPath, $clientName);
     }
 
     /**
-     * Accurately probes magic bytes using PHP fileinfo.
+     * Accurately probes magic bytes using centralized FileValidatorService.
      */
     public function detectMagicMime(string $path): string
     {
-        if (function_exists('finfo_open')) {
-            $finfo = finfo_open(FILEINFO_MIME_TYPE);
-            if ($finfo !== false) {
-                $mime = finfo_file($finfo, $path);
-                if (is_string($mime) && $mime !== '') {
-                    return strtolower($mime);
-                }
-            }
-        }
-
-        return 'application/octet-stream';
+        return $this->fileValidator->detectMimeFromFile($path);
     }
 }

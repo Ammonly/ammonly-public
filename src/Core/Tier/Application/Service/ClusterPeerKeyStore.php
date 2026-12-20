@@ -12,8 +12,7 @@ use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Http\SafeUriParser;
 use App\Shared\Infrastructure\Config\InstanceConfigPaths;
-use App\Shared\Infrastructure\Config\InstanceConfigWriter;
-use App\Shared\Infrastructure\Filesystem\SafeFilesystemException;
+use JsonException;
 use UnexpectedValueException;
 
 /**
@@ -27,6 +26,8 @@ final class ClusterPeerKeyStore implements ResettableCacheInterface
     private const string PEERS_FILE = 'paired_peers.json';
     private const string LEGACY_PEERS_FILE = 'paired_peers.php';
     private const string PEERS_LOCK_FILE = 'paired_peers.lock';
+    private const string TRUSTED_HOSTS_FILE = 'trusted_hosts.json';
+    private const string TRUSTED_HOSTS_LOCK_FILE = 'trusted_hosts.lock';
 
     /** @var array<string, array<string, array<string, mixed>>> In-process cache keyed by storage path. */
     private static array $runtimeCache = [];
@@ -56,46 +57,26 @@ final class ClusterPeerKeyStore implements ResettableCacheInterface
         return $this->clusterDir;
     }
 
-    /**
-     * Retrieves stored paired credentials for the given peer tier.
-     *
-     * @return array<string, mixed>|null
-     */
+    /** @return array<string, mixed>|null */
     public function getPeer(AppTier $tier): ?array
     {
-        $peers = $this->loadAllPeers();
-        $entry = $peers[$tier->value] ?? null;
-
+        $entry = $this->loadAllPeers()[$tier->value] ?? null;
         return is_array($entry) ? $entry : null;
     }
 
-    /**
-     * Resolves dedicated HMAC signing key negotiated during cluster pairing for the target tier.
-     */
     public function resolvePairedSigningKey(AppTier $tier): ?string
     {
-        $peer = $this->getPeer($tier);
-        $key = is_array($peer) ? (string) ($peer['pair_signing_key'] ?? '') : '';
-
+        $key = (string) ($this->getPeer($tier)['pair_signing_key'] ?? '');
         return $key !== '' ? $key : null;
     }
 
-    /**
-     * Resolves dedicated API Bearer token negotiated during cluster pairing for the target tier.
-     */
     public function resolvePairedBearerToken(AppTier $tier): ?string
     {
-        $peer = $this->getPeer($tier);
-        $token = is_array($peer) ? (string) ($peer['cluster_bearer_token'] ?? '') : '';
-
+        $token = (string) ($this->getPeer($tier)['cluster_bearer_token'] ?? '');
         return $token !== '' ? $token : null;
     }
 
-    /**
-     * Persists or updates paired credentials for a peer tier with 0600 file permissions under exclusive flock.
-     *
-     * @param array<string, mixed> $peerData
-     */
+    /** @param array<string, mixed> $peerData */
     public function savePeer(AppTier $tier, array $peerData): void
     {
         $this->withExclusiveLock(function () use ($tier, $peerData): void {
@@ -105,9 +86,6 @@ final class ClusterPeerKeyStore implements ResettableCacheInterface
         });
     }
 
-    /**
-     * Removes paired credentials for a peer tier under exclusive flock.
-     */
     public function removePeer(AppTier $tier): void
     {
         $this->withExclusiveLock(function () use ($tier): void {
@@ -118,55 +96,108 @@ final class ClusterPeerKeyStore implements ResettableCacheInterface
     }
 
     /**
-     * Persists the host of a paired peer URL into `config/settings/api.php` (`domains.allowed`).
+     * Persists a paired peer host into non-PHP JSON `storage/cluster/trusted_hosts.json`.
+     * Never writes executable PHP into `config/settings/api.php` at runtime.
      */
     public function appendTrustedHost(string $url): void
     {
         $host = SafeUriParser::extractHost($url);
-        $apiPath = InstanceConfigPaths::apiFile($this->basePath);
-        if ($host === null || $host === '' || is_link($apiPath)) {
+        if ($host === null || $host === '') {
+            return;
+        }
+        $normalizedHost = strtolower(trim($host));
+        $hostsPath = $this->trustedHostsFilePath();
+        if (is_link($this->clusterDir) || is_link($hostsPath)) {
+            error_log('[ClusterPeerKeyStore] Refusing symlinked cluster trusted hosts path.');
+
             return;
         }
 
-        [$systemToken, $allowed] = $this->readApiConfigHostState($apiPath);
-        if (in_array($host, $allowed, true)) {
-            return;
-        }
-
-        $allowed[] = $host;
         try {
-            (new InstanceConfigWriter())->writeApiConfig(
-                $this->basePath,
-                $systemToken,
-                null,
-                array_values(array_unique($allowed)),
-                null
-            );
-        } catch (SafeFilesystemException $e) {
+            $this->withNamedExclusiveLock(self::TRUSTED_HOSTS_LOCK_FILE, function () use ($normalizedHost): void {
+                $jsonHosts = $this->readJsonTrustedHosts();
+                $apiAllowed = $this->readApiConfigAllowedHosts();
+                if (in_array($normalizedHost, $jsonHosts, true) || in_array($normalizedHost, $apiAllowed, true)) {
+                    return;
+                }
+                $jsonHosts[] = $normalizedHost;
+                $this->writeJsonTrustedHostsAtomically(array_values(array_unique($jsonHosts)));
+            });
+        } catch (UnexpectedValueException | JsonException $e) {
             error_log('[ClusterPeerKeyStore] Unable to persist trusted peer host: ' . $e->getMessage());
         }
     }
 
-    /** @return array{0: string, 1: list<string>} */
-    private function readApiConfigHostState(string $apiPath): array
+    /**
+     * Loads merged trusted peer hosts from read-only `config/settings/api.php` and `trusted_hosts.json`.
+     *
+     * @return list<string>
+     */
+    public function loadTrustedHosts(): array
     {
-        if (!is_file($apiPath)) {
-            return ['', []];
+        $merged = array_merge($this->readApiConfigAllowedHosts(), $this->readJsonTrustedHosts());
+
+        return array_values(array_unique($merged));
+    }
+
+    private function trustedHostsFilePath(): string
+    {
+        return $this->clusterDir . '/' . self::TRUSTED_HOSTS_FILE;
+    }
+
+    /** @return list<string> */
+    private function readApiConfigAllowedHosts(): array
+    {
+        $apiPath = InstanceConfigPaths::apiFile($this->basePath);
+        if (is_link($apiPath) || !is_file($apiPath)) {
+            return [];
         }
         /** @var mixed $cfg */
         $cfg = (static fn(string $path): mixed => include $path)($apiPath);
-        if (!is_array($cfg)) {
-            return ['', []];
+        $domains = is_array($cfg) && is_array($cfg['domains'] ?? null) ? $cfg['domains'] : [];
+        if (!is_array($domains['allowed'] ?? null)) {
+            return [];
         }
-        $systemToken = isset($cfg['system_api_token']) && is_string($cfg['system_api_token'])
-            ? $cfg['system_api_token']
-            : '';
-        $domains = is_array($cfg['domains'] ?? null) ? $cfg['domains'] : [];
-        $allowed = is_array($domains['allowed'] ?? null)
-            ? array_values(array_filter(array_map('strval', $domains['allowed'])))
-            : [];
 
-        return [$systemToken, $allowed];
+        return $this->normalizeHostList($domains['allowed']);
+    }
+
+    /** @return list<string> */
+    private function readJsonTrustedHosts(): array
+    {
+        $path = $this->trustedHostsFilePath();
+        if (is_link($this->clusterDir) || is_link($path) || !is_file($path)) {
+            return [];
+        }
+        $raw = file_get_contents($path);
+        if ($raw === false || !json_validate($raw)) {
+            return [];
+        }
+        $decoded = json_decode($raw, true);
+
+        return is_array($decoded) ? $this->normalizeHostList($decoded) : [];
+    }
+
+    /**
+     * @param array<mixed> $raw
+     * @return list<string>
+     */
+    private function normalizeHostList(array $raw): array
+    {
+        $out = [];
+        foreach ($raw as $entry) {
+            if (is_string($entry) && trim($entry) !== '') {
+                $out[] = strtolower(trim($entry));
+            }
+        }
+
+        return array_values(array_unique($out));
+    }
+
+    /** @param list<string> $hosts */
+    private function writeJsonTrustedHostsAtomically(array $hosts): void
+    {
+        $this->writeJsonFileAtomically($this->trustedHostsFilePath(), $hosts, 0640, 'trusted hosts file');
     }
 
     /**
@@ -236,8 +267,14 @@ final class ClusterPeerKeyStore implements ResettableCacheInterface
     /** @param callable(): void $callback */
     private function withExclusiveLock(callable $callback): void
     {
+        $this->withNamedExclusiveLock(self::PEERS_LOCK_FILE, $callback);
+    }
+
+    /** @param callable(): void $callback */
+    private function withNamedExclusiveLock(string $lockFileName, callable $callback): void
+    {
         $this->ensureClusterDirectory();
-        $lockPath = $this->clusterDir . '/' . self::PEERS_LOCK_FILE;
+        $lockPath = $this->clusterDir . '/' . $lockFileName;
         if (is_link($lockPath)) {
             throw new UnexpectedValueException('Refusing symlinked cluster peer lock file.');
         }
@@ -269,49 +306,74 @@ final class ClusterPeerKeyStore implements ResettableCacheInterface
         if (is_link($this->clusterDir)) {
             throw new UnexpectedValueException('Refusing symlinked cluster directory: ' . $this->clusterDir);
         }
-        if (!is_dir($this->clusterDir) && !mkdir($this->clusterDir, 0700, true) && !is_dir($this->clusterDir)) {
+        if (!is_dir($this->clusterDir) && !mkdir($this->clusterDir, 0750, true) && !is_dir($this->clusterDir)) {
             throw new UnexpectedValueException('Failed to create cluster directory: ' . $this->clusterDir);
         }
+        $this->ensureRuntimeGroupReadable($this->clusterDir);
     }
 
-    /**
-     * @param array<string, array<string, mixed>> $peers
-     */
+    /** @param array<string, array<string, mixed>> $peers */
     private function writePeersAtomically(array $peers): void
     {
-        $this->ensureClusterDirectory();
         $path = $this->peersFilePath();
-        if (is_link($path)) {
-            throw new UnexpectedValueException('Refusing to write to symlinked cluster peer keystore.');
-        }
-
-        $tmpPath = $path . '.tmp.' . bin2hex(random_bytes(8));
-        if (is_link($tmpPath)) {
-            throw new UnexpectedValueException('Refusing symlinked temporary cluster peer keystore.');
-        }
-
-        $json = json_encode($peers, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
-        $this->createAndWriteTempFile($tmpPath, $json);
-        clearstatcache(true, $path);
-        if (is_link($path) || !rename($tmpPath, $path)) {
-            $this->unlinkRegularFile($tmpPath);
-            throw new UnexpectedValueException('Failed to atomically commit cluster peer keystore.');
-        }
-        chmod($path, 0600);
+        $this->writeJsonFileAtomically($path, $peers, 0600, 'cluster peer keystore');
         $this->unlinkRegularFile($this->clusterDir . '/' . self::LEGACY_PEERS_FILE);
         self::$runtimeCache[$path] = $peers;
     }
 
-    private function createAndWriteTempFile(string $tmpPath, string $contents): void
+    /** @param array<mixed> $payload */
+    private function writeJsonFileAtomically(string $path, array $payload, int $mode, string $label): void
     {
-        $prevUmask = umask(0077);
+        $this->ensureClusterDirectory();
+        if (is_link($path)) {
+            throw new UnexpectedValueException('Refusing to write to symlinked ' . $label . '.');
+        }
+        $tmpPath = $path . '.tmp.' . bin2hex(random_bytes(8));
+        if (is_link($tmpPath)) {
+            throw new UnexpectedValueException('Refusing symlinked temporary ' . $label . '.');
+        }
+        $json = json_encode($payload, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+        $this->createAndWriteTempFile($tmpPath, $json, $mode);
+        clearstatcache(true, $path);
+        if (is_link($path) || !rename($tmpPath, $path)) {
+            $this->unlinkRegularFile($tmpPath);
+            throw new UnexpectedValueException('Failed to atomically commit ' . $label . '.');
+        }
+        chmod($path, $mode);
+        if (($mode & 0040) !== 0) {
+            $this->ensureRuntimeGroupReadable($path);
+        }
+    }
+
+    private function ensureRuntimeGroupReadable(string $path): void
+    {
+        if (DIRECTORY_SEPARATOR !== '/' || is_link($path) || !function_exists('posix_geteuid')
+            || posix_geteuid() !== 0 || !function_exists('posix_getgrnam')) {
+            return;
+        }
+        $group = posix_getgrnam('www-data');
+        if (!is_array($group)) {
+            return;
+        }
+        $gid = $group['gid'];
+        set_error_handler(static fn(): bool => true);
+        try {
+            chgrp($path, $gid);
+        } finally {
+            restore_error_handler();
+        }
+    }
+
+    private function createAndWriteTempFile(string $tmpPath, string $contents, int $mode = 0600): void
+    {
+        $prevUmask = umask($mode === 0600 ? 0077 : 0027);
         try {
             $fp = fopen($tmpPath, 'xb');
             if ($fp === false) {
                 throw new UnexpectedValueException('Failed to create temporary cluster peer keystore.');
             }
             try {
-                chmod($tmpPath, 0600);
+                chmod($tmpPath, $mode);
                 $written = fwrite($fp, $contents);
                 if ($written !== strlen($contents) || !fflush($fp)) {
                     throw new UnexpectedValueException('Failed to write cluster peer keystore.');

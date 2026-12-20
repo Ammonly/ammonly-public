@@ -75,7 +75,9 @@ final readonly class BootstrapEngineContext
         public ?TranslatorInterface                   $translator = null,
         public ?UserNumberFormatService               $formatService = null,
         public ?\App\Core\Engine\Application\Security\PermissionContextFactory $contextFactory = null,
-        public ?\App\Core\Engine\Application\Security\PermissionGuard $permissionGuard = null
+        public ?\App\Core\Engine\Application\Security\PermissionGuard $permissionGuard = null,
+        public ?string $basePath = null,
+        public ?\App\Core\Engine\Application\Registry\UiTypeRegistry $uiTypeRegistry = null,
     ) {
     }
 }

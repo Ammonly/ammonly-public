@@ -9,6 +9,7 @@ namespace App\Core\Search\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
@@ -268,7 +269,8 @@ final readonly class SqlSearchRepository implements SearchRepositoryInterface
             $where[] = '`t`.`deleted` = 0';
         }
 
-        $isHelpdesk = str_starts_with($effectiveTable, AppTier::helpdesk()->prefix()) || $context->actorTierId === 2;
+        $isHelpdesk = str_starts_with($effectiveTable, AppTier::helpdesk()->prefix())
+            || TierAccessPolicy::hasCompanyIsolationForContext($context);
         $tenantCol = $isHelpdesk
             ? \App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy::tenantColumn(
                 $scopedModule->name,

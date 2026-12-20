@@ -18,12 +18,24 @@ use LogicException;
  */
 final class PasswordTimingEqualizer
 {
-    /** @var string Bcrypt digest (cost 10) matching the cost of customer password hashes; no known password matches. */
-    public const string BCRYPT_DIGEST = '$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG';
+    /** @var string Bcrypt digest (cost 12) matching PHP 8.4+/8.6 PASSWORD_DEFAULT cost; no known password matches. */
+    public const string BCRYPT_DIGEST = '$2y$12$bGwisHcfrnZtGUrFhOa9MOALHToe570E5iiehpnkuo4apir7q3z0q';
 
-    /** @var string Argon2id digest matching the cost of user password hashes; no known password matches. */
+    /** @var string Argon2id digest matching default Argon2id parameters; no known password matches. */
     public const string ARGON2ID_DIGEST =
         '$argon2id$v=19$m=65536,t=4,p=1$eGVobENGN3F0anV5WnFHag$aOJMo0mVch2fUc/Mxan0S5T7XCt7CZ64bx0hLimDQkA';
+
+    /** Returns the active password hashing algorithm (Argon2id when supported, else PASSWORD_DEFAULT). */
+    public static function defaultAlgorithm(): string
+    {
+        return defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_DEFAULT;
+    }
+
+    /** Returns the dummy timing-equalization digest matching {@see self::defaultAlgorithm()}. */
+    public static function defaultDigest(): string
+    {
+        return defined('PASSWORD_ARGON2ID') ? self::ARGON2ID_DIGEST : self::BCRYPT_DIGEST;
+    }
 
     /**
      * Verifies the password against a digest that must never match.

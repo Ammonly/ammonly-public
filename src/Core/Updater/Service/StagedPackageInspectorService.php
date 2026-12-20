@@ -94,8 +94,7 @@ final readonly class StagedPackageInspectorService
             throw new UpdaterException('Invalid update archive: ' . $e->getMessage(), 0, $e);
         }
 
-        $currentVersion = $stateService->resolveCurrentVersion()
-            ?? SystemVersionRepositoryInterface::INITIAL_BASELINE_VERSION;
+        $currentVersion = $stateService->resolveCurrentVersion();
         $currentEpoch = $stateService->resolveCurrentEpoch();
 
         $validator = new ManifestValidator(
@@ -106,6 +105,9 @@ final readonly class StagedPackageInspectorService
         $validationErrors = $manifest->isHotfix()
             ? ['Hotfix packages do not carry a system version and must be installed via the Manual Hotfixes tab.']
             : [];
+        if ($currentVersion === null || trim($currentVersion) === '') {
+            $validationErrors[] = 'Currently installed system version could not be determined (anti-downgrade guard).';
+        }
         $validationErrors = [...$validationErrors, ...$validator->validate(
             $manifest,
             $currentVersion,

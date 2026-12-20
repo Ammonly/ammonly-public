@@ -57,14 +57,15 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
                     ? RemoteCrudAccessGuard::filterRemoteReadData($this->crudService, $module, $context, $data) : [];
                 return $this->jsonSuccess($this->psr17, $filtered);
             }
-            $result = $this->crudService->list($module, $gridRequest, $context, $filterId);
+            $result = \App\Core\Engine\Application\Service\Support\CanonicalApiValueSerializer::run(
+                fn() => $this->crudService->list($module, $gridRequest, $context, $filterId)
+            );
             $manifestAttr = $request->getAttribute('actor_compiled_manifest');
             $rows = (new ApiFieldProjectionGuard())->projectRecordList(
                 $module, $result->rows, $manifestAttr instanceof ActorCompiledManifest ? $manifestAttr : null
             );
             if (!empty($params['fields']) && is_string($params['fields'])) {
-                $requestedFields = array_flip(array_map('trim', explode(',', $params['fields'])));
-                $rows = array_map(static fn(array $r): array => array_intersect_key($r, $requestedFields), $rows);
+                $rows = ApiFieldProjectionGuard::filterRequestedFields($rows, $params['fields']);
             }
 
             $payload = EnginePaginationEnvelopeBuilder::buildListPayload($result, $rows);
@@ -130,8 +131,11 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
                 return $this->jsonSuccess($this->psr17, $filtered);
             }
             $manifest = $request?->getAttribute('actor_compiled_manifest');
+            $rawRecord = \App\Core\Engine\Application\Service\Support\CanonicalApiValueSerializer::run(
+                fn() => $this->crudService->read($module, $id, $context, $level)
+            );
             $record = (new ApiFieldProjectionGuard())->projectRecord(
-                $module, $this->crudService->read($module, $id, $context, $level),
+                $module, $rawRecord,
                 $manifest instanceof ActorCompiledManifest ? $manifest : null
             );
             return $this->jsonSuccess($this->psr17, ['record' => $record]);

@@ -44,6 +44,11 @@ final readonly class TierFileStorageService
     ) {
     }
 
+    public function hasDatabase(): bool
+    {
+        return $this->pdo !== null;
+    }
+
     /** Resolves and ensures the physical storage directory for a given tier and file type. */
     public function resolveDirectory(AppTier $tier, string $fileType): string
     {
@@ -81,7 +86,9 @@ final readonly class TierFileStorageService
         $safeFilename = $this->sanitizeFilename($filename, $normalizedType);
         $physicalPath = $this->resolveDirectory($tier, $normalizedType) . '/' . $hash . '_' . $safeFilename;
 
-        file_put_contents($physicalPath, $content);
+        if (file_put_contents($physicalPath, $content) === false) {
+            throw new \DomainException(sprintf("Failed to write stored file '%s'.", $safeFilename));
+        }
 
         $rawRecords = $auditOptions['recordIds'] ?? ($auditOptions[0] ?? []);
         $recordIds = is_array($rawRecords) ? array_values(array_map('intval', $rawRecords)) : [];

@@ -8,7 +8,9 @@ namespace App\Core\DataExchange\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Database\MultiDbRouter;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\DataExchange\Application\Security\DataExchangeCapabilityPolicy;
 use App\Core\DataExchange\Domain\Contract\ModulePackageExportProviderInterface;
 use App\Core\DataExchange\Domain\Model\ExportConfigDto;
 use App\Core\DataExchange\Infrastructure\Writer\CsvTabularStreamWriter;
@@ -47,13 +49,12 @@ final class DataExportService implements DataExportServiceInterface
     /** @param list<ModulePackageExportProviderInterface> $packageProviders */
     public function __construct(
         private readonly UniversalCrudService $crudService,
-        PDO $pdo,
+        private readonly PDO $pdo,
         ?string $tablePrefix = null,
         ?PermissionGuard $guard = null,
         private readonly array $packageProviders = [],
         ?ExportStorageManager $storageManager = null
     ) {
-        unset($pdo);
         $rawPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         SqlIdentifierValidator::assertIdentifier($rawPrefix);
         $this->guard = $guard ?? $this->crudService->getPermissionGuard();
@@ -76,7 +77,7 @@ final class DataExportService implements DataExportServiceInterface
         $module = $metaRepo->findModule($moduleName);
         $this->verifyExportPermission($moduleName, $context);
 
-        $outputPath = $this->storageManager->allocateExportFilePath($moduleName, $config->format);
+        $outputPath = $this->storageManager->allocateExportFilePath($moduleName, $config->format, $context);
         $pkgProvider = $this->findPackageProvider($moduleName, $config->format);
         if ($pkgProvider !== null) {
             return $this->exportPackageResult($pkgProvider, $moduleName, $config, $context, $outputPath);
@@ -93,8 +94,11 @@ final class DataExportService implements DataExportServiceInterface
         try {
             $writer->writeHeaders(array_map(static fn(FieldMetadata $f): string => $f->label, $exportFields));
             $pkKey = $module->primaryKey !== '' ? $module->primaryKey : 'id';
-            $totalRows = $this->streamRecords(
-                $moduleName, $pkKey, $exportFields, $config, $context, $gridRequest, $writer
+            $totalRows = MultiDbRouter::withStatementTimeoutDisabled(
+                $this->pdo,
+                fn(): int => $this->streamRecords(
+                    $moduleName, $pkKey, $exportFields, $config, $context, $gridRequest, $writer
+                )
             );
         } catch (Exception $e) {
             $writer->close();
@@ -122,7 +126,15 @@ final class DataExportService implements DataExportServiceInterface
         PermissionContext $context,
         string $outputPath
     ): array {
-        $pkg = $provider->exportPackage($moduleName, $config, $context, $outputPath);
+        try {
+            $pkg = MultiDbRouter::withStatementTimeoutDisabled(
+                $this->pdo,
+                static fn(): array => $provider->exportPackage($moduleName, $config, $context, $outputPath)
+            );
+        } catch (Exception $e) {
+            $this->storageManager->deleteExportFile($outputPath);
+            throw $e;
+        }
 
         return [
             'file_path'  => $outputPath,
@@ -146,9 +158,10 @@ final class DataExportService implements DataExportServiceInterface
 
     private function verifyExportPermission(string $moduleName, PermissionContext $context): void
     {
-        if (!$context->isAuthenticated() || !$this->guard->canAction($context, 'export', $moduleName)) {
+        if (!DataExchangeCapabilityPolicy::canExport($this->guard, $context, $moduleName, false)) {
             throw new PermissionDeniedException(self::ERR_EXPORT_PERMISSION);
         }
+        DataExchangeCapabilityPolicy::assertExportMfaStepUp($this->guard, $context, $moduleName);
     }
 
     /**
@@ -189,6 +202,13 @@ final class DataExportService implements DataExportServiceInterface
         };
     }
 
+    private function assertFilteredScopeCriteria(ExportConfigDto $config, GridRequest $req): void
+    {
+        if ($config->scope === ExportConfigDto::SCOPE_FILTERED && $req->filters === [] && $config->filterId === null) {
+            throw new InvalidArgumentException('Filtered export requires either filters or filter_id.');
+        }
+    }
+
     /** @param list<FieldMetadata> $exportFields */
     private function streamRecords(
         string $moduleName,
@@ -205,7 +225,8 @@ final class DataExportService implements DataExportServiceInterface
                 : $this->streamSelectedRecords($moduleName, $exportFields, $config->recordIds, $context, $writer);
         }
 
-        $req = $gridRequest ?? new GridRequest(limit: self::CHUNK_SIZE);
+        $req = $gridRequest ?? new GridRequest(limit: self::CHUNK_SIZE, filters: $config->filters);
+        $this->assertFilteredScopeCriteria($config, $req);
         $baseFilters = $this->buildBaseExportFilters($config, $req, $exportFields);
         $useKeysetCursor = $this->shouldUseKeysetCursor($config, $req, $primaryKey);
         $totalWritten = 0;
@@ -216,7 +237,7 @@ final class DataExportService implements DataExportServiceInterface
             $pageReq = $this->buildChunkGridRequest(
                 $req, $primaryKey, $baseFilters, $useKeysetCursor, $page, $lastCursorId
             );
-            $result = $this->crudService->list($moduleName, $pageReq, $context);
+            $result = $this->crudService->list($moduleName, $pageReq, $context, $config->filterId);
             $rows = $result->rows;
             $totalPages = $result->totalPages;
             unset($result, $pageReq);

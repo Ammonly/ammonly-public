@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
@@ -15,30 +16,62 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Repository\SqlTicketExtendedActionsRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
+use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
 use App\Core\Sync\Application\Service\RecordSyncAuditService;
 use App\Core\Sync\Application\Service\SyncRecordIdMapperService;
 use App\Core\Sync\Application\Service\TicketEmailSyncBridgeService;
 use App\Core\Sync\Infrastructure\Repository\SqlSyncIdentityMapRepository;
-use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Modules\User\KnowledgeBase\Application\Service\KnowledgeBaseTicketPublisherService;
-use App\Modules\User\Tickets\Application\Service\SlaPauseLifecycleService;
-use App\Modules\User\Tickets\Application\Service\TicketSplitApplicationService;
-use App\Modules\User\Webmail\Application\Service\EmailSmartRecordExtractorService;
+use LogicException;
 use PDO;
 
 /**
  * Application Service Gateway mediating persistence & domain services for Engine HTMX Web Dispatchers
  * (`HtmxRecordMergeDispatcher`, `HtmxRecordSyncAuditDispatcher`, `HtmxTicketExtendedActionsDispatcher`)
- * so Presentation Web dispatchers hold zero direct `PDO` or `Sql*Repository` references.
+ * so Presentation Web dispatchers hold zero direct `PDO` or `Sql*Repository` references and Core Engine
+ * holds zero `App\Modules\*` imports.
  *
  * @package App\Core\Engine\Application\Service
  */
-final readonly class HtmxEngineExtendedActionGateway
+final class HtmxEngineExtendedActionGateway implements ResettableCacheInterface
 {
+    /** @var array<string, callable(PDO, PermissionGuard): object> */
+    private static array $globalFactories = [];
+
+    /** @var array<string, callable(PDO, PermissionGuard): object> */
+    private array $serviceFactories = [];
+
+    /** @param array<string, mixed> $serviceFactories */
     public function __construct(
-        private ?PDO $pdo,
-        private PermissionGuard $guard,
+        private readonly ?PDO $pdo,
+        private readonly PermissionGuard $guard,
+        array $serviceFactories = [],
     ) {
+        foreach ($serviceFactories as $key => $factory) {
+            if (is_string($key) && $key !== '' && is_callable($factory)) {
+                $this->serviceFactories[$key] = $factory;
+            }
+        }
+    }
+
+    /** @param callable(PDO, PermissionGuard): object $factory */
+    public static function registerGlobalFactory(string $key, callable $factory): void
+    {
+        $cleanKey = trim($key);
+        if ($cleanKey !== '') {
+            RuntimeMemoryRegistry::register(self::class);
+            self::$globalFactories[$cleanKey] = $factory;
+        }
+    }
+
+    public static function clearGlobalFactories(): void
+    {
+        self::$globalFactories = [];
+    }
+
+    public static function resetMemoryState(): void
+    {
+        self::clearGlobalFactories();
     }
 
     public function isAvailable(): bool
@@ -61,9 +94,9 @@ final readonly class HtmxEngineExtendedActionGateway
         return new RecordLockApplicationService($this->requirePdo(), $this->guard);
     }
 
-    public function createTicketSplitService(): TicketSplitApplicationService
+    public function createTicketSplitService(): object
     {
-        return new TicketSplitApplicationService($this->requirePdo(), $this->guard);
+        return $this->resolveModuleService('ticket_split');
     }
 
     public function createSyncAuditService(): RecordSyncAuditService
@@ -74,19 +107,30 @@ final readonly class HtmxEngineExtendedActionGateway
         return new RecordSyncAuditService($pdo, $idMapper, null, new TicketEmailSyncBridgeService($pdo, $idMapper));
     }
 
-    public function createKbPublisherService(): KnowledgeBaseTicketPublisherService
+    public function createKbPublisherService(): object
     {
-        return new KnowledgeBaseTicketPublisherService($this->requirePdo(), $this->guard);
+        return $this->resolveModuleService('kb_publisher');
     }
 
-    public function createEmailSmartExtractorService(): EmailSmartRecordExtractorService
+    public function createEmailSmartExtractorService(): object
     {
-        return new EmailSmartRecordExtractorService($this->requirePdo(), $this->guard);
+        return $this->resolveModuleService('email_smart_extractor');
     }
 
-    public function createSlaPauseService(): SlaPauseLifecycleService
+    public function createSlaPauseService(): object
     {
-        return new SlaPauseLifecycleService($this->requirePdo());
+        return $this->resolveModuleService('sla_pause');
+    }
+
+    private function resolveModuleService(string $key): object
+    {
+        $pdo = $this->requirePdo();
+        $factory = $this->serviceFactories[$key] ?? self::$globalFactories[$key] ?? null;
+        if ($factory === null) {
+            throw new LogicException(sprintf("Extended action factory '%s' is not registered.", $key));
+        }
+
+        return $factory($pdo, $this->guard);
     }
 
     /** @return array<string, mixed>|null */
@@ -103,24 +147,19 @@ final readonly class HtmxEngineExtendedActionGateway
         return $row;
     }
 
-    public function resolveActiveTierPrefix(PermissionContext $ctx): string
+    public function resolveActiveTierPrefix(PermissionContext $ctx): ?string
     {
-        return match ($ctx->actorTierId) {
-            2       => AppTier::helpdesk()->prefix(),
-            3       => AppTier::crm()->prefix(),
-            4       => AppTier::shop()->prefix(),
-            default => SqlTicketExtendedActionsRepository::normalizeTierPrefix(
-                (new TierPrefixResolver())->resolvePrefix()
-            ),
-        };
+        return $ctx->actorTierId > 0
+            ? AppTier::tryFromTierId($ctx->actorTierId)?->prefix()
+            : null;
     }
 
-    public function resolveTicketsTable(string $prefix): string
+    public function resolveTicketsTable(string $prefix): ?string
     {
         return $this->ticketRepo($prefix)->resolveTicketsTable($prefix);
     }
 
-    public function resolveEmailsTable(string $prefix): string
+    public function resolveEmailsTable(string $prefix): ?string
     {
         return $this->ticketRepo($prefix)->resolveEmailsTable($prefix);
     }
@@ -189,7 +228,10 @@ final readonly class HtmxEngineExtendedActionGateway
     {
         $accessible = $ctx->isAuthenticated()
             && (!array_key_exists('special_access', $row) || (int) $row['special_access'] === 1);
-        if ($accessible && $ctx->actorTierId === 2 && array_key_exists('company_id', $row)
+        if (
+            $accessible
+            && TierAccessPolicy::hasCompanyIsolationForContext($ctx)
+            && array_key_exists('company_id', $row)
             && !$this->guard->canAction($ctx, 'all_companies')
         ) {
             $actorCompanyId = $ctx->actorCompanyId;

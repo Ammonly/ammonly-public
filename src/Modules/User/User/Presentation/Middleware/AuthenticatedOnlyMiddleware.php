@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Shared\Infrastructure\Http\ApiJsonResponder;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -30,7 +31,6 @@ use Yiisoft\User\CurrentUser;
 readonly class AuthenticatedOnlyMiddleware implements MiddlewareInterface
 {
     private const string MIME_JSON = 'application/json; charset=UTF-8';
-    private const string ERR_AUTH_REQUIRED = '{"success":false,"error":"Authentication required."}';
 
     /**
      * AuthenticatedOnlyMiddleware constructor.
@@ -124,16 +124,18 @@ readonly class AuthenticatedOnlyMiddleware implements MiddlewareInterface
         $isXhr = strtolower($request->getHeaderLine('X-Requested-With')) === 'xmlhttprequest';
 
         if ($isApiPath || $isJson || $isXhr) {
-            $response = $this->responseFactory->createResponse(403);
-            $response->getBody()->write((string) json_encode([
+            $msg = 'Mandatory MFA enrollment required before accessing resources.';
+
+            return (new ApiJsonResponder($this->responseFactory))->payload([
                 'status'                  => false,
                 'success'                 => false,
+                'http_status'             => 403,
+                'error_code'              => 'MFA_ENROLLMENT_REQUIRED',
                 'mfa_enrollment_required' => true,
                 'mfa_enrollment_url'      => $enrollmentUrl,
-                'error'                   => 'Mandatory MFA enrollment required before accessing resources.',
-            ], JSON_UNESCAPED_SLASHES));
-
-            return $response->withHeader('Content-Type', self::MIME_JSON);
+                'error'                   => $msg,
+                'message'                 => $msg,
+            ], 403)->withHeader('Content-Type', self::MIME_JSON);
         }
 
         return $this->responseFactory->createResponse(302)->withHeader('Location', $enrollmentUrl);
@@ -154,14 +156,16 @@ readonly class AuthenticatedOnlyMiddleware implements MiddlewareInterface
                 ->withHeader('Content-Type', 'text/plain');
         }
 
+        $path = (string) $request->getUri()->getPath();
+        $isApiPath = str_starts_with($path, '/api/') || str_contains($path, '/api/v1/');
         $accept = $request->getHeaderLine('Accept');
         $isJson = str_contains($accept, 'application/json');
         $isXhr  = strtolower($request->getHeaderLine('X-Requested-With')) === 'xmlhttprequest';
 
-        if ($isJson || $isXhr) {
-            $response = $this->responseFactory->createResponse(401);
-            $response->getBody()->write(self::ERR_AUTH_REQUIRED);
-            return $response->withHeader('Content-Type', self::MIME_JSON);
+        if ($isApiPath || $isJson || $isXhr) {
+            return (new ApiJsonResponder($this->responseFactory))
+                ->error('Authentication required.', 401, null, 'UNAUTHORIZED', $request)
+                ->withHeader('Content-Type', self::MIME_JSON);
         }
 
         return $this->responseFactory->createResponse(302)->withHeader('Location', $loginTarget);

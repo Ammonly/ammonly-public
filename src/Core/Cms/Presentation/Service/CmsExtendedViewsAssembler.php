@@ -14,13 +14,13 @@ use App\Core\Cms\Domain\Contract\CategoryNodeInterface;
 use App\Core\Cms\Domain\Contract\MenuRouteNodeInterface;
 use App\Core\Cms\Domain\Contract\PageNodeInterface;
 use App\Core\Cms\Domain\Model\MenuPresentationParamsDto;
+use App\Core\Http\Application\Service\FileDownloadService;
 use App\Core\Security\Sanitizer\HtmlSanitizerService;
 use App\Core\Seo\Application\Service\KnowledgeGraphSchemaBuilder;
 use App\Core\Seo\Application\Service\SiteIdentitySchemaBuilder;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
-use Yiisoft\Http\ContentDispositionHeader;
 
 /**
  * Shared 4-Tier context assembler for extended predefined Menu Views (`landing_page`, `tagged_items`,
@@ -235,12 +235,9 @@ final readonly class CmsExtendedViewsAssembler
         }
         $vcf = $this->enricher->buildVcardPayload($route->metaTitle() ?: 'Contact', $pres);
         $fileName = 'contact-' . $menuItemId . '.vcf';
-        $res = $factory->createResponse(200)
-            ->withHeader('Content-Type', 'text/vcard; charset=UTF-8')
-            ->withHeader('Content-Disposition', ContentDispositionHeader::attachment($fileName));
-        $res->getBody()->write($vcf);
 
-        return $res;
+        return (new FileDownloadService(responseFactory: $factory))
+            ->sendContent($vcf, $fileName, false, 'text/vcard; charset=UTF-8');
     }
 
     /**

@@ -115,8 +115,9 @@ interface AccessManagerServiceInterface
     /**
      * Builds precalculated access permissions matrix for a specific user.
      *
-     * @param int $userId Target user ID.
+     * @param int         $userId Target user ID.
+     * @param string|null $scope  Optional tier scope filter.
      * @return array<string, mixed> User access matrix with module breakdown and cache status.
      */
-    public function getUserAccessMatrix(int $userId): array;
+    public function getUserAccessMatrix(int $userId, ?string $scope = null): array;
 }

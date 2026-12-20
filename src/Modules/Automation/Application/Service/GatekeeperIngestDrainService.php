@@ -12,6 +12,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\Path\SafeStoragePathResolver;
 use App\Modules\Automation\Domain\Model\WorkflowExecutionMode;
 use App\Modules\Automation\Domain\Repository\WorkflowRepositoryInterface;
+use DomainException;
 use Exception;
 
 /**
@@ -133,7 +134,14 @@ final readonly class GatekeeperIngestDrainService
             ? (int) $payload['rid']
             : null;
         $hookCtx = new PermissionContext(0, '127.0.0.1', false, true);
-        $this->workflowEngine->executeOnDemand($workflow, $recordId, $payload, $hookCtx);
+        $result = $this->workflowEngine->executeExternalHook($workflow, $recordId, $payload, $hookCtx);
+        if (in_array($result['status'], ['failed', 'blocked_by_guard'], true)) {
+            $fallback = sprintf('External hook workflow #%d failed with status %s.', $workflowId, $result['status']);
+            $errText = is_string($result['error'] ?? null) && trim($result['error']) !== ''
+                ? $result['error']
+                : $fallback;
+            throw new DomainException($errText);
+        }
     }
 
     private function purgeExpiredReplayLocks(string $dir, int $retentionSeconds, int $now): int

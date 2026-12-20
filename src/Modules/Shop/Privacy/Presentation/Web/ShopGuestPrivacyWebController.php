@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Modules\Shop\Privacy\Application\DTO\ShopPrivacyClearDto;
 use App\Modules\Shop\Privacy\Application\DTO\ShopPrivacyConsentDto;
 use App\Modules\Shop\Privacy\Application\DTO\ShopPrivacyPreferencesDto;
+use App\Modules\Shop\Privacy\Application\Service\ShopPrivacyCookieHelper;
 use App\Modules\Shop\Privacy\Application\Service\ShopPrivacyStateService;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -157,7 +158,8 @@ final readonly class ShopGuestPrivacyWebController
             ], $cleared['status']);
         }
 
-        $snapshot = $this->privacyService->buildDetailedSnapshot($request, null, null);
+        $snapshotRequest = ShopPrivacyCookieHelper::stripClearedCookies($request, $cleared['cleared']);
+        $snapshot = $this->privacyService->buildDetailedSnapshot($snapshotRequest, null, null);
 
         return $this->responder->json([
             'ok'         => true,

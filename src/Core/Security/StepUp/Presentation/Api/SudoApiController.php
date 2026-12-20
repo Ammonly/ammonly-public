@@ -13,6 +13,7 @@ use App\Core\Audit\Domain\Model\SecurityEventSeverity;
 use App\Core\Audit\Domain\Model\SecurityEventType;
 use App\Core\Security\Http\WebRouteRateLimiter;
 use App\Core\Security\StepUp\DTO\SudoVerifyRequestDto;
+use App\Core\Security\StepUp\ReAuthenticationService;
 use App\Core\Security\StepUp\ReAuthenticationServiceInterface;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
@@ -65,6 +66,26 @@ final readonly class SudoApiController
         }
         [$session, $userId] = $auth;
 
+        $userThrottled = WebRouteRateLimiter::checkKeyOrReject(
+            $this->responseFactory,
+            'api_sudo_verify_user',
+            (string) $userId,
+            5,
+            60,
+            true
+        );
+        if ($userThrottled !== null) {
+            return $userThrottled;
+        }
+
+        return $this->validateAndElevate($request, $userId, $session);
+    }
+
+    private function validateAndElevate(
+        ServerRequestInterface $request,
+        int $userId,
+        SessionInterface $session
+    ): ResponseInterface {
         $validation = $this->validationService->validateRequest($request, SudoVerifyRequestDto::class);
         if (!$validation->isValid) {
             return $this->jsonError($this->responseFactory, 'Invalid step-up verification payload.', 422);
@@ -106,12 +127,11 @@ final readonly class SudoApiController
     ): ResponseInterface {
         $hasMfaCode = $mfaCode !== null && trim($mfaCode) !== '';
         $factor = $hasMfaCode ? 'mfa' : 'password';
-        $elevated = $this->reAuthService->verifyStepUp(
-            $userId,
-            $session,
-            $hasMfaCode ? null : $password,
-            $hasMfaCode ? $mfaCode : null
-        );
+        $candPassword = $hasMfaCode ? null : $password;
+        $candMfa = $hasMfaCode ? $mfaCode : null;
+        $elevated = $this->reAuthService instanceof ReAuthenticationService
+            ? $this->reAuthService->verifyStepUpForRequest($userId, $session, $request, $candPassword, $candMfa)
+            : $this->reAuthService->verifyStepUp($userId, $session, $candPassword, $candMfa);
         if (!$elevated) {
             $this->auditLogger?->log(
                 SecurityEventType::AUTH_FAILURE,

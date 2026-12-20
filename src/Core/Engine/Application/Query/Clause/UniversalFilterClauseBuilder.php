@@ -9,6 +9,7 @@ namespace App\Core\Engine\Application\Query\Clause;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Application\Query\Clause\Filter\GridConditionClauseBuilder;
@@ -246,7 +247,10 @@ final readonly class UniversalFilterClauseBuilder implements UniversalFilterClau
         ModuleMetadata $module, PermissionContext $context, array $fields,
         array &$conditions, array &$p, string $paramName
     ): void {
-        if ($context->actorTierId !== 2 || $this->canViewAllCompanies($context, $module->name)) {
+        if (
+            !TierAccessPolicy::hasCompanyIsolationForContext($context)
+            || $this->canViewAllCompanies($context, $module->name)
+        ) {
             return;
         }
         if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {

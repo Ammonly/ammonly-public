@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Bootstrap\Configurator\BootstrapRouteDispatcher;
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
+use App\Core\Storage\Application\Service\TierFileStorageService;
 use App\Core\Sync\Application\Service\ShopSyncOutboxService;
 use App\Core\Sync\Infrastructure\Repository\SqlShopSyncOutboxRepository;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -240,8 +241,10 @@ final readonly class ShopExtendedServicesAssembler
                 ], $lang);
             }
         );
+        $shopUploadValidator = new ShopMagicByteUploadValidator(new TierFileStorageService($pdo));
         $pdpActionWeb = new ShopCatalogPdpActionWebController(
             $pdpMerchSvc, $d->psr17Factory,
+            uploadValidator: $shopUploadValidator,
             catalogService: $shared['catalog'],
             viewAccessPolicy: $shared['policy'] ?? new StorefrontViewAccessPolicy(),
             sessionManager: $shared['sessionMgr'], session: $d->session,
@@ -268,7 +271,7 @@ final readonly class ShopExtendedServicesAssembler
         $portalErpWeb = new ShopCustomerPortalErpWebController(
             new ShopPortalErpBridgeService($pdo, null, $outbox),
             new ShopPortalAftersalesThreadService(
-                $pdo, new ShopMagicByteUploadValidator(), new ShopEwalletService($pdo), null, null, $outbox
+                $pdo, $shopUploadValidator, new ShopEwalletService($pdo), null, null, $outbox
             ),
             $shared['cart'], $shared['catalog'], $d->twig, $d->psr17Factory,
             $shared['sessionMgr'], $d->session, $shared['account'],

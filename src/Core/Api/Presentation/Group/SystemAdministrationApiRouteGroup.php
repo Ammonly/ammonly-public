@@ -357,10 +357,7 @@ final readonly class SystemAdministrationApiRouteGroup
     private function jsonError(string $message, int $status): ResponseInterface
     {
         $factory = $this->factory ?? new Psr17Factory();
-        $response = $factory->createResponse($status);
-        $payload = json_encode(['success' => false, 'error' => $message], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
-        $response->getBody()->write($payload);
 
-        return $response->withHeader('Content-Type', 'application/json');
+        return (new \App\Shared\Infrastructure\Http\ApiJsonResponder($factory))->error($message, $status);
     }
 }

@@ -317,11 +317,10 @@ final readonly class ShopCartService
         $repriceAnyChange = $this->configService?->b2bQuoteRepriceOnQuantityChange() ?? true;
         $dropLock = $repriceAnyChange ? ($newQty !== $lockedQty) : ($newQty > $lockedQty);
         if (($item->attributesSnapshot['price_locked'] ?? '') === '1' && $dropLock) {
-            unset(
-                $item->attributesSnapshot['price_locked'], $item->attributesSnapshot['locked_max_qty'],
+            unset($item->attributesSnapshot['price_locked'], $item->attributesSnapshot['locked_max_qty'],
                 $item->attributesSnapshot['locked_currency'], $item->attributesSnapshot['locked_unit_price_net'],
-                $item->attributesSnapshot['locked_unit_price_gross']
-            );
+                $item->attributesSnapshot['locked_unit_price_gross'], $item->attributesSnapshot['source_quote_id'],
+                $item->attributesSnapshot['shared_cart_selector']);
             $this->restoreCatalogBasePrice($item);
         }
         $item->quantity = $newQty;

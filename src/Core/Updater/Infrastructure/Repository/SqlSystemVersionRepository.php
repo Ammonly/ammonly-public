@@ -15,6 +15,7 @@ use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Domain\Model\SystemVersionRecordDto;
 use App\Core\Updater\Domain\Repository\SystemVersionRepositoryInterface;
+use App\Core\Updater\Exception\UpdaterException;
 use PDO;
 use PDOException;
 
@@ -257,10 +258,17 @@ final class SqlSystemVersionRepository implements SystemVersionRepositoryInterfa
         );
         try {
             $this->pdo->prepare($sql)->execute($params);
-            return (int) $this->pdo->lastInsertId();
+            $id = (int) $this->pdo->lastInsertId();
+            if ($id <= 0) {
+                throw new UpdaterException("System version insert into {$table} returned invalid ID 0.");
+            }
+            return $id;
         } catch (PDOException $e) {
-            error_log('[SqlSystemVersionRepository] Insert entry failed: ' . $e->getMessage());
-            return 0;
+            throw new UpdaterException(
+                "Failed to persist system version history in {$table}: " . $e->getMessage(),
+                0,
+                $e
+            );
         }
     }
 

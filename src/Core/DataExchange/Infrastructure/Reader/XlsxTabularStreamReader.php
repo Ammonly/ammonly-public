@@ -280,7 +280,10 @@ final class XlsxTabularStreamReader implements TabularStreamReaderInterface
                     $cells[] = '';
                 }
 
-                $cells[$colIdx] = trim($this->resolveCellValue($cellXml, $sharedStrings));
+                $rawVal = CsvTabularStreamReader::stripFormulaEscape(
+                    $this->resolveCellValue($cellXml, $sharedStrings)
+                );
+                $cells[$colIdx] = trim($rawVal);
                 $nextIdx = $colIdx + 1;
             }
         } finally {

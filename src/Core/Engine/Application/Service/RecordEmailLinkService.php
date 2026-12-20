@@ -15,8 +15,8 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Repository\SqlRecordEmailLinkRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Security\Sanitizer\HtmlSanitizerService;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /** Handles email association, scanning, and contextual linking for CRM records. */
@@ -309,7 +309,7 @@ final readonly class RecordEmailLinkService
 
         $relTable = $this->tablePrefix . 'rel_tickets_contacts_records';
         $contactsTable = $this->tablePrefix . 'mod_contacts_records';
-        $canJoin = $this->tablePrefix !== AppTier::helpdesk()->prefix()
+        $canJoin = !TierAccessPolicy::hasCompanyIsolationForPrefix($this->tablePrefix)
             && SqlTableSchemaHelper::hasColumn($this->pdo, $relTable, 'ticket_id')
             && SqlTableSchemaHelper::hasColumn($this->pdo, $contactsTable, 'id');
 

@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Contract\KeyRingInterface;
+use App\Core\Updater\Domain\Repository\SystemVersionRepositoryInterface;
 use App\Core\Updater\Dto\UpdateManifestDto;
 use App\Core\Updater\Exception\UpdaterException;
 use App\Core\Updater\Infrastructure\Repository\SqlSystemVersionRepository;
@@ -18,7 +19,6 @@ use App\Core\Updater\Security\ZipSecurityGuard;
 use Error;
 use Exception;
 use PDO;
-use Yiisoft\Files\FileHelper;
 
 /**
  * Coordinates two-phase atomic web updates (Phase A file swap + Phase B isolated schema finalization).
@@ -37,6 +37,7 @@ final readonly class TwoPhaseUpdateCoordinatorService
         private ?PDO $pdo = null,
         private ?PostUpdateFinalizerService $postUpdateFinalizer = null,
         private ?MaintenanceModeLockService $maintenanceLock = null,
+        private ?SubprocessHealthProbeService $healthProbe = null,
     ) {
     }
 
@@ -53,9 +54,7 @@ final readonly class TwoPhaseUpdateCoordinatorService
 
         $stateService = new UpdateStatePersistenceService($this->projectRoot, $this->pdo, null, $tier);
         $staged = $stateService->resolveStagedToken(
-            $stagingToken,
-            $actorId,
-            UpdateStatePersistenceService::KIND_RELEASE
+            $stagingToken, $actorId, UpdateStatePersistenceService::KIND_RELEASE
         );
         $snapshot = $stateService->createImmutableStagingSnapshot($staged['zip']);
         $security = new ZipSecurityGuard();
@@ -65,9 +64,7 @@ final readonly class TwoPhaseUpdateCoordinatorService
 
         try {
             $verified = (new StagedReleasePackageVerifier(
-                $this->projectRoot,
-                $this->keyRing,
-                $this->requireSignature,
+                $this->projectRoot, $this->keyRing, $this->requireSignature
             ))->verifyReleaseArchive($snapshot['zip'], $snapshot['sig'], $stateService, $security, $log);
             $manifest = $verified['manifest'];
             $currentVersion = $verified['current_version'];
@@ -101,33 +98,47 @@ final readonly class TwoPhaseUpdateCoordinatorService
         }
 
         $tokenFile = $this->resolveFinalizeStateFile($cleanToken);
-        $state = $this->loadAndValidateFinalizeState($tokenFile, $actorId, $tier);
+        $this->assertFinalizeTokenPrecheck($tokenFile, $actorId, $tier);
         $lock = $this->maintenanceLock ?? new MaintenanceModeLockService($this->projectRoot);
         $stateService = new UpdateStatePersistenceService($this->projectRoot, $this->pdo, null, $tier);
         $rollback = new RollbackService($this->projectRoot, new ZipSecurityGuard());
-        $log = is_array($state['execution_log'] ?? null) ? $state['execution_log'] : [];
-
+        $lock->acquire('finalize:' . $tier->value, null, null, true);
+        $claimedFile = $tokenFile . '.claiming';
+        $claimed = !is_link($tokenFile) && is_file($tokenFile)
+            && AtomicFileWriter::invokeFilesystem(static fn(): bool => rename($tokenFile, $claimedFile));
+        if (!$claimed) {
+            $lock->release();
+            throw new UpdaterException('Pending update finalization token was not found or has already completed.');
+        }
+        $state = null; $log = [];
         try {
+            $state = $this->loadAndValidateFinalizeState($claimedFile, $actorId, $tier);
+            $log = is_array($state['execution_log'] ?? null) ? $state['execution_log'] : [];
             $log[] = ['step' => 'db_schema_sync', 'message' => 'Synchronizing schema...', 'timestamp' => date('c')];
             $schemaChanges = $this->postUpdateFinalizer !== null
                 ? $this->postUpdateFinalizer->finalize()['schema_applied']
                 : 0;
+            $updatedPaths = is_array($state['updated_paths'] ?? null) ? $state['updated_paths'] : [];
+            $log[] = ['step' => 'self_test', 'message' => 'Running health probe...', 'timestamp' => date('c')];
+            ($this->healthProbe ?? new SubprocessHealthProbeService($this->projectRoot))
+                ->assertSystemHealthy($tier, $updatedPaths);
             $toVer = (string) $state['to_version'];
             $log[] = ['step' => 'completed', 'message' => "Updated to version {$toVer}.", 'timestamp' => date('c')];
 
             $nowMs = (int) round(hrtime(true) / 1_000_000);
             $durationMs = max(1, $nowMs - (int) ($state['started_ms'] ?? $nowMs));
-            $recordId = $this->recordFinalizedVersion($stateService, $tier, $state, $schemaChanges, $durationMs, $log);
             $rotRing = is_array($state['rotated_keyring'] ?? null)
                 ? JsonFileKeyRing::fromArray($state['rotated_keyring'])
                 : null;
             TufKeyringPersistenceHelper::persistCommittedRotation($this->projectRoot, $this->keyRing, $rotRing);
+            $this->commitPendingManifestCopy($state, $tier);
+            $recordId = $this->recordFinalizedVersion($stateService, $tier, $state, $schemaChanges, $durationMs, $log);
             $installedManifest = $stateService->loadInstalledManifest();
             if ($installedManifest !== null) {
                 PostUpdateFinalizerService::supersedeCoveredHotfixes($this->pdo, $installedManifest, $tier);
             }
             $stateService->purgeCache();
-            @unlink($tokenFile);
+            AtomicFileWriter::unlinkQuietly($claimedFile);
 
             return [
                 'success' => true, 'status' => 'installed', 'record_id' => $recordId, 'tier' => $tier->value,
@@ -138,35 +149,16 @@ final readonly class TwoPhaseUpdateCoordinatorService
                 'backup_path' => (string) ($state['backup_path'] ?? ''),
             ];
         } catch (Exception|Error $e) {
-            @unlink($tokenFile);
-            $log[] = ['step' => 'error', 'message' => $e->getMessage(), 'timestamp' => date('c')];
-            $rbErr = $this->restoreBackups($rollback, $stateService, $state);
-            $this->recordRolledBackState($stateService, $state, $log);
-            if ($rbErr !== null) {
-                throw new UpdaterException(
-                    sprintf('Finalization failed (%s) AND rollback failed (%s).', $e->getMessage(), $rbErr),
-                    0,
-                    $e
-                );
-            }
-            throw new UpdaterException('Update finalization failed and was rolled back: ' . $e->getMessage(), 0, $e);
+            $this->handleFinalizeFailure($e, $claimedFile, $tokenFile, $state, $log, $rollback, $stateService);
         } finally {
             $lock->release();
         }
     }
 
-    /**
-     * @param array<string, mixed> $ctx
-     * @return array<string, mixed>
-     */
+    /** @param array<string, mixed> $ctx @return array<string, mixed> */
     private function executeLockedFilePhase(
-        UpdateManifestDto $manifest,
-        FileOperationsService $fileOps,
-        RollbackService $rollback,
-        UpdateStatePersistenceService $stateService,
-        MaintenanceModeLockService $lock,
-        callable $log,
-        array $ctx,
+        UpdateManifestDto $manifest, FileOperationsService $fileOps, RollbackService $rollback,
+        UpdateStatePersistenceService $stateService, MaintenanceModeLockService $lock, callable $log, array $ctx,
     ): array {
         $backupDir = $this->projectRoot . '/storage/backups';
         $prevManifest = $stateService->loadInstalledManifest();
@@ -191,15 +183,15 @@ final readonly class TwoPhaseUpdateCoordinatorService
             $log('files_apply', 'Applying atomic file replacements and orphan cleanup...');
             $filesReport = $fileOps->applyChanges($ctx['staging_dir'], $manifest, $prevManifest, $hotfixMap);
             $cleanedRel = ReleaseOverlayCleanupService::purgeReleaseOverlay($this->projectRoot);
-            $this->persistStagedManifestCopy($ctx['staging_dir'], $ctx['tier'], $manifest->targetTier);
+            $finalizeToken = bin2hex(random_bytes(16));
+            $pendingManifestPath = $this->stagePendingManifestCopy($ctx['staging_dir'], $finalizeToken);
             $stateService->purgeCache();
 
-            $finalizeToken = bin2hex(random_bytes(16));
             $stateFile = $this->resolveFinalizeStateFile($finalizeToken);
-            FileHelper::ensureDirectory(dirname($stateFile), 0700);
+            AtomicFileWriter::ensureSafeDirectory(dirname($stateFile), null, 0700);
             $effRing = $ctx['effective_ring'] ?? null;
             $rotArr = ($effRing instanceof JsonFileKeyRing && $effRing !== $this->keyRing) ? $effRing->toArray() : null;
-            file_put_contents($stateFile, (string) json_encode([
+            AtomicFileWriter::writeAtomically($stateFile, (string) json_encode([
                 'finalize_token' => $finalizeToken, 'actor_id' => $ctx['actor_id'], 'applied_by' => $ctx['applied_by'],
                 'target_tier' => $ctx['tier']->value, 'manifest_tier' => $manifest->targetTier,
                 'from_version' => $ctx['current_version'], 'to_version' => $manifest->version,
@@ -211,9 +203,13 @@ final readonly class TwoPhaseUpdateCoordinatorService
                 'release_overlay_cleaned' => $cleanedRel, 'release_overlay_backup' => $relOverlaySnap,
                 'backup_path' => $backupPath, 'sql_backup_path' => $sqlBackupPath, 'started_ms' => $ctx['started_ms'],
                 'expires_at' => time() + self::FINALIZE_TTL_SECONDS, 'execution_log' => $ctx['log_entries'],
-                'rotated_keyring' => $rotArr,
-            ], JSON_PRETTY_PRINT));
-            @chmod($stateFile, 0600);
+                'rotated_keyring' => $rotArr, 'pending_manifest_path' => $pendingManifestPath,
+            'updated_paths' => array_map(
+                static fn(array $f): string => $f['target_path'],
+                $manifest->filesAddOrUpdate
+            ),
+        ], JSON_PRETTY_PRINT), 0600);
+            $lock->holdForPhaseTransition(self::FINALIZE_TTL_SECONDS);
 
             return [
                 'success' => true, 'status' => 'pending_finalize', 'finalize_token' => $finalizeToken,
@@ -237,26 +233,16 @@ final readonly class TwoPhaseUpdateCoordinatorService
         }
     }
 
-    /**
-     * @param array<string, mixed> $state
-     * @param list<array<string, mixed>> $log
-     */
+    /** @param array<string, mixed> $state @param list<array<string, mixed>> $log */
     private function recordFinalizedVersion(
-        UpdateStatePersistenceService $stateService,
-        AppTier $tier,
-        array $state,
-        int $schemaChanges,
-        int $durationMs,
-        array $log,
+        UpdateStatePersistenceService $stateService, AppTier $tier, array $state,
+        int $schemaChanges, int $durationMs, array $log,
     ): int {
         $entry = $this->buildHistoryRow($state, 'installed', $tier->value, $schemaChanges, $durationMs, $log);
         if ($this->pdo === null) {
+            $csum = isset($state['package_checksum']) ? (string) $state['package_checksum'] : null;
             return $stateService->persistVersionState(
-                (string) $state['to_version'],
-                max(1, (int) ($state['epoch'] ?? 1)),
-                isset($state['package_checksum']) ? (string) $state['package_checksum'] : null,
-                null,
-                $entry
+                (string) $state['to_version'], max(1, (int) ($state['epoch'] ?? 1)), $csum, null, $entry
             );
         }
         $mTier = strtolower(trim((string) ($state['manifest_tier'] ?? '')));
@@ -269,43 +255,40 @@ final readonly class TwoPhaseUpdateCoordinatorService
     private function resolveLocallyInstalledSiblingPrefixes(AppTier $activeTier): array
     {
         $all = SystemVersionBaselineRepairService::resolveCoHostedTierPrefixes($this->pdo, $this->projectRoot);
-        $activePfx = $activeTier->prefix();
-
-        return array_values(array_filter($all, static fn(string $p): bool => $p !== $activePfx));
+        return array_values(array_filter($all, static fn(string $p): bool => $p !== $activeTier->prefix()));
     }
 
-    private function persistStagedManifestCopy(string $stagingDir, AppTier $tier, ?string $manifestTier): void
-    {
-        $cand = $stagingDir . '/manifest.json';
-        $src = is_file($cand) ? $cand : $stagingDir . '/ammonly/manifest.json';
-        if (!is_file($src)) {
-            return;
-        }
-        $updatesDir = $this->projectRoot . '/storage/updates';
-        FileHelper::ensureDirectory($updatesDir);
-        @copy($src, $updatesDir . '/installed_manifest_' . $tier->value . self::JSON_EXT);
-        @copy($src, $updatesDir . '/installed_manifest' . self::JSON_EXT);
-        if ($manifestTier === null || $manifestTier === '' || strtolower($manifestTier) === 'all') {
-            foreach (AppTier::cases() as $peer) {
-                @copy($src, $updatesDir . '/installed_manifest_' . $peer->value . self::JSON_EXT);
-            }
-        }
-    }
+    private function stagePendingManifestCopy(string $stagingDir, string $finalizeToken): ?string
+    { return TwoPhasePendingStateHelper::stagePendingManifestCopy($this->projectRoot, $stagingDir, $finalizeToken); }
+    /** @param array<string, mixed> $state */
+    private function commitPendingManifestCopy(array $state, AppTier $tier): void
+    { TwoPhasePendingStateHelper::commitPendingManifestCopy($this->projectRoot, $state, $tier, $this->pdo); }
+    /** @param array<string, mixed>|null $state */
+    private function cleanupPendingManifestCopy(?array $state): void
+    { TwoPhasePendingStateHelper::cleanupPendingManifestCopy($state); }
+    /** @return array<string, mixed>|null */
+    private function readRawStateIgnoringExpiry(string $tokenFile): ?array
+    { return TwoPhasePendingStateHelper::readRawStateIgnoringExpiry($tokenFile); }
 
-    /** @return array<string, mixed> */
-    private function loadAndValidateFinalizeState(string $tokenFile, int $actorId, AppTier $tier): array
+    private function assertFinalizeTokenPrecheck(string $tokenFile, int $actorId, AppTier $tier): void
     {
         if (is_link($tokenFile) || !is_file($tokenFile) || !is_readable($tokenFile)) {
             throw new UpdaterException('Pending update finalization token was not found or has already completed.');
         }
-        $raw = (string) @file_get_contents($tokenFile);
-        $state = json_validate($raw) ? json_decode($raw, true) : null;
+        $state = $this->readRawStateIgnoringExpiry($tokenFile);
         if (!is_array($state) || (int) ($state['actor_id'] ?? 0) !== $actorId) {
             throw new UpdaterException('Access denied: finalization token belongs to another administrator.');
         }
         if ((string) ($state['target_tier'] ?? '') !== $tier->value) {
             throw new UpdaterException('Finalization token tier mismatch.');
         }
+    }
+
+    /** @return array<string, mixed> */
+    private function loadAndValidateFinalizeState(string $tokenFile, int $actorId, AppTier $tier): array
+    {
+        $this->assertFinalizeTokenPrecheck($tokenFile, $actorId, $tier);
+        $state = $this->readRawStateIgnoringExpiry($tokenFile) ?? [];
         if ((int) ($state['expires_at'] ?? 0) < time()) {
             throw new UpdaterException('Update finalization token has expired.');
         }
@@ -337,28 +320,22 @@ final readonly class TwoPhaseUpdateCoordinatorService
         }
     }
 
-    /**
-     * @param array<string, mixed> $state
-     * @param list<array<string, mixed>> $log
-     */
+    /** @param array<string, mixed> $state @param list<array<string, mixed>> $log */
     private function recordRolledBackState(UpdateStatePersistenceService $svc, array $state, array $log): void
     {
         $row = $this->buildHistoryRow($state, 'rolled_back', (string) ($state['target_tier'] ?? 'panel'), 0, 0, $log);
         $csum = isset($state['package_checksum']) ? (string) $state['package_checksum'] : null;
-        $ver = (string) ($state['to_version'] ?? '0.0.1');
+        $ver = (string) ($state['to_version'] ?? SystemVersionRepositoryInterface::INITIAL_BASELINE_VERSION);
         $svc->persistVersionState($ver, max(1, (int) ($state['epoch'] ?? 1)), $csum, null, $row);
     }
 
-    /**
-     * @param array<string, mixed> $state
-     * @param list<array<string, mixed>> $log
-     * @return array<string, mixed>
-     */
+    /** @param array<string, mixed> $state @param list<array<string, mixed>> $log @return array<string, mixed> */
     private function buildHistoryRow(
         array $state, string $status, string $profile, int $schemaChanges, int $durationMs, array $log,
     ): array {
+        $defVer = SystemVersionRepositoryInterface::INITIAL_BASELINE_VERSION;
         return [
-            'version' => (string) ($state['to_version'] ?? '0.0.1'), 'from_version' => $state['from_version'] ?? null,
+            'version' => (string) ($state['to_version'] ?? $defVer), 'from_version' => $state['from_version'] ?? null,
             'epoch' => max(1, (int) ($state['epoch'] ?? 1)), 'operation_type' => 'manual_zip', 'status' => $status,
             'profile' => $profile, 'package_filename' => $state['package_filename'] ?? null,
             'package_size_bytes' => $state['package_size_bytes'] ?? null,
@@ -369,13 +346,39 @@ final readonly class TwoPhaseUpdateCoordinatorService
             'schema_changes' => $schemaChanges, 'duration_ms' => $durationMs,
             'backup_reference' => isset($state['backup_path']) ? basename((string) $state['backup_path']) : null,
             'actor_id' => $state['actor_id'] ?? null,
-            'applied_by' => (string) ($state['applied_by'] ?? 'panel:updater'),
-            'execution_log' => $log,
+            'applied_by' => (string) ($state['applied_by'] ?? 'panel:updater'), 'execution_log' => $log,
         ];
     }
-
     private function resolveFinalizeStateFile(string $token): string
-    {
-        return $this->projectRoot . '/storage/updates/' . self::FINALIZE_FILE_PREFIX . $token . self::JSON_EXT;
+    { return $this->projectRoot . '/storage/updates/' . self::FINALIZE_FILE_PREFIX . $token . self::JSON_EXT; }
+    /**
+     * @param array<string, mixed>|null   $state
+     * @param list<array<string, string>> $log
+     * @return never
+     */
+    private function handleFinalizeFailure(
+        Exception|Error $e, string $claimedFile, string $tokenFile, ?array $state,
+        array $log, RollbackService $rollback, UpdateStatePersistenceService $stateService,
+    ): never {
+        $isAuthErr = $e instanceof UpdaterException
+            && (str_starts_with($e->getMessage(), 'Access denied:')
+                || str_starts_with($e->getMessage(), 'Finalization token tier mismatch'));
+        if ($isAuthErr) {
+            AtomicFileWriter::invokeFilesystem(static fn(): bool => rename($claimedFile, $tokenFile));
+            throw $e;
+        }
+        $fallbackState = $state ?? $this->readRawStateIgnoringExpiry($claimedFile);
+        $this->cleanupPendingManifestCopy($fallbackState);
+        AtomicFileWriter::unlinkQuietly($claimedFile);
+        if ($fallbackState !== null) {
+            $log[] = ['step' => 'error', 'message' => $e->getMessage(), 'timestamp' => date('c')];
+            $rbErr = $this->restoreBackups($rollback, $stateService, $fallbackState);
+            $this->recordRolledBackState($stateService, $fallbackState, $log);
+            if ($rbErr !== null) {
+                $msg = sprintf('Finalization failed (%s) AND rollback failed (%s).', $e->getMessage(), $rbErr);
+                throw new UpdaterException($msg, 0, $e);
+            }
+        }
+        throw new UpdaterException('Update finalization failed and was rolled back: ' . $e->getMessage(), 0, $e);
     }
 }

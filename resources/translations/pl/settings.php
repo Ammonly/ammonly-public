@@ -129,6 +129,8 @@ return [
     'key_label_auth_max_login_attempts' => 'Maks. liczba nieudanych logowań',
     'key_label_cron_max_execution_time' => 'Maks. czas wykonania zadań CRON',
     'key_label_datagrid_default_limit' => 'Domyślna liczba wierszy na stronę',
+    'key_label_record_360_timeline_default_limit' => 'Domyślna liczba wpisów na stronę (Zintegrowana oś czasu 360°)',
+    'key_label_record_360_relation_default_limit' => 'Domyślna liczba rekordów w zakładkach prawej kolumny 360°',
     'key_label_engine_audit_read_log' => 'Logowanie operacji odczytu (READ)',
     'key_label_audit_retention_days' => 'Retencja logów audytu CRUD',
     'key_label_security_log_retention_days' => 'Retencja logów bezpieczeństwa',

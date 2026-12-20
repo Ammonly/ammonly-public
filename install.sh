@@ -210,19 +210,62 @@ if [ -n "$HOTFIX_TARGET" ]; then
         exit 1
     fi
     ensure_composer_vendor
+    HF_CONTAINER_TARGET="$HOTFIX_TARGET"
+    HF_FILE_MOUNT=()
+    if [ -f "$HOTFIX_TARGET" ]; then
+        ABS_HF="$(cd "$(dirname "$HOTFIX_TARGET")" && pwd)/$(basename "$HOTFIX_TARGET")"
+        HF_FILE_MOUNT=("-v" "$ABS_HF:/tmp/ammonly_hotfix.zip:ro")
+        HF_CONTAINER_TARGET="/tmp/ammonly_hotfix.zip"
+    fi
     if [ -f "$SCRIPT_DIR/docker-compose.generated.yml" ] && [ -f "$SCRIPT_DIR/.env.docker" ] && command -v docker >/dev/null 2>&1; then
         HF_RUN_TIER="$HOTFIX_TIER"
         if [ "$HF_RUN_TIER" = "all" ]; then
             HF_RUN_TIER="panel"
         fi
+        HF_CODE_MOUNTS=()
+        for d in bin config extensions licenses profiles public resources runtime src vendor; do
+            if [ -d "$SCRIPT_DIR/$d" ]; then
+                HF_CODE_MOUNTS+=("-v" "$SCRIPT_DIR/$d:/var/www/html/$d")
+            fi
+        done
+        HF_VOL_MOUNTS=(
+            "-v" "ammonly_vol_${HF_RUN_TIER}_storage:/var/www/html/storage"
+            "-v" "ammonly_vol_${HF_RUN_TIER}_cluster:/var/www/html/storage/cluster"
+            "-v" "ammonly_vol_${HF_RUN_TIER}_settings:/var/www/html/config/settings"
+        )
+        HF_LOCK_ENV=()
+        if grep -q "ammonly_vol_maintenance_lock" "$SCRIPT_DIR/docker-compose.generated.yml"; then
+            HF_VOL_MOUNTS+=("-v" "ammonly_vol_maintenance_lock:/var/www/html/storage/maintenance-lock")
+            HF_LOCK_ENV+=("-e" "AMMONLY_MAINTENANCE_LOCK_DIR=/var/www/html/storage/maintenance-lock")
+        fi
         docker compose --env-file "$SCRIPT_DIR/.env.docker" -f "$SCRIPT_DIR/docker-compose.generated.yml" \
-            run --rm --user root -v "$SCRIPT_DIR:/var/www/html" -w /var/www/html "app_${HF_RUN_TIER}" \
-            php /var/www/html/bin/yii system:hotfix "$HOTFIX_TARGET" --profile="$HOTFIX_TIER" --force
+            run --rm --user root \
+            "${HF_CODE_MOUNTS[@]}" \
+            "${HF_VOL_MOUNTS[@]}" \
+            "${HF_LOCK_ENV[@]}" \
+            "${HF_FILE_MOUNT[@]}" \
+            "${EXTERNAL_MOUNTS[@]}" \
+            -w /var/www/html "app_${HF_RUN_TIER}" \
+            sh -c 'trap "chown -R www-data:www-data /var/www/html/storage/updates /var/www/html/storage/backups /var/www/html/storage/maintenance-lock 2>/dev/null || true" EXIT; php /var/www/html/bin/yii system:hotfix "$1" --profile="$2" --force' \
+            _ "$HF_CONTAINER_TARGET" "$HOTFIX_TIER"
         refresh_docker_tier_after_hotfix "$HOTFIX_TIER"
         exit 0
     fi
     if has_valid_host_php; then
+        set +e
         php "$SCRIPT_DIR/bin/yii" system:hotfix "$HOTFIX_TARGET" --profile="$HOTFIX_TIER" --force
+        HF_RC=$?
+        set -e
+        if [ "$(id -u)" -eq 0 ] && id -u www-data >/dev/null 2>&1; then
+            for hf_dir in "$SCRIPT_DIR/storage/updates" "$SCRIPT_DIR/storage/backups" "$SCRIPT_DIR/storage/maintenance-lock"; do
+                if [ -e "$hf_dir" ]; then
+                    chown -R www-data:www-data "$hf_dir" 2>/dev/null || true
+                fi
+            done
+        fi
+        if [ "$HF_RC" -ne 0 ]; then
+            exit "$HF_RC"
+        fi
         refresh_docker_tier_after_hotfix "$HOTFIX_TIER"
         exit 0
     fi
@@ -232,11 +275,12 @@ if [ -n "$HOTFIX_TARGET" ]; then
         --user root \
         --network host \
         -v "$SCRIPT_DIR:/var/www/html" \
+        "${HF_FILE_MOUNT[@]}" \
         "${EXTERNAL_MOUNTS[@]}" \
         "${SECRETS_ENV_ARGS[@]}" \
         -w /var/www/html \
         ammonly/installer-cli:local \
-        php /var/www/html/bin/yii system:hotfix "$HOTFIX_TARGET" --profile="$HOTFIX_TIER" --force
+        php /var/www/html/bin/yii system:hotfix "$HF_CONTAINER_TARGET" --profile="$HOTFIX_TIER" --force
     refresh_docker_tier_after_hotfix "$HOTFIX_TIER"
     exit 0
 fi

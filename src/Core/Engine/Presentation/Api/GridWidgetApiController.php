@@ -24,7 +24,7 @@ use App\Core\Grid\Widget\Domain\Model\{GridTabDto, WidgetTierScope};
 use App\Core\Grid\Widget\WidgetRegistry;
 use App\Core\Preference\Domain\Repository\UserPreferenceRepositoryInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Shared\Infrastructure\Http\ApiResponseTrait;
+use App\Shared\Infrastructure\Http\{ApiJsonResponder, ApiResponseTrait};
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Exception;
 use PDO;
@@ -245,10 +245,7 @@ final readonly class GridWidgetApiController
         ]);
     }
 
-    /**
-     * @param array<string, mixed>|null $newParams
-     * @return array<string, mixed>|ResponseInterface
-     */
+    /** @param array<string, mixed>|null $newParams @return array<string, mixed>|ResponseInterface */
     private function validateWidgetParamsPayload(?array $newParams, PermissionContext $context): array|ResponseInterface
     {
         if ($newParams === null) {
@@ -261,13 +258,11 @@ final readonly class GridWidgetApiController
             return $this->errorResponse($e->getMessage(), 403);
         }
     }
-
     public function actionResetLayout(
         ServerRequestInterface $request, string $moduleName, PermissionContext $context
     ): ResponseInterface {
         return $this->executeReset($request, $moduleName, $context, null);
     }
-
     public function actionResetSingleWidget(
         ServerRequestInterface $request, string $moduleName, int $relationId, PermissionContext $context
     ): ResponseInterface {
@@ -375,7 +370,6 @@ final readonly class GridWidgetApiController
             ? $tabs->getGridTabs($mod, $ctx, 'grid', $tabId)
             : $tabs->getGridTabs($mod, $ctx, 'grid');
     }
-
     /** @return list<RelationGridMetadata> @param list<RelationGridMetadata> $relations */
     private function filterRelationsByTab(array $relations, ?int $tabId): array
     {
@@ -386,12 +380,11 @@ final readonly class GridWidgetApiController
     /** @param array<string, mixed> $payload */
     private function jsonResponse(array $payload, int $status = 200): ResponseInterface
     {
-        $response = $this->responseFactory->createResponse($status);
-        $response->getBody()->write((string) json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
-        return $response->withHeader('Content-Type', 'application/json; charset=utf-8');
+        $payload['success'] ??= (bool) ($payload['status'] ?? ($status < 400));
+        return (new ApiJsonResponder($this->responseFactory))->payload($payload, $status);
     }
     private function errorResponse(string $message, int $status = 400): ResponseInterface
     {
-        return $this->jsonResponse(['status' => false, 'message' => $message, 'data' => []], $status);
+        return (new ApiJsonResponder($this->responseFactory))->error($message, $status, []);
     }
 }

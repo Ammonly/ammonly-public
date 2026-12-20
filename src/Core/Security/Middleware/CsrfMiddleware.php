@@ -13,6 +13,7 @@ use App\Core\Security\Csrf\CsrfTokenManagerInterface;
 use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Security\Http\SafeRedirectPathNormalizer;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Shared\Infrastructure\Http\ApiJsonResponder;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -158,19 +159,18 @@ readonly class CsrfMiddleware implements MiddlewareInterface
     {
         $isHtmx = $request->hasHeader('HX-Request');
         $accept = $request->getHeaderLine('Accept');
+        $path = $request->getUri()->getPath();
 
-        if ($isHtmx || str_contains($accept, 'application/json')) {
-            $response = $this->responseFactory->createResponse(403);
-            $payload = json_encode([
-                'status' => false,
-                'message' => 'Forbidden: Invalid or missing CSRF token.',
-            ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-
-            $response->getBody()->write($payload !== false ? $payload : '{}');
-            return $response->withHeader('Content-Type', 'application/json');
+        if ($isHtmx || str_contains($accept, 'application/json') || str_starts_with(strtolower($path), '/api/')) {
+            return (new ApiJsonResponder($this->responseFactory))->error(
+                'Forbidden: Invalid or missing CSRF token.',
+                403,
+                null,
+                'CSRF_TOKEN_INVALID',
+                $request
+            );
         }
 
-        $path = $request->getUri()->getPath();
         if ($path === self::LOGIN_PATH || str_ends_with($path, self::LOGIN_PATH)) {
             $safeTarget = SafeRedirectPathNormalizer::isSafe($path) ? $path : self::LOGIN_PATH;
             if ($safeTarget === self::LOGIN_PATH) {

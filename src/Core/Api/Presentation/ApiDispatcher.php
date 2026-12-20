@@ -68,6 +68,7 @@ use App\Modules\{
     User\Presentation\Api\MfaApiController, User\Presentation\Api\UserProfileApiController,
     User\Presentation\Api\WebAuthnApiController, User\PricingLookup\Presentation\Api\UserPricingLookupApiController,
 };
+use App\Shared\Infrastructure\Http\ApiJsonResponder;
 use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 use Psr\SimpleCache\CacheInterface;
 use Yiisoft\Cache\ArrayCache;
@@ -264,7 +265,8 @@ readonly class ApiDispatcher
             return $this->jsonError(
                 $this->factory,
                 'Forbidden: API key scope does not permit access to this endpoint.',
-                403
+                403,
+                $req
             );
         }
         $issuerTier = $req->getAttribute('issuer_tier');
@@ -273,7 +275,8 @@ readonly class ApiDispatcher
             return $this->jsonError(
                 $this->factory,
                 'This API endpoint is restricted to the administrative application profile.',
-                403
+                403,
+                $req
             );
         }
 
@@ -300,7 +303,8 @@ readonly class ApiDispatcher
             return $this->jsonError(
                 $this->factory,
                 'Profile MFA policy repository is temporarily unavailable.',
-                503
+                503,
+                $req
             );
         }
 
@@ -315,7 +319,7 @@ readonly class ApiDispatcher
                     ?? $this->invoicesRouteGroup->route($normPath, $req, $context)
                     ?? $this->systemRouteGroup->route($normPath, $req, $context)
                     ?? ($domainFallback !== null ? $domainFallback($req) : null)
-                    ?? $this->jsonError($this->factory, 'API endpoint not found.', 404),
+                    ?? $this->jsonError($this->factory, 'API endpoint not found.', 404, $req),
                 $profileRepo
             );
         } catch (MfaStepUpRequiredException $e) {
@@ -354,13 +358,15 @@ readonly class ApiDispatcher
         return \App\Core\Tier\Application\Policy\TierAccessPolicy::isControlPlaneApiEndpoint($norm);
     }
 
-    private function jsonError(ResponseFactoryInterface $factory, string $message, int $status): ResponseInterface
-    {
-        $response = $factory->createResponse($status);
-        $payload = json_encode(['success' => false, 'error' => $message], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
-        $response->getBody()->write($payload);
+    private function jsonError(
+        ResponseFactoryInterface $factory,
+        string $message,
+        int $status,
+        ?ServerRequestInterface $request = null,
+    ): ResponseInterface {
+        $errorCode = $status === 404 ? 'ENDPOINT_NOT_FOUND' : null;
 
-        return $response->withHeader('Content-Type', 'application/json');
+        return (new ApiJsonResponder($factory))->error($message, $status, null, $errorCode, $request);
     }
 
     public function getTokenMiddleware(): ApiTokenMiddleware

@@ -34,11 +34,11 @@
                     </span>
                     <span class="d-inline-flex align-items-center gap-1">
                         <span class="badge rounded-circle p-1 bg-warning d-inline-block"></span>
-                        {{ 'Mieszane'|trans('app') }}
+                        {{ 'Mixed'|trans('app') }}
                     </span>
                     <span class="d-inline-flex align-items-center gap-1">
                         <span class="badge rounded-circle p-1 bg-danger d-inline-block"></span>
-                        {{ 'Nieudane'|trans('app') }}
+                        {{ 'Failed'|trans('app') }}
                     </span>
                 </div>
             </div>
@@ -49,12 +49,12 @@
             <table class="table table-vcenter table-hover m-0 admin-auth-history-table">
                 <thead class="sticky-top bg-body-tertiary">
                     <tr>
-                        <th class="ps-3">{{ 'Adres IP'|trans('app') }}</th>
-                        <th>{{ 'Lokalizacja'|trans('app') }}</th>
+                        <th class="ps-3">{{ 'IP Address'|trans('app') }}</th>
+                        <th>{{ 'Location'|trans('app') }}</th>
                         <th>{{ 'All'|trans('app') }}</th>
                         <th>{{ 'Successes / Errors'|trans('app') }}</th>
-                        <th>{{ 'Ostatnie logowanie'|trans('app') }}</th>
-                        <th class="pe-3 text-end">{{ 'Akcja'|trans('app') }}</th>
+                        <th>{{ 'Last login'|trans('app') }}</th>
+                        <th class="pe-3 text-end">{{ 'Action'|trans('app') }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -72,10 +72,10 @@
                                 <div class="d-flex align-items-center gap-1">
                                     <i class="bi bi-geo-alt-fill text-danger small" aria-hidden="true"></i>
                                     <span class="fw-semibold text-body">
-                                        {{ loc.city_name|default('Lokalny')|e('html') }}
+                                        {{ loc.city_name|default('Local')|e('html') }}
                                     </span>
                                     <span class="text-secondary small">
-                                        ({{ loc.country_name|default('Polska')|e('html') }})
+                                        ({{ loc.country_name|default('Unknown')|e('html') }})
                                     </span>
                                 </div>
                             </td>
@@ -95,7 +95,7 @@
                                 {% endif %}
                             </td>
                             <td class="text-nowrap text-secondary small">
-                                {{ loc.last_login_at|date('Y-m-d H:i:s') }}
+                                {{ loc.last_login_at|localized_datetime(null, null, 'medium', 'medium') }}
                             </td>
                             <td class="pe-3 text-end text-nowrap">
                                 <button type="button"

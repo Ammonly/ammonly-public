@@ -34,6 +34,53 @@ $withdrawalTail = '<strong>{{ return_number }}</strong> ({{ order_number }}, {{ 
 $stockLinkOpen = '<strong>{{ product_name }}</strong>. <a href="{{ product_url }}">';
 
 return [
+    'SHOP_WELCOME_REGISTRATION' => [
+        'pl' => $entry(
+            '{{ email_subject|default("Witamy w sklepie " ~ app_name) }}',
+            '<h1>{{ email_heading|default("Twoje konto zostało utworzone") }}</h1>' . $greetPl
+            . '<p>{{ email_intro|default("Dziękujemy za rejestrację w naszym sklepie.") }}</p>'
+            . '<p><a href="{{ account_url }}">{{ email_cta_label|default("Przejdź do konta") }}</a></p>'
+            . '<p><small>{{ email_security_note }}</small></p>',
+            "{{ app_name }} - {{ email_heading|default(\"Twoje konto zostało utworzone\") }}\n\n"
+            . "{{ email_greeting|default(\"Dzień dobry,\") }}\n\n"
+            . "{{ email_intro|default(\"Dziękujemy za rejestrację.\") }}\n\n"
+            . "{{ email_cta_label|default(\"Przejdź do konta\") }}: {{ account_url }}\n\n{{ email_security_note }}"
+        ),
+        'en' => $entry(
+            '{{ email_subject|default("Welcome to " ~ app_name) }}',
+            '<h1>{{ email_heading|default("Your account is ready") }}</h1>' . $greetEn
+            . '<p>{{ email_intro|default("Thank you for registering an account with us.") }}</p>'
+            . '<p><a href="{{ account_url }}">{{ email_cta_label|default("Open my account") }}</a></p>'
+            . '<p><small>{{ email_security_note }}</small></p>',
+            "{{ app_name }} - {{ email_heading|default(\"Your account is ready\") }}\n\n"
+            . "{{ email_greeting|default(\"Hello,\") }}\n\n"
+            . "{{ email_intro|default(\"Thank you for registering.\") }}\n\n"
+            . "{{ email_cta_label|default(\"Open my account\") }}: {{ account_url }}\n\n{{ email_security_note }}"
+        ),
+    ],
+    'SHOP_REGISTRATION_EXISTING_ACCOUNT' => [
+        'pl' => $entry(
+            '{{ email_subject|default("Próba rejestracji istniejącego adresu w " ~ app_name) }}',
+            $greetPl
+            . '<p>{{ email_intro|default("Ktoś próbował zarejestrować konto dla Twojego adresu e-mail.") }}</p>'
+            . '<p><a href="{{ reset_url }}">{{ email_cta_label|default("Zresetuj hasło") }}</a></p>'
+            . '<p>{{ email_ttl_notice }}</p><p>{{ email_ignore_notice }}</p>',
+            "{{ app_name }} - {{ email_heading|default(\"Odzyskiwanie dostępu\") }}\n\n"
+            . "{{ email_greeting|default(\"Dzień dobry,\") }}\n\n"
+            . "{{ email_cta_label|default(\"Zresetuj hasło\") }}:\n{{ reset_url }}"
+        ),
+        'en' => $entry(
+            '{{ email_subject|default("Account access notice for " ~ app_name) }}',
+            $greetEn
+            . '<p>{{ email_intro|default("A registration attempt was made for an email that already '
+            . 'has an account.") }}</p>'
+            . '<p><a href="{{ reset_url }}">{{ email_cta_label|default("Reset password") }}</a></p>'
+            . '<p>{{ email_ttl_notice }}</p><p>{{ email_ignore_notice }}</p>',
+            "{{ app_name }} - {{ email_heading|default(\"Account access\") }}\n\n"
+            . "{{ email_greeting|default(\"Hello,\") }}\n\n"
+            . "{{ email_cta_label|default(\"Reset password\") }}:\n{{ reset_url }}"
+        ),
+    ],
     'SHOP_ORDER_CONFIRMATION' => [
         'pl' => $entry(
             '{{ email_subject|default("Potwierdzenie zamówienia #" ~ order_number) }}',
@@ -164,6 +211,22 @@ return [
             $greetEn . '<p>{{ email_intro|default("Back in stock:") }} ' . $stockLinkOpen
             . '{{ email_cta_label|default("View product") }}</a></p>',
             'Back in stock {{ product_name }}: {{ product_url }}'
+        ),
+    ],
+    'SHOP_STOCK_ALERT_CONFIRM' => [
+        'pl' => $entry(
+            '{{ email_subject|default("Potwierdź powiadomienie o dostępności: " ~ product_name) }}',
+            $greetPl . '<p>{{ email_intro|default("Potwierdź zapis na powiadomienie dla:") }} '
+            . '<strong>{{ product_name }}</strong>. <a href="{{ confirm_url }}">'
+            . '{{ email_cta_label|default("Potwierdź subskrypcję") }}</a></p>',
+            'Potwierdź powiadomienie dla {{ product_name }}: {{ confirm_url }}'
+        ),
+        'en' => $entry(
+            '{{ email_subject|default("Confirm back-in-stock alert: " ~ product_name) }}',
+            $greetEn . '<p>{{ email_intro|default("Please confirm your alert subscription for:") }} '
+            . '<strong>{{ product_name }}</strong>. <a href="{{ confirm_url }}">'
+            . '{{ email_cta_label|default("Confirm subscription") }}</a></p>',
+            'Confirm back-in-stock alert for {{ product_name }}: {{ confirm_url }}'
         ),
     ],
     'SHOP_NEWSLETTER_DOI' => [

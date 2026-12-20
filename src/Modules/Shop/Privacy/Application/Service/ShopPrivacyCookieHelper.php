@@ -168,6 +168,36 @@ final readonly class ShopPrivacyCookieHelper
         ];
     }
 
+    /**
+     * Returns a request clone without cookies belonging to the cleared privacy scopes.
+     *
+     * @param list<string> $clearedScopes
+     */
+    public static function stripClearedCookies(
+        ServerRequestInterface $request,
+        array $clearedScopes
+    ): ServerRequestInterface {
+        $toRemove = [];
+        if (in_array('consent', $clearedScopes, true)) {
+            $toRemove[] = self::COOKIE_CONSENT;
+            $toRemove[] = self::COOKIE_CONSENT_TIER;
+        }
+        if (in_array('preferences', $clearedScopes, true)) {
+            $toRemove = array_merge($toRemove, self::OPTIONAL_PREF_COOKIES);
+        }
+        if (in_array('cart', $clearedScopes, true)) {
+            $toRemove[] = self::COOKIE_CART;
+        }
+
+        if ($toRemove === []) {
+            return $request;
+        }
+
+        return $request->withCookieParams(
+            array_diff_key($request->getCookieParams(), array_flip($toRemove))
+        );
+    }
+
     public static function buildSetCookie(
         ServerRequestInterface $request,
         string $name,

@@ -172,11 +172,6 @@ final readonly class EngineInventoryApiRouteGroup
 
     private function jsonForbidden(): ResponseInterface
     {
-        $res = $this->factory->createResponse(403)->withHeader('Content-Type', 'application/json');
-        $res->getBody()->write(
-            (string) json_encode(['success' => false, 'error' => self::ERR_FORBIDDEN], JSON_THROW_ON_ERROR)
-        );
-
-        return $res;
+        return (new \App\Shared\Infrastructure\Http\ApiJsonResponder($this->factory))->error(self::ERR_FORBIDDEN, 403);
     }
 }

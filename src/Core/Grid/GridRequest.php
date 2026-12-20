@@ -173,7 +173,7 @@ final readonly class GridRequest
             : ($queryParams['limit'] ?? null);
         $hasExplicitLimit = $rawPerPage !== null && is_numeric($rawPerPage);
         $limitCandidate = $hasExplicitLimit ? (int) $rawPerPage : $defaultLimit;
-        $limit = ($limitCandidate >= 1 && $limitCandidate <= $maxAllowed) ? $limitCandidate : $defaultLimit;
+        $limit = max(1, min($maxAllowed, $limitCandidate));
         $maxPageForLimit = max(1, min(self::MAX_PAGE, intdiv(self::MAX_OFFSET, $limit) + 1));
         $page = max(1, min($maxPageForLimit, (int) ($queryParams['page'] ?? 1)));
 

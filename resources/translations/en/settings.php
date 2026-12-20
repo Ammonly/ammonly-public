@@ -129,6 +129,8 @@ return [
     'key_label_auth_max_login_attempts' => 'Max Failed Login Attempts',
     'key_label_cron_max_execution_time' => 'Max Cron Execution Timeout',
     'key_label_datagrid_default_limit' => 'Default DataGrid Rows Per Page',
+    'key_label_record_360_timeline_default_limit' => 'Default 360° Timeline Entries Per Page',
+    'key_label_record_360_relation_default_limit' => 'Default 360° Right-Column Tab Rows Per Page',
     'key_label_engine_audit_read_log' => 'Audit Log Read Operations',
     'key_label_audit_retention_days' => 'CRUD Audit Retention Period',
     'key_label_security_log_retention_days' => 'Security Log Retention Period',

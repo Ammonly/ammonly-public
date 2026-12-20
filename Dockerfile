@@ -102,8 +102,10 @@ FROM base AS core-base
 
 COPY --from=vendor-builder /app/vendor /var/www/html/vendor
 RUN mkdir -p /var/www/html/storage/cluster /var/www/html/storage/runtime /var/www/html/storage/logs \
+    /var/www/html/storage/updates /var/www/html/storage/maintenance-lock \
     /var/www/html/config/settings /var/www/html/extensions/custom /var/www/html/extensions/release \
-    && chown -R www-data:www-data /var/www/html/storage
+    && chown -R www-data:www-data /var/www/html/storage \
+    && chmod 0750 /var/www/html/storage/updates /var/www/html/storage/maintenance-lock
 
 COPY LICENSE /var/www/html/LICENSE
 COPY licenses /var/www/html/licenses
@@ -111,8 +113,9 @@ COPY bin /var/www/html/bin
 COPY config /var/www/html/config
 RUN find /var/www/html/config/settings -maxdepth 1 -type f -name '*.php' \
         ! -name 'index.php' ! -name '*.example.php' -delete \
-    && chown -R www-data:www-data /var/www/html/config/settings \
-    && chmod 0750 /var/www/html/config/settings
+    && chown -R root:www-data /var/www/html/config/settings \
+    && chmod 0750 /var/www/html/config/settings \
+    && find /var/www/html/config/settings -maxdepth 1 -type f -exec chmod 0640 {} +
 COPY profiles /var/www/html/profiles
 COPY resources /var/www/html/resources
 COPY public /var/www/html/public
@@ -130,8 +133,8 @@ CMD ["php-fpm"]
 FROM core-base AS workload-tier
 ARG AMMONLY_APP_PROFILE=crm
 USER root
-COPY extensions /var/www/html/extensions
-RUN printf '%s' "${AMMONLY_APP_PROFILE}" | grep -Eq '^[a-z][a-z0-9_-]{0,31}$' \
+RUN mkdir -p /var/www/html/extensions \
+    && printf '%s' "${AMMONLY_APP_PROFILE}" | grep -Eq '^[a-z][a-z0-9_-]{0,31}$' \
     && if [ -d "/var/www/html/profiles/${AMMONLY_APP_PROFILE}/public" ]; then \
         cp -R "/var/www/html/profiles/${AMMONLY_APP_PROFILE}/public/." /var/www/html/public/; \
     fi \

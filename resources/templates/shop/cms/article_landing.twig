@@ -29,7 +29,7 @@
                 </span>
                 {% if page.publishUp is defined and page.publishUp %}
                     <span class="extra-small shop-text-muted tabular-nums">
-                        {{ page.publishUp|date('d.m.Y') }}
+                        {{ page.publishUp|localized_date }}
                     </span>
                 {% endif %}
             </div>

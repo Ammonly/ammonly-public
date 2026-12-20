@@ -247,6 +247,8 @@ return [
     'sync_co_none' => 'Nie modyfikuj Współwłaścicieli',
     'sync_co_owners_strategy_label' => 'Strategia Współwłaścicieli (co_owners) w warstwie docelowej',
     'sync_delete_module_pair' => 'Usuń parę modułów',
+    'sync_confirm_delete_module_pair' => 'Czy usunąć tę parę modułów wraz z mapowaniem pól?',
+    'sync_confirm_delete_field_mapping' => 'Czy usunąć to mapowanie pola?',
     'sync_enable_shared_with' => 'Uzupełniaj docelowe pole Udostępnione (shared_with)',
     'sync_entity_priority_label' => 'Kolejność encji powiązanych (CSV)',
     'sync_fallback_user_label' => 'Awaryjne ID użytkownika docelowego (0 = brak)',

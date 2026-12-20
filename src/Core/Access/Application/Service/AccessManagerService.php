@@ -311,8 +311,19 @@ final readonly class AccessManagerService implements AccessManagerServiceInterfa
         $this->resolveRepo($scope)->recompileAll();
     }
 
-    public function getUserAccessMatrix(int $userId): array
+    public function getUserAccessMatrix(int $userId, ?string $scope = null): array
     {
-        return $this->matrixCompiler->getUserAccessMatrix($userId);
+        $tier = $this->resolveTier($scope);
+        if ($tier === null || $tier->prefix() === $this->tablePrefix) {
+            return $this->matrixCompiler->getUserAccessMatrix($userId);
+        }
+        $scopedCompiler = new UserAccessMatrixCompiler(
+            $this->resolvePdo($scope),
+            $this->resolveRepo($scope),
+            $tier->prefix(),
+            new PermissionGuard($this->resolveRepo($scope))
+        );
+
+        return $scopedCompiler->getUserAccessMatrix($userId);
     }
 }

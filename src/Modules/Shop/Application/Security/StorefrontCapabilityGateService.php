@@ -29,7 +29,7 @@ use Psr\Http\Message\ServerRequestInterface;
  */
 final readonly class StorefrontCapabilityGateService
 {
-    public const int PROFILE_STOREFRONT_CUSTOMER = 1;
+    public const int PROFILE_STOREFRONT_CUSTOMER = 3;
     public const int PROFILE_STOREFRONT_GUEST = 2;
 
     /** @var list<string> Modules where `ephemeral_token` ownership blocks unauthenticated enumeration. */

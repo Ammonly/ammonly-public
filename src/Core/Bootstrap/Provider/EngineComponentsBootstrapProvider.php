@@ -121,10 +121,15 @@ final readonly class EngineComponentsBootstrapProvider
             $dependencies['translator'] ?? null,
             $dependencies['format_service'] ?? null,
             null,
-            isset($sec->permissionGuard) ? $sec->permissionGuard : null
+            isset($sec->permissionGuard) ? $sec->permissionGuard : null,
+            $basePath,
         );
         $engineFactory = new BootstrapEngineFactory($engineContext);
         $sec->twigPermissionExtension->setPermissionGuard($engineFactory->permissionGuard);
+        if ($sec->twig->hasExtension(\App\Core\Engine\Presentation\Twig\TwigUiTypeExtension::class)) {
+            $sec->twig->getExtension(\App\Core\Engine\Presentation\Twig\TwigUiTypeExtension::class)
+                ->setRegistry($engineFactory->uiTypeRegistry);
+        }
 
         return [$engineFactory, $aboutLicensesApiController, $aboutRequirementsApiController];
     }

@@ -57,6 +57,9 @@ use Yiisoft\User\CurrentUser;
  */
 final class MailModuleServiceProvider implements ServiceProviderInterface
 {
+    /** @var list<string> */
+    public const array PROVIDER_PROFILES = ['all'];
+
     /** @return array<string, mixed> */
     public function getDefinitions(): array
     {
@@ -108,45 +111,24 @@ final class MailModuleServiceProvider implements ServiceProviderInterface
                 EncryptionServiceInterface $enc
             ): \App\Modules\Mail\Application\Service\Auth\WebmailOAuth2TokenService =>
                 new \App\Modules\Mail\Application\Service\Auth\WebmailOAuth2TokenService($enc, null, null, $pdo),
-            WebmailMessageService::class => static function (
-                ContainerInterface $c
-            ): WebmailMessageService {
-                $mailRepo = $c->get(SqlMailRepository::class);
-                $coOwners = $c->get(RecordCoOwnerRepositoryInterface::class);
-                $enc = $c->get(EncryptionServiceInterface::class);
-                $registry = $c->get(MailProtocolDriverRegistryInterface::class);
-                $cache = $c->get(CacheInterface::class);
-                $oauth = $c->get(\App\Modules\Mail\Application\Service\Auth\WebmailOAuth2TokenService::class);
-                $connManager = new \App\Modules\Mail\Application\Service\Connection\WebmailConnectionManager(
-                    $mailRepo, $enc, $registry, $oauth
-                );
-                $msgCache = new \App\Modules\Mail\Application\Service\Message\WebmailMessageCacheManager($cache);
-                $folderCache = new \App\Modules\Mail\Application\Service\Folder\WebmailFolderCacheManager(
-                    $c->get(PDO::class), $cache
-                );
-                $mutation = new \App\Modules\Mail\Application\Service\Message\WebmailMessageMutationService(
-                    $connManager, $msgCache, $mailRepo, $coOwners, $folderCache
-                );
-
-                return new WebmailMessageService(
-                    $mailRepo,
-                    $coOwners,
-                    $enc,
-                    $registry,
-                    $c->get(MailHtmlSanitizerInterface::class),
-                    $c->get(MailDateFormatService::class),
-                    $c->get(SqlUserRepository::class),
-                    $cache,
-                    null,
-                    $msgCache,
-                    null,
-                    $connManager,
-                    $mutation,
-                    null,
-                    null,
-                    $oauth,
-                    $c->get(\App\Modules\Mail\Application\Service\Security\SmimeCryptoService::class)
-                );
+            WebmailMessageService::class => static function (ContainerInterface $c): WebmailMessageService {
+                return WebmailPresentationBootstrapFactory::createMessageRuntime([
+                    'mail_repo'           => $c->get(SqlMailRepository::class),
+                    'co_owners'           => $c->get(RecordCoOwnerRepositoryInterface::class),
+                    'encryption'          => $c->get(EncryptionServiceInterface::class),
+                    'registry'            => $c->get(MailProtocolDriverRegistryInterface::class),
+                    'sanitizer'           => $c->get(MailHtmlSanitizerInterface::class),
+                    'date_format'         => $c->get(MailDateFormatService::class),
+                    'user_repo'           => $c->get(SqlUserRepository::class),
+                    'cache'               => $c->get(CacheInterface::class),
+                    'pdo'                 => $c->get(PDO::class),
+                    'oauth_token_service' => $c->get(
+                        \App\Modules\Mail\Application\Service\Auth\WebmailOAuth2TokenService::class
+                    ),
+                    'smime_crypto'        => $c->get(
+                        \App\Modules\Mail\Application\Service\Security\SmimeCryptoService::class
+                    ),
+                ])['message_service'];
             },
             WebmailSenderService::class => static fn(
                 SqlMailRepository $repo,
@@ -177,8 +159,13 @@ final class MailModuleServiceProvider implements ServiceProviderInterface
                 SqlMailRepository $repo,
                 EncryptionServiceInterface $enc,
                 MailProtocolDriverRegistryInterface $registry,
+                CacheInterface $cache,
                 \App\Modules\Mail\Application\Service\Auth\WebmailOAuth2TokenService $oauthTokens
-            ): WebmailSyncService => new WebmailSyncService($pdo, $repo, $enc, $registry, null, $oauthTokens),
+            ): WebmailSyncService => new WebmailSyncService(
+                $pdo, $repo, $enc, $registry, null, $oauthTokens,
+                new \App\Modules\Mail\Application\Service\Folder\WebmailFolderCacheManager($pdo, $cache),
+                new \App\Modules\Mail\Application\Service\Message\WebmailMessageCacheManager($cache)
+            ),
             InboundEmailSyncService::class => static fn(
                 PDO $pdo,
                 SqlMailRepository $repo,

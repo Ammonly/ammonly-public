@@ -55,7 +55,7 @@
     };
 
     const clearClientAuthStorage = function () {
-        AUTH_STORAGE_PURGE_KEYS.forEach(function (key) {
+        AUTH_STORAGE_PURGE_KEYS.forEach((key) => {
             removeStorageItemSafely(globalThis.localStorage, key);
             removeStorageItemSafely(globalThis.sessionStorage, key);
         });
@@ -126,14 +126,28 @@
     const extractHtmxErrorDetails = function (status, responseText) {
         const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
         const errorId = (/Error ID[:\s]+([a-f0-9]{8,24})/i.exec(responseText) || [])[1] || '';
+        const statusFallbacks = {
+            403: __t('Access denied. You do not have permission to perform this action.'),
+            404: __t('The requested resource was not found.'),
+            405: __t('This action is not allowed.'),
+            409: __t('Conflict detected. Please refresh and try again.'),
+            429: __t('Too many requests. Please wait a moment and try again.'),
+        };
         const fallbackMsg = status >= 500
             ? __t('An error occurred while loading this section.')
-            : __t('Request could not be completed.');
+            : (statusFallbacks[status] || __t('Request could not be completed.'));
         if (!responseText || responseText.startsWith('<')) return { message: fallbackMsg, errorId };
         if (responseText.startsWith('{') || responseText.startsWith('[')) {
             return parseJsonHtmxError(responseText, fallbackMsg, errorId);
         }
         return { message: responseText.slice(0, 200), errorId };
+    };
+
+    const isHandledStepUp403 = function (xhr, responseText) {
+        const stepUpHandler = globalThis.AmmonlyMfaStepUpModal?.handleStepUpFromHtmx;
+        if (typeof stepUpHandler !== 'function') return false;
+        const hxTrigger = String(xhr.getResponseHeader?.('HX-Trigger') || '');
+        return Boolean(stepUpHandler(xhr.status, hxTrigger, responseText));
     };
 
     const renderSafeHtmxErrorAlert = function (target, message, errorId) {
@@ -165,13 +179,15 @@
         const status = xhr.status;
         const responseText = (xhr.responseText || '').trim();
         const isForm422 = status === 422 && (responseText.startsWith('<') || responseText.startsWith('{'));
-        if (status < 400 || status === 403 || detail.shouldSwap || isForm422) return;
-        if (responseText === '' && status < 500) return;
+        if (status < 400 || detail.shouldSwap || isForm422) return;
+        if (status === 403 && isHandledStepUp403(xhr, responseText)) return;
         const { message, errorId } = extractHtmxErrorDetails(status, responseText);
-        if (detail.target) {
+        if (detail.target && status !== 403 && responseText !== '') {
             renderSafeHtmxErrorAlert(detail.target, message, errorId);
         } else if (typeof globalThis.showToast === 'function') {
             globalThis.showToast(errorId ? `${message} (Error ID: ${errorId})` : message, 'danger');
+        } else if (detail.target) {
+            renderSafeHtmxErrorAlert(detail.target, message, errorId);
         }
     };
 
@@ -361,30 +377,18 @@
             ));
         };
         const tierFetch = function (input, init) {
+            const mergedInit = init?.credentials ? init : { credentials: 'same-origin', ...init };
             if (typeof input === 'string' && /^\/(?:htmx|api\/v1)\//.test(input)) {
                 const rewrite = globalThis.AmmonlyUtils?.prefixApiPath;
-                const resolvedUrl = typeof rewrite === 'function' ? rewrite(input) : input;
-                const mergedInit = init?.credentials ? init : { credentials: 'same-origin', ...init };
-                return baseFetch(resolvedUrl, mergedInit);
+                return baseFetch(typeof rewrite === 'function' ? rewrite(input) : input, mergedInit);
             }
-            if (isScopedTierApiUrl(input)) {
-                const mergedInit = init?.credentials ? init : { credentials: 'same-origin', ...init };
-                return baseFetch(input, mergedInit);
-            }
-            return baseFetch(input, init);
+            return baseFetch(input, isScopedTierApiUrl(input) ? mergedInit : init);
         };
         tierFetch.__ammonlyTierWrapped = true;
         globalThis.fetch = tierFetch;
     };
-
     installTierAwareFetchInterceptor();
-
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initHtmxCsrfHandlers);
     else initHtmxCsrfHandlers();
-
-    if (typeof globalThis.addEventListener === 'function') {
-        globalThis.addEventListener('pageshow', function (event) {
-            if (event.persisted) globalThis.location.reload();
-        });
-    }
+    globalThis.addEventListener?.('pageshow', (event) => { if (event.persisted) globalThis.location.reload(); });
 })();

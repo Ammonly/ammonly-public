@@ -13,14 +13,27 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Template\Application\Service\TemplateVariableResolver;
 use App\Modules\Documents\Application\Service\DocumentFileValidator;
 use App\Modules\Integrations\Application\Service\EmailSecurityScanner;
+use App\Core\Security\Encryption\EncryptionServiceInterface;
 use App\Modules\Mail\Application\Contract\EmailContextAssociationServiceInterface;
 use App\Modules\Mail\Application\Service\Association\EmailContextCrmResolver;
+use App\Modules\Mail\Application\Service\Auth\WebmailOAuth2TokenService;
+use App\Modules\Mail\Application\Service\Connection\WebmailConnectionManager;
+use App\Modules\Mail\Application\Service\Folder\WebmailFolderCacheManager;
+use App\Modules\Mail\Application\Service\MailDateFormatService;
+use App\Modules\Mail\Application\Service\Message\WebmailMessageCacheManager;
+use App\Modules\Mail\Application\Service\Message\WebmailMessageMutationService;
+use App\Modules\Mail\Application\Service\Security\SmimeCryptoService;
 use App\Modules\Mail\Application\Service\WebmailAuthService;
 use App\Modules\Mail\Application\Service\WebmailFolderService;
 use App\Modules\Mail\Application\Service\WebmailMessageService;
 use App\Modules\Mail\Application\Service\WebmailSenderService;
+use App\Modules\Mail\Domain\Contract\MailHtmlSanitizerInterface;
+use App\Modules\Mail\Domain\Contract\MailProtocolDriverRegistryInterface;
 use App\Modules\Mail\Domain\Contract\WebmailSenderServiceInterface;
 use App\Modules\Mail\Domain\Repository\MailRepositoryInterface;
+use App\Core\Engine\Domain\Repository\RecordCoOwnerRepositoryInterface;
+use App\Modules\User\Infrastructure\Repository\SqlUserRepository;
+use Yiisoft\Cache\CacheInterface;
 use App\Modules\Mail\Infrastructure\Repository\SqlMailRepository;
 use App\Modules\Mail\Infrastructure\Repository\SqlMailTemplateRepository;
 use App\Modules\Mail\Infrastructure\Repository\SqlWebmailCalendarInviteRepository;
@@ -49,6 +62,55 @@ use Yiisoft\User\CurrentUser;
  */
 final readonly class WebmailPresentationBootstrapFactory
 {
+    /**
+     * Builds WebmailMessageService with folder-count and message-list cache managers wired identically across DI
+     * and HTTP bootstrap runtimes.
+     *
+     * @param array<string, mixed> $deps
+     * @return array{
+     *     message_service: WebmailMessageService,
+     *     folder_cache: ?WebmailFolderCacheManager,
+     *     message_cache: WebmailMessageCacheManager
+     * }
+     */
+    public static function createMessageRuntime(array $deps): array
+    {
+        /** @var MailRepositoryInterface $mailRepo */
+        $mailRepo = $deps['mail_repo'];
+        /** @var RecordCoOwnerRepositoryInterface $coOwners */
+        $coOwners = $deps['co_owners'];
+        /** @var EncryptionServiceInterface $encryption */
+        $encryption = $deps['encryption'];
+        /** @var MailProtocolDriverRegistryInterface $registry */
+        $registry = $deps['registry'];
+        /** @var MailHtmlSanitizerInterface $sanitizer */
+        $sanitizer = $deps['sanitizer'];
+        /** @var MailDateFormatService $dateFormat */
+        $dateFormat = $deps['date_format'];
+        $userRepo = self::typed($deps, 'user_repo', SqlUserRepository::class);
+        $cache = self::typed($deps, 'cache', CacheInterface::class);
+        $pdo = self::typed($deps, 'pdo', PDO::class);
+        $oauth = self::typed($deps, 'oauth_token_service', WebmailOAuth2TokenService::class);
+        $smime = self::typed($deps, 'smime_crypto', SmimeCryptoService::class);
+
+        $connManager = new WebmailConnectionManager($mailRepo, $encryption, $registry, $oauth);
+        $msgCache = new WebmailMessageCacheManager($cache);
+        $folderCache = $pdo !== null ? new WebmailFolderCacheManager($pdo, $cache) : null;
+        $mutation = new WebmailMessageMutationService($connManager, $msgCache, $mailRepo, $coOwners, $folderCache);
+
+        $messageService = new WebmailMessageService(
+            $mailRepo, $coOwners, $encryption, $registry, $sanitizer, $dateFormat,
+            $userRepo, $cache, null, $msgCache, null, $connManager, $mutation,
+            null, null, $oauth, $smime
+        );
+
+        return [
+            'message_service' => $messageService,
+            'folder_cache'    => $folderCache,
+            'message_cache'   => $msgCache,
+        ];
+    }
+
     public static function createFromContainer(ContainerInterface $c): WebmailHtmxController
     {
         return self::createHtmxController([
@@ -236,7 +298,7 @@ final readonly class WebmailPresentationBootstrapFactory
         return [
             new EmailContextCrmResolver($pdo, null, null, null, null, null, $guard),
             new SqlMailTemplateRepository($pdo),
-            new TemplateVariableResolver($pdo),
+            new TemplateVariableResolver($pdo, defaultGuard: $guard, allowSystemContext: false),
             new SqlWebmailRecipientLookupRepository($pdo, null, $guard),
             new SqlWebmailCalendarInviteRepository($pdo, null, $guard),
             new SqlWebmailVcardContactImporter($pdo, null, $guard),

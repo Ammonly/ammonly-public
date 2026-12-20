@@ -60,15 +60,18 @@ final class TierRegistry implements ResettableCacheInterface
 
         RuntimeMemoryRegistry::register(self::class);
         $baseline = self::baselineCoreDescriptors();
+        $coreReservedNames = TierDescriptorValidator::collectReservedCoreNames($baseline);
         $discovered = $baseline;
         foreach (self::collectManifestFiles($root) as $manifestFile) {
             $loaded = self::loadManifestArray($manifestFile);
             if ($loaded !== null) {
                 $merged = self::inheritBaselineDefaultsIfOmitted($loaded, $baseline);
                 $desc = TierDescriptor::fromManifestArray($merged, $manifestFile, $root);
+                TierDescriptorValidator::assertValidExtensionIdentity($desc, $loaded, $coreReservedNames);
                 $discovered[$desc->name] = $desc;
             }
         }
+        TierDescriptorValidator::assertNoCollisions($discovered);
 
         uasort($discovered, static fn(TierDescriptor $a, TierDescriptor $b): int => $a->id <=> $b->id);
         self::$descriptorsByRoot[$root] = $discovered;
@@ -85,14 +88,17 @@ final class TierRegistry implements ResettableCacheInterface
     public static function discoverPhysical(string $rootDir): array
     {
         $root = self::getRootDir($rootDir);
+        $coreReservedNames = TierDescriptorValidator::collectReservedCoreNames(self::baselineCoreDescriptors());
         $discovered = [];
         foreach (self::collectManifestFiles($root) as $manifestFile) {
             $loaded = self::loadManifestArray($manifestFile);
             if ($loaded !== null) {
                 $desc = TierDescriptor::fromManifestArray($loaded, $manifestFile, $root);
+                TierDescriptorValidator::assertValidExtensionIdentity($desc, $loaded, $coreReservedNames);
                 $discovered[$desc->name] = $desc;
             }
         }
+        TierDescriptorValidator::assertNoCollisions($discovered);
 
         uasort($discovered, static fn(TierDescriptor $a, TierDescriptor $b): int => $a->id <=> $b->id);
 

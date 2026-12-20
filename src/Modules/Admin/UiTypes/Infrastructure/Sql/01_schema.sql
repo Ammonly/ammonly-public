@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS `p_core_uitype_records` (
     `icon_class` VARCHAR(64) NULL DEFAULT NULL,
     `is_searchable_type` TINYINT(1) NOT NULL DEFAULT 0,
     `supports_placeholder` TINYINT(1) NOT NULL DEFAULT 1,
+    `owner_module` VARCHAR(64) NULL DEFAULT NULL COMMENT 'Owning module slug (NULL = core platform)',
     `status` VARCHAR(32) NOT NULL DEFAULT 'active' COMMENT 'UIType status',
     `special_access` TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '0=Hidden/System, 1=Available, 2=Archived, 3=Deleted',
     `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),

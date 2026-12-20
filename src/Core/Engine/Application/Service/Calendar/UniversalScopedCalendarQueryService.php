@@ -21,6 +21,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
@@ -173,10 +174,11 @@ final readonly class UniversalScopedCalendarQueryService
         PermissionContext $context,
         string $activePrefix
     ): bool {
-        $helpdeskPrefix = AppTier::helpdesk()->prefix();
+        $isCompanyScoped = TierAccessPolicy::hasCompanyIsolationForContext($context)
+            || ($activePrefix !== '' && TierAccessPolicy::hasCompanyIsolationForPrefix($activePrefix));
         if (
             $this->guard === null
-            || ($activePrefix !== $helpdeskPrefix && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
+            || !$isCompanyScoped
             || $this->guard->canView($context, 'all_companies', $parentMod)
             || !array_key_exists('company_id', $parentRow)
         ) {

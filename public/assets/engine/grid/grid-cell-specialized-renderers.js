@@ -18,7 +18,10 @@
         : String(val ?? "").replace(/[&<>"']/g, (c) => (
             { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
         ));
-
+    function pickDisplay(val, key, record) {
+        const d = record && key ? (record[`${key}_display`] ?? record[`${key}_label`]) : undefined;
+        return d !== undefined && d !== null && d !== "" ? d : val;
+    }
     function resolvePolymorphicTarget(val, key, record) {
         let targetModule = record?.[key + "_module"] || "";
         let targetId = record?.[key + "_id"] ?? null;
@@ -26,10 +29,9 @@
             [targetModule, targetId] = val.split(":");
         }
         const fallbackVal = (record?.[key] && !String(record[key]).includes(":")) ? record[key] : "";
-        const text = formatValue(record?.[key + "_label"] ?? fallbackVal).trim() || (targetId ? `#${targetId}` : "-");
+        const text = formatValue(pickDisplay(fallbackVal, key, record)).trim() || (targetId ? `#${targetId}` : "-");
         return { modStr: String(targetModule || "").trim(), idStr: String(targetId ?? "").trim(), text };
     }
-
     function buildSafeEntityHref(modStr, idStr) {
         if (!/^[a-z0-9_-]+$/i.test(modStr) || !/^\d+$/.test(idStr)) return "#";
         const rawHref = `/${modStr}/${idStr}`;
@@ -38,14 +40,12 @@
             ?? (base && !rawHref.startsWith(`${base}/`) ? `${base}${rawHref}` : rawHref);
         return sanitizeRelationHref(prefixed);
     }
-
     function sanitizeRelationHref(prefixedHref) {
         if (typeof globalThis.AmmonlySafeRedirector?.sanitizeUrl === "function") {
             return globalThis.AmmonlySafeRedirector.sanitizeUrl(prefixedHref, "#");
         }
         return /^\/(?![/\\])[^\u0000-\u001F\u007F\\]*$/.test(prefixedHref) ? prefixedHref : "#";
     }
-
     function formatValue(val) {
         if (val === null || val === undefined) return "";
         if (typeof val === "string") return val;
@@ -54,15 +54,25 @@
         return "";
     }
 
+    function splitRawMultiValues(source) {
+        if (Array.isArray(source)) return source;
+        const str = formatValue(source).trim();
+        if (str === "" || str === "[]") return [];
+        if (str.startsWith("[") && str.endsWith("]")) {
+            try { const parsed = JSON.parse(str); return Array.isArray(parsed) ? parsed : []; } catch { return []; }
+        }
+        return str.split(",");
+    }
+    function toPrimaryBadges(items) {
+        return items.map((p) => String(p ?? "").trim()).filter(Boolean)
+            .map((label) => ({ label, color: "primary", icon: "" }));
+    }
     function parseMultiSelectBadges(val, key, record) {
         if (Array.isArray(record?.[key + "_badges"])) return record[key + "_badges"];
-        const str = formatValue(val).trim();
-        if (str === "" || str === "[]") return [];
-        let parts = [];
-        if (str.startsWith("[") && str.endsWith("]")) { try { parts = JSON.parse(str); } catch { parts = []; } }
-        else { parts = str.split(","); }
-        return (Array.isArray(parts) ? parts : []).map((p) => String(p ?? "").trim())
-            .filter(Boolean).map((label) => ({ label, color: "primary", icon: "" }));
+        if (Array.isArray(record?.[key + "_labels"]) && record[key + "_labels"].length > 0) {
+            return toPrimaryBadges(record[key + "_labels"]);
+        }
+        return toPrimaryBadges(splitRawMultiValues(pickDisplay(val, key, record)));
     }
     function buildMultiSelectBadgeEl(badge, relModule, canViewRel) {
         const color = SAFE_COLORS.has(String(badge?.color || "")) ? badge.color : "primary";
@@ -129,8 +139,8 @@
             a.style.maxWidth = "220px";
             return a;
         },
-        datetime_picker: function (val) {
-            const str = formatValue(val).trim();
+        datetime_picker: function (val, key, record) {
+            const str = formatValue(pickDisplay(val, key, record)).trim();
             if (str === "") return document.createTextNode("-");
             if (str.startsWith("<time") && str.endsWith("</time>")) {
                 try {
@@ -153,13 +163,12 @@
                     }
                 } catch (err) { globalThis.AmmonlyDebug?.(err); }
             }
-            const cleanDt = str.replace(/\.\d{1,6}$/, "");
+            const cleanDt = escapeHtml(str.replace(/\.\d{1,6}$/, ""));
             return Object.assign(document.createElement("span"), {
                 className: "text-nowrap d-inline-flex align-items-center gap-1 font-monospace fs-7",
-                innerHTML: `<i class="bi bi-clock text-secondary small"></i> ${escapeHtml(cleanDt)}`,
+                innerHTML: `<i class="bi bi-clock text-secondary small"></i> ${cleanDt}`,
             });
         },
-
         json_display: function (val) {
             const str = formatValue(val).trim();
             if (str === "" || str === "{}" || str === "[]") return document.createTextNode("-");
@@ -187,43 +196,36 @@
                 className: "badge bg-dark-lt font-monospace", textContent: "{ JSON }", title: str,
             });
         },
-
         color_picker: function (val) {
             const raw = formatValue(val).trim() || "primary";
             const span = document.createElement("span");
             if (raw.startsWith("#")) {
                 span.className = "badge d-inline-flex align-items-center gap-1.5 px-2 py-0.5 border font-monospace";
                 Object.assign(span.style, { backgroundColor: `${raw}20`, color: raw, borderColor: `${raw}40` });
-                const circle = Object.assign(document.createElement("span"), {
-                    className: "rounded-circle d-inline-block flex-shrink-0",
-                });
+                const circle = document.createElement("span");
+                circle.className = "rounded-circle d-inline-block flex-shrink-0";
                 Object.assign(circle.style, { width: "8px", height: "8px", backgroundColor: raw });
                 span.append(circle, document.createTextNode(raw.toUpperCase()));
                 return span;
             }
-            span.className =
-                `badge bg-${escapeHtml(raw)}-subtle text-${escapeHtml(raw)} ` +
-                `border border-${escapeHtml(raw)}-subtle d-inline-flex align-items-center gap-1.5 px-2 py-0.5`;
-            span.innerHTML =
-                `<span class="rounded-circle d-inline-block bg-${escapeHtml(raw)}" ` +
-                `style="width:8px;height:8px;"></span><span class="text-capitalize">${escapeHtml(raw)}</span>`;
+            const safe = escapeHtml(raw);
+            span.className = `badge bg-${safe}-subtle text-${safe} border border-${safe}-subtle ` +
+                "d-inline-flex align-items-center gap-1.5 px-2 py-0.5";
+            span.innerHTML = `<span class="rounded-circle d-inline-block bg-${safe}" ` +
+                `style="width:8px;height:8px;"></span><span class="text-capitalize">${safe}</span>`;
             return span;
         },
-
         multi_image: function (val) {
             let items = Array.isArray(val) ? val : [];
             if (!Array.isArray(val) && typeof val === "string" && val.trim() !== "") {
-                try {
-                    const parsed = JSON.parse(val);
-                    if (Array.isArray(parsed)) items = parsed;
-                } catch (err) { globalThis.AmmonlyDebug?.(err); }
+                try { const p = JSON.parse(val); if (Array.isArray(p)) items = p; }
+                catch (err) { globalThis.AmmonlyDebug?.(err); }
             }
             if (items.length === 0) return document.createTextNode("-");
             const first = items[0] || {};
             const thumbSrc = first.thumb || first.path || "";
-            const container = Object.assign(document.createElement("div"), {
-                className: "d-inline-flex align-items-center gap-1.5",
-            });
+            const container = document.createElement("div");
+            container.className = "d-inline-flex align-items-center gap-1.5";
             if (thumbSrc) {
                 const img = Object.assign(document.createElement("img"), {
                     src: thumbSrc, alt: first.name || "Photo", loading: "lazy",
@@ -240,7 +242,6 @@
             }
             return container;
         },
-
         star_rating: function (val) {
             const num = Number.parseInt(String(val), 10);
             if (Number.isNaN(num) || num <= 0) return document.createTextNode("-");
@@ -251,9 +252,9 @@
             container.setAttribute("aria-label", `${clamped} / 5`);
             for (let i = 1; i <= 5; i++) {
                 const cls = i <= clamped ? "bi-star-fill text-warning" : "bi-star text-muted opacity-25";
-                container.appendChild(Object.assign(document.createElement("i"), {
-                    className: `bi ${cls} fs-6 me-0.5 star-rating__grid-star`,
-                }));
+                const star = document.createElement("i");
+                star.className = `bi ${cls} fs-6 me-0.5 star-rating__grid-star`;
+                container.appendChild(star);
             }
             const badge = Object.assign(document.createElement("span"), {
                 className: "badge bg-warning-subtle text-warning border border-warning-subtle " +
@@ -263,17 +264,14 @@
             container.appendChild(badge);
             return container;
         },
-
         multi_select: function (val, key, record, relModule, _moduleName, canViewRel) {
             const items = parseMultiSelectBadges(val, key, record);
             if (items.length === 0) return document.createTextNode("-");
-            const allLabels = items.map((b) => __t(String(b?.label || b?.raw || ""))).filter(Boolean);
+            const title = items.map((b) => __t(String(b?.label || b?.raw || ""))).filter(Boolean).join(", ");
             const wrap = Object.assign(document.createElement("div"), {
-                className: "d-inline-flex flex-wrap align-items-center gap-1", title: allLabels.join(", "),
+                className: "d-inline-flex flex-wrap align-items-center gap-1", title,
             });
-            for (const badge of items.slice(0, 3)) {
-                wrap.appendChild(buildMultiSelectBadgeEl(badge, relModule, canViewRel));
-            }
+            items.slice(0, 3).forEach((b) => wrap.appendChild(buildMultiSelectBadgeEl(b, relModule, canViewRel)));
             if (items.length > 3) {
                 wrap.appendChild(Object.assign(document.createElement("span"), {
                     className: "badge bg-secondary-subtle text-secondary border border-secondary-subtle small px-1.5",
@@ -282,24 +280,23 @@
             }
             return wrap;
         },
-
         favorite: function (val, _key, record, _relModule, moduleName) {
             const isFav = Boolean(val == 1 || val === true || record?.is_favorite == 1);
             return createToggleButton(record, moduleName, "btn-ghost-warning js-grid-toggle-favorite", "isFavorite",
                 isFav, isFav ? __t("Remove from favorites") : __t("Add to favorites"),
                 isFav ? "bi-star-fill text-warning" : "bi-star text-secondary opacity-50");
         },
-
         pin: function (val, _key, record, _relModule, moduleName) {
             const isPin = Boolean(val == 1 || val === true || record?.is_pinned == 1);
             return createToggleButton(record, moduleName, "btn-ghost-danger js-grid-toggle-pin", "isPinned",
                 isPin, isPin ? __t("Unpin record") : __t("Pin record"),
                 isPin ? "bi-pin-angle-fill text-danger" : "bi-pin-angle text-secondary opacity-50");
         },
-
         relation_polymorphic: function (val, key, record, _relModule, _moduleName, canViewRel) {
             const isUnlinked = Boolean(record?.[key + "_unlinked"]);
-            if (isUnlinked && !record?.[key + "_label"]) return document.createTextNode("-");
+            if (isUnlinked && !(record?.[key + "_display"] ?? record?.[key + "_label"])) {
+                return document.createTextNode("-");
+            }
             const { modStr, idStr, text } = resolvePolymorphicTarget(val, key, record);
             if (text === "" || text === "-") return document.createTextNode("-");
             if (canViewRel === false || canViewRel === 0 || isUnlinked) {
@@ -351,10 +348,12 @@
                 innerHTML: `<i class="bi bi-file-earmark-richtext text-secondary small"></i> ${escapeHtml(truncated)}`,
             });
         },
-        sla_countdown_badge: function (val, _key, record) {
-            const str = formatValue(val).trim().replace(/\.\d{1,6}$/, "");
+        sla_countdown_badge: function (val, key, record) {
+            const str = formatValue(pickDisplay(val, key, record)).trim().replace(/\.\d{1,6}$/, "");
             if (str === "") return document.createTextNode("-");
-            const isPaused = record?.sla_is_paused === 1 || record?.sla_is_paused === "1";
+            const isPaused = record?.sla_is_paused === 1
+                || record?.sla_is_paused === "1"
+                || record?.sla_is_paused === true;
             const status = String(record?.sla_status || "within_sla");
             const cls = isPaused ? "secondary" : ({ breached: "danger", at_risk: "warning" }[status] || "success");
             const iconCls = isPaused ? "bi-pause-circle-fill" : "bi-stopwatch-fill";
@@ -366,15 +365,16 @@
             });
         },
     };
-
     function createToggleButton(record, moduleName, extraCls, dataProp, isActive, title, iconCls) {
         const btn = Object.assign(document.createElement("button"), {
             type: "button", className: `btn btn-icon btn-sm ${extraCls}`, title,
             innerHTML: `<i class="bi ${iconCls} fs-5"></i>`,
         });
-        btn.dataset.recordId = String(record?.id || "");
-        btn.dataset.module = String(moduleName || record?.module_name || "");
-        btn.dataset[dataProp] = isActive ? "1" : "0";
+        Object.assign(btn.dataset, {
+            recordId: String(record?.id || ""),
+            module: String(moduleName || record?.module_name || ""),
+            [dataProp]: isActive ? "1" : "0",
+        });
         btn.setAttribute("aria-label", title);
         Object.assign(btn.style, { width: "28px", height: "28px" });
         return btn;

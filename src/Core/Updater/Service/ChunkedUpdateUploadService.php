@@ -8,10 +8,11 @@ namespace App\Core\Updater\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Security\Validation\FileValidatorService;
 use App\Core\Updater\Exception\UpdaterException;
 use App\Shared\Infrastructure\Filesystem\SafeDirectory;
 use FilesystemIterator;
-use finfo;
+use InvalidArgumentException;
 use Psr\Http\Message\StreamInterface;
 use Psr\Http\Message\UploadedFileInterface;
 use Yiisoft\Files\FileHelper;
@@ -33,17 +34,14 @@ final readonly class ChunkedUpdateUploadService
     private const int STREAM_BUFFER_BYTES = 1_048_576;
     private const string CHUNK_DIR_PREFIX = 'chunk_upl_';
     private const string UPLOAD_ID_REGEX = '/\A[a-f0-9]{32}\z/';
-    private const string ZIP_LOCAL_HEADER_MAGIC = "PK\x03\x04";
-    private const string ZIP_EMPTY_ARCHIVE_MAGIC = "PK\x05\x06";
     private const string ERR_BAD_ZIP_MAGIC = 'Invalid ZIP magic bytes rejected.';
     private const string PART_PATH_FMT = '%s/part_%04d.bin';
     private const string REL_META_FILE = '/meta.json';
-    private const array ALLOWED_ZIP_MIMES = [
-        'application/zip', 'application/x-zip-compressed', 'application/octet-stream',
-    ];
 
-    public function __construct(private string $projectRoot)
-    {
+    public function __construct(
+        private string $projectRoot,
+        private FileValidatorService $fileValidator = new FileValidatorService(),
+    ) {
     }
 
     public function writeVerifiedSingleUpload(UploadedFileInterface $file): string
@@ -370,16 +368,17 @@ final readonly class ChunkedUpdateUploadService
 
     private function assertAllowedZipMimeOrUnlink(string $zipPath): void
     {
-        $mime = strtolower((string) (new finfo(FILEINFO_MIME_TYPE))->file($zipPath));
-        if (!in_array($mime, self::ALLOWED_ZIP_MIMES, true)) {
+        try {
+            $this->fileValidator->assertValidZipFile($zipPath);
+        } catch (InvalidArgumentException $e) {
             @unlink($zipPath);
-            throw new UpdaterException(sprintf('Disallowed archive MIME type "%s" rejected.', $mime));
+            throw new UpdaterException($e->getMessage(), 0, $e);
         }
     }
 
     private function hasZipMagicHeader(string $fourBytes): bool
     {
-        return $fourBytes === self::ZIP_LOCAL_HEADER_MAGIC || $fourBytes === self::ZIP_EMPTY_ARCHIVE_MAGIC;
+        return strlen($fourBytes) === 4 && $this->fileValidator->hasZipMagicBytes($fourBytes);
     }
 
     private function resolveSessionDirectory(string $uploadId): string

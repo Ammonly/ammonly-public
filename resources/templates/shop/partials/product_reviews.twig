@@ -174,7 +174,7 @@
                                 {{ ui.stars(r.rating) }}
                             </div>
                             <time class="shop-text-muted extra-small tabular-nums">
-                                {{ r.created_at|date('d.m.Y') }}
+                                {{ r.created_at|localized_date }}
                             </time>
                         </div>
 
@@ -223,7 +223,7 @@
                                     </strong>
                                     {% if r.seller_reply_at %}
                                         <span class="shop-text-muted extra-small ms-auto tabular-nums">
-                                            {{ r.seller_reply_at|date('d.m.Y') }}
+                                            {{ r.seller_reply_at|localized_date }}
                                         </span>
                                     {% endif %}
                                 </div>

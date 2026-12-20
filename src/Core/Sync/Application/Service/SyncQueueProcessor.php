@@ -181,7 +181,7 @@ final readonly class SyncQueueProcessor
                 $profileId,
                 $operation
             );
-        } catch (Exception $e) {
+        } catch (\Exception|\Error $e) {
             return [
                 'status' => 'failed',
                 'error'  => $e->getMessage() !== '' ? $e->getMessage() : $e::class,
@@ -208,7 +208,7 @@ final readonly class SyncQueueProcessor
                 'error'      => 'SQLSTATE 40001 serialization conflict: ' . $retryException->getMessage(),
                 'fast_retry' => true,
             ];
-        } catch (Exception $e) {
+        } catch (\Exception|\Error $e) {
             return [
                 'status' => 'failed',
                 'error'  => $e->getMessage() !== '' ? $e->getMessage() : $e::class,

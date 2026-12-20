@@ -15,6 +15,7 @@ use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Service\OfflineHtmlRenderer;
 use App\Core\Updater\Service\OfflineModeService;
+use App\Shared\Infrastructure\Http\ApiJsonResponder;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -166,26 +167,31 @@ final readonly class OfflineModeMiddleware implements MiddlewareInterface
             || str_contains(strtolower($request->getHeaderLine('Accept')), 'application/json')
             || $request->hasHeader('HX-Request');
 
-        $response = $this->responseFactory->createResponse(503)
-            ->withHeader('Retry-After', (string) $retryAfter)
-            ->withHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-
         if ($isJson) {
             $fallbackMsg = 'Service is temporarily in administrative offline mode. Please retry shortly.';
-            $payload = (string) json_encode([
-                'success' => false,
-                'error'   => [
+            $effectiveMsg = $message !== '' ? $message : $fallbackMsg;
+
+            return (new ApiJsonResponder($this->responseFactory))->payload([
+                'success'     => false,
+                'status'      => false,
+                'http_status' => 503,
+                'error_code'  => 'SYSTEM_OFFLINE',
+                'message'     => $effectiveMsg,
+                'error'       => [
                     'code'        => 'SYSTEM_OFFLINE',
-                    'message'     => $message !== '' ? $message : $fallbackMsg,
+                    'message'     => $effectiveMsg,
                     'tier'        => $this->activeTier->value,
                     'retry_after' => $retryAfter,
                 ],
-            ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-            $response->getBody()->write($payload);
-
-            return $response->withHeader('Content-Type', 'application/json; charset=UTF-8');
+            ], 503)
+                ->withHeader('Content-Type', 'application/json; charset=UTF-8')
+                ->withHeader('Retry-After', (string) $retryAfter)
+                ->withHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
         }
 
+        $response = $this->responseFactory->createResponse(503)
+            ->withHeader('Retry-After', (string) $retryAfter)
+            ->withHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
         $locale = $this->resolveLocale($request);
         $response->getBody()->write(OfflineHtmlRenderer::renderOfflineMode($locale, $message, $retryAfter));
 

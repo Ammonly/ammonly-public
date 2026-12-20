@@ -15,6 +15,7 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
@@ -107,46 +108,65 @@ final readonly class Relation360RecordQueryHelper
         $reader = new RecordSecurityRowReader();
         foreach (self::PARENT_FK_MAP as $fk => $meta) {
             $pid = (int) ($record[$fk] ?? 0);
-            if ($pid <= 0) {
+            $fieldBlocked = $parentModuleName !== '' && !$guard->canField($context, $parentModuleName, $fk, 'read');
+            if ($pid <= 0 || $fieldBlocked) {
                 continue;
             }
-            if ($parentModuleName !== '' && !$guard->canField($context, $parentModuleName, $fk, 'read')) {
-                continue;
+            $spec = ['fk' => $fk, 'pid' => $pid, 'meta' => $meta, 'extra_cols' => $extraCols];
+            $link = $this->resolveAuthorizedParentFkLink($pdo, $prefix, $spec, $reader, $context, $guard);
+            if ($link !== null) {
+                $links[] = $link;
             }
-            if (!$guard->canView($context, 'module', $meta['module'])) {
-                continue;
-            }
-            $modRow = $this->catalog->findActiveModuleRow($pdo, $prefix, $meta['module']);
-            $table = $this->catalog->resolvePhysicalTable($pdo, $prefix, $meta['module'], $modRow);
-            $row = $table !== null ? $reader->fetch($pdo, $table, $pid, $extraCols) : null;
-            if (
-                $row === null
-                || ((int) ($row['special_access'] ?? 1) !== 1)
-                || !$this->passesHelpdeskCompanyRow($prefix, $meta['module'], $row, $context, $guard)
-                || !$guard->canRecord($context, $row + ['module_name' => $meta['module']], 'read')
-            ) {
-                continue;
-            }
-            $safeRow = $this->projector->filterReadableColumns($row, $meta['module'], $context, $guard);
-            $route = (string) ($modRow['route_url'] ?? ('/' . str_replace('_', '-', $meta['module'])));
-            $links[] = [
-                'field' => $fk, 'module' => $meta['module'], 'label' => $meta['label'], 'icon' => $meta['icon'],
-                'id' => $pid, 'title' => $this->projector->extractDisplayTitle($safeRow),
-                'url' => rtrim($route, '/') . '/' . $pid, 'email' => (string) ($safeRow['email'] ?? ''),
-                'phone' => (string) ($safeRow['phone'] ?? $safeRow['mobile'] ?? ''),
-            ];
         }
 
         return (new Relation360PolymorphicHydrator($this->projector, $this->catalog))
             ->appendOutboundPolymorphicParentLinks(
                 $pdo, $prefix,
-                [
-                    'module_name' => $parentModuleName,
-                    'record_id' => (int) ($record['id'] ?? 0),
-                    'probe_companion' => $probeCompanionTable,
-                ],
+                ['module_name' => $parentModuleName, 'record_id' => (int) ($record['id'] ?? 0),
+                    'probe_companion' => $probeCompanionTable],
                 $record, $links, $context, $guard
             );
+    }
+
+    /**
+     * @param array{
+     *     fk: string, pid: int, meta: array{module: string, label: string, icon: string}, extra_cols: list<string>
+     * } $spec
+     * @return array<string, mixed>|null
+     */
+    private function resolveAuthorizedParentFkLink(
+        PDO $pdo, string $prefix, array $spec, RecordSecurityRowReader $reader,
+        PermissionContext $context, PermissionGuard $guard,
+    ): ?array {
+        $meta = $spec['meta'];
+        if (!$guard->canView($context, 'module', $meta['module'])) {
+            return null;
+        }
+        $modRow = $this->catalog->findActiveModuleRow($pdo, $prefix, $meta['module']);
+        $table = $this->catalog->resolvePhysicalTable($pdo, $prefix, $meta['module'], $modRow);
+        $row = $table !== null ? $reader->fetch($pdo, $table, $spec['pid'], $spec['extra_cols']) : null;
+        if (
+            $row === null
+            || ((int) ($row['special_access'] ?? 1) !== 1)
+            || !$this->passesHelpdeskCompanyRow($prefix, $meta['module'], $row, $context, $guard)
+            || !$guard->canRecord($context, $row + ['module_name' => $meta['module']], 'read')
+        ) {
+            return null;
+        }
+        $safeRow = $this->projector->filterReadableColumns($row, $meta['module'], $context, $guard);
+        $route = (string) ($modRow['route_url'] ?? ('/' . str_replace('_', '-', $meta['module'])));
+        $itemUrl = rtrim($route, '/') . '/' . $spec['pid'];
+        $canEdit = $guard->canAction($context, 'edit', $meta['module'])
+            && (int) ($row['is_locked'] ?? 0) !== 1
+            && $guard->canRecord($context, $row + ['module_name' => $meta['module']], 'edit');
+
+        return [
+            'field' => $spec['fk'], 'module' => $meta['module'], 'label' => $meta['label'], 'icon' => $meta['icon'],
+            'id' => $spec['pid'], 'title' => $this->projector->extractDisplayTitle($safeRow),
+            'url' => $itemUrl, 'email' => (string) ($safeRow['email'] ?? ''),
+            'phone' => (string) ($safeRow['phone'] ?? $safeRow['mobile'] ?? ''),
+            'can_edit' => $canEdit, 'edit_url' => $canEdit ? ($itemUrl . '/edit') : '',
+        ];
     }
 
     /** @return array<string, mixed>|null */
@@ -207,7 +227,7 @@ final readonly class Relation360RecordQueryHelper
         $orderCol = in_array('start_date', $cols, true) ? 'start_date' : 'id';
         $sel = $this->projector->buildSafeSelectColumns($cols, '', $pdo, $table);
         $sql = "SELECT {$sel} FROM " . SqlIdentifierValidator::quote($table)
-            . " WHERE {$where} ORDER BY `{$orderCol}` DESC LIMIT 40";
+            . " WHERE {$where} ORDER BY `{$orderCol}` DESC LIMIT 100";
 
         return $this->projector->packageHydratedRelation(
             $def, $targetMod, $fkKey, '1:M', $this->catalog->safeFetch($pdo, $sql, $params), $context, $guard
@@ -250,22 +270,17 @@ final readonly class Relation360RecordQueryHelper
         $rawPivot = (string) ($mmDef['intermediate_table'] ?? '');
         $pivotTable = TierRegistry::replaceTablePrefix($rawPivot, $prefix);
         $targetTable = ($targetMod !== '' && $guard->canView($context, 'module', $targetMod))
-            ? $this->catalog->resolvePhysicalTable($pdo, $prefix, $targetMod, $targetRow)
-            : null;
+            ? $this->catalog->resolvePhysicalTable($pdo, $prefix, $targetMod, $targetRow) : null;
         $pivotCols = SqlIdentifierValidator::isValid($pivotTable)
-            ? array_keys(SqlTableSchemaHelper::getTableColumns($pdo, $pivotTable))
-            : [];
+            ? array_keys(SqlTableSchemaHelper::getTableColumns($pdo, $pivotTable)) : [];
         $targetCols = $targetTable !== null
-            ? array_keys(SqlTableSchemaHelper::getTableColumns($pdo, $targetTable))
-            : [];
+            ? array_keys(SqlTableSchemaHelper::getTableColumns($pdo, $targetTable)) : [];
         $pivotJoin = $this->buildMmPivotJoinSpec($sourceModule, $targetMod, $recordId, $pivotCols);
         $hdFragment = ($targetTable !== null && $targetCols !== [] && $pivotJoin !== null)
-            ? $this->buildHelpdeskCompanyFragment($prefix, $targetMod, $targetCols, $context, $guard, 't.')
-            : null;
+            ? $this->buildHelpdeskCompanyFragment($prefix, $targetMod, $targetCols, $context, $guard, 't.') : null;
         if ($targetTable === null || $hdFragment === null || $pivotJoin === null) {
             return null;
         }
-
         [$joinCond, $where, $pivotParams] = $pivotJoin;
         $params = array_merge($pivotParams, $hdFragment[1]);
         $sel = $this->projector->buildSafeSelectColumns($targetCols, 't.', $pdo, $targetTable);
@@ -273,32 +288,23 @@ final readonly class Relation360RecordQueryHelper
             $where .= ' AND t.`special_access` = 1';
         }
         $where .= $hdFragment[0];
-
         $sql = "SELECT {$sel} FROM " . SqlIdentifierValidator::quote($targetTable) . ' t '
             . 'INNER JOIN ' . SqlIdentifierValidator::quote($pivotTable) . " p ON ({$joinCond}) "
-            . "WHERE {$where} ORDER BY t.`id` DESC LIMIT 40";
-
+            . "WHERE {$where} ORDER BY t.`id` DESC LIMIT 100";
         $meta = array_merge($mmDef, [
-            'target_module_label' => $targetRow['label'] ?? '',
-            'target_route_url'    => $targetRow['route_url'] ?? '',
-            'target_icon'         => $targetRow['icon_class'] ?? 'bi bi-link-45deg',
+            'target_module_label' => $targetRow['label'] ?? '', 'target_route_url' => $targetRow['route_url'] ?? '',
+            'target_icon' => $targetRow['icon_class'] ?? 'bi bi-link-45deg',
         ]);
-        $guessFk = self::ENTITY_FK_GUESS[$sourceModule] ?? '';
 
         return $this->projector->packageHydratedRelation(
-            $meta, $targetMod, $guessFk, 'M:M', $this->catalog->safeFetch($pdo, $sql, $params), $context, $guard
+            $meta, $targetMod, self::ENTITY_FK_GUESS[$sourceModule] ?? '', 'M:M',
+            $this->catalog->safeFetch($pdo, $sql, $params), $context, $guard
         );
     }
 
-    /**
-     * @param list<string> $pivotCols
-     * @return array{0: string, 1: string, 2: array<string, mixed>}|null
-     */
+    /** @param list<string> $pivotCols @return array{0: string, 1: string, 2: array<string, mixed>}|null */
     private function buildMmPivotJoinSpec(
-        string $sourceModule,
-        string $targetMod,
-        int $recordId,
-        array $pivotCols,
+        string $sourceModule, string $targetMod, int $recordId, array $pivotCols,
     ): ?array {
         $isPolyPair = count(array_intersect(
             ['source_module', 'source_id', 'target_module', 'target_id'],
@@ -356,10 +362,9 @@ final readonly class Relation360RecordQueryHelper
         string $prefix, string $targetMod, array $cols,
         PermissionContext $context, PermissionGuard $guard, string $aliasPrefix = '',
     ): ?array {
-        if (
-            ($prefix !== AppTier::helpdesk()->prefix() && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
-            || $guard->canView($context, 'all_companies', $targetMod)
-        ) {
+        $isCompanyScoped = TierAccessPolicy::hasCompanyIsolationForContext($context)
+            || ($prefix !== '' && TierAccessPolicy::hasCompanyIsolationForPrefix($prefix));
+        if (!$isCompanyScoped || $guard->canView($context, 'all_companies', $targetMod)) {
             return ['', []];
         }
         if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {
@@ -380,10 +385,9 @@ final readonly class Relation360RecordQueryHelper
     public function passesHelpdeskCompanyRow(
         string $prefix, string $mod, array $row, PermissionContext $context, PermissionGuard $guard,
     ): bool {
-        if (
-            ($prefix !== AppTier::helpdesk()->prefix() && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
-            || $guard->canView($context, 'all_companies', $mod)
-        ) {
+        $isCompanyScoped = TierAccessPolicy::hasCompanyIsolationForContext($context)
+            || ($prefix !== '' && TierAccessPolicy::hasCompanyIsolationForPrefix($prefix));
+        if (!$isCompanyScoped || $guard->canView($context, 'all_companies', $mod)) {
             return true;
         }
 

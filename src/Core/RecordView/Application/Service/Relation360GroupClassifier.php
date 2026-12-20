@@ -8,6 +8,8 @@ namespace App\Core\RecordView\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
+
 /**
  * Classifies hydrated 360° relation descriptors into domain portfolio buckets
  * (`sales`, `operations`, `finance_docs`) and 0-count quick-create action pills.
@@ -46,6 +48,10 @@ final readonly class Relation360GroupClassifier
         ];
         $quickCreate = [];
 
+        $defaultLimit = max(3, min(25, RuntimeSettingResolver::getInt('record_360_relation_default_limit')));
+        $allowedLimits = array_values(array_unique([3, 5, 10, 15, 25, $defaultLimit]));
+        sort($allowedLimits);
+
         foreach ($relations as $rel) {
             $tMod = (string) ($rel['target_module'] ?? '');
             if ($this->isExcludedFromPortfolio($tMod)) {
@@ -59,6 +65,11 @@ final readonly class Relation360GroupClassifier
                 }
                 continue;
             }
+            $pool = is_array($enriched['all_items'] ?? null) ? $enriched['all_items'] : ($enriched['items'] ?? []);
+            $enriched['paged_items'] = $pool;
+            $enriched['items'] = array_slice($pool, 0, $defaultLimit);
+            $enriched['page_limit'] = $defaultLimit;
+            $enriched['allowed_limits'] = $allowedLimits;
             $buckets[$this->resolveBucketKey($tMod)]['tabs'][] = $enriched;
         }
 

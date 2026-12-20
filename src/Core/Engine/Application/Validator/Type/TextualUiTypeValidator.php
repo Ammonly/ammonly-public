@@ -50,14 +50,14 @@ final readonly class TextualUiTypeValidator
     public function validate(FieldMetadata $field, mixed $value): ?string
     {
         return match ($field->uitypeName) {
-            'string_input', 'string' => $this->validateStringInput($field, $value),
-            'text_area', 'textarea'  => $this->validateTextArea($field, $value),
-            'email_input', 'email'   => $this->validateEmail($field, $value),
-            'url_input', 'url', 'website' => $this->validateUrl($field, $value),
-            'ip_address'             => $this->validateIpAddress($field, $value),
-            'phone_input', 'phone', 'tel' => $this->validatePhone($field, $value),
-            'autonumber', 'prefix_number' => $this->validateAutonumber($field, $value),
-            'password_input', 'password'  => $this->validatePassword($field, $value),
+            'string_input', 'string', 'text', 'string_text', '1001' => $this->validateStringInput($field, $value),
+            'text_area', 'textarea', 'textarea_editor', '1002'      => $this->validateTextArea($field, $value),
+            'email_input', 'email', '1003'                          => $this->validateEmail($field, $value),
+            'url_input', 'url', 'website', '1007'                   => $this->validateUrl($field, $value),
+            'ip_address', '1004'                                    => $this->validateIpAddress($field, $value),
+            'phone_input', 'phone', 'tel', '1006'                   => $this->validatePhone($field, $value),
+            'autonumber', 'prefix_number', '1005'                   => $this->validateAutonumber($field, $value),
+            'password_input', 'password', '1008'                    => $this->validatePassword($field, $value),
             default => null,
         };
     }

@@ -33,21 +33,30 @@ use App\Core\Tier\Domain\Model\AppTier;
  */
 final class RecordLifecycleHookRegistry implements WorkflowEngineInterface
 {
-    /** @var list<RecordLifecycleHookInterface> */
+    /** @var array<string, RecordLifecycleHookInterface> */
     private array $hooks = [];
 
+    /** @param iterable<mixed> $initialHooks */
     public function __construct(
         private readonly BusinessRecordStateLockGuard $stateLockGuard = new BusinessRecordStateLockGuard(),
         private readonly ?ApiManifestInvalidationService $manifestInvalidator = null,
         private readonly ?MetadataRepositoryInterface $metadata = null,
         private readonly ?WorkflowEngineInterface $innerWorkflowEngine = null,
         private readonly ?PermissionGuard $permissionGuard = null,
+        iterable $initialHooks = [],
     ) {
+        foreach ($initialHooks as $hook) {
+            if ($hook instanceof RecordLifecycleHookInterface) {
+                $this->register($hook);
+            }
+        }
     }
 
     public function register(RecordLifecycleHookInterface $hook): void
     {
-        $this->hooks[] = $hook;
+        $cls = $hook::class;
+        $key = str_contains($cls, '@anonymous') ? ('anon:' . spl_object_id($hook)) : $cls;
+        $this->hooks[$key] = $hook;
     }
 
     public function executeBeforeHook(

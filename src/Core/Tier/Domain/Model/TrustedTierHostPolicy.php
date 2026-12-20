@@ -72,12 +72,33 @@ final class TrustedTierHostPolicy
     /** @return list<string> */
     private static function resolveAllowedDomains(?string $basePath = null): array
     {
-        $configDomains = self::loadConfiguredApiDomains($basePath ?? dirname(__DIR__, 5));
+        $resolvedBase = $basePath ?? dirname(__DIR__, 5);
+        $configDomains = self::loadConfiguredApiDomains($resolvedBase);
+        $clusterDomains = self::loadClusterTrustedHosts($resolvedBase);
         $envRaw = (string) ($_ENV['ALLOWED_DOMAINS'] ?? (getenv('ALLOWED_DOMAINS') ?: ''));
         $envDomains = $envRaw !== '' ? explode(',', $envRaw) : [];
-        $merged = self::normalizeDomains(array_merge($configDomains, $envDomains));
+        $merged = self::normalizeDomains(array_merge($configDomains, $clusterDomains, $envDomains));
 
         return $merged !== [] ? $merged : self::FALLBACK_DOMAINS;
+    }
+
+    /** @return list<string> */
+    private static function loadClusterTrustedHosts(string $basePath): array
+    {
+        $clusterDir = rtrim($basePath, '/\\') . '/storage/cluster';
+        $hostsFile = $clusterDir . '/trusted_hosts.json';
+        if (is_link($clusterDir) || is_link($hostsFile) || !is_file($hostsFile) || !is_readable($hostsFile)) {
+            return [];
+        }
+
+        $raw = file_get_contents($hostsFile);
+        if (!is_string($raw) || $raw === '' || !json_validate($raw)) {
+            return [];
+        }
+
+        $decoded = json_decode($raw, true);
+
+        return is_array($decoded) ? self::normalizeDomains($decoded) : [];
     }
 
     /** @return list<string> */

@@ -172,7 +172,7 @@
                             {% if showDateCol %}
                                 <td class="shop-text-muted small tabular-nums">
                                     {% if article.publishUp or article.createdAt %}
-                                        {{ (article.publishUp|default(article.createdAt))|date('d.m.Y') }}
+                                        {{ (article.publishUp|default(article.createdAt))|localized_date }}
                                     {% else %}
                                         -
                                     {% endif %}

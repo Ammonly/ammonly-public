@@ -11,8 +11,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Theme\Domain\Contract\UiPreferencesContract;
-use App\Core\Tier\Application\Service\AppUrlResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Shared\Infrastructure\Http\ApiJsonResponder;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -38,21 +38,12 @@ final readonly class QueryParameterGuardMiddleware implements MiddlewareInterfac
     private const array STRUCTURAL_SQL_KEYS = ['sort', 'sortColumn', 'order', 'dir', 'groupBy'];
     private const array ALLOWED_SORT_DIRECTIONS = ['asc', 'desc', 'ASC', 'DESC'];
     private const array ALLOWED_SESSION_COOKIES = [
-        'ammonly_panel_sess',
-        'ammonly_helpdesk_sess',
-        'ammonly_crm_sess',
-        'ammonly_shop_sess',
+        'ammonly_panel_sess', 'ammonly_helpdesk_sess', 'ammonly_crm_sess', 'ammonly_shop_sess',
     ];
     private const array UI_PREFERENCE_KEYS = [
-        'theme',
-        'ui_theme',
-        'theme_mode',
-        'device',
-        'ui_mode',
-        'font_size',
-        'lang',
-        'locale',
+        'theme', 'ui_theme', 'theme_mode', 'device', 'ui_mode', 'font_size', 'lang', 'locale',
     ];
+    private const string SAFE_KEY_PATTERN = '/^[\w.-]{1,64}$/';
 
     private ResponseFactoryInterface $responseFactory;
 
@@ -61,13 +52,11 @@ final readonly class QueryParameterGuardMiddleware implements MiddlewareInterfac
         $this->responseFactory = $responseFactory ?? new Psr17Factory();
     }
 
-    private const string SAFE_KEY_PATTERN = '/^[\w.-]{1,64}$/';
-
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
         $error = $this->validateQueryParams($request->getQueryParams());
         if ($error !== null) {
-            return $this->createErrorResponse($error, 400);
+            return $this->createErrorResponse($error, 400, $request);
         }
 
         [$sanitizedRequest, $purgedCookies] = $this->purgeInvalidUiPreferenceCookies($request);
@@ -91,38 +80,73 @@ final readonly class QueryParameterGuardMiddleware implements MiddlewareInterfac
         return $response;
     }
 
-    /**
-     * Strips any legacy unprefixed, unknown ammonly_*, or tampered tier-isolated UI preference cookies.
-     *
-     * @return array{0: ServerRequestInterface, 1: list<string>}
-     */
+    /** @return array{0: ServerRequestInterface, 1: list<string>} */
     private function purgeInvalidUiPreferenceCookies(ServerRequestInterface $request): array
     {
+        $rawCookieHeader = trim($request->getHeaderLine('Cookie'));
         $cookies = $request->getCookieParams();
+        if ($cookies === [] && $rawCookieHeader !== '') {
+            $cookies = $this->parseRawCookieHeader($rawCookieHeader);
+        }
         if ($cookies === []) {
             return [$request, []];
         }
 
-        $isShopTier = $this->isActiveRequestOnShop($request);
+        $activeTierSlug = $this->resolveActiveTierSlug($request);
         $purged = [];
-        foreach ($cookies as $cookieName => $cookieValue) {
-            $nameStr = (string) $cookieName;
-            if ($isShopTier && $this->isForeignInternalTierSessionCookie($nameStr)) {
-                unset($cookies[$nameStr]);
+        $stripped = false;
+        foreach ($cookies as $cookieKey => $cookieValue) {
+            $nameStr = (string) $cookieKey;
+            if ($activeTierSlug !== null && $this->isForeignTierSessionCookie($nameStr, $activeTierSlug)) {
+                unset($cookies[$cookieKey]);
+                $stripped = true;
                 continue;
             }
             if (!$this->isCookieAllowedAndValid($nameStr, $cookieValue)) {
-                unset($cookies[$nameStr]);
+                unset($cookies[$cookieKey]);
+                $stripped = true;
                 if (preg_match(self::SAFE_KEY_PATTERN, $nameStr) === 1) {
                     $purged[] = $nameStr;
                 }
             }
         }
 
-        return [
-            $cookies !== $request->getCookieParams() ? $request->withCookieParams($cookies) : $request,
-            $purged,
-        ];
+        return [$stripped ? $this->applySanitizedCookies($request, $cookies) : $request, $purged];
+    }
+
+    /** @return array<string, string> */
+    private function parseRawCookieHeader(string $header): array
+    {
+        $parsed = [];
+        foreach (explode(';', $header) as $part) {
+            if (!str_contains($part, '=')) {
+                continue;
+            }
+            [$k, $v] = explode('=', $part, 2);
+            $name = trim($k);
+            if ($name !== '') {
+                $parsed[$name] = trim($v);
+            }
+        }
+
+        return $parsed;
+    }
+
+    /** @param array<array-key, mixed> $cookies */
+    private function applySanitizedCookies(ServerRequestInterface $request, array $cookies): ServerRequestInterface
+    {
+        $updated = $request->withCookieParams($cookies);
+        $pairs = [];
+        foreach ($cookies as $name => $val) {
+            if (is_scalar($val)) {
+                $cleanVal = str_replace(["\r", "\n", "\0", ';'], '', (string) $val);
+                $pairs[] = $name . '=' . $cleanVal;
+            }
+        }
+
+        return $pairs === []
+            ? $updated->withoutHeader('Cookie')
+            : $updated->withHeader('Cookie', implode('; ', $pairs));
     }
 
     private function isCookieAllowedAndValid(string $cookieName, mixed $value): bool
@@ -161,24 +185,16 @@ final readonly class QueryParameterGuardMiddleware implements MiddlewareInterfac
         };
     }
 
-    /**
-     * @param array<array-key, mixed> $queryParams
-     */
+    /** @param array<array-key, mixed> $queryParams */
     private function validateQueryParams(array $queryParams): ?string
     {
         foreach ($queryParams as $key => $value) {
             $keyStr = (string) $key;
-            $keyError = $this->validateSingleKey($keyStr);
-            if ($keyError !== null) {
-                return $keyError;
-            }
-
-            $validationError = $this->validateParameterValue($keyStr, $value);
-            if ($validationError !== null) {
-                return $validationError;
+            $err = $this->validateSingleKey($keyStr) ?? $this->validateParameterValue($keyStr, $value);
+            if ($err !== null) {
+                return $err;
             }
         }
-
         return null;
     }
 
@@ -187,12 +203,9 @@ final readonly class QueryParameterGuardMiddleware implements MiddlewareInterfac
         if (strlen($keyStr) > self::MAX_KEY_LENGTH) {
             return 'Query parameter key exceeds maximum allowed length.';
         }
-
-        if (!$this->isValidKey($keyStr)) {
-            return sprintf('Invalid query parameter key "%s". Illegal characters detected.', $keyStr);
-        }
-
-        return null;
+        return $this->isValidKey($keyStr)
+            ? null
+            : sprintf('Invalid query parameter key "%s". Illegal characters detected.', $keyStr);
     }
 
     private function isValidKey(string $key): bool
@@ -205,17 +218,10 @@ final readonly class QueryParameterGuardMiddleware implements MiddlewareInterfac
         if ($depth > 4) {
             return sprintf('Query parameter "%s" exceeds maximum nesting depth.', $key);
         }
-
-        if (is_array($value)) {
-            return $this->validateArrayValue($value, $depth);
-        }
-
-        return $this->validateScalarValue($key, $value);
+        return is_array($value) ? $this->validateArrayValue($value, $depth) : $this->validateScalarValue($key, $value);
     }
 
-    /**
-     * @param array<array-key, mixed> $value
-     */
+    /** @param array<array-key, mixed> $value */
     private function validateArrayValue(array $value, int $depth): ?string
     {
         foreach ($value as $subKey => $subVal) {
@@ -223,13 +229,11 @@ final readonly class QueryParameterGuardMiddleware implements MiddlewareInterfac
             if (strlen($subKeyStr) > self::MAX_KEY_LENGTH || !$this->isValidKey($subKeyStr)) {
                 return sprintf('Invalid nested query parameter key "%s". Illegal characters detected.', $subKeyStr);
             }
-
             $nestedError = $this->validateParameterValue($subKeyStr, $subVal, $depth + 1);
             if ($nestedError !== null) {
                 return $nestedError;
             }
         }
-
         return null;
     }
 
@@ -238,7 +242,6 @@ final readonly class QueryParameterGuardMiddleware implements MiddlewareInterfac
         if (is_string($value) && strlen($value) > self::MAX_VALUE_LENGTH) {
             return sprintf('Query parameter "%s" value exceeds maximum allowed length.', $key);
         }
-
         return match (true) {
             in_array($key, self::STRUCTURAL_SQL_KEYS, true) => $this->validateStructuralSqlKey($key, $value),
             in_array($key, self::UI_PREFERENCE_KEYS, true) => $this->validateUiPreferenceKey($key, $value),
@@ -257,19 +260,14 @@ final readonly class QueryParameterGuardMiddleware implements MiddlewareInterfac
             'lang', 'locale' => UiPreferencesContract::isValidLocale($value, []),
             default => true,
         };
-
         return $isValid ? null : sprintf('Parameter "%s" contains an invalid UI preference value.', $key);
     }
 
     private function validateLimitValue(string $key, mixed $value): ?string
     {
-        if ($key === 'limit' && is_numeric($value)) {
-            $limitInt = (int) $value;
-            if ($limitInt < 1 || $limitInt > 500) {
-                return 'Parameter "limit" must be an integer between 1 and 500.';
-            }
+        if ($key === 'limit' && is_numeric($value) && ((int) $value < 1 || (int) $value > 500)) {
+            return 'Parameter "limit" must be an integer between 1 and 500.';
         }
-
         return null;
     }
 
@@ -278,12 +276,7 @@ final readonly class QueryParameterGuardMiddleware implements MiddlewareInterfac
         if (in_array($key, ['sort', 'sortColumn', 'groupBy'], true)) {
             return $this->validateSortIdentifier($key, $value);
         }
-
-        if (in_array($key, ['order', 'dir'], true)) {
-            return $this->validateSortDirection($key, $value);
-        }
-
-        return null;
+        return in_array($key, ['order', 'dir'], true) ? $this->validateSortDirection($key, $value) : null;
     }
 
     private function validateSortIdentifier(string $key, mixed $value): ?string
@@ -291,72 +284,108 @@ final readonly class QueryParameterGuardMiddleware implements MiddlewareInterfac
         if (!is_string($value)) {
             return sprintf('Structural SQL parameter "%s" contains illegal characters.', $key);
         }
-
-        $trimmed = trim($value);
-        $parts = explode('.', $trimmed, 2);
+        $parts = explode('.', trim($value), 2);
         $isValid = count($parts) === 2
             ? (SqlIdentifierValidator::isValid($parts[0]) && SqlIdentifierValidator::isValid($parts[1]))
-            : SqlIdentifierValidator::isValid($trimmed);
+            : SqlIdentifierValidator::isValid($parts[0]);
 
-        if (!$isValid) {
-            return sprintf('Structural SQL parameter "%s" contains illegal characters.', $key);
-        }
-
-        return null;
+        return $isValid ? null : sprintf('Structural SQL parameter "%s" contains illegal characters.', $key);
     }
 
     private function validateSortDirection(string $key, mixed $value): ?string
     {
-        if (!is_string($value) || !in_array(trim($value), self::ALLOWED_SORT_DIRECTIONS, true)) {
-            return sprintf('Parameter "%s" must be either ASC or DESC.', $key);
-        }
-
-        return null;
+        return (is_string($value) && in_array(trim($value), self::ALLOWED_SORT_DIRECTIONS, true))
+            ? null
+            : sprintf('Parameter "%s" must be either ASC or DESC.', $key);
     }
 
-    private function createErrorResponse(string $detail, int $statusCode): ResponseInterface
-    {
-        $payload = [
-            'type'    => AppUrlResolver::resolveProblemTypeUrl('invalid-query-parameter'),
-            'title'   => 'Invalid Query Parameter',
-            'status'  => $statusCode,
-            'detail'  => $detail,
-            'success' => false,
-        ];
-
-        $response = $this->responseFactory->createResponse($statusCode)
-            ->withHeader('Content-Type', 'application/json');
-
-        $response->getBody()->write((string) json_encode($payload, JSON_UNESCAPED_SLASHES));
-        return $response;
+    private function createErrorResponse(
+        string $detail,
+        int $statusCode,
+        ?ServerRequestInterface $request = null,
+    ): ResponseInterface {
+        return (new ApiJsonResponder($this->responseFactory))
+            ->error($detail, $statusCode, null, 'INVALID_QUERY_PARAMETER', $request);
     }
 
-    private function isActiveRequestOnShop(ServerRequestInterface $request): bool
+    private function resolveActiveTierSlug(ServerRequestInterface $request): ?string
     {
         $attr = $request->getAttribute('app_tier')
             ?? $request->getAttribute('tier')
             ?? $request->getAttribute('request_tier');
-        if ($attr instanceof AppTier || (is_string($attr) && $attr !== '')) {
-            $slug = $attr instanceof AppTier ? $attr->value : strtolower(trim($attr));
-
-            return $slug === AppTier::shop()->value;
+        if ($attr instanceof AppTier) {
+            return $attr->value;
         }
-        if (defined('AMMONLY_APP_PROFILE')) {
-            return strtolower(trim((string) AMMONLY_APP_PROFILE)) === AppTier::shop()->value;
-        }
-        $path = $request->getUri()->getPath();
+        $rawSlug = is_string($attr) && trim($attr) !== ''
+            ? $attr
+            : $this->resolveRuntimeProfile($request->getServerParams());
 
-        return $path === '/shop' || str_starts_with($path, '/shop/') || str_starts_with($path, '/api/v1/shop/');
+        return $rawSlug !== ''
+            ? $this->normalizeTierSlug($rawSlug)
+            : $this->resolveTierSlugFromPath($request->getUri()->getPath());
     }
 
-    private function isForeignInternalTierSessionCookie(string $cookieName): bool
+    /** @param array<string, mixed> $serverParams */
+    private function resolveRuntimeProfile(array $serverParams): string
     {
-        foreach (AppTier::cases() as $tier) {
-            if (!$tier->isStorefront() && $tier->matchesSessionCookieName($cookieName)) {
-                return true;
+        $candidates = [
+            defined('AMMONLY_APP_PROFILE') ? (string) AMMONLY_APP_PROFILE : '',
+            $serverParams['AMMONLY_APP_PROFILE'] ?? null,
+            $_ENV['AMMONLY_APP_PROFILE'] ?? null,
+            getenv('AMMONLY_APP_PROFILE') ?: '',
+            $serverParams['APP_PROFILE'] ?? null,
+            $_ENV['APP_PROFILE'] ?? null,
+            getenv('APP_PROFILE') ?: '',
+        ];
+        foreach ($candidates as $candidate) {
+            if (is_string($candidate) && trim($candidate) !== '') {
+                return trim($candidate);
             }
         }
 
-        return false;
+        return '';
+    }
+
+    private function normalizeTierSlug(string $raw): string
+    {
+        $slug = strtolower(trim($raw));
+        $resolved = AppTier::tryFrom($slug) ?? AppTier::tryFromProfile($slug);
+
+        return $resolved !== null ? $resolved->value : $slug;
+    }
+
+    private function resolveTierSlugFromPath(string $path): ?string
+    {
+        $clean = ltrim($path, '/');
+        if (str_starts_with($clean, 'api/v1/')) {
+            $clean = substr($clean, 7);
+        }
+        $segment = strtolower(explode('/', $clean, 2)[0]);
+        if ($segment === '') {
+            return null;
+        }
+        $matched = array_find(
+            AppTier::cases(),
+            static fn(AppTier $t): bool => $segment === $t->value || $segment === strtolower($t->folderName())
+        );
+
+        return $matched?->value;
+    }
+
+    private function isForeignTierSessionCookie(string $cookieName, string $activeTierSlug): bool
+    {
+        $matched = array_find(
+            AppTier::cases(),
+            static fn(AppTier $t): bool => $t->matchesSessionCookieName($cookieName)
+        );
+        if ($matched !== null) {
+            return $matched->value !== $activeTierSlug;
+        }
+        $normalized = str_starts_with($cookieName, AppTier::HOST_COOKIE_PREFIX)
+            ? substr($cookieName, strlen(AppTier::HOST_COOKIE_PREFIX))
+            : $cookieName;
+
+        return preg_match('/\Aammonly_([a-z][a-z0-9_-]{0,31})_sess\z/', $normalized, $matches) === 1
+            && $matches[1] !== $activeTierSlug;
     }
 }

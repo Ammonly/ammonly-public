@@ -177,14 +177,19 @@ final readonly class HtmxTicketExtendedActionsDispatcher
         }
         $guard = $gw->getGuard();
         $prefix = $gw->resolveActiveTierPrefix($ctx);
-        $hdCompanyId = HelpdeskCompanyScopeResolver::resolve($guard, $ctx, $prefix, self::MODULE_EMAILS);
-        $canCreate = $guard->canView($ctx, self::MODULE_EMAILS, self::MODULE_EMAILS)
+        $emailsTable = $prefix !== null ? $gw->resolveEmailsTable($prefix) : null;
+        $hdCompanyId = $prefix !== null
+            ? HelpdeskCompanyScopeResolver::resolve($guard, $ctx, $prefix, self::MODULE_EMAILS)
+            : false;
+        $canCreate = $prefix !== null
+            && $emailsTable !== null
+            && $guard->canView($ctx, self::MODULE_EMAILS, self::MODULE_EMAILS)
             && $guard->canAction($ctx, 'create', $targetModule)
             && $hdCompanyId !== false;
         if (!$canCreate) {
             return $this->json(['error' => self::ERR_FORBIDDEN], 403);
         }
-        $emailRow = $gw->fetchScopedRow($gw->resolveEmailsTable($prefix), $emailId, $prefix, $hdCompanyId);
+        $emailRow = $gw->fetchScopedRow($emailsTable, $emailId, $prefix, $hdCompanyId);
 
         return match (true) {
             $emailRow === null || (int) ($emailRow['special_access'] ?? 1) !== 1
@@ -299,15 +304,19 @@ final readonly class HtmxTicketExtendedActionsDispatcher
     ): ResponseInterface|array {
         $guard = $gw->getGuard();
         $prefix = $gw->resolveActiveTierPrefix($ctx);
-        $hdCompanyId = HelpdeskCompanyScopeResolver::resolve($guard, $ctx, $prefix, self::MODULE_TICKETS);
-        $canEdit = $ctx->isAuthenticated()
+        $table = $prefix !== null ? $gw->resolveTicketsTable($prefix) : null;
+        $hdCompanyId = $prefix !== null
+            ? HelpdeskCompanyScopeResolver::resolve($guard, $ctx, $prefix, self::MODULE_TICKETS)
+            : false;
+        $canEdit = $prefix !== null
+            && $table !== null
+            && $ctx->isAuthenticated()
             && $guard->canAction($ctx, 'edit', self::MODULE_TICKETS)
             && $hdCompanyId !== false;
         if (!$canEdit) {
             return $this->json(['error' => self::ERR_FORBIDDEN], 403);
         }
         $guard->assertOperationMfaStepUp($ctx, self::MODULE_TICKETS, 'edit');
-        $table = $gw->resolveTicketsTable($prefix);
         if (!$gw->hasTableColumn($table, $requiredColumn)) {
             return $this->json(['error' => $missingColMsg], 422);
         }

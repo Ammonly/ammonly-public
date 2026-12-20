@@ -14,15 +14,17 @@ use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Http\Application\Service\FileDownloadService;
 use App\Core\Storage\Application\Service\TierFileStorageService;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\Pdf\Application\Service\PdfQueueApplicationService;
 use App\Modules\Pdf\Application\Service\PdfTemplateApplicationService;
 use App\Modules\Pdf\Presentation\Web\PdfWebAccessGuard;
+use InvalidArgumentException;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Twig\Environment as TwigEnvironment;
-use Yiisoft\Http\ContentDispositionHeader;
 
 /**
  * HTMX Controller for Asynchronous Batch PDF Generation Queue & Polling.
@@ -31,6 +33,10 @@ use Yiisoft\Http\ContentDispositionHeader;
  */
 final readonly class PdfQueueHtmxController
 {
+    private ?UniversalCrudServiceInterface $crudService;
+    private ?PermissionContextFactory $contextFactory;
+    private ?PdfTemplateApplicationService $templateService;
+
     private const string CONTENT_TYPE_HTML = 'text/html; charset=UTF-8';
     private const string MODULE_PATTERN = '/^[a-z0-9_]{1,64}$/';
     private const string MSG_ZIP_NOT_FOUND = 'ZIP archive file does not exist.';
@@ -43,11 +49,15 @@ final readonly class PdfQueueHtmxController
         ?CronTaskInterface $queueWorker = null,
         private ?TierFileStorageService $storageService = null,
         private ?PermissionGuard $permissionGuard = null,
-        private ?UniversalCrudServiceInterface $crudService = null,
-        private ?PermissionContextFactory $contextFactory = null,
-        private ?PdfTemplateApplicationService $templateService = null,
+        mixed ...$extraDeps
     ) {
         unset($queueWorker);
+        $crud = $extraDeps['crudService'] ?? ($extraDeps[0] ?? null);
+        $this->crudService = $crud instanceof UniversalCrudServiceInterface ? $crud : null;
+        $ctxFac = $extraDeps['contextFactory'] ?? ($extraDeps[1] ?? null);
+        $this->contextFactory = $ctxFac instanceof PermissionContextFactory ? $ctxFac : null;
+        $tplSvc = $extraDeps['templateService'] ?? ($extraDeps[2] ?? null);
+        $this->templateService = $tplSvc instanceof PdfTemplateApplicationService ? $tplSvc : null;
     }
 
     /** Enqueues batch PDF generation task for asynchronous background processing and returns polling modal. */
@@ -164,7 +174,8 @@ final readonly class PdfQueueHtmxController
         string $downloadHash,
         ?int $userId = null,
         bool $isAuthorized = false,
-        bool $enforceOwnership = false
+        bool $enforceOwnership = false,
+        ?int $activeTierId = null
     ): ResponseInterface {
         if (!$isAuthorized) {
             return $this->writeHtml(self::MSG_ARCHIVE_DENIED, 403);
@@ -173,7 +184,8 @@ final readonly class PdfQueueHtmxController
         $storage = $this->storageService ?? new TierFileStorageService();
         $job = $this->queueService?->findJobByDownloadHash($downloadHash)
             ?? $storage->findByDownloadHash($downloadHash);
-        if ($job === null || !$this->passesHashOwnership($job, $userId, $enforceOwnership)) {
+        $resolvedTierId = $activeTierId ?? (new TierPrefixResolver())->resolveTier()->tierId();
+        if ($job === null || !$this->passesHashOwnership($job, $userId, $enforceOwnership, $resolvedTierId)) {
             return $job === null
                 ? $this->writeHtml(self::MSG_ZIP_NOT_FOUND, 404)
                 : $this->writeHtml(self::MSG_ARCHIVE_DENIED, 403);
@@ -196,9 +208,14 @@ final readonly class PdfQueueHtmxController
         if ($safeZipPath === null) {
             return $this->writeHtml(self::MSG_ZIP_NOT_FOUND, 404);
         }
-        $bytes = file_get_contents($safeZipPath);
 
-        return $this->streamArchive($bytes !== false ? $bytes : '', $filename);
+        try {
+            return (new FileDownloadService(responseFactory: $this->responseFactory))
+                ->sendFile($safeZipPath, $filename, false, 'application/zip')
+                ->withHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+        } catch (InvalidArgumentException) {
+            return $this->writeHtml(self::MSG_ZIP_NOT_FOUND, 404);
+        }
     }
 
     private function resolveExistingZipPath(TierFileStorageService $storage, string $rawPath): ?string
@@ -209,11 +226,21 @@ final readonly class PdfQueueHtmxController
     }
 
     /** @param array<string, mixed> $job */
-    private function passesHashOwnership(array $job, ?int $userId, bool $enforceOwnership): bool
-    {
-        return !$enforceOwnership
-            || !isset($job['created_by'])
-            || ($userId !== null && $userId > 0 && (int) $job['created_by'] === $userId);
+    private function passesHashOwnership(
+        array $job,
+        ?int $userId,
+        bool $enforceOwnership,
+        int $activeTierId
+    ): bool {
+        if (array_key_exists('actor_tier_id', $job) && (int) $job['actor_tier_id'] !== $activeTierId) {
+            return false;
+        }
+        if (!$enforceOwnership) {
+            return true;
+        }
+        $ownerId = (int) ($job['created_by'] ?? $job['actor_id'] ?? 0);
+
+        return $ownerId > 0 && $userId !== null && $userId > 0 && $ownerId === $userId;
     }
 
     /** @return list<int> */
@@ -286,20 +313,6 @@ final readonly class PdfQueueHtmxController
             $total,
             max(5, $percent)
         );
-    }
-
-    private function streamArchive(string $zipData, string $filename): ResponseInterface
-    {
-        $response = $this->responseFactory->createResponse(200)
-            ->withHeader('Content-Type', 'application/zip')
-            ->withHeader('Content-Disposition', ContentDispositionHeader::attachment($filename))
-            ->withHeader('Content-Length', (string) strlen($zipData))
-            ->withHeader('Content-Security-Policy', "sandbox; default-src 'none'")
-            ->withHeader('X-Frame-Options', 'DENY')
-            ->withHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
-        $response->getBody()->write($zipData);
-
-        return $response;
     }
 
     private function htmlError(string $message, int $status): ResponseInterface

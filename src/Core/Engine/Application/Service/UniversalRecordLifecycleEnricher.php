@@ -68,7 +68,8 @@ final readonly class UniversalRecordLifecycleEnricher
 
     /** Prepares and enriches payload before record creation. */
     public function prepareCreatePayload(
-        string $moduleName, ModuleMetadata $module, array $fields, array $data, array $input, PermissionContext $context
+        string $moduleName, ModuleMetadata $module, array $fields, array $data, array $input,
+        PermissionContext $context, bool $allocatePrefixes = true
     ): array {
         if ($module->isContactModule()) { $this->enrichContactFormattedName($data, $input); }
         $this->avatarGenerator->ensureUserAvatar($moduleName, $data);
@@ -77,13 +78,32 @@ final readonly class UniversalRecordLifecycleEnricher
         if ($module->isFieldDefinitionModule()) { $this->fieldsHandler->prepareCreate($data, $input, $context); }
         if ($module->isModuleCatalog()) { $this->modulesHandler->prepareCreate($data, $input); }
         if ($module->isIntegrationModule()) { $this->processIntegrationLifecycle($data, null, $module->tableName); }
-        if ($this->prefixGenerator !== null) {
+        if ($allocatePrefixes && $this->prefixGenerator !== null) {
             $data = $this->prefixGenerator->generateForCreate($module, $fields, $data);
         }
-        $this->ensureAutonumberAndOwnerDefaults($module, $fields, $data, $context);
+        $deferredAutoKeys = $allocatePrefixes ? [] : $this->getAutoPrefixTargetFieldKeys($module, $fields);
+        $this->ensureAutonumberAndOwnerDefaults($module, $fields, $data, $context, $deferredAutoKeys);
         $data = $this->applyDomainModuleCreateRules($module, $data, $input, $context);
         $this->applyProcessEnrichment($moduleName, $module->tableName, null, $data, []);
         return $data;
+    }
+
+    /** Allocates sequential prefix numbers inside the insert transaction so failed validation leaves zero gaps. */
+    public function allocateCreatePrefixes(ModuleMetadata $module, array $fields, array $data): array
+    {
+        if ($this->prefixGenerator !== null) {
+            $data = $this->prefixGenerator->generateForCreate($module, $fields, $data);
+        }
+        $this->populateAutonumberAndSharedFields($module, $fields, $data);
+
+        return $data;
+    }
+
+    /** @param array<int, FieldMetadata> $fields @return list<string> */
+    public function getAutoPrefixTargetFieldKeys(ModuleMetadata $module, array $fields): array
+    {
+        return $this->prefixGenerator !== null
+            ? $this->prefixGenerator->resolveAutoTargetFieldKeys($module, $fields) : [];
     }
 
     private function applyDomainModuleCreateRules(
@@ -198,18 +218,14 @@ final readonly class UniversalRecordLifecycleEnricher
     private function isModuleType(ModuleMetadata|string $module, string $type): bool
     {
         $name = is_string($module) ? $module : $module->name;
-        $modObj = $module instanceof ModuleMetadata
-            ? $module
+        $modObj = $module instanceof ModuleMetadata ? $module
             : new ModuleMetadata(0, 'crud', $name, '', '', '', '', '1.0', true, '', '', '', 'id');
-
         return match ($type) {
-            'contact'     => $modObj->isContactModule(),
-            'fields'      => $modObj->isFieldDefinitionModule(),
-            'integration' => $modObj->isIntegrationModule(),
-            'geo'         => $modObj->supportsGeocoding(),
-            'calendar'    => $modObj->isCalendarModule(),
-            'lockout'     => ModuleMetadata::matchesBootstrapCapability($name, 'account_lockout'),
-            default       => false,
+            'contact' => $modObj->isContactModule(), 'fields' => $modObj->isFieldDefinitionModule(),
+            'integration' => $modObj->isIntegrationModule(), 'geo' => $modObj->supportsGeocoding(),
+            'calendar' => $modObj->isCalendarModule(),
+            'lockout' => ModuleMetadata::matchesBootstrapCapability($name, 'account_lockout'),
+            default => false,
         };
     }
 
@@ -222,13 +238,11 @@ final readonly class UniversalRecordLifecycleEnricher
         }
     }
 
-    /** @param array<int, FieldMetadata> $fields */
+    /** @param array<int, FieldMetadata> $fields @param list<string> $skipAutonumberKeys */
     private function ensureAutonumberAndOwnerDefaults(
-        ModuleMetadata $module, array $fields, array &$data, PermissionContext $context
+        ModuleMetadata $module, array $fields, array &$data, PermissionContext $context, array $skipAutonumberKeys = []
     ): void {
-        if (empty($data['owner']) && $context->actorUserId > 0) {
-            $data['owner'] = $context->actorUserId;
-        }
+        if (empty($data['owner']) && $context->actorUserId > 0) { $data['owner'] = $context->actorUserId; }
         $aiCreatorId = AiExecutionAttributionContext::currentAiCreatorUserId();
         if ($aiCreatorId !== null && $aiCreatorId > 0) {
             $data['created_by'] = $aiCreatorId;
@@ -242,7 +256,7 @@ final readonly class UniversalRecordLifecycleEnricher
             $data['name'] = (string) ($data['label'] ?? '');
         }
         $this->populateDerivedCodeSlugs($module, $data);
-        $this->populateAutonumberAndSharedFields($module, $fields, $data);
+        $this->populateAutonumberAndSharedFields($module, $fields, $data, $skipAutonumberKeys);
     }
 
     /** @param array<string, mixed> $data */
@@ -263,13 +277,15 @@ final readonly class UniversalRecordLifecycleEnricher
         }
     }
 
-    /** @param array<int, FieldMetadata> $fields */
-    private function populateAutonumberAndSharedFields(ModuleMetadata $module, array $fields, array &$data): void
-    {
-        $alias = $module->tableAlias !== '' ? $module->tableAlias : $module->name;
-        $prefix = strtoupper(substr($alias, 0, 3));
+    /** @param array<int, FieldMetadata> $fields @param list<string> $skipAutonumberKeys */
+    private function populateAutonumberAndSharedFields(
+        ModuleMetadata $module, array $fields, array &$data, array $skipAutonumberKeys = []
+    ): void {
+        $prefix = strtoupper(substr($module->tableAlias !== '' ? $module->tableAlias : $module->name, 0, 3));
         foreach ($fields as $f) {
-            if ($f->uitypeName === 'autonumber' && empty($data[$f->fieldKey])) {
+            if ($f->uitypeName === 'autonumber' && empty($data[$f->fieldKey])
+                && !in_array($f->fieldKey, $skipAutonumberKeys, true)
+            ) {
                 $data[$f->fieldKey] = $prefix . '/' . date('Y') . '/' . random_int(10000, 99999);
             } elseif ($f->fieldKey === SharedRecordPolicy::FIELD_KEY) {
                 $data['is_shared'] = SharedRecordPolicy::resolveSubmittedOrDefault(
@@ -290,12 +306,9 @@ final readonly class UniversalRecordLifecycleEnricher
 
     /** @param array<string, mixed> $data @param array<string, mixed>|null $snapshot @throws ValidationException */
     public function processIntegrationLifecycle(
-        array &$data,
-        ?array $snapshot = null,
-        ?string $tableName = null
+        array &$data, ?array $snapshot = null, ?string $tableName = null
     ): void {
-        (new IntegrationLifecyclePolicyGuard($this->persistence->getPdo()))
-            ->enforce($data, $snapshot, $tableName);
+        (new IntegrationLifecyclePolicyGuard($this->persistence->getPdo()))->enforce($data, $snapshot, $tableName);
     }
 
     /** @param array<string, mixed> $data */
@@ -348,9 +361,9 @@ final readonly class UniversalRecordLifecycleEnricher
             ->copyPicklistValues($sourceId, $targetId, $actorId);
     }
     public function syncContactOrganizationRelations(int $contactId, mixed $orgRef): void {
-        $parsed = PolymorphicRelationTransformer::parse($orgRef);
+        $p = PolymorphicRelationTransformer::parse($orgRef);
         (new SqlNestedSetTreeRepository($this->persistence->getPdo()))
-            ->syncContactOrganizationRelations($contactId, $parsed['module'] ?? null, (int) ($parsed['id'] ?? 0));
+            ->syncContactOrganizationRelations($contactId, $p['module'] ?? null, (int) ($p['id'] ?? 0));
     }
     private function enrichUserAccountDefaults(string $tableName, array $data, array $input): array {
         $rawPass = (string) ($input['password_hash'] ?? $input['password'] ?? bin2hex(random_bytes(32)));
@@ -362,12 +375,11 @@ final readonly class UniversalRecordLifecycleEnricher
         $pdo = $this->persistence->getPdo();
         $prefix = TierRegistry::extractTablePrefix(strtolower($tableName));
         $cols = $tableName !== '' ? SqlTableSchemaHelper::getTableColumns($pdo, $tableName) : [];
-        if ($prefix !== null) {
-            $defaults = DefaultUserRoleAssignmentResolver::resolve($pdo, $prefix);
-            foreach (['profile_id', 'access_id', 'structure_id'] as $col) {
-                if (empty($data[$col]) && ($cols === [] || isset($cols[$col])) && $defaults[$col] !== null) {
-                    $data[$col] = $defaults[$col];
-                }
+        if ($prefix === null) { return $data; }
+        $defaults = DefaultUserRoleAssignmentResolver::resolve($pdo, $prefix);
+        foreach (['profile_id', 'access_id', 'structure_id'] as $col) {
+            if (empty($data[$col]) && ($cols === [] || isset($cols[$col])) && $defaults[$col] !== null) {
+                $data[$col] = $defaults[$col];
             }
         }
         return $data;

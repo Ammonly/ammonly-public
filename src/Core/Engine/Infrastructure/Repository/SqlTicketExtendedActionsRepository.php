@@ -11,8 +11,10 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 
 /**
@@ -30,7 +32,7 @@ final readonly class SqlTicketExtendedActionsRepository
     private const string COND_SHARED_COMPANY = '(`company_id` IS NULL OR `company_id` = :cid)';
     private const string SQL_AND = ' AND ';
 
-    private string $defaultPrefix;
+    private ?string $defaultPrefix;
 
     public function __construct(
         private PDO $pdo,
@@ -41,73 +43,45 @@ final readonly class SqlTicketExtendedActionsRepository
         );
     }
 
-    public static function normalizeTierPrefix(string $raw): string
+    public static function normalizeTierPrefix(string $raw): ?string
     {
         $clean = strtolower(trim($raw));
+        if ($clean === '') {
+            return null;
+        }
+        $tier = ctype_digit($clean)
+            ? AppTier::tryFromTierId((int) $clean)
+            : (AppTier::tryFromProfile($clean)
+                ?? AppTier::tryFromPrefix($clean)
+                ?? AppTier::tryFromPrefix(rtrim($clean, '_') . '_'));
 
-        return match ($clean) {
-            'h', AppTier::helpdesk()->prefix(), 'helpdesk', '2' => AppTier::helpdesk()->prefix(),
-            'c', AppTier::crm()->prefix(), 'crm', '3'      => AppTier::crm()->prefix(),
-            's', AppTier::shop()->prefix(), 'shop', '4'     => AppTier::shop()->prefix(),
-            'p', AppTier::panel()->prefix(), 'panel', '1'    => AppTier::panel()->prefix(),
-            default                    => AppTier::crm()->prefix(),
-        };
+        return $tier?->prefix();
     }
 
-    public function resolveTicketsTable(?string $tierPrefix = null): string
+    public function resolveTicketsTable(?string $tierPrefix = null): ?string
     {
-        $prefix = $tierPrefix !== null ? self::normalizeTierPrefix($tierPrefix) : $this->defaultPrefix;
-        if ($prefix === AppTier::helpdesk()->prefix()) {
-            return AppTier::helpdesk()->moduleTable('tickets');
-        }
-        if (
-            $prefix === AppTier::panel()->prefix()
-            && !SqlTableSchemaHelper::hasColumn($this->pdo, AppTier::crm()->moduleTable('tickets'), 'id')
-            && SqlTableSchemaHelper::hasColumn($this->pdo, AppTier::helpdesk()->moduleTable('tickets'), 'id')
-        ) {
-            return AppTier::helpdesk()->moduleTable('tickets');
-        }
-
-        return AppTier::crm()->moduleTable('tickets');
+        return $this->resolveModuleTable($tierPrefix, 'mod_tickets_records', 'id');
     }
 
-    public function resolveEmailsTable(?string $tierPrefix = null): string
+    public function resolveEmailsTable(?string $tierPrefix = null): ?string
     {
-        $prefix = $tierPrefix !== null ? self::normalizeTierPrefix($tierPrefix) : $this->defaultPrefix;
-        if ($prefix === AppTier::helpdesk()->prefix()) {
-            return AppTier::helpdesk()->moduleTable('emails');
-        }
-        if (
-            $prefix === AppTier::panel()->prefix()
-            && !SqlTableSchemaHelper::hasColumn($this->pdo, AppTier::crm()->moduleTable('emails'), 'id')
-            && SqlTableSchemaHelper::hasColumn($this->pdo, AppTier::helpdesk()->moduleTable('emails'), 'id')
-        ) {
-            return AppTier::helpdesk()->moduleTable('emails');
-        }
-
-        return AppTier::crm()->moduleTable('emails');
+        return $this->resolveModuleTable($tierPrefix, 'mod_emails_records', 'id');
     }
 
     public function resolveKbTable(?string $tierPrefix = null): ?string
     {
-        $panelPrefix = AppTier::panel()->prefix();
-        $crmKnowledgeBaseTable = AppTier::crm()->moduleTable('knowledge_base');
-        $helpdeskKnowledgeBaseTable = AppTier::helpdesk()->moduleTable('knowledge_base');
+        return $this->resolveModuleTable($tierPrefix, 'mod_knowledge_base_records', 'title');
+    }
+
+    private function resolveModuleTable(?string $tierPrefix, string $suffix, string $requiredColumn): ?string
+    {
         $prefix = $tierPrefix !== null ? self::normalizeTierPrefix($tierPrefix) : $this->defaultPrefix;
-        $candidates = match ($prefix) {
-            AppTier::helpdesk()->prefix()    => [AppTier::helpdesk()->moduleTable('knowledge_base')],
-            AppTier::crm()->prefix()    => [AppTier::crm()->moduleTable('knowledge_base')],
-            $panelPrefix    => [$crmKnowledgeBaseTable, $helpdeskKnowledgeBaseTable],
-            default => [$prefix . 'mod_knowledge_base_records'],
-        };
-
-        foreach ($candidates as $table) {
-            if (SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'title')) {
-                return $table;
-            }
+        if ($prefix === null) {
+            return null;
         }
+        $table = $prefix . $suffix;
 
-        return null;
+        return SqlTableSchemaHelper::hasColumn($this->pdo, $table, $requiredColumn) ? $table : null;
     }
 
     /**
@@ -119,12 +93,16 @@ final readonly class SqlTicketExtendedActionsRepository
         ?int $helpdeskCompanyId = null
     ): ?array {
         $prefix = $tierPrefix !== null ? self::normalizeTierPrefix($tierPrefix) : $this->defaultPrefix;
-        if ($this->isHelpdeskCompanyScopeMissing($prefix, $helpdeskCompanyId)) {
+        if ($prefix === null || $this->isCompanyScopeMissing($prefix, $helpdeskCompanyId)) {
             return null;
         }
         $table = $this->resolveKbTable($prefix);
         $row = $table !== null ? $this->fetchRow($table, $articleId, null, true, true, $helpdeskCompanyId) : null;
-        if ($row !== null && $prefix === AppTier::helpdesk()->prefix() && array_key_exists('visibility_scope', $row)) {
+        if (
+            $row !== null
+            && TierAccessPolicy::hasCompanyIsolationForPrefix($prefix)
+            && array_key_exists('visibility_scope', $row)
+        ) {
             $scope = (string) ($row['visibility_scope'] ?? '');
             if (!in_array($scope, ['public', 'public_helpdesk', ''], true)) {
                 return null;
@@ -141,7 +119,7 @@ final readonly class SqlTicketExtendedActionsRepository
         ?int $helpdeskCompanyId = null
     ): bool {
         $prefix = $tierPrefix !== null ? self::normalizeTierPrefix($tierPrefix) : $this->defaultPrefix;
-        $table = $this->isHelpdeskCompanyScopeMissing($prefix, $helpdeskCompanyId)
+        $table = ($prefix === null || $this->isCompanyScopeMissing($prefix, $helpdeskCompanyId))
             ? null
             : $this->resolveKbTable($prefix);
         $col = $helpful ? 'helpful_yes_count' : 'helpful_no_count';
@@ -176,17 +154,17 @@ final readonly class SqlTicketExtendedActionsRepository
         array &$where,
         array &$params
     ): bool {
-        $helpdeskPrefix = AppTier::helpdesk()->prefix();
+        $isolated = TierAccessPolicy::hasCompanyIsolationForPrefix($prefix);
         if (SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'special_access')) {
             $where[] = self::COND_AVAILABLE;
         }
         if (SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'article_status')) {
             $where[] = "`article_status` = 'published'";
         }
-        if ($prefix === $helpdeskPrefix && SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'visibility_scope')) {
+        if ($isolated && SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'visibility_scope')) {
             $where[] = "(`visibility_scope` IN ('public', 'public_helpdesk', '') OR `visibility_scope` IS NULL)";
         }
-        if ($prefix === AppTier::helpdesk()->prefix() && $helpdeskCompanyId !== self::ALL_COMPANIES_SCOPE) {
+        if ($isolated && $helpdeskCompanyId !== self::ALL_COMPANIES_SCOPE) {
             if (!SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'company_id')) {
                 return false;
             }
@@ -204,8 +182,7 @@ final readonly class SqlTicketExtendedActionsRepository
         string $until,
         ?int $helpdeskCompanyId = null
     ): void {
-        $helpdeskPrefix = AppTier::helpdesk()->prefix();
-        if ($this->isHelpdeskCompanyScopeMissing($table, $helpdeskCompanyId)) {
+        if ($this->isCompanyScopeMissing($table, $helpdeskCompanyId)) {
             return;
         }
         $safeTable = SqlIdentifierValidator::quote($table);
@@ -215,7 +192,7 @@ final readonly class SqlTicketExtendedActionsRepository
         if (SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'special_access')) {
             $where[] = self::COND_AVAILABLE;
         }
-        if (str_starts_with($table, $helpdeskPrefix) && $helpdeskCompanyId !== self::ALL_COMPANIES_SCOPE) {
+        if ($this->isCompanyIsolatedTable($table) && $helpdeskCompanyId !== self::ALL_COMPANIES_SCOPE) {
             if (!SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'company_id')) {
                 return;
             }
@@ -237,21 +214,22 @@ final readonly class SqlTicketExtendedActionsRepository
         ?int $helpdeskCompanyId = null
     ): array {
         $prefix = $tierPrefix !== null ? self::normalizeTierPrefix($tierPrefix) : $this->defaultPrefix;
-        $table = $this->isHelpdeskCompanyScopeMissing($prefix, $helpdeskCompanyId)
+        $table = ($prefix === null || $this->isCompanyScopeMissing($prefix, $helpdeskCompanyId))
             ? null
             : $this->resolveKbTable($prefix);
         if ($table === null) {
             return [];
         }
 
+        $isolated = TierAccessPolicy::hasCompanyIsolationForPrefix($prefix);
         $where = [self::COND_AVAILABLE, "`article_status` = 'published'"];
         $params = [];
         if (SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'visibility_scope')) {
-            $where[] = $prefix === AppTier::helpdesk()->prefix()
+            $where[] = $isolated
                 ? "(`visibility_scope` IN ('public', 'public_helpdesk', '') OR `visibility_scope` IS NULL)"
                 : "(`visibility_scope` IN ('public', 'public_helpdesk', 'internal', '') OR `visibility_scope` IS NULL)";
         }
-        if ($prefix === AppTier::helpdesk()->prefix() && $helpdeskCompanyId !== self::ALL_COMPANIES_SCOPE) {
+        if ($isolated && $helpdeskCompanyId !== self::ALL_COMPANIES_SCOPE) {
             if (!SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'company_id')) {
                 return [];
             }
@@ -284,7 +262,7 @@ final readonly class SqlTicketExtendedActionsRepository
         ?int $helpdeskCompanyId = null
     ): array {
         $prefix = $tierPrefix !== null ? self::normalizeTierPrefix($tierPrefix) : $this->defaultPrefix;
-        if ($this->isHelpdeskCompanyScopeMissing($prefix, $helpdeskCompanyId)) {
+        if ($prefix === null || $this->isCompanyScopeMissing($prefix, $helpdeskCompanyId)) {
             return [];
         }
         $table = $prefix . 'mod_mail_template_records';
@@ -297,7 +275,7 @@ final readonly class SqlTicketExtendedActionsRepository
         $params = [];
 
         if (
-            $prefix === AppTier::helpdesk()->prefix()
+            TierAccessPolicy::hasCompanyIsolationForPrefix($prefix)
             && $helpdeskCompanyId !== self::ALL_COMPANIES_SCOPE
             && SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'company_id')
         ) {
@@ -330,9 +308,8 @@ final readonly class SqlTicketExtendedActionsRepository
         bool $allowSharedNullCompany = false,
         ?int $sharedCompanyId = null
     ): ?array {
-        $helpdeskPrefix = AppTier::helpdesk()->prefix();
         $effectiveCompanyId = $allowSharedNullCompany ? $sharedCompanyId : $helpdeskCompanyId;
-        $cols = $this->isHelpdeskCompanyScopeMissing($table, $effectiveCompanyId)
+        $cols = $this->isCompanyScopeMissing($table, $effectiveCompanyId)
             ? []
             : array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, $table));
         if ($cols === []) {
@@ -346,7 +323,7 @@ final readonly class SqlTicketExtendedActionsRepository
         if ($requireAvailable && in_array('special_access', $cols, true)) {
             $where[] = self::COND_AVAILABLE;
         }
-        if (str_starts_with($table, $helpdeskPrefix) && $effectiveCompanyId !== self::ALL_COMPANIES_SCOPE) {
+        if ($this->isCompanyIsolatedTable($table) && $effectiveCompanyId !== self::ALL_COMPANIES_SCOPE) {
             if (!in_array('company_id', $cols, true)) {
                 return null;
             }
@@ -362,14 +339,19 @@ final readonly class SqlTicketExtendedActionsRepository
         return is_array($row) ? $row : null;
     }
 
-    private function isHelpdeskCompanyScopeMissing(string $prefixOrTable, ?int $helpdeskCompanyId): bool
+    private function isCompanyScopeMissing(string $prefixOrTable, ?int $companyId): bool
     {
-        $helpdeskPrefix = AppTier::helpdesk()->prefix();
-        $isHelpdesk = $prefixOrTable === $helpdeskPrefix || str_starts_with($prefixOrTable, $helpdeskPrefix);
-        if (!$isHelpdesk || $helpdeskCompanyId === self::ALL_COMPANIES_SCOPE) {
+        if ($companyId === self::ALL_COMPANIES_SCOPE || !$this->isCompanyIsolatedTable($prefixOrTable)) {
             return false;
         }
 
-        return $helpdeskCompanyId === null || $helpdeskCompanyId <= 0;
+        return $companyId === null || $companyId <= 0;
+    }
+
+    private function isCompanyIsolatedTable(string $prefixOrTable): bool
+    {
+        $prefix = TierRegistry::extractTablePrefix($prefixOrTable) ?? $prefixOrTable;
+
+        return TierAccessPolicy::hasCompanyIsolationForPrefix($prefix);
     }
 }

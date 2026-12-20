@@ -9,58 +9,46 @@ namespace App\Core\Bootstrap\Provider;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Access\Domain\Repository\AccessRepositoryInterface;
+use App\Core\DataExchange\Domain\Service\UiTypeImportValidator;
 use App\Core\Engine\Application\Navigation\RecordNavigationService;
-use App\Core\Engine\Application\Persistence\UniversalPersistenceManager;
-use App\Core\Engine\Application\Query\RelationResolver;
-use App\Core\Engine\Application\Query\UniversalQueryBuilder;
+use App\Core\Engine\Application\Persistence\{ExclusiveDefaultRecordSynchronizer, UniversalPersistenceManager};
+use App\Core\Engine\Application\Query\{RelationResolver, UniversalQueryBuilder};
+use App\Core\Engine\Application\Registry\{UiTypeRegistry, UiTypeRegistryFactory};
 use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Application\Service\HierarchyService;
-use App\Core\Engine\Application\Service\PrefixGeneratorService;
-use App\Core\Engine\Application\Service\RecordFavoriteService;
-use App\Core\Engine\Application\Service\RecordPinService;
-use App\Core\Engine\Application\Service\RelationMmManager;
-use App\Core\Engine\Application\Service\UniversalCrudCollaborators;
-use App\Core\Engine\Application\Service\UniversalCrudService;
-use App\Core\Engine\Application\Transformer\DefaultTransformersFactory;
-use App\Core\Engine\Application\Transformer\UiTypeTransformerPipeline;
-use App\Core\Engine\Application\Validator\UniversalValidationEngine;
+use App\Core\Engine\Application\Service\{
+    CrudPostPersistHookDispatcher, HierarchyService, HtmxEngineExtendedActionGateway,
+    PostPersistActionRegistry, PrefixGeneratorService, RecordFavoriteService,
+    RecordLifecycleHookRegistry, RecordPinService, RelationMmManager,
+    UniversalCrudCollaborators, UniversalCrudService, UniversalCrudSubcomponents,
+};
+use App\Core\Engine\Application\Service\Relation\{RelationMmLinkHookRegistry, RelationMmQueryResolver};
+use App\Core\Engine\Application\Transformer\{DefaultTransformersFactory, UiTypeTransformerPipeline};
+use App\Core\Engine\Application\Validator\{UiTypeValidator, UniversalValidationEngine};
 use App\Core\Engine\Domain\DataSource\DynamicDataProviderRegistry;
-use App\Core\Engine\Domain\Repository\AuditRepositoryInterface;
-use App\Core\Engine\Domain\Repository\InventoryRecordRepositoryInterface;
-use App\Core\Engine\Domain\Repository\MetadataCacheInvalidatorInterface;
-use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
-use App\Core\Engine\Domain\Service\WorkflowEngineInterface;
-use App\Core\Engine\Infrastructure\Cache\PersistentMetadataCache;
-use App\Core\Engine\Infrastructure\Cache\RequestScopedMetadataCache;
+use App\Core\Engine\Domain\Repository\{
+    AuditRepositoryInterface, MetadataCacheInvalidatorInterface, MetadataRepositoryInterface,
+};
+use App\Core\Engine\Infrastructure\Cache\{PersistentMetadataCache, RequestScopedMetadataCache};
 use App\Core\Engine\Infrastructure\Di\ExtendedEngineServiceDefinitions;
-use App\Core\Engine\Infrastructure\Repository\SqlAuditRepository;
-use App\Core\Engine\Infrastructure\Repository\SqlMetadataRepository;
-use App\Core\Engine\Infrastructure\Repository\SqlPrefixRepository;
+use App\Core\Engine\Infrastructure\Repository\{SqlAuditRepository, SqlMetadataRepository, SqlPrefixRepository};
 use App\Core\Engine\Infrastructure\Settings\EngineSettings;
-use App\Core\Engine\Presentation\Api\CentralEngineApiController;
-use App\Core\Engine\Presentation\Api\EntityRegistryAndDuplicateApiController;
-use App\Core\Engine\Presentation\Api\ModuleFieldsApiController;
-use App\Core\Engine\Presentation\Api\ModuleRelationsApiController;
-use App\Core\Engine\Presentation\Api\PicklistValuesApiController;
-use App\Core\Engine\Presentation\Api\ProcessAnalyticsApiController;
-use App\Core\Engine\Presentation\Api\RecordActivityApiController;
-use App\Core\Engine\Presentation\Api\RelationMmApiController;
+use App\Core\Engine\Presentation\Api\{
+    CentralEngineApiController, EntityRegistryAndDuplicateApiController, ModuleFieldsApiController,
+    ModuleRelationsApiController, PicklistValuesApiController, ProcessAnalyticsApiController,
+    RecordActivityApiController, RelationMmApiController,
+};
 use App\Core\Engine\Presentation\Web\CentralEngineWebController;
 use App\Core\Event\SystemEventDispatcher;
 use App\Core\Format\Application\Service\UserNumberFormatService;
-use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
-use App\Core\Instance\Application\Service\RemoteInstanceEngineGateway;
-use App\Core\Instance\Application\Service\RemoteInstanceEngineGatewayInterface;
-use App\Core\Instance\Infrastructure\Client\RemoteInstanceApiClient;
+use App\Core\Instance\Application\Service\{InstanceContextManagerInterface, RemoteInstanceEngineGateway};
 use App\Core\ModuleBuilder\Presentation\Web\BuildersHubWebController;
 use App\Core\Tier\Application\Service\TierStoragePathResolver;
 use App\Core\Translation\Presentation\Api\LanguageTranslationsApiController;
 use App\Modules\Calendar\Application\Listener\CalendarInvitationRecordListener;
-use App\Modules\Calendar\Application\Service\CalendarIcsGenerator;
-use App\Modules\Calendar\Application\Service\CalendarInvitationService;
-use App\Modules\Calendar\Application\Service\CalendarInvitationServiceInterface;
-use App\Modules\Calendar\Application\Service\CalendarRsvpTokenService;
-use App\Modules\Calendar\Application\Service\InboundCalendarReplyProcessor;
+use App\Modules\Calendar\Application\Service\{
+    CalendarIcsGenerator, CalendarInvitationService, CalendarInvitationServiceInterface,
+    CalendarRsvpTokenService, InboundCalendarReplyProcessor,
+};
 use App\Modules\Calendar\Presentation\Web\CalendarRsvpWebController;
 use App\Modules\Dav\Application\Listener\DavSyncRecordListener;
 use App\Modules\Dav\Application\Service\DavQueueDispatcher;
@@ -197,17 +185,17 @@ final class EngineServiceProvider implements ServiceProviderInterface
 
                 return new UserNumberFormatService($user, $session, $pdo);
             },
-            UiTypeTransformerPipeline::class => static function (ContainerInterface $c): UiTypeTransformerPipeline {
-                $formatService = $c->has(UserNumberFormatService::class)
-                    ? $c->get(UserNumberFormatService::class) : null;
-                $extra = $c->has('engine.custom_uitype_transformers')
-                    ? $c->get('engine.custom_uitype_transformers') : [];
-
-                return DefaultTransformersFactory::createPipeline(
-                    $formatService,
-                    is_iterable($extra) ? $extra : []
-                );
-            },
+            UiTypeRegistry::class => static fn(ContainerInterface $c): UiTypeRegistry =>
+                UiTypeRegistryFactory::fromContainer($c),
+            UiTypeValidator::class => static fn(ContainerInterface $c): UiTypeValidator => new UiTypeValidator(
+                null,
+                $c->has(PermissionGuard::class) ? $c->get(PermissionGuard::class) : null,
+                $c->get(UiTypeRegistry::class)
+            ),
+            UiTypeImportValidator::class => static fn(ContainerInterface $c): UiTypeImportValidator =>
+                new UiTypeImportValidator(null, $c->get(UiTypeRegistry::class)),
+            UiTypeTransformerPipeline::class => static fn(ContainerInterface $c): UiTypeTransformerPipeline =>
+                self::buildTransformerPipeline($c),
             SqlPrefixRepository::class => static fn(PDO $pdo): SqlPrefixRepository => new SqlPrefixRepository($pdo),
             PrefixGeneratorService::class => static fn(
                 SqlPrefixRepository $r,
@@ -220,20 +208,6 @@ final class EngineServiceProvider implements ServiceProviderInterface
     private function getCrudDefinitions(): array
     {
         return [
-            UniversalQueryBuilder::class => static fn(PDO $pdo): UniversalQueryBuilder => new UniversalQueryBuilder(
-                $pdo,
-                new RelationResolver($pdo)
-            ),
-            \App\Core\Engine\Application\Persistence\ExclusiveDefaultRecordSynchronizer::class =>
-                static fn(): \App\Core\Engine\Application\Persistence\ExclusiveDefaultRecordSynchronizer =>
-                    new \App\Core\Engine\Application\Persistence\ExclusiveDefaultRecordSynchronizer(),
-            UniversalPersistenceManager::class => static fn(
-                PDO $pdo,
-                ?\App\Core\Engine\Application\Persistence\ExclusiveDefaultRecordSynchronizer $sync = null
-            ): UniversalPersistenceManager => new UniversalPersistenceManager(
-                $pdo,
-                exclusiveDefaultSync: $sync
-            ),
             PermissionGuard::class => static fn(ContainerInterface $c): PermissionGuard => new PermissionGuard(
                 accessRepo: $c->has(AccessRepositoryInterface::class)
                     ? $c->get(AccessRepositoryInterface::class) : null,
@@ -243,50 +217,15 @@ final class EngineServiceProvider implements ServiceProviderInterface
                     ? \App\Core\Sharing\Application\Service\SharingFieldPolicyService::fromPdo($c->get(PDO::class))
                     : null,
             ),
-            UniversalValidationEngine::class => static fn(PDO $pdo): UniversalValidationEngine =>
-                new UniversalValidationEngine($pdo),
-            HierarchyService::class => static fn(PDO $pdo, ?PermissionGuard $guard = null): HierarchyService =>
-                new HierarchyService($pdo, null, $guard),
-            RecordFavoriteService::class => static fn(PDO $pdo): RecordFavoriteService =>
-                new RecordFavoriteService($pdo),
-            RecordPinService::class => static fn(PDO $pdo): RecordPinService => new RecordPinService($pdo),
-            RecordNavigationService::class => static fn(
-                MetadataRepositoryInterface $meta,
-                PermissionGuard $guard,
-                UniversalQueryBuilder $qb,
-                CacheInterface $cache
-            ): RecordNavigationService => new RecordNavigationService($meta, $guard, $qb, $cache),
-            UniversalCrudService::class => static function (ContainerInterface $c): UniversalCrudService {
-                $collaborators = new UniversalCrudCollaborators(
-                    $c->get(EventDispatcherInterface::class),
-                    $c->get(RecordNavigationService::class),
-                    $c->get(AuditRepositoryInterface::class),
-                    $c->get(DynamicDataProviderRegistry::class),
-                    $c->get(PrefixGeneratorService::class),
-                    $c->has(WorkflowEngineInterface::class) ? $c->get(WorkflowEngineInterface::class) : null
-                );
-                if ($c->has(MapGeocodingService::class)) {
-                    $collaborators = $collaborators->withGeocodingService($c->get(MapGeocodingService::class));
-                }
-                if ($c->has(ProfilePermissionRepositoryInterface::class)) {
-                    $collaborators = $collaborators->withProfileRepo(
-                        $c->get(ProfilePermissionRepositoryInterface::class)
-                    );
-                }
-
-                return new UniversalCrudService(
-                    $c->get(MetadataRepositoryInterface::class), $c->get(PermissionGuard::class),
-                    $c->get(UniversalQueryBuilder::class), $c->get(UniversalPersistenceManager::class),
-                    $c->get(UiTypeTransformerPipeline::class), $c->get(UniversalValidationEngine::class),
-                    $collaborators
-                );
-            },
-            RemoteInstanceApiClient::class => static fn(): RemoteInstanceApiClient => new RemoteInstanceApiClient(),
-            RemoteInstanceEngineGateway::class => static fn(RemoteInstanceApiClient $c): RemoteInstanceEngineGateway =>
-                new RemoteInstanceEngineGateway($c),
-            RemoteInstanceEngineGatewayInterface::class => static fn(
-                RemoteInstanceEngineGateway $g
-            ): RemoteInstanceEngineGatewayInterface => $g,
+            UniversalValidationEngine::class => static fn(
+                PDO $pdo,
+                ?UiTypeValidator $uiTypeValidator = null,
+                ?PermissionGuard $guard = null,
+            ): UniversalValidationEngine => new UniversalValidationEngine(
+                $pdo, null, null, $uiTypeValidator, null, $guard
+            ),
+            UniversalCrudService::class => static fn(ContainerInterface $c): UniversalCrudService =>
+                self::buildUniversalCrudService($c),
         ];
     }
 
@@ -296,13 +235,18 @@ final class EngineServiceProvider implements ServiceProviderInterface
         return [
             CentralEngineApiController::class => static fn(ContainerInterface $c): CentralEngineApiController =>
                 new CentralEngineApiController(
-                    $c->get(UniversalCrudService::class), $c->get(Psr17Factory::class),
-                    $c->has(InstanceContextManagerInterface::class)
+                    crudService: $c->get(UniversalCrudService::class),
+                    psr17: $c->get(Psr17Factory::class),
+                    instanceContextManager: $c->has(InstanceContextManagerInterface::class)
                         ? $c->get(InstanceContextManagerInterface::class) : null,
-                    $c->has(RemoteInstanceEngineGateway::class) ? $c->get(RemoteInstanceEngineGateway::class) : null,
-                    $c->get(HierarchyService::class), null, null, $c->get(PDO::class), null,
-                    $c->get(RelationMmManager::class), $c->get(RecordFavoriteService::class),
-                    $c->get(RecordPinService::class)
+                    remoteGateway: $c->has(RemoteInstanceEngineGateway::class)
+                        ? $c->get(RemoteInstanceEngineGateway::class) : null,
+                    hierarchyService: $c->get(HierarchyService::class),
+                    pdo: $c->get(PDO::class),
+                    relationMmManager: $c->get(RelationMmManager::class),
+                    favoriteService: $c->get(RecordFavoriteService::class),
+                    pinService: $c->get(RecordPinService::class),
+                    extendedActionGateway: $c->get(HtmxEngineExtendedActionGateway::class),
                 ),
             PicklistValuesApiController::class => static fn(
                 PDO $pdo, Psr17Factory $psr17, ?PermissionGuard $guard = null
@@ -326,8 +270,15 @@ final class EngineServiceProvider implements ServiceProviderInterface
             ): ModuleRelationsApiController => new ModuleRelationsApiController(
                 repoOrPdo: $pdo, psr17: $psr17, metadataRepo: $meta, permissionGuard: $guard
             ),
-            RelationMmManager::class => static fn(MetadataRepositoryInterface $meta, PDO $pdo): RelationMmManager =>
-                new RelationMmManager($meta, $pdo),
+            RelationMmManager::class => static fn(
+                MetadataRepositoryInterface $meta,
+                PDO $pdo,
+                ?PermissionGuard $guard = null,
+                ?RelationMmLinkHookRegistry $mmLinkHooks = null,
+            ): RelationMmManager => new RelationMmManager(
+                $meta, $pdo, null, $guard !== null ? new RelationMmQueryResolver($guard, null, $pdo) : null,
+                $guard, $mmLinkHooks
+            ),
             RelationMmApiController::class => static fn(
                 RelationMmManager $mgr, TwigEnvironment $twig, Psr17Factory $psr17, ?PermissionGuard $guard = null
             ): RelationMmApiController => new RelationMmApiController($mgr, $twig, $psr17, $guard),
@@ -366,5 +317,52 @@ final class EngineServiceProvider implements ServiceProviderInterface
     public function getExtensions(): array
     {
         return [];
+    }
+
+    private static function buildUniversalCrudService(ContainerInterface $c): UniversalCrudService
+    {
+        $lifecycleHooks = $c->get(RecordLifecycleHookRegistry::class);
+        $dispatcher = $c->get(EventDispatcherInterface::class);
+        $meta = $c->get(MetadataRepositoryInterface::class);
+        $guard = $c->get(PermissionGuard::class);
+        $pm = $c->get(UniversalPersistenceManager::class);
+        $tx = $c->get(UiTypeTransformerPipeline::class);
+        $collaborators = (new UniversalCrudCollaborators(
+            $dispatcher, $c->get(RecordNavigationService::class), $c->get(AuditRepositoryInterface::class),
+            $c->get(DynamicDataProviderRegistry::class), $c->get(PrefixGeneratorService::class), $lifecycleHooks
+        ))->withLifecycleHookRegistry($lifecycleHooks);
+        if ($c->has(MapGeocodingService::class)) {
+            $collaborators = $collaborators->withGeocodingService($c->get(MapGeocodingService::class));
+        }
+        if ($c->has(ProfilePermissionRepositoryInterface::class)) {
+            $collaborators = $collaborators->withProfileRepo($c->get(ProfilePermissionRepositoryInterface::class));
+        }
+        $postPersist = new CrudPostPersistHookDispatcher(
+            $pm->getPdo(), $dispatcher, null, $lifecycleHooks, $c->get(PostPersistActionRegistry::class)
+        );
+        $components = UniversalCrudSubcomponents::createDefault(
+            $meta, $guard, $pm, $tx, $dispatcher, $collaborators, ['postPersistDispatcher' => $postPersist]
+        );
+
+        return new UniversalCrudService(
+            $meta, $guard, $c->get(UniversalQueryBuilder::class), $pm, $tx,
+            $c->get(UniversalValidationEngine::class), $collaborators->withComponents($components)
+        );
+    }
+
+    private static function buildTransformerPipeline(ContainerInterface $c): UiTypeTransformerPipeline
+    {
+        $formatService = $c->has(UserNumberFormatService::class)
+            ? $c->get(UserNumberFormatService::class) : null;
+        $extra = $c->has('engine.custom_uitype_transformers')
+            ? $c->get('engine.custom_uitype_transformers') : [];
+        $regTransformers = $c->has(UiTypeRegistry::class)
+            ? $c->get(UiTypeRegistry::class)->transformers() : [];
+        $extraList = is_iterable($extra) ? [...$extra] : [];
+
+        return DefaultTransformersFactory::createPipeline(
+            $formatService,
+            [...$regTransformers, ...$extraList]
+        );
     }
 }

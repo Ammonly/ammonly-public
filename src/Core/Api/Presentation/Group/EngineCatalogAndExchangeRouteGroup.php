@@ -98,7 +98,7 @@ final readonly class EngineCatalogAndExchangeRouteGroup
                     ?? $this->factory->createResponse(404),
             (bool) (preg_match('#^/api/v1/engine/([a-zA-Z0-9_-]+)/import/analyze$#', $path, $m)
                 && $req->getMethod() === 'POST')
-                => $this->dataExchangeApi?->actionAnalyze($req, $m[1])
+                => $this->dataExchangeApi?->actionAnalyze($req, $m[1], $ctx)
                     ?? $this->factory->createResponse(404),
             (bool) (preg_match('#^/api/v1/engine/([a-zA-Z0-9_-]+)/import/execute$#', $path, $m)
                 && $req->getMethod() === 'POST')

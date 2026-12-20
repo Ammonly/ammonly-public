@@ -8,7 +8,9 @@ namespace App\Config\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Bootstrap\Configurator\ExtensionConfigFileLocator;
 use App\Core\Bootstrap\Configurator\ModuleDiRegistry;
+use App\Core\Router\AppRouterFactory;
 use App\Core\Seo\Presentation\Web\TierWebManifestResponder;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Tier\Presentation\Web\ServerInstancesWebController;
@@ -21,41 +23,31 @@ use App\Modules\User\Tickets\Presentation\Web\Controller\TicketCsatController;
 use Yiisoft\Router\Route;
 
 $rootDir = dirname(__DIR__, 2);
+$extensionRootDir = TierRegistry::getRootDir();
 $envProfile = getenv('AMMONLY_APP_PROFILE') ?: ($_ENV['AMMONLY_APP_PROFILE'] ?? 'panel');
-$activeProfile = defined('AMMONLY_APP_PROFILE')
-    ? (string) AMMONLY_APP_PROFILE
-    : (string) $envProfile;
+$activeProfile = AppRouterFactory::currentLoadingTier()
+    ?? (defined('AMMONLY_APP_PROFILE') ? (string) AMMONLY_APP_PROFILE : (string) $envProfile);
 
-$extRouteCandidates = [];
-foreach (TierRegistry::extensionTierModuleDirs($rootDir, (string) $activeProfile) as $extModDir) {
-    array_push(
-        $extRouteCandidates,
-        ...(glob($extModDir . '/*/*/Config/routes.php') ?: []),
-        ...(glob($extModDir . '/*/Config/routes.php') ?: []),
-    );
-}
-foreach (glob($rootDir . '/extensions/*/overlay/Modules', GLOB_ONLYDIR) ?: [] as $overlayModDir) {
-    array_push(
-        $extRouteCandidates,
-        ...(glob($overlayModDir . '/*/*/Config/routes.php') ?: []),
-        ...(glob($overlayModDir . '/*/Config/routes.php') ?: []),
-    );
-}
-
-$moduleRouteFiles = array_unique([
+$coreRouteFiles = array_unique([
     ...(glob($rootDir . '/src/Modules/*/*/Config/routes.php') ?: []),
     ...(glob($rootDir . '/src/Modules/*/Config/routes.php') ?: []),
-    ...$extRouteCandidates,
 ]);
-natsort($moduleRouteFiles);
+natsort($coreRouteFiles);
+
+$allowedCoreRouteFiles = array_values(array_filter(
+    $coreRouteFiles,
+    static fn(string $f): bool => ModuleDiRegistry::isModuleAllowedForProfile(dirname($f), (string) $activeProfile)
+));
+$extensionRouteFiles = ExtensionConfigFileLocator::collectExtensionFiles(
+    $extensionRootDir,
+    (string) $activeProfile,
+    'routes.php'
+);
 
 $moduleRoutes = [];
-foreach ($moduleRouteFiles as $rFile) {
-    if (!ModuleDiRegistry::isModuleAllowedForProfile(dirname($rFile), (string) $activeProfile)) {
-        continue;
-    }
-    /** @var list<\Yiisoft\Router\Route> $loadedRoutes */
-    $loadedRoutes = require $rFile;
+foreach ([...$allowedCoreRouteFiles, ...$extensionRouteFiles] as $rFile) {
+    /** @var list<\Yiisoft\Router\Route|\Yiisoft\Router\Group|array<string, mixed>> $loadedRoutes */
+    $loadedRoutes = (static fn(string $file): mixed => require $file)($rFile);
     if (is_array($loadedRoutes)) {
         $moduleRoutes = [...$moduleRoutes, ...$loadedRoutes];
     }
@@ -67,11 +59,14 @@ $tierManifestPattern = implode('|', array_map(
 ));
 
 return [
-    Route::methods(['GET', 'HEAD'], '/manifest.webmanifest')
+    Route::methods(['GET', 'HEAD'], '/' . TierWebManifestResponder::FILE_NAME)
         ->action([TierWebManifestResponder::class, 'respond'])
         ->name('web_pwa_manifest'),
 
-    Route::methods(['GET', 'HEAD'], sprintf('/{tierName:%s}/manifest.webmanifest', $tierManifestPattern))
+    Route::methods(
+        ['GET', 'HEAD'],
+        sprintf('/{tierName:%s}/%s', $tierManifestPattern, TierWebManifestResponder::FILE_NAME)
+    )
         ->action([TierWebManifestResponder::class, 'respond'])
         ->name('web_tier_pwa_manifest'),
 

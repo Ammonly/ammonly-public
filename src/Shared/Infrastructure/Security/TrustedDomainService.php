@@ -8,6 +8,7 @@ namespace App\Shared\Infrastructure\Security;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Application\Service\ClusterPeerKeyStore;
 use App\Shared\Http\ParsedUri;
 use App\Shared\Http\SafeUriParser;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
@@ -67,7 +68,11 @@ final class TrustedDomainService
         if (is_array($domains)) {
             $combined = array_merge($combined, $domains);
         }
-        $combined = array_merge($combined, $this->loadTopologyDomains());
+        $combined = array_merge(
+            $combined,
+            $this->loadTopologyDomains(),
+            (new ClusterPeerKeyStore(InstanceConfigPaths::rootDir()))->loadTrustedHosts(),
+        );
         if ($envDomains !== '') {
             $combined = array_merge($combined, explode(',', $envDomains));
         }

@@ -73,7 +73,7 @@
                                         <div class="shop-text-muted extra-small">
                                             {{ 'faq_answered_badge'|trans('shop')|default('Expert Answer') }}
                                             {% if item.answered_at %}
-                                                &middot; {{ item.answered_at|date('d.m.Y') }}
+                                                &middot; {{ item.answered_at|localized_date }}
                                             {% endif %}
                                         </div>
                                     </div>

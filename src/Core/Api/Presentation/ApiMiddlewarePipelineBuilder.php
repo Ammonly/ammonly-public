@@ -24,6 +24,7 @@ use App\Core\Security\Middleware\CsrfMiddleware;
 use App\Core\Security\Middleware\InputSanitizerMiddleware;
 use App\Core\Security\Middleware\QueryParameterGuardMiddleware;
 use App\Core\Security\Middleware\RateLimiterMiddleware;
+use App\Shared\Infrastructure\Http\ApiJsonResponder;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
@@ -149,7 +150,10 @@ final readonly class ApiMiddlewarePipelineBuilder
 
             public function handle(ServerRequestInterface $r): ResponseInterface
             {
-                return $this->exceptionBoundary->process($r, $this->next);
+                return ApiJsonResponder::withCurrentRequest(
+                    $r,
+                    fn(): ResponseInterface => $this->exceptionBoundary->process($r, $this->next)
+                );
             }
         };
 
@@ -346,10 +350,13 @@ final readonly class ApiMiddlewarePipelineBuilder
                 if ($res instanceof ResponseInterface) {
                     return $res;
                 }
-                $notFound = $this->factory->createResponse(404)->withHeader('Content-Type', 'application/json');
-                $notFound->getBody()->write('{"success":false,"error":"API endpoint not found."}');
-
-                return $notFound;
+                return (new ApiJsonResponder($this->factory))->error(
+                    'API endpoint not found.',
+                    404,
+                    null,
+                    'ENDPOINT_NOT_FOUND',
+                    $r
+                );
             }
         };
 

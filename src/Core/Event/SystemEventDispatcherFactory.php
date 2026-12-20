@@ -8,7 +8,9 @@ namespace App\Core\Event;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Bootstrap\Configurator\BootstrapWorkflowFactory;
 use App\Core\Engine\Infrastructure\Repository\SqlAuditRepository;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Engine\Infrastructure\Settings\EngineSettings;
 use App\Core\Sync\Application\Listener\SyncRecordLifecycleListener;
 use App\Modules\Automation\Application\Listener\WorkflowRecordLifecycleListener;
@@ -19,8 +21,10 @@ use App\Modules\Dav\Application\Listener\DavSyncRecordListener;
 use App\Modules\Dav\Application\Service\DavQueueDispatcher;
 use App\Modules\User\Infrastructure\Listener\UserSessionRevocationListener;
 use App\Modules\User\Infrastructure\Repository\SqlUserSessionRepository;
+use ArrayObject;
 use PDO;
 use Psr\Container\ContainerInterface;
+use Psr\EventDispatcher\EventDispatcherInterface;
 
 /**
  * Unified factory constructing `SystemEventDispatcher` with the complete core + extension listener set
@@ -41,6 +45,8 @@ final readonly class SystemEventDispatcherFactory
             }
         }
 
+        /** @var ArrayObject<string, SystemEventDispatcher> $dispatcherRef */
+        $dispatcherRef = new ArrayObject();
         $auditRepo = new SqlAuditRepository($pdo, $tablePrefix);
         $settings = new EngineSettings($pdo, $tablePrefix);
         $davListener = self::resolveOrNull($container, DavSyncRecordListener::class)
@@ -48,13 +54,22 @@ final readonly class SystemEventDispatcherFactory
         $workflowListener = self::resolveOrNull($container, WorkflowRecordLifecycleListener::class);
         if (
             $workflowListener === null
-            && \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::getTableColumns(
-                $pdo,
-                $tablePrefix . 'mod_workflows_records'
-            ) !== []
+            && SqlTableSchemaHelper::getTableColumns($pdo, $tablePrefix . 'mod_workflows_records') !== []
         ) {
+            $crudResolver = BootstrapWorkflowFactory::createLazyCrudResolver(
+                $pdo,
+                $tablePrefix,
+                $container,
+                static fn(): ?EventDispatcherInterface => $dispatcherRef['instance'] ?? null,
+                $auditRepo
+            );
             $workflowListener = new WorkflowRecordLifecycleListener(
-                new WorkflowDagEngine(new SqlWorkflowRepository($pdo, $tablePrefix), $pdo, $tablePrefix),
+                new WorkflowDagEngine(
+                    new SqlWorkflowRepository($pdo, $tablePrefix),
+                    $pdo,
+                    $tablePrefix,
+                    crudServiceResolver: $crudResolver
+                ),
                 $pdo
             );
         }
@@ -64,13 +79,16 @@ final readonly class SystemEventDispatcherFactory
         $sessionListener = new UserSessionRevocationListener(new SqlUserSessionRepository($pdo, $tablePrefix));
         $registry = $extensionRegistry ?? self::resolveRegistry($container);
 
-        return SystemEventDispatcher::createWithRegistry(
+        $dispatcher = SystemEventDispatcher::createWithRegistry(
             $auditRepo,
             $settings,
             [$davListener, $workflowListener, $calendarListener, $syncListener],
             $sessionListener,
             $registry
         );
+        $dispatcherRef['instance'] = $dispatcher;
+
+        return $dispatcher;
     }
 
     private static function resolveOrNull(?ContainerInterface $container, string $serviceId): ?object

@@ -217,6 +217,10 @@ final readonly class WorkflowDocumentActionHandler
         $lang = (string) ($params['language_code'] ?? $execContext->currentData['language_code'] ?? $defaultLang);
         $tplCode = (string) ($params['template_code'] ?? 'WORKFLOW_PDF_DELIVERY');
         $tpl = $this->repository->getMailTemplateRepository()->resolveTemplateWithDefaults($tplCode, $lang);
+        if ($tpl === null) {
+            error_log(sprintf('[WorkflowDocumentActionHandler] Missing mail template code: %s', $tplCode));
+            $tpl = ['id' => 0, 'smtp_id' => null, 'subject' => '', 'body_html' => '', 'body_text' => null];
+        }
         $safeName = htmlspecialchars($recipientName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $safeFile = htmlspecialchars($fileName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 

@@ -113,7 +113,8 @@
         {%- block title -%}{{ probe_title|e('html') }}{%- endblock -%}
         {%- if append_brand %} - {{ brand_short|e('html') }}{% endif -%}
     </title>
-    <link rel="manifest" href="{{ shop_base|e('html_attr') }}/manifest.webmanifest">
+    {% set web_manifest_file = constant('App\\Core\\Seo\\Presentation\\Web\\TierWebManifestResponder::FILE_NAME') %}
+    <link rel="manifest" href="{{ shop_base|e('html_attr') }}/{{ web_manifest_file|e('html_attr') }}">
     <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('/assets/images/brand/apple-touch-icon.png') }}">
     {% if font_token == 'serif' or active_preset == 'atelier-editorial' %}
     <link rel="preload" href="/assets/fonts/cormorant/cormorant-garamond-latin-600-normal.woff2"

@@ -12,6 +12,8 @@ use App\Core\Api\ApiClientInterface;
 use App\Core\Cron\Application\Contract\CronExecutionGatewayInterface;
 use App\Core\Cron\Domain\Contract\CronTaskInterface;
 use App\Core\Database\FallbackPdoResolver;
+use App\Core\DataExchange\Application\Service\ExportStorageManager;
+use App\Core\DataExchange\Domain\Exception\DataExchangeException;
 use App\Core\Session\Infrastructure\Handler\SessionLifecycleArchiver;
 use App\Core\Settings\Domain\Repository\SettingsRepositoryInterface;
 use App\Core\Settings\Infrastructure\Repository\SqlSettingsRepository;
@@ -32,7 +34,7 @@ use PDOException;
  */
 readonly class CleanupExpiredSessionsTask implements CronTaskInterface
 {
-    private const int DEFAULT_IDLE_LIFETIME_SECONDS = 7200;
+    private const int DEFAULT_IDLE_LIFETIME_SECONDS = 900;
     private const int DEFAULT_ABSOLUTE_LIFETIME_SECONDS = 43200;
 
     private readonly string $tablePrefix;
@@ -46,13 +48,15 @@ readonly class CleanupExpiredSessionsTask implements CronTaskInterface
      * @param int|null                                                  $maxLifetimeSeconds      Max idle lifetime.
      * @param SettingsRepositoryInterface|null                          $settingsRepository      Optional settings repo.
      * @param int|null                                                  $absoluteLifetimeSeconds Max absolute lifetime.
+     * @param ExportStorageManager|null                                 $exportStorageManager    Export cleaner.
      */
     public function __construct(
         private readonly CronExecutionGatewayInterface|ApiClientInterface|PDO|null $source = null,
         ?string $tablePrefix = null,
         private readonly ?int $maxLifetimeSeconds = null,
         private readonly ?SettingsRepositoryInterface $settingsRepository = null,
-        private readonly ?int $absoluteLifetimeSeconds = null
+        private readonly ?int $absoluteLifetimeSeconds = null,
+        private readonly ?ExportStorageManager $exportStorageManager = null,
     ) {
         $this->hasExplicitPrefix = $tablePrefix !== null;
         $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
@@ -64,12 +68,24 @@ readonly class CleanupExpiredSessionsTask implements CronTaskInterface
      */
     public function run(): string
     {
+        $purgedExports = $this->purgeStaleExportFiles();
         $source = $this->source ?? $this->resolvePdo();
-        if ($this->source === null && !$this->hasExplicitPrefix && $source instanceof PDO) {
-            return $this->runAcrossAllTiers($source);
-        }
+        $summary = ($this->source === null && !$this->hasExplicitPrefix && $source instanceof PDO)
+            ? $this->runAcrossAllTiers($source)
+            : $this->runSinglePrefix($source);
 
-        return $this->runSinglePrefix($source);
+        return $purgedExports > 0
+            ? sprintf('%s Purged %d stale export file(s).', $summary, $purgedExports)
+            : $summary;
+    }
+
+    private function purgeStaleExportFiles(): int
+    {
+        try {
+            return ($this->exportStorageManager ?? new ExportStorageManager())->purgeStaleExportFiles();
+        } catch (DataExchangeException) {
+            return 0;
+        }
     }
 
     private function runSinglePrefix(mixed $source): string
@@ -136,9 +152,14 @@ readonly class CleanupExpiredSessionsTask implements CronTaskInterface
         }
 
         $settingsRepo = $this->resolveSettingsRepository($source, $prefix);
+        if ($settingsRepo === null) {
+            return self::DEFAULT_IDLE_LIFETIME_SECONDS;
+        }
+        $idle = $settingsRepo->getInt('session_idle_timeout', 0);
 
-        return $settingsRepo?->getInt('session_lifetime_seconds', self::DEFAULT_IDLE_LIFETIME_SECONDS)
-            ?? self::DEFAULT_IDLE_LIFETIME_SECONDS;
+        return $idle > 0
+            ? $idle
+            : $settingsRepo->getInt('session_lifetime_seconds', self::DEFAULT_IDLE_LIFETIME_SECONDS);
     }
 
     private function resolveAbsoluteLifetime(mixed $source, string $prefix): int

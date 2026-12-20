@@ -8,6 +8,8 @@ namespace App\Core\Updater\Dto;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Updater\Domain\Repository\SystemVersionRepositoryInterface;
+
 /**
  * Data Transfer Object representing a release or manual hotfix package manifest.
  *
@@ -96,7 +98,7 @@ final readonly class UpdateManifestDto
             : !$isHotfix;
 
         return new self(
-            version: $explicitVer ?? ($isHotfix ? '' : '0.0.1'),
+            version: $explicitVer ?? ($isHotfix ? '' : SystemVersionRepositoryInterface::INITIAL_BASELINE_VERSION),
             fromVersion: self::optionalString($data, 'from_version'),
             name: (string) ($data['name'] ?? $defaultName),
             releaseDate: self::optionalString($data, 'release_date'),

@@ -34,12 +34,14 @@ body#wcag-app .brand-auth-logo--dark {
     display: none;
 }
 
-:root[data-theme="wcag"][data-wcag-contrast="high"] body#wcag-app .brand-auth-logo--light,
+:root[data-theme="wcag"]:not([data-bs-theme="light"])[data-wcag-contrast="high"]
+    body#wcag-app .brand-auth-logo--light,
 :root[data-theme="wcag"][data-bs-theme="dark"] body#wcag-app .brand-auth-logo--light {
     display: none;
 }
 
-:root[data-theme="wcag"][data-wcag-contrast="high"] body#wcag-app .brand-auth-logo--dark,
+:root[data-theme="wcag"]:not([data-bs-theme="light"])[data-wcag-contrast="high"]
+    body#wcag-app .brand-auth-logo--dark,
 :root[data-theme="wcag"][data-bs-theme="dark"] body#wcag-app .brand-auth-logo--dark {
     display: inline-block;
 }

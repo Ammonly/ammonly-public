@@ -230,6 +230,39 @@ class TwigTranslationExtension extends AbstractAttributeTwigExtension implements
         );
     }
 
+    #[AsTwigFilter('localized_date')]
+    #[AsTwigFunction('localized_date')]
+    public function formatLocalizedDate(
+        DateTimeInterface|int|string|null $date,
+        ?string $timezone = null,
+        ?string $locale = null,
+        string $dateStyle = 'medium',
+    ): string {
+        $activeLocale = ($locale !== null && trim($locale) !== '') ? trim($locale) : $this->localeContext->getLocale();
+
+        return LocalePluralAndDateFormatter::formatLocalizedDate($date, $timezone, $activeLocale, $dateStyle);
+    }
+
+    #[AsTwigFilter('localized_datetime')]
+    #[AsTwigFunction('localized_datetime')]
+    public function formatLocalizedDateTime(
+        DateTimeInterface|int|string|null $date,
+        ?string $timezone = null,
+        ?string $locale = null,
+        string $dateStyle = 'medium',
+        string $timeStyle = 'short',
+    ): string {
+        $activeLocale = ($locale !== null && trim($locale) !== '') ? trim($locale) : $this->localeContext->getLocale();
+
+        return LocalePluralAndDateFormatter::formatLocalizedDateTime(
+            $date,
+            $timezone,
+            $activeLocale,
+            $dateStyle,
+            $timeStyle
+        );
+    }
+
     /**
      * The label is looked up exactly in each category; the stored value only in the option's own (first) category.
      * Generic UI words must not translate stored values (the SMTP mechanism `LOGIN` is not the "Sign in" button).

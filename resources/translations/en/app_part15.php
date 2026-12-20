@@ -211,6 +211,8 @@ return [
     'sync_co_none' => 'Do not modify Co-Owners',
     'sync_co_owners_strategy_label' => 'Target Co-Owners (co_owners) Strategy',
     'sync_delete_module_pair' => 'Remove module pair',
+    'sync_confirm_delete_module_pair' => 'Remove this module pair and its field mappings?',
+    'sync_confirm_delete_field_mapping' => 'Remove this field mapping?',
     'sync_enable_shared_with' => 'Populate target Shared With (shared_with) field',
     'sync_entity_priority_label' => 'Entity lookup order (CSV)',
     'sync_fallback_user_label' => 'Fallback target user ID (0 = none)',

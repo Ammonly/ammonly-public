@@ -5,7 +5,7 @@ node pairing, diagnostics, and cryptographically signed updates for the **Ammonl
 `crm`, `shop`).
 
 > [!WARNING]
-> **Early Public Preview (`v0.0.18`) — Sandbox & Testing Environments Only (NOT for Production):**
+> **Early Public Preview (`v0.0.19`) — Sandbox & Testing Environments Only (NOT for Production):**
 > This public preview is published to gather community feedback and invite early **security and architectural review** of
 > our deployment topologies, cluster pairing, and tier isolation. **Do not deploy it for live production workloads** —
 > several UX surfaces are still under active development, and **live KSeF e-Invoicing communication is intentionally
@@ -86,14 +86,9 @@ sudo php bin/post-install-cleanup.php
 
 ### A. Per-Tier CRON Execution
 In **Docker** mode, each enabled tier runs in an isolated container (`ammonly_panel`, `ammonly_helpdesk`, `ammonly_crm`,
-`ammonly_shop`) with its own `vol_<tier>_storage` volume and `usr_<tier>` database user. The installer automatically
-registers idempotent host `crontab` entries for all enabled tiers (and Certbot renewal when `letsencrypt` is active):
-```bash
-* * * * * docker exec ammonly_panel php bin/cron --tier=panel >/dev/null 2>&1
-* * * * * docker exec ammonly_helpdesk php bin/cron --tier=helpdesk >/dev/null 2>&1
-* * * * * docker exec ammonly_crm php bin/cron --tier=crm >/dev/null 2>&1
-* * * * * docker exec ammonly_shop php bin/cron --tier=shop >/dev/null 2>&1
-```
+`ammonly_shop`) with its own `vol_<tier>_storage` volume and `usr_<tier>` database user, paired with a dedicated
+`cron_<tier>` sidecar container executing `php bin/cron --tier=<tier>` every 60 seconds (no duplicate host `crontab`
+entries are registered for Docker stacks).
 In **native** mode (`"runtime": "native"`), run a single `php /opt/ammonly/bin/cron --all` entry (for all enabled tiers)
 or `php /opt/ammonly/bin/cron --tier=<tier>` for each enabled tier.
 

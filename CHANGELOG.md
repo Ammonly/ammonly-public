@@ -7,6 +7,75 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.0.19] - 2026-12-20 (Early Public Preview — Testing Only, Not for Production)
+
+> [!WARNING]
+> **Early Testing & Architecture Review Release (`v0.0.19`):** Intended strictly for sandbox evaluation and community
+> security/architecture feedback — **not for live production use**. Distributed as **strictly ONE self-contained
+> universal archive** (`ammonly-v0.0.19.zip`, zero detached `.sig` / `.sha256` / `.sbom` sidecars) embedding the
+> `AMMONLY-ENVELOPE-v1:` Ed25519 EOCD signature, signed `manifest.json`, and CycloneDX 1.5 `sbom.cdx.json` for both
+> fresh installations and sequential `0.0.18 -> 0.0.19` in-place upgrades.
+
+### Security
+
+- **Cross-Tier Gateway Boundary, Trusted Proxy Validation, mTLS Verification & Tier Cookie Stripping**: Prevented
+  non-superuser Panel actor token elevation and foreign-tier surrogate ACL bleed on workload tiers, centralized strict
+  CIDR validation of `TRUSTED_PROXIES` and outer-hop RFC 7239 `Forwarded` / `X-Forwarded-For` chains in
+  `ClientIpResolver`, enforced `SSL_CLIENT_VERIFY=SUCCESS` with DER `SHA-256` certificate fingerprinting, stripped
+  foreign tier session cookies across FastCGI pools and middleware, and routed extension `/api/v1/*` routes through the
+  full rate-limit, replay, and idempotency pipeline.
+- **Step-Up Lockout, MFA/Passkey Session Binding, Storefront Customer Profile Isolation & Consent Gating**: Enforced
+  account lockout and per-user rate limiting on sudo/step-up routes, bound web MFA tickets strictly to sessions, rotated
+  CSRF tokens on WebAuthn login and impersonation TTL expiry, resolved tier-scoped recovery URLs against validated
+  domains, isolated Storefront customers into dedicated profile `#3` (`storefront_customer`) without backoffice grants,
+  consumed accepted B2B quotes and price-locked shared carts atomically on checkout, deferred external analytics tag
+  loading until explicit cookie consent, and prevented post-clear cookie snapshots from resurrecting cleared consent.
+- **TUF Quorum Deduplication, Hotfix Path Denylist, Field-Level CBAC & JSON DI Cache Hardening**: Deduplicated TUF
+  quorum signatures by canonical algorithm and public-key material with forward trust-anchor chain verification, blocked
+  `hotfix` keys from updater/bootstrap/config paths, replaced executable PHP DI caches with allowlist-validated JSON and
+  read-only `config/settings` container mounts, failed closed on extension manifests omitting `Config/extension.php`
+  profiles, enforced `canField` and capability-driven `company_isolation` across reports, mail templates, and PDF/HTMX
+  exports (`CleanupOnCloseStream` unlink), unified polyglot/SVG magic-byte validation in `FileValidatorService`, and
+  deduplicated `429` security audit rows per rate-limit window while keeping public CSP reports out of HIGH logs.
+
+### Added
+
+- **Centralized Runtime `UiTypeRegistry`, Custom Module UITypes & Extension Route/DI Discovery**: Introduced
+  `UiTypeRegistry` and `BuiltInUiTypeDefinitions` wiring all `53` built-in UITypes across Twig rendering, CRUD/import
+  validation, and `UiTypeTransformerPipeline`, added collision-guarded `Config/module.php` custom `uitypes` registration
+  with name-based `MetadataIdResolver` lookups, discovered package-level `extensions/<slug>/Config/{di,routes}.php` via
+  `ExtensionConfigFileLocator`, and added `action_convert_record` workflow DAG nodes for accepted quote conversion.
+- **360° Record Timeline Pagination, Right-Column Mini-Pager & Unified System Version Baseline**: Added cursor/page
+  navigation on 360° activity timelines, compact mini-pagers for right-column relation cards, unified hover row action
+  affordances and company `1:M` relation bindings, and unified the canonical system version source of truth in
+  `SystemVersionRepositoryInterface::INITIAL_BASELINE_VERSION`.
+
+### Changed
+
+- **Decoupled Module DI Hooks, Canonical API Field Serialization & RFC 9457 Error Negotiation**: Replaced hardcoded
+  core-to-module bootstrap references with cached `ModuleDiRegistry`, `ModuleDiKeyAggregator`, and
+  `ProfileAllowListMatcher` (`'all'` profile matching across HTTP, CLI, and Queue), introduced
+  `CanonicalApiValueSerializer` with `SecretUiTypePolicy` masking and companion `*_display` projection, and propagated
+  active PSR-7 requests through `ApiJsonResponder` for consistent OpenAPI 3.1 schemas and RFC 9457 `ProblemDetails`.
+
+### Fixed
+
+- **Streaming Updater Snapshots, Orphaned-File Rollbacks, Shared Maintenance Locks & Schema Reconcilers**: Enforced
+  pre-update DB snapshots and orphaned-file backups across single-phase, two-phase, hotfix, and unpacked upgrades,
+  streamed SQL dumps with `256 KiB` tail manifest verification, held group-readable maintenance locks and update mutexes
+  across two-phase transitions and CLI/cron workers, multiplexed finalizer subprocess pipes with timeouts, preserved
+  non-empty retired `#33` tables, migrated Shop newsletter `consent_logs` safely before cleanup, and retained
+  `MetadataIdResolver` after `post-install-cleanup.php`.
+- **DAG/SLA Workflow Execution, Tier-Scoped CLI Cron DI, Webmail Folder Cache, WCAG AAA & Per-Row Imports**: Routed
+  workflow `set_field` nodes exclusively through `UniversalCrudServiceInterface` with unified retry/error tracking,
+  computed SLA pause shifts in exact contract business seconds, resolved DI-registered cron/queue tasks via
+  `CliTierContainerFactory`, synchronized Webmail folder caches and HTMX prefetch locks, served per-tier
+  `manifest.webmanifest` to guests in path-based deployments, isolated per-row CSV/XLSX import savepoints with filtered
+  round-trip exports and PDO outer-commit callbacks, and refined accessible form validation, WCAG AAA contrast, and
+  pure-Domain `localized_date` formatting.
+
+---
+
 ## [0.0.18] - 2026-12-17 (Early Public Preview — Testing Only, Not for Production)
 
 > [!WARNING]

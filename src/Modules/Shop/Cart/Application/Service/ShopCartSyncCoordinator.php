@@ -23,9 +23,7 @@ use Psr\Http\Message\ServerRequestInterface;
 
 /**
  * Binds customer/contact/company identity to storefront carts, merges guest carts on login,
- * and schedules debounced (`sync.cart_debounce_seconds`) or immediate (`0s`) outbox synchronization to Panel/CRM.
- *
- * @package App\Modules\Shop\Cart\Application\Service
+ * and schedules debounced or immediate outbox synchronization to Panel/CRM.
  */
 final readonly class ShopCartSyncCoordinator
 {
@@ -190,7 +188,15 @@ final readonly class ShopCartSyncCoordinator
                 $lockedMax = (int) ($match->attributesSnapshot['locked_max_qty'] ?? 0);
                 $isLocked = !empty($match->attributesSnapshot['price_locked']);
                 if ($isLocked && $lockedMax > 0 && $match->quantity > $lockedMax) {
-                    unset($match->attributesSnapshot['price_locked'], $match->attributesSnapshot['locked_max_qty']);
+                    unset(
+                        $match->attributesSnapshot['price_locked'],
+                        $match->attributesSnapshot['locked_max_qty'],
+                        $match->attributesSnapshot['locked_currency'],
+                        $match->attributesSnapshot['locked_unit_price_net'],
+                        $match->attributesSnapshot['locked_unit_price_gross'],
+                        $match->attributesSnapshot['source_quote_id'],
+                        $match->attributesSnapshot['shared_cart_selector'],
+                    );
                 }
                 $match->recalculate();
                 $cartRepo->updateItem($match);

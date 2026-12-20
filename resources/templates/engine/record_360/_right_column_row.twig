@@ -1,0 +1,196 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/record_360/_right_column_row.twig
+  @description Unified single-row record item for all 360° right-column tabs (Calendar, Stakeholders,
+               and Related Modules) with consistent right-end hover action / 3-vertical-dots menu.
+  @var array  item             Projected row descriptor.
+  @var int    row_index        1-based index inside the paged list.
+  @var int    page_limit       Active page limit (default 5).
+  @var string base_path        Optional tier base path prefix.
+  @var string parent_module    Parent workspace module name.
+  @var int    parent_record_id Parent workspace record ID.
+  @var bool   can_send_email   Whether the actor can compose email.
+  @var string row_kind         'relation' | 'task' | 'stakeholder'.
+#}
+{% types {
+    item: 'iterable',
+    row_index: 'int',
+    page_limit: 'int',
+    base_path?: 'string',
+    parent_module?: 'string',
+    parent_record_id?: 'int',
+    can_send_email?: 'bool',
+    row_kind?: 'string'
+} %}
+{% set kind = row_kind|default('relation') %}
+{% set base = base_path|default('') %}
+{% set raw_url = item.url|default('') %}
+{% set item_url = (raw_url != '' and base != '' and not (raw_url starts with base)) ? (base ~ raw_url) : raw_url %}
+{% set raw_edit = item.edit_url|default('') %}
+{% set edit_url = (raw_edit != '' and base != '' and not (raw_edit starts with base)) ? (base ~ raw_edit) : raw_edit %}
+{% set target_mod = item.target_module|default(item.module|default('')) %}
+{% set primary_txt = item.primary_text|default(item.title|default('#' ~ item.id|default(0))) %}
+{% set sec_cells = kind == 'relation' ? (item.secondary_cells|default([])) : [] %}
+{% set can_edit_row = item.can_edit|default(false) %}
+{% set has_complete = target_mod == 'calendar' and can_edit_row and (item.id|default(0) > 0) %}
+{% set email_val = item.email|default('') %}
+{% set has_email = email_val != '' and (can_send_email|default(false)) %}
+{% set phone_val = item.phone|default('') %}
+{% set has_phone = phone_val != '' %}
+{% set has_edit = can_edit_row and edit_url != '' %}
+{% set has_open = item_url != '' %}
+{% set action_count = (has_complete ? 1 : 0) + (has_email ? 1 : 0) + (has_phone ? 1 : 0)
+    + (has_edit ? 1 : 0) + (has_open ? 1 : 0) %}
+{% set cell_equiv = kind == 'relation' ? (sec_cells|length) : 1 %}
+{% set use_dots_menu = action_count > 1 or (action_count == 1 and cell_equiv >= 2) %}
+{% set is_hidden_page = row_index > (page_limit > 0 ? page_limit : 5) %}
+{% set lbl_actions = 'r360_row_actions_aria'|trans('app')|default('Record actions') %}
+{% set lbl_done = 'r360_mark_done'|trans('app')|default('Mark as completed') %}
+{% set lbl_mail = 'r360_send_email'|trans('app')|default('Send email') %}
+{% set lbl_call = 'r360_call_phone'|trans('app')|default('Call') %}
+{% set lbl_edit = 'r360_edit_record'|trans('app')|default('Edit record') %}
+{% set lbl_open = 'r360_open_full_record'|trans('app')|default('Open full record') %}
+
+{% set track_task = kind == 'task' or target_mod == 'calendar' %}
+<div class="engine-r360-single-row-item{{ is_hidden_page ? ' d-none' : '' }}"
+     data-r360-paged-row="1"
+     {% if track_task %}data-r360-task-row="{{ item.id|default(0)|e('html_attr') }}"{% endif %}>
+    <div class="d-flex align-items-center gap-1.5 min-w-0 flex-grow-1">
+        {% if kind == 'stakeholder' %}
+            <span class="engine-r360-row-leading-icon text-primary flex-shrink-0" aria-hidden="true">
+                <i class="{{ item.icon|default('bi bi-person')|e('html_attr') }}"></i>
+            </span>
+        {% elseif kind == 'task' and item.is_overdue|default(false) %}
+            <span class="engine-r360-overdue-dot bg-danger flex-shrink-0" aria-hidden="true"></span>
+        {% endif %}
+        <a href="{{ item_url|e('html_attr') }}"
+           class="engine-r360-row-primary fw-medium text-body text-decoration-none text-truncate"
+           title="{{ primary_txt|e('html_attr') }}">
+            {{- primary_txt -}}
+        </a>
+    </div>
+
+    <div class="d-flex align-items-center gap-1 flex-shrink-0">
+        {% if kind == 'task' %}
+            {% if item.date|default('') != '' %}
+                <span class="badge {{ item.is_overdue|default(false)
+                    ? 'bg-danger-subtle text-danger-emphasis border border-danger-subtle'
+                    : 'bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle' }}
+                    font-monospace engine-r360-row-badge">
+                    {{- item.date|slice(0, 16) -}}
+                </span>
+            {% endif %}
+        {% elseif kind == 'stakeholder' %}
+            {% set sub_txt = item.job_title|default('') != ''
+                ? item.job_title
+                : (item.label|default('')|trans('module')|default(item.label|default(''))) %}
+            {% if sub_txt != '' %}
+                <span class="engine-r360-row-meta text-body-secondary text-truncate"
+                      title="{{ sub_txt|e('html_attr') }}">{{ sub_txt }}</span>
+            {% endif %}
+        {% else %}
+            {% for cell in sec_cells %}
+                {% if cell.is_status|default(false) %}
+                    <span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle
+                                 engine-r360-row-badge text-truncate">
+                        {{- cell.text|trans('picklist')|default(cell.text) -}}
+                    </span>
+                {% else %}
+                    <span class="engine-r360-row-meta text-truncate{{ cell.is_numeric|default(false)
+                        ? ' engine-r360-tabular fw-medium text-body'
+                        : ' text-body-secondary' }}">
+                        {{- cell.text -}}
+                    </span>
+                {% endif %}
+            {% endfor %}
+        {% endif %}
+
+        {% if action_count > 0 %}
+            <div class="engine-r360-row-actions-slot flex-shrink-0">
+                {% if use_dots_menu %}
+                    <div class="dropdown">
+                        <button type="button"
+                                class="engine-r360-row-action-btn"
+                                data-r360-row-menu-btn="1"
+                                data-bs-toggle="dropdown"
+                                data-bs-popper-config='{"strategy":"fixed"}'
+                                aria-expanded="false"
+                                title="{{ lbl_actions|e('html_attr') }}"
+                                aria-label="{{ lbl_actions|e('html_attr') }}">
+                            <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm py-1 engine-r360-row-dropdown">
+                            {% if has_complete %}
+                                <li>
+                                    <button type="button"
+                                            class="dropdown-item d-flex align-items-center gap-2 py-1 px-2.5 small"
+                                            data-r360-complete-event="{{ item.id|e('html_attr') }}">
+                                        <i class="bi bi-check2-circle text-success" aria-hidden="true"></i>
+                                        <span>{{ lbl_done }}</span>
+                                    </button>
+                                </li>
+                            {% endif %}
+                            {% if has_email %}
+                                <li>
+                                    <button type="button"
+                                            class="dropdown-item d-flex align-items-center gap-2 py-1 px-2.5 small"
+                                            data-r360-action="compose-email"
+                                            data-presentation="modal"
+                                            data-email-to="{{ email_val|e('html_attr') }}"
+                                            data-module="{{ parent_module|default('')|e('html_attr') }}"
+                                            data-record-id="{{ parent_record_id|default(0)|e('html_attr') }}">
+                                        <i class="bi bi-envelope text-primary" aria-hidden="true"></i>
+                                        <span class="text-truncate">{{ lbl_mail }}</span>
+                                    </button>
+                                </li>
+                            {% endif %}
+                            {% if has_phone %}
+                                <li>
+                                    <a href="tel:{{ phone_val|e('html_attr') }}"
+                                       class="dropdown-item d-flex align-items-center gap-2 py-1 px-2.5 small">
+                                        <i class="bi bi-telephone text-success" aria-hidden="true"></i>
+                                        <span class="text-truncate">{{ lbl_call }} ({{ phone_val }})</span>
+                                    </a>
+                                </li>
+                            {% endif %}
+                            {% if has_edit %}
+                                <li>
+                                    <a href="{{ edit_url|e('html_attr') }}"
+                                       class="dropdown-item d-flex align-items-center gap-2 py-1 px-2.5 small">
+                                        <i class="bi bi-pencil text-primary" aria-hidden="true"></i>
+                                        <span>{{ lbl_edit }}</span>
+                                    </a>
+                                </li>
+                            {% endif %}
+                            {% if has_open %}
+                                <li>
+                                    <a href="{{ item_url|e('html_attr') }}"
+                                       class="dropdown-item d-flex align-items-center gap-2 py-1 px-2.5 small">
+                                        <i class="bi bi-box-arrow-up-right text-body-secondary" aria-hidden="true"></i>
+                                        <span>{{ lbl_open }}</span>
+                                    </a>
+                                </li>
+                            {% endif %}
+                        </ul>
+                    </div>
+                {% elseif has_complete %}
+                    <button type="button"
+                            class="engine-r360-row-action-btn text-success"
+                            data-r360-complete-event="{{ item.id|e('html_attr') }}"
+                            title="{{ lbl_done|e('html_attr') }}"
+                            aria-label="{{ lbl_done|e('html_attr') }}">
+                        <i class="bi bi-check2-circle" aria-hidden="true"></i>
+                    </button>
+                {% elseif has_open %}
+                    <a href="{{ item_url|e('html_attr') }}"
+                       class="engine-r360-row-action-btn"
+                       title="{{ lbl_open|e('html_attr') }}"
+                       aria-label="{{ lbl_open|e('html_attr') }}">
+                        <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                    </a>
+                {% endif %}
+            </div>
+        {% endif %}
+    </div>
+</div>

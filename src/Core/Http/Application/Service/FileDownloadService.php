@@ -8,8 +8,11 @@ namespace App\Core\Http\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Http\Stream\CleanupOnCloseStream;
+use finfo;
 use InvalidArgumentException;
 use Nyholm\Psr7\Factory\Psr17Factory;
+use Nyholm\Psr7\Stream;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamFactoryInterface;
@@ -18,23 +21,20 @@ use Yiisoft\Http\ContentDispositionHeader;
 use Yiisoft\ResponseDownload\DownloadResponseFactory;
 
 /**
- * Standardized PSR-7 file, stream, and buffer download service powered by `yiisoft/response-download`.
+ * Standardized PSR-7 file, stream, temp-file, and buffer download service powered by `yiisoft/response-download`.
  *
  * Automatically formats RFC 6266 UTF-8 `Content-Disposition` headers, detects MIME types via `finfo`,
- * supports Nginx `X-Accel-Redirect` / Apache `X-Sendfile` offloading, and attaches security headers
- * (`X-Content-Type-Options: nosniff`).
+ * supports Nginx `X-Accel-Redirect` / Apache `X-Sendfile` offloading, streams temporary files via
+ * {@see CleanupOnCloseStream}, and attaches sandboxed download security headers (`ADR-0042`).
  *
  * @package App\Core\Http\Application\Service
  */
 final readonly class FileDownloadService
 {
+    private const string DEFAULT_MIME = 'application/octet-stream';
+
     private DownloadResponseFactory $downloadResponseFactory;
 
-    /**
-     * @param DownloadResponseFactory|null  $downloadResponseFactory Optional Yii3 download response factory.
-     * @param ResponseFactoryInterface|null $responseFactory         Optional PSR-17 response factory.
-     * @param StreamFactoryInterface|null   $streamFactory           Optional PSR-17 stream factory.
-     */
     public function __construct(
         ?DownloadResponseFactory $downloadResponseFactory = null,
         ?ResponseFactoryInterface $responseFactory = null,
@@ -53,13 +53,8 @@ final readonly class FileDownloadService
     }
 
     /**
-     * Creates a PSR-7 response that streams a file from disk to the client.
+     * Creates a PSR-7 response that streams a persistent file from disk to the client.
      *
-     * @param string      $filePath       Absolute path to a readable file.
-     * @param string|null $attachmentName Client-facing filename (defaults to `basename($filePath)`).
-     * @param bool        $inline         True for `inline` disposition, false for `attachment`.
-     * @param string|null $mimeType       Explicit MIME type (auto-detected via `finfo` when null).
-     * @return ResponseInterface
      * @throws InvalidArgumentException If the file does not exist or is not readable.
      */
     public function sendFile(
@@ -68,28 +63,62 @@ final readonly class FileDownloadService
         bool $inline = false,
         ?string $mimeType = null,
     ): ResponseInterface {
-        if (!is_file($filePath) || !is_readable($filePath)) {
+        if (!is_file($filePath) || is_link($filePath) || !is_readable($filePath)) {
             throw new InvalidArgumentException('Requested file does not exist or is not readable.');
         }
 
+        $sizeBytes = filesize($filePath);
         $response = $this->downloadResponseFactory->sendFile(
             filePath: $filePath,
             attachmentName: $attachmentName,
             disposition: $this->resolveDisposition($inline),
             mimeType: $mimeType,
         );
+        if (is_int($sizeBytes)) {
+            $response = $response->withHeader('Content-Length', (string) $sizeBytes);
+        }
 
         return $this->applySecurityHeaders($response);
     }
 
     /**
+     * Streams a temporary file from disk and guarantees cleanup on stream close or open failure.
+     */
+    public function sendTempFile(
+        string $filePath,
+        string $attachmentName,
+        ?string $mimeType = null,
+        ?callable $cleanup = null,
+    ): ?ResponseInterface {
+        $cleanupFn = $cleanup !== null
+            ? static function () use ($cleanup): void {
+                $cleanup();
+            }
+            : static function () use ($filePath): void {
+                self::unlinkTempFileQuietly($filePath);
+            };
+
+        $handle = self::openReadableRegularFile($filePath);
+        if ($handle === null) {
+            $cleanupFn();
+
+            return null;
+        }
+
+        $sizeBytes = filesize($filePath);
+        $resolvedMime = ($mimeType !== null && trim($mimeType) !== '')
+            ? $mimeType
+            : self::detectFileMime($filePath);
+        $stream = new CleanupOnCloseStream(Stream::create($handle), $cleanupFn);
+        $response = $this->sendStream($stream, $attachmentName, false, $resolvedMime);
+
+        return is_int($sizeBytes)
+            ? $response->withHeader('Content-Length', (string) $sizeBytes)
+            : $response;
+    }
+
+    /**
      * Creates a PSR-7 response that sends an in-memory string buffer as a downloadable file.
-     *
-     * @param string      $content        Raw file content bytes.
-     * @param string      $attachmentName Client-facing filename.
-     * @param bool        $inline         True for `inline` disposition, false for `attachment`.
-     * @param string|null $mimeType       Explicit MIME type (auto-detected via `finfo` when null).
-     * @return ResponseInterface
      */
     public function sendContent(
         string $content,
@@ -109,18 +138,12 @@ final readonly class FileDownloadService
 
     /**
      * Creates a PSR-7 response that sends an existing PSR-7 stream as a downloadable file.
-     *
-     * @param StreamInterface $stream         PSR-7 content stream.
-     * @param string          $attachmentName Client-facing filename.
-     * @param bool            $inline         True for `inline` disposition, false for `attachment`.
-     * @param string          $mimeType       Content MIME type.
-     * @return ResponseInterface
      */
     public function sendStream(
         StreamInterface $stream,
         string $attachmentName,
         bool $inline = false,
-        string $mimeType = 'application/octet-stream',
+        string $mimeType = self::DEFAULT_MIME,
     ): ResponseInterface {
         $response = $this->downloadResponseFactory->sendStreamAsFile(
             stream: $stream,
@@ -134,13 +157,6 @@ final readonly class FileDownloadService
 
     /**
      * Creates a PSR-7 response offloading file delivery to the web server (`X-Accel-Redirect` / `X-Sendfile`).
-     *
-     * @param string      $filePath       Internal file path or Nginx location path.
-     * @param string|null $attachmentName Client-facing filename.
-     * @param bool        $inline         True for `inline` disposition, false for `attachment`.
-     * @param string|null $mimeType       Explicit MIME type.
-     * @param string      $xHeader        Web server sendfile header (defaults to `X-Accel-Redirect`).
-     * @return ResponseInterface
      */
     public function xSendFile(
         string $filePath,
@@ -160,23 +176,11 @@ final readonly class FileDownloadService
         return $this->applySecurityHeaders($response);
     }
 
-    /**
-     * Resolves the RFC 6266 disposition constant.
-     *
-     * @param bool $inline Whether to display inline.
-     * @return string
-     */
     private function resolveDisposition(bool $inline): string
     {
         return $inline ? ContentDispositionHeader::INLINE : ContentDispositionHeader::ATTACHMENT;
     }
 
-    /**
-     * Attaches baseline security headers to prevent MIME-sniffing attacks on downloaded files.
-     *
-     * @param ResponseInterface $response PSR-7 response.
-     * @return ResponseInterface
-     */
     private function applySecurityHeaders(ResponseInterface $response): ResponseInterface
     {
         return $response
@@ -184,5 +188,47 @@ final readonly class FileDownloadService
             ->withHeader('Content-Security-Policy', "sandbox; default-src 'none'")
             ->withHeader('X-Frame-Options', 'DENY')
             ->withHeader('Cache-Control', 'private, no-transform');
+    }
+
+    /** @return resource|null */
+    private static function openReadableRegularFile(string $filePath)
+    {
+        if ($filePath === '' || !is_file($filePath) || is_link($filePath) || !is_readable($filePath)) {
+            return null;
+        }
+
+        set_error_handler(static fn(): bool => true);
+        try {
+            $handle = fopen($filePath, 'rb');
+        } finally {
+            restore_error_handler();
+        }
+
+        return is_resource($handle) ? $handle : null;
+    }
+
+    private static function detectFileMime(string $filePath): string
+    {
+        set_error_handler(static fn(): bool => true);
+        try {
+            $mime = (new finfo(FILEINFO_MIME_TYPE))->file($filePath);
+        } finally {
+            restore_error_handler();
+        }
+
+        return is_string($mime) && $mime !== '' ? $mime : self::DEFAULT_MIME;
+    }
+
+    private static function unlinkTempFileQuietly(string $filePath): void
+    {
+        if ($filePath === '' || !is_file($filePath) || is_link($filePath)) {
+            return;
+        }
+        set_error_handler(static fn(): bool => true);
+        try {
+            unlink($filePath);
+        } finally {
+            restore_error_handler();
+        }
     }
 }

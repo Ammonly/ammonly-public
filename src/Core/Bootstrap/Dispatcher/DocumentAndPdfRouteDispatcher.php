@@ -194,8 +194,13 @@ final readonly class DocumentAndPdfRouteDispatcher implements ModuleRouteDispatc
 
                     return match (true) {
                         (bool) preg_match('#^/pdf/queue/download/([a-fA-F0-9]{64})$#', $this->path, $m) =>
-                            $this->qCtrl?->downloadByHash((string) $m[1], $userId, $isAuth, !$canManageQueue)
-                            ?? $this->psr17Factory->createResponse(404),
+                            $this->qCtrl?->downloadByHash(
+                                (string) $m[1],
+                                $userId,
+                                $isAuth,
+                                !$canManageQueue,
+                                $ctx->actorTierId
+                            ) ?? $this->psr17Factory->createResponse(404),
                         (bool) preg_match('#^/pdf/queue/download/(\d+)$#', $this->path, $m) =>
                             !$isAuth
                                 ? $this->psr17Factory->createResponse(403)

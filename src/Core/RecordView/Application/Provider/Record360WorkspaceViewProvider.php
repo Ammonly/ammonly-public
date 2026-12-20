@@ -64,6 +64,7 @@ final readonly class Record360WorkspaceViewProvider implements RecordViewProvide
     {
         return [
             '/assets/engine/record/record-360-timeline-actions.js',
+            '/assets/engine/record/record-360-pagination.js',
             '/assets/engine/record/record-360-workspace.js',
         ];
     }

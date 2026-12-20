@@ -156,10 +156,17 @@
                         </li>
 
                         {# Section 2: General actions (available without selection) #}
+                        {% set can_grid_import = can_action('grid_import', module.name)
+                            or can_action('import_data', module.name)
+                            or can_action('import', module.name) %}
+                        {% set can_grid_export = can_action('export', module.name)
+                            or can_action('export_data', module.name) %}
+                        {% if can_grid_import or can_grid_export %}
                         <li><hr class="dropdown-divider my-1 border-secondary opacity-25"></li>
                         <li class="dropdown-header">
                             {{ 'general_actions'|trans('app')|default('General actions') }}
                         </li>
+                        {% if can_grid_import %}
                         <li>
                             <button type="button"
                                     class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-3
@@ -170,6 +177,8 @@
                                 <span>{{ 'import_data'|trans('action')|default('Import data') }}</span>
                             </button>
                         </li>
+                        {% endif %}
+                        {% if can_grid_export %}
                         <li>
                             <button type="button"
                                     class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-3
@@ -180,6 +189,8 @@
                                 <span>{{ 'export_all'|trans('action')|default('Export data') }}</span>
                             </button>
                         </li>
+                        {% endif %}
+                        {% endif %}
                     </ul>
                 </div>
 

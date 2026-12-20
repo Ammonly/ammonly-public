@@ -9,18 +9,17 @@ namespace App\Modules\Automation\Application\Service\Dag;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\UniversalPersistenceManager;
+use App\Core\Engine\Domain\Model\Support\ModuleMetadataHydrator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Security\Sanitizer\HtmlSanitizerService;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Modules\Automation\Domain\Model\WorkflowExecutionContext;
-use DateTimeImmutable;
-use Exception;
-use PDO;
+use App\Modules\Automation\Domain\Model\{Workflow, WorkflowExecutionContext};
+use App\Modules\Mail\Application\Service\Scanner\EmailEntityMatcher;
+use App\Modules\User\Tickets\Application\Service\SlaPauseLifecycleService;
+use DateTimeImmutable, Exception, PDO;
 
-/**
- * Handles specialized workflow actions for Pending Timers, SLA Clock Pause/Resume,
- * Ticket Locking, Round-Robin Assignment, and Automated Comment Creation.
- */
+/** Handles workflow actions for Pending Timers, SLA Pause/Resume, Ticket Locking, Round-Robin, and Comments. */
 final readonly class WorkflowDelayAndSlaActionHandler
 {
     private const string DATETIME_FORMAT = 'Y-m-d H:i:s';
@@ -28,7 +27,8 @@ final readonly class WorkflowDelayAndSlaActionHandler
 
     public function __construct(
         private ?PDO $pdo = null,
-        ?string $tablePrefix = null
+        ?string $tablePrefix = null,
+        private ?SlaPauseLifecycleService $slaPauseService = null,
     ) {
         $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
     }
@@ -36,8 +36,10 @@ final readonly class WorkflowDelayAndSlaActionHandler
     /** @param array<string, mixed> $params */
     public function executeActionSetPendingTimer(
         WorkflowExecutionContext $execContext,
-        array $params
+        array $params,
+        ?Workflow $workflow = null,
     ): WorkflowExecutionContext {
+        unset($workflow);
         $pendingStatus = (string) ($params['pending_status'] ?? 'pending_reminder');
         $offsetHours = max(1, (int) ($params['offset_hours'] ?? 24));
         $pendingUntil = (new DateTimeImmutable())->modify("+{$offsetHours} hours")->format(self::DATETIME_FORMAT);
@@ -50,11 +52,7 @@ final readonly class WorkflowDelayAndSlaActionHandler
                     . "SET ticket_status = :status, pending_until = :until, pending_reminder_sent = 0 "
                     . "WHERE id = :id"
                 );
-                $stmt->execute([
-                    ':status' => $pendingStatus,
-                    ':until'  => $pendingUntil,
-                    ':id'     => $ticketId,
-                ]);
+                $stmt->execute([':status' => $pendingStatus, ':until' => $pendingUntil, ':id' => $ticketId]);
             } catch (Exception $e) {
                 error_log($e->getMessage());
             }
@@ -66,59 +64,90 @@ final readonly class WorkflowDelayAndSlaActionHandler
         ]));
     }
 
-    /**
-     * Pauses or resumes the SLA clock on the active ticket.
-     *
-     * @param WorkflowExecutionContext $execContext Active context.
-     * @param array<string, mixed>     $params      Node parameters (mode: pause|resume).
-     * @return WorkflowExecutionContext
-     */
+    /** @param array<string, mixed> $params */
     public function executeActionPauseResumeSla(
-        WorkflowExecutionContext $execContext,
-        array $params
+        WorkflowExecutionContext $execContext, array $params, ?Workflow $workflow = null,
     ): WorkflowExecutionContext {
-        $mode = (string) ($params['mode'] ?? 'pause');
-        $isPaused = $mode === 'pause' ? 1 : 0;
-        $now = (new DateTimeImmutable())->format(self::DATETIME_FORMAT);
+        unset($workflow);
+        $shouldPause = strtolower(trim((string) ($params['mode'] ?? 'pause'))) !== 'resume';
+        $now = ($params['_now'] ?? null) instanceof DateTimeImmutable ? $params['_now'] : new DateTimeImmutable();
         $ticketId = $this->resolveTicketId($execContext);
-
-        if ($this->pdo !== null && $ticketId > 0) {
-            try {
-                if ($isPaused === 1) {
-                    $stmt = $this->pdo->prepare(
-                        "UPDATE {$this->tablePrefix}mod_tickets_records "
-                        . "SET sla_is_paused = 1, sla_paused_at = :now WHERE id = :id"
-                    );
-                    $stmt->execute([':now' => $now, ':id' => $ticketId]);
-                } else {
-                    $stmt = $this->pdo->prepare(
-                        "UPDATE {$this->tablePrefix}mod_tickets_records "
-                        . "SET sla_is_paused = 0, sla_paused_at = NULL WHERE id = :id"
-                    );
-                    $stmt->execute([':id' => $ticketId]);
-                }
-            } catch (Exception $e) {
-                error_log($e->getMessage());
-            }
+        $tableName = $this->tablePrefix . 'mod_tickets_records';
+        if (!$execContext->dryRun && $this->pdo !== null && $ticketId > 0) {
+            return $this->applyPersistedSlaTransition($execContext, $tableName, $ticketId, $shouldPause, $now, $params);
         }
 
         return $execContext->withCurrentData(array_merge($execContext->currentData, [
-            'sla_is_paused' => $isPaused,
-            'sla_paused_at' => $isPaused === 1 ? $now : null,
+            'sla_is_paused' => $shouldPause ? 1 : 0,
+            'sla_paused_at' => $shouldPause ? $now->format(self::DATETIME_FORMAT) : null,
         ]));
     }
 
-    /**
-     * Locks or unlocks the ticket record for exclusive agent handling.
-     *
-     * @param WorkflowExecutionContext $execContext Active context.
-     * @param array<string, mixed>     $params      Node parameters (lock: true|false).
-     * @return WorkflowExecutionContext
-     */
+    /** @param array<string, mixed> $params */
+    private function applyPersistedSlaTransition(
+        WorkflowExecutionContext $execContext, string $tableName, int $ticketId,
+        bool $shouldPause, DateTimeImmutable $now, array $params,
+    ): WorkflowExecutionContext {
+        assert($this->pdo !== null);
+        $nowFormatted = $now->format(self::DATETIME_FORMAT);
+        try {
+            $hasFullSla = $this->slaPauseService !== null
+                || SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, 'sla_paused_total_seconds');
+            if ($hasFullSla) {
+                return $this->delegateSlaLifecycleTransition(
+                    $execContext, $tableName, $ticketId, $shouldPause, $now, $params
+                );
+            }
+            $mod = (new ModuleMetadataHydrator())->hydrateFromRow([
+                'id' => 0, 'type' => 'crud', 'name' => 'tickets', 'table_name' => $tableName,
+            ]);
+            (new UniversalPersistenceManager($this->pdo, null, $this->tablePrefix))->update(
+                $mod, $ticketId,
+                ['sla_is_paused' => $shouldPause ? 1 : 0, 'sla_paused_at' => $shouldPause ? $nowFormatted : null], []
+            );
+        } catch (Exception $e) {
+            error_log($e->getMessage());
+        }
+
+        return $execContext->withCurrentData(array_merge($execContext->currentData, [
+            'sla_is_paused' => $shouldPause ? 1 : 0,
+            'sla_paused_at' => $shouldPause ? $nowFormatted : null,
+        ]));
+    }
+
+    /** @param array<string, mixed> $params */
+    private function delegateSlaLifecycleTransition(
+        WorkflowExecutionContext $execContext, string $tableName, int $ticketId,
+        bool $shouldPause, DateTimeImmutable $now, array $params,
+    ): WorkflowExecutionContext {
+        assert($this->pdo !== null);
+        $svc = $this->slaPauseService ?? new SlaPauseLifecycleService($this->pdo, null, null, $this->tablePrefix);
+        $schedule = isset($params['support_schedule']) ? (string) $params['support_schedule'] : null;
+        $calendar = isset($params['calendar_code']) ? (string) $params['calendar_code'] : null;
+        $state = $shouldPause
+            ? $svc->pauseClock($tableName, $ticketId, $now)
+            : $svc->resumeClock($tableName, $ticketId, $now, $schedule, $calendar);
+        $pausedAt = null;
+        if ($state['sla_is_paused']) {
+            $pausedAt = $execContext->currentData['sla_paused_at'] ?? $now->format(self::DATETIME_FORMAT);
+        }
+        $extra = $state['resolution_due'] !== null ? ['resolution_due' => $state['resolution_due']] : [];
+
+        return $execContext->withCurrentData(array_merge($execContext->currentData, [
+            'sla_is_paused'            => $state['sla_is_paused'] ? 1 : 0,
+            'sla_paused_at'            => $pausedAt,
+            'sla_status'               => $state['sla_status'],
+            'sla_paused_total_seconds' => $state['paused_total_seconds'],
+        ] + $extra));
+    }
+
+    /** @param array<string, mixed> $params */
     public function executeActionLockTicket(
         WorkflowExecutionContext $execContext,
-        array $params
+        array $params,
+        ?Workflow $workflow = null,
     ): WorkflowExecutionContext {
+        unset($workflow);
         $lock = (bool) ($params['lock'] ?? true);
         $ownerId = (int) ($execContext->currentData['owner'] ?? 1);
         $now = (new DateTimeImmutable())->format(self::DATETIME_FORMAT);
@@ -148,12 +177,7 @@ final readonly class WorkflowDelayAndSlaActionHandler
         ]));
     }
 
-    /**
-     * Assigns the ticket to the active agent with the fewest open tickets.
-     *
-     * @param WorkflowExecutionContext $execContext Active context.
-     * @return WorkflowExecutionContext
-     */
+    /** Assigns the ticket to the active agent with the fewest open tickets. */
     public function executeActionAssignRoundRobin(WorkflowExecutionContext $execContext): WorkflowExecutionContext
     {
         if ($this->pdo === null) {
@@ -190,32 +214,22 @@ final readonly class WorkflowDelayAndSlaActionHandler
         return $execContext;
     }
 
-    /**
-     * Creates an automated comment on the target record.
-     *
-     * @param WorkflowExecutionContext $execContext Active context.
-     * @param array<string, mixed>     $params      Node parameters (body, is_private).
-     * @return WorkflowExecutionContext
-     */
+    /** @param array<string, mixed> $params */
     public function executeActionCreateComment(
         WorkflowExecutionContext $execContext,
         array $params
     ): WorkflowExecutionContext {
         $rawBody = trim((string) ($params['body'] ?? ($params['comment_body'] ?? '')));
         $body = $rawBody !== '' ? trim(HtmlSanitizerService::sanitize($rawBody)) : '';
-        if ($body === '' || $this->pdo === null) {
+        $targetId = $this->resolveTicketId($execContext);
+        if ($body === '' || $this->pdo === null || $targetId <= 0) {
             return $execContext;
         }
 
         $targetModule = isset($execContext->currentData['ticket_id']) ? 'tickets' : $execContext->moduleName;
-        $targetId = $this->resolveTicketId($execContext);
-        if ($targetId <= 0) {
-            return $execContext;
-        }
-
         $actorId = max(1, (int) ($execContext->actorUserId ?? 1));
+        $cTable = SqlIdentifierValidator::quote("{$this->tablePrefix}mod_comments_records");
         try {
-            $cTable = SqlIdentifierValidator::quote("{$this->tablePrefix}mod_comments_records");
             $stmt = $this->pdo->prepare(
                 "INSERT INTO {$cTable} (target_module, target_record_id, ticket_id, subprocess_ref, "
                 . "content, created_by, owner, special_access) "
@@ -232,10 +246,8 @@ final readonly class WorkflowDelayAndSlaActionHandler
             ]);
         } catch (Exception) {
             try {
-                $cTable = SqlIdentifierValidator::quote("{$this->tablePrefix}mod_comments_records");
                 $stmtFallback = $this->pdo->prepare(
-                    "INSERT INTO {$cTable} "
-                    . "(module_name, record_id, body, created_by, owner, special_access) "
+                    "INSERT INTO {$cTable} (module_name, record_id, body, created_by, owner, special_access) "
                     . "VALUES (:mod, :rid, :body, :created_by, :owner, 1)"
                 );
                 $stmtFallback->execute([
@@ -253,12 +265,7 @@ final readonly class WorkflowDelayAndSlaActionHandler
         return $execContext;
     }
 
-    /**
-     * Records a delayed resume timestamp in workflow context (`delay_amount`, `delay_unit`).
-     *
-     * @param WorkflowExecutionContext $execContext Active context.
-     * @param array<string, mixed>     $params      Node parameters.
-     */
+    /** @param array<string, mixed> $params */
     public function executeNodeDelayTimer(
         WorkflowExecutionContext $execContext,
         array $params
@@ -277,11 +284,7 @@ final readonly class WorkflowDelayAndSlaActionHandler
         ]));
     }
 
-    /**
-     * Appends an incoming email body as a timeline comment on the linked ticket and wakes pending state.
-     *
-     * @param array<string, mixed> $params
-     */
+    /** @param array<string, mixed> $params */
     public function executeActionAppendEmailToTicket(
         WorkflowExecutionContext $execContext,
         array $params = [],
@@ -289,10 +292,7 @@ final readonly class WorkflowDelayAndSlaActionHandler
         if ($this->pdo === null) {
             return $execContext;
         }
-        $ticketId = (new \App\Modules\Mail\Application\Service\Scanner\EmailEntityMatcher(
-            $this->pdo,
-            $this->tablePrefix
-        ))->resolveAuthorizedWorkflowTicketId(
+        $ticketId = (new EmailEntityMatcher($this->pdo, $this->tablePrefix))->resolveAuthorizedWorkflowTicketId(
             $this->resolveTicketId($execContext),
             (int) ($execContext->currentData['candidate_ticket_id'] ?? 0),
             $execContext->currentData,
@@ -318,8 +318,13 @@ final readonly class WorkflowDelayAndSlaActionHandler
                 $this->pdo->prepare("UPDATE {$eTbl} SET `ticket_id` = :tid WHERE `id` = :eid")
                     ->execute([':tid' => $ticketId, ':eid' => $emailId]);
             }
+            $ticketsTable = $this->tablePrefix . 'mod_tickets_records';
+            if (SqlTableSchemaHelper::hasColumn($this->pdo, $ticketsTable, 'sla_paused_total_seconds')) {
+                (new SlaPauseLifecycleService($this->pdo, null, null, $this->tablePrefix))
+                    ->resumeClock($ticketsTable, $ticketId);
+            }
             $stmt = $this->pdo->prepare(
-                "UPDATE {$this->tablePrefix}mod_tickets_records "
+                "UPDATE {$ticketsTable} "
                 . "SET ticket_status = CASE WHEN ticket_status LIKE 'pending%' "
                 . "OR ticket_status = 'awaiting_response' THEN 'in_progress' ELSE ticket_status END, "
                 . "pending_until = NULL, sla_is_paused = 0, updated_at = :now WHERE id = :id"
@@ -332,12 +337,7 @@ final readonly class WorkflowDelayAndSlaActionHandler
         return $activeContext;
     }
 
-    /**
-     * Dispatches an in-app notification record (`mod_notifications_records`) to the ticket owner or target recipient.
-     *
-     * @param WorkflowExecutionContext $execContext Active context.
-     * @param array<string, mixed>     $params      Node parameters (`title`, `message`, `recipient_user_id`).
-     */
+    /** @param array<string, mixed> $params */
     public function executeActionSendNotification(
         WorkflowExecutionContext $execContext,
         array $params
@@ -368,12 +368,6 @@ final readonly class WorkflowDelayAndSlaActionHandler
         return $execContext;
     }
 
-    /**
-     * Resolves active ticket ID or record ID from context.
-     *
-     * @param WorkflowExecutionContext $execContext
-     * @return int
-     */
     private function resolveTicketId(WorkflowExecutionContext $execContext): int
     {
         if (isset($execContext->currentData['ticket_id']) && (int) $execContext->currentData['ticket_id'] > 0) {

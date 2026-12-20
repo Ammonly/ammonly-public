@@ -12,6 +12,7 @@ use Yiisoft\Hydrator\Attribute\Parameter\Data;
 use Yiisoft\Validator\EmptyCondition\WhenNull;
 use Yiisoft\Validator\Rule\Count;
 use Yiisoft\Validator\Rule\In;
+use Yiisoft\Validator\Rule\Integer;
 
 /**
  * Validated request DTO for saving personal 360° Record View & Form field/relation preferences
@@ -92,6 +93,9 @@ final readonly class SaveRecordViewPreferenceRequestDto
         public ?bool $hideEmptyFields = null,
         #[Data('hide_header_duplicates')]
         public ?bool $hideHeaderDuplicates = null,
+        #[Data('timeline_limit')]
+        #[Integer(min: 5, max: 100, skipOnEmpty: new WhenNull())]
+        public ?int $timelineLimit = null,
     ) {
     }
 
@@ -115,6 +119,7 @@ final readonly class SaveRecordViewPreferenceRequestDto
             'fields_display_mode'    => $this->fieldsDisplayMode,
             'hide_empty_fields'      => $this->hideEmptyFields,
             'hide_header_duplicates' => $this->hideHeaderDuplicates,
+            'timeline_limit'         => $this->timelineLimit,
         ];
 
         return array_filter($map, static fn(mixed $v): bool => $v !== null);

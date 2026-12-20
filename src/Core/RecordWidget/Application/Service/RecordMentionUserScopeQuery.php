@@ -9,6 +9,7 @@ namespace App\Core\RecordWidget\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
@@ -169,7 +170,8 @@ final readonly class RecordMentionUserScopeQuery
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $usrTable);
         $parts = ['`u`.`special_access` = 1'];
 
-        $isHelpdesk = $prefix === AppTier::helpdesk()->prefix() || $context->actorTierId === 2;
+        $isHelpdesk = $prefix === AppTier::helpdesk()->prefix()
+            || TierAccessPolicy::hasCompanyIsolationForContext($context);
         if ($isHelpdesk && ($guard === null || !$guard->canView($context, 'all_companies', 'users'))) {
             if (
                 $context->actorCompanyId === null

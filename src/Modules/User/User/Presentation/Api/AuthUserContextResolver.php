@@ -9,7 +9,6 @@ namespace App\Modules\User\Presentation\Api;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Http\ClientIpResolver;
-use App\Core\Security\Http\IpRangeMatcher;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Infrastructure\Security\TrustedDomainService;
@@ -22,34 +21,12 @@ use Psr\Http\Message\ServerRequestInterface;
  */
 final readonly class AuthUserContextResolver
 {
-    private const string IP_LOCALHOST = '127.0.0.1';
-    private const array DEFAULT_TRUSTED_PROXIES = [self::IP_LOCALHOST, '::1'];
-
     /**
      * Resolves client IP address considering verified trusted proxy headers and CIDR subnets.
      */
     public function resolveClientIp(ServerRequestInterface $request): string
     {
-        $proxyAttrIp = $request->getAttribute(ClientIpResolver::ATTRIBUTE_REQUEST_CLIENT_IP);
-        if (is_string($proxyAttrIp) && filter_var($proxyAttrIp, FILTER_VALIDATE_IP) !== false) {
-            return $proxyAttrIp;
-        }
-
-        $serverParams = $request->getServerParams();
-        $remoteAddr = trim((string) ($serverParams['REMOTE_ADDR'] ?? self::IP_LOCALHOST));
-        $trustedProxies = $this->resolveTrustedProxies();
-
-        if (
-            filter_var($remoteAddr, FILTER_VALIDATE_IP) !== false
-            && IpRangeMatcher::matchesAny($remoteAddr, $trustedProxies)
-        ) {
-            $proxyIp = $this->extractProxyIp($request, $serverParams, $trustedProxies);
-            if ($proxyIp !== null) {
-                return $proxyIp;
-            }
-        }
-
-        return filter_var($remoteAddr, FILTER_VALIDATE_IP) !== false ? $remoteAddr : self::IP_LOCALHOST;
+        return ClientIpResolver::fromEnvironment()->resolve($request);
     }
 
     /**
@@ -132,79 +109,5 @@ final readonly class AuthUserContextResolver
         }
 
         return 'localhost';
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function resolveTrustedProxies(): array
-    {
-        $trustedEnv = (string) ($_ENV['TRUSTED_PROXIES'] ?? getenv('TRUSTED_PROXIES') ?: '');
-        $trustedProxies = self::DEFAULT_TRUSTED_PROXIES;
-        if ($trustedEnv !== '') {
-            $extra = array_filter(
-                array_map('trim', explode(',', $trustedEnv)),
-                fn(string $entry): bool => $this->isValidTrustedProxyEntry($entry)
-            );
-            $trustedProxies = array_values(array_unique(array_merge($trustedProxies, $extra)));
-        }
-
-        return $trustedProxies;
-    }
-
-    private function isValidTrustedProxyEntry(string $entry): bool
-    {
-        if ($entry === '' || $entry === '*') {
-            return false;
-        }
-        if (!str_contains($entry, '/')) {
-            return filter_var($entry, FILTER_VALIDATE_IP) !== false;
-        }
-
-        [$subnet, $bits] = explode('/', $entry, 2);
-        $maxBits = str_contains($subnet, ':') ? 128 : 32;
-
-        return filter_var($subnet, FILTER_VALIDATE_IP) !== false
-            && ctype_digit($bits)
-            && (int) $bits >= 1
-            && (int) $bits <= $maxBits;
-    }
-
-    /**
-     * Extracts rightmost-untrusted client IP from `X-Forwarded-For` before falling back to `X-Real-IP`.
-     *
-     * @param array<string, mixed> $serverParams
-     * @param list<string> $trustedProxies
-     */
-    private function extractProxyIp(
-        ServerRequestInterface $request,
-        array $serverParams,
-        array $trustedProxies
-    ): ?string {
-        $forwarded = trim($request->getHeaderLine('X-Forwarded-For'));
-        if ($forwarded === '' && !empty($serverParams['HTTP_X_FORWARDED_FOR'])) {
-            $forwarded = trim((string) $serverParams['HTTP_X_FORWARDED_FOR']);
-        }
-        if ($forwarded !== '') {
-            $validHops = array_values(array_filter(
-                array_map('trim', explode(',', $forwarded)),
-                static fn(string $hop): bool => filter_var($hop, FILTER_VALIDATE_IP) !== false
-            ));
-            for ($i = count($validHops) - 1; $i >= 0; $i--) {
-                if (!IpRangeMatcher::matchesAny($validHops[$i], $trustedProxies)) {
-                    return $validHops[$i];
-                }
-            }
-            if ($validHops !== []) {
-                return $validHops[0];
-            }
-        }
-
-        $realIp = trim($request->getHeaderLine('X-Real-IP'));
-        if ($realIp === '' && !empty($serverParams['HTTP_X_REAL_IP'])) {
-            $realIp = trim((string) $serverParams['HTTP_X_REAL_IP']);
-        }
-
-        return filter_var($realIp, FILTER_VALIDATE_IP) !== false ? $realIp : null;
     }
 }

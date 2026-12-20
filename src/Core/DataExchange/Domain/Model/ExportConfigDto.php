@@ -34,7 +34,8 @@ final readonly class ExportConfigDto
      * @param list<string>  $selectedColumns Field keys to export (empty means all standard fields).
      * @param string        $csvDelimiter    CSV cell delimiter character (, or ;).
      * @param bool          $includeBom      Include UTF-8 Byte Order Mark for Excel compatibility.
-     * @param int|null      $filterId        Active DataGrid filter ID if scope is filtered.
+     * @param int|null               $filterId        Active DataGrid filter ID if scope is filtered.
+     * @param array<string, mixed>   $filters         Active DataGrid column filters if scope is filtered.
      */
     public function __construct(
         public string $moduleName,
@@ -44,7 +45,8 @@ final readonly class ExportConfigDto
         public array $selectedColumns = [],
         public string $csvDelimiter = ',',
         public bool $includeBom = true,
-        public ?int $filterId = null
+        public ?int $filterId = null,
+        public array $filters = []
     ) {
     }
 
@@ -77,7 +79,8 @@ final readonly class ExportConfigDto
             includeBom:      (bool) ($data['include_bom'] ?? true),
             filterId:        isset($data['filter_id']) && is_numeric($data['filter_id'])
                 ? (int) $data['filter_id']
-                : null
+                : null,
+            filters:         isset($data['filters']) && is_array($data['filters']) ? $data['filters'] : []
         );
     }
 
@@ -97,6 +100,7 @@ final readonly class ExportConfigDto
             'csv_delimiter'    => $this->csvDelimiter,
             'include_bom'      => $this->includeBom,
             'filter_id'        => $this->filterId,
+            'filters'          => $this->filters,
         ];
     }
 }

@@ -9,7 +9,6 @@ namespace App\Core\Engine\Application\Persistence;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Exception\RecordNotFoundException;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
@@ -105,39 +104,10 @@ final class RecordSnapshotResolver implements ResettableCacheInterface
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if ($row === false) {
-            if ($hasExtra) {
-                $this->assertRecordNotHiddenBySecurityFilter($pdo, $module, $safeTable, $safePk, $id);
-            }
             throw RecordNotFoundException::forId($module->name, $id);
         }
 
         return is_array($row) ? $this->stripUndeclaredSensitiveColumns($row, $declaredKeys) : [];
-    }
-
-    private function assertRecordNotHiddenBySecurityFilter(
-        PDO $pdo,
-        ModuleMetadata $module,
-        string $safeTable,
-        string $safePk,
-        int $id,
-    ): void {
-        $checkStmt = $pdo->prepare(sprintf('SELECT 1 FROM %s WHERE %s = :id LIMIT 1', $safeTable, $safePk));
-        if (!$checkStmt instanceof \PDOStatement) {
-            throw new UnexpectedValueException(sprintf(
-                'Failed to verify snapshot visibility for module "%s" record #%d.',
-                $module->name,
-                $id
-            ));
-        }
-        $checkStmt->bindValue(':id', $id, PDO::PARAM_INT);
-        $checkStmt->execute();
-        if ($checkStmt->fetchColumn() !== false) {
-            throw new PermissionDeniedException(sprintf(
-                'Record #%d in module "%s" is not visible to the current actor.',
-                $id,
-                $module->name
-            ));
-        }
     }
 
     /** Points the correlated co-owner projection at the record row: the `t` alias or the bare table. */

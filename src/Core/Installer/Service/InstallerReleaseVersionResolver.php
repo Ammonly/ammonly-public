@@ -28,17 +28,20 @@ final readonly class InstallerReleaseVersionResolver
     public const string DEFAULT_VERSION = SystemVersionRepositoryInterface::INITIAL_BASELINE_VERSION;
 
     private const string MANIFEST_REL_PATH = '/manifest.json';
+    private const string INSTALLED_MANIFEST_REL_PATH = '/storage/updates/installed_manifest.json';
     private const string SAFE_VERSION_REGEX = '/\A\d+\.\d+\.\d+(?:-[\w.-]+)?\z/';
 
     /**
-     * Resolves the release version from `$rootDir/manifest.json` (when installing from a release archive)
-     * or falls back to the initial system baseline `'0.0.1'`.
+     * Resolves the release version from `$rootDir/manifest.json` (or `storage/updates/installed_manifest.json`)
+     * and falls back strictly to `SystemVersionRepositoryInterface::INITIAL_BASELINE_VERSION`.
      */
     public static function resolveVersion(string $rootDir): string
     {
         $root = rtrim($rootDir, '/\\');
 
-        return self::readVersionFromManifest($root . self::MANIFEST_REL_PATH) ?? self::DEFAULT_VERSION;
+        return self::readVersionFromManifest($root . self::MANIFEST_REL_PATH)
+            ?? self::readVersionFromManifest($root . self::INSTALLED_MANIFEST_REL_PATH)
+            ?? self::DEFAULT_VERSION;
     }
 
     /**

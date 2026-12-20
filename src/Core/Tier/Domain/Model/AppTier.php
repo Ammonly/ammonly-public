@@ -170,10 +170,31 @@ final class AppTier
         return self::tryFromPrefix($prefix) ?? self::controlPlane();
     }
 
+    public static function requireFromPrefix(string $prefix): self
+    {
+        return self::tryFromPrefix($prefix) ?? throw new ValueError(
+            sprintf("Unknown tier table prefix '%s'.", $prefix)
+        );
+    }
+
     public static function fromPath(string $path): self
     {
         $normalized = '/' . ltrim(explode('#', explode('?', $path, 2)[0], 2)[0], '/');
         return self::resolveTierFromPrefixMatch($normalized) ?? self::controlPlane();
+    }
+
+    public static function requireFromProfile(string $profile): self
+    {
+        return self::tryFromProfile($profile) ?? throw new ValueError(
+            sprintf("Unknown tier profile '%s'.", $profile)
+        );
+    }
+
+    public static function requireFromTierId(int $id): self
+    {
+        return self::tryFromTierId($id) ?? throw new ValueError(
+            sprintf('Unknown tier ID %d.', $id)
+        );
     }
 
     private static function resolveTierFromPrefixMatch(string $normalized): ?self

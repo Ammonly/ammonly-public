@@ -13,6 +13,7 @@ use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Documents\Application\Service\DocumentDiskStorageManager;
@@ -131,8 +132,9 @@ final readonly class SqlWebmailDocumentAttachmentLookupRepository implements
         PermissionContext $context,
         PermissionGuard $guard,
     ): bool {
-        $isHelpdesk = $prefix === AppTier::helpdesk()->prefix() || $context->actorTierId === 2;
-        if (!$isHelpdesk || $guard->canView($context, 'all_companies', 'documents')) {
+        $hasCompanyIsolation = TierAccessPolicy::hasCompanyIsolationForContext($context)
+            || ($prefix !== '' && TierAccessPolicy::hasCompanyIsolationForPrefix($prefix));
+        if (!$hasCompanyIsolation || $guard->canView($context, 'all_companies', 'documents')) {
             return true;
         }
         $actorCompany = (int) ($context->actorCompanyId ?? 0);

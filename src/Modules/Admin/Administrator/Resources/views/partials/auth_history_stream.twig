@@ -33,7 +33,7 @@
                     <tr>
                         <td class="ps-3 text-nowrap">
                             <div class="fw-semibold text-body">
-                                {{ row.created_at|date('Y-m-d H:i:s') }}
+                                {{ row.created_at|localized_datetime(null, null, 'medium', 'medium') }}
                             </div>
                         </td>
                         <td class="text-nowrap">

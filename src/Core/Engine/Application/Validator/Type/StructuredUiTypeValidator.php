@@ -43,18 +43,20 @@ final readonly class StructuredUiTypeValidator
     public function validate(FieldMetadata $field, mixed $value): ?string
     {
         return match ($field->uitypeName) {
-            'json_display', 'json', 'fields_selector', 'tree_select' => $this->validateGenericJson($field, $value),
-            'reminder_builder', '6007'                              => $this->validateReminderBuilder($field, $value),
-            'event_attendees', '7006'                               => $this->validateEventAttendees($field, $value),
-            'shared_emails', '7009'                                 => $this->validateSharedEmails($field, $value),
-            'multi_image', 'images_gallery', '8003'                 => $this->validateMultiImage($field, $value),
-            'relation_polymorphic', '7008'                          => $this->validatePolymorphic($field, $value),
-            'entity_reference', '7001',
+            'json_display', 'json', 'json_editor', 'json_array', '8002',
+            'fields_selector', 'multi_field_select', '6003',
+            'tree_select', '6009'                   => $this->validateGenericJson($field, $value),
+            'reminder_builder', '6007'              => $this->validateReminderBuilder($field, $value),
+            'event_attendees', '7006'               => $this->validateEventAttendees($field, $value),
+            'shared_emails', '7009'                 => $this->validateSharedEmails($field, $value),
+            'multi_image', 'images_gallery', '8003' => $this->validateMultiImage($field, $value),
+            'relation_polymorphic', '7008'          => $this->validatePolymorphic($field, $value),
+            'entity_reference', 'entity_relation', 'lookup', 'reference', '7001',
             'autocomplete', '7002',
-            'module_reference', '7003',
-            'user_reference', '7004',
+            'module_reference', 'module_relation', '7003',
+            'user_reference', 'relation_user', 'user', 'owner', '7004',
             'relation_1m_picklist', '7005',
-            'relation_1m', '7007'                                   => $this->validateRelationalFk($field, $value),
+            'relation_1m', 'relation', 'relation_select', '7007' => $this->validateRelationalFk($field, $value),
             default => null,
         };
     }

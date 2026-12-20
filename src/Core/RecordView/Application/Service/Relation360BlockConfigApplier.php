@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\RecordView\Infrastructure\Repository\SqlRelation360BlockMetadataRepository;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use PDO;
 
 /**
@@ -26,11 +27,7 @@ final readonly class Relation360BlockConfigApplier
         $this->metaRepo = $metaRepo ?? new SqlRelation360BlockMetadataRepository();
     }
 
-    /**
-     * @param list<array<string, mixed>> $blocks
-     * @param array<string, mixed>       $viewConfig
-     * @return list<array<string, mixed>>
-     */
+    /** @param list<array<string, mixed>> $blocks @param array<string, mixed> $viewConfig */
     public function apply(
         PDO $pdo, string $prefix, array $blocks, array $viewConfig,
         PermissionContext $context, PermissionGuard $guard,
@@ -39,7 +36,16 @@ final readonly class Relation360BlockConfigApplier
         $overflowRels = is_array($viewConfig['overflow_relations'] ?? null) ? $viewConfig['overflow_relations'] : [];
         $blockConfigs = is_array($viewConfig['relation_block_configs'] ?? null)
             ? $viewConfig['relation_block_configs'] : [];
+        $defaultLimit = max(3, min(25, RuntimeSettingResolver::getInt(
+            'record_360_relation_default_limit', $pdo, $prefix, 25
+        )));
+        $rawAllowed = RuntimeSettingResolver::getIntList('record_360_relation_allowed_limits', $pdo, $prefix);
+        $baseLimits = $rawAllowed !== [] ? $rawAllowed : [3, 5, 10, 15, 25];
 
+        $layoutCtx = [
+            'expanded' => $expandedBlocks, 'overflow' => $overflowRels,
+            'default_limit' => $defaultLimit, 'base_limits' => $baseLimits,
+        ];
         $enriched = [];
         foreach ($blocks as $rel) {
             $tMod = strtolower(trim((string) ($rel['target_module'] ?? '')));
@@ -48,7 +54,7 @@ final readonly class Relation360BlockConfigApplier
             }
             $meta = $this->metaRepo->loadForTargetModule($pdo, $prefix, $tMod, $context, $guard);
             $rawCfg = is_array($blockConfigs[$tMod] ?? null) ? $blockConfigs[$tMod] : [];
-            $enriched[] = $this->enrichSingleBlock($rel, $tMod, $meta, $rawCfg, $expandedBlocks, $overflowRels);
+            $enriched[] = $this->enrichSingleBlock($rel, $tMod, $meta, $rawCfg, $layoutCtx);
         }
 
         return $enriched;
@@ -58,17 +64,21 @@ final readonly class Relation360BlockConfigApplier
      * @param array<string, mixed> $rel
      * @param array<string, mixed> $meta
      * @param array<string, mixed> $rawCfg
-     * @param list<string>         $expandedBlocks
-     * @param list<string>         $overflowRels
+     * @param array{
+     *     expanded: list<string>, overflow: list<string>, default_limit: int, base_limits: list<int>
+     * } $layoutCtx
      * @return array<string, mixed>
      */
     private function enrichSingleBlock(
-        array $rel, string $tMod, array $meta, array $rawCfg, array $expandedBlocks, array $overflowRels,
+        array $rel, string $tMod, array $meta, array $rawCfg, array $layoutCtx,
     ): array {
-        $pool = is_array($rel['items'] ?? null) ? $rel['items'] : [];
+        $pool = [];
         if (is_array($rel['all_items'] ?? null)) {
             $pool = $rel['all_items'];
+        } elseif (is_array($rel['items'] ?? null)) {
+            $pool = $rel['items'];
         }
+        $defaultLimit = $layoutCtx['default_limit'];
         [$statusField, $statuses] = $this->supplementStatusOptions($meta, $pool);
         $filters = is_array($meta['filters'] ?? null) ? $meta['filters'] : [];
         $availCols = is_array($meta['columns'] ?? null) ? $meta['columns'] : [];
@@ -81,9 +91,9 @@ final readonly class Relation360BlockConfigApplier
         $activeFilter = array_find($filters, static fn(array $f): bool => (int) ($f['id'] ?? 0) === $reqFilterId);
         $filterId = $activeFilter !== null ? $reqFilterId : 0;
         $statusFilter = trim((string) ($rawCfg['status'] ?? ''));
-        $limit = isset($rawCfg['limit'])
-            ? max(1, min(25, (int) $rawCfg['limit']))
-            : RecordViewPreferenceSanitizer::DEFAULT_BLOCK_LIMIT;
+        $limit = isset($rawCfg['limit']) ? max(1, min(25, (int) $rawCfg['limit'])) : $defaultLimit;
+        $allowedLimits = array_values(array_unique([...$layoutCtx['base_limits'], $defaultLimit, $limit]));
+        sort($allowedLimits);
 
         $explicitCols = $this->intersectReadableColumns($rawCfg['columns'] ?? [], $colLabelMap, $pool);
         $filterCols = $activeFilter !== null
@@ -99,16 +109,18 @@ final readonly class Relation360BlockConfigApplier
             $rel['total_count'] = count($matched);
         }
 
-        $sliced = array_slice($matched, 0, $limit);
-        $rel['items'] = array_map(
+        $projectedAll = array_map(
             fn(array $item): array => $this->projectSingleRowCells($item, $effectiveCols, $statusField),
-            $sliced
+            array_slice($matched, 0, 100)
         );
-        $rel['is_expanded'] = in_array('relation:' . $tMod, $expandedBlocks, true);
-        $rel['is_overflow'] = in_array($tMod, $overflowRels, true);
-        $rel['has_custom_config'] = $isFiltered
-            || $limit !== RecordViewPreferenceSanitizer::DEFAULT_BLOCK_LIMIT
-            || $explicitCols !== [];
+        $rel['items'] = array_slice($projectedAll, 0, $limit);
+        $rel['paged_items'] = $projectedAll;
+        $rel['page_limit'] = $limit;
+        $rel['default_limit'] = $defaultLimit;
+        $rel['allowed_limits'] = $allowedLimits;
+        $rel['is_expanded'] = in_array('relation:' . $tMod, $layoutCtx['expanded'], true);
+        $rel['is_overflow'] = in_array($tMod, $layoutCtx['overflow'], true);
+        $rel['has_custom_config'] = $isFiltered || $limit !== $defaultLimit || $explicitCols !== [];
         $activeCfg = [
             'filter_id' => $filterId, 'status' => $statusFilter, 'limit' => $limit, 'columns' => $explicitCols,
         ];

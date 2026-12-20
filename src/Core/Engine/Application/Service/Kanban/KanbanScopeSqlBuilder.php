@@ -14,15 +14,13 @@ use App\Core\Engine\Application\Query\Clause\Filter\{CoOwnerClauseBuilder, Secur
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\{ModuleMetadata, PermissionContext};
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\Tier\Domain\{Model\AppTier, Service\TierRegistry};
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 use PDOException;
 
 /**
- * Builds tier-isolated SQL `WHERE` predicates, parent-record BOLA checks, and group_by field validation
- * for `KanbanBoardQueryService`.
- *
- * @package App\Core\Engine\Application\Service\Kanban
+ * Builds tier-isolated SQL `WHERE` predicates, parent-record BOLA checks, and `group_by` validation for Kanban boards.
  */
 final readonly class KanbanScopeSqlBuilder
 {
@@ -76,8 +74,10 @@ final readonly class KanbanScopeSqlBuilder
         PermissionGuard $guard,
         string $prefix,
     ): bool {
+        $isCompanyScoped = TierAccessPolicy::hasCompanyIsolationForContext($context)
+            || ($prefix !== '' && TierAccessPolicy::hasCompanyIsolationForPrefix($prefix));
         if (
-            ($prefix !== AppTier::helpdesk()->prefix() && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
+            !$isCompanyScoped
             || $guard->canView($context, 'all_companies', $parentMod)
             || !array_key_exists('company_id', $parentRow)
         ) {
@@ -295,8 +295,11 @@ final readonly class KanbanScopeSqlBuilder
         string $table, array $tableCols, string $modName,
         PermissionContext $ctx, PermissionGuard $guard, array &$whereParts, array &$params,
     ): void {
-        $isHd = str_starts_with($table, AppTier::helpdesk()->prefix())
-            || $ctx->actorTierId === AppTier::from('helpdesk')->tierId();
+        $tblPrefix = TierRegistry::extractTablePrefix(strtolower($table))
+            ?? (preg_match('/^([a-z0-9]{1,8}_)(?:mod|core|rel)_/i', trim($table), $m) === 1 ? strtolower($m[1]) : null)
+            ?? ($this->tablePrefix !== '' ? $this->tablePrefix : null);
+        $isHd = TierAccessPolicy::hasCompanyIsolationForContext($ctx)
+            || ($tblPrefix !== null && TierAccessPolicy::hasCompanyIsolationForPrefix($tblPrefix));
         $tCol = $isHd ? \App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy::tenantColumn(
             $modName, $tableCols === [] || isset($tableCols['company_id'])
         ) : null;

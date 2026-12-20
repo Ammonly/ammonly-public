@@ -66,7 +66,7 @@
                                 'title': ord.order_number,
                                 'title_href': acc_base ~ '/account/orders/' ~ ord.id,
                                 'mono_title': true,
-                                'subtitle': ord.created_at|date('d.m.Y H:i'),
+                                'subtitle': ord.created_at|localized_datetime,
                                 'order_status': ord.status,
                                 'badge_label': is_paid
                                     ? ('payment_paid_badge'|trans('shop')|default('Paid'))
@@ -124,7 +124,7 @@
                                         </a>
                                     </td>
                                     <td class="shop-text-muted small tabular-nums">
-                                        {{- ord.created_at|date('d.m.Y H:i') -}}
+                                        {{- ord.created_at|localized_datetime -}}
                                     </td>
                                     <td>
                                         {% if ord.payment_status == 'paid' %}

@@ -118,19 +118,37 @@ final readonly class ShopTransactionalMailerService
         string $locale = ''
     ): bool {
         $shopPrefix = AppTier::shop()->prefix();
+        $sent = false;
         $cleanEmail = trim($toEmail);
-        if ($cleanEmail === '' || filter_var($cleanEmail, FILTER_VALIDATE_EMAIL) === false) {
-            return false;
+        if ($cleanEmail !== '' && filter_var($cleanEmail, FILTER_VALIDATE_EMAIL) !== false) {
+            $lang = $this->normalizeLocale($locale !== '' ? $locale : $this->configService->defaultLocale());
+            $dict = $this->loadEmailDictionary($lang);
+            $cleanName = trim($toName);
+            $localizedVars = $this->buildLocalizedVariables($code, $cleanName, $variables, $dict);
+            $tpl = $this->mailTemplateRepo->resolveTemplateWithDefaults($code, $lang, false);
+            if ($tpl === null) {
+                error_log(sprintf('[ShopTransactionalMailerService] Unknown mail template code: %s', $code));
+            } else {
+                $sent = $this->dispatchResolvedTemplate($tpl, $cleanEmail, $cleanName, $localizedVars, $shopPrefix);
+            }
         }
-        $lang = $this->normalizeLocale($locale !== '' ? $locale : $this->configService->defaultLocale());
-        $dict = $this->loadEmailDictionary($lang);
-        $cleanName = trim($toName);
-        $localizedVars = $this->buildLocalizedVariables($code, $cleanName, $variables, $dict);
 
-        $tpl = $this->mailTemplateRepo->resolveTemplateWithDefaults($code, $lang, false);
+        return $sent;
+    }
+
+    /**
+     * @param array{subject: string, body_html: string} $tpl
+     * @param array<string, scalar|null>                $localizedVars
+     */
+    private function dispatchResolvedTemplate(
+        array $tpl,
+        string $cleanEmail,
+        string $cleanName,
+        array $localizedVars,
+        string $shopPrefix,
+    ): bool {
         $rawSubject = $tpl['subject'] !== '' ? $tpl['subject'] : '{{ email_subject }}';
         $rawHtml = $tpl['body_html'];
-
         $subject = str_contains($rawSubject, '{%') || str_contains($rawSubject, '|')
             ? trim(html_entity_decode(
                 strip_tags($this->compiler->render($rawSubject, $localizedVars)),

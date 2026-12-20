@@ -38,7 +38,7 @@ final readonly class HelpdeskAuthService
             || strtolower($customer->getAuthMode()) === 'sso_only'
             || $this->isLockedOut($customer)
         ) {
-            PasswordTimingEqualizer::equalize($plainPassword, PasswordTimingEqualizer::BCRYPT_DIGEST);
+            PasswordTimingEqualizer::equalize($plainPassword, PasswordTimingEqualizer::defaultDigest());
             return null;
         }
 

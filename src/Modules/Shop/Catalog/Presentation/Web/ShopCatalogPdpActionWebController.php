@@ -24,6 +24,7 @@ use App\Modules\Shop\Presentation\Service\StorefrontWebContextHelper;
 use App\Modules\Shop\Shared\Application\Service\ShopMagicByteUploadValidator;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
+use DomainException;
 use InvalidArgumentException;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -55,7 +56,9 @@ final readonly class ShopCatalogPdpActionWebController
     public function __construct(
         private ShopPdpMerchandisingService $pdpService,
         private ResponseFactoryInterface $responseFactory,
-        private ShopMagicByteUploadValidator $uploadValidator = new ShopMagicByteUploadValidator(),
+        private ShopMagicByteUploadValidator $uploadValidator = new ShopMagicByteUploadValidator(
+            requireDatabase: false
+        ),
         private RequestValidationService $validationService = new RequestValidationService(),
         private ?ShopCatalogService $catalogService = null,
         private ?StorefrontViewAccessPolicy $viewAccessPolicy = null,
@@ -161,7 +164,7 @@ final readonly class ShopCatalogPdpActionWebController
             $this->recordSessionUploadQuota((int) $stored['size']);
             ShopCpqUploadQuotaGuard::recordStoredUpload($clientIp, (int) $stored['size']);
             $response = $this->jsonSuccess($this->responseFactory, $stored);
-        } catch (InvalidArgumentException $e) {
+        } catch (InvalidArgumentException|DomainException $e) {
             error_log('[ShopCatalogPdpActionWebController] cpqUpload validation: ' . $e->getMessage());
             $response = $this->jsonError($this->responseFactory, 'Uploaded CPQ specification file is invalid.', 422);
         }

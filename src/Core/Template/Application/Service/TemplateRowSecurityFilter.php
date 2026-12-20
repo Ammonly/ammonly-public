@@ -19,6 +19,8 @@ use App\Core\Engine\Domain\Model\PermissionContext;
  *
  * Strictly fail-closed when an authenticated `PermissionContext` is supplied without
  * a repository-backed `PermissionGuard` (zero bare `new PermissionGuard()` fallbacks).
+ * A `null` context is accepted strictly for non-interactive system/workflow scopes
+ * (`WorkflowEmailActionHandler`) unless `$allowSystemContext` is explicitly set to `false`.
  */
 final readonly class TemplateRowSecurityFilter
 {
@@ -89,6 +91,9 @@ final readonly class TemplateRowSecurityFilter
     }
 
     /**
+     * Checks `special_access === 1`, Helpdesk company scope, and `canRecord('read')`.
+     * Passing `$allowSystemContext = false` fails closed when `$context === null`.
+     *
      * @param array<string, mixed> $row
      */
     public static function isRowAccessible(
@@ -96,13 +101,14 @@ final readonly class TemplateRowSecurityFilter
         string $moduleName,
         ?PermissionContext $context = null,
         ?PermissionGuard $guard = null,
-        ?int $expectedCompanyId = null
+        ?int $expectedCompanyId = null,
+        bool $allowSystemContext = true
     ): bool {
         if (isset($row['special_access']) && (int) $row['special_access'] !== 1) {
             return false;
         }
         if ($context === null) {
-            return true;
+            return $allowSystemContext;
         }
 
         $canAccess = false;
@@ -120,6 +126,9 @@ final readonly class TemplateRowSecurityFilter
     }
 
     /**
+     * Strips sensitive columns and enforces `canField(..., 'read')` for actor contexts.
+     * Passing `$allowSystemContext = false` fails closed when `$context === null`.
+     *
      * @param array<string, mixed> $row
      * @return array<string, mixed>
      */
@@ -127,8 +136,12 @@ final readonly class TemplateRowSecurityFilter
         array $row,
         string $moduleName,
         ?PermissionContext $context = null,
-        ?PermissionGuard $guard = null
+        ?PermissionGuard $guard = null,
+        bool $allowSystemContext = true
     ): array {
+        if ($context === null && !$allowSystemContext) {
+            return [];
+        }
         if ($context !== null && (!$context->isAuthenticated() || $guard === null)) {
             return [];
         }

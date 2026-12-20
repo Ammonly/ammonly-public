@@ -9,30 +9,31 @@ namespace App\Core\Bootstrap\Configurator;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
-use App\Core\Security\Path\SafeStoragePathResolver;
+use App\Core\Tier\Application\Policy\ProfileAllowListMatcher;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Core\Tier\Domain\Service\TierRegistry;
 use InvalidArgumentException;
+use Yiisoft\Di\ServiceProviderInterface;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 /**
- * Registry for discovering and aggregating Dependency Injection definitions from domain modules.
+ * Unified registry discovering and caching module/extension DI definitions and `ServiceProviderInterface` classes.
  */
 final class ModuleDiRegistry implements ResettableCacheInterface
 {
-    /** @var array<string, array<string, mixed>> In-memory cache for resolved definitions. */
+    /** @var array<string, array<string, mixed>> */
     private static array $memoryCache = [];
-
-    /** @var array<string, array<string, mixed>> In-memory cache for extension override definitions. */
+    /** @var array<string, list<class-string<ServiceProviderInterface>>> */
+    private static array $providerMemoryCache = [];
+    /** @var array<string, array<string, mixed>> */
     private static array $extensionMemoryCache = [];
-
-    /** @var array<string, array<string, mixed>> Bounded cache of parsed module.php manifests. */
+    /** @var array<string, array<string, mixed>> */
     private static array $manifestCache = [];
 
     public static function clearCache(): void
     {
         self::$memoryCache = [];
+        self::$providerMemoryCache = [];
         self::$extensionMemoryCache = [];
         self::$manifestCache = [];
     }
@@ -49,201 +50,241 @@ final class ModuleDiRegistry implements ResettableCacheInterface
      */
     public static function loadExtensionOverrideDefinitions(string $basePath, ?string $activeProfile = null): array
     {
-        $profile = $activeProfile
-            ?? (getenv('APP_PROFILE') ?: ($_ENV['APP_PROFILE']
-                ?? (getenv('AMMONLY_APP_PROFILE') ?: ($_ENV['AMMONLY_APP_PROFILE'] ?? null))));
-        $effectiveProfile = ($profile !== null && $profile !== '') ? (string) $profile : null;
+        $effectiveProfile = self::resolveActiveProfile($activeProfile);
         $extKey = hash('sha256', $basePath) . '_' . ($effectiveProfile ?? 'default');
         if (isset(self::$extensionMemoryCache[$extKey])) {
             return self::$extensionMemoryCache[$extKey];
         }
+        ExtensionClassOverlayAutoloader::register($basePath);
         $definitions = [];
-        foreach (ExtensionClassOverlayAutoloader::mergeOrderedExtensionDirs($basePath) as $extDir) {
-            self::loadCachedDiFiles(
-                self::filterProfileAllowedDiFiles(self::collectSingleExtensionDiFiles($extDir), $effectiveProfile),
-                $definitions
-            );
+        $extProviders = ExtensionConfigFileLocator::collectExtensionFiles(
+            $basePath, $effectiveProfile, '*ServiceProvider.php'
+        );
+        foreach ($extProviders as $providerFile) {
+            $class = self::resolveAndRequireProviderClass($providerFile, $effectiveProfile, true);
+            if ($class !== null) {
+                foreach (ModuleDiCacheStore::extractDefinitionsFromClass($class) as $key => $def) {
+                    ModuleDiKeyAggregator::mergeEntry($definitions, (string) $key, $def, true, $providerFile);
+                }
+            }
         }
+        self::loadCachedDiFiles(
+            ExtensionConfigFileLocator::collectExtensionFiles($basePath, $effectiveProfile, 'di.php'),
+            $definitions,
+            true
+        );
         BoundedLruMap::put(self::$extensionMemoryCache, $extKey, $definitions, 8, self::class);
 
         return $definitions;
     }
 
-    /**
-     * @param list<string> $files
-     * @return list<string>
-     */
-    private static function filterProfileAllowedDiFiles(array $files, ?string $effectiveProfile): array
-    {
-        return array_values(array_filter(
-            $files,
-            static fn(string $f): bool => self::isModuleAllowedForProfile(dirname($f), $effectiveProfile)
-        ));
-    }
-
-    /** @return list<string> */
-    private static function collectSingleExtensionDiFiles(string $extDir): array
-    {
-        $candidates = [];
-        foreach (['/Config/di.php', '/overlay/Config/di.php'] as $topRel) {
-            if (is_file($extDir . $topRel)) {
-                $candidates[] = $extDir . $topRel;
-            }
-        }
-        $modulePatterns = [
-            $extDir . '/overlay/Modules/*/*/Config/di.php',
-            $extDir . '/overlay/Modules/*/Config/di.php',
-            $extDir . '/src/Modules/*/*/Config/di.php',
-            $extDir . '/src/Modules/*/Config/di.php',
-            $extDir . '/Modules/*/*/Config/di.php',
-            $extDir . '/Modules/*/Config/di.php',
-        ];
-        foreach ($modulePatterns as $pattern) {
-            $matches = glob($pattern) ?: [];
-            natsort($matches);
-            array_push($candidates, ...$matches);
-        }
-
-        return array_values(array_unique($candidates));
-    }
-
     /** @return array<string, mixed> */
     public static function loadModuleDefinitions(string $basePath, ?string $activeProfile = null): array
     {
-        $profile = $activeProfile ?? (getenv('APP_PROFILE') ?: ($_ENV['APP_PROFILE'] ?? null));
-        $effectiveProfile = $profile !== null && $profile !== '' ? (string) $profile : null;
+        [$memoryKey, $effectiveProfile, $profileSuffix] = self::resolveCacheIdentifiers($basePath, $activeProfile);
+        if (isset(self::$memoryCache[$memoryKey])) {
+            return self::$memoryCache[$memoryKey];
+        }
+        $compiled = self::resolveOrDiscoverCorePayload($basePath, $effectiveProfile, $profileSuffix);
+        BoundedLruMap::put(self::$memoryCache, $memoryKey, $compiled['definitions'], 8, self::class);
+
+        return $compiled['definitions'];
+    }
+
+    /**
+     * Resolves all core and extension `ServiceProviderInterface` classes compatible with `$activeProfile`.
+     *
+     * @return list<class-string<ServiceProviderInterface>>
+     */
+    public static function loadModuleProviders(string $basePath, ?string $activeProfile = null): array
+    {
+        [$memoryKey, $effectiveProfile, $profileSuffix] = self::resolveCacheIdentifiers($basePath, $activeProfile);
+        if (isset(self::$providerMemoryCache[$memoryKey])) {
+            return self::$providerMemoryCache[$memoryKey];
+        }
+        $compiled = self::resolveOrDiscoverCorePayload($basePath, $effectiveProfile, $profileSuffix);
+        if (!isset(self::$memoryCache[$memoryKey])) {
+            BoundedLruMap::put(self::$memoryCache, $memoryKey, $compiled['definitions'], 8, self::class);
+        }
+        ExtensionClassOverlayAutoloader::register($basePath);
+        $providers = [];
+        foreach ($compiled['providers'] as $coreProvider) {
+            if (class_exists($coreProvider) && is_subclass_of($coreProvider, ServiceProviderInterface::class)) {
+                $providers[$coreProvider] = $coreProvider;
+            }
+        }
+        $extFiles = ExtensionConfigFileLocator::collectExtensionFiles(
+            $basePath, $effectiveProfile, '*ServiceProvider.php'
+        );
+        foreach ($extFiles as $file) {
+            $class = self::resolveAndRequireProviderClass($file, $effectiveProfile, true);
+            if ($class !== null && is_subclass_of($class, ServiceProviderInterface::class)) {
+                $providers[$class] = $class;
+            }
+        }
+        $list = array_values($providers);
+        BoundedLruMap::put(self::$providerMemoryCache, $memoryKey, $list, 8, self::class);
+
+        return $list;
+    }
+
+    public static function resolveActiveProfile(?string $activeProfile = null): ?string
+    {
+        $profile = $activeProfile
+            ?? (getenv('APP_PROFILE') ?: ($_ENV['APP_PROFILE']
+                ?? (getenv('AMMONLY_APP_PROFILE') ?: ($_ENV['AMMONLY_APP_PROFILE'] ?? null))));
+
+        return ($profile !== null && trim((string) $profile) !== '') ? trim((string) $profile) : null;
+    }
+
+    public static function isModuleAllowedForProfile(string $configDir, ?string $activeProfile): bool
+    {
+        $isExtension = self::isExtensionConfigPath($configDir);
+        if ($activeProfile === null || $activeProfile === '') {
+            return !$isExtension;
+        }
+
+        return self::checkManifestAllowed($configDir, $activeProfile, $isExtension)
+            ?? (!$isExtension && self::isCorePathAllowedForProfile($configDir, $activeProfile));
+    }
+
+    /** @return array{0: string, 1: ?string, 2: string} */
+    private static function resolveCacheIdentifiers(string $basePath, ?string $activeProfile): array
+    {
+        $effectiveProfile = self::resolveActiveProfile($activeProfile);
         $profileSuffix = $effectiveProfile ?? 'default';
         if (preg_match('/^[\w-]+$/', $profileSuffix) !== 1) {
             throw new InvalidArgumentException('Invalid DI profile suffix.');
         }
-        $memoryKey = hash('sha256', $basePath) . '_' . $profileSuffix;
-        if (isset(self::$memoryCache[$memoryKey])) {
-            return self::$memoryCache[$memoryKey];
-        }
+
+        return [hash('sha256', $basePath) . '_' . $profileSuffix, $effectiveProfile, $profileSuffix];
+    }
+
+    /** @return array{definitions: array<string, mixed>, providers: list<class-string>} */
+    private static function resolveOrDiscoverCorePayload(
+        string $basePath, ?string $effectiveProfile, string $profileSuffix,
+    ): array {
         $cacheDir = $basePath . '/storage/runtime/cache';
-        $cacheFile = SafeStoragePathResolver::resolveWritable($cacheDir, 'module_di_' . $profileSuffix . '.php');
+        $cacheFile = ModuleDiCacheStore::resolveCacheFile($basePath, $profileSuffix);
         if ($cacheFile !== null && is_file($cacheFile)) {
-            $definitions = self::loadFromCompiledCache($cacheFile);
-            if ($definitions !== null) {
-                BoundedLruMap::put(self::$memoryCache, $memoryKey, $definitions, 8, self::class);
-                return $definitions;
+            $fromCache = self::loadFromCompiledCache($cacheFile, $basePath);
+            if ($fromCache !== null) {
+                return $fromCache;
             }
         }
         $result = self::discoverAndLoadDefinitions($basePath, $effectiveProfile);
         if ($cacheFile !== null && is_dir($cacheDir) && is_writable($cacheDir)) {
-            self::writeCompiledCacheAtomically($cacheFile, $result['di_files'], $result['providers']);
+            ModuleDiCacheStore::write($cacheFile, $result['di_files'], $result['providers'], $basePath);
         }
         self::$manifestCache = [];
-        BoundedLruMap::put(self::$memoryCache, $memoryKey, $result['definitions'], 8, self::class);
 
-        return $result['definitions'];
+        return ['definitions' => $result['definitions'], 'providers' => $result['providers']];
     }
 
-    /**
-     * @param list<string> $diFiles
-     * @param list<class-string> $providers
-     */
-    private static function writeCompiledCacheAtomically(string $cacheFile, array $diFiles, array $providers): void
+    /** @return array{definitions: array<string, mixed>, providers: list<class-string>}|null */
+    private static function loadFromCompiledCache(string $cacheFile, string $basePath): ?array
     {
-        $content = "<?php\n\nreturn " . var_export(['di_files' => $diFiles, 'providers' => $providers], true) . ";\n";
-        if (!\App\Shared\Infrastructure\Filesystem\SafeDirectory::writeFileAtomically($cacheFile, $content)) {
-            error_log('[ModuleDiRegistry] Failed to promote compiled DI cache file: ' . $cacheFile);
+        $meta = ModuleDiCacheStore::read($cacheFile, $basePath);
+        if ($meta === null) {
+            return null;
         }
-    }
-
-    /** @return array<string, mixed>|null */
-    private static function loadFromCompiledCache(string $cacheFile): ?array
-    {
         try {
-            $meta = (static fn(string $f): mixed => include $f)($cacheFile);
-            if (!is_array($meta) || !isset($meta['di_files'], $meta['providers'])) {
-                return null;
-            }
             $definitions = [];
             self::loadCachedDiFiles($meta['di_files'], $definitions);
             self::loadCachedProviders($meta['providers'], $definitions);
-            return $definitions;
+
+            return ['definitions' => $definitions, 'providers' => $meta['providers']];
         } catch (\Exception $e) {
             error_log('[ModuleDiRegistry] Failed to load compiled cache: ' . $e->getMessage());
             return null;
         }
     }
 
-    /**
-     * @param list<string> $files
-     * @param array<string, mixed> $definitions
-     * @param-out array<string, mixed> $definitions
-     */
-    private static function loadCachedDiFiles(array $files, array &$definitions): void
+    /** @param list<string> $files @param array<string, mixed> $definitions */
+    private static function loadCachedDiFiles(array $files, array &$definitions, bool $isExtension = false): void
     {
         foreach ($files as $file) {
-            $defs = file_exists($file) ? (static fn(string $f): mixed => include $f)($file) : null;
+            $defs = (!is_link($file) && is_file($file)) ? (static fn(string $f): mixed => include $f)($file) : null;
             if (is_array($defs)) {
+                $ext = $isExtension || self::isExtensionConfigPath(dirname($file));
                 foreach ($defs as $key => $def) {
-                    $definitions[(string) $key] = $def;
+                    ModuleDiKeyAggregator::mergeEntry($definitions, (string) $key, $def, $ext, $file);
                 }
             }
         }
     }
 
-    /**
-     * @param list<class-string> $providers
-     * @param array<string, mixed> $definitions
-     */
+    /** @param list<class-string> $providers @param array<string, mixed> $definitions */
     private static function loadCachedProviders(array $providers, array &$definitions): void
     {
         foreach ($providers as $class) {
             if (class_exists($class)) {
-                foreach (self::extractDefinitionsFromClass($class) as $key => $def) {
-                    $definitions[$key] = $def;
+                foreach (ModuleDiCacheStore::extractDefinitionsFromClass($class) as $key => $def) {
+                    ModuleDiKeyAggregator::mergeEntry($definitions, (string) $key, $def, false, $class);
                 }
             }
         }
     }
 
-    public static function isModuleAllowedForProfile(string $configDir, ?string $activeProfile): bool
+    private static function isCorePathAllowedForProfile(string $configDir, string $activeProfile): bool
     {
-        if ($activeProfile === null || $activeProfile === '') {
-            return true;
-        }
-
-        $manifestAllowed = self::checkManifestAllowed($configDir, $activeProfile);
-        if ($manifestAllowed !== null) {
-            return $manifestAllowed;
-        }
-
         $tier = AppTier::tryFromProfile($activeProfile);
         $norm = str_replace('\\', '/', $configDir);
         $isCrm = $tier !== null ? $tier->hasCapability('crm') : $activeProfile === 'user';
         $isPanel = $tier !== null ? $tier->isControlPlane() : $activeProfile === 'admin';
-        $userDisallowed = str_contains($norm, '/Modules/User/') && !$isCrm;
-        $adminDisallowed = str_contains($norm, '/Modules/Admin/') && !$isPanel;
+        $isShop = $tier !== null ? $tier->isStorefront() : $activeProfile === 'shop';
 
-        return !$userDisallowed && !$adminDisallowed;
+        return !(str_contains($norm, '/Modules/User/') && !$isCrm)
+            && !(str_contains($norm, '/Modules/Admin/') && !$isPanel)
+            && !(str_contains($norm, '/Modules/Shop/') && !$isShop);
     }
 
-    private static function checkManifestAllowed(string $configDir, string $activeProfile): ?bool
+    private static function isExtensionConfigPath(string $configDir): bool
     {
-        $manifestPath = $configDir . '/module.php';
-        if (!file_exists($manifestPath)) {
-            return null;
+        $norm = '/' . ltrim(str_replace('\\', '/', $configDir), '/');
+        return str_contains($norm, '/extensions/') || str_contains($norm, '/overlay/');
+    }
+
+    private static function checkManifestAllowed(
+        string $configDir, string $activeProfile, bool $isExtension = false,
+    ): ?bool {
+        $manifestPath = self::resolveProfileManifestPath($configDir);
+        if ($manifestPath === null) {
+            return $isExtension ? false : null;
         }
         if (!array_key_exists($manifestPath, self::$manifestCache)) {
             $loaded = (static fn(string $f): mixed => include $f)($manifestPath);
             BoundedLruMap::put(self::$manifestCache, $manifestPath, is_array($loaded) ? $loaded : [], 256, self::class);
         }
-        $manifest = self::$manifestCache[$manifestPath];
-        $allowed = (array) ($manifest['profiles'] ?? $manifest['allowed_profiles'] ?? []);
+        $allowed = (array) (self::$manifestCache[$manifestPath]['profiles']
+            ?? self::$manifestCache[$manifestPath]['allowed_profiles'] ?? []);
+        if ($allowed === []) {
+            return $isExtension ? false : null;
+        }
 
-        return !empty($allowed) ? in_array($activeProfile, $allowed, true) : null;
+        return ProfileAllowListMatcher::isAllowed($allowed, $activeProfile, !$isExtension);
+    }
+
+    private static function resolveProfileManifestPath(string $configDir): ?string
+    {
+        $candidates = [$configDir . '/module.php', $configDir . '/extension.php'];
+        if (strtolower(basename($configDir)) === 'config') {
+            $candidates[] = dirname($configDir) . '/extension.php';
+        }
+        foreach ($candidates as $candidate) {
+            if (!is_link($candidate) && is_file($candidate)) {
+                return $candidate;
+            }
+        }
+        return null;
     }
 
     /** @return array{definitions: array<string, mixed>, di_files: list<string>, providers: list<class-string>} */
     private static function discoverAndLoadDefinitions(string $basePath, ?string $effectiveProfile): array
     {
         [$definitions, $validDiFiles, $validProviders] = [[], [], []];
-        self::discoverDiFiles($basePath, $effectiveProfile, $definitions, $validDiFiles);
-        self::discoverProviderFiles($basePath, $effectiveProfile, $definitions, $validProviders);
+        self::discoverCoreDiFiles($basePath, $effectiveProfile, $definitions, $validDiFiles);
+        self::discoverCoreProviderFiles($basePath, $effectiveProfile, $definitions, $validProviders);
         RuntimeMemoryRegistry::register(self::class);
 
         return [
@@ -253,134 +294,97 @@ final class ModuleDiRegistry implements ResettableCacheInterface
         ];
     }
 
-    /**
-     * @param array<string, mixed> $definitions
-     * @param-out array<string, mixed> $definitions
-     * @param list<string> $validDiFiles
-     * @param-out list<string> $validDiFiles
-     */
-    private static function discoverDiFiles(
+    /** @param array<string, mixed> $definitions @param list<string> $validDiFiles */
+    private static function discoverCoreDiFiles(
         string $basePath, ?string $effectiveProfile, array &$definitions, array &$validDiFiles,
     ): void {
         $diFiles = array_unique([
             ...(glob($basePath . '/src/Modules/*/*/Config/di.php') ?: []),
             ...(glob($basePath . '/src/Modules/*/Config/di.php') ?: []),
-            ...self::globExtensionModuleConfigFiles($basePath, $effectiveProfile, 'di.php'),
         ]);
         natsort($diFiles);
         foreach ($diFiles as $file) {
-            if (!self::isModuleAllowedForProfile(dirname($file), $effectiveProfile)) {
+            if (is_link($file) || !is_file($file)) {
                 continue;
             }
             $defs = (static fn(string $f): mixed => include $f)($file);
-            if (is_array($defs)) {
-                foreach ($defs as $key => $def) {
-                    $definitions[(string) $key] = $def;
-                }
-                $validDiFiles[] = $file;
+            if (!is_array($defs) || !self::isCoreDiAllowed($file, $defs, $effectiveProfile)) {
+                continue;
             }
+            foreach ($defs as $key => $def) {
+                ModuleDiKeyAggregator::mergeEntry($definitions, (string) $key, $def, false, $file);
+            }
+            $validDiFiles[] = $file;
         }
     }
 
-    /**
-     * @param array<string, mixed> $definitions
-     * @param list<class-string> $validProviders
-     */
-    private static function discoverProviderFiles(
+    /** @param array<string, mixed> $defs */
+    private static function isCoreDiAllowed(string $file, array $defs, ?string $effectiveProfile): bool
+    {
+        if ($effectiveProfile === null || $effectiveProfile === '') {
+            return true;
+        }
+        if (array_key_exists(ModuleDiKeyAggregator::DI_PROFILES_KEY, $defs)) {
+            return ProfileAllowListMatcher::isAllowed(
+                (array) $defs[ModuleDiKeyAggregator::DI_PROFILES_KEY], $effectiveProfile, false
+            );
+        }
+        return self::isModuleAllowedForProfile(dirname($file), $effectiveProfile);
+    }
+
+    /** @param array<string, mixed> $definitions @param list<class-string> $validProviders */
+    private static function discoverCoreProviderFiles(
         string $basePath, ?string $effectiveProfile, array &$definitions, array &$validProviders,
     ): void {
         $providerFiles = array_unique([
             ...(glob($basePath . '/src/Modules/*/*/Config/*ServiceProvider.php') ?: []),
             ...(glob($basePath . '/src/Modules/*/Config/*ServiceProvider.php') ?: []),
-            ...self::globExtensionModuleConfigFiles($basePath, $effectiveProfile, '*ServiceProvider.php'),
         ]);
         natsort($providerFiles);
-
         foreach ($providerFiles as $file) {
-            if (!self::isModuleAllowedForProfile(dirname($file), $effectiveProfile)) {
-                continue;
-            }
-            $class = self::resolveClassFromFile($file);
-            if ($class !== null && !class_exists($class, false)) {
-                require_once $file;
-            }
-            if ($class !== null && class_exists($class, false)) {
+            $class = self::resolveAndRequireProviderClass($file, $effectiveProfile, false);
+            if ($class !== null) {
                 $validProviders[] = $class;
-                foreach (self::extractDefinitionsFromClass($class) as $key => $def) {
-                    $definitions[$key] = $def;
+                foreach (ModuleDiCacheStore::extractDefinitionsFromClass($class) as $key => $def) {
+                    ModuleDiKeyAggregator::mergeEntry($definitions, (string) $key, $def, false, $file);
                 }
             }
         }
     }
 
-    /** @return list<string> */
-    private static function globExtensionModuleConfigFiles(
-        string $basePath,
-        ?string $effectiveProfile,
-        string $filenamePattern,
-    ): array {
-        $roots = [
-            ...TierRegistry::extensionTierModuleDirs($basePath, $effectiveProfile),
-            ...(glob($basePath . '/extensions/*/overlay/Modules', GLOB_ONLYDIR) ?: []),
-        ];
-        $found = [];
-        foreach ($roots as $modRoot) {
-            array_push(
-                $found,
-                ...(glob($modRoot . '/*/*/Config/' . $filenamePattern) ?: []),
-                ...(glob($modRoot . '/*/Config/' . $filenamePattern) ?: []),
+    /** @return class-string|null */
+    private static function resolveAndRequireProviderClass(
+        string $file, ?string $effectiveProfile, bool $isExtension,
+    ): ?string {
+        if (is_link($file) || !is_file($file)
+            || ($isExtension && !self::isModuleAllowedForProfile(dirname($file), $effectiveProfile))
+        ) {
+            return null;
+        }
+        $class = ModuleDiCacheStore::resolveClassFromFile($file);
+        if ($class !== null && !class_exists($class, false)) {
+            require_once $file;
+        }
+        if ($class === null || !class_exists($class, false)) {
+            return null;
+        }
+
+        return self::isProviderClassAllowed(dirname($file), $class, $effectiveProfile, $isExtension) ? $class : null;
+    }
+
+    /** @param class-string $class */
+    private static function isProviderClassAllowed(
+        string $configDir, string $class, ?string $effectiveProfile, bool $isExtension,
+    ): bool {
+        if ($effectiveProfile === null || $effectiveProfile === '') {
+            return !$isExtension;
+        }
+        if (defined($class . '::PROVIDER_PROFILES')) {
+            return ProfileAllowListMatcher::isAllowed(
+                (array) constant($class . '::PROVIDER_PROFILES'), $effectiveProfile, false
             );
         }
 
-        return $found;
-    }
-
-    /**
-     * @param class-string $class
-     * @return array<string, mixed>
-     */
-    private static function extractDefinitionsFromClass(string $class): array
-    {
-        if (method_exists($class, 'definitions')) {
-            $res = $class::definitions();
-            return is_array($res) ? $res : [];
-        }
-
-        if (method_exists($class, 'getDefinitions')) {
-            return self::invokeGetDefinitions($class);
-        }
-
-        return [];
-    }
-
-    /** @return array<string, mixed> */
-    private static function invokeGetDefinitions(string $class): array
-    {
-        $reflection = new \ReflectionMethod($class, 'getDefinitions');
-        if ($reflection->isStatic()) {
-            $res = $class::getDefinitions();
-            return is_array($res) ? $res : [];
-        }
-        if ($reflection->isPublic() && $reflection->getNumberOfRequiredParameters() === 0) {
-            $res = (new $class())->getDefinitions();
-            return is_array($res) ? $res : [];
-        }
-        return [];
-    }
-
-    /** @return class-string|null */
-    private static function resolveClassFromFile(string $filePath): ?string
-    {
-        $content = file_get_contents($filePath);
-        if ($content === false) {
-            return null;
-        }
-        $ns = preg_match('/namespace\s+([^;]+);/', $content, $mNs) === 1 ? trim($mNs[1]) : null;
-        $cls = preg_match('/(?:final\s+)?class\s+(\w+)/', $content, $mCls) === 1 ? trim($mCls[1]) : null;
-        if ($ns === null || $cls === null) {
-            return null;
-        }
-        /** @var class-string */
-        return $ns . '\\' . $cls;
+        return self::isModuleAllowedForProfile($configDir, $effectiveProfile);
     }
 }

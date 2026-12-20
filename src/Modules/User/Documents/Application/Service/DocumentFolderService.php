@@ -9,6 +9,7 @@ namespace App\Modules\Documents\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Exception\RecordNotFoundException;
@@ -315,7 +316,7 @@ final readonly class DocumentFolderService
                 'Document folders are available exclusively in Helpdesk and CRM tiers.'
             );
         }
-        if ($ctx->actorTierId !== 2) {
+        if (!TierAccessPolicy::hasCompanyIsolationForContext($ctx)) {
             return null;
         }
         if ($ctx->actorCompanyId !== null && $ctx->actorCompanyId > 0) {

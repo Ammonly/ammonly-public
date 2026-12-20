@@ -151,7 +151,7 @@
             return;
         }
         try {
-            const cached = localStorage.getItem(STORAGE_BADGE_KEY);
+            const cached = localStorage.getItem(getStorageBadgeKey());
             if (cached !== null) {
                 const parsed = Number.parseInt(cached, 10);
                 if (!Number.isNaN(parsed)) {

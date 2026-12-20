@@ -92,7 +92,7 @@ final readonly class LocalTierSyncOutboxInboxService
             if (!$reserved) {
                 $this->rollbackIfStarted($startedTx);
 
-                return $this->buildDuplicateResponse($inbox, $uuid);
+                return $this->buildDuplicateResponse($inbox, $uuid, $payloadHash);
             }
 
             $localId = $this->executeLocalMutationInContext(
@@ -152,9 +152,20 @@ final readonly class LocalTierSyncOutboxInboxService
     }
 
     /** @return array{event_uuid: string, status: string, local_record_id: ?int} */
-    private function buildDuplicateResponse(SqlCoreSyncInboxRepository $inbox, string $uuid): array
-    {
+    private function buildDuplicateResponse(
+        SqlCoreSyncInboxRepository $inbox,
+        string $uuid,
+        string $payloadHash,
+    ): array {
         $existing = $inbox->findByEventUuid($uuid);
+        $storedHash = is_array($existing) ? (string) ($existing['payload_hash'] ?? '') : '';
+        if ($storedHash !== '' && !hash_equals($storedHash, $payloadHash)) {
+            error_log(sprintf(
+                '[LocalTierSyncOutboxInboxService] Payload hash mismatch for reused event UUID %s.',
+                $uuid
+            ));
+            throw new DomainException('Idempotency conflict: event UUID already exists with a different payload.', 409);
+        }
 
         return [
             'event_uuid'      => $uuid,
@@ -263,9 +274,13 @@ final readonly class LocalTierSyncOutboxInboxService
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
             $stmt->closeCursor();
         } catch (PDOException $e) {
-            error_log('[LocalTierSyncOutboxInboxService] module catalog probe notice: ' . $e->getMessage());
+            error_log('[LocalTierSyncOutboxInboxService] module catalog probe failed: ' . $e->getMessage());
 
-            return;
+            throw new DomainException(
+                sprintf('Unable to verify target module [%s] against tier catalog.', $moduleName),
+                503,
+                $e
+            );
         }
 
         if (

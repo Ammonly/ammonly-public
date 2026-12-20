@@ -9,9 +9,6 @@ namespace App\Core\Security\Encryption;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Cryptography\AppSecretKeyResolver;
-use App\Shared\Infrastructure\Config\InstanceConfigPaths;
-use App\Shared\Infrastructure\Config\InstanceConfigWriter;
-use App\Shared\Infrastructure\Filesystem\SafeFilesystemException;
 use InvalidArgumentException;
 
 /**
@@ -224,14 +221,17 @@ final readonly class AesGcmEncryptionService implements EncryptionServiceInterfa
         return AppSecretKeyResolver::resolvePreviousKeys();
     }
 
+    /**
+     * Fails closed when no master key is configured in env or read-only `config/settings/security.php`.
+     *
+     * Runtime web requests must never silently write executable PHP into `config/settings/security.php`;
+     * keys must be provisioned explicitly by the installer (`bin/install`) or `APP_KEY`/`AMMONLY_APP_KEY`.
+     */
     private function resolvePersistentKey(): string
     {
-        try {
-            return (new InstanceConfigWriter())->ensureSecurityAppKey(InstanceConfigPaths::rootDir());
-        } catch (SafeFilesystemException $e) {
-            throw new EncryptionException(
-                'Failed to persist encryption key to config/settings/security.php: ' . $e->getMessage()
-            );
-        }
+        throw new EncryptionException(
+            'Master encryption key is missing. Runtime requests must not write config/settings/security.php; '
+            . 'configure APP_KEY/AMMONLY_APP_KEY or run the installer (bin/install) before starting containers.'
+        );
     }
 }

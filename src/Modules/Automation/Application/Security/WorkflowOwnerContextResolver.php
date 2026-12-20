@@ -148,21 +148,50 @@ final readonly class WorkflowOwnerContextResolver
         PermissionContext $ownerCtx,
     ): bool {
         assert($this->guard !== null);
-        if (in_array($nodeType, ['action_set_field', 'action_update_field'], true)) {
-            $field = trim((string) ($params['field_key'] ?? ''));
 
-            return $field !== ''
-                && $this->canEditTargetRecord($execContext, $ownerCtx)
-                && $this->guard->canField($ownerCtx, $execContext->moduleName, $field, 'write');
-        }
-        if (in_array($nodeType, ['apply_stage_completion_fields', 'action_apply_stage_completion_fields'], true)) {
-            $progressCol = trim((string) ($params['progress_field'] ?? 'progress'));
+        return match (true) {
+            in_array($nodeType, ['action_set_field', 'action_update_field'], true) =>
+                $this->canWriteNodeField($execContext, $ownerCtx, trim((string) ($params['field_key'] ?? ''))),
+            in_array($nodeType, ['apply_stage_completion_fields', 'action_apply_stage_completion_fields'], true) =>
+                $this->canWriteNodeField(
+                    $execContext,
+                    $ownerCtx,
+                    trim((string) ($params['progress_field'] ?? 'progress'))
+                ),
+            $nodeType === 'action_convert_record' => $this->canConvertRecordNode($execContext, $ownerCtx, $params),
+            default => $this->evaluateCrossModuleOrSystemNode($nodeType, $execContext, $ownerCtx),
+        };
+    }
 
-            return $this->canEditTargetRecord($execContext, $ownerCtx)
-                && $this->guard->canField($ownerCtx, $execContext->moduleName, $progressCol, 'write');
-        }
+    private function canWriteNodeField(
+        WorkflowExecutionContext $execContext,
+        PermissionContext $ownerCtx,
+        string $field,
+    ): bool {
+        assert($this->guard !== null);
 
-        return $this->evaluateCrossModuleOrSystemNode($nodeType, $execContext, $ownerCtx);
+        return $field !== ''
+            && $this->canEditTargetRecord($execContext, $ownerCtx)
+            && $this->guard->canField($ownerCtx, $execContext->moduleName, $field, 'write');
+    }
+
+    /** @param array<string, mixed> $params */
+    private function canConvertRecordNode(
+        WorkflowExecutionContext $execContext,
+        PermissionContext $ownerCtx,
+        array $params,
+    ): bool {
+        assert($this->guard !== null);
+        $sourceMod = strtolower(trim((string) ($params['source_module'] ?? $execContext->moduleName)));
+        $targetMod = strtolower(trim((string) ($params['target_module'] ?? '')));
+
+        return $sourceMod !== ''
+            && $targetMod !== ''
+            && $sourceMod !== $targetMod
+            && $this->guard->canView($ownerCtx, 'module', $sourceMod)
+            && $this->guard->canView($ownerCtx, 'module', $targetMod)
+            && $this->guard->canAction($ownerCtx, 'create', $targetMod)
+            && $this->canEditTargetRecord($execContext, $ownerCtx);
     }
 
     private function evaluateCrossModuleOrSystemNode(

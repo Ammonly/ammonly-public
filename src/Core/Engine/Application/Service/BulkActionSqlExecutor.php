@@ -9,6 +9,7 @@ namespace App\Core\Engine\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -231,7 +232,10 @@ final class BulkActionSqlExecutor
     ): bool {
         $modName = $module !== null ? $module->name : '';
         $viewTarget = $modName !== '' ? $modName : 'helpdesk';
-        if ($context->actorTierId !== 2 || $guard->canView($context, 'all_companies', $viewTarget)) {
+        if (
+            !TierAccessPolicy::hasCompanyIsolationForContext($context)
+            || $guard->canView($context, 'all_companies', $viewTarget)
+        ) {
             return true;
         }
         if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {

@@ -16,6 +16,7 @@ use App\Modules\Shop\Newsletter\Application\Service\ShopNewsletterCustomerPrefer
 use App\Modules\Shop\Privacy\Application\DTO\ShopPrivacyClearDto;
 use App\Modules\Shop\Privacy\Application\DTO\ShopPrivacyConsentDto;
 use App\Modules\Shop\Privacy\Application\DTO\ShopPrivacyPreferencesDto;
+use App\Modules\Shop\Privacy\Application\Service\ShopPrivacyCookieHelper;
 use App\Modules\Shop\Privacy\Application\Service\ShopPrivacyStateService;
 use App\Shared\Infrastructure\Security\TrustedDomainService;
 use Psr\Http\Message\ResponseInterface;
@@ -242,7 +243,8 @@ final readonly class ShopCustomerPrivacyWebController
             ], $cleared['status']);
         }
 
-        $snapshot = $this->privacyService->buildDetailedSnapshot($request, $customerId, $customer);
+        $snapshotRequest = ShopPrivacyCookieHelper::stripClearedCookies($request, $cleared['cleared']);
+        $snapshot = $this->privacyService->buildDetailedSnapshot($snapshotRequest, $customerId, $customer);
 
         return $this->responder->json([
             'ok'         => true,

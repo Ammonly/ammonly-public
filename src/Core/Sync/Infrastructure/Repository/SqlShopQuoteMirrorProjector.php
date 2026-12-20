@@ -175,8 +175,8 @@ final readonly class SqlShopQuoteMirrorProjector
         if ($existingId > 0) {
             $shopPdo->prepare(
                 "UPDATE `{$shopPrefix}mod_quotes_records` SET `crm_quote_id` = :cid, `quote_number` = :qno, `subject` "
-                    . "= :sbj, "
-                . '`quote_stage` = :stg, `company_id` = COALESCE(:scmp, `company_id`), `crm_company_id` = :ccmp, '
+                    . '= :sbj, `quote_stage` = CASE WHEN `order_id` IS NOT NULL THEN \'ordered\' ELSE :stg END, '
+                . '`company_id` = COALESCE(:scmp, `company_id`), `crm_company_id` = :ccmp, '
                 . '`user_id` = COALESCE(:uid, `user_id`), `valid_until` = :vu, `currency` = :cur, `subtotal` = :sub, '
                 . '`tax_total` = :tax, `grand_total` = :grd, `items_json` = :itms, `special_access` = :sa '
                 . 'WHERE `id` = :eid'

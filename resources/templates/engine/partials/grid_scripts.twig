@@ -131,6 +131,9 @@
         data-wizard-edit-label="{{ module.getWizardEditLabel()|e('html_attr') }}"
         data-configuration-param="{{ module.getConfigurationParam()|e('html_attr') }}"
         data-title-field-key="{{ primary_title_key|e('html_attr') }}"
+        data-can-import="{{ (can_action('grid_import', module.name)
+            or can_action('import_data', module.name)
+            or can_action('import', module.name)) ? '1' : '0' }}"
         data-can-export="{{ (can_action('export', module.name)
             or can_action('export_data', module.name)) ? '1' : '0' }}"
         data-default-view="{{ module.defaultView|e('html_attr') }}"

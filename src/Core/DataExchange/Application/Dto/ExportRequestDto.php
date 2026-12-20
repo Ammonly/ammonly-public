@@ -23,6 +23,7 @@ final readonly class ExportRequestDto
     /**
      * @param array<int|string, mixed>|string $selectedIds
      * @param array<int|string, mixed>        $fields
+     * @param array<string, mixed>            $filters
      */
     public function __construct(
         #[Trim]
@@ -47,6 +48,9 @@ final readonly class ExportRequestDto
         public string $delimiter = ',',
         #[Data('include_bom')]
         public bool|int|string $includeBom = false,
+        #[Data('filter_id')]
+        public int|string|null $filterId = null,
+        public array $filters = [],
     ) {
     }
 
@@ -115,6 +119,27 @@ final readonly class ExportRequestDto
         return (bool) filter_var($this->includeBom, FILTER_VALIDATE_BOOLEAN);
     }
 
+    public function parseFilterId(): ?int
+    {
+        return $this->parsePositiveId($this->filterId);
+    }
+
+    /** @return array<string, mixed> */
+    public function toFilters(): array
+    {
+        $clean = [];
+        foreach ($this->filters as $key => $value) {
+            if (!is_string($key) || $key === '' || str_starts_with($key, '_')) {
+                continue;
+            }
+            if (is_scalar($value) || is_array($value)) {
+                $clean[$key] = $value;
+            }
+        }
+
+        return $clean;
+    }
+
     public function toExportConfig(string $moduleName): ExportConfigDto
     {
         return new ExportConfigDto(
@@ -125,6 +150,8 @@ final readonly class ExportRequestDto
             selectedColumns: $this->toSelectedColumns(),
             csvDelimiter: $this->delimiter,
             includeBom: $this->isIncludeBom(),
+            filterId: $this->parseFilterId(),
+            filters: $this->toFilters(),
         );
     }
 }

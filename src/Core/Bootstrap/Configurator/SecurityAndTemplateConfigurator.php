@@ -16,6 +16,7 @@ use App\Core\Audit\Application\Service\{
 use App\Core\Audit\{Infrastructure\Repository\SqlSecurityAuditRepository, Presentation\Api\AuditApiController};
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\{PermissionContextFactory, PermissionGuard};
+use App\Core\Installer\Service\InstallerReleaseVersionResolver;
 use App\Core\Memory\Domain\{Contract\ResettableCacheInterface, Support\BoundedLruMap, Support\RuntimeMemoryRegistry};
 use App\Core\Profile\{
     Application\Service\ProfileManager, Domain\Model\Profile, Infrastructure\Repository\FilesystemProfileRegistry
@@ -30,6 +31,7 @@ use App\Core\Session\Infrastructure\Handler\SqlSessionHandler;
 use App\Core\Sharing\Application\Service\SharingFieldPolicyService;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Updater\Infrastructure\Repository\SqlSystemVersionRepository;
 use App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
 use App\Modules\Profiles\Infrastructure\Repository\{
     CachedProfilePermissionRepository, SqlProfilePermissionRepository
@@ -248,16 +250,22 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
         $envProfile = $_SERVER['AMMONLY_APP_PROFILE']
             ?? ($_ENV['AMMONLY_APP_PROFILE'] ?? (getenv('AMMONLY_APP_PROFILE') ?: null));
         if (defined('AMMONLY_APP_PROFILE')) {
-            $tier = AppTier::fromProfile((string) AMMONLY_APP_PROFILE);
+            $tier = AppTier::requireFromProfile((string) AMMONLY_APP_PROFILE);
         } elseif (is_string($envProfile) && trim($envProfile) !== '') {
-            $tier = AppTier::tryFromProfile(trim($envProfile)) ?? $tier;
+            $tier = AppTier::requireFromProfile(trim($envProfile));
         } elseif ($uriPath === '' && $prefix !== '') {
-            $tier = AppTier::tryFromPrefix($prefix) ?? $tier;
+            $tier = AppTier::requireFromPrefix($prefix);
         }
 
         $useHost = $isHttps && TierOriginIsolationPolicyEvaluator::shouldUseHostCookiePrefix($pdo, $tier->prefix());
         $cookieName = $tier->effectiveSessionCookieName($isHttps, $useHost);
-        $sessionHandler = new SqlSessionHandler($pdo, $tier->prefix(), enableAgentBinding: $this->sessionStrictUa);
+        $idle = \App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver::getInt(
+            'session_idle_timeout', $pdo, $tier->prefix(), 900
+        );
+        $abs = \App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver::getInt(
+            'session_absolute_lifetime_seconds', $pdo, $tier->prefix(), 43200
+        );
+        $sessionHandler = new SqlSessionHandler($pdo, $tier->prefix(), $idle, $abs, $this->sessionStrictUa);
         return new Session([
             'name' => $cookieName, 'cookie_path' => '/', 'cookie_domain' => '',
             'cookie_secure' => $isHttps ? 1 : 0, 'cookie_httponly' => 1,
@@ -333,13 +341,14 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
         string $publicPath, bool $isJsonApiUri, bool $isHtmxPartialUri,
     ): void {
         $defaultDarkLogo = '/assets/images/brand/ammonly-logo-white.svg';
+        $fallbackVer = InstallerReleaseVersionResolver::resolveVersion(dirname($publicPath));
         if ($isJsonApiUri) {
             $emptyGlobals = ['app_logo' => null, 'active_shell_template' => null, 'available_shell_templates' => []];
             foreach ($emptyGlobals as $k => $v) {
                 $this->twig->addGlobal($k, $v);
             }
             $this->twig->addGlobal('app_logo_dark', $defaultDarkLogo . '?v=1');
-            $this->twig->addGlobal('system_version', '0.0.1');
+            $this->twig->addGlobal('system_version', $fallbackVer);
             return;
         }
         $structureRepo = new SqlStructureRepository($pdo, null, $activeTier->prefix());
@@ -354,12 +363,10 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
         $this->twig->addGlobal('app_logo_dark', self::$darkLogoCache[$publicPath]);
         $verKey = spl_object_id($pdo) . ':' . $activeTier->prefix();
         if (!$isHtmxPartialUri && !isset(self::$systemVersionCache[$verKey])) {
-            $verRepo = new \App\Core\Updater\Infrastructure\Repository\SqlSystemVersionRepository(
-                $pdo, $activeTier->prefix()
-            );
-            BoundedLruMap::put(self::$systemVersionCache, $verKey, $verRepo->getCurrentVersion(), 16, self::class);
+            $ver = (new SqlSystemVersionRepository($pdo, $activeTier->prefix()))->findCurrentVersion() ?? $fallbackVer;
+            BoundedLruMap::put(self::$systemVersionCache, $verKey, $ver, 16, self::class);
         }
-        $this->twig->addGlobal('system_version', self::$systemVersionCache[$verKey] ?? '0.0.1');
+        $this->twig->addGlobal('system_version', self::$systemVersionCache[$verKey] ?? $fallbackVer);
     }
 
     private function syncActiveShellTwigGlobals(
@@ -379,19 +386,14 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
             $loader->setShellSlugOverride(str_starts_with($pkg, 'imported_') ? $slug : null);
         }
         $this->twig->addGlobal('active_shell_template', $resolvedShell);
-        $switchableShells = $isHtmxPartialUri ? [] : $shellResolver->listSwitchableTemplates();
-        $this->twig->addGlobal('available_shell_templates', $switchableShells);
+        $this->twig->addGlobal('available_shell_templates',
+            $isHtmxPartialUri ? [] : $shellResolver->listSwitchableTemplates());
     }
-
-    public static function clearRuntimeCache(): void
-    {
+    public static function clearRuntimeCache(): void {
         TwigLoaderPathRegistrar::resetMemoryState();
         \App\Core\Translation\Presentation\Twig\TwigTranslationExtension::resetMemoryState();
-        self::$logoCache = [];
-        self::$darkLogoCache = [];
-        self::$systemVersionCache = [];
-        self::$coreSettingsCache = [];
-        self::$activeSession = null;
+        self::$logoCache = []; self::$darkLogoCache = []; self::$systemVersionCache = [];
+        self::$coreSettingsCache = []; self::$activeSession = null;
         \App\Core\Engine\Application\Service\ReleasedSessionValueReader::reset();
     }
 }

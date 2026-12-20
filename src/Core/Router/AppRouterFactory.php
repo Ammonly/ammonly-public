@@ -8,11 +8,13 @@ namespace App\Core\Router;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Bootstrap\Configurator\ExtensionConfigFileLocator;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use Psr\SimpleCache\CacheInterface as SimpleCacheInterface;
 use Yiisoft\Router\FastRoute\UrlMatcher;
 use Yiisoft\Router\Group;
@@ -28,19 +30,31 @@ final class AppRouterFactory implements ResettableCacheInterface
 {
     private const int MAX_MATCHER_INSTANCES = 8;
 
-    /** @var array<string, list<Route|Group>> */
+    /** @var array<string, list<Route|Group|array<string, mixed>>> */
     private static array $cachedRoutesByTier = [];
 
-    private static ?int $routesMaxMtime = null;
+    /** @var array<string, string> */
+    private static array $routeSignatureByTier = [];
 
     /** @var array<string, UrlMatcherInterface> */
     private static array $cachedMatchers = [];
 
+    private static ?string $loadingTierSlug = null;
+
     public static function resetMemoryState(): void
     {
         self::$cachedRoutesByTier = [];
-        self::$routesMaxMtime = null;
+        self::$routeSignatureByTier = [];
         self::$cachedMatchers = [];
+        self::$loadingTierSlug = null;
+    }
+
+    /**
+     * Returns the tier slug currently being compiled by `createMatcher()`, or `null` outside compilation.
+     */
+    public static function currentLoadingTier(): ?string
+    {
+        return self::$loadingTierSlug;
     }
 
     /**
@@ -66,9 +80,8 @@ final class AppRouterFactory implements ResettableCacheInterface
         $routesDir = dirname(__DIR__, 3) . '/config/routes';
         $routesFile = $routesDir . '/routes.php';
         if (!isset(self::$cachedRoutesByTier[$tierSlug]) && is_file($routesFile)) {
-            /** @var list<Route|Group> $loaded */
-            $loaded = include $routesFile;
-            self::$cachedRoutesByTier[$tierSlug] = is_array($loaded) ? $loaded : [];
+            $loaded = self::includeRoutesForTier($routesFile, $tierSlug);
+            self::$cachedRoutesByTier[$tierSlug] = $loaded;
             RuntimeMemoryRegistry::register(self::class);
         }
 
@@ -102,20 +115,44 @@ final class AppRouterFactory implements ResettableCacheInterface
         return (new TierPrefixResolver())->resolveTier()->value;
     }
 
+    /**
+     * Evaluates `routes.php` with `currentLoadingTier()` bound to `$tierSlug` for deterministic tier route filtering.
+     *
+     * @return list<Route|Group|array<string, mixed>>
+     */
+    private static function includeRoutesForTier(string $routesFile, string $tierSlug): array
+    {
+        $previous = self::$loadingTierSlug;
+        self::$loadingTierSlug = $tierSlug;
+        try {
+            $loaded = (static fn(string $file): mixed => include $file)($routesFile);
+
+            return is_array($loaded) ? array_values($loaded) : [];
+        } finally {
+            self::$loadingTierSlug = $previous;
+        }
+    }
+
     private static function resolveDispatchCacheKey(string $routesDir, string $tierSlug): string
     {
-        if (self::$routesMaxMtime === null) {
-            $maxMtime = 0;
-            foreach (glob($routesDir . '/routes*.php') ?: [] as $file) {
+        if (!isset(self::$routeSignatureByTier[$tierSlug])) {
+            $trackedFiles = [
+                ...(glob($routesDir . '/routes*.php') ?: []),
+                ...ExtensionConfigFileLocator::collectExtensionFiles(
+                    TierRegistry::getRootDir(),
+                    $tierSlug,
+                    'routes.php'
+                ),
+            ];
+            $parts = [];
+            foreach ($trackedFiles as $file) {
                 $mtime = is_file($file) ? filemtime($file) : false;
-                if (is_int($mtime) && $mtime > $maxMtime) {
-                    $maxMtime = $mtime;
-                }
+                $parts[] = str_replace('\\', '/', $file) . ':' . (is_int($mtime) ? $mtime : 0);
             }
-            self::$routesMaxMtime = $maxMtime;
+            self::$routeSignatureByTier[$tierSlug] = substr(hash('sha256', implode("\n", $parts)), 0, 16);
         }
 
-        return self::resolveRouteCacheFilename($tierSlug) . '.' . self::$routesMaxMtime;
+        return self::resolveRouteCacheFilename($tierSlug) . '.' . self::$routeSignatureByTier[$tierSlug];
     }
 
     /**

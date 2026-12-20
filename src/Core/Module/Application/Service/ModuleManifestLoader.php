@@ -174,7 +174,8 @@ final class ModuleManifestLoader implements ResettableCacheInterface
             widgets: array_values(self::optArray($data['widgets'] ?? null)),
             requirements: self::optArray($data['requirements'] ?? null),
             isConfiguration: self::optBool($data['is_configuration'] ?? null, false),
-            assets: self::optAssocArray($data['assets'] ?? ($data['assets_json'] ?? null))
+            assets: self::optAssocArray($data['assets'] ?? ($data['assets_json'] ?? null)),
+            uitypes: self::resolveUiTypes($data['uitypes'] ?? null)
         );
     }
 
@@ -225,6 +226,19 @@ final class ModuleManifestLoader implements ResettableCacheInterface
         foreach ($parsed as $k => $v) {
             if (is_string($k) && $k !== '') {
                 $out[$k] = $v;
+            }
+        }
+
+        return $out;
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    private static function resolveUiTypes(mixed $raw): array
+    {
+        $out = [];
+        foreach (self::optAssocArray($raw) as $name => $spec) {
+            if (is_array($spec)) {
+                $out[$name] = $spec;
             }
         }
 
@@ -283,7 +297,8 @@ final class ModuleManifestLoader implements ResettableCacheInterface
             widgets: array_values(self::optArray($data['widgets'] ?? null)),
             requirements: self::optArray($data['requirements'] ?? null),
             isConfiguration: self::optBool($data['is_configuration'] ?? null, false),
-            assets: self::optAssocArray($data['assets'] ?? ($data['assets_json'] ?? null))
+            assets: self::optAssocArray($data['assets'] ?? ($data['assets_json'] ?? null)),
+            uitypes: self::resolveUiTypes($data['uitypes'] ?? null)
         );
     }
 

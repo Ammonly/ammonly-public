@@ -17,15 +17,16 @@ use App\Core\AnalyticalReports\Domain\Exception\AnalyticalReportNotFoundExceptio
 use App\Core\AnalyticalReports\Domain\Model\AnalyticalReportDefinition;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Http\Application\Service\FileDownloadService;
+use App\Core\Security\StepUp\Exception\MfaStepUpRequiredException;
+use App\Core\Security\StepUp\Http\MfaStepUpResponseBuilder;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use Exception;
-use Nyholm\Psr7\Stream;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Twig\Environment as TwigEnvironment;
-use Yiisoft\Http\ContentDispositionHeader;
 use Yiisoft\Translator\TranslatorInterface;
 
 /**
@@ -85,7 +86,7 @@ final readonly class AnalyticalReportsWebController
                 'current_module' => 'reports',
                 'view_type'      => 'reports',
             ])
-            : $this->renderCatalogHtml($reports, $basePath);
+            : $this->renderCatalogHtml($reports, $basePath, $context);
 
         return $this->htmlResponse($html, 200);
     }
@@ -143,17 +144,18 @@ final readonly class AnalyticalReportsWebController
         $format = isset($query['format']) && is_string($query['format']) ? $query['format'] : 'xlsx';
 
         try {
-            $exportFile = $this->exportService->exportByKey($reportKey, $query, $format, $context);
-            $contents = is_file($exportFile->filePath) ? (string) file_get_contents($exportFile->filePath) : '';
-            if (is_file($exportFile->filePath)) {
-                unlink($exportFile->filePath);
+            if ($this->reportEngine instanceof AnalyticalReportEngine) {
+                $this->reportEngine->assertExportAllowed($reportKey, $context);
             }
-
-            $response = $this->responseFactory->createResponse(200)
-                ->withHeader('Content-Type', $exportFile->mimeType)
-                ->withHeader('Content-Disposition', ContentDispositionHeader::attachment($exportFile->fileName))
-                ->withHeader('X-Content-Type-Options', 'nosniff')
-                ->withBody(Stream::create($contents));
+            $exportFile = $this->exportService->exportByKey($reportKey, $query, $format, $context);
+            $downloadService = new FileDownloadService(responseFactory: $this->responseFactory);
+            $response = $downloadService->sendTempFile(
+                $exportFile->filePath,
+                $exportFile->fileName,
+                $exportFile->mimeType,
+            ) ?? $this->errorResponse($request, $this->tr('Failed to stream generated report export.'), 500);
+        } catch (MfaStepUpRequiredException $e) {
+            $response = MfaStepUpResponseBuilder::buildFromException($this->responseFactory, $e, $request);
         } catch (PermissionDeniedException|AnalyticalReportNotFoundException|AnalyticalReportException $e) {
             $response = $this->mapDomainException($request, $e);
         }
@@ -183,8 +185,11 @@ final readonly class AnalyticalReportsWebController
     /**
      * @param list<AnalyticalReportDefinition> $reports
      */
-    private function renderCatalogHtml(array $reports, string $basePath = ''): string
-    {
+    private function renderCatalogHtml(
+        array $reports,
+        string $basePath = '',
+        ?PermissionContext $context = null,
+    ): string {
         if ($reports === []) {
             $emptyLabel = htmlspecialchars($this->tr('No analytical reports available.'), ENT_QUOTES, 'UTF-8');
 
@@ -202,23 +207,32 @@ final readonly class AnalyticalReportsWebController
                 ? '<div class="text-secondary fs-7 mt-0.5">'
                     . htmlspecialchars($this->tr($r->description), ENT_QUOTES, 'UTF-8') . self::CLOSE_DIV
                 : '';
+            $canExport = $context === null
+                || !($this->reportEngine instanceof AnalyticalReportEngine)
+                || $this->reportEngine->canExportReport($r, $context);
+            $exportButtons = $canExport
+                ? sprintf(
+                    '<div class="btn-group btn-group-sm flex-shrink-0">'
+                    . '<a href="%s/reports/%s/export?format=csv" class="btn btn-outline-secondary">CSV</a>'
+                    . '<a href="%s/reports/%s/export?format=xlsx" class="btn btn-outline-primary">XLSX</a>'
+                    . self::CLOSE_DIV,
+                    $escapedBase,
+                    $key,
+                    $escapedBase,
+                    $key,
+                )
+                : '';
             $itemsHtml .= sprintf(
                 '<li class="list-group-item d-flex justify-content-between align-items-center gap-3">'
                 . '<div><div><span class="badge bg-secondary-subtle text-secondary-emphasis me-2">%s</span>'
                 . '<a href="%s/reports/%s" class="fw-semibold">%s</a>' . self::CLOSE_DIV . '%s' . self::CLOSE_DIV
-                . '<div class="btn-group btn-group-sm flex-shrink-0">'
-                . '<a href="%s/reports/%s/export?format=csv" class="btn btn-outline-secondary">CSV</a>'
-                . '<a href="%s/reports/%s/export?format=xlsx" class="btn btn-outline-primary">XLSX</a>'
-                . '</div></li>',
+                . '%s</li>',
                 $cat,
                 $escapedBase,
                 $key,
                 $title,
                 $desc,
-                $escapedBase,
-                $key,
-                $escapedBase,
-                $key,
+                $exportButtons,
             );
         }
 

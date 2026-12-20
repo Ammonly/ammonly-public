@@ -49,6 +49,7 @@ final readonly class ApiMethodDefinition
         public bool $requiresIdempotency = false,
         public bool $requiresStepUpSudo = false,
         public bool $includeInOpenApi = true,
+        public ?bool $paginated = null,
     ) {
         $this->allowedTiers = $allowedTiers ?? [AppTier::from('panel')];
     }
@@ -140,6 +141,7 @@ final readonly class ApiMethodDefinition
             'fields_write'          => $this->fieldsWrite,
             'requires_idempotency'  => $this->requiresIdempotency,
             'requires_step_up_sudo' => $this->requiresStepUpSudo,
+            'paginated'             => $this->paginated,
         ];
     }
 
@@ -179,6 +181,7 @@ final readonly class ApiMethodDefinition
             fieldsWrite:         self::normalizeNullableStringList($data['fields_write'] ?? null),
             requiresIdempotency: (bool) ($data['requires_idempotency'] ?? false),
             requiresStepUpSudo:  (bool) ($data['requires_step_up_sudo'] ?? false),
+            paginated:           is_bool($data['paginated'] ?? null) ? $data['paginated'] : null,
         );
     }
 

@@ -47,7 +47,9 @@
                                 </tr>
                                 <tr>
                                     <th class="text-secondary">{{ 'Template'|trans }}</th>
-                                    <td>{{ verification.template_name|default('Standard printout')|e }}</td>
+                                    <td>
+                                        {{ verification.template_name|default('Standard printout'|trans)|e }}
+                                    </td>
                                 </tr>
                                 <tr>
                                     <th class="text-secondary">{{ 'SHA-256 Checksum'|trans }}</th>
@@ -60,12 +62,15 @@
                                 <tr>
                                     <th class="text-secondary">{{ 'Verification Count'|trans }}</th>
                                     <td>
-                                        <span class="badge bg-green-lt">{{ verification.verified_count }} times</span>
+                                        <span class="badge bg-green-lt">
+                                            {{ trans_plural('verification_count_times',
+                                                verification.verified_count, 'app') }}
+                                        </span>
                                     </td>
                                 </tr>
                                 <tr>
                                     <th class="text-secondary">{{ 'Issued At'|trans }}</th>
-                                    <td>{{ verification.created_at }}</td>
+                                    <td>{{ verification.created_at|localized_datetime }}</td>
                                 </tr>
                             </tbody>
                         </table>

@@ -35,15 +35,19 @@ final class AppUrlResolver
      * @return string Fully qualified or normalized base URL.
      * @throws UnexpectedValueException If fail-closed is active and base URL cannot be determined.
      */
-    public static function resolveBaseUrl(?ServerRequestInterface $request = null, bool $failClosed = false): string
-    {
+    public static function resolveBaseUrl(
+        ?ServerRequestInterface $request = null,
+        bool $failClosed = false,
+        bool $requireExplicitWildcard = false,
+        ?TrustedDomainService $trustedDomainService = null
+    ): string {
         $config = InstallerConfigLoader::load();
         $explicit = self::resolveExplicitBaseUrl($config);
         if ($explicit !== '') {
             return $explicit;
         }
 
-        $resolved = self::resolveDynamicBaseUrl($request, $config);
+        $resolved = self::resolveDynamicBaseUrl($request, $config, $requireExplicitWildcard, $trustedDomainService);
         if ($resolved !== '') {
             return $resolved;
         }
@@ -68,22 +72,32 @@ final class AppUrlResolver
     }
 
     /** @param array<string, mixed> $config */
-    private static function resolveDynamicBaseUrl(?ServerRequestInterface $request, array $config): string
-    {
-        $trustedDomains = new TrustedDomainService();
+    private static function resolveDynamicBaseUrl(
+        ?ServerRequestInterface $request,
+        array $config,
+        bool $requireExplicitWildcard = false,
+        ?TrustedDomainService $trustedDomainService = null
+    ): string {
+        $trustedDomains = $trustedDomainService ?? new TrustedDomainService();
         $rejectedUntrustedHost = false;
 
-        $requestUrl = self::resolveTrustedRequestUrl($request, $config, $trustedDomains, $rejectedUntrustedHost);
+        $requestUrl = self::resolveTrustedRequestUrl(
+            $request, $config, $trustedDomains, $rejectedUntrustedHost, $requireExplicitWildcard
+        );
         if ($requestUrl !== '') {
             return $requestUrl;
         }
 
-        $serverUrl = self::resolveTrustedServerUrl($config, $trustedDomains, $rejectedUntrustedHost);
+        $serverUrl = self::resolveTrustedServerUrl(
+            $config, $trustedDomains, $rejectedUntrustedHost, $requireExplicitWildcard
+        );
         if ($serverUrl !== '') {
             return $serverUrl;
         }
 
-        return $rejectedUntrustedHost ? self::resolveConfiguredAllowedDomainFallback($config) : '';
+        return $rejectedUntrustedHost
+            ? self::resolveConfiguredAllowedDomainFallback($config, $trustedDomainService)
+            : '';
     }
 
     /** @param array<string, mixed> $config */
@@ -91,14 +105,15 @@ final class AppUrlResolver
         ?ServerRequestInterface $request,
         array $config,
         TrustedDomainService $trustedDomains,
-        bool &$rejectedUntrustedHost
+        bool &$rejectedUntrustedHost,
+        bool $requireExplicitWildcard = false
     ): string {
         $resolver = ClientIpResolver::fromEnvironment();
         $resolvedHost = $request !== null ? $resolver->resolveHost($request) : '';
         if ($request === null || $resolvedHost === '') {
             return '';
         }
-        if (!self::isRequestHostTrusted($resolvedHost, $config, $trustedDomains)) {
+        if (!self::isRequestHostTrusted($resolvedHost, $config, $trustedDomains, $requireExplicitWildcard)) {
             $rejectedUntrustedHost = true;
             return '';
         }
@@ -121,7 +136,8 @@ final class AppUrlResolver
     private static function resolveTrustedServerUrl(
         array $config,
         TrustedDomainService $trustedDomains,
-        bool &$rejectedUntrustedHost
+        bool &$rejectedUntrustedHost,
+        bool $requireExplicitWildcard = false
     ): string {
         $serverHost = ClientIpResolver::fromEnvironment()->resolveServerHost($_SERVER);
         if ($serverHost === '') {
@@ -130,7 +146,7 @@ final class AppUrlResolver
         if ($serverHost === '') {
             return '';
         }
-        if (!self::isRequestHostTrusted($serverHost, $config, $trustedDomains)) {
+        if (!self::isRequestHostTrusted($serverHost, $config, $trustedDomains, $requireExplicitWildcard)) {
             $rejectedUntrustedHost = true;
             return '';
         }
@@ -150,7 +166,9 @@ final class AppUrlResolver
     public static function resolveTierUrl(
         AppTier $tier,
         ?ServerRequestInterface $request = null,
-        bool $requireAbsolute = false
+        bool $requireAbsolute = false,
+        bool $requireExplicitWildcard = false,
+        ?TrustedDomainService $trustedDomainService = null
     ): ?string {
         $config = InstallerConfigLoader::load();
         $tierConfig = $config['domains']['tiers'][$tier->value]
@@ -166,7 +184,7 @@ final class AppUrlResolver
             return rtrim($explicit, '/');
         }
 
-        $base = self::resolveBaseUrl($request, false);
+        $base = self::resolveBaseUrl($request, false, $requireExplicitWildcard, $trustedDomainService);
         if ($base !== '') {
             return $base . '/' . $tier->folderName();
         }
@@ -193,7 +211,8 @@ final class AppUrlResolver
     private static function isRequestHostTrusted(
         string $rawHost,
         array $config,
-        TrustedDomainService $trustedDomains
+        TrustedDomainService $trustedDomains,
+        bool $requireExplicitWildcard = false
     ): bool {
         $parts = explode(':', $rawHost);
         $hasInvalidCharsOrPort = preg_match('/[\s\/\\\\@#?\0]/', $rawHost) === 1
@@ -203,7 +222,7 @@ final class AppUrlResolver
             return false;
         }
 
-        return $trustedDomains->isHostTrusted($rawHost)
+        return $trustedDomains->isHostTrusted($rawHost, $requireExplicitWildcard)
             || self::matchesConfiguredTierHost(strtolower(trim($parts[0])), $config);
     }
 
@@ -223,9 +242,14 @@ final class AppUrlResolver
     /**
      * @param array<string, mixed> $config
      */
-    private static function resolveConfiguredAllowedDomainFallback(array $config): string
-    {
+    private static function resolveConfiguredAllowedDomainFallback(
+        array $config,
+        ?TrustedDomainService $trustedDomainService = null
+    ): string {
         $allowed = is_array($config['domains']['allowed'] ?? null) ? $config['domains']['allowed'] : [];
+        if ($allowed === [] && $trustedDomainService !== null) {
+            $allowed = $trustedDomainService->getAllowedDomains();
+        }
         foreach ($allowed as $entry) {
             if (!is_string($entry)) {
                 continue;

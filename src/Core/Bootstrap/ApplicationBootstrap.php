@@ -131,7 +131,12 @@ final class ApplicationBootstrap
             ->initializeUserRepositories($pdo, $sec, $this->userRepository);
 
         $this->sessionSecurityValidator = new SessionSecurityValidator(
-            $this->session, $this->currentUser, $this->userRepository, $this->userUserRepository, $pdo
+            $this->session,
+            $this->currentUser,
+            $this->userRepository,
+            $this->userUserRepository,
+            $pdo,
+            $sec->securityAuditLogger
         );
         $this->sessionSecurityMiddleware = new SessionSecurityMiddleware($this->sessionSecurityValidator);
 

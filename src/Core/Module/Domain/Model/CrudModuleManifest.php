@@ -9,11 +9,12 @@ namespace App\Core\Module\Domain\Model;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Module\Domain\Contract\CrudModuleManifestInterface;
+use App\Core\Module\Domain\Contract\UiTypeProviderManifestInterface;
 
 /**
  * Immutable value object representing a CRUD/business module manifest.
  */
-final readonly class CrudModuleManifest implements CrudModuleManifestInterface
+final readonly class CrudModuleManifest implements CrudModuleManifestInterface, UiTypeProviderManifestInterface
 {
     /**
      * @param string $name Unique machine name (e.g. 'companies').
@@ -87,7 +88,8 @@ final readonly class CrudModuleManifest implements CrudModuleManifestInterface
         private array $widgets = [],
         private array $requirements = [],
         private bool $isConfiguration = false,
-        private array $assets = []
+        private array $assets = [],
+        private array $uitypes = []
     ) {
     }
 
@@ -269,5 +271,11 @@ final readonly class CrudModuleManifest implements CrudModuleManifestInterface
     public function getAssets(): array
     {
         return $this->assets;
+    }
+
+    /** @inheritDoc */
+    public function getUiTypes(): array
+    {
+        return $this->uitypes;
     }
 }

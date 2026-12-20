@@ -11,28 +11,30 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\DataExchange\Application\Dto\ExportModalQueryDto;
 use App\Core\DataExchange\Application\Dto\ExportRequestDto;
 use App\Core\DataExchange\Application\Dto\StartImportRequestDto;
+use App\Core\DataExchange\Application\Security\DataExchangeCapabilityPolicy;
 use App\Core\DataExchange\Application\Service\DataExchangePortalService;
 use App\Core\DataExchange\Application\Service\DataExportService;
 use App\Core\DataExchange\Application\Service\DataExportServiceInterface;
 use App\Core\DataExchange\Application\Service\DataImportServiceInterface;
+use App\Core\DataExchange\Application\Service\ExportStorageManager;
 use App\Core\DataExchange\Application\Service\ImportStagingPathResolver;
 use App\Core\DataExchange\Application\Service\ImportUploadStagingService;
 use App\Core\DataExchange\Domain\Model\ImportMappingConfig;
 use App\Core\DataExchange\Infrastructure\Reader\XmlPayloadSecurityGuard;
+use App\Core\DataExchange\Presentation\Http\ExportDownloadResponseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\StepUp\Exception\MfaStepUpRequiredException;
 use App\Core\Security\StepUp\Http\MfaStepUpResponseBuilder;
-use App\Modules\Documents\Application\Service\DocumentFileValidator;
+use App\Core\Security\Validation\FileValidatorService;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use App\Shared\Utils\JsonArrayHelper;
+use InvalidArgumentException;
 use Nyholm\Psr7\Factory\Psr17Factory;
-use Nyholm\Psr7\Response;
-use Nyholm\Psr7\Stream;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Twig\Environment as TwigEnvironment;
-use Yiisoft\Http\ContentDispositionHeader;
 
 /**
  * HTMX & Web Controller managing Data Import and Export workflows across all engine modules.
@@ -55,6 +57,7 @@ final readonly class DataExchangeHtmxController
     private ImportStagingPathResolver $stagingPathResolver;
     private ImportUploadStagingService $uploadStagingService;
     private RequestValidationService $validationService;
+    private ExportStorageManager $exportStorageManager;
 
     public function __construct(
         private DataExportServiceInterface $exportService,
@@ -63,18 +66,34 @@ final readonly class DataExchangeHtmxController
         private TwigEnvironment $twig,
         private Psr17Factory $psr17,
         private ?PermissionGuard $permissionGuard = null,
-        ?DocumentFileValidator $fileValidator = null,
-        ?ImportStagingPathResolver $stagingPathResolver = null,
-        ?RequestValidationService $validationService = null,
-        ?XmlPayloadSecurityGuard $xmlSecurityGuard = null
+        mixed ...$options,
     ) {
+        $fileValidator = null;
+        $stagingPathResolver = null;
+        $validationService = null;
+        $xmlSecurityGuard = null;
+        $exportStorageManager = null;
+        foreach ($options as $option) {
+            if ($option instanceof FileValidatorService) {
+                $fileValidator = $option;
+            } elseif ($option instanceof ImportStagingPathResolver) {
+                $stagingPathResolver = $option;
+            } elseif ($option instanceof RequestValidationService) {
+                $validationService = $option;
+            } elseif ($option instanceof XmlPayloadSecurityGuard) {
+                $xmlSecurityGuard = $option;
+            } elseif ($option instanceof ExportStorageManager) {
+                $exportStorageManager = $option;
+            }
+        }
         $this->stagingPathResolver = $stagingPathResolver ?? new ImportStagingPathResolver();
         $this->uploadStagingService = new ImportUploadStagingService(
-            $fileValidator ?? new DocumentFileValidator(),
+            $fileValidator ?? new FileValidatorService(),
             $this->stagingPathResolver,
             $xmlSecurityGuard ?? new XmlPayloadSecurityGuard()
         );
         $this->validationService = $validationService ?? new RequestValidationService();
+        $this->exportStorageManager = $exportStorageManager ?? new ExportStorageManager();
     }
 
     /** Renders modal dialog for exporting data (CSV/XLSX/JSON/XML). */
@@ -125,9 +144,27 @@ final readonly class DataExchangeHtmxController
             return $this->htmlResponse(self::ERR_INVALID_PARAMS, 422);
         }
 
-        $result = $this->exportService->export($moduleName, $validation->dto->toExportConfig($moduleName), $ctx);
+        return $this->executeValidatedExportDownload($request, $validation->dto, $moduleName, $ctx);
+    }
 
-        return $this->buildDownloadResponse($result);
+    private function executeValidatedExportDownload(
+        ServerRequestInterface $request,
+        ExportRequestDto $dto,
+        string $moduleName,
+        PermissionContext $ctx,
+    ): ResponseInterface {
+        try {
+            $result = $this->exportService->export($moduleName, $dto->toExportConfig($moduleName), $ctx);
+            $response = $this->buildDownloadResponse($result);
+        } catch (MfaStepUpRequiredException $e) {
+            $response = MfaStepUpResponseBuilder::buildFromException($this->psr17, $e, $request);
+        } catch (PermissionDeniedException) {
+            $response = $this->psr17->createResponse(403);
+        } catch (InvalidArgumentException) {
+            $response = $this->htmlResponse(self::ERR_INVALID_PARAMS, 422);
+        }
+
+        return $response;
     }
 
     /** Renders initial Step 1 of Data Import Wizard. */
@@ -237,11 +274,13 @@ final readonly class DataExchangeHtmxController
 
         $config = $dto->toImportMappingConfig($moduleName);
         if (!$config->isDryRun && $this->permissionGuard !== null) {
-            $this->permissionGuard->assertActionMfaStepUp($ctx, 'import', $moduleName);
-            $this->permissionGuard->assertOperationMfaStepUp($ctx, $moduleName, 'create', $module->name);
-            if ($config->deduplicationStrategy === ImportMappingConfig::STRATEGY_UPDATE_DUPLICATES) {
-                $this->permissionGuard->assertOperationMfaStepUp($ctx, $moduleName, 'edit', $module->name);
-            }
+            DataExchangeCapabilityPolicy::assertImportMfaStepUp(
+                $this->permissionGuard,
+                $ctx,
+                $moduleName,
+                $module->name,
+                $config->deduplicationStrategy === ImportMappingConfig::STRATEGY_UPDATE_DUPLICATES
+            );
         }
 
         return ($this->portalService->canEnqueueBackgroundJobs() && !$config->isDryRun)
@@ -254,37 +293,15 @@ final readonly class DataExchangeHtmxController
      */
     private function buildDownloadResponse(array $result): ResponseInterface
     {
-        $handle = $this->openReadStream($result['file_path']);
-        if ($handle === null) {
-            return $this->psr17->createResponse(500);
+        $downloadResponse = ExportDownloadResponseBuilder::build($result, $this->exportStorageManager);
+        if ($downloadResponse !== null) {
+            return $downloadResponse;
+        }
+        if ($result['file_path'] !== '') {
+            $this->exportStorageManager->deleteExportFile($result['file_path']);
         }
 
-        return new Response(200, [
-            'Content-Type'            => $result['mime_type'],
-            'Content-Disposition'     => ContentDispositionHeader::attachment((string) $result['file_name']),
-            'Content-Length'          => (string) $result['size_bytes'],
-            'Cache-Control'           => 'no-cache, private',
-            'X-Content-Type-Options'  => 'nosniff',
-            'Content-Security-Policy' => "sandbox; default-src 'none'",
-            'X-Frame-Options'         => 'DENY',
-        ], Stream::create($handle));
-    }
-
-    /** @return resource|null */
-    private function openReadStream(string $filePath)
-    {
-        if ($filePath === '' || !is_file($filePath) || is_link($filePath) || !is_readable($filePath)) {
-            return null;
-        }
-
-        set_error_handler(static fn(): bool => true);
-        try {
-            $handle = fopen($filePath, 'rb');
-        } finally {
-            restore_error_handler();
-        }
-
-        return is_resource($handle) ? $handle : null;
+        return $this->psr17->createResponse(500);
     }
 
     private function enqueueBackgroundImport(
@@ -351,13 +368,11 @@ final readonly class DataExchangeHtmxController
         string $primaryAction,
         string $fallbackAction
     ): bool {
-        if (!$context->isAuthenticated() || $this->permissionGuard === null) {
-            return false;
-        }
+        unset($fallbackAction);
 
-        return $this->permissionGuard->canView($context, $moduleName, $moduleName)
-            && ($this->permissionGuard->canAction($context, $primaryAction, $moduleName)
-                || $this->permissionGuard->canAction($context, $fallbackAction, $moduleName));
+        return $primaryAction === 'export'
+            ? DataExchangeCapabilityPolicy::canExport($this->permissionGuard, $context, $moduleName)
+            : DataExchangeCapabilityPolicy::canImport($this->permissionGuard, $context, $moduleName);
     }
 
     private function htmlResponse(string $html, int $status = 200): ResponseInterface

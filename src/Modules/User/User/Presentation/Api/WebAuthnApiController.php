@@ -12,6 +12,7 @@ use App\Core\Security\Mfa\MfaTicketIssuerInterface;
 use App\Core\Security\Mfa\ProfileMfaPolicyCheckerInterface;
 use App\Core\Security\Mfa\WebAuthn\WebAuthnCeremonyServiceInterface;
 use App\Core\Security\Mfa\WebAuthn\WebAuthnCredentialRepositoryInterface;
+use App\Core\Security\StepUp\ReAuthenticationService;
 use App\Core\Security\StepUp\ReAuthenticationServiceInterface;
 use App\Modules\Security\Application\Service\AccountLockoutManager;
 use App\Modules\User\Application\DTO\MfaDeviceEnrollRequestDto;
@@ -164,7 +165,7 @@ final readonly class WebAuthnApiController
         int $userId,
         MfaDeviceEnrollRequestDto $dto
     ): ResponseInterface {
-        if (!$this->verifyStepUp($userId, $dto->password, $dto->mfaCode)) {
+        if (!$this->verifyStepUp($request, $userId, $dto->password, $dto->mfaCode)) {
             return $this->jsonError($this->responseFactory, 'Re-authentication required to register a passkey.', 403);
         }
         $user = $this->userRepository->findById($userId);
@@ -194,10 +195,7 @@ final readonly class WebAuthnApiController
         }
 
         return $this->executeCredentialRevocation(
-            $userId,
-            $credentialId,
-            $stepUpVal->dto->password,
-            $stepUpVal->dto->mfaCode
+            $request, $userId, $credentialId, $stepUpVal->dto->password, $stepUpVal->dto->mfaCode
         );
     }
 
@@ -209,10 +207,7 @@ final readonly class WebAuthnApiController
         }
 
         return $this->executeCredentialRevocation(
-            $userId,
-            $val->dto->getDeviceId(),
-            $val->dto->password,
-            $val->dto->mfaCode
+            $request, $userId, $val->dto->getDeviceId(), $val->dto->password, $val->dto->mfaCode
         );
     }
 
@@ -277,7 +272,7 @@ final readonly class WebAuthnApiController
         int $userId,
         WebAuthnRegisterVerifyDto $dto
     ): ResponseInterface {
-        if (!$this->verifyStepUp($userId, $dto->password, $dto->mfaCode)) {
+        if (!$this->verifyStepUp($request, $userId, $dto->password, $dto->mfaCode)) {
             return $this->jsonError($this->responseFactory, 'Re-authentication required to confirm passkey.', 403);
         }
         $result = $this->ceremonyService->verifyRegistration(
@@ -304,12 +299,9 @@ final readonly class WebAuthnApiController
     }
 
     private function executeCredentialRevocation(
-        int $userId,
-        int $credentialId,
-        string $password,
-        string $mfaCode
+        ServerRequestInterface $request, int $userId, int $credentialId, string $password, string $mfaCode
     ): ResponseInterface {
-        if (!$this->verifyStepUp($userId, $password, $mfaCode)) {
+        if (!$this->verifyStepUp($request, $userId, $password, $mfaCode)) {
             return $this->jsonError($this->responseFactory, 'Re-authentication required to revoke passkey.', 403);
         }
         if (!$this->credentialRepository->revokeCredential($userId, $credentialId)) {
@@ -369,16 +361,17 @@ final readonly class WebAuthnApiController
             && $this->session->get(ImpersonationSessionManager::SESSION_IMPERSONATOR) !== null;
     }
 
-    private function verifyStepUp(int $userId, string $password, string $mfaCode): bool
+    private function verifyStepUp(ServerRequestInterface $request, int $userId, string $pw, string $code): bool
     {
         if ($this->reAuthService === null || $this->session === null || $this->isImpersonating()) {
             return false;
         }
-        if ($password !== '' || $mfaCode !== '') {
-            $pw = $password !== '' ? $password : null;
-            $code = $mfaCode !== '' ? $mfaCode : null;
-
-            return $this->reAuthService->verifyStepUp($userId, $this->session, $pw, $code);
+        if ($pw !== '' || $code !== '') {
+            $p = $pw !== '' ? $pw : null;
+            $c = $code !== '' ? $code : null;
+            return $this->reAuthService instanceof ReAuthenticationService
+                ? $this->reAuthService->verifyStepUpForRequest($userId, $this->session, $request, $p, $c)
+                : $this->reAuthService->verifyStepUp($userId, $this->session, $p, $c);
         }
 
         return $this->reAuthService->hasFreshAuth($this->session);

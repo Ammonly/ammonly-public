@@ -358,7 +358,11 @@ VALUES
  'security', 'ClusterPeerTransportPolicy::assertValidPeerBaseUrl()', 1, 1),
 ('security.cluster_allowed_http_hosts',
  'localhost,127.0.0.1,::1,app_panel,app_helpdesk,app_crm,app_shop,ingress', 'string', 1, 0,
- 'Internal loopback/container hostnames permitted over plain http://', 'security', 'ClusterPeerTransportPolicy', 1, 1);
+ 'Internal loopback/container hostnames permitted over plain http://', 'security', 'ClusterPeerTransportPolicy', 1, 1),
+('record_360_timeline_default_limit', '10', 'integer', 0, 0, 'Default items per page in Unified 360 Timeline',
+ 'general', 'RecordTimelineRollupResolver::resolveUnifiedTimeline()', 1, 1),
+('record_360_relation_default_limit', '5', 'integer', 0, 0, 'Default items per page in 360 right-column tabs',
+ 'general', 'Relation360BlockConfigApplier::apply()', 1, 1);
 
 
 -- Required baseline UiType catalog;

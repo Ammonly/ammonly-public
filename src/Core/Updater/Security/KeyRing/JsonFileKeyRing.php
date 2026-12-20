@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Updater\Contract\KeyRingInterface;
 use App\Core\Updater\Dto\KeyRingEntryDto;
+use App\Core\Updater\Exception\UpdaterException;
 
 /**
  * Keyring implementation backed by an in-memory collection or TUF-versioned JSON configuration file.
@@ -18,6 +19,7 @@ use App\Core\Updater\Dto\KeyRingEntryDto;
  */
 final class JsonFileKeyRing implements KeyRingInterface
 {
+    private const string WHITESPACE_REGEX = '/\s+/';
     /** @var array<string, KeyRingEntryDto> */
     private array $keys = [];
 
@@ -72,11 +74,74 @@ final class JsonFileKeyRing implements KeyRingInterface
     }
 
     /**
+     * Returns the canonical algorithm:sha256(public_key) fingerprint used to count distinct cryptographic keys.
+     */
+    public static function keyFingerprint(KeyRingEntryDto $entry): string
+    {
+        $algo = self::canonicalizeAlgorithm($entry->algorithm);
+        $material = match ($algo) {
+            'ed25519'    => self::canonicalizeEd25519PublicKey($entry->publicKey),
+            'rsa-sha256' => self::canonicalizeRsaPublicKey($entry->publicKey),
+            default      => (string) preg_replace(self::WHITESPACE_REGEX, '', trim($entry->publicKey)),
+        };
+
+        return $algo . ':' . hash('sha256', $material);
+    }
+
+    private static function canonicalizeAlgorithm(string $algorithm): string
+    {
+        $normalized = strtolower(trim($algorithm));
+
+        return match ($normalized) {
+            'rsa', 'rs256', 'rsa-sha256' => 'rsa-sha256',
+            'ed25519'                    => 'ed25519',
+            default                      => $normalized,
+        };
+    }
+
+    private static function canonicalizeEd25519PublicKey(string $rawKey): string
+    {
+        if (strlen($rawKey) === 32) {
+            return bin2hex($rawKey);
+        }
+        $compact = (string) preg_replace(self::WHITESPACE_REGEX, '', trim($rawKey));
+        $decoded = (strlen($compact) !== 64 || !ctype_xdigit($compact)) ? base64_decode($compact, true) : false;
+        if (is_string($decoded) && strlen($decoded) === 32) {
+            return bin2hex($decoded);
+        }
+
+        return $compact !== '' && ctype_xdigit($compact) ? strtolower($compact) : $compact;
+    }
+
+    private static function canonicalizeRsaPublicKey(string $rawKey): string
+    {
+        $trimmed = trim($rawKey);
+        if ($trimmed !== '' && function_exists('openssl_pkey_get_public')) {
+            $handle = openssl_pkey_get_public($trimmed);
+            if ($handle === false) {
+                while (openssl_error_string() !== false) {
+                    // Drain expected OpenSSL parse errors on non-PEM synthetic keys.
+                }
+            } else {
+                $details = openssl_pkey_get_details($handle);
+                if (is_array($details) && is_string($details['key'] ?? null) && trim($details['key']) !== '') {
+                    return trim(str_replace("\r\n", "\n", $details['key']));
+                }
+            }
+        }
+        $stripped = (string) preg_replace('/-----BEGIN [^-]+-----|-----END [^-]+-----/', '', $trimmed);
+
+        return (string) preg_replace(self::WHITESPACE_REGEX, '', $stripped);
+    }
+
+    /**
      * @param array<string, mixed> $data
+     * @throws UpdaterException If duplicate public key material appears under different key IDs.
      */
     public static function fromArray(array $data): self
     {
         $keys = [];
+        $seenFingerprints = [];
         $rawKeys = is_array($data['keys'] ?? null) ? $data['keys'] : [];
         foreach ($rawKeys as $keyId => $keyData) {
             if (!is_array($keyData)) {
@@ -84,6 +149,7 @@ final class JsonFileKeyRing implements KeyRingInterface
             }
             $keyData['key_id'] ??= (string) $keyId;
             $entry = KeyRingEntryDto::fromArray($keyData);
+            self::assertUniqueKeyMaterial($entry, $seenFingerprints);
             $keys[$entry->keyId] = $entry;
         }
         $version = self::parsePositiveInt($data['keyring_version'] ?? null, 1);
@@ -149,8 +215,35 @@ final class JsonFileKeyRing implements KeyRingInterface
 
     public function addKey(KeyRingEntryDto $entry): void
     {
+        $seenFingerprints = [];
+        foreach ($this->keys as $existing) {
+            if (trim($existing->publicKey) !== '') {
+                $seenFingerprints[self::keyFingerprint($existing)] = $existing->keyId;
+            }
+        }
+        self::assertUniqueKeyMaterial($entry, $seenFingerprints);
         $this->rawSignedPayload = null;
         $this->keys[$entry->keyId] = $entry;
+    }
+
+    /**
+     * @param array<string, string> $seenFingerprints
+     * @throws UpdaterException
+     */
+    private static function assertUniqueKeyMaterial(KeyRingEntryDto $entry, array &$seenFingerprints): void
+    {
+        if (trim($entry->publicKey) === '') {
+            return;
+        }
+        $fingerprint = self::keyFingerprint($entry);
+        if (isset($seenFingerprints[$fingerprint]) && $seenFingerprints[$fingerprint] !== $entry->keyId) {
+            throw new UpdaterException(sprintf(
+                'Duplicate public key material detected in keyring for key IDs "%s" and "%s".',
+                $seenFingerprints[$fingerprint],
+                $entry->keyId
+            ));
+        }
+        $seenFingerprints[$fingerprint] = $entry->keyId;
     }
 
     public function revokeRelease(string $version): void

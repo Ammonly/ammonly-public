@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\{Application\Security\PermissionGuard, Domain\Model\PermissionContext};
 use App\Core\Security\Sanitizer\{GlobalInputSanitizer, HtmlSanitizerService};
+use App\Core\Security\Validation\FileValidatorService;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Template\Application\Service\TemplateVariableResolverInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -17,12 +18,10 @@ use App\Modules\Documents\Application\Service\DocumentFileValidator;
 use App\Modules\Mail\Application\Service\WebmailAuthServiceInterface;
 use App\Modules\Mail\Domain\Model\UserMailbox;
 use App\Modules\Mail\Domain\Repository\{
-    MailRepositoryInterface,
-    MailTemplateRepositoryInterface,
-    WebmailRecipientLookupRepositoryInterface
+    MailRepositoryInterface, MailTemplateRepositoryInterface, WebmailRecipientLookupRepositoryInterface
 };
 use App\Modules\Pdf\{
-    Application\Service\PdfGeneratorServiceInterface,
+    Application\Service\PdfExportAccessPolicy, Application\Service\PdfGeneratorServiceInterface,
     Domain\Repository\PdfTemplateRepositoryInterface
 };
 use App\Shared\Infrastructure\Filesystem\{SafeDirectory, SafeFile};
@@ -34,6 +33,11 @@ use Psr\Http\Message\{ServerRequestInterface, UploadedFileInterface};
 /** Handles staging, preloading, and persisting attachments for webmail compose. */
 readonly class WebmailAttachmentStagingService
 {
+    private ?PermissionGuard $permissionGuard;
+    private FileValidatorService|DocumentFileValidator|null $fileValidator;
+    private ?MailTemplateRepositoryInterface $mailTemplateRepo;
+    private PdfExportAccessPolicy $pdfAccessPolicy;
+
     public function __construct(
         private MailRepositoryInterface|WebmailAuthServiceInterface|null $mailRepo = null,
         private ?PdfGeneratorServiceInterface $pdfGenerator = null,
@@ -41,10 +45,18 @@ readonly class WebmailAttachmentStagingService
         private ?WebmailRecipientLookupRepositoryInterface $recipientRepo = null,
         private ?TemplateVariableResolverInterface $variableResolver = null,
         private ?string $stagingBaseDir = null,
-        private ?PermissionGuard $permissionGuard = null,
-        private ?DocumentFileValidator $fileValidator = null,
-        private ?MailTemplateRepositoryInterface $mailTemplateRepo = null,
+        mixed ...$extraDeps
     ) {
+        $guard = $extraDeps['permissionGuard'] ?? ($extraDeps[0] ?? null);
+        $this->permissionGuard = $guard instanceof PermissionGuard ? $guard : null;
+        $val = $extraDeps['fileValidator'] ?? ($extraDeps[1] ?? null);
+        $this->fileValidator = ($val instanceof FileValidatorService || $val instanceof DocumentFileValidator)
+            ? $val
+            : null;
+        $tplRepo = $extraDeps['mailTemplateRepo'] ?? ($extraDeps[2] ?? null);
+        $this->mailTemplateRepo = $tplRepo instanceof MailTemplateRepositoryInterface ? $tplRepo : null;
+        $policy = $extraDeps['pdfAccessPolicy'] ?? ($extraDeps[3] ?? null);
+        $this->pdfAccessPolicy = $policy instanceof PdfExportAccessPolicy ? $policy : new PdfExportAccessPolicy();
     }
 
     private const string EXT_META = '.meta';
@@ -164,7 +176,7 @@ readonly class WebmailAttachmentStagingService
         $attachments = [];
         $files = $request->getUploadedFiles()['attachments'] ?? [];
         $fileList = is_array($files) ? $files : [$files];
-        $validator = $this->fileValidator ?? new DocumentFileValidator();
+        $validator = $this->fileValidator ?? new FileValidatorService();
         $maxUploadBytes = RuntimeSettingResolver::getInt('mail.max_attachment_size_mb', null, null, 250) * 1048576;
         $blockedExtensions = RuntimeSettingResolver::getStringList('mail.blocked_attachment_extensions');
 
@@ -192,7 +204,7 @@ readonly class WebmailAttachmentStagingService
     }
 
     private function validateAndSanitizeBinaryContent(
-        DocumentFileValidator $validator,
+        FileValidatorService|DocumentFileValidator $validator,
         string $content,
         string $cleanFilename
     ): string {
@@ -255,26 +267,26 @@ readonly class WebmailAttachmentStagingService
 
     /** @return array<string, string>|null */
     public function generatePreloadedPdfAttachment(
-        string $module,
-        int $recordId,
-        ?PermissionContext $permContext = null
+        string $module, int $recordId, ?PermissionContext $permContext = null
     ): ?array {
-        $template = ($this->isRecordReadAuthorized($module, $recordId, $permContext) && $this->pdfGenerator !== null)
-            ? $this->findFirstActiveTemplate($module)
-            : null;
+        $canExport = $this->pdfGenerator !== null
+            && $this->pdfAccessPolicy->canExportModule($permContext, $this->permissionGuard, $module, ['export_pdf'])
+            && $this->isRecordReadAuthorized($module, $recordId, $permContext);
+        $template = $canExport ? $this->findFirstReadableTemplate($module, $permContext) : null;
         if ($template === null) {
             return null;
         }
         try {
-            $pdf = $this->pdfGenerator->generateForRecord($template->id, $module, $recordId, null, [
+            $userMeta = ($permContext !== null && $permContext->actorUserId > 0)
+                ? ['id' => $permContext->actorUserId]
+                : null;
+            $pdf = $this->pdfGenerator->generateForRecord($template->id, $module, $recordId, $userMeta, [
                 'permission_context' => $permContext,
                 'permission_guard'   => $this->permissionGuard,
             ]);
             return $this->stageFile(
-                bin2hex(random_bytes(16)),
-                (string) ($pdf['filename'] ?? "{$module}_{$recordId}.pdf"),
-                (string) ($pdf['mime_type'] ?? 'application/pdf'),
-                (string) ($pdf['content'] ?? ''),
+                bin2hex(random_bytes(16)), (string) ($pdf['filename'] ?? "{$module}_{$recordId}.pdf"),
+                (string) ($pdf['mime_type'] ?? 'application/pdf'), (string) ($pdf['content'] ?? ''),
                 $permContext?->actorUserId
             );
         } catch (Exception $e) {
@@ -283,36 +295,35 @@ readonly class WebmailAttachmentStagingService
         }
     }
 
-    private function findFirstActiveTemplate(string $module): ?object
+    private function findFirstReadableTemplate(string $module, ?PermissionContext $permContext): ?object
     {
         $templates = $this->pdfTemplateRepo !== null ? $this->pdfTemplateRepo->findAllActiveByModule($module) : [];
-        return $templates !== [] ? $templates[0] : null;
+
+        return $this->pdfAccessPolicy->findFirstReadableTemplate(
+            $permContext, $this->permissionGuard, $module, $templates
+        );
     }
 
     /** @return array{to: string, subject: string, body: string} */
     public function resolveModuleRecordPrefill(
-        string $module,
-        int $recordId,
-        ?PermissionContext $permContext = null
+        string $module, int $recordId, ?PermissionContext $permContext = null
     ): array {
         $empty = ['to' => '', 'subject' => '', 'body' => ''];
         if (
-            $this->variableResolver === null
-            || $this->permissionGuard === null
-            || $permContext === null
-            || !$permContext->isAuthenticated()
+            $this->variableResolver === null || $this->permissionGuard === null
+            || $permContext === null || !$permContext->isAuthenticated()
             || !$this->permissionGuard->canView($permContext, $module, $module)
         ) {
             return $empty;
         }
         try {
-            $context = $this->variableResolver->resolveContext($module, $recordId);
+            $context = $this->variableResolver->resolveContext(
+                $module, $recordId, [], null, $permContext, $this->permissionGuard
+            );
             $record = is_array($context['record'] ?? null) ? $context['record'] : [];
             if ($this->isLoadedRecordReadable($record, $module, $permContext, $this->permissionGuard, false)) {
                 $lookup = new WebmailTemplateLookupService(
-                    $this->mailTemplateRepo,
-                    $this->variableResolver,
-                    $this->permissionGuard
+                    $this->mailTemplateRepo, $this->variableResolver, $this->permissionGuard
                 );
                 return $lookup->buildRecordSharePrefill($module, $recordId, $record, $permContext);
             }
@@ -322,21 +333,13 @@ readonly class WebmailAttachmentStagingService
         return $empty;
     }
 
-    /**
-     * @param list<int> $recordIds
-     * @return list<string>
-     */
+    /** @param list<int> $recordIds @return list<string> */
     public function resolveBulkModuleEmails(
-        string $module,
-        array $recordIds,
-        ?PermissionContext $permContext = null
+        string $module, array $recordIds, ?PermissionContext $permContext = null
     ): array {
         if (
-            $this->recipientRepo === null
-            || $recordIds === []
-            || $this->permissionGuard === null
-            || $permContext === null
-            || !$permContext->isAuthenticated()
+            $this->recipientRepo === null || $recordIds === [] || $this->permissionGuard === null
+            || $permContext === null || !$permContext->isAuthenticated()
             || !$this->permissionGuard->canView($permContext, $module, $module)
         ) {
             return [];
@@ -347,17 +350,17 @@ readonly class WebmailAttachmentStagingService
     private function isRecordReadAuthorized(string $module, int $recordId, ?PermissionContext $permContext): bool
     {
         if (
-            $this->permissionGuard === null
-            || $this->variableResolver === null
-            || $permContext === null
-            || !$permContext->isAuthenticated()
+            $this->permissionGuard === null || $this->variableResolver === null
+            || $permContext === null || !$permContext->isAuthenticated()
             || !$this->permissionGuard->canView($permContext, $module, $module)
         ) {
             return false;
         }
         $authorized = false;
         try {
-            $context = $this->variableResolver->resolveContext($module, $recordId);
+            $context = $this->variableResolver->resolveContext(
+                $module, $recordId, [], null, $permContext, $this->permissionGuard
+            );
             $record = is_array($context['record'] ?? null) ? $context['record'] : [];
             $authorized = $this->isLoadedRecordReadable($record, $module, $permContext, $this->permissionGuard, true);
         } catch (Exception $e) {
@@ -369,11 +372,7 @@ readonly class WebmailAttachmentStagingService
 
     /** @param array<string, mixed> $record */
     private function isLoadedRecordReadable(
-        array $record,
-        string $module,
-        PermissionContext $permContext,
-        PermissionGuard $guard,
-        bool $requireNonEmpty
+        array $record, string $module, PermissionContext $permContext, PermissionGuard $guard, bool $requireNonEmpty
     ): bool {
         $inactive = isset($record['special_access']) && (int) $record['special_access'] !== 1;
         if (($requireNonEmpty && $record === []) || $inactive) {

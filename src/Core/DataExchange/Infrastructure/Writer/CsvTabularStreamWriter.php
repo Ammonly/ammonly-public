@@ -86,12 +86,10 @@ final class CsvTabularStreamWriter implements TabularStreamWriterInterface
         if ($value === null) {
             return '';
         }
-
         $str = (string) $value;
-        if ($str !== '' && in_array($str[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
-            return "'" . $str;
-        }
+        $isNumeric = preg_match('/^[+-]?\d+(?:[.,]\d+)?$/', $str) === 1;
+        $needsPrefix = $str !== '' && !$isNumeric && in_array($str[0], ['=', '+', '-', '@', "\t", "\r"], true);
 
-        return $str;
+        return $needsPrefix ? "'" . $str : $str;
     }
 }

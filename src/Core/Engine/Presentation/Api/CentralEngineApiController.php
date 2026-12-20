@@ -62,6 +62,7 @@ final readonly class CentralEngineApiController implements EngineCrudApiInterfac
     private RecordRelationsApiController $relationsApiController;
     private CentralEngineContextResolver $contextResolver;
     private CentralEngineCrudApiController $crudApiController;
+    private ?HtmxEngineExtendedActionGateway $extendedActionGateway;
     private string $tablePrefix;
 
     public function __construct(
@@ -135,6 +136,8 @@ final readonly class CentralEngineApiController implements EngineCrudApiInterfac
             $this->remoteGateway,
             $this->relationMmManager
         );
+        $rawGateway = $extra('extendedActionGateway', 17);
+        $this->extendedActionGateway = $rawGateway instanceof HtmxEngineExtendedActionGateway ? $rawGateway : null;
     }
 
     public function getCrudService(): UniversalCrudService
@@ -165,7 +168,12 @@ final readonly class CentralEngineApiController implements EngineCrudApiInterfac
 
     public function getExtendedActionGateway(): HtmxEngineExtendedActionGateway
     {
-        return EnginePresentationWiringFactory::createExtendedActionGateway($this->connection, $this->crudService);
+        return $this->extendedActionGateway
+            ?? EnginePresentationWiringFactory::createExtendedActionGateway(
+                $this->connection,
+                $this->crudService,
+                $this->tablePrefix
+            );
     }
 
     public function getModuleTierGuard(): EngineModuleTierGuard

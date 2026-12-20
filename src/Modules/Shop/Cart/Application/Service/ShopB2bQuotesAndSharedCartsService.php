@@ -124,7 +124,7 @@ final readonly class ShopB2bQuotesAndSharedCartsService
         $stage = strtolower(trim((string) ($row['quote_stage'] ?? '')));
         $today = (new DateTimeImmutable())->format('Y-m-d');
         $validUntil = isset($row['valid_until']) && $row['valid_until'] !== '' ? (string) $row['valid_until'] : null;
-        $isAcceptableStage = in_array($stage, ['sent', 'approved', 'accepted'], true);
+        $isAcceptableStage = in_array($stage, ['sent', 'approved', 'accepted'], true) && empty($row['order_id']);
         if (!$isAcceptableStage || ($validUntil !== null && $validUntil < $today)) {
             throw new InvalidArgumentException('Quote is not in an acceptable stage or has expired.');
         }
@@ -135,12 +135,24 @@ final readonly class ShopB2bQuotesAndSharedCartsService
             JsonArrayHelper::decode((string) ($row['items_json'] ?? '[]')),
             $quoteCurrency
         );
-        $this->b2bRepo->markQuoteAccepted($quoteId);
-        $this->outboxService?->enqueueImmediateSync('shop_quote', $quoteId, 'update');
+        $this->markAcceptedIfNeeded($quoteId, $stage);
         $picklistLocked = $this->isQuoteStageLockedByPicklist($stage)
             || $this->isQuoteStageLockedByPicklist('accepted');
 
-        return $this->hydrateLockedItemsIntoCart($items, $baseCurrency, $sessionToken, $userId, $picklistLocked);
+        return $this->hydrateLockedItemsIntoCart(
+            $items, $baseCurrency, $sessionToken, $userId, $picklistLocked, $quoteId
+        );
+    }
+
+    private function markAcceptedIfNeeded(int $quoteId, string $stage): void
+    {
+        if ($stage === 'accepted') {
+            return;
+        }
+        if (!$this->b2bRepo->markQuoteAccepted($quoteId)) {
+            throw new InvalidArgumentException('Quote is no longer available for acceptance.');
+        }
+        $this->outboxService?->enqueueImmediateSync('shop_quote', $quoteId, 'update');
     }
 
     private function isQuoteStageLockedByPicklist(string $stageValue): bool
@@ -171,21 +183,16 @@ final readonly class ShopB2bQuotesAndSharedCartsService
         }
         $snapshot = $this->currencyService->resolveCurrencySnapshot($quoteCurrency);
         foreach ($items as $key => $item) {
-            if (!is_array($item)) {
-                continue;
-            }
+            if (!is_array($item)) { continue; }
             $origNet = round((float) ($item['unit_price_net'] ?? 0.0), 2);
             $origGross = round((float) ($item['unit_price_gross'] ?? 0.0), 2);
             $item['locked_currency'] = $quoteCurrency;
             $item['locked_unit_price_net'] = number_format($origNet, 2, '.', '');
             $item['locked_unit_price_gross'] = number_format($origGross, 2, '.', '');
-            if (!$snapshot['is_base']) {
-                $item['unit_price_net'] = $this->currencyService->convertToBase($origNet, $quoteCurrency);
-                $item['unit_price_gross'] = $this->currencyService->convertToBase($origGross, $quoteCurrency);
-            } else {
-                $item['unit_price_net'] = $origNet;
-                $item['unit_price_gross'] = $origGross;
-            }
+            $item['unit_price_net'] = $snapshot['is_base']
+                ? $origNet : $this->currencyService->convertToBase($origNet, $quoteCurrency);
+            $item['unit_price_gross'] = $snapshot['is_base']
+                ? $origGross : $this->currencyService->convertToBase($origGross, $quoteCurrency);
             $items[$key] = $item;
         }
 
@@ -200,6 +207,11 @@ final readonly class ShopB2bQuotesAndSharedCartsService
     ): string {
         if ($cart->isEmpty()) {
             throw new InvalidArgumentException('Cannot share an empty cart.');
+        }
+        if ($lockPrices && $this->cartHasLockedOrQuoteItems($cart)) {
+            throw new InvalidArgumentException(
+                'Price-locked or quote-backed carts cannot be shared with locked prices.'
+            );
         }
         $selector = bin2hex(random_bytes(8));
         $verifier = bin2hex(random_bytes(16));
@@ -254,13 +266,13 @@ final readonly class ShopB2bQuotesAndSharedCartsService
 
         $items = JsonArrayHelper::decode((string) $row['items_json']);
         if (!empty($row['is_price_locked'])) {
-            return $this->hydrateLockedItemsIntoCart($items, (string) $row['currency'], $sessionToken, $userId);
+            $sel = explode('.', trim($compoundToken), 2)[0];
+            $cur = (string) $row['currency'];
+            return $this->hydrateLockedItemsIntoCart($items, $cur, $sessionToken, $userId, false, null, $sel);
         }
 
         foreach ($items as $it) {
-            if (!is_array($it)) {
-                continue;
-            }
+            if (!is_array($it)) { continue; }
             $type = (string) ($it['item_type'] ?? 'product');
             $targetId = $type === 'service' ? (int) ($it['service_id'] ?? 0) : (int) ($it['product_id'] ?? 0);
             $varId = isset($it['variant_id']) ? (int) $it['variant_id'] : null;
@@ -304,19 +316,37 @@ final readonly class ShopB2bQuotesAndSharedCartsService
             'locked_currency'         => $i->attributesSnapshot['locked_currency'] ?? null,
             'locked_unit_price_net'   => $i->attributesSnapshot['locked_unit_price_net'] ?? null,
             'locked_unit_price_gross' => $i->attributesSnapshot['locked_unit_price_gross'] ?? null,
+            'source_quote_id'         => $i->attributesSnapshot['source_quote_id'] ?? null,
         ], $cart->items);
+    }
+
+    private function cartHasLockedOrQuoteItems(Cart $cart): bool
+    {
+        foreach ($cart->items as $item) {
+            $s = $item->attributesSnapshot;
+            if (($s['price_locked'] ?? '') === '1' || (int) ($s['source_quote_id'] ?? 0) > 0
+                || ($s['shared_cart_selector'] ?? '') !== ''
+            ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** @param array<int|string, mixed> $items */
     private function hydrateLockedItemsIntoCart(
-        array $items, string $currency, string $sessionToken, ?int $userId, bool $picklistLocked = false
+        array $items, string $currency, string $sessionToken, ?int $userId,
+        bool $picklistLocked = false, ?int $sourceQuoteId = null, ?string $sharedCartSelector = null
     ): Cart {
         $cart = $this->cartService->clearCart($sessionToken, $userId);
         $cart->currency = $currency;
         $this->cartRepo->save($cart);
         foreach ($items as $it) {
             if (is_array($it)) {
-                $this->cartRepo->addItem($cart, $this->buildLockedCartItem($cart->id, $it, $picklistLocked));
+                $item = $this->buildLockedCartItem(
+                    $cart->id, $it, $picklistLocked, $sourceQuoteId, $sharedCartSelector
+                );
+                $this->cartRepo->addItem($cart, $item);
             }
         }
 
@@ -324,14 +354,19 @@ final readonly class ShopB2bQuotesAndSharedCartsService
     }
 
     /** @param array<string, mixed> $it */
-    private function buildLockedCartItem(int $cartId, array $it, bool $picklistLocked = false): CartItem
-    {
+    private function buildLockedCartItem(
+        int $cartId, array $it, bool $picklistLocked = false,
+        ?int $sourceQuoteId = null, ?string $sharedCartSelector = null
+    ): CartItem {
         $qty = max(1, (int) ($it['quantity'] ?? 1));
         $gross = round((float) ($it['unit_price_gross'] ?? 0.0), 2);
         $net = round((float) ($it['unit_price_net'] ?? 0.0), 2);
         $attrs = ['price_locked' => '1', 'locked_max_qty' => (string) $qty];
-        if ($picklistLocked) {
-            $attrs['picklist_state_locked'] = '1';
+        if ($picklistLocked) { $attrs['picklist_state_locked'] = '1'; }
+        $effQuoteId = $sourceQuoteId ?? (int) ($it['source_quote_id'] ?? 0);
+        if ($effQuoteId > 0) { $attrs['source_quote_id'] = (string) $effQuoteId; }
+        if ($sharedCartSelector !== null && $sharedCartSelector !== '') {
+            $attrs['shared_cart_selector'] = $sharedCartSelector;
         }
         foreach (['locked_currency', 'locked_unit_price_net', 'locked_unit_price_gross'] as $lk) {
             $val = $it[$lk] ?? null;
@@ -354,12 +389,8 @@ final readonly class ShopB2bQuotesAndSharedCartsService
     private function resolveUserCompanyIds(int $userId): array
     {
         $row = $this->b2bRepo->fetchBuyerCompanyRow($userId);
-        if ($row === null) {
-            return [null, null];
-        }
-        $shopId = (int) $row['id'];
+        if ($row === null) { return [null, null]; }
         $crmId = $row['crm_company_id'] !== null ? (int) $row['crm_company_id'] : null;
-
-        return [$shopId, $crmId];
+        return [(int) $row['id'], $crmId];
     }
 }

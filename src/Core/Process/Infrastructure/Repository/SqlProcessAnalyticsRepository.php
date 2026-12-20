@@ -9,6 +9,7 @@ namespace App\Core\Process\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Query\Clause\Filter\CoOwnerClauseBuilder;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
@@ -246,7 +247,8 @@ final readonly class SqlProcessAnalyticsRepository
         array &$parts,
         array &$params,
     ): void {
-        $isHelpdesk = str_starts_with($table, AppTier::helpdesk()->prefix()) || $context->actorTierId === 2;
+        $isHelpdesk = str_starts_with($table, AppTier::helpdesk()->prefix())
+            || TierAccessPolicy::hasCompanyIsolationForContext($context);
         if (!$isHelpdesk || $guard->canView($context, 'all_companies', $modName)) {
             return;
         }

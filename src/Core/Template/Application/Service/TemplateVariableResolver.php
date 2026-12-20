@@ -51,6 +51,7 @@ final class TemplateVariableResolver implements TemplateVariableResolverInterfac
         ?TemplateTicketSlaEnricher $ticketSlaEnricher = null,
         private readonly ?PermissionContext $defaultContext = null,
         private readonly ?PermissionGuard $defaultGuard = null,
+        private readonly bool $allowSystemContext = true,
     ) {
         $this->pdo = $pdo ?? FallbackPdoResolver::resolveDefaultConnection();
         $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
@@ -181,10 +182,14 @@ final class TemplateVariableResolver implements TemplateVariableResolverInterfac
             : [];
     }
 
+    /**
+     * Authorizes actor access; a `null` context is permitted strictly for non-HTTP system/workflow callers
+     * (e.g. `WorkflowEmailActionHandler`) unless `$allowSystemContext` is explicitly disabled.
+     */
     private function isActorAuthorized(?PermissionContext $context, ?PermissionGuard $guard, string $module): bool
     {
         if ($context === null) {
-            return true;
+            return $this->allowSystemContext;
         }
 
         return $context->isAuthenticated() && $guard !== null && $guard->canView($context, $module, $module);

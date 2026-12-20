@@ -42,6 +42,9 @@ final readonly class RecordViewPreferenceSanitizer
         $rawFieldsMode = (string) ($this->pickString($userPrefs, $viewConfig, 'fields_display_mode') ?? '');
         $fieldsMode = in_array($rawFieldsMode, SaveRecordViewPreferenceRequestDto::ALLOWED_FIELD_DISPLAY_MODES, true)
             ? $rawFieldsMode : '';
+        $rawTlLimit = $userPrefs['timeline_limit'] ?? $viewConfig['timeline_limit'] ?? null;
+        $timelineLimit = (is_numeric($rawTlLimit) && (int) $rawTlLimit > 0)
+            ? max(5, min(100, (int) $rawTlLimit)) : null;
 
         return array_merge($viewConfig, [
             'layout_archetype'            => $archetype->value,
@@ -88,6 +91,7 @@ final readonly class RecordViewPreferenceSanitizer
             'hide_header_duplicates'      => (bool) (
                 $userPrefs['hide_header_duplicates'] ?? $viewConfig['hide_header_duplicates'] ?? true
             ),
+            'timeline_limit'              => $timelineLimit,
         ]);
     }
 

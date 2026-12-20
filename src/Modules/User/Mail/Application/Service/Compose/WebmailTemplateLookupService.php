@@ -10,10 +10,12 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Mail\Infrastructure\Repository\SqlSystemMailTemplateRepository;
 use App\Core\Security\Sanitizer\GlobalInputSanitizer;
 use App\Core\Security\Sanitizer\HtmlSanitizerService;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Template\Application\Service\TemplateCompilerService;
+use App\Core\Template\Application\Service\TemplateRowSecurityFilter;
 use App\Core\Template\Application\Service\TemplateVariableResolverInterface;
 use App\Modules\Mail\Domain\Repository\MailTemplateRepositoryInterface;
 use Exception;
@@ -207,7 +209,14 @@ final readonly class WebmailTemplateLookupService
         }
 
         try {
-            $context = $this->variableResolver->resolveContext($module, $recordId);
+            $context = $this->variableResolver->resolveContext(
+                $module,
+                $recordId,
+                [],
+                null,
+                $permContext,
+                $this->permissionGuard
+            );
             $record = is_array($context['record'] ?? null) ? $context['record'] : [];
             $isActive = !isset($record['special_access']) || (int) $record['special_access'] === 1;
             $canRead = $record !== []
@@ -242,15 +251,24 @@ final readonly class WebmailTemplateLookupService
         array $record,
         ?PermissionContext $permContext = null
     ): array {
-        $to = GlobalInputSanitizer::sanitizeString(
-            (string) ($record['contact_email'] ?? $record['company_email'] ?? $record['email'] ?? '')
+        if ($permContext === null || !$permContext->isAuthenticated() || $this->permissionGuard === null) {
+            return ['to' => '', 'subject' => '', 'body' => ''];
+        }
+        $safeRecord = TemplateRowSecurityFilter::filterRowFields(
+            $record,
+            $module,
+            $permContext,
+            $this->permissionGuard
         );
-        $companyName = GlobalInputSanitizer::sanitizeString((string) ($record['company_name'] ?? ''));
-        $docLabel = $this->resolveDocumentLabel($module, $recordId, $record);
+        $to = GlobalInputSanitizer::sanitizeString(
+            (string) ($safeRecord['contact_email'] ?? $safeRecord['company_email'] ?? $safeRecord['email'] ?? '')
+        );
+        $companyName = GlobalInputSanitizer::sanitizeString((string) ($safeRecord['company_name'] ?? ''));
+        $docLabel = $this->resolveDocumentLabel($module, $recordId, $safeRecord);
         $tpl = $this->resolveShareTemplate($module, $permContext);
         $compiler = new TemplateCompilerService();
         $vars = [
-            'record'       => $record,
+            'record'       => $safeRecord,
             'doc_label'    => $docLabel,
             'company_name' => $companyName,
             'module'       => $module,
@@ -294,11 +312,8 @@ final readonly class WebmailTemplateLookupService
         if ($dbFound !== null) {
             return $dbFound;
         }
-        $catalogFile = dirname(__DIR__, 7) . '/config/mail/default_templates.php';
-        $catalog = is_file($catalogFile) ? require $catalogFile : [];
         $locale = strtolower(substr(RuntimeSettingResolver::getString('default_locale', null, null, 'en'), 0, 2));
-        $variants = is_array($catalog[self::SHARE_TEMPLATE_CODE] ?? null) ? $catalog[self::SHARE_TEMPLATE_CODE] : [];
-        $picked = $variants[$locale] ?? $variants['en'] ?? [];
+        $picked = SqlSystemMailTemplateRepository::resolveFallbackTemplate(self::SHARE_TEMPLATE_CODE, $locale) ?? [];
 
         return [
             'subject'   => (string) ($picked['subject'] ?? '{{ doc_label }}'),

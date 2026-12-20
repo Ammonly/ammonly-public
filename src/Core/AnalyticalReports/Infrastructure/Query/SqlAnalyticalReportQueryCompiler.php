@@ -16,19 +16,16 @@ use App\Core\AnalyticalReports\Domain\Model\ReportParameterType;
 use App\Core\AnalyticalReports\Infrastructure\Security\ReadOnlySqlSelectGuard;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Database\Security\SqlParameterSanitizer;
+use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 
 /**
- * Compiles declarative `AnalyticalReportDefinition` specifications and user filter parameters
- * into parameterized read-only SQL queries with strict `SqlIdentifierValidator` whitelisting.
- *
- * @package App\Core\AnalyticalReports\Infrastructure\Query
+ * Compiles declarative `AnalyticalReportDefinition` specifications into parameterized read-only SQL queries.
  */
 final readonly class SqlAnalyticalReportQueryCompiler
 {
     private const string PLACEHOLDER_PREFIX = '{prefix}';
     private const string SQL_AND = ' AND ';
     private const string SQL_LIMIT = ' LIMIT ';
-
     /** @var list<string> */
     private const array ALLOWED_AGGREGATE_FUNCS = ['COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'COALESCE', 'ROUND'];
 
@@ -40,44 +37,42 @@ final readonly class SqlAnalyticalReportQueryCompiler
     }
 
     /**
-     * Compiles SQL, PDO parameter bindings, and normalized applied parameter values.
-     *
-     * @param array<string, mixed> $rawParams
+     * @param array<string, mixed>                                          $rawParams
+     * @param array{column: ?string, company_id: ?int, deny_all: bool}|null $tenantScope
      * @return array{0: string, 1: array<string, int|float|string>, 2: array<string, mixed>}
      */
     public function compile(
-        AnalyticalReportDefinition $report,
-        array $rawParams,
-        string $tablePrefix,
-        ?int $ownerUserId = null,
+        AnalyticalReportDefinition $report, array $rawParams, string $tablePrefix,
+        ?int $ownerUserId = null, ?array $tenantScope = null,
     ): array {
-        $safePrefix = $tablePrefix !== ''
-            ? SqlIdentifierValidator::assertIdentifier($tablePrefix, 'table_prefix')
-            : '';
-
+        $safePrefix = $tablePrefix !== '' ? SqlIdentifierValidator::assertIdentifier($tablePrefix, 'table_prefix') : '';
         $whereParts = [];
         foreach ($report->baseConditions as $cond) {
             $resolvedCond = str_replace(self::PLACEHOLDER_PREFIX, $safePrefix, $cond);
             $safeCond = ReadOnlySqlSelectGuard::assertSafePredicateFragment($resolvedCond, 'base_condition');
             $whereParts[] = '(' . $safeCond . ')';
         }
-
         $bindings = [];
         $appliedParams = [];
         $paramSeq = 0;
-
         foreach ($report->parameters as $paramDef) {
             $this->compileSingleParameter($paramDef, $rawParams, $whereParts, $bindings, $appliedParams, $paramSeq);
         }
 
-        if ($ownerUserId !== null && $ownerUserId > 0 && $report->ownerColumn !== null && $report->ownerColumn !== '') {
+        if ($ownerUserId !== null && $ownerUserId > 0) {
+            if ($report->ownerColumn === null || trim($report->ownerColumn) === '') {
+                throw new PermissionDeniedException(
+                    sprintf('Owner scope column is missing in report "%s".', $report->key)
+                );
+            }
             $safeOwnerCol = SqlIdentifierValidator::quoteColumn($report->ownerColumn);
             $whereParts[] = "{$safeOwnerCol} = :rp_actor_owner";
             $bindings[':rp_actor_owner'] = $ownerUserId;
         }
+        $this->appendTenantScopePredicate($tenantScope, $whereParts, $bindings);
 
         $sql = $report->sqlTemplate !== null
-            ? $this->compileTemplateQuery($report, $safePrefix, $whereParts, $bindings)
+            ? $this->compileTemplateQuery($report, $safePrefix, $whereParts, $bindings, $ownerUserId, $tenantScope)
             : $this->compileStructuredQuery($report, $safePrefix, $whereParts);
 
         return [$sql, $bindings, $appliedParams];
@@ -90,18 +85,13 @@ final readonly class SqlAnalyticalReportQueryCompiler
      * @param array<string, mixed>            &$appliedParams
      */
     private function compileSingleParameter(
-        ReportParameterDefinition $paramDef,
-        array $rawParams,
-        array &$whereParts,
-        array &$bindings,
-        array &$appliedParams,
-        int &$paramSeq,
+        ReportParameterDefinition $paramDef, array $rawParams, array &$whereParts,
+        array &$bindings, array &$appliedParams, int &$paramSeq,
     ): void {
         if ($paramDef->type === ReportParameterType::DateRange) {
             $this->compileDateRangeParameter($paramDef, $rawParams, $whereParts, $bindings, $appliedParams, $paramSeq);
             return;
         }
-
         $rawVal = $rawParams[$paramDef->name] ?? $paramDef->defaultValue;
         if ($this->isEmptyValue($rawVal)) {
             if ($paramDef->required) {
@@ -111,7 +101,6 @@ final readonly class SqlAnalyticalReportQueryCompiler
             }
             return;
         }
-
         $normalized = $this->normalizer->normalizeScalarOrList($paramDef, $rawVal);
         $appliedParams[$paramDef->name] = $normalized;
         if ($paramDef->filterColumn !== null) {
@@ -125,11 +114,8 @@ final readonly class SqlAnalyticalReportQueryCompiler
      * @param array<string, int|float|string>   &$bindings
      */
     private function appendParameterWhereClause(
-        ReportParameterDefinition $paramDef,
-        int|float|string|array $normalized,
-        array &$whereParts,
-        array &$bindings,
-        int &$paramSeq,
+        ReportParameterDefinition $paramDef, int|float|string|array $normalized,
+        array &$whereParts, array &$bindings, int &$paramSeq,
     ): void {
         $quotedCol = SqlIdentifierValidator::quoteColumn((string) $paramDef->filterColumn);
         if (is_array($normalized)) {
@@ -142,18 +128,14 @@ final readonly class SqlAnalyticalReportQueryCompiler
             $whereParts[] = $quotedCol . ' IN (' . implode(', ', $placeholders) . ')';
             return;
         }
-
         $ph = ':rp_' . $paramSeq++;
         if ($paramDef->operator === 'like') {
             $whereParts[] = "{$quotedCol} LIKE {$ph}";
             $bindings[$ph] = SqlParameterSanitizer::likeContains((string) $normalized);
             return;
         }
-
         $sqlOp = match ($paramDef->operator) {
-            'gte' => '>=',
-            'lte' => '<=',
-            default => '=',
+            'gte' => '>=', 'lte' => '<=', default => '=',
         };
         $whereParts[] = "{$quotedCol} {$sqlOp} {$ph}";
         $bindings[$ph] = $normalized;
@@ -166,12 +148,8 @@ final readonly class SqlAnalyticalReportQueryCompiler
      * @param array<string, mixed>            &$appliedParams
      */
     private function compileDateRangeParameter(
-        ReportParameterDefinition $paramDef,
-        array $rawParams,
-        array &$whereParts,
-        array &$bindings,
-        array &$appliedParams,
-        int &$paramSeq,
+        ReportParameterDefinition $paramDef, array $rawParams, array &$whereParts,
+        array &$bindings, array &$appliedParams, int &$paramSeq,
     ): void {
         [$fromDate, $toDate] = $this->normalizer->extractDateRangeBounds($paramDef, $rawParams);
         if ($fromDate === null && $toDate === null) {
@@ -180,12 +158,10 @@ final readonly class SqlAnalyticalReportQueryCompiler
             }
             return;
         }
-
         $appliedParams[$paramDef->name] = ['from' => $fromDate, 'to' => $toDate];
         if ($paramDef->filterColumn === null) {
             return;
         }
-
         $quotedCol = SqlIdentifierValidator::quoteColumn($paramDef->filterColumn);
         if ($fromDate !== null) {
             $phFrom = ':rp_' . $paramSeq++;
@@ -194,19 +170,14 @@ final readonly class SqlAnalyticalReportQueryCompiler
         }
         if ($toDate !== null) {
             $phTo = ':rp_' . $paramSeq++;
-            $boundTo = strlen($toDate) === 10 ? $toDate . ' 23:59:59' : $toDate;
             $whereParts[] = "{$quotedCol} <= {$phTo}";
-            $bindings[$phTo] = $boundTo;
+            $bindings[$phTo] = strlen($toDate) === 10 ? $toDate . ' 23:59:59' : $toDate;
         }
     }
 
-    /**
-     * @param list<string> $whereParts
-     */
+    /** @param list<string> $whereParts */
     private function compileStructuredQuery(
-        AnalyticalReportDefinition $report,
-        string $safePrefix,
-        array $whereParts,
+        AnalyticalReportDefinition $report, string $safePrefix, array $whereParts,
     ): string {
         $sourceTable = (string) $report->sourceTable;
         $rawTable = str_replace(self::PLACEHOLDER_PREFIX, $safePrefix, $sourceTable);
@@ -281,14 +252,13 @@ final readonly class SqlAnalyticalReportQueryCompiler
     }
 
     /**
-     * @param list<string>                    $whereParts
-     * @param array<string, int|float|string> &$bindings
+     * @param list<string>                                                  $whereParts
+     * @param array<string, int|float|string>                               &$bindings
+     * @param array{column: ?string, company_id: ?int, deny_all: bool}|null $tenantScope
      */
     private function compileTemplateQuery(
-        AnalyticalReportDefinition $report,
-        string $safePrefix,
-        array $whereParts,
-        array &$bindings,
+        AnalyticalReportDefinition $report, string $safePrefix, array $whereParts,
+        array &$bindings, ?int $ownerUserId = null, ?array $tenantScope = null,
     ): string {
         $resolved = str_replace(self::PLACEHOLDER_PREFIX, $safePrefix, (string) $report->sqlTemplate);
         if (str_contains($resolved, '{where}')) {
@@ -297,58 +267,39 @@ final readonly class SqlAnalyticalReportQueryCompiler
         } elseif (str_contains($resolved, '{and_where}')) {
             $clause = $whereParts !== [] ? 'AND ' . implode(self::SQL_AND, $whereParts) : '';
             $resolved = $this->replaceRepeatedWhereToken($resolved, '{and_where}', $clause, $bindings);
-        } elseif ($whereParts !== []) {
-            $validatedInner = ReadOnlySqlSelectGuard::assertReadOnlySelect($resolved);
-            $outerSelect = implode(
-                ', ',
-                array_map(
+        } else {
+            $this->assertOuterWrapperProjectsScopes($report, $ownerUserId, $tenantScope);
+            if ($whereParts !== []) {
+                $validatedInner = ReadOnlySqlSelectGuard::assertReadOnlySelect($resolved);
+                $outerSelect = implode(', ', array_map(
                     static fn(ReportColumnDefinition $c): string => '`_rpt`.' . SqlIdentifierValidator::quote($c->key),
                     $report->columns,
-                ),
-            );
-            $outerWhere = array_map(
-                static fn(string $part): string => (string) preg_replace(
-                    '/`\w+`\.(`[^`]+`)/',
-                    '`_rpt`.$1',
-                    $part,
-                ),
-                $whereParts,
-            );
-
-            return "SELECT {$outerSelect} FROM ({$validatedInner}) AS `_rpt` WHERE "
-                . implode(self::SQL_AND, $outerWhere) . self::SQL_LIMIT . $report->maxRows;
+                ));
+                $outerWhere = array_map(
+                    static fn(string $p): string => (string) preg_replace('/`\w+`\.(`[^`]+`)/', '`_rpt`.$1', $p),
+                    $whereParts,
+                );
+                return "SELECT {$outerSelect} FROM ({$validatedInner}) AS `_rpt` WHERE "
+                    . implode(self::SQL_AND, $outerWhere) . self::SQL_LIMIT . $report->maxRows;
+            }
         }
-
         $safeSql = ReadOnlySqlSelectGuard::assertReadOnlySelect($resolved);
-        if (preg_match('/\bLIMIT\s+\d+/i', $safeSql) !== 1) {
-            $safeSql .= self::SQL_LIMIT . $report->maxRows;
-        }
-
-        return $safeSql;
+        return preg_match('/\bLIMIT\s+\d+/i', $safeSql) === 1
+            ? $safeSql
+            : ($safeSql . self::SQL_LIMIT . $report->maxRows);
     }
 
-    /**
-     * Clones named PDO placeholders when `{where}` or `{and_where}` appears in multiple UNION branches.
-     *
-     * @param array<string, int|float|string> &$bindings
-     */
-    private function replaceRepeatedWhereToken(
-        string $sql,
-        string $token,
-        string $clause,
-        array &$bindings,
-    ): string {
+    /** @param array<string, int|float|string> &$bindings */
+    private function replaceRepeatedWhereToken(string $sql, string $token, string $clause, array &$bindings): string
+    {
         $occ = 0;
-        $pattern = '/' . preg_quote($token, '/') . '/';
-
         return (string) preg_replace_callback(
-            $pattern,
+            '/' . preg_quote($token, '/') . '/',
             static function () use ($clause, &$occ, &$bindings): string {
                 $occ++;
                 if ($occ === 1 || $clause === '') {
                     return $clause;
                 }
-
                 return (string) preg_replace_callback(
                     '/:rp_(\w+)/',
                     static function (array $m) use ($occ, &$bindings): string {
@@ -357,7 +308,6 @@ final readonly class SqlAnalyticalReportQueryCompiler
                         if (array_key_exists($orig, $bindings)) {
                             $bindings[$clone] = $bindings[$orig];
                         }
-
                         return $clone;
                     },
                     $clause,
@@ -365,6 +315,55 @@ final readonly class SqlAnalyticalReportQueryCompiler
             },
             $sql,
         );
+    }
+
+    /**
+     * @param array{column: ?string, company_id: ?int, deny_all: bool}|null $tenantScope
+     * @param list<string>                                                  &$whereParts
+     * @param array<string, int|float|string>                               &$bindings
+     */
+    private function appendTenantScopePredicate(?array $tenantScope, array &$whereParts, array &$bindings): void
+    {
+        if ($tenantScope === null) {
+            return;
+        }
+        if ($tenantScope['deny_all']) {
+            $whereParts[] = '1 = 0';
+            return;
+        }
+        if (($tenantScope['column'] ?? '') !== '' && ($tenantScope['company_id'] ?? 0) > 0) {
+            $whereParts[] = SqlIdentifierValidator::quoteColumn((string) $tenantScope['column']) . ' = :rp_actor_co';
+            $bindings[':rp_actor_co'] = (int) $tenantScope['company_id'];
+        }
+    }
+
+    /**
+     * @param array{column: ?string, company_id: ?int, deny_all: bool}|null $tenantScope
+     */
+    private function assertOuterWrapperProjectsScopes(
+        AnalyticalReportDefinition $report,
+        ?int $ownerUserId,
+        ?array $tenantScope,
+    ): void {
+        $projected = array_map(static fn(ReportColumnDefinition $c): string => $c->key, $report->columns);
+        if ($ownerUserId !== null && $ownerUserId > 0) {
+            $parts = explode('.', trim((string) $report->ownerColumn));
+            $ownerBare = trim((string) end($parts), " \t\n\r\0\x0B`");
+            if ($ownerBare === '' || !in_array($ownerBare, $projected, true)) {
+                throw new PermissionDeniedException(
+                    sprintf('SQL template report "%s" cannot apply owner scope without {where}.', $report->key)
+                );
+            }
+        }
+        if ($tenantScope !== null) {
+            $parts = explode('.', trim((string) ($tenantScope['column'] ?? '')));
+            $tenantBare = trim((string) end($parts), " \t\n\r\0\x0B`");
+            if ($tenantBare === '' || !in_array($tenantBare, $projected, true)) {
+                throw new PermissionDeniedException(
+                    sprintf('SQL template report "%s" cannot apply tenant scope without {where}.', $report->key)
+                );
+            }
+        }
     }
 
     private function isEmptyValue(mixed $val): bool

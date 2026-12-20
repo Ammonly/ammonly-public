@@ -334,7 +334,13 @@ VALUES
  'security', 'TierOriginIsolationPolicyEvaluator::evaluate()', 1, 1),
 ('security.use_host_cookie_prefix', '1', 'boolean', 1, 0,
  'Prefix tier session cookies with __Host- over HTTPS',
- 'session', 'SecurityAndTemplateConfigurator::initSession()', 1, 1);
+ 'session', 'SecurityAndTemplateConfigurator::initSession()', 1, 1),
+('record_360_timeline_default_limit', '10', 'integer', 0, 0,
+ 'Default items per page in Unified 360 Timeline',
+ 'general', 'RecordTimelineRollupResolver::resolveUnifiedTimeline()', 1, 1),
+('record_360_relation_default_limit', '5', 'integer', 0, 0,
+ 'Default items per page in 360 right-column relation tabs',
+ 'general', 'Relation360BlockConfigApplier::apply()', 1, 1);
 
 
 -- Required baseline UiType catalog;

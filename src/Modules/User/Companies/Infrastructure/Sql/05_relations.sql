@@ -9,14 +9,18 @@ INSERT INTO `p_core_relation_1m_records`
  `target_module_ids`, `relation_type`, `allowed_actions`, `is_active`, `sort_order`,
  `created_by`, `owner`)
 VALUES
+('companies_documents', 'Documents', 39, 79, 'company_id', NULL, '1:M',
+ '["create","select","refresh"]', 1, 15, 1, 1),
 ('companies_calendar', 'Calendar', 39, 84, 'company_id', NULL, '1:M',
  '["create","refresh"]', 1, 20, 1, 1),
+('companies_work_time', 'Work Time', 39, 78, 'company_id', NULL, '1:M',
+ '["create","refresh"]', 1, 25, 1, 1),
+('companies_projects', 'Projects', 39, 75, 'company_id', NULL, '1:M',
+ '["create","select","refresh"]', 1, 30, 1, 1),
 ('companies_tickets', 'Tickets', 39, 50, 'company_id', NULL, '1:M',
  '["create","select","refresh"]', 1, 40, 1, 1),
 ('companies_contracts', 'Contracts', 39, 51, 'company_id', NULL, '1:M',
  '["create","select","refresh"]', 1, 50, 1, 1),
-('companies_work_time', 'Work Time', 39, 78, 'company_id', NULL, '1:M',
- '["create","refresh"]', 1, 25, 1, 1),
 ('companies_sold_items', 'Sold Items', 39, 92, 'company_id', NULL, '1:M',
  '["create","refresh"]', 1, 80, 1, 1)
 ON DUPLICATE KEY UPDATE

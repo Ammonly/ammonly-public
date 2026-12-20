@@ -87,13 +87,13 @@ final class DomainDispatcherRegistry implements ResettableCacheInterface
         $prefix = (new TierPrefixResolver())->resolvePrefix($d->appProfile);
         $mfaService = new UserMfaDeviceService($pdo, $d->userRepository, null, null, $prefix);
         $assembler = SsoBootstrapAssembler::create($pdo, $prefix, $d->userRepository, $mfaService);
-        $reAuth = new ReAuthenticationService($d->userRepository, $mfaService);
-        $shopAccount = new ShopCustomerAccountService(new SqlShopCustomerRepository($pdo));
         $lockoutManager = new AccountLockoutManager(
             new SqlAccountLockoutRepository($pdo, $prefix),
             $d->userRepository,
             new SqlSettingsRepository($pdo, $prefix)
         );
+        $reAuth = new ReAuthenticationService($d->userRepository, $mfaService, $lockoutManager);
+        $shopAccount = new ShopCustomerAccountService(new SqlShopCustomerRepository($pdo));
         $controller = $assembler !== null
             ? new SsoWebController(
                 $d->psr17Factory,

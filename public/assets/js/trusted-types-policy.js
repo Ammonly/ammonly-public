@@ -325,26 +325,35 @@
         }
     }
 
-    function parseTrustedScriptOrigins() {
-        const origins = new Set();
-        const raw = globalThis.document
-            ?.querySelector?.('meta[name="ammonly-trusted-script-origins"]')
-            ?.getAttribute?.('content') || '';
-        for (const token of String(raw).split(/\s+/)) {
-            const candidate = token.trim().toLowerCase();
-            if (/^https:\/\/[a-z0-9.-]+(?::\d+)?$/.test(candidate)) origins.add(candidate);
+    function parseTrustedScriptOrigins(targetSet) {
+        const origins = targetSet || new Set();
+        const doc = globalThis.document;
+        const metas = typeof doc?.querySelectorAll === 'function'
+            ? Array.from(doc.querySelectorAll('meta[name="ammonly-trusted-script-origins"]'))
+            : [doc?.querySelector?.('meta[name="ammonly-trusted-script-origins"]')].filter(Boolean);
+        for (const meta of metas) {
+            for (const token of String(meta?.getAttribute?.('content') || '').split(/\s+/)) {
+                const candidate = token.trim().toLowerCase();
+                if (/^https:\/\/[a-z0-9.-]+(?::\d+)?$/.test(candidate)) origins.add(candidate);
+            }
         }
         return origins;
     }
 
     const TRUSTED_SCRIPT_ORIGINS = parseTrustedScriptOrigins();
 
+    function isTrustedHttpsScriptOrigin(origin) {
+        const normalized = String(origin || '').toLowerCase();
+        return TRUSTED_SCRIPT_ORIGINS.has(normalized)
+            || parseTrustedScriptOrigins(TRUSTED_SCRIPT_ORIGINS).has(normalized);
+    }
+
     function sanitizeScriptURL(input) {
         const urlStr = String(input);
         try {
             const parsed = new URL(urlStr, globalThis.location.origin);
             if (parsed.origin === globalThis.location.origin
-                || (parsed.protocol === 'https:' && TRUSTED_SCRIPT_ORIGINS.has(parsed.origin.toLowerCase()))) {
+                || (parsed.protocol === 'https:' && isTrustedHttpsScriptOrigin(parsed.origin))) {
                 return parsed.href;
             }
         } catch (err) {

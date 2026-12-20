@@ -53,7 +53,7 @@
                 <span class="badge {{ stBadge }}">{{ stLabel|e('html') }}</span>
                 <time datetime="{{ ticket.created_at|date('c') }}">
                     {{ 'inquiry_created_on'|trans('shop')|default('Created on') }}
-                    {{ ticket.created_at|date('d.m.Y H:i') }}
+                    {{ ticket.created_at|localized_datetime }}
                 </time>
             </div>
         </div>
@@ -133,7 +133,7 @@
                     {% endif %}
                     {% if ticket.resolution_due %}
                         <span class="tabular-nums">
-                            <strong>SLA:</strong> {{ ticket.resolution_due|date('d.m.Y H:i') }}
+                            <strong>SLA:</strong> {{ ticket.resolution_due|localized_datetime }}
                         </span>
                     {% endif %}
                 </div>
@@ -168,7 +168,7 @@
                                     </strong>
                                 </div>
                                 <time class="extra-small shop-text-muted tabular-nums">
-                                    {{ cm.created_at|date('d.m.Y H:i') }}
+                                    {{ cm.created_at|localized_datetime }}
                                 </time>
                             </div>
                             <div class="shop-text-heading small">{{ cm.content|e('html')|nl2br }}</div>

@@ -9,6 +9,7 @@ namespace App\Modules\Automation\Queue\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Database\Transaction\SqlTransactionManager;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\Automation\Queue\Domain\Model\QueueJob;
@@ -50,13 +51,14 @@ final readonly class SqlQueueRepository implements QueueRepositoryInterface
      */
     public function rollbackDanglingTransaction(): bool
     {
+        $rolledBack = false;
         if ($this->pdo->inTransaction()) {
             $this->pdo->rollBack();
-
-            return true;
+            $rolledBack = true;
         }
+        SqlTransactionManager::clearPendingCallbacks($this->pdo);
 
-        return false;
+        return $rolledBack;
     }
 
     public function enqueue(
@@ -249,43 +251,69 @@ final readonly class SqlQueueRepository implements QueueRepositoryInterface
         }
     }
 
-    public function updateProgress(int $jobId, int $processedItems, int $totalItems, DateTimeImmutable $now): void
-    {
+    public function updateProgress(
+        int $jobId, int $processedItems, int $totalItems, DateTimeImmutable $now, ?int $expectedAttempt = null
+    ): void {
         $tableName = SqlIdentifierValidator::quote($this->tablePrefix . 'mod_queue_records');
         $progress = $totalItems > 0 ? (int) min(100, round(($processedItems / $totalItems) * 100)) : 100;
-        $stmt = $this->pdo->prepare(
-            "UPDATE {$tableName} SET processed_items = :processed, total_items = :total, "
-            . 'progress_percent = :progress, heartbeat_at = :heartbeat_at WHERE id = :id'
-        );
-        $stmt->execute([
+        $fence = $this->buildFenceClause($expectedAttempt);
+        $params = [
             ':processed' => $processedItems, ':total' => $totalItems, ':progress' => $progress,
             ':heartbeat_at' => $now->format(self::DATE_FORMAT), ':id' => $jobId,
-        ]);
+            ':running' => QueueJob::STATUS_RUNNING,
+        ] + $fence['params'];
+        $stmt = $this->pdo->prepare(
+            "UPDATE {$tableName} SET processed_items = :processed, total_items = :total, "
+            . "progress_percent = :progress, heartbeat_at = :heartbeat_at WHERE id = :id "
+            . "AND status = :running{$fence['sql']}"
+        );
+        $stmt->execute($params);
     }
 
-    public function markCompleted(int $jobId, DateTimeImmutable $now, ?string $outputLog = null): void
-    {
+    public function markCompleted(
+        int $jobId, DateTimeImmutable $now, ?string $outputLog = null, ?int $expectedAttempt = null
+    ): void {
         $tableName = SqlIdentifierValidator::quote($this->tablePrefix . 'mod_queue_records');
+        $fence = $this->buildFenceClause($expectedAttempt);
+        $params = [
+            ':completed' => QueueJob::STATUS_COMPLETED, ':completed_at' => $now->format(self::DATE_FORMAT),
+            ':output_log' => $outputLog, ':id' => $jobId, ':running' => QueueJob::STATUS_RUNNING,
+        ] + $fence['params'];
         $stmt = $this->pdo->prepare(
             "UPDATE {$tableName} SET status = :completed, completed_at = :completed_at, "
-            . 'progress_percent = 100, output_log = :output_log WHERE id = :id'
+            . "progress_percent = 100, output_log = :output_log WHERE id = :id "
+            . "AND status = :running{$fence['sql']}"
         );
-        $stmt->execute([
-            ':completed' => QueueJob::STATUS_COMPLETED, ':completed_at' => $now->format(self::DATE_FORMAT),
-            ':output_log' => $outputLog, ':id' => $jobId,
-        ]);
+        $stmt->execute($params);
     }
 
-    public function markFailed(int $jobId, string $errorMessage, DateTimeImmutable $now): void
-    {
+    public function markFailed(
+        int $jobId, string $errorMessage, DateTimeImmutable $now, ?int $expectedAttempt = null
+    ): void {
         $tableName = SqlIdentifierValidator::quote($this->tablePrefix . 'mod_queue_records');
-        $stmt = $this->pdo->prepare(
-            "UPDATE {$tableName} SET status = :failed, failed_at = :failed_at, error_message = :err WHERE id = :id"
-        );
-        $stmt->execute([
+        $fence = $this->buildFenceClause($expectedAttempt);
+        $params = [
             ':failed' => QueueJob::STATUS_FAILED, ':failed_at' => $now->format(self::DATE_FORMAT),
-            ':err' => $errorMessage, ':id' => $jobId,
-        ]);
+            ':err' => $errorMessage, ':id' => $jobId, ':running' => QueueJob::STATUS_RUNNING,
+        ] + $fence['params'];
+        $stmt = $this->pdo->prepare(
+            "UPDATE {$tableName} SET status = :failed, failed_at = :failed_at, error_message = :err "
+            . "WHERE id = :id AND status = :running{$fence['sql']}"
+        );
+        $stmt->execute($params);
+    }
+
+    /** @return array{sql: string, params: array<string, int>} */
+    private function buildFenceClause(?int $expectedAttempt): array
+    {
+        if ($expectedAttempt === null) {
+            return ['sql' => '', 'params' => []];
+        }
+
+        return [
+            'sql'    => ' AND attempts = :expected_attempt',
+            'params' => [':expected_attempt' => $expectedAttempt],
+        ];
     }
 
     public function findById(int $jobId): ?QueueJob

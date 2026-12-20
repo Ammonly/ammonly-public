@@ -137,7 +137,9 @@ final class FileOperationsService
         $deleted = $this->deleteObsoleteFiles(
             $filesToDelete, $modGuard, $prevMap, $activeHotfixMap, $preservedModified
         );
-        $this->syncRootReleaseManifest($stagingDir);
+        if (!$manifest->isHotfix()) {
+            $this->syncRootReleaseManifest($stagingDir);
+        }
         $this->refreshPrecompiledI18nBundleMtimes($manifest);
         sort($preservedModified);
 

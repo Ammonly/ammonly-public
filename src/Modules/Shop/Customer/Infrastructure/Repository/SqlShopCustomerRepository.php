@@ -27,6 +27,7 @@ use PDO;
  */
 final readonly class SqlShopCustomerRepository implements ShopCustomerRepositoryInterface
 {
+    public const string STOREFRONT_CUSTOMER_PROFILE_CODE = 'storefront_customer';
     private const string SQL_SPECIAL_ACCESS = ' AND `special_access` = 1';
     private string $tablePrefix;
 
@@ -142,12 +143,11 @@ final readonly class SqlShopCustomerRepository implements ShopCustomerRepository
         }
         $defaults = DefaultUserRoleAssignmentResolver::resolve($this->pdo, $this->tablePrefix, null, 2);
         foreach (['profile_id', 'access_id', 'structure_id'] as $roleCol) {
-            $explicitVal = match ($roleCol) {
-                'profile_id' => $customer->profileId,
-                'access_id'  => $customer->accessId,
-                default      => null,
+            $resolvedVal = match ($roleCol) {
+                'profile_id' => $customer->profileId ?? $this->resolveStorefrontCustomerProfileId(),
+                'access_id'  => $customer->accessId ?? $defaults['access_id'],
+                default      => $defaults[$roleCol],
             };
-            $resolvedVal = $explicitVal ?? $defaults[$roleCol];
             if (
                 $resolvedVal !== null
                 && SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $usersTable, $roleCol)
@@ -157,6 +157,50 @@ final readonly class SqlShopCustomerRepository implements ShopCustomerRepository
         }
 
         return $attrs;
+    }
+
+    /**
+     * Resolves the dedicated non-admin `storefront_customer` profile ID (never profile #1 / `is_default = 1`).
+     */
+    private function resolveStorefrontCustomerProfileId(): ?int
+    {
+        $configured = $this->resolveExplicitNonAdminDefaultProfileId();
+        if ($configured !== null) {
+            return $configured;
+        }
+        $profilesTable = $this->tablePrefix . 'mod_profiles_records';
+        if (!SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $profilesTable, 'code')) {
+            return null;
+        }
+        $conds = ['`code` = :code', '`id` <> 1'];
+        if (SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $profilesTable, 'special_access')) {
+            $conds[] = '`special_access` = 1';
+        }
+        if (SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $profilesTable, 'status')) {
+            $conds[] = "`status` = 'active'";
+        }
+        $stmt = $this->pdo->prepare(
+            "SELECT `id` FROM `{$profilesTable}` WHERE " . implode(' AND ', $conds) . ' ORDER BY `id` ASC LIMIT 1'
+        );
+        $stmt->execute([':code' => self::STOREFRONT_CUSTOMER_PROFILE_CODE]);
+        $found = $stmt->fetchColumn();
+
+        return $found !== false && (int) $found > 1 ? (int) $found : null;
+    }
+
+    private function resolveExplicitNonAdminDefaultProfileId(): ?int
+    {
+        $settingsTable = $this->tablePrefix . 'core_settings_records';
+        if (!SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $settingsTable, 'setting_key')) {
+            return null;
+        }
+        $stmt = $this->pdo->prepare(
+            "SELECT `setting_value` FROM `{$settingsTable}` WHERE `setting_key` = 'default_user_profile_id' LIMIT 1"
+        );
+        $stmt->execute();
+        $raw = $stmt->fetchColumn();
+
+        return ($raw !== false && is_numeric($raw) && (int) $raw > 1) ? (int) $raw : null;
     }
 
     public function markEmailVerified(int $customerId): bool

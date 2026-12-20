@@ -63,7 +63,7 @@
                         </span>
                     </div>
                     <div class="text-secondary small mt-1">
-                        {{ item.failed_attempts_count }} failed attempts
+                        {{ trans_plural('security.failed_attempts', item.failed_attempts_count, 'security') }}
                     </div>
                 </td>
                 <td>

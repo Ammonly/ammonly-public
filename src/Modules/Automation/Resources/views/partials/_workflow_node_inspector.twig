@@ -12,54 +12,92 @@
     <div class="offcanvas-header border-bottom py-2 px-3 bg-body-tertiary">
         <div>
             <h5 class="offcanvas-title fs-4 fw-semibold m-0" id="inspector-heading">
-                Parameters node
+                {{ 'wf_inspector.heading'|trans('app')|default('Node Parameters') }}
             </h5>
-            <small class="text-body-secondary" id="inspector-node-type">Node Configuration</small>
+            <small class="text-body-secondary" id="inspector-node-type">
+                {{ 'wf_inspector.configuration'|trans('app')|default('Node Configuration') }}
+            </small>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas"
-                title="Close" aria-label="Close"></button>
+                title="{{ 'Close'|trans('app')|default('Close') }}"
+                aria-label="{{ 'Close'|trans('app')|default('Close') }}"></button>
     </div>
     <div class="offcanvas-body p-3">
         <div class="mb-3">
-            <label class="form-label fw-medium small mb-1" for="inspector-node-title">Name node</label>
+            <div class="form-label fw-medium small mb-1">
+                {{ 'wf_inspector.node_name'|trans('app')|default('Node Name') }}
+            </div>
             <div class="fw-semibold text-body" id="inspector-node-title">-</div>
         </div>
 
         <div class="mb-3 js-inspector-section-generic">
-            <label class="form-label fw-medium small mb-1" for="inspector-field-key">Key Fields</label>
+            <label class="form-label fw-medium small mb-1" for="inspector-field-key">
+                {{ 'wf_inspector.field_key'|trans('app')|default('Field Key') }}
+            </label>
             <input type="text"
                    class="form-control form-control-sm"
                    id="inspector-field-key"
-                   placeholder="np. status, priority, total_gross">
-            <div class="form-text small">Field moduleu docelowego poddawane ewaluacji or modification.</div>
+                   placeholder="{{ 'wf_inspector.field_key_ph'|trans('app')
+                       |default('e.g. status, priority, total_gross') }}">
+            <div class="form-text small">
+                {{ 'wf_inspector.field_key_help'|trans('app')
+                    |default('Target module field to evaluate or modify.') }}
+            </div>
         </div>
 
         <div class="mb-3 js-inspector-section-generic">
-            <label class="form-label fw-medium small mb-1" for="inspector-operator">Operator Logiczny</label>
+            <label class="form-label fw-medium small mb-1" for="inspector-operator">
+                {{ 'wf_inspector.operator'|trans('app')|default('Logical Operator') }}
+            </label>
             <select class="form-select form-select-sm" id="inspector-operator">
-                <option value="equals">Equal si (=)</option>
-                <option value="not_equals">Different od (!=)</option>
-                <option value="contains">Contains phrase</option>
-                <option value="is_empty">Jest empty (NULL or '')</option>
-                <option value="is_not_empty">No jest empty</option>
-                <option value="greater_than">Greater than (&gt;)</option>
-                <option value="less_than">Lesssze than (&lt;)</option>
-                <option value="is_changed">Value underwent zmianie</option>
-                <option value="changed_to">Changed na value</option>
-                <option value="changed_from_to">Changed from -> to</option>
-                <option value="in_array">In list (CSV)</option>
-                <option value="matches_regex">Matches Regex</option>
-                <option value="sla_breached">SLA Breached</option>
-                <option value="is_business_hours">Within Business Hours</option>
+                <option value="equals">{{ 'wf_inspector.op_equals'|trans('app')|default('Equals (=)') }}</option>
+                <option value="not_equals">
+                    {{ 'wf_inspector.op_not_equals'|trans('app')|default('Not equals (!=)') }}
+                </option>
+                <option value="contains">{{ 'wf_inspector.op_contains'|trans('app')|default('Contains') }}</option>
+                <option value="is_empty">
+                    {{ 'wf_inspector.op_is_empty'|trans('app')|default("Is empty (NULL or '')") }}
+                </option>
+                <option value="is_not_empty">
+                    {{ 'wf_inspector.op_is_not_empty'|trans('app')|default('Is not empty') }}
+                </option>
+                <option value="greater_than">
+                    {{ 'wf_inspector.op_gt'|trans('app')|default('Greater than (>)') }}
+                </option>
+                <option value="less_than">{{ 'wf_inspector.op_lt'|trans('app')|default('Less than (<)') }}</option>
+                <option value="is_changed">
+                    {{ 'wf_inspector.op_is_changed'|trans('app')|default('Value changed') }}
+                </option>
+                <option value="changed_to">
+                    {{ 'wf_inspector.op_changed_to'|trans('app')|default('Changed to value') }}
+                </option>
+                <option value="changed_from_to">
+                    {{ 'wf_inspector.op_changed_from_to'|trans('app')|default('Changed from -> to') }}
+                </option>
+                <option value="in_array">
+                    {{ 'wf_inspector.op_in_array'|trans('app')|default('In list (CSV)') }}
+                </option>
+                <option value="matches_regex">
+                    {{ 'wf_inspector.op_regex'|trans('app')|default('Matches Regex') }}
+                </option>
+                <option value="sla_breached">
+                    {{ 'wf_inspector.op_sla_breached'|trans('app')|default('SLA Breached') }}
+                </option>
+                <option value="is_business_hours">
+                    {{ 'wf_inspector.op_business_hours'|trans('app')|default('Within Business Hours') }}
+                </option>
             </select>
         </div>
 
         <div class="mb-3 js-inspector-section-generic">
-            <label class="form-label fw-medium small mb-1" for="inspector-value">Value / Message</label>
+            <label class="form-label fw-medium small mb-1" for="inspector-value">
+                {{ 'wf_inspector.value_or_message'|trans('app')|default('Value / Message') }}
+            </label>
             <input type="text"
                    class="form-control form-control-sm"
                    id="inspector-value"
-                   placeholder="Value oczekiwana or content error">
+                   placeholder="{{ 'wf_inspector.value_ph'|trans('app')
+                       |default('Expected value or error message') }}">
         </div>
 
         {# Contextual Email Template Inspector Section #}
@@ -212,9 +250,40 @@
             </div>
         </div>
 
+        {# Contextual Record Conversion Section #}
+        <div class="js-inspector-section-convert d-none border-top pt-3 mt-2">
+            <div class="mb-2">
+                <label class="form-label fw-medium small mb-1" for="inspector-convert-source">
+                    {{ __t('Source Module') }}
+                </label>
+                <input type="text" class="form-control form-control-sm font-monospace"
+                       id="inspector-convert-source" placeholder="quotes">
+            </div>
+            <div class="mb-2">
+                <label class="form-label fw-medium small mb-1" for="inspector-convert-target">
+                    {{ __t('Target Module') }}
+                </label>
+                <input type="text" class="form-control form-control-sm font-monospace"
+                       id="inspector-convert-target" placeholder="orders">
+            </div>
+            <div class="form-check form-switch mb-2">
+                <input class="form-check-input" type="checkbox" id="inspector-convert-mark-source" checked>
+                <label class="form-check-label small" for="inspector-convert-mark-source">
+                    {{ __t('Mark source record as converted') }}
+                </label>
+            </div>
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" id="inspector-convert-recalc-prices">
+                <label class="form-check-label small" for="inspector-convert-recalc-prices">
+                    {{ __t('Recalculate catalog prices') }}
+                </label>
+            </div>
+        </div>
+
         <output class="alert alert-info py-2 px-3 small mt-4 d-block">
             <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
-            nodes z 2 portami (zielony/czerwony) direct workflow odpowiednio dla condition True or False.
+            {{ 'wf_inspector.ports_hint'|trans('app')
+                |default('Nodes with 2 ports (green/red) route the workflow for True or False conditions.') }}
         </output>
     </div>
 </div>

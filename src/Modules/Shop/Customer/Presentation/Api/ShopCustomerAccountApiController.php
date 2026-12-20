@@ -120,8 +120,11 @@ final readonly class ShopCustomerAccountApiController
         }
 
         $params = $request->getQueryParams();
-        $limit = max(1, min(100, (int) ($params['limit'] ?? 20)));
-        $offset = max(0, (int) ($params['offset'] ?? 0));
+        $limit = max(1, min(100, (int) ($params['per_page'] ?? $params['limit'] ?? 20)));
+        $page = max(1, (int) ($params['page'] ?? 1));
+        $offset = isset($params['offset']) && !isset($params['page'])
+            ? max(0, (int) $params['offset'])
+            : ($page - 1) * $limit;
 
         $orders = $this->customerService->getCustomerOrders($customerId, $limit, $offset);
 
@@ -130,6 +133,7 @@ final readonly class ShopCustomerAccountApiController
             'count'  => count($orders),
             'offset' => $offset,
             'limit'  => $limit,
+            'meta'   => ['page' => $page, 'per_page' => $limit, 'limit' => $limit, 'offset' => $offset],
         ], 200);
     }
 

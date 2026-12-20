@@ -13,6 +13,7 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Query\Clause\Filter\RecordsTableCoOwnerPredicate;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Engine\Application\Security\Support\RecordCapabilityEvaluator;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
@@ -177,7 +178,10 @@ final readonly class RecordEmailAccessPolicy
         array &$params,
         string $paramName
     ): string {
-        if ($context->actorTierId !== 2 || $this->guard?->canView($context, 'all_companies', 'helpdesk') === true) {
+        if (
+            !TierAccessPolicy::hasCompanyIsolationForContext($context)
+            || $this->guard?->canView($context, 'all_companies', 'helpdesk') === true
+        ) {
             return '';
         }
         if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {
@@ -252,7 +256,10 @@ final readonly class RecordEmailAccessPolicy
         PermissionContext $context,
         PermissionGuard $activeGuard
     ): bool {
-        if ($context->actorTierId !== 2 || $activeGuard->canView($context, 'all_companies', 'helpdesk')) {
+        if (
+            !TierAccessPolicy::hasCompanyIsolationForContext($context)
+            || $activeGuard->canView($context, 'all_companies', 'helpdesk')
+        ) {
             return true;
         }
         if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {

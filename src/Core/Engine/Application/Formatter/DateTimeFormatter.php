@@ -8,39 +8,34 @@ namespace App\Core\Engine\Application\Formatter;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Domain\Model\Support\FieldDateTimeFormatter;
+use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
+use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
+use App\Core\Translation\Domain\Support\LocalePluralAndDateFormatter;
 use Closure;
 use DateTimeImmutable;
 use DateTimeInterface;
 
 /**
- * Universal Date and Time Formatter.
+ * Universal Application Date and Time Formatter.
  *
- * Formats database datetime/date/time values into configured presentation formats:
- * - datetime_seconds:  YYYY-MM-DD HH:mm:ss (default)
- * - datetime_short:    YYYY-MM-DD HH:mm
- * - date_only:         YYYY-MM-DD
- * - time_only:         HH:mm:ss
- * - time_short:        HH:mm
- * - relative:          Locale-aware relative time via i18n translation keys with English defaults
- * - full_microseconds: YYYY-MM-DD HH:mm:ss.uuuuuu
- * - custom format:     Any valid PHP date format string
+ * Delegates pure parsing, zero-date checks, and relative-time bucket calculation to Domain helpers
+ * while managing resettable request-scoped translator & default-locale bindings.
  *
  * @package App\Core\Engine\Application\Formatter
  */
-final class DateTimeFormatter
+final class DateTimeFormatter implements ResettableCacheInterface
 {
     public const string DEFAULT_LOCALE = 'en';
-    public const string SQL_DATETIME_FORMAT = 'Y-m-d H:i:s';
-    public const string FORMAT_DATETIME_SECONDS = 'datetime_seconds';
-    public const string FORMAT_DATETIME_SHORT = 'datetime_short';
-    public const string FORMAT_DATE_ONLY = 'date_only';
-    public const string FORMAT_TIME_ONLY = 'time_only';
-    public const string FORMAT_TIME_SHORT = 'time_short';
-    public const string FORMAT_RELATIVE = 'relative';
-    public const string FORMAT_FULL_MICROSECONDS = 'full_microseconds';
+    public const string SQL_DATETIME_FORMAT = LocalePluralAndDateFormatter::SQL_DATETIME_FORMAT;
+    public const string FORMAT_DATETIME_SECONDS = FieldDateTimeFormatter::FORMAT_DATETIME_SECONDS;
+    public const string FORMAT_DATETIME_SHORT = FieldDateTimeFormatter::FORMAT_DATETIME_SHORT;
+    public const string FORMAT_DATE_ONLY = FieldDateTimeFormatter::FORMAT_DATE_ONLY;
+    public const string FORMAT_TIME_ONLY = FieldDateTimeFormatter::FORMAT_TIME_ONLY;
+    public const string FORMAT_TIME_SHORT = FieldDateTimeFormatter::FORMAT_TIME_SHORT;
+    public const string FORMAT_RELATIVE = FieldDateTimeFormatter::FORMAT_RELATIVE;
+    public const string FORMAT_FULL_MICROSECONDS = FieldDateTimeFormatter::FORMAT_FULL_MICROSECONDS;
 
-    private const string ZERO_DATETIME = '0000-00-00 00:00:00';
-    private const string ZERO_DATE = '0000-00-00';
     private const string LOCALE_PATTERN = '/^[a-z]{2}(?:[_-][a-z]{2})?$/iD';
 
     private static ?string $defaultLocale = null;
@@ -48,8 +43,15 @@ final class DateTimeFormatter
     /** @var (Closure(string, array<string, int|string>, string): string)|null */
     private static ?Closure $translator = null;
 
+    public static function resetMemoryState(): void
+    {
+        self::$defaultLocale = null;
+        self::$translator = null;
+    }
+
     public static function setDefaultLocale(?string $locale): void
     {
+        RuntimeMemoryRegistry::register(self::class);
         if ($locale === null || trim($locale) === '') {
             self::$defaultLocale = null;
 
@@ -67,6 +69,7 @@ final class DateTimeFormatter
      */
     public static function setTranslator(?Closure $translator): void
     {
+        RuntimeMemoryRegistry::register(self::class);
         self::$translator = $translator;
     }
 
@@ -97,81 +100,31 @@ final class DateTimeFormatter
         ?string $locale = null,
         bool $wrapTag = false,
     ): string {
-        if ($value === null || $value === '' || $value === self::ZERO_DATETIME || $value === self::ZERO_DATE) {
+        if (LocalePluralAndDateFormatter::isZeroOrEmptyDate($value)) {
             return '';
         }
 
-        $date = self::parse($value);
-        if ($date === null) {
-            return (string) $value;
-        }
-
-        return match ($format) {
-            self::FORMAT_DATETIME_SECONDS    => $date->format(self::SQL_DATETIME_FORMAT),
-            self::FORMAT_DATETIME_SHORT      => $date->format('Y-m-d H:i'),
-            self::FORMAT_DATE_ONLY           => $date->format('Y-m-d'),
-            self::FORMAT_TIME_ONLY           => $date->format('H:i:s'),
-            self::FORMAT_TIME_SHORT          => $date->format('H:i'),
-            self::FORMAT_FULL_MICROSECONDS   => $date->format('Y-m-d H:i:s.u'),
-            self::FORMAT_RELATIVE, 'time_ago' => self::formatRelative($date, $locale, $wrapTag),
-            default                          => $date->format($format),
-        };
+        return FieldDateTimeFormatter::format(
+            $value,
+            $format,
+            self::resolveActiveLocale($locale),
+            $wrapTag,
+            self::$translator
+        );
     }
 
     /**
-     * Parses various raw date representations into a DateTimeImmutable instance.
-     * Date-only formats reset time components strictly to 00:00:00 via leading `!`.
+     * Parses various raw date representations into a DateTimeImmutable instance via Domain SSOT.
      */
     public static function parse(mixed $value): ?DateTimeImmutable
     {
-        if ($value instanceof DateTimeInterface) {
-            return DateTimeImmutable::createFromInterface($value);
-        }
-
-        if (is_int($value) || (is_string($value) && ctype_digit(trim($value)) && (int) trim($value) > 0)) {
-            return (new DateTimeImmutable())->setTimestamp((int) $value);
-        }
-
-        return self::parseFromString((string) $value);
-    }
-
-    private static function parseFromString(string $raw): ?DateTimeImmutable
-    {
-        $str = trim($raw);
-        if ($str === '' || $str === self::ZERO_DATETIME || $str === self::ZERO_DATE) {
-            return null;
-        }
-
-        $normalized = str_replace('T', ' ', $str);
-        $formats = ['!Y-m-d H:i:s.u', '!' . self::SQL_DATETIME_FORMAT, '!Y-m-d H:i', '!Y-m-d'];
-        $result = null;
-        foreach ($formats as $fmt) {
-            $dt = DateTimeImmutable::createFromFormat($fmt, $normalized);
-            if ($dt !== false) {
-                $result = $dt;
-                break;
-            }
-        }
-
-        if ($result === null) {
-            try {
-                $result = new DateTimeImmutable($normalized);
-            } catch (\Exception) {
-                $result = null;
-            }
-        }
-
-        return $result;
+        return LocalePluralAndDateFormatter::parseDateTime($value);
     }
 
     /**
      * Formats a datetime into locale-aware relative time via i18n keys with English fallback.
      *
-     * @param DateTimeInterface $date       The datetime to format.
-     * @param string|null       $locale     Optional target locale (defaults to active context locale).
-     * @param bool              $wrapTag    Whether to wrap output in <time> HTML tag.
      * @param (Closure(string, array<string, int|string>, string): string)|null $translator Optional override.
-     * @param int|null          $referenceTs Optional reference UNIX timestamp (defaults to current time).
      */
     public static function formatRelative(
         DateTimeInterface $date,
@@ -180,75 +133,12 @@ final class DateTimeFormatter
         ?Closure $translator = null,
         ?int $referenceTs = null,
     ): string {
-        $effectiveLocale = self::resolveActiveLocale($locale);
-        $nowTs = $referenceTs ?? (new DateTimeImmutable())->getTimestamp();
-        $diff = $nowTs - $date->getTimestamp();
-        $isFuture = $diff < 0;
-        $absDiff = abs($diff);
-
-        [$key, $count, $fallback] = self::resolveRelativeDescriptor($absDiff, $isFuture);
-        $activeTranslator = $translator ?? self::$translator;
-        $text = $fallback;
-        if ($activeTranslator !== null) {
-            $translated = trim((string) $activeTranslator($key, ['count' => $count], $effectiveLocale));
-            if ($translated !== '' && $translated !== $key) {
-                $text = strtr($translated, ['{count}' => (string) $count, '%count%' => (string) $count]);
-            }
-        }
-
-        if (!$wrapTag) {
-            return $text;
-        }
-
-        $iso = $date->format(self::SQL_DATETIME_FORMAT);
-
-        return sprintf(
-            '<time datetime="%s" title="%s">%s</time>',
-            htmlspecialchars($iso, ENT_QUOTES, 'UTF-8'),
-            htmlspecialchars($iso, ENT_QUOTES, 'UTF-8'),
-            htmlspecialchars($text, ENT_QUOTES, 'UTF-8')
+        return FieldDateTimeFormatter::formatRelative(
+            $date,
+            self::resolveActiveLocale($locale),
+            $wrapTag,
+            $translator ?? self::$translator,
+            $referenceTs
         );
-    }
-
-    /**
-     * Resolves canonical relative-time translation key, numeric count, and English fallback label.
-     *
-     * @return array{0: string, 1: int, 2: string}
-     */
-    private static function resolveRelativeDescriptor(int $diff, bool $isFuture): array
-    {
-        if ($diff < 45) {
-            return $isFuture
-                ? ['datetime.relative.in_a_moment', 0, 'in a moment']
-                : ['datetime.relative.just_now', 0, 'just now'];
-        }
-
-        [$unitKey, $amount, $singular, $plural, $compact] = self::resolveRelativeBucket($diff);
-        $key = $isFuture ? "datetime.relative.in_{$unitKey}" : "datetime.relative.{$unitKey}_ago";
-        $unitWord = $amount === 1 ? $singular : $plural;
-        $label = $compact ? "{$amount}{$singular}" : sprintf('%d %s', $amount, $unitWord);
-        $fallback = $isFuture ? "in {$label}" : "{$label} ago";
-
-        return [$key, $amount, $fallback];
-    }
-
-    /**
-     * @return array{0: string, 1: int, 2: string, 3: string, 4: bool} [unitKey, amount, singular, plural, compact]
-     */
-    private static function resolveRelativeBucket(int $diff): array
-    {
-        if ($diff < 3600) {
-            $bucket = ['minutes', max(1, (int) round($diff / 60)), 'm', 'm', true];
-        } elseif ($diff < 86400) {
-            $bucket = ['hours', (int) round($diff / 3600), 'hour', 'hours', false];
-        } elseif ($diff < 2592000) {
-            $bucket = ['days', (int) round($diff / 86400), 'day', 'days', false];
-        } elseif ($diff < 31536000) {
-            $bucket = ['months', (int) round($diff / 2592000), 'month', 'months', false];
-        } else {
-            $bucket = ['years', (int) round($diff / 31536000), 'year', 'years', false];
-        }
-
-        return $bucket;
     }
 }

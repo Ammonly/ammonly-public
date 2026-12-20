@@ -34,6 +34,10 @@
         return granted ? "granted" : "denied";
     }
 
+    function hasTrackingConsent(consent) {
+        return Boolean(consent?.analytics) || Boolean(consent?.marketing);
+    }
+
     function buildConsentPayload(consent) {
         const analytics = Boolean(consent?.analytics);
         const marketing = Boolean(consent?.marketing);
@@ -46,6 +50,66 @@
             functionality_storage: toConsentFlag(functional),
             security_storage: "granted",
         };
+    }
+
+    function isValidLoaderUrl(rawUrl, rawOrigin) {
+        if (typeof rawUrl !== "string" || typeof rawOrigin !== "string" || !rawUrl || !rawOrigin) {
+            return false;
+        }
+        try {
+            const urlCtor = globalThis.URL;
+            if (typeof urlCtor !== "function") {
+                return false;
+            }
+            const parsed = new urlCtor(rawUrl);
+            const originParsed = new urlCtor(rawOrigin);
+            if (parsed.protocol !== "https:" || originParsed.protocol !== "https:") {
+                return false;
+            }
+            if (parsed.username !== "" || parsed.password !== "" || parsed.origin !== originParsed.origin) {
+                return false;
+            }
+            return parsed.pathname.endsWith("/gtm.js") || parsed.pathname.endsWith("/gtag/js");
+        } catch {
+            return false;
+        }
+    }
+
+    function resolveScriptNonce(doc) {
+        const cur = doc?.currentScript;
+        if (cur?.nonce) {
+            return cur.nonce;
+        }
+        const attr = cur?.getAttribute?.("nonce");
+        if (attr) {
+            return attr;
+        }
+        const existing = doc?.querySelector?.("script[nonce]");
+        return existing?.nonce || existing?.getAttribute?.("nonce") || "";
+    }
+
+    function injectLoaderScript(cfg, state) {
+        if (state.loaderInjected || !isValidLoaderUrl(cfg?.loader_url, cfg?.script_origin)) {
+            return false;
+        }
+        const doc = globalThis.document;
+        if (typeof doc?.createElement !== "function") {
+            return false;
+        }
+        const script = doc.createElement("script");
+        script.async = true;
+        script.src = cfg.loader_url;
+        const nonce = resolveScriptNonce(doc);
+        if (nonce) {
+            script.nonce = nonce;
+        }
+        const target = doc.head || doc.documentElement;
+        if (typeof target?.appendChild !== "function") {
+            return false;
+        }
+        target.appendChild(script);
+        state.loaderInjected = true;
+        return true;
     }
 
     function initGoogleTag() {
@@ -77,26 +141,49 @@
             };
         }
 
-        if (cfg?.consent_mode) {
+        const doc = globalThis.document;
+        const isShop = doc?.body?.dataset?.shopConsentDecided !== undefined;
+        const effectiveConsentMode = Boolean(cfg?.consent_mode) || isShop;
+        const state = { activated: false, loaderInjected: false };
+
+        function activate() {
+            if (state.activated) {
+                return false;
+            }
+            state.activated = true;
+            globalThis.gtag("js", new Date());
+            if (cfg?.mode === "gtm") {
+                dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
+            } else {
+                globalThis.gtag("config", tagId);
+            }
+            return injectLoaderScript(cfg, state);
+        }
+
+        if (effectiveConsentMode) {
             globalThis.gtag("consent", "default", {
-                ...buildConsentPayload(cfg.consent),
+                ...buildConsentPayload(cfg?.consent),
                 wait_for_update: 500,
-            });
-            globalThis.document?.addEventListener?.("ammonly:privacy-consent-updated", (evt) => {
-                globalThis.gtag?.("consent", "update", buildConsentPayload(evt?.detail));
             });
         }
 
-        globalThis.gtag("js", new Date());
-        if (cfg?.mode === "gtm") {
-            dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
-        } else {
-            globalThis.gtag("config", tagId);
+        doc?.addEventListener?.("ammonly:privacy-consent-updated", (evt) => {
+            const detail = evt?.detail;
+            if (effectiveConsentMode || state.activated) {
+                globalThis.gtag?.("consent", "update", buildConsentPayload(detail));
+            }
+            if (hasTrackingConsent(detail)) {
+                activate();
+            }
+        });
+
+        if (hasTrackingConsent(cfg?.consent)) {
+            activate();
         }
 
         return true;
     }
 
     initGoogleTag();
-    globalThis.AmmonlyGoogleTag = { initGoogleTag, buildConsentPayload };
+    globalThis.AmmonlyGoogleTag = { initGoogleTag, buildConsentPayload, hasTrackingConsent, isValidLoaderUrl };
 })();

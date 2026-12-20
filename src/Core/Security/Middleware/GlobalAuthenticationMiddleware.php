@@ -15,15 +15,17 @@ use App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator;
 use App\Core\Security\Cryptography\TierCryptographicSigner;
 use App\Core\Security\Cryptography\TierSignaturePayload;
 use App\Core\Security\Cryptography\TierSignatureValidator;
-use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Security\Tier\Contract\TierAuthenticationPolicyInterface;
+use App\Core\Security\Tier\Policy\ConfiguredPublicApiRouteMatcher;
 use App\Core\Security\Tier\Policy\PublicSsoAndWebAuthnRouteMatcher;
 use App\Core\Security\Tier\Policy\PublicTokenPageRouteMatcher;
+use App\Core\Security\Tier\Policy\PublicWebManifestRouteMatcher;
 use App\Core\Security\Tier\Policy\RoutePathNormalizer;
 use App\Core\Security\Tier\Policy\ShopAuthenticationPolicy;
 use App\Core\Security\Tier\Service\TierAuthenticationPolicyRegistry;
 use App\Core\Tier\Application\Service\RequestTierResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Shared\Infrastructure\Http\ApiJsonResponder;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -49,7 +51,6 @@ final readonly class GlobalAuthenticationMiddleware implements MiddlewareInterfa
         '/sitemap.xml',
         '/feed.xml',
         '/google-shopping.xml',
-        '/manifest.webmanifest',
         '/login',
         '/forgot-password',
         '/reset-password',
@@ -158,6 +159,7 @@ final readonly class GlobalAuthenticationMiddleware implements MiddlewareInterfa
         }
         if (
             in_array($cleanPath, self::UNIVERSAL_PUBLIC_EXACT, true)
+            || PublicWebManifestRouteMatcher::matches($cleanPath)
             || PublicSsoAndWebAuthnRouteMatcher::matchesUniversal($cleanPath)
         ) {
             return true;
@@ -166,43 +168,7 @@ final readonly class GlobalAuthenticationMiddleware implements MiddlewareInterfa
         return array_any(
             self::UNIVERSAL_PUBLIC_PREFIXES,
             static fn(string $prefix): bool => str_starts_with($cleanPath, $prefix)
-        ) || $this->isConfiguredPublicWebhookOrPortalRoute($cleanPath);
-    }
-
-    private function isConfiguredPublicWebhookOrPortalRoute(string $cleanPath): bool
-    {
-        if (str_starts_with($cleanPath, '/api/v1/integrations/')) {
-            $allowed = RuntimeSettingResolver::getStringList('security.public_integration_webhook_paths');
-
-            return $this->matchesConfiguredSubpath($cleanPath, '/api/v1/integrations/', $allowed);
-        }
-        if (str_starts_with($cleanPath, '/api/v1/portal/')) {
-            $allowed = RuntimeSettingResolver::getStringList('security.public_portal_api_paths');
-
-            return $this->matchesConfiguredSubpath($cleanPath, '/api/v1/portal/', $allowed);
-        }
-
-        return false;
-    }
-
-    /** @param list<string> $allowedSubpaths */
-    private function matchesConfiguredSubpath(string $cleanPath, string $basePrefix, array $allowedSubpaths): bool
-    {
-        $normalizedClean = strtolower(rtrim($cleanPath, '/'));
-        foreach ($allowedSubpaths as $item) {
-            $sub = trim($item);
-            if ($sub === '') {
-                continue;
-            }
-            $candidate = str_starts_with($sub, self::API_V1_PREFIX)
-                ? strtolower(rtrim($sub, '/'))
-                : strtolower(rtrim($basePrefix . ltrim($sub, '/'), '/'));
-            if ($normalizedClean === $candidate) {
-                return true;
-            }
-        }
-
-        return false;
+        ) || ConfiguredPublicApiRouteMatcher::matches($cleanPath);
     }
 
     /**
@@ -234,14 +200,12 @@ final readonly class GlobalAuthenticationMiddleware implements MiddlewareInterfa
 
     private function hasExplicitStatelessCredentials(ServerRequestInterface $request): bool
     {
-        $hasTokenHeader = str_starts_with(trim($request->getHeaderLine('Authorization')), 'Bearer ')
+        $hasBearerOrKey = str_starts_with(trim($request->getHeaderLine('Authorization')), 'Bearer ')
             || trim($request->getHeaderLine('X-API-Key')) !== '';
-        if ($hasTokenHeader) {
-            return true;
-        }
-
-        return str_starts_with($request->getUri()->getPath(), self::API_V1_PREFIX)
+        $hasApiSignature = str_starts_with($request->getUri()->getPath(), self::API_V1_PREFIX)
             && trim($request->getHeaderLine('X-Signature')) !== '';
+
+        return $hasBearerOrKey || $hasApiSignature;
     }
 
     private function isVerifiedPanelInterTierRequest(ServerRequestInterface $request): bool
@@ -363,13 +327,13 @@ final readonly class GlobalAuthenticationMiddleware implements MiddlewareInterfa
             || str_contains(strtolower($request->getHeaderLine('Accept')), 'application/json');
 
         if ($isApi) {
-            $response = $this->responseFactory->createResponse(401)
-                ->withHeader('Content-Type', 'application/json');
-            $response->getBody()->write((string) json_encode([
-                'error'   => 'Unauthorized',
-                'message' => 'Authentication required to access this resource.',
-            ], JSON_THROW_ON_ERROR));
-            return $response;
+            return (new ApiJsonResponder($this->responseFactory))->error(
+                'Unauthorized: Authentication required to access this resource.',
+                401,
+                null,
+                'UNAUTHORIZED',
+                $request
+            );
         }
 
         $loginTarget = $policy->resolveLoginUrl($request);

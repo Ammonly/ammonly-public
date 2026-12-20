@@ -60,7 +60,8 @@ final readonly class DockerStackTemplateGenerator
         $this->writeEnvFile($envPath, $envVars);
 
         $nginxPath = $root . '/config/docker/nginx-gateway.generated.conf';
-        InstallerFileSystemHelper::writeFile($nginxPath, $this->nginxRenderer->render($blueprint, $tlsMeta), 0640);
+        $nginxConf = $this->nginxRenderer->render($blueprint, $tlsMeta, $envVars);
+        InstallerFileSystemHelper::writeFile($nginxPath, $nginxConf, 0640);
         InstallerFileSystemHelper::ensureDirectory($root . '/storage/certbot', 0755);
 
         $composePath = $root . '/docker-compose.generated.yml';
@@ -106,7 +107,8 @@ final readonly class DockerStackTemplateGenerator
 
     private function isForwardedDockerEnvKey(string $key): bool
     {
-        return preg_match('/\AAMMONLY_(?:INGRESS_|PANEL_|EXT_)[A-Z0-9_]{1,48}\z/', $key) === 1;
+        return preg_match('/\AAMMONLY_(?:INGRESS_|PANEL_|EXT_)[A-Z0-9_]{1,48}\z/', $key) === 1
+            || $key === 'AMMONLY_TRUSTED_PROXIES' || $key === 'AMMONLY_TRUST_X_REAL_IP';
     }
 
     /** @param array<string, string> $vars */
@@ -141,15 +143,17 @@ final readonly class DockerStackTemplateGenerator
             $lines[] = "  vol_{$safeTier}_cluster:\n    name: ammonly_vol_{$safeTier}_cluster";
             $lines[] = "  vol_{$safeTier}_settings:\n    name: ammonly_vol_{$safeTier}_settings";
         }
-        $lines[] = "  vol_mysql_data:\n    name: ammonly_vol_mysql_data\n\nservices:";
+        $lines[] = "  vol_maintenance_lock:\n    name: ammonly_vol_maintenance_lock\n"
+            . "  vol_mysql_data:\n    name: ammonly_vol_mysql_data\n\nservices:";
         $lines = array_merge($lines, $this->renderIngressAndDbServices($blueprint, $tlsMeta));
         foreach ($tiers as $tier) {
             $lines = array_merge($lines, $this->renderAppTierService($tier, $blueprint, $envVars));
         }
         $gotenbergImage = $blueprint->resolveDockerImage('gotenberg', self::GOTENBERG_IMAGE);
-        $lines = array_merge($lines, DockerComposeStackReconciler::buildGotenbergServiceYamlLines($gotenbergImage));
-
-        return implode("\n", $lines) . "\n";
+        return implode("\n", array_merge(
+            $lines,
+            DockerComposeStackReconciler::buildGotenbergServiceYamlLines($gotenbergImage)
+        )) . "\n";
     }
 
     /** @param array<string, string> $envVars */
@@ -160,7 +164,6 @@ final readonly class DockerStackTemplateGenerator
                 return $key;
             }
         }
-
         return null;
     }
 
@@ -239,13 +242,14 @@ final readonly class DockerStackTemplateGenerator
             '    environment:',
             '      AMMONLY_APP_PROFILE: ' . $this->yamlQuote($safeTier),
             '      APP_URL: ' . $this->yamlQuote($appUrl),
-            '      TZ: Europe/Warsaw',
-            '      DB_HOST: db_mysql',
+            '      TZ: Europe/Warsaw', '      DB_HOST: db_mysql',
             '      DB_NAME: ' . $this->yamlQuote($blueprint->dbName),
             '      DB_USER: ' . $this->yamlQuote('usr_' . $safeTier),
-            "      DB_PASS: \${{$passVar}}",
-            "      {$passVar}: \${{$passVar}}",
+            "      DB_PASS: \${{$passVar}}", "      {$passVar}: \${{$passVar}}",
             '      PDF_RENDERER_URL: http://gotenberg:3000',
+            '      AMMONLY_MAINTENANCE_LOCK_DIR: /var/www/html/storage/maintenance-lock',
+            '      TRUSTED_PROXIES: ${AMMONLY_TRUSTED_PROXIES:-}',
+            '      TRUST_X_REAL_IP: ${AMMONLY_TRUST_X_REAL_IP:-0}',
             ...$this->buildAppTierExtraEnvLines($desc, $allEnabledTiers, $envVars),
         ];
         $networkLines = $this->buildAppTierNetworkLines($desc, $envVars);
@@ -267,10 +271,7 @@ final readonly class DockerStackTemplateGenerator
             "    depends_on:\n      db_mysql:\n        condition: service_healthy\n"
                 . "      gotenberg:\n        condition: service_healthy",
             ...DockerComposeStackReconciler::buildCronSidecarServiceYamlLines(
-                $safeTier,
-                $cronVolumes,
-                $envLines,
-                $networkLines
+                $safeTier, $cronVolumes, $envLines, $networkLines
             ),
         ];
     }
@@ -282,12 +283,14 @@ final readonly class DockerStackTemplateGenerator
         bool $panelWritableCode,
     ): array {
         $tier = $desc->name;
+        $lockSuffix = $desc->isPanel ? '' : ':ro';
         $lines = [
             self::YAML_VOLUMES,
             "      - vol_{$tier}_storage:/var/www/html/storage",
+            "      - vol_maintenance_lock:/var/www/html/storage/maintenance-lock{$lockSuffix}",
             "      - vol_{$tier}_cluster:/var/www/html/storage/cluster",
             ...$this->renderSharedCodeMounts($tier, $panelWritableCode),
-            "      - vol_{$tier}_settings:/var/www/html/config/settings",
+            "      - vol_{$tier}_settings:/var/www/html/config/settings:ro",
             '      - ./storage/topology.php:/var/www/html/storage/topology.php:ro',
         ];
         $cleanRoot = rtrim($this->rootDir, '/\\');
@@ -343,12 +346,10 @@ final readonly class DockerStackTemplateGenerator
     /** @param array<string, string> $envVars @return list<string> */
     private function buildSchemaAndExtensionEnvLines(DockerTierDescriptor $desc, array $envVars): array
     {
-        $lines = $desc->isPanel
-            ? [
-                '      SQL_PASS_SCHEMA_ADMIN: ${SQL_PASS_SCHEMA_ADMIN}',
-                '      AMMONLY_DB_SCHEMA_PASS: ${SQL_PASS_SCHEMA_ADMIN}',
-            ]
-            : [];
+        $lines = $desc->isPanel ? [
+            '      SQL_PASS_SCHEMA_ADMIN: ${SQL_PASS_SCHEMA_ADMIN}',
+            '      AMMONLY_DB_SCHEMA_PASS: ${SQL_PASS_SCHEMA_ADMIN}',
+        ] : [];
         if (!$desc->mountsExtensions) {
             return $lines;
         }

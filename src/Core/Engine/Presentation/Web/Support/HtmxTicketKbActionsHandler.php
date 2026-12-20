@@ -15,7 +15,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Presentation\Web\Dto\KbVoteRequestDto;
 use App\Core\Engine\Presentation\Web\Dto\PublishKbFromTicketDto;
 use App\Core\Engine\Presentation\Web\HtmxEngineRequestHandler;
-use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use InvalidArgumentException;
 use Psr\Http\Message\ResponseInterface;
@@ -77,8 +77,11 @@ final readonly class HtmxTicketKbActionsHandler
         }
         $guard = $gw->getGuard();
         $prefix = $gw->resolveActiveTierPrefix($ctx);
-        $hdCompanyId = HelpdeskCompanyScopeResolver::resolve($guard, $ctx, $prefix, self::MODULE_KB);
-        $canSearch = $ctx->isAuthenticated()
+        $hdCompanyId = $prefix !== null
+            ? HelpdeskCompanyScopeResolver::resolve($guard, $ctx, $prefix, self::MODULE_KB)
+            : false;
+        $canSearch = $prefix !== null
+            && $ctx->isAuthenticated()
             && $guard->canView($ctx, self::MODULE_KB, self::MODULE_KB)
             && $hdCompanyId !== false;
         if (!$canSearch) {
@@ -152,15 +155,20 @@ final readonly class HtmxTicketKbActionsHandler
         }
         $guard = $gw->getGuard();
         $prefix = $gw->resolveActiveTierPrefix($ctx);
-        $hdCompanyId = HelpdeskCompanyScopeResolver::resolve($guard, $ctx, $prefix, self::MODULE_TICKETS);
-        $canPub = $ctx->isAuthenticated()
+        $ticketsTable = $prefix !== null ? $gw->resolveTicketsTable($prefix) : null;
+        $hdCompanyId = $prefix !== null
+            ? HelpdeskCompanyScopeResolver::resolve($guard, $ctx, $prefix, self::MODULE_TICKETS)
+            : false;
+        $canPub = $prefix !== null
+            && $ticketsTable !== null
+            && $ctx->isAuthenticated()
             && $guard->canView($ctx, self::MODULE_TICKETS, self::MODULE_TICKETS)
             && $guard->canAction($ctx, 'create', self::MODULE_KB)
             && $hdCompanyId !== false;
         if (!$canPub) {
             return $this->json(['error' => self::ERR_FORBIDDEN], 403);
         }
-        $ticket = $gw->fetchScopedRow($gw->resolveTicketsTable($prefix), $ticketId, $prefix, $hdCompanyId);
+        $ticket = $gw->fetchScopedRow($ticketsTable, $ticketId, $prefix, $hdCompanyId);
 
         return match (true) {
             $ticket === null || (int) ($ticket['special_access'] ?? 1) !== 1
@@ -216,8 +224,11 @@ final readonly class HtmxTicketKbActionsHandler
         }
         $guard = $gw->getGuard();
         $prefix = $gw->resolveActiveTierPrefix($ctx);
-        $hdCompanyId = HelpdeskCompanyScopeResolver::resolve($guard, $ctx, $prefix, self::MODULE_KB);
-        $canVote = $ctx->isAuthenticated()
+        $hdCompanyId = $prefix !== null
+            ? HelpdeskCompanyScopeResolver::resolve($guard, $ctx, $prefix, self::MODULE_KB)
+            : false;
+        $canVote = $prefix !== null
+            && $ctx->isAuthenticated()
             && $guard->canView($ctx, self::MODULE_KB, self::MODULE_KB)
             && $hdCompanyId !== false;
         if (!$canVote) {
@@ -242,7 +253,7 @@ final readonly class HtmxTicketKbActionsHandler
         string $prefix,
     ): bool {
         $scope = (string) ($article['visibility_scope'] ?? 'public_helpdesk');
-        $allowed = $prefix === AppTier::helpdesk()->prefix()
+        $allowed = TierAccessPolicy::hasCompanyIsolationForPrefix($prefix)
             ? ['public', 'public_helpdesk', '']
             : ['public', 'public_helpdesk', 'internal', ''];
         if (!in_array($scope, $allowed, true)) {

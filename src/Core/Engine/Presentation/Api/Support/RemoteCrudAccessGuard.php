@@ -8,6 +8,7 @@ namespace App\Core\Engine\Presentation\Api\Support;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Application\Security\ApiFieldProjectionGuard;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Service\SystemLevelResolver;
 use App\Core\Engine\Application\Service\UniversalCrudService;
@@ -149,7 +150,7 @@ final readonly class RemoteCrudAccessGuard
         PermissionContext $context,
         array $data,
     ): array {
-        $moduleName = self::resolveKnownModuleName($crudService, $moduleNameOrId);
+        [$moduleName, $declaredFields] = self::resolveKnownModuleAndFieldSet($crudService, $moduleNameOrId);
         if ($moduleName === null) {
             return $data;
         }
@@ -157,13 +158,13 @@ final readonly class RemoteCrudAccessGuard
         if (isset($data['records']) && is_array($data['records'])) {
             $data['records'] = array_values(array_map(
                 static fn(mixed $row): mixed => is_array($row)
-                    ? self::projectReadableRow($guard, $context, $moduleName, $row)
+                    ? self::projectReadableRow($guard, $context, $moduleName, $row, $declaredFields)
                     : $row,
                 $data['records']
             ));
         }
         if (isset($data['record']) && is_array($data['record'])) {
-            $data['record'] = self::projectReadableRow($guard, $context, $moduleName, $data['record']);
+            $data['record'] = self::projectReadableRow($guard, $context, $moduleName, $data['record'], $declaredFields);
         }
 
         return $data;
@@ -179,7 +180,7 @@ final readonly class RemoteCrudAccessGuard
         PermissionContext $context,
         array $input,
     ): array {
-        $moduleName = self::resolveKnownModuleName($crudService, $moduleNameOrId);
+        [$moduleName] = self::resolveKnownModuleAndFieldSet($crudService, $moduleNameOrId);
         if ($moduleName === null) {
             return $input;
         }
@@ -198,24 +199,32 @@ final readonly class RemoteCrudAccessGuard
         return $input;
     }
 
-    private static function resolveKnownModuleName(
+    /**
+     * @return array{0: ?string, 1: array<string, bool>}
+     */
+    private static function resolveKnownModuleAndFieldSet(
         UniversalCrudService $crudService,
         string $moduleNameOrId,
-    ): ?string {
+    ): array {
         $meta = $crudService->getMetadataRepository();
         try {
             $mod = ctype_digit($moduleNameOrId)
                 ? $meta->findModuleById((int) $moduleNameOrId)
                 : $meta->findModule($moduleNameOrId);
+            $declared = [];
+            foreach ($meta->findFields($mod->id) as $field) {
+                $declared[strtolower($field->fieldKey)] = true;
+            }
 
-            return $mod->name;
+            return [$mod->name, $declared];
         } catch (ModuleNotFoundException) {
-            return null;
+            return [null, []];
         }
     }
 
     /**
      * @param array<string, mixed> $row
+     * @param array<string, bool>  $declaredFields
      * @return array<string, mixed>
      */
     private static function projectReadableRow(
@@ -223,16 +232,87 @@ final readonly class RemoteCrudAccessGuard
         PermissionContext $context,
         string $moduleName,
         array $row,
+        array $declaredFields = [],
     ): array {
+        $rowLowerMap = [];
+        foreach (array_keys($row) as $rk) {
+            $rowLowerMap[strtolower((string) $rk)] = (string) $rk;
+        }
+
         $projected = [];
         foreach ($row as $key => $val) {
             $fieldKey = (string) $key;
-            if ($fieldKey === 'id' || $guard->canField($context, $moduleName, $fieldKey, 'read')) {
+            $lower = strtolower($fieldKey);
+            if (
+                !ApiFieldProjectionGuard::isPermanentlySecretKey($lower)
+                && self::isReadableRemoteFieldOrCompanion(
+                    $guard,
+                    $context,
+                    $moduleName,
+                    $fieldKey,
+                    $declaredFields,
+                    $rowLowerMap
+                )
+            ) {
                 $projected[$fieldKey] = $val;
             }
         }
 
         return $projected;
+    }
+
+    /**
+     * @param array<string, bool>   $declaredFields
+     * @param array<string, string> $rowLowerMap
+     */
+    private static function isReadableRemoteFieldOrCompanion(
+        \App\Core\Engine\Application\Security\PermissionGuard $guard,
+        PermissionContext $context,
+        string $moduleName,
+        string $fieldKey,
+        array $declaredFields,
+        array $rowLowerMap,
+    ): bool {
+        $lower = strtolower($fieldKey);
+        if ($lower === 'id' || in_array($lower, ApiFieldProjectionGuard::STRUCTURAL_READ_KEYS, true)) {
+            return $lower === 'id' || $guard->canField($context, $moduleName, $fieldKey, 'read');
+        }
+        if ($declaredFields !== [] && isset($declaredFields[$lower])) {
+            return $guard->canField($context, $moduleName, $fieldKey, 'read');
+        }
+        $companionBase = self::resolveCompanionBaseField($lower, $declaredFields, $rowLowerMap);
+        $targetField = $companionBase ?? $fieldKey;
+
+        return strtolower($targetField) === 'id' || $guard->canField($context, $moduleName, $targetField, 'read');
+    }
+
+    /**
+     * @param array<string, bool>   $declaredFields
+     * @param array<string, string> $rowLowerMap
+     */
+    private static function resolveCompanionBaseField(
+        string $lower,
+        array $declaredFields,
+        array $rowLowerMap,
+    ): ?string {
+        $structural = ApiFieldProjectionGuard::STRUCTURAL_READ_KEYS;
+        foreach (ApiFieldProjectionGuard::COMPANION_SUFFIXES as $suffix) {
+            if (!str_ends_with($lower, $suffix)) {
+                continue;
+            }
+            $baseLower = substr($lower, 0, -strlen($suffix));
+            if ($baseLower === '' || ApiFieldProjectionGuard::isPermanentlySecretKey($baseLower)) {
+                continue;
+            }
+            $isKnownBase = $declaredFields !== []
+                ? (isset($declaredFields[$baseLower]) || in_array($baseLower, $structural, true))
+                : (isset($rowLowerMap[$baseLower]) || in_array($baseLower, $structural, true));
+            if ($isKnownBase) {
+                return $rowLowerMap[$baseLower] ?? $baseLower;
+            }
+        }
+
+        return null;
     }
 
     public static function isEngineCreateAllowed(

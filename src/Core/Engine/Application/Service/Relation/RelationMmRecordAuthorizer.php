@@ -9,6 +9,7 @@ namespace App\Core\Engine\Application\Service\Relation;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
@@ -135,7 +136,7 @@ final readonly class RelationMmRecordAuthorizer
     ): bool {
         if (
             $this->guard === null
-            || $context->actorTierId !== 2
+            || !TierAccessPolicy::hasCompanyIsolationForContext($context)
             || $this->guard->canView($context, 'all_companies', $module->name)
         ) {
             return true;

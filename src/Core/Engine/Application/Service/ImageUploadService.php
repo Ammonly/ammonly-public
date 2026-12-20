@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Exception\ImageUploadException;
 use App\Core\Security\Path\SafeStoragePathResolver;
+use App\Core\Security\Validation\FileValidatorService;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use Closure;
 use InvalidArgumentException;
@@ -43,8 +44,11 @@ final class ImageUploadService implements ImageUploadServiceInterface
         self::MIME_JPEG => 'jpg', self::MIME_PNG => 'png', self::MIME_WEBP => 'webp', self::MIME_GIF => 'gif',
     ];
 
-    public function __construct(private readonly string $publicPath, private readonly ?bool $webpSupported = null)
-    {
+    public function __construct(
+        private readonly string $publicPath,
+        private readonly ?bool $webpSupported = null,
+        private readonly FileValidatorService $fileValidator = new FileValidatorService(),
+    ) {
     }
 
     /**
@@ -171,40 +175,18 @@ final class ImageUploadService implements ImageUploadServiceInterface
     /** @return array{0: int, 1: int} */
     private function assertBoundedDimensions(string $path): array
     {
-        [$width, $height] = $this->resolveDimensions($path);
-        if ($width <= 0 || $height <= 0) {
-            throw new InvalidArgumentException('Corrupted or unreadable image dimensions.');
-        }
-        $exceedsMax = $width > self::MAX_IMAGE_DIMENSION
-            || $height > self::MAX_IMAGE_DIMENSION
-            || ($width * $height) > self::MAX_IMAGE_PIXELS;
-        if ($exceedsMax) {
-            throw new InvalidArgumentException('Image dimensions exceed maximum allowed bounds (8192x8192 / 25 MP).');
-        }
+        [$width, $height] = $this->fileValidator->assertBoundedImageDimensions(
+            $path,
+            self::MAX_IMAGE_DIMENSION,
+            self::MAX_IMAGE_PIXELS
+        );
 
         return [$width, $height];
     }
 
     private function detectMimeType(string $path): string
     {
-        if (function_exists('finfo_open')) {
-            $finfo = finfo_open(FILEINFO_MIME_TYPE);
-            $mime = $finfo !== false ? finfo_file($finfo, $path) : false;
-            if (is_string($mime) && $mime !== '') {
-                return strtolower($mime);
-            }
-        }
-        $imageInfo = $this->invokeQuietly(static fn(): array|false => getimagesize($path));
-
-        return is_array($imageInfo) ? strtolower((string) $imageInfo['mime']) : 'application/octet-stream';
-    }
-
-    /** @return array{0: int, 1: int} */
-    private function resolveDimensions(string $path): array
-    {
-        $info = $this->invokeQuietly(static fn(): array|false => getimagesize($path));
-
-        return is_array($info) ? [(int) $info[0], (int) $info[1]] : [0, 0];
+        return $this->fileValidator->detectMimeFromFile($path);
     }
 
     private function reencodeMainImage(

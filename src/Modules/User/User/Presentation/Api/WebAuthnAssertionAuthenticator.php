@@ -8,6 +8,7 @@ namespace App\Modules\User\Presentation\Api;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Security\Csrf\YiiSessionCsrfTokenManager;
 use App\Core\Security\Mfa\MfaTicketIssuerInterface;
 use App\Core\Security\Mfa\MfaTicketService;
 use App\Core\Security\Mfa\WebAuthn\WebAuthnCeremonyServiceInterface;
@@ -326,6 +327,7 @@ final readonly class WebAuthnAssertionAuthenticator
         $userId = (int) $user->getId();
         if ($this->session !== null) {
             $this->session->regenerateId();
+            $this->session->set(YiiSessionCsrfTokenManager::SESSION_CSRF_KEY, bin2hex(random_bytes(32)));
             $this->session->set('user_id', $userId);
             $this->session->set('user', [
                 'id' => $userId, 'username' => $user->getUsername(), 'email' => $user->getEmail(),

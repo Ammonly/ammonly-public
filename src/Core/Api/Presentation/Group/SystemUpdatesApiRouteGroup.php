@@ -12,6 +12,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Modules\Admin\Updates\Presentation\Api\SystemHotfixesApiController;
 use App\Modules\Admin\Updates\Presentation\Api\SystemOfflineModeApiController;
 use App\Modules\Admin\Updates\Presentation\Api\SystemUpdatesApiController;
+use App\Shared\Infrastructure\Http\ApiJsonResponder;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -81,11 +82,11 @@ final readonly class SystemUpdatesApiRouteGroup
             self::PATH_OFFLINE => match ($method) {
                 'GET'   => $this->offlineApi->status($req, $ctx),
                 'PUT'   => $this->offlineApi->toggle($req, $ctx),
-                default => $this->factory->createResponse(405),
+                default => $this->methodNotAllowed('GET, PUT', $req),
             },
             self::PATH_OFFLINE_PREVIEW_TOKEN => $method === 'POST'
                 ? $this->offlineApi->issuePreviewToken($req, $ctx)
-                : $this->factory->createResponse(405),
+                : $this->methodNotAllowed('POST', $req),
             default => null,
         };
     }
@@ -99,28 +100,28 @@ final readonly class SystemUpdatesApiRouteGroup
         return match ($path) {
             self::PATH_OVERVIEW => $method === 'GET'
                 ? $this->updatesApi?->overview($req, $ctx)
-                : $this->factory->createResponse(405),
+                : $this->methodNotAllowed('GET', $req),
             self::PATH_VERIFY_INTEGRITY => $method === 'POST'
                 ? $this->updatesApi?->verifyIntegrity($req, $ctx)
-                : $this->factory->createResponse(405),
+                : $this->methodNotAllowed('POST', $req),
             self::PATH_HISTORY => $method === 'GET'
                 ? $this->updatesApi?->history($req, $ctx)
-                : $this->factory->createResponse(405),
+                : $this->methodNotAllowed('GET', $req),
             self::PATH_INSPECT => $method === 'POST'
                 ? $this->updatesApi?->inspect($req, $ctx)
-                : $this->factory->createResponse(405),
+                : $this->methodNotAllowed('POST', $req),
             self::PATH_UPLOAD_CHUNK => $method === 'POST'
                 ? $this->updatesApi?->uploadChunk($req, $ctx)
-                : $this->factory->createResponse(405),
+                : $this->methodNotAllowed('POST', $req),
             self::PATH_INSPECT_URL => $method === 'POST'
                 ? $this->updatesApi?->inspectUrl($req, $ctx)
-                : $this->factory->createResponse(405),
+                : $this->methodNotAllowed('POST', $req),
             self::PATH_APPLY => $method === 'POST'
                 ? $this->updatesApi?->apply($req, $ctx)
-                : $this->factory->createResponse(405),
+                : $this->methodNotAllowed('POST', $req),
             self::PATH_FINALIZE => $method === 'POST'
                 ? $this->updatesApi?->finalize($req, $ctx)
-                : $this->factory->createResponse(405),
+                : $this->methodNotAllowed('POST', $req),
             default => null,
         };
     }
@@ -138,16 +139,16 @@ final readonly class SystemUpdatesApiRouteGroup
         $fixed = match ($path) {
             self::PATH_HOTFIXES => $method === 'GET'
                 ? $this->hotfixesApi->list($req, $ctx)
-                : $this->factory->createResponse(405),
+                : $this->methodNotAllowed('GET', $req),
             self::PATH_HOTFIXES_INSPECT => $method === 'POST'
                 ? $this->hotfixesApi->inspectZip($req, $ctx)
-                : $this->factory->createResponse(405),
+                : $this->methodNotAllowed('POST', $req),
             self::PATH_HOTFIXES_INSPECT_URL => $method === 'POST'
                 ? $this->hotfixesApi->inspectUrl($req, $ctx)
-                : $this->factory->createResponse(405),
+                : $this->methodNotAllowed('POST', $req),
             self::PATH_HOTFIXES_APPLY => $method === 'POST'
                 ? $this->hotfixesApi->apply($req, $ctx)
-                : $this->factory->createResponse(405),
+                : $this->methodNotAllowed('POST', $req),
             default => null,
         };
         if ($fixed !== null) {
@@ -166,7 +167,7 @@ final readonly class SystemUpdatesApiRouteGroup
         if (preg_match('#^/api/v1/system/updates/hotfixes/(\d+)$#', $path, $m) === 1) {
             return $method === 'GET'
                 ? $this->hotfixesApi?->detail((int) $m[1], $req, $ctx)
-                : $this->factory->createResponse(405);
+                : $this->methodNotAllowed('GET', $req);
         }
 
         return null;
@@ -181,14 +182,21 @@ final readonly class SystemUpdatesApiRouteGroup
         if (preg_match('#^/api/v1/system/updates/history/(\d+)$#', $path, $m) === 1) {
             return $method === 'GET'
                 ? $this->updatesApi?->historyDetail((int) $m[1], $req, $ctx)
-                : $this->factory->createResponse(405);
+                : $this->methodNotAllowed('GET', $req);
         }
         if (preg_match('#^/api/v1/system/updates/staged/([a-fA-F\d]{32})$#', $path, $m) === 1) {
             return $method === 'DELETE'
                 ? $this->updatesApi?->discardStaged($m[1], $req, $ctx)
-                : $this->factory->createResponse(405);
+                : $this->methodNotAllowed('DELETE', $req);
         }
 
         return null;
+    }
+
+    private function methodNotAllowed(string $allow, ServerRequestInterface $req): ResponseInterface
+    {
+        return (new ApiJsonResponder($this->factory))
+            ->error('Method not allowed.', 405, null, 'METHOD_NOT_ALLOWED', $req)
+            ->withHeader('Allow', $allow);
     }
 }

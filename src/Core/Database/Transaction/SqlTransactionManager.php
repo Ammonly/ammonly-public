@@ -79,6 +79,31 @@ final class SqlTransactionManager implements ResettableCacheInterface
         self::$pdoRegistry = null;
     }
 
+    /**
+     * Discards any pending `afterCommit` callbacks registered for `$pdo` (e.g. after raw PDO rollback or job end).
+     */
+    public static function clearPendingCallbacks(?PDO $pdo): void
+    {
+        if ($pdo === null) {
+            return;
+        }
+        $registry = self::registry();
+        if (isset($registry[$pdo])) {
+            $registry[$pdo]->clearAfterCommitCallbacks();
+        }
+    }
+
+    public function clearAfterCommitCallbacks(): void
+    {
+        $canonical = self::forPdo($this->pdo);
+        if ($canonical !== $this) {
+            $canonical->clearAfterCommitCallbacks();
+
+            return;
+        }
+        $this->afterCommitQueue = [];
+    }
+
     public function afterCommit(callable $callback): void
     {
         $canonical = self::forPdo($this->pdo);
@@ -110,6 +135,12 @@ final class SqlTransactionManager implements ResettableCacheInterface
         }
 
         $isRoot = $this->depth === 0 && !$this->pdo->inTransaction();
+        if ($isRoot && $this->afterCommitQueue !== []) {
+            $this->afterCommitQueue = [];
+        }
+        if (!$isRoot && $this->depth === 0 && $this->afterCommitQueue !== []) {
+            error_log('[SqlTransactionManager] Entering external PDO transaction with queued afterCommit callbacks.');
+        }
         $savepoint = $this->enterBoundary($isRoot);
 
         $this->depth++;

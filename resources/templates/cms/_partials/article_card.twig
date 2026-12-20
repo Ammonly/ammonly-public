@@ -60,13 +60,13 @@
                     {% if showDateFlag and pubDate %}
                         <span>
                             <i class="bi bi-calendar3 me-1" aria-hidden="true"></i>
-                            {{- pubDate|date('Y-m-d') -}}
+                            {{- pubDate|localized_date -}}
                         </span>
                     {% endif %}
                     {% if showModFlag and modDate %}
                         <span>
                             <i class="bi bi-clock-history me-1" aria-hidden="true"></i>
-                            {{- modDate|date('Y-m-d') -}}
+                            {{- modDate|localized_date -}}
                         </span>
                     {% endif %}
                     {% if showAuthFlag and article.authorName is defined and article.authorName %}

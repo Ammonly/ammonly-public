@@ -9,6 +9,7 @@ namespace App\Core\Engine\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Engine\Application\Security\Support\RecordCapabilityEvaluator;
 use App\Core\Engine\Infrastructure\Repository\CoOwnerTableWriter;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -80,7 +81,8 @@ final readonly class UniversalRecordMergeService
         }
 
         $validatedOverrides = $this->validateFieldOverrides($moduleName, $tableName, $fieldOverrides, $context);
-        $isHelpdesk = str_starts_with($tableName, AppTier::helpdesk()->prefix()) || $context->actorTierId === 2;
+        $isHelpdesk = str_starts_with($tableName, AppTier::helpdesk()->prefix())
+            || TierAccessPolicy::hasCompanyIsolationForContext($context);
         $masterRow = $this->loadValidatedMasterRow($moduleName, $tableName, $masterId, $isHelpdesk, $context);
         $sourceRows = $this->loadValidatedSourceRows(
             $moduleName, $tableName, $cleanMergedIds, $masterRow, $isHelpdesk, $context

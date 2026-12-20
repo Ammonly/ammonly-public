@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Http\Application\Service\FileDownloadService;
 use App\Core\Security\Path\SafeStoragePathResolver;
 use App\Modules\Mail\Application\Service\WebmailAuthServiceInterface;
 use App\Modules\Mail\Domain\Contract\WebmailMessageServiceInterface;
@@ -227,19 +228,15 @@ final readonly class WebmailMessagesApiController
             if ($attachments === []) {
                 $response = $this->jsonError($this->responseFactory, 'No downloadable attachments found.', 404);
             } else {
-                $zipBinary = $this->buildZipArchiveBinary($id, $userId, $folder, $uid, $attachments);
+                $tmpZip = $this->buildZipArchiveTempFile($id, $userId, $folder, $uid, $attachments);
                 $safeUid = preg_replace('/[^a-zA-Z0-9_-]/', '', $uid) ?: 'mail';
-                $response = $this->responseFactory->createResponse(200)
-                    ->withHeader('Content-Type', 'application/zip')
-                    ->withHeader(
-                        'Content-Disposition',
-                        ContentDispositionHeader::attachment("attachments-{$safeUid}.zip")
-                    )
-                    ->withHeader('X-Content-Type-Options', 'nosniff')
-                    ->withHeader('Content-Security-Policy', "sandbox; default-src 'none'")
-                    ->withHeader('X-Frame-Options', 'DENY')
-                    ->withHeader('Content-Length', (string) strlen($zipBinary));
-                $response->getBody()->write($zipBinary);
+                $streamed = (new FileDownloadService(responseFactory: $this->responseFactory))->sendTempFile(
+                    $tmpZip,
+                    "attachments-{$safeUid}.zip",
+                    'application/zip'
+                );
+                $response = $streamed
+                    ?? $this->jsonError($this->responseFactory, 'Failed to stream attachments archive.', 500);
             }
         } catch (\OverflowException $e) {
             error_log('[WebmailMessagesApiController] ZIP size limit exceeded: ' . $e->getMessage());
@@ -255,7 +252,7 @@ final readonly class WebmailMessagesApiController
     /**
      * @param array<\App\Modules\Mail\Domain\Model\MailAttachmentDto> $attachments
      */
-    private function buildZipArchiveBinary(
+    private function buildZipArchiveTempFile(
         int $mailboxId,
         int $userId,
         string $folder,
@@ -298,14 +295,15 @@ final readonly class WebmailMessagesApiController
             $zip->close();
             $isOpen = false;
 
-            return (string) file_get_contents($tmpFile);
-        } finally {
+            return $tmpFile;
+        } catch (Exception $e) {
             if ($isOpen) {
                 $zip->close();
             }
             if (is_file($tmpFile)) {
                 unlink($tmpFile);
             }
+            throw $e;
         }
     }
 

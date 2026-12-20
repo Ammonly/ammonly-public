@@ -162,6 +162,7 @@ $removeTree(
         'src/Core/Installer/Service/MetadataCatalogSyncService.php',
         'src/Core/Installer/Service/MetadataCrmNewsletterCatalogReconciler.php',
         'src/Core/Installer/Service/MetadataCrossTierReconciler.php',
+        'src/Core/Installer/Service/MetadataIdResolver.php',
         'src/Core/Installer/Service/MetadataNewsletterAndOperationalReconciler.php',
         'src/Core/Installer/Service/MetadataPicklistIdCollisionRepairer.php',
         'src/Core/Installer/Service/MetadataStorefrontAndFieldReconciler.php',

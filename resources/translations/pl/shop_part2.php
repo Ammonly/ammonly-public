@@ -40,9 +40,13 @@ return [
     'cookie_accept_all_btn' => 'Akceptuj wszystkie',
     'cookie_banner_aria' => 'Ustawienia prywatności i plików cookies',
     'cookie_banner_desc' =>
-        'Używamy niezbędnych plików cookies do obsługi koszyka, sesji i kasy oraz opcjonalnych ustawień.',
+        'Niezbędne pliki cookies obsługują koszyk, logowanie i bezpieczne zamówienia. Za Twoją zgodą użyjemy też '
+        . 'cookies analitycznych, żeby sprawdzać, które treści są przydatne, oraz marketingowych do pomiaru '
+        . 'kampanii. Wybór zmienisz w każdej chwili w stopce strony.',
     'cookie_banner_title' => 'Prywatność i pliki cookies',
-    'cookie_cat_analytics_desc' => 'Pomagają mierzyć wydajność katalogu i ulepszać nawigację sklepu.',
+    'cookie_cat_analytics_desc' =>
+        'Statystyki odwiedzin: odsłony, źródła ruchu i przewijanie stron. Dzięki nim wiemy, które treści są '
+        . 'przydatne, i ulepszamy nawigację.',
     'cookie_cat_analytics_title' => 'Analityczne i diagnostyczne',
     'cookie_cat_essential_desc' =>
         'Wymagane do utrzymania koszyka, ochrony CSRF, logowania klienta oraz wybranego motywu.',
@@ -50,7 +54,9 @@ return [
     'cookie_cat_functional_desc' =>
         'Zapamiętują wybrany tryb widoku (siatka / matryca B2B), język interfejsu oraz preferencje.',
     'cookie_cat_functional_title' => 'Funkcjonalne i preferencje UX',
-    'cookie_cat_marketing_desc' => 'Opcjonalne rekomendacje produktowe i pomiar skuteczności kampanii.',
+    'cookie_cat_marketing_desc' =>
+        'Pomiar skuteczności kampanii reklamowych i dopasowane rekomendacje. Dane mogą trafiać do zewnętrznych '
+        . 'dostawców reklam.',
     'cookie_cat_marketing_title' => 'Marketing i personalizacja',
     'cookie_customize_btn' => 'Dostosuj',
     'cookie_essential_btn' => 'Tylko niezbędne',
@@ -307,6 +313,9 @@ return [
     'mail_rma_status_subject' => 'Zmiana statusu zgłoszenia #{complaint_number}',
     'mail_rma_submitted_intro' => 'Zarejestrowaliśmy zgłoszenie reklamacyjne RMA',
     'mail_rma_submitted_subject' => 'Przyjęto zgłoszenie reklamacyjne #{complaint_number}',
+    'mail_stock_alert_confirm_cta' => 'Potwierdź subskrypcję',
+    'mail_stock_alert_confirm_intro' => 'Potwierdź zapis na powiadomienie o dostępności produktu:',
+    'mail_stock_alert_confirm_subject' => 'Potwierdź powiadomienie o dostępności: {product_name}',
     'mail_stock_alert_cta' => 'Zobacz produkt',
     'mail_stock_alert_intro' => 'Obserwowany produkt jest ponownie dostępny w sprzedaży:',
     'mail_stock_alert_subject' => 'Produkt ponownie dostępny: {product_name}',

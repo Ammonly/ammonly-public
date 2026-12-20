@@ -108,11 +108,8 @@ final readonly class UserAccountApiRouteGroup
             return null;
         }
         if ($this->browserExtensionApi === null) {
-            $res = $this->factory->createResponse(403)->withHeader('Content-Type', 'application/json');
-            $res->getBody()->write('{"success":false,"error":{"code":"FORBIDDEN","message":"Feature unavailable."}}');
-            $res->getBody()->rewind();
-
-            return $res;
+            return (new \App\Shared\Infrastructure\Http\ApiJsonResponder($this->factory))
+                ->error('Feature unavailable.', 403, null, 'FORBIDDEN', $req);
         }
 
         $method = $req->getMethod();

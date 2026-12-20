@@ -29,6 +29,10 @@ return [
     'key_desc_cron_max_execution_time' =>
         'Maximum execution timeout in seconds allowed for a single scheduled cron job.',
     'key_desc_datagrid_default_limit' => 'Default number of rows displayed per page in DataGrid list views.',
+    'key_desc_record_360_timeline_default_limit' =>
+        'Initial number of chronological entries displayed per page in the Unified 360° Timeline.',
+    'key_desc_record_360_relation_default_limit' =>
+        'Initial row limit per right-column tab in 360° views before compact mini-pagination appears.',
     'key_desc_engine_audit_read_log' => 'Record every CRUD list/detail read access in the audit read log table.',
     'key_desc_audit_retention_days' => 'Number of days to retain CRUD create/read/update/delete audit records.',
     'key_desc_security_log_retention_days' => 'Number of days to retain authentication and security event logs.',

@@ -166,15 +166,16 @@ final readonly class ApplicationContainerBuilder
             \App\Core\Bootstrap\Provider\EngineServiceProvider::class,
             \App\Core\Bootstrap\Provider\I18nServiceProvider::class,
             \App\Core\Sync\Config\SyncModuleServiceProvider::class,
-            \App\Modules\User\Config\UserModuleServiceProvider::class,
-            \App\Modules\Mail\Config\MailModuleServiceProvider::class,
-            \App\Modules\Menu\Config\MenuModuleServiceProvider::class,
-            \App\Modules\Integrations\Config\IntegrationsServiceProvider::class,
-            \App\Modules\Map\Config\MapModuleServiceProvider::class,
+            ...ModuleDiRegistry::loadModuleProviders($basePath, $sec->activeProfile->name),
         ];
 
         return ContainerConfigurator::create(
-            array_merge($moduleDefinitions, $profileDefinitions, $coreDefinitions, $extensionDefinitions),
+            ModuleDiKeyAggregator::mergeDefinitions(
+                $moduleDefinitions,
+                $profileDefinitions,
+                $coreDefinitions,
+                $extensionDefinitions
+            ),
             $providers
         );
     }

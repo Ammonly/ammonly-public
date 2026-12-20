@@ -81,7 +81,7 @@
                                     {{ item.pageTitle()|e('html') }}
                                 </a>
                                 {% if pDate %}
-                                    <span class="small text-body-secondary">{{ pDate|date('Y-m-d') }}</span>
+                                    <span class="small text-body-secondary">{{ pDate|localized_date }}</span>
                                 {% endif %}
                             </li>
                         {% endfor %}

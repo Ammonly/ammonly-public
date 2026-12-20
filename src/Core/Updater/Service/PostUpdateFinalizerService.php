@@ -64,39 +64,39 @@ final class PostUpdateFinalizerService
     }
 
     /** @return array{0: ?DatabaseBackupService, 1: ?string} */
-    public static function createSelectiveTierBackup(
-        ?PDO $pdo,
-        ?self $finalizer,
-        ?DatabaseBackupService $explicitService,
-        AppTier $tier,
-        string $version,
-        string $backupDir,
-        callable $report,
+    public static function createFullTierBackup(
+        ?PDO $pdo, ?DatabaseBackupService $explicitService, string $version, string $backupDir, callable $report,
     ): array {
+        $pref = DatabaseBackupService::PREFIX_PRE_UPDATE;
         if ($explicitService !== null) {
             $report('db_backup', 'Creating pre-update database SQL snapshot...');
+            return [$explicitService, $explicitService->createBackup($version, $pref)];
+        }
+        if ($pdo === null) { return [null, null]; }
+        $report('db_backup', 'Creating full all-tier pre-update database SQL snapshot...');
+        $dbBackup = new DatabaseBackupService($pdo, $backupDir);
+        return [$dbBackup, $dbBackup->createBackup($version, $pref)];
+    }
 
-            return [
-                $explicitService,
-                $explicitService->createBackup($version, DatabaseBackupService::PREFIX_PRE_UPDATE),
-            ];
+    /** @return array{0: ?DatabaseBackupService, 1: ?string} */
+    public static function createSelectiveTierBackup(
+        ?PDO $pdo, ?self $finalizer, ?DatabaseBackupService $explicitService,
+        AppTier $tier, string $version, string $backupDir, callable $report,
+    ): array {
+        if ($explicitService !== null || $pdo === null) {
+            return self::createFullTierBackup($pdo, $explicitService, $version, $backupDir, $report);
         }
         $tierTables = self::discoverAffectedTierTables($pdo, $finalizer, $tier);
-        if ($pdo === null || $tierTables === []) {
-            if ($pdo !== null && $finalizer?->getSchemaSynchronizer() !== null) {
+        if ($tierTables === []) {
+            if ($finalizer?->getSchemaSynchronizer() !== null) {
                 $report('db_backup', 'Skipping SQL snapshot: 0 declarative DDL changes detected for active tier.');
             }
-
             return [null, null];
         }
-
         $report('db_backup', 'Creating selective tier SQL snapshot of affected tables...');
         $dbBackup = new DatabaseBackupService($pdo, $backupDir);
-
-        return [
-            $dbBackup,
-            $dbBackup->createSelectiveBackup($tierTables, $version, DatabaseBackupService::PREFIX_PRE_UPDATE),
-        ];
+        $path = $dbBackup->createSelectiveBackup($tierTables, $version, DatabaseBackupService::PREFIX_PRE_UPDATE);
+        return [$dbBackup, $path];
     }
 
     /** @return list<string> */

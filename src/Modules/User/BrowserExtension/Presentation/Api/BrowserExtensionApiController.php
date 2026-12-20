@@ -10,17 +10,14 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Http\Application\Service\FileDownloadService;
 use App\Modules\User\BrowserExtension\Application\DTO\{
-    BrowserExtensionHandshakeRequestDto,
-    BrowserExtensionImportBatchDto,
-    BrowserExtensionPairRequestDto,
-    BrowserExtensionPurgeRequestDto,
+    BrowserExtensionHandshakeRequestDto, BrowserExtensionImportBatchDto,
+    BrowserExtensionPairRequestDto, BrowserExtensionPurgeRequestDto,
 };
 use App\Modules\User\BrowserExtension\Application\Service\{
-    BrowserExtensionContactImportService,
-    BrowserExtensionOriginResolver,
-    BrowserExtensionPackageBuilderService,
-    BrowserExtensionSessionStateService,
+    BrowserExtensionContactImportService, BrowserExtensionOriginResolver,
+    BrowserExtensionPackageBuilderService, BrowserExtensionSessionStateService,
 };
 use App\Modules\User\BrowserExtension\Domain\Contract\BrowserExtensionFeaturePolicyInterface;
 use App\Modules\User\BrowserExtension\Domain\Exception\BrowserExtensionException;
@@ -30,14 +27,10 @@ use App\Modules\User\BrowserExtension\Domain\Service\BrowserExtensionCryptoServi
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
+use Yiisoft\Http\ContentDispositionHeader;
 use Yiisoft\Session\SessionInterface;
 
-/**
- * Session-only REST API controller for CRM Browser Extension pairing, universal Firefox `.xpi` delivery,
- * one-time `.zip` download, mutual HMAC-SHA256 handshake verification, contact import, and signed purge.
- *
- * @package App\Modules\User\BrowserExtension\Presentation\Api
- */
+/** Session-only REST API controller for CRM Browser Extension pairing, `.xpi`/`.zip`, handshake, and import. */
 final readonly class BrowserExtensionApiController
 {
     use ApiResponseTrait;
@@ -48,9 +41,12 @@ final readonly class BrowserExtensionApiController
     private const string ERR_NOT_FOUND = 'Paired browser extension not found.';
     private const string ERR_VALIDATION = 'Validation failed.';
 
+    private SessionInterface $session;
+    private ResponseFactoryInterface $factory;
     private BrowserExtensionCryptoService $crypto;
     private BrowserExtensionSessionAuthorizer $authorizer;
     private RequestValidationService $validator;
+    private ?BrowserExtensionAiApiController $aiController;
 
     public function __construct(
         private BrowserExtensionPairingRepositoryInterface $pairingRepository,
@@ -59,22 +55,31 @@ final readonly class BrowserExtensionApiController
         private BrowserExtensionSessionStateService $sessionState,
         BrowserExtensionFeaturePolicyInterface $featurePolicy,
         PermissionGuard $permissionGuard,
-        private SessionInterface $session,
-        private ResponseFactoryInterface $factory,
-        ?BrowserExtensionCryptoService $crypto = null,
-        ?BrowserExtensionOriginResolver $originResolver = null,
-        ?RequestValidationService $validator = null,
-        private ?BrowserExtensionAiApiController $aiController = null,
+        mixed ...$extraDeps
     ) {
-        $this->crypto = $crypto ?? new BrowserExtensionCryptoService();
+        /** @var SessionInterface $sess */
+        $sess = $extraDeps['session'] ?? $extraDeps[0];
+        $this->session = $sess;
+        /** @var ResponseFactoryInterface $fac */
+        $fac = $extraDeps['factory'] ?? $extraDeps[1];
+        $this->factory = $fac;
+        $rawCrypto = $extraDeps['crypto'] ?? ($extraDeps[2] ?? null);
+        $this->crypto = $rawCrypto instanceof BrowserExtensionCryptoService
+            ? $rawCrypto
+            : new BrowserExtensionCryptoService();
+        $rawOrigin = $extraDeps['originResolver'] ?? ($extraDeps[3] ?? null);
+        $originResolver = $rawOrigin instanceof BrowserExtensionOriginResolver ? $rawOrigin : null;
+        $rawVal = $extraDeps['validator'] ?? ($extraDeps[4] ?? null);
+        $this->validator = $rawVal instanceof RequestValidationService ? $rawVal : new RequestValidationService();
+        $rawAi = $extraDeps['aiController'] ?? ($extraDeps[5] ?? null);
+        $this->aiController = $rawAi instanceof BrowserExtensionAiApiController ? $rawAi : null;
         $this->authorizer = new BrowserExtensionSessionAuthorizer(
             $featurePolicy,
             $permissionGuard,
-            $session,
-            $factory,
+            $this->session,
+            $this->factory,
             $originResolver
         );
-        $this->validator = $validator ?? new RequestValidationService();
     }
 
     public function status(ServerRequestInterface $request): ResponseInterface
@@ -130,13 +135,21 @@ final readonly class BrowserExtensionApiController
             return $denied ?? $this->jsonError($this->factory, self::ERR_FORBIDDEN, 403);
         }
 
-        $xpiBytes = $this->packageBuilder->buildUniversalXpiArchive();
-        $base = $this->binaryArchiveResponse($xpiBytes, 'application/x-xpinstall');
+        [$xpiPath, $isTemp] = $this->packageBuilder->buildUniversalXpiFile();
         $forceAttachment = (string) ($request->getQueryParams()['download'] ?? '') === '1';
+        $response = $this->streamArchiveFile(
+            $xpiPath,
+            $isTemp,
+            BrowserExtensionPackageBuilderService::XPI_FILENAME,
+            'application/x-xpinstall'
+        );
 
         return $forceAttachment
-            ? $base->withHeader('Content-Disposition', 'attachment; filename="ammonly-crm-contacts-extension.xpi"')
-            : $base->withHeader('Content-Disposition', 'inline; filename="ammonly-crm-contacts-extension.xpi"');
+            ? $response
+            : $response->withHeader(
+                'Content-Disposition',
+                ContentDispositionHeader::inline(BrowserExtensionPackageBuilderService::XPI_FILENAME)
+            );
     }
 
     public function downloadPackage(ServerRequestInterface $request, string $downloadToken): ResponseInterface
@@ -152,12 +165,16 @@ final readonly class BrowserExtensionApiController
         }
 
         $locale = (string) ($this->session->get('locale') ?? 'pl');
-        $zipBytes = $this->packageBuilder->buildZipArchive(
+        $zipPath = $this->packageBuilder->buildZipArchiveTempFile(
             $ticket['origin'], $ticket['pairing_id'], $ticket['raw_key'], $ticket['key_hint'], $locale
         );
 
-        return $this->binaryArchiveResponse($zipBytes, 'application/zip')
-            ->withHeader('Content-Disposition', 'attachment; filename="ammonly-crm-contacts-extension.zip"');
+        return $this->streamArchiveFile(
+            $zipPath,
+            true,
+            BrowserExtensionPackageBuilderService::ZIP_FILENAME,
+            'application/zip'
+        );
     }
 
     public function revokePairing(ServerRequestInterface $request, int $id): ResponseInterface
@@ -240,16 +257,18 @@ final readonly class BrowserExtensionApiController
             : $this->jsonError($this->factory, 'AI Vision OCR is unavailable.', 503);
     }
 
-    private function binaryArchiveResponse(string $bytes, string $mime): ResponseInterface
-    {
-        $response = $this->factory->createResponse(200);
-        $response->getBody()->write($bytes);
-        $response->getBody()->rewind();
+    private function streamArchiveFile(
+        string $filePath,
+        bool $isTemp,
+        string $filename,
+        string $mime,
+    ): ResponseInterface {
+        $downloads = new FileDownloadService(responseFactory: $this->factory);
+        $response = $isTemp
+            ? $downloads->sendTempFile($filePath, $filename, $mime)
+            : $downloads->sendFile($filePath, $filename, false, $mime);
 
-        return $response
-            ->withHeader('Content-Type', $mime)
-            ->withHeader('Content-Security-Policy', "sandbox; default-src 'none'")
-            ->withHeader('X-Content-Type-Options', 'nosniff')
+        return ($response ?? $this->jsonError($this->factory, 'Failed to stream extension archive.', 500))
             ->withHeader(self::HEADER_CACHE_CONTROL, self::NO_STORE);
     }
 

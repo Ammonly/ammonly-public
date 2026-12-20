@@ -145,8 +145,8 @@ final readonly class SearchModuleResolver
         }
 
         return ($context !== null && $context->actorTierId > 0)
-            ? AppTier::fromTierId($context->actorTierId)->tierId()
-            : AppTier::fromProfile($this->appProfile)->tierId();
+            ? AppTier::requireFromTierId($context->actorTierId)->tierId()
+            : AppTier::requireFromProfile($this->appProfile)->tierId();
     }
 
     /**

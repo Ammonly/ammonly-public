@@ -9,6 +9,7 @@ namespace App\Core\Engine\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
@@ -247,7 +248,8 @@ final class ScopedRecordLabelBatchLoader implements ResettableCacheInterface
     ): void {
         $pk = $queryMeta['pk'];
         $moduleName = $queryMeta['module'];
-        $allowUnlinked = $queryMeta['unlinked_crm'] && ($context === null || $context->actorTierId !== 2);
+        $allowUnlinked = $queryMeta['unlinked_crm']
+            && ($context === null || !TierAccessPolicy::hasCompanyIsolationForContext($context));
         foreach ($rows as $row) {
             $idKey = isset($row[$pk]) ? trim((string) $row[$pk]) : '';
             if ($idKey === '' || !$this->isRowActive($row)) {

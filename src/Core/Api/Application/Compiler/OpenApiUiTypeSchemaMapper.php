@@ -19,31 +19,63 @@ final readonly class OpenApiUiTypeSchemaMapper
     /**
      * Builds an OpenAPI 3.1 `object` schema for a module's readable or writable field set.
      *
-     * @param array<int|string, int|string> $fields     List of field keys or `{field_key => uitype_id}` map.
-     * @param array<string, int>            $modUiTypes Optional `{field_key => uitype_id}` map.
+     * @param array<int|string, int|string> $fields       List of field keys or `{field_key => uitype_id}` map.
+     * @param array<string, int>            $modUiTypes   Optional `{field_key => uitype_id}` map.
+     * @param bool                          $isReadSchema When true, includes system columns and companion keys.
      * @return array<string, mixed>
      */
-    public static function fieldsToObjectSchema(array $fields, array $modUiTypes = []): array
-    {
-        $props = [];
+    public static function fieldsToObjectSchema(
+        array $fields,
+        array $modUiTypes = [],
+        bool $isReadSchema = false,
+    ): array {
+        $props = $isReadSchema ? self::defaultReadSystemProperties() : [];
         foreach ($fields as $key => $value) {
-            if (is_string($key) && is_int($value)) {
-                $fieldKey = $key;
-                $uiTypeId = $value;
-            } else {
-                $fieldKey = (string) $value;
-                $uiTypeId = isset($modUiTypes[$fieldKey]) ? (int) $modUiTypes[$fieldKey] : null;
+            [$fieldKey, $uiTypeId] = self::resolveFieldKeyAndUiType($key, $value, $modUiTypes);
+            if ($fieldKey === '') {
+                continue;
             }
-            if ($fieldKey !== '') {
-                $props[$fieldKey] = self::schemaForField($fieldKey, $uiTypeId);
+            $props[$fieldKey] = self::schemaForField($fieldKey, $uiTypeId);
+            if ($isReadSchema && $fieldKey !== 'id') {
+                $props[$fieldKey . '_display'] ??= ['type' => ['string', 'null']];
             }
         }
 
         return [
             'type'                 => 'object',
-            'additionalProperties' => $props === [],
+            'additionalProperties' => $isReadSchema || $props === [],
             'properties'           => $props,
         ];
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    private static function defaultReadSystemProperties(): array
+    {
+        return [
+            'id'             => self::schemaForUiType(2001),
+            'special_access' => self::schemaForUiType(6010),
+            'created_at'     => self::schemaForUiType(4002),
+            'updated_at'     => self::schemaForUiType(4002),
+        ];
+    }
+
+    /**
+     * @param array<string, int> $modUiTypes
+     * @return array{0: string, 1: ?int}
+     */
+    private static function resolveFieldKeyAndUiType(
+        int|string $key,
+        int|string $value,
+        array $modUiTypes,
+    ): array {
+        if (is_string($key) && is_int($value)) {
+            return [$key, $value];
+        }
+        $fieldKey = (string) $value;
+
+        return [$fieldKey, isset($modUiTypes[$fieldKey]) ? (int) $modUiTypes[$fieldKey] : null];
     }
 
     /**

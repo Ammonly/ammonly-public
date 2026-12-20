@@ -76,12 +76,13 @@ final readonly class PermissionContextFactory implements ResettableCacheInterfac
         }
 
         $userId = (int) $sessionUser['id'];
-        $isCrossTierSigned = $actorTierId !== $tier->tierId()
+        $isCrossTier = $actorTierId !== $tier->tierId();
+        $isCrossTierSigned = $isCrossTier
             && ($request->getAttribute('tier_signature_verified') === true
                 || $request->getAttribute('internal_subrequest') === true);
         $structIds = $isCrossTierSigned
-            ? $this->resolveSessionOnlyIdentity($sessionUser)
-            : $this->hydrateAuthoritativeIdentity($sessionUser, $tier, $userId);
+            ? $this->resolveSessionOnlyIdentity($sessionUser, true)
+            : $this->hydrateAuthoritativeIdentity($sessionUser, $tier, $userId, $isCrossTier);
         if ($structIds === null) {
             return PermissionContext::anonymous($ipAddress, $requestId, $actorTierId);
         }
@@ -150,7 +151,9 @@ final readonly class PermissionContextFactory implements ResettableCacheInterfac
 
     private function resolveTierAttributeProfile(ServerRequestInterface $request): ?string
     {
-        $reqTier = $request->getAttribute('request_tier') ?? $request->getAttribute('tier');
+        $reqTier = $request->getAttribute('request_tier')
+            ?? $request->getAttribute('tier')
+            ?? $request->getAttribute('app_tier');
         if ($reqTier instanceof AppTier) {
             return $reqTier->value;
         }
@@ -180,10 +183,11 @@ final readonly class PermissionContextFactory implements ResettableCacheInterfac
     }
 
     /** @param array<string, mixed> $sessionUser @return list<int>|null */
-    private function hydrateAuthoritativeIdentity(array &$sessionUser, AppTier $tier, int $userId): ?array
-    {
+    private function hydrateAuthoritativeIdentity(
+        array &$sessionUser, AppTier $tier, int $userId, bool $isCrossTier = false
+    ): ?array {
         if ($this->pdo === null || $userId <= 0) {
-            return $this->resolveSessionOnlyIdentity($sessionUser);
+            return $this->resolveSessionOnlyIdentity($sessionUser, $isCrossTier);
         }
 
         $dbData = $this->hydrator->loadUserIdentity($this->pdo, $tier, $userId);
@@ -219,16 +223,19 @@ final readonly class PermissionContextFactory implements ResettableCacheInterfac
         return $structIds;
     }
 
-    /**
-     * @param array<string, mixed> $sessionUser
-     * @return list<int>
-     */
-    private function resolveSessionOnlyIdentity(array &$sessionUser): array
+    /** @param array<string, mixed> $sessionUser @return list<int> */
+    private function resolveSessionOnlyIdentity(array &$sessionUser, bool $zeroForeignSurrogates = false): array
     {
         if ((bool) ($sessionUser['is_superuser'] ?? false)) {
             $sessionUser['profile_id'] = null;
             $sessionUser['access_id'] = 1;
-
+            return [];
+        }
+        if ($zeroForeignSurrogates) {
+            $sessionUser['profile_id'] = 0;
+            $sessionUser['access_id'] = 0;
+            $sessionUser['structure_ids'] = [];
+            unset($sessionUser['structure_id'], $sessionUser['company_id'], $sessionUser['parent_id']);
             return [];
         }
 

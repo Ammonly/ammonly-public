@@ -24,6 +24,14 @@
     border-color: var(--tblr-border-color, #e2e8f0); background-color: var(--tblr-card-bg, #ffffff);
 }
 
+.engine-form-field-group .form-control.flex-wrap,
+.engine-form-field-group .form-control.flex-column,
+.engine-form-field-group .form-control.js-tags-badge-container,
+.engine-form-field-group .form-control.js-shared-emails-widget {
+    height: auto;
+    min-height: 28px;
+}
+
 .engine-form-field-group .form-control:disabled,
 .engine-form-field-group .form-control[readonly],
 .engine-form-field-group .form-select:disabled,

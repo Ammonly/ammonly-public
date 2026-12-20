@@ -13,6 +13,7 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
@@ -151,27 +152,7 @@ final readonly class RecordPinService
         }
 
         try {
-            $whereClauses = ['`id` = :id'];
-            $params = [':id' => $recordId];
-
-            if (array_key_exists('special_access', $row)) {
-                $whereClauses[] = '`special_access` = 1';
-            } elseif (array_key_exists('record_status', $row)) {
-                $whereClauses[] = '`record_status` = 1';
-            }
-
-            if (
-                $this->guard !== null
-                && $context->actorTierId === 2
-                && !$this->guard->canView($context, 'all_companies', $effectiveModule)
-                && array_key_exists('company_id', $row)
-                && $context->actorCompanyId !== null
-            ) {
-                $whereClauses[] = '`company_id` = :company_id';
-                $params[':company_id'] = $context->actorCompanyId;
-            }
-
-            $whereSql = implode(' AND ', $whereClauses);
+            [$whereSql, $params] = $this->buildAtomicToggleWhere($recordId, $row, $context, $effectiveModule);
             $updateStmt = $this->pdo->prepare(
                 "UPDATE {$quotedTable} SET `is_pinned` = 1 - `is_pinned` WHERE {$whereSql}"
             );
@@ -195,6 +176,39 @@ final readonly class RecordPinService
             }
             throw $e;
         }
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array{0: string, 1: array<string, mixed>}
+     */
+    private function buildAtomicToggleWhere(
+        int $recordId,
+        array $row,
+        PermissionContext $context,
+        string $effectiveModule,
+    ): array {
+        $whereClauses = ['`id` = :id'];
+        $params = [':id' => $recordId];
+
+        if (array_key_exists('special_access', $row)) {
+            $whereClauses[] = '`special_access` = 1';
+        } elseif (array_key_exists('record_status', $row)) {
+            $whereClauses[] = '`record_status` = 1';
+        }
+
+        if (
+            $this->guard !== null
+            && TierAccessPolicy::hasCompanyIsolationForContext($context)
+            && !$this->guard->canView($context, 'all_companies', $effectiveModule)
+            && array_key_exists('company_id', $row)
+            && $context->actorCompanyId !== null
+        ) {
+            $whereClauses[] = '`company_id` = :company_id';
+            $params[':company_id'] = $context->actorCompanyId;
+        }
+
+        return [implode(' AND ', $whereClauses), $params];
     }
 
     /** @return array<string, mixed>|null */
@@ -224,7 +238,7 @@ final readonly class RecordPinService
     ): void {
         if (
             $this->guard === null
-            || $context->actorTierId !== 2
+            || !TierAccessPolicy::hasCompanyIsolationForContext($context)
             || $this->guard->canView($context, 'all_companies', $effectiveModule)
         ) {
             return;

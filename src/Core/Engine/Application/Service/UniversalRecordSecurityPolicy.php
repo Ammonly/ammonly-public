@@ -9,6 +9,7 @@ namespace App\Core\Engine\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\FieldVisibilityPolicyInterface;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy;
 use App\Core\Engine\Application\Security\Support\KnowledgeBaseVisibilityPolicy;
@@ -85,7 +86,10 @@ final readonly class UniversalRecordSecurityPolicy implements FieldVisibilityPol
             ));
         }
 
-        if ($context->actorTierId === 2 && !$this->guard->canView($context, 'all_companies', $module->name)) {
+        if (
+            TierAccessPolicy::hasCompanyIsolationForContext($context)
+            && !$this->guard->canView($context, 'all_companies', $module->name)
+        ) {
             $this->assertHelpdeskCompanyIsolation($module, $snapshot, $context);
         }
 
@@ -304,7 +308,10 @@ final readonly class UniversalRecordSecurityPolicy implements FieldVisibilityPol
         array $snapshot,
         PermissionContext $context
     ): void {
-        if ($context->actorTierId !== 2 || $this->guard->canView($context, 'all_companies', $module->name)) {
+        if (
+            !TierAccessPolicy::hasCompanyIsolationForContext($context)
+            || $this->guard->canView($context, 'all_companies', $module->name)
+        ) {
             return;
         }
         if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {
@@ -336,7 +343,10 @@ final readonly class UniversalRecordSecurityPolicy implements FieldVisibilityPol
         PermissionContext $context,
         bool $isCreate,
     ): void {
-        if ($context->actorTierId !== 2 || $this->guard->canView($context, 'all_companies', $moduleName)) {
+        if (
+            !TierAccessPolicy::hasCompanyIsolationForContext($context)
+            || $this->guard->canView($context, 'all_companies', $moduleName)
+        ) {
             return;
         }
         $hasCompanyField = array_any($fields, static fn(FieldMetadata $f): bool => $f->fieldKey === 'company_id');

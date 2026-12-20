@@ -9,6 +9,8 @@ namespace App\Modules\Automation\Application\Service\Dag;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Service\RecordConversionPipelineServiceInterface;
+use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Core\Engine\Domain\Exception\WorkflowValidationException;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
@@ -18,7 +20,7 @@ use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Automation\Application\Security\WorkflowOwnerContextResolver;
 use App\Modules\Automation\Domain\Model\{Workflow, WorkflowExecutionContext};
 use App\Modules\Automation\Domain\Service\WorkflowNodeTypeRegistry;
-use Exception;
+use Closure;
 use PDO;
 
 /** Coordinates workflow DAG action node execution, dynamic expressions, and owner capability checks. */
@@ -36,6 +38,7 @@ final readonly class WorkflowActionExecutor
     private const array DRY_RUN_SAFE_NODES = [
         'action_abort', 'action_update_field', 'action_set_field', 'action_lookup_contact',
         'node_delay_timer', 'action_merge_branches', 'node_merge', 'action_split_batches', 'node_split_in_batches',
+        'action_convert_record',
     ];
 
     private string $tablePrefix;
@@ -48,6 +51,7 @@ final readonly class WorkflowActionExecutor
     private WorkflowExpressionResolver $expressionResolver;
     private WorkflowDataTransformActionHandler $dataTransformHandler;
     private WorkflowOwnerContextResolver $ownerResolver;
+    private WorkflowSetFieldActionHandler $setFieldHandler;
 
     public function __construct(
         private ?PDO $pdo = null,
@@ -55,22 +59,25 @@ final readonly class WorkflowActionExecutor
         ?WorkflowTicketActionHandler $ticketHandler = null,
         ?WorkflowEmailActionHandler $emailHandler = null,
         ?WorkflowDocumentActionHandler $documentHandler = null,
-        ?WorkflowDelayAndSlaActionHandler $delaySlaHandler = null,
-        ?WorkflowExpressionResolver $expressionResolver = null,
-        ?WorkflowDomainLifecycleActionHandler $domainLifecycleHandler = null,
+        private ?RecordConversionPipelineServiceInterface $conversionPipeline = null,
+        ?WorkflowSetFieldActionHandler $setFieldHandler = null,
     ) {
         $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->ticketHandler = $ticketHandler ?? new WorkflowTicketActionHandler($this->pdo, $this->tablePrefix);
         $this->emailHandler = $emailHandler ?? new WorkflowEmailActionHandler($this->pdo, $this->tablePrefix);
         $this->documentHandler = $documentHandler ?? new WorkflowDocumentActionHandler($this->pdo, $this->tablePrefix);
-        $this->delaySlaHandler = $delaySlaHandler
-            ?? new WorkflowDelayAndSlaActionHandler($this->pdo, $this->tablePrefix);
-        $this->domainLifecycleHandler = $domainLifecycleHandler
-            ?? new WorkflowDomainLifecycleActionHandler($this->pdo, $this->tablePrefix);
+        $this->delaySlaHandler = new WorkflowDelayAndSlaActionHandler($this->pdo, $this->tablePrefix);
+        $this->domainLifecycleHandler = new WorkflowDomainLifecycleActionHandler($this->pdo, $this->tablePrefix);
         $this->syncScriptRegistry = new WorkflowSyncScriptRegistry();
-        $this->expressionResolver = $expressionResolver ?? new WorkflowExpressionResolver();
+        $this->expressionResolver = new WorkflowExpressionResolver();
         $this->dataTransformHandler = new WorkflowDataTransformActionHandler($this->expressionResolver);
         $this->ownerResolver = new WorkflowOwnerContextResolver($this->pdo, $this->tablePrefix);
+        $this->setFieldHandler = $setFieldHandler ?? new WorkflowSetFieldActionHandler(
+            $this->pdo,
+            $this->tablePrefix,
+            $this->expressionResolver,
+            $this->ownerResolver
+        );
     }
 
     /** Executes action node logic with dynamic expression resolution (`{{ $json.field }}`). */
@@ -95,7 +102,8 @@ final readonly class WorkflowActionExecutor
 
         return match ($nodeType) {
             'action_abort' => $this->executeActionAbort($workflow, $params),
-            'action_update_field', 'action_set_field' => $this->executeActionSetField($execContext, $params, true),
+            'action_update_field', 'action_set_field'
+                => $this->executeActionSetField($execContext, $params, true, $workflow),
             'action_lookup_contact' => $this->executeActionLookupContact($execContext),
             'action_create_ticket' => $this->executeActionCreateTicket($execContext),
             'action_send_email_template', 'action_send_email'
@@ -113,9 +121,15 @@ final readonly class WorkflowActionExecutor
             'action_send_email_with_pdf', 'action_send_email_pdf'
                 => $this->executeActionSendEmailWithPdf($execContext, $params),
             'action_archive_to_documents' => $this->executeActionArchiveToDocuments($execContext, $params),
-            'action_set_pending_timer' => $this->delaySlaHandler->executeActionSetPendingTimer($execContext, $params),
-            'action_pause_resume_sla' => $this->delaySlaHandler->executeActionPauseResumeSla($execContext, $params),
-            'action_lock_ticket' => $this->delaySlaHandler->executeActionLockTicket($execContext, $params),
+            'action_set_pending_timer' => $this->delaySlaHandler->executeActionSetPendingTimer(
+                $execContext, $params, $workflow
+            ),
+            'action_pause_resume_sla' => $this->delaySlaHandler->executeActionPauseResumeSla(
+                $execContext, $params, $workflow
+            ),
+            'action_lock_ticket' => $this->delaySlaHandler->executeActionLockTicket(
+                $execContext, $params, $workflow
+            ),
             'action_assign_round_robin' => $this->dispatchRoundRobin($execContext, $params),
             'assign_round_robin' => (new WorkflowProcessCadenceActionHandler($this->pdo, $this->tablePrefix))
                 ->executeUniversalRoundRobin($execContext, $params),
@@ -142,6 +156,9 @@ final readonly class WorkflowActionExecutor
                 => $this->domainLifecycleHandler->executeApplyStageCompletionFields($execContext, $params),
             'provision_sold_items', 'action_provision_sold_items'
                 => $this->domainLifecycleHandler->executeProvisionSoldItems($execContext, $params),
+            'action_convert_record' => (new WorkflowRecordConversionActionHandler(
+                $this->pdo, $this->tablePrefix, $this->conversionPipeline, $this->ownerResolver
+            ))->execute($execContext, $workflow, $params),
             default => $this->markUnsupportedNodeFailed($nodeId, $nodeType, $execContext),
         };
     }
@@ -237,43 +254,12 @@ final readonly class WorkflowActionExecutor
 
     /** @param array<string, mixed> $params */
     public function executeActionSetField(
-        WorkflowExecutionContext $execContext, array $params, bool $alreadyResolved = false
+        WorkflowExecutionContext $execContext,
+        array $params,
+        bool $alreadyResolved = false,
+        ?Workflow $workflow = null,
     ): WorkflowExecutionContext {
-        $field = trim((string) ($params['field_key'] ?? ''));
-        $normalizedField = strtolower($field);
-        if (
-            $normalizedField === ''
-            || in_array($normalizedField, self::PROTECTED_COLUMNS, true)
-            || !SqlIdentifierValidator::isValid($field)
-        ) {
-            return $execContext;
-        }
-
-        $rawVal = $params['field_value'] ?? ($params['value'] ?? null);
-        $val = $alreadyResolved ? $rawVal : $this->expressionResolver->resolveValue($rawVal, $execContext);
-        $current = $execContext->currentData;
-        $current[$field] = $val;
-
-        if (
-            !$execContext->dryRun
-            && $this->pdo !== null
-            && $execContext->recordId !== null
-            && $execContext->recordId > 0
-        ) {
-            $rawTable = $this->tablePrefix . 'mod_' . $execContext->moduleName . '_records';
-            if (SqlIdentifierValidator::isValid($rawTable)) {
-                try {
-                    $quotedTable = SqlIdentifierValidator::quote($rawTable);
-                    $quotedField = SqlIdentifierValidator::quote($field);
-                    $stmt = $this->pdo->prepare("UPDATE {$quotedTable} SET {$quotedField} = :val WHERE `id` = :id");
-                    $stmt->execute([':val' => $val, ':id' => $execContext->recordId]);
-                } catch (Exception $e) {
-                    error_log($e->getMessage());
-                }
-            }
-        }
-
-        return $execContext->withCurrentData($current);
+        return $this->setFieldHandler->execute($execContext, $params, $alreadyResolved, $workflow);
     }
 
     public function executeActionLookupContact(WorkflowExecutionContext $execContext): WorkflowExecutionContext

@@ -99,8 +99,8 @@ final class CsvTabularStreamReader implements TabularStreamReaderInterface
 
                 $mapped = [];
                 foreach ($headers as $idx => $headerKey) {
-                    $val = $raw[$idx] ?? '';
-                    $mapped[$headerKey] = $this->normalizeEncoding((string) $val);
+                    $val = self::stripFormulaEscape((string) ($raw[$idx] ?? ''));
+                    $mapped[$headerKey] = $this->normalizeEncoding($val);
                 }
 
                 yield $rowNum => $mapped;
@@ -170,6 +170,23 @@ final class CsvTabularStreamReader implements TabularStreamReaderInterface
             $row,
             static fn(?string $cell): bool => $cell === null || trim($cell) === ''
         );
+    }
+
+    /**
+     * Strips the single-quote formula neutralization prefix written by CsvTabularStreamWriter / XlsxTabularStreamWriter
+     * when guarding a formula trigger character or a signed number (e.g. `+48...`).
+     */
+    public static function stripFormulaEscape(string $value): string
+    {
+        if (
+            strlen($value) > 1
+            && $value[0] === "'"
+            && in_array($value[1], ['=', '+', '-', '@', "\t", "\r"], true)
+        ) {
+            return substr($value, 1);
+        }
+
+        return $value;
     }
 
     /**

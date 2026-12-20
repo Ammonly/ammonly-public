@@ -321,12 +321,16 @@ final readonly class WebmailApiController
         $params = $request->getQueryParams();
         $query = trim((string) ($params['q'] ?? ''));
         $type = trim((string) ($params['type'] ?? self::RECIP_ALL));
-        $rawLimit = (int) ($params['limit'] ?? 25);
+        $rawLimit = (int) ($params['per_page'] ?? $params['limit'] ?? 25);
         $limit = max(1, min(100, $rawLimit > 0 ? $rawLimit : 25));
+        $page = max(1, (int) ($params['page'] ?? 1));
 
         try {
             $filtered = $this->recipientSearchService?->searchRecipients($type, $query, $limit, $context) ?? [];
-            return $this->jsonSuccess($this->responseFactory, ['recipients' => $filtered]);
+            return $this->jsonSuccess($this->responseFactory, [
+                'recipients' => $filtered,
+                'meta'       => ['page' => $page, 'per_page' => $limit, 'limit' => $limit, 'offset' => 0],
+            ]);
         } catch (Exception $e) {
             error_log('[WebmailApiController] recipients endpoint error: ' . $e->getMessage());
             return $this->jsonError($this->responseFactory, 'Failed to load recipients.', 500);

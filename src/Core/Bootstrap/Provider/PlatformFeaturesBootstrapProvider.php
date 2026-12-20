@@ -24,7 +24,6 @@ use App\Modules\Mail\Application\Service\EmailContextAssociationService;
 use App\Modules\Mail\Application\Service\MailDateFormatService;
 use App\Modules\Mail\Application\Service\WebmailAuthService;
 use App\Modules\Mail\Application\Service\WebmailFolderService;
-use App\Modules\Mail\Application\Service\WebmailMessageService;
 use App\Modules\Mail\Application\Service\WebmailSenderService;
 use App\Modules\Mail\Application\Service\WebmailSyncService;
 use App\Modules\Mail\Config\WebmailPresentationBootstrapFactory;
@@ -119,11 +118,13 @@ final readonly class PlatformFeaturesBootstrapProvider
         $webmailFolder = new WebmailFolderService($pdo, $sqlMailRepo, $webmailAuth, $enc, $registry, $cache);
         $oauthTokens = new \App\Modules\Mail\Application\Service\Auth\WebmailOAuth2TokenService($enc, null, null, $pdo);
         $smimeCrypto = new \App\Modules\Mail\Application\Service\Security\SmimeCryptoService();
-        $webmailMessage = new WebmailMessageService(
-            $sqlMailRepo, $coOwnersRepo, $enc, $registry, $sanitizer,
-            new MailDateFormatService(), $this->userRepository, $cache,
-            null, null, null, null, null, null, null, $oauthTokens, $smimeCrypto
-        );
+        $msgRuntime = WebmailPresentationBootstrapFactory::createMessageRuntime([
+            'mail_repo' => $sqlMailRepo, 'co_owners' => $coOwnersRepo, 'encryption' => $enc,
+            'registry' => $registry, 'sanitizer' => $sanitizer, 'date_format' => new MailDateFormatService(),
+            'user_repo' => $this->userRepository, 'cache' => $cache, 'pdo' => $pdo,
+            'oauth_token_service' => $oauthTokens, 'smime_crypto' => $smimeCrypto,
+        ]);
+        $webmailMessage = $msgRuntime['message_service'];
         $webmailSender = new WebmailSenderService(
             $sqlMailRepo, $coOwnersRepo, $enc, $registry, null, false, $cache, null, null, $oauthTokens, $smimeCrypto
         );
@@ -159,7 +160,10 @@ final readonly class PlatformFeaturesBootstrapProvider
             'oauth_token_service' => $oauthTokens,
         ]);
 
-        $webmailSync = new WebmailSyncService($pdo, $sqlMailRepo, $enc, $registry, null, $oauthTokens);
+        $webmailSync = new WebmailSyncService(
+            $pdo, $sqlMailRepo, $enc, $registry, null, $oauthTokens,
+            $msgRuntime['folder_cache'], $msgRuntime['message_cache']
+        );
         $orgDomainService = new \App\Modules\Structure\Application\Service\OrganizationDomainService($pdo);
         $webmailApi = new WebmailApiController(
             $this->psr17Factory, $this->currentUser, $webmailAuth, $webmailFolder,
@@ -211,41 +215,24 @@ final readonly class PlatformFeaturesBootstrapProvider
         $mapGuard = isset($sec->permissionGuard) ? $sec->permissionGuard : null;
         $mapContextFactory = new PermissionContextFactory($this->session, $pdo);
         $mapWebController = new MapWebController(
-            $sec->twig,
-            $this->currentUser,
-            $this->psr17Factory,
-            $mapClient,
-            $smartLoadBalancer,
-            $mapGuard,
-            $mapContextFactory
+            $sec->twig, $this->currentUser, $this->psr17Factory, $mapClient,
+            $smartLoadBalancer, $mapGuard, $mapContextFactory
         );
         $mapHtmxController = new MapHtmxController(
-            $sec->twig,
-            $this->psr17Factory,
-            $mapClient,
+            $sec->twig, $this->psr17Factory, $mapClient,
             new \App\Modules\Map\Application\Service\MapModalApplicationService(
-                new SqlMapRecordRepository($pdo),
-                $ipGeoService
+                new SqlMapRecordRepository($pdo), $ipGeoService
             ),
-            $smartLoadBalancer,
-            $mapGuard,
-            $mapContextFactory
+            $smartLoadBalancer, $mapGuard, $mapContextFactory
         );
         $mapApiController = new MapApiController(
-            responseFactory: $this->psr17Factory,
-            geocodingService: $geocodingService,
-            routingService: $routingService,
-            db: $pdo,
-            ipGeoService: $ipGeoService,
-            loadBalancer: $smartLoadBalancer,
-            permissionGuard: $mapGuard,
-            contextFactory: $mapContextFactory
+            responseFactory: $this->psr17Factory, geocodingService: $geocodingService,
+            routingService: $routingService, db: $pdo, ipGeoService: $ipGeoService,
+            loadBalancer: $smartLoadBalancer, permissionGuard: $mapGuard, contextFactory: $mapContextFactory
         );
 
         return [
-            'apis' => [
-                'maps' => $mapApiController,
-            ],
+            'apis'     => ['maps' => $mapApiController],
             'map_web'  => $mapWebController,
             'map_htmx' => $mapHtmxController,
         ];

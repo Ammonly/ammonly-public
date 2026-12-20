@@ -73,6 +73,33 @@ final readonly class PrefixGeneratorService
         return $inputData;
     }
 
+    /**
+     * Returns field keys that will be auto-populated by active prefix rules on create (for pre-allocation validation).
+     *
+     * @param array<int, FieldMetadata> $fields
+     * @return list<string>
+     */
+    public function resolveAutoTargetFieldKeys(ModuleMetadata $module, array $fields): array
+    {
+        $prefixRules = $this->prefixRepo->findActiveByModule($module->id);
+        if ($prefixRules === []) {
+            return [];
+        }
+        $fieldsById = [];
+        foreach ($fields as $field) {
+            $fieldsById[$field->id] = $field;
+        }
+        $keys = [];
+        foreach ($prefixRules as $rule) {
+            $targetField = $fieldsById[$rule->fieldId] ?? null;
+            if ($this->isEligiblePrefixTarget($targetField, $module->primaryKey)) {
+                $keys[] = $targetField->fieldKey;
+            }
+        }
+
+        return array_values(array_unique($keys));
+    }
+
     private function isEligiblePrefixTarget(?FieldMetadata $field, string $primaryKey): bool
     {
         return $field !== null
@@ -151,17 +178,9 @@ final readonly class PrefixGeneratorService
             : $acquirer();
     }
 
-    /**
-     * Extracts a deterministic sub-series key when a pattern contains field or picklist discriminators.
-     *
-     * @param array<int, FieldMetadata> $fields
-     * @param array<string, mixed>      $data
-     */
+    /** @param array<int, FieldMetadata> $fields @param array<string, mixed> $data */
     private function resolveDynamicSeriesKey(
-        PrefixMetadata $rule,
-        array $fields,
-        array $data,
-        DateTimeImmutable $now,
+        PrefixMetadata $rule, array $fields, array $data, DateTimeImmutable $now,
     ): string {
         $pattern = trim((string) ($rule->pattern ?? ''));
         if ($pattern === '') {
@@ -216,25 +235,11 @@ final readonly class PrefixGeneratorService
         return $this->buildPrefixString($rule, $sampleNumber, $fields, $sampleData, $currentTime);
     }
 
-    /**
-     * Builds the complete prefix string based on static prefix/postfix or dynamic pattern.
-     *
-     * @param PrefixMetadata            $rule       Prefix configuration rule.
-     * @param int                       $number     Sequence number to format.
-     * @param array<int, FieldMetadata> $fields     Available module fields.
-     * @param array<string, mixed>      $data       Record data payload.
-     * @param DateTimeImmutable         $now        Current date and time.
-     * @return string Formatted prefix code.
-     */
+    /** @param array<int, FieldMetadata> $fields @param array<string, mixed> $data */
     private function buildPrefixString(
-        PrefixMetadata     $rule,
-        int                $number,
-        array              $fields,
-        array              $data,
-        DateTimeImmutable  $now,
+        PrefixMetadata $rule, int $number, array $fields, array $data, DateTimeImmutable $now,
     ): string {
         $paddedNumber = $this->padNumber($number, $rule->leadingZeros);
-
         if ($rule->pattern !== null && trim($rule->pattern) !== '') {
             return $this->interpolatePattern($rule->pattern, $rule, $paddedNumber, $fields, $data, $now);
         }
@@ -242,40 +247,14 @@ final readonly class PrefixGeneratorService
         return $rule->prefix . $paddedNumber . $rule->postfix;
     }
 
-    /**
-     * Pads an integer sequence number with leading zeros according to configuration.
-     *
-     * @param int $number       Raw sequence integer.
-     * @param int $leadingZeros Number of total digits (0 for no padding).
-     * @return string Padded numeric string.
-     */
     private function padNumber(int $number, int $leadingZeros): string
     {
-        if ($leadingZeros <= 0) {
-            return (string) $number;
-        }
-
-        return str_pad((string) $number, $leadingZeros, '0', STR_PAD_LEFT);
+        return $leadingZeros <= 0 ? (string) $number : str_pad((string) $number, $leadingZeros, '0', STR_PAD_LEFT);
     }
 
-    /**
-     * Interpolates all placeholders in a pattern string.
-     *
-     * @param string                    $pattern      Pattern template.
-     * @param PrefixMetadata            $rule         Prefix metadata rule.
-     * @param string                    $paddedNumber Pre-padded sequence number string.
-     * @param array<int, FieldMetadata> $fields       Module fields.
-     * @param array<string, mixed>      $data         Input data for picklist / relational variables.
-     * @param DateTimeImmutable         $now          Current timestamp.
-     * @return string Fully interpolated string without whitespace.
-     */
+    /** @param array<int, FieldMetadata> $fields @param array<string, mixed> $data */
     private function interpolatePattern(
-        string            $pattern,
-        PrefixMetadata    $rule,
-        string            $paddedNumber,
-        array             $fields,
-        array             $data,
-        DateTimeImmutable $now,
+        string $pattern, PrefixMetadata $rule, string $paddedNumber, array $fields, array $data, DateTimeImmutable $now,
     ): string {
         $quarter = 'Q' . (int) ceil(((int) $now->format('n')) / 3);
 
@@ -339,20 +318,9 @@ final readonly class PrefixGeneratorService
         return trim($result);
     }
 
-    /**
-     * Resolves picklist short code or string value for a pattern field tag.
-     *
-     * @param string                     $fieldKey    Field machine name.
-     * @param array<string, FieldMetadata> $fieldsByKey Indexed field metadata.
-     * @param array<string, mixed>       $data        Record input payload.
-     * @param bool                       $fallbackRaw Whether to fall back to raw string.
-     * @return string Sanitized tag value.
-     */
+    /** @param array<string, FieldMetadata> $fieldsByKey @param array<string, mixed> $data */
     private function resolveFieldTagValue(
-        string $fieldKey,
-        array  $fieldsByKey,
-        array  $data,
-        bool   $fallbackRaw
+        string $fieldKey, array $fieldsByKey, array $data, bool $fallbackRaw
     ): string {
         $val = $data[$fieldKey] ?? null;
         $field = $fieldsByKey[$fieldKey] ?? null;

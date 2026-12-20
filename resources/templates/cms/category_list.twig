@@ -107,7 +107,7 @@
                                 </td>
                                 {% if showDateCol %}
                                     <td class="d-none d-md-table-cell small text-body-secondary">
-                                        {{ pubDate ? (pubDate|date('Y-m-d')) : '-' }}
+                                        {{ pubDate ? (pubDate|localized_date) : '-' }}
                                     </td>
                                 {% endif %}
                                 {% if showReadCol %}

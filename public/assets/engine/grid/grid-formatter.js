@@ -180,7 +180,8 @@
 
     function resolveRecordDisplayTitle(record, recordId) {
         for (const k of TITLE_FIELD_KEYS) {
-            if (record[k]) return String(record[k]);
+            const val = record[`${k}_display`] ?? record[`${k}_label`] ?? record[k];
+            if (val) return String(val);
         }
         return `#${recordId}`;
     }
@@ -259,16 +260,17 @@
         }
         const uitype = resolveCellUiType(ctx.key, ctx.columnUiTypees[ctx.key]);
         const rawVal = ctx.record[ctx.key];
+        const dispVal = ctx.record[`${ctx.key}_display`] ?? ctx.record[`${ctx.key}_label`] ?? rawVal;
         const renderer = resolveCellRenderer(ctx.renderers, uitype, ctx.defaultRenderer);
         const relModule = ctx.columnRelModules[ctx.key] || '';
         const canViewRel = ctx.columnCanViewRel?.[ctx.key];
         const renderedContent = typeof renderer === 'function'
             ? renderer.call(ctx.renderers, rawVal, ctx.key, ctx.record, relModule, ctx.moduleName, canViewRel)
-            : ctx.defaultRenderer(rawVal);
+            : ctx.defaultRenderer(dispVal);
 
         const explicitTitle = Boolean(ctx.state?.columnIsTitle?.[ctx.key] || ctx.columnUiTypees?.[ctx.key]?.isTitle);
         const isTitleCandidate = ctx.key === ctx.titleKey || explicitTitle || isTitleField(ctx.key, uitype);
-        const hasNonEmptyVal = rawVal !== null && rawVal !== undefined && String(rawVal).trim() !== '';
+        const hasNonEmptyVal = dispVal !== null && dispVal !== undefined && String(dispVal).trim() !== '';
         const alreadyHasAnchor = containsExistingAnchor(renderedContent);
         if (alreadyHasAnchor && ctx.rowLinkState && isTitleCandidate) {
             ctx.rowLinkState.linked = true;
@@ -276,7 +278,7 @@
 
         let contentElement = renderedContent;
         if (isTitleCandidate && ctx.record.id && !alreadyHasAnchor && hasNonEmptyVal) {
-            contentElement = wrapWithRecordLink(renderedContent, formatValue(rawVal), ctx);
+            contentElement = wrapWithRecordLink(renderedContent, formatValue(dispVal), ctx);
         } else if (
             ctx.key === ctx.titleKey
             && ctx.record.id

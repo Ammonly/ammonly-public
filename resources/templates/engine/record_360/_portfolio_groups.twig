@@ -56,8 +56,12 @@
                     ? (current_base ~ tab.create_url) : tab.create_url %}
                 {% set list_href = (current_base and not (tab.list_url starts with current_base))
                     ? (current_base ~ tab.list_url) : tab.list_url %}
+                {% set tab_rows = tab.paged_items|default(tab.items|default([])) %}
+                {% set tab_limit = tab.page_limit|default(5) %}
+                {% set tab_allowed = tab.allowed_limits|default([3, 5, 10, 15, 25]) %}
                 <div class="engine-r360-tab-pane {{ loop.first ? '' : 'd-none' }}"
                      id="{{ pane_id|e('html_attr') }}"
+                     data-r360-paged-scope="1"
                      role="tabpanel">
                     {# Subheader with optional Monetary/Hours Sum + Add & Show All buttons #}
                     <div class="px-3 py-2 bg-body-tertiary border-bottom d-flex flex-wrap
@@ -101,13 +105,14 @@
                         </div>
                     </div>
 
-                    {# Compact Top-5 Rows List #}
-                    <div class="divide-y">
-                        {% for item in tab.items %}
+                    {# Paginated Rows List (Mini-Pagination Shown Above Active Limit) #}
+                    <div class="divide-y" data-r360-paged-list="1">
+                        {% for item in tab_rows %}
                             {% set item_url = (current_base and not (item.url starts with current_base))
                                 ? (current_base ~ item.url) : item.url %}
                             <div class="px-3 py-2 d-flex align-items-center justify-content-between gap-2
-                                        engine-r360-portfolio-row">
+                                        engine-r360-portfolio-row{{ loop.index > tab_limit ? ' d-none' : '' }}"
+                                 data-r360-paged-row="1">
                                 <div class="min-w-0 flex-grow-1">
                                     <a href="{{ item_url|e('html_attr') }}"
                                        class="fw-medium text-body text-decoration-none d-block text-truncate
@@ -137,6 +142,12 @@
                             </div>
                         {% endfor %}
                     </div>
+                    {% include 'engine/record_360/_mini_pagination.twig' with {
+                        'total_count': tab_rows|length,
+                        'page_limit': tab_limit,
+                        'allowed_limits': tab_allowed,
+                        'target_module': tab.target_module
+                    } only %}
                 </div>
             {% endfor %}
         </div>

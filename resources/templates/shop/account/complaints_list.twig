@@ -94,7 +94,7 @@
                                 'title': rma_no,
                                 'title_href': acc_base ~ '/account/complaints/' ~ cmp.id,
                                 'mono_title': true,
-                                'subtitle': cmp.created_at|date('d.m.Y H:i'),
+                                'subtitle': cmp.created_at|localized_datetime,
                                 'badge_label': st_lbl,
                                 'badge_kind': st_kind,
                                 'pairs': [
@@ -180,7 +180,7 @@
                                         </a>
                                     </td>
                                     <td class="shop-text-muted small tabular-nums">
-                                        {{- cmp.created_at|date('d.m.Y H:i') -}}
+                                        {{- cmp.created_at|localized_datetime -}}
                                     </td>
                                     <td>
                                         <span>{{ sol_lbl|e('html') }}</span>

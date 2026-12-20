@@ -72,17 +72,26 @@ final class ModuleBuilderService implements ModuleBuilderServiceInterface
             $createdPhysicalTable = $basic->tableName;
             $this->provisioningService->grantTableDmlToTierUser($basic->tableName);
 
-            $this->pdo->beginTransaction();
-            $moduleId = $this->insertModuleCatalogRow($basic, $activeTier, $now, $userId);
-            $secMap = $this->schemaManager->insertSections($moduleId, $normalized->sections, $userId, $now);
-            $this->schemaManager->insertFields(
-                $moduleId, $normalized->fields, $secMap, $basic->tableAlias, $userId, $now
-            );
-            $this->schemaManager->insertFilters($moduleId, $normalized->filters, $userId, $now);
-            $this->schemaManager->insertRelations($moduleId, $normalized->relations, $userId, $now);
-            $this->provisioningService->grantInitialPermissions($moduleId, $basic->name, $activeTier->tierId());
-            $this->provisioningService->registerNavigationMenuItem($basic, $userId);
-            $this->pdo->commit();
+            $persistMetadata = function () use ($basic, $activeTier, $normalized, $now, $userId): int {
+                $this->pdo->beginTransaction();
+                $moduleId = $this->insertModuleCatalogRow($basic, $activeTier, $now, $userId);
+                $secMap = $this->schemaManager->insertSections($moduleId, $normalized->sections, $userId, $now);
+                $this->schemaManager->insertFields(
+                    $moduleId, $normalized->fields, $secMap, $basic->tableAlias, $userId, $now
+                );
+                $this->schemaManager->insertFilters($moduleId, $normalized->filters, $userId, $now);
+                $this->schemaManager->insertRelations($moduleId, $normalized->relations, $userId, $now);
+                $this->provisioningService->grantInitialPermissions($moduleId, $basic->name, $activeTier->tierId());
+                $this->provisioningService->registerNavigationMenuItem($basic, $userId);
+                $this->pdo->commit();
+
+                return $moduleId;
+            };
+            $isMysql = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+            $moduleId = $isMysql
+                ? (int) \App\Core\Concurrency\Application\Service\DistributedLockService::createMysql($this->pdo)
+                    ->executeSynchronized('module_id_alloc:' . $this->tablePrefix, $persistMetadata, 10)
+                : $persistMetadata();
             $createdPhysicalTable = null;
         } catch (Exception $e) {
             if ($this->pdo->inTransaction()) {

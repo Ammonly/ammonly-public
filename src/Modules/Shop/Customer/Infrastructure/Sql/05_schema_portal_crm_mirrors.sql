@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS `s_mod_quotes_records` (
   `crm_company_id` int(10) unsigned DEFAULT NULL,
   `user_id` int(10) unsigned DEFAULT NULL,
   `cart_id` int(10) unsigned DEFAULT NULL,
+  `order_id` int(10) unsigned DEFAULT NULL,
+  `ordered_at` datetime(6) DEFAULT NULL,
   `valid_until` date DEFAULT NULL,
   `currency` varchar(16) NOT NULL DEFAULT 'EUR',
   `subtotal` decimal(15,2) NOT NULL DEFAULT 0.00,
@@ -34,7 +36,8 @@ CREATE TABLE IF NOT EXISTS `s_mod_quotes_records` (
   KEY `idx_shop_quotes_user` (`user_id`, `special_access`),
   KEY `idx_shop_quotes_comp` (`company_id`, `special_access`),
   KEY `idx_shop_quotes_crm_comp` (`crm_company_id`, `special_access`),
-  KEY `idx_shop_quotes_crm_id` (`crm_quote_id`)
+  KEY `idx_shop_quotes_crm_id` (`crm_quote_id`),
+  KEY `idx_shop_quotes_order` (`order_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `s_mod_contracts_records` (

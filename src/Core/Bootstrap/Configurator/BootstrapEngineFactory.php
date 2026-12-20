@@ -10,55 +10,43 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Navigation\RecordNavigationService;
 use App\Core\Engine\Application\Persistence\UniversalPersistenceManager;
-use App\Core\Engine\Application\Query\RelationResolver;
-use App\Core\Engine\Application\Query\UniversalQueryBuilder;
+use App\Core\Engine\Application\Query\{RelationResolver, UniversalQueryBuilder};
+use App\Core\Engine\Application\Registry\{UiTypeRegistry, UiTypeRegistryFactory};
 use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Application\Service\PrefixGeneratorService;
-use App\Core\Engine\Application\Service\UniversalCrudCollaborators;
-use App\Core\Engine\Application\Service\UniversalCrudService;
+use App\Core\Engine\Application\Service\{
+    HierarchyService, PrefixGeneratorService, RecordFavoriteService,
+    RecordPinService, RelationMmManager, UniversalCrudCollaborators,
+    UniversalCrudService, UniversalCrudServiceInterface,
+};
 use App\Core\Engine\Application\Transformer\DefaultTransformersFactory;
-use App\Core\Engine\Application\Validator\UniversalValidationEngine;
+use App\Core\Engine\Application\Validator\{UiTypeValidator, UniversalValidationEngine};
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
-use App\Core\Engine\Application\Service\HierarchyService;
-use App\Core\Engine\Application\Service\RecordFavoriteService;
-use App\Core\Engine\Application\Service\RecordPinService;
-use App\Core\Engine\Application\Service\RelationMmManager;
-use App\Core\Engine\Infrastructure\Repository\SqlPrefixRepository;
-use App\Core\Engine\Presentation\Api\CentralEngineApiController;
-use App\Core\Engine\Presentation\Api\FilterColumnsApiController;
-use App\Core\Engine\Presentation\Api\GridWidgetApiController;
-use App\Core\Engine\Presentation\Api\GridWidgetManagementApiController;
-use App\Core\Engine\Presentation\Api\KanbanApiController;
-use App\Core\Engine\Presentation\Api\MediaUploadApiController;
-use App\Core\Engine\Presentation\Api\ModuleFieldsApiController;
-use App\Core\Engine\Presentation\Api\ModuleRelationsApiController;
-use App\Core\Engine\Presentation\Api\PicklistValuesApiController;
-use App\Core\Engine\Presentation\Api\RelationMmApiController;
-use App\Core\Engine\Infrastructure\Repository\SqlFilterUserColumnsRepository;
-use App\Core\Translation\Presentation\Api\LanguageTranslationsApiController;
+use App\Core\Engine\Infrastructure\Repository\{SqlFilterUserColumnsRepository, SqlPrefixRepository};
+use App\Core\Engine\Presentation\Api\{
+    CentralEngineApiController, FilterColumnsApiController, GridWidgetApiController,
+    GridWidgetManagementApiController, KanbanApiController, MediaUploadApiController,
+    ModuleFieldsApiController, ModuleRelationsApiController, PicklistValuesApiController, RelationMmApiController,
+};
 use App\Core\Engine\Presentation\Web\CentralEngineWebController;
+use App\Core\Translation\Presentation\Api\LanguageTranslationsApiController;
 use App\Modules\About\Presentation\Web\AboutRequirementsWebController;
 use App\Modules\Admin\SystemApi\Application\Hook\SystemApiCrudLifecycleHook;
-use App\Modules\Admin\SystemApi\Infrastructure\Repository\SqlApiAccountAdminRepository;
-use App\Modules\Admin\SystemApi\Infrastructure\Repository\SqlSecurityConfigVersionRepository;
+use App\Modules\Admin\SystemApi\Infrastructure\Repository\{
+    SqlApiAccountAdminRepository, SqlSecurityConfigVersionRepository,
+};
 use App\Modules\Automation\Application\Service\WorkflowDagEngine;
 use App\Modules\Automation\Presentation\Api\WorkflowApiController;
-use App\Modules\Comments\Application\Service\CommentMentionsQueryService;
-use App\Modules\Comments\Application\Service\CommentService;
+use App\Modules\Comments\Application\Service\{CommentMentionsQueryService, CommentService};
 use App\Modules\Comments\Presentation\Api\CommentsApiController;
-use App\Modules\Comments\Presentation\Htmx\CommentsHtmxController;
-use App\Modules\Comments\Presentation\Htmx\MentionsHtmxController;
-use App\Modules\Comments\Presentation\Web\CommentAttachmentDownloadWebController;
-use App\Modules\Comments\Presentation\Web\MentionsWebController;
-use App\Modules\Documents\Application\Service\DocumentFolderService;
-use App\Modules\Documents\Application\Service\DocumentUploadService;
-use App\Modules\Documents\Application\Service\DocumentVersioningService;
+use App\Modules\Comments\Presentation\Htmx\{CommentsHtmxController, MentionsHtmxController};
+use App\Modules\Comments\Presentation\Web\{CommentAttachmentDownloadWebController, MentionsWebController};
+use App\Modules\Documents\Application\Service\{
+    DocumentFolderService, DocumentUploadService, DocumentVersioningService,
+};
 use App\Modules\Documents\Infrastructure\Repository\SqlDocumentFolderRepository;
-use App\Modules\Documents\Presentation\Api\DocumentApiController;
-use App\Modules\Documents\Presentation\Api\DocumentFolderApiController;
+use App\Modules\Documents\Presentation\Api\{DocumentApiController, DocumentFolderApiController};
 use App\Modules\Documents\Presentation\Web\DocumentDownloadWebController;
-use App\Modules\Projects\Application\Service\ProjectGanttDataTransformer;
-use App\Modules\Projects\Application\Service\ProjectTaskKanbanRollupService;
+use App\Modules\Projects\Application\Service\{ProjectGanttDataTransformer, ProjectTaskKanbanRollupService};
 use App\Modules\Projects\Infrastructure\Repository\SqlProjectGanttRepository;
 use App\Modules\Projects\Presentation\Api\ProjectGanttApiController;
 
@@ -67,6 +55,7 @@ final readonly class BootstrapEngineFactory
 {
     public UniversalCrudService $universalCrudService;
     public PermissionGuard $permissionGuard;
+    public UiTypeRegistry $uiTypeRegistry;
     public CentralEngineApiController $centralEngineApiController;
     public PicklistValuesApiController $picklistValuesApiController;
     public LanguageTranslationsApiController $languageTranslationsApiController;
@@ -94,69 +83,52 @@ final readonly class BootstrapEngineFactory
     public MentionsHtmxController $mentionsHtmxController;
     public MetadataRepositoryInterface $metadataRepo;
     public FilterColumnsApiController $filterColumnsApiController;
+    private \App\Core\Engine\Application\Service\Relation\RelationMmLinkHookRegistry $mmLinkHooks;
+    /** @var array<string, mixed> */
+    private array $extendedActionFactories;
 
-    /**
-     * BootstrapEngineFactory constructor.
-     *
-     * @param BootstrapEngineContext $context Bootstrap engine configuration context.
-     */
     public function __construct(BootstrapEngineContext $context)
     {
         $this->metadataRepo = $context->metadataRepo;
         [
-            $this->workflowEngine,
-            $this->workflowApiController,
-            $this->universalCrudService,
-            $this->permissionGuard,
+            $this->workflowEngine, $this->workflowApiController, $this->universalCrudService,
+            $this->permissionGuard, $this->uiTypeRegistry,
         ] = $this->createCrudAndWorkflow($context);
 
         [
-            $this->picklistValuesApiController,
-            $this->moduleFieldsApiController,
-            $this->moduleRelationsApiController,
-            $this->relationMmManager,
-            $this->relationMmApiController,
-            $this->centralEngineApiController,
-            $this->languageTranslationsApiController,
-            $this->filterColumnsApiController,
+            $this->picklistValuesApiController, $this->moduleFieldsApiController,
+            $this->moduleRelationsApiController, $this->relationMmManager,
+            $this->relationMmApiController, $this->centralEngineApiController,
+            $this->languageTranslationsApiController, $this->filterColumnsApiController,
         ] = $this->createMetadataAndEngineApis($context);
 
         [
-            $this->gridWidgetApiController,
-            $this->centralEngineWebController,
-            $this->mediaUploadApiController,
-            $this->gridWidgetManagementApiController,
+            $this->gridWidgetApiController, $this->centralEngineWebController,
+            $this->mediaUploadApiController, $this->gridWidgetManagementApiController,
             $this->aboutRequirementsWebController,
         ] = (new BootstrapWidgetsFactory())->createWidgetsAndMedia(
-            $context,
-            $this->permissionGuard,
-            $this->centralEngineApiController
+            $context, $this->permissionGuard, $this->centralEngineApiController
         );
 
         [
-            $this->projectGanttApiController,
-            $this->kanbanApiController,
-            $this->documentApiController,
-            $this->documentDownloadWebController,
+            $this->projectGanttApiController, $this->kanbanApiController,
+            $this->documentApiController, $this->documentDownloadWebController,
         ] = $this->createProjectsAndDocuments($context);
 
         [
-            $this->commentService,
-            $this->commentMentionsQueryService,
-            $this->commentsApiController,
-            $this->commentsHtmxController,
-            $this->mentionsWebController,
-            $this->mentionsHtmxController,
-            $this->commentAttachmentDownloadWebController,
+            $this->commentService, $this->commentMentionsQueryService, $this->commentsApiController,
+            $this->commentsHtmxController, $this->mentionsWebController,
+            $this->mentionsHtmxController, $this->commentAttachmentDownloadWebController,
         ] = (new BootstrapCommentsFactory())->createCommentsSubsystem(
-            $context,
-            $this->permissionGuard,
-            $this->universalCrudService
+            $context, $this->permissionGuard, $this->universalCrudService
         );
     }
 
     /**
-     * @return array{0: WorkflowDagEngine, 1: WorkflowApiController, 2: UniversalCrudService, 3: PermissionGuard}
+     * @return array{
+     *     0: WorkflowDagEngine, 1: WorkflowApiController, 2: UniversalCrudService,
+     *     3: PermissionGuard, 4: UiTypeRegistry
+     * }
      */
     private function createCrudAndWorkflow(BootstrapEngineContext $context): array
     {
@@ -168,22 +140,20 @@ final readonly class BootstrapEngineFactory
             ),
         );
         $filterBuilder = new \App\Core\Engine\Application\Query\Clause\UniversalFilterClauseBuilder(
-            pdo: $context->pdo,
-            guard: $permissionGuard
+            pdo: $context->pdo, guard: $permissionGuard
         );
-        $queryBuilder = new UniversalQueryBuilder(
-            $context->pdo,
-            new RelationResolver($context->pdo),
-            $filterBuilder
+        $queryBuilder = new UniversalQueryBuilder($context->pdo, new RelationResolver($context->pdo), $filterBuilder);
+        $persistenceManager = new UniversalPersistenceManager($context->pdo, $context->userPdo, $context->prefix);
+        $uiTypeRegistry = $context->uiTypeRegistry ?? UiTypeRegistryFactory::fromBasePath(
+            $context->basePath, $context->appProfile, $context->formatService, $permissionGuard
         );
-        $persistenceManager = new UniversalPersistenceManager(
-            $context->pdo,
-            $context->userPdo,
-            $context->prefix
+        $uiTypeVal = new UiTypeValidator(null, $permissionGuard, $uiTypeRegistry);
+        $validationEngine = new UniversalValidationEngine(
+            $context->pdo, uiTypeValidator: $uiTypeVal, guard: $permissionGuard
         );
-        $validationEngine = new UniversalValidationEngine($context->pdo, guard: $permissionGuard);
-
-        $transformerPipeline = DefaultTransformersFactory::createPipeline($context->formatService);
+        $transformerPipeline = DefaultTransformersFactory::createPipeline(
+            $context->formatService, $uiTypeRegistry->transformers()
+        );
 
         $prefixRepo = new SqlPrefixRepository($context->pdo, $context->prefix);
         $prefixGenerator = new PrefixGeneratorService($prefixRepo);
@@ -196,18 +166,30 @@ final readonly class BootstrapEngineFactory
         );
 
         $workflowFactory = new BootstrapWorkflowFactory();
-        [$workflowRepo, $workflowEngine] = $workflowFactory->createEngine($context);
+        $crudRef = (object) ['service' => null];
+        $crudResolver = static fn(): ?UniversalCrudServiceInterface => $crudRef->service;
+        [$workflowRepo, $workflowEngine] = $workflowFactory->createEngine($context, $crudResolver);
         $tierCompiler = new \App\Core\Api\Application\Compiler\TierApiCompilerService($context->pdo);
         $actorCompiler = new \App\Core\Api\Application\Compiler\ActorApiCompilerService(
             $tierCompiler,
             $permissionGuard
+        );
+        $basePath = $context->basePath ?? dirname(__DIR__, 4);
+        $hookDeps = [
+            \PDO::class => $context->pdo,
+            MetadataRepositoryInterface::class => $context->metadataRepo,
+            PermissionGuard::class => $permissionGuard,
+        ];
+        $diLifecycleHooks = ModuleDiKeyAggregator::resolveListFromBasePath(
+            $basePath, $context->appProfile, ModuleDiKeyAggregator::RECORD_LIFECYCLE_HOOKS_KEY, $hookDeps
         );
         $lifecycleHooks = new \App\Core\Engine\Application\Service\RecordLifecycleHookRegistry(
             new \App\Core\Api\Application\Security\BusinessRecordStateLockGuard($context->pdo, $context->prefix),
             new \App\Core\Api\Application\Compiler\ApiManifestInvalidationService($tierCompiler, $actorCompiler),
             $context->metadataRepo,
             $workflowEngine,
-            $permissionGuard
+            $permissionGuard,
+            $diLifecycleHooks
         );
         $lifecycleHooks->register(new SystemApiCrudLifecycleHook(
             new SqlApiAccountAdminRepository($context->pdo),
@@ -224,6 +206,19 @@ final readonly class BootstrapEngineFactory
             $workflowRepo
         ));
         $lifecycleHooks->register(new \App\Core\Engine\Application\Hook\MetadataCatalogCacheInvalidationHook());
+        $this->mmLinkHooks = new \App\Core\Engine\Application\Service\Relation\RelationMmLinkHookRegistry(
+            ModuleDiKeyAggregator::resolveListFromBasePath(
+                $basePath, $context->appProfile, ModuleDiKeyAggregator::RELATION_MM_HOOKS_KEY, $hookDeps
+            )
+        );
+        $this->extendedActionFactories = ModuleDiKeyAggregator::resolveMapFromBasePath(
+            $basePath, $context->appProfile, ModuleDiKeyAggregator::EXTENDED_ACTION_FACTORIES_KEY, $hookDeps
+        );
+        $postPersistActions = new \App\Core\Engine\Application\Service\PostPersistActionRegistry(
+            ModuleDiKeyAggregator::resolveMapFromBasePath(
+                $basePath, $context->appProfile, ModuleDiKeyAggregator::POST_PERSIST_ACTIONS_KEY, $hookDeps
+            )
+        );
         foreach (
             \App\Core\Installer\Service\WorkspaceExtensionBridge::getRecordLifecycleHooks(
                 $context->pdo,
@@ -240,111 +235,88 @@ final readonly class BootstrapEngineFactory
         if ($context->profileRepo !== null) {
             $collaborators = $collaborators->withProfileRepo($context->profileRepo);
         }
+        $postPersist = new \App\Core\Engine\Application\Service\CrudPostPersistHookDispatcher(
+            $context->pdo, $context->eventDispatcher, null, $lifecycleHooks, $postPersistActions
+        );
+        $components = \App\Core\Engine\Application\Service\UniversalCrudSubcomponents::createDefault(
+            $context->metadataRepo, $permissionGuard, $persistenceManager,
+            $transformerPipeline, $context->eventDispatcher, $collaborators,
+            ['postPersistDispatcher' => $postPersist]
+        );
 
         $universalCrudService = new UniversalCrudService(
             $context->metadataRepo, $permissionGuard, $queryBuilder,
-            $persistenceManager, $transformerPipeline, $validationEngine, $collaborators
+            $persistenceManager, $transformerPipeline, $validationEngine,
+            $collaborators->withComponents($components)
         );
+        $crudRef->service = $universalCrudService;
         $workflowApiController = $workflowFactory->createApiController(
             $context, $workflowRepo, $workflowEngine, $permissionGuard, $universalCrudService
         );
 
-        return [$workflowEngine, $workflowApiController, $universalCrudService, $permissionGuard];
+        return [$workflowEngine, $workflowApiController, $universalCrudService, $permissionGuard, $uiTypeRegistry];
     }
 
     /**
      * @return array{
-     *     0: PicklistValuesApiController,
-     *     1: ModuleFieldsApiController,
-     *     2: ModuleRelationsApiController,
-     *     3: RelationMmManager,
-     *     4: RelationMmApiController,
-     *     5: CentralEngineApiController,
-     *     6: LanguageTranslationsApiController,
-     *     7: FilterColumnsApiController
+     *     0: PicklistValuesApiController, 1: ModuleFieldsApiController,
+     *     2: ModuleRelationsApiController, 3: RelationMmManager,
+     *     4: RelationMmApiController, 5: CentralEngineApiController,
+     *     6: LanguageTranslationsApiController, 7: FilterColumnsApiController
      * }
      */
     private function createMetadataAndEngineApis(BootstrapEngineContext $context): array
     {
         $picklistValuesApiController = new PicklistValuesApiController(
-            repoOrPdo:       $context->pdo,
-            psr17:           $context->psr17Factory,
-            permissionGuard: $this->permissionGuard,
-            contextFactory:  $context->contextFactory
+            repoOrPdo: $context->pdo, psr17: $context->psr17Factory,
+            permissionGuard: $this->permissionGuard, contextFactory: $context->contextFactory
         );
         $moduleFieldsApiController = new ModuleFieldsApiController(
-            repoOrPdo:       $context->pdo,
-            psr17:           $context->psr17Factory,
-            metadataRepo:    $context->metadataRepo,
-            permissionGuard: $this->permissionGuard
+            repoOrPdo: $context->pdo, psr17: $context->psr17Factory,
+            metadataRepo: $context->metadataRepo, permissionGuard: $this->permissionGuard
         );
         $moduleRelationsApiController = new ModuleRelationsApiController(
-            repoOrPdo:       $context->pdo,
-            psr17:           $context->psr17Factory,
-            metadataRepo:    $context->metadataRepo,
-            permissionGuard: $this->permissionGuard
+            repoOrPdo: $context->pdo, psr17: $context->psr17Factory,
+            metadataRepo: $context->metadataRepo, permissionGuard: $this->permissionGuard
         );
         $relationMmManager = new RelationMmManager(
-            $context->metadataRepo,
-            $context->pdo,
-            null,
+            $context->metadataRepo, $context->pdo, null,
             new \App\Core\Engine\Application\Service\Relation\RelationMmQueryResolver(
-                $this->permissionGuard,
-                null,
-                $context->pdo
-            )
+                $this->permissionGuard, null, $context->pdo
+            ),
+            $this->permissionGuard, $this->mmLinkHooks
         );
         $relationMmApiController = new RelationMmApiController(
-            $relationMmManager,
-            $context->twig,
-            $context->psr17Factory,
-            $this->permissionGuard
+            $relationMmManager, $context->twig, $context->psr17Factory, $this->permissionGuard
         );
-
         $centralEngineApiController = new CentralEngineApiController(
-            $this->universalCrudService,
-            $context->psr17Factory,
-            $context->instanceContextManager,
-            $context->remoteGateway,
-            new HierarchyService($context->pdo, null, $this->permissionGuard),
-            null,
-            null,
-            $context->pdo,
-            $context->prefix,
-            $relationMmManager,
-            new RecordFavoriteService($context->pdo),
-            new RecordPinService($context->pdo)
+            crudService: $this->universalCrudService, psr17: $context->psr17Factory,
+            instanceContextManager: $context->instanceContextManager, remoteGateway: $context->remoteGateway,
+            hierarchyService: new HierarchyService($context->pdo, null, $this->permissionGuard),
+            pdo: $context->pdo, tablePrefix: $context->prefix, relationMmManager: $relationMmManager,
+            favoriteService: new RecordFavoriteService($context->pdo),
+            pinService: new RecordPinService($context->pdo),
+            extendedActionGateway: new \App\Core\Engine\Application\Service\HtmxEngineExtendedActionGateway(
+                $context->pdo, $this->permissionGuard, $this->extendedActionFactories
+            ),
         );
-
         $languageTranslationsApiController = new LanguageTranslationsApiController(
-            responseFactory: $context->psr17Factory,
-            queryServiceOrPdo: $context->pdo,
+            responseFactory: $context->psr17Factory, queryServiceOrPdo: $context->pdo,
             cacheDir: (new \App\Core\Tier\Application\Service\TierStoragePathResolver())
                 ->getTranslationsCachePath(dirname(__DIR__, 4)),
-            tablePrefix: $context->prefix,
-            permissionGuard: $this->permissionGuard,
+            tablePrefix: $context->prefix, permissionGuard: $this->permissionGuard,
             contextFactory: $context->contextFactory
         );
-
-        $userColumnsRepo = new SqlFilterUserColumnsRepository($context->pdo, $context->prefix);
         $filterColumnsApiController = new FilterColumnsApiController(
-            $context->metadataRepo,
-            $userColumnsRepo,
-            $context->psr17Factory,
-            $context->twig,
-            $this->permissionGuard,
+            $context->metadataRepo, new SqlFilterUserColumnsRepository($context->pdo, $context->prefix),
+            $context->psr17Factory, $context->twig, $this->permissionGuard,
             new \App\Core\Engine\Application\Service\UniversalRecordSecurityPolicy($this->permissionGuard)
         );
 
         return [
-            $picklistValuesApiController,
-            $moduleFieldsApiController,
-            $moduleRelationsApiController,
-            $relationMmManager,
-            $relationMmApiController,
-            $centralEngineApiController,
-            $languageTranslationsApiController,
-            $filterColumnsApiController,
+            $picklistValuesApiController, $moduleFieldsApiController, $moduleRelationsApiController,
+            $relationMmManager, $relationMmApiController, $centralEngineApiController,
+            $languageTranslationsApiController, $filterColumnsApiController,
         ];
     }
 

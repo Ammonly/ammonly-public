@@ -9,6 +9,7 @@ namespace App\Modules\Security\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Mail\Infrastructure\Repository\SqlSystemMailTemplateRepository;
+use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Template\Application\Service\TemplateCompilerService;
 use App\Core\Tier\Application\Service\AppUrlResolver;
@@ -125,13 +126,17 @@ final readonly class AccountUnlockService
             ?? $this->tier
             ?? (new TierPrefixResolver())->resolveTier((string) ($safeRequest?->getUri()->getPath() ?? ''));
 
-        $resolvedBase = AppUrlResolver::resolveTierUrl($effectiveTier, $safeRequest, true)
-            ?? AppUrlResolver::resolveBaseUrl($safeRequest, false);
+        $resolvedBase = AppUrlResolver::resolveTierUrl(
+            $effectiveTier,
+            $safeRequest,
+            true,
+            true,
+            $this->trustedDomainService
+        ) ?? AppUrlResolver::resolveBaseUrl($safeRequest, false, true, $this->trustedDomainService);
         $host = SafeUriParser::extractHost($resolvedBase) ?? '';
 
-        if ($resolvedBase === '' || $host === '' || !$this->trustedDomainService->isHostTrusted($host)) {
-            $allowed = $this->trustedDomainService->getAllowedDomains();
-            $fallbackHost = $allowed !== [] ? $allowed[0] : 'localhost';
+        if ($resolvedBase === '' || $host === '' || !$this->trustedDomainService->isHostTrusted($host, true)) {
+            $fallbackHost = $this->resolveFallbackAllowedHost();
             $resolvedBase = 'https://' . $fallbackHost . $effectiveTier->baseUri($fallbackHost);
         }
 
@@ -250,12 +255,24 @@ final readonly class AccountUnlockService
         if ($request === null) {
             return null;
         }
-        $host = trim($request->getUri()->getHost());
-        if ($host === '' || !$this->trustedDomainService->isHostTrusted($host)) {
+        $host = ClientIpResolver::fromEnvironment()->resolveHost($request);
+        if ($host === '' || !$this->trustedDomainService->isHostTrusted($host, true)) {
             return null;
         }
 
         return $request;
+    }
+
+    private function resolveFallbackAllowedHost(): string
+    {
+        foreach ($this->trustedDomainService->getAllowedDomains() as $domain) {
+            $clean = strtolower(trim($domain));
+            if ($clean !== '' && !str_starts_with($clean, '*.')) {
+                return $clean;
+            }
+        }
+
+        return 'localhost';
     }
 
     private function dispatchUnlockEmail(
@@ -268,6 +285,11 @@ final readonly class AccountUnlockService
         $prefix = $this->tier?->prefix();
         $appName = RuntimeSettingResolver::getString('app_name', $this->pdo, $prefix, 'Ammonly');
         $tpl = $this->mailTemplateRepo->resolveTemplateWithDefaults('ACCOUNT_UNLOCK', $lang);
+        if ($tpl === null) {
+            error_log('[AccountUnlockService] Missing ACCOUNT_UNLOCK mail template.');
+
+            return;
+        }
         $vars = [
             'app_name'    => $appName,
             'unlock_url'  => $unlockUrl,

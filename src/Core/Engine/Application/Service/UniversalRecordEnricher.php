@@ -9,15 +9,17 @@ namespace App\Core\Engine\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Application\Service\Support\PicklistBadgeMetadataResolver;
-use App\Core\Engine\Application\Service\Support\TreeSelectLabelResolver;
-use App\Core\Engine\Application\Transformer\PolymorphicRelationTransformer;
-use App\Core\Engine\Application\Transformer\UiTypeTransformerPipeline;
-use App\Core\Engine\Application\Transformer\VirtualCompositeTransformer;
-use App\Core\Engine\Application\Transformer\VirtualRelationOmniboxTransformer;
-use App\Core\Engine\Domain\Model\FieldMetadata;
-use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
+use App\Core\Engine\Application\Service\Support\{
+    CanonicalApiValueSerializer, PicklistBadgeMetadataResolver, TreeSelectLabelResolver,
+};
+use App\Core\Engine\Application\Transformer\{
+    PolymorphicRelationTransformer, UiTypeTransformerPipeline,
+    VirtualCompositeTransformer, VirtualRelationOmniboxTransformer,
+};
+use App\Core\Engine\Domain\{
+    Model\FieldMetadata, Model\PermissionContext,
+    Policy\SecretUiTypePolicy, Repository\MetadataRepositoryInterface,
+};
 use App\Core\Grid\GridResult;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Settings\Domain\Service\SettingsSecretMasker;
@@ -25,9 +27,7 @@ use App\Core\Template\Application\Service\StorefrontPreviewTokenService;
 use Exception;
 use PDO;
 
-/**
- * Enriches field metadata and transforms raw DB records with tenant- and lifecycle-scoped relation labels.
- */
+/** Enriches field metadata and transforms raw DB records with tenant- and lifecycle-scoped relation labels. */
 final class UniversalRecordEnricher implements ResettableCacheInterface
 {
     private const string UITYPE_RELATION_POLYMORPHIC = 'relation_polymorphic';
@@ -53,7 +53,6 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
         ScopedRecordLabelBatchLoader::clearCache();
         PolymorphicRelationLabelResolver::clearCache();
     }
-
     public static function resetMemoryState(): void { self::clearRelationLabelCache(); }
 
     /** @param array<int, FieldMetadata> $fields */
@@ -70,14 +69,12 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
         if ($rows !== []) {
             $rows = $this->hydrateTreeSelectLabels($pdo, $rows, $fields, true);
         }
-
         $transformed = [];
         foreach ($rows as $row) {
             $transformedRow = $this->transformRow($row, $fieldMap);
             StorefrontPreviewTokenService::enrichViewTemplateRow($transformedRow, $row, $pdo, $context);
             $transformed[] = $transformedRow;
         }
-
         return new GridResult(
             $transformed, $result->totalRecords, $result->gridRequest, $result->columns,
             $result->statusCounts, $result->availableLetters, $result->facetsIncluded
@@ -90,33 +87,29 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
     ): array {
         $enriched = $record;
         [$fieldMap, $polyFields, $relationFields, $mmFields] = $this->partitionFields($fields);
-
         if ($pdo !== null) {
             (new AuditLogRecordEnricher($this->metadata, $this->polyResolver, $this->guard))
                 ->enrichSingleRow($enriched, $pdo, $context);
-            $hydrated = $this->hydrateBatchLabels($pdo, [$enriched], $polyFields, $relationFields, $mmFields, $context);
-            $enriched = $hydrated[0];
+            $enriched = $this->hydrateBatchLabels(
+                $pdo, [$enriched], $polyFields, $relationFields, $mmFields, $context
+            )[0];
         }
-        $treeHydrated = $this->hydrateTreeSelectLabels($pdo, [$enriched], $fields, false);
-        $enriched = $treeHydrated[0];
-
+        $enriched = $this->hydrateTreeSelectLabels($pdo, [$enriched], $fields, false)[0];
+        $allFields = array_values($fields);
         foreach ($fields as $field) {
             if ($field->isVirtualRelationOmnibox() && !array_key_exists($field->fieldKey, $enriched)) {
                 $enriched[$field->fieldKey] = '';
             }
-            $this->applySingleRecordFieldFormatting($enriched, $field, $fields);
+            $this->formatFieldIntoRow($enriched, $enriched, $field, $allFields, false);
         }
+        $this->normalizeCanonicalSystemColumns($enriched);
         $this->maskSecretSettingFields($enriched, $record, $fieldMap);
         StorefrontPreviewTokenService::enrichViewTemplateRow($enriched, $record, $pdo, $context);
-
         return $enriched;
     }
 
     public function resolvePolymorphicRelationLabel(PDO $pdo, mixed $val, ?PermissionContext $context = null): ?string
-    {
-        return $this->metadata !== null ? $this->polyResolver->resolve($pdo, $val, $this->metadata, $context) : null;
-    }
-
+    { return $this->metadata !== null ? $this->polyResolver->resolve($pdo, $val, $this->metadata, $context) : null; }
     public function getMetadataRepository(): ?MetadataRepositoryInterface { return $this->metadata; }
 
     /** @param array<string, mixed> $data */
@@ -134,22 +127,21 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
             try {
                 $rel = $this->metadata?->findModule((string) $data['relation_module']);
                 if ($rel !== null) {
-                    $data['relation_table'] = $rel->tableName;
-                    $data['relation_key'] = $rel->primaryKey ?: 'id';
+                    [$data['relation_table'], $data['relation_key']] = [$rel->tableName, $rel->primaryKey ?: 'id'];
                 }
             } catch (Exception $e) {
                 error_log($e->getMessage());
             }
         }
-        $data['is_sortable'] = $data['is_sortable'] ?? 1;
-        $data['is_filterable'] = $data['is_filterable'] ?? 1;
-        $data['is_system'] = $data['is_system'] ?? 0;
+        [$data['is_sortable'], $data['is_filterable'], $data['is_system']] = [
+            $data['is_sortable'] ?? 1, $data['is_filterable'] ?? 1, $data['is_system'] ?? 0,
+        ];
     }
 
     /**
      * @param array<int, FieldMetadata> $fields
-     * @return array{0: array<string, FieldMetadata>, 1: list<FieldMetadata>, 2: list<FieldMetadata>,
-     *     3: list<FieldMetadata>}
+     * @return array{0: array<string, FieldMetadata>, 1: list<FieldMetadata>,
+     *     2: list<FieldMetadata>, 3: list<FieldMetadata>}
      */
     private function partitionFields(array $fields): array
     {
@@ -185,10 +177,7 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
         if ($relationFields !== []) {
             $rows = $this->standardRelationEnricher->batchEnrich($pdo, $rows, $relationFields, $context);
         }
-        if ($mmFields !== []) {
-            $rows = $this->mmBadgesEnricher->batchEnrich($pdo, $rows, $mmFields, $context);
-        }
-        return $rows;
+        return $mmFields !== [] ? $this->mmBadgesEnricher->batchEnrich($pdo, $rows, $mmFields, $context) : $rows;
     }
 
     /**
@@ -225,6 +214,7 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
     private function transformRow(array $row, array $fieldMap): array
     {
         $newRow = [];
+        $allFields = array_values($fieldMap);
         foreach ($fieldMap as $fKey => $fMeta) {
             if ($fMeta->isVirtualRelationOmnibox() && !array_key_exists($fKey, $row)) {
                 $row[$fKey] = '';
@@ -233,121 +223,140 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
         foreach ($row as $key => $value) {
             if ($key === 'id' || !isset($fieldMap[$key])) {
                 $newRow[$key] = $value;
-                continue;
+            } else {
+                $this->formatFieldIntoRow($newRow, $row, $fieldMap[$key], $allFields, true);
             }
-            $this->transformFieldEntry($newRow, $row, $key, $value, $fieldMap[$key], $fieldMap);
         }
+        $this->normalizeCanonicalSystemColumns($newRow);
         $this->maskSecretSettingFields($newRow, $row, $fieldMap);
-
         return $newRow;
     }
 
-    /**
-     * @param array<string, mixed> $newRow
-     * @param array<string, mixed> $row
-     * @param array<string, FieldMetadata> $fieldMap
-     */
-    private function transformFieldEntry(
-        array &$newRow, array $row, string $key, mixed $value, FieldMetadata $field, array $fieldMap = [],
+    /** @param array<string, mixed> $target @param array<string, mixed> $source @param list<FieldMetadata> $allFields */
+    private function formatFieldIntoRow(
+        array &$target, array $source, FieldMetadata $field, array $allFields, bool $isList,
     ): void {
-        if ($this->tryTransformVirtualOrMmField($newRow, $row, $key, $value, $field, $fieldMap)) {
+        $key = $field->fieldKey;
+        $val = $source[$key] ?? null;
+        if ($this->tryTransformVirtualOrMmField($target, $source, $field, $allFields, $isList)
+            || (!$isList && !array_key_exists($key, $source))
+        ) {
             return;
         }
-        $labelKey = $key . '_label';
-        $scalarVal = is_scalar($value) ? (string) $value : '';
-        $fallback = $this->transformers !== null ? $this->transformers->transformRead($value, $field) : $scalarVal;
-        $displayValue = isset($row[$labelKey]) ? (string) $row[$labelKey] : $fallback;
-        $newRow[$key] = $displayValue;
-        PicklistBadgeMetadataResolver::attachBadge($newRow, $row, $key, $value, $field);
-        if ($field->hasRelation() && !empty($field->relationModule)) {
-            $this->appendDirectRelationMetadata($newRow, $row, $key, $value, $labelKey, $displayValue, $field);
-        } elseif ($field->uitypeName === self::UITYPE_RELATION_POLYMORPHIC) {
-            $this->appendPolymorphicRelationMetadata($newRow, $row, $key, $value, $labelKey);
+        PicklistBadgeMetadataResolver::attachBadge($target, $source, $key, $val, $field);
+        if (SecretUiTypePolicy::isSecretField($field)) {
+            $this->assignMaskedSecretField($target, $key, $val, $field);
+            return;
+        }
+        if (CanonicalApiValueSerializer::isActive() && ($isList || $key !== 'id')) {
+            $displayVal = $this->resolveFieldDisplayString($source, $key, $val, $field);
+            $target[$key] = CanonicalApiValueSerializer::normalize($val, $field, $displayVal);
+            $target[$key . '_display'] = $displayVal;
+            $this->appendRelationCompanionMetadata($target, $source, $field, $val, $target[$key], $displayVal);
+        } elseif ($isList) {
+            $displayVal = $this->resolveFieldDisplayString($source, $key, $val, $field);
+            $target[$key] = $displayVal;
+            $this->appendRelationCompanionMetadata($target, $source, $field, $val, $val, $displayVal);
+        } elseif ($this->shouldTransformSingleRecordField($field, $key, $val)) {
+            $target[$key] = $this->transformers?->transformRead($val, $field) ?? $val;
         }
     }
 
-    /**
-     * @param array<string, mixed> $newRow
-     * @param array<string, mixed> $row
-     * @param array<string, FieldMetadata> $fieldMap
-     */
+    /** @param array<string, mixed> $target @param array<string, mixed> $source @param list<FieldMetadata> $allFields */
     private function tryTransformVirtualOrMmField(
-        array &$newRow, array $row, string $key, mixed $value, FieldMetadata $field, array $fieldMap,
+        array &$target, array $source, FieldMetadata $field, array $allFields, bool $isList,
     ): bool {
+        $key = $field->fieldKey;
+        $value = $source[$key] ?? null;
         $handled = true;
         if ($field->isRelationMmBadges()) {
-            $newRow[$key] = is_scalar($value) ? (string) $value : '';
+            if ($isList) {
+                $target[$key] = is_scalar($value) ? (string) $value : '';
+            }
         } elseif ($field->isVirtualRelationOmnibox()) {
-            $formatted = VirtualRelationOmniboxTransformer::formatOmniboxRecord($row, $field, array_values($fieldMap));
-            $newRow[$key] = $formatted['text'];
-            $newRow[$key . '_badges'] = $formatted['badges'];
+            $formatted = VirtualRelationOmniboxTransformer::formatOmniboxRecord($source, $field, $allFields);
+            [$target[$key], $target[$key . '_badges']] = [$formatted['text'], $formatted['badges']];
         } elseif ($field->isVirtual()) {
-            $composed = VirtualCompositeTransformer::formatCompositeRecord($row, $field);
-            $newRow[$key] = $composed !== ''
+            $composed = VirtualCompositeTransformer::formatCompositeRecord($source, $field);
+            $target[$key] = ($composed !== '' || !$isList)
                 ? $composed : (string) ($this->transformers?->transformRead($value, $field) ?? $value);
         } else {
             $handled = false;
         }
-
         return $handled;
     }
 
-    /** @param array<string, mixed> $newRow @param array<string, mixed> $row */
-    private function appendDirectRelationMetadata(
-        array &$newRow, array $row, string $key, mixed $value,
-        string $labelKey, string $displayValue, FieldMetadata $field,
-    ): void {
-        $newRow[$key . '_id'] = $value;
-        $newRow[$key . '_module'] = $field->relationModule;
-        $newRow[$labelKey] = $displayValue;
-        if (isset($row[$key . '_avatar'])) {
-            $newRow[$key . '_avatar'] = (string) $row[$key . '_avatar'];
-        }
-        if (!empty($row[$key . '_unlinked'])) {
-            $newRow[$key . '_unlinked'] = true;
-        }
-    }
-
-    /** @param array<string, mixed> $newRow @param array<string, mixed> $row */
-    private function appendPolymorphicRelationMetadata(
-        array &$newRow, array $row, string $key, mixed $value, string $labelKey,
-    ): void {
-        $parsed = PolymorphicRelationTransformer::parse($value);
-        if ($parsed !== null) {
-            [$newRow[$key . '_id'], $newRow[$key . '_module']] = [(string) $parsed['id'], $parsed['module']];
-        }
-        if (isset($row[$labelKey])) {
-            $newRow[$labelKey] = (string) $row[$labelKey];
-        }
-        if (!empty($row[$key . '_unlinked'])) {
-            $newRow[$key . '_unlinked'] = true;
-        }
-    }
-
-    /** @param array<string, mixed> $enriched @param array<int, FieldMetadata> $allFields */
-    private function applySingleRecordFieldFormatting(
-        array &$enriched, FieldMetadata $field, array $allFields = [],
+    /** @param array<string, mixed> $target @param array<string, mixed> $source */
+    private function appendRelationCompanionMetadata(
+        array &$target, array $source, FieldMetadata $field,
+        mixed $rawValue, mixed $relIdVal, string $displayValue,
     ): void {
         $key = $field->fieldKey;
-        if ($field->isRelationMmBadges()) {
-            return;
+        $labelKey = $key . '_label';
+        if ($field->hasRelation() && !empty($field->relationModule)) {
+            [$target[$key . '_id'], $target[$key . '_module'], $target[$labelKey]] = [
+                $relIdVal, $field->relationModule, $displayValue,
+            ];
+            if (isset($source[$key . '_avatar'])) {
+                $target[$key . '_avatar'] = (string) $source[$key . '_avatar'];
+            }
+            if (!empty($source[$key . '_unlinked'])) {
+                $target[$key . '_unlinked'] = true;
+            }
+        } elseif ($field->uitypeName === self::UITYPE_RELATION_POLYMORPHIC) {
+            $parsed = PolymorphicRelationTransformer::parse($rawValue);
+            if ($parsed !== null) {
+                [$target[$key . '_id'], $target[$key . '_module']] = [(string) $parsed['id'], $parsed['module']];
+            }
+            if (isset($source[$labelKey])) {
+                $target[$labelKey] = (string) $source[$labelKey];
+            }
+            if (!empty($source[$key . '_unlinked'])) {
+                $target[$key . '_unlinked'] = true;
+            }
         }
-        if ($field->isVirtualRelationOmnibox()) {
-            $formatted = VirtualRelationOmniboxTransformer::formatOmniboxRecord($enriched, $field, $allFields);
-            $enriched[$key] = $formatted['text'];
-            $enriched[$key . '_badges'] = $formatted['badges'];
-            return;
-        }
-        if ($field->isVirtual()) {
-            $enriched[$key] = VirtualCompositeTransformer::formatCompositeRecord($enriched, $field);
-            return;
-        }
+    }
 
-        $val = $enriched[$key] ?? null;
-        PicklistBadgeMetadataResolver::attachBadge($enriched, $enriched, $key, $val, $field);
+    /** @param array<string, mixed> $row */
+    private function resolveFieldDisplayString(array $row, string $key, mixed $value, FieldMetadata $field): string
+    {
+        if (isset($row[$key . '_label'])) {
+            return (string) $row[$key . '_label'];
+        }
+        if (isset($row[$key . '_labels']) && is_array($row[$key . '_labels'])) {
+            return implode(', ', array_map('strval', $row[$key . '_labels']));
+        }
+        $scalarFallback = is_scalar($value) ? (string) $value : '';
 
-        if ($this->shouldTransformSingleRecordField($field, $key, $val) && array_key_exists($key, $enriched)) {
-            $enriched[$key] = $this->transformers?->transformRead($val, $field) ?? $val;
+        return ($this->transformers !== null && !is_array($value))
+            ? (string) $this->transformers->transformRead($value, $field)
+            : $scalarFallback;
+    }
+
+    /** @param array<string, mixed> $target */
+    private function assignMaskedSecretField(array &$target, string $key, mixed $value, FieldMetadata $field): void
+    {
+        $transformed = ($this->transformers !== null && $this->transformers->hasTransformer($field->uitypeName))
+            ? (string) $this->transformers->transformRead($value, $field)
+            : null;
+        $masked = CanonicalApiValueSerializer::maskSecretValue($value, $transformed);
+        if (CanonicalApiValueSerializer::isActive()) {
+            [$target[$key], $target[$key . '_display']] = [$masked, $masked ?? ''];
+        } else {
+            $target[$key] = $masked ?? '';
+        }
+    }
+
+    /** @param array<string, mixed> $row */
+    private function normalizeCanonicalSystemColumns(array &$row): void
+    {
+        if (!CanonicalApiValueSerializer::isActive()) {
+            return;
+        }
+        foreach (['id', 'special_access', 'record_status'] as $intKey) {
+            if (isset($row[$intKey]) && is_numeric($row[$intKey])) {
+                $row[$intKey] = (int) $row[$intKey];
+            }
         }
     }
 
@@ -361,23 +370,25 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
             && !is_array($val);
     }
 
-    /**
-     * @param array<string, mixed> $targetRow
-     * @param array<string, mixed> $rawRow
-     * @param array<string, FieldMetadata> $fieldMap
-     */
+    /** @param array<string, mixed> $targetRow @param array<string, mixed> $rawRow */
     private function maskSecretSettingFields(array &$targetRow, array $rawRow, array $fieldMap): void
     {
         foreach ($fieldMap as $key => $field) {
             $sk = $field->validationRules['secret_key_field'] ?? null;
             if (is_string($sk) && isset($rawRow[$sk], $targetRow[$key])) {
                 $targetRow[$key] = SettingsSecretMasker::maskIfSecret((string) $rawRow[$sk], (string) $targetRow[$key]);
+                if (isset($targetRow[$key . '_display'])) {
+                    $targetRow[$key . '_display'] = $targetRow[$key];
+                }
             }
         }
         if (isset($rawRow['setting_key'], $targetRow['setting_value'])) {
             $targetRow['setting_value'] = SettingsSecretMasker::maskIfSecret(
                 (string) $rawRow['setting_key'], (string) $targetRow['setting_value']
             );
+            if (isset($targetRow['setting_value_display'])) {
+                $targetRow['setting_value_display'] = $targetRow['setting_value'];
+            }
         }
     }
 }

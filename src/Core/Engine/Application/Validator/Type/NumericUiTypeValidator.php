@@ -43,11 +43,11 @@ final readonly class NumericUiTypeValidator
     public function validate(FieldMetadata $field, mixed $value): ?string
     {
         return match ($field->uitypeName) {
-            'integer_number', 'int'       => $this->validateInteger($field, $value),
-            'bigint_number', 'bigint'     => $this->validateBigInt($field, $value),
-            'decimal_number', 'decimal'   => $this->validateDecimal($field, $value),
-            'currency_amount', 'currency', '3001' => $this->validateCurrency($field, $value),
-            'star_rating', 'rating', '9001' => $this->validateStarRating($field, $value),
+            'integer_number', 'int', 'integer', 'id', '2001' => $this->validateInteger($field, $value),
+            'bigint_number', 'bigint', '2003'                => $this->validateBigInt($field, $value),
+            'decimal_number', 'decimal', '2002'              => $this->validateDecimal($field, $value),
+            'currency_amount', 'currency', '3001'            => $this->validateCurrency($field, $value),
+            'star_rating', 'rating', '9001'                  => $this->validateStarRating($field, $value),
             default => null,
         };
     }

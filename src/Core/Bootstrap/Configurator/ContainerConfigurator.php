@@ -38,7 +38,9 @@ final readonly class ContainerConfigurator
         foreach ($providers as $provider) {
             $instance = is_object($provider) ? $provider : new $provider();
             if ($instance instanceof ServiceProviderInterface) {
-                $providerDefinitions = array_merge($providerDefinitions, $instance->getDefinitions());
+                foreach ($instance->getDefinitions() as $key => $def) {
+                    ModuleDiKeyAggregator::mergeEntry($providerDefinitions, (string) $key, $def);
+                }
                 if ($instance->getExtensions() !== []) {
                     $extensionProviders[] = new class($instance->getExtensions()) implements ServiceProviderInterface {
                         /** @param array<string, mixed> $extensions */

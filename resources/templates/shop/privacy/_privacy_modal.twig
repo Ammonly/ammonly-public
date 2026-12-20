@@ -69,9 +69,9 @@
                 {{ 'cookie_cat_analytics_title'|trans('shop')|default('Analytics & Diagnostics') }}
             </label>
             <div class="extra-small shop-text-muted">
-                {{ 'cookie_cat_analytics_desc'|trans('shop')|default(
-                    'Helps measure catalog speed and improve storefront navigation.'
-                ) }}
+                {% set analytics_fb = 'Visit statistics: page views, traffic sources and scroll depth. '
+                    ~ 'They show us which content is useful and help us improve navigation.' %}
+                {{ 'cookie_cat_analytics_desc'|trans('shop')|default(analytics_fb) }}
             </div>
         </div>
         <input class="form-check-input mt-1" type="checkbox" id="cookieOptAnalytics"
@@ -84,9 +84,9 @@
                 {{ 'cookie_cat_marketing_title'|trans('shop')|default('Marketing & Personalization') }}
             </label>
             <div class="extra-small shop-text-muted">
-                {{ 'cookie_cat_marketing_desc'|trans('shop')|default(
-                    'Optional product recommendations and campaign attribution.'
-                ) }}
+                {% set marketing_fb = 'Measures advertising campaign performance and tailors recommendations. '
+                    ~ 'Data may be shared with third-party advertising providers.' %}
+                {{ 'cookie_cat_marketing_desc'|trans('shop')|default(marketing_fb) }}
             </div>
         </div>
         <input class="form-check-input mt-1" type="checkbox" id="cookieOptMarketing"

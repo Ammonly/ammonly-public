@@ -9,6 +9,7 @@ namespace App\Modules\User\Presentation\Api;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Mfa\ProfileMfaPolicyCheckerInterface;
+use App\Core\Security\StepUp\ReAuthenticationService;
 use App\Core\Security\StepUp\ReAuthenticationServiceInterface;
 use App\Modules\User\Application\DTO\MfaDeviceConfirmRequestDto;
 use App\Modules\User\Application\DTO\MfaDeviceEnrollRequestDto;
@@ -97,12 +98,13 @@ final readonly class MfaApiController
             );
         }
 
-        return $this->executeEnrollDevice($actor, $validation->dto);
+        return $this->executeEnrollDevice($request, $actor, $validation->dto);
     }
 
-    private function executeEnrollDevice(int $userId, MfaDeviceEnrollRequestDto $dto): ResponseInterface
-    {
-        if (!$this->verifyStepUpAuth($userId, $dto->password, $dto->mfaCode)) {
+    private function executeEnrollDevice(
+        ServerRequestInterface $request, int $userId, MfaDeviceEnrollRequestDto $dto
+    ): ResponseInterface {
+        if (!$this->verifyStepUpAuth($request, $userId, $dto->password, $dto->mfaCode)) {
             $err = 'Re-authentication required: provide valid password to enroll MFA device.';
             return $this->jsonError($this->responseFactory, $err, 403);
         }
@@ -134,7 +136,7 @@ final readonly class MfaApiController
         /** @var MfaDeviceConfirmRequestDto $dto */
         $dto = $validation->getDto();
 
-        return !$this->verifyStepUpAuth($actor, $dto->password, $dto->mfaCode)
+        return !$this->verifyStepUpAuth($request, $actor, $dto->password, $dto->mfaCode)
             ? $this->jsonError(
                 $this->responseFactory,
                 'Re-authentication required: provide valid password to confirm MFA device.',
@@ -160,7 +162,7 @@ final readonly class MfaApiController
         /** @var MfaDeviceRevokeRequestDto $dto */
         $dto = $validation->getDto();
 
-        return !$this->verifyStepUpAuth($actor, $dto->password, $dto->mfaCode)
+        return !$this->verifyStepUpAuth($request, $actor, $dto->password, $dto->mfaCode)
             ? $this->jsonError(
                 $this->responseFactory,
                 'Re-authentication required: provide valid password to revoke MFA device.',
@@ -185,7 +187,7 @@ final readonly class MfaApiController
         /** @var MfaDeviceRevokeRequestDto $dto */
         $dto = $validation->getDto();
 
-        return $this->executeSetDefaultDevice($actor, $dto);
+        return $this->executeSetDefaultDevice($request, $actor, $dto);
     }
 
     /** Regenerates single-use emergency recovery codes after step-up verification. */
@@ -205,14 +207,13 @@ final readonly class MfaApiController
             );
         }
 
-        return $this->executeRegenerateRecoveryCodes($actor, $validation->dto);
+        return $this->executeRegenerateRecoveryCodes($request, $actor, $validation->dto);
     }
 
     private function executeRegenerateRecoveryCodes(
-        int $userId,
-        MfaRecoveryRegenerateRequestDto $dto
+        ServerRequestInterface $request, int $userId, MfaRecoveryRegenerateRequestDto $dto
     ): ResponseInterface {
-        if (!$this->verifyStepUpAuth($userId, $dto->password, $dto->mfaCode)) {
+        if (!$this->verifyStepUpAuth($request, $userId, $dto->password, $dto->mfaCode)) {
             return $this->jsonError(
                 $this->responseFactory,
                 'Re-authentication required: provide valid password or MFA code to regenerate recovery codes.',
@@ -338,9 +339,10 @@ final readonly class MfaApiController
             : null;
     }
 
-    private function executeSetDefaultDevice(int $userId, MfaDeviceRevokeRequestDto $dto): ResponseInterface
-    {
-        if (!$this->verifyStepUpAuth($userId, $dto->password, $dto->mfaCode)) {
+    private function executeSetDefaultDevice(
+        ServerRequestInterface $request, int $userId, MfaDeviceRevokeRequestDto $dto
+    ): ResponseInterface {
+        if (!$this->verifyStepUpAuth($request, $userId, $dto->password, $dto->mfaCode)) {
             return $this->jsonError(
                 $this->responseFactory,
                 'Re-authentication required: provide valid password to change default MFA device.',
@@ -364,18 +366,18 @@ final readonly class MfaApiController
             && $this->session->get(ImpersonationSessionManager::SESSION_IMPERSONATOR) !== null;
     }
 
-    private function verifyStepUpAuth(int $userId, string $password = '', string $mfaCode = ''): bool
-    {
+    private function verifyStepUpAuth(
+        ServerRequestInterface $req, int $userId, string $pw = '', string $code = ''
+    ): bool {
         if ($this->reAuthService === null || $this->session === null || $this->isImpersonating()) {
             return false;
         }
-        if ($password !== '' || $mfaCode !== '') {
-            return $this->reAuthService->verifyStepUp(
-                $userId,
-                $this->session,
-                $password !== '' ? $password : null,
-                $mfaCode !== '' ? $mfaCode : null
-            );
+        if ($pw !== '' || $code !== '') {
+            $p = $pw !== '' ? $pw : null;
+            $c = $code !== '' ? $code : null;
+            return $this->reAuthService instanceof ReAuthenticationService
+                ? $this->reAuthService->verifyStepUpForRequest($userId, $this->session, $req, $p, $c)
+                : $this->reAuthService->verifyStepUp($userId, $this->session, $p, $c);
         }
 
         return $this->reAuthService->hasFreshAuth($this->session);

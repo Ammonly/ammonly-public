@@ -71,14 +71,15 @@ final readonly class CommentsApiController
             $params = $request->getQueryParams();
             $scope = (string) ($params['scope'] ?? 'unread');
             $query = (string) ($params['q'] ?? '');
-            $limit = max(1, min(100, (int) ($params['limit'] ?? 50)));
-            $offset = max(0, (int) ($params['offset'] ?? 0));
+            [$page, $limit, $offset] = self::resolvePagination($params, 50, 100);
 
             $inbox = $this->mentionsQueryService instanceof CommentMentionsQueryService
                 ? $this->mentionsQueryService->getInbox($ctx->actorUserId, $scope, $query, $limit, $offset, $ctx)
                 : $this->mentionsQueryService->getInbox($ctx->actorUserId, $scope, $query, $limit, $offset);
 
-            return $this->jsonSuccess($inbox->toArray());
+            return $this->jsonSuccess($inbox->toArray() + [
+                'meta' => ['page' => $page, 'per_page' => $limit, 'limit' => $limit, 'offset' => $offset],
+            ]);
         } catch (Exception $e) {
             return $this->jsonError(DatabaseErrorSanitizer::sanitizeMessage($e, 'Failed to load mentions.'), 400);
         }
@@ -146,14 +147,31 @@ final readonly class CommentsApiController
         try {
             $params = $request->getQueryParams();
             $scope = CommentFilterScope::fromValue($params['scope'] ?? 'all');
-            $limit = max(1, min(200, (int) ($params['limit'] ?? 100)));
-            $offset = max(0, (int) ($params['offset'] ?? 0));
+            [$page, $limit, $offset] = self::resolvePagination($params, 100, 200);
             $stream = $this->commentService->getStream($module, $id, $scope, $ctx->actorUserId, $limit, $offset, $ctx);
 
-            return $this->jsonSuccess($stream->toArray());
+            return $this->jsonSuccess($stream->toArray() + [
+                'meta' => ['page' => $page, 'per_page' => $limit, 'limit' => $limit, 'offset' => $offset],
+            ]);
         } catch (Exception $e) {
             return $this->jsonError(DatabaseErrorSanitizer::sanitizeMessage($e, 'Failed to load comments.'), 400);
         }
+    }
+
+    /**
+     * @param array<string, mixed> $params
+     * @return array{0: int, 1: int, 2: int}
+     */
+    private static function resolvePagination(array $params, int $defaultLimit, int $maxLimit): array
+    {
+        $rawSize = $params['per_page'] ?? $params['limit'] ?? $defaultLimit;
+        $limit = max(1, min($maxLimit, (int) $rawSize));
+        $page = max(1, (int) ($params['page'] ?? 1));
+        $offset = isset($params['offset']) && !isset($params['page'])
+            ? max(0, (int) $params['offset'])
+            : ($page - 1) * $limit;
+
+        return [$page, $limit, $offset];
     }
 
     /** Handles POST /api/v1/comments/{module}/{id} */
@@ -369,18 +387,13 @@ final readonly class CommentsApiController
         $type = (string) ($params['type'] ?? 'mention');
         $query = trim((string) ($params['q'] ?? ''));
         $limit = max(1, min(25, (int) ($params['limit'] ?? 8)));
-
         return $this->jsonSuccess($this->autocompleteResolver->resolve($type, $query, $limit, $ctx));
     }
-
     /** @param array<mixed> $data */
-    private function jsonSuccess(array $data, int $status = 200): ResponseInterface
-    {
+    private function jsonSuccess(array $data, int $status = 200): ResponseInterface {
         return $this->buildJsonResponse($this->responseFactory, ['success' => true, 'data' => $data], $status);
     }
-
-    private function jsonError(string $message, int $status): ResponseInterface
-    {
+    private function jsonError(string $message, int $status): ResponseInterface {
         return $this->buildJsonResponse($this->responseFactory, ['success' => false, 'error' => $message], $status);
     }
 }

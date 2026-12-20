@@ -122,6 +122,43 @@ final readonly class ShopCheckoutFinancialSettlementService
         }
     }
 
+    /** Atomically consumes server-tracked B2B quote IDs and price-locked shared cart tokens inside checkout tx. */
+    public function consumeSourceQuotesAndLockedSharedCarts(Cart $cart, int $orderId): void
+    {
+        $quoteIds = [];
+        $selectors = [];
+        foreach ($cart->items as $item) {
+            $qid = (int) ($item->attributesSnapshot['source_quote_id'] ?? 0);
+            if ($qid > 0) {
+                $quoteIds[$qid] = $qid;
+            }
+            $sel = trim((string) ($item->attributesSnapshot['shared_cart_selector'] ?? ''));
+            if ($sel !== '') {
+                $selectors[$sel] = $sel;
+            }
+        }
+        if ($quoteIds === [] && $selectors === []) {
+            return;
+        }
+        $b2bRepo = new \App\Modules\Shop\Cart\Infrastructure\Repository\SqlShopB2bCommercialRepository($this->pdo);
+        $now = (new \DateTimeImmutable())->format('Y-m-d H:i:s.u');
+        $outbox = new \App\Core\Sync\Application\Service\ShopSyncOutboxService(
+            new \App\Core\Sync\Infrastructure\Repository\SqlShopSyncOutboxRepository($this->pdo),
+            $this->pdo
+        );
+        foreach ($quoteIds as $qid) {
+            if (!$b2bRepo->consumeQuoteForOrder($qid, $orderId, $now)) {
+                throw new ShopCheckoutException('Quote has already been ordered or is no longer available.');
+            }
+            $outbox->enqueueImmediateSync('shop_quote', $qid, 'update');
+        }
+        foreach ($selectors as $sel) {
+            if (!$b2bRepo->consumeLockedSharedCart($sel)) {
+                throw new ShopCheckoutException('Shared cart link has already been used or is no longer available.');
+            }
+        }
+    }
+
     /** @param array<string, mixed> $corp */
     private function assertAndConsumeTradeCredit(array $corp, float $payableGross): void
     {

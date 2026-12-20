@@ -28,7 +28,7 @@
                             {% if art.publishUp|default('') or art.createdAt|default('') %}
                                 <div class="small shop-text-muted tabular-nums mb-2">
                                     <i class="bi bi-calendar3 me-1" aria-hidden="true"></i>
-                                    {{- (art.publishUp|default(art.createdAt))|date('d.m.Y') -}}
+                                    {{- (art.publishUp|default(art.createdAt))|localized_date -}}
                                 </div>
                             {% endif %}
                             <h3 class="h5 fw-bold shop-text-heading mb-2">

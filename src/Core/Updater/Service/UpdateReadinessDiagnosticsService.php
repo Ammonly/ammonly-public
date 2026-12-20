@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Contract\KeyRingInterface;
+use App\Core\Updater\Domain\Repository\SystemVersionRepositoryInterface;
 use Exception;
 use PDO;
 use RuntimeException;
@@ -58,8 +59,11 @@ final readonly class UpdateReadinessDiagnosticsService
      *     items: list<DiagnosticItem>
      * }
      */
-    public function evaluate(AppTier $tier, string $currentVersion = '0.0.1', int $activeHotfixes = 0): array
-    {
+    public function evaluate(
+        AppTier $tier,
+        string $currentVersion = SystemVersionRepositoryInterface::INITIAL_BASELINE_VERSION,
+        int $activeHotfixes = 0,
+    ): array {
         $items = [
             $this->checkTufKeyring(),
             $this->checkDatabaseAndDdl($tier),

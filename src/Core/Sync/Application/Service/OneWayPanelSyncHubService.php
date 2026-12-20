@@ -148,16 +148,24 @@ final readonly class OneWayPanelSyncHubService
             }
         }
 
-        $this->apiClient->post(
+        $ackRes = $this->apiClient->post(
             $sourceTier,
             '/sync/ack',
             ['acked_uuids' => $ackedUuids, 'failed' => $failedMap],
             ApiPlane::System
         );
+        if (!$ackRes->isSuccessful()) {
+            error_log(sprintf(
+                '[OneWayPanelSyncHubService] Failed acknowledging %s outbox (HTTP %d): %s',
+                $sourceTier->value,
+                $ackRes->statusCode,
+                $ackRes->error ?? 'unknown error'
+            ));
+        }
 
         return [
             'pulled' => count($rawItems),
-            'acked'  => count($ackedUuids),
+            'acked'  => $ackRes->isSuccessful() ? count($ackedUuids) : 0,
             'failed' => count($failedMap),
         ];
     }
@@ -182,7 +190,48 @@ final readonly class OneWayPanelSyncHubService
         }
 
         $rawPayload = is_array($item['payload'] ?? null) ? $item['payload'] : [];
+        $payloadHash = isset($item['payload_hash']) && is_string($item['payload_hash']) && $item['payload_hash'] !== ''
+            ? $item['payload_hash']
+            : null;
         $targetModule = $profile->resolveTargetModule($sourceModule);
+        if ($targetModule !== null) {
+            return $this->dispatchMappedOutboxItem($sourceTier, $targetTier, $profile, [
+                'source_module'    => $sourceModule,
+                'target_module'    => $targetModule,
+                'source_record_id' => $sourceRecordId,
+                'operation'        => $operation,
+                'payload'          => $rawPayload,
+                'payload_hash'     => $payloadHash,
+                'uuid'             => $uuid,
+            ]);
+        }
+
+        return null;
+    }
+
+    /**
+     * @param array{
+     *     source_module: string,
+     *     target_module: string,
+     *     source_record_id: int,
+     *     operation: string,
+     *     payload: array<string, mixed>,
+     *     payload_hash: string|null,
+     *     uuid: string
+     * } $itemMeta
+     */
+    private function dispatchMappedOutboxItem(
+        AppTier $sourceTier,
+        AppTier $targetTier,
+        SyncProfile $profile,
+        array $itemMeta,
+    ): ?string {
+        $sourceModule = $itemMeta['source_module'];
+        $targetModule = $itemMeta['target_module'];
+        $sourceRecordId = $itemMeta['source_record_id'];
+        $operation = $itemMeta['operation'];
+        $rawPayload = $itemMeta['payload'];
+        $uuid = $itemMeta['uuid'];
 
         $transformed = $operation === 'delete'
             ? []
@@ -233,7 +282,7 @@ final readonly class OneWayPanelSyncHubService
                 targetTier: $targetTier->value,
                 targetModule: $targetModule,
                 targetRecordId: $localId,
-                sourceVersionHash: (string) ($item['payload_hash'] ?? $hash),
+                sourceVersionHash: $itemMeta['payload_hash'] ?? $hash,
                 targetVersionHash: $hash,
             ));
         }

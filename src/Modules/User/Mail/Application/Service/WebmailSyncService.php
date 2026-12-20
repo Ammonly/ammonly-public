@@ -8,9 +8,12 @@ namespace App\Modules\Mail\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Security\Encryption\EncryptionServiceInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Mail\Application\Service\Folder\WebmailFolderCacheManagerInterface;
+use App\Modules\Mail\Application\Service\Message\WebmailMessageCacheManager;
 use App\Modules\Mail\Application\Service\Security\MailboxSecretCipher;
 use App\Modules\Mail\Domain\Contract\MailProtocolDriverInterface;
 use App\Modules\Mail\Domain\Contract\MailProtocolDriverRegistryInterface;
@@ -35,6 +38,8 @@ final readonly class WebmailSyncService
         private MailProtocolDriverRegistryInterface $driverRegistry,
         ?string $tablePrefix = null,
         private ?\App\Modules\Mail\Application\Service\Auth\WebmailOAuth2TokenService $oauthTokenService = null,
+        private ?WebmailFolderCacheManagerInterface $folderCache = null,
+        private ?WebmailMessageCacheManager $messageCache = null,
     ) {
         $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver(AppTier::from('crm')))->resolvePrefix();
     }
@@ -56,26 +61,11 @@ final readonly class WebmailSyncService
             $status = $driver->getFolderStatus($mailbox->folderInbox);
             $driver->disconnect();
 
-            $modseqChanged = $status->highestModseq !== null
-                && ($mailbox->highestModseq === null || $status->highestModseq !== $mailbox->highestModseq);
-            $uidNextChanged = $status->uidNext !== null
-                && ($mailbox->uidNext === null || $status->uidNext !== $mailbox->uidNext);
-            $validityChanged = $status->uidValidity !== null
-                && $mailbox->uidValidity !== null
-                && $status->uidValidity !== $mailbox->uidValidity;
-            $unseenFallbackChanged = $status->highestModseq === null
-                && $mailbox->lastSyncAt !== null
-                && $mailbox->cachedFolders !== null
-                && $mailbox->cachedFolders !== []
-                && $status->unseenMessages !== $this->extractCachedInboxUnseen($mailbox);
-            $hasChanged = $modseqChanged || $uidNextChanged || $validityChanged || $unseenFallbackChanged;
-
+            $hasChanged = $this->hasMailboxStateChanged($mailbox, $status);
             $this->updateMailboxSyncState(
-                $mailbox->id,
-                $status->highestModseq,
-                $status->uidNext,
-                $status->uidValidity
+                $mailbox->id, $status->highestModseq, $status->uidNext, $status->uidValidity
             );
+            $this->syncCachesAfterStatusProbe($mailbox, $status, $hasChanged);
 
             return [
                 'hasChanged'    => $hasChanged,
@@ -100,23 +90,14 @@ final readonly class WebmailSyncService
      * Synchronizes mailboxes and retrieves newly arrived unread messages for notifications.
      *
      * @param array<UserMailbox> $mailboxes Active user mailboxes.
-     * @param bool                 $force     Whether to bypass last sync throttle.
      * @return array{
-     *     has_new: bool,
-     *     new_count: int,
-     *     total_unseen: int,
-     *     badge_text: string,
+     *     has_new: bool, new_count: int, total_unseen: int, badge_text: string,
      *     mailbox_counts: array<array{mailbox_id: int, email: string, name: string, unseen: int}>,
      *     messages: array<array{
-     *         uid: string,
-     *         subject: string,
-     *         from_name: string,
-     *         from_email: string,
-     *         date: string,
-     *         mailbox_id: int,
-     *         mailbox_email: string
+     *         uid: string, subject: string, from_name: string, from_email: string,
+     *         date: string, mailbox_id: int, mailbox_email: string
      *     }>
-     * } Aggregated synchronization payload.
+     * }
      */
     public function syncMailboxes(array $mailboxes, bool $force = false): array
     {
@@ -157,20 +138,11 @@ final readonly class WebmailSyncService
     }
 
     /**
-     * Synchronizes a single mailbox and checks for new unread messages.
-     *
-     * @param UserMailbox $mailbox Target mailbox.
-     * @param bool          $force   Bypass throttling.
      * @return array{
      *     unseen: int,
      *     messages: array<int, array{
-     *         uid: string,
-     *         subject: string,
-     *         from_name: string,
-     *         from_email: string,
-     *         date: string,
-     *         mailbox_id: int,
-     *         mailbox_email: string
+     *         uid: string, subject: string, from_name: string, from_email: string,
+     *         date: string, mailbox_id: int, mailbox_email: string
      *     }>
      * }
      */
@@ -200,17 +172,44 @@ final readonly class WebmailSyncService
                 : [];
             $driver->disconnect();
 
+            $hasChanged = $this->hasMailboxStateChanged($mailbox, $status);
             $this->updateMailboxSyncState(
-                $mailbox->id,
-                $status->highestModseq,
-                $status->uidNext,
-                $status->uidValidity
+                $mailbox->id, $status->highestModseq, $status->uidNext, $status->uidValidity
             );
+            $this->syncCachesAfterStatusProbe($mailbox, $status, $hasChanged);
 
             return ['unseen' => $status->unseenMessages, 'messages' => $messages];
         } catch (Exception $e) {
             $this->markSyncError($mailbox->id, $e->getMessage());
             return ['unseen' => $this->extractCachedInboxUnseen($mailbox), 'messages' => []];
+        }
+    }
+
+    private function hasMailboxStateChanged(UserMailbox $mailbox, MailFolderStatusDto $status): bool
+    {
+        $modseqChanged = $status->highestModseq !== null
+            && ($mailbox->highestModseq === null || $status->highestModseq !== $mailbox->highestModseq);
+        $uidNextChanged = $status->uidNext !== null
+            && ($mailbox->uidNext === null || $status->uidNext !== $mailbox->uidNext);
+        $validityChanged = $status->uidValidity !== null
+            && $mailbox->uidValidity !== null
+            && $status->uidValidity !== $mailbox->uidValidity;
+        $unseenFallbackChanged = $status->highestModseq === null
+            && $mailbox->lastSyncAt !== null
+            && !empty($mailbox->cachedFolders)
+            && $status->unseenMessages !== $this->extractCachedInboxUnseen($mailbox);
+
+        return $modseqChanged || $uidNextChanged || $validityChanged || $unseenFallbackChanged;
+    }
+
+    private function syncCachesAfterStatusProbe(
+        UserMailbox $mailbox,
+        MailFolderStatusDto $status,
+        bool $hasChanged,
+    ): void {
+        $this->folderCache?->setFolderUnseenCount($mailbox->id, $mailbox->folderInbox, $status->unseenMessages);
+        if ($hasChanged) {
+            $this->messageCache?->invalidateMailboxMessagesCache($mailbox->id);
         }
     }
 
@@ -221,7 +220,7 @@ final readonly class WebmailSyncService
         }
         foreach ($mailbox->cachedFolders as $folder) {
             $folderKey = is_array($folder) ? (string) ($folder['path'] ?? $folder['name'] ?? '') : '';
-            if ($folderKey === $mailbox->folderInbox) {
+            if (strcasecmp($folderKey, $mailbox->folderInbox) === 0) {
                 return (int) ($folder['unseenMessages'] ?? 0);
             }
         }
@@ -308,8 +307,8 @@ final readonly class WebmailSyncService
         ?int $uidNext,
         ?int $uidValidity
     ): void {
-        $tbl = $this->tablePrefix . 'mod_user_mailboxes_records';
-        $sql = "UPDATE `{$tbl}` SET `highest_modseq` = :modseq, `uid_next` = :uid_next, "
+        $quotedTbl = SqlIdentifierValidator::quote($this->tablePrefix . 'mod_user_mailboxes_records');
+        $sql = "UPDATE {$quotedTbl} SET `highest_modseq` = :modseq, `uid_next` = :uid_next, "
             . '`uid_validity` = :validity, `sync_status` = "ok", `last_sync_at` = CURRENT_TIMESTAMP(6) '
             . 'WHERE `id` = :id';
 
@@ -326,8 +325,8 @@ final readonly class WebmailSyncService
     private function markSyncError(int $mailboxId, string $error): void
     {
         $status = str_contains(strtolower($error), 'auth') ? 'auth_error' : 'connection_error';
-        $tbl = $this->tablePrefix . 'mod_user_mailboxes_records';
-        $stmt = $this->pdo->prepare("UPDATE `{$tbl}` SET `sync_status` = :status WHERE `id` = :id");
+        $quotedTbl = SqlIdentifierValidator::quote($this->tablePrefix . 'mod_user_mailboxes_records');
+        $stmt = $this->pdo->prepare("UPDATE {$quotedTbl} SET `sync_status` = :status WHERE `id` = :id");
         $stmt->execute([':status' => $status, ':id' => $mailboxId]);
     }
 

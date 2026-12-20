@@ -9,6 +9,8 @@ namespace App\Modules\Shop\Customer\Presentation\Web;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Http\ClientIpResolver;
+use App\Core\Tier\Application\Service\AppUrlResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Cart\Application\Service\ShopCartService;
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
 use App\Modules\Shop\Customer\Application\Service\ShopCustomerAccountService;
@@ -74,13 +76,16 @@ final readonly class ShopCustomerPasswordResetWebController
         }
 
         $locale = StorefrontWebContextHelper::resolveShopLocale($request);
-        $this->passwordResetService->requestPasswordReset(
-            loginOrEmail: $val->dto->login,
-            ipAddress: ClientIpResolver::fromEnvironment()->resolve($request),
-            userAgent: $request->getHeaderLine('User-Agent'),
-            appBaseUrl: $this->resolveSafeBaseUrl($request),
-            requestLocale: $locale
-        );
+        $baseUrl = $this->resolveSafeBaseUrl($request);
+        if ($baseUrl !== '') {
+            $this->passwordResetService->requestPasswordReset(
+                loginOrEmail: $val->dto->login,
+                ipAddress: ClientIpResolver::fromEnvironment()->resolve($request),
+                userAgent: $request->getHeaderLine('User-Agent'),
+                appBaseUrl: $baseUrl,
+                requestLocale: $locale
+            );
+        }
 
         return $this->renderTemplate($request, self::VIEW_FORGOT, [
             'error_msg' => null,
@@ -169,13 +174,20 @@ final readonly class ShopCustomerPasswordResetWebController
 
     private function resolveSafeBaseUrl(ServerRequestInterface $request): string
     {
-        $host = $request->getUri()->getHost();
-        if ($host !== '' && $this->trustedDomainService->isHostTrusted($host)) {
-            return 'https://' . strtolower(trim($host));
+        $resolved = AppUrlResolver::resolveTierUrl(
+            AppTier::shop(),
+            $request,
+            requireAbsolute: true,
+            requireExplicitWildcard: true,
+            trustedDomainService: $this->trustedDomainService
+        );
+        if ($resolved === null || $resolved === '') {
+            error_log('[ShopCustomerPasswordResetWebController] Password reset link generation failed closed.');
+            return '';
         }
-        $allowed = $this->trustedDomainService->getAllowedDomains();
+        $clean = rtrim($resolved, '/');
 
-        return 'https://' . strtolower(trim($allowed[0] ?? 'localhost'));
+        return str_ends_with(strtolower($clean), '/shop') ? substr($clean, 0, -5) : $clean;
     }
 
     /** @param array<string, mixed> $extra */
@@ -194,7 +206,9 @@ final readonly class ShopCustomerPasswordResetWebController
             null,
             self::ROUTE_ACCOUNT
         );
-        $html = $this->twig->render($template, array_merge($base, $extra));
+        $html = $this->twig->render($template, array_merge($base, [
+            'password_min_length' => \App\Core\Security\Password\PasswordStrengthValidator::MIN_PASSWORD_LENGTH,
+        ], $extra));
 
         return StorefrontWebContextHelper::createHtmlResponse($this->responseFactory, $html, $status);
     }

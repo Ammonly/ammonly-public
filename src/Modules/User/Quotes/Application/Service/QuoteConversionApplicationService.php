@@ -38,7 +38,8 @@ final readonly class QuoteConversionApplicationService implements QuoteConversio
 {
     private const string MODULE_QUOTES = 'quotes';
     private const string MODULE_ORDERS = 'orders';
-    private const array CONVERTED_QUOTE_STAGES = ['accepted', 'converted', 'closed_won'];
+    private const array CONVERTED_QUOTE_STAGES = ['converted', 'closed_won'];
+    private const array NON_CONVERTIBLE_QUOTE_STAGES = ['rejected', 'cancelled'];
 
     public function __construct(
         private UniversalCrudServiceInterface $crudService,
@@ -103,6 +104,7 @@ final readonly class QuoteConversionApplicationService implements QuoteConversio
 
         $guard = $this->resolvePermissionGuard();
         $canConvert = $guard->canAction($context, 'convert', self::MODULE_QUOTES)
+            || $guard->canAction($context, 'convert_to_order', self::MODULE_QUOTES)
             || $guard->canAction($context, 'convert_quote_to_order', self::MODULE_QUOTES);
         if (!$canConvert) {
             throw new PermissionDeniedException('Permission denied: missing convert capability for quotes.');
@@ -160,6 +162,9 @@ final readonly class QuoteConversionApplicationService implements QuoteConversio
         $stage = strtolower(trim((string) (
             $quote['quote_stage'] ?? ($quote['quote_status'] ?? ($quote['status'] ?? ''))
         )));
+        if (in_array($stage, self::NON_CONVERTIBLE_QUOTE_STAGES, true)) {
+            throw new QuoteConversionException("Quote #{$quoteId} in stage '{$stage}' cannot be converted.");
+        }
         if (
             in_array($stage, self::CONVERTED_QUOTE_STAGES, true)
             || !empty($quote['converted_order_id'])

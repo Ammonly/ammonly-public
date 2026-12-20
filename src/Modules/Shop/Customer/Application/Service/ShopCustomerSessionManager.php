@@ -33,6 +33,7 @@ final class ShopCustomerSessionManager
     private const string SESSION_KEY_USER_TYPE = 'user_type';
     private const string SESSION_KEY_AUTH_LOG_ID = 'auth_log_id';
     private const string SESSION_KEY_AUTH_METHOD = 'auth_method';
+    private const string SESSION_KEY_LAST_ACTIVITY = 'last_activity';
     private const string USER_TYPE_CUSTOMER = 'customer';
     private const int SHOP_TIER_ID = 4;
 
@@ -110,6 +111,7 @@ final class ShopCustomerSessionManager
         $session->set(self::SESSION_KEY_TIER_ID, self::SHOP_TIER_ID);
         $session->set(self::SESSION_KEY_USER_TYPE, self::USER_TYPE_CUSTOMER);
         $session->set(self::SESSION_KEY_AUTH_METHOD, $authMethod->value);
+        $session->set(self::SESSION_KEY_LAST_ACTIVITY, time());
         if ($authLogId !== null && $authLogId > 0) {
             $session->set(self::SESSION_KEY_AUTH_LOG_ID, $authLogId);
         } else {
@@ -199,6 +201,7 @@ final class ShopCustomerSessionManager
         $session->remove(self::SESSION_KEY_USER_TYPE);
         $session->remove(self::SESSION_KEY_AUTH_LOG_ID);
         $session->remove(self::SESSION_KEY_AUTH_METHOD);
+        $session->remove(self::SESSION_KEY_LAST_ACTIVITY);
         $session->remove(YiiSessionCsrfTokenManager::SESSION_CSRF_KEY);
         if ($session->isActive()) {
             $session->destroy();

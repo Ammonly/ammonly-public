@@ -37,19 +37,23 @@ final readonly class KeyRingEntryDto
         'config/routes/**',
     ];
 
-    /** @var list<string> Exact root files permanently off-limits to `hotfix` signing keys. */
+    /** @var list<string> Exact files permanently off-limits to `hotfix` signing keys. */
     private const array HOTFIX_DENIED_EXACT_FILES = [
         'manifest.json',
         'keyring_rotation.json',
         'install.sh',
         'dockerfile',
         '.htaccess',
+        'public/index.php',
+        'public/w/gate.php',
     ];
 
-    /** @var list<string> Trust-anchor and CLI bootstrap directory prefixes permanently off-limits to `hotfix` keys. */
+    /** @var list<string> Trust-anchor, updater, bootstrap, and vendor prefixes off-limits to `hotfix` keys. */
     private const array HOTFIX_DENIED_DIR_PREFIXES = [
         'config/updater',
-        'src/core/updater/security',
+        'src/core/updater',
+        'src/core/bootstrap',
+        'vendor',
         'bin',
     ];
 
@@ -129,9 +133,15 @@ final readonly class KeyRingEntryDto
 
     public function isPathAllowed(string $relativePath): bool
     {
-        $clean = ltrim((string) preg_replace('#/+#', '/', str_replace('\\', '/', trim($relativePath))), '/');
-        $normPath = str_starts_with(strtolower($clean), 'ammonly/') ? substr($clean, 8) : $clean;
-        if ($normPath === '' || str_contains($normPath, "\0") || in_array('..', explode('/', $normPath), true)) {
+        $clean = trim((string) preg_replace('#/+#', '/', str_replace('\\', '/', trim($relativePath))), '/');
+        $normPath = str_starts_with(strtolower($clean), 'ammonly/') ? trim(substr($clean, 8), '/') : $clean;
+        $segments = $normPath !== '' ? explode('/', $normPath) : [];
+        if (
+            $segments === []
+            || str_contains($normPath, "\0")
+            || in_array('.', $segments, true)
+            || in_array('..', $segments, true)
+        ) {
             return false;
         }
         if ($this->role === self::ROLE_HOTFIX && $this->isDeniedHotfixTrustAnchorPath(strtolower($normPath))) {
@@ -145,7 +155,7 @@ final readonly class KeyRingEntryDto
             $effectivePatterns,
             fn(string $pattern): bool => $this->matchesPathPattern(
                 $normPath,
-                ltrim(str_replace('\\', '/', trim($pattern)), '/')
+                trim(str_replace('\\', '/', trim($pattern)), '/')
             )
         );
     }
@@ -153,6 +163,12 @@ final readonly class KeyRingEntryDto
     private function isDeniedHotfixTrustAnchorPath(string $lowerPath): bool
     {
         if (in_array($lowerPath, self::HOTFIX_DENIED_EXACT_FILES, true) || str_ends_with($lowerPath, '/.htaccess')) {
+            return true;
+        }
+        if (
+            $lowerPath === 'config'
+            || (str_starts_with($lowerPath, 'config/') && !str_starts_with($lowerPath, 'config/routes/'))
+        ) {
             return true;
         }
 

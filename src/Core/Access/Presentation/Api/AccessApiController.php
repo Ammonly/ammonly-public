@@ -70,14 +70,14 @@ final readonly class AccessApiController
 
     public function userAccessMatrix(ServerRequestInterface $request, int $userId): ResponseInterface
     {
-        $error = $this->validateUserAccess($request, $userId);
-        if ($error !== null) {
-            return $error;
+        $scopeOrError = $this->validateUserAccess($request, $userId);
+        if ($scopeOrError instanceof ResponseInterface) {
+            return $scopeOrError;
         }
 
         return $this->jsonResponse([
             'success' => true,
-            'data'    => $this->accessManager->getUserAccessMatrix($userId),
+            'data'    => $this->accessManager->getUserAccessMatrix($userId, $scopeOrError),
         ]);
     }
 
@@ -238,19 +238,24 @@ final readonly class AccessApiController
         return $this->jsonResponse(['success' => true, 'data' => $rule->toArray()], 201);
     }
 
-    private function validateUserAccess(ServerRequestInterface $request, int $userId): ?ResponseInterface
+    private function validateUserAccess(ServerRequestInterface $request, int $userId): ResponseInterface|string|null
     {
         $context = $this->contextFactory->createFromRequest($request);
-        if (!$context->isAuthenticated()) {
-            return $this->jsonResponse(['success' => false, 'error' => self::ERR_AUTH], 401);
+        $result = match (true) {
+            !$context->isAuthenticated() => $this->jsonResponse(['success' => false, 'error' => self::ERR_AUTH], 401),
+            $userId <= 0 => $this->jsonResponse(['success' => false, 'error' => 'Invalid user identifier.'], 400),
+            $context->actorUserId !== $userId && !$this->hasCapability($context, 'view')
+                => $this->jsonResponse(['success' => false, 'error' => self::ERR_DENIED], 403),
+            default => null,
+        };
+        if ($result instanceof ResponseInterface) {
+            return $result;
         }
-        if ($userId <= 0) {
-            return $this->jsonResponse(['success' => false, 'error' => 'Invalid user identifier.'], 400);
-        }
-        $canAccess = $context->actorUserId === $userId || $this->hasCapability($context, 'view');
-        $denied = !$canAccess || $this->resolveQueryScope($request, $context) instanceof ResponseInterface;
+        $scope = $this->resolveQueryScope($request, $context);
 
-        return $denied ? $this->jsonResponse(['success' => false, 'error' => self::ERR_DENIED], 403) : null;
+        return $scope instanceof ResponseInterface
+            ? $this->jsonResponse(['success' => false, 'error' => self::ERR_DENIED], 403)
+            : $scope;
     }
 
     /** @return array{context: PermissionContext, scope: ?string}|ResponseInterface */

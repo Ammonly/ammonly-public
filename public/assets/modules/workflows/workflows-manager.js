@@ -20,6 +20,7 @@
     let currentActiveRun = null;
 
     const byId = (id) => document.getElementById(id);
+    const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const notify = (type, msg) => globalThis.showToast?.(type, msg);
     const getCsrfToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
 
@@ -110,33 +111,24 @@
     function updateActiveRunBadge(isRunning, isStale) {
         const badge = byId("wf-active-run-badge");
         const badgeTxt = byId("wf-active-run-text");
-        if (!badge || !badgeTxt) {
-            return;
-        }
+        if (!badge || !badgeTxt) { return; }
         const tone = isStale ? "bg-warning-lt text-warning" : "bg-azure-lt text-azure";
-        const vis = isRunning ? "d-inline-flex" : "d-none";
-        badge.className = `badge ${tone} ${vis} align-items-center gap-1 py-1 px-2`;
+        badge.className = `badge ${tone} ${isRunning ? "d-inline-flex" : "d-none"} align-items-center gap-1 py-1 px-2`;
         if (isRunning) {
             const step = currentActiveRun.progress_step || currentActiveRun.status || "running";
             const elapsed = formatElapsedSeconds(currentActiveRun.elapsed_sec);
             badgeTxt.textContent = isStale ? `Unresponsive (${elapsed}) · ${step}` : `${elapsed} · ${step}`;
         }
     }
-
     function updateAbortButton(isRunning, canAbort, isStale) {
         const abortBtn = byId("btn-wf-abort-run");
-        if (!abortBtn) {
-            return;
-        }
+        if (!abortBtn) { return; }
         const showAbort = isRunning && canAbort;
         abortBtn.classList.toggle("d-none", !showAbort);
         abortBtn.classList.toggle("d-inline-flex", showAbort);
         const abortLbl = byId("wf-abort-btn-label");
-        if (abortLbl) {
-            abortLbl.textContent = isStale ? "Force Abort" : "Abort";
-        }
+        if (abortLbl) { abortLbl.textContent = isStale ? "Force Abort" : "Abort"; }
     }
-
     function renderRunAndAbortControls(activeRun, capabilities) {
         currentActiveRun = activeRun || null;
         const hasExecCap = Boolean(capabilities?.can_execute);
@@ -144,17 +136,10 @@
         const canAbort = Boolean(capabilities?.can_abort) && currentWorkflowId > 0;
         const isRunning = Boolean(currentActiveRun?.id);
         const isStale = Boolean(currentActiveRun?.is_stale);
-
         const runBtn = byId("btn-wf-run-now");
         const optBtn = byId("btn-wf-run-options");
-        if (runBtn) {
-            runBtn.disabled = !canExec || isRunning;
-            runBtn.title = resolveRunButtonTitle(hasExecCap);
-        }
-        if (optBtn) {
-            optBtn.disabled = !canExec || isRunning;
-        }
-
+        if (runBtn) { runBtn.disabled = !canExec || isRunning; runBtn.title = resolveRunButtonTitle(hasExecCap); }
+        if (optBtn) { optBtn.disabled = !canExec || isRunning; }
         updateActiveRunBadge(isRunning, isStale);
         updateAbortButton(isRunning, canAbort, isStale);
         syncStatusPolling(isRunning);
@@ -162,23 +147,14 @@
 
     function syncStatusPolling(shouldPoll) {
         if (!shouldPoll) {
-            if (pollTimer !== null) {
-                clearInterval(pollTimer);
-                pollTimer = null;
-            }
+            if (pollTimer !== null) { clearInterval(pollTimer); pollTimer = null; }
             return;
         }
-        if (pollTimer !== null) {
-            return;
-        }
+        if (pollTimer !== null) { return; }
         pollTimer = setInterval(async () => {
-            if (currentWorkflowId <= 0) {
-                return;
-            }
+            if (currentWorkflowId <= 0) { return; }
             const { ok, json } = await apiJson(`/api/v1/workflows/${currentWorkflowId}/status`);
-            if (!ok || !json?.data) {
-                return;
-            }
+            if (!ok || !json?.data) { return; }
             currentCapabilities = json.data.capabilities || currentCapabilities;
             renderExecutionModeButtons(json.data.execution_mode || currentMode, currentCapabilities.can_change_mode);
             renderRunAndAbortControls(json.data.active_run || null, currentCapabilities);
@@ -238,7 +214,14 @@
             globalThis.AmmonlyWorkflowSuite?.bootAll?.();
         } else if ((picker?.getItemsCount?.() ?? 0) === 0 && currentWorkflowId <= 0) {
             showEmptyState(true);
-        } else if (paneName === "canvas" && currentWorkflowId > 0) {
+        } else if (
+            paneName === "canvas"
+            && currentWorkflowId > 0
+            && !(
+                globalThis.AmmonlyWorkflowEditor?.getLoadedWorkflowId?.() === currentWorkflowId
+                && globalThis.AmmonlyWorkflowEditor?.hasUnsavedChanges?.()
+            )
+        ) {
             globalThis.AmmonlyWorkflowEditor?.loadWorkflowGraph?.(currentWorkflowId);
         }
         syncUrlQueryState();
@@ -249,6 +232,15 @@
         if (id <= 0) {
             updateHeaderLinks(0);
             return;
+        }
+        if (currentWorkflowId > 0 && globalThis.AmmonlyWorkflowEditor?.hasUnsavedChanges?.()) {
+            const askConfirm = globalThis.AmmonlyModal?.confirm || globalThis.AmmonlyUtils?.confirm;
+            const ok = askConfirm
+                ? await askConfirm(__t("You have unsaved workflow changes. Discard them and switch?"))
+                : true;
+            if (!ok) {
+                return;
+            }
         }
         currentWorkflowId = id;
         updateHeaderLinks(id);

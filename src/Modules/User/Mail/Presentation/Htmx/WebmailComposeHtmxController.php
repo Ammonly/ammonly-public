@@ -24,7 +24,7 @@ use App\Modules\Mail\Application\Service\{WebmailAuthService, WebmailMessageServ
 use App\Modules\Mail\Domain\Contract\WebmailSenderServiceInterface;
 use App\Modules\Mail\Domain\Model\{MailOutgoingMessageDto, UserMailbox};
 use App\Modules\Mail\Presentation\DTO\WebmailQuickTemplateSaveDto;
-use App\Modules\Pdf\Application\Service\PdfGeneratorServiceInterface;
+use App\Modules\Pdf\Application\Service\{PdfExportAccessPolicy, PdfGeneratorServiceInterface};
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use InvalidArgumentException;
 use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
@@ -149,7 +149,8 @@ final readonly class WebmailComposeHtmxController
         $module = trim((string) ($params['module'] ?? ''));
         $recordId = isset($params['record_id']) ? (int) $params['record_id'] : 0;
         $att = ($module !== '' && $recordId > 0 && $this->pdfGenerator !== null
-            && $this->canViewModule($permContext, $module))
+            && $this->canViewModule($permContext, $module)
+            && (new PdfExportAccessPolicy())->canExportModule($permContext, $this->permissionGuard, $module))
             ? $this->stagingService->generatePreloadedPdfAttachment($module, $recordId, $permContext) : null;
 
         return $this->htmlResponse(
@@ -328,11 +329,12 @@ final readonly class WebmailComposeHtmxController
         $subject = ($draft['subject'] === '' && $recordPrefill['subject'] !== '')
             ? $recordPrefill['subject'] : $draft['subject'];
         $replyBody = $recordPrefill['body'] !== '' ? $recordPrefill['body'] . $draft['body'] : $draft['body'];
-        $attachPdf = (string) ($params['attach_pdf'] ?? '') === '1' && $this->pdfGenerator !== null;
-        $stageUrl = ($attachPdf && $deferPdf)
+        $canExportPdf = (string) ($params['attach_pdf'] ?? '') === '1' && $this->pdfGenerator !== null
+            && (new PdfExportAccessPolicy())->canExportModule($permContext, $this->permissionGuard, $module);
+        $stageUrl = ($canExportPdf && $deferPdf)
             ? '/htmx/mail/compose/stage-pdf?module=' . rawurlencode($module) . '&record_id=' . $recordId
             : '';
-        $preloaded = ($attachPdf && !$deferPdf)
+        $preloaded = ($canExportPdf && !$deferPdf)
             ? $this->stagingService->generatePreloadedPdfAttachment($module, $recordId, $permContext) : null;
 
         return [$to, $subject, $replyBody, $preloaded !== null ? [$preloaded] : [], $draft['bcc'], $stageUrl];

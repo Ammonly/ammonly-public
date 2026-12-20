@@ -286,15 +286,18 @@ final readonly class Relation360HeroAndRailBuilder
             $k = $pl['module'] . ':' . $pl['id'];
             $seen[$k] = true;
             $out[] = [
-                'module'    => $pl['module'],
-                'label'     => $pl['label'],
-                'icon'      => $pl['icon'],
-                'id'        => $pl['id'],
-                'title'     => $pl['title'],
-                'job_title' => '',
-                'email'     => $pl['email'],
-                'phone'     => $pl['phone'],
-                'url'       => $pl['url'],
+                'module'        => $pl['module'],
+                'target_module' => $pl['module'],
+                'label'         => $pl['label'],
+                'icon'          => $pl['icon'],
+                'id'            => $pl['id'],
+                'title'         => $pl['title'],
+                'job_title'     => '',
+                'email'         => $pl['email'],
+                'phone'         => $pl['phone'],
+                'url'           => $pl['url'],
+                'can_edit'      => (bool) ($pl['can_edit'] ?? false),
+                'edit_url'      => (string) ($pl['edit_url'] ?? ''),
             ];
         }
         foreach ($relations as $rel) {
@@ -302,22 +305,25 @@ final readonly class Relation360HeroAndRailBuilder
             if (!in_array($tMod, self::STAKEHOLDER_MODULES, true)) {
                 continue;
             }
-            foreach (($rel['items'] ?? []) as $item) {
+            foreach (($rel['all_items'] ?? $rel['items'] ?? []) as $item) {
                 $k = $tMod . ':' . (int) ($item['id'] ?? 0);
                 if (isset($seen[$k])) {
                     continue;
                 }
                 $seen[$k] = true;
                 $out[] = [
-                    'module'    => $tMod,
-                    'label'     => (string) ($rel['label'] ?? ucfirst($tMod)),
-                    'icon'      => (string) ($rel['icon_class'] ?? 'bi bi-person'),
-                    'id'        => (int) ($item['id'] ?? 0),
-                    'title'     => (string) ($item['title'] ?? ''),
-                    'job_title' => (string) ($item['job_title'] ?? ''),
-                    'email'     => (string) ($item['email'] ?? ''),
-                    'phone'     => (string) ($item['phone'] ?? ''),
-                    'url'       => (string) ($item['url'] ?? ''),
+                    'module'        => $tMod,
+                    'target_module' => $tMod,
+                    'label'         => (string) ($rel['label'] ?? ucfirst($tMod)),
+                    'icon'          => (string) ($rel['icon_class'] ?? 'bi bi-person'),
+                    'id'            => (int) ($item['id'] ?? 0),
+                    'title'         => (string) ($item['title'] ?? ''),
+                    'job_title'     => (string) ($item['job_title'] ?? ''),
+                    'email'         => (string) ($item['email'] ?? ''),
+                    'phone'         => (string) ($item['phone'] ?? ''),
+                    'url'           => (string) ($item['url'] ?? ''),
+                    'can_edit'      => (bool) ($item['can_edit'] ?? false),
+                    'edit_url'      => (string) ($item['edit_url'] ?? ''),
                 ];
             }
         }

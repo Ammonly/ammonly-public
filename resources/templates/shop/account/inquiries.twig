@@ -93,7 +93,7 @@
                                     },
                                     {
                                         'label': 'inquiry_updated_col'|trans('shop')|default('Last Activity'),
-                                        'value': inq.last_message_at|default(inq.created_at)|date('d.m.Y H:i')
+                                        'value': inq.last_message_at|default(inq.created_at)|localized_datetime
                                     }
                                 ],
                                 'actions': [
@@ -160,7 +160,7 @@
                                     </td>
                                     <td>{{ ui.badge(st_kind, st_lbl) }}</td>
                                     <td class="shop-text-muted small tabular-nums">
-                                        {{- inq.last_message_at|default(inq.created_at)|date('d.m.Y H:i') -}}
+                                        {{- inq.last_message_at|default(inq.created_at)|localized_datetime -}}
                                     </td>
                                     <td class="text-end pe-4">
                                         {{ ui.button('view_thread_btn'|trans('shop')|default('View thread'), {

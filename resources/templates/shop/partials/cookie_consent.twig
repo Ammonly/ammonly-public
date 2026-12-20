@@ -16,8 +16,9 @@
     {% set manage_url = (priv_ep.page_url|default(default_prefix))|safe_storefront_url(default_prefix) %}
     {% set modal_url = (priv_ep.modal_url|default(default_prefix ~ '/modal'))|safe_storefront_url(default_prefix) %}
     {% set consent_state = priv_ctx.consent|default({}) %}
-    {% set banner_fallback = 'We use essential cookies for cart, session security, '
-        ~ 'and checkout, plus optional preference cookies.' %}
+    {% set banner_fallback = 'Essential cookies keep your cart, sign-in and checkout working securely. '
+        ~ 'With your consent, we also use analytics cookies to see which content is useful, and marketing '
+        ~ 'cookies to measure campaigns. You can change your choice at any time in the page footer.' %}
     <aside id="shopCookieBanner"
            class="shop-cookie-banner"
            role="region"
@@ -110,9 +111,9 @@
                                 {{ 'cookie_cat_analytics_title'|trans('shop')|default('Analytics & Diagnostics') }}
                             </label>
                             <div class="extra-small shop-text-muted">
-                                {{ 'cookie_cat_analytics_desc'|trans('shop')|default(
-                                    'Helps us measure catalog performance and improve storefront navigation.'
-                                ) }}
+                                {% set analytics_fb = 'Visit statistics: page views, traffic sources and scroll '
+                                    ~ 'depth. They show us which content is useful and help us improve navigation.' %}
+                                {{ 'cookie_cat_analytics_desc'|trans('shop')|default(analytics_fb) }}
                             </div>
                         </div>
                         <input class="form-check-input mt-1" type="checkbox" id="cookieOptAnalytics"
@@ -124,9 +125,9 @@
                                 {{ 'cookie_cat_marketing_title'|trans('shop')|default('Marketing & Personalization') }}
                             </label>
                             <div class="extra-small shop-text-muted">
-                                {{ 'cookie_cat_marketing_desc'|trans('shop')|default(
-                                    'Optional product recommendations and campaign attribution.'
-                                ) }}
+                                {% set marketing_fb = 'Measures advertising campaign performance and tailors '
+                                    ~ 'recommendations. Data may be shared with third-party advertising providers.' %}
+                                {{ 'cookie_cat_marketing_desc'|trans('shop')|default(marketing_fb) }}
                             </div>
                         </div>
                         <input class="form-check-input mt-1" type="checkbox" id="cookieOptMarketing"

@@ -9,14 +9,17 @@ namespace App\Core\Engine\Application\Transformer;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Format\Application\Service\UserNumberFormatService;
-use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 
 /**
  * Factory and extensible registry for UiType transformers across HTTP, CLI, Seeder, and Queue runtimes.
  *
+ * The static registry holds process-lifetime extension configuration, not a derived cache, so the class
+ * intentionally does NOT implement `ResettableCacheInterface`: runtime memory cleanups between requests,
+ * queue jobs, or cron tasks must never drop transformers registered by extensions.
+ *
  * @package App\Core\Engine\Application\Transformer
  */
-final class DefaultTransformersFactory implements ResettableCacheInterface
+final class DefaultTransformersFactory
 {
     /**
      * Custom extension transformers keyed by logical registration name, evaluated before built-ins.
@@ -37,14 +40,12 @@ final class DefaultTransformersFactory implements ResettableCacheInterface
         self::$customTransformers[$registrationKey] = $transformer;
     }
 
+    /**
+     * Explicitly removes all extension registrations (test isolation only; never called by memory cleanups).
+     */
     public static function resetCustomTransformers(): void
     {
         self::$customTransformers = [];
-    }
-
-    public static function resetMemoryState(): void
-    {
-        self::resetCustomTransformers();
     }
 
     /**

@@ -307,12 +307,8 @@ final readonly class SystemOperationsApiRouteGroup
     private function jsonForbidden(string $error): ResponseInterface
     {
         $factory = $this->factory ?? new \Nyholm\Psr7\Factory\Psr17Factory();
-        $res = $factory->createResponse(403)->withHeader('Content-Type', 'application/json');
-        $res->getBody()->write(
-            (string) json_encode(['success' => false, 'error' => $error], JSON_THROW_ON_ERROR)
-        );
 
-        return $res;
+        return (new \App\Shared\Infrastructure\Http\ApiJsonResponder($factory))->error($error, 403);
     }
 
     private function routeDashboardEndpoints(

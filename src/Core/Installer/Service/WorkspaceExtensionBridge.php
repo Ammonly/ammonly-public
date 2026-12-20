@@ -104,7 +104,7 @@ final class WorkspaceExtensionBridge
     public static function getConsoleCommands(): array
     {
         /** @var list<Command> */
-        return self::collectTypedHookItems('getConsoleCommands', Command::class, null);
+        return self::collectTypedHookItems('getConsoleCommands', Command::class, null, false);
     }
 
     public static function getSecurityFallbackProvider(): ?object
@@ -124,38 +124,30 @@ final class WorkspaceExtensionBridge
     }
 
     /** @return list<ModuleRouteDispatcherInterface> */
-    public static function getRouteDispatchers(BootstrapRouteDispatcher $d): array
-    {
+    public static function getRouteDispatchers(BootstrapRouteDispatcher $d): array {
         /** @var list<ModuleRouteDispatcherInterface> */
-        return self::collectTypedHookItems('getRouteDispatchers', ModuleRouteDispatcherInterface::class, null, $d);
+        return self::collectTypedHookItems('getRouteDispatchers', ModuleRouteDispatcherInterface::class, null, false,
+            $d);
     }
-
     /** @return list<WidgetRendererInterface> */
-    public static function getWidgetRenderers(PDO $pdo, string $tablePrefix): array
-    {
+    public static function getWidgetRenderers(PDO $pdo, string $tablePrefix): array {
         /** @var list<WidgetRendererInterface> */
-        return self::collectTypedHookItems(
-            'getWidgetRenderers', WidgetRendererInterface::class, null, $pdo, $tablePrefix
-        );
+        return self::collectTypedHookItems('getWidgetRenderers', WidgetRendererInterface::class, null, false,
+            $pdo, $tablePrefix);
     }
-
     /** @return list<RecordLifecycleHookInterface> */
-    public static function getRecordLifecycleHooks(PDO $pdo, string $tablePrefix): array
-    {
+    public static function getRecordLifecycleHooks(PDO $pdo, string $tablePrefix): array {
         /** @var list<RecordLifecycleHookInterface> */
-        return self::collectTypedHookItems(
-            'getRecordLifecycleHooks', RecordLifecycleHookInterface::class, null, $pdo, $tablePrefix
-        );
+        return self::collectTypedHookItems('getRecordLifecycleHooks', RecordLifecycleHookInterface::class, null, false,
+            $pdo, $tablePrefix);
     }
-
     /** @return list<DomainActionHandlerInterface> */
     public static function getDomainActionHandlers(
         ?PDO $pdo, string $tablePrefix, ?UniversalCrudServiceInterface $crud = null, ?PermissionGuard $guard = null,
     ): array {
         /** @var list<DomainActionHandlerInterface> */
-        return self::collectTypedHookItems(
-            'getDomainActionHandlers', DomainActionHandlerInterface::class, null, $pdo, $tablePrefix, $crud, $guard
-        );
+        return self::collectTypedHookItems('getDomainActionHandlers', DomainActionHandlerInterface::class, null, false,
+            $pdo, $tablePrefix, $crud, $guard);
     }
 
     /** @return list<RecordStateLockPolicyInterface> */
@@ -163,7 +155,12 @@ final class WorkspaceExtensionBridge
     {
         /** @var list<RecordStateLockPolicyInterface> */
         return self::collectTypedHookItems(
-            'getRecordStateLockPolicies', RecordStateLockPolicyInterface::class, null, $pdo, $tablePrefix
+            'getRecordStateLockPolicies',
+            RecordStateLockPolicyInterface::class,
+            null,
+            true,
+            $pdo,
+            $tablePrefix
         );
     }
 
@@ -241,7 +238,7 @@ final class WorkspaceExtensionBridge
     public static function getAnalyticalReports(
         string $rootDir, string $tierName = '', string $tablePrefix = '',
     ): array {
-        return self::collectHookItems('getAnalyticalReports', $rootDir, $rootDir, $tierName, $tablePrefix);
+        return self::collectHookItems('getAnalyticalReports', $rootDir, false, $rootDir, $tierName, $tablePrefix);
     }
 
     /** @return list<ExternalMigrationPluginInterface> */
@@ -252,6 +249,7 @@ final class WorkspaceExtensionBridge
             'getMigrationSourcePlugins',
             ExternalMigrationPluginInterface::class,
             $rootDir,
+            false,
             $targetPdo,
             $rootDir
         );
@@ -262,12 +260,12 @@ final class WorkspaceExtensionBridge
      * @return list<object>
      */
     private static function collectTypedHookItems(
-        string $method, string $interfaceClass, ?string $rootDir, mixed ...$args,
+        string $method, string $interfaceClass, ?string $rootDir, bool $failClosed = false, mixed ...$args,
     ): array {
         if ($rootDir === null) {
             self::ensureDefaultDiscoveredIfEmpty();
         }
-        $items = self::collectHookItems($method, $rootDir, ...$args);
+        $items = self::collectHookItems($method, $rootDir, $failClosed, ...$args);
 
         return array_values(array_filter(
             $items,
@@ -276,8 +274,9 @@ final class WorkspaceExtensionBridge
     }
 
     /** @return list<mixed> */
-    private static function collectHookItems(string $method, ?string $rootDir, mixed ...$args): array
-    {
+    private static function collectHookItems(
+        string $method, ?string $rootDir, bool $failClosed = false, mixed ...$args,
+    ): array {
         if ($rootDir !== null) {
             self::discoverExtensions($rootDir);
         }
@@ -293,6 +292,9 @@ final class WorkspaceExtensionBridge
                 }
             } catch (Exception $e) {
                 error_log(sprintf('[WorkspaceExtensionBridge] Hook %s error: %s', $method, $e->getMessage()));
+                if ($failClosed) {
+                    throw $e;
+                }
             }
         }
 

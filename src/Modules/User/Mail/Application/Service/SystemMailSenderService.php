@@ -14,6 +14,7 @@ use App\Core\Security\Encryption\AesGcmEncryptionService;
 use App\Core\Security\Encryption\EncryptionServiceInterface;
 use App\Core\Security\Http\SsrfGuard;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
+use App\Core\Template\Application\Service\TemplateCompilerService;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\Mail\Application\Service\Security\MailboxSecretCipher;
 use Exception;
@@ -33,6 +34,7 @@ final readonly class SystemMailSenderService implements SystemMailSenderServiceI
 
     private EncryptionServiceInterface $encryption;
     private SqlSystemMailTemplateRepository $mailTemplateRepo;
+    private TemplateCompilerService $templateCompiler;
 
     public function __construct(
         private PDO $pdo,
@@ -41,10 +43,12 @@ final readonly class SystemMailSenderService implements SystemMailSenderServiceI
         private ?string $tablePrefix = null,
         private bool $allowPrivateHosts = false,
         ?SqlSystemMailTemplateRepository $mailTemplateRepo = null,
+        ?TemplateCompilerService $templateCompiler = null,
     ) {
         $this->encryption = $encryption ?? new AesGcmEncryptionService();
         $this->mailTemplateRepo = $mailTemplateRepo
             ?? new SqlSystemMailTemplateRepository($this->pdo, $this->tablePrefix);
+        $this->templateCompiler = $templateCompiler ?? new TemplateCompilerService();
     }
 
     /** {@inheritdoc} */
@@ -64,6 +68,11 @@ final readonly class SystemMailSenderService implements SystemMailSenderServiceI
             $cleanLocale,
             $includeFallbackTiers
         );
+        if ($template === null) {
+            error_log(sprintf('[SystemMailSenderService] Missing mail template code: %s', $templateCode));
+
+            return false;
+        }
 
         $subject = $this->replaceVariables($template['subject'], $variables, false);
         $bodyHtml = $this->replaceVariables($template['body_html'], $variables, true);
@@ -134,27 +143,41 @@ final readonly class SystemMailSenderService implements SystemMailSenderServiceI
         }
     }
 
-    /** @param array<string, scalar> $variables */
+    /** @param array<string, mixed> $variables */
     private function replaceVariables(string $template, array $variables, bool $escapeHtml = false): string
     {
         if (isset($variables['tier_url'], $variables['reset_token']) && !isset($variables['reset_url'])) {
             $variables['reset_url'] = rtrim((string) $variables['tier_url'], '/')
                 . '/reset-password?token=' . (string) $variables['reset_token'];
         }
+        if ($this->containsTwigSyntax($template)) {
+            $rendered = $this->templateCompiler->render($template, $variables);
+
+            return $escapeHtml
+                ? $rendered
+                : trim(html_entity_decode(strip_tags($rendered), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        }
 
         return (string) preg_replace_callback(
             '/\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}/',
             static function (array $matches) use ($variables, $escapeHtml): string {
                 $key = $matches[1];
-                if (!array_key_exists($key, $variables)) {
+                $exists = array_key_exists($key, $variables);
+                if (!$exists || (!is_scalar($variables[$key]) && $variables[$key] !== null)) {
                     return $matches[0];
                 }
-                $raw = (string) $variables[$key];
+                $raw = (string) ($variables[$key] ?? '');
 
                 return $escapeHtml ? htmlspecialchars($raw, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') : $raw;
             },
             $template
         );
+    }
+
+    private function containsTwigSyntax(string $template): bool
+    {
+        return str_contains($template, '{%')
+            || preg_match('/\{\{[^{}]*[|~][^{}]*\}\}/', $template) === 1;
     }
 
     /** @return array<string, mixed> */

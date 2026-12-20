@@ -12,7 +12,11 @@ use App\Core\Installer\Service\ModuleDatasetResolver;
 use App\Core\Installer\Service\SqlPrefixTransformerService;
 use App\Core\Installer\Service\SqlStatementSplitter;
 use App\Core\Installer\Service\TierDmlPrefixGuard;
-use App\Core\Module\Domain\Contract\{ArchetypeModuleManifestInterface, CrudModuleManifestInterface};
+use App\Core\Module\Domain\Contract\{
+    ArchetypeModuleManifestInterface,
+    CrudModuleManifestInterface,
+    UiTypeProviderManifestInterface,
+};
 use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 use PDO;
@@ -30,31 +34,49 @@ final readonly class ModuleAutoRegistrar
             return 0;
         }
         $packages = self::sortPackagesByDependencies($packages, $profile);
-        $isMysql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
-        if ($isMysql) {
+        $disableFk = !$onlyExtensions && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+        if ($disableFk) {
             $pdo->exec('SET FOREIGN_KEY_CHECKS = 0;');
         }
+        $errors = [];
         try {
             $effectivePrefix = $tablePrefix ?? AppTier::fromProfile($profile)->prefix();
             $registrar = new ModuleRegistrar($pdo, $effectivePrefix);
             $relationsManager = new DeferredRelationsManager();
             $registered = self::runInTransaction(
-                $pdo, static fn(): array => self::executePreSqlPhase($registrar, $packages, $userId)
+                $pdo,
+                static function () use (
+                    $pdo, $effectivePrefix, $registrar, $packages, $userId, $onlyExtensions, &$errors
+                ): array {
+                    return self::executePreSqlPhase(
+                        $pdo, $effectivePrefix, $registrar, $packages, $userId, $onlyExtensions, $errors
+                    );
+                }
             );
-            foreach ($registered as $pkg) {
-                self::deployModuleSql(
-                    $pdo, $pkg['dir'], $pkg['manifest'], $pkg['id'],
-                    $relationsManager, $effectivePrefix, $alreadyExecutedSqlFiles
-                );
+            foreach ($registered as $name => $pkg) {
+                try {
+                    self::deployModuleSql(
+                        $pdo, $pkg['dir'], $pkg['manifest'], $pkg['id'],
+                        $relationsManager, $effectivePrefix, $alreadyExecutedSqlFiles
+                    );
+                } catch (Exception $e) {
+                    $errors[] = sprintf("SQL failed for '%s': %s", $name, $e->getMessage());
+                }
             }
             $relationsManager->applyPendingRelations($pdo, $effectivePrefix);
             self::runInTransaction(
-                $pdo, static fn() => self::executePostSqlPhase($registrar, $registered, $userId)
+                $pdo,
+                static function () use ($registrar, $registered, $userId, &$errors): void {
+                    self::executePostSqlPhase($registrar, $registered, $userId, $errors);
+                }
             );
         } finally {
-            if ($isMysql) {
+            if ($disableFk) {
                 $pdo->exec('SET FOREIGN_KEY_CHECKS = 1;');
             }
+        }
+        if ($errors !== []) {
+            throw new \DomainException('Module auto-registration failed: ' . implode('; ', $errors));
         }
 
         return count($registered);
@@ -89,32 +111,52 @@ final readonly class ModuleAutoRegistrar
     private static function sortPackagesByDependencies(array $packages, string $profile): array
     {
         $pool = array_map(static fn(array $p): CrudModuleManifestInterface => $p['manifest'], $packages);
-        try {
-            $sorted = [];
-            foreach ((new ModuleDependencyResolver())->resolve($pool, $profile) as $sm) {
-                $pKey = array_find_key($packages, static fn(array $pkg): bool => $pkg['manifest'] === $sm);
-                if ($pKey !== null) {
-                    $sorted[$pKey] = $packages[$pKey];
-                }
+        $sorted = [];
+        foreach ((new ModuleDependencyResolver())->resolve($pool, $profile) as $sm) {
+            $pKey = array_find_key($packages, static fn(array $pkg): bool => $pkg['manifest'] === $sm);
+            if ($pKey !== null) {
+                $sorted[$pKey] = $packages[$pKey];
             }
-            return $sorted;
-        } catch (Exception $e) {
-            error_log(sprintf('[ModuleAutoRegistrar] Dependency resolution notice: %s', $e->getMessage()));
-            return $packages;
         }
+
+        return $sorted;
     }
 
     /**
      * @param array<string, array{manifest: CrudModuleManifestInterface, dir: string}> $packages
+     * @param list<string> $errors
      * @return array<string, array{id: int, manifest: CrudModuleManifestInterface, dir: string}>
      */
-    private static function executePreSqlPhase(ModuleRegistrar $registrar, array $packages, int $userId): array
-    {
+    private static function executePreSqlPhase(
+        PDO $pdo,
+        string $tablePrefix,
+        ModuleRegistrar $registrar,
+        array $packages,
+        int $userId,
+        bool $onlyExtensions = false,
+        array &$errors = [],
+    ): array {
         $registered = [];
+        $failedNames = [];
         foreach ($packages as $name => $pkg) {
             $manifest = $pkg['manifest'];
+            $missingDep = array_find(
+                $manifest->getDependencies(),
+                static fn(string $dep): bool => isset($failedNames[$dep])
+            );
+            if ($missingDep !== null) {
+                $failedNames[$manifest->getName()] = true;
+                $errors[] = sprintf("Skipped '%s' because dependency '%s' failed.", $name, $missingDep);
+                continue;
+            }
+            $isExt = $onlyExtensions || str_contains(str_replace('\\', '/', $pkg['dir']), '/extensions/');
             try {
-                $moduleId = $registrar->upsertModuleRecord($manifest, $userId);
+                if ($manifest instanceof UiTypeProviderManifestInterface) {
+                    ModuleUiTypeRegistrar::registerForModule(
+                        $pdo, $tablePrefix, $manifest->getName(), $manifest, $userId
+                    );
+                }
+                $moduleId = $registrar->upsertModuleRecord($manifest, $userId, $isExt);
                 if (!empty($manifest->getMenu())) {
                     $registrar->upsertMenuRecord($manifest, $userId);
                 }
@@ -123,17 +165,21 @@ final readonly class ModuleAutoRegistrar
                 }
                 $registered[$name] = ['id' => $moduleId, 'manifest' => $manifest, 'dir' => $pkg['dir']];
             } catch (Exception $e) {
-                error_log(sprintf('[ModuleAutoRegistrar] Pre-SQL failed for %s: %s', $name, $e->getMessage()));
+                $failedNames[$manifest->getName()] = true;
+                $errors[] = sprintf("Pre-SQL failed for '%s': %s", $name, $e->getMessage());
             }
         }
         return $registered;
     }
 
-    /** @param array<string, array{id: int, manifest: CrudModuleManifestInterface, dir: string}> $registeredModules */
+    /**
+     * @param array<string, array{id: int, manifest: CrudModuleManifestInterface, dir: string}> $registeredModules
+     * @param list<string> $errors
+     */
     private static function executePostSqlPhase(
-        ModuleRegistrar $registrar, array $registeredModules, int $userId
+        ModuleRegistrar $registrar, array $registeredModules, int $userId, array &$errors = []
     ): void {
-        foreach ($registeredModules as $pkg) {
+        foreach ($registeredModules as $name => $pkg) {
             $manifest = $pkg['manifest'];
             $moduleId = $pkg['id'];
             try {
@@ -147,7 +193,7 @@ final readonly class ModuleAutoRegistrar
                     $registrar->upsertParameterSchema($moduleId, $manifest->getParameterSchema(), $userId);
                 }
             } catch (Exception $e) {
-                error_log('[ModuleAutoRegistrar] Post-SQL failed: ' . $e->getMessage());
+                $errors[] = sprintf("Post-SQL failed for '%s': %s", $name, $e->getMessage());
             }
         }
     }

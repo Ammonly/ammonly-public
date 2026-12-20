@@ -15,6 +15,7 @@ use App\Core\Memory\Domain\Contract\RequestMemoryResettableInterface;
 use App\Core\Security\Csp\CspDynamicPolicyInterface;
 use App\Core\Security\Csp\CspNonceManagerInterface;
 use App\Core\Security\Csp\TwigCspExtension;
+use App\Core\Tier\Domain\Model\AppTier;
 use DateTimeImmutable;
 use Exception;
 use Twig\Environment as TwigEnvironment;
@@ -39,6 +40,7 @@ final class GoogleTagPluginBlock implements BlockInterface, RequestMemoryResetta
         private readonly GoogleTagConfigResolver $resolver = new GoogleTagConfigResolver(),
         private readonly ?TwigEnvironment $twig = null,
         private readonly ?CspDynamicPolicyInterface $cspPolicy = null,
+        private readonly bool $enforceConsentMode = false,
     ) {
     }
 
@@ -64,14 +66,16 @@ final class GoogleTagPluginBlock implements BlockInterface, RequestMemoryResetta
         }
         $this->renderedTagIds[$config->tagId] = true;
 
-        $this->registerCspAllowlist($config);
-        $this->registerNoscriptBodyStart($config, $options);
-
         $consentState = $this->extractConsentState($options);
+        $hasConsent = !empty($consentState['analytics']) || !empty($consentState['marketing']);
+        $this->registerCspAllowlist($config, $hasConsent);
+        if ($hasConsent) {
+            $this->registerNoscriptBodyStart($config, $options);
+        }
+
         $viewContext = [
             'script_origin' => $config->scriptOrigin,
-            'loader_url'    => $config->loaderUrl(),
-            'client_config' => $config->toClientBootstrapPayload($consentState),
+            'client_config' => $config->toClientBootstrapPayload($consentState, $this->isShopTier($options)),
         ];
 
         $twigHtml = $this->renderViaTwig($viewContext);
@@ -135,7 +139,7 @@ final class GoogleTagPluginBlock implements BlockInterface, RequestMemoryResetta
         return '';
     }
 
-    private function registerCspAllowlist(GoogleTagConfig $config): void
+    private function registerCspAllowlist(GoogleTagConfig $config, bool $allowNoscriptFrame): void
     {
         $policy = $this->resolveCspPolicy();
         if ($policy === null) {
@@ -146,9 +150,29 @@ final class GoogleTagPluginBlock implements BlockInterface, RequestMemoryResetta
         foreach ($config->connectOrigins as $origin) {
             $policy->allowConnectOrigin($origin);
         }
-        if ($config->noscriptIframeUrl() !== null) {
+        if ($allowNoscriptFrame && $config->noscriptIframeUrl() !== null) {
             $policy->allowFrameOrigin($config->scriptOrigin);
         }
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    private function isShopTier(array $options): bool
+    {
+        if ($this->enforceConsentMode) {
+            return true;
+        }
+        $globals = $this->twig !== null ? $this->twig->getGlobals() : [];
+        $tier = strtolower(trim((string) ($options['active_tier'] ?? $globals['active_tier'] ?? '')));
+        if ($tier === AppTier::shop()->value) {
+            return true;
+        }
+        $profile = defined('AMMONLY_APP_PROFILE')
+            ? (string) constant('AMMONLY_APP_PROFILE')
+            : (string) ($_SERVER['AMMONLY_APP_PROFILE'] ?? ($_ENV['AMMONLY_APP_PROFILE'] ?? ''));
+
+        return strtolower(trim($profile)) === AppTier::shop()->value;
     }
 
     /**
@@ -229,11 +253,9 @@ final class GoogleTagPluginBlock implements BlockInterface, RequestMemoryResetta
             JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
         );
         $safeOrigin = htmlspecialchars((string) ($ctx['script_origin'] ?? ''), ENT_QUOTES, 'UTF-8');
-        $safeLoader = htmlspecialchars((string) ($ctx['loader_url'] ?? ''), ENT_QUOTES, 'UTF-8');
 
         return '<meta name="ammonly-trusted-script-origins" content="' . $safeOrigin . '">'
             . '<script type="application/json" id="ammonly-google-tag-config">' . $json . '</script>'
-            . '<script' . $nonceAttr . ' src="/assets/js/google-tag-init.js"></script>'
-            . '<script' . $nonceAttr . ' async src="' . $safeLoader . '"></script>';
+            . '<script' . $nonceAttr . ' defer src="/assets/js/google-tag-init.js"></script>';
     }
 }

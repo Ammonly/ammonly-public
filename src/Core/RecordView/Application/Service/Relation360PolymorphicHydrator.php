@@ -190,17 +190,23 @@ final readonly class Relation360PolymorphicHydrator
         }
         $safeRow = $this->projector->filterReadableColumns($row, $targetMod, $context, $guard);
         $route = (string) ($modRow['route_url'] ?? ('/' . str_replace('_', '-', $targetMod)));
+        $itemUrl = rtrim($route, '/') . '/' . $targetId;
+        $canEdit = $guard->canAction($context, 'edit', $targetMod)
+            && (int) ($row['is_locked'] ?? 0) !== 1
+            && $guard->canRecord($context, $row + ['module_name' => $targetMod], 'edit');
 
         return [
-            'field'  => $fieldKey,
-            'module' => $targetMod,
-            'label'  => (string) ($modRow['label'] ?? ucfirst(str_replace('_', ' ', $targetMod))),
-            'icon'   => (string) ($modRow['icon_class'] ?? 'bi bi-link-45deg'),
-            'id'     => $targetId,
-            'title'  => $this->projector->extractDisplayTitle($safeRow),
-            'url'    => rtrim($route, '/') . '/' . $targetId,
-            'email'  => (string) ($safeRow['email'] ?? ''),
-            'phone'  => (string) ($safeRow['phone'] ?? $safeRow['mobile'] ?? ''),
+            'field'    => $fieldKey,
+            'module'   => $targetMod,
+            'label'    => (string) ($modRow['label'] ?? ucfirst(str_replace('_', ' ', $targetMod))),
+            'icon'     => (string) ($modRow['icon_class'] ?? 'bi bi-link-45deg'),
+            'id'       => $targetId,
+            'title'    => $this->projector->extractDisplayTitle($safeRow),
+            'url'      => $itemUrl,
+            'email'    => (string) ($safeRow['email'] ?? ''),
+            'phone'    => (string) ($safeRow['phone'] ?? $safeRow['mobile'] ?? ''),
+            'can_edit' => $canEdit,
+            'edit_url' => $canEdit ? ($itemUrl . '/edit') : '',
         ];
     }
 
@@ -243,7 +249,7 @@ final readonly class Relation360PolymorphicHydrator
         $sel = $this->projector->buildSafeSelectColumns($cols, 't.', $pdo, $srcTable);
         $sql = "SELECT DISTINCT {$sel} FROM " . SqlIdentifierValidator::quote($srcTable) . ' t '
             . 'INNER JOIN ' . SqlIdentifierValidator::quote($relTable) . ' rel ON rel.`record_id` = t.`id` '
-            . "WHERE {$where} ORDER BY t.`{$orderCol}` DESC LIMIT 40";
+            . "WHERE {$where} ORDER BY t.`{$orderCol}` DESC LIMIT 100";
 
         $modRow = $this->catalog->findActiveModuleRow($pdo, $prefix, $srcMod);
         $def = [
@@ -284,7 +290,7 @@ final readonly class Relation360PolymorphicHydrator
             }
         }
         $base['items'] = array_slice($baseAll, 0, 5);
-        $base['all_items'] = array_slice($baseAll, 0, 15);
+        $base['all_items'] = array_slice($baseAll, 0, 100);
         $base['total_count'] = ((int) ($base['total_count'] ?? 0)) + $added;
 
         return $base;

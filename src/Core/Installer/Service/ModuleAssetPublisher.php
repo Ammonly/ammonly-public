@@ -8,6 +8,7 @@ namespace App\Core\Installer\Service;
 
 use App\Core\Bootstrap\Configurator\ExtensionClassOverlayAutoloader;
 use App\Core\Installer\InstallerException;
+use App\Core\Tier\Application\Policy\ProfileAllowListMatcher;
 use App\Shared\Infrastructure\Filesystem\SafeDirectory;
 use InvalidArgumentException;
 
@@ -202,11 +203,7 @@ final readonly class ModuleAssetPublisher
         }
         $manifest = require $manifestFile;
         $allowed = is_array($manifest) ? (array) ($manifest['profiles'] ?? $manifest['allowed_profiles'] ?? []) : [];
-        $lowerAllowed = array_map(static fn(mixed $p): string => strtolower((string) $p), $allowed);
-        $lowerProfile = strtolower($profile);
-        $matchesProfile = $lowerAllowed === []
-            || in_array('all', $lowerAllowed, true)
-            || in_array($lowerProfile, $lowerAllowed, true);
+        $matchesProfile = ProfileAllowListMatcher::isAllowed($allowed, $profile, true);
         $isEnabled = is_array($manifest) && ($manifest['auto_install'] ?? true) !== false && $matchesProfile;
         if (!$isEnabled) {
             return null;

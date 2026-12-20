@@ -55,6 +55,9 @@ use Yiisoft\User\CurrentUser;
  */
 final class UserModuleServiceProvider implements ServiceProviderInterface
 {
+    /** @var list<string> */
+    public const array PROVIDER_PROFILES = ['all'];
+
     /**
      * @return array<string, mixed> Definitions mapping for PSR-11 container.
      */

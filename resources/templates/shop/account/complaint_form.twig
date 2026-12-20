@@ -9,8 +9,8 @@
 
 {% block title %}
     {{- 'complaint_order_title'|trans('shop')|default('Complaint Request for Order #{orderNumber}')|replace({
-        '{orderNumber}': order.order_number|e('html')
-    }) ~ ' - ' ~ app_name|default('Ammonly Store')|e('html') -}}
+        '{orderNumber}': order.order_number
+    }) ~ ' - ' ~ app_name|default('Ammonly Store') -}}
 {% endblock %}
 
 {% block content %}
@@ -43,8 +43,8 @@
             </h1>
             <div class="shop-text-muted small">
                 {{ 'for_order_dated'|trans('shop')|default('For order {number} placed on {date}')|replace({
-                    '{number}': order.order_number|e('html'),
-                    '{date}': order.created_at|date('d.m.Y')
+                    '{number}': order.order_number,
+                    '{date}': order.created_at|localized_date
                 }) }}
             </div>
         </div>

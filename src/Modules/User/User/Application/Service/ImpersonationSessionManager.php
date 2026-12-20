@@ -16,6 +16,7 @@ use App\Core\Security\Csrf\YiiSessionCsrfTokenManager;
 use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Security\StepUp\ReAuthenticationService;
 use App\Core\Session\Domain\Model\SessionAuthMethod;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\User\Application\Identity\UserIdentity;
 use App\Modules\User\Domain\Model\AuthAttemptLog;
@@ -89,7 +90,8 @@ final readonly class ImpersonationSessionManager
     ): void {
         $this->regenerateSessionIdSafely();
         $this->session->set(YiiSessionCsrfTokenManager::SESSION_CSRF_KEY, bin2hex(random_bytes(32)));
-        $this->wipeStepUpFreshness();
+        $this->session->remove(ReAuthenticationService::SESSION_AUTH_TIME_KEY);
+        $this->session->remove(ReAuthenticationService::SESSION_MFA_STEPUP_TIME_KEY);
 
         $actorUserId = (int) ($currentUserSession['id'] ?? 0);
         $this->session->set(self::SESSION_IMPERSONATOR, $this->buildImpersonatorSnapshot($currentUserSession));
@@ -138,70 +140,76 @@ final readonly class ImpersonationSessionManager
         if (!$this->session->has(self::SESSION_IMPERSONATOR)) {
             return false;
         }
-
         $impersonator = $this->session->get(self::SESSION_IMPERSONATOR);
-        $actorUserId = 0;
-        $this->wipeStepUpFreshness();
-
-        if (is_array($impersonator) && !empty($impersonator['id'])) {
-            $actorUserId = (int) $impersonator['id'];
-            $this->regenerateSessionIdSafely();
-            $this->session->set(YiiSessionCsrfTokenManager::SESSION_CSRF_KEY, bin2hex(random_bytes(32)));
-            $this->session->set(self::SESSION_USER, $impersonator);
-            $this->session->set(self::SESSION_USER_ID, $actorUserId);
-            $origLocale = (string) ($impersonator['locale'] ?? 'en');
-            $this->session->set('app_locale', $origLocale);
-            $this->session->set('last_activity', time());
-            $restored = SessionAuthMethod::tryFrom((string) ($impersonator['auth_method'] ?? ''))
-                ?? SessionAuthMethod::PasswordLogin;
-            $this->session->set('auth_method', $restored->value);
-            $this->currentUser->login(new UserIdentity($actorUserId, $origLocale));
+        $actorUserId = self::restoreActorSessionState($this->session, $impersonator);
+        if ($actorUserId <= 0) {
+            return true;
         }
-
-        $origFingerprint = is_array($impersonator) && is_string($impersonator['password_fingerprint'] ?? null)
-            ? $impersonator['password_fingerprint']
-            : '';
-        $this->syncPasswordFingerprint($origFingerprint);
-        $this->session->remove(self::SESSION_IMPERSONATOR);
-        $this->session->remove(self::SESSION_IMPERSONATOR_ID);
-        $this->session->remove(self::SESSION_USER_USER);
-        $this->session->remove(self::SESSION_STARTED_AT);
-
-        if ($actorUserId > 0) {
-            $impArr = is_array($impersonator) ? $impersonator : [];
-            $impTier = AppTier::tryFromProfile((string) ($impArr['user_tier'] ?? ''))
-                ?? ((bool) ($impArr['is_user_user'] ?? false) ? AppTier::from('crm') : AppTier::from('panel'));
-            $this->recordImpersonationAuthEvent(
-                $impTier, $actorUserId, (string) ($impArr['username'] ?? ''), 'impersonation_stop', $request
-            );
-            $this->securityAuditLogger?->log(
-                SecurityEventType::USER_IMPERSONATION_STOP,
-                SecurityEventSeverity::LOW,
-                "User ID {$actorUserId} reverted impersonation back to primary identity",
-                ['actor_user_id' => $actorUserId],
-                $request,
-                $actorUserId
-            );
-        }
+        $impArr = is_array($impersonator) ? $impersonator : [];
+        $this->currentUser->login(new UserIdentity($actorUserId, (string) ($impArr['locale'] ?? 'en')));
+        $rawImpTier = (string) ($impArr['user_tier'] ?? $impArr['auth_tier_name'] ?? '');
+        $fallbackTier = (bool) ($impArr['is_user_user'] ?? false)
+            ? AppTier::from('crm')
+            : (new TierPrefixResolver())->resolveTier($request->getUri()->getPath());
+        $impTier = AppTier::tryFromProfile($rawImpTier)
+            ?? AppTier::tryFromTierId((int) ($impArr['auth_tier_id'] ?? 0))
+            ?? $fallbackTier;
+        $this->recordImpersonationAuthEvent(
+            $impTier, $actorUserId, (string) ($impArr['username'] ?? ''), 'impersonation_stop', $request
+        );
+        $this->securityAuditLogger?->log(
+            SecurityEventType::USER_IMPERSONATION_STOP, SecurityEventSeverity::LOW,
+            "User ID {$actorUserId} reverted impersonation back to primary identity",
+            ['actor_user_id' => $actorUserId], $request, $actorUserId
+        );
 
         return true;
     }
 
-    private function wipeStepUpFreshness(): void
+    /** Regenerates ID, rotates CSRF, wipes step-up keys, restores actor identity; returns actor ID or 0. */
+    public static function restoreActorSessionState(SessionInterface $session, mixed $impersonator): int
     {
-        $this->session->remove(ReAuthenticationService::SESSION_AUTH_TIME_KEY);
-        $this->session->remove(ReAuthenticationService::SESSION_MFA_STEPUP_TIME_KEY);
+        $session->remove(ReAuthenticationService::SESSION_AUTH_TIME_KEY);
+        $session->remove(ReAuthenticationService::SESSION_MFA_STEPUP_TIME_KEY);
+        $isValid = is_array($impersonator)
+            && !empty($impersonator['id']) && is_numeric($impersonator['id']) && (int) $impersonator['id'] > 0;
+        $actorUserId = 0;
+        if ($isValid) {
+            $actorUserId = (int) $impersonator['id'];
+            self::regenerateIdSafely($session);
+            $session->set(YiiSessionCsrfTokenManager::SESSION_CSRF_KEY, bin2hex(random_bytes(32)));
+            $session->set(self::SESSION_USER, $impersonator);
+            $session->set(self::SESSION_USER_ID, $actorUserId);
+            $session->set('app_locale', (string) ($impersonator['locale'] ?? 'en'));
+            $session->set('last_activity', time());
+            $restored = SessionAuthMethod::tryFrom((string) ($impersonator['auth_method'] ?? ''))
+                ?? SessionAuthMethod::PasswordLogin;
+            $session->set('auth_method', $restored->value);
+        }
+        $fp = is_array($impersonator) && is_string($impersonator['password_fingerprint'] ?? null)
+            ? $impersonator['password_fingerprint'] : '';
+        $fp !== '' ? $session->set('password_fingerprint', $fp) : $session->remove('password_fingerprint');
+        foreach ([self::SESSION_IMPERSONATOR, self::SESSION_IMPERSONATOR_ID,
+            self::SESSION_USER_USER, self::SESSION_STARTED_AT] as $k) {
+            $session->remove($k);
+        }
+
+        return $actorUserId;
     }
 
     private function regenerateSessionIdSafely(): void
     {
+        self::regenerateIdSafely($this->session);
+    }
+
+    private static function regenerateIdSafely(SessionInterface $session): void
+    {
         try {
-            $this->session->regenerateId();
+            $session->regenerateId();
             return;
         } catch (\Exception $e) {
             error_log('[ImpersonationSessionManager] SessionInterface::regenerateId failed: ' . $e->getMessage());
         }
-
         // @codeCoverageIgnoreStart
         if (session_status() === PHP_SESSION_ACTIVE && !headers_sent() && !session_regenerate_id(true)) {
             error_log('[ImpersonationSessionManager] Native session_regenerate_id(true) returned false.');
@@ -209,28 +217,22 @@ final readonly class ImpersonationSessionManager
         // @codeCoverageIgnoreEnd
     }
 
-    /**
-     * @param array<string, mixed> $currentUserSession
-     */
+    /** @param array<string, mixed> $currentUserSession */
     private function resolveActorTier(array $currentUserSession): AppTier
     {
-        $rawTier = $currentUserSession['user_tier'] ?? $this->session->get('auth_tier_name');
-        if (is_string($rawTier) && $rawTier !== '') {
-            $parsed = AppTier::tryFromProfile($rawTier);
-            if ($parsed !== null) {
-                return $parsed;
-            }
+        $rawTier = $currentUserSession['user_tier']
+            ?? $currentUserSession['auth_tier_name']
+            ?? $this->session->get('auth_tier_name');
+        $parsed = (is_string($rawTier) && $rawTier !== '') ? AppTier::tryFromProfile($rawTier) : null;
+        if ($parsed !== null) {
+            return $parsed;
         }
-
         $tierId = $this->session->get('auth_tier_id');
-        if (is_numeric($tierId)) {
-            $byId = AppTier::tryFromTierId((int) $tierId);
-            if ($byId !== null) {
-                return $byId;
-            }
-        }
+        $byId = is_numeric($tierId) ? AppTier::tryFromTierId((int) $tierId) : null;
 
-        return (bool) ($currentUserSession['is_user_user'] ?? false) ? AppTier::from('crm') : AppTier::from('panel');
+        return $byId ?? ((bool) ($currentUserSession['is_user_user'] ?? false)
+            ? AppTier::from('crm')
+            : AppTier::from('panel'));
     }
 
     private function resolveTargetTier(string $targetContext): ?AppTier
@@ -360,10 +362,7 @@ final readonly class ImpersonationSessionManager
     }
 
     private function checkPrivilegesAndAudit(
-        int                    $actorUserId,
-        int                    $id,
-        string                 $targetContext,
-        ServerRequestInterface $request,
+        int $actorUserId, int $id, string $targetContext, ServerRequestInterface $request
     ): ?ResponseInterface {
         if (!$this->impersonationService->canImpersonate($actorUserId, $id, $targetContext)) {
             $this->securityAuditLogger?->log(

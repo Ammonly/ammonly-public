@@ -42,10 +42,11 @@
     : (item_type == 'calendar' and item.location|default('') != ''
         ? (('Location'|trans('field')|default('Location')) ~ ': ' ~ item.location) : '') %}
 {% set lbl_unread_dot = 'r360_unread_entry'|trans('app')|default('Unread change') %}
+{% set hidden_cls = is_hidden_page|default(false) ? ' d-none' : '' %}
 
 {% if item_type in ['audit', 'checklist'] %}
     {# Single-Row Compact Audit / Checklist Entry #}
-    <div class="engine-r360-timeline-item engine-r360-timeline-item--{{ item_type|e('html_attr') }}"
+    <div class="engine-r360-timeline-item engine-r360-timeline-item--{{ item_type|e('html_attr') }}{{ hidden_cls }}"
          data-r360-timeline-type="{{ item_type|e('html_attr') }}"
          data-r360-unread="{{ is_unread ? '1' : '0' }}">
         <div class="engine-r360-tl-card engine-r360-tl-card--compact
@@ -96,13 +97,13 @@
     {% set heading_txt = item_type == 'comment'
         ? author_txt
         : (item.title|default('Activity')) %}
-    <div class="engine-r360-timeline-item engine-r360-timeline-item--{{ item_type|e('html_attr') }}"
+    <div class="engine-r360-timeline-item engine-r360-timeline-item--{{ item_type|e('html_attr') }}{{ hidden_cls }}"
          data-r360-timeline-type="{{ item_type|e('html_attr') }}"
          data-r360-entry-id="{{ raw_id }}"
          data-r360-unread="{{ is_unread ? '1' : '0' }}">
         <div class="engine-r360-tl-card engine-r360-tl-card--{{ item_type|e('html_attr') }} {{ read_cls }}">
-            {# Row 1: Inline Category Icon + Title/Author + Status Chips | Smart Date + Hover Action Strip #}
-            <div class="d-flex align-items-center justify-content-between gap-2">
+            {# Row 1: Inline Category Icon + Title/Author + Status Chips | Flush Top-Right Smart Date #}
+            <div class="engine-r360-tl-header d-flex align-items-start justify-content-between gap-2">
                 <div class="d-flex flex-wrap align-items-center gap-1 min-w-0">
                     <span class="engine-r360-tl-inline-icon engine-r360-tl-inline-icon--{{ item_type|e('html_attr') }}"
                           title="{{ type_lbl|e('html_attr') }}"
@@ -179,128 +180,15 @@
                     {% endif %}
                 </div>
 
-                {# Right Side: Unread Dot + Single Compact Date + Hover/Focus Contextual Actions #}
-                <div class="d-flex align-items-center gap-1 flex-shrink-0">
-                    <div class="engine-r360-tl-hover-actions hstack gap-1">
-                        {% if item_type == 'calendar' and raw_id > 0 and can_edit_item %}
-                            {% if not item.is_completed|default(false) %}
-                                {% set lbl_done = 'r360_mark_done'|trans('app')|default('Complete') %}
-                                <button type="button" class="btn btn-icon btn-xs btn-ghost-success"
-                                        data-r360-entry-action="complete-calendar" data-event-id="{{ raw_id }}"
-                                        data-event-title="{{ item.title|default('Activity')|e('html_attr') }}"
-                                        title="{{ lbl_done|e('html_attr') }}"
-                                        aria-label="{{ lbl_done|e('html_attr') }}">
-                                    <i class="bi bi-check2-circle" aria-hidden="true"></i>
-                                </button>
-                            {% endif %}
-                            {% set lbl_resched = 'r360_reschedule_title'|trans('app')|default('Reschedule') %}
-                            <button type="button" class="btn btn-icon btn-xs btn-ghost-primary"
-                                    data-r360-entry-action="reschedule-calendar" data-event-id="{{ raw_id }}"
-                                    data-event-title="{{ item.title|default('Activity')|e('html_attr') }}"
-                                    data-start-date="{{ item.start_date_raw|default('')|e('html_attr') }}"
-                                    data-end-date="{{ item.end_date_raw|default('')|e('html_attr') }}"
-                                    title="{{ lbl_resched|e('html_attr') }}"
-                                    aria-label="{{ lbl_resched|e('html_attr') }}">
-                                <i class="bi bi-calendar-range" aria-hidden="true"></i>
-                            </button>
-                        {% elseif item_type == 'email' and can_mail|default(false) %}
-                            {% set lbl_reply = 'Reply'|trans('app')|default('Reply') %}
-                            {% set lbl_fwd = 'Forward'|trans('app')|default('Forward') %}
-                            {% set reply_addr = item.direction|default('') == 'outbound'
-                                ? item.to_label|default('') : item.from_email|default('') %}
-                            <button type="button" class="btn btn-icon btn-xs btn-ghost-primary"
-                                    data-r360-entry-action="reply-email"
-                                    data-email-to="{{ reply_addr|e('html_attr') }}"
-                                    data-email-subject="{{ item.title|default('')|e('html_attr') }}"
-                                    data-email-from="{{ item.from_label|default('')|e('html_attr') }}"
-                                    data-email-when="{{ date_tooltip|e('html_attr') }}"
-                                    data-email-body="{{ full_body|e('html_attr') }}"
-                                    data-in-reply-to="{{ item.message_id|default('')|e('html_attr') }}"
-                                    title="{{ lbl_reply|e('html_attr') }}" aria-label="{{ lbl_reply|e('html_attr') }}">
-                                <i class="bi bi-reply" aria-hidden="true"></i>
-                            </button>
-                            <button type="button" class="btn btn-icon btn-xs btn-ghost-secondary"
-                                    data-r360-entry-action="forward-email"
-                                    data-email-subject="{{ item.title|default('')|e('html_attr') }}"
-                                    data-email-from="{{ item.from_label|default('')|e('html_attr') }}"
-                                    data-email-to="{{ item.to_label|default('')|e('html_attr') }}"
-                                    data-email-when="{{ date_tooltip|e('html_attr') }}"
-                                    data-email-body="{{ full_body|e('html_attr') }}"
-                                    title="{{ lbl_fwd|e('html_attr') }}" aria-label="{{ lbl_fwd|e('html_attr') }}">
-                                <i class="bi bi-forward" aria-hidden="true"></i>
-                            </button>
-                        {% elseif item_type == 'document' and raw_id > 0 %}
-                            {% if can_mail|default(false) %}
-                                {% set lbl_md = 'r360_send_doc_email'|trans('app')|default('Send document via email') %}
-                                <button type="button" class="btn btn-icon btn-xs btn-ghost-primary"
-                                        data-r360-entry-action="email-document" data-document-id="{{ raw_id }}"
-                                        data-document-title="{{ item.title|default('')|e('html_attr') }}"
-                                        title="{{ lbl_md|e('html_attr') }}" aria-label="{{ lbl_md|e('html_attr') }}">
-                                    <i class="bi bi-envelope-arrow-up" aria-hidden="true"></i>
-                                </button>
-                            {% endif %}
-                            {% if can_note|default(false) %}
-                                {% set lbl_nd = 'r360_note_on_document'|trans('app')
-                                    |default('Add note referencing document') %}
-                                <button type="button" class="btn btn-icon btn-xs btn-ghost-secondary"
-                                        data-r360-entry-action="note-on-document" data-document-id="{{ raw_id }}"
-                                        data-document-title="{{ item.title|default('')|e('html_attr') }}"
-                                        title="{{ lbl_nd|e('html_attr') }}" aria-label="{{ lbl_nd|e('html_attr') }}">
-                                    <i class="bi bi-chat-left-quote" aria-hidden="true"></i>
-                                </button>
-                            {% endif %}
-                        {% elseif item_type == 'comment' %}
-                            {% if can_note|default(false) %}
-                                {% set lbl_rn = 'r360_reply_note'|trans('app')|default('Reply with note') %}
-                                <button type="button" class="btn btn-icon btn-xs btn-ghost-primary"
-                                        data-r360-entry-action="reply-note"
-                                        data-author-username="{{ author_uname|e('html_attr') }}"
-                                        data-author-name="{{ author_txt|e('html_attr') }}"
-                                        title="{{ lbl_rn|e('html_attr') }}" aria-label="{{ lbl_rn|e('html_attr') }}">
-                                    <i class="bi bi-reply" aria-hidden="true"></i>
-                                </button>
-                            {% endif %}
-                            {% if can_edit_item and raw_id > 0 %}
-                                {% set lbl_pin = 'r360_toggle_pin'|trans('app')|default('Pin / unpin note') %}
-                                <button type="button" class="btn btn-icon btn-xs btn-ghost-warning"
-                                        data-r360-entry-action="pin-note" data-comment-id="{{ raw_id }}"
-                                        title="{{ lbl_pin|e('html_attr') }}" aria-label="{{ lbl_pin|e('html_attr') }}">
-                                    <i class="bi {{ item.is_pinned|default(false)
-                                        ? 'bi-pin-angle-fill' : 'bi-pin-angle' }}" aria-hidden="true"></i>
-                                </button>
-                            {% endif %}
-                        {% endif %}
-
-                        <button type="button" class="btn btn-icon btn-xs btn-ghost-secondary"
-                                data-r360-preview-trigger="1"
-                                data-preview-type="{{ item_type|e('html_attr') }}"
-                                data-preview-type-label="{{ type_lbl|e('html_attr') }}"
-                                data-preview-icon="bi {{ i_cls }}"
-                                data-preview-title="{{ (item.title|default(heading_txt))|e('html_attr') }}"
-                                data-preview-author="{{ author_txt|e('html_attr') }}"
-                                data-preview-when="{{ date_tooltip|e('html_attr') }}"
-                                data-preview-meta-primary="{{ meta_prim|e('html_attr') }}"
-                                data-preview-meta-secondary="{{ meta_sec|e('html_attr') }}"
-                                data-preview-body="{{ full_body|e('html_attr') }}"
-                                data-preview-url="{{ rec_full_url|e('html_attr') }}"
-                                title="{{ lbl_preview|e('html_attr') }}" aria-label="{{ lbl_preview|e('html_attr') }}">
-                            <i class="bi bi-eye" aria-hidden="true"></i>
-                        </button>
-                        {% if rec_full_url != '' %}
-                            <a href="{{ rec_full_url|e('html_attr') }}" class="btn btn-icon btn-xs btn-ghost-secondary"
-                               title="{{ lbl_open_rec|e('html_attr') }}" aria-label="{{ lbl_open_rec|e('html_attr') }}">
-                                <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
-                            </a>
-                        {% endif %}
-                    </div>
-
+                {# Right Side: Unread Dot + Single Compact Date Aligned With Title Baseline #}
+                <div class="engine-r360-tl-date-wrap d-flex align-items-center gap-1 flex-shrink-0">
                     {% if is_unread %}
                         <span class="engine-r360-tl-unread-dot"
                               data-r360-role="unread-dot"
                               title="{{ lbl_unread_dot|e('html_attr') }}"
                               aria-label="{{ lbl_unread_dot|e('html_attr') }}"></span>
                     {% endif %}
-                    <span class="text-body-secondary fs-xs engine-r360-tabular text-nowrap"
+                    <span class="engine-r360-tl-date text-body-secondary fs-xs engine-r360-tabular text-nowrap"
                           title="{{ date_tooltip|e('html_attr') }}">
                         {% include 'engine/record_360/_timeline_date_label.twig' with {
                             'date_desc': date_desc,
@@ -310,15 +198,26 @@
                 </div>
             </div>
 
-            {# Row 2: Dense, Zero-Empty-Line Context & Practical Content Preview #}
+            {# Row 2+: Context Meta, Content Preview & Unified Bottom-Right Action Dock #}
             {% if item_type == 'comment' %}
-                {% if snippet_txt|trim != '' %}
-                    <div class="engine-r360-tl-body-line mt-1 text-body text-break" data-r360-snippet-open="1">
-                        {{ snippet_txt|e('html') }}
-                    </div>
-                {% endif %}
+                <div class="engine-r360-tl-footer d-flex align-items-end justify-content-between gap-2 mt-1">
+                    {% if snippet_txt|trim != '' %}
+                        <div class="engine-r360-tl-body-line flex-grow-1 min-w-0 text-body text-break"
+                             data-r360-snippet-open="1">
+                            {{ snippet_txt|e('html') }}
+                        </div>
+                    {% else %}
+                        <div class="flex-grow-1 min-w-0"></div>
+                    {% endif %}
+                    {% include 'engine/record_360/_timeline_entry_actions.twig' %}
+                </div>
             {% else %}
-                <div class="engine-r360-tl-meta d-flex flex-wrap align-items-center gap-2 mt-1">
+                {% set has_snippet = snippet_txt|trim != '' %}
+                {% if not has_snippet %}
+                    <div class="engine-r360-tl-footer d-flex align-items-end justify-content-between gap-2 mt-1">
+                {% endif %}
+                <div class="engine-r360-tl-meta d-flex flex-wrap align-items-center gap-2{{
+                    has_snippet ? ' mt-1' : ' flex-grow-1 min-w-0' }}">
                     {% if item_type == 'email' %}
                         {% if item.from_label|default('') != '' %}
                             <span class="text-truncate fw-medium text-body">{{ item.from_label|e('html') }}</span>
@@ -379,11 +278,16 @@
                         </a>
                     {% endif %}
                 </div>
-
-                {% if snippet_txt|trim != '' %}
-                    <div class="engine-r360-tl-body-line mt-1 text-body-secondary text-break"
-                         data-r360-snippet-open="1">
-                        {{ snippet_txt|e('html') }}
+                {% if has_snippet %}
+                    <div class="engine-r360-tl-footer d-flex align-items-end justify-content-between gap-2 mt-1">
+                        <div class="engine-r360-tl-body-line flex-grow-1 min-w-0 text-body-secondary text-break"
+                             data-r360-snippet-open="1">
+                            {{ snippet_txt|e('html') }}
+                        </div>
+                        {% include 'engine/record_360/_timeline_entry_actions.twig' %}
+                    </div>
+                {% else %}
+                    {% include 'engine/record_360/_timeline_entry_actions.twig' %}
                     </div>
                 {% endif %}
             {% endif %}

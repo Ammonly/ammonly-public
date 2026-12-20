@@ -221,8 +221,11 @@ final class SqlPdfTemplateVersionRepository implements PdfTemplateVersionReposit
     /**
      * {@inheritdoc}
      */
-    public function rollbackToVersion(int $templateId, int $versionId, int $userId = 1): PdfTemplate
+    public function rollbackToVersion(int $templateId, int $versionId, int $userId = 0): PdfTemplate
     {
+        if ($userId <= 0) {
+            throw new InvalidArgumentException('Template version rollback requires a positive actor user ID.');
+        }
         $version = $this->findById($versionId);
         if ($version === null || $version->templateId !== $templateId) {
             throw new InvalidArgumentException(

@@ -11,7 +11,6 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Security\Password\CompromisedPasswordValidatorInterface;
 use App\Core\Security\Password\HibpCompromisedPasswordValidator;
 use App\Core\Security\Password\PasswordStrengthValidator;
-use App\Core\Security\Password\PasswordTimingEqualizer;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -93,7 +92,6 @@ final readonly class PasswordResetService implements PasswordResetServiceInterfa
         $genericMessage = self::GENERIC_SUCCESS_MESSAGE;
 
         if ($cleanInput === '' || strtolower($cleanInput) === self::SYSTEM_USERNAME) {
-            PasswordTimingEqualizer::equalize($cleanInput, PasswordTimingEqualizer::BCRYPT_DIGEST);
             return ['success' => true, 'message' => $genericMessage];
         }
 
@@ -109,7 +107,6 @@ final readonly class PasswordResetService implements PasswordResetServiceInterfa
             || !$user->allowsLocalPasswordLogin()
             || $this->isAccountResetThrottled((int) $user->getId(), $now)
         ) {
-            PasswordTimingEqualizer::equalize($cleanInput, PasswordTimingEqualizer::BCRYPT_DIGEST);
             return ['success' => true, 'message' => $genericMessage];
         }
 
@@ -130,26 +127,44 @@ final readonly class PasswordResetService implements PasswordResetServiceInterfa
 
         $tierUrl = $this->resolveTierUrl($appBaseUrl, $activeTier);
         $encodedToken = urlencode($rawToken);
-        $resetUrl = $tierUrl . '/reset-password?token=' . $encodedToken;
-
-        $this->mailSender->sendTemplateEmail(
-            recipientEmail: $user->getEmail(),
-            recipientName: $user->getUsername(),
-            templateCode: 'PASSWORD_RESET',
-            variables: [
-                'app_name'               => $this->tokenRepository->resolveTierAppName($activeTier),
-                'tier_url'               => $tierUrl,
-                'reset_token'            => $encodedToken,
-                'user_name'              => $user->getUsername(),
-                'reset_url'              => $resetUrl,
-                'token_lifetime_minutes' => (string) $ttlMinutes,
-                'expires_at'             => $expiresAt->format('Y-m-d H:i:s'),
-                'ip_address'             => $ipAddress,
-            ],
-            locale: $user->getLocale()
-        );
+        $this->dispatchResetEmail($user, [
+            'app_name'               => $this->tokenRepository->resolveTierAppName($activeTier),
+            'tier_url'               => $tierUrl,
+            'reset_token'            => $encodedToken,
+            'user_name'              => $user->getUsername(),
+            'reset_url'              => $tierUrl . '/reset-password?token=' . $encodedToken,
+            'token_lifetime_minutes' => (string) $ttlMinutes,
+            'expires_at'             => $expiresAt->format('Y-m-d H:i:s'),
+            'ip_address'             => $ipAddress,
+        ]);
 
         return ['success' => true, 'message' => $genericMessage];
+    }
+
+    /**
+     * Dispatches reset email after flushing the FastCGI response so SMTP latency cannot reveal account existence.
+     *
+     * Note: `{prefix}mod_mail_queue_records` + `ProcessMailQueueTask` exist for durable async queueing once
+     * `SystemMailSenderServiceInterface` exposes a template-enqueueing method.
+     *
+     * @param array<string, scalar> $variables
+     */
+    private function dispatchResetEmail(User $user, array $variables): void
+    {
+        $sender = $this->mailSender;
+        $email = $user->getEmail();
+        $name = $user->getUsername();
+        $locale = $user->getLocale();
+        $send = static fn(): bool => $sender->sendTemplateEmail($email, $name, 'PASSWORD_RESET', $variables, $locale);
+        if (PHP_SAPI !== 'cli' && function_exists('fastcgi_finish_request')) {
+            register_shutdown_function(static function () use ($send): void {
+                fastcgi_finish_request();
+                $send();
+            });
+            return;
+        }
+
+        $send();
     }
 
     private function resolveTokenTtlMinutes(): int

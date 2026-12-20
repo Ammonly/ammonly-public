@@ -87,9 +87,8 @@ PHP;
             throw new UpdaterException('Failed to spawn isolated post-update finalizer subprocess.');
         }
         fclose($pipes[0]);
-        $stdout = (string) stream_get_contents($pipes[1]);
+        [$stdout, $stderr] = self::drainProcessPipesWithTimeout($proc, $pipes[1], $pipes[2], 300);
         fclose($pipes[1]);
-        $stderr = (string) stream_get_contents($pipes[2]);
         fclose($pipes[2]);
         $exitCode = proc_close($proc);
         $markerPos = strrpos($stdout, 'AMMONLY_FINALIZE_JSON:');
@@ -186,5 +185,73 @@ PHP;
         }
 
         return null;
+    }
+
+    /**
+     * Reads stdout and stderr concurrently with `stream_select()` to prevent 64 KiB pipe deadlocks
+     * and enforces a hard wall-clock timeout with `proc_terminate()`.
+     *
+     * @param resource $proc
+     * @param resource $stdoutPipe
+     * @param resource $stderrPipe
+     * @return array{0: string, 1: string}
+     */
+    private static function drainProcessPipesWithTimeout($proc, $stdoutPipe, $stderrPipe, int $timeoutSeconds): array
+    {
+        stream_set_blocking($stdoutPipe, false);
+        stream_set_blocking($stderrPipe, false);
+        $stdout = '';
+        $stderr = '';
+        $deadline = microtime(true) + max(5, $timeoutSeconds);
+        $open = [1 => $stdoutPipe, 2 => $stderrPipe];
+
+        while ($open !== []) {
+            $remaining = $deadline - microtime(true);
+            if ($remaining <= 0.0) {
+                @proc_terminate($proc);
+                throw new UpdaterException(
+                    sprintf('Isolated post-update finalizer timed out after %d seconds.', $timeoutSeconds)
+                );
+            }
+            $read = array_values($open);
+            $write = null;
+            $except = null;
+            $sec = (int) floor($remaining);
+            $usec = (int) (($remaining - $sec) * 1_000_000);
+            $ready = @stream_select($read, $write, $except, $sec, $usec);
+            if ($ready === false || $ready === 0) {
+                continue;
+            }
+            foreach ($read as $stream) {
+                self::consumePipeChunk($stream, $stdoutPipe, $open, $stdout, $stderr);
+            }
+        }
+
+        return [$stdout, $stderr];
+    }
+
+    /**
+     * @param resource $stream
+     * @param resource $stdoutPipe
+     * @param array<int, resource> $open
+     */
+    private static function consumePipeChunk(
+        $stream,
+        $stdoutPipe,
+        array &$open,
+        string &$stdout,
+        string &$stderr,
+    ): void {
+        $chunk = fread($stream, 65536);
+        $text = is_string($chunk) ? $chunk : '';
+        $isOut = $stream === $stdoutPipe;
+        if ($isOut) {
+            $stdout .= $text;
+        } else {
+            $stderr .= $text;
+        }
+        if ($chunk === '' && feof($stream)) {
+            unset($open[$isOut ? 1 : 2]);
+        }
     }
 }

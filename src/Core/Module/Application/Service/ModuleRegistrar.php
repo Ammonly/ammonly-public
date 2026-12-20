@@ -11,11 +11,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleTierInspector;
 use App\Core\Module\Domain\Contract\CrudModuleManifestInterface;
+use App\Core\Module\Infrastructure\Service\ModuleRegistrationGuard;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
-use PDOException;
 
 /**
  * Service responsible for automatically registering modules, menus, and prefixes in system database.
@@ -39,9 +39,12 @@ readonly class ModuleRegistrar
     }
 
     /** Registers or updates a CRUD module and its associated navigation and prefix sequences. */
-    public function registerModule(CrudModuleManifestInterface $manifest, int $userId = 1): int
-    {
-        $moduleId = $this->upsertModuleRecord($manifest, $userId);
+    public function registerModule(
+        CrudModuleManifestInterface $manifest,
+        int $userId = 1,
+        bool $isExtension = false
+    ): int {
+        $moduleId = $this->upsertModuleRecord($manifest, $userId, $isExtension);
         if (!empty($manifest->getMenu())) {
             $this->upsertMenuRecord($manifest, $userId);
         }
@@ -62,8 +65,11 @@ readonly class ModuleRegistrar
     }
 
     /** Upserts record into core_module_records. */
-    public function upsertModuleRecord(CrudModuleManifestInterface $manifest, int $userId = 1): int
-    {
+    public function upsertModuleRecord(
+        CrudModuleManifestInterface $manifest,
+        int $userId = 1,
+        bool $isExtension = false,
+    ): int {
         $table = SqlIdentifierValidator::quote($this->tablePrefix . 'core_module_records');
         $apiEndpoint = $manifest->getApiEndpoint() ?? ('/api/v1/engine/' . $manifest->getName() . '/list');
         $resolvedTier = AppTier::tryFromProfile($manifest->getTier()) ?? AppTier::from('panel');
@@ -109,7 +115,12 @@ readonly class ModuleRegistrar
             $resolvedTable = SqlIdentifierValidator::assertIdentifier($resolvedTable, 'table_name');
         }
 
-        $resolvedId = $this->resolveCollisionFreeId($manifest, $table);
+        $resolvedId = ModuleRegistrationGuard::resolveCollisionFreeId(
+            $this->pdo, $this->tablePrefix, $manifest, $table, $tierId, $isExtension
+        );
+        ModuleRegistrationGuard::assertNoCollision(
+            $this->pdo, $manifest, $table, $tierId, $resolvedId, $isExtension
+        );
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([
             ':id' => $resolvedId,
@@ -308,37 +319,6 @@ readonly class ModuleRegistrar
                 ':uid2' => $userId,
             ]);
         }
-    }
-
-    private function resolveCollisionFreeId(CrudModuleManifestInterface $manifest, string $quotedTable): ?int
-    {
-        $panelPrefix = AppTier::panel()->prefix();
-        if (
-            $manifest->getId() !== null
-            || $this->tablePrefix === AppTier::panel()->prefix()
-            || $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql'
-        ) {
-            return $manifest->getId();
-        }
-        $resolved = null;
-        try {
-            $existing = $this->pdo->prepare("SELECT `id` FROM {$quotedTable} WHERE `name` = :name LIMIT 1");
-            $existing->execute([':name' => $manifest->getName()]);
-            $found = $existing->fetchColumn();
-            if ($found !== false && (int) $found > 0) {
-                $resolved = (int) $found;
-            } else {
-                $nextStmt = $this->pdo->query(
-                    "SELECT GREATEST(COALESCE((SELECT MAX(`id`) FROM {$quotedTable}), 0), "
-                    . "COALESCE((SELECT MAX(`id`) FROM `{$panelPrefix}core_module_records`), 0), 1199) + 1"
-                );
-                $resolved = $nextStmt !== false ? (int) $nextStmt->fetchColumn() : null;
-            }
-        } catch (PDOException $e) {
-            error_log('[ModuleRegistrar] ID collision guard skipped: ' . $e->getMessage());
-        }
-
-        return $resolved;
     }
 
     private function isSqlite(): bool

@@ -25,7 +25,9 @@ use App\Modules\Menu\Application\Service\{
 };
 use App\Modules\Menu\Domain\Repository\MenuRepositoryInterface;
 use App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
-use App\Shared\Infrastructure\{Http\ApiResponseTrait, Validation\RequestValidationService};
+use App\Shared\Infrastructure\{
+    Http\ApiJsonResponder, Http\ApiResponseTrait, Validation\RequestValidationService
+};
 use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 use Twig\Environment as TwigEnvironment;
 use Yiisoft\Session\SessionInterface;
@@ -99,17 +101,12 @@ final readonly class MenuApiController
         $effectiveProfile = ($this->instanceContextManager !== null && $this->instanceContextManager->isRemote())
             ? AppTier::crm()->value : $this->appProfile;
         $tree = $this->resolveTreeBuilder($request)->buildMenuTree($effectiveProfile);
-        $json = json_encode(['success' => true, 'data' => $tree, 'tree' => $tree], JSON_THROW_ON_ERROR);
-        $etag = '"' . hash('sha256', $json) . '"';
-        if ($request !== null && $request->getHeaderLine('If-None-Match') === $etag) {
-            return $this->responseFactory->createResponse(304)
-                ->withHeader('ETag', $etag)->withHeader('Cache-Control', self::CACHE_CONTROL_HEADER);
-        }
-        $response = $this->responseFactory->createResponse(200);
-        $response->getBody()->write($json);
+        $responder = new ApiJsonResponder($this->responseFactory);
+        $json = (string) $responder->payload([
+            'success' => true, 'status' => true, 'data' => $tree, 'tree' => $tree,
+        ])->getBody();
 
-        return $response->withHeader('Content-Type', 'application/json; charset=utf-8')
-            ->withHeader('ETag', $etag)->withHeader('Cache-Control', self::CACHE_CONTROL_HEADER);
+        return $responder->cached($json, $request, self::CACHE_CONTROL_HEADER);
     }
 
     public function records(ServerRequestInterface $request, ?PermissionContext $ctx = null): ResponseInterface
@@ -119,10 +116,8 @@ final readonly class MenuApiController
             return $auth;
         }
         $payload = $this->recordsQueryService->fetchRecords(GridRequest::fromRequest($request, 'sort_order'), $auth);
-        $response = $this->responseFactory->createResponse(200);
-        $response->getBody()->write((string) json_encode($payload, JSON_UNESCAPED_SLASHES));
 
-        return $response->withHeader('Content-Type', 'application/json');
+        return (new ApiJsonResponder($this->responseFactory))->payload($payload);
     }
 
     public function manageTree(ServerRequestInterface $request, ?PermissionContext $ctx = null): ResponseInterface

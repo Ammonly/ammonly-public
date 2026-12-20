@@ -64,7 +64,13 @@ interface QueueRepositoryInterface
      * @param DateTimeImmutable $now Current timestamp.
      * @return void
      */
-    public function updateProgress(int $jobId, int $processedItems, int $totalItems, DateTimeImmutable $now): void;
+    public function updateProgress(
+        int $jobId,
+        int $processedItems,
+        int $totalItems,
+        DateTimeImmutable $now,
+        ?int $expectedAttempt = null
+    ): void;
 
     /**
      * Marks job as successfully completed.
@@ -72,9 +78,15 @@ interface QueueRepositoryInterface
      * @param int $jobId Job identifier.
      * @param DateTimeImmutable $now Completion timestamp.
      * @param string|null $outputLog Optional execution output diagnostics log.
+     * @param int|null $expectedAttempt Optional optimistic fencing attempt number.
      * @return void
      */
-    public function markCompleted(int $jobId, DateTimeImmutable $now, ?string $outputLog = null): void;
+    public function markCompleted(
+        int $jobId,
+        DateTimeImmutable $now,
+        ?string $outputLog = null,
+        ?int $expectedAttempt = null
+    ): void;
 
     /**
      * Marks job as failed with error details.
@@ -82,9 +94,15 @@ interface QueueRepositoryInterface
      * @param int $jobId Job identifier.
      * @param string $errorMessage Error description.
      * @param DateTimeImmutable $now Failure timestamp.
+     * @param int|null $expectedAttempt Optional optimistic fencing attempt number.
      * @return void
      */
-    public function markFailed(int $jobId, string $errorMessage, DateTimeImmutable $now): void;
+    public function markFailed(
+        int $jobId,
+        string $errorMessage,
+        DateTimeImmutable $now,
+        ?int $expectedAttempt = null
+    ): void;
 
     /**
      * Finds a queue job by ID.

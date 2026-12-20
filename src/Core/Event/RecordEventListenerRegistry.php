@@ -13,19 +13,24 @@ use App\Core\Engine\Domain\Event\RecordDeletedEvent;
 use App\Core\Engine\Domain\Event\RecordUpdatedEvent;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
+use Closure;
 use Yiisoft\EventDispatcher\Provider\ListenerCollection;
 
 /**
  * Extensible PSR-14 record and domain event listener registry for modules and `extensions/<slug>/Config/di.php`.
  *
- * Appends module and extension listeners AFTER non-bypassable Core Audit and Session Revocation listeners.
+ * Extension listeners execute BEFORE non-bypassable Core Audit listeners inside the active transaction so the
+ * `FOR UPDATE` hash-chain lock window stays minimal; `SystemEventDispatcher` defers listener exceptions until
+ * after Core Audit executes.
  */
 final class RecordEventListenerRegistry implements ResettableCacheInterface
 {
-    /** @var list<array{0: class-string, 1: callable}> */
+    private const string ANONYMOUS_CLASS_TOKEN = '@anonymous';
+
+    /** @var array<string, array{0: class-string, 1: callable}> */
     private static array $globalListeners = [];
 
-    /** @var list<array{0: class-string, 1: callable}> */
+    /** @var array<string, array{0: class-string, 1: callable}> */
     private array $listeners = [];
 
     /**
@@ -48,20 +53,40 @@ final class RecordEventListenerRegistry implements ResettableCacheInterface
     public static function registerGlobal(string $eventClass, callable $listener): void
     {
         RuntimeMemoryRegistry::register(self::class);
-        self::$globalListeners[] = [$eventClass, $listener];
+        self::$globalListeners[self::buildCallableDedupeKey($eventClass, $listener)] = [$eventClass, $listener];
     }
 
     public static function registerGlobalSubscriber(object $subscriber): void
     {
         RuntimeMemoryRegistry::register(self::class);
         foreach (self::extractLifecycleCallbacks($subscriber) as [$eventClass, $callback]) {
-            self::$globalListeners[] = [$eventClass, $callback];
+            self::$globalListeners[self::buildSubscriberDedupeKey($eventClass, $subscriber)] = [$eventClass, $callback];
         }
+    }
+
+    public static function clearGlobalListeners(): void
+    {
+        self::$globalListeners = [];
     }
 
     public static function resetMemoryState(): void
     {
-        self::$globalListeners = [];
+        self::clearGlobalListeners();
+    }
+
+    /** @return list<array{0: class-string, 1: callable}> */
+    public function getListeners(): array
+    {
+        return array_values($this->listeners);
+    }
+
+    public function mergeFrom(self $other): self
+    {
+        foreach ($other->listeners as $dedupeKey => $entry) {
+            $this->listeners[$dedupeKey] = $entry;
+        }
+
+        return $this;
     }
 
     /**
@@ -69,7 +94,7 @@ final class RecordEventListenerRegistry implements ResettableCacheInterface
      */
     public function addListener(string $eventClass, callable $listener): self
     {
-        $this->listeners[] = [$eventClass, $listener];
+        $this->listeners[self::buildCallableDedupeKey($eventClass, $listener)] = [$eventClass, $listener];
 
         return $this;
     }
@@ -77,17 +102,21 @@ final class RecordEventListenerRegistry implements ResettableCacheInterface
     public function addLifecycleSubscriber(object $subscriber): self
     {
         foreach (self::extractLifecycleCallbacks($subscriber) as [$eventClass, $callback]) {
-            $this->listeners[] = [$eventClass, $callback];
+            $this->listeners[self::buildSubscriberDedupeKey($eventClass, $subscriber)] = [$eventClass, $callback];
         }
 
         return $this;
     }
 
-    public function appendToCollection(ListenerCollection $collection, bool $includeGlobals = true): ListenerCollection
-    {
-        $merged = $includeGlobals ? [...self::$globalListeners, ...$this->listeners] : $this->listeners;
+    public function appendToCollection(
+        ListenerCollection $collection,
+        bool $includeGlobals = true,
+        ?callable $wrapper = null,
+    ): ListenerCollection {
+        $merged = $includeGlobals ? array_replace(self::$globalListeners, $this->listeners) : $this->listeners;
         foreach ($merged as [$eventClass, $listener]) {
-            $collection = $collection->add($listener, $eventClass);
+            $effective = $wrapper !== null ? $wrapper($listener) : $listener;
+            $collection = $collection->add($effective, $eventClass);
         }
 
         return $collection;
@@ -111,5 +140,36 @@ final class RecordEventListenerRegistry implements ResettableCacheInterface
         }
 
         return $bindings;
+    }
+
+    private static function buildSubscriberDedupeKey(string $eventClass, object $subscriber): string
+    {
+        return $eventClass . '#' . self::formatObjectIdentity($subscriber, 'cls:');
+    }
+
+    private static function buildCallableDedupeKey(string $eventClass, callable $listener): string
+    {
+        if ($listener instanceof Closure) {
+            $suffix = 'closure:' . spl_object_id($listener);
+        } elseif (is_array($listener)) {
+            $target = $listener[0];
+            $prefix = is_object($target) ? self::formatObjectIdentity($target, '') : (string) $target;
+            $suffix = 'method:' . $prefix . '::' . (string) $listener[1];
+        } elseif (is_object($listener)) {
+            $suffix = self::formatObjectIdentity($listener, 'invokable:');
+        } else {
+            $suffix = 'fn:' . (is_string($listener) ? $listener : 'callable');
+        }
+
+        return $eventClass . '#' . $suffix;
+    }
+
+    private static function formatObjectIdentity(object $instance, string $classPrefix): string
+    {
+        $cls = $instance::class;
+
+        return str_contains($cls, self::ANONYMOUS_CLASS_TOKEN)
+            ? ('obj:' . spl_object_id($instance))
+            : ($classPrefix . $cls);
     }
 }

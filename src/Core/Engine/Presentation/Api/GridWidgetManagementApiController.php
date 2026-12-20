@@ -25,7 +25,7 @@ use App\Core\Grid\Widget\WidgetRegistry;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
 use App\Core\Preference\Domain\Repository\UserPreferenceRepositoryInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Shared\Infrastructure\Http\ApiResponseTrait;
+use App\Shared\Infrastructure\Http\{ApiJsonResponder, ApiResponseTrait};
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use DomainException;
 use PDO;
@@ -359,14 +359,14 @@ final readonly class GridWidgetManagementApiController
     /** @param array<string, mixed> $payload */
     private function jsonResponse(array $payload, int $status = 200): ResponseInterface
     {
-        $response = $this->responseFactory->createResponse($status);
-        $response->getBody()->write((string) json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
-        return $response->withHeader('Content-Type', 'application/json; charset=utf-8');
+        $payload['success'] ??= (bool) ($payload['status'] ?? ($status < 400));
+
+        return (new ApiJsonResponder($this->responseFactory))->payload($payload, $status);
     }
 
     private function errorResponse(string $message, int $status = 400): ResponseInterface
     {
-        return $this->jsonResponse(['status' => false, 'message' => $message, 'data' => []], $status);
+        return (new ApiJsonResponder($this->responseFactory))->error($message, $status, []);
     }
 
     private function resolveExceptionStatus(PermissionDeniedException|DomainException $e): int

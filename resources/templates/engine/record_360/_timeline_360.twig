@@ -11,6 +11,9 @@
 {% set counts = tl.counts|default({'all': 0}) %}
 {% set entries = tl.entries|default([]) %}
 {% set unread_cnt = tl.unread_count|default(0) %}
+{% set tl_per_page = tl.per_page|default(10) %}
+{% set tl_allowed_limits = tl.allowed_limits|default([5, 10, 15, 25, 50]) %}
+{% set tl_total = counts.all|default(entries|length) %}
 {% set acts = ws.timeline_actions|default({}) %}
 {% set can_note = acts.can_comment|default(ws.can_post_comment|default(false)) %}
 {% set can_pin_note = can_note and can_action('edit', 'comments') %}
@@ -40,6 +43,8 @@
 
 <article class="card shadow-sm border-secondary-subtle engine-r360-timeline-card"
          data-r360-timeline="1"
+         data-r360-tl-per-page="{{ tl_per_page }}"
+         data-r360-tl-page="1"
          data-module="{{ mod_name|e('html_attr') }}"
          data-record-id="{{ record_id|e('html_attr') }}"
          data-recipient-email="{{ mail_to|e('html_attr') }}">
@@ -258,6 +263,7 @@
                 {% for item in entries %}
                     {% include 'engine/record_360/_timeline_entry_card.twig' with {
                         'item': item,
+                        'is_hidden_page': loop.index > tl_per_page,
                         'type_labels': type_labels,
                         'lbl_preview': lbl_preview,
                         'lbl_open_rec': lbl_open_rec,
@@ -272,6 +278,12 @@
             {% endif %}
         </div>
     </div>
+
+    {% include 'engine/record_360/_timeline_pagination.twig' with {
+        'total_count': tl_total,
+        'per_page': tl_per_page,
+        'allowed_limits': tl_allowed_limits
+    } only %}
 
     {% include 'engine/record_360/_modal_timeline_preview.twig' with {'record_id': record_id} only %}
     {% include 'engine/record_360/_modal_timeline_actions.twig' with {

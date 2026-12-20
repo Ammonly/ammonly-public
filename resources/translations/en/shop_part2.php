@@ -40,10 +40,13 @@ return [
     'cookie_accept_all_btn' => 'Accept all',
     'cookie_banner_aria' => 'Cookie and privacy preferences',
     'cookie_banner_desc' =>
-        'We use essential cookies for cart persistence, security, and checkout, plus optional UX preference '
-        . 'cookies.',
+        'Essential cookies keep your cart, sign-in and checkout working securely. With your consent, we also use '
+        . 'analytics cookies to see which content is useful, and marketing cookies to measure campaigns. You can '
+        . 'change your choice at any time in the page footer.',
     'cookie_banner_title' => 'Privacy & Cookie Preferences',
-    'cookie_cat_analytics_desc' => 'Helps us measure catalog performance and improve storefront navigation.',
+    'cookie_cat_analytics_desc' =>
+        'Visit statistics: page views, traffic sources and scroll depth. They show us which content is useful '
+        . 'and help us improve navigation.',
     'cookie_cat_analytics_title' => 'Analytics & Diagnostics',
     'cookie_cat_essential_desc' =>
         'Required for cart persistence, CSRF protection, customer authentication, and theme.',
@@ -51,7 +54,9 @@ return [
     'cookie_cat_functional_desc' =>
         'Remembers view mode (grid / B2B matrix), language selection, and UI comfort settings.',
     'cookie_cat_functional_title' => 'Functional & UX Preferences',
-    'cookie_cat_marketing_desc' => 'Optional product recommendations and campaign attribution.',
+    'cookie_cat_marketing_desc' =>
+        'Measures advertising campaign performance and tailors recommendations. Data may be shared with '
+        . 'third-party advertising providers.',
     'cookie_cat_marketing_title' => 'Marketing & Personalization',
     'cookie_customize_btn' => 'Customize',
     'cookie_essential_btn' => 'Essential only',
@@ -308,6 +313,9 @@ return [
     'mail_rma_status_subject' => 'RMA Claim Status Update #{complaint_number}',
     'mail_rma_submitted_intro' => 'We have registered your RMA claim',
     'mail_rma_submitted_subject' => 'Warranty Claim Registered #{complaint_number}',
+    'mail_stock_alert_confirm_cta' => 'Confirm subscription',
+    'mail_stock_alert_confirm_intro' => 'Please confirm your back-in-stock alert subscription for:',
+    'mail_stock_alert_confirm_subject' => 'Confirm Back-in-Stock Alert: {product_name}',
     'mail_stock_alert_cta' => 'View product',
     'mail_stock_alert_intro' => 'The requested product is available for purchase again:',
     'mail_stock_alert_subject' => 'Back in Stock: {product_name}',

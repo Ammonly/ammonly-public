@@ -306,11 +306,13 @@
                                                         ? 'bi-arrow-left-right' : 'bi-arrow-right' }} me-1"
                                                        aria-hidden="true"></i>{{- dir_text -}}
                                                 </button>
-                                                {% set del_f_url = '/htmx/sync/profiles/' ~ profile.id
-                                                    ~ '/field/' ~ m.id %}
+                                                {% set del_f_url = (base_path|default('')) ~ '/htmx/sync/profiles/'
+                                                    ~ profile.id ~ '/field/' ~ m.id %}
                                                 <button type="button" class="btn btn-icon btn-sm btn-ghost-danger p-0"
                                                         hx-delete="{{ del_f_url }}"
                                                         hx-target="#sync-profile-manager-root"
+                                                        hx-confirm="{{ 'sync_confirm_delete_field_mapping'|trans
+                                                            |default('Remove this field mapping?') }}"
                                                         aria-label="{{ 'Remove field mapping'|trans }}"
                                                         title="{{ 'Remove field mapping'|trans }}">
                                                     <i class="bi bi-x-circle fs-5" aria-hidden="true"></i>

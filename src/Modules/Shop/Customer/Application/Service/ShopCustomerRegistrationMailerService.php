@@ -8,6 +8,7 @@ namespace App\Modules\Shop\Customer\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Application\Service\AppUrlResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Time\Domain\Contract\NtpTimeSyncServiceInterface;
 use App\Core\Translation\Infrastructure\Storage\SafeTranslationFileStorage;
@@ -18,6 +19,8 @@ use App\Modules\User\Infrastructure\Repository\SqlPasswordResetRepository;
 use App\Shared\Infrastructure\Security\TrustedDomainService;
 use DateInterval;
 use Exception;
+use InvalidArgumentException;
+use Nyholm\Psr7\ServerRequest;
 use Yiisoft\Translator\TranslatorInterface;
 
 /**
@@ -31,6 +34,7 @@ final readonly class ShopCustomerRegistrationMailerService
     public const string TEMPLATE_WELCOME = 'SHOP_WELCOME_REGISTRATION';
     public const string TEMPLATE_EXISTING_ACCOUNT = 'SHOP_REGISTRATION_EXISTING_ACCOUNT';
     public const int RESET_TOKEN_TTL_MINUTES = 15;
+    private const string HTTPS_SCHEME = 'https://';
 
     private string $translationsDir;
 
@@ -56,9 +60,13 @@ final readonly class ShopCustomerRegistrationMailerService
         string $locale = 'pl',
         ?string $requestHost = null
     ): bool {
+        $baseUrl = $this->resolveSafeBaseUrl($requestHost);
+        if ($baseUrl === '') {
+            return false;
+        }
         $token = $customer->emailVerified ? null : $this->emailVerification?->issueToken($customer->id);
 
-        return $this->dispatchWelcome($customer, $locale, $requestHost, $token);
+        return $this->dispatchWelcome($customer, $locale, $baseUrl, $token);
     }
 
     /**
@@ -71,19 +79,22 @@ final readonly class ShopCustomerRegistrationMailerService
         string $locale = 'pl',
         ?string $requestHost = null
     ): bool {
+        $baseUrl = $this->resolveSafeBaseUrl($requestHost);
+        if ($baseUrl === '') {
+            return false;
+        }
         $token = $this->emailVerification?->issueToken($customer->id);
 
-        return $token !== null && $this->dispatchWelcome($customer, $locale, $requestHost, $token);
+        return $token !== null && $this->dispatchWelcome($customer, $locale, $baseUrl, $token);
     }
 
     private function dispatchWelcome(
         ShopCustomer $customer,
         string $locale,
-        ?string $requestHost,
+        string $baseUrl,
         ?string $verificationToken
     ): bool {
         $normLocale = $this->normalizeLocale($locale);
-        $baseUrl = $this->resolveSafeBaseUrl($requestHost);
         $appName = $this->configService->appName();
         $displayName = $this->resolveDisplayName($customer);
 
@@ -120,12 +131,11 @@ final readonly class ShopCustomerRegistrationMailerService
         string $locale = 'pl',
         ?string $requestHost = null
     ): bool {
-        if (!$existing->isActive || $existing->id <= 0) {
+        $baseUrl = ($existing->isActive && $existing->id > 0) ? $this->resolveSafeBaseUrl($requestHost) : '';
+        if ($baseUrl === '') {
             return false;
         }
-
         $normLocale = $this->normalizeLocale($locale);
-        $baseUrl = $this->resolveSafeBaseUrl($requestHost);
         $appName = $this->configService->appName();
         $displayName = $this->resolveDisplayName($existing);
 
@@ -186,12 +196,11 @@ final readonly class ShopCustomerRegistrationMailerService
         ?string $requestHost = null,
         int $ttlMinutes = 1440
     ): bool {
-        if (!$guest->isActive || $guest->id <= 0) {
+        $baseUrl = ($guest->isActive && $guest->id > 0) ? $this->resolveSafeBaseUrl($requestHost) : '';
+        if ($baseUrl === '') {
             return false;
         }
-
         $normLocale = $this->normalizeLocale($locale);
-        $baseUrl = $this->resolveSafeBaseUrl($requestHost);
         $appName = $this->configService->appName();
         $displayName = $this->resolveDisplayName($guest);
 
@@ -254,15 +263,55 @@ final readonly class ShopCustomerRegistrationMailerService
 
     public function resolveSafeBaseUrl(?string $requestHost = null): string
     {
-        if ($requestHost !== null && $requestHost !== '' && $this->trustedDomainService->isHostTrusted($requestHost)) {
-            $cleanHost = strtolower(trim(explode(':', $requestHost)[0]));
-            return 'https://' . $cleanHost;
+        $rawHost = trim((string) $requestHost);
+        $request = $this->buildHostProbeRequest($rawHost);
+        $tierUrl = AppUrlResolver::resolveTierUrl(
+            AppTier::shop(),
+            $request,
+            requireAbsolute: true,
+            requireExplicitWildcard: true,
+            trustedDomainService: $this->trustedDomainService
+        );
+        if ($tierUrl !== null && $tierUrl !== '') {
+            return $this->stripTrailingShopSegment($tierUrl);
+        }
+        if ($rawHost !== '' && $this->trustedDomainService->isHostTrusted($rawHost, true)) {
+            $cleanHost = strtolower(trim(explode(':', $rawHost)[0]));
+            return $cleanHost !== '' ? self::HTTPS_SCHEME . $cleanHost : '';
         }
 
-        $allowed = $this->trustedDomainService->getAllowedDomains();
-        $primaryHost = $allowed[0] ?? 'localhost';
+        return $this->resolveConfiguredFallbackBaseUrl();
+    }
 
-        return 'https://' . strtolower(trim($primaryHost));
+    private function buildHostProbeRequest(string $rawHost): ?ServerRequest
+    {
+        if ($rawHost === '' || preg_match('/^[A-Za-z0-9.\-\[\]:]+$/', $rawHost) !== 1) {
+            return null;
+        }
+        try {
+            return new ServerRequest('GET', self::HTTPS_SCHEME . $rawHost . '/');
+        } catch (InvalidArgumentException) {
+            return null;
+        }
+    }
+
+    private function stripTrailingShopSegment(string $url): string
+    {
+        $clean = rtrim($url, '/');
+
+        return str_ends_with(strtolower($clean), '/shop') ? substr($clean, 0, -5) : $clean;
+    }
+
+    private function resolveConfiguredFallbackBaseUrl(): string
+    {
+        foreach ($this->trustedDomainService->getAllowedDomains() as $domain) {
+            $clean = strtolower(trim($domain));
+            if ($clean !== '' && !str_starts_with($clean, '*.')) {
+                return self::HTTPS_SCHEME . $clean;
+            }
+        }
+
+        return '';
     }
 
     /** @param array<string, mixed> $variables */

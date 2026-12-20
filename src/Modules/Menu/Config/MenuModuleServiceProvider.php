@@ -37,6 +37,9 @@ use Yiisoft\Session\SessionInterface;
  */
 final class MenuModuleServiceProvider implements ServiceProviderInterface
 {
+    /** @var list<string> */
+    public const array PROVIDER_PROFILES = ['panel', 'helpdesk', 'crm'];
+
     /**
      * @return array<string, mixed> Definitions mapping for PSR-11 container.
      */

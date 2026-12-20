@@ -8,9 +8,11 @@ namespace App\Core\Console\Command;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Console\Kernel\CliTierContainerFactory;
 use App\Core\Cron\Application\Service\CronRunner;
 use App\Core\Database\MultiDbRouter;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
 use Exception;
 use Psr\Container\ContainerInterface;
@@ -29,10 +31,12 @@ final class CronRunCommand extends Command
      * CronRunCommand constructor.
      *
      * @param CronRunner|null $cronRunner Optional runner instance.
+     * @param string|null     $basePath   Application root used to build the tier-scoped CLI DI container.
      */
     public function __construct(
         private ?CronRunner $cronRunner = null,
         private readonly ?ContainerInterface $container = null,
+        private readonly ?string $basePath = null,
     ) {
         parent::__construct('cron:run');
     }
@@ -91,9 +95,13 @@ final class CronRunCommand extends Command
 
             $router = new MultiDbRouter(['default' => $dbParams]);
             $pdo = $router->getConnection('default');
+            $tier = AppTier::requireFromPrefix($prefix);
+            $container = $this->container ?? ($this->basePath !== null
+                ? CliTierContainerFactory::create($this->basePath, $tier, $pdo)
+                : null);
 
-            return new CronRunner($pdo, $prefix, null, null, $this->container);
-        } catch (Exception $e) {
+            return new CronRunner($pdo, $prefix, null, null, $container);
+        } catch (Exception|\ValueError $e) {
             $output->writeln(sprintf('<error>CRON runner initialization failed: %s</error>', $e->getMessage()));
             return null;
         }

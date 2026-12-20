@@ -17,15 +17,19 @@ use App\Core\Updater\Domain\Model\SystemVersionRecordDto;
  */
 interface SystemVersionRepositoryInterface
 {
-    public const string INITIAL_BASELINE_VERSION = '0.0.1';
+    /**
+     * Canonical single-source-of-truth codebase release version seeded into `{prefix}core_system_version`
+     * when installing directly from source without an archive `manifest.json`.
+     */
+    public const string INITIAL_BASELINE_VERSION = '0.0.19';
 
     /**
-     * Resolves the currently active installed system version (e.g. `'0.0.1'`), or `null` if uninitialized.
+     * Resolves the currently active installed system version (e.g. `'0.0.19'`), or `null` if uninitialized.
      */
     public function findCurrentVersion(): ?string;
 
     /**
-     * Resolves the active installed system version with safe `'0.0.1'` fallback prior to initial seeding.
+     * Resolves the active installed system version with safe codebase baseline fallback prior to initial seeding.
      */
     public function getCurrentVersion(): string;
 

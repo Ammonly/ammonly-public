@@ -2,12 +2,19 @@
 
 {#
   @file resources/templates/engine/record_360/_right_rail.twig
-  @description Zone 4 of 360° Record Workspace: Right Operational Rail with Checklist Progress,
-               Upcoming & Overdue Tasks (with 1-click Calendar deep-link), and Stakeholders.
+  @description Zone 4 of 360° Record Workspace (`ops_two_column`): Right Operational Rail with
+               Checklist Progress, unified Upcoming & Overdue Tasks, and Stakeholders cards
+               featuring hover row actions / 3-dots and compact mini-pagination above the active limit.
 #}
 {% set rail = ws.right_rail|default({}) %}
-{% set tasks = rail.upcoming_tasks|default([]) %}
-{% set people = rail.people_and_orgs|default([]) %}
+{% set tasks = rail.all_upcoming_tasks|default(rail.upcoming_tasks|default([])) %}
+{% set tasks_count = rail.tasks_total_count|default(tasks|length) %}
+{% set people = rail.all_people_and_orgs|default(rail.people_and_orgs|default([])) %}
+{% set people_count = rail.people_total_count|default(people|length) %}
+{% set rail_limit = rail.page_limit|default(5) %}
+{% set rail_allowed = rail.allowed_limits|default([3, 5, 10, 15, 25]) %}
+{% set mod_name = module.name|default(ws.module_name|default('')) %}
+{% set can_mail = ws.can_send_email|default(rail.can_send_email|default(can_view('webmail'))) %}
 {% set cal_deep_href = (current_base and not (rail.calendar_deep_url|default('/calendar') starts with current_base))
     ? (current_base ~ rail.calendar_deep_url|default('/calendar'))
     : rail.calendar_deep_url|default('/calendar') %}
@@ -36,139 +43,123 @@
     </section>
 {% endif %}
 
-{# 4B. Next Steps & Upcoming/Overdue Tasks Card #}
-<section class="card shadow-sm border-secondary-subtle engine-r360-rail-card">
+{# 4B. Unified Next Steps & Upcoming/Overdue Tasks Card #}
+<section class="card shadow-sm border-secondary-subtle engine-r360-rail-card engine-r360-rel-block"
+         data-r360-paged-scope="1">
     <div class="card-header py-2 px-3 d-flex align-items-center justify-content-between gap-2">
-        <div class="d-flex align-items-center gap-2">
-            <span class="avatar avatar-xs bg-warning-lt text-warning rounded" aria-hidden="true">
+        <div class="d-flex align-items-center gap-2 min-w-0">
+            <span class="engine-r360-block-icon engine-r360-block-icon--sm bg-warning-lt text-warning"
+                  aria-hidden="true">
                 <i class="bi bi-calendar2-check"></i>
             </span>
-            <h2 class="h4 m-0 fw-semibold text-body">
+            <h2 class="h4 m-0 fw-semibold text-body text-truncate">
                 {{ 'r360_next_steps_title'|trans('app')|default('Calendar') }}
             </h2>
+            <span class="badge bg-secondary-subtle text-secondary-emphasis rounded-pill font-monospace">
+                {{ tasks_count }}
+            </span>
         </div>
-        <a href="{{ cal_deep_href|e('html_attr') }}"
-           class="btn btn-sm btn-ghost-secondary py-1 px-2 small"
-           title="{{ 'r360_open_calendar'|trans('app')|default('Open in Calendar') }}"
-           aria-label="{{ 'r360_open_calendar'|trans('app')|default('Open in Calendar') }}">
-            <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
-        </a>
+        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+            {% if rail.can_schedule|default(false) %}
+                {% set cal_add_url = current_base ~ '/calendar/create?modal=1&source_module='
+                    ~ (mod_name|url_encode) ~ '&source_id=' ~ (record_id|url_encode) %}
+                <button type="button"
+                        class="btn btn-icon btn-xs btn-ghost-primary js-r360-open-modal"
+                        data-modal-url="{{ cal_add_url|e('html_attr') }}"
+                        data-target-module="calendar"
+                        data-prefill-field="{{ rail.schedule_prefill_field
+                            |default('related_party_ref')|e('html_attr') }}"
+                        data-prefill-value="{{ rail.schedule_prefill_value|default('')|e('html_attr') }}"
+                        title="{{ 'r360_schedule_activity'|trans('app')|default('Schedule Activity') }}"
+                        aria-label="{{ 'r360_schedule_activity'|trans('app')|default('Schedule Activity') }}">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                </button>
+            {% endif %}
+            <a href="{{ cal_deep_href|e('html_attr') }}"
+               class="btn btn-xs btn-icon btn-ghost-secondary"
+               title="{{ 'r360_open_calendar'|trans('app')|default('Open in Calendar') }}"
+               aria-label="{{ 'r360_open_calendar'|trans('app')|default('Open in Calendar') }}">
+                <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+            </a>
+        </div>
     </div>
     <div class="card-body p-0">
         {% if tasks|length == 0 %}
-            <div class="p-3 text-secondary small">
+            <div class="p-3 text-body-secondary small">
                 {{ 'r360_no_upcoming_tasks'|trans('app')
                     |default('No open tasks scheduled. Plan the next contact to keep momentum.') }}
             </div>
         {% else %}
-            <div class="divide-y">
+            <div class="divide-y" data-r360-paged-list="1">
                 {% for task in tasks %}
-                    {% set t_url = (current_base and not (task.url starts with current_base))
-                        ? (current_base ~ task.url) : task.url %}
-                    <div class="px-3 py-2 d-flex align-items-start gap-2"
-                         data-r360-task-row="{{ task.id|e('html_attr') }}">
-                        {% if task.target_module == 'calendar' %}
-                            <button type="button"
-                                    class="btn btn-sm btn-icon btn-ghost-success p-0 mt-1 engine-r360-task-check"
-                                    data-r360-complete-event="{{ task.id|e('html_attr') }}"
-                                    title="{{ 'r360_mark_done'|trans('app')|default('Mark as completed') }}"
-                                    aria-label="{{ 'r360_mark_done'|trans('app')|default('Mark as completed') }}">
-                                <i class="bi bi-circle" aria-hidden="true"></i>
-                            </button>
-                        {% else %}
-                            <i class="bi bi-check2-square text-secondary mt-1" aria-hidden="true"></i>
-                        {% endif %}
-                        <div class="min-w-0 flex-grow-1">
-                            <a href="{{ t_url|e('html_attr') }}"
-                               class="fw-medium text-body text-decoration-none d-block text-truncate small">
-                                {{ task.title|e('html') }}
-                            </a>
-                            <div class="d-flex align-items-center gap-2 mt-1">
-                                {% if task.date != '' %}
-                                    <span class="badge {{ task.is_overdue
-                                        ? 'bg-danger-lt text-danger' : 'bg-secondary-subtle text-secondary-emphasis' }}
-                                        font-monospace">
-                                        {{ task.date|slice(0, 16)|e('html') }}
-                                    </span>
-                                {% endif %}
-                            </div>
-                        </div>
-                    </div>
+                    {% include 'engine/record_360/_right_column_row.twig' with {
+                        'item': task,
+                        'row_index': loop.index,
+                        'page_limit': rail_limit,
+                        'base_path': current_base,
+                        'parent_module': mod_name,
+                        'parent_record_id': record_id,
+                        'can_send_email': can_mail,
+                        'row_kind': 'task'
+                    } only %}
                 {% endfor %}
             </div>
+            {% include 'engine/record_360/_mini_pagination.twig' with {
+                'total_count': tasks|length,
+                'page_limit': rail_limit,
+                'allowed_limits': rail_allowed
+            } only %}
         {% endif %}
     </div>
 </section>
 
-{# 4C. Related People & Organizations Card #}
-<section class="card shadow-sm border-secondary-subtle engine-r360-rail-card">
+{# 4C. Unified Related People & Organizations Card #}
+<section class="card shadow-sm border-secondary-subtle engine-r360-rail-card engine-r360-rel-block"
+         data-r360-paged-scope="1">
     <div class="card-header py-2 px-3 d-flex align-items-center justify-content-between gap-2">
-        <div class="d-flex align-items-center gap-2">
-            <span class="avatar avatar-xs bg-teal-lt text-teal rounded" aria-hidden="true">
+        <div class="d-flex align-items-center gap-2 min-w-0">
+            <span class="engine-r360-block-icon engine-r360-block-icon--sm bg-teal-lt text-teal"
+                  aria-hidden="true">
                 <i class="bi bi-people"></i>
             </span>
-            <h2 class="h4 m-0 fw-semibold text-body">
+            <h2 class="h4 m-0 fw-semibold text-body text-truncate">
                 {{ 'r360_stakeholders_title'|trans('app')|default('Related People & Entities') }}
             </h2>
             <span class="badge bg-secondary-subtle text-secondary-emphasis rounded-pill font-monospace">
-                {{ people|length }}
+                {{ people_count }}
             </span>
         </div>
     </div>
     <div class="card-body p-0">
         {% if people|length == 0 %}
-            <div class="p-3 text-secondary small">
+            <div class="p-3 text-body-secondary small">
                 {{ 'r360_no_stakeholders'|trans('app')|default('No linked contacts or organizations.') }}
             </div>
         {% else %}
-            <div class="divide-y">
+            <div class="divide-y" data-r360-paged-list="1">
                 {% for person in people %}
-                    {% set p_url = (current_base and not (person.url starts with current_base))
-                        ? (current_base ~ person.url) : person.url %}
-                    <div class="px-3 py-2.5 d-flex align-items-center justify-content-between gap-2">
-                        <div class="d-flex align-items-center gap-2.5 min-w-0">
-                            <span class="avatar avatar-sm rounded-circle bg-primary-lt text-primary flex-shrink-0"
-                                  aria-hidden="true">
-                                <i class="{{ person.icon|default('bi bi-person')|e('html_attr') }}"></i>
-                            </span>
-                            <div class="min-w-0">
-                                <a href="{{ p_url|e('html_attr') }}"
-                                   class="fw-medium text-body text-decoration-none d-block text-truncate small">
-                                    {{ person.title|e('html') }}
-                                </a>
-                                <div class="text-secondary small text-truncate">
-                                    {{ (person.job_title != ''
-                                        ? person.job_title
-                                        : (person.label|trans('module')|default(person.label)))|e('html') }}
-                                </div>
-                            </div>
-                        </div>
-                        <div class="d-flex align-items-center gap-1 flex-shrink-0">
-                            {% if person.email != '' %}
-                                <a href="mailto:{{ person.email|e('html_attr') }}"
-                                   class="btn btn-sm btn-icon btn-ghost-secondary"
-                                   title="{{ person.email|e('html_attr') }}"
-                                   aria-label="{{ person.email|e('html_attr') }}">
-                                    <i class="bi bi-envelope" aria-hidden="true"></i>
-                                </a>
-                            {% endif %}
-                            {% if person.phone != '' %}
-                                <a href="tel:{{ person.phone|e('html_attr') }}"
-                                   class="btn btn-sm btn-icon btn-ghost-secondary"
-                                   title="{{ person.phone|e('html_attr') }}"
-                                   aria-label="{{ person.phone|e('html_attr') }}">
-                                    <i class="bi bi-telephone" aria-hidden="true"></i>
-                                </a>
-                            {% endif %}
-                        </div>
-                    </div>
+                    {% include 'engine/record_360/_right_column_row.twig' with {
+                        'item': person,
+                        'row_index': loop.index,
+                        'page_limit': rail_limit,
+                        'base_path': current_base,
+                        'parent_module': mod_name,
+                        'parent_record_id': record_id,
+                        'can_send_email': can_mail,
+                        'row_kind': 'stakeholder'
+                    } only %}
                 {% endfor %}
             </div>
+            {% include 'engine/record_360/_mini_pagination.twig' with {
+                'total_count': people|length,
+                'page_limit': rail_limit,
+                'allowed_limits': rail_allowed
+            } only %}
         {% endif %}
     </div>
 </section>
 {% if ws.hx_oob|default(false) %}
     <div class="engine-r360-kpi-value fw-bold text-body"
          id="r360-kpi-val-{{ record_id|e('html_attr') }}-actions"
-         hx-swap-oob="true">{{ ws.oob_open_actions_count|default(tasks|length) }}</div>
+         hx-swap-oob="true">{{ ws.oob_open_actions_count|default(tasks_count) }}</div>
 {% endif %}

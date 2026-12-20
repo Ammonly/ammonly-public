@@ -54,7 +54,7 @@
                 <span class="badge {{ statusBadge }}">{{ statusLabel|e('html') }}</span>
                 <span>
                     {{ 'inquiry_created_on'|trans('shop')|default('Created on') }}
-                    {{ inquiry.created_at|date('d.m.Y H:i') }}
+                    {{ inquiry.created_at|localized_datetime }}
                 </span>
             </div>
         </div>
@@ -128,7 +128,7 @@
                                     <strong class="shop-text-heading small">{{ msg.sender_name|e('html') }}</strong>
                                 </div>
                                 <time class="extra-small shop-text-muted tabular-nums">
-                                    {{ msg.created_at|date('d.m.Y H:i') }}
+                                    {{ msg.created_at|localized_datetime }}
                                 </time>
                             </div>
                             <div class="shop-text-heading small">

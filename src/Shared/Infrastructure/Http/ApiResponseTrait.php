@@ -62,19 +62,21 @@ trait ApiResponseTrait
     /**
      * Builds a standardized error JSON response adhering to RFC 9457 Problem Details.
      *
-     * @param ResponseFactoryInterface $factory    PSR-7 Response factory.
-     * @param string                   $message    Error message string.
-     * @param int                      $statusCode HTTP status code (default 400).
-     * @param mixed                    $data       Optional extra data.
+     * @param ResponseFactoryInterface    $factory    PSR-7 Response factory.
+     * @param string                      $message    Error message string.
+     * @param int                         $statusCode HTTP status code (default 400).
+     * @param mixed                       $data       Optional extra data.
+     * @param ServerRequestInterface|null $request    Optional PSR-7 request for content negotiation.
      * @return ResponseInterface Formatted JSON response.
      */
     protected function jsonError(
         ResponseFactoryInterface $factory,
         string $message,
         int $statusCode = 400,
-        mixed $data = null
+        mixed $data = null,
+        ?ServerRequestInterface $request = null,
     ): ResponseInterface {
-        return $this->buildProblemErrorResponse($factory, $message, $statusCode, $data);
+        return $this->buildProblemErrorResponse($factory, $message, $statusCode, $data, $request);
     }
 
     /**
@@ -84,23 +86,26 @@ trait ApiResponseTrait
         ResponseFactoryInterface $factory,
         string $message,
         int $statusCode = 400,
-        mixed $data = null
+        mixed $data = null,
+        ?ServerRequestInterface $request = null,
     ): ResponseInterface {
-        return (new ApiJsonResponder($factory))->error($message, $statusCode, $data);
+        return (new ApiJsonResponder($factory))->error($message, $statusCode, $data, null, $request);
     }
 
     /**
      * Builds a standardized 422 validation failure response (RFC 9457 Problem Details).
      *
-     * @param ResponseFactoryInterface $factory PSR-7 Response factory.
-     * @param array<string, mixed>     $errors  Validation error dictionary.
+     * @param ResponseFactoryInterface    $factory PSR-7 Response factory.
+     * @param array<string, mixed>        $errors  Validation error dictionary.
+     * @param ServerRequestInterface|null $request Optional PSR-7 request for content negotiation.
      * @return ResponseInterface Formatted JSON response.
      */
     protected function jsonValidation(
         ResponseFactoryInterface $factory,
-        array $errors
+        array $errors,
+        ?ServerRequestInterface $request = null,
     ): ResponseInterface {
-        return (new ApiJsonResponder($factory))->validation($errors);
+        return (new ApiJsonResponder($factory))->validation($errors, 'Validation failed', $request);
     }
 
     /**

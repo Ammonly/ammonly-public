@@ -8,11 +8,20 @@ namespace App\Core\Bootstrap\Configurator;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Audit\Application\Service\SecurityAuditLoggerInterface;
+use App\Core\Audit\Domain\Model\SecurityEventSeverity;
+use App\Core\Audit\Domain\Model\SecurityEventType;
 use App\Core\Memory\Domain\Contract\RequestMemoryResettableInterface;
 use App\Core\Security\Csrf\YiiSessionCsrfTokenManager;
+use App\Core\Security\Http\ClientIpResolver;
+use App\Core\Security\StepUp\ReAuthenticationService;
+use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\User\Application\Service\ImpersonationSessionManager;
+use App\Modules\User\Domain\Model\AuthAttemptLog;
+use App\Modules\User\Domain\Model\AuthFailureReason;
 use App\Modules\User\Domain\Model\User;
 use App\Modules\User\Domain\Repository\UserRepositoryInterface;
 use App\Modules\User\Infrastructure\Repository\SqlSessionSubjectReader;
@@ -26,9 +35,6 @@ use Yiisoft\User\CurrentUser;
 
 /**
  * Validates session security, idle timeouts, impersonation lifetimes, and identity binding.
- *
- * Memoizes the verified session/tier signature within the active request cycle to eliminate duplicate
- * database lookups and login event dispatches between middleware and route dispatchers.
  */
 final class SessionSecurityValidator implements RequestMemoryResettableInterface
 {
@@ -37,17 +43,25 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
         'user_id', 'user', 'last_activity', 'auth_tier_id', 'auth_tier_name',
         'impersonator_user', 'impersonator_user_id', 'impersonated_user_user', 'impersonation_started_at',
         'password_fingerprint', 'sudo_verified_at', 'mfa_verified_at', 'mfa_enrollment_required',
+        ReAuthenticationService::SESSION_AUTH_TIME_KEY, ReAuthenticationService::SESSION_MFA_STEPUP_TIME_KEY,
         'admin_active_tier', YiiSessionCsrfTokenManager::SESSION_CSRF_KEY, '_csrf_token', 'csrf_token',
+    ];
+
+    /** @var list<string> Shop customer session keys purged on storefront idle timeout or tier mismatch. */
+    private const array CLEARED_SHOP_CUSTOMER_KEYS = [
+        'shop_customer', 'shop_customer_id', 'shop_customer_email', 'shop_customer_name',
+        'auth_tier_id', 'user_type', 'auth_log_id', 'auth_method', 'last_activity',
     ];
 
     private ?string $lastValidatedSignature = null;
 
     public function __construct(
-        private readonly SessionInterface         $session,
-        private readonly CurrentUser              $currentUser,
-        private readonly UserRepositoryInterface  $userRepository,
-        private readonly ?UserRepositoryInterface $userUserRepository = null,
-        private readonly ?PDO                     $pdo = null
+        private readonly SessionInterface              $session,
+        private readonly CurrentUser                   $currentUser,
+        private readonly UserRepositoryInterface       $userRepository,
+        private readonly ?UserRepositoryInterface      $userUserRepository = null,
+        private readonly ?PDO                          $pdo = null,
+        private readonly ?SecurityAuditLoggerInterface $securityAuditLogger = null
     ) {
     }
 
@@ -57,17 +71,19 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
         $this->lastValidatedSignature = null;
     }
 
-    /**
-     * Validates session security tokens, idle expirations, and user identity.
-     */
+    /** Validates session security tokens, idle expirations, and user identity. */
     public function validate(ServerRequestInterface $request): void
     {
         if ($this->session->has('user_id')) {
             $targetTier = $this->resolveRequestTier($request);
             $expectedUserId = (string) (int) $this->session->get('user_id');
             if (!$this->isSignatureCurrent($this->buildActiveSessionSignature($targetTier), $expectedUserId)) {
-                $this->validateActiveSession($targetTier);
+                $this->validateActiveSession($targetTier, $request);
             }
+            return;
+        }
+        if ($this->session->has('shop_customer_id') || $this->session->has('shop_customer')) {
+            $this->validateShopCustomerIdleTimeout($this->resolveRequestTier($request));
             return;
         }
 
@@ -103,12 +119,12 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
         return false;
     }
 
-    private function validateActiveSession(AppTier $targetTier): void
+    private function validateActiveSession(AppTier $targetTier, ?ServerRequestInterface $request = null): void
     {
         $now = time();
         $lastActivity = (int) ($this->session->get('last_activity', $now));
         $sessionTierId = (int) $this->session->get('auth_tier_id', 0);
-        $idleTimeout = RuntimeSettingResolver::getInt('session_idle_timeout', null, $targetTier->prefix());
+        $idleTimeout = RuntimeSettingResolver::getInt('session_idle_timeout', $this->pdo, $targetTier->prefix());
 
         if (
             ($now - $lastActivity > $idleTimeout)
@@ -119,7 +135,9 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
         }
 
         $this->session->set('last_activity', $now);
-        $this->checkImpersonationLifetime($now, $targetTier);
+        if (!$this->checkImpersonationLifetime($now, $targetTier, $request)) {
+            return;
+        }
         $actorRepo = fn(AppTier $tier): UserRepositoryInterface => $this->resolveTierUserRepository($tier, false);
 
         $userId = (int) $this->session->get('user_id');
@@ -162,16 +180,12 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
     /**
      * Builds refreshed session user payload using authoritative DB/repository claims.
      *
-     * @param array<string, mixed>|null $orgAttrs Attributes already read with the user, or null to load them.
+     * @param array<string, mixed>|null $orgAttrs
      * @return array<string, mixed>
      */
     private function buildValidatedUserSessionPayload(
-        User $user,
-        int $effectiveTierId,
-        AppTier $targetTier,
-        bool $isUserUser,
-        UserRepositoryInterface $userRepo,
-        ?array $orgAttrs
+        User $user, int $effectiveTierId, AppTier $targetTier, bool $isUserUser,
+        UserRepositoryInterface $userRepo, ?array $orgAttrs
     ): array {
         $orgAttrs ??= $this->loadAuthoritativeOrgAttributes($user, $targetTier, $userRepo);
         $profileId = $user->getProfileId()
@@ -180,16 +194,10 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
                 : null);
 
         $userSessionData = [
-            'id'             => $user->getId(),
-            'username'       => $user->getUsername(),
-            'email'          => $user->getEmail(),
-            'is_superuser'   => $user->isSuperuser(),
-            'is_active'      => $user->isActive(),
-            'status'         => $user->getStatus(),
-            'special_access' => $user->getSpecialAccess(),
-            'auth_tier_id'   => $effectiveTierId,
-            'auth_tier_name' => $targetTier->value,
-            'profile_id'     => $profileId,
+            'id' => $user->getId(), 'username' => $user->getUsername(), 'email' => $user->getEmail(),
+            'is_superuser' => $user->isSuperuser(), 'is_active' => $user->isActive(), 'status' => $user->getStatus(),
+            'special_access' => $user->getSpecialAccess(), 'auth_tier_id' => $effectiveTierId,
+            'auth_tier_name' => $targetTier->value, 'profile_id' => $profileId,
         ];
         foreach (SqlSessionSubjectReader::ORG_SCOPE_COLUMNS as $scopeKey) {
             if (array_key_exists($scopeKey, $orgAttrs)) {
@@ -206,11 +214,7 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
         return $userSessionData;
     }
 
-    /**
-     * Loads authoritative CBAC and organization isolation attributes from persistence.
-     *
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private function loadAuthoritativeOrgAttributes(
         User $user,
         AppTier $targetTier,
@@ -230,22 +234,12 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
         return is_array($profile) ? $profile : [];
     }
 
-    /**
-     * Reads the user and its organization attributes in one statement when the repository is the SQL one.
-     *
-     * @return array{0: ?User, 1: array<string, mixed>|null} Null attributes mean "not read yet".
-     */
+    /** @return array{0: ?User, 1: array<string, mixed>|null} */
     private function loadSessionSubject(
-        UserRepositoryInterface $userRepo,
-        int $userId,
-        AppTier $targetTier,
-        bool $isUserUser
+        UserRepositoryInterface $userRepo, int $userId, AppTier $targetTier, bool $isUserUser
     ): array {
         $reader = new SqlSessionSubjectReader();
-        if (
-            $this->pdo !== null
-            && !$isUserUser
-            && $userRepo instanceof SqlUserRepository
+        if ($this->pdo !== null && !$isUserUser && $userRepo instanceof SqlUserRepository
             && $reader->supports($userRepo, $this->pdo, $targetTier)
         ) {
             try {
@@ -280,36 +274,60 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
             . ':' . $targetTier->value;
     }
 
-    private function checkImpersonationLifetime(int $now, AppTier $targetTier): void
-    {
+    private function checkImpersonationLifetime(
+        int $now,
+        AppTier $targetTier,
+        ?ServerRequestInterface $request = null
+    ): bool {
         if (!$this->session->has('impersonator_user')) {
-            return;
+            return true;
         }
-
         $maxLifetime = RuntimeSettingResolver::getInt('impersonation_max_ttl', null, $targetTier->prefix());
-        $startedAt = (int) $this->session->get('impersonation_started_at', $now);
-        if ($now - $startedAt <= $maxLifetime) {
-            return;
+        if ($now - (int) $this->session->get('impersonation_started_at', $now) <= $maxLifetime) {
+            return true;
+        }
+        $impersonator = $this->session->get('impersonator_user');
+        $actorUserId = ImpersonationSessionManager::restoreActorSessionState($this->session, $impersonator);
+        if ($actorUserId <= 0) {
+            $this->clearUserSession();
+        } else {
+            $this->logExpiredImpersonationStop(
+                is_array($impersonator) ? $impersonator : [], $actorUserId, $targetTier, $request
+            );
         }
 
-        $impersonator = $this->session->get('impersonator_user');
-        $restoredFp = null;
-        if (is_array($impersonator) && !empty($impersonator['id'])) {
-            $this->session->set('user', $impersonator);
-            $this->session->set('user_id', (int) $impersonator['id']);
-            $restoredFp = is_string($impersonator['password_fingerprint'] ?? null)
-                ? $impersonator['password_fingerprint']
-                : null;
-        }
-        if ($restoredFp !== null && $restoredFp !== '') {
-            $this->session->set('password_fingerprint', $restoredFp);
-        } else {
-            $this->session->remove('password_fingerprint');
-        }
-        $this->session->remove('impersonator_user');
-        $this->session->remove('impersonator_user_id');
-        $this->session->remove('impersonated_user_user');
-        $this->session->remove('impersonation_started_at');
+        return $actorUserId > 0;
+    }
+
+    /** @param array<string, mixed> $impersonator */
+    private function logExpiredImpersonationStop(
+        array $impersonator,
+        int $actorUserId,
+        AppTier $targetTier,
+        ?ServerRequestInterface $request
+    ): void {
+        $rawImpTier = (string) (
+            $impersonator['user_tier'] ?? $impersonator['auth_tier_name'] ?? $this->session->get('auth_tier_name') ?? ''
+        );
+        $impTier = AppTier::tryFromProfile($rawImpTier)
+            ?? ((bool) ($impersonator['is_user_user'] ?? false) ? AppTier::from('crm') : $targetTier);
+        $sid = $this->session->getId() ?? '';
+        $ip = $request !== null ? ClientIpResolver::fromEnvironment()->resolve($request) : '127.0.0.1';
+        $rawUa = $request !== null ? $request->getHeaderLine('User-Agent') : '';
+        $ua = $rawUa !== '' ? $rawUa : 'Web';
+        $this->resolveTierUserRepository($impTier, false)->logAuthAttempt(new AuthAttemptLog(
+            userId: $actorUserId, status: true, failureReason: AuthFailureReason::SUCCESS->value,
+            ipAddress: $ip, userAgent: substr(strip_tags($ua), 0, 512),
+            loginIdentifier: ($u = (string) ($impersonator['username'] ?? '')) !== '' ? $u : null,
+            actorTierId: $impTier->tierId(), eventType: 'impersonation_stop',
+            authMethod: SessionAuthMethod::Impersonation->value,
+            sessionHash: $sid !== '' ? hash('sha256', $sid) : null
+        ));
+        $this->securityAuditLogger?->log(
+            SecurityEventType::USER_IMPERSONATION_STOP, SecurityEventSeverity::LOW,
+            "Impersonation expired for actor user ID {$actorUserId}",
+            ['actor_user_id' => $actorUserId, 'reason' => 'ttl_expired'], $request, $actorUserId
+        );
     }
 
     private function clearUserSession(): void
@@ -319,6 +337,11 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
             $this->session->remove($key);
         }
         $this->currentUser->logout();
+        $this->regenerateActiveSessionId();
+    }
+
+    private function regenerateActiveSessionId(): void
+    {
         try {
             if ($this->session->isActive()) {
                 $this->session->regenerateId();
@@ -330,20 +353,29 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
 
     private function resolveTierUserRepository(AppTier $targetTier, bool $isUserUser): UserRepositoryInterface
     {
-        if (
-            $this->pdo !== null
-            && !$isUserUser
-            && !$targetTier->isControlPlane()
+        if ($this->pdo !== null && !$isUserUser && !$targetTier->isControlPlane()
             && $this->userRepository instanceof SqlUserRepository
         ) {
-            return new SqlUserRepository(
-                $this->pdo,
-                $targetTier->prefix(),
-                usersTable: $targetTier->usersTable()
-            );
+            return new SqlUserRepository($this->pdo, $targetTier->prefix(), usersTable: $targetTier->usersTable());
         }
 
         return $this->userRepository;
+    }
+
+    private function validateShopCustomerIdleTimeout(AppTier $targetTier): void
+    {
+        $now = time();
+        $lastActivity = (int) $this->session->get('last_activity', $now);
+        $sessionTierId = (int) $this->session->get('auth_tier_id', 0);
+        $idleTimeout = RuntimeSettingResolver::getInt('session_idle_timeout', $this->pdo, $targetTier->prefix());
+        if ($sessionTierId !== $targetTier->tierId() || ($idleTimeout > 0 && ($now - $lastActivity) > $idleTimeout)) {
+            foreach (self::CLEARED_SHOP_CUSTOMER_KEYS as $key) {
+                $this->session->remove($key);
+            }
+            $this->regenerateActiveSessionId();
+            return;
+        }
+        $this->session->set('last_activity', $now);
     }
 
     private function resolveRequestTier(ServerRequestInterface $request): AppTier

@@ -207,15 +207,15 @@ final class UpdateManagerService
         $previousManifest = $stateService->loadInstalledManifest();
         $tier = $stateService->getActiveTier();
 
-        $report('backup', 'Creating safety snapshot and pre-update backup of modified files...');
-        $backupPath = $rollback->createPreUpdateBackup($manifest, $backupDir, [], $previousManifest);
+        $report('backup', 'Creating safety snapshot and pre-update backup of modified and orphaned files...');
+        $orphaned = $previousManifest !== null ? $fileOps->computeOrphanedFiles($manifest, $previousManifest) : [];
+        $backupPath = $rollback->createPreUpdateBackup($manifest, $backupDir, $orphaned, $previousManifest);
         $relOverlaySnap = ReleaseOverlayCleanupService::createBackupSnapshot(
             $this->projectRoot, $backupDir, $manifest->version
         );
         $lock->refreshHeartbeat();
-        [$dbBackup, $sqlBackupPath] = PostUpdateFinalizerService::createSelectiveTierBackup(
-            $this->pdo, $this->postUpdateFinalizer, $this->dbBackupService, $tier, $manifest->version,
-            $backupDir, $report
+        [$dbBackup, $sqlBackupPath] = PostUpdateFinalizerService::createFullTierBackup(
+            $this->pdo, $this->dbBackupService, $manifest->version, $backupDir, $report
         );
 
         $packageHash = hash_file('sha256', $immutableZip) ?: null;
@@ -263,13 +263,13 @@ final class UpdateManagerService
                 'preserved_modified_files' => $preserved, 'release_overlay_cleaned' => $cleanedRelease,
                 'duration_ms' => $durationMs, 'execution_log' => $executionLog,
             ];
-            $recordId = $stateService->persistVersionState(
-                $manifest->version, $manifest->epoch, $packageHash, $stagingDir, $meta
-            );
             TufKeyringPersistenceHelper::persistCommittedRotation(
                 $this->projectRoot,
                 $this->keyRing,
                 $runCtx['effective_ring']
+            );
+            $recordId = $stateService->persistVersionState(
+                $manifest->version, $manifest->epoch, $packageHash, $stagingDir, $meta
             );
             PostUpdateFinalizerService::supersedeCoveredHotfixes($this->pdo, $manifest, $tier);
             $rollback->pruneOldBackups($backupDir, 3);

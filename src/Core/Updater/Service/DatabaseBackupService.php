@@ -18,9 +18,8 @@ use UnexpectedValueException;
  */
 final class DatabaseBackupService
 {
-    private const string SNAPSHOT_HEADER_PREFIX = '-- Ammonly Database Backup';
-    private const string SELECTIVE_HEADER_PREFIX = '-- Ammonly Selective Database Backup';
-    private const string SNAPSHOT_FOOTER_MARKER = '-- Ammonly Database Backup COMPLETE';
+    private const string SNAPSHOT_HEADER_PREFIX = BackupStreamIntegrityHelper::SNAPSHOT_HEADER_PREFIX;
+    private const string SELECTIVE_HEADER_PREFIX = BackupStreamIntegrityHelper::SELECTIVE_HEADER_PREFIX;
     private const string IDENTIFIER_PATTERN = '/^\w+$/';
     private const int DEFAULT_INSERT_BATCH_SIZE = 200;
     public const string PREFIX_MANUAL = 'db_backup_';
@@ -81,16 +80,15 @@ final class DatabaseBackupService
         try {
             $startedTx = $this->beginConsistentReadSnapshot($driver);
             $this->writeStrict($handle, $headerPrefix . ' (' . date('c') . ")\n");
-            if ($driver !== 'sqlite') {
-                $this->writeStrict($handle, "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS = 0;\n\n");
-            }
-            foreach ($tables as $table) {
-                $this->dumpTable($handle, $table, $driver);
-            }
-            if ($driver !== 'sqlite') {
-                $this->writeStrict($handle, "SET FOREIGN_KEY_CHECKS = 1;\n");
-            }
-            $this->writeStrict($handle, self::SNAPSHOT_FOOTER_MARKER . "\n");
+        if ($driver !== 'sqlite') {
+            $this->writeStrict($handle, "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS = 0;\n\n");
+        }
+        $tableCounts = [];
+        foreach ($tables as $table) { $tableCounts[$table] = $this->dumpTable($handle, $table, $driver); }
+        if ($driver !== 'sqlite') { $this->writeStrict($handle, "SET FOREIGN_KEY_CHECKS = 1;\n"); }
+            $manifestLine = BackupStreamIntegrityHelper::formatTablesManifestLine($tableCounts);
+            $this->writeStrict($handle, $manifestLine);
+            $this->writeStrict($handle, BackupStreamIntegrityHelper::SNAPSHOT_FOOTER_MARKER . "\n");
             if (!fflush($handle)) {
                 throw new UnexpectedValueException("Unable to flush database backup file: {$filePath}");
             }
@@ -141,7 +139,9 @@ final class DatabaseBackupService
         if (!is_resource($handle)) {
             throw new UnexpectedValueException("Unable to open database backup file for reading: {$backupFilePath}");
         }
-        $isFullSnapshot = $this->assertSnapshotIntegrity($handle, $backupFilePath);
+        [$isFullSnapshot, $expectedTables] = BackupStreamIntegrityHelper::assertSnapshotIntegrity(
+            $handle, $backupFilePath
+        );
         $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
         $this->setForeignKeyChecks($driver, false);
         try {
@@ -149,6 +149,7 @@ final class DatabaseBackupService
             if (!$hasContent) {
                 throw new UnexpectedValueException("Database backup file is empty: {$backupFilePath}");
             }
+            BackupStreamIntegrityHelper::assertDeclaredTablesRestored($expectedTables, $snapshotTables);
             if ($isFullSnapshot) {
                 $executed += $this->dropTablesAbsentFromSnapshot($driver, $snapshotTables);
             }
@@ -158,26 +159,6 @@ final class DatabaseBackupService
             fclose($handle);
             $this->setForeignKeyChecks($driver, true);
         }
-    }
-
-    /** @param resource $handle */
-    private function assertSnapshotIntegrity($handle, string $backupFilePath): bool
-    {
-        $trimmed = is_string($firstLine = fgets($handle)) ? ltrim($firstLine, "\xEF\xBB\xBF") : '';
-        $isFull = str_starts_with($trimmed, self::SNAPSHOT_HEADER_PREFIX);
-        if ($isFull || str_starts_with($trimmed, self::SELECTIVE_HEADER_PREFIX)) {
-            fseek($handle, 0, SEEK_END);
-            fseek($handle, max(0, (int) ftell($handle) - 256));
-            if (!str_contains((string) stream_get_contents($handle), self::SNAPSHOT_FOOTER_MARKER)) {
-                fclose($handle);
-                throw new UnexpectedValueException(
-                    "Database backup snapshot is truncated or missing completion footer: {$backupFilePath}"
-                );
-            }
-        }
-        rewind($handle);
-
-        return $isFull;
     }
 
     private function setForeignKeyChecks(string $driver, bool $enabled): void
@@ -254,62 +235,85 @@ final class DatabaseBackupService
         $tables = [];
         try {
             if ($driver === 'sqlite') {
-                $sql = "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name";
-                $stmt = $this->pdo->query($sql);
-
+                $stmt = $this->pdo->query(
+                    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+                );
                 return $stmt === false ? [] : array_values(array_filter(
-                    $stmt->fetchAll(PDO::FETCH_COLUMN),
-                    static fn (mixed $v): bool => is_string($v) && $v !== ''
+                    $stmt->fetchAll(PDO::FETCH_COLUMN), static fn (mixed $v): bool => is_string($v) && $v !== ''
                 ));
             }
             $stmt = $this->pdo->query("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'");
             while ($stmt !== false && ($row = $stmt->fetch(PDO::FETCH_NUM)) !== false) {
-                if (isset($row[0]) && is_string($row[0]) && $row[0] !== '') {
-                    $tables[] = $row[0];
-                }
+                if (isset($row[0]) && is_string($row[0]) && $row[0] !== '') { $tables[] = $row[0]; }
             }
         } catch (Exception $e) {
-            error_log('[DatabaseBackupService] Table discovery failed: ' . $e->getMessage());
+            throw new UnexpectedValueException(
+                'Database backup failed during table discovery: ' . $e->getMessage(), 0, $e
+            );
         }
 
         return $tables;
     }
 
     /** @param resource $handle */
-    private function dumpTable($handle, string $table, string $driver): void
+    private function dumpTable($handle, string $table, string $driver): ?int
     {
         if (preg_match(self::IDENTIFIER_PATTERN, $table) !== 1) {
-            return;
+            return null;
         }
-        if (($createSql = $this->fetchCreateTableStatement($table, $driver)) !== null) {
-            $this->writeStrict($handle, "-- Table: {$table}\nDROP TABLE IF EXISTS `{$table}`;\n{$createSql};\n\n");
+        $createSql = $this->fetchCreateTableStatement($table, $driver);
+        if ($createSql === null) {
+            throw new UnexpectedValueException("Database backup failed: missing CREATE TABLE DDL for `{$table}`.");
         }
+        $this->writeStrict($handle, "-- Table: {$table}\nDROP TABLE IF EXISTS `{$table}`;\n{$createSql};\n\n");
         $cols = $this->fetchTableColumnNames($table, $driver);
+        if ($cols === []) {
+            throw new UnexpectedValueException("Database backup failed: no columns discovered for `{$table}`.");
+        }
         $quotedCols = array_map(static fn (string $c): string => '`' . str_replace('`', '``', $c) . '`', $cols);
         $colSql = implode(', ', $quotedCols);
-        $stmt = $colSql !== '' ? $this->pdo->query("SELECT {$colSql} FROM `{$table}`") : false;
-        if ($stmt === false) {
-            return;
+        $useBufferedAttr = self::resolveUnbufferedQueryAttr($driver);
+        if ($useBufferedAttr !== null) {
+            $this->pdo->setAttribute($useBufferedAttr, false);
         }
+        try {
+            $stmt = $this->pdo->query("SELECT {$colSql} FROM `{$table}`");
+            if ($stmt === false) {
+                throw new UnexpectedValueException("Database backup failed: SELECT failed for `{$table}`.");
+            }
+            $rowCount = $this->writeStatementRows($handle, $stmt, $table, $colSql, $driver);
+            $stmt->closeCursor();
+            $this->writeStrict($handle, "\n");
+        } finally {
+            if ($useBufferedAttr !== null) {
+                $this->pdo->setAttribute($useBufferedAttr, true);
+            }
+        }
+
+        return $rowCount;
+    }
+
+    private static function resolveUnbufferedQueryAttr(string $driver): ?int
+    {
+        if ($driver !== 'mysql') { return null; }
+        return class_exists(\Pdo\Mysql::class)
+            ? \Pdo\Mysql::ATTR_USE_BUFFERED_QUERY : PDO::MYSQL_ATTR_USE_BUFFERED_QUERY;
+    }
+    /** @param resource $handle */
+    private function writeStatementRows($handle, \PDOStatement $stmt, string $table, string $colSql, string $d): int
+    {
         $batchSize = max(1, $this->insertBatchSize);
-        $tuples = [];
+        $tuples = []; $rowCount = 0; $prefix = "INSERT INTO `{$table}` ({$colSql}) VALUES ";
         while (($row = $stmt->fetch(PDO::FETCH_ASSOC)) !== false) {
-            if (!is_array($row) || $row === []) {
-                continue;
-            }
-            $vals = array_map(fn (mixed $v): string => $this->formatSqlValue($v, $driver), array_values($row));
-            $tuples[] = '(' . implode(', ', $vals) . ')';
+            if (!is_array($row) || $row === []) { continue; }
+            $vals = array_map(fn (mixed $v): string => $this->formatSqlValue($v, $d), array_values($row));
+            $tuples[] = '(' . implode(', ', $vals) . ')'; $rowCount++;
             if (count($tuples) >= $batchSize) {
-                $valSql = implode(",\n", $tuples);
-                $this->writeStrict($handle, "INSERT INTO `{$table}` ({$colSql}) VALUES {$valSql};\n");
-                $tuples = [];
+                $this->writeStrict($handle, $prefix . implode(",\n", $tuples) . ";\n"); $tuples = [];
             }
         }
-        if ($tuples !== []) {
-            $valSql = implode(",\n", $tuples);
-            $this->writeStrict($handle, "INSERT INTO `{$table}` ({$colSql}) VALUES {$valSql};\n");
-        }
-        $this->writeStrict($handle, "\n");
+        if ($tuples !== []) { $this->writeStrict($handle, $prefix . implode(",\n", $tuples) . ";\n"); }
+        return $rowCount;
     }
 
     /** @param resource $handle */
@@ -332,11 +336,9 @@ final class DatabaseBackupService
             $stmt = $this->pdo->query("SHOW CREATE TABLE `{$table}`");
             $row = $stmt !== false ? $stmt->fetch(PDO::FETCH_NUM) : false;
             return (is_array($row) && isset($row[1]) && is_string($row[1]))
-                ? (string) preg_replace('/^CREATE TABLE /i', 'CREATE TABLE IF NOT EXISTS ', $row[1], 1)
-                : null;
+                ? (string) preg_replace('/^CREATE TABLE /i', 'CREATE TABLE IF NOT EXISTS ', $row[1], 1) : null;
         } catch (Exception $e) {
-            error_log('[DatabaseBackupService] Create table inspect failed: ' . $e->getMessage());
-            return null;
+            throw new UnexpectedValueException("Failed inspecting CREATE TABLE `{$table}`: " . $e->getMessage(), 0, $e);
         }
     }
 
@@ -355,7 +357,9 @@ final class DatabaseBackupService
                 }
             }
         } catch (Exception $e) {
-            error_log('[DatabaseBackupService] Column discovery failed: ' . $e->getMessage());
+            throw new UnexpectedValueException(
+                "Database backup failed discovering columns for `{$table}`: " . $e->getMessage(), 0, $e
+            );
         }
         return $cols;
     }

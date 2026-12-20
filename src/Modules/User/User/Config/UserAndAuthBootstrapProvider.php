@@ -8,6 +8,7 @@ namespace App\Modules\User\Config;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Bootstrap\Configurator\BootstrapWorkflowFactory;
 use App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator;
 use App\Core\Bootstrap\Support\LazyServiceProxyFactory as LazyProxy;
 use App\Core\Engine\Infrastructure\Repository\SqlAuditRepository;
@@ -152,7 +153,7 @@ final readonly class UserAndAuthBootstrapProvider
             webAuthnRepository: $ssoAssembler?->webAuthnRepository,
             webAuthnCeremonyService: $ssoAssembler?->webAuthnService
         );
-        $reAuthService = new ReAuthenticationService($userRepository, $mfaService);
+        $reAuthService = new ReAuthenticationService($userRepository, $mfaService, $lockoutManager);
         $mfaApi = $mfaService !== null
             ? new MfaApiController($this->psr17Factory, $mfaService, $currentUser, $this->session, $reAuthService)
             : null;
@@ -178,9 +179,23 @@ final readonly class UserAndAuthBootstrapProvider
         string $userPrefix,
         SqlAuditRepository $auditRepo
     ): SystemEventDispatcher {
+        /** @var \ArrayObject<string, SystemEventDispatcher> $dispatcherRef */
+        $dispatcherRef = new \ArrayObject();
         $engineSettings = new EngineSettings($repoPdo, $prefix);
         $workflowRepo = new SqlWorkflowRepository($repoPdo, $prefix);
-        $workflowEngine = new WorkflowDagEngine($workflowRepo, $repoPdo, $prefix);
+        $crudResolver = BootstrapWorkflowFactory::createLazyCrudResolver(
+            $repoPdo,
+            $prefix,
+            null,
+            static fn(): ?\Psr\EventDispatcher\EventDispatcherInterface => $dispatcherRef['instance'] ?? null,
+            $auditRepo
+        );
+        $workflowEngine = new WorkflowDagEngine(
+            $workflowRepo,
+            $repoPdo,
+            $prefix,
+            crudServiceResolver: $crudResolver
+        );
         $workflowListener = new WorkflowRecordLifecycleListener($workflowEngine, $repoPdo);
         $sessionListener = $pdo !== null
             ? new UserSessionRevocationListener(new SqlUserSessionRepository($pdo, $userPrefix))
@@ -191,13 +206,16 @@ final readonly class UserAndAuthBootstrapProvider
             )
             : null;
 
-        return SystemEventDispatcher::createWithRegistry(
+        $dispatcher = SystemEventDispatcher::createWithRegistry(
             $auditRepo,
             $engineSettings,
             [$davListener, $workflowListener],
             $sessionListener,
             $this->extensionRegistry
         );
+        $dispatcherRef['instance'] = $dispatcher;
+
+        return $dispatcher;
     }
 
     /**

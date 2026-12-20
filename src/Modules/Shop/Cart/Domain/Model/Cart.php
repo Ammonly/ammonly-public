@@ -113,13 +113,15 @@ final class Cart
     /** @param array<string, mixed> $snapshot */
     private static function buildCustomizationSignature(array $snapshot): string
     {
-        $locked = (string) ($snapshot['price_locked'] ?? '0');
+        $locked = !empty($snapshot['price_locked']) ? '1' : '0';
+        $quoteId = (string) ($snapshot['source_quote_id'] ?? '');
+        $sharedSel = (string) ($snapshot['shared_cart_selector'] ?? '');
         $cpq = is_array($snapshot['cpq'] ?? null) ? $snapshot['cpq'] : [];
         if ($cpq !== []) {
             ksort($cpq);
         }
 
-        return $locked . '|' . json_encode($cpq);
+        return $locked . '|' . $quoteId . '|' . $sharedSel . '|' . json_encode($cpq);
     }
 
     public function totalQuantity(): int

@@ -125,14 +125,16 @@ final readonly class GoogleTagConfig
      * @param array<string, mixed> $consentState
      * @return array<string, mixed>
      */
-    public function toClientBootstrapPayload(array $consentState = []): array
+    public function toClientBootstrapPayload(array $consentState = [], bool $enforceConsentMode = false): array
     {
         return [
-            'tag_id'       => $this->tagId,
-            'mode'         => $this->mode,
-            'data_layer'   => $this->dataLayerName,
-            'consent_mode' => $this->consentMode,
-            'consent'      => [
+            'tag_id'        => $this->tagId,
+            'mode'          => $this->mode,
+            'script_origin' => $this->scriptOrigin,
+            'loader_url'    => $this->loaderUrl(),
+            'data_layer'    => $this->dataLayerName,
+            'consent_mode'  => $this->consentMode || $enforceConsentMode,
+            'consent'       => [
                 'functional' => (bool) ($consentState['functional'] ?? false),
                 'analytics'  => (bool) ($consentState['analytics'] ?? false),
                 'marketing'  => (bool) ($consentState['marketing'] ?? false),

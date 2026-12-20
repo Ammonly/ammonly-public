@@ -14,13 +14,23 @@
     function formatValue(val) {
         if (val === null || val === undefined) return "";
         if (typeof val === "string") return val;
-        if (typeof val === "number" || typeof val === "boolean" || typeof val === "bigint") {
-            return val.toString();
-        }
-        if (typeof val === "object") {
-            try { return JSON.stringify(val); } catch { return ""; }
-        }
+        if (typeof val === "number" || typeof val === "boolean" || typeof val === "bigint") return val.toString();
+        if (typeof val === "object") { try { return JSON.stringify(val); } catch { return ""; } }
         return "";
+    }
+    function pickDisplay(val, key, record) {
+        const d = record && key ? (record[`${key}_display`] ?? record[`${key}_label`]) : undefined;
+        return d !== undefined && d !== null && d !== "" ? d : val;
+    }
+    function isTruthyToggle(val) {
+        return val === 1 || val === "1" || val === true ||
+            val === "Active" || val === "Yes" || val === "On" || val === __t("Yes");
+    }
+    function resolveToggleFallbackLabel(isTrue, key, record) {
+        const disp = record?.[key + "_display"] ?? record?.[key + "_label"];
+        if (disp !== undefined && disp !== null && disp !== "") return String(disp);
+        if (key === "is_active" || key === "status") return __t(isTrue ? "Active" : "Inactive");
+        return isTrue ? "on" : "off";
     }
     function renderSetupStatusBadge(str) {
         const isConfigured = str === "configured" || str === "Configured";
@@ -103,64 +113,61 @@
         return document.createTextNode(str);
     }
     const UiTypeeCellRenderers = {
-        string_input: (val) => document.createTextNode(formatValue(val)),
+        string_input: (val, key, record) => document.createTextNode(formatValue(pickDisplay(val, key, record))),
         ip_address: function (val) {
             const str = formatValue(val);
             if (str === "") return document.createTextNode("");
-            const code = document.createElement("code");
-            code.className = "text-secondary font-monospace";
-            code.textContent = str;
-            return code;
+            return Object.assign(document.createElement("code"), {
+                className: "text-secondary font-monospace", textContent: str,
+            });
         },
         integer_number: function (val, key, record, relationModule, moduleName, canViewRel) {
             if (key === "special_access" || key === "record_status") {
                 return UiTypeeCellRenderers["special_access"](val);
             }
-            if (record?.[key + "_label"]) {
-                const fn = UiTypeeCellRenderers["entity_reference"];
-                return fn(val, key, record, relationModule, moduleName, canViewRel);
+            if (record?.[key + "_label"] || (record?.[key + "_display"] && record?.[key + "_module"])) {
+                return UiTypeeCellRenderers["entity_reference"](
+                    val, key, record, relationModule, moduleName, canViewRel
+                );
             }
-            const span = document.createElement("span");
-            span.className = "font-monospace";
-            span.textContent = formatValue(val);
-            return span;
+            return Object.assign(document.createElement("span"), {
+                className: "font-monospace", textContent: formatValue(pickDisplay(val, key, record)),
+            });
         },
-        decimal_number: function (val) {
-            const span = document.createElement("span");
-            span.className = "font-monospace";
-            span.textContent = formatValue(val);
-            return span;
+        decimal_number: function (val, key, record) {
+            return Object.assign(document.createElement("span"), {
+                className: "font-monospace", textContent: formatValue(pickDisplay(val, key, record)),
+            });
         },
         bigint_number: function (val, key, record, relationModule, moduleName, canViewRel) {
-            if (record?.[key + "_label"]) {
-                const fn = UiTypeeCellRenderers["entity_reference"];
-                return fn(val, key, record, relationModule, moduleName, canViewRel);
+            if (record?.[key + "_label"] || (record?.[key + "_display"] && record?.[key + "_module"])) {
+                return UiTypeeCellRenderers["entity_reference"](
+                    val, key, record, relationModule, moduleName, canViewRel
+                );
             }
-            const code = document.createElement("code");
-            code.className = "text-secondary font-monospace";
-            code.textContent = formatValue(val);
-            return code;
+            return Object.assign(document.createElement("code"), {
+                className: "text-secondary font-monospace", textContent: formatValue(pickDisplay(val, key, record)),
+            });
         },
-        currency_amount: function (val) {
-            const str = formatValue(val);
-            const span = document.createElement("span");
-            span.className = "font-monospace fw-semibold";
-            span.textContent = str !== "" ? str : "-";
-            return span;
+        currency_amount: function (val, key, record) {
+            const str = formatValue(pickDisplay(val, key, record));
+            return Object.assign(document.createElement("span"), {
+                className: "font-monospace fw-semibold", textContent: str !== "" ? str : "-",
+            });
         },
-        date: (val) => UiTypeeCellRenderers["date_picker"](val),
-        date_picker: function (val) {
-            const str = formatValue(val).trim();
+        date: (val, key, record) => UiTypeeCellRenderers["date_picker"](val, key, record),
+        date_picker: function (val, key, record) {
+            const explicitDisp = key && record ? record[`${key}_display`] : undefined;
+            const str = formatValue(explicitDisp ?? val).trim();
             if (str === "") return document.createTextNode("-");
             let cleanDate = str;
-            if (str.includes("T")) {
-                cleanDate = str.split("T")[0];
-            } else if (str.includes(" ")) {
-                cleanDate = str.split(" ")[0];
-            }
-            if (/^\d{2}\.\d{2}\.\d{4}$/.test(cleanDate)) {
-                const parts = cleanDate.split(".");
-                cleanDate = `${parts[2]}-${parts[1]}-${parts[0]}`;
+            if (!explicitDisp) {
+                if (str.includes("T")) cleanDate = str.split("T")[0];
+                else if (str.includes(" ")) cleanDate = str.split(" ")[0];
+                if (/^\d{2}\.\d{2}\.\d{4}$/.test(cleanDate)) {
+                    const parts = cleanDate.split(".");
+                    cleanDate = `${parts[2]}-${parts[1]}-${parts[0]}`;
+                }
             }
             const span = document.createElement("span");
             span.className = "text-nowrap d-inline-flex align-items-center gap-1 font-monospace fs-7";
@@ -168,40 +175,30 @@
             return span;
         },
 
-        boolean_toggle: function (val, key) {
+        boolean_toggle: function (val, key, record) {
             if (globalThis.AmmonlyValuePresenter?.renderToggleDom) {
                 return globalThis.AmmonlyValuePresenter.renderToggleDom(val, key);
             }
-            const isTrue = val === 1 || val === "1" || val === true ||
-                val === "Active" || val === "Yes" || val === "On" || (val === "Yes" || val === __t("Yes"));
+            const isTrue = isTruthyToggle(val);
             const span = document.createElement("span");
             if (key === "is_default") {
-                span.className = isTrue
-                    ? "badge bg-warning-subtle text-warning border border-warning-subtle"
-                    : "badge bg-secondary-subtle text-secondary border border-secondary-subtle";
+                const tone = isTrue ? "warning" : "secondary";
+                span.className = `badge bg-${tone}-subtle text-${tone} border border-${tone}-subtle`;
                 const starIcon = isTrue ? "bi-star-fill" : "bi-star";
-                const starLabel = isTrue ? __t("Default") : __t("Optional");
-                span.innerHTML = `<i class="bi ${starIcon} me-1"></i> ${escapeHtml(starLabel)}`;
+                const starTxt = escapeHtml(__t(isTrue ? "Default" : "Optional"));
+                span.innerHTML = `<i class="bi ${starIcon} me-1"></i> ${starTxt}`;
                 return span;
             }
-            span.className = isTrue
-                ? "badge bg-success-subtle text-success border border-success-subtle"
-                : "badge bg-secondary-subtle text-secondary border border-secondary-subtle";
-            let onLabel = "on";
-            let offLabel = "off";
-            if (key === "is_active" || key === "status") {
-                onLabel = __t("Active");
-                offLabel = __t("Inactive");
-            }
-            span.innerHTML = isTrue
-                ? `<i class="bi bi-check2 me-1"></i> ${escapeHtml(onLabel)}`
-                : `<i class="bi bi-x me-1"></i> ${escapeHtml(offLabel)}`;
+            const tone = isTrue ? "success" : "secondary";
+            span.className = `badge bg-${tone}-subtle text-${tone} border border-${tone}-subtle`;
+            const label = resolveToggleFallbackLabel(isTrue, key, record);
+            const icon = isTrue ? "bi-check2" : "bi-x";
+            span.innerHTML = `<i class="bi ${icon} me-1"></i> ${escapeHtml(label)}`;
             return span;
         },
-
-        superuser_toggle: (val, key) => UiTypeeCellRenderers["boolean_toggle"](val, key || "is_superuser"),
-        boolean: (val, key) => UiTypeeCellRenderers["boolean_toggle"](val, key),
-        toggle: (val, key) => UiTypeeCellRenderers["boolean_toggle"](val, key),
+        superuser_toggle: (val, key, rec) => UiTypeeCellRenderers["boolean_toggle"](val, key || "is_superuser", rec),
+        boolean: (val, key, rec) => UiTypeeCellRenderers["boolean_toggle"](val, key, rec),
+        toggle: (val, key, rec) => UiTypeeCellRenderers["boolean_toggle"](val, key, rec),
 
         special_access: function (val) {
             if (globalThis.AmmonlyValuePresenter?.renderSpecialAccessDom) {
@@ -229,8 +226,11 @@
             if (key === "special_access" || key === "record_status") {
                 return UiTypeeCellRenderers["special_access"](val);
             }
+            const dispVal = pickDisplay(val, key, record);
             if (record?.[key + "_badge"] && globalThis.AmmonlyValuePresenter?.renderPicklistBadgeDom) {
-                const badgeEl = globalThis.AmmonlyValuePresenter.renderPicklistBadgeDom(val, record[key + "_badge"]);
+                const badgeEl = globalThis.AmmonlyValuePresenter.renderPicklistBadgeDom(
+                    dispVal, record[key + "_badge"]
+                );
                 badgeEl?.setAttribute?.("data-field-key", String(key || ""));
                 return badgeEl;
             }
@@ -239,88 +239,57 @@
             }
             if (key === "structure_type") {
                 const labelKey = STRUCTURE_TYPE_MAP[String(val || "").toLowerCase()];
-                return document.createTextNode(labelKey ? __t(labelKey) : formatValue(val));
+                return document.createTextNode(labelKey ? __t(labelKey) : formatValue(dispVal));
             }
             const conf = key === "event_type" ? EVENT_TYPE_MAP[String(val || "").toLowerCase().trim()] : null;
             if (!conf) {
-                return document.createTextNode(__t(formatValue(val)));
+                return document.createTextNode(__t(formatValue(dispVal)));
             }
-            const span = document.createElement("span");
-            span.className = `badge ${conf.cls} border`;
-            span.innerHTML = `<i class="bi ${escapeHtml(conf.icon)} me-1"></i>${escapeHtml(__t(conf.label))}`;
-            return span;
+            return Object.assign(document.createElement("span"), {
+                className: `badge ${conf.cls} border`,
+                innerHTML: `<i class="bi ${escapeHtml(conf.icon)} me-1"></i>${escapeHtml(__t(conf.label))}`,
+            });
         },
-
-        entity_reference: function (val, key, record, relationModule, moduleName, canViewRel) {
-            const labelKey = key + "_label";
+        entity_reference: function (val, key, record, relationModule, _moduleName, canViewRel) {
+            const disp = record?.[key + "_display"] ?? record?.[key + "_label"];
             const isUnlinked = Boolean(record?.[key + "_unlinked"]);
-            const hasLabel = record[labelKey] !== undefined && record[labelKey] !== null && record[labelKey] !== "";
-            if (isUnlinked && !hasLabel) {
-                return document.createTextNode("-");
-            }
-            const displayVal = hasLabel ? record[labelKey] : val;
-            const text = formatValue(displayVal).trim();
-            if (text === "" || text === "-") {
-                return document.createTextNode("-");
-            }
-
-            if (canViewRel === false || canViewRel === 0 || isUnlinked) {
-                return document.createTextNode(text);
-            }
-
-            const targetModule = record[key + "_module"] || relationModule || "";
-            const targetId = record[key + "_id"] || (typeof val === "number" || /^\d+$/.test(String(val)) ? val : null);
-
-            if (!targetModule || !targetId) {
-                return document.createTextNode(text);
-            }
-
+            const hasLabel = disp !== undefined && disp !== null && disp !== "";
+            if (isUnlinked && !hasLabel) return document.createTextNode("-");
+            const text = formatValue(hasLabel ? disp : val).trim();
+            if (text === "" || text === "-") return document.createTextNode("-");
+            if (canViewRel === false || canViewRel === 0 || isUnlinked) return document.createTextNode(text);
+            const targetModule = record?.[key + "_module"] || relationModule || "";
+            const isIntVal = typeof val === "number" || /^\d+$/.test(String(val));
+            const targetId = record?.[key + "_id"] || (isIntVal ? val : null);
+            if (!targetModule || !targetId) return document.createTextNode(text);
             const rawHref = `/${targetModule}/${targetId}`;
-            const prefixFn = globalThis.AmmonlyUtils?.prefixPath;
-            const href = prefixFn ? prefixFn(rawHref) : rawHref;
-            const a = document.createElement("a");
-            a.href = href;
-            a.className = "engine-relation-link text-decoration-none fw-medium " +
-                "text-primary text-truncate d-inline-block";
-            a.style.maxWidth = "260px";
-            a.style.verticalAlign = "middle";
-            a.title = text;
-            a.textContent = text;
+            const href = globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawHref) : rawHref;
+            const a = Object.assign(document.createElement("a"), {
+                href, title: text, textContent: text,
+                className: "engine-relation-link text-decoration-none fw-medium " +
+                    "text-primary text-truncate d-inline-block",
+            });
+            Object.assign(a.style, { maxWidth: "260px", verticalAlign: "middle" });
             return a;
         },
-
-        autocomplete: function (val, key, record, relationModule, moduleName, canViewRel) {
-            return UiTypeeCellRenderers["entity_reference"](val, key, record, relationModule, moduleName, canViewRel);
-        },
-
-        relation_1m: function (val, key, record, relationModule, moduleName, canViewRel) {
-            return UiTypeeCellRenderers["entity_reference"](val, key, record, relationModule, moduleName, canViewRel);
-        },
-
+        autocomplete: (val, key, rec, relMod, mod, canView) =>
+            UiTypeeCellRenderers["entity_reference"](val, key, rec, relMod, mod, canView),
+        relation_1m: (val, key, rec, relMod, mod, canView) =>
+            UiTypeeCellRenderers["entity_reference"](val, key, rec, relMod, mod, canView),
         module_reference: function (val, key, record) {
-            const labelKey = key + "_label";
-            const label = record[labelKey] !== undefined && record[labelKey] !== null ? record[labelKey] : val;
-            const str = formatValue(label);
-            if (str === "") {
-                return document.createTextNode("-");
-            }
-            const span = document.createElement("span");
-            span.className = "badge bg-blue-lt d-inline-flex align-items-center gap-1";
-            span.innerHTML = `<i class="bi bi-box"></i> ${escapeHtml(str)}`;
-            return span;
+            const str = formatValue(pickDisplay(val, key, record));
+            if (str === "") return document.createTextNode("-");
+            return Object.assign(document.createElement("span"), {
+                className: "badge bg-blue-lt d-inline-flex align-items-center gap-1",
+                innerHTML: `<i class="bi bi-box"></i> ${escapeHtml(str)}`,
+            });
         },
-
         user_reference: function (val, key, record) {
-            const labelKey = key + "_label";
-            const label = record[labelKey] !== undefined && record[labelKey] !== null ? record[labelKey] : val;
-            const str = formatValue(label);
-            if (str === "") {
-                return document.createTextNode("-");
-            }
-            const span = document.createElement("span");
-            span.className = "d-inline-flex align-items-center text-nowrap";
-            span.textContent = str;
-            return span;
+            const str = formatValue(pickDisplay(val, key, record));
+            if (str === "") return document.createTextNode("-");
+            return Object.assign(document.createElement("span"), {
+                className: "d-inline-flex align-items-center text-nowrap", textContent: str,
+            });
         },
 
         badge_status: function (val, key, record) {
@@ -353,33 +322,40 @@
             return span;
         },
 
-        default: (val) => document.createTextNode(formatValue(val)),
+        default: (val, key, record) => document.createTextNode(formatValue(pickDisplay(val, key, record))),
     };
 
-    UiTypeeCellRenderers["6010"] = UiTypeeCellRenderers["special_access"];
-    UiTypeeCellRenderers["record_status"] = UiTypeeCellRenderers["special_access"];
-    UiTypeeCellRenderers["5001"] = UiTypeeCellRenderers["boolean_toggle"];
-    UiTypeeCellRenderers["5004"] = UiTypeeCellRenderers["superuser_toggle"];
-    UiTypeeCellRenderers["6001"] = UiTypeeCellRenderers["single_select"];
-    UiTypeeCellRenderers["7001"] = UiTypeeCellRenderers["entity_reference"];
-    UiTypeeCellRenderers["7002"] = UiTypeeCellRenderers["autocomplete"];
-    UiTypeeCellRenderers["7003"] = UiTypeeCellRenderers["module_reference"];
-    UiTypeeCellRenderers["7004"] = UiTypeeCellRenderers["user_reference"];
-    UiTypeeCellRenderers["7007"] = UiTypeeCellRenderers["relation_1m"];
-    UiTypeeCellRenderers["8001"] = UiTypeeCellRenderers["badge_status"];
-    UiTypeeCellRenderers["password_input"] = () => {
-        const span = document.createElement("span");
-        span.className = "text-secondary font-monospace";
-        span.textContent = "••••••••••";
-        return span;
-    };
+    Object.assign(UiTypeeCellRenderers, {
+        "6010": UiTypeeCellRenderers["special_access"],
+        record_status: UiTypeeCellRenderers["special_access"],
+        "2001": UiTypeeCellRenderers["integer_number"],
+        "2002": UiTypeeCellRenderers["decimal_number"],
+        "2003": UiTypeeCellRenderers["bigint_number"],
+        "2004": UiTypeeCellRenderers["decimal_number"],
+        percentage: UiTypeeCellRenderers["decimal_number"],
+        percent: UiTypeeCellRenderers["decimal_number"],
+        "3001": UiTypeeCellRenderers["currency_amount"],
+        "4001": UiTypeeCellRenderers["date_picker"],
+        "5001": UiTypeeCellRenderers["boolean_toggle"],
+        "5004": UiTypeeCellRenderers["superuser_toggle"],
+        "6001": UiTypeeCellRenderers["single_select"],
+        "7001": UiTypeeCellRenderers["entity_reference"],
+        "7002": UiTypeeCellRenderers["autocomplete"],
+        "7003": UiTypeeCellRenderers["module_reference"],
+        "7004": UiTypeeCellRenderers["user_reference"],
+        "7005": UiTypeeCellRenderers["entity_reference"],
+        relation_1m_picklist: UiTypeeCellRenderers["entity_reference"],
+        "7007": UiTypeeCellRenderers["relation_1m"],
+        "8001": UiTypeeCellRenderers["badge_status"],
+    });
+    UiTypeeCellRenderers["password_input"] = () => Object.assign(document.createElement("span"), {
+        className: "text-secondary font-monospace", textContent: "••••••••••",
+    });
     UiTypeeCellRenderers["1008"] = UiTypeeCellRenderers["password_input"];
-    UiTypeeCellRenderers["encrypted_string"] = () => {
-        const span = document.createElement("span");
-        span.className = "text-secondary font-monospace d-inline-flex align-items-center gap-1";
-        span.innerHTML = '<i class="bi bi-shield-lock opacity-75 small"></i>••••••••';
-        return span;
-    };
+    UiTypeeCellRenderers["encrypted_string"] = () => Object.assign(document.createElement("span"), {
+        className: "text-secondary font-monospace d-inline-flex align-items-center gap-1",
+        innerHTML: '<i class="bi bi-shield-lock opacity-75 small"></i>••••••••',
+    });
     UiTypeeCellRenderers["1030"] = UiTypeeCellRenderers["encrypted_string"];
     UiTypeeCellRenderers["encrypted"] = UiTypeeCellRenderers["encrypted_string"];
 

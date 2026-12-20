@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Query\Clause\Filter\CoOwnerClauseBuilder;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Engine\Application\Dto\EngineViewScopeDto;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
@@ -112,7 +113,9 @@ final readonly class ScopedCalendarRelationFilterBuilder
     ): void {
         $helpdeskPrefix = AppTier::helpdesk()->prefix();
         $table = $modMeta['table'];
-        if ((str_starts_with($table, $helpdeskPrefix) || $ctx->actorTierId === 2) && isset($cols['company_id'])) {
+        $isIsolated = str_starts_with($table, $helpdeskPrefix)
+            || TierAccessPolicy::hasCompanyIsolationForContext($ctx);
+        if ($isIsolated && isset($cols['company_id'])) {
             if ($ctx->actorCompanyId !== null && $ctx->actorCompanyId > 0) {
                 $where[] = '`r`.`company_id` = :cal_hd_cid';
                 $params[':cal_hd_cid'] = $ctx->actorCompanyId;

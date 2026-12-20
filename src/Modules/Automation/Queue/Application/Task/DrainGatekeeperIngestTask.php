@@ -8,12 +8,15 @@ namespace App\Modules\Automation\Queue\Application\Task;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Bootstrap\Configurator\BootstrapWorkflowFactory;
 use App\Core\Cron\Domain\Contract\CronTaskInterface;
 use App\Core\Database\FallbackPdoResolver;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\Automation\Application\Service\GatekeeperIngestDrainService;
 use App\Modules\Automation\Application\Service\WorkflowDagEngine;
 use App\Modules\Automation\Infrastructure\Repository\SqlWorkflowRepository;
 use PDO;
+use Psr\Container\ContainerInterface;
 
 /**
  * Scheduled CRON task draining buffered `public/w/gate.php` events and purging expired replay lock files.
@@ -25,6 +28,8 @@ final readonly class DrainGatekeeperIngestTask implements CronTaskInterface
     public function __construct(
         private ?GatekeeperIngestDrainService $drainService = null,
         private ?PDO $pdo = null,
+        private ?ContainerInterface $container = null,
+        private ?string $tablePrefix = null,
     ) {
     }
 
@@ -43,10 +48,28 @@ final readonly class DrainGatekeeperIngestTask implements CronTaskInterface
 
     private function buildDefaultDrainService(): GatekeeperIngestDrainService
     {
-        $pdo = $this->pdo ?? FallbackPdoResolver::resolveDefaultConnection();
+        if ($this->container !== null && $this->container->has(GatekeeperIngestDrainService::class)) {
+            $resolved = $this->container->get(GatekeeperIngestDrainService::class);
+            if ($resolved instanceof GatekeeperIngestDrainService) {
+                return $resolved;
+            }
+        }
 
-        $repo = $pdo !== null ? new SqlWorkflowRepository($pdo) : null;
-        $engine = ($pdo !== null && $repo !== null) ? new WorkflowDagEngine($repo, $pdo) : null;
+        $pdo = $this->pdo ?? FallbackPdoResolver::resolveDefaultConnection();
+        $prefix = $this->tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
+        $repo = $pdo !== null ? new SqlWorkflowRepository($pdo, $prefix) : null;
+        $engine = ($pdo !== null && $repo !== null)
+            ? new WorkflowDagEngine(
+                $repo,
+                $pdo,
+                $prefix,
+                crudServiceResolver: BootstrapWorkflowFactory::createLazyCrudResolver(
+                    $pdo,
+                    $prefix,
+                    $this->container
+                )
+            )
+            : null;
 
         return new GatekeeperIngestDrainService($engine, null, $repo);
     }

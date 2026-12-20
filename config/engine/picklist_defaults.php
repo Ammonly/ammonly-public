@@ -88,6 +88,7 @@ $intUnitMeta = ['quantity_format' => 'integer', 'decimal_places' => 0, 'allow_de
 $dec2UnitMeta = ['quantity_format' => 'decimal_2', 'decimal_places' => 2, 'allow_decimal' => true];
 $dec3UnitMeta = ['quantity_format' => 'decimal_3', 'decimal_places' => 3, 'allow_decimal' => true];
 $dec4UnitMeta = ['quantity_format' => 'decimal_4', 'decimal_places' => 4, 'allow_decimal' => true];
+$zeroBillMeta = ['billing_multiplier' => 0.00];
 
 return [
     'color_palette_hex' => [
@@ -221,18 +222,10 @@ return [
             'emergency_24_7'  => ['color' => 'danger', 'meta' => ['billing_multiplier' => 2.00]],
             'training'        => ['color' => 'purple', 'meta' => ['billing_multiplier' => 1.00]],
             'business_trip'   => ['color' => 'info', 'meta' => ['billing_multiplier' => 1.00]],
-            'break' => [
-                'color' => 'secondary', 'stage_category' => 'on_hold', 'meta' => ['billing_multiplier' => 0.00],
-            ],
-            'vacation' => [
-                'color' => 'success', 'stage_category' => 'on_hold', 'meta' => ['billing_multiplier' => 0.00],
-            ],
-            'unpaid_leave' => [
-                'color' => 'dark', 'stage_category' => 'cancelled', 'meta' => ['billing_multiplier' => 0.00],
-            ],
-            'sick_leave' => [
-                'color' => 'danger', 'stage_category' => 'on_hold', 'meta' => ['billing_multiplier' => 0.00],
-            ],
+            'break'        => ['color' => 'secondary', 'stage_category' => 'on_hold', 'meta' => $zeroBillMeta],
+            'vacation'     => ['color' => 'success', 'stage_category' => 'on_hold', 'meta' => $zeroBillMeta],
+            'unpaid_leave' => ['color' => 'dark', 'stage_category' => 'cancelled', 'meta' => $zeroBillMeta],
+            'sick_leave'   => ['color' => 'danger', 'stage_category' => 'on_hold', 'meta' => $zeroBillMeta],
         ],
         'work_time_status' => [
             'pending'  => ['label' => 'Pending Approval', 'color' => 'warning', 'stage_category' => 'open'],
@@ -305,6 +298,10 @@ return [
             'draft'     => ['color' => 'secondary', 'stage_category' => 'open', 'default_probability' => 20],
             'sent'      => ['color' => 'info', 'stage_category' => 'open', 'default_probability' => 50],
             'accepted'  => ['color' => 'success', 'stage_category' => 'won', 'default_probability' => 100],
+            'ordered'   => [
+                'label' => 'Ordered', 'color' => 'primary', 'stage_category' => 'won',
+                'default_probability' => 100, 'locks_record_edit' => 1,
+            ],
             'rejected'  => ['color' => 'danger', 'stage_category' => 'lost', 'default_probability' => 0],
             'cancelled' => ['color' => 'dark', 'stage_category' => 'cancelled', 'default_probability' => 0],
         ],

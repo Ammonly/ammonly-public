@@ -81,10 +81,13 @@ final readonly class GatewayActorManifestEnricher
     ): ServerRequestInterface|ResponseInterface {
         $actorManifest = $this->actorCompiler->loadOrCompileForActor($actor);
         $apiKey = $request->getAttribute('api_key');
+        $isUncatalogedExtension = $request->getAttribute('extension_api_route_matched') === true
+            && !$this->isTierPlaneEndpointCataloged($request, $tierManifest, $actor->plane, $catalogPath);
 
         if (
             $apiKey instanceof ApiKey
             && !$apiKey->isSystemAccount
+            && !$isUncatalogedExtension
             && !$this->isActorEndpointPermitted($request, $actorManifest, $catalogPath)
         ) {
             return $this->jsonError(
@@ -120,7 +123,12 @@ final readonly class GatewayActorManifestEnricher
     {
         $resolved = $request->getAttribute(ResolvedApiRouteContext::ATTRIBUTE_NAME);
         $plane = $resolved instanceof ResolvedApiRouteContext ? $resolved->plane : ApiPlane::User;
-        $permCtx = $this->contextFactory->createFromRequest($request);
+        $hasTierAttr = ($request->getAttribute('request_tier')
+            ?? $request->getAttribute('tier')
+            ?? $request->getAttribute('app_tier')) !== null;
+        $permCtx = $this->contextFactory->createFromRequest(
+            $hasTierAttr ? $request : $request->withAttribute('app_tier', $targetTier)
+        );
         $apiKey = $request->getAttribute('api_key');
 
         if ($apiKey instanceof ApiKey) {
@@ -140,7 +148,9 @@ final readonly class GatewayActorManifestEnricher
         \App\Core\Engine\Domain\Model\PermissionContext $permCtx,
     ): ?ApiActorIdentity {
         $issuerTier = $request->getAttribute('issuer_tier');
+        $actorTokenVerified = $request->getAttribute('actor_token_verified') === true;
         $hasRootContext = $issuerTier === AppTier::from('panel')
+            && (!$actorTokenVerified || $permCtx->isSuperuser)
             && ($request->getAttribute('tier_signature_verified') === true
                 || $request->getAttribute('auth_type') === 'internal');
         $uid = $permCtx->actorUserId;
@@ -148,9 +158,10 @@ final readonly class GatewayActorManifestEnricher
             return null;
         }
         $boundUserId = $uid > 0 ? $uid : 1;
+        $actorPrefix = $hasRootContext ? 'root_' : 'user_t' . $permCtx->actorTierId . '_';
 
         return new ApiActorIdentity(
-            actorKey:             ($hasRootContext ? 'root_' : 'user_') . $targetTier->value . '_' . max(0, $uid),
+            actorKey:             $actorPrefix . $targetTier->value . '_' . max(0, $uid),
             tier:                 $targetTier,
             plane:                $plane,
             boundUserId:          $boundUserId,

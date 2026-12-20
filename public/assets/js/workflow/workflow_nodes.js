@@ -15,20 +15,20 @@
         .replaceAll('"', "&quot;")
         .replaceAll("'", "&#39;");
 
+    const byId = (id) => (typeof document !== "undefined" && typeof document.getElementById === "function"
+        ? document.getElementById(id) : null);
+    const queryOne = (sel) => (typeof document !== "undefined" && typeof document.querySelector === "function"
+        ? document.querySelector(sel) : null);
+    const queryAll = (sel) => (typeof document !== "undefined" && typeof document.querySelectorAll === "function"
+        ? document.querySelectorAll(sel) : []);
+
     /** Resolves Bootstrap Icon class for a node category. */
     function getNodeIcon(category) {
-        switch (category) {
-            case "trigger":
-                return "bi bi-lightning-charge-fill";
-            case "condition":
-                return "bi bi-question-diamond-fill";
-            case "action":
-                return "bi bi-gear-wide-connected";
-            case "abort":
-                return "bi bi-x-octagon-fill";
-            default:
-                return "bi bi-puzzle";
-        }
+        const icons = {
+            trigger: "bi bi-lightning-charge-fill", condition: "bi bi-question-diamond-fill",
+            action: "bi bi-gear-wide-connected", abort: "bi bi-x-octagon-fill",
+        };
+        return icons[category] || "bi bi-puzzle";
     }
 
     /** Creates and registers a new Drawflow node with Tabler UI card markup. */
@@ -50,7 +50,7 @@
                 </div>
                 <div class="workflow-node-body">
                     <div class="workflow-node-title">${safeTitle}</div>
-                    <div class="workflow-node-subtitle" id="node-subtitle-${safeName}">${safeSubtitle}</div>
+                    <div class="workflow-node-subtitle" data-node-subtitle="${safeName}">${safeSubtitle}</div>
                 </div>
             </div>
         `;
@@ -62,7 +62,7 @@
             title: config.title,
         };
 
-        return editor.addNode(
+        const createdId = editor.addNode(
             config.name,
             config.inputs,
             config.outputs,
@@ -72,6 +72,14 @@
             payload,
             html
         );
+        if (createdId !== undefined && createdId !== null) {
+            const subEl = queryOne(`#node-${createdId} .workflow-node-subtitle`);
+            if (subEl) {
+                subEl.id = `node-subtitle-${createdId}`;
+            }
+        }
+
+        return createdId;
     }
 
     /**
@@ -80,7 +88,7 @@
      * @param {object} editor Drawflow instance.
      */
     function renderDefaultTrigger(editor) {
-        const container = document.getElementById("drawflow-canvas");
+        const container = byId("drawflow-canvas");
         const moduleName = container ? (container.dataset.targetModule || "tickets") : "tickets";
         const triggerType = container ? (container.dataset.triggerType || "after_create") : "after_create";
 
@@ -98,14 +106,14 @@
     }
 
     function bindConditionButtons(editor) {
-        document.getElementById("btn-add-node-condition")?.addEventListener("click", () => {
+        byId("btn-add-node-condition")?.addEventListener("click", () => {
             createNode(editor, {
                 name: "condition_if", posX: 380, posY: 200, title: __t("Condition (IF / ELSE)"),
                 subtitle: "Check rule fields", inputs: 1, outputs: 2, category: "condition",
                 data: { field_key: "status", operator: "equals", value: "closed" },
             });
         });
-        document.getElementById("btn-add-node-check-prefix")?.addEventListener("click", () => {
+        byId("btn-add-node-check-prefix")?.addEventListener("click", () => {
             createNode(editor, {
                 name: "condition_ticket_prefix", posX: 750, posY: 220, title: "Prefix Tickets",
                 subtitle: __t("Verify ID in subject"), inputs: 1, outputs: 2, category: "condition",
@@ -115,14 +123,14 @@
     }
 
     function bindActionButtons(editor) {
-        document.getElementById("btn-add-node-set-field")?.addEventListener("click", () => {
+        byId("btn-add-node-set-field")?.addEventListener("click", () => {
             createNode(editor, {
                 name: "action_set_field", posX: 680, posY: 150, title: "Set Field",
                 subtitle: __t("Modify record fields"), inputs: 1, outputs: 1, category: "action",
                 data: { field_key: "status", field_value: "in_progress" },
             });
         });
-        document.getElementById("btn-add-node-abort")?.addEventListener("click", () => {
+        byId("btn-add-node-abort")?.addEventListener("click", () => {
             createNode(editor, {
                 name: "action_abort", posX: 680, posY: 320, title: "Block Entry (Error)",
                 subtitle: __t("Abort transaction"), inputs: 1, outputs: 0, category: "abort",
@@ -132,56 +140,27 @@
     }
 
     function bindIntegrationButtons(editor) {
-        const btnLookupContact = document.getElementById("btn-add-node-lookup-contact");
-        if (btnLookupContact) {
-            btnLookupContact.addEventListener("click", () => {
-                createNode(editor, {
-                    name: "action_lookup_contact",
-                    posX: 500,
-                    posY: 220,
-                    title: __t("Lookup Contact"),
-                    subtitle: __t("Match client by email"),
-                    inputs: 1,
-                    outputs: 1,
-                    category: "action",
-                    data: { source_field: "from_email", target_module: "contacts" },
-                });
+        byId("btn-add-node-lookup-contact")?.addEventListener("click", () => {
+            createNode(editor, {
+                name: "action_lookup_contact", posX: 500, posY: 220, title: __t("Lookup Contact"),
+                subtitle: __t("Match client by email"), inputs: 1, outputs: 1, category: "action",
+                data: { source_field: "from_email", target_module: "contacts" },
             });
-        }
-
-        const btnCreateTicket = document.getElementById("btn-add-node-create-ticket");
-        if (btnCreateTicket) {
-            btnCreateTicket.addEventListener("click", () => {
-                createNode(editor, {
-                    name: "action_create_ticket",
-                    posX: 1000,
-                    posY: 150,
-                    title: "Create Ticket",
-                    subtitle: "New ticket helpdesk",
-                    inputs: 1,
-                    outputs: 1,
-                    category: "action",
-                    data: { target_module: "tickets" },
-                });
+        });
+        byId("btn-add-node-create-ticket")?.addEventListener("click", () => {
+            createNode(editor, {
+                name: "action_create_ticket", posX: 1000, posY: 150, title: "Create Ticket",
+                subtitle: "New ticket helpdesk", inputs: 1, outputs: 1, category: "action",
+                data: { target_module: "tickets" },
             });
-        }
-
-        const btnSendEmail = document.getElementById("btn-add-node-send-email");
-        if (btnSendEmail) {
-            btnSendEmail.addEventListener("click", () => {
-                createNode(editor, {
-                    name: "action_send_email_template",
-                    posX: 1250,
-                    posY: 150,
-                    title: "Send E-mail",
-                    subtitle: "HD_TICKET_CREATED",
-                    inputs: 1,
-                    outputs: 1,
-                    category: "action",
-                    data: { template_code: "HD_TICKET_CREATED", recipient: "requester", language_code: "" },
-                });
+        });
+        byId("btn-add-node-send-email")?.addEventListener("click", () => {
+            createNode(editor, {
+                name: "action_send_email_template", posX: 1250, posY: 150, title: "Send E-mail",
+                subtitle: "HD_TICKET_CREATED", inputs: 1, outputs: 1, category: "action",
+                data: { template_code: "HD_TICKET_CREATED", recipient: "requester", language_code: "" },
             });
-        }
+        });
     }
 
     function bindExtendedHelpdeskButtons(editor) {
@@ -275,6 +254,15 @@
                 category: "action", data: { sub_workflow_id: 1 },
             },
             {
+                id: "btn-add-node-convert-record", name: "action_convert_record", posX: 1280, posY: 320,
+                title: __t("Convert Record"), subtitle: "Data Mapping (A -> B)", inputs: 1, outputs: 1,
+                category: "action",
+                data: {
+                    source_module: "quotes", target_module: "orders",
+                    mark_source_converted: true, recalculate_catalog_prices: false,
+                },
+            },
+            {
                 id: "btn-add-node-nwl-resolve-contact", name: "action_newsletter_resolve_contact",
                 posX: 360, posY: 180, title: __t("Resolve / Create Contact"), subtitle: "Email -> Contacts",
                 inputs: 1, outputs: 1, category: "action", data: {},
@@ -298,19 +286,15 @@
         ];
 
         for (const def of defs) {
-            const btn = document.getElementById(def.id);
-            if (btn) {
-                btn.addEventListener("click", () => createNode(editor, def));
-            }
+            byId(def.id)?.addEventListener("click", () => createNode(editor, def));
         }
     }
 
     function bindCadenceAndRoundRobinInspector(editor) {
         if (!editor || typeof editor.on !== "function") { return; }
         let activeId = null;
-        const byId = (id) => document.getElementById(id);
         const setVal = (id, val) => { const el = byId(id); if (el) { el.value = val; } };
-        const toggleCls = (sel, show) => document.querySelectorAll(sel).forEach((el) => {
+        const toggleCls = (sel, show) => queryAll(sel).forEach((el) => {
             el.classList.toggle("d-none", !show);
         });
 
@@ -320,9 +304,10 @@
             const name = node?.name || "";
             const isCadence = name === "cadence_step" || name === "action_cadence_step";
             const isRr = name === "assign_round_robin" || name === "action_assign_round_robin";
+            const isConvert = name === "action_convert_record";
             toggleCls(".js-inspector-section-cadence", isCadence);
             toggleCls(".js-inspector-section-round-robin", isRr);
-            toggleCls(".js-inspector-section-generic", !(isCadence || isRr));
+            toggleCls(".js-inspector-section-generic", !(isCadence || isRr || isConvert));
             if (isCadence && node?.data) {
                 setVal("inspector-cadence-channel", node.data.channel || "call");
                 setVal("inspector-cadence-delay-days", String(node.data.delay_days ?? 2));

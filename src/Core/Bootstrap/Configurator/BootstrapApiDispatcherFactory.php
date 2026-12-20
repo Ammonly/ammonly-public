@@ -86,12 +86,13 @@ final readonly class BootstrapApiDispatcherFactory
 
         $psr17 = $this->psr17Factory;
         $crudService = $this->centralEngineApiController->getCrudService();
+        $uiTypeRegistry = $engineFactory->uiTypeRegistry;
         $featureApis = null;
         $resolveFeatureApis = static function () use (
-            &$featureApis, $psr17, $crudService, $pdo, $prefix, $permissionGuard
+            &$featureApis, $psr17, $crudService, $pdo, $prefix, $permissionGuard, $uiTypeRegistry
         ): array {
             return $featureApis ??= self::createFeatureApiControllers(
-                $psr17, $crudService, $pdo, $prefix, $permissionGuard
+                $psr17, $crudService, $pdo, $prefix, $permissionGuard, $uiTypeRegistry
             );
         };
         $dataExchangeApiController = LazyServiceProxyFactory::proxy(
@@ -219,7 +220,8 @@ final readonly class BootstrapApiDispatcherFactory
         \App\Core\Engine\Application\Service\UniversalCrudService $crudService,
         PDO $pdo,
         string $prefix,
-        \App\Core\Engine\Application\Security\PermissionGuard $permissionGuard
+        \App\Core\Engine\Application\Security\PermissionGuard $permissionGuard,
+        \App\Core\Engine\Application\Registry\UiTypeRegistry $uiTypeRegistry,
     ): array {
         $pkgProviders = [
             new \App\Modules\Automation\Infrastructure\DataExchange\WorkflowPackageExportProvider(
@@ -231,11 +233,14 @@ final readonly class BootstrapApiDispatcherFactory
         $exportService = new \App\Core\DataExchange\Application\Service\DataExportService(
             $crudService, $pdo, $prefix, $permissionGuard, $pkgProviders
         );
+        $rowNormalizer = new \App\Core\DataExchange\Domain\Service\ImportRowNormalizer(
+            new \App\Core\DataExchange\Domain\Service\UiTypeImportValidator(null, $uiTypeRegistry)
+        );
         $importService = new \App\Core\DataExchange\Application\Service\DataImportService(
             $crudService, $pdo, $prefix, $permissionGuard,
             \App\Core\DataExchange\Application\Service\DataImportService::MAX_SYNC_ROWS,
             \App\Core\DataExchange\Application\Service\DataImportService::MAX_BACKGROUND_ROWS,
-            $pkgProviders
+            $pkgProviders, $rowNormalizer
         );
         $dataExchangeApiController = new \App\Core\DataExchange\Presentation\Api\DataExchangeApiController(
             $exportService, $importService, $psr17Factory, $pdo, $prefix, $permissionGuard
@@ -326,10 +331,10 @@ final readonly class BootstrapApiDispatcherFactory
             }
             $userRepo = new SqlUserRepository($pdo, $prefix);
             $mfaSvc = new UserMfaDeviceService($pdo, $userRepo, null, null, $prefix);
-            $reAuth = new ReAuthenticationService($userRepo, $mfaSvc);
             $lockoutManager = new AccountLockoutManager(
                 new SqlAccountLockoutRepository($pdo, $prefix), $userRepo, new SqlSettingsRepository($pdo, $prefix)
             );
+            $reAuth = new ReAuthenticationService($userRepo, $mfaSvc, $lockoutManager);
             $sso = SsoBootstrapAssembler::create($pdo, $prefix, $userRepo, $mfaSvc);
             if ($sso === null) {
                 throw new \LogicException('SsoBootstrapAssembler failed to initialize with non-null PDO.');

@@ -8,8 +8,16 @@ namespace App\Core\Security\StepUp;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Security\Http\ClientIpResolver;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Security\Application\Service\AccountLockoutManager;
 use App\Modules\User\Application\Service\UserMfaDeviceServiceInterface;
+use App\Modules\User\Domain\Model\AuthAttemptLog;
+use App\Modules\User\Domain\Model\AuthFailureReason;
+use App\Modules\User\Domain\Model\User;
 use App\Modules\User\Domain\Repository\UserRepositoryInterface;
+use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Session\SessionInterface;
 
 /**
@@ -17,6 +25,8 @@ use Yiisoft\Session\SessionInterface;
  *
  * Tracks general step-up freshness (`_ammonly_auth_timestamp`) alongside strict 5-minute MFA step-up
  * freshness (`_ammonly_mfa_stepup_timestamp`) that can ONLY be satisfied by a valid MFA factor.
+ * Enforces active account lockout checks, records failed step-up attempts, and revokes sessions
+ * when a step-up lockout threshold is newly triggered.
  *
  * @package App\Core\Security\StepUp
  */
@@ -27,7 +37,8 @@ final readonly class ReAuthenticationService implements ReAuthenticationServiceI
 
     public function __construct(
         private UserRepositoryInterface $userRepository,
-        private ?UserMfaDeviceServiceInterface $mfaDeviceService = null
+        private ?UserMfaDeviceServiceInterface $mfaDeviceService = null,
+        private ?AccountLockoutManager $lockoutManager = null,
     ) {
     }
 
@@ -83,34 +94,13 @@ final readonly class ReAuthenticationService implements ReAuthenticationServiceI
     /** {@inheritdoc} */
     public function verifyAndRefresh(int $userId, string $password, SessionInterface $session): bool
     {
-        if (trim($password) === '') {
-            return false;
-        }
-
-        $user = $this->userRepository->findById($userId);
-        if ($user === null || !$user->isActive() || !$user->verifyPassword($password)) {
-            return false;
-        }
-
-        $this->markFreshAuth($session);
-        return true;
+        return $this->verifyPasswordWithMeta($userId, $password, $session, $this->resolveSessionMeta($session));
     }
 
     /** {@inheritdoc} */
     public function verifyMfaAndRefresh(int $userId, string $mfaCode, SessionInterface $session): bool
     {
-        $cleanCode = trim($mfaCode);
-        if ($cleanCode === '' || $this->mfaDeviceService === null) {
-            return false;
-        }
-
-        $user = $this->userRepository->findById($userId);
-        if ($user === null || !$user->isActive() || !$this->mfaDeviceService->verifyUserMfa($userId, $cleanCode)) {
-            return false;
-        }
-
-        $this->markFreshMfa($session);
-        return true;
+        return $this->verifyMfaWithMeta($userId, $mfaCode, $session, $this->resolveSessionMeta($session));
     }
 
     /** {@inheritdoc} */
@@ -124,6 +114,41 @@ final readonly class ReAuthenticationService implements ReAuthenticationServiceI
     }
 
     /**
+     * Verifies step-up credentials using request-derived actor tier, client IP, and User-Agent metadata.
+     */
+    public function verifyStepUpForRequest(
+        int $userId,
+        SessionInterface $session,
+        ServerRequestInterface $request,
+        ?string $password = null,
+        ?string $mfaCode = null
+    ): bool {
+        $meta = $this->resolveRequestMeta($session, $request);
+
+        return $this->verifyStepUpFactorWithMeta($userId, $session, $meta, $password, $mfaCode) !== null;
+    }
+
+    /**
+     * Verifies step-up credentials using explicit actor tier and IP metadata (for non-PSR-7 policy checks).
+     */
+    public function verifyStepUpWithContext(
+        int $userId,
+        SessionInterface $session,
+        int $actorTierId,
+        string $ipAddress,
+        ?string $password = null,
+        ?string $mfaCode = null
+    ): bool {
+        $meta = [
+            'tier_id' => $actorTierId > 0 ? $actorTierId : $this->resolveTierIdFromSession($session),
+            'ip'      => $this->normalizeIp($ipAddress),
+            'ua'      => $this->resolveServerUserAgent(),
+        ];
+
+        return $this->verifyStepUpFactorWithMeta($userId, $session, $meta, $password, $mfaCode) !== null;
+    }
+
+    /**
      * Verifies step-up credentials and returns the actual verified factor ('mfa' or 'password'), or null.
      *
      * Fails closed when a non-empty MFA code is supplied and invalid — never falls back to password.
@@ -134,15 +159,183 @@ final readonly class ReAuthenticationService implements ReAuthenticationServiceI
         ?string $password = null,
         ?string $mfaCode = null
     ): ?string {
-        if ($mfaCode !== null && trim($mfaCode) !== '') {
-            return $this->verifyMfaAndRefresh($userId, $mfaCode, $session) ? 'mfa' : null;
-        }
+        $meta = $this->resolveSessionMeta($session);
 
+        return $this->verifyStepUpFactorWithMeta($userId, $session, $meta, $password, $mfaCode);
+    }
+
+    /** @param array{tier_id: int, ip: string, ua: string} $meta */
+    private function verifyStepUpFactorWithMeta(
+        int $userId,
+        SessionInterface $session,
+        array $meta,
+        ?string $password,
+        ?string $mfaCode
+    ): ?string {
+        if ($mfaCode !== null && trim($mfaCode) !== '') {
+            return $this->verifyMfaWithMeta($userId, $mfaCode, $session, $meta) ? 'mfa' : null;
+        }
         if ($password !== null && trim($password) !== '') {
-            return $this->verifyAndRefresh($userId, $password, $session) ? 'password' : null;
+            return $this->verifyPasswordWithMeta($userId, $password, $session, $meta) ? 'password' : null;
         }
 
         return null;
+    }
+
+    /** @param array{tier_id: int, ip: string, ua: string} $meta */
+    private function verifyPasswordWithMeta(
+        int $userId,
+        string $password,
+        SessionInterface $session,
+        array $meta
+    ): bool {
+        $user = trim($password) !== '' ? $this->resolveUnlockedActiveUser($userId, $session) : null;
+        if ($user === null) {
+            return false;
+        }
+        if ($user->verifyPassword($password)) {
+            $this->markFreshAuth($session);
+            return true;
+        }
+
+        $this->recordFailedPasswordStepUp($user, $userId, $session, $meta);
+        return false;
+    }
+
+    /** @param array{tier_id: int, ip: string, ua: string} $meta */
+    private function verifyMfaWithMeta(
+        int $userId,
+        string $mfaCode,
+        SessionInterface $session,
+        array $meta
+    ): bool {
+        $cleanCode = trim($mfaCode);
+        $user = ($cleanCode !== '' && $this->mfaDeviceService !== null)
+            ? $this->resolveUnlockedActiveUser($userId, $session)
+            : null;
+        if ($user === null || $this->mfaDeviceService === null) {
+            return false;
+        }
+        if ($this->mfaDeviceService->verifyUserMfa($userId, $cleanCode)) {
+            $this->markFreshMfa($session);
+            return true;
+        }
+
+        $this->recordFailedMfaStepUp($user, $userId, $session, $meta);
+        return false;
+    }
+
+    private function resolveUnlockedActiveUser(int $userId, SessionInterface $session): ?User
+    {
+        $user = $this->userRepository->findById($userId);
+        if ($user === null || !$user->isActive()) {
+            return null;
+        }
+        if ($this->lockoutManager?->checkActiveLockout($user->getUsername(), $userId) !== null) {
+            $this->dropFreshAuth($session);
+            return null;
+        }
+
+        return $user;
+    }
+
+    /** @param array{tier_id: int, ip: string, ua: string} $meta */
+    private function recordFailedPasswordStepUp(User $user, int $userId, SessionInterface $session, array $meta): void
+    {
+        if ($this->lockoutManager === null) {
+            return;
+        }
+        $lockout = $this->lockoutManager->logAndEvaluateFailedPasswordCheck(
+            $user->getUsername(), $meta['ip'], $meta['ua'], $userId, $meta['tier_id']
+        );
+        if ($lockout !== null) {
+            $this->userRepository->revokeAllUserSessions($userId, true);
+            $this->dropFreshAuth($session);
+        }
+    }
+
+    /** @param array{tier_id: int, ip: string, ua: string} $meta */
+    private function recordFailedMfaStepUp(User $user, int $userId, SessionInterface $session, array $meta): void
+    {
+        if ($this->lockoutManager === null) {
+            return;
+        }
+        $identifier = $user->getUsername();
+        $this->userRepository->logAuthAttempt(new AuthAttemptLog(
+            userId: $userId, status: false, failureReason: AuthFailureReason::INVALID_MFA->value,
+            ipAddress: $meta['ip'], userAgent: $meta['ua'],
+            loginIdentifier: $identifier !== '' ? $identifier : null,
+            actorTierId: $meta['tier_id'], eventType: 'mfa_stepup', mfaUsed: true
+        ));
+        $lockout = $this->lockoutManager->recordFailedMfaAttemptAndEvaluate(
+            $identifier, $meta['ip'], $meta['ua'], $userId
+        );
+        if ($lockout !== null) {
+            $this->dropFreshAuth($session);
+        }
+    }
+
+    /** @return array{tier_id: int, ip: string, ua: string} */
+    private function resolveSessionMeta(SessionInterface $session): array
+    {
+        return [
+            'tier_id' => $this->resolveTierIdFromSession($session),
+            'ip'      => $this->normalizeIp((string) ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1')),
+            'ua'      => $this->resolveServerUserAgent(),
+        ];
+    }
+
+    /** @return array{tier_id: int, ip: string, ua: string} */
+    private function resolveRequestMeta(SessionInterface $session, ServerRequestInterface $request): array
+    {
+        $rawUa = $request->getHeaderLine('User-Agent');
+
+        return [
+            'tier_id' => $this->resolveTierIdFromRequest($session, $request),
+            'ip'      => ClientIpResolver::fromEnvironment()->resolve($request),
+            'ua'      => substr(strip_tags($rawUa !== '' ? $rawUa : 'Web'), 0, 512),
+        ];
+    }
+
+    private function resolveTierIdFromRequest(SessionInterface $session, ServerRequestInterface $request): int
+    {
+        $attr = $request->getAttribute('app_tier')
+            ?? $request->getAttribute('tier')
+            ?? $request->getAttribute('request_tier');
+        $tier = null;
+        if ($attr instanceof AppTier) {
+            $tier = $attr;
+        } elseif (is_string($attr) && $attr !== '') {
+            $tier = AppTier::tryFromProfile($attr);
+        }
+
+        return $tier?->tierId() ?? $this->resolveTierIdFromSession($session, $request->getUri()->getPath());
+    }
+
+    private function resolveTierIdFromSession(SessionInterface $session, string $fallbackPath = ''): int
+    {
+        $rawTierId = $session->get('auth_tier_id');
+        if (is_numeric($rawTierId) && (int) $rawTierId > 0) {
+            return (int) $rawTierId;
+        }
+        $rawTierName = $session->get('auth_tier_name');
+        $parsed = is_string($rawTierName) && $rawTierName !== '' ? AppTier::tryFromProfile($rawTierName) : null;
+
+        return $parsed?->tierId() ?? (new TierPrefixResolver())->resolveTier($fallbackPath)->tierId();
+    }
+
+    private function normalizeIp(string $ip): string
+    {
+        $trimmed = trim($ip);
+
+        return filter_var($trimmed, FILTER_VALIDATE_IP) !== false ? $trimmed : '127.0.0.1';
+    }
+
+    private function resolveServerUserAgent(): string
+    {
+        $raw = (string) ($_SERVER['HTTP_USER_AGENT'] ?? 'Web');
+
+        return substr(strip_tags($raw !== '' ? $raw : 'Web'), 0, 512);
     }
 
     /** {@inheritdoc} */

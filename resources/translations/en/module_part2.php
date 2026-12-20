@@ -113,4 +113,5 @@ return [
         . 'linked to Contacts and Campaigns',
     'Per-user storefront newsletter event ledger (subscribe, confirm, unsubscribe)' =>
         'Per-user storefront newsletter event ledger (subscribe, confirm, unsubscribe)',
+    'API Accounts Studio & Inspector' => 'API Accounts Studio & Inspector',
 ];

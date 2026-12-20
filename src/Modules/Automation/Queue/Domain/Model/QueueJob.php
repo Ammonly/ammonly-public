@@ -84,6 +84,11 @@ final class QueueJob
         return $this->jobType;
     }
 
+    public function getAttempts(): int
+    {
+        return $this->attempts;
+    }
+
     /**
      * @return array<string, mixed>
      */

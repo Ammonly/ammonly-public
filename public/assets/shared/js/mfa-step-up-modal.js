@@ -85,21 +85,39 @@
         if (status !== 403 || !payload || typeof payload !== "object") return null;
         const rawErr = payload.error;
         const errCode = (rawErr && typeof rawErr === "object")
-            ? String(rawErr.code || "")
-            : String(rawErr || payload.code || "");
+            ? String(rawErr.code || "") : String(rawErr || payload.code || "");
         const errMsg = (rawErr && typeof rawErr === "object" && typeof rawErr.message === "string")
-            ? rawErr.message
-            : String(payload.message || "");
-        if (payload.require_mfa_enrollment === true || errCode === "MFA_ENROLLMENT_REQUIRED") {
+            ? rawErr.message : String(payload.message || "");
+        if (payload.require_mfa_enrollment === true || payload.requireMfaEnrollment === true
+            || errCode === "MFA_ENROLLMENT_REQUIRED") {
             return { mode: "enrollment", message: errMsg };
         }
-        if (payload.require_mfa_step_up === true || errCode === "MFA_STEP_UP_REQUIRED") {
+        if (payload.require_mfa_step_up === true || payload.requireMfaStepUp === true
+            || errCode === "MFA_STEP_UP_REQUIRED") {
             return { mode: "mfa", message: errMsg };
         }
-        if (payload.require_sudo === true || errCode === "SUDO_REQUIRED") {
+        if (payload.require_sudo === true || payload.requireSudo === true
+            || errCode === "SUDO_REQUIRED" || errCode === "STEP_UP_SUDO_REQUIRED") {
             return { mode: "sudo", message: errMsg };
         }
         return null;
+    }
+
+    function detectHtmxTriggerMode(hxTriggerHeader) {
+        const raw = String(hxTriggerHeader || "").trim();
+        if (!raw) return null;
+        if (raw.startsWith("{")) {
+            try {
+                const p = JSON.parse(raw);
+                if (p?.requireMfaEnrollment) return "enrollment";
+                if (p?.requireMfaStepUp) return "mfa";
+                if (p?.requireSudo) return "sudo";
+            } catch (err) { globalThis.AmmonlyDebug?.(err); }
+        }
+        const toks = raw.split(",").map((t) => t.trim());
+        if (toks.includes("requireMfaEnrollment")) return "enrollment";
+        if (toks.includes("requireMfaStepUp")) return "mfa";
+        return toks.includes("requireSudo") ? "sudo" : null;
     }
 
     function showEnrollmentRequiredDialog(customMessage) {
@@ -110,9 +128,7 @@
 
         return new Promise((resolve) => {
             const closeBtn = el("button", {
-                type: "button",
-                className: "btn btn-primary btn-sm px-3",
-                textContent: __t("Close"),
+                type: "button", className: "btn btn-primary btn-sm px-3", textContent: __t("Close"),
             });
             const fallbackMsg = "This operation requires active Multi-Factor Authentication (MFA). "
                 + "Enable MFA in your account settings first.";
@@ -120,8 +136,7 @@
             const backdropCls = "position-fixed top-0 start-0 w-100 h-100 "
                 + "d-flex align-items-center justify-content-center p-3";
             const card = el("div", {
-                className: "card shadow-lg border-danger-subtle",
-                style: "max-width:440px;width:100%;",
+                className: "card shadow-lg border-danger-subtle", style: "max-width:440px;width:100%;",
             }, [
                 el("div", { className: "card-header bg-danger-lt text-danger fw-bold py-2.5 px-3" }, [
                     el("i", { className: "bi bi-shield-exclamation me-2", "aria-hidden": "true" }),
@@ -133,13 +148,9 @@
                 ]),
             ]);
             const backdrop = el("div", {
-                id: "ammonly-mfa-stepup-backdrop",
-                role: "dialog",
-                tabindex: "-1",
-                "aria-modal": "true",
-                "aria-label": __t("MFA Enrollment Required"),
-                className: backdropCls,
-                style: "z-index:2090;background:rgba(15,23,42,0.55);",
+                id: "ammonly-mfa-stepup-backdrop", role: "dialog", tabindex: "-1",
+                "aria-modal": "true", "aria-label": __t("MFA Enrollment Required"),
+                className: backdropCls, style: "z-index:2090;background:rgba(15,23,42,0.55);",
             }, [card]);
 
             const keyTarget = globalThis.AmmonlyKeyboardManager ? backdrop : document;
@@ -171,44 +182,30 @@
 
         pendingStepUpPromise = new Promise((resolve) => {
             const codeInput = el("input", {
-                type: "text",
-                inputmode: "numeric",
-                autocomplete: "one-time-code",
-                maxlength: "12",
-                className: "form-control font-monospace text-center",
-                placeholder: "000000",
+                type: "text", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "12",
+                className: "form-control font-monospace text-center", placeholder: "000000",
                 "aria-label": __t("MFA verification code"),
             });
             const pwdInput = mfaOnly ? null : el("input", {
-                type: "password",
-                autocomplete: "current-password",
-                className: "form-control mt-2",
-                placeholder: __t("Or confirm current password"),
-                "aria-label": __t("Current password"),
+                type: "password", autocomplete: "current-password", className: "form-control mt-2",
+                placeholder: __t("Or confirm current password"), "aria-label": __t("Current password"),
             });
             const errBox = el("div", { className: "text-danger small mt-2 d-none", role: "alert" });
             const cancelBtn = el("button", {
-                type: "button",
-                className: "btn btn-outline-secondary btn-sm",
-                textContent: __t("Cancel"),
+                type: "button", className: "btn btn-outline-secondary btn-sm", textContent: __t("Cancel"),
             });
             const submitBtn = el("button", {
-                type: "submit",
-                className: "btn btn-primary btn-sm px-3",
-                textContent: __t("Verify MFA"),
+                type: "submit", className: "btn btn-primary btn-sm px-3", textContent: __t("Verify MFA"),
             });
             const desc = customMessage
                 || __t("Enter your 6-digit MFA code to authorize this operation (valid for 5 minutes).");
             const form = el("form", { className: "card-body p-3 m-0" }, [
                 el("p", { className: "text-secondary small mb-2", textContent: desc }),
-                codeInput,
-                pwdInput,
-                errBox,
+                codeInput, pwdInput, errBox,
                 el("div", { className: "d-flex justify-content-end gap-2 mt-3" }, [cancelBtn, submitBtn]),
             ]);
             const card = el("div", {
-                className: "card shadow-lg border-primary-subtle",
-                style: "max-width:420px;width:100%;",
+                className: "card shadow-lg border-primary-subtle", style: "max-width:420px;width:100%;",
             }, [
                 el("div", { className: "card-header bg-primary-lt text-primary fw-bold py-2.5 px-3" }, [
                     el("i", { className: "bi bi-shield-lock-fill me-2", "aria-hidden": "true" }),
@@ -219,13 +216,9 @@
             const backdropCls = "position-fixed top-0 start-0 w-100 h-100 "
                 + "d-flex align-items-center justify-content-center p-3";
             const backdrop = el("div", {
-                id: "ammonly-mfa-stepup-backdrop",
-                role: "dialog",
-                tabindex: "-1",
-                "aria-modal": "true",
-                "aria-label": __t("MFA Confirmation Required"),
-                className: backdropCls,
-                style: "z-index:2090;background:rgba(15,23,42,0.55);",
+                id: "ammonly-mfa-stepup-backdrop", role: "dialog", tabindex: "-1",
+                "aria-modal": "true", "aria-label": __t("MFA Confirmation Required"),
+                className: backdropCls, style: "z-index:2090;background:rgba(15,23,42,0.55);",
             }, [card]);
 
             const keyTarget = globalThis.AmmonlyKeyboardManager ? backdrop : document;
@@ -267,13 +260,10 @@
                 try {
                     const body = code ? { mfa_code: code } : { password: pwd };
                     const res = await rawFetch(resolveVerifyUrl(), {
-                        method: "POST",
-                        credentials: "same-origin",
+                        method: "POST", credentials: "same-origin",
                         headers: {
-                            "Content-Type": "application/json",
-                            Accept: "application/json",
-                            "X-CSRF-Token": readCsrfToken(),
-                            "X-Requested-With": "XMLHttpRequest",
+                            "Content-Type": "application/json", Accept: "application/json",
+                            "X-CSRF-Token": readCsrfToken(), "X-Requested-With": "XMLHttpRequest",
                         },
                         body: JSON.stringify(body),
                     });
@@ -351,6 +341,26 @@
         globalThis.fetch = wrapped;
     }
 
+    function handleStepUpFromHtmx(status, hxTriggerHeader, responseText) {
+        if (status !== 403 || !globalThis.document?.body) return false;
+        const triggerMode = detectHtmxTriggerMode(hxTriggerHeader);
+        let decision = null;
+        const trimmed = String(responseText || "").trim();
+        if (trimmed.startsWith("{")) {
+            try { decision = detectStepUpDecision(403, JSON.parse(trimmed)); } catch { decision = null; }
+        }
+        const mode = triggerMode || decision?.mode || null;
+        if (!mode) return false;
+        if (!triggerMode) {
+            const msg = decision?.message || "";
+            if (mode === "enrollment") showEnrollmentRequiredDialog(msg);
+            else if (typeof globalThis.fetch === "function") {
+                promptStepUpVerification(mode, msg, globalThis.fetch.bind(globalThis));
+            }
+        }
+        return true;
+    }
+
     function installHtmxListeners() {
         if (!globalThis.document?.addEventListener) return;
         document.addEventListener("requireMfaEnrollment", () => { showEnrollmentRequiredDialog(""); });
@@ -362,15 +372,20 @@
                 document.dispatchEvent(new CustomEvent("ammonly:mfaStepUpVerified"));
             }
         });
+        document.addEventListener("requireSudo", async () => {
+            const raw = globalThis.fetch?.bind?.(globalThis);
+            if (!raw) return;
+            const ok = await promptStepUpVerification("sudo", "", raw);
+            if (ok && typeof CustomEvent === "function") {
+                document.dispatchEvent(new CustomEvent("ammonly:sudoVerified"));
+            }
+        });
     }
 
     installFetchInterceptor();
     installHtmxListeners();
     globalThis.AmmonlyMfaStepUpModal = {
-        detectStepUpDecision,
-        normalizeMfaCode,
-        showEnrollmentRequiredDialog,
-        promptStepUpVerification,
-        installFetchInterceptor,
+        detectStepUpDecision, detectHtmxTriggerMode, handleStepUpFromHtmx,
+        normalizeMfaCode, showEnrollmentRequiredDialog, promptStepUpVerification, installFetchInterceptor,
     };
 })();

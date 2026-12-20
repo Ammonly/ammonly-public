@@ -8,6 +8,7 @@ namespace App\Core\RecordWidget\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
@@ -174,7 +175,8 @@ final readonly class RecordMentionNoteService
         $actorCompany = ($context->actorCompanyId !== null && $context->actorCompanyId > 0)
             ? $context->actorCompanyId
             : null;
-        $isHelpdesk = $prefix === AppTier::helpdesk()->prefix() || $context->actorTierId === 2;
+        $isHelpdesk = $prefix === AppTier::helpdesk()->prefix()
+            || TierAccessPolicy::hasCompanyIsolationForContext($context);
         if (!$isHelpdesk || $actorCompany !== null) {
             return $actorCompany;
         }

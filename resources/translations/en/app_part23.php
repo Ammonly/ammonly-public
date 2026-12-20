@@ -327,4 +327,10 @@ return [
     'r360_toast_rescheduled' => 'Activity rescheduled.',
     'r360_toast_complete_failed' => 'Failed to complete activity.',
     'r360_toast_completed' => 'Activity marked as completed.',
+    'r360_timeline_pagination_aria' => 'Unified 360° Timeline pagination',
+    'r360_mini_pagination_aria' => 'Related records pagination',
+    'r360_row_actions_aria' => 'Record actions',
+    'r360_edit_record' => 'Edit record',
+    'r360_send_email' => 'Send email',
+    'r360_call_phone' => 'Call',
 ];

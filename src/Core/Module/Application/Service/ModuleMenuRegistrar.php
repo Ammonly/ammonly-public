@@ -10,6 +10,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Module\Domain\Contract\CrudModuleManifestInterface;
+use App\Core\Tier\Application\Policy\ProfileAllowListMatcher;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
@@ -79,8 +81,8 @@ final class ModuleMenuRegistrar
             return;
         }
         if ($currentTier !== null && !empty($allowedProfiles)
-            && !\App\Core\Tier\Application\Policy\TierAccessPolicy::allowsModule($currentTier, $manifest->getName())
-            && !$this->isProfileAllowed($allowedProfiles, $currentTier)
+            && !TierAccessPolicy::allowsModule($currentTier, $manifest->getName())
+            && !ProfileAllowListMatcher::isAllowed($allowedProfiles, $currentTier->value, true)
         ) {
             return;
         }
@@ -91,24 +93,6 @@ final class ModuleMenuRegistrar
         if ($this->tableExists($dedicatedTable)) {
             $this->upsertItemInTable($dedicatedTable, $manifest, $appProfile, $userId);
         }
-    }
-
-    private function isProfileAllowed(array $allowedProfiles, AppTier $currentTier): bool
-    {
-        return array_any($allowedProfiles, static function (mixed $profile) use ($currentTier): bool {
-            $p = strtolower(trim((string) $profile));
-            if ($p === '' || $p === 'all') {
-                return true;
-            }
-            $tier = match ($p) {
-                'admin', 'panel' => AppTier::from('panel'),
-                'helpdesk', 'tenant' => AppTier::from('helpdesk'),
-                'user', 'crm' => AppTier::from('crm'),
-                default => AppTier::tryFromProfile($p),
-            };
-
-            return $tier === $currentTier;
-        });
     }
 
     private function upsertItemInTable(

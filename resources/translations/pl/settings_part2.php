@@ -27,6 +27,10 @@ return [
     'key_desc_auth_max_login_attempts' => 'Maksymalna liczba błędnych prób logowania przed włączeniem limitu.',
     'key_desc_cron_max_execution_time' => 'Maksymalny dopuszczalny czas trwania pojedynczego zadania CRON w sekundach.',
     'key_desc_datagrid_default_limit' => 'Domyślna liczba rekordów prezentowanych na jednej stronie widoku listy.',
+    'key_desc_record_360_timeline_default_limit' =>
+        'Początkowa liczba wpisów wyświetlana na jednej stronie w Zintegrowanej osi czasu 360°.',
+    'key_desc_record_360_relation_default_limit' =>
+        'Domyślny limit rekordów w zakładkach prawej kolumny 360°, powyżej którego pojawia się mini-paginacja.',
     'key_desc_engine_audit_read_log' =>
         'Zapisuje każde wyświetlenie listy i szczegółów rekordu w dzienniku audytu odczytów.',
     'key_desc_audit_retention_days' => 'Liczba dni przechowywania wpisów audytu operacji tworzenia, edycji i usuwania.',

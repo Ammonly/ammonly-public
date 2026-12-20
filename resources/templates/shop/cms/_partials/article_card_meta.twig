@@ -42,13 +42,13 @@
             {% if show_pub %}
                 <span class="tabular-nums">
                     <i class="bi bi-calendar3 me-1" aria-hidden="true"></i>
-                    <time datetime="{{ pub_date|date('c') }}">{{- pub_date|date('d.m.Y') -}}</time>
+                    <time datetime="{{ pub_date|date('c') }}">{{- pub_date|localized_date -}}</time>
                 </span>
             {% endif %}
             {% if show_mod %}
                 <span class="tabular-nums">
                     <i class="bi bi-clock-history me-1" aria-hidden="true"></i>
-                    <time datetime="{{ mod_date|date('c') }}">{{- mod_date|date('d.m.Y') -}}</time>
+                    <time datetime="{{ mod_date|date('c') }}">{{- mod_date|localized_date -}}</time>
                 </span>
             {% endif %}
             {% if show_auth %}

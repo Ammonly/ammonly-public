@@ -13,6 +13,7 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\RecordPasswordRepositoryInterface;
+use App\Core\Security\StepUp\ReAuthenticationService;
 use App\Core\Security\StepUp\ReAuthenticationServiceInterface;
 use App\Core\Tier\Domain\Model\AppTier;
 use Psr\Http\Message\ServerRequestInterface;
@@ -194,8 +195,11 @@ final readonly class RecordPasswordAuthorizationPolicy
             return true;
         }
 
-        return $mfaCode !== ''
-            && $this->reAuthService->verifyMfaAndRefresh($context->actorUserId, $mfaCode, $this->session);
+        return $mfaCode !== '' && ($this->reAuthService instanceof ReAuthenticationService
+            ? $this->reAuthService->verifyStepUpWithContext(
+                $context->actorUserId, $this->session, $context->actorTierId, $context->actorIp, null, $mfaCode
+            )
+            : $this->reAuthService->verifyMfaAndRefresh($context->actorUserId, $mfaCode, $this->session));
     }
 
     private function verifyReAuthSession(PermissionContext $context, string $currentPassword): bool
@@ -207,7 +211,10 @@ final readonly class RecordPasswordAuthorizationPolicy
             return true;
         }
 
-        return $currentPassword !== ''
-            && $this->reAuthService->verifyStepUp($context->actorUserId, $this->session, $currentPassword, null);
+        return $currentPassword !== '' && ($this->reAuthService instanceof ReAuthenticationService
+            ? $this->reAuthService->verifyStepUpWithContext(
+                $context->actorUserId, $this->session, $context->actorTierId, $context->actorIp, $currentPassword, null
+            )
+            : $this->reAuthService->verifyStepUp($context->actorUserId, $this->session, $currentPassword, null));
     }
 }

@@ -8,6 +8,8 @@ namespace App\Core\Updater\Domain\Model;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Updater\Domain\Repository\SystemVersionRepositoryInterface;
+
 /**
  * Immutable Read Model representing a single system installation or update history entry.
  *
@@ -50,7 +52,7 @@ final readonly class SystemVersionRecordDto
     {
         return new self(
             id: (int) ($row['id'] ?? 0),
-            version: trim((string) ($row['version'] ?? '0.0.1')),
+            version: trim((string) ($row['version'] ?? SystemVersionRepositoryInterface::INITIAL_BASELINE_VERSION)),
             fromVersion: self::nullableString($row['from_version'] ?? null),
             epoch: max(1, (int) ($row['epoch'] ?? 1)),
             operationType: trim((string) ($row['operation_type'] ?? 'manual_zip')),

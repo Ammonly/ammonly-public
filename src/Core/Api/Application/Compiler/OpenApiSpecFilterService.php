@@ -202,7 +202,12 @@ final readonly class OpenApiSpecFilterService
                 'schema'   => ['type' => 'string'],
             ];
         }
-        if (OpenApiComponentSchemaBuilder::isPaginatedGetOperation($verb, $route, $def->methodCode)) {
+        if (OpenApiComponentSchemaBuilder::isPaginatedGetOperation(
+            $verb,
+            $route,
+            $def->methodCode,
+            $def->paginated
+        )) {
             $parameters = array_merge($parameters, OpenApiComponentSchemaBuilder::paginationParameterRefs());
         }
 
@@ -212,12 +217,13 @@ final readonly class OpenApiSpecFilterService
             $route,
             $compiledModules
         );
+        $isExport = OpenApiComponentSchemaBuilder::isExportOperation($verb, $route, $def->methodCode);
         $op = [
             'operationId' => $def->methodCode,
             'tags'        => [$def->apiPlane->value . ':' . $def->moduleName],
             'summary'     => $def->description !== '' ? $def->description : $def->methodCode,
             'security'    => $this->resolveOperationSecurity($def->apiPlane),
-            'responses'   => self::canonicalResponses($verb, $readSchema),
+            'responses'   => self::canonicalResponses($verb, $readSchema, $isExport),
         ];
         if ($parameters !== []) {
             $op['parameters'] = $parameters;
@@ -301,9 +307,12 @@ final readonly class OpenApiSpecFilterService
      * @param array<string, mixed>|null $okSchemaOverride
      * @return array<int|string, array<string, mixed>>
      */
-    public static function canonicalResponses(?string $httpMethod = null, ?array $okSchemaOverride = null): array
-    {
-        return OpenApiComponentSchemaBuilder::buildResponses($httpMethod, $okSchemaOverride);
+    public static function canonicalResponses(
+        ?string $httpMethod = null,
+        ?array $okSchemaOverride = null,
+        bool $isStreamExport = false,
+    ): array {
+        return OpenApiComponentSchemaBuilder::buildResponses($httpMethod, $okSchemaOverride, $isStreamExport);
     }
 
     /**
@@ -337,11 +346,13 @@ final readonly class OpenApiSpecFilterService
             $modTypes = is_array($uiTypeMap[$mod] ?? null) ? $uiTypeMap[$mod] : [];
             $schemas[$mod . '_read'] = OpenApiUiTypeSchemaMapper::fieldsToObjectSchema(
                 $fieldsReadByModule[$mod] ?? [],
-                $modTypes
+                $modTypes,
+                true
             );
             $schemas[$mod . '_write'] = OpenApiUiTypeSchemaMapper::fieldsToObjectSchema(
                 $fieldsWriteByModule[$mod] ?? [],
-                $modTypes
+                $modTypes,
+                false
             );
         }
 

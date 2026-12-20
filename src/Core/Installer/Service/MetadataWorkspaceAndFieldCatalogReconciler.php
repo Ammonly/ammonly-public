@@ -68,17 +68,24 @@ final readonly class MetadataWorkspaceAndFieldCatalogReconciler
     public function __construct(private PDO $pdo, private ?string $projectRoot = null) {}
 
     /** @param array<string, bool> $existingTables Lower-cased live tables visible to the active connection. */
-    public function repairTier(string $prefix, array $existingTables): int
+    public function repairTier(string $prefix, array $existingTables, ?array &$preservedTables = null): int
     {
         $safePrefix = SqlIdentifierValidator::assertIdentifier($prefix, 'table_prefix');
 
-        return $this->dropRetiredCoreWidgetTables($safePrefix, $existingTables)
+        return $this->dropRetiredCoreWidgetTables($safePrefix, $existingTables, $preservedTables)
             + $this->reconcileWorkspaceViewTemplates($safePrefix, $existingTables)
             + $this->reconcilePolymorphicAndTaxFields($safePrefix, $existingTables);
     }
 
-    /** @param array<string, bool> $existingTables */
-    private function dropRetiredCoreWidgetTables(string $prefix, array $existingTables): int
+    /**
+     * @param array<string, bool> $existingTables
+     * @param list<string>|null   $preservedTables
+     */
+    private function dropRetiredCoreWidgetTables(
+        string $prefix,
+        array $existingTables,
+        ?array &$preservedTables = null
+    ): int
     {
         if ($this->pdo->inTransaction()) {
             return 0;
@@ -89,27 +96,102 @@ final readonly class MetadataWorkspaceAndFieldCatalogReconciler
         $dropped = 0;
         $revokedAny = false;
 
-        foreach (self::RETIRED_CORE_TABLE_SUFFIXES as $suffix) {
+        $suffixes = self::RETIRED_CORE_TABLE_SUFFIXES;
+        foreach ($suffixes as $idx => $suffix) {
             $table = $prefix . $suffix;
             if (!isset($existingTables[$table])) {
                 continue;
             }
-            if ($dbName !== null) {
-                $revokedAny = $this->revokeTableGrants($dbName, $table, $tierUsers) || $revokedAny;
+            if (!$this->isTableSafeToDrop($table)) {
+                $this->recordPreservedTail($prefix, array_slice($suffixes, $idx), $existingTables, $preservedTables);
+                break;
             }
-            $qTable = SqlIdentifierValidator::quote($table);
-            try {
-                $this->pdo->exec("DROP TABLE IF EXISTS {$qTable}");
-                $dropped++;
-            } catch (PDOException $e) {
-                error_log('[MetadataWorkspaceAndFieldCatalogReconciler] Drop skipped: ' . $e->getMessage());
-            }
+            $outcome = $this->dropVerifiedEmptyRetiredTable($table, $dbName, $tierUsers);
+            $dropped += $outcome[0];
+            $revokedAny = $revokedAny || $outcome[1];
         }
         if ($revokedAny) {
             $this->execQuietly('FLUSH PRIVILEGES');
         }
 
         return $dropped;
+    }
+
+    /**
+     * @param list<string>        $remainingSuffixes
+     * @param array<string, bool> $existingTables
+     * @param list<string>|null   $preservedTables
+     */
+    private function recordPreservedTail(
+        string $prefix,
+        array $remainingSuffixes,
+        array $existingTables,
+        ?array &$preservedTables,
+    ): void {
+        if ($preservedTables === null) {
+            return;
+        }
+        foreach ($remainingSuffixes as $remSuffix) {
+            $remTable = $prefix . $remSuffix;
+            if (isset($existingTables[$remTable])) {
+                $preservedTables[] = $remTable;
+            }
+        }
+    }
+
+    /**
+     * @param list<string> $tierUsers
+     * @return array{0: int, 1: bool}
+     */
+    private function dropVerifiedEmptyRetiredTable(
+        string $table,
+        ?string $dbName,
+        array $tierUsers,
+    ): array {
+        $revoked = $dbName !== null && $this->revokeTableGrants($dbName, $table, $tierUsers);
+        $qTable = SqlIdentifierValidator::quote($table);
+        try {
+            $this->pdo->exec("DROP TABLE IF EXISTS {$qTable}");
+
+            return [1, $revoked];
+        } catch (PDOException $e) {
+            error_log('[MetadataWorkspaceAndFieldCatalogReconciler] Drop skipped: ' . $e->getMessage());
+
+            return [0, $revoked];
+        }
+    }
+
+    /** Returns true only when the retired table is verified empty; logs operator warning otherwise. */
+    private function isTableSafeToDrop(string $table): bool
+    {
+        $qTable = SqlIdentifierValidator::quote($table);
+        $safe = false;
+        try {
+            $probe = $this->pdo->query("SELECT 1 FROM {$qTable} LIMIT 1");
+            if ($probe === false) {
+                error_log(
+                    "[MetadataWorkspaceAndFieldCatalogReconciler] Preserved {$table}: "
+                    . 'unable to inspect row presence.'
+                );
+            } elseif ($probe->fetchColumn() !== false) {
+                $countStmt = $this->pdo->query("SELECT COUNT(*) FROM {$qTable}");
+                $rows = $countStmt !== false ? (int) $countStmt->fetchColumn() : -1;
+                $label = $rows >= 0 ? (string) $rows : 'unknown';
+                error_log(
+                    "[MetadataWorkspaceAndFieldCatalogReconciler] WARNING: Preserved non-empty retired #33 table "
+                    . "`{$table}` ({$label} row(s)); operator review or backup export required before removal."
+                );
+            } else {
+                $safe = true;
+            }
+        } catch (PDOException $e) {
+            error_log(
+                "[MetadataWorkspaceAndFieldCatalogReconciler] Preserved {$table}: "
+                . 'row check failed (' . $e->getMessage() . ').'
+            );
+        }
+
+        return $safe;
     }
 
     /** @return list<string> */

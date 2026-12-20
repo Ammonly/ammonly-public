@@ -131,19 +131,11 @@ final readonly class WorkflowEmailActionHandler
             'en'
         );
 
-        $found = $this->repository->getMailTemplateRepository()->findTemplate($tplCode, $effectiveLang, true);
-        if ($found !== null) {
-            return $found;
-        }
-        $defaultsFile = dirname(__DIR__, 6) . '/config/mail/default_templates.php';
-        $catalog = is_file($defaultsFile) ? (array) (require $defaultsFile) : [];
-
-        return isset($catalog[$tplCode])
-            ? \App\Core\Mail\Infrastructure\Repository\SqlSystemMailTemplateRepository::resolveFallbackTemplate(
-                $tplCode,
-                $effectiveLang
-            )
-            : null;
+        return $this->repository->getMailTemplateRepository()->resolveTemplateWithDefaults(
+            $tplCode,
+            $effectiveLang,
+            false
+        );
     }
 
     /**
@@ -178,26 +170,27 @@ final readonly class WorkflowEmailActionHandler
      */
     private function resolveRecipientEmail(WorkflowExecutionContext $execContext, array $params): string
     {
-        $direct = (string) ($execContext->currentData['from_email']
-            ?? ($execContext->currentData['contact_email']
-                ?? ($execContext->currentData['email'] ?? ($params['recipient_email'] ?? ''))));
-        if ($direct !== '' || $this->pdo === null) {
-            return $direct;
+        $explicitEmail = trim((string) ($params['recipient_email'] ?? ''));
+        if ($explicitEmail !== '') {
+            return $explicitEmail;
         }
-
         $recipientType = (string) ($params['recipient_type'] ?? 'requester_contacts');
         if ($recipientType === 'ticket_owner' || $recipientType === 'record_owner') {
-            $ownerEmail = $this->repository->lookupUserEmail((int) ($execContext->currentData['owner'] ?? 0));
-            if ($ownerEmail !== '') {
-                return $ownerEmail;
-            }
+            return $this->pdo === null
+                ? ''
+                : $this->repository->lookupUserEmail((int) ($execContext->currentData['owner'] ?? 0));
         }
+        $direct = trim((string) ($execContext->currentData['from_email']
+            ?? ($execContext->currentData['contact_email']
+                ?? ($execContext->currentData['email'] ?? ''))));
 
-        return $this->repository->lookupContactEmail(
-            (int) ($execContext->currentData['contact_id'] ?? 0),
-            $execContext->moduleName,
-            $execContext->recordId
-        );
+        return ($direct !== '' || $this->pdo === null)
+            ? $direct
+            : $this->repository->lookupContactEmail(
+                (int) ($execContext->currentData['contact_id'] ?? 0),
+                $execContext->moduleName,
+                $execContext->recordId
+            );
     }
 
     /**

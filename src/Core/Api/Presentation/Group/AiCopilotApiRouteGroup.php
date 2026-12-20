@@ -160,10 +160,7 @@ final readonly class AiCopilotApiRouteGroup
 
     private function unavailableResponse(): ResponseInterface
     {
-        $res = $this->factory->createResponse(503)->withHeader('Content-Type', 'application/json');
-        $res->getBody()->write('{"success":false,"error":"AI Copilot service is unavailable."}');
-        $res->getBody()->rewind();
-
-        return $res;
+        return (new \App\Shared\Infrastructure\Http\ApiJsonResponder($this->factory))
+            ->error('AI Copilot service is unavailable.', 503);
     }
 }

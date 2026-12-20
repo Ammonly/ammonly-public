@@ -193,7 +193,8 @@
                 </span>
             {% endif %}
 
-            {# 2. Right Field Control driven by uitypeName #}
+            {# 2. Right Field Control driven by UiTypeRegistry / uitypeName #}
+            {% set registered_uitype_tpl = uitype_form_template(field) %}
             {% if is_template_builder_field %}
                 {% set current_record_id = record_id|default(record.id|default('')) %}
                 {% set current_base = base_path|default('') %}
@@ -224,11 +225,16 @@
                 </div>
             {% elseif is_calendar_status %}
                 {% include 'engine/partials/form_field_calendar_status.twig' %}
-            {% elseif field.uitypeName in ['color_picker', 'color']
-                or field.fieldKey in ['color', 'badge_color', 'event_color'] %}
+            {% elseif field.fieldKey in ['color', 'badge_color', 'event_color'] %}
                 {% include 'engine/partials/form_field_color_picker.twig' %}
             {% elseif field.fieldKey == 'event_type' %}
                 {% include 'engine/partials/form_field_icon_group.twig' %}
+            {% elseif field.fieldKey == 'special_access' %}
+                {% include 'uitypes/form/special_access.twig' %}
+            {% elseif registered_uitype_tpl is not null %}
+                {% include registered_uitype_tpl %}
+            {% elseif field.uitypeName in ['color_picker', 'color'] %}
+                {% include 'engine/partials/form_field_color_picker.twig' %}
             {% elseif field.uitypeName in ['virtual_composite', 'composite_field'] or field.uitypeId == 1010 %}
                 {% include 'uitypes/form/virtual_composite.twig' %}
             {% elseif field.uitypeName in ['virtual_relation_omnibox', '7011'] or field.uitypeId == 7011 %}
@@ -278,7 +284,10 @@
                 <i class="bi bi-arrow-left-circle-fill engine-pointer-arrow"></i>
                 <span class="engine-pointer-text">{{ 'Required field'|trans('app')|default('Required field') }}</span>
             </div>
-            <div class="invalid-feedback visually-hidden" id="error-{{ field.fieldKey|e('html_attr') }}"></div>
+            <div class="invalid-feedback d-none"
+                 id="error-{{ field.fieldKey|e('html_attr') }}"
+                 role="alert"
+                 aria-live="polite"></div>
         </div>
     {% endif %}
 {% endif %}

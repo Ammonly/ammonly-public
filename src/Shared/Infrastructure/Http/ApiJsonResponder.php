@@ -34,14 +34,34 @@ use Yiisoft\DataResponse\Formatter\JsonDataResponseFormatter;
  * Emits RFC 9457 Problem Details + OpenAPI 3.1 envelopes with structured `error_code` /
  * `error_detail` metadata alongside backward-compatible string `error` / `message` keys.
  */
-final readonly class ApiJsonResponder
+final class ApiJsonResponder
 {
     public const string JSON_CONTENT_TYPE = 'application/json';
     public const string PROBLEM_JSON_CONTENT_TYPE = 'application/problem+json';
 
+    private static ?ServerRequestInterface $activeRequest = null;
+
     public function __construct(
-        private ResponseFactoryInterface $responseFactory = new Psr17Factory(),
+        private readonly ResponseFactoryInterface $responseFactory = new Psr17Factory(),
     ) {
+    }
+
+    /**
+     * Scopes an active PSR-7 request for content negotiation during nested responder calls.
+     *
+     * @template T
+     * @param callable(): T $callback
+     * @return T
+     */
+    public static function withCurrentRequest(ServerRequestInterface $request, callable $callback): mixed
+    {
+        $previous = self::$activeRequest;
+        self::$activeRequest = $request;
+        try {
+            return $callback();
+        } finally {
+            self::$activeRequest = $previous;
+        }
     }
 
     public function success(mixed $data = null, int $statusCode = 200): ResponseInterface
@@ -99,19 +119,22 @@ final readonly class ApiJsonResponder
         ], $statusCode);
     }
 
+    private const string DEFAULT_VALIDATION_MESSAGE = 'Validation failed';
+
     /** @param array<string, mixed> $errors */
     public function validation(
         array $errors,
-        string $message = 'Validation failed',
+        string $message = self::DEFAULT_VALIDATION_MESSAGE,
         ?ServerRequestInterface $request = null,
     ): ResponseInterface {
+        $invalidParams = self::formatInvalidParams($errors);
         if (self::prefersProblemJson($request)) {
             return $this->problemDetails(
                 title: 'Unprocessable Content',
                 statusCode: 422,
                 detail: $message,
                 errorCode: 'VALIDATION_FAILED',
-                extensions: ['invalid_params' => $errors, 'errors' => $errors],
+                extensions: ['invalid_params' => $invalidParams, 'errors' => $errors],
             );
         }
 
@@ -131,7 +154,7 @@ final readonly class ApiJsonResponder
                 'details' => $errors,
             ],
             'code'           => 422,
-            'invalid_params' => $errors,
+            'invalid_params' => $invalidParams,
             'errors'         => $errors,
         ], 422);
     }
@@ -246,20 +269,14 @@ final readonly class ApiJsonResponder
             $e instanceof ModuleNotFoundException,
             $e instanceof RecordNotFoundException
                 => $this->error($e->getMessage(), 404, null, 'RESOURCE_NOT_FOUND', $request),
-            $e instanceof RemoteInstanceApiException && $e->getCode() === 404
-                => $this->error(
-                    'The resource does not exist on the target tier.',
-                    404,
-                    null,
-                    'RESOURCE_NOT_FOUND',
-                    $request
-                ),
+            $e instanceof RemoteInstanceApiException
+                => $this->fromRemoteException($e, $request),
             $e instanceof PermissionDeniedException
                 => $this->error($e->getMessage(), 403, null, 'PERMISSION_DENIED', $request),
             $e instanceof StructureReassignRequiredException
                 => $this->error($e->getMessage(), 422, null, 'STRUCTURE_REASSIGN_REQUIRED', $request),
             $e instanceof ValidationException
-                => $this->validation($e->getErrors(), 'Validation failed', $request),
+                => $this->validation($e->getErrors(), self::DEFAULT_VALIDATION_MESSAGE, $request),
             default => $this->buildInternalServerErrorResponse($e, $request),
         };
     }
@@ -289,27 +306,67 @@ final readonly class ApiJsonResponder
 
     private static function prefersProblemJson(?ServerRequestInterface $request): bool
     {
-        if ($request === null) {
+        $effectiveRequest = $request ?? self::$activeRequest;
+        if ($effectiveRequest === null) {
             return false;
         }
 
-        return str_contains(strtolower($request->getHeaderLine('Accept')), self::PROBLEM_JSON_CONTENT_TYPE);
+        return str_contains(strtolower($effectiveRequest->getHeaderLine('Accept')), self::PROBLEM_JSON_CONTENT_TYPE);
+    }
+
+    private function fromRemoteException(
+        RemoteInstanceApiException $e,
+        ?ServerRequestInterface $request = null,
+    ): ResponseInterface {
+        $code = (int) $e->getCode();
+        if ($code === 404) {
+            return $this->error(
+                'The resource does not exist on the target tier.', 404, null, 'RESOURCE_NOT_FOUND', $request
+            );
+        }
+        if ($code === 422) {
+            $errors = $e->getMessage() !== '' ? ['remote' => [$e->getMessage()]] : [];
+            $msg = $e->getMessage() !== '' ? $e->getMessage() : self::DEFAULT_VALIDATION_MESSAGE;
+
+            return $this->validation($errors, $msg, $request);
+        }
+        $gwCode = $code >= 500 ? $code : 502;
+        $isClient = $code >= 400 && $code <= 499;
+
+        return $this->error(
+            $isClient ? $e->getMessage() : 'Remote tier is temporarily unavailable.',
+            $isClient ? $code : $gwCode, null, $isClient ? null : 'BAD_GATEWAY', $request
+        );
+    }
+
+    /** @param array<string, mixed> $errors @return list<array{name: string, reason: string}> */
+    private static function formatInvalidParams(array $errors): array
+    {
+        $items = [];
+        foreach ($errors as $name => $reason) {
+            $items[] = ['name' => (string) $name, 'reason' => self::stringifyInvalidReason($reason)];
+        }
+        return $items;
+    }
+
+    private static function stringifyInvalidReason(mixed $reason): string
+    {
+        if (is_array($reason)) {
+            $parts = array_map(static fn(mixed $v): string => is_scalar($v) ? (string) $v : '', $reason);
+            return implode('; ', $parts);
+        }
+        return is_scalar($reason) ? (string) $reason : 'Invalid value.';
     }
 
     private static function resolveProblemTitle(int $statusCode): string
     {
         return match ($statusCode) {
-            400 => 'Bad Request',
-            401 => 'Unauthorized',
-            403 => 'Forbidden',
-            404 => 'Not Found',
-            405 => 'Method Not Allowed',
-            409 => 'Conflict',
-            413 => 'Content Too Large',
-            415 => 'Unsupported Media Type',
-            422 => 'Unprocessable Content',
-            429 => 'Too Many Requests',
-            default => 'Internal Server Error',
+            400 => 'Bad Request', 401 => 'Unauthorized', 403 => 'Forbidden',
+            404 => 'Not Found', 405 => 'Method Not Allowed', 409 => 'Conflict', 410 => 'Gone',
+            412 => 'Precondition Failed', 413 => 'Content Too Large', 415 => 'Unsupported Media Type',
+            422 => 'Unprocessable Content', 423 => 'Locked', 428 => 'Precondition Required',
+            429 => 'Too Many Requests', 502 => 'Bad Gateway', 503 => 'Service Unavailable',
+            504 => 'Gateway Timeout', default => 'Internal Server Error',
         };
     }
 
@@ -317,16 +374,17 @@ final readonly class ApiJsonResponder
     private static function resolveStatusSlugAndCode(int $statusCode): array
     {
         return match ($statusCode) {
-            400     => ['bad-request', 'BAD_REQUEST'],
-            401     => ['unauthorized', 'UNAUTHORIZED'],
-            403     => ['forbidden', 'FORBIDDEN'],
-            404     => ['not-found', 'NOT_FOUND'],
-            405     => ['method-not-allowed', 'METHOD_NOT_ALLOWED'],
-            409     => ['conflict', 'CONFLICT'],
-            413     => ['payload-too-large', 'PAYLOAD_TOO_LARGE'],
-            415     => ['unsupported-media-type', 'UNSUPPORTED_MEDIA_TYPE'],
-            422     => ['unprocessable-entity', 'UNPROCESSABLE_ENTITY'],
-            429     => ['rate-limit-exceeded', 'RATE_LIMIT_EXCEEDED'],
+            400 => ['bad-request', 'BAD_REQUEST'], 401 => ['unauthorized', 'UNAUTHORIZED'],
+            403 => ['forbidden', 'FORBIDDEN'], 404 => ['not-found', 'NOT_FOUND'],
+            405 => ['method-not-allowed', 'METHOD_NOT_ALLOWED'], 409 => ['conflict', 'CONFLICT'],
+            410 => ['gone', 'GONE'], 412 => ['precondition-failed', 'PRECONDITION_FAILED'],
+            413 => ['payload-too-large', 'PAYLOAD_TOO_LARGE'],
+            415 => ['unsupported-media-type', 'UNSUPPORTED_MEDIA_TYPE'],
+            422 => ['unprocessable-entity', 'UNPROCESSABLE_ENTITY'], 423 => ['locked', 'LOCKED'],
+            428 => ['precondition-required', 'PRECONDITION_REQUIRED'],
+            429 => ['rate-limit-exceeded', 'RATE_LIMIT_EXCEEDED'],
+            502 => ['bad-gateway', 'BAD_GATEWAY'], 503 => ['service-unavailable', 'SERVICE_UNAVAILABLE'],
+            504 => ['gateway-timeout', 'GATEWAY_TIMEOUT'],
             default => ['internal-server-error', 'INTERNAL_SERVER_ERROR'],
         };
     }

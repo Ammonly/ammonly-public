@@ -101,11 +101,15 @@ final readonly class Relation360RowProjector
         $hasAmount = false;
         $totalHours = 0.0;
         $hasHours = false;
+        $canActEdit = $guard->canAction($context, 'edit', $targetMod);
 
         foreach ($rawRows as $row) {
-            if (!$guard->canRecord($context, $row + ['module_name' => $targetMod], 'read')) {
+            $subject = $row + ['module_name' => $targetMod];
+            if (!$guard->canRecord($context, $subject, 'read')) {
                 continue;
             }
+            $canEditRow = $canActEdit && (int) ($row['is_locked'] ?? 0) !== 1
+                && $guard->canRecord($context, $subject, 'edit');
             $readableRow = $this->filterReadableColumns($row, $targetMod, $context, $guard);
             $amt = $this->extractFirstFloat($readableRow, self::AMOUNT_CANDIDATES);
             if ($amt !== null) {
@@ -117,14 +121,9 @@ final readonly class Relation360RowProjector
                 $totalHours += $hrs;
                 $hasHours = true;
             }
-            $authorized[] = $this->formatSummaryItem($readableRow, $targetMod, $route, $amt, $hrs);
+            $authorized[] = $this->formatSummaryItem($readableRow, $targetMod, $route, $amt, $hrs, $canEditRow);
         }
 
-        $allowedRaw = json_decode((string) ($def['allowed_actions'] ?? '[]'), true);
-        $allowsCreate = is_array($allowedRaw) && (
-            in_array('create', $allowedRaw, true)
-            || ($relType === 'M:M' && in_array('link', $allowedRaw, true))
-        );
         $modLabel = trim((string) ($def['target_module_label'] ?? ''));
 
         return [
@@ -135,13 +134,27 @@ final readonly class Relation360RowProjector
             'icon_class'       => (string) ($def['target_icon'] ?? 'bi bi-folder2-open'),
             'relation_type'    => $relType,
             'target_field_key' => $fkKey,
-            'can_create'       => $allowsCreate && $guard->canAction($context, 'create', $targetMod),
+            'can_create'       => $this->canCreateInRelation($def, $relType, $targetMod, $context, $guard),
             'total_count'      => count($authorized),
             'total_amount'     => $hasAmount ? round($totalAmount, 2) : null,
             'total_hours'      => $hasHours ? round($totalHours, 2) : null,
             'items'            => array_slice($authorized, 0, 5),
-            'all_items'        => array_slice($authorized, 0, 25),
+            'all_items'        => array_slice($authorized, 0, 100),
         ];
+    }
+
+    /** @param array<string, mixed> $def */
+    private function canCreateInRelation(
+        array $def, string $relType, string $targetMod, PermissionContext $context, PermissionGuard $guard,
+    ): bool {
+        $allowedRaw = json_decode((string) ($def['allowed_actions'] ?? '[]'), true);
+        if (!is_array($allowedRaw)) {
+            return false;
+        }
+        $allowsCreate = in_array('create', $allowedRaw, true)
+            || ($relType === 'M:M' && in_array('link', $allowedRaw, true));
+
+        return $allowsCreate && $guard->canAction($context, 'create', $targetMod);
     }
 
     /**
@@ -236,11 +249,18 @@ final readonly class Relation360RowProjector
      * @param array<string, mixed> $row
      * @return array<string, mixed>
      */
-    private function formatSummaryItem(array $row, string $targetMod, string $route, ?float $amt, ?float $hrs): array
-    {
+    private function formatSummaryItem(
+        array $row,
+        string $targetMod,
+        string $route,
+        ?float $amt,
+        ?float $hrs,
+        bool $canEdit = false,
+    ): array {
         $id = (int) ($row['id'] ?? 0);
         $status = $this->extractFirstString($row, self::STATUS_CANDIDATES);
         $date = $this->extractFirstString($row, self::DATE_CANDIDATES);
+        $itemUrl = rtrim($route, '/') . '/' . $id;
 
         $scalarFields = [];
         foreach ($row as $k => $v) {
@@ -262,7 +282,9 @@ final readonly class Relation360RowProjector
             'phone'         => (string) ($row['phone'] ?? $row['mobile'] ?? ''),
             'job_title'     => (string) ($row['job_title'] ?? $row['position'] ?? ''),
             'fields'        => $scalarFields,
-            'url'           => rtrim($route, '/') . '/' . $id,
+            'url'           => $itemUrl,
+            'can_edit'      => $canEdit,
+            'edit_url'      => $canEdit ? ($itemUrl . '/edit') : '',
         ];
     }
 

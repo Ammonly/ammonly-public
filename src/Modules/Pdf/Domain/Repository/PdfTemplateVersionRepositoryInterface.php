@@ -52,5 +52,5 @@ interface PdfTemplateVersionRepositoryInterface
      * @param int $userId     User initiating the rollback.
      * @return PdfTemplate Updated active template.
      */
-    public function rollbackToVersion(int $templateId, int $versionId, int $userId = 1): PdfTemplate;
+    public function rollbackToVersion(int $templateId, int $versionId, int $userId = 0): PdfTemplate;
 }

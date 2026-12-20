@@ -12,12 +12,12 @@ use App\Core\Api\ApiClientInterface;
 use App\Core\Api\Client\TierApiClientInterface;
 use App\Core\Concurrency\Application\Service\DistributedLockService;
 use App\Core\Cron\Application\Contract\CronExecutionGatewayInterface;
-use App\Core\Cron\Domain\Contract\CronTaskInterface;
 use App\Core\Cron\Domain\Service\CronExpressionEvaluator;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Memory\Application\Service\RuntimeMemoryCleaner;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Updater\Service\MaintenanceModeLockService;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
 use App\Shared\Infrastructure\Filesystem\SafeDirectory;
 use DateTimeImmutable;
@@ -34,20 +34,23 @@ use Psr\Container\ContainerInterface;
 class CronRunner
 {
     private const string DATETIME_FORMAT = 'Y-m-d H:i:s';
-    private const string ALLOWED_TASK_NAMESPACE_REGEX = '/^(?:\\\\)?App(?:\\\\[A-Za-z_]\w*)+$/';
 
     private readonly CronExpressionEvaluator $evaluator;
+    private readonly CronTaskResolver $taskResolver;
     private readonly string $tablePrefix;
     private readonly DistributedLockService $lockService;
     private readonly CronExecutionGatewayInterface|ApiClientInterface|PDO $source;
+    private readonly MaintenanceModeLockService $maintenanceLock;
 
     public function __construct(
         CronExecutionGatewayInterface|TierApiClientInterface|ApiClientInterface|PDO $source,
         ?string $tablePrefix = null,
         ?CronExpressionEvaluator $evaluator = null,
         ?DistributedLockService $lockService = null,
-        private readonly ?ContainerInterface $container = null,
+        ?ContainerInterface $container = null,
+        ?MaintenanceModeLockService $maintenanceLock = null,
     ) {
+        $this->taskResolver = new CronTaskResolver($container);
         $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->tablePrefix = SqlIdentifierValidator::assertIdentifier($resolvedPrefix, 'table_prefix');
         $this->source = $source instanceof TierApiClientInterface
@@ -55,6 +58,7 @@ class CronRunner
             : $source;
         $this->evaluator = $evaluator ?? new CronExpressionEvaluator();
         $this->lockService = $lockService ?? $this->createDefaultLockService();
+        $this->maintenanceLock = $maintenanceLock ?? new MaintenanceModeLockService(dirname(__DIR__, 5));
     }
 
     private function createDefaultLockService(): DistributedLockService
@@ -84,11 +88,17 @@ class CronRunner
     /** @return array<int, array<string, mixed>> */
     public function run(): array
     {
+        if ($this->maintenanceLock->isActive()) {
+            return [];
+        }
         $jobs = $this->fetchActiveJobs();
         $results = [];
         $nowTs = (new DateTimeImmutable())->getTimestamp();
 
         foreach ($jobs as $job) {
+            if ($this->maintenanceLock->isActive()) {
+                break;
+            }
             $jobId = (int) $job['id'];
             $name = (string) $job['name'];
             $lastRunAt = isset($job['last_run_at']) ? (string) $job['last_run_at'] : null;
@@ -208,7 +218,7 @@ class CronRunner
         $expression = isset($job['expression']) ? (string) $job['expression'] : null;
 
         try {
-            $task = $this->instantiateValidatedTask($commandClass);
+            $task = $this->taskResolver->resolve($commandClass);
             $output = $task->run();
             unset($task);
         } catch (Exception|Error $e) {
@@ -230,35 +240,6 @@ class CronRunner
             'duration_ms' => $durationMs,
             'output'      => $output,
         ];
-    }
-
-    private function instantiateValidatedTask(string $commandClass): CronTaskInterface
-    {
-        $cleanClass = trim($commandClass);
-        if (preg_match(self::ALLOWED_TASK_NAMESPACE_REGEX, $cleanClass) !== 1) {
-            throw new DomainException(sprintf(
-                'Command class "%s" is outside the allowed App\\ namespace.',
-                $cleanClass
-            ));
-        }
-        if (!class_exists($cleanClass)) {
-            throw new DomainException(sprintf('Command class "%s" not found.', $cleanClass));
-        }
-        if (!is_subclass_of($cleanClass, CronTaskInterface::class)) {
-            throw new DomainException(sprintf(
-                'Command class "%s" does not implement CronTaskInterface.',
-                $cleanClass
-            ));
-        }
-
-        if ($this->container !== null && $this->container->has($cleanClass)) {
-            $resolved = $this->container->get($cleanClass);
-            if ($resolved instanceof CronTaskInterface) {
-                return $resolved;
-            }
-        }
-
-        return new $cleanClass();
     }
 
     private function cleanupRuntimeMemory(): void

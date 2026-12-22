@@ -1,15 +1,16 @@
 -- For full copyright and license information, please see the LICENSE.md file.
 
 -- ============================================================================
--- Domain Module: User/Invoices - Multi-Tier Fiscal & KSeF FA(3) Schema
+-- Domain Module: User/Invoices - Sales Fiscal & KSeF FA(3) Schema (#70)
 -- ============================================================================
 
--- 1. CRM Sales Invoices (#70: c_mod_invoices_records)
 CREATE TABLE IF NOT EXISTS `c_mod_invoices_records` (
   `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
   `invoice_number` varchar(64) NOT NULL,
+  `draft_code` varchar(64) DEFAULT NULL,
   `subject` varchar(255) NOT NULL DEFAULT '',
-  `invoice_kind` varchar(16) NOT NULL DEFAULT 'VAT' COMMENT 'VAT, ZAL, ROZ, UPR, KOR, KOR_ZAL, KOR_ROZ, PROFORMA',
+  `invoice_kind` varchar(16) NOT NULL DEFAULT 'VAT' COMMENT 'VAT, ZAL, ROZ, UPR, KOR, KOR_ZAL, KOR_ROZ',
+  `tax_regime_preset` varchar(32) NOT NULL DEFAULT 'domestic',
   `invoice_status` varchar(32) NOT NULL DEFAULT 'draft'
     COMMENT 'draft, verification, pending_approval, accepted, cancelled',
   `buyer_entity_type` varchar(16) NOT NULL DEFAULT 'company' COMMENT 'company (COMP) or person (PERS named invoice)',
@@ -17,22 +18,41 @@ CREATE TABLE IF NOT EXISTS `c_mod_invoices_records` (
   `structure_id` int(10) unsigned DEFAULT NULL,
   `company_id` int(10) unsigned DEFAULT NULL,
   `contact_id` int(10) unsigned DEFAULT NULL,
+  `recipient_company_id` int(10) unsigned DEFAULT NULL COMMENT 'FA(3) Podmiot3 Rola=2 Odbiorca (NULL when = Buyer)',
+  `payer_company_id` int(10) unsigned DEFAULT NULL COMMENT 'FA(3) Podmiot3 Rola=5 Platnik (NULL when = Buyer)',
+  `recipient_role_code` tinyint(2) unsigned DEFAULT NULL COMMENT 'FA(3) Podmiot3 Rola 1..11',
+  `quote_id` int(10) unsigned DEFAULT NULL,
+  `proforma_id` int(10) unsigned DEFAULT NULL,
   `order_id` int(10) unsigned DEFAULT NULL,
   `contract_id` int(10) unsigned DEFAULT NULL,
+  `project_id` int(10) unsigned DEFAULT NULL,
+  `ticket_id` int(10) unsigned DEFAULT NULL,
   `corrected_invoice_id` int(10) unsigned DEFAULT NULL,
+  `root_invoice_id` int(10) unsigned DEFAULT NULL,
+  `seller_bank_account_id` int(10) unsigned DEFAULT NULL,
+  `factor_bank_account_id` int(10) unsigned DEFAULT NULL,
   `issue_date` date NOT NULL COMMENT 'FA(3) P_1',
   `issue_place` varchar(128) DEFAULT NULL COMMENT 'FA(3) P_1M',
+  `sale_date_mode` varchar(24) NOT NULL DEFAULT 'single_p6' COMMENT 'single_p6, period_okres_fa, per_line_p6a, none',
   `sale_date` date DEFAULT NULL COMMENT 'FA(3) P_6',
   `period_from` date DEFAULT NULL COMMENT 'FA(3) OkresFa P_6_Od',
   `period_to` date DEFAULT NULL COMMENT 'FA(3) OkresFa P_6_Do',
   `payment_due_date` date DEFAULT NULL,
+  `payment_term_quantity` int(11) DEFAULT NULL COMMENT 'FA(3) TerminOpis Ilosc',
+  `payment_term_unit` varchar(50) DEFAULT NULL COMMENT 'FA(3) TerminOpis Jednostka',
+  `payment_term_event` varchar(255) DEFAULT NULL COMMENT 'FA(3) TerminOpis ZdarzeniePoczatkowe',
   `paid_date` date DEFAULT NULL,
-  `payment_method_code` varchar(16) NOT NULL DEFAULT '6' COMMENT 'FA(3) FormaPlatnosci 1..7',
+  `payment_method_code` varchar(16) NOT NULL DEFAULT '6' COMMENT 'FA(3) FormaPlatnosci 1..7 or other',
+  `payment_method_custom` varchar(255) DEFAULT NULL COMMENT 'FA(3) OpisPlatnosci',
   `payment_status` varchar(32) NOT NULL DEFAULT 'unpaid' COMMENT 'unpaid, partial, paid, overdue, refunded',
   `bank_account_iban` varchar(48) DEFAULT NULL,
-  `currency` varchar(16) NOT NULL DEFAULT 'PLN',
+  `skonto_conditions` varchar(255) DEFAULT NULL COMMENT 'FA(3) WarunkiSkonta',
+  `skonto_amount_desc` varchar(255) DEFAULT NULL COMMENT 'FA(3) WysokoscSkonta',
+  `payment_link_url` varchar(512) DEFAULT NULL COMMENT 'FA(3) LinkDoPlatnosci',
+  `ksef_payment_id` varchar(20) DEFAULT NULL COMMENT 'FA(3) IPKSeF',
+  `currency` varchar(16) NOT NULL DEFAULT '',
   `currency_id` int(10) unsigned NOT NULL DEFAULT 1,
-  `exchange_rate` decimal(18,6) NOT NULL DEFAULT 1.000000 COMMENT 'FA(3) KursWalutyZ',
+  `exchange_rate` decimal(18,6) NOT NULL DEFAULT 1.000000,
   `currency_rate_date` date DEFAULT NULL,
   `currency_table_no` varchar(64) DEFAULT NULL,
   `subtotal` decimal(19,2) NOT NULL DEFAULT 0.00,
@@ -43,37 +63,61 @@ CREATE TABLE IF NOT EXISTS `c_mod_invoices_records` (
   `paid_amount` decimal(19,2) NOT NULL DEFAULT 0.00,
   `remaining_amount` decimal(19,2) NOT NULL DEFAULT 0.00,
   `advance_deducted_gross` decimal(19,2) NOT NULL DEFAULT 0.00,
+  `order_gross_total` decimal(19,2) DEFAULT NULL COMMENT 'FA(3) WartoscZamowienia on ZAL',
+  `amount_before_correction_p15zk` decimal(19,2) DEFAULT NULL COMMENT 'FA(3) P_15ZK on KOR_ZAL / KOR_ROZ',
+  `rate_before_correction_zk` decimal(18,6) DEFAULT NULL COMMENT 'FA(3) KursWalutyZK',
   `is_cash_method_p16` tinyint(1) unsigned NOT NULL DEFAULT 0,
   `is_self_billing_p17` tinyint(1) unsigned NOT NULL DEFAULT 0,
   `is_reverse_charge_p18` tinyint(1) unsigned NOT NULL DEFAULT 0,
   `is_split_payment_p18a` tinyint(1) unsigned NOT NULL DEFAULT 0,
   `is_tax_exempt_p19` tinyint(1) unsigned NOT NULL DEFAULT 0,
+  `tax_exemption_basis_kind` varchar(16) NOT NULL DEFAULT 'act' COMMENT 'act (P_19A), directive (P_19B), other (P_19C)',
   `tax_exemption_legal_basis` varchar(255) DEFAULT NULL,
-  `margin_procedure` varchar(32) NOT NULL DEFAULT 'none'
-    COMMENT 'none, tourism, used_goods, art_works, antiques',
+  `is_triangular_p23` tinyint(1) unsigned NOT NULL DEFAULT 0,
+  `is_receipt_invoice_fp` tinyint(1) unsigned NOT NULL DEFAULT 0,
+  `is_related_party_tp` tinyint(1) unsigned NOT NULL DEFAULT 0,
+  `is_excise_refund` tinyint(1) unsigned NOT NULL DEFAULT 0,
+  `is_oss_procedure` tinyint(1) unsigned NOT NULL DEFAULT 0,
+  `margin_procedure` varchar(32) NOT NULL DEFAULT 'none',
   `correction_reason` varchar(255) DEFAULT NULL,
   `correction_type` tinyint(1) unsigned DEFAULT NULL COMMENT 'FA(3) TypKorekty: 1, 2, 3',
+  `corrected_period_text` varchar(255) DEFAULT NULL,
+  `corrected_number_override` varchar(255) DEFAULT NULL,
+  `incoterms_code` varchar(32) DEFAULT NULL,
+  `delivery_terms_note` varchar(255) DEFAULT NULL,
   `seller_snapshot_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
     CHECK (json_valid(`seller_snapshot_json`)),
   `buyer_snapshot_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
     CHECK (json_valid(`buyer_snapshot_json`)),
+  `recipient_snapshot_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
+    CHECK (json_valid(`recipient_snapshot_json`)),
+  `payer_snapshot_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
+    CHECK (json_valid(`payer_snapshot_json`)),
   `third_parties_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
     CHECK (json_valid(`third_parties_json`)),
+  `authorized_party_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
+    CHECK (json_valid(`authorized_party_json`)),
+  `corrected_seller_snapshot_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
+    CHECK (json_valid(`corrected_seller_snapshot_json`)),
+  `corrected_buyer_snapshot_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
+    CHECK (json_valid(`corrected_buyer_snapshot_json`)),
   `corrected_invoices_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
     CHECK (json_valid(`corrected_invoices_json`)),
+  `advance_order_snapshot_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
+    CHECK (json_valid(`advance_order_snapshot_json`)),
   `tax_buckets_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
     CHECK (json_valid(`tax_buckets_json`)),
   `settlement_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
     CHECK (json_valid(`settlement_json`)),
+  `transaction_terms_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
+    CHECK (json_valid(`transaction_terms_json`)),
   `additional_descriptions_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
     CHECK (json_valid(`additional_descriptions_json`)),
   `structured_attachment_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
     CHECK (json_valid(`structured_attachment_json`)),
   `footer_notes` text DEFAULT NULL,
-  `ksef_issue_mode` varchar(32) NOT NULL DEFAULT 'outside_ksef'
-    COMMENT 'online, offline24, offline_unavailable, emergency, outside_ksef',
-  `ksef_sync_status` varchar(32) NOT NULL DEFAULT 'not_applicable'
-    COMMENT 'not_applicable, pending, queued, processing, accepted, rejected, offline_pending',
+  `ksef_issue_mode` varchar(32) NOT NULL DEFAULT 'outside_ksef',
+  `ksef_sync_status` varchar(32) NOT NULL DEFAULT 'not_applicable',
   `ksef_number` varchar(40) DEFAULT NULL,
   `ksef_session_ref` varchar(64) DEFAULT NULL,
   `ksef_invoice_ref` varchar(64) DEFAULT NULL,
@@ -82,6 +126,7 @@ CREATE TABLE IF NOT EXISTS `c_mod_invoices_records` (
   `ksef_qr_verification_url` varchar(512) DEFAULT NULL,
   `ksef_qr_certificate_url` varchar(768) DEFAULT NULL,
   `ksef_accepted_at` datetime(6) DEFAULT NULL,
+  `ksef_offline_deadline_at` datetime(6) DEFAULT NULL,
   `accepted_at` datetime(6) DEFAULT NULL,
   `accepted_by` int(10) unsigned DEFAULT NULL,
   `is_immutable` tinyint(1) unsigned NOT NULL DEFAULT 0,
@@ -99,10 +144,16 @@ CREATE TABLE IF NOT EXISTS `c_mod_invoices_records` (
   KEY `idx_c_inv_status_issue` (`invoice_status`, `issue_date` DESC),
   KEY `idx_c_inv_kind_buyer` (`invoice_kind`, `buyer_entity_type`),
   KEY `idx_c_inv_company` (`company_id`, `issue_date` DESC),
+  KEY `idx_c_inv_recipient` (`recipient_company_id`, `issue_date` DESC),
+  KEY `idx_c_inv_payer` (`payer_company_id`, `issue_date` DESC),
   KEY `idx_c_inv_contact` (`contact_id`, `issue_date` DESC),
+  KEY `idx_c_inv_proforma` (`proforma_id`),
+  KEY `idx_c_inv_quote` (`quote_id`),
   KEY `idx_c_inv_order` (`order_id`),
   KEY `idx_c_inv_contract` (`contract_id`),
+  KEY `idx_c_inv_project` (`project_id`),
   KEY `idx_c_inv_corrected` (`corrected_invoice_id`),
+  KEY `idx_c_inv_root` (`root_invoice_id`),
   KEY `idx_c_inv_ksef_status` (`ksef_sync_status`, `issue_date`),
   KEY `idx_c_inv_shared_accepted` (`is_shared`, `invoice_status`, `special_access`),
   KEY `fk_c_inv_created_by` (`created_by`),
@@ -111,7 +162,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_invoices_records` (
   CONSTRAINT `fk_c_inv_owner` FOREIGN KEY (`owner`) REFERENCES `c_mod_users_records` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 2. CRM Invoice Line Items (c_mod_invoices_inventory)
 CREATE TABLE IF NOT EXISTS `c_mod_invoices_inventory` (
   `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
   `record_id` int(10) unsigned NOT NULL,
@@ -119,17 +169,22 @@ CREATE TABLE IF NOT EXISTS `c_mod_invoices_inventory` (
   `group_name` varchar(128) DEFAULT NULL,
   `item_type` varchar(32) NOT NULL DEFAULT 'product',
   `item_name` varchar(512) NOT NULL DEFAULT '' COMMENT 'FA(3) P_7 max 512 chars',
+  `sku` varchar(64) DEFAULT NULL COMMENT 'FA(3) Indeks',
   `line_uuid` varchar(50) DEFAULT NULL COMMENT 'FA(3) UU_ID persistent line identifier',
   `pkwiu` varchar(32) DEFAULT NULL,
   `cn_code` varchar(32) DEFAULT NULL,
+  `pkob` varchar(32) DEFAULT NULL,
   `gtin_ean` varchar(32) DEFAULT NULL,
   `gtu_code` varchar(16) DEFAULT NULL COMMENT 'GTU_01..GTU_13',
+  `procedure_code` varchar(32) DEFAULT NULL COMMENT 'FA(3) Procedura',
   `procedure_codes_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
     CHECK (json_valid(`procedure_codes_json`)),
   `supply_date_p6a` date DEFAULT NULL COMMENT 'FA(3) P_6A per-line delivery date',
   `calculation_basis` varchar(16) NOT NULL DEFAULT 'net' COMMENT 'net or gross',
   `is_before_correction` tinyint(1) unsigned NOT NULL DEFAULT 0 COMMENT 'FA(3) StanPrzed: 1=before, 0=after',
-  `currency` varchar(10) NOT NULL DEFAULT 'PLN',
+  `is_mpp_annex15` tinyint(1) unsigned NOT NULL DEFAULT 0 COMMENT 'FA(3) P_12_Zal_15',
+  `is_margin_line` tinyint(1) unsigned NOT NULL DEFAULT 0,
+  `currency` varchar(10) NOT NULL DEFAULT '',
   `exchange_rate` decimal(18,8) NOT NULL DEFAULT 1.00000000,
   `currency_rate_date` date DEFAULT NULL,
   `currency_table_no` varchar(64) DEFAULT NULL,
@@ -146,16 +201,20 @@ CREATE TABLE IF NOT EXISTS `c_mod_invoices_inventory` (
   `discount_snapshot_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
     CHECK (json_valid(`discount_snapshot_json`)),
   `price_after_discount` decimal(28,8) NOT NULL DEFAULT 0.00000000,
-  `purchase_cost` decimal(28,8) NOT NULL DEFAULT 0.00000000 COMMENT 'Acquisition cost for PMarzy margin invoices',
+  `purchase_cost` decimal(28,8) NOT NULL DEFAULT 0.00000000 COMMENT 'Acquisition cost for PMarzy margin lines',
   `margin_percent` decimal(8,2) NOT NULL DEFAULT 0.00,
   `margin_amount` decimal(28,8) NOT NULL DEFAULT 0.00000000,
   `tax_percent` decimal(5,2) NOT NULL DEFAULT 23.00,
+  `oss_vat_rate` decimal(6,2) DEFAULT NULL COMMENT 'FA(3) P_12_XII OSS VAT rate',
+  `excise_amount` decimal(19,2) DEFAULT NULL COMMENT 'FA(3) KwotaAkcyzy',
   `tax_amount` decimal(28,8) NOT NULL DEFAULT 0.00000000 COMMENT 'FA(3) P_11Vat',
   `tax_mode` varchar(20) NOT NULL DEFAULT 'individual',
   `tax_rate_id` int(10) unsigned DEFAULT NULL,
-  `tax_code` varchar(32) NOT NULL DEFAULT '23'
-    COMMENT 'FA(3) P_12 rate code (23, 8, 5, 0 KR, 0 WDT, 0 EX, zw, oo, np I)',
+  `tax_code` varchar(32) NOT NULL DEFAULT '23',
   `gross_amount` decimal(28,8) NOT NULL DEFAULT 0.00000000 COMMENT 'FA(3) P_11A',
+  `paid_amount` decimal(19,2) NOT NULL DEFAULT 0.00,
+  `payment_details_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
+    CHECK (json_valid(`payment_details_json`)),
   `comment` text DEFAULT NULL,
   `sort_order` int(10) unsigned NOT NULL DEFAULT 10,
   `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
@@ -170,7 +229,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_invoices_inventory` (
     REFERENCES `c_mod_invoices_records` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 3. Frozen Canonical FA(3) XML & UPO Archive Vault (c_mod_invoice_ksef_documents)
 CREATE TABLE IF NOT EXISTS `c_mod_invoice_ksef_documents` (
   `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
   `invoice_id` int(10) unsigned NOT NULL,
@@ -190,7 +248,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_invoice_ksef_documents` (
     REFERENCES `c_mod_invoices_records` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 4. Advance Invoice Allocation Ledger (c_rel_invoice_advances: ZAL -> ROZ)
 CREATE TABLE IF NOT EXISTS `c_rel_invoice_advances` (
   `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
   `settlement_invoice_id` int(10) unsigned NOT NULL,
@@ -210,119 +267,20 @@ CREATE TABLE IF NOT EXISTS `c_rel_invoice_advances` (
     REFERENCES `c_mod_invoices_records` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 5. CRM Purchase / Cost Invoices Registry (#72: c_mod_cost_invoices_records - KSeF Subject2)
-CREATE TABLE IF NOT EXISTS `c_mod_cost_invoices_records` (
-  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
-  `internal_number` varchar(64) NOT NULL,
-  `invoice_number` varchar(64) NOT NULL,
-  `ksef_number` varchar(40) DEFAULT NULL,
-  `invoice_kind` varchar(16) NOT NULL DEFAULT 'VAT',
-  `invoice_status` varchar(32) NOT NULL DEFAULT 'verification',
-  `seller_nip` varchar(32) NOT NULL,
-  `seller_name` varchar(255) NOT NULL,
-  `supplier_id` int(10) unsigned DEFAULT NULL,
-  `company_id` int(10) unsigned DEFAULT NULL,
+CREATE TABLE IF NOT EXISTS `c_mod_invoices_records_co_owners` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `record_id` int(10) unsigned NOT NULL,
+  `owner_type` enum('user','structure') NOT NULL DEFAULT 'user',
+  `user_id` int(10) unsigned DEFAULT NULL,
   `structure_id` int(10) unsigned DEFAULT NULL,
-  `issue_date` date NOT NULL,
-  `sale_date` date DEFAULT NULL,
-  `received_at` datetime(6) DEFAULT NULL,
-  `payment_due_date` date DEFAULT NULL,
-  `payment_status` varchar(32) NOT NULL DEFAULT 'unpaid',
-  `seller_iban` varchar(48) DEFAULT NULL,
-  `currency` varchar(16) NOT NULL DEFAULT 'PLN',
-  `exchange_rate` decimal(18,6) NOT NULL DEFAULT 1.000000,
-  `subtotal` decimal(19,2) NOT NULL DEFAULT 0.00,
-  `tax_total` decimal(19,2) NOT NULL DEFAULT 0.00,
-  `grand_total` decimal(19,2) NOT NULL DEFAULT 0.00,
-  `is_split_payment_p18a` tinyint(1) unsigned NOT NULL DEFAULT 0,
-  `fa3_xml` longtext DEFAULT NULL,
-  `xml_sha256_hex` char(64) DEFAULT NULL,
-  `parsed_parties_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
-    CHECK (json_valid(`parsed_parties_json`)),
-  `parsed_lines_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
-    CHECK (json_valid(`parsed_lines_json`)),
-  `description` text DEFAULT NULL,
-  `is_shared` tinyint(1) unsigned NOT NULL DEFAULT 0,
-  `special_access` tinyint(3) unsigned NOT NULL DEFAULT 1,
   `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
-  `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6),
-  `created_by` int(10) unsigned NOT NULL DEFAULT 1,
-  `owner` int(10) unsigned NOT NULL DEFAULT 1,
-  `shared_with` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`shared_with`)),
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_cost_inv_internal` (`internal_number`),
-  UNIQUE KEY `uk_cost_inv_ksef` (`ksef_number`),
-  KEY `idx_cost_inv_seller_nip` (`seller_nip`, `issue_date` DESC),
-  KEY `idx_cost_inv_supplier` (`supplier_id`, `issue_date` DESC),
-  KEY `idx_cost_inv_status` (`invoice_status`, `payment_status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- 7. Helpdesk Portal Shared Invoices Projection (#2070: h_mod_invoices_records)
-CREATE TABLE IF NOT EXISTS `h_mod_invoices_records` (
-  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
-  `crm_invoice_id` int(10) unsigned DEFAULT NULL,
-  `invoice_number` varchar(64) NOT NULL,
-  `invoice_kind` varchar(16) NOT NULL DEFAULT 'VAT',
-  `invoice_status` varchar(32) NOT NULL DEFAULT 'accepted',
-  `buyer_entity_type` varchar(16) NOT NULL DEFAULT 'company',
-  `company_id` int(10) unsigned DEFAULT NULL,
-  `contract_id` int(10) unsigned DEFAULT NULL,
-  `issue_date` date NOT NULL,
-  `sale_date` date DEFAULT NULL,
-  `payment_due_date` date DEFAULT NULL,
-  `payment_status` varchar(32) NOT NULL DEFAULT 'unpaid',
-  `currency` varchar(16) NOT NULL DEFAULT 'PLN',
-  `subtotal` decimal(19,2) NOT NULL DEFAULT 0.00,
-  `tax_total` decimal(19,2) NOT NULL DEFAULT 0.00,
-  `grand_total` decimal(19,2) NOT NULL DEFAULT 0.00,
-  `ksef_number` varchar(40) DEFAULT NULL,
-  `ksef_qr_verification_url` varchar(512) DEFAULT NULL,
-  `is_shared` tinyint(1) unsigned NOT NULL DEFAULT 1,
-  `special_access` tinyint(3) unsigned NOT NULL DEFAULT 1,
-  `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
-  `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6),
-  `created_by` int(10) unsigned NOT NULL DEFAULT 1,
-  `owner` int(10) unsigned NOT NULL DEFAULT 1,
-  `shared_with` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`shared_with`)),
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_h_inv_number` (`invoice_number`),
-  KEY `idx_h_inv_company` (`company_id`, `issue_date` DESC),
-  KEY `idx_h_inv_crm_id` (`crm_invoice_id`),
-  KEY `idx_h_inv_scope` (`special_access`, `company_id`, `id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- 8. Shop Storefront Customer Invoices Projection (#141: s_mod_invoices_records - Inactive by Default)
-CREATE TABLE IF NOT EXISTS `s_mod_invoices_records` (
-  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
-  `crm_invoice_id` int(10) unsigned DEFAULT NULL,
-  `order_id` int(10) unsigned DEFAULT NULL,
-  `company_id` int(10) unsigned DEFAULT NULL,
-  `contact_id` int(10) unsigned DEFAULT NULL,
-  `invoice_number` varchar(64) NOT NULL,
-  `invoice_kind` varchar(16) NOT NULL DEFAULT 'VAT',
-  `invoice_status` varchar(32) NOT NULL DEFAULT 'accepted',
-  `buyer_entity_type` varchar(16) NOT NULL DEFAULT 'person',
-  `issue_date` date NOT NULL,
-  `payment_due_date` date DEFAULT NULL,
-  `payment_status` varchar(32) NOT NULL DEFAULT 'paid',
-  `currency` varchar(16) NOT NULL DEFAULT 'PLN',
-  `subtotal` decimal(19,2) NOT NULL DEFAULT 0.00,
-  `tax_total` decimal(19,2) NOT NULL DEFAULT 0.00,
-  `grand_total` decimal(19,2) NOT NULL DEFAULT 0.00,
-  `ksef_number` varchar(40) DEFAULT NULL,
-  `ksef_qr_verification_url` varchar(512) DEFAULT NULL,
-  `is_shared` tinyint(1) unsigned NOT NULL DEFAULT 1,
-  `special_access` tinyint(3) unsigned NOT NULL DEFAULT 1,
-  `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
-  `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6),
-  `created_by` int(10) unsigned NOT NULL DEFAULT 1,
-  `owner` int(10) unsigned NOT NULL DEFAULT 1,
-  `shared_with` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`shared_with`)),
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_s_inv_number` (`invoice_number`),
-  KEY `idx_s_inv_order` (`order_id`),
-  KEY `idx_s_inv_company` (`company_id`, `issue_date` DESC),
-  KEY `idx_s_inv_contact` (`contact_id`, `issue_date` DESC)
+  UNIQUE KEY `uk_inv_co_user` (`record_id`,`owner_type`,`user_id`),
+  UNIQUE KEY `uk_inv_co_structure` (`record_id`,`owner_type`,`structure_id`),
+  KEY `idx_inv_co_user` (`user_id`,`record_id`),
+  KEY `idx_inv_co_structure` (`structure_id`,`record_id`),
+  CONSTRAINT `fk_inv_co_record` FOREIGN KEY (`record_id`)
+    REFERENCES `c_mod_invoices_records` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `c_mod_invoices_records_relations` (
@@ -335,16 +293,4 @@ CREATE TABLE IF NOT EXISTS `c_mod_invoices_records_relations` (
   KEY `idx_c_inv_rel_fld` (`field_key`,`target_module_id`,`target_record_id`,`record_id`),
   CONSTRAINT `fk_c_inv_rel_rec` FOREIGN KEY (`record_id`)
     REFERENCES `c_mod_invoices_records` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS `c_mod_cost_invoices_records_relations` (
-  `record_id` int(10) unsigned NOT NULL,
-  `field_key` varchar(32) NOT NULL,
-  `target_module_id` smallint(5) unsigned NOT NULL,
-  `target_record_id` bigint(20) unsigned NOT NULL,
-  PRIMARY KEY (`record_id`,`field_key`),
-  KEY `idx_c_cinv_rel_tgt` (`target_module_id`,`target_record_id`,`record_id`),
-  KEY `idx_c_cinv_rel_fld` (`field_key`,`target_module_id`,`target_record_id`,`record_id`),
-  CONSTRAINT `fk_c_cinv_rel_rec` FOREIGN KEY (`record_id`)
-    REFERENCES `c_mod_cost_invoices_records` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

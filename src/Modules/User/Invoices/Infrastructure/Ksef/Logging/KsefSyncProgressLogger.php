@@ -9,25 +9,41 @@ namespace App\Modules\User\Invoices\Infrastructure\Ksef\Logging;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Sync\Infrastructure\Repository\SqlCoreSyncOutboxRepository;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
- * Persists real-time KSeF 2.0 session stages, item counters, 0..100% progress, and redacted HTTP telemetry
- * into both Panel (`p_logs_ksef_sync_records`, #1063) and CRM (`c_logs_ksef_sync_records`, #71) tables.
+ * Persists real-time KSeF 2.0 session stages, item counters, 0..100% progress, and redacted HTTP telemetry.
+ *
+ * Strictly honors 4-tier isolation:
+ * - On `panel` (`p_`), writes directly to `p_logs_ksef_sync_records` (`#1063`).
+ * - On `crm` (`c_`), writes exclusively to local staging `c_logs_ksef_sync_records` and enqueues redacted
+ *   `logs_ksef` telemetry events in `c_core_sync_outbox` for unidirectional collection by Panel (`#1063`).
  */
 final readonly class KsefSyncProgressLogger
 {
+    private const array SYNCABLE_LOG_COLUMNS = [
+        'trace_id', 'direction', 'operation_stage', 'sync_status', 'total_items', 'processed_items',
+        'accepted_items', 'rejected_items', 'progress_percent', 'attempt_number', 'max_attempts',
+        'next_retry_at', 'structure_id', 'seller_nip', 'invoice_module', 'invoice_id', 'invoice_number',
+        'environment_mode', 'ksef_session_ref', 'ksef_invoice_ref', 'ksef_number', 'upo_reference_number',
+        'http_method', 'endpoint_path', 'http_status', 'duration_ms', 'ksef_exception_code',
+        'error_message', 'sanitized_metadata_json',
+    ];
+
+    private AppTier $tier;
+
     public function __construct(
         private PDO $pdo,
         private KsefLogRedactor $redactor = new KsefLogRedactor(),
-        private bool $mirrorToCrmTable = true,
+        ?AppTier $activeTier = null,
     ) {
+        $this->tier = $activeTier ?? (new TierPrefixResolver(pdo: $this->pdo))->resolveTier();
     }
 
     /**
-     * Opens a new KSeF synchronization progress log entry (0% queued/in_progress) and returns its primary ID.
-     *
      * @param array<string, mixed> $context
      */
     public function startOperation(
@@ -63,17 +79,13 @@ final readonly class KsefSyncProgressLogger
             'sanitized_metadata_json' => $metadata,
         ];
 
-        $panelLogId = $this->insertIntoTable(AppTier::panel()->logsTable('ksef_sync'), $row);
-        if ($this->mirrorToCrmTable && $this->tableExists(AppTier::crm()->logsTable('ksef_sync'))) {
-            $this->insertIntoTable(AppTier::crm()->logsTable('ksef_sync'), $row);
-        }
+        $logId = $this->insertIntoTable($this->primaryLogTable(), $row);
+        $this->enqueueToSyncOutboxIfWorkloadTier($logId);
 
-        return $panelLogId;
+        return $logId;
     }
 
     /**
-     * Advances the stage, item counters, progress percentage (0..100%), and HTTP telemetry for an active log row.
-     *
      * @param array<string, mixed> $telemetry
      */
     public function updateProgress(
@@ -111,18 +123,11 @@ final readonly class KsefSyncProgressLogger
             );
         }
 
-        $this->updateTableById(AppTier::panel()->logsTable('ksef_sync'), $logId, $changes);
-        if ($this->mirrorToCrmTable && $this->tableExists(AppTier::crm()->logsTable('ksef_sync'))) {
-            $traceId = $this->findTraceIdByPanelId($logId);
-            if ($traceId !== null) {
-                $this->updateTableByTraceId(AppTier::crm()->logsTable('ksef_sync'), $traceId, $changes);
-            }
-        }
+        $this->updateTableById($this->primaryLogTable(), $logId, $changes);
+        $this->enqueueToSyncOutboxIfWorkloadTier($logId);
     }
 
     /**
-     * Marks a KSeF synchronization operation as 100% completed (or partial_error if rejections > 0).
-     *
      * @param array<string, mixed> $finalTelemetry
      */
     public function markCompleted(
@@ -142,8 +147,6 @@ final readonly class KsefSyncProgressLogger
     }
 
     /**
-     * Records a failure or safety-guard block with sanitized error diagnostics.
-     *
      * @param array<string, mixed> $telemetry
      */
     public function markFailed(
@@ -167,23 +170,113 @@ final readonly class KsefSyncProgressLogger
      */
     public function findLogsForInvoice(int $invoiceId, string $invoiceModule = 'invoices', int $limit = 100): array
     {
-        $panelPrefix = AppTier::panel()->prefix();
+        $table = $this->primaryLogTable();
+        if (!$this->tableExists($table)) {
+            return [];
+        }
         $safeLimit = max(1, min(500, $limit));
         $stmt = $this->pdo->prepare(
             'SELECT `id`, `trace_id`, `direction`, `operation_stage`, `sync_status`, `total_items`, '
             . '`processed_items`, `accepted_items`, `rejected_items`, `progress_percent`, `ksef_session_ref`, '
             . '`ksef_number`, `upo_reference_number`, `http_status`, `duration_ms`, `ksef_exception_code`, '
             . '`error_message`, `sanitized_metadata_json`, `created_at` '
-            . "FROM `{$panelPrefix}logs_ksef_sync_records` WHERE `invoice_module` = :mod AND `invoice_id` = :iid "
+            . "FROM `{$table}` WHERE `invoice_module` = :mod AND `invoice_id` = :iid "
             . 'ORDER BY `id` DESC LIMIT ' . $safeLimit
         );
         $stmt->execute([':mod' => $invoiceModule, ':iid' => $invoiceId]);
+
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
     /**
-     * @param array<string, mixed> $row
+     * Idempotently ingests a synced workload-tier `logs_ksef` payload into Panel's `p_logs_ksef_sync_records`.
+     *
+     * @param array<string, mixed> $payload
      */
+    public static function ingestOutboxLogToPanel(PDO $panelPdo, array $payload): int
+    {
+        $traceId = trim((string) ($payload['trace_id'] ?? ''));
+        if ($traceId === '') {
+            return 0;
+        }
+        $redactor = new KsefLogRedactor();
+        $clean = self::sanitizeOutboxPayload($payload, $redactor);
+
+        $panelLogger = new self($panelPdo, $redactor, AppTier::panel());
+        $panelTable = AppTier::panel()->logsTable('ksef_sync');
+        $existingId = $panelLogger->findIdByTraceId($panelTable, $traceId);
+        if ($existingId !== null) {
+            unset($clean['trace_id']);
+            if ($clean !== []) {
+                $panelLogger->updateTableById($panelTable, $existingId, $clean);
+            }
+
+            return $existingId;
+        }
+
+        return $panelLogger->insertIntoTable($panelTable, $clean);
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
+     */
+    private static function sanitizeOutboxPayload(array $payload, KsefLogRedactor $redactor): array
+    {
+        $clean = [];
+        foreach (self::SYNCABLE_LOG_COLUMNS as $col) {
+            if (!array_key_exists($col, $payload)) {
+                continue;
+            }
+            $val = $payload[$col];
+            if ($col === 'error_message' && is_string($val)) {
+                $val = mb_substr($redactor->redactInlineBearerOrPem($val), 0, 1000, 'UTF-8');
+            } elseif ($col === 'sanitized_metadata_json' && is_string($val) && $val !== '') {
+                $decoded = json_decode($val, true);
+                $val = is_array($decoded)
+                    ? json_encode($redactor->redactArray($decoded), JSON_THROW_ON_ERROR)
+                    : $redactor->redactInlineBearerOrPem($val);
+            }
+            $clean[$col] = $val;
+        }
+
+        return $clean;
+    }
+
+    private function primaryLogTable(): string
+    {
+        $candidate = $this->tier->logsTable('ksef_sync');
+        if ($this->tableExists($candidate)) {
+            return $candidate;
+        }
+        if ($this->tier->isControlPlane() && $this->tableExists(AppTier::crm()->logsTable('ksef_sync'))) {
+            return AppTier::crm()->logsTable('ksef_sync');
+        }
+
+        return $candidate;
+    }
+
+    private function enqueueToSyncOutboxIfWorkloadTier(int $logId): void
+    {
+        if ($this->tier->isControlPlane() || $logId <= 0) {
+            return;
+        }
+        $outboxTable = $this->tier->prefix() . 'core_sync_outbox';
+        $logTable = $this->tier->logsTable('ksef_sync');
+        if (!$this->tableExists($outboxTable) || !$this->tableExists($logTable)) {
+            return;
+        }
+        $cols = implode(', ', array_map(static fn(string $c): string => "`{$c}`", self::SYNCABLE_LOG_COLUMNS));
+        $stmt = $this->pdo->prepare("SELECT {$cols} FROM `{$logTable}` WHERE `id` = :id LIMIT 1");
+        $stmt->execute([':id' => $logId]);
+        $snapshot = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($snapshot)) {
+            return;
+        }
+        (new SqlCoreSyncOutboxRepository($this->pdo, $this->tier))->enqueue('logs_ksef', $logId, 'upsert', $snapshot);
+    }
+
+    /** @param array<string, mixed> $row */
     private function insertIntoTable(string $table, array $row): int
     {
         SqlIdentifierValidator::assertIdentifier($table);
@@ -197,15 +290,12 @@ final readonly class KsefSyncProgressLogger
             $params[":{$col}"] = $val;
         }
         $sql = sprintf('INSERT INTO `%s` (%s) VALUES (%s)', $table, implode(', ', $cols), implode(', ', $placeholders));
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($params);
+        $this->pdo->prepare($sql)->execute($params);
 
         return isset($row['id']) ? (int) $row['id'] : (int) $this->pdo->lastInsertId();
     }
 
-    /**
-     * @param array<string, mixed> $changes
-     */
+    /** @param array<string, mixed> $changes */
     private function updateTableById(string $table, int $id, array $changes): void
     {
         SqlIdentifierValidator::assertIdentifier($table);
@@ -217,37 +307,17 @@ final readonly class KsefSyncProgressLogger
             $params[":{$col}"] = $val;
         }
         $sql = sprintf('UPDATE `%s` SET %s WHERE `id` = :_id', $table, implode(', ', $sets));
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($params);
+        $this->pdo->prepare($sql)->execute($params);
     }
 
-    /**
-     * @param array<string, mixed> $changes
-     */
-    private function updateTableByTraceId(string $table, string $traceId, array $changes): void
+    private function findIdByTraceId(string $table, string $traceId): ?int
     {
         SqlIdentifierValidator::assertIdentifier($table);
-        $sets = [];
-        $params = [':_trace' => $traceId];
-        foreach ($changes as $col => $val) {
-            SqlIdentifierValidator::assertIdentifier($col);
-            $sets[] = "`{$col}` = :{$col}";
-            $params[":{$col}"] = $val;
-        }
-        $sql = sprintf('UPDATE `%s` SET %s WHERE `trace_id` = :_trace', $table, implode(', ', $sets));
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($params);
-    }
-
-    private function findTraceIdByPanelId(int $panelLogId): ?string
-    {
-        $panelPrefix = AppTier::panel()->prefix();
-        $stmt = $this->pdo->prepare("SELECT `trace_id` FROM `{$panelPrefix}logs_ksef_sync_records` WHERE `id` = :id "
-            . "LIMIT 1");
-        $stmt->execute([':id' => $panelLogId]);
+        $stmt = $this->pdo->prepare("SELECT `id` FROM `{$table}` WHERE `trace_id` = :t LIMIT 1");
+        $stmt->execute([':t' => $traceId]);
         $val = $stmt->fetchColumn();
 
-        return is_string($val) && $val !== '' ? $val : null;
+        return $val !== false ? (int) $val : null;
     }
 
     private function tableExists(string $table): bool

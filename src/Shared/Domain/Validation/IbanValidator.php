@@ -14,11 +14,14 @@ use InvalidArgumentException;
  * ISO 13616-1 International Bank Account Number (IBAN) validator and normalizer.
  *
  * Enforces an explicit 2-letter ISO country code + 2 check digits (zero hardcoded regional
- * auto-prefixing), exact per-country length registries, and iterative modulo-97 (`=== 1`)
- * verification without external `bcmath` extension dependencies.
+ * auto-prefixing when country context is absent), optional explicit country-context prefixing for
+ * domestic numeric account numbers (e.g. 26-digit NRB when country context resolves to `PL`, `#479`),
+ * exact per-country length registries, and iterative modulo-97 (`=== 1`) verification.
  */
 final readonly class IbanValidator
 {
+    public const string DEFAULT_INVALID_MESSAGE = 'Please enter a valid IBAN bank account number.';
+
     /** @var array<string, int> Official ISO 13616 IBAN character lengths per 2-letter country code. */
     public const array COUNTRY_LENGTHS = [
         'AD' => 24, 'AE' => 23, 'AL' => 28, 'AT' => 20, 'AZ' => 28, 'BA' => 20, 'BE' => 16,
@@ -38,28 +41,32 @@ final readonly class IbanValidator
 
     /**
      * Strips horizontal spaces and single group hyphens and uppercases an IBAN candidate.
-     * Never prepends a default country code to bare domestic account numbers.
+     * Prepends a 2-letter ISO country code to purely numeric domestic account numbers ONLY when an
+     * explicit `$countryContext` matches that country's exact domestic digit count (`#479`).
      */
-    public static function normalize(string $rawIban): string
+    public static function normalize(string $rawIban, ?string $countryContext = null): string
     {
-        if (preg_match('/[\x00-\x1F\x7F]/', $rawIban) === 1) {
-            return '';
-        }
         $trimmed = trim($rawIban);
-        if ($trimmed === '') {
+        if ($trimmed === '' || preg_match('/[\x00-\x1F\x7F]/', $rawIban) === 1) {
             return '';
         }
         $withoutHyphenGroups = (string) preg_replace('/(?<=[A-Za-z0-9])-(?=[A-Za-z0-9])/', '', $trimmed);
+        $compact = strtoupper((string) preg_replace('/ +/', '', $withoutHyphenGroups));
 
-        return strtoupper((string) preg_replace('/ +/', '', $withoutHyphenGroups));
+        $countryIso = self::resolveCountryCode($countryContext);
+        $isDomesticMatch = $countryIso !== null
+            && preg_match('/^\d+$/', $compact) === 1
+            && (strlen($compact) + 2) === self::COUNTRY_LENGTHS[$countryIso];
+
+        return $isDomesticMatch ? ($countryIso . $compact) : $compact;
     }
 
     /**
      * Verifies ISO 13616 structure, country length, and modulo-97 checksum (`=== 1`).
      */
-    public static function isValid(string $rawIban): bool
+    public static function isValid(string $rawIban, ?string $countryContext = null): bool
     {
-        $compact = self::normalize($rawIban);
+        $compact = self::normalize($rawIban, $countryContext);
         if (preg_match('/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/', $compact) !== 1) {
             return false;
         }
@@ -77,20 +84,51 @@ final readonly class IbanValidator
     }
 
     /**
+     * Formats a normalized IBAN into human-readable 4-character blocks (e.g. `PL61 1090 1014 ...`).
+     */
+    public static function formatBlocks(string $rawIban, ?string $countryContext = null): string
+    {
+        $compact = self::normalize($rawIban, $countryContext);
+        if ($compact === '') {
+            return '';
+        }
+
+        return trim(chunk_split($compact, 4, ' '));
+    }
+
+    /**
      * Normalizes and validates an optional IBAN string, returning `null` when empty or throwing on invalid input.
      *
      * @throws InvalidArgumentException When non-empty input fails ISO 13616 validation.
      */
-    public static function normalizeOrNull(?string $rawIban): ?string
-    {
+    public static function normalizeOrNull(
+        ?string $rawIban,
+        ?string $countryContext = null,
+        ?string $errorMessage = null,
+    ): ?string {
         if ($rawIban === null || trim($rawIban) === '') {
             return null;
         }
-        if (!self::isValid($rawIban)) {
-            throw new InvalidArgumentException('Please enter a valid IBAN bank account number with country prefix.');
+        if (!self::isValid($rawIban, $countryContext)) {
+            throw new InvalidArgumentException(
+                $errorMessage ?? 'Please enter a valid IBAN bank account number with country prefix.'
+            );
         }
 
-        return self::normalize($rawIban);
+        return self::normalize($rawIban, $countryContext);
+    }
+
+    public static function resolveCountryCode(?string $countryContext): ?string
+    {
+        if ($countryContext === null || trim($countryContext) === '') {
+            return null;
+        }
+        if (TaxIdentifierValidator::isPolishCountryContext($countryContext)) {
+            return 'PL';
+        }
+        $candidate = strtoupper(trim($countryContext));
+
+        return isset(self::COUNTRY_LENGTHS[$candidate]) ? $candidate : null;
     }
 
     private static function computeMod97(string $rearranged): int
@@ -102,7 +140,7 @@ final readonly class IbanValidator
             if ($ch >= '0' && $ch <= '9') {
                 $remainder = ($remainder * 10 + (ord($ch) - 48)) % 97;
             } else {
-                $val = ord($ch) - 55; // 'A' (65) -> 10 .. 'Z' (90) -> 35
+                $val = ord($ch) - 55;
                 $remainder = ($remainder * 100 + $val) % 97;
             }
         }

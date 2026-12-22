@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:1cb9d019-61b9-5764-8c08-b2ad9521ecf3",
+  "serialNumber": "urn:uuid:80d7af89-4fd4-58fc-9c57-7790bec55ee7",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-20T15:41:20.606Z",
+    "timestamp": "2026-12-22T18:12:29.587Z",
     "tools": [
       {
         "vendor": "Ammonly",
@@ -14,9 +14,9 @@
     ],
     "component": {
       "type": "application",
-      "bom-ref": "pkg:generic/ammonly@0.0.19",
+      "bom-ref": "pkg:generic/ammonly@0.0.20",
       "name": "ammonly",
-      "version": "0.0.19",
+      "version": "0.0.20",
       "licenses": [
         {
           "license": {
@@ -36,7 +36,7 @@
       },
       {
         "name": "ammonly:git:commit",
-        "value": "a74acb09520de37c2f9606dddd3d3e12bc6835ec"
+        "value": "1234e48cd069d295db552d8fe1ea44bf344d8c69"
       }
     ]
   },
@@ -575,10 +575,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:composer/twig/twig@3.31.1",
+      "bom-ref": "pkg:composer/twig/twig@3.32.1",
       "name": "twig/twig",
-      "version": "3.31.1",
-      "purl": "pkg:composer/twig/twig@3.31.1",
+      "version": "3.32.1",
+      "purl": "pkg:composer/twig/twig@3.32.1",
       "licenses": [
         {
           "license": {
@@ -631,10 +631,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:composer/yiisoft/assets@5.1.2",
+      "bom-ref": "pkg:composer/yiisoft/assets@5.2.0",
       "name": "yiisoft/assets",
-      "version": "5.1.2",
-      "purl": "pkg:composer/yiisoft/assets@5.1.2",
+      "version": "5.2.0",
+      "purl": "pkg:composer/yiisoft/assets@5.2.0",
       "licenses": [
         {
           "license": {
@@ -855,10 +855,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:composer/yiisoft/hydrator-validator@2.0.2",
+      "bom-ref": "pkg:composer/yiisoft/hydrator-validator@2.1.0",
       "name": "yiisoft/hydrator-validator",
-      "version": "2.0.2",
-      "purl": "pkg:composer/yiisoft/hydrator-validator@2.0.2",
+      "version": "2.1.0",
+      "purl": "pkg:composer/yiisoft/hydrator-validator@2.1.0",
       "licenses": [
         {
           "license": {
@@ -869,10 +869,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:composer/yiisoft/hydrator@1.6.3",
+      "bom-ref": "pkg:composer/yiisoft/hydrator@1.7.0",
       "name": "yiisoft/hydrator",
-      "version": "1.6.3",
-      "purl": "pkg:composer/yiisoft/hydrator@1.6.3",
+      "version": "1.7.0",
+      "purl": "pkg:composer/yiisoft/hydrator@1.7.0",
       "licenses": [
         {
           "license": {
@@ -1079,10 +1079,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:composer/yiisoft/session@3.0.3",
+      "bom-ref": "pkg:composer/yiisoft/session@3.0.4",
       "name": "yiisoft/session",
-      "version": "3.0.3",
-      "purl": "pkg:composer/yiisoft/session@3.0.3",
+      "version": "3.0.4",
+      "purl": "pkg:composer/yiisoft/session@3.0.4",
       "licenses": [
         {
           "license": {
@@ -1149,10 +1149,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:composer/yiisoft/validator@2.6.2",
+      "bom-ref": "pkg:composer/yiisoft/validator@2.6.3",
       "name": "yiisoft/validator",
-      "version": "2.6.2",
-      "purl": "pkg:composer/yiisoft/validator@2.6.2",
+      "version": "2.6.3",
+      "purl": "pkg:composer/yiisoft/validator@2.6.3",
       "licenses": [
         {
           "license": {
@@ -1482,7 +1482,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:generic/ammonly@0.0.19",
+      "ref": "pkg:generic/ammonly@0.0.20",
       "dependsOn": [
         "pkg:composer/bacon/bacon-qr-code@3.1.1",
         "pkg:composer/brick/math@1.0.0",
@@ -1522,11 +1522,11 @@
         "pkg:composer/symfony/polyfill-php85@1.44.0",
         "pkg:composer/symfony/service-contracts@3.8.1",
         "pkg:composer/symfony/string@8.2.2",
-        "pkg:composer/twig/twig@3.31.1",
+        "pkg:composer/twig/twig@3.32.1",
         "pkg:composer/yiisoft/access@2.0.2",
         "pkg:composer/yiisoft/aliases@3.1.2",
         "pkg:composer/yiisoft/arrays@3.2.2",
-        "pkg:composer/yiisoft/assets@5.1.2",
+        "pkg:composer/yiisoft/assets@5.2.0",
         "pkg:composer/yiisoft/auth@3.3.2",
         "pkg:composer/yiisoft/cache-file@3.2.0",
         "pkg:composer/yiisoft/cache@3.2.0",
@@ -1542,8 +1542,8 @@
         "pkg:composer/yiisoft/files@2.1.1",
         "pkg:composer/yiisoft/friendly-exception@1.2.1",
         "pkg:composer/yiisoft/http@1.4.0",
-        "pkg:composer/yiisoft/hydrator-validator@2.0.2",
-        "pkg:composer/yiisoft/hydrator@1.6.3",
+        "pkg:composer/yiisoft/hydrator-validator@2.1.0",
+        "pkg:composer/yiisoft/hydrator@1.7.0",
         "pkg:composer/yiisoft/i18n@1.2.3",
         "pkg:composer/yiisoft/injector@1.2.2",
         "pkg:composer/yiisoft/json@1.1.1",
@@ -1558,12 +1558,12 @@
         "pkg:composer/yiisoft/router-fastroute@4.0.3",
         "pkg:composer/yiisoft/router@4.1.0",
         "pkg:composer/yiisoft/security@1.2.0",
-        "pkg:composer/yiisoft/session@3.0.3",
+        "pkg:composer/yiisoft/session@3.0.4",
         "pkg:composer/yiisoft/strings@2.8.0",
         "pkg:composer/yiisoft/translator-message-db@1.1.0",
         "pkg:composer/yiisoft/translator@3.2.2",
         "pkg:composer/yiisoft/user@2.3.2",
-        "pkg:composer/yiisoft/validator@2.6.2",
+        "pkg:composer/yiisoft/validator@2.6.3",
         "pkg:npm/%40event-calendar/core@5.24.0",
         "pkg:npm/%40floating-ui/dom@1.8.0",
         "pkg:npm/%40fortawesome/fontawesome-free@6.7.2",

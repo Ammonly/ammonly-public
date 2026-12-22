@@ -64,8 +64,14 @@ INSERT INTO `c_core_menu_records` (
     -- 7. Accounting (Ksiegowosc)
     (3550, 3010, 3, 'group_accounting', 'group', 'Accounting', NULL, 'bi bi-calculator', 700, 1, 1, 1),
     (3335, 3550, 3, 'invoices', 'view', 'Invoices', '/invoices', 'bi bi-receipt-cutoff', 10, 1, 1, 1),
+    (3336, 3550, 3, 'proforma_invoices', 'view', 'Proforma Invoices',
+     '/proforma-invoices', 'bi bi-file-earmark-ruled', 15, 1, 1, 1),
     (3338, 3550, 3, 'cost_invoices', 'view', 'Purchase Invoices',
      '/cost-invoices', 'bi bi-file-earmark-arrow-down', 20, 1, 1, 1),
+    (3342, 3550, 3, 'invoice_payments', 'view', 'Payments & Settlements',
+     '/invoice-payments', 'bi bi-cash-coin', 25, 1, 1, 1),
+    (3345, 3550, 3, 'bank_accounts', 'view', 'Bank Accounts',
+     '/bank-accounts', 'bi bi-bank2', 30, 1, 1, 1),
 
     -- 8. Products & Services (Produkty i uslugi)
     (3600, 3010, 3, 'group_catalog', 'group', 'Products & Services', NULL, 'bi bi-box-seam', 800, 1, 1, 1),

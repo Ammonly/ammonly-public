@@ -235,7 +235,7 @@ final readonly class SystemLevelResolver implements SystemLevelResolverInterface
     public function adaptFieldsForLevel(array $fields, string $level): array
     {
         $targetPrefix = $this->resolvePrefix($level);
-        $targetUserTable = AppTier::fromPrefix($targetPrefix)->usersTable();
+        $targetUserTable = AppTier::requireFromPrefix($targetPrefix)->usersTable();
         $adapted = [];
 
         foreach ($fields as $field) {

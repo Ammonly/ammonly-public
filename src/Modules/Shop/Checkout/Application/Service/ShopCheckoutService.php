@@ -203,7 +203,6 @@ final readonly class ShopCheckoutService
         $resolvedUserId = $this->entityResolver->resolveOrProvisionCheckoutUser(
             $authUserId, $c, $companyId, $contactId
         );
-        $orderNumber = $this->generateOrderNumber();
         $shippingMethod = $matrix->resolveEffectiveShippingMethod($cart->hasPhysicalItems(), $formData);
         $shipMeta = $this->methodRepo->findShippingMethodByCode($shippingMethod) ?? [];
         $defaultPay = (string) ($this->methodRepo->findActivePaymentMethods($c['orderType'])[0]['code'] ?? 'transfer');
@@ -227,6 +226,7 @@ final readonly class ShopCheckoutService
             $authUserId, $basePayableGross, $paymentMethod, $formData, $cart,
             ($payMeta['gateway_driver'] ?? '') === 'trade_credit'
         );
+        $orderNumber = $this->generateOrderNumber();
 
         $projected = (new StorefrontCheckoutCurrencyProjector($currencySvc))->projectOrderSettlement(
             $cart, $this->taxService, $priceCalc, $settlement, [

@@ -349,8 +349,8 @@ return [
             'verification'     => ['label' => 'In Verification', 'color' => 'info', 'stage_category' => 'open'],
             'pending_approval' => ['label' => 'Pending Approval', 'color' => 'warning', 'stage_category' => 'open'],
             'accepted'         => [
-                'label' => 'Accepted', 'color' => 'success', 'stage_category' => 'won',
-                'locks_record_edit' => 1, 'required_transition_action' => 'approve_invoice',
+                'label' => 'Accepted', 'color' => 'success', 'stage_category' => 'won', 'locks_record_edit' => 1,
+                'is_lock_irreversible' => 1, 'required_transition_action' => 'approve_invoice',
                 'lock_exempt_fields' => [
                     'payment_status', 'paid_amount', 'remaining_amount', 'paid_date', 'is_shared', 'owner', 'co_owners',
                 ],

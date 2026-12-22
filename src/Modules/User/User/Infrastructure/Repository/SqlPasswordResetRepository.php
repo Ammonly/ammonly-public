@@ -9,6 +9,7 @@ namespace App\Modules\User\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Security\Password\PasswordTimingEqualizer;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Session\Infrastructure\Handler\SessionLifecycleArchiver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -198,9 +199,7 @@ final readonly class SqlPasswordResetRepository
         string $userType = 'administrator'
     ): void {
         unset($userType);
-        $argonSupported = defined('PASSWORD_ARGON2ID');
-        $algo = $argonSupported ? PASSWORD_ARGON2ID : PASSWORD_DEFAULT;
-        $hashed = password_hash($newPassword, $algo);
+        $hashed = PasswordTimingEqualizer::hash($newPassword);
 
         $ownsTransaction = !$this->pdo->inTransaction();
         if ($ownsTransaction) {

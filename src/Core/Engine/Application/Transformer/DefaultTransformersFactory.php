@@ -131,6 +131,7 @@ final class DefaultTransformersFactory
             new SuperuserTransformer(),
             new VirtualCompositeTransformer(),
             new VirtualRelationOmniboxTransformer(),
+            new CounterpartyRolesTransformer(),
             new EncryptedStringTransformer(),
             new QrCodeTransformer(),
             new EditorTransformer(),

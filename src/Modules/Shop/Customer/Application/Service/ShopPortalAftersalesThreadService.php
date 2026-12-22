@@ -71,6 +71,20 @@ final readonly class ShopPortalAftersalesThreadService
     }
 
     /**
+     * Pre-validates an uploaded RMA complaint attachment (size, magic bytes, image dimensions) before DB writes.
+     */
+    public function assertValidComplaintAttachment(?UploadedFileInterface $photo): void
+    {
+        if ($photo === null || $photo->getError() === UPLOAD_ERR_NO_FILE) {
+            return;
+        }
+        if ($photo->getError() !== UPLOAD_ERR_OK) {
+            throw new InvalidArgumentException('Uploaded file transfer failed.');
+        }
+        $this->uploadValidator?->validateOnly($photo, ['image', 'pdf']);
+    }
+
+    /**
      * Posts a customer RMA message (+ optional magic-byte validated defect photo) to `s_mod_complaint_comments_records`
      * and enqueues immediate sync to `#85/#2085 Comments`.
      */

@@ -139,20 +139,28 @@ final readonly class KsefQrCodeBuilderService
         $certSerial = trim((string) ($qrOptions['offline_cert_serial'] ?? ''));
         $privKeyPem = trim((string) ($qrOptions['offline_private_key_pem'] ?? ''));
         if ($certSerial !== '' && $privKeyPem !== '') {
+            $rawCtxType = trim((string) ($qrOptions['context_type'] ?? 'Nip'));
+            $ctxType = in_array($rawCtxType, ['Nip', 'InternalId', 'NipVatUe'], true) ? $rawCtxType : 'Nip';
+            $rawCtxVal = trim((string) ($qrOptions['context_value'] ?? ''));
+            $ctxValue = $rawCtxVal !== '' && preg_match('/^[A-Za-z0-9-]{2,32}$/', $rawCtxVal) === 1
+                ? $rawCtxVal
+                : $sellerNip;
             $hostAndPath = (string) preg_replace('#^https?://#i', '', $qrBaseUrl);
             $unsignedPath = sprintf(
-                '%s/certificate/Nip/%s/%s/%s/%s',
+                '%s/certificate/%s/%s/%s/%s/%s',
                 $hostAndPath,
-                $sellerNip,
+                $ctxType,
+                $ctxValue,
                 $sellerNip,
                 $certSerial,
                 $hashB64Url
             );
             $signature = $this->crypto->signQrVerificationPayload($unsignedPath, $privKeyPem);
             $qr2Url = sprintf(
-                '%s/certificate/Nip/%s/%s/%s/%s/%s',
+                '%s/certificate/%s/%s/%s/%s/%s/%s',
                 $qrBaseUrl,
-                $sellerNip,
+                $ctxType,
+                $ctxValue,
                 $sellerNip,
                 $certSerial,
                 $hashB64Url,

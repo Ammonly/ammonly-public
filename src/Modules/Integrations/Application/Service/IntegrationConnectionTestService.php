@@ -15,6 +15,7 @@ use App\Modules\Integrations\Infrastructure\Currency\NbpExchangeRatesClient;
 use App\Modules\Integrations\Infrastructure\Repository\SqlIntegrationDiagnosticRepository;
 use App\Modules\Integrations\Infrastructure\Security\SsrfProtectionClient;
 use App\Modules\Integrations\Infrastructure\Security\SsrfProtectionClientInterface;
+use App\Modules\Integrations\Infrastructure\Tax\EcTedbVatRatesClient;
 use Exception;
 use PDO;
 
@@ -123,8 +124,9 @@ final readonly class IntegrationConnectionTestService
     private function executeExternalProbe(string $driver, string $apiUrl, PDO $conn, string $prefix): array
     {
         try {
-            if ($driver === 'nbp_rates_a' || $driver === 'ecb_rates') {
-                return $this->probeExchangeRateProvider($driver, $apiUrl, $conn, $prefix);
+            $customResult = $this->executeDedicatedDriverProbe($driver, $apiUrl, $conn, $prefix);
+            if ($customResult !== null) {
+                return $customResult;
             }
 
             $resp = $this->httpClient->get($apiUrl, ['User-Agent' => 'Ammonly/1.0'], 5);
@@ -138,6 +140,21 @@ final readonly class IntegrationConnectionTestService
         }
 
         return [false, $errMsg];
+    }
+
+    /**
+     * @return ?array{0: bool, 1: string}
+     */
+    private function executeDedicatedDriverProbe(string $driver, string $apiUrl, PDO $conn, string $prefix): ?array
+    {
+        if ($driver === 'nbp_rates_a' || $driver === 'ecb_rates') {
+            return $this->probeExchangeRateProvider($driver, $apiUrl, $conn, $prefix);
+        }
+        if ($driver === EcTedbVatRatesClient::DRIVER_KEY) {
+            return $this->probeTedbVatRatesProvider($apiUrl, $conn, $prefix);
+        }
+
+        return null;
     }
 
     /**
@@ -170,6 +187,22 @@ final readonly class IntegrationConnectionTestService
             $res['table'],
             $res['effective_date'],
             count($res['rates'])
+        );
+
+        return [true, $msg];
+    }
+
+    /**
+     * @return array{0: bool, 1: string}
+     */
+    private function probeTedbVatRatesProvider(string $apiUrl, PDO $conn, string $prefix): array
+    {
+        $client = new EcTedbVatRatesClient($this->httpClient, $apiUrl, $conn, $prefix);
+        $res = $client->fetchEuVatRates(null, ['DE', 'PL']);
+        $msg = sprintf(
+            'EC TEDB (%s) verified (%d member states).',
+            $res['situation_on'],
+            count($res['rates_by_country'])
         );
 
         return [true, $msg];

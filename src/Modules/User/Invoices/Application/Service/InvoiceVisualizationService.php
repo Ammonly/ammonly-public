@@ -13,9 +13,13 @@ use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Exception\RecordNotFoundException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Modules\User\Invoices\Application\Security\InvoiceRecordAuthorizationGuard;
+use App\Modules\User\Invoices\Domain\Enum\CalculationBasis;
+use App\Modules\User\Invoices\Domain\Enum\InvoiceKind;
 use App\Modules\User\Invoices\Domain\Enum\InvoiceStatus;
 use App\Modules\User\Invoices\Domain\Enum\MarginProcedure;
 use App\Modules\User\Invoices\Domain\Repository\InvoicePersistenceRepositoryInterface;
+use App\Modules\User\Invoices\Domain\Service\CorrectionComparisonCalculator;
+use App\Modules\User\Invoices\Infrastructure\Repository\SqlInvoicePersistenceRepository;
 
 /**
  * Compiles XML-faithful "Invoice Visualization" ("Wizualizacja faktury") HTML & structured context.
@@ -168,9 +172,15 @@ final readonly class InvoiceVisualizationService
         array $qrOptions,
     ): array {
         $lines = $parsedXml !== null ? $parsedXml['lines'] : $this->repository->findInvoiceLines($invoiceId);
+        $kindStr = (string) ($parsedXml['invoice_kind'] ?? $invoice['invoice_kind'] ?? 'VAT');
+        $kindEnum = InvoiceKind::tryFrom($kindStr) ?? InvoiceKind::Vat;
+        $margin = MarginProcedure::tryFrom((string) ($invoice['margin_procedure'] ?? 'none')) ?? MarginProcedure::None;
+        $correctionSections = $kindEnum->isCorrection()
+            ? $this->buildCorrectionSections($invoiceId, $invoice, $margin)
+            : null;
         $seller = $parsedXml['seller'] ?? $this->decodeParty($invoice['seller_snapshot_json'] ?? null);
         $buyer = $parsedXml['buyer'] ?? $this->decodeParty($invoice['buyer_snapshot_json'] ?? null);
-        $margin = MarginProcedure::tryFrom((string) ($invoice['margin_procedure'] ?? 'none')) ?? MarginProcedure::None;
+        [$recipient, $payer] = $this->extractRecipientAndPayer($invoice, $parsedXml);
         $isMargin = $margin->isMarginActive() || !empty($parsedXml['is_margin_scheme']);
         $exemption = trim((string) (
             $parsedXml['exemption_basis']
@@ -198,8 +208,57 @@ final readonly class InvoiceVisualizationService
             'exemption_basis'   => $exemption,
             'seller'            => $seller,
             'buyer'             => $buyer,
-            'lines'             => $lines,
-            'qr_html'           => $isAccepted ? $this->qrBuilder->renderQrBlockHtml($invoice, $qrOptions) : '',
+            'recipient'         => $recipient,
+            'payer'             => $payer,
+            'lines'               => $lines,
+            'correction_sections' => $correctionSections,
+            'qr_html'             => $isAccepted ? $this->qrBuilder->renderQrBlockHtml($invoice, $qrOptions) : '',
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $invoice
+     * @return array{
+     *     before_lines: list<array<string, mixed>>,
+     *     after_lines: list<array<string, mixed>>,
+     *     change_lines: list<array<string, mixed>>
+     * }|null
+     */
+    private function buildCorrectionSections(int $invoiceId, array $invoice, MarginProcedure $margin): ?array
+    {
+        $afterStored = $this->repository->findInvoiceLines($invoiceId);
+        $embeddedBefore = array_values(array_filter(
+            $afterStored,
+            static fn (array $r): bool => ((int) ($r['is_before_correction'] ?? 0)) === 1
+        ));
+        if ($embeddedBefore !== []) {
+            $beforeLines = $embeddedBefore;
+        } else {
+            $prevId = null;
+            if ($this->repository instanceof SqlInvoicePersistenceRepository) {
+                $prevId = $this->repository->findPrecedingAcceptedStateInvoiceId($invoiceId, $invoice);
+            } elseif (!empty($invoice['corrected_invoice_id'])) {
+                $prevId = (int) $invoice['corrected_invoice_id'];
+            }
+            $beforeLines = $prevId !== null && $prevId > 0 ? $this->repository->findInvoiceLines($prevId) : [];
+        }
+        if ($beforeLines === []) {
+            return null;
+        }
+        $basis = CalculationBasis::tryFrom((string) ($invoice['calculation_basis'] ?? 'net')) ?? CalculationBasis::Net;
+        $comp = (new CorrectionComparisonCalculator())->compare(
+            $beforeLines,
+            $afterStored,
+            $basis,
+            (string) ($invoice['currency'] ?? 'PLN'),
+            (string) ($invoice['exchange_rate'] ?? '1.000000'),
+            $margin
+        );
+
+        return [
+            'before_lines' => $comp['before_lines'],
+            'after_lines'  => $comp['after_lines'],
+            'change_lines' => $comp['change_lines'],
         ];
     }
 
@@ -246,5 +305,30 @@ final readonly class InvoiceVisualizationService
         }
 
         return [];
+    }
+
+    /**
+     * @param array<string, mixed>      $invoice
+     * @param array<string, mixed>|null $parsedXml
+     * @return array{0: array<string, mixed>, 1: array<string, mixed>}
+     */
+    private function extractRecipientAndPayer(array $invoice, ?array $parsedXml): array
+    {
+        $recipient = $this->decodeParty($invoice['recipient_snapshot_json'] ?? null);
+        $payer = $this->decodeParty($invoice['payer_snapshot_json'] ?? null);
+        $third = $parsedXml['third_parties'] ?? $this->decodeParty($invoice['third_parties_json'] ?? null);
+        foreach (is_array($third) ? $third : [] as $tp) {
+            if (!is_array($tp)) {
+                continue;
+            }
+            $role = (int) ($tp['role'] ?? 0);
+            if ($role === 2 && empty($recipient['name'])) {
+                $recipient = $tp;
+            } elseif ($role === 5 && empty($payer['name'])) {
+                $payer = $tp;
+            }
+        }
+
+        return [$recipient, $payer];
     }
 }

@@ -277,5 +277,61 @@ final class BaselineCommerceMethodRegistrar
             'commerce.invoices.ksef_submit', 'POST', '/api/v1/invoices/{id}/ksef-submit', 'Invoices',
             accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $crmOnly
         ));
+        $catalog->register(new ApiMethodDefinition(
+            'commerce.proforma_invoices.convert', 'POST', '/api/v1/proforma-invoices/{id}/convert', 'ProformaInvoices',
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $crmOnly
+        ));
+        $catalog->register(new ApiMethodDefinition(
+            'commerce.proforma_invoices.visualization',
+            'GET',
+            '/api/v1/proforma-invoices/{id}/visualization',
+            'ProformaInvoices',
+            accessLevel: ApiAccessLevel::Authenticated,
+            allowedTiers: $crmOnly
+        ));
+        $catalog->register(new ApiMethodDefinition(
+            'commerce.cost_invoices.visualization',
+            'GET',
+            '/api/v1/cost-invoices/{id}/visualization',
+            'CostInvoices',
+            accessLevel: ApiAccessLevel::Authenticated,
+            allowedTiers: $crmOnly
+        ));
+        $catalog->register(new ApiMethodDefinition(
+            'commerce.invoice_payments.allocate',
+            'POST',
+            '/api/v1/invoice-payments/{id}/allocate',
+            'InvoicePayments',
+            accessLevel: ApiAccessLevel::Authenticated,
+            allowedTiers: $crmOnly
+        ));
+        $catalog->register(new ApiMethodDefinition(
+            'commerce.invoice_payments.settleable_documents',
+            'GET',
+            '/api/v1/invoice-payments/{id}/settleable-documents',
+            'InvoicePayments',
+            accessLevel: ApiAccessLevel::Authenticated,
+            allowedTiers: $crmOnly
+        ));
+        $catalog->register(new ApiMethodDefinition(
+            'commerce.ksef.readiness', 'GET', '/api/v1/ksef/readiness', 'Invoices',
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $crmOnly
+        ));
+        $catalog->register(new ApiMethodDefinition(
+            'commerce.ksef.sync', 'POST', '/api/v1/ksef/sync', 'Invoices',
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $crmOnly
+        ));
+        $catalog->register(new ApiMethodDefinition(
+            'commerce.ksef.qr_verify', 'POST', '/api/v1/ksef/qr-verify', 'CostInvoices',
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $crmOnly
+        ));
+        $catalog->register(new ApiMethodDefinition(
+            'commerce.accounting.counterparty_snapshot',
+            'GET',
+            '/api/v1/accounting/counterparty-snapshot',
+            'Invoices',
+            accessLevel: ApiAccessLevel::Authenticated,
+            allowedTiers: $crmOnly
+        ));
     }
 }

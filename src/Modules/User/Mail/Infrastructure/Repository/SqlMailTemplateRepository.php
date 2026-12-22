@@ -354,6 +354,6 @@ final class SqlMailTemplateRepository implements MailTemplateRepositoryInterface
             return $this->tierId;
         }
 
-        return AppTier::fromPrefix($prefix)->tierId();
+        return AppTier::requireFromPrefix($prefix)->tierId();
     }
 }

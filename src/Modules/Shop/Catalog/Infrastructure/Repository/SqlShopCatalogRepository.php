@@ -253,7 +253,10 @@ final readonly class SqlShopCatalogRepository implements ShopCatalogRepositoryIn
 
     private function selectServicesSql(): string
     {
-        return self::SQL_SELECT . self::SERVICE_COLS . ', sup.`name` AS `supplier_name`, '
+        $servCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->tablePrefix . 'mod_services_records');
+        $extra = isset($servCols['tax_class']) ? ', s.`tax_class`' : '';
+
+        return self::SQL_SELECT . self::SERVICE_COLS . $extra . ', sup.`name` AS `supplier_name`, '
             . 'sup.`logo_url` AS `supplier_logo_url`, sup.`slug` AS `supplier_slug` '
             . "FROM `{$this->tablePrefix}mod_services_records` s "
             . "LEFT JOIN `{$this->tablePrefix}mod_suppliers_records` sup ON s.`supplier_id` = sup.`id` ";
@@ -264,6 +267,9 @@ final readonly class SqlShopCatalogRepository implements ShopCatalogRepositoryIn
         $prodCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->tablePrefix . 'mod_products_records');
         $catCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->tablePrefix . 'mod_categories_records');
         $extra = isset($prodCols['google_product_category']) ? ', p.`google_product_category`' : '';
+        if (isset($prodCols['tax_class'])) {
+            $extra .= ', p.`tax_class`';
+        }
         $catJoin = '';
         if (isset($catCols['google_product_category'])) {
             $extra .= ', cat.`google_product_category` AS `category_google_product_category`';

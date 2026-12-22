@@ -8,17 +8,19 @@ namespace App\Core\Security\Sso\Infrastructure;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Access\Application\Service\DefaultUserRoleAssignmentResolver;
-use App\Core\Access\Infrastructure\Compiler\AccessRuleCompiler;
+use App\Core\Access\{
+    Application\Service\DefaultUserRoleAssignmentResolver, Infrastructure\Compiler\AccessRuleCompiler
+};
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\Security\Sso\Domain\Repository\FederatedIdentityRepositoryInterface;
+use App\Core\Security\{
+    Password\PasswordTimingEqualizer, Sso\Domain\Repository\FederatedIdentityRepositoryInterface
+};
 use App\Core\Session\Infrastructure\Handler\SessionLifecycleArchiver;
-use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\User\Domain\Model\User;
-use App\Modules\User\Infrastructure\Repository\{
-    SqlUserColumnCapabilityInspector, SqlUserRepository, UserEntityHydrator
+use App\Core\Tier\{Application\Service\TierPrefixResolver, Domain\Model\AppTier};
+use App\Modules\User\{
+    Domain\Model\User, Infrastructure\Repository\SqlUserColumnCapabilityInspector,
+    Infrastructure\Repository\SqlUserRepository, Infrastructure\Repository\UserEntityHydrator
 };
 use Exception;
 use InvalidArgumentException;
@@ -26,9 +28,7 @@ use PDO;
 use PDOException;
 use UnexpectedValueException;
 
-/**
- * Multi-tier SQL repository for federated identity links and Just-In-Time (JIT) user provisioning.
- */
+/** Multi-tier SQL repository for federated identity links and Just-In-Time (JIT) user provisioning. */
 final readonly class SqlFederatedIdentityRepository implements FederatedIdentityRepositoryInterface
 {
     private const string UTC_DATETIME_FORMAT = 'Y-m-d H:i:s';
@@ -37,10 +37,8 @@ final readonly class SqlFederatedIdentityRepository implements FederatedIdentity
     private string $linksTable;
     private string $usersTable;
 
-    public function __construct(
-        private PDO $pdo,
-        ?string $tablePrefix = null
-    ) {
+    public function __construct(private PDO $pdo, ?string $tablePrefix = null)
+    {
         $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $tier = AppTier::tryFromPrefix($resolvedPrefix);
         if ($tier === null) {
@@ -64,9 +62,7 @@ final readonly class SqlFederatedIdentityRepository implements FederatedIdentity
         $stmt->execute([':pid' => $providerId, ':sub' => trim($subjectIdentifier)]);
         /** @var array<string, mixed>|false $row */
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        if ($row === false) {
-            return null;
-        }
+        if ($row === false) { return null; }
 
         return [
             'id' => (int) $row['id'], 'user_id' => (int) $row['user_id'],
@@ -78,9 +74,7 @@ final readonly class SqlFederatedIdentityRepository implements FederatedIdentity
     /** {@inheritdoc} */
     public function findLinkSpecialAccess(int $providerId, string $subjectIdentifier): ?int
     {
-        $existing = $this->findAnyLink($providerId, $subjectIdentifier, false);
-
-        return $existing !== null ? $existing['special_access'] : null;
+        return $this->findAnyLink($providerId, $subjectIdentifier, false)['special_access'] ?? null;
     }
 
     /** {@inheritdoc} */
@@ -127,9 +121,7 @@ final readonly class SqlFederatedIdentityRepository implements FederatedIdentity
             $conditions[] = '`session_index` = :sidx';
             $params[':sidx'] = trim($sessionIndex);
         }
-        if (count($conditions) === 2) {
-            return [];
-        }
+        if (count($conditions) === 2) { return []; }
         $stmt = $this->pdo->prepare(
             "SELECT DISTINCT `user_id` FROM {$this->linksTable} WHERE " . implode(' AND ', $conditions)
         );
@@ -146,7 +138,7 @@ final readonly class SqlFederatedIdentityRepository implements FederatedIdentity
         array $cbacAssignments = [], string $authMode = 'sso_only'
     ): int {
         $nowStr = gmdate(self::UTC_DATETIME_FORMAT);
-        $unusableHash = password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT);
+        $unusableHash = PasswordTimingEqualizer::hashRandomUnusable();
         $uniqueUsername = $this->ensureUniqueUsername($username);
         $cleanEmail = strtolower(trim($email));
         $defaults = DefaultUserRoleAssignmentResolver::resolve($this->pdo, $this->tier);
@@ -329,7 +321,7 @@ final readonly class SqlFederatedIdentityRepository implements FederatedIdentity
             ? ', `email_verified_at` = COALESCE(`email_verified_at`, :evat)'
             : '';
         $params = [
-            ':ph' => password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT), ':uid' => $userId,
+            ':ph' => PasswordTimingEqualizer::hashRandomUnusable(), ':uid' => $userId,
         ] + (isset($uCols['email_verified_at']) ? [':evat' => gmdate(self::UTC_DATETIME_FORMAT)] : []);
         $this->pdo->prepare("UPDATE {$this->usersTable} SET `password_hash` = :ph{$authSql}{$verSql} WHERE `id` = :uid")
             ->execute($params);

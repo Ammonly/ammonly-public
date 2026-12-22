@@ -92,7 +92,7 @@ final readonly class TierExchangeRatesProviderResolver implements ExchangeRatesP
         }
     }
 
-    public function fetchExchangeRates(): array
+    public function fetchExchangeRates(?string $beforeDate = null): array
     {
         $summary = $this->getActiveIntegrationSummary();
         if ($summary === null) {
@@ -106,6 +106,6 @@ final readonly class TierExchangeRatesProviderResolver implements ExchangeRatesP
             ? new EcbExchangeRatesClient($this->httpClient, $summary['api_url'], $this->pdo, $this->tablePrefix)
             : new NbpExchangeRatesClient($this->httpClient, $summary['api_url'], $this->pdo, $this->tablePrefix);
 
-        return $client->fetchExchangeRates();
+        return $client->fetchExchangeRates($beforeDate);
     }
 }

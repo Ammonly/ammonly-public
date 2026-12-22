@@ -14,8 +14,13 @@ use App\Core\Engine\Application\Service\InventoryCalculationService;
 use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
-use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
+use App\Core\Settings\Application\Service\DefaultCurrencyResolver;
 use App\Modules\Inventory\Infrastructure\Repository\SqlInventoryCatalogRepository;
+use App\Modules\User\Invoices\Domain\Enum\CalculationBasis;
+use App\Modules\User\Invoices\Domain\Enum\InvoiceKind;
+use App\Modules\User\Invoices\Domain\Enum\MarginProcedure;
+use App\Modules\User\Invoices\Domain\Service\CorrectionComparisonCalculator;
+use App\Modules\User\Invoices\Infrastructure\Repository\SqlInvoicePersistenceRepository;
 use PDO;
 
 /**
@@ -217,12 +222,15 @@ final readonly class InventoryViewModelBuilder
         $baseCurrency = $rawBase !== '' ? strtoupper($rawBase) : $this->resolveBaseCurrencyFromList($currencies);
         $defaultTax = $this->catalogRepository->fetchDefaultTaxRate();
         $activeTaxes = $this->catalogRepository->fetchActiveTaxRates();
+        $itemsList = is_array($calculated['items'] ?? null) ? array_values($calculated['items']) : [];
+        $corrSections = $this->resolveCorrectionViewSections($module, $recordId, $itemsList);
 
         return array_merge([
             'module'                => $module,
             'record_id'             => $recordId,
             'fields'                => $fields,
-            'items'                 => $calculated['items'] ?? [],
+            'items'                 => $itemsList,
+            'correction_sections'   => $corrSections,
             'summary'               => $calculated['summary'] ?? [],
             'discount_mode'         => $modes['discount_mode'] ?? 'global',
             'tax_mode'              => $modes['tax_mode'] ?? 'global',
@@ -309,6 +317,46 @@ final readonly class InventoryViewModelBuilder
             return strtoupper((string) $currencies[0]['code']);
         }
 
-        return strtoupper(RuntimeSettingResolver::getString('default_currency', $this->pdo, null, 'PLN'));
+        return DefaultCurrencyResolver::resolve($this->pdo);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $currentItems
+     * @return array<string, mixed>|null
+     */
+    private function resolveCorrectionViewSections(object $module, int $recordId, array $currentItems): ?array
+    {
+        $modName = isset($module->name) ? (string) $module->name : '';
+        if ($this->pdo === null || $recordId <= 0 || $modName !== 'invoices') {
+            return null;
+        }
+        $repo = new SqlInvoicePersistenceRepository($this->pdo);
+        $inv = $repo->findInvoiceById($recordId);
+        $kind = $inv !== null
+            ? (InvoiceKind::tryFrom((string) ($inv['invoice_kind'] ?? 'VAT')) ?? InvoiceKind::Vat)
+            : InvoiceKind::Vat;
+        $prevId = ($inv !== null && $kind->isCorrection())
+            ? $repo->findPrecedingAcceptedStateInvoiceId($recordId, $inv)
+            : null;
+        $beforeLines = ($prevId !== null && $prevId > 0) ? $repo->findInvoiceLines($prevId) : [];
+        if ($inv === null || $beforeLines === []) {
+            return null;
+        }
+        $basis = CalculationBasis::tryFrom((string) ($inv['calculation_basis'] ?? 'net')) ?? CalculationBasis::Net;
+        $margin = MarginProcedure::tryFrom((string) ($inv['margin_procedure'] ?? 'none')) ?? MarginProcedure::None;
+        $comp = (new CorrectionComparisonCalculator())->compare(
+            $beforeLines,
+            $currentItems,
+            $basis,
+            (string) ($inv['currency'] ?? ''),
+            (string) ($inv['exchange_rate'] ?? '1.000000'),
+            $margin
+        );
+
+        return [
+            'before_lines' => $comp['before_lines'],
+            'change_lines' => $comp['change_lines'],
+            'delta_gross'  => $comp['delta_summary']->grandTotalGross,
+        ];
     }
 }

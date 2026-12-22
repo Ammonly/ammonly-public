@@ -190,7 +190,8 @@ final readonly class KanbanBoardQueryService
             ', ',
             array_map(static fn(string $c): string => '`r`.' . SqlIdentifierValidator::quote($c), $colNames)
         );
-        $usersTable = AppTier::fromPrefix(TierRegistry::extractTablePrefix($table) ?? $this->tablePrefix)->usersTable();
+        $resolvedPrefix = TierRegistry::extractTablePrefix($table) ?? $this->tablePrefix;
+        $usersTable = AppTier::requireFromPrefix($resolvedPrefix)->usersTable();
         $rows = $this->fetchScopedModuleRecordRows(
             $table, $colSelect, $usersTable, $tableCols,
             ['modName' => $modName, 'moduleId' => $moduleId, 'context' => $context, 'guard' => $activeGuard], $scope

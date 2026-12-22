@@ -183,22 +183,24 @@ final class SqlSyncProfileQueryHelper
     }
 
     /**
-     * Resolves `#88` active tax rates (`id => rate_percent`) and default VAT rate (`0.0` when unconfigured).
+     * Resolves `#88` active tax rates (`id => rate_percent`, `id => tax_class`) and default VAT rate.
      *
-     * @return array{rates_by_id: array<int, float>, default_rate: float}
+     * @return array{rates_by_id: array<int, float>, classes_by_id: array<int, string>, default_rate: float}
      */
     public static function resolveCatalogTaxContext(?PDO $pdo): array
     {
-        $empty = ['rates_by_id' => [], 'default_rate' => 0.0];
+        $empty = ['rates_by_id' => [], 'classes_by_id' => [], 'default_rate' => 0.0];
         if ($pdo === null || !SqlModuleCatalogReader::isRealDriver($pdo)) {
             return $empty;
         }
         $ratesById = [];
+        $classesById = [];
         $tableDefault = null;
         foreach ([AppTier::crm()->prefix(), AppTier::panel()->prefix()] as $pfx) {
             $found = self::queryTaxRatesForPrefix($pdo, $pfx);
             if ($found['rates'] !== []) {
                 $ratesById = $found['rates'];
+                $classesById = $found['classes'];
                 $tableDefault = $found['default'];
                 break;
             }
@@ -208,7 +210,7 @@ final class SqlSyncProfileQueryHelper
             ? $ratesById[$settingTaxId]
             : ($tableDefault ?? 0.0);
 
-        return ['rates_by_id' => $ratesById, 'default_rate' => $defaultRate];
+        return ['rates_by_id' => $ratesById, 'classes_by_id' => $classesById, 'default_rate' => $defaultRate];
     }
 
     /**
@@ -337,15 +339,16 @@ final class SqlSyncProfileQueryHelper
         return str_replace(['{PREFIX}', '{NUMBER}', '{SEQ}'], [$pfx, $num, $num], $pattern);
     }
 
-    /** @return array{rates: array<int, float>, default: ?float} */
+    /** @return array{rates: array<int, float>, classes: array<int, string>, default: ?float} */
     private static function queryTaxRatesForPrefix(PDO $pdo, string $pfx): array
     {
         $table = SqlIdentifierValidator::assertIdentifier($pfx . self::TAX_RATES_SUFFIX);
         $cols = SqlTableSchemaHelper::getTableColumns($pdo, $table);
         if (!isset($cols['id'], $cols['rate_percent'])) {
-            return ['rates' => [], 'default' => null];
+            return ['rates' => [], 'classes' => [], 'default' => null];
         }
         $defCol = isset($cols['is_default']) ? '`is_default`' : '0 AS `is_default`';
+        $clsCol = isset($cols['tax_class']) ? '`tax_class`' : "'standard' AS `tax_class`";
         $whereParts = [];
         if (isset($cols['is_active'])) {
             $whereParts[] = '`is_active` = 1';
@@ -355,22 +358,23 @@ final class SqlSyncProfileQueryHelper
         }
         $whereSql = $whereParts !== [] ? (' WHERE ' . implode(' AND ', $whereParts)) : '';
         try {
-            $stmt = $pdo->query("SELECT `id`, `rate_percent`, {$defCol} FROM `{$table}`{$whereSql} ORDER BY `id` ASC");
-            $rates = [];
-            $default = null;
+            $sql = "SELECT `id`, `rate_percent`, {$defCol}, {$clsCol} FROM `{$table}`{$whereSql} ORDER BY `id` ASC";
+            $stmt = $pdo->query($sql);
+            [$rates, $classes, $default] = [[], [], null];
             foreach ($stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [] as $r) {
-                $rate = (float) ($r['rate_percent'] ?? 0.0);
-                $rates[(int) $r['id']] = $rate;
+                $id = (int) $r['id'];
+                $rates[$id] = (float) ($r['rate_percent'] ?? 0.0);
+                $classes[$id] = strtolower(trim((string) ($r['tax_class'] ?? 'standard'))) ?: 'standard';
                 if ($default === null && !empty($r['is_default'])) {
-                    $default = $rate;
+                    $default = $rates[$id];
                 }
             }
 
-            return ['rates' => $rates, 'default' => $default];
+            return ['rates' => $rates, 'classes' => $classes, 'default' => $default];
         } catch (PDOException $e) {
             error_log('[SqlSyncProfileQueryHelper] queryTaxRatesForPrefix failed: ' . $e->getMessage());
 
-            return ['rates' => [], 'default' => null];
+            return ['rates' => [], 'classes' => [], 'default' => null];
         }
     }
 }

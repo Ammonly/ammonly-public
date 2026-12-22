@@ -28,7 +28,8 @@ use PDO;
  * @phpstan-type UpdateExecutionResult array{
  *     success: bool, record_id: int, from_version: ?string, to_version: string,
  *     files_updated: int, files_deleted: int, schema_changes: int, duration_ms: int, backup_path: string,
- *     preserved_modified_files?: list<string>, release_overlay_cleaned?: int, gateway_config_updated?: bool
+ *     preserved_modified_files?: list<string>, preserved_retired_tables?: list<string>,
+ *     release_overlay_cleaned?: int, gateway_config_updated?: bool
  * }
  */
 final class UpdateManagerService
@@ -208,7 +209,10 @@ final class UpdateManagerService
         $tier = $stateService->getActiveTier();
 
         $report('backup', 'Creating safety snapshot and pre-update backup of modified and orphaned files...');
-        $orphaned = $previousManifest !== null ? $fileOps->computeOrphanedFiles($manifest, $previousManifest) : [];
+        $hotfixMap = LocalCoreModificationGuard::resolveActiveHotfixFileMap($this->pdo, $tier);
+        $orphaned = $previousManifest !== null
+            ? $fileOps->computeOrphanedFiles($manifest, $previousManifest, $hotfixMap)
+            : [];
         $backupPath = $rollback->createPreUpdateBackup($manifest, $backupDir, $orphaned, $previousManifest);
         $relOverlaySnap = ReleaseOverlayCleanupService::createBackupSnapshot(
             $this->projectRoot, $backupDir, $manifest->version
@@ -222,9 +226,9 @@ final class UpdateManagerService
         $packageSize = max(0, (int) (@filesize($immutableZip) ?: 0));
         $baseMeta = $this->buildAuditMetadata($manifest, $currentVersion, $packageSize, $backupPath, $auditContext);
         $updatedPaths = array_map(static fn(array $f): string => $f['target_path'], $manifest->filesAddOrUpdate);
-        $hotfixMap = LocalCoreModificationGuard::resolveActiveHotfixFileMap($this->pdo, $tier);
 
         try {
+            $this->preloadPostSwapCollaborators();
             $lock->refreshHeartbeat();
             $report('files_apply', 'Applying atomic file additions, replacements, and deletions...');
             $filesReport = $fileOps->applyChanges($stagingDir, $manifest, $previousManifest, $hotfixMap);
@@ -232,15 +236,27 @@ final class UpdateManagerService
             if ($preserved !== []) {
                 $report('preserve_custom', sprintf('Preserved %d locally modified file(s).', count($preserved)));
             }
-            $cleanedRelease = ReleaseOverlayCleanupService::purgeReleaseOverlay($this->projectRoot);
+            $cleanedRelease = ReleaseOverlayCleanupService::purgeReleaseOverlay($this->projectRoot, true);
+
+            $lock->refreshHeartbeat();
+            $finalizerRes = $this->postUpdateFinalizer?->finalize();
+            $cleanedRelease += ReleaseOverlayCleanupService::purgeReleaseOverlay($this->projectRoot, false);
             if ($cleanedRelease > 0) {
                 $msg = sprintf('Purged %d temporary extensions/release file(s).', $cleanedRelease);
                 $report('clean_release_overlay', $msg);
             }
-
-            $lock->refreshHeartbeat();
-            $finalizerRes = $this->postUpdateFinalizer?->finalize();
             $schemaChanges = $finalizerRes['schema_applied'] ?? 0;
+            $preservedRetired = array_values(array_filter(
+                $finalizerRes['preserved_retired_tables'] ?? [],
+                static fn(string $table): bool => trim($table) !== ''
+            ));
+            if ($preservedRetired !== []) {
+                $report('preserved_retired_tables', sprintf(
+                    'Preserved %d non-empty retired table(s) for manual operator review: %s.',
+                    count($preservedRetired),
+                    implode(', ', $preservedRetired)
+                ));
+            }
             $gatewayUpdated = (bool) ($finalizerRes['gateway_config_updated'] ?? false);
             if ($gatewayUpdated) {
                 $report('docker_gateway', 'Updated nginx-gateway.generated.conf; reload ammonly_ingress.');
@@ -260,7 +276,8 @@ final class UpdateManagerService
                 ...$baseMeta,
                 'status' => 'installed', 'files_updated' => $filesReport['added_or_updated'],
                 'files_deleted' => $filesReport['deleted'], 'schema_changes' => $schemaChanges,
-                'preserved_modified_files' => $preserved, 'release_overlay_cleaned' => $cleanedRelease,
+                'preserved_modified_files' => $preserved, 'preserved_retired_tables' => $preservedRetired,
+                'release_overlay_cleaned' => $cleanedRelease,
                 'duration_ms' => $durationMs, 'execution_log' => $executionLog,
             ];
             TufKeyringPersistenceHelper::persistCommittedRotation(
@@ -280,8 +297,8 @@ final class UpdateManagerService
                 'to_version' => $manifest->version, 'files_updated' => $filesReport['added_or_updated'],
                 'files_deleted' => $filesReport['deleted'], 'schema_changes' => $schemaChanges,
                 'duration_ms' => $durationMs, 'backup_path' => $backupPath,
-                'preserved_modified_files' => $preserved, 'release_overlay_cleaned' => $cleanedRelease,
-                'gateway_config_updated' => $gatewayUpdated,
+                'preserved_modified_files' => $preserved, 'preserved_retired_tables' => $preservedRetired,
+                'release_overlay_cleaned' => $cleanedRelease, 'gateway_config_updated' => $gatewayUpdated,
             ];
         } catch (Exception | Error $e) {
             $report('error', 'Update encountered an error: ' . $e->getMessage() . '. Triggering atomic rollback...');
@@ -340,5 +357,26 @@ final class UpdateManagerService
             'applied_by'         => (string) ($auditContext['applied_by'] ?? 'system:update'),
             ...($isJump ? ['unsupported_version_jump' => true] : []),
         ];
+    }
+
+    /** Preloads collaborator classes referenced after disk swap so renamed future files never break CLI updates. */
+    private function preloadPostSwapCollaborators(): void
+    {
+        foreach ([
+            SubprocessFinalizerBridge::class,
+            LegacyInMemoryFinalizerBridge::class,
+            SubprocessHealthProbeService::class,
+            TufKeyringPersistenceHelper::class,
+            \App\Core\Updater\Security\InstalledTrustChainVerifier::class,
+            SystemVersionBaselineRepairService::class,
+            AtomicFileWriter::class,
+            BackupStreamIntegrityHelper::class,
+            \App\Core\Updater\Infrastructure\Repository\SqlSystemPatchRepository::class,
+            \App\Core\Updater\Infrastructure\Repository\SqlSystemVersionRepository::class,
+            \App\Core\Updater\Domain\Model\SystemVersionRecordDto::class,
+            \App\Core\Updater\Domain\Model\SystemPatchRecordDto::class,
+        ] as $class) {
+            class_exists($class);
+        }
     }
 }

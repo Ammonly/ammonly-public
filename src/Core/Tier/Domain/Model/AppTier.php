@@ -167,7 +167,7 @@ final class AppTier
 
     public static function fromPrefix(string $prefix): self
     {
-        return self::tryFromPrefix($prefix) ?? self::controlPlane();
+        return self::requireFromPrefix($prefix);
     }
 
     public static function requireFromPrefix(string $prefix): self

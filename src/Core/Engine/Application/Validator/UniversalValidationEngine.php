@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Service\LiveDuplicateCheckService;
 use App\Core\Engine\Application\Transformer\TagsTransformer;
 use App\Core\Engine\Domain\Contract\HierarchyCycleValidatorInterface;
 use App\Core\Engine\Domain\Exception\ValidationException;
@@ -42,16 +43,6 @@ final readonly class UniversalValidationEngine
     private FieldRulesValidator $fieldRulesValidator;
     private RelationTargetAccessValidator $relationTargetValidator;
 
-    /**
-     * UniversalValidationEngine constructor.
-     *
-     * @param PDO                                   $pdo                 Database connection for constraint checks.
-     * @param HierarchyCycleValidatorInterface|null $cycleValidator      Optional cycle validator instance.
-     * @param StructuralIntegrityValidator|null     $structuralValidator Optional structural validator instance.
-     * @param UiTypeValidator|null                  $uiTypeValidator     Optional UiType validator instance.
-     * @param FieldRulesValidator|null              $fieldRulesValidator Optional rules validator instance.
-     * @param PermissionGuard|null                  $guard               Optional guard forwarded to UiTypeValidator.
-     */
     public function __construct(
         private PDO $pdo,
         ?HierarchyCycleValidatorInterface $cycleValidator = null,
@@ -71,18 +62,10 @@ final readonly class UniversalValidationEngine
     }
 
     /**
-     * Validates a data payload against all field metadata rules.
-     *
-     * Validates every writable field in the FieldMetadata list.
-     * Collects all errors and throws ValidationException if any are found.
-     *
-     * @param array<int, FieldMetadata> $fields      All field metadata for the module.
-     * @param array<string, mixed>      $data        Input data payload (field_key => value).
-     * @param string                    $table       Target database table name.
-     * @param int|null                  $recordId    Existing record ID for updates (null for create).
-     * @param array<string, mixed>      $contextData Existing record context data for cross-field checks.
-     * @param PermissionContext|null    $permContext Security permission context for role and self-demotion checks.
-     * @throws ValidationException When one or more field values fail validation.
+     * @param array<int, FieldMetadata> $fields
+     * @param array<string, mixed>      $data
+     * @param array<string, mixed>      $contextData
+     * @throws ValidationException
      */
     public function validate(
         array  $fields,
@@ -118,6 +101,11 @@ final readonly class UniversalValidationEngine
             if ($error !== null) {
                 $errors[$field->fieldKey] = $error;
             }
+        }
+
+        if ($errors === []) {
+            $errors = (new LiveDuplicateCheckService($this->pdo))
+                ->validateBlockingDuplicates($fields, $data, $table, $recordId);
         }
 
         if ($errors === []) {

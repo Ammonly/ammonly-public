@@ -45,6 +45,27 @@ final readonly class InvoiceRecordAuthorizationGuard
     /**
      * @param array<string, mixed> $record
      */
+    public static function isRecordAccessible(
+        array $record,
+        string $moduleName,
+        ?PermissionContext $context,
+        ?PermissionGuard $guard = null,
+        string $operation = 'read',
+    ): bool {
+        if ($context === null || !$context->isAuthenticated() || $guard === null) {
+            return false;
+        }
+        $specialAccess = array_key_exists('special_access', $record) ? (int) $record['special_access'] : 1;
+        if ($specialAccess !== 1 && !$guard->canAction($context, 'view_hidden', $moduleName)) {
+            return false;
+        }
+
+        return $guard->canRecord($context, $record + ['module_name' => $moduleName], $operation);
+    }
+
+    /**
+     * @param array<string, mixed> $record
+     */
     public static function assertRecordAccessible(
         array $record,
         string $moduleName,

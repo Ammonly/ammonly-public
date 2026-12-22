@@ -134,7 +134,7 @@ final readonly class TicketSlaAndPendingLifecycleService
         ) {
             $defaultHours = max(
                 1,
-                RuntimeSettingResolver::getInt('helpdesk.pending_default_hours', $this->pdo, $prefix, 72)
+                RuntimeSettingResolver::getInt('helpdesk.pending_default_hours', $this->pdo, $prefix, maxBound: 8760)
             );
             $defaultUntil = (new DateTimeImmutable(sprintf('+%d hours', $defaultHours)))
                 ->format(self::DATETIME_FORMAT);
@@ -208,11 +208,21 @@ final readonly class TicketSlaAndPendingLifecycleService
         $semantics = new SqlPicklistSemanticsRepository($this->pdo, $prefix);
         $fallbackResp = max(
             1,
-            RuntimeSettingResolver::getInt('helpdesk.default_sla_response_minutes', $this->pdo, $prefix, 240)
+            RuntimeSettingResolver::getInt(
+                'helpdesk.default_sla_response_minutes',
+                $this->pdo,
+                $prefix,
+                maxBound: 525_600
+            )
         );
         $fallbackRes = max(
             1,
-            RuntimeSettingResolver::getInt('helpdesk.default_sla_resolution_minutes', $this->pdo, $prefix, 1440)
+            RuntimeSettingResolver::getInt(
+                'helpdesk.default_sla_resolution_minutes',
+                $this->pdo,
+                $prefix,
+                maxBound: 525_600
+            )
         );
         $defaultResp = $semantics->getMetaInt(
             self::PICKLIST_TICKET_PRIORITY,

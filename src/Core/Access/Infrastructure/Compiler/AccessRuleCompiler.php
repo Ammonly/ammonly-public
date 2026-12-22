@@ -240,7 +240,10 @@ final readonly class AccessRuleCompiler
         return $grouped;
     }
 
-    private function resolveAdminUserTable(): string { return AppTier::fromPrefix($this->tablePrefix)->usersTable(); }
+    private function resolveAdminUserTable(): string
+    {
+        return AppTier::requireFromPrefix($this->tablePrefix)->usersTable();
+    }
 
     private function resolveStructureRelationTable(string $tableUsers): string
     {

@@ -12,6 +12,7 @@ use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Security\Encryption\AesGcmEncryptionService;
 use App\Core\Security\Encryption\EncryptionServiceInterface;
+use App\Core\Security\Password\PasswordTimingEqualizer;
 
 /**
  * Enterprise Password & Secret Input UiType Transformer.
@@ -77,12 +78,12 @@ final class PasswordInputTransformer implements UiTypeTransformerInterface, Rese
 
     private function hashPasswordIfRequired(string $stringVal): string
     {
-        $algo = defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_DEFAULT;
+        $algo = PasswordTimingEqualizer::defaultAlgorithm();
         if ($this->isCompliantPreHashedValue($stringVal, $algo)) {
             return $stringVal;
         }
 
-        return password_hash($stringVal, $algo);
+        return PasswordTimingEqualizer::hash($stringVal);
     }
 
     private function isCompliantPreHashedValue(string $candidate, string|int $algo): bool

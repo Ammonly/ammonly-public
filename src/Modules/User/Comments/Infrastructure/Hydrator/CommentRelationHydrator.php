@@ -44,7 +44,7 @@ final readonly class CommentRelationHydrator
         $this->tableComments = $prefix . 'mod_comments_records';
         $this->safeAttachments = SqlIdentifierValidator::quote($prefix . 'mod_comment_attachments_records');
         $this->safeComments = SqlIdentifierValidator::quote($this->tableComments);
-        $this->safeUsers = SqlIdentifierValidator::quote(AppTier::fromPrefix($prefix)->usersTable());
+        $this->safeUsers = SqlIdentifierValidator::quote(AppTier::requireFromPrefix($prefix)->usersTable());
     }
 
     private function getSelectCommentsBase(): string

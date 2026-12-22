@@ -84,6 +84,17 @@
         <input type="hidden" name="items[{{ index }}][tax_param_json]"
                value="{{ item.tax_param_json|e('html_attr') }}">
         {% endif %}
+        {% for hidden_fa_key in [
+            'sku', 'line_uuid', 'pkwiu', 'cn_code', 'pkob', 'gtin_ean', 'gtu_code',
+            'procedure_code', 'procedure_codes_json', 'supply_date_p6a', 'calculation_basis',
+            'is_before_correction', 'is_mpp_annex15', 'is_margin_line', 'paid_amount', 'payment_details_json'
+        ] %}
+            {% set hidden_fa_val = attribute(item, hidden_fa_key)|default('') %}
+            {% if hidden_fa_val is not same as('') and hidden_fa_val is not null %}
+                <input type="hidden" name="items[{{ index }}][{{ hidden_fa_key }}]"
+                       value="{{ hidden_fa_val|e('html_attr') }}">
+            {% endif %}
+        {% endfor %}
     </td>
 
     <td>
@@ -120,6 +131,7 @@
                     aria-label="{{ 'Select from catalog'|trans('inventory') }}">
                 <i class="bi bi-search text-primary"></i>
             </button>
+            {% include 'inventory/partials/item_payment_badge.twig' %}
         </div>
 
         <div class="comment-field-wrapper mt-1 d-none"
@@ -133,21 +145,12 @@
 
     <td>
         {% set q_fmt = item.quantity_format|default('decimal_2') %}
-        {% set q_step = '0.01' %}
-        {% set q_dec = 2 %}
-        {% if q_fmt == 'integer' %}
-            {% set q_step = '1' %}
-            {% set q_dec = 0 %}
-        {% elseif q_fmt == 'decimal_1' %}
-            {% set q_step = '0.1' %}
-            {% set q_dec = 1 %}
-        {% elseif q_fmt == 'decimal_3' %}
-            {% set q_step = '0.001' %}
-            {% set q_dec = 3 %}
-        {% elseif q_fmt == 'decimal_4' %}
-            {% set q_step = '0.0001' %}
-            {% set q_dec = 4 %}
-        {% endif %}
+        {% set q_map = {
+            'integer': ['1', 0], 'decimal_1': ['0.1', 1], 'decimal_3': ['0.001', 3], 'decimal_4': ['0.0001', 4]
+        } %}
+        {% set q_cfg = q_map[q_fmt]|default(['0.01', 2]) %}
+        {% set q_step = q_cfg[0] %}
+        {% set q_dec = q_cfg[1] %}
         {% set q_val = (item.quantity is defined and item.quantity is not null)
             ? item.quantity|number_format(q_dec, '.', '')
             : (q_fmt == 'integer' ? '1' : '1.00') %}
@@ -203,15 +206,20 @@
         <input type="hidden" name="items[{{ index }}][exchange_rate]" value="1.0">
     {% endif %}
 
-    <td>
-        <input type="number" step="0.01" min="0" name="items[{{ index }}][purchase_cost]"
-               class="form-control form-control-sm text-end font-monospace text-secondary"
-               value="{{ item.purchase_cost|default('0.00') }}"
-               hx-post="{{ base_path|default('') }}/htmx/inventory/{{ module.name }}/{{ record_id }}/calculate"
-               hx-trigger="change delay:200ms"
-               hx-target="#inventory-items-container-{{ record_id }}"
-               hx-swap="innerHTML">
-    </td>
+    {% if show_margins|flag(true) %}
+        <td>
+            <input type="number" step="0.01" min="0" name="items[{{ index }}][purchase_cost]"
+                   class="form-control form-control-sm text-end font-monospace text-secondary"
+                   value="{{ item.purchase_cost|default('0.00') }}"
+                   hx-post="{{ base_path|default('') }}/htmx/inventory/{{ module.name }}/{{ record_id }}/calculate"
+                   hx-trigger="change delay:200ms"
+                   hx-target="#inventory-items-container-{{ record_id }}"
+                   hx-swap="innerHTML">
+        </td>
+    {% else %}
+        <input type="hidden" name="items[{{ index }}][purchase_cost]"
+               value="{{ item.purchase_cost|default('0.00')|e('html_attr') }}">
+    {% endif %}
 
     <td>
         <input type="number" step="0.01" min="0" name="items[{{ index }}][unit_price]"
@@ -252,33 +260,17 @@
                     <li class="dropdown-header px-2 py-1 text-uppercase small text-secondary">
                         {{ 'Quick discount %'|trans('inventory') }}
                     </li>
-                    <li>
-                        <button type="button"
-                                class="dropdown-item d-flex align-items-center justify-content-between py-1
-                                       px-2 rounded btn-set-discount-preset"
-                                data-index="{{ index }}" data-preset="5">
-                            <span>5%</span>
-                            <span class="badge bg-secondary-subtle text-secondary-emphasis">5%</span>
-                        </button>
-                    </li>
-                    <li>
-                        <button type="button"
-                                class="dropdown-item d-flex align-items-center justify-content-between py-1
-                                       px-2 rounded btn-set-discount-preset"
-                                data-index="{{ index }}" data-preset="10">
-                            <span>10%</span>
-                            <span class="badge bg-secondary-subtle text-secondary-emphasis">10%</span>
-                        </button>
-                    </li>
-                    <li>
-                        <button type="button"
-                                class="dropdown-item d-flex align-items-center justify-content-between py-1
-                                       px-2 rounded btn-set-discount-preset"
-                                data-index="{{ index }}" data-preset="15">
-                            <span>15%</span>
-                            <span class="badge bg-secondary-subtle text-secondary-emphasis">15%</span>
-                        </button>
-                    </li>
+                    {% for preset_pct in [5, 10, 15] %}
+                        <li>
+                            <button type="button"
+                                    class="dropdown-item d-flex align-items-center justify-content-between py-1
+                                           px-2 rounded btn-set-discount-preset"
+                                    data-index="{{ index }}" data-preset="{{ preset_pct }}">
+                                <span>{{ preset_pct }}%</span>
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis">{{ preset_pct }}%</span>
+                            </button>
+                        </li>
+                    {% endfor %}
                     <li><hr class="dropdown-divider my-1"></li>
                     <li>
                         <button type="button"
@@ -301,22 +293,24 @@
         <input type="hidden" name="items[{{ index }}][discount_percent]" value="0.00">
     {% endif %}
 
-    {% set margin_tooltip %}
-        {{ 'Margin'|trans('inventory')|default('Margin') }}:
-        {{ item.margin_percent|default(0)|user_number(1) }}%,
-        {{ 'Markup'|trans('inventory')|default('Markup') }}:
-        {{ item.markup_percent|default(0)|user_number(1) }}%
-    {% endset %}
-    <td class="text-end font-monospace align-middle text-secondary small"
-        data-bs-toggle="tooltip"
-        data-bs-placement="top"
-        title="{{ margin_tooltip|trim|e('html_attr') }}">
-        {{ item.margin_percent|user_number(0) }} %
-    </td>
+    {% if show_margins|flag(true) %}
+        {% set margin_tooltip %}
+            {{ 'Margin'|trans('inventory')|default('Margin') }}:
+            {{ item.margin_percent|default(0)|user_number(1) }}%,
+            {{ 'Markup'|trans('inventory')|default('Markup') }}:
+            {{ item.markup_percent|default(0)|user_number(1) }}%
+        {% endset %}
+        <td class="text-end font-monospace align-middle text-secondary small"
+            data-bs-toggle="tooltip"
+            data-bs-placement="top"
+            title="{{ margin_tooltip|trim|e('html_attr') }}">
+            {{ item.margin_percent|user_number(0) }} %
+        </td>
 
-    <td class="text-end font-monospace align-middle text-secondary">
-        {{ item.margin_amount|user_number(2) }}
-    </td>
+        <td class="text-end font-monospace align-middle text-secondary">
+            {{ item.margin_amount|user_number(2) }}
+        </td>
+    {% endif %}
 
     <td class="text-end font-monospace fw-bold align-middle">
         {{ item.price_after_discount|user_number(2) }}

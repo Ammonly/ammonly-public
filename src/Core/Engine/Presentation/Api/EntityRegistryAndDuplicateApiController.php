@@ -8,9 +8,11 @@ namespace App\Core\Engine\Presentation\Api;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\Dto\DuplicatePreviewRequestDto;
 use App\Core\Engine\Application\Dto\MergeDuplicateRecordsRequestDto;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Service\LiveDuplicateCheckService;
 use App\Core\Engine\Application\Service\RecordDuplicateDetectorService;
 use App\Core\Engine\Application\Service\UniversalRecordMergeService;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
@@ -51,6 +53,7 @@ final readonly class EntityRegistryAndDuplicateApiController
         ?ResponseFactoryInterface $factory = null,
         private ?PermissionGuard $guard = null,
         ?RequestValidationService $validationService = null,
+        private ?LiveDuplicateCheckService $liveDuplicateService = null,
     ) {
         $this->factory = $factory ?? new Psr17Factory();
         $this->validationService = $validationService ?? new RequestValidationService();
@@ -104,6 +107,49 @@ final readonly class EntityRegistryAndDuplicateApiController
             'duplicates' => $candidates,
             'can_merge'  => $canMerge,
         ]);
+    }
+
+    /**
+     * `POST /api/v1/engine/{module}/duplicates-preview`
+     */
+    public function actionPreviewDuplicates(
+        ServerRequestInterface $request,
+        string $module,
+        PermissionContext $context,
+        ?string $tablePrefix = null,
+    ): ResponseInterface {
+        $denied = $this->guardModuleView($context, $module);
+        if ($denied !== null) {
+            return $denied;
+        }
+        $validation = $this->validationService->validateRequest($request, DuplicatePreviewRequestDto::class);
+        $dto = $validation->getDto();
+        if (!$validation->isValid() || !$dto instanceof DuplicatePreviewRequestDto) {
+            return $this->jsonValidation($this->factory, $validation->getErrors() ?: [
+                'field_key' => ['Invalid duplicate preview payload.'],
+            ]);
+        }
+
+        return $this->executeLiveDuplicatePreview($module, $dto, $context, $tablePrefix);
+    }
+
+    private function executeLiveDuplicatePreview(
+        string $module,
+        DuplicatePreviewRequestDto $dto,
+        PermissionContext $context,
+        ?string $tablePrefix,
+    ): ResponseInterface {
+        if ($this->liveDuplicateService === null) {
+            return $this->jsonSuccess($this->factory, ['duplicate_mode' => 'none', 'matches' => []]);
+        }
+        try {
+            $preview = $this->liveDuplicateService->previewFieldDuplicates($module, $dto, $context, $tablePrefix);
+        } catch (PermissionDeniedException $e) {
+            error_log('[EntityRegistryAndDuplicateApiController] Live duplicate preview denied: ' . $e->getMessage());
+            return $this->jsonError($this->factory, self::ERR_FORBIDDEN, 403);
+        }
+
+        return $this->jsonSuccess($this->factory, $preview);
     }
 
     /** `POST /api/v1/engine/{module}/{id}/merge` */

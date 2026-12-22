@@ -9,6 +9,7 @@ namespace App\Core\Sync\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Exception\ValidationException;
+use App\Core\Security\Password\PasswordTimingEqualizer;
 use App\Core\Sync\Domain\DTO\SyncIdentityMapPayloadDto;
 use App\Core\Sync\Domain\Repository\SyncIdentityMapRepositoryInterface;
 use App\Core\Sync\Domain\Service\HelpdeskSessionRevokerInterface;
@@ -202,7 +203,7 @@ final readonly class HelpdeskUserProvisioningService
      */
     private function createHelpdeskUser(array $contactData, array $userData): ?int
     {
-        $userData['password_hash'] = password_hash(bin2hex(random_bytes(32)), PASSWORD_BCRYPT);
+        $userData['password_hash'] = PasswordTimingEqualizer::hashRandomUnusable();
         $userData['activation_token'] = bin2hex(random_bytes(24));
         $userData['activation_token_expires_at'] = date('Y-m-d H:i:s', time() + 172800);
         $res = $this->helpdeskApiClient->post('/api/v1/engine/users', $userData);

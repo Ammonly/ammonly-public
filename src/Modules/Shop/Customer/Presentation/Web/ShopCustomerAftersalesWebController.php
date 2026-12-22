@@ -120,8 +120,11 @@ final readonly class ShopCustomerAftersalesWebController
         $solution = (string) ($body['preferred_solution'] ?? 'repair');
 
         try {
-            $res = $this->complaintService->createComplaint($orderId, $customerId, $items, $desc, $solution);
             $photo = $request->getUploadedFiles()['defect_photo'] ?? null;
+            if ($photo instanceof UploadedFileInterface) {
+                $this->threadService?->assertValidComplaintAttachment($photo);
+            }
+            $res = $this->complaintService->createComplaint($orderId, $customerId, $items, $desc, $solution);
             if ($photo instanceof UploadedFileInterface
                 && $photo->getError() === UPLOAD_ERR_OK
                 && $this->threadService !== null

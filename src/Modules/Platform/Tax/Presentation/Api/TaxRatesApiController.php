@@ -59,6 +59,12 @@ final readonly class TaxRatesApiController
         if (!empty($params['tax_status'])) {
             $filters['tax_status'] = (string) $params['tax_status'];
         }
+        if (!empty($params['tax_class'])) {
+            $filters['tax_class'] = (string) $params['tax_class'];
+        }
+        if (!empty($params['country_code'])) {
+            $filters['country_code'] = (string) $params['country_code'];
+        }
 
         $rates = $this->taxService->getTaxRates($filters);
         $data = array_map(static fn(TaxRate $r): array => $r->toArray(), $rates);
@@ -147,6 +153,8 @@ final readonly class TaxRatesApiController
             fiscalCode: $baseDto->fiscalCode,
             isDefault: $baseDto->isDefault,
             isActive: $baseDto->isActive,
+            taxClass: $baseDto->taxClass,
+            countryCode: $baseDto->countryCode,
         );
 
         return $this->persistTaxRate($dto, 200, 'update', $this->resolveActorOwner($request));

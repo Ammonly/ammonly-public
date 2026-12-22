@@ -26,6 +26,7 @@ final readonly class ShopTaxCalculationResultDto
      * @param bool $isExport True if export zero-rating applies.
      * @param ?string $legalExemptionNote Statutory notice printed on invoice.
      * @param list<array<string, mixed>> $taxBreakdown Tax baskets grouped by percentage.
+     * @param ?float $shippingRatePercent VAT rate applied to the shipping fee, or null when unspecified.
      */
     public function __construct(
         public float $subtotalNet,
@@ -37,7 +38,8 @@ final readonly class ShopTaxCalculationResultDto
         public bool $isReverseCharge = false,
         public bool $isExport = false,
         public ?string $legalExemptionNote = null,
-        public array $taxBreakdown = []
+        public array $taxBreakdown = [],
+        public ?float $shippingRatePercent = null
     ) {
     }
 

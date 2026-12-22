@@ -133,6 +133,12 @@
         container.appendChild(toast);
     }
 
+    function logSilentDebugError(err) {
+        if (isDebugEnabled() && globalThis.console?.debug) {
+            globalThis.console.debug("Error logger auxiliary failure:", err);
+        }
+    }
+
     document.addEventListener("click", function (event) {
         const target = event.target instanceof Element ? event.target : null;
         if (!target) {
@@ -161,7 +167,7 @@
                     setTimeout(() => {
                         copyBtn.innerText = orig;
                     }, 3000);
-                }).catch(() => {});
+                }).catch(logSilentDebugError);
             }
         }
     });
@@ -197,7 +203,7 @@
                     method: "POST",
                     body: payload,
                     keepalive: true
-                })).catch(() => {});
+                })).catch(logSilentDebugError);
             }
         } catch (err) {
             // Log fallback error to debug console if available

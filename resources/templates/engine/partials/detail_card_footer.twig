@@ -97,6 +97,22 @@
                 </button>
             </div>
         {% endif %}
+        {% if module.getAssetFlag('supports_ksef_sync') and can_action('ksef_sync', module.name) %}
+            {% set ksef_rec_sync_lbl = 'KSeF 2.0 Synchronization'|trans('invoices')
+                |default('KSeF 2.0 Synchronization') %}
+            {% set ksef_rec_url = current_base ~ '/htmx/ksef/sync-modal?module=' ~ module.name
+                ~ (not module.getAssetFlag('ksef_inbound_sync') ? ('&invoice_id=' ~ record_id) : '') %}
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-primary"
+                    id="btn-footer-ksef-sync-{{ record_id }}"
+                    hx-get="{{ ksef_rec_url|e('html_attr') }}"
+                    hx-target="#engine-modal-container"
+                    hx-swap="innerHTML"
+                    title="{{ ksef_rec_sync_lbl|e('html_attr') }}"
+                    aria-label="{{ ksef_rec_sync_lbl|e('html_attr') }}">
+                <i class="bi bi-cloud-arrow-up-fill fs-4" aria-hidden="true"></i>
+            </button>
+        {% endif %}
         {% set rec_ctx = record|default({})|merge({'module_name': module.name}) %}
         {% set can_create_rec = can_action('create', module.name) %}
         {% set can_edit_rec = can_action('edit', module.name) and can_record(rec_ctx, 'edit') %}

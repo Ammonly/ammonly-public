@@ -42,6 +42,10 @@ final readonly class TaxRateDto
         public ?string $fiscalCode = null,
         public bool $isDefault = false,
         public bool $isActive = true,
+        #[In(['standard', 'reduced', 'super_reduced', 'parking', 'zero', 'exempt'])]
+        public string $taxClass = 'standard',
+        #[Length(max: 2, skipOnEmpty: true)]
+        public ?string $countryCode = null,
     ) {
     }
 
@@ -57,6 +61,9 @@ final readonly class TaxRateDto
         $rawId = $id ?? ($data['id'] ?? null);
         $resolvedId = ($rawId !== null && $rawId !== '' && (int) $rawId > 0) ? (int) $rawId : null;
 
+        $rawCountry = strtoupper(trim((string) ($data['country_code'] ?? ($data['countryCode'] ?? ''))));
+        $rawClass = strtolower(trim((string) ($data['tax_class'] ?? ($data['taxClass'] ?? 'standard'))));
+
         return new self(
             id: $resolvedId,
             taxCode: trim((string) ($data['tax_code'] ?? ($data['taxCode'] ?? ''))),
@@ -69,6 +76,8 @@ final readonly class TaxRateDto
             fiscalCode: !empty($data['fiscal_code']) ? trim((string) $data['fiscal_code']) : null,
             isDefault: !empty($data['is_default']),
             isActive: isset($data['is_active']) ? (bool) $data['is_active'] : true,
+            taxClass: $rawClass !== '' ? $rawClass : 'standard',
+            countryCode: $rawCountry !== '' ? $rawCountry : null,
         );
     }
 }

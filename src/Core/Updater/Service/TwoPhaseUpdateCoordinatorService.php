@@ -115,9 +115,11 @@ final readonly class TwoPhaseUpdateCoordinatorService
             $state = $this->loadAndValidateFinalizeState($claimedFile, $actorId, $tier);
             $log = is_array($state['execution_log'] ?? null) ? $state['execution_log'] : [];
             $log[] = ['step' => 'db_schema_sync', 'message' => 'Synchronizing schema...', 'timestamp' => date('c')];
-            $schemaChanges = $this->postUpdateFinalizer !== null
-                ? $this->postUpdateFinalizer->finalize()['schema_applied']
-                : 0;
+            $finalizerRes = $this->postUpdateFinalizer?->finalize();
+            $cleanedRel = (int) ($state['release_overlay_cleaned'] ?? 0)
+                + ReleaseOverlayCleanupService::purgeReleaseOverlay($this->projectRoot, false);
+            $diag = TwoPhasePendingStateHelper::appendFinalizerDiagnostics($finalizerRes, $log, $cleanedRel);
+            $schemaChanges = $diag['schema_changes'];
             $updatedPaths = is_array($state['updated_paths'] ?? null) ? $state['updated_paths'] : [];
             $log[] = ['step' => 'self_test', 'message' => 'Running health probe...', 'timestamp' => date('c')];
             ($this->healthProbe ?? new SubprocessHealthProbeService($this->projectRoot))
@@ -131,7 +133,7 @@ final readonly class TwoPhaseUpdateCoordinatorService
                 ? JsonFileKeyRing::fromArray($state['rotated_keyring'])
                 : null;
             TufKeyringPersistenceHelper::persistCommittedRotation($this->projectRoot, $this->keyRing, $rotRing);
-            $this->commitPendingManifestCopy($state, $tier);
+            TwoPhasePendingStateHelper::commitPendingManifestCopy($this->projectRoot, $state, $tier, $this->pdo);
             $recordId = $this->recordFinalizedVersion($stateService, $tier, $state, $schemaChanges, $durationMs, $log);
             $installedManifest = $stateService->loadInstalledManifest();
             if ($installedManifest !== null) {
@@ -147,6 +149,12 @@ final readonly class TwoPhaseUpdateCoordinatorService
                 'files_deleted' => (int) ($state['files_deleted'] ?? 0),
                 'schema_changes' => $schemaChanges, 'duration_ms' => $durationMs,
                 'backup_path' => (string) ($state['backup_path'] ?? ''),
+                'preserved_modified_files' => is_array($state['preserved_modified_files'] ?? null)
+                    ? $state['preserved_modified_files']
+                    : [],
+                'preserved_retired_tables' => $diag['preserved_retired_tables'],
+                'release_overlay_cleaned' => $cleanedRel,
+                'gateway_config_updated' => $diag['gateway_config_updated'],
             ];
         } catch (Exception|Error $e) {
             $this->handleFinalizeFailure($e, $claimedFile, $tokenFile, $state, $log, $rollback, $stateService);
@@ -162,11 +170,11 @@ final readonly class TwoPhaseUpdateCoordinatorService
     ): array {
         $backupDir = $this->projectRoot . '/storage/backups';
         $prevManifest = $stateService->loadInstalledManifest();
-        $orphaned = $prevManifest !== null ? $fileOps->computeOrphanedFiles($manifest, $prevManifest) : [];
+        $hotfixMap = LocalCoreModificationGuard::resolveActiveHotfixFileMap($this->pdo, $ctx['tier']);
+        $orphaned = $prevManifest !== null ? $fileOps->computeOrphanedFiles($manifest, $prevManifest, $hotfixMap) : [];
         $backupPath = '';
         $sqlBackupPath = null;
         $relOverlaySnap = null;
-        $hotfixMap = LocalCoreModificationGuard::resolveActiveHotfixFileMap($this->pdo, $ctx['tier']);
 
         try {
             $log('backup', 'Creating pre-update file backup archive...');
@@ -181,10 +189,15 @@ final readonly class TwoPhaseUpdateCoordinatorService
             }
 
             $log('files_apply', 'Applying atomic file replacements and orphan cleanup...');
+            foreach ([TwoPhasePendingStateHelper::class, AtomicFileWriter::class, JsonFileKeyRing::class] as $cls) {
+                class_exists($cls);
+            }
             $filesReport = $fileOps->applyChanges($ctx['staging_dir'], $manifest, $prevManifest, $hotfixMap);
-            $cleanedRel = ReleaseOverlayCleanupService::purgeReleaseOverlay($this->projectRoot);
+            $cleanedRel = ReleaseOverlayCleanupService::purgeReleaseOverlay($this->projectRoot, true);
             $finalizeToken = bin2hex(random_bytes(16));
-            $pendingManifestPath = $this->stagePendingManifestCopy($ctx['staging_dir'], $finalizeToken);
+            $pendingManifestPath = TwoPhasePendingStateHelper::stagePendingManifestCopy(
+                $this->projectRoot, $ctx['staging_dir'], $finalizeToken
+            );
             $stateService->purgeCache();
 
             $stateFile = $this->resolveFinalizeStateFile($finalizeToken);
@@ -258,24 +271,12 @@ final readonly class TwoPhaseUpdateCoordinatorService
         return array_values(array_filter($all, static fn(string $p): bool => $p !== $activeTier->prefix()));
     }
 
-    private function stagePendingManifestCopy(string $stagingDir, string $finalizeToken): ?string
-    { return TwoPhasePendingStateHelper::stagePendingManifestCopy($this->projectRoot, $stagingDir, $finalizeToken); }
-    /** @param array<string, mixed> $state */
-    private function commitPendingManifestCopy(array $state, AppTier $tier): void
-    { TwoPhasePendingStateHelper::commitPendingManifestCopy($this->projectRoot, $state, $tier, $this->pdo); }
-    /** @param array<string, mixed>|null $state */
-    private function cleanupPendingManifestCopy(?array $state): void
-    { TwoPhasePendingStateHelper::cleanupPendingManifestCopy($state); }
-    /** @return array<string, mixed>|null */
-    private function readRawStateIgnoringExpiry(string $tokenFile): ?array
-    { return TwoPhasePendingStateHelper::readRawStateIgnoringExpiry($tokenFile); }
-
     private function assertFinalizeTokenPrecheck(string $tokenFile, int $actorId, AppTier $tier): void
     {
         if (is_link($tokenFile) || !is_file($tokenFile) || !is_readable($tokenFile)) {
             throw new UpdaterException('Pending update finalization token was not found or has already completed.');
         }
-        $state = $this->readRawStateIgnoringExpiry($tokenFile);
+        $state = TwoPhasePendingStateHelper::readRawStateIgnoringExpiry($tokenFile);
         if (!is_array($state) || (int) ($state['actor_id'] ?? 0) !== $actorId) {
             throw new UpdaterException('Access denied: finalization token belongs to another administrator.');
         }
@@ -288,7 +289,7 @@ final readonly class TwoPhaseUpdateCoordinatorService
     private function loadAndValidateFinalizeState(string $tokenFile, int $actorId, AppTier $tier): array
     {
         $this->assertFinalizeTokenPrecheck($tokenFile, $actorId, $tier);
-        $state = $this->readRawStateIgnoringExpiry($tokenFile) ?? [];
+        $state = TwoPhasePendingStateHelper::readRawStateIgnoringExpiry($tokenFile) ?? [];
         if ((int) ($state['expires_at'] ?? 0) < time()) {
             throw new UpdaterException('Update finalization token has expired.');
         }
@@ -367,8 +368,8 @@ final readonly class TwoPhaseUpdateCoordinatorService
             AtomicFileWriter::invokeFilesystem(static fn(): bool => rename($claimedFile, $tokenFile));
             throw $e;
         }
-        $fallbackState = $state ?? $this->readRawStateIgnoringExpiry($claimedFile);
-        $this->cleanupPendingManifestCopy($fallbackState);
+        $fallbackState = $state ?? TwoPhasePendingStateHelper::readRawStateIgnoringExpiry($claimedFile);
+        TwoPhasePendingStateHelper::cleanupPendingManifestCopy($fallbackState);
         AtomicFileWriter::unlinkQuietly($claimedFile);
         if ($fallbackState !== null) {
             $log[] = ['step' => 'error', 'message' => $e->getMessage(), 'timestamp' => date('c')];

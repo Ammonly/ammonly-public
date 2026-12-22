@@ -9,7 +9,9 @@ namespace App\Modules\User\Invoices\Domain\Enum;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 /**
- * Canonical FA(3) RodzajFaktury document classification plus internal Proforma.
+ * Canonical KSeF FA(3) `TRodzajFaktury` statutory sales invoice classification.
+ *
+ * Non-accounting commercial proformas reside in dedicated module `#73 proforma_invoices`.
  */
 enum InvoiceKind: string
 {
@@ -20,11 +22,10 @@ enum InvoiceKind: string
     case Correction = 'KOR';
     case AdvanceCorrection = 'KOR_ZAL';
     case SettlementCorrection = 'KOR_ROZ';
-    case Proforma = 'PROFORMA';
 
     public function isStructuredFa3(): bool
     {
-        return $this !== self::Proforma;
+        return true;
     }
 
     public function isCorrection(): bool
@@ -45,5 +46,21 @@ enum InvoiceKind: string
     public function isSimplified(): bool
     {
         return $this === self::Simplified;
+    }
+
+    public function requiresP15Zk(): bool
+    {
+        return $this === self::AdvanceCorrection || $this === self::SettlementCorrection;
+    }
+
+    public function seriesPrefixCode(): string
+    {
+        return match ($this) {
+            self::Vat => 'FV',
+            self::Advance => 'FZAL',
+            self::Settlement => 'FROZ',
+            self::Simplified => 'FUPR',
+            self::Correction, self::AdvanceCorrection, self::SettlementCorrection => 'FKOR',
+        };
     }
 }

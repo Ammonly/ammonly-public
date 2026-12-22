@@ -195,6 +195,6 @@ final readonly class GatekeeperIngestDrainService
             return rtrim($envDir, '/\\');
         }
 
-        return dirname(__DIR__, 4) . '/storage/runtime/ingest';
+        return dirname(__DIR__, 5) . '/storage/runtime/ingest';
     }
 }

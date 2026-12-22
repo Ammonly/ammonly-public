@@ -91,8 +91,42 @@ final readonly class TaxHtmxController
         if (($denied = $this->authorize($request)) !== null) {
             return $denied;
         }
+        $settings = [
+            'default_price_mode' => RuntimeSettingResolver::getString('tax_default_price_mode') ?: 'exclusive',
+            'wht_enabled' => RuntimeSettingResolver::getBool('tax_wht_enabled', default: true),
+            'rounding_strategy' => RuntimeSettingResolver::getString('tax_rounding_strategy') ?: 'line_level',
+            'math_rounding_mode' => RuntimeSettingResolver::getString('tax_math_rounding_mode') ?: 'half_up',
+        ];
 
-        return $this->htmlResponse($this->twig->render('tax/partials/settings_tab.twig'));
+        return $this->htmlResponse($this->twig->render('tax/partials/settings_tab.twig', [
+            'tax_settings' => $settings,
+        ]));
+    }
+
+    /** Save Engine Settings (POST /htmx/tax/settings-save). */
+    public function settingsSave(ServerRequestInterface $request): ResponseInterface
+    {
+        if (($denied = $this->authorize($request, 'edit')) !== null) {
+            return $denied;
+        }
+        $body = $this->validationService->extractSanitizedBody($request);
+        $priceMode = in_array($body['default_price_mode'] ?? '', ['exclusive', 'inclusive'], true)
+            ? (string) $body['default_price_mode'] : 'exclusive';
+        $strategy = in_array($body['rounding_strategy'] ?? '', ['line_level', 'header_level'], true)
+            ? (string) $body['rounding_strategy'] : 'line_level';
+        $mode = in_array($body['math_rounding_mode'] ?? '', ['half_up', 'half_even'], true)
+            ? (string) $body['math_rounding_mode'] : 'half_up';
+        $wht = !empty($body['wht_enabled']);
+
+        return $this->htmlResponse($this->twig->render('tax/partials/settings_tab.twig', [
+            'tax_settings' => [
+                'default_price_mode' => $priceMode,
+                'wht_enabled' => $wht,
+                'rounding_strategy' => $strategy,
+                'math_rounding_mode' => $mode,
+            ],
+            'settings_saved' => true,
+        ]));
     }
 
     /** Render Live Simulator tab (GET /htmx/tax/tab-simulator). */
@@ -142,10 +176,12 @@ final readonly class TaxHtmxController
             $existingOwner = $existingRate !== null ? $existingRate->owner : 0;
             $this->taxService->saveTaxRate($dto, self::resolveOwnerId($ctx, $existingOwner));
 
-            return $this->tabRates($request);
+            return $this->tabRates($request)->withHeader('HX-Trigger', 'closeModal');
         } catch (Exception $e) {
             error_log('[TaxHtmxController] ' . $e->getMessage());
-            return $this->htmlResponse(self::ERR_SAVE_ALERT, 422);
+            return $this->htmlResponse(self::ERR_SAVE_ALERT, 422)
+                ->withHeader('HX-Retarget', '#tax-modal-container')
+                ->withHeader('HX-Reswap', 'innerHTML');
         }
     }
 
@@ -239,10 +275,12 @@ final readonly class TaxHtmxController
             $existingOwner = $existingRule !== null ? $existingRule->owner : 0;
             $this->taxService->saveTaxRule($dto, self::resolveOwnerId($ctx, $existingOwner));
 
-            return $this->tabRules($request);
+            return $this->tabRules($request)->withHeader('HX-Trigger', 'closeModal');
         } catch (Exception $e) {
             error_log('[TaxHtmxController] ' . $e->getMessage());
-            return $this->htmlResponse(self::ERR_SAVE_ALERT, 422);
+            return $this->htmlResponse(self::ERR_SAVE_ALERT, 422)
+                ->withHeader('HX-Retarget', '#tax-modal-container')
+                ->withHeader('HX-Reswap', 'innerHTML');
         }
     }
 

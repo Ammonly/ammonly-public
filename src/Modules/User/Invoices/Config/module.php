@@ -24,6 +24,15 @@ return [
     'tier' => 'crm',
     'allowed_profiles' => ['crm'],
     'has_inventory' => 1,
+    'has_kanban' => 1,
+    'kanban_field_name' => 'invoice_status',
+    'assets' => [
+        'supports_ksef_sync' => true,
+        'supports_ksef_qr_scan' => true,
+        'ksef_inbound_sync' => false,
+        'grid_scripts' => ['/assets/engine/ksef/ksef-modals.js'],
+        'detail_scripts' => ['/assets/engine/ksef/ksef-modals.js'],
+    ],
     'prefix' => [
         'code' => 'INV',
         'field_key' => 'invoice_number',

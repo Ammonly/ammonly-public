@@ -87,24 +87,32 @@ final readonly class EngineExtendedSubActionRouter
     ): ?ResponseInterface {
         $prefix = $this->resolveRequestPrefix($req, $ctx);
         $guard = $this->resolveGuard();
-        if ($action === 'registry-lookup' && $req->getMethod() === 'GET') {
-            return EngineSubControllerFactory::createRegistryDuplicateApi(
-                $this->engineApi,
-                $prefix,
-                $this->factory,
-                $guard
-            )->actionRegistryLookup($req, $mod, $ctx);
-        }
-        if ($action === 'process-analytics' && $req->getMethod() === 'GET') {
-            return EngineSubControllerFactory::createProcessAnalyticsApi(
-                $this->engineApi,
-                $prefix,
-                $this->factory,
-                $guard
-            )->actionAnalytics($mod, $ctx, $prefix);
-        }
+        $method = $req->getMethod();
 
-        return null;
+        return match (true) {
+            $action === 'registry-lookup' && $method === 'GET' =>
+                EngineSubControllerFactory::createRegistryDuplicateApi(
+                    $this->engineApi,
+                    $prefix,
+                    $this->factory,
+                    $guard
+                )->actionRegistryLookup($req, $mod, $ctx),
+            $action === 'duplicates-preview' && $method === 'POST' =>
+                EngineSubControllerFactory::createRegistryDuplicateApi(
+                    $this->engineApi,
+                    $prefix,
+                    $this->factory,
+                    $guard
+                )->actionPreviewDuplicates($req, $mod, $ctx, $prefix),
+            $action === 'process-analytics' && $method === 'GET' =>
+                EngineSubControllerFactory::createProcessAnalyticsApi(
+                    $this->engineApi,
+                    $prefix,
+                    $this->factory,
+                    $guard
+                )->actionAnalytics($mod, $ctx, $prefix),
+            default => null,
+        };
     }
 
     public function routeRecordSubAction(

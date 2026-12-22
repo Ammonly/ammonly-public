@@ -24,6 +24,7 @@ use ZipArchive;
 final readonly class ReleaseOverlayCleanupService
 {
     private const string RELEASE_REL_DIR = 'extensions/release';
+    private const string TRANSITIONS_SUBDIR = 'transitions';
     private const string PUBLIC_RELEASE_ASSETS_REL = 'public/assets/release';
     private const string GITKEEP_NAME = '.gitkeep';
 
@@ -90,15 +91,16 @@ final readonly class ReleaseOverlayCleanupService
 
     /**
      * Purges temporary files in `extensions/release/` (retaining `.gitkeep`) and `public/assets/release/`.
+     * When `$preserveTransitions` is true, keeps `extensions/release/transitions/` until post-update finalization runs.
      */
-    public static function purgeReleaseOverlay(string $projectRoot): int
+    public static function purgeReleaseOverlay(string $projectRoot, bool $preserveTransitions = false): int
     {
         $releaseDir = self::resolveSafeDir($projectRoot, self::RELEASE_REL_DIR);
         if ($releaseDir === null) {
             return 0;
         }
 
-        $removed = self::removeDirectoryChildrenExceptGitkeep($releaseDir);
+        $removed = self::removeDirectoryChildrenExceptGitkeep($releaseDir, $preserveTransitions);
         $gitkeep = $releaseDir . '/' . self::GITKEEP_NAME;
         if (!is_link($gitkeep) && !file_exists($gitkeep)) {
             @file_put_contents($gitkeep, '');
@@ -182,26 +184,39 @@ final readonly class ReleaseOverlayCleanupService
         return true;
     }
 
-    private static function removeDirectoryChildrenExceptGitkeep(string $dir): int
+    private static function removeDirectoryChildrenExceptGitkeep(string $dir, bool $preserveTransitions = false): int
     {
         $removed = 0;
         foreach (scandir($dir) ?: [] as $entry) {
-            if ($entry === '.' || $entry === '..' || $entry === self::GITKEEP_NAME) {
+            if (self::shouldSkipOverlayEntry($entry, $preserveTransitions)) {
                 continue;
             }
-            $full = $dir . '/' . $entry;
-            if (is_link($full)) {
-                @unlink($full);
-                continue;
+            $removed += self::removeSingleOverlayChild($dir . '/' . $entry);
+        }
+
+        return $removed;
+    }
+
+    private static function shouldSkipOverlayEntry(string $entry, bool $preserveTransitions): bool
+    {
+        return $entry === '.'
+            || $entry === '..'
+            || $entry === self::GITKEEP_NAME
+            || ($preserveTransitions && $entry === self::TRANSITIONS_SUBDIR);
+    }
+
+    private static function removeSingleOverlayChild(string $full): int
+    {
+        $removed = 0;
+        if (is_link($full)) {
+            @unlink($full);
+        } elseif (is_dir($full)) {
+            $removed = self::countAndRemoveDirectory($full);
+        } elseif (is_file($full) && @unlink($full)) {
+            if (function_exists('opcache_invalidate')) {
+                @opcache_invalidate($full, true);
             }
-            if (is_dir($full)) {
-                $removed += self::countAndRemoveDirectory($full);
-            } elseif (is_file($full) && @unlink($full)) {
-                if (function_exists('opcache_invalidate')) {
-                    @opcache_invalidate($full, true);
-                }
-                $removed++;
-            }
+            $removed = 1;
         }
 
         return $removed;

@@ -24,6 +24,7 @@ use DateTimeImmutable;
 use DomainException;
 use Error;
 use Exception;
+use InvalidArgumentException;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PDO;
 use Psr\Container\ContainerInterface;
@@ -54,11 +55,18 @@ class CronRunner
         $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->tablePrefix = SqlIdentifierValidator::assertIdentifier($resolvedPrefix, 'table_prefix');
         $this->source = $source instanceof TierApiClientInterface
-            ? new LocalCronTierApiGateway($source, AppTier::fromPrefix($this->tablePrefix))
+            ? new LocalCronTierApiGateway($source, $this->resolveStrictAppTier())
             : $source;
         $this->evaluator = $evaluator ?? new CronExpressionEvaluator();
         $this->lockService = $lockService ?? $this->createDefaultLockService();
         $this->maintenanceLock = $maintenanceLock ?? new MaintenanceModeLockService(dirname(__DIR__, 5));
+    }
+
+    private function resolveStrictAppTier(): AppTier
+    {
+        return AppTier::tryFromPrefix($this->tablePrefix) ?? throw new InvalidArgumentException(
+            sprintf('Unknown tier table prefix "%s" for TierApiClientInterface.', $this->tablePrefix)
+        );
     }
 
     private function createDefaultLockService(): DistributedLockService
@@ -67,8 +75,9 @@ class CronRunner
             return DistributedLockService::createMysql($this->source);
         }
 
-        $tierSlug = AppTier::fromPrefix($this->tablePrefix)->value;
-        $mutexDir = dirname(__DIR__, 5) . '/storage/runtime/cron_mutex/' . $tierSlug;
+        $tier = AppTier::tryFromPrefix($this->tablePrefix);
+        $tierSlug = $tier !== null ? $tier->value : trim($this->tablePrefix, '_');
+        $mutexDir = dirname(__DIR__, 5) . '/storage/runtime/cron_mutex/' . ($tierSlug !== '' ? $tierSlug : 'custom');
         SafeDirectory::ensure($mutexDir, 0700);
 
         return DistributedLockService::createFile($mutexDir, 'ammonly:', 0700, 0600);
@@ -218,7 +227,8 @@ class CronRunner
         $expression = isset($job['expression']) ? (string) $job['expression'] : null;
 
         try {
-            $task = $this->taskResolver->resolve($commandClass);
+            $taskPdo = $this->source instanceof PDO ? $this->source : null;
+            $task = $this->taskResolver->resolve($commandClass, $taskPdo, $this->tablePrefix);
             $output = $task->run();
             unset($task);
         } catch (Exception|Error $e) {

@@ -10,11 +10,14 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Repository\TenantAwareRepositoryTrait;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\Tax\Domain\Model\TaxRate;
 use App\Modules\Tax\Domain\Repository\TaxRateRepositoryInterface;
 use App\Modules\Tax\Domain\ValueObject\TaxCalculationMode;
+use App\Modules\Tax\Domain\ValueObject\TaxRateClass;
 use App\Modules\Tax\Domain\ValueObject\TaxStatus;
 use PDO;
 
@@ -70,9 +73,8 @@ final class SqlTaxRateRepository implements TaxRateRepositoryInterface
         }
 
         $table = $this->quotedTable();
-        $sql = "SELECT `id`, `tax_code`, `tax_name`, `rate_percent`, `calculation_mode`, `tax_status`,
-                       `legal_exemption_note`, `fiscal_code`, `is_default`, `is_active`, `owner`,
-                       `created_at`, `updated_at`
+        $cols = $this->selectColumnsSql();
+        $sql = "SELECT {$cols}
                 FROM {$table}
                 WHERE `id` = :id AND `special_access` != 3
                 LIMIT 1";
@@ -102,9 +104,8 @@ final class SqlTaxRateRepository implements TaxRateRepositoryInterface
         }
 
         $table = $this->quotedTable();
-        $sql = "SELECT `id`, `tax_code`, `tax_name`, `rate_percent`, `calculation_mode`, `tax_status`,
-                       `legal_exemption_note`, `fiscal_code`, `is_default`, `is_active`, `owner`,
-                       `created_at`, `updated_at`
+        $cols = $this->selectColumnsSql();
+        $sql = "SELECT {$cols}
                 FROM {$table}
                 WHERE `tax_code` = :code AND `special_access` != 3
                 LIMIT 1";
@@ -133,9 +134,8 @@ final class SqlTaxRateRepository implements TaxRateRepositoryInterface
         }
 
         $table = $this->quotedTable();
-        $sql = "SELECT `id`, `tax_code`, `tax_name`, `rate_percent`, `calculation_mode`, `tax_status`,
-                       `legal_exemption_note`, `fiscal_code`, `is_default`, `is_active`, `owner`,
-                       `created_at`, `updated_at`
+        $cols = $this->selectColumnsSql();
+        $sql = "SELECT {$cols}
                 FROM {$table}
                 WHERE `is_default` = 1 AND `is_active` = 1 AND `special_access` = 1
                 LIMIT 1";
@@ -174,11 +174,19 @@ final class SqlTaxRateRepository implements TaxRateRepositoryInterface
             $where[] = '`tax_status` = :tax_status';
             $params[':tax_status'] = (string) $filters['tax_status'];
         }
+        $liveCols = $this->liveColumns();
+        if (!empty($filters['tax_class']) && isset($liveCols['tax_class'])) {
+            $where[] = '`tax_class` = :tax_class';
+            $params[':tax_class'] = (string) $filters['tax_class'];
+        }
+        if (!empty($filters['country_code']) && isset($liveCols['country_code'])) {
+            $where[] = '`country_code` = :country_code';
+            $params[':country_code'] = strtoupper(trim((string) $filters['country_code']));
+        }
 
         $whereSql = implode(' AND ', $where);
-        $sql = "SELECT `id`, `tax_code`, `tax_name`, `rate_percent`, `calculation_mode`, `tax_status`,
-                       `legal_exemption_note`, `fiscal_code`, `is_default`, `is_active`, `owner`,
-                       `created_at`, `updated_at`
+        $cols = $this->selectColumnsSql();
+        $sql = "SELECT {$cols}
                 FROM {$table}
                 WHERE {$whereSql}
                 ORDER BY `is_default` DESC, `rate_percent` DESC, `id` ASC";
@@ -221,7 +229,9 @@ final class SqlTaxRateRepository implements TaxRateRepositoryInterface
             $this->getPdo()->exec("UPDATE {$table} SET `is_default` = 0 WHERE 1=1");
         }
 
+        $hasOssCols = $this->hasClassAndCountryColumns();
         if ($taxRate->id !== null && $taxRate->id > 0) {
+            $ossSet = $hasOssCols ? ', `tax_class` = :tax_class, `country_code` = :country_code' : '';
             $sql = "UPDATE {$table} SET
                         `tax_code` = :tax_code,
                         `tax_name` = :tax_name,
@@ -232,17 +242,19 @@ final class SqlTaxRateRepository implements TaxRateRepositoryInterface
                         `fiscal_code` = :fiscal_code,
                         `is_default` = :is_default,
                         `is_active` = :is_active,
-                        `owner` = :owner
+                        `owner` = :owner{$ossSet}
                     WHERE `id` = :id";
             $stmt = $this->getPdo()->prepare($sql);
             $stmt->bindValue(':id', $taxRate->id, PDO::PARAM_INT);
         } else {
+            $ossCols = $hasOssCols ? ', `tax_class`, `country_code`' : '';
+            $ossVals = $hasOssCols ? ', :tax_class, :country_code' : '';
             $sql = "INSERT INTO {$table} (
                         `tax_code`, `tax_name`, `rate_percent`, `calculation_mode`, `tax_status`,
-                        `legal_exemption_note`, `fiscal_code`, `is_default`, `is_active`, `owner`
+                        `legal_exemption_note`, `fiscal_code`, `is_default`, `is_active`, `owner`{$ossCols}
                     ) VALUES (
                         :tax_code, :tax_name, :rate_percent, :calculation_mode, :tax_status,
-                        :legal_exemption_note, :fiscal_code, :is_default, :is_active, :owner
+                        :legal_exemption_note, :fiscal_code, :is_default, :is_active, :owner{$ossVals}
                     )";
             $stmt = $this->getPdo()->prepare($sql);
         }
@@ -257,6 +269,10 @@ final class SqlTaxRateRepository implements TaxRateRepositoryInterface
         $stmt->bindValue(':is_default', $taxRate->isDefault ? 1 : 0, PDO::PARAM_INT);
         $stmt->bindValue(':is_active', $taxRate->isActive ? 1 : 0, PDO::PARAM_INT);
         $stmt->bindValue(':owner', $taxRate->owner, PDO::PARAM_INT);
+        if ($hasOssCols) {
+            $stmt->bindValue(':tax_class', $taxRate->taxClass->value, PDO::PARAM_STR);
+            $stmt->bindValue(':country_code', $taxRate->countryCode);
+        }
         $stmt->execute();
 
         if ($taxRate->id === null || $taxRate->id <= 0) {
@@ -287,6 +303,8 @@ final class SqlTaxRateRepository implements TaxRateRepositoryInterface
      */
     private function mapRowToEntity(array $row): TaxRate
     {
+        $rawCountry = isset($row['country_code']) ? strtoupper(trim((string) $row['country_code'])) : '';
+
         return new TaxRate(
             id: (int) $row['id'],
             taxCode: (string) $row['tax_code'],
@@ -301,7 +319,43 @@ final class SqlTaxRateRepository implements TaxRateRepositoryInterface
             owner: (int) ($row['owner'] ?? 1),
             createdAt: isset($row['created_at']) ? (string) $row['created_at'] : null,
             updatedAt: isset($row['updated_at']) ? (string) $row['updated_at'] : null,
+            taxClass: isset($row['tax_class'])
+                ? TaxRateClass::normalize((string) $row['tax_class'])
+                : TaxRateClass::STANDARD,
+            countryCode: preg_match('/^[A-Z]{2}$/', $rawCountry) === 1 ? $rawCountry : null,
         );
+    }
+
+    /** @return array<string, mixed> */
+    private function liveColumns(): array
+    {
+        $pdo = $this->getPdo();
+
+        return SqlModuleCatalogReader::isRealDriver($pdo)
+            ? SqlTableSchemaHelper::getTableColumns($pdo, $this->tablePrefix . 'mod_tax_rates_records')
+            : [];
+    }
+
+    private function hasClassAndCountryColumns(): bool
+    {
+        $cols = $this->liveColumns();
+
+        return isset($cols['tax_class'], $cols['country_code']);
+    }
+
+    private function selectColumnsSql(): string
+    {
+        $base = '`id`, `tax_code`, `tax_name`, `rate_percent`, `calculation_mode`, `tax_status`, '
+            . '`legal_exemption_note`, `fiscal_code`, `is_default`, `is_active`, `owner`, `created_at`, `updated_at`';
+        $cols = $this->liveColumns();
+        if (isset($cols['tax_class'])) {
+            $base .= ', `tax_class`';
+        }
+        if (isset($cols['country_code'])) {
+            $base .= ', `country_code`';
+        }
+
+        return $base;
     }
 
     private function quotedTable(): string

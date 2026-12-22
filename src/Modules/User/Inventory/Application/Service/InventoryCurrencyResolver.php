@@ -8,7 +8,7 @@ namespace App\Modules\Inventory\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
+use App\Core\Settings\Application\Service\DefaultCurrencyResolver;
 use App\Modules\Currencies\Domain\Repository\CurrencyRepositoryInterface;
 use App\Modules\Inventory\Infrastructure\Repository\SqlInventoryCatalogRepository;
 use PDO;
@@ -69,20 +69,15 @@ final readonly class InventoryCurrencyResolver
             }
         }
 
-        $fallbackCode = strtoupper(RuntimeSettingResolver::getString(
-            'default_currency',
-            $this->pdo,
-            $this->tablePrefix,
-            'PLN'
-        ));
+        $fallbackCode = DefaultCurrencyResolver::resolve($this->pdo, $this->tablePrefix);
 
-        return [[
+        return $fallbackCode !== '' ? [[
             'code'          => $fallbackCode,
             'name'          => $fallbackCode,
             'symbol'        => $fallbackCode,
             'exchange_rate' => 1.0,
             'is_base'       => true,
-        ]];
+        ]] : [];
     }
 
     /**
@@ -102,12 +97,7 @@ final readonly class InventoryCurrencyResolver
             return strtoupper(trim((string) $list[0]['code']));
         }
 
-        return strtoupper(RuntimeSettingResolver::getString(
-            'default_currency',
-            $this->pdo,
-            $this->tablePrefix,
-            'PLN'
-        ));
+        return DefaultCurrencyResolver::resolve($this->pdo, $this->tablePrefix);
     }
 
     /**

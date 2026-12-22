@@ -52,7 +52,7 @@ final readonly class SqlCommentRepository implements
             ? $tablePrefix
             : (new TierPrefixResolver(pdo: $this->pdo))->resolvePrefix('comments');
         $tableComments = $this->tablePrefix . 'mod_comments_records';
-        $tableUsers = AppTier::fromPrefix($this->tablePrefix)->usersTable();
+        $tableUsers = AppTier::requireFromPrefix($this->tablePrefix)->usersTable();
 
         $this->hydrator = $hydrator ?? new CommentRelationHydrator($this->pdo, $this->tablePrefix);
         $this->attachmentRepo = $attachmentRepo ?? new SqlCommentAttachmentRepository(

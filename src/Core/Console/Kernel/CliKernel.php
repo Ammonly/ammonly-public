@@ -138,8 +138,29 @@ final readonly class CliKernel
     {
         $dbConfig = InstallerConfigLoader::load();
         $dbParams = is_array($dbConfig['db'] ?? null) ? $dbConfig['db'] : [];
-        $prefix = (string) ($dbParams['table_prefix'] ?? $dbParams['prefix'] ?? AppTier::PREFIX_PANEL);
 
-        return AppTier::fromPrefix($prefix);
+        return self::resolveTierFromDbConfig($dbParams);
+    }
+
+    /**
+     * Resolves a tier from `db.table_prefix` / `db.prefix`, failing closed on unknown non-empty prefixes.
+     *
+     * @param array<string, mixed> $dbParams
+     */
+    public static function resolveTierFromDbConfig(
+        array $dbParams,
+        string $emptyFallbackPrefix = AppTier::PREFIX_PANEL
+    ): AppTier {
+        $rawPrefix = trim((string) ($dbParams['table_prefix'] ?? $dbParams['prefix'] ?? ''));
+        $effective = $rawPrefix !== '' ? $rawPrefix : $emptyFallbackPrefix;
+        $tier = AppTier::tryFromPrefix($effective);
+        if ($tier === null) {
+            throw new InvalidArgumentException(sprintf(
+                "Unknown tier table prefix '%s' in the database configuration. Fix it or pass --tier=<slug>.",
+                $effective
+            ));
+        }
+
+        return $tier;
     }
 }

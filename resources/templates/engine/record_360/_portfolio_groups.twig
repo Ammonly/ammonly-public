@@ -124,6 +124,16 @@
                                     {% endif %}
                                 </div>
                                 <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                                    {% for p_role in item.party_roles|default([]) %}
+                                        {% set r_lbl = (p_role == 'recipient' ? 'Recipient'
+                                            : (p_role == 'payer' ? 'Payer' : 'Buyer'))|trans('field') %}
+                                        {% set r_clr = p_role == 'recipient' ? 'info'
+                                            : (p_role == 'payer' ? 'teal' : 'primary') %}
+                                        <span class="badge bg-{{ r_clr }}-subtle text-{{ r_clr }}-emphasis
+                                                     border border-{{ r_clr }}-subtle">
+                                            {{ r_lbl|e('html') }}
+                                        </span>
+                                    {% endfor %}
                                     {% if item.status != '' %}
                                         <span class="badge bg-secondary-subtle text-secondary-emphasis">
                                             {{ item.status|trans('picklist')|default(item.status)|e('html') }}

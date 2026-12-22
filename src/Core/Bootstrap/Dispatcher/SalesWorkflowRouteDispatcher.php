@@ -13,6 +13,7 @@ use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\User\Carts\Presentation\Web\CartsConversionWebController;
 use App\Modules\User\Inquiries\Presentation\Htmx\InquiriesHtmxController;
 use App\Modules\User\Inquiries\Presentation\Web\InquiriesConversionWebController;
+use App\Modules\User\Invoices\Presentation\Htmx\KsefModalsHtmxController;
 use App\Modules\User\Presentation\Middleware\AuthenticatedOnlyMiddleware;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
@@ -25,6 +26,7 @@ use Psr\Http\Server\RequestHandlerInterface;
 final readonly class SalesWorkflowRouteDispatcher implements TierRestrictedRouteDispatcherInterface
 {
     private const string PATTERN_HTMX_INQUIRY = '#^/htmx/inquiries/(\d+)/(thread|reply|faq-toggle)$#';
+    private const string PATTERN_HTMX_KSEF_MODAL = '#^/htmx/ksef/(sync-modal|qr-modal)$#';
     private const string PATTERN_WEB_INQUIRY_CONV = '#^/inquiries/(\d+)/convert-to-opportunity$#';
     private const string PATTERN_WEB_CART_CONV =
         '#^/carts/(\d+)/convert/(opportunity|opportunities|quote|quotes|order|orders)$#';
@@ -36,12 +38,14 @@ final readonly class SalesWorkflowRouteDispatcher implements TierRestrictedRoute
         private AuthenticatedOnlyMiddleware $authMiddleware,
         private Psr17Factory $psr17Factory,
         private ?CsrfMiddleware $csrfMiddleware = null,
+        private ?KsefModalsHtmxController $ksefModalsController = null,
     ) {
     }
 
     public function canDispatch(string $path): bool
     {
         return (bool) preg_match(self::PATTERN_HTMX_INQUIRY, $path)
+            || (bool) preg_match(self::PATTERN_HTMX_KSEF_MODAL, $path)
             || (bool) preg_match(self::PATTERN_WEB_INQUIRY_CONV, $path)
             || (bool) preg_match(self::PATTERN_WEB_CART_CONV, $path);
     }
@@ -70,6 +74,8 @@ final readonly class SalesWorkflowRouteDispatcher implements TierRestrictedRoute
         $response = null;
         if (preg_match(self::PATTERN_HTMX_INQUIRY, $path, $m)) {
             $response = $this->dispatchHtmxInquiry((int) $m[1], $m[2], $method, $request);
+        } elseif (preg_match(self::PATTERN_HTMX_KSEF_MODAL, $path, $m)) {
+            $response = $this->dispatchHtmxKsefModal($m[1], $method, $request);
         } elseif (preg_match(self::PATTERN_WEB_INQUIRY_CONV, $path, $m)) {
             $response = $this->dispatchInquiryConvert((int) $m[1], $method, $request);
         } elseif (preg_match(self::PATTERN_WEB_CART_CONV, $path, $m)) {
@@ -144,6 +150,36 @@ final readonly class SalesWorkflowRouteDispatcher implements TierRestrictedRoute
         };
 
         return $this->processSecured($request, $handler, true);
+    }
+
+    private function dispatchHtmxKsefModal(
+        string $modalAction,
+        string $method,
+        ServerRequestInterface $request,
+    ): ResponseInterface {
+        if ($this->ksefModalsController === null) {
+            return $this->psr17Factory->createResponse(404);
+        }
+        if ($method !== 'GET') {
+            return $this->psr17Factory->createResponse(405)->withHeader('Allow', 'GET');
+        }
+        $ctrl = $this->ksefModalsController;
+        $handler = new class ($ctrl, $modalAction) implements RequestHandlerInterface {
+            public function __construct(
+                private KsefModalsHtmxController $ctrl,
+                private string $modalAction,
+            ) {
+            }
+
+            public function handle(ServerRequestInterface $req): ResponseInterface
+            {
+                return $this->modalAction === 'qr-modal'
+                    ? $this->ctrl->qrScannerModal($req)
+                    : $this->ctrl->syncModal($req);
+            }
+        };
+
+        return $this->processSecured($request, $handler, false);
     }
 
     private function dispatchCartConvert(

@@ -324,16 +324,20 @@ final readonly class SqlInventoryCatalogRepository
     ): string {
         $safeNameCol = $spec['name_col'];
         $safeLimit = max(1, min(500, $limit));
+        $optStr = static fn(string $c): string => isset($cols[$c]) ? "COALESCE(e.`{$c}`, '')" : "''";
         $selectBase = sprintf(
             "e.`id`, e.`%s` AS `name`, %s AS `sku`, %s AS `price`, %s AS `purchase_price`, "
-            . "%s AS `unit`, %s AS `quantity_format`, %s AS `barcode`",
+            . "%s AS `unit`, %s AS `quantity_format`, %s AS `barcode`, "
+            . "%s AS `pkwiu`, %s AS `cn_code`, %s AS `gtu_code`, %s AS `is_mpp_annex15`",
             $safeNameCol,
-            isset($cols['sku']) ? "COALESCE(e.`sku`, '')" : "''",
+            $optStr('sku'),
             isset($cols['sales_price']) ? 'COALESCE(e.`sales_price`, 0.00)' : '0.00',
             isset($cols['purchase_price']) ? 'COALESCE(e.`purchase_price`, 0.00)' : '0.00',
             isset($cols['unit']) ? "COALESCE(NULLIF(TRIM(e.`unit`), ''), :unit)" : ':unit',
             isset($cols['quantity_format']) ? 'COALESCE(e.`quantity_format`, :qty_format)' : ':qty_format',
-            ($spec['has_barcode'] && isset($cols['barcode'])) ? "COALESCE(e.`barcode`, '')" : "''"
+            ($spec['has_barcode'] && isset($cols['barcode'])) ? "COALESCE(e.`barcode`, '')" : "''",
+            $optStr('pkwiu'), $optStr('cn_code'), $optStr('gtu_code'),
+            isset($cols['is_mpp_annex15']) ? 'COALESCE(e.`is_mpp_annex15`, 0)' : '0'
         );
         $whereParts = array_values(array_filter([
             isset($cols['special_access']) ? 'e.`special_access` = 1' : null,
@@ -365,10 +369,7 @@ final readonly class SqlInventoryCatalogRepository
     }
 
     /** @return list<string> */
-    private function candidatePrefixes(): array
-    {
-        return [$this->tablePrefix];
-    }
+    private function candidatePrefixes(): array { return [$this->tablePrefix]; }
 
     private static function normalizePrefix(?string $prefix): string
     {

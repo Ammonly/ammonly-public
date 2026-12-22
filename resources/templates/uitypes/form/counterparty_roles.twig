@@ -1,0 +1,324 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/uitypes/form/counterparty_roles.twig
+  @description UIType 7012 (counterparty_roles) — Unified Buyer / Recipient / Payer document party selector
+               with immutable copied fiscal & address snapshots for PDF printouts, HTML visualization, and FA(3) XML.
+#}
+{% types {
+    field: 'object',
+    record?: 'iterable',
+    view_mode?: 'string',
+    is_readonly_mode?: 'bool',
+    module?: 'object|null',
+    currentModule?: 'object|null',
+    base_path?: 'string'
+} %}
+{% set is_detail = view_mode is defined and view_mode == 'detail' %}
+{% set src_mod = module.name|default(currentModule.name|default('invoices')) %}
+{% set cur_base = base_path|default('') %}
+{% set buyer_type = record.buyer_entity_type|default('company') %}
+{% set buyer_cid = record.company_id|default('') %}
+{% set buyer_pid = record.contact_id|default('') %}
+{% set rec_cid = record.recipient_company_id|default('') %}
+{% set pay_cid = record.payer_company_id|default('') %}
+{% set raw_bsnap = record.buyer_snapshot_json|default('') %}
+{% set raw_rsnap = record.recipient_snapshot_json|default('') %}
+{% set raw_psnap = record.payer_snapshot_json|default('') %}
+{% set bsnap = raw_bsnap is iterable ? raw_bsnap : (raw_bsnap ? (raw_bsnap|json_decode|default({})) : {}) %}
+{% set rsnap = raw_rsnap is iterable ? raw_rsnap : (raw_rsnap ? (raw_rsnap|json_decode|default({})) : {}) %}
+{% set psnap = raw_psnap is iterable ? raw_psnap : (raw_psnap ? (raw_psnap|json_decode|default({})) : {}) %}
+{% set has_rec = (rec_cid is not empty and rec_cid != 0 and rec_cid != '0') or (rsnap.name|default('') is not empty) %}
+{% set has_pay = (pay_cid is not empty and pay_cid != 0 and pay_cid != '0') or (psnap.name|default('') is not empty) %}
+{% set can_view_comp = tier_has_module('companies') and can_view('module', 'companies') %}
+{% set can_view_cont = tier_has_module('contacts') and can_view('module', 'contacts') %}
+{% set buyer_fallback_lbl = record.company_id_display|default(record.company_id_label|default('')) %}
+
+{% if is_detail %}
+    <div class="vstack gap-2 py-1" data-counterparty-detail="{{ field.fieldKey|e('html_attr') }}">
+        {% set roles_to_show = [
+            {
+                'code': 'buyer',
+                'badge': 'Buyer'|trans('field')|default('Buyer'),
+                'color': 'primary',
+                'entity_mod': (buyer_type == 'person' and buyer_pid) ? 'contacts' : 'companies',
+                'entity_id': (buyer_type == 'person' and buyer_pid) ? buyer_pid : buyer_cid,
+                'can_link': (buyer_type == 'person' and buyer_pid) ? can_view_cont : can_view_comp,
+                'snap': bsnap,
+                'fallback': buyer_fallback_lbl,
+                'active': true
+            },
+            {
+                'code': 'recipient',
+                'badge': 'Recipient'|trans('field')|default('Recipient'),
+                'color': 'info',
+                'entity_mod': 'companies',
+                'entity_id': rec_cid,
+                'can_link': can_view_comp,
+                'snap': rsnap,
+                'fallback': record.recipient_company_id_display|default(record.recipient_company_id_label|default('')),
+                'active': has_rec
+            },
+            {
+                'code': 'payer',
+                'badge': 'Payer'|trans('field')|default('Payer'),
+                'color': 'teal',
+                'entity_mod': 'companies',
+                'entity_id': pay_cid,
+                'can_link': can_view_comp,
+                'snap': psnap,
+                'fallback': record.payer_company_id_display|default(record.payer_company_id_label|default('')),
+                'active': has_pay
+            }
+        ] %}
+        {% for party in roles_to_show|filter(p => p.active) %}
+            {% set p_name = party.snap.name|default(party.fallback|default(''))|trim %}
+            {% set p_tax = party.snap.nip|default(party.snap.eu_vat_id|default(
+                party.snap.foreign_tax_id|default(party.snap.tax_identifier|default(''))
+            ))|trim %}
+            {% set p_addr = ((party.snap.address_line_1|default('')) ~ ' '
+                ~ (party.snap.address_line_2|default('')))|trim %}
+            {% set p_country = party.snap.country_code|default('')|trim %}
+            <div class="border rounded p-2 bg-body-tertiary d-flex flex-column gap-1">
+                <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+                    <span class="badge bg-{{ party.color }}-subtle text-{{ party.color }}-emphasis
+                                 border border-{{ party.color }}-subtle">
+                        {{ party.badge|e('html') }}
+                    </span>
+                    {% if party.entity_id and party.can_link %}
+                        <a href="{{ cur_base }}/{{ party.entity_mod|e('html_attr') }}/{{
+                               party.entity_id|e('html_attr') }}"
+                           class="badge bg-secondary-subtle text-body-secondary text-decoration-none
+                                  d-inline-flex align-items-center gap-1">
+                            <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                            <span>#{{ party.entity_id|e('html') }}</span>
+                        </a>
+                    {% endif %}
+                </div>
+                <div class="fw-semibold text-body">
+                    {{ (p_name is not empty ? p_name : '-')|e('html') }}
+                </div>
+                {% if p_tax is not empty %}
+                    <div class="small text-body-secondary font-monospace">
+                        {{ 'NIP / Tax ID'|trans('field')|default('Tax ID')|e('html') }}: {{ p_tax|e('html') }}
+                    </div>
+                {% endif %}
+                {% if p_addr is not empty or p_country is not empty %}
+                    <div class="small text-body-secondary">
+                        {{ p_addr|e('html') }}{{ (p_addr and p_country) ? ' (' ~ (p_country|e('html')) ~ ')' : (
+                            p_country|e('html')
+                        ) }}
+                    </div>
+                {% endif %}
+            </div>
+        {% endfor %}
+    </div>
+{% else %}
+    {% set bsnap_str = bsnap is not empty ? (bsnap|json_encode(15)) : '' %}
+    {% set rsnap_str = (has_rec and rsnap is not empty) ? (rsnap|json_encode(15)) : '' %}
+    {% set psnap_str = (has_pay and psnap is not empty) ? (psnap|json_encode(15)) : '' %}
+    <div class="vstack gap-2 js-counterparty-roles-widget"
+         data-counterparty-widget="1"
+         data-source-module="{{ src_mod|e('html_attr') }}"
+         data-base-path="{{ cur_base|e('html_attr') }}"
+         data-readonly="{{ is_readonly_mode ? '1' : '0' }}"
+         data-snapshot-endpoint="/api/v1/accounting/counterparty-snapshot"
+         data-options-endpoint="/api/v1/engine/{{ src_mod|e('html_attr') }}/relation-options">
+        <input type="hidden" name="buyer_entity_type" class="js-cp-buyer-type"
+               value="{{ buyer_type|e('html_attr') }}" {% if is_readonly_mode %}disabled{% endif %}>
+        <input type="hidden" name="company_id" id="field-{{ field.fieldKey|e('html_attr') }}"
+               class="js-cp-id-input" data-role="buyer"
+               value="{{ (buyer_type == 'person' ? '' : buyer_cid)|e('html_attr') }}"
+               {% if is_readonly_mode %}disabled{% endif %}>
+        <input type="hidden" name="contact_id" class="js-cp-contact-input"
+               value="{{ (buyer_type == 'person' ? buyer_pid : '')|e('html_attr') }}"
+               {% if is_readonly_mode %}disabled{% endif %}>
+        <input type="hidden" name="recipient_company_id" class="js-cp-id-input" data-role="recipient"
+               value="{{ (has_rec ? rec_cid : '')|e('html_attr') }}"
+               {% if is_readonly_mode %}disabled{% endif %}>
+        <input type="hidden" name="payer_company_id" class="js-cp-id-input" data-role="payer"
+               value="{{ (has_pay ? pay_cid : '')|e('html_attr') }}"
+               {% if is_readonly_mode %}disabled{% endif %}>
+        <input type="hidden" name="buyer_snapshot_json" class="js-cp-snap-input" data-role="buyer"
+               value="{{ bsnap_str|e('html_attr') }}" {% if is_readonly_mode %}disabled{% endif %}>
+        <input type="hidden" name="recipient_snapshot_json" class="js-cp-snap-input" data-role="recipient"
+               value="{{ rsnap_str|e('html_attr') }}" {% if is_readonly_mode %}disabled{% endif %}>
+        <input type="hidden" name="payer_snapshot_json" class="js-cp-snap-input" data-role="payer"
+               value="{{ psnap_str|e('html_attr') }}" {% if is_readonly_mode %}disabled{% endif %}>
+
+        {# 1. Primary Buyer Block #}
+        <div class="border rounded p-2 bg-body-tertiary vstack gap-2 js-cp-role-panel" data-role="buyer">
+            <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+                <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle">
+                    {{ 'Buyer'|trans('field')|default('Buyer')|e('html') }}
+                </span>
+                {% if not is_readonly_mode %}
+                    <div class="btn-group btn-group-sm" role="group"
+                         aria-label="{{ 'Buyer Type'|trans('field')|default('Buyer Type')|e('html_attr') }}">
+                        <button type="button"
+                                class="btn btn-outline-secondary py-0 px-2 extra-small js-cp-type-btn {{
+                                    buyer_type != 'person' ? 'active' : '' }}"
+                                data-entity-type="company">
+                            {{ 'Company (B2B)'|trans('field')|default('Company')|e('html') }}
+                        </button>
+                        <button type="button"
+                                class="btn btn-outline-secondary py-0 px-2 extra-small js-cp-type-btn {{
+                                    buyer_type == 'person' ? 'active' : '' }}"
+                                data-entity-type="person">
+                            {{ 'Private Person (B2C)'|trans('field')|default('Person')|e('html') }}
+                        </button>
+                    </div>
+                {% endif %}
+            </div>
+            <div class="position-relative">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
+                    <input type="text"
+                           class="form-control form-control-sm js-cp-search-input"
+                           data-role="buyer"
+                           autocomplete="off"
+                           value="{{ bsnap.name|default(buyer_fallback_lbl)|e('html_attr') }}"
+                           placeholder="{{ 'Search company or NIP...'|trans('field')
+                               |default('Search company or tax ID...')|e('html_attr') }}"
+                           {% if is_readonly_mode %}disabled readonly{% endif %}>
+                    {% if not is_readonly_mode %}
+                        <button type="button"
+                                class="btn btn-outline-secondary js-cp-edit-copy-btn"
+                                data-role="buyer"
+                                title="{{ 'Edit copied document data'|trans('field')
+                                    |default('Edit copied document data')|e('html_attr') }}">
+                            <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                        </button>
+                    {% endif %}
+                </div>
+                <div class="dropdown-menu w-100 shadow-sm p-1 mt-1 js-cp-dropdown"
+                     data-role="buyer" role="listbox"></div>
+            </div>
+            <div class="small text-body-secondary js-cp-copy-summary" data-role="buyer"></div>
+            <div class="row g-1 d-none pt-1 border-top js-cp-copy-editor" data-role="buyer">
+                <div class="col-sm-7">
+                    <input type="text" class="form-control form-control-sm js-cp-snap-field"
+                           data-snap-key="name"
+                           placeholder="{{ 'Legal Name on Document'|trans('field')|default('Name')|e('html_attr') }}">
+                </div>
+                <div class="col-sm-5">
+                    <input type="text" class="form-control form-control-sm font-monospace js-cp-snap-field"
+                           data-snap-key="nip"
+                           placeholder="{{ 'NIP / Tax ID'|trans('field')|default('Tax ID')|e('html_attr') }}">
+                </div>
+                <div class="col-sm-8">
+                    <input type="text" class="form-control form-control-sm js-cp-snap-field"
+                           data-snap-key="address_line_1"
+                           placeholder="{{ 'Address (Street, Postal Code, City)'|trans('field')
+                               |default('Address')|e('html_attr') }}">
+                </div>
+                <div class="col-sm-4">
+                    <input type="text" class="form-control form-control-sm font-monospace js-cp-snap-field"
+                           data-snap-key="country_code" maxlength="2"
+                           placeholder="{{ 'Country (ISO)'|trans('field')|default('ISO')|e('html_attr') }}">
+                </div>
+            </div>
+        </div>
+
+        {# 2. Optional Secondary Party Toggles (Single-fill by default -> NULL when unchecked) #}
+        <div class="d-flex flex-wrap align-items-center gap-3 px-1">
+            <label class="form-check form-switch mb-0 d-inline-flex align-items-center gap-2 small">
+                <input type="checkbox" class="form-check-input js-cp-role-toggle"
+                       data-role="recipient" {% if has_rec %}checked{% endif %}
+                       {% if is_readonly_mode %}disabled{% endif %}>
+                <span class="form-check-label">
+                    {{ 'Different recipient'|trans('field')|default('Different recipient')|e('html') }}
+                </span>
+            </label>
+            <label class="form-check form-switch mb-0 d-inline-flex align-items-center gap-2 small">
+                <input type="checkbox" class="form-check-input js-cp-role-toggle"
+                       data-role="payer" {% if has_pay %}checked{% endif %}
+                       {% if is_readonly_mode %}disabled{% endif %}>
+                <span class="form-check-label">
+                    {{ 'Different payer'|trans('field')|default('Different payer')|e('html') }}
+                </span>
+            </label>
+        </div>
+
+        {# 3. Conditional Recipient & Payer Blocks #}
+        {% for opt_role in [
+            {
+                'code': 'recipient',
+                'label': 'Recipient'|trans('field')|default('Recipient'),
+                'color': 'info',
+                'active': has_rec,
+                'snap': rsnap,
+                'fallback': record.recipient_company_id_display|default(record.recipient_company_id_label|default(''))
+            },
+            {
+                'code': 'payer',
+                'label': 'Payer'|trans('field')|default('Payer'),
+                'color': 'teal',
+                'active': has_pay,
+                'snap': psnap,
+                'fallback': record.payer_company_id_display|default(record.payer_company_id_label|default(''))
+            }
+        ] %}
+            <div class="border rounded p-2 bg-body-tertiary vstack gap-2 js-cp-role-panel {{
+                     opt_role.active ? '' : 'd-none' }}"
+                 data-role="{{ opt_role.code|e('html_attr') }}">
+                <div class="d-flex align-items-center justify-content-between">
+                    <span class="badge bg-{{ opt_role.color }}-subtle text-{{ opt_role.color }}-emphasis
+                                 border border-{{ opt_role.color }}-subtle">
+                        {{ opt_role.label|e('html') }}
+                    </span>
+                </div>
+                <div class="position-relative">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text"><i class="bi bi-building" aria-hidden="true"></i></span>
+                        <input type="text"
+                               class="form-control form-control-sm js-cp-search-input"
+                               data-role="{{ opt_role.code|e('html_attr') }}"
+                               autocomplete="off"
+                               value="{{ opt_role.snap.name|default(opt_role.fallback)|e('html_attr') }}"
+                               placeholder="{{ 'Search company or NIP...'|trans('field')
+                                   |default('Search company or tax ID...')|e('html_attr') }}"
+                               {% if is_readonly_mode %}disabled readonly{% endif %}>
+                        {% if not is_readonly_mode %}
+                            <button type="button"
+                                    class="btn btn-outline-secondary js-cp-edit-copy-btn"
+                                    data-role="{{ opt_role.code|e('html_attr') }}"
+                                    title="{{ 'Edit copied document data'|trans('field')
+                                        |default('Edit copied document data')|e('html_attr') }}">
+                                <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                            </button>
+                        {% endif %}
+                    </div>
+                    <div class="dropdown-menu w-100 shadow-sm p-1 mt-1 js-cp-dropdown"
+                         data-role="{{ opt_role.code|e('html_attr') }}" role="listbox"></div>
+                </div>
+                <div class="small text-body-secondary js-cp-copy-summary"
+                     data-role="{{ opt_role.code|e('html_attr') }}"></div>
+                <div class="row g-1 d-none pt-1 border-top js-cp-copy-editor"
+                     data-role="{{ opt_role.code|e('html_attr') }}">
+                    <div class="col-sm-7">
+                        <input type="text" class="form-control form-control-sm js-cp-snap-field"
+                               data-snap-key="name"
+                               placeholder="{{ 'Legal Name on Document'|trans('field')
+                                   |default('Name')|e('html_attr') }}">
+                    </div>
+                    <div class="col-sm-5">
+                        <input type="text" class="form-control form-control-sm font-monospace js-cp-snap-field"
+                               data-snap-key="nip"
+                               placeholder="{{ 'NIP / Tax ID'|trans('field')|default('Tax ID')|e('html_attr') }}">
+                    </div>
+                    <div class="col-sm-8">
+                        <input type="text" class="form-control form-control-sm js-cp-snap-field"
+                               data-snap-key="address_line_1"
+                               placeholder="{{ 'Address (Street, Postal Code, City)'|trans('field')
+                                   |default('Address')|e('html_attr') }}">
+                    </div>
+                    <div class="col-sm-4">
+                        <input type="text" class="form-control form-control-sm font-monospace js-cp-snap-field"
+                               data-snap-key="country_code" maxlength="2"
+                               placeholder="{{ 'Country (ISO)'|trans('field')|default('ISO')|e('html_attr') }}">
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+{% endif %}

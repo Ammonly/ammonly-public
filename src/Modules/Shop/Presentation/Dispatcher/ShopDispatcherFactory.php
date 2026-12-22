@@ -13,6 +13,7 @@ use App\Core\Cms\Application\Service\{CategoryHierarchyRouter, CmsRichMediaParse
 use App\Core\Cms\Infrastructure\Repository\SqlRichMediaIntegrationRepository;
 use App\Core\Security\Sso\Application\SsoBootstrapAssembler;
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
+use App\Core\Storage\Application\Service\TierFileStorageService;
 use App\Core\Sync\Application\Service\ShopSyncOutboxService;
 use App\Core\Sync\Infrastructure\Repository\SqlShopSyncOutboxRepository;
 use App\Core\Template\Application\Service\ViewTemplateResolverService;
@@ -71,6 +72,7 @@ use App\Modules\Shop\Presentation\Service\{
     StorefrontThemeModeResolver
 };
 use App\Modules\Shop\Reviews\Application\Service\ShopProductReviewService;
+use App\Modules\Shop\Shared\Application\Service\ShopMagicByteUploadValidator;
 use App\Modules\Shop\Tax\Application\Service\ShopTaxDeterminationService;
 use App\Modules\Shop\Tax\Presentation\Api\ShopTaxApiController;
 use App\Modules\User\Application\Service\{
@@ -316,11 +318,12 @@ final readonly class ShopDispatcherFactory
             configService: $s['config'], capabilityGate: $gate, templateResolver: $tplRes
         );
         $outbox = $s['outbox'] ?? null;
+        $uploads = new ShopMagicByteUploadValidator(new TierFileStorageService($s['pdo']));
         $aftersalesWeb = new ShopCustomerAftersalesWebController(
             new ShopComplaintService($s['pdo'], null, $outbox),
             $s['account'], $s['catalog'], $s['cart'],
             $d->twig, $d->psr17Factory, $s['sessionMgr'], $d->session,
-            new ShopPortalAftersalesThreadService($s['pdo'], null, null, null, null, $outbox), $gate
+            new ShopPortalAftersalesThreadService($s['pdo'], $uploads, null, null, null, $outbox), $gate
         );
         $inquiriesWeb = ($auth['inquiries'] ?? null) instanceof ShopCustomerInquiriesService
             ? new ShopCustomerInquiriesWebController(

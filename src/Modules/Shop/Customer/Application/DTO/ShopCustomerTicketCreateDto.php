@@ -8,6 +8,8 @@ namespace App\Modules\Shop\Customer\Application\DTO;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Translation\Infrastructure\Source\ExactCatalogMessageLookup;
+use App\Core\Translation\Infrastructure\Source\ModularPhpMessageSource;
 use App\Shared\Domain\Validation\IbanValidator;
 use Yiisoft\Hydrator\Attribute\Parameter\Trim;
 use Yiisoft\Validator\Result;
@@ -61,16 +63,43 @@ final readonly class ShopCustomerTicketCreateDto
         #[Length(max: 42, skipOnEmpty: true)]
         #[Callback(method: 'validateRefundIban', skipOnEmpty: true)]
         public ?string $refundIban = null,
+        #[Trim]
+        #[Length(max: 32, skipOnEmpty: true)]
+        public ?string $countryCode = null,
     ) {
     }
 
     public function validateRefundIban(mixed $value): Result
     {
         $result = new Result();
-        if (is_string($value) && trim($value) !== '' && !IbanValidator::isValid($value)) {
-            $result->addError('Please enter a valid IBAN bank account number with country prefix.');
+        if (!is_string($value) || trim($value) === '') {
+            return $result;
+        }
+
+        $country = ($this->countryCode !== null && trim($this->countryCode) !== '')
+            ? trim($this->countryCode)
+            : null;
+        if (!IbanValidator::isValid($value, $country)) {
+            $result->addError($this->resolveLocalizedIbanError());
         }
 
         return $result;
+    }
+
+    private function resolveLocalizedIbanError(): string
+    {
+        $isPl = $this->countryCode !== null
+            && in_array(strtoupper(trim($this->countryCode)), ['PL', 'POL', 'POLSKA', 'POLAND'], true);
+        $locale = $isPl ? 'pl' : 'en';
+        $translationsDir = dirname(__DIR__, 5) . '/resources/translations';
+        if (is_dir($translationsDir)) {
+            $lookup = new ExactCatalogMessageLookup(new ModularPhpMessageSource($translationsDir));
+            $translated = $lookup->findExactMessage('shop_iban_invalid_msg', 'shop', $locale);
+            if ($translated !== null) {
+                return $translated;
+            }
+        }
+
+        return IbanValidator::DEFAULT_INVALID_MESSAGE;
     }
 }

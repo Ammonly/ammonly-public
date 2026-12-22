@@ -159,6 +159,7 @@ VALUES
 (9614, 182, 'oauth2',        'OAuth 2.0 Mail Provider (XOAUTH2)', 110, 'info', 'bi bi-shield-lock',        0, 1, 1, 1),
 (9630, 182, 'nbp_rates_a',   'National Bank of Poland (NBP Table A)', 115, 'success', 'bi bi-bank',        0, 1, 1, 1),
 (9631, 182, 'ecb_rates',     'European Central Bank (ECB Daily XML)', 120, 'primary', 'bi bi-bank2',       0, 1, 1, 1),
+(9646, 182, 'eu_tedb_vat', 'European Commission TEDB (EU OSS VAT Rates)', 123, 'primary', 'bi bi-percent', 0, 1, 1, 1),
 (9632, 182, 'vies_vat',      'EU VIES VAT Registry',       125, 'teal',    'bi bi-building-check',         0, 1, 1, 1),
 (9633, 182, 'mf_whitelist',  'MF White List (VAT Registry)', 130, 'teal',  'bi bi-shield-check',           0, 1, 1, 1),
 (9634, 182, 'indexnow',      'IndexNow Instant Search Ping', 135, 'azure', 'bi bi-lightning-charge',       0, 1, 1, 1),

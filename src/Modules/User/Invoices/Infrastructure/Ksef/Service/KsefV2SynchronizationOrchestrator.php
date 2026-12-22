@@ -59,100 +59,99 @@ final readonly class KsefV2SynchronizationOrchestrator
     }
 
     /**
-     * Submits an accepted CRM invoice to KSeF 2.0 Online Session, retrieves UPO, and logs 0..100% progress.
-     *
-     * @param array<string, mixed> $integrationRecord Row from p_mod_integrations_records (driver = ksef_v2)
+     * @param array<string, mixed>|null $integrationRecord
      * @return array<string, mixed>
      */
     public function submitAcceptedInvoice(
-        int $invoiceId,
-        array $integrationRecord,
-        ?PermissionContext $context = null,
-        ?PermissionGuard $permissionGuard = null,
+        int $invoiceId, ?array $integrationRecord = null,
+        ?PermissionContext $context = null, ?PermissionGuard $permissionGuard = null,
     ): array {
         $traceId = 'ksef-out-' . $invoiceId . '-' . bin2hex(random_bytes(4));
         $invoice = $this->lockAndClaimForSubmission($invoiceId, $context, $permissionGuard);
-
+        if ($integrationRecord === null) {
+            $sid = isset($invoice['structure_id']) ? (int) $invoice['structure_id'] : null;
+            $integrationRecord = $this->invoiceRepository->findActiveKsefIntegration($sid)
+                ?? ['status' => 'inactive', 'config_parameters' => '{"environment":"mock"}'];
+        }
         $envMode = $this->resolveEnvironmentMode($integrationRecord);
         $logId = $this->progressLogger->startOperation($traceId, 'outbound_sales', $envMode, 1, [
-            'invoice_id' => $invoiceId,
-            'invoice_number' => $invoice['invoice_number'] ?? null,
+            'invoice_id' => $invoiceId, 'invoice_number' => $invoice['invoice_number'] ?? null,
         ]);
-
         $params = $this->assertSafetyForOutbound($invoiceId, $invoice, $integrationRecord, $envMode, $logId);
-        $apiToken = $this->requireApiToken($integrationRecord, $logId, $invoiceId);
-
+        $resolvedEnv = (string) ($params['environment'] ?? $envMode);
+        $apiToken = $this->requireApiToken($integrationRecord, $logId, $invoiceId, $resolvedEnv);
         $doc = $this->invoiceRepository->findKsefDocument($invoiceId);
         $xml = (string) ($doc['fa3_xml'] ?? '');
-        $this->xsdValidator->assertValidXml($xml);
+        try {
+            $this->xsdValidator->assertValidXml($xml);
+        } catch (\Exception $e) {
+            $this->invoiceRepository->updateInvoiceFields($invoiceId, ['ksef_sync_status' => 'pending']);
+            $this->progressLogger->markFailed($logId, 'pre_flight_xsd', $e->getMessage(), 'KSEF_XSD_INVALID');
+            throw $e;
+        }
         $this->progressLogger->updateProgress($logId, 'pre_flight_xsd', 15);
-
         $baseUrl = (string) $params['api_url'];
         $seller = json_decode((string) ($invoice['seller_snapshot_json'] ?? '{}'), true);
         $sellerNip = is_array($seller) ? (string) ($seller['nip'] ?? '') : '';
+        [$sessionRef, $invRef, $ksefNo, $upoRef, $upoXml] = ['', '', '', '', ''];
 
         try {
             [$accessToken, $publicKeyPem] = $this->sessionClient->authenticateKsefToken(
-                $baseUrl,
-                $sellerNip,
-                $apiToken,
-                $logId
+                $baseUrl, $sellerNip, $apiToken, $logId
             );
             $sessionMaterial = $this->crypto->generateSymmetricSessionMaterial();
             $sessionRef = $this->sessionClient->openOnlineSession(
-                $baseUrl,
-                $accessToken,
-                $publicKeyPem,
-                $sessionMaterial,
-                $logId
+                $baseUrl, $accessToken, $publicKeyPem, $sessionMaterial, $logId
             );
             [$invRef, $ksefNo] = $this->sessionClient->uploadEncryptedInvoice(
-                $baseUrl,
-                $accessToken,
-                $sessionRef,
-                $xml,
-                $sessionMaterial,
-                $logId
+                $baseUrl, $accessToken, $sessionRef, $xml, $sessionMaterial, $logId
             );
             [$upoRef, $upoXml] = $this->sessionClient->closeSessionAndFetchUpo(
-                $baseUrl,
-                $accessToken,
-                $sessionRef,
-                $logId
+                $baseUrl, $accessToken, $sessionRef, $logId
             );
-        } catch (KsefIntegrationException $e) {
-            $this->invoiceRepository->updateInvoiceFields($invoiceId, ['ksef_sync_status' => 'rejected']);
-            $this->progressLogger->markFailed($logId, 'ksef_session', $e->getMessage(), $e->ksefExceptionCode);
+        } catch (\Exception $e) {
+            if ($ksefNo !== '') {
+                $this->invoiceRepository->updateInvoiceFields($invoiceId, [
+                    'ksef_sync_status' => 'accepted', 'ksef_number' => $ksefNo,
+                    'ksef_session_ref' => $sessionRef, 'ksef_invoice_ref' => $invRef,
+                    'ksef_accepted_at' => (new DateTimeImmutable())->format('Y-m-d H:i:s.u'),
+                ]);
+                $this->progressLogger->markCompleted($logId, 1, 1, 0, [
+                    'ksef_session_ref' => $sessionRef, 'ksef_invoice_ref' => $invRef,
+                    'ksef_number' => $ksefNo, 'upo_pending_warning' => $e->getMessage(),
+                ]);
+
+                return [
+                    'trace_id' => $traceId, 'log_id' => $logId, 'ksef_number' => $ksefNo,
+                    'ksef_session_ref' => $sessionRef, 'upo_reference_number' => '', 'progress_percent' => 100,
+                ];
+            }
+            $isKsefErr = $e instanceof KsefIntegrationException;
+            $this->invoiceRepository->updateInvoiceFields(
+                $invoiceId, ['ksef_sync_status' => $isKsefErr ? 'rejected' : 'pending']
+            );
+            $errCode = $isKsefErr ? $e->ksefExceptionCode : 'KSEF_RUNTIME_FAILURE';
+            $this->progressLogger->markFailed($logId, 'ksef_session', $e->getMessage(), $errCode);
             throw $e;
         }
 
-        $now = (new DateTimeImmutable())->format('Y-m-d H:i:s.u');
         $this->invoiceRepository->updateInvoiceFields($invoiceId, [
-            'ksef_sync_status' => 'accepted',
-            'ksef_number' => $ksefNo,
-            'ksef_session_ref' => $sessionRef,
-            'ksef_invoice_ref' => $invRef,
-            'ksef_upo_ref' => $upoRef,
-            'ksef_accepted_at' => $now,
+            'ksef_sync_status' => 'accepted', 'ksef_number' => $ksefNo,
+            'ksef_session_ref' => $sessionRef, 'ksef_invoice_ref' => $invRef, 'ksef_upo_ref' => $upoRef,
+            'ksef_accepted_at' => (new DateTimeImmutable())->format('Y-m-d H:i:s.u'),
         ]);
         if ($upoXml !== '') {
             $this->invoiceRepository->saveUpoDocument($invoiceId, $upoXml, hash('sha256', $upoXml));
         }
 
         $this->progressLogger->markCompleted($logId, 1, 1, 0, [
-            'ksef_session_ref' => $sessionRef,
-            'ksef_invoice_ref' => $invRef,
-            'ksef_number' => $ksefNo,
-            'upo_reference_number' => $upoRef,
+            'ksef_session_ref' => $sessionRef, 'ksef_invoice_ref' => $invRef,
+            'ksef_number' => $ksefNo, 'upo_reference_number' => $upoRef,
         ]);
 
         return [
-            'trace_id' => $traceId,
-            'log_id' => $logId,
-            'ksef_number' => $ksefNo,
-            'ksef_session_ref' => $sessionRef,
-            'upo_reference_number' => $upoRef,
-            'progress_percent' => 100,
+            'trace_id' => $traceId, 'log_id' => $logId, 'ksef_number' => $ksefNo,
+            'ksef_session_ref' => $sessionRef, 'upo_reference_number' => $upoRef, 'progress_percent' => 100,
         ];
     }
 
@@ -167,16 +166,9 @@ final readonly class KsefV2SynchronizationOrchestrator
         array $integrationRecord,
         ?PermissionContext $context = null,
         ?PermissionGuard $permissionGuard = null,
+        array $subjectTypes = ['Subject2'],
     ): array {
-        if (
-            $context === null
-            || !$context->isAuthenticated()
-            || $permissionGuard === null
-            || (!$permissionGuard->canAction($context, 'sync_ksef_purchases', 'cost_invoices')
-                && !$permissionGuard->canAction($context, 'create', 'cost_invoices'))
-        ) {
-            throw PermissionDeniedException::superuserRequired('cost_invoices');
-        }
+        $this->assertInboundSyncPermissions($context, $permissionGuard);
 
         $traceId = 'ksef-in-' . bin2hex(random_bytes(4));
         $envMode = $this->resolveEnvironmentMode($integrationRecord);
@@ -194,35 +186,76 @@ final readonly class KsefV2SynchronizationOrchestrator
         } catch (KsefIntegrationException $e) {
             $isSafety = $e->ksefExceptionCode === 'KSEF_PRODUCTION_FORBIDDEN';
             $this->progressLogger->markFailed(
-                $logId,
-                'safety_guard',
-                $e->getMessage(),
-                $e->ksefExceptionCode,
-                $isSafety
+                $logId, 'safety_guard', $e->getMessage(), $e->ksefExceptionCode, $isSafety
             );
             throw $e;
         }
 
         $baseUrl = (string) $params['api_url'];
-        $apiToken = $this->requireApiToken($integrationRecord, $logId);
+        $apiToken = $this->requireApiToken($integrationRecord, $logId, null, $resolvedEnv);
         [$accessToken] = $this->sessionClient->authenticateKsefToken($baseUrl, $buyerNip, $apiToken, $logId);
+        $items = $this->fetchInboundInvoicesForRoles($baseUrl, $accessToken, $subjectTypes);
+        [$imported, $skipped] = $this->persistInboundInvoices($items, $logId);
+        $this->progressLogger->markCompleted($logId, count($items), $imported, 0);
 
-        $queryRes = $this->transport->sendJson(
-            $baseUrl,
-            'POST',
-            '/v2/invoices/query/metadata',
-            ['Authorization' => self::BEARER_PREFIX . $accessToken],
-            ['subjectType' => 'Subject2']
-        );
-        $this->sessionClient->assertHttpSuccess($queryRes, '/v2/invoices/query/metadata');
+        return ['trace_id' => $traceId, 'log_id' => $logId, 'imported_count' => $imported, 'skipped_count' => $skipped];
+    }
 
-        $items = is_array($queryRes['body']['invoices'] ?? null) ? $queryRes['body']['invoices'] : [];
+    private function assertInboundSyncPermissions(
+        ?PermissionContext $context,
+        ?PermissionGuard $permissionGuard,
+    ): void {
+        $allowed = $context !== null
+            && $context->isAuthenticated()
+            && $permissionGuard !== null
+            && ($permissionGuard->canAction($context, 'ksef_sync', 'cost_invoices')
+                || $permissionGuard->canAction($context, 'sync_ksef_purchases', 'cost_invoices')
+                || $permissionGuard->canAction($context, 'create', 'cost_invoices'));
+        if (!$allowed) {
+            throw PermissionDeniedException::superuserRequired('cost_invoices');
+        }
+    }
+
+    /**
+     * @param list<string> $subjectTypes
+     * @return list<array<string, mixed>>
+     */
+    private function fetchInboundInvoicesForRoles(string $baseUrl, string $accessToken, array $subjectTypes): array
+    {
+        $roles = array_values(array_intersect($subjectTypes, ['Subject2', 'Subject3', 'SubjectAuthorized']));
+        if ($roles === []) {
+            $roles = ['Subject2'];
+        }
+        $items = [];
+        foreach ($roles as $role) {
+            $queryRes = $this->transport->sendJson(
+                $baseUrl, 'POST', '/v2/invoices/query/metadata',
+                ['Authorization' => self::BEARER_PREFIX . $accessToken], ['subjectType' => $role]
+            );
+            $this->sessionClient->assertHttpSuccess($queryRes, '/v2/invoices/query/metadata');
+            foreach (is_array($queryRes['body']['invoices'] ?? null) ? $queryRes['body']['invoices'] : [] as $row) {
+                if (is_array($row)) {
+                    $row['subject_type'] = $row['subject_type'] ?? $role;
+                    $items[] = $row;
+                }
+            }
+        }
+
+        return $items;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $items
+     * @return array{0: int, 1: int}
+     */
+    private function persistInboundInvoices(array $items, int $logId): array
+    {
         $total = max(1, count($items));
         $imported = 0;
         $skipped = 0;
 
         foreach ($items as $index => $entry) {
-            if (!is_array($entry) || empty($entry['fa3_xml'])) {
+            if (empty($entry['fa3_xml'])) {
                 $skipped++;
                 continue;
             }
@@ -238,14 +271,7 @@ final readonly class KsefV2SynchronizationOrchestrator
             ]);
         }
 
-        $this->progressLogger->markCompleted($logId, count($items), $imported, 0);
-
-        return [
-            'trace_id' => $traceId,
-            'log_id' => $logId,
-            'imported_count' => $imported,
-            'skipped_count' => $skipped,
-        ];
+        return [$imported, $skipped];
     }
 
     /** @return array<string, mixed> */
@@ -264,11 +290,7 @@ final readonly class KsefV2SynchronizationOrchestrator
                 throw RecordNotFoundException::forId('invoices', $invoiceId);
             }
             InvoiceRecordAuthorizationGuard::assertRecordAccessible(
-                $row,
-                'invoices',
-                $context,
-                $permissionGuard,
-                'write'
+                $row, 'invoices', $context, $permissionGuard, 'write'
             );
             if (($row['invoice_status'] ?? '') !== InvoiceStatus::Accepted->value) {
                 throw InvoiceDomainException::validationFailed(['only_accepted_invoices_can_be_submitted_to_ksef']);
@@ -308,20 +330,23 @@ final readonly class KsefV2SynchronizationOrchestrator
             $this->invoiceRepository->updateInvoiceFields($invoiceId, ['ksef_sync_status' => 'pending']);
             $isSafety = $e->ksefExceptionCode === 'KSEF_PRODUCTION_FORBIDDEN';
             $this->progressLogger->markFailed(
-                $logId,
-                'safety_guard',
-                $e->getMessage(),
-                $e->ksefExceptionCode,
-                $isSafety
+                $logId, 'safety_guard', $e->getMessage(), $e->ksefExceptionCode, $isSafety
             );
             throw $e;
         }
     }
 
     /** @param array<string, mixed> $integrationRecord */
-    private function requireApiToken(array $integrationRecord, int $logId, ?int $invoiceId = null): string
-    {
+    private function requireApiToken(
+        array $integrationRecord,
+        int $logId,
+        ?int $invoiceId = null,
+        string $envMode = 'disabled',
+    ): string {
         $apiToken = trim((string) ($integrationRecord['api_key'] ?? ''));
+        if ($apiToken === '' && $envMode === 'mock') {
+            return 'mock-local-simulator-token';
+        }
         if ($apiToken === '') {
             if ($invoiceId !== null) {
                 $this->invoiceRepository->updateInvoiceFields($invoiceId, ['ksef_sync_status' => 'pending']);
@@ -341,6 +366,15 @@ final readonly class KsefV2SynchronizationOrchestrator
     /** @param array<string, mixed> $integrationRecord */
     private function resolveEnvironmentMode(array $integrationRecord): string
     {
+        if (!empty($integrationRecord['ksef_environment'])) {
+            $colEnv = strtolower(trim((string) $integrationRecord['ksef_environment']));
+            if (in_array($colEnv, ['production', 'prod', 'live'], true)) {
+                return 'prod';
+            }
+            if (in_array($colEnv, ['test', 'demo', 'mock', 'disabled'], true)) {
+                return $colEnv;
+            }
+        }
         $raw = $integrationRecord['config_parameters'] ?? '';
         $cfg = [];
         if (is_array($raw)) {
@@ -351,6 +385,6 @@ final readonly class KsefV2SynchronizationOrchestrator
         }
         $env = strtolower(trim((string) ($cfg['environment'] ?? 'disabled')));
 
-        return in_array($env, ['test', 'demo', 'mock', 'disabled'], true) ? $env : 'disabled';
+        return in_array($env, ['test', 'demo', 'mock', 'prod', 'disabled'], true) ? $env : 'disabled';
     }
 }

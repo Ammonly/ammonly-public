@@ -8,6 +8,9 @@ namespace App\Core\Updater\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Database\Security\SqlIdentifierValidator;
+use PDO;
+use PDOException;
 use UnexpectedValueException;
 
 /**
@@ -104,6 +107,44 @@ final readonly class BackupStreamIntegrityHelper
             throw new UnexpectedValueException(
                 'Backup snapshot is missing declared table(s): ' . implode(', ', $missing)
             );
+        }
+    }
+
+    /**
+     * Fails closed when any restored table cannot be queried or holds a row count different from the snapshot footer.
+     *
+     * @param array<string, int> $expectedTables
+     */
+    public static function assertDeclaredRowCountsRestored(PDO $pdo, array $expectedTables): void
+    {
+        $mismatches = [];
+        foreach ($expectedTables as $table => $declared) {
+            $name = (string) $table;
+            $restored = self::queryRestoredRowCount($pdo, $name);
+            if ($restored === null) {
+                $mismatches[] = sprintf('%s (declared %d, table query failed)', $name, $declared);
+            } elseif ($restored !== $declared) {
+                $mismatches[] = sprintf('%s (declared %d, restored %d)', $name, $declared, $restored);
+            }
+        }
+        if ($mismatches !== []) {
+            throw new UnexpectedValueException(
+                'Backup snapshot restored unexpected row counts: ' . implode(', ', $mismatches)
+            );
+        }
+    }
+
+    private static function queryRestoredRowCount(PDO $pdo, string $tableName): ?int
+    {
+        try {
+            $stmt = $pdo->query('SELECT COUNT(*) FROM ' . SqlIdentifierValidator::quote($tableName));
+            $val = $stmt !== false ? $stmt->fetchColumn() : false;
+
+            return ($val !== false && is_numeric($val)) ? (int) $val : null;
+        } catch (PDOException $e) {
+            error_log('[BackupStreamIntegrityHelper] Row count probe failed: ' . $e->getMessage());
+
+            return null;
         }
     }
 }

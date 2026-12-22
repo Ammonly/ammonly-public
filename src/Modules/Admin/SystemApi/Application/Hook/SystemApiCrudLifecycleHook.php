@@ -246,7 +246,7 @@ final readonly class SystemApiCrudLifecycleHook implements RecordLifecycleHookIn
     {
         $prefix = TierRegistry::extractTablePrefix($ctx->module->tableName);
         if ($prefix !== null) {
-            return \App\Core\Tier\Domain\Model\AppTier::fromPrefix($prefix)->tierId();
+            return \App\Core\Tier\Domain\Model\AppTier::requireFromPrefix($prefix)->tierId();
         }
 
         return max(1, $ctx->actorContext->actorTierId);

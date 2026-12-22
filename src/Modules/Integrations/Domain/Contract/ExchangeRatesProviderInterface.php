@@ -19,9 +19,17 @@ interface ExchangeRatesProviderInterface
     public function getDriver(): string;
 
     /**
-     * Fetches current mid exchange rates against base currency (e.g. PLN).
+     * Fetches mid exchange rates against the provider's quote currency (e.g. PLN for NBP, EUR for ECB).
      *
-     * @return array{table: string, effective_date: string, rates: array<string, float>}
+     * When `$beforeDate` (`YYYY-MM-DD`) is provided, resolves the last published business-day table strictly
+     * preceding `$beforeDate`.
+     *
+     * @return array{
+     *     table: string,
+     *     effective_date: string,
+     *     rates: array<string, float>,
+     *     rates_decimal?: array<string, string>
+     * }
      */
-    public function fetchExchangeRates(): array;
+    public function fetchExchangeRates(?string $beforeDate = null): array;
 }

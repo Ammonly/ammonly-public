@@ -9,6 +9,7 @@ namespace App\Core\Session\Infrastructure\Handler;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Security\Encryption\AesGcmEncryptionService;
 use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -42,7 +43,8 @@ class SqlSessionHandler implements SessionHandlerInterface, SessionIdInterface, 
         ?string $tablePrefix = null,
         private readonly int $idleTimeoutSeconds = 1800,
         private readonly int $absoluteLifetimeSeconds = 43200,
-        private readonly bool $enableAgentBinding = false
+        private readonly bool $enableAgentBinding = false,
+        private readonly ?AesGcmEncryptionService $encryption = null,
     ) {
         $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $tier = AppTier::tryFromPrefix($resolvedPrefix);
@@ -52,15 +54,9 @@ class SqlSessionHandler implements SessionHandlerInterface, SessionIdInterface, 
         $this->tablePrefix = $tier->prefix();
     }
 
-    public function open(string $path, string $name): bool
-    {
-        return true;
-    }
+    public function open(string $path, string $name): bool { return true; }
 
-    public function close(): bool
-    {
-        return true;
-    }
+    public function close(): bool { return true; }
 
     public function create_sid(): string
     {
@@ -125,13 +121,14 @@ class SqlSessionHandler implements SessionHandlerInterface, SessionIdInterface, 
         if ($row === false || !isset($row['data'])) {
             return '';
         }
-
-        if ($this->isSessionExpiredOrHijacked($row, $id)) {
+        $dataStr = $this->isSessionExpiredOrHijacked($row, $id)
+            ? null
+            : SessionPayloadCipher::open((string) $row['data'], $this->tablePrefix, $id, $this->encryption);
+        if ($dataStr === null) {
+            $this->destroyReasons[$id] ??= 'tampered_payload';
             $this->destroy($id);
             return '';
         }
-
-        $dataStr = (string) $row['data'];
         $this->knownExistingIds[$id] = true;
         unset($this->mintedSessionIds[$id]);
         $this->rememberSnapshot($id, $dataStr, time());
@@ -242,7 +239,7 @@ class SqlSessionHandler implements SessionHandlerInterface, SessionIdInterface, 
             ':ip_address'    => isset($_SERVER['REMOTE_ADDR'])
                 ? ClientIpResolver::fromEnvironment()->resolveServerParams($_SERVER) : null,
             ':user_agent'    => $this->normalizeUserAgent($rawUa),
-            ':data'          => $data,
+            ':data'          => SessionPayloadCipher::seal($data, $this->tablePrefix, $id, $this->encryption),
             ':last_activity' => $lastActivity,
         ];
     }

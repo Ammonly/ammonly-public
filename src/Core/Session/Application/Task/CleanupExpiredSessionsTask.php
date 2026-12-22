@@ -14,9 +14,9 @@ use App\Core\Cron\Domain\Contract\CronTaskInterface;
 use App\Core\Database\FallbackPdoResolver;
 use App\Core\DataExchange\Application\Service\ExportStorageManager;
 use App\Core\DataExchange\Domain\Exception\DataExchangeException;
+use App\Core\Session\Application\Service\SessionLifetimePolicyResolver;
 use App\Core\Session\Infrastructure\Handler\SessionLifecycleArchiver;
 use App\Core\Settings\Domain\Repository\SettingsRepositoryInterface;
-use App\Core\Settings\Infrastructure\Repository\SqlSettingsRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
@@ -34,9 +34,6 @@ use PDOException;
  */
 readonly class CleanupExpiredSessionsTask implements CronTaskInterface
 {
-    private const int DEFAULT_IDLE_LIFETIME_SECONDS = 900;
-    private const int DEFAULT_ABSOLUTE_LIFETIME_SECONDS = 43200;
-
     private readonly string $tablePrefix;
     private readonly bool $hasExplicitPrefix;
 
@@ -151,15 +148,11 @@ readonly class CleanupExpiredSessionsTask implements CronTaskInterface
             return $this->maxLifetimeSeconds;
         }
 
-        $settingsRepo = $this->resolveSettingsRepository($source, $prefix);
-        if ($settingsRepo === null) {
-            return self::DEFAULT_IDLE_LIFETIME_SECONDS;
-        }
-        $idle = $settingsRepo->getInt('session_idle_timeout', 0);
-
-        return $idle > 0
-            ? $idle
-            : $settingsRepo->getInt('session_lifetime_seconds', self::DEFAULT_IDLE_LIFETIME_SECONDS);
+        return SessionLifetimePolicyResolver::resolveIdleTimeout(
+            $source instanceof PDO ? $source : null,
+            $prefix,
+            $this->settingsRepository
+        );
     }
 
     private function resolveAbsoluteLifetime(mixed $source, string $prefix): int
@@ -168,19 +161,11 @@ readonly class CleanupExpiredSessionsTask implements CronTaskInterface
             return $this->absoluteLifetimeSeconds;
         }
 
-        $settingsRepo = $this->resolveSettingsRepository($source, $prefix);
-
-        return $settingsRepo?->getInt('session_absolute_lifetime_seconds', self::DEFAULT_ABSOLUTE_LIFETIME_SECONDS)
-            ?? self::DEFAULT_ABSOLUTE_LIFETIME_SECONDS;
-    }
-
-    private function resolveSettingsRepository(mixed $source, string $prefix): ?SettingsRepositoryInterface
-    {
-        if ($this->settingsRepository !== null) {
-            return $this->settingsRepository;
-        }
-
-        return $source instanceof PDO ? new SqlSettingsRepository($source, $prefix) : null;
+        return SessionLifetimePolicyResolver::resolveAbsoluteLifetime(
+            $source instanceof PDO ? $source : null,
+            $prefix,
+            $this->settingsRepository
+        );
     }
 
     /**

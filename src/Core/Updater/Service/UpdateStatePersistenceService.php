@@ -53,6 +53,11 @@ final class UpdateStatePersistenceService
         private readonly ?SystemVersionRepositoryInterface $versionRepository = null, ?AppTier $tier = null,
     ) { $this->activeTier = $tier ?? self::detectInstalledTier($projectRoot); }
     public function getActiveTier(): AppTier { return $this->activeTier; }
+    /** @return list<string> */
+    public function resolveActiveHotfixIds(): array
+    {
+        return LocalCoreModificationGuard::resolveActiveHotfixIds($this->pdo, $this->activeTier);
+    }
     public static function detectInstalledTier(string $projectRoot): AppTier
     {
         $file = InstanceConfigPaths::installedFile($projectRoot);

@@ -10,8 +10,12 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Cron\Domain\Contract\CronTaskInterface;
 use DomainException;
+use PDO;
 use Psr\Container\ContainerInterface;
 use ReflectionClass;
+use ReflectionNamedType;
+use ReflectionParameter;
+use ReflectionUnionType;
 
 /**
  * Resolves validated cron/queue task instances for `bin/cron`, `cron:run`, and `queue:run`.
@@ -31,8 +35,11 @@ final readonly class CronTaskResolver
     {
     }
 
-    public function resolve(string $commandClass): CronTaskInterface
-    {
+    public function resolve(
+        string $commandClass,
+        ?PDO $fallbackPdo = null,
+        ?string $tablePrefix = null,
+    ): CronTaskInterface {
         $cleanClass = $this->assertValidTaskClass($commandClass);
 
         if ($this->container !== null && $this->container->has($cleanClass)) {
@@ -48,7 +55,8 @@ final readonly class CronTaskResolver
             return $resolved;
         }
 
-        $constructor = (new ReflectionClass($cleanClass))->getConstructor();
+        $reflection = new ReflectionClass($cleanClass);
+        $constructor = $reflection->getConstructor();
         if ($constructor !== null && $constructor->getNumberOfRequiredParameters() > 0) {
             throw new DomainException(sprintf(
                 'Task "%s" requires constructor dependencies but is not registered in the DI container; '
@@ -56,8 +64,56 @@ final readonly class CronTaskResolver
                 $cleanClass
             ));
         }
+        if ($constructor === null || ($fallbackPdo === null && $tablePrefix === null)) {
+            return new $cleanClass();
+        }
 
-        return new $cleanClass();
+        $namedArgs = $this->buildOptionalConstructorContext($constructor->getParameters(), $fallbackPdo, $tablePrefix);
+
+        return $namedArgs !== [] ? $reflection->newInstanceArgs($namedArgs) : new $cleanClass();
+    }
+
+    /**
+     * @param list<ReflectionParameter> $parameters
+     * @return array<string, mixed>
+     */
+    private function buildOptionalConstructorContext(
+        array $parameters,
+        ?PDO $fallbackPdo,
+        ?string $tablePrefix,
+    ): array {
+        $args = [];
+        foreach ($parameters as $param) {
+            $name = $param->getName();
+            if ($fallbackPdo !== null && $this->parameterAcceptsType($param, PDO::class)) {
+                $args[$name] = $fallbackPdo;
+            } elseif (
+                $tablePrefix !== null
+                && in_array($name, ['tablePrefix', 'prefix'], true)
+                && $this->parameterAcceptsType($param, 'string')
+            ) {
+                $args[$name] = $tablePrefix;
+            }
+        }
+
+        return $args;
+    }
+
+    private function parameterAcceptsType(ReflectionParameter $param, string $expectedType): bool
+    {
+        $type = $param->getType();
+        if ($type instanceof ReflectionNamedType) {
+            return $type->getName() === $expectedType || $type->getName() === 'mixed';
+        }
+        if ($type instanceof ReflectionUnionType) {
+            foreach ($type->getTypes() as $member) {
+                if ($member instanceof ReflectionNamedType && $member->getName() === $expectedType) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

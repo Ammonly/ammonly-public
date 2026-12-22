@@ -138,7 +138,6 @@ final readonly class ModuleAssetPublisher
     /** Discovers all modules in src/Modules and extensions/*, filters by profile, and publishes their assets. */
     public static function publishAll(string $rootDir, string $profile): int
     {
-        \App\Core\Updater\Service\LegacyInMemoryFinalizerBridge::syncIfInvokedFromLegacyFinalizer($rootDir, $profile);
         $publisher = new self($rootDir . '/public/assets');
         $coreDirs = array_unique([
             ...(glob($rootDir . '/src/Modules/*/*', GLOB_ONLYDIR) ?: []),

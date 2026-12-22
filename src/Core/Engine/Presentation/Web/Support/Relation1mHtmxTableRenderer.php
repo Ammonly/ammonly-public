@@ -12,6 +12,7 @@ use App\Core\Bootstrap\Dispatcher\ActiveTierRequestResolver;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Service\UniversalCrudService;
 use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
+use App\Core\Engine\Application\Transformer\CounterpartyRolesTransformer;
 use App\Core\Engine\Domain\Exception\ModuleNotFoundException;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Exception\RecordNotFoundException;
@@ -121,13 +122,16 @@ final readonly class Relation1mHtmxTableRenderer
         );
         $label = $tgtMeta->label !== '' ? $tgtMeta->label : $targetModule;
 
+        $showRoleCol = $sourceModule === 'companies' && $fkField?->uitypeName === 'counterparty_roles';
+
         return $this->renderTableHtml(
             $label,
             $cols,
             $result->rows,
             $result->totalRecords,
             $targetRoute,
-            $canCreate ? $createUrl : null
+            $canCreate ? $createUrl : null,
+            $showRoleCol ? $sourceId : 0
         );
     }
 
@@ -198,6 +202,7 @@ final readonly class Relation1mHtmxTableRenderer
         int $total,
         string $targetRoute,
         ?string $createUrl,
+        int $roleContextCompanyId = 0,
     ): string {
         $addBtn = $createUrl !== null
             ? sprintf(
@@ -217,12 +222,15 @@ final readonly class Relation1mHtmxTableRenderer
         }
 
         $ths = '<th class="w-1">#</th>';
+        if ($roleContextCompanyId > 0) {
+            $ths .= '<th>Role</th>';
+        }
         foreach ($cols as $c) {
             $ths .= '<th>' . $this->esc($c->label) . '</th>';
         }
         $trs = '';
         foreach ($rows as $row) {
-            $trs .= $this->renderSingleRowHtml($row, $cols, $targetRoute);
+            $trs .= $this->renderSingleRowHtml($row, $cols, $targetRoute, $roleContextCompanyId);
         }
 
         return $toolbar . '<div class="table-responsive"><table class="table table-vcenter table-sm table-hover m-0">'
@@ -233,11 +241,24 @@ final readonly class Relation1mHtmxTableRenderer
      * @param array<string, mixed> $row
      * @param list<FieldMetadata>  $cols
      */
-    private function renderSingleRowHtml(array $row, array $cols, string $targetRoute): string
-    {
+    private function renderSingleRowHtml(
+        array $row,
+        array $cols,
+        string $targetRoute,
+        int $roleContextCompanyId = 0,
+    ): string {
         $id = (int) ($row['id'] ?? 0);
         $url = $this->esc($targetRoute . '/' . $id);
         $cells = '<td><a href="' . $url . '" class="fw-semibold">#' . $id . '</a></td>';
+        if ($roleContextCompanyId > 0) {
+            $roles = CounterpartyRolesTransformer::resolveCompanyRoles($row, $roleContextCompanyId);
+            $badges = array_map(
+                fn(string $r): string => '<span class="badge bg-primary-subtle text-primary-emphasis me-1">'
+                    . $this->esc(ucfirst($r)) . '</span>',
+                $roles !== [] ? $roles : ['buyer']
+            );
+            $cells .= '<td>' . implode('', $badges) . '</td>';
+        }
         foreach ($cols as $idx => $c) {
             $raw = $row[$c->fieldKey] ?? '';
             $val = is_scalar($raw) ? (string) $raw : '';

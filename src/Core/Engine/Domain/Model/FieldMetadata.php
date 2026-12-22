@@ -71,6 +71,10 @@ final readonly class FieldMetadata implements \JsonSerializable
         public readonly bool    $isSearchableType = false,
         public readonly bool    $supportsPlaceholder = true,
         public readonly bool    $isEditableWhenLocked = false,
+        public readonly ?string $inputPattern = null,
+        public readonly ?string $uiWidget = null,
+        public readonly ?string $duplicateMatcher = null,
+        public readonly string  $duplicateMode = 'none',
     ) {
     }
 
@@ -209,9 +213,7 @@ final readonly class FieldMetadata implements \JsonSerializable
         );
     }
 
-    /**
-     * Checks if field should be visible in edit form.
-     */
+    /** Checks if field should be visible in edit form. */
     public function isVisibleInEdit(): bool
     {
         return (new FieldVisibilityPolicy())->isVisibleInEdit(
@@ -222,9 +224,7 @@ final readonly class FieldMetadata implements \JsonSerializable
         );
     }
 
-    /**
-     * Determines whether this field is eligible for mass/bulk update actions.
-     */
+    /** Determines whether this field is eligible for mass/bulk update actions. */
     public function isBulkEditable(): bool
     {
         return (new FieldVisibilityPolicy())->isBulkEditable(
@@ -235,9 +235,7 @@ final readonly class FieldMetadata implements \JsonSerializable
         );
     }
 
-    /**
-     * Returns the configured display format for date/time fields.
-     */
+    /** Returns the configured display format for date/time fields. */
     public function getDisplayFormat(): string
     {
         return (new FieldUiConfiguration())->resolveDisplayFormat($this->uitypeName, $this->validationRules);
@@ -246,19 +244,10 @@ final readonly class FieldMetadata implements \JsonSerializable
     /** Formats a date/time value according to this field's display format configuration. */
     public function formatDateTime(mixed $value, string $locale = 'pl', bool $wrapTag = false): string
     {
-        return FieldDateTimeFormatter::format(
-            $value,
-            $this->getDisplayFormat(),
-            $locale,
-            $wrapTag
-        );
+        return FieldDateTimeFormatter::format($value, $this->getDisplayFormat(), $locale, $wrapTag);
     }
 
-    /**
-     * Serializes FieldMetadata to associative array for JSON payloads.
-     *
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     public function toArray(): array
     {
         return (new FieldMetadataHydrator())->serializeToArray($this);
@@ -276,22 +265,13 @@ final readonly class FieldMetadata implements \JsonSerializable
         return $this->toArray();
     }
 
-    /**
-     * Creates a FieldMetadata instance from a raw database row array.
-     *
-     * @param array<string, mixed> $row Raw database row from p_core_field_records.
-     * @return self Hydrated FieldMetadata value object.
-     */
+    /** @param array<string, mixed> $row */
     public static function fromRow(array $row): self
     {
         return (new FieldMetadataHydrator())->hydrateFromRow($row);
     }
 
-    /**
-     * Checks whether this field is a navigation link or relational entity reference.
-     *
-     * @return bool True if field links to a URL or external entity.
-     */
+    /** Checks whether this field is a navigation link or relational entity reference. */
     public function isLink(): bool
     {
         if (isset($this->validationRules['is_link'])) {

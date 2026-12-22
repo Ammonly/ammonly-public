@@ -42,7 +42,9 @@ VALUES
 (19, 'ai_chat_log_cleanup', 'AI Copilot Logs & Expired Proposals Retention Purge',
  'App\\Core\\Assistant\\Application\\Task\\PruneAiChatLogsTask', '15 3 * * *', 300, 1, 1, 1),
 (20, 'currency_rates_sync', 'Daily Exchange Rates Synchronization (NBP / ECB)',
- 'App\\Modules\\Currencies\\Application\\Task\\SyncCurrencyRatesTask', '30 16 * * 1-5', 120, 1, 1, 1)
+ 'App\\Modules\\Currencies\\Application\\Task\\SyncCurrencyRatesTask', '30 16 * * 1-5', 120, 1, 1, 1),
+(21, 'eu_oss_vat_rates_sync', 'EU OSS VAT Rates Synchronization (EC TEDB)',
+ 'App\\Modules\\Tax\\Application\\Task\\SyncEuOssVatRatesTask', '0 4 * * 1', 120, 1, 1, 1)
 ON DUPLICATE KEY UPDATE
   `name` = VALUES(`name`),
   `label` = VALUES(`label`),

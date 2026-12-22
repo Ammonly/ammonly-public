@@ -137,4 +137,16 @@ return [
     'Drop files here to attach' => 'Drop files here to attach',
     'Drag & drop files here or click to attach' => 'Drag & drop files here or click to attach',
     'Remove attachment' => 'Remove attachment',
+    'Allocated' => 'Allocated',
+    'Remaining' => 'Remaining',
+    'Settle Documents & Line Items' => 'Settle Documents & Line Items',
+    'Save Line Settlements' => 'Save Line Settlements',
+    'No matching open documents in this payment currency.' => 'No matching open documents in this payment currency.',
+    'Select at least one document line with a positive amount.' =>
+        'Select at least one document line with a positive amount.',
+    'Payment line allocations saved successfully.' => 'Payment line allocations saved successfully.',
+    'Failed to allocate payment.' => 'Failed to allocate payment.',
+    'An error occurred while saving payment allocations.' => 'An error occurred while saving payment allocations.',
+    'Could not load settleable documents.' => 'Could not load settleable documents.',
+    'An error occurred while loading settleable documents.' => 'An error occurred while loading settleable documents.',
 ];

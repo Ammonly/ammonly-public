@@ -249,9 +249,9 @@ final class EngineServiceProvider implements ServiceProviderInterface
                     extendedActionGateway: $c->get(HtmxEngineExtendedActionGateway::class),
                 ),
             PicklistValuesApiController::class => static fn(
-                PDO $pdo, Psr17Factory $psr17, ?PermissionGuard $guard = null
+                PDO $pdo, Psr17Factory $psr17, ?PermissionGuard $guard = null, ?AuditRepositoryInterface $audit = null
             ): PicklistValuesApiController => new PicklistValuesApiController(
-                repoOrPdo: $pdo, psr17: $psr17, permissionGuard: $guard
+                repoOrPdo: $pdo, psr17: $psr17, permissionGuard: $guard, auditRepo: $audit
             ),
             LanguageTranslationsApiController::class => static fn(
                 PDO $pdo, Psr17Factory $psr17, Aliases $aliases, ?PermissionGuard $guard = null

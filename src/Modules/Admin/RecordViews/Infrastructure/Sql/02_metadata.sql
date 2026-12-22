@@ -176,7 +176,39 @@ VALUES
  1, 5, 'Unified 360-degree project delivery workspace with stages, tasks, work time, and timeline', 1, 1, 1),
 (13, 'PRJ_RECORD_DETAILS', 'projects', 'details', 'Standard Card', 'bi bi-card-list',
  'preset', NULL, '{}',
- 0, 15, 'Standard project record card with all field sections and relation tabs', 1, 1, 1)
+ 0, 15, 'Standard project record card with all field sections and relation tabs', 1, 1, 1),
+(14, 'COMP_FINANCE_360', 'companies', 'finance_360', 'Finance', 'bi bi-cash-coin',
+ 'custom', 'record_360_workspace',
+ CONCAT(
+   '{"pinned_relations":["proforma_invoices","invoices","invoice_payments","cost_invoices",',
+   '"bank_accounts","orders","quotes","contracts"],',
+   '"highlighted_relations":["invoices","proforma_invoices","invoice_payments"],',
+   '"rollup_relations":["invoices","proforma_invoices","invoice_payments","cost_invoices"],',
+   '"status_field":"status"}'
+ ),
+ 0, 8, 'Dedicated 360-degree Finance & Accounting portfolio (Proformas, FA(3) Invoices, Payments)', 1, 1, 1),
+(15, 'CONT_FINANCE_360', 'contacts', 'finance_360', 'Finance', 'bi bi-cash-coin',
+ 'custom', 'record_360_workspace',
+ CONCAT(
+   '{"pinned_relations":["proforma_invoices","invoices","invoice_payments","orders","quotes"],',
+   '"highlighted_relations":["invoices","proforma_invoices","invoice_payments"],',
+   '"rollup_relations":["invoices","proforma_invoices","invoice_payments"],',
+   '"status_field":"status"}'
+ ),
+ 0, 8, 'Dedicated 360-degree Finance & Billing portfolio view for individual B2C/B2B contacts', 1, 1, 1),
+(16, 'SUP_360_SUMMARY', 'suppliers', 'summary_360', '360° View', 'bi bi-bullseye',
+ 'custom', 'record_360_workspace',
+ '{"rollup_relations":["cost_invoices","invoice_payments","contracts"],"status_field":"status"}',
+ 1, 5, 'Unified 360-degree supplier workspace aggregating purchases, settlements, and timeline', 1, 1, 1),
+(17, 'SUP_FINANCE_360', 'suppliers', 'finance_360', 'Finance', 'bi bi-cash-coin',
+ 'custom', 'record_360_workspace',
+ CONCAT(
+   '{"pinned_relations":["cost_invoices","invoice_payments","bank_accounts","contracts"],',
+   '"highlighted_relations":["cost_invoices","invoice_payments","bank_accounts"],',
+   '"rollup_relations":["cost_invoices","invoice_payments"],',
+   '"status_field":"status"}'
+ ),
+ 0, 8, 'Dedicated 360-degree Supplier AP Finance & KSeF Cost Invoices workspace', 1, 1, 1)
 ON DUPLICATE KEY UPDATE
  `label` = VALUES(`label`),
  `icon_class` = VALUES(`icon_class`),

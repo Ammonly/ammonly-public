@@ -105,7 +105,7 @@ final readonly class SystemOwnershipFieldProvisioner
         }
 
         $hasPolicyTable = isset($schemaMap[$policyTable]);
-        $tier = AppTier::fromPrefix($prefix);
+        $tier = AppTier::requireFromPrefix($prefix);
         $modules = SystemSharedFieldProvisioner::fetchCrudModules($pdo, $modulesTable);
         $existingFields = self::preloadExistingOwnershipFields($pdo, $fieldsTable);
         $sectionMap = isset($schemaMap[$sectionsTable])

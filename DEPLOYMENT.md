@@ -5,7 +5,7 @@ node pairing, diagnostics, and cryptographically signed updates for the **Ammonl
 `crm`, `shop`).
 
 > [!WARNING]
-> **Early Public Preview (`v0.0.19`) — Sandbox & Testing Environments Only (NOT for Production):**
+> **Early Public Preview (`v0.0.20`) — Sandbox & Testing Environments Only (NOT for Production):**
 > This public preview is published to gather community feedback and invite early **security and architectural review** of
 > our deployment topologies, cluster pairing, and tier isolation. **Do not deploy it for live production workloads** —
 > several UX surfaces are still under active development, and **live KSeF e-Invoicing communication is intentionally

@@ -188,12 +188,18 @@
                 + `title="${escapeHtml(__t("Automatically computed / non-editable value"))}">`
                 + `<i class="bi bi-lock me-1"></i>${escapeHtml(__t("Automatic"))}</span>`
             : '';
-        const locksRecord = Number(item.locks_record_edit) === 1 || item.locks_record_edit === true;
-        const lockHtml = locksRecord
-            ? '<span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle ms-1" '
+        const isIrrevLock = Number(item.is_lock_irreversible) === 1 || item.is_lock_irreversible === true;
+        const locksRecord = isIrrevLock || Number(item.locks_record_edit) === 1 || item.locks_record_edit === true;
+        let lockHtml = '';
+        if (isIrrevLock) {
+            lockHtml = '<span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle ms-1" '
+                + `title="${escapeHtml(__t("Irreversible status lock"))}">`
+                + `<i class="bi bi-shield-lock-fill me-1"></i>${escapeHtml(__t("Irreversible Lock"))}</span>`;
+        } else if (locksRecord) {
+            lockHtml = '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1" '
                 + `title="${escapeHtml(__t("Lock record editing on this status"))}">`
-                + `<i class="bi bi-shield-lock-fill me-1"></i>${escapeHtml(__t("Locks Record"))}</span>`
-            : '';
+                + `<i class="bi bi-lock-fill me-1"></i>${escapeHtml(__t("Locks Record"))}</span>`;
+        }
 
         tr.innerHTML = `
             ${handleHtml}

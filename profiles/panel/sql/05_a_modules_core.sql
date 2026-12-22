@@ -346,16 +346,24 @@ VALUES
  'Declarative SLA and support process KPI targets','h_mod_process_targets_records','ptg','id','[2]',1,1),
 (70,'crud','invoices',3,'crm','crm.invoices',0,'Invoices','/invoices',
  '/api/v1/engine/invoices/list','bi bi-receipt-cutoff','1.0.0',1,1,1,'list',
- 'Sales e-invoices (FA(3)), named consumer invoices, advances, and visualizations',
+ 'Sales e-invoices (FA(3)), named consumer invoices, advances, corrections, and visualizations',
  'c_mod_invoices_records','inv','id','[]',1,1),
-(71,'log','ksef_sync_logs',3,'crm','crm.ksef_sync_logs',0,'KSeF Logs','/logs/ksef',
- '/api/v1/engine/ksef_sync_logs/list','bi bi-cloud-check','1.0.0',1,1,0,'list',
- 'CRM KSeF 2.0 session and invoice synchronization progress log',
- 'c_logs_ksef_sync_records','klog','id','[]',1,1),
 (72,'crud','cost_invoices',3,'crm','crm.cost_invoices',0,'Purchase Invoices','/cost-invoices',
  '/api/v1/engine/cost_invoices/list','bi bi-file-earmark-arrow-down','1.0.0',1,1,1,'list',
- 'Inbound purchase and cost e-invoices (KSeF Subject2 FA(3)) registry',
+ 'Inbound purchase and cost e-invoices (KSeF Subject2/Subject3, QR & manual) registry',
  'c_mod_cost_invoices_records','cinv','id','[]',1,1),
+(73,'crud','proforma_invoices',3,'crm','crm.proforma_invoices',0,'Proforma Invoices','/proforma-invoices',
+ '/api/v1/engine/proforma_invoices/list','bi bi-file-earmark-ruled','1.0.0',1,1,1,'list',
+ 'Commercial pre-payment proforma documents convertible into statutory ZAL or VAT invoices',
+ 'c_mod_proforma_invoices_records','pro','id','[]',1,1),
+(74,'crud','invoice_payments',3,'crm','crm.invoice_payments',0,'Payments & Settlements','/invoice-payments',
+ '/api/v1/engine/invoice_payments/list','bi bi-cash-coin','1.0.0',1,1,1,'list',
+ 'Incoming, outgoing, and refund payment settlements linked M:M to invoices, proformas, and orders',
+ 'c_mod_invoice_payments_records','ipay','id','[]',1,1),
+(110,'crud','bank_accounts',3,'crm','crm.bank_accounts',0,'Bank Accounts','/bank-accounts',
+ '/api/v1/engine/bank_accounts/list','bi bi-bank2','1.0.0',1,1,1,'list',
+ 'Organizational, factor, customer, and supplier bank accounts (FA(3) TRachunekBankowy & White List)',
+ 'c_mod_bank_accounts_records','bnk','id','[]',1,1),
 (2070,'crud','invoices',2,'helpdesk','helpdesk.invoices',0,'Invoices','/invoices',
  '/api/v1/engine/invoices/list','bi bi-receipt-cutoff','1.0.0',1,1,1,'list',
  'Shared customer billing statements and invoice visualizations in Helpdesk',
@@ -384,12 +392,12 @@ UPDATE `p_core_module_records` SET `has_grid` = 0, `has_tree` = 1, `default_view
 WHERE `name` IN (
     'system_modules', 'system_menu', 'automation_cron', 'settings_parameters', 'system_languages',
     'system_picklists', 'mail_templates', 'system_tags', 'pdf_templates', 'checklist',
-    'system_structure', 'system_profiles', 'system_access', 'system_sharing', 'system_api'
+    'system_structure', 'system_access', 'system_sharing'
 );
+UPDATE `p_core_module_records` SET `has_grid` = 1, `has_tree` = 1, `default_view` = 'tree'
+WHERE `name` IN ('system_profiles', 'system_api');
 UPDATE `p_core_module_records` SET `has_list` = 1, `has_grid` = 1, `has_tree` = 0, `default_view` = 'list'
-WHERE `name` = 'workflows';
-UPDATE `p_core_module_records` SET `has_grid` = 0, `has_tree` = 1, `default_view` = 'list'
-WHERE `name` IN ('sync_profiles', 'view_templates');
+WHERE `name` IN ('workflows', 'sync_profiles', 'view_templates');
 UPDATE `p_core_module_records` SET `has_tree` = 1
 WHERE `name` IN ('categories', 'shop_categories');
 UPDATE `p_core_module_records` SET `has_calendar` = 1, `default_view` = 'calendar'
@@ -406,7 +414,7 @@ UPDATE `p_core_module_records` SET `is_panel_managed` = 1 WHERE `name` IN (
     'pdf_templates', 'workflows', 'checklist', 'integrations',
     'system_structure', 'system_profiles', 'currencies', 'taxes', 'discounts', 'system_access',
     'impersonation', 'account_lockouts', 'user_password_resets', 'data_mapping', 'notifications', 'users',
-    'categories', 'shop_categories', 'shop_pages', 'shop_shipping_methods', 'shop_payment_methods',
+    'categories', 'shop_pages', 'shop_shipping_methods', 'shop_payment_methods',
     'view_templates', 'layout_widgets',
     'logs_auth', 'logs_sessions', 'logs_cron', 'logs_audit_create', 'logs_audit_read',
     'logs_audit_update', 'logs_audit_delete', 'logs_audit_guest', 'logs_audit_actions', 'logs_api'
@@ -416,10 +424,10 @@ UPDATE `p_core_module_records` SET `is_panel_managed` = 0 WHERE `name` IN (
     'contracts', 'webmail', 'emails', 'quotes', 'orders', 'invoices', 'cost_invoices', 'shop_invoices', 'projects',
     'project_stages', 'project_tasks', 'work_time', 'documents', 'calendar', 'comments', 'opportunities',
     'products', 'services', 'digitals', 'sold_items', 'knowledge_base', 'inquiries', 'carts', 'reviews',
-    'campaigns', 'newsletter', 'shop_inquiries', 'shop_tickets', 'process_targets',
+    'campaigns', 'newsletter', 'shop_categories', 'shop_inquiries', 'shop_tickets', 'process_targets',
     'server_instances', 'sso_providers', 'sync_monitor', 'sync_profiles',
     'system_api', 'system_debugging', 'system_record_views', 'system_sharing', 'system_updates'
-) OR `id` = 71;
+);
 UPDATE `p_core_module_records` SET `has_kanban` = 1, `kanban_field_name` = 'inquiry_status' WHERE `name` = 'inquiries';
 UPDATE `p_core_module_records` SET `has_kanban` = 1, `kanban_field_name` = 'review_status' WHERE `name` = 'reviews';
 UPDATE `p_core_module_records` SET `has_kanban` = 1, `kanban_field_name` = 'campaign_status' WHERE `name` = 'campaigns';

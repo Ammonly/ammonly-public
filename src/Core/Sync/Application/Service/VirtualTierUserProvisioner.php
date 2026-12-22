@@ -8,6 +8,7 @@ namespace App\Core\Sync\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Security\Password\PasswordTimingEqualizer;
 use App\Core\Sync\Domain\Repository\VirtualTierUserRepositoryInterface;
 use App\Core\Sync\Infrastructure\Repository\SqlVirtualTierUserRepository;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -227,8 +228,7 @@ final readonly class VirtualTierUserProvisioner
         string $email,
         array $attributes,
     ): array {
-        $randomSecret = bin2hex(random_bytes(32));
-        $passwordHash = password_hash($randomSecret, PASSWORD_DEFAULT);
+        $passwordHash = PasswordTimingEqualizer::hashRandomUnusable();
         $username = $this->allocateUniqueUsername($table, $email);
 
         $insertCols = ['username' => $username, 'email' => $email, 'password_hash' => $passwordHash];

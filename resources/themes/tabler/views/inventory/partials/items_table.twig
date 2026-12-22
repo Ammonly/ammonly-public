@@ -35,8 +35,19 @@
     'discount_mode', 'discount_type', 'discount_snapshot_json', 'price_after_discount',
     'unit_price_after_discount', 'margin_percent', 'margin_amount', 'net_amount', 'tax_percent',
     'tax_amount', 'tax_mode', 'tax_rate_id', 'tax_code', 'tax_param_json', 'gross_amount',
-    'created_at', 'updated_at', 'created_by', 'owner'
+    'sku', 'line_uuid', 'pkwiu', 'cn_code', 'pkob', 'gtin_ean', 'gtu_code', 'procedure_code',
+    'procedure_codes_json', 'supply_date_p6a', 'calculation_basis', 'is_before_correction',
+    'is_mpp_annex15', 'is_margin_line', 'unit_price_gross', 'oss_vat_rate', 'excise_amount',
+    'paid_amount', 'payment_details_json',
+    'special_access', 'created_at', 'updated_at', 'created_by', 'updated_by', 'owner'
 ] %}
+{% set has_margin_item = false %}
+{% for it in items|default([]) %}
+    {% if it.is_margin_line|default(0) == 1 %}
+        {% set has_margin_item = true %}
+    {% endif %}
+{% endfor %}
+{% set show_margins = (module.name not in ['invoices', 'cost_invoices', 'proforma_invoices']) or has_margin_item %}
 {% set custom_inv_fields = [] %}
 {% for f in fields|default([]) %}
     {% set f_key = f.fieldKey|default(f.field_key|default(f.column_name|default(''))) %}
@@ -45,7 +56,7 @@
         {% set custom_inv_fields = custom_inv_fields|merge([{'key': f_key, 'label': f.label|default(f_key)}]) %}
     {% endif %}
 {% endfor %}
-{% set table_columns_count = 10 + (custom_inv_fields|length) %}
+{% set table_columns_count = (show_margins ? 10 : 7) + (custom_inv_fields|length) %}
 {% if show_currencies and currency_mode == 'individual' %}
     {% set table_columns_count = table_columns_count + 1 %}
 {% endif %}
@@ -73,8 +84,14 @@
         {# Top control bar: discount mode, tax mode, currency, exchange rate #}
         {% include 'inventory/partials/items_controls_card.twig' %}
 
-        {# Main items data table with groups and summaries #}
+        {# Optional Correction Section 1: Before Correction (read-only) #}
+        {% include 'inventory/partials/correction_sections_before.twig' %}
+
+        {# Main items data table with groups and summaries (Section 2: After Correction) #}
         {% include 'inventory/partials/items_table_body.twig' %}
+
+        {# Optional Correction Section 3: Auto-calculated Change (read-only) #}
+        {% include 'inventory/partials/correction_sections_change.twig' %}
 
         {# Summary cards: discount, VAT breakdown, multi-currency #}
         {% include 'inventory/partials/items_summary_card.twig' %}

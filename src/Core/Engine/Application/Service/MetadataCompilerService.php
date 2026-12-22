@@ -252,7 +252,11 @@ final readonly class MetadataCompilerService
         $fieldCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $fieldsTable);
         $uitypeCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $uitypesTable);
         $parts = [];
-        foreach (['special_access', 'is_encrypted', 'is_title', 'is_subtitle', 'icon_class'] as $col) {
+        $optionalCols = [
+            'special_access', 'is_encrypted', 'is_title', 'is_subtitle', 'icon_class',
+            'is_editable_when_locked', 'input_pattern', 'ui_widget', 'duplicate_matcher', 'duplicate_mode',
+        ];
+        foreach ($optionalCols as $col) {
             if (isset($fieldCols[$col])) {
                 $parts[] = '`f`.' . SqlIdentifierValidator::quote($col);
             }

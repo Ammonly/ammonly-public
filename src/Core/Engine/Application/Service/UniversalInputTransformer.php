@@ -8,20 +8,26 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\FieldMechanism\SmartPatternEngine;
 use App\Core\Engine\Application\Transformer\UiTypeTransformerPipeline;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 
 /**
  * Universal Input Transformer.
  *
- * Transforms raw input data using UiType transformation pipeline.
+ * Transforms raw input data using Axis-1 `SmartPatternEngine` normalization and `UiTypeTransformerPipeline`.
  *
  * @package App\Core\Engine\Application\Service
  */
 final readonly class UniversalInputTransformer
 {
-    public function __construct(private UiTypeTransformerPipeline $transformers)
-    {
+    private SmartPatternEngine $patternEngine;
+
+    public function __construct(
+        private UiTypeTransformerPipeline $transformers,
+        ?SmartPatternEngine $patternEngine = null,
+    ) {
+        $this->patternEngine = $patternEngine ?? new SmartPatternEngine();
     }
 
     /**
@@ -39,7 +45,11 @@ final readonly class UniversalInputTransformer
             }
 
             if (array_key_exists($field->fieldKey, $input)) {
-                $data[$field->fieldKey] = $this->transformers->transformWrite($input[$field->fieldKey], $field);
+                $raw = $input[$field->fieldKey];
+                if ($field->inputPattern !== null && $field->inputPattern !== '') {
+                    $raw = $this->patternEngine->normalizeForWrite($field->inputPattern, $raw, $input);
+                }
+                $data[$field->fieldKey] = $this->transformers->transformWrite($raw, $field);
             }
         }
 

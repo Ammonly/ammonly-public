@@ -68,6 +68,33 @@ final readonly class LocalCoreModificationGuard
     }
 
     /**
+     * Collects active `patch_id` identifiers currently installed on the given tier.
+     *
+     * @return list<string>
+     */
+    public static function resolveActiveHotfixIds(?PDO $pdo, ?AppTier $tier): array
+    {
+        if ($pdo === null || $tier === null) {
+            return [];
+        }
+        try {
+            $repo = new SqlSystemPatchRepository($pdo, $tier->prefix());
+            $ids = [];
+            foreach ($repo->listPatches(1, 100)['items'] as $patch) {
+                if (in_array($patch->status, ['active', 'health_warning'], true) && trim($patch->patchId) !== '') {
+                    $ids[] = trim($patch->patchId);
+                }
+            }
+
+            return array_values(array_unique($ids));
+        } catch (Exception $e) {
+            error_log('[LocalCoreModificationGuard] Active hotfix ID lookup skipped: ' . $e->getMessage());
+
+            return [];
+        }
+    }
+
+    /**
      * Builds a map of `normalized_path => lowercase_sha256` from the installed baseline manifest.
      *
      * @return array<string, string>

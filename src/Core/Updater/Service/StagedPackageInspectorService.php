@@ -112,7 +112,9 @@ final readonly class StagedPackageInspectorService
             $manifest,
             $currentVersion,
             $currentEpoch,
-            $effectiveTier->value
+            $effectiveTier->value,
+            null,
+            $stateService->resolveActiveHotfixIds()
         )];
 
         $requiredDiskBytes = PreUpdateCheckService::computeRequiredDiskBytes($staged['size_bytes'], $uncompressedBytes);

@@ -22,17 +22,21 @@ use App\Core\Engine\Application\Service\KanbanBoardQueryService;
 use App\Core\Engine\Application\Service\KanbanStatusTransitionService;
 use App\Core\Engine\Application\Service\ModuleFieldCreationService;
 use App\Core\Engine\Application\Service\ModuleFieldReorderService;
+use App\Core\Engine\Application\Service\PicklistLockPolicyAuditService;
 use App\Core\Engine\Application\Service\PicklistValuePersistenceHelper;
 use App\Core\Engine\Application\Service\RecordEmailLinkService;
 use App\Core\Engine\Application\Service\RecordFavoriteService;
 use App\Core\Engine\Application\Service\RecordPinService;
 use App\Core\Engine\Application\Service\TagCatalogService;
 use App\Core\Engine\Application\Service\UniversalCrudService;
+use App\Core\Engine\Domain\Repository\AuditRepositoryInterface;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Domain\Repository\ModuleFieldsRepositoryInterface;
 use App\Core\Engine\Domain\Repository\ModuleRelationsRepositoryInterface;
 use App\Core\Engine\Domain\Repository\PicklistValueRepositoryInterface;
 use App\Core\Engine\Domain\Repository\RecordPasswordRepositoryInterface;
+use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
+use App\Core\Engine\Infrastructure\Repository\SqlAuditRepository;
 use App\Core\Engine\Infrastructure\Repository\SqlModuleFieldsRepository;
 use App\Core\Engine\Infrastructure\Repository\SqlModuleRelationsRepository;
 use App\Core\Engine\Infrastructure\Repository\SqlPicklistValueRepository;
@@ -66,58 +70,58 @@ use Yiisoft\Session\SessionInterface;
 final readonly class EnginePresentationWiringFactory
 {
     public static function resolveModuleFieldsRepository(
-        object $repoOrPdo,
-        string $prefix
+        object $repoOrPdo, string $prefix
     ): ModuleFieldsRepositoryInterface {
-        if ($repoOrPdo instanceof ModuleFieldsRepositoryInterface) {
-            return $repoOrPdo;
-        }
-
-        return new SqlModuleFieldsRepository(self::assertPdo($repoOrPdo), $prefix);
+        return $repoOrPdo instanceof ModuleFieldsRepositoryInterface
+            ? $repoOrPdo
+            : new SqlModuleFieldsRepository(self::assertPdo($repoOrPdo), $prefix);
     }
 
     public static function createModuleFieldReorderService(
-        ?object $repoOrPdo,
-        string $prefix,
-        ?PermissionGuard $guard = null
+        ?object $repoOrPdo, string $prefix, ?PermissionGuard $guard = null
     ): ModuleFieldReorderService {
         return new ModuleFieldReorderService($repoOrPdo instanceof PDO ? $repoOrPdo : null, $prefix, $guard);
     }
 
     public static function createModuleFieldCreationService(
-        ?object $repoOrPdo,
-        string $prefix
+        ?object $repoOrPdo, string $prefix
     ): ModuleFieldCreationService {
         return new ModuleFieldCreationService($repoOrPdo instanceof PDO ? $repoOrPdo : null, $prefix);
     }
 
     public static function resolveModuleRelationsRepository(
-        object $repoOrPdo,
-        string $prefix
+        object $repoOrPdo, string $prefix
     ): ModuleRelationsRepositoryInterface {
-        if ($repoOrPdo instanceof ModuleRelationsRepositoryInterface) {
-            return $repoOrPdo;
-        }
-
-        return new SqlModuleRelationsRepository(self::assertPdo($repoOrPdo), $prefix);
+        return $repoOrPdo instanceof ModuleRelationsRepositoryInterface
+            ? $repoOrPdo
+            : new SqlModuleRelationsRepository(self::assertPdo($repoOrPdo), $prefix);
     }
 
     public static function resolvePicklistValueRepository(
-        object $repoOrPdo,
-        string $prefix
+        object $repoOrPdo, string $prefix
     ): PicklistValueRepositoryInterface {
-        if ($repoOrPdo instanceof PicklistValueRepositoryInterface) {
-            return $repoOrPdo;
-        }
-
-        return new SqlPicklistValueRepository(self::assertPdo($repoOrPdo), $prefix);
+        return $repoOrPdo instanceof PicklistValueRepositoryInterface
+            ? $repoOrPdo
+            : new SqlPicklistValueRepository(self::assertPdo($repoOrPdo), $prefix);
     }
 
     public static function createPicklistValuePersistenceHelper(
-        ?object $repoOrPdo,
-        string $prefix
+        ?object $repoOrPdo, string $prefix
     ): PicklistValuePersistenceHelper {
         return new PicklistValuePersistenceHelper($repoOrPdo instanceof PDO ? $repoOrPdo : null, $prefix);
+    }
+
+    public static function createPicklistLockPolicyAuditService(
+        object $repoOrPdo,
+        string $prefix,
+        PicklistValueRepositoryInterface $valueRepo,
+        ?AuditRepositoryInterface $auditRepo = null,
+    ): PicklistLockPolicyAuditService {
+        $isRealPdo = $repoOrPdo instanceof PDO && SqlModuleCatalogReader::isRealDriver($repoOrPdo);
+        $isCustomRepo = $repoOrPdo instanceof PicklistValueRepositoryInterface;
+        $resolvedAudit = $auditRepo ?? ($isRealPdo ? new SqlAuditRepository($repoOrPdo, $prefix) : null);
+
+        return new PicklistLockPolicyAuditService($valueRepo, $resolvedAudit, $isRealPdo || $isCustomRepo);
     }
 
     public static function resolveQueueRepository(?object $repoOrPdo): ?QueueRepositoryInterface

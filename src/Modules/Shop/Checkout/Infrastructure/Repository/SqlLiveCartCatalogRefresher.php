@@ -16,6 +16,7 @@ use App\Modules\Shop\Cart\Application\Service\ShopItemPricingCascadeService;
 use App\Modules\Shop\Cart\Domain\Model\CartItem;
 use App\Modules\Shop\Checkout\Domain\Exception\ShopCheckoutException;
 use App\Modules\Shop\Tax\Infrastructure\Repository\SqlShopTaxRateRepository;
+use App\Modules\Tax\Domain\ValueObject\TaxRateClass;
 use DateTimeImmutable;
 use PDO;
 use PDOException;
@@ -132,13 +133,24 @@ final readonly class SqlLiveCartCatalogRefresher
         } elseif ((string) ($item->attributesSnapshot['price_locked'] ?? '') === '1') {
             return;
         }
-        $item->attributesSnapshot['tax_calc_mode'] = (new SqlShopTaxRateRepository($pdo))
-            ->resolveDefaultCalculationMode()
-            ->value;
+        $this->stampCatalogTaxMetadata($item, $pdo, $row);
         $item->unitPriceGross = $gross;
         $item->unitPriceNet = $net;
         $item->taxRate = $taxRate;
         $item->recalculate();
+    }
+
+    /** @param array<string, mixed> $row */
+    private function stampCatalogTaxMetadata(CartItem $item, PDO $pdo, array $row): void
+    {
+        $item->attributesSnapshot['tax_calc_mode'] = (new SqlShopTaxRateRepository($pdo))
+            ->resolveDefaultCalculationMode()
+            ->value;
+        if (array_key_exists('tax_class', $row)) {
+            $item->attributesSnapshot['tax_class'] = TaxRateClass::normalize(
+                $row['tax_class'] !== null ? (string) $row['tax_class'] : null
+            )->value;
+        }
     }
 
     /**
@@ -158,7 +170,7 @@ final readonly class SqlLiveCartCatalogRefresher
             return null;
         }
         $select = '`sales_price_gross`, `sales_price_net`, `tax_rate`, `is_for_sale`, `special_access`'
-            . $this->appendOptionalColumns($cols, ['category_id', 'sale_start_date', 'sale_end_date']);
+            . $this->appendOptionalColumns($cols, ['category_id', 'sale_start_date', 'sale_end_date', 'tax_class']);
         $stmt = $pdo->prepare("SELECT {$select} FROM `{$table}` WHERE `id` = :eid LIMIT 1");
         $stmt->execute([':eid' => $entityId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);

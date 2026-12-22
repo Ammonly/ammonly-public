@@ -76,7 +76,11 @@ final class ShopInputSanitizer
         $compact = strtoupper((string) preg_replace('/[\s\-]/', '', $trimmed));
         $strippedPunct = strtoupper((string) preg_replace('/[\s\-.\/]/', '', $trimmed));
 
-        if (str_starts_with($compact, 'PL') || str_starts_with($strippedPunct, 'PL') || $country === 'PL') {
+        if (
+            str_starts_with($compact, 'PL')
+            || str_starts_with($strippedPunct, 'PL')
+            || TaxIdentifierValidator::isPolishCountryContext($country)
+        ) {
             return self::validateAndFormatNip($trimmed);
         }
 

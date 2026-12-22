@@ -31,15 +31,14 @@ final readonly class ShopMagicByteUploadValidator
     }
 
     /**
-     * Validates raw file magic bytes, rejects executable/script payloads, and stores in isolated Shop storage.
+     * Validates raw file magic bytes and size bounds without persisting to disk.
      *
      * @param list<string> $allowedProfiles `'pdf'`, `'image'`, `'dxf'`
-     * @return array{download_hash: string, filename: string, mime: string, size: int}
+     * @return array{0: string, 1: string, 2: string, 3: string, 4: int}
      */
-    public function validateAndStore(
+    public function validateOnly(
         UploadedFileInterface $file,
-        array $allowedProfiles = ['pdf', 'image', 'dxf'],
-        string $moduleName = 'shop_cpq'
+        array $allowedProfiles = ['pdf', 'image', 'dxf']
     ): array {
         if ($file->getError() !== UPLOAD_ERR_OK) {
             throw new InvalidArgumentException('Uploaded file transfer failed.');
@@ -53,6 +52,9 @@ final readonly class ShopMagicByteUploadValidator
             $stream->rewind();
         }
         $bytes = $stream->read(self::MAX_BYTES + 1);
+        if ($stream->isSeekable()) {
+            $stream->rewind();
+        }
         $size = strlen($bytes);
         if ($size < 8 || $size > self::MAX_BYTES) {
             throw new InvalidArgumentException('File size must be between 8 bytes and 5 MB.');
@@ -66,6 +68,22 @@ final readonly class ShopMagicByteUploadValidator
         if (!in_array($detectedProfile, $allowedProfiles, true)) {
             throw new InvalidArgumentException('File format is not allowed for this field.');
         }
+
+        return [$bytes, $detectedProfile, $detectedMime, $safeExt, $size];
+    }
+
+    /**
+     * Validates raw file magic bytes, rejects executable/script payloads, and stores in isolated Shop storage.
+     *
+     * @param list<string> $allowedProfiles `'pdf'`, `'image'`, `'dxf'`
+     * @return array{download_hash: string, filename: string, mime: string, size: int}
+     */
+    public function validateAndStore(
+        UploadedFileInterface $file,
+        array $allowedProfiles = ['pdf', 'image', 'dxf'],
+        string $moduleName = 'shop_cpq'
+    ): array {
+        [$bytes, $detectedProfile, $detectedMime, $safeExt, $size] = $this->validateOnly($file, $allowedProfiles);
 
         $rawBase = pathinfo((string) $file->getClientFilename(), PATHINFO_FILENAME);
         $baseName = preg_replace('/[^A-Za-z0-9_-]/', '_', $rawBase) ?? 'upload';

@@ -93,7 +93,14 @@ abstract class AbstractPicklistValueDto
     public ?string $unlockAction = null;
 
     /** @var list<string>|null */
+    #[Data('lock_exempt_fields')]
     public ?array $lockExemptFields = null;
+
+    #[Data('confirm_lock_policy_change')]
+    #[In([0, 1], strict: true)]
+    public int $confirmLockPolicyChange = 0;
+
+    public bool $hasLockPolicyInput = false;
 
     /**
      * Accepts variadic named parameters or array for flexible instantiation.
@@ -153,13 +160,30 @@ abstract class AbstractPicklistValueDto
     /** @param array<string|int, mixed> $payload */
     private function hydrateLockPolicyMetadata(array $payload): void
     {
-        if (isset($payload['locksRecordEdit']) || isset($payload['locks_record_edit'])) {
+        $hasLocksKey = array_key_exists('locksRecordEdit', $payload) || array_key_exists('locks_record_edit', $payload);
+        $hasIrrevKey = array_key_exists('isLockIrreversible', $payload)
+            || array_key_exists('is_lock_irreversible', $payload);
+        $this->hasLockPolicyInput = $hasLocksKey || $hasIrrevKey;
+        if ($hasLocksKey) {
             $this->locksRecordEdit = !empty($payload['locksRecordEdit'] ?? $payload['locks_record_edit']) ? 1 : 0;
         }
-        if (isset($payload['isLockIrreversible']) || isset($payload['is_lock_irreversible'])) {
+        if ($hasIrrevKey) {
             $this->isLockIrreversible = !empty(
                 $payload['isLockIrreversible'] ?? $payload['is_lock_irreversible']
             ) ? 1 : 0;
+        }
+        if ($this->isLockIrreversible === 1) {
+            $this->locksRecordEdit = 1;
+        }
+        $this->hydrateLockActionsAndExemptions($payload);
+    }
+
+    /** @param array<string|int, mixed> $payload */
+    private function hydrateLockActionsAndExemptions(array $payload): void
+    {
+        $rawConfirm = $payload['confirmLockPolicyChange'] ?? $payload['confirm_lock_policy_change'] ?? null;
+        if ($rawConfirm !== null) {
+            $this->confirmLockPolicyChange = !empty($rawConfirm) ? 1 : 0;
         }
         $this->requiredTransitionAction = self::parseActionCapability(
             $payload['requiredTransitionAction'] ?? $payload['required_transition_action'] ?? null
@@ -167,15 +191,9 @@ abstract class AbstractPicklistValueDto
         $this->unlockAction = self::parseActionCapability(
             $payload['unlockAction'] ?? $payload['unlock_action'] ?? null
         );
-        if (
-            array_key_exists('lockExemptFields', $payload)
-            || array_key_exists('lock_exempt_fields', $payload)
-            || array_key_exists('lock_exempt_fields_json', $payload)
-        ) {
-            $rawExempt = $payload['lockExemptFields']
-                ?? $payload['lock_exempt_fields']
-                ?? $payload['lock_exempt_fields_json']
-                ?? null;
+        $rawExempt = $payload['lockExemptFields']
+            ?? $payload['lock_exempt_fields'] ?? $payload['lock_exempt_fields_json'] ?? null;
+        if ($rawExempt !== null) {
             $this->lockExemptFields = self::parseLockExemptFields($rawExempt);
         }
     }
@@ -223,10 +241,11 @@ abstract class AbstractPicklistValueDto
 
     public function encodeLockExemptFieldsJson(): ?string
     {
-        if ($this->lockExemptFields === null || $this->lockExemptFields === []) {
+        $normalized = self::parseLockExemptFields($this->lockExemptFields);
+        if ($normalized === null || $normalized === []) {
             return null;
         }
-        $encoded = json_encode(array_values($this->lockExemptFields), JSON_UNESCAPED_UNICODE);
+        $encoded = json_encode($normalized, JSON_UNESCAPED_UNICODE);
 
         return is_string($encoded) ? $encoded : null;
     }
@@ -310,6 +329,7 @@ abstract class AbstractPicklistValueDto
             'unlock_action'               => $this->unlockAction,
             'lock_exempt_fields'          => $this->lockExemptFields,
             'lock_exempt_fields_json'     => $this->encodeLockExemptFieldsJson(),
+            'confirm_lock_policy_change'  => $this->confirmLockPolicyChange,
             default                       => null,
         };
     }
@@ -337,6 +357,7 @@ abstract class AbstractPicklistValueDto
             'unlock_action'               => $this->unlockAction = self::parseActionCapability($val),
             'lock_exempt_fields',
             'lock_exempt_fields_json'     => $this->lockExemptFields = self::parseLockExemptFields($val),
+            'confirm_lock_policy_change'  => $this->confirmLockPolicyChange = !empty($val) ? 1 : 0,
             default                       => null,
         };
     }
@@ -347,10 +368,11 @@ abstract class AbstractPicklistValueDto
             'short_code', 'icon_class', 'is_default', 'is_editable', 'is_active',
             'stage_category', 'default_probability', 'sla_max_hours', 'requires_reason_picklist_id', 'stage_hint',
             'locks_record_edit', 'is_lock_irreversible', 'required_transition_action', 'unlock_action',
-            'lock_exempt_fields', 'lock_exempt_fields_json',
+            'lock_exempt_fields', 'lock_exempt_fields_json', 'confirm_lock_policy_change',
             'shortCode', 'iconClass', 'isDefault', 'isEditable', 'isActive',
             'stageCategory', 'defaultProbability', 'slaMaxHours', 'requiresReasonPicklistId', 'stageHint',
             'locksRecordEdit', 'isLockIrreversible', 'requiredTransitionAction', 'unlockAction', 'lockExemptFields',
+            'confirmLockPolicyChange',
         ], true);
     }
 

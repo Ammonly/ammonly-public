@@ -25,6 +25,7 @@ if (PHP_SAPI !== 'cli') {
  * @package App\Bin
  */
 
+use App\Core\Console\Kernel\CliKernel;
 use App\Core\Database\MultiDbRouter;
 use App\Core\Engine\Infrastructure\Repository\SqlAuditRepository;
 use App\Core\Engine\Infrastructure\Repository\SqlRecordCoOwnerRepository;
@@ -82,7 +83,7 @@ try {
     $baseDb = is_array($config['db'] ?? null) ? $config['db'] : [];
     $tier = $rawTier !== ''
         ? (AppTier::tryFromProfile($rawTier) ?? throw new InvalidArgumentException("Unknown tier '{$rawTier}'."))
-        : AppTier::fromPrefix((string) ($baseDb['table_prefix'] ?? $baseDb['prefix'] ?? AppTier::crm()->prefix()));
+        : CliKernel::resolveTierFromDbConfig($baseDb, AppTier::crm()->prefix());
     $dbParams = InstallerConfigLoader::resolveTierDbConfig($tier, $config);
     $prefix = $tier->prefix();
 

@@ -75,7 +75,9 @@ final readonly class DockerNginxConfigRenderer
             . $httpRedirects
             . "    server {\n        listen 80 default_server;\n        server_name _;\n{$acme}"
             . "        location / { return 444; }\n    }\n"
-            . "    ssl_protocols TLSv1.2 TLSv1.3;\n    ssl_certificate {$certPath};\n"
+            . "    ssl_protocols TLSv1.2 TLSv1.3;\n"
+            . "    ssl_ecdh_curve X25519MLKEM768:X25519:secp384r1:secp256r1;\n"
+            . "    ssl_certificate {$certPath};\n"
             . "    ssl_certificate_key {$keyPath};\n"
             . "    server {\n        listen 443 ssl default_server;\n        http2 on;\n        server_name _;\n"
             . "        location / { return 444; }\n    }\n"

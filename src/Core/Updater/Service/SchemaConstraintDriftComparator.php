@@ -46,9 +46,10 @@ final readonly class SchemaConstraintDriftComparator
             return [];
         }
 
-        $drifts = [];
+        $drifts = $this->buildRedundantCoOwnerFkDropDrifts($tableName, $expectedConstraints, $liveDdl);
+        $strictByName = str_ends_with($tableName, '_co_owners');
         foreach ($expectedConstraints as $constraintName => $def) {
-            if ($this->isConstraintPresentInDdl($liveDdl, $constraintName, $def)) {
+            if ($this->isConstraintPresentInDdl($liveDdl, $constraintName, $def, $strictByName)) {
                 continue;
             }
             if ($def['type'] === 'FOREIGN_KEY' && !isset($liveTables[$def['ref_table']])) {
@@ -134,15 +135,49 @@ final readonly class SchemaConstraintDriftComparator
     }
 
     /**
+     * @param array<string, ParsedConstraint> $expectedConstraints
+     * @return list<SchemaDriftItemDto>
+     */
+    private function buildRedundantCoOwnerFkDropDrifts(
+        string $tableName,
+        array $expectedConstraints,
+        string $liveDdl,
+    ): array {
+        if (!str_ends_with($tableName, '_co_owners')) {
+            return [];
+        }
+        preg_match_all('/\bCONSTRAINT\s+`(fk_[a-z0-9_]+_[0-9a-f]{8}_co_rec)`\s+FOREIGN\s+KEY/i', $liveDdl, $m);
+        $drops = [];
+        foreach ($m[1] as $fkName) {
+            if (!isset($expectedConstraints[$fkName])) {
+                $drops[] = new SchemaDriftItemDto(
+                    SchemaDriftItemDto::OP_DROP_CONSTRAINT,
+                    $tableName,
+                    $fkName,
+                    '(absent)',
+                    'FOREIGN KEY ' . $fkName,
+                    sprintf('ALTER TABLE `%s` DROP FOREIGN KEY `%s`;', $tableName, $fkName)
+                );
+            }
+        }
+
+        return $drops;
+    }
+
+    /**
      * @param ParsedConstraint $def
      */
-    private function isConstraintPresentInDdl(string $liveDdl, string $constraintName, array $def): bool
-    {
+    private function isConstraintPresentInDdl(
+        string $liveDdl,
+        string $constraintName,
+        array $def,
+        bool $strictByName = false,
+    ): bool {
         $byName = '/\bCONSTRAINT\s+`?' . preg_quote($constraintName, '/') . '`?\b/i';
         if (preg_match($byName, $liveDdl) === 1) {
             return true;
         }
-        if ($def['type'] === 'FOREIGN_KEY' && $def['local_columns'] !== []) {
+        if (!$strictByName && $def['type'] === 'FOREIGN_KEY' && $def['local_columns'] !== []) {
             $colsRegex = implode('\s*,\s*', array_map(
                 static fn(string $c): string => '`?' . preg_quote($c, '/') . '`?',
                 $def['local_columns']

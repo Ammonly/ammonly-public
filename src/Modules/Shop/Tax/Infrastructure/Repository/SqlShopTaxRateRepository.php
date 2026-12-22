@@ -16,6 +16,7 @@ use App\Modules\Tax\Domain\Model\TaxRate;
 use App\Modules\Tax\Domain\Model\TaxRule;
 use App\Modules\Tax\Domain\Service\TaxDeterminationMatrix;
 use App\Modules\Tax\Domain\ValueObject\TaxCalculationMode;
+use App\Modules\Tax\Domain\ValueObject\TaxRateClass;
 use App\Modules\Tax\Domain\ValueObject\TaxStatus;
 use PDO;
 use PDOException;
@@ -31,12 +32,14 @@ final class SqlShopTaxRateRepository
     private const string SQL_AND = ' AND ';
 
     private readonly string $tablePrefix;
+    private readonly EuOssTaxRateResolver $ossResolver;
 
     public function __construct(
         private readonly ?PDO $pdo = null,
         ?string $tablePrefix = null
     ) {
         $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
+        $this->ossResolver = new EuOssTaxRateResolver($this->pdo, $this->ratesTable());
     }
 
     public function resolveSellerOriginCountry(): string
@@ -98,19 +101,25 @@ final class SqlShopTaxRateRepository
 
     public function resolveEuOssRate(string $countryCode): ?float
     {
-        $cc = strtoupper(trim($countryCode));
-        if (preg_match(self::COUNTRY_CODE_PATTERN, $cc) !== 1) {
-            return null;
-        }
-        $rate = $this->queryDbOssRate($cc);
-        if ($rate === null) {
-            $ossMap = $this->defaultEuOssRates();
-            $rate = isset($ossMap[$cc]) && is_numeric($ossMap[$cc])
-                ? round((float) $ossMap[$cc], 2)
-                : $this->queryEuConsumerRuleFallback();
-        }
+        return $this->resolveEuOssRateForClass($countryCode, TaxRateClass::STANDARD);
+    }
 
-        return $rate;
+    public function resolveEuOssRateForClass(string $countryCode, TaxRateClass $taxClass): ?float
+    {
+        return $this->ossResolver->resolveForClass(
+            $countryCode,
+            $taxClass,
+            fn(): ?float => $this->queryEuConsumerRuleFallback()
+        );
+    }
+
+    /** @param array<string, mixed> $rawItem */
+    public function resolveItemTaxClass(
+        array $rawItem,
+        float $baseRate,
+        float $defaultDomesticRate,
+    ): TaxRateClass {
+        return $this->ossResolver->resolveItemTaxClass($rawItem, $baseRate, $defaultDomesticRate);
     }
 
     public function resolveStandardEuVatRate(string $countryCode): float
@@ -276,34 +285,6 @@ final class SqlShopTaxRateRepository
         return $this->determineTaxRateForContext('all', 'domestic', 'all')?->ratePercent;
     }
 
-    private function queryDbOssRate(string $cc): ?float
-    {
-        $ratesTbl = $this->ratesTable();
-        $rateCols = $this->loadColumnsIfRealDriver($ratesTbl);
-        if (!isset($rateCols['tax_code'], $rateCols['rate_percent']) || $this->pdo === null) {
-            return null;
-        }
-
-        $resolved = null;
-        try {
-            $code = 'OSS_' . $cc;
-            $hasFiscal = isset($rateCols['fiscal_code']);
-            $codeCond = $hasFiscal ? '(`tax_code` = :code OR `fiscal_code` = :fcode)' : '`tax_code` = :code';
-            $activeCond = isset($rateCols['is_active']) ? ' AND `is_active` = 1' : '';
-            $accessCond = isset($rateCols['special_access']) ? ' AND `special_access` = 1' : '';
-            $stmt = $this->pdo->prepare(
-                "SELECT `rate_percent` FROM `{$ratesTbl}` WHERE {$codeCond}{$activeCond}{$accessCond} LIMIT 1"
-            );
-            $stmt->execute($hasFiscal ? [':code' => $code, ':fcode' => $code] : [':code' => $code]);
-            $val = $stmt->fetchColumn();
-            $resolved = $val !== false ? round(max(0.0, (float) $val), 2) : null;
-        } catch (PDOException $e) {
-            error_log('[SqlShopTaxRateRepository] queryDbOssRate failed: ' . $e->getMessage());
-        }
-
-        return $resolved;
-    }
-
     private function queryEuConsumerRuleFallback(): ?float
     {
         return $this->determineTaxRateForContext('b2c', 'eu_consumer', 'all')?->ratePercent;
@@ -349,15 +330,6 @@ final class SqlShopTaxRateRepository
         return is_array($tax) && isset($tax['default_domestic_rate']) && is_numeric($tax['default_domestic_rate'])
             ? round((float) $tax['default_domestic_rate'], 2)
             : 0.0;
-    }
-
-    /** @return array<string, float|int> */
-    private function defaultEuOssRates(): array
-    {
-        $tax = SqlShopShippingAndPaymentMethodRepository::loadDefaults()['tax'] ?? [];
-
-        /** @var array<string, float|int> */
-        return is_array($tax) && is_array($tax['eu_oss_rates'] ?? null) ? $tax['eu_oss_rates'] : [];
     }
 
     /** @return array<string, mixed> */

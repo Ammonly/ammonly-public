@@ -18,10 +18,7 @@
     const Validation = () => globalThis.AmmonlyGridModalValidation;
     const FormSync = () => globalThis.AmmonlyGridModalFormSync;
     function hideModal(modalInstance, modalEl) {
-        if (modalInstance) {
-            modalInstance.hide();
-            return;
-        }
+        if (modalInstance) { modalInstance.hide(); return; }
         if (modalEl) {
             modalEl.classList.remove('show');
             modalEl.style.display = 'none';
@@ -30,21 +27,15 @@
         }
     }
     function extractModalServerError(json) {
-        return json?.invalid_params || json?.errors || json?.data?.invalid_params
-            || json?.data?.errors || json?.error || json?.message
-            || __t("An error occurred while saving the record.");
+        return json?.invalid_params || json?.errors || json?.data?.invalid_params || json?.data?.errors
+            || json?.error || json?.message || __t("An error occurred while saving the record.");
     }
     function canSubmitModalForm(form, alertBox) {
         if (Validation()?.checkModalLinkRequirement && !Validation().checkModalLinkRequirement(form, alertBox)) {
             return false;
         }
-        const clientValidation = Validation()?.validateModalClientSide
-            ? Validation().validateModalClientSide(form)
-            : { isValid: true, errors: {} };
-        if (!clientValidation.isValid) {
-            Validation()?.highlightModalErrors?.(form, clientValidation.errors, alertBox);
-            return false;
-        }
+        const cv = Validation()?.validateModalClientSide?.(form) ?? { isValid: true, errors: {} };
+        if (!cv.isValid) { Validation()?.highlightModalErrors?.(form, cv.errors, alertBox); return false; }
         return true;
     }
     async function handleModalFormSubmit(form, targetModule, modalInstance, onSaveCallback) {
@@ -87,21 +78,15 @@
         }
     }
     function saveLayoutModePref(mode) {
-        try { localStorage.setItem('ammonly_form_layout_mode', mode); } catch (err) {
-            globalThis.AmmonlyDebug?.(err);
-        }
+        try { localStorage.setItem('ammonly_form_layout_mode', mode); } catch (err) { globalThis.AmmonlyDebug?.(err); }
     }
     function applyModalLayoutMode(modalEl, targetMode) {
         const dialog = modalEl?.querySelector('.modal-dialog');
         if (!dialog) return;
-        if (targetMode === 'side') {
-            dialog.classList.remove('modal-dialog-centered');
-            dialog.classList.add('modal-dialog-side-end');
-            saveLayoutModePref('side');
-        } else if (targetMode === 'center') {
-            dialog.classList.remove('modal-dialog-side-end');
-            dialog.classList.add('modal-dialog-centered');
-            saveLayoutModePref('center');
+        if (targetMode === 'side' || targetMode === 'center') {
+            dialog.classList.toggle('modal-dialog-side-end', targetMode === 'side');
+            dialog.classList.toggle('modal-dialog-centered', targetMode === 'center');
+            saveLayoutModePref(targetMode);
         }
         modalEl.querySelectorAll('.engine-layout-mode-group .js-btn-layout-mode').forEach(btn => {
             const isCur = btn.dataset.layoutMode === targetMode;
@@ -153,16 +138,10 @@
 
     function getOrCreateModalContainer() {
         let container = document.getElementById('engine-modal-container');
-        if (!container) {
-            container = document.createElement('div');
-            container.id = 'engine-modal-container';
-        }
-        if (container.parentElement !== document.body) {
-            document.body.appendChild(container);
-        }
+        if (!container) { container = document.createElement('div'); container.id = 'engine-modal-container'; }
+        if (container.parentElement !== document.body) document.body.appendChild(container);
         return container;
     }
-
     function disposeExistingModal(container) {
         const prev = container.querySelector?.('#engine-record-modal');
         if (prev && globalThis.bootstrap?.Modal) {
@@ -175,9 +154,8 @@
             document.body.classList?.remove('modal-open');
         }
     }
-
     function isAuthRedirect(res, html) {
-        if ((res.redirected && res.url.includes('/login')) || res.status === 401 || res.status === 403) return true;
+        if ((res.redirected && res.url.includes('/login')) || res.status === 401) return true;
         return Boolean(html && (html.includes('id="login-form"') || html.includes('action="/login"')));
     }
 
@@ -190,6 +168,7 @@
         if (typeof globalThis.initFilterVisualBuilder === 'function') globalThis.initFilterVisualBuilder(modalEl);
         if (typeof globalThis.initEntityRelationSelects === 'function') globalThis.initEntityRelationSelects(modalEl);
         globalThis.initEntityRelationOmniboxes?.(modalEl);
+        globalThis.AmmonlyCounterpartyRoles?.initAll?.(modalEl);
         globalThis.AmmonlyRecordFieldsCustomizer?.init?.(modalEl);
         globalThis.AmmonlyCalendarCreateSplitPreview?.init?.(modalEl);
         const modalForm = modalEl.querySelector('#record-modal-form') || modalEl.querySelector('form');
@@ -238,12 +217,26 @@
 
     function notifyModalLoadError(err) {
         console.error('Failed to load modal:', err);
-        const msg = err?.message?.includes('403')
-            ? __t("No permission to edit this filter.")
-            : __t("Failed to load edit modal.");
+        let msg = __t("Failed to load edit modal.");
+        if (err?.serverMessage) msg = err.serverMessage;
+        else if (err?.reason === 'record_locked') msg = __t("This record is locked and cannot be edited.");
+        else if (err?.message?.includes('403')) msg = __t("You do not have permission to edit this field.");
         if (typeof globalThis.AmmonlyToast?.show === 'function') globalThis.AmmonlyToast.show(msg, 'warning');
         else if (globalThis.AmmonlyUtils?.showToast) globalThis.AmmonlyUtils.showToast('warning', msg);
         else if (typeof globalThis.showToast === 'function') globalThis.showToast('warning', msg);
+    }
+    async function extractModalErrorDetails(res) {
+        const err = new Error(`HTTP ${res.status}`);
+        err.reason = res.headers?.get?.('X-Ammonly-Error-Reason') || '';
+        try {
+            const raw = await res.text();
+            if (raw && raw.trim().startsWith('{')) {
+                const parsed = JSON.parse(raw);
+                err.serverMessage = parsed?.error?.message || parsed?.message || '';
+                err.reason = err.reason || parsed?.error?.reason || '';
+            }
+        } catch (parseErr) { globalThis.AmmonlyDebug?.(parseErr); }
+        return err;
     }
 
     async function openCreateModal(url, targetModule, onSaveCallback, mode, prefillPayload = null, layoutMode = null) {
@@ -257,7 +250,7 @@
             const redirector = globalThis.AmmonlySafeRedirector || globalThis.top?.AmmonlySafeRedirector;
             const loginTarget = normalizeModalUrl('/login');
             if (isAuthRedirect(res, '')) { redirector?.safeRedirect(loginTarget, loginTarget); return; }
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            if (!res.ok) throw await extractModalErrorDetails(res);
             const html = await res.text();
             if (isAuthRedirect(res, html)) { redirector?.safeRedirect(loginTarget, loginTarget); return; }
             if (!/id=["']engine-record-modal["']/.test(html) || /<!DOCTYPE\s+html|<html[\s>]/i.test(html)) {
@@ -355,25 +348,15 @@
         const modalEl = btn.closest('.modal') || document.getElementById('engine-record-modal');
         const form = modalEl?.querySelector('form');
         const moduleName = btn.dataset.module || form?.dataset.module || '';
-
-        if (typeof globalThis.AmmonlyEditorFullscreen?.syncAll === 'function') {
-            globalThis.AmmonlyEditorFullscreen.syncAll();
-        }
-
-        const payload = form && FormSync()?.extractModalFormData
-            ? FormSync().extractModalFormData(form)
-            : {};
+        globalThis.AmmonlyEditorFullscreen?.syncAll?.();
+        const payload = form && FormSync()?.extractModalFormData ? FormSync().extractModalFormData(form) : {};
         FormSync()?.storeModalPrefill?.(moduleName, payload);
-
         const modalInstance = modalEl && globalThis.bootstrap?.Modal
-            ? globalThis.bootstrap.Modal.getInstance(modalEl)
-            : null;
+            ? globalThis.bootstrap.Modal.getInstance(modalEl) : null;
         hideModal(modalInstance, modalEl);
-
         const targetUrl = resolveTargetUrl(btn, form, moduleName);
         if (targetUrl) {
-            const fallback = moduleName ? `/${moduleName}/create` : '/';
-            globalThis.AmmonlySafeRedirector?.safeRedirect(targetUrl, fallback);
+            globalThis.AmmonlySafeRedirector?.safeRedirect(targetUrl, moduleName ? `/${moduleName}/create` : '/');
         }
     });
 

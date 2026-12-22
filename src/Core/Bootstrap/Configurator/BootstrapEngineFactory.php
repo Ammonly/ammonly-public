@@ -269,7 +269,8 @@ final readonly class BootstrapEngineFactory
     {
         $picklistValuesApiController = new PicklistValuesApiController(
             repoOrPdo: $context->pdo, psr17: $context->psr17Factory,
-            permissionGuard: $this->permissionGuard, contextFactory: $context->contextFactory
+            permissionGuard: $this->permissionGuard, contextFactory: $context->contextFactory,
+            auditRepo: $context->auditRepo
         );
         $moduleFieldsApiController = new ModuleFieldsApiController(
             repoOrPdo: $context->pdo, psr17: $context->psr17Factory,

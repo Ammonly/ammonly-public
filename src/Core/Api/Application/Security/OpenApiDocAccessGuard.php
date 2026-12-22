@@ -18,7 +18,7 @@ use App\Core\Engine\{
 use App\Core\Security\Cryptography\AppSecretKeyResolver;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\{Domain\Model\AppTier, Domain\Model\TierDescriptor, Domain\Service\TierRegistry};
-use App\Shared\Infrastructure\Config\ApiAuthConfigLoader;
+use App\Shared\Infrastructure\{Config\ApiAuthConfigLoader, Http\ApiJsonResponder};
 use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 
 /**
@@ -30,17 +30,13 @@ final readonly class OpenApiDocAccessGuard
     private const string HKDF_INFO = 'ammonly-openapi-doc-token-v1';
 
     public static function generateToken(
-        ?int $timestamp = null,
-        string $tierScope = 'any',
-        int $userId = 0,
-        ?string $sessionId = null
+        ?int $timestamp = null, string $tierScope = 'any', int $userId = 0, ?string $sessionId = null
     ): string {
         $secret = self::resolveDerivedSecret();
         $scope = self::normalizeScope($tierScope);
         if ($secret === null || $scope === '') {
             return '';
         }
-
         $ts = $timestamp ?? time();
         $uid = max(0, $userId);
         $sessBind = self::computeSessionBindingTag($secret, $sessionId ?? self::resolveRequestSessionId(null));
@@ -76,38 +72,30 @@ final readonly class OpenApiDocAccessGuard
     }
 
     public static function authorizeSessionRequest(
-        ServerRequestInterface $request,
-        ?string $requestedTier,
-        ?PermissionContextFactory $contextFactory,
-        ?PermissionGuard $permissionGuard,
-        ?string $appProfile,
-        ResponseFactoryInterface $responseFactory
+        ServerRequestInterface $request, ?string $requestedTier, ?PermissionContextFactory $contextFactory,
+        ?PermissionGuard $permissionGuard, ?string $appProfile, ResponseFactoryInterface $responseFactory
     ): ?ResponseInterface {
         if ($contextFactory === null || $permissionGuard === null) {
-            return self::forbidden($responseFactory, 'Forbidden: API documentation authorization guard unavailable.');
+            return self::forbidden(
+                $responseFactory, 'Forbidden: API documentation authorization guard unavailable.', $request
+            );
         }
-
         $ctx = $contextFactory->createFromRequest($request);
         if (!$ctx->isAuthenticated() || !$permissionGuard->canTool($ctx, 'api_documentation')) {
-            return self::forbidden($responseFactory, 'Forbidden: API documentation capability required.');
+            return self::forbidden($responseFactory, 'Forbidden: API documentation capability required.', $request);
         }
-
         $actorTier = AppTier::tryFromTierId($ctx->actorTierId)
             ?? ($appProfile !== null ? AppTier::tryFromProfile($appProfile) : null);
         $denialReason = ($actorTier !== null && !$actorTier->isControlPlane())
             ? self::resolveCrossTierDenial($actorTier, $requestedTier)
             : null;
 
-        return $denialReason !== null ? self::forbidden($responseFactory, $denialReason) : null;
+        return $denialReason !== null ? self::forbidden($responseFactory, $denialReason, $request) : null;
     }
 
     public static function enforceControllerRequest(
-        ?ServerRequestInterface $request,
-        ?string $requestedTier,
-        ?PermissionContextFactory $contextFactory,
-        ?PermissionGuard $permissionGuard,
-        ?string $appProfile,
-        ResponseFactoryInterface $responseFactory
+        ?ServerRequestInterface $request, ?string $requestedTier, ?PermissionContextFactory $contextFactory,
+        ?PermissionGuard $permissionGuard, ?string $appProfile, ResponseFactoryInterface $responseFactory
     ): ?ResponseInterface {
         if ($request === null || self::hasValidToken($request)) {
             return null;
@@ -381,11 +369,9 @@ final readonly class OpenApiDocAccessGuard
         return $raw !== '' ? hash_hkdf('sha256', $raw, 32, self::HKDF_INFO) : null;
     }
 
-    private static function forbidden(ResponseFactoryInterface $factory, string $message): ResponseInterface
-    {
-        $res = $factory->createResponse(403)->withHeader('Content-Type', 'application/json; charset=UTF-8');
-        $res->getBody()->write((string) json_encode(['success' => false, 'error' => $message], JSON_THROW_ON_ERROR));
-
-        return $res;
+    private static function forbidden(
+        ResponseFactoryInterface $factory, string $message, ServerRequestInterface $request
+    ): ResponseInterface {
+        return (new ApiJsonResponder($factory))->error($message, 403, null, null, $request);
     }
 }

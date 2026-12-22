@@ -10,6 +10,9 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 /**
  * Five-stage invoice lifecycle workflow.
+ *
+ * Record-level edit locks and status irreversibility are governed declaratively via `#19 system_picklists`
+ * (`locks_record_edit`, `is_lock_irreversible`, `unlock_action`) and external KSeF circulation checks.
  */
 enum InvoiceStatus: string
 {
@@ -20,23 +23,11 @@ enum InvoiceStatus: string
     case Cancelled = 'cancelled';
 
     /**
-     * Evaluates whether a status transition is legally and operationally permitted.
+     * Evaluates whether a target status belongs to the invoice workflow graph before picklist lock evaluation.
      */
-    public function canTransitionTo(self $target, bool $hasEnteredLegalCirculation = false): bool
+    public function canTransitionTo(self $target): bool
     {
-        if ($this === $target) {
-            return true;
-        }
-
-        $allowed = match ($this) {
-            self::Draft => [self::Verification, self::PendingApproval, self::Accepted, self::Cancelled],
-            self::Verification => [self::Draft, self::PendingApproval, self::Accepted, self::Cancelled],
-            self::PendingApproval => [self::Verification, self::Accepted, self::Cancelled],
-            self::Accepted => $hasEnteredLegalCirculation ? [] : [self::Cancelled],
-            self::Cancelled => [],
-        };
-
-        return in_array($target, $allowed, true);
+        return in_array($target, self::cases(), true);
     }
 
     public function isEditable(): bool

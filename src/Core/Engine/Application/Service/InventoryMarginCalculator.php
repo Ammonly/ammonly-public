@@ -14,9 +14,6 @@ use InvalidArgumentException;
 
 /**
  * Calculator for inventory line item margins, markups, discounts, and base currency conversions.
- *
- * Uses exact `Brick\Math\BigDecimal` (`RoundingMode::HalfUp`) arithmetic internally to prevent
- * IEEE-754 floating-point drift across fractional quantities, discounts, and exchange rates.
  */
 final class InventoryMarginCalculator
 {
@@ -24,36 +21,70 @@ final class InventoryMarginCalculator
     private const int SCALE_WORK = 8;
 
     /**
-     * Validates a user-submitted line item before saving (`quantity > 0`, `unit_price >= 0`, `0 <= discount <= 100`).
-     *
-     * @param array<string, mixed> $item
-     * @throws InvalidArgumentException When line item numeric bounds are violated.
+     * @param array<string, mixed>               $item
+     * @param array<string, array<string, mixed>> $fieldRules
      */
-    public static function assertValidLineItem(array $item): void
+    public static function assertValidLineItem(array $item, array $fieldRules = []): void
     {
         $qty = self::parseStrictField($item, 'quantity', BigDecimal::one());
-        if (!$qty->isGreaterThan(BigDecimal::zero())) {
-            throw new InvalidArgumentException('Inventory line item quantity must be greater than zero.');
-        }
+        self::assertNumericRuleBound(
+            $qty,
+            $fieldRules['quantity'] ?? [],
+            true,
+            'Inventory line item quantity must be greater than zero.'
+        );
 
         $unitPrice = self::parseStrictField($item, 'unit_price', BigDecimal::zero());
-        if ($unitPrice->isLessThan(BigDecimal::zero())) {
-            throw new InvalidArgumentException('Inventory line item unit price cannot be negative.');
-        }
+        self::assertNumericRuleBound(
+            $unitPrice,
+            $fieldRules['unit_price'] ?? [],
+            false,
+            'Inventory line item unit price cannot be negative.'
+        );
 
         $discPct = self::parseStrictField($item, 'discount_percent', BigDecimal::zero());
-        if ($discPct->isLessThan(BigDecimal::zero()) || $discPct->isGreaterThan(BigDecimal::of('100'))) {
+        $discRules = $fieldRules['discount_percent'] ?? [];
+        $minDisc = self::ruleDecimalOrDefault($discRules, 'min', BigDecimal::zero());
+        $maxDisc = self::ruleDecimalOrDefault($discRules, 'max', BigDecimal::of('100'));
+        if ($discPct->isLessThan($minDisc) || $discPct->isGreaterThan($maxDisc)) {
             throw new InvalidArgumentException('Inventory line item discount percent must be between 0 and 100.');
         }
     }
 
+    /** @param array<string, mixed> $rules */
+    private static function assertNumericRuleBound(
+        BigDecimal $val,
+        array $rules,
+        bool $strictlyPositiveByDefault,
+        string $defaultError,
+    ): void {
+        if (isset($rules['min']) && is_numeric($rules['min'])) {
+            if ($val->isLessThan(BigDecimal::of((string) $rules['min']))) {
+                throw new InvalidArgumentException($defaultError);
+            }
+            return;
+        }
+        if (!empty($rules['allow_negative'])) {
+            return;
+        }
+        $violated = $strictlyPositiveByDefault
+            ? !$val->isGreaterThan(BigDecimal::zero())
+            : $val->isLessThan(BigDecimal::zero());
+        if ($violated) {
+            throw new InvalidArgumentException($defaultError);
+        }
+    }
+
+    /** @param array<string, mixed> $rules */
+    private static function ruleDecimalOrDefault(array $rules, string $key, BigDecimal $fallback): BigDecimal
+    {
+        return isset($rules[$key]) && is_numeric($rules[$key])
+            ? BigDecimal::of((string) $rules[$key])
+            : $fallback;
+    }
+
     /**
-     * Calculates financial values and margins for a single line item.
-     *
      * @param array<string, mixed> $item
-     * @param float                $exchangeRate
-     * @param bool                 $enableDiscounts
-     * @param bool                 $enableTaxes
      * @return array<string, float>
      */
     public function calculateItemFinancials(
@@ -63,13 +94,7 @@ final class InventoryMarginCalculator
         bool $enableTaxes = true
     ): array {
         $qty = self::decimal($item['quantity'] ?? '1');
-        if ($qty->isLessThan(BigDecimal::zero())) {
-            throw new InvalidArgumentException('Inventory line item quantity cannot be negative.');
-        }
         $unitPrice = self::decimal($item['unit_price'] ?? '0');
-        if ($unitPrice->isLessThan(BigDecimal::zero())) {
-            throw new InvalidArgumentException('Inventory line item unit price cannot be negative.');
-        }
 
         $rawRate = self::decimal($exchangeRate);
         $safeRate = $rawRate->isGreaterThan(BigDecimal::zero()) ? $rawRate : BigDecimal::one();
@@ -83,17 +108,22 @@ final class InventoryMarginCalculator
         }
 
         $netAmount = $qty->multipliedBy($unitPrice)->toScale(self::SCALE_MONEY, RoundingMode::HalfUp);
-        [$discountAmount, $discountPct] = $this->resolveDiscountValues(
-            $item,
-            $netAmount,
-            $discountPct,
-            $enableDiscounts
-        );
-
-        $priceAfterDiscount = self::maxZero(
-            $netAmount->minus($discountAmount)->toScale(self::SCALE_MONEY, RoundingMode::HalfUp)
-        );
-        $unitPriceAfterDiscount = $priceAfterDiscount->dividedBy($qty, self::SCALE_MONEY, RoundingMode::HalfUp);
+        if ($netAmount->isNegative()) {
+            $discountAmount = BigDecimal::zero();
+            $discountPct = BigDecimal::zero();
+            $priceAfterDiscount = $netAmount;
+        } else {
+            [$discountAmount, $discountPct] = $this->resolveDiscountValues(
+                $item,
+                $netAmount,
+                $discountPct,
+                $enableDiscounts
+            );
+            $priceAfterDiscount = self::maxZero(
+                $netAmount->minus($discountAmount)->toScale(self::SCALE_MONEY, RoundingMode::HalfUp)
+            );
+        }
+        $unitPriceAfterDiscount = $priceAfterDiscount->dividedBy($qty->abs(), self::SCALE_MONEY, RoundingMode::HalfUp);
         [$taxPct, $taxAmount] = $this->resolveTaxValues($item, $priceAfterDiscount, $taxPct, $enableTaxes);
         $grossAmount = $enableTaxes
             ? $priceAfterDiscount->plus($taxAmount)->toScale(self::SCALE_MONEY, RoundingMode::HalfUp)

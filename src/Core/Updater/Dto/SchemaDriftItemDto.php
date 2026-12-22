@@ -20,6 +20,7 @@ final readonly class SchemaDriftItemDto
     public const string OP_MODIFY_COLUMN = 'MODIFY_COLUMN';
     public const string OP_ADD_INDEX = 'ADD_INDEX';
     public const string OP_ADD_CONSTRAINT = 'ADD_CONSTRAINT';
+    public const string OP_DROP_CONSTRAINT = 'DROP_CONSTRAINT';
 
     public const string STATUS_PENDING = 'PENDING';
     public const string STATUS_APPLIED = 'APPLIED';

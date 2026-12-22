@@ -31,6 +31,14 @@
       changes work in Light, Dark, and High-Contrast (`wcag`) themes.
 - [ ] **Zero Secrets**: Confirmed zero credentials, tokens, private keys, or live domain/IP leaks in the diff.
 
+## Contributor License Agreement & Relicensing Grant (Required)
+<!-- Pull Requests cannot be merged unless this verbatim declaration is checked [x] and any co-authors sign off. -->
+- [ ] **CLA & Relicensing Grant (`licenses/CLA.md` v1.0)**: I confirm that I hold all necessary legal and licensing
+      rights to submit this contribution, and I irrevocably grant `ammonly.com` permission to include, modify, and
+      distribute it under the current repository license (`LICENSE`, `licenses/TERMS.md`, `licenses/LICENSE-GPL`) as
+      well as under any other open-source, source-available, or commercial license under which `ammonly.com` distributes
+      the system, in accordance with [`licenses/CLA.md`](licenses/CLA.md).
+
 ## Verification Evidence
 <!-- Paste the exact commands executed, test results (including 401/403/BOLA/422 negative checks), or screenshots. -->
 ```text

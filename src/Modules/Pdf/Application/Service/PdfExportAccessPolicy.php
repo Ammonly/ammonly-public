@@ -135,6 +135,7 @@ final readonly class PdfExportAccessPolicy
         $subject['module'] = self::MODULE_PDF_TEMPLATES;
         $subject['module_name'] = self::MODULE_PDF_TEMPLATES;
         $subject['special_access'] = $template->recordStatus;
+        $subject['co_owners'] = $template->coOwners;
 
         return $subject;
     }

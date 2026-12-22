@@ -29,6 +29,7 @@ final class SignatureAlgorithmRegistry
     {
         $this->algorithms = $algorithms ?? [
             new Ed25519Algorithm(),
+            new Ed25519MlDsa65Algorithm(),
             new RsaSha256Algorithm(),
         ];
     }

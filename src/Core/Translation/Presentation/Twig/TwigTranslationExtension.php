@@ -311,7 +311,7 @@ class TwigTranslationExtension extends AbstractAttributeTwigExtension implements
         $locale = $this->localeContext->getLocale();
         $translated = $this->translator->translate($message, $parameters, $category, $locale);
 
-        if ($translated === $message) {
+        if ($translated === $message && $this->exactLookup->findExactMessage($message, $category, $locale) === null) {
             $fallback = $this->resolveFallbackTranslation($message, $category, $parameters, $locale);
             if ($fallback !== null) {
                 return $fallback;

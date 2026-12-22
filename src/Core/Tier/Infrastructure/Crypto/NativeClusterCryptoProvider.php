@@ -184,7 +184,7 @@ final readonly class NativeClusterCryptoProvider implements ClusterCryptoProvide
     /** @return array{algorithm: string, public_key: string, private_key: string, fingerprint: string} */
     private function generateRsaKeypair(): array
     {
-        $options = ['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA];
+        $options = ['private_key_bits' => 4096, 'private_key_type' => OPENSSL_KEYTYPE_RSA];
         $opensslConf = $this->resolveOpenSslConfigPath();
         if ($opensslConf !== null) {
             $options['config'] = $opensslConf;

@@ -71,7 +71,8 @@ final class ShopService
         public ?string $supplierLogoUrl = null,
         public ?string $supplierSlug = null,
         public ?string $brandName = null,
-        public ?string $googleProductCategory = null
+        public ?string $googleProductCategory = null,
+        public string $taxClass = 'standard'
     ) {
         $this->shortDescription = $shortDescription;
         $this->fullDescription = $fullDescription !== null

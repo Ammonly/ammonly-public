@@ -17,6 +17,7 @@ use App\Core\Engine\Domain\Repository\AuditRepositoryInterface;
 use App\Core\Engine\Domain\Repository\RecordPasswordRepositoryInterface;
 use App\Core\Engine\Infrastructure\Factory\EnginePresentationWiringFactory;
 use App\Core\Security\Password\CompromisedPasswordValidatorInterface;
+use App\Core\Security\Password\PasswordTimingEqualizer;
 use App\Core\Security\StepUp\ReAuthenticationService;
 use App\Core\Security\StepUp\ReAuthenticationServiceInterface;
 use App\Modules\User\Domain\Repository\UserPasswordTargetInspectorInterface;
@@ -275,8 +276,7 @@ final readonly class RecordPasswordApiController
         string $newPassword,
         PermissionContext $context
     ): ResponseInterface {
-        $algo = defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_DEFAULT;
-        $hash = password_hash($newPassword, $algo);
+        $hash = PasswordTimingEqualizer::hash($newPassword);
         $isSelf = $this->authPolicy->isSelfTarget($module, $id, $context);
         $retainSessionToken = ($isSelf && $this->session !== null && $this->session->getId() !== '')
             ? $this->session->getId()

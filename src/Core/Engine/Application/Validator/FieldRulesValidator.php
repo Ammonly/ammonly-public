@@ -8,18 +8,27 @@ namespace App\Core\Engine\Application\Validator;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\FieldMechanism\SmartPatternEngine;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Shared\Domain\Validation\TaxIdentifierValidator;
 
 /**
- * Validates field values against JSON configuration rules (min, max, regex, allowed values, cross-field rules).
+ * Validates field values against Axis-1 `input_pattern` (`Regex + <:fn:>`) and `validation_rules` JSON
+ * (min, max, allow_negative, regex, allowed values, cross-field rules).
  *
  * @package App\Core\Engine\Application\Validator
  */
 final readonly class FieldRulesValidator
 {
+    private SmartPatternEngine $patternEngine;
+
+    public function __construct(?SmartPatternEngine $patternEngine = null)
+    {
+        $this->patternEngine = $patternEngine ?? new SmartPatternEngine();
+    }
+
     /**
-     * Validates field value against validation_rules JSON configuration.
+     * Validates field value against `inputPattern` and `validation_rules` JSON configuration.
      *
      * @param FieldMetadata        $field Field definition with validation rules.
      * @param mixed                $value Non-empty value to validate.
@@ -28,7 +37,20 @@ final readonly class FieldRulesValidator
      */
     public function validateRules(FieldMetadata $field, mixed $value, array $data): ?string
     {
+        if ($field->inputPattern !== null && $field->inputPattern !== '' && is_scalar($value)) {
+            $eval = $this->patternEngine->evaluate($field->inputPattern, (string) $value, $data, $field->label);
+            if (!$eval->isValid) {
+                return $eval->errorMessage;
+            }
+        }
+
         $rules = $field->validationRules;
+        if (array_key_exists('allow_negative', $rules) && $rules['allow_negative'] === false) {
+            $numVal = $this->resolveComparableSize($value);
+            if ($numVal !== null && $numVal < 0.0) {
+                return sprintf('Field "%s" cannot be negative.', $field->label);
+            }
+        }
 
         $error = $this->validateMin($field, $value, $rules)
             ?? $this->validateMax($field, $value, $rules)

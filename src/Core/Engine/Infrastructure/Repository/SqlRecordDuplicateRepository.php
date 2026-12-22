@@ -12,6 +12,7 @@ use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
+use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use PDO;
@@ -46,8 +47,10 @@ final readonly class SqlRecordDuplicateRepository
         }
 
         try {
+            $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $modTable);
+            $selectLabel = isset($cols['label']) ? ', `label`' : '';
             $stmt = $this->pdo->prepare(
-                'SELECT `id`, `table_name` FROM ' . SqlIdentifierValidator::quote($modTable)
+                "SELECT `id`, `table_name`{$selectLabel} FROM " . SqlIdentifierValidator::quote($modTable)
                 . ' WHERE `name` = :m LIMIT 1'
             );
             if ($stmt !== false) {
@@ -186,6 +189,74 @@ final readonly class SqlRecordDuplicateRepository
         }
 
         return $rows;
+    }
+
+    /**
+     * Loads hydrated `FieldMetadata` joined with `{prefix}core_uitype_records` for a single field key.
+     */
+    public function loadFieldMetadata(?string $prefix, int $moduleId, string $fieldKey): ?FieldMetadata
+    {
+        $resolvedPrefix = $this->resolvePrefix($prefix);
+        $fTable = $resolvedPrefix . 'core_field_records';
+        if (
+            $this->pdo === null
+            || $moduleId <= 0
+            || SqlTableSchemaHelper::getTableColumns($this->pdo, $fTable) === []
+        ) {
+            return null;
+        }
+        $uTable = $resolvedPrefix . 'core_uitype_records';
+        $hasUiTypes = SqlTableSchemaHelper::getTableColumns($this->pdo, $uTable) !== [];
+        $qf = SqlIdentifierValidator::quote($fTable);
+        $meta = null;
+
+        try {
+            $sql = $hasUiTypes
+                ? "SELECT `f`.*, `u`.`name` AS `uitype_name` FROM {$qf} `f` "
+                    . 'LEFT JOIN ' . SqlIdentifierValidator::quote($uTable) . ' `u` ON `u`.`id` = `f`.`uitype_id` '
+                    . 'WHERE `f`.`module_id` = :mid AND `f`.`field_key` = :fk LIMIT 1'
+                : "SELECT `f`.*, 'string_input' AS `uitype_name` FROM {$qf} `f` "
+                    . 'WHERE `f`.`module_id` = :mid AND `f`.`field_key` = :fk LIMIT 1';
+            $stmt = $this->pdo->prepare($sql);
+            if ($stmt !== false) {
+                $stmt->execute([':mid' => $moduleId, ':fk' => $fieldKey]);
+                $row = $stmt->fetch(PDO::FETCH_ASSOC);
+                if (is_array($row)) {
+                    $row['column_expression'] ??= (string) ($row['field_key'] ?? 'id');
+                    $meta = FieldMetadata::fromRow($row);
+                }
+            }
+        } catch (PDOException $e) {
+            error_log('[SqlRecordDuplicateRepository::loadFieldMetadata] ' . $e->getMessage());
+        }
+
+        return $meta;
+    }
+
+    /**
+     * Resolves canonical `uitype_name` from `{prefix}core_uitype_records` by numeric UiType ID.
+     */
+    public function resolveUiTypeName(?string $prefix, int $uitypeId): ?string
+    {
+        $resolvedPrefix = $this->resolvePrefix($prefix);
+        if ($this->pdo === null || $uitypeId <= 0) {
+            return null;
+        }
+        $resolved = null;
+
+        try {
+            $table = SqlIdentifierValidator::quote($resolvedPrefix . 'core_uitype_records');
+            $stmt = $this->pdo->prepare("SELECT `name` FROM {$table} WHERE `id` = :id LIMIT 1");
+            if ($stmt instanceof \PDOStatement) {
+                $stmt->execute([':id' => $uitypeId]);
+                $name = $stmt->fetchColumn();
+                $resolved = is_string($name) && $name !== '' ? $name : null;
+            }
+        } catch (PDOException $e) {
+            error_log('[SqlRecordDuplicateRepository::resolveUiTypeName] ' . $e->getMessage());
+        }
+
+        return $resolved;
     }
 
     private function resolvePrefix(?string $prefix): string

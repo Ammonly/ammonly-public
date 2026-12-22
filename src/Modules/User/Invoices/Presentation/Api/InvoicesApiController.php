@@ -35,7 +35,7 @@ use Psr\Http\Message\ServerRequestInterface;
 
 /**
  * Versioned REST API v1 controller for CRM Order-to-Invoice conversion, 5-stage approval,
- * corrections, KSeF 2.0 submission, and Invoice Visualization ("Wizualizacja faktury").
+ * corrections, KSeF 2.0 submission, and Invoice Visualization.
  */
 final readonly class InvoicesApiController
 {
@@ -56,8 +56,14 @@ final readonly class InvoicesApiController
         private ?PermissionGuard $permissionGuard = null,
         private RequestValidationService $validationService = new RequestValidationService(),
         ?ResponseFactoryInterface $responseFactory = null,
+        private ?AccountingKsefApiController $accountingApi = null,
     ) {
         $this->responseFactory = $responseFactory ?? new Psr17Factory();
+    }
+
+    public function accounting(): ?AccountingKsefApiController
+    {
+        return $this->accountingApi;
     }
 
     /** POST /api/v1/orders/{id}/generate-invoice */
@@ -118,7 +124,7 @@ final readonly class InvoicesApiController
         $gate = $this->checkWriteActionGate(
             $request,
             $context,
-            ['create', 'create_correction'],
+            ['create', 'create_invoice_correction'],
             CreateInvoiceCorrectionDto::class,
             'Invalid source invoice ID.'
         );
@@ -184,17 +190,12 @@ final readonly class InvoicesApiController
             return $guardError;
         }
 
-        $integrationAttr = $request->getAttribute('ksef_integration_record');
-        $integrationRecord = is_array($integrationAttr)
-            ? $integrationAttr
-            : ['status' => 'inactive', 'config_parameters' => '{"environment":"disabled"}'];
-
         try {
             /** @var KsefV2SynchronizationOrchestrator $orchestrator */
             $orchestrator = $this->ksefOrchestrator;
             $result = $orchestrator->submitAcceptedInvoice(
                 $invoiceId,
-                $integrationRecord,
+                null,
                 $context,
                 $this->permissionGuard
             );
@@ -210,7 +211,7 @@ final readonly class InvoicesApiController
     /** @return array{0: int, 1: object, 2: AppTier}|ResponseInterface */
     private function checkGenerateFromOrderGate(
         ServerRequestInterface $request,
-        PermissionContext $context
+        PermissionContext $context,
     ): array|ResponseInterface {
         $authError = $this->requireAuthAndGuard($context);
         if ($authError !== null) {
@@ -219,7 +220,7 @@ final readonly class InvoicesApiController
         $tier = AppTier::tryFromTierId($context->actorTierId);
         $allowed = $tier === AppTier::crm() && (
             $this->permissionGuard?->canAction($context, 'create', self::MODULE_INVOICES) === true
-            || $this->permissionGuard?->canAction($context, 'generate_invoice', 'orders') === true
+            || $this->permissionGuard?->canAction($context, 'generate_invoice_from_order', 'orders') === true
         );
         if (!$allowed) {
             return $this->json(['success' => false, 'error' => 'Access denied for invoice generation.'], 403);
@@ -240,19 +241,16 @@ final readonly class InvoicesApiController
         PermissionContext $context,
         array $actions,
         string $dtoClass,
-        string $invalidIdError
+        string $invalidIdError,
     ): array|ResponseInterface {
         $authError = $this->requireAuthAndGuard($context);
         if ($authError !== null) {
             return $authError;
         }
-        $allowed = false;
-        foreach ($actions as $act) {
-            if ($this->permissionGuard?->canAction($context, $act, self::MODULE_INVOICES) === true) {
-                $allowed = true;
-                break;
-            }
-        }
+        $allowed = array_any(
+            $actions,
+            fn(string $act): bool => $this->permissionGuard?->canAction($context, $act, self::MODULE_INVOICES) === true
+        );
         if (!$allowed) {
             return $this->json(['success' => false, 'error' => self::ERROR_ACCESS_DENIED], 403);
         }
@@ -315,8 +313,10 @@ final readonly class InvoicesApiController
         if ($this->ksefOrchestrator === null) {
             return $this->json(['success' => false, 'error' => 'KSeF orchestrator is not configured.'], 409);
         }
+        $allowed = $this->permissionGuard?->canAction($context, 'submit_ksef_invoice', self::MODULE_INVOICES) === true
+            || $this->permissionGuard?->canAction($context, 'ksef_sync', self::MODULE_INVOICES) === true;
 
-        return $this->permissionGuard?->canAction($context, 'submit_ksef_invoice', self::MODULE_INVOICES) === true
+        return $allowed
             ? null
             : $this->json(['success' => false, 'error' => 'Access denied for KSeF submission.'], 403);
     }
@@ -331,12 +331,7 @@ final readonly class InvoicesApiController
             return $this->contextFactory->createFromRequest($request);
         }
 
-        return new PermissionContext(
-            actorUserId: 0,
-            actorIp: '127.0.0.1',
-            isSuperuser: false,
-            ownerScopeEnabled: true
-        );
+        return new PermissionContext(actorUserId: 0, actorIp: '127.0.0.1', isSuperuser: false, ownerScopeEnabled: true);
     }
 
     private function mapDomainError(

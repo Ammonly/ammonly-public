@@ -15,30 +15,25 @@ use App\Shared\Infrastructure\Filesystem\SafeDirectory;
 use Yiisoft\Files\FileHelper;
 use ZipArchive;
 
-/**
- * Service managing atomic file extraction, verification, copy, and deletion for updates.
- */
+/** Service managing atomic file extraction, verification, copy, and deletion for updates. */
 final class FileOperationsService
 {
     public function __construct(
         private readonly string $projectRoot,
         private readonly ZipSecurityGuard $securityGuard = new ZipSecurityGuard(),
-    ) {
-    }
+    ) {}
 
-    /**
-     * Extracts ZIP archive to a temporary staging directory safely.
-     *
-     * @throws UpdaterException If extraction fails or archive is invalid.
-     */
-    public function extractToStaging(string $zipPath, string $stagingDir): void
-    {
+    /** @throws UpdaterException */
+    public function extractToStaging(
+        string $zipPath,
+        string $stagingDir,
+        bool $allowHotfixTransitions = false,
+    ): void {
         $this->securityGuard->validateArchive($zipPath);
         if (is_link($stagingDir)) {
             throw new UpdaterException('Refusing to extract update archive into symlinked staging directory.');
         }
         FileHelper::ensureDirectory($stagingDir);
-
         $zip = new ZipArchive();
         if ($zip->open($zipPath, ZipArchive::RDONLY) !== true) {
             throw new UpdaterException(sprintf('Failed to open archive for extraction: %s', $zipPath));
@@ -47,10 +42,11 @@ final class FileOperationsService
         $maxTotalBytes = $this->securityGuard->getMaxTotalUncompressedBytes();
         $extractedBytes = 0;
         $numFiles = $zip->numFiles;
-
         try {
             for ($i = 0; $i < $numFiles; $i++) {
-                $extractedBytes = $this->extractZipEntry($zip, $i, $stagingDir, $maxTotalBytes, $extractedBytes);
+                $extractedBytes = $this->extractZipEntry(
+                    $zip, $i, $stagingDir, $maxTotalBytes, $extractedBytes, $allowHotfixTransitions
+                );
             }
         } finally {
             $zip->close();
@@ -58,25 +54,20 @@ final class FileOperationsService
     }
 
     private function extractZipEntry(
-        ZipArchive $zip,
-        int $index,
-        string $stagingDir,
-        int $maxTotalBytes,
-        int $extractedBytes,
+        ZipArchive $zip, int $index, string $stagingDir, int $maxTotalBytes, int $extractedBytes,
+        bool $allowHotfixTransitions = false,
     ): int {
         $entry = $zip->statIndex($index);
         if ($entry === false) {
             throw new UpdaterException(sprintf('Unable to inspect ZIP archive entry at index %d.', $index));
         }
-
         $entryName = $entry['name'];
         $this->securityGuard->assertNotSymlinkEntry($zip, $index, $entryName);
         if ($this->isIgnoredReleaseBootstrapEntry($entryName)) {
             return $extractedBytes;
         }
-        $this->securityGuard->assertSafeEntryName($entryName);
-
-        $targetPath = $this->securityGuard->assertSafePath($stagingDir, $entryName);
+        $this->securityGuard->assertSafeEntryName($entryName, $allowHotfixTransitions);
+        $targetPath = $this->securityGuard->assertSafePath($stagingDir, $entryName, $allowHotfixTransitions);
         if (str_ends_with(str_replace('\\', '/', $entryName), '/')) {
             AtomicFileWriter::ensureSafeDirectory($targetPath);
 
@@ -107,17 +98,12 @@ final class FileOperationsService
     }
 
     /**
-     * Applies file changes (adds, updates, deletes) from staging directory into project root.
-     *
      * @param array<string, true> $activeHotfixMap
      * @return array{added_or_updated: int, deleted: int, skipped_unchanged: int, preserved_modified: list<string>}
-     * @throws UpdaterException If file operations fail.
      */
     public function applyChanges(
-        string $stagingDir,
-        UpdateManifestDto $manifest,
-        ?UpdateManifestDto $previousManifest = null,
-        array $activeHotfixMap = [],
+        string $stagingDir, UpdateManifestDto $manifest,
+        ?UpdateManifestDto $previousManifest = null, array $activeHotfixMap = [],
     ): array {
         $addedOrUpdated = 0;
         $skippedUnchanged = 0;
@@ -127,15 +113,17 @@ final class FileOperationsService
 
         foreach ($manifest->filesAddOrUpdate as $fileItem) {
             $applied = $this->applySingleStagedFile(
-                $stagingDir, $fileItem, $manifest->version, $modGuard, $prevMap, $activeHotfixMap, $preservedModified
+                $stagingDir, $fileItem, $manifest, $modGuard, $prevMap, $activeHotfixMap, $preservedModified
             );
             $applied ? $addedOrUpdated++ : $skippedUnchanged++;
         }
 
-        $orphans = $previousManifest !== null ? $this->computeOrphanedFiles($manifest, $previousManifest) : [];
+        $orphans = $previousManifest !== null
+            ? $this->computeOrphanedFiles($manifest, $previousManifest, $activeHotfixMap)
+            : [];
         $filesToDelete = array_values(array_unique([...$manifest->filesDelete, ...$orphans]));
         $deleted = $this->deleteObsoleteFiles(
-            $filesToDelete, $modGuard, $prevMap, $activeHotfixMap, $preservedModified
+            $filesToDelete, $manifest->isHotfix(), $modGuard, $prevMap, $activeHotfixMap, $preservedModified
         );
         if (!$manifest->isHotfix()) {
             $this->syncRootReleaseManifest($stagingDir);
@@ -144,30 +132,28 @@ final class FileOperationsService
         sort($preservedModified);
 
         return [
-            'added_or_updated'   => $addedOrUpdated,
-            'deleted'            => $deleted,
-            'skipped_unchanged'  => $skippedUnchanged,
+            'added_or_updated' => $addedOrUpdated, 'deleted' => $deleted,
+            'skipped_unchanged' => $skippedUnchanged,
             'preserved_modified' => array_values(array_unique($preservedModified)),
         ];
     }
 
     /**
      * @param array{target_path: string, sha256?: string|null, permissions?: string} $fileItem
-     * @param array<string, string>                                                  $prevMap
-     * @param array<string, true>                                                    $activeHotfixMap
-     * @param list<string>                                                           $preservedModified
+     * @param array<string, string> $prevMap
+     * @param array<string, true> $activeHotfixMap
+     * @param list<string> $preservedModified
      */
     private function applySingleStagedFile(
-        string $stagingDir,
-        array $fileItem,
-        string $targetVersion,
-        LocalCoreModificationGuard $modGuard,
-        array $prevMap,
-        array $activeHotfixMap,
-        array &$preservedModified,
+        string $stagingDir, array $fileItem, UpdateManifestDto $manifest,
+        LocalCoreModificationGuard $modGuard, array $prevMap, array $activeHotfixMap, array &$preservedModified,
     ): bool {
         $relPath = $fileItem['target_path'];
-        if ($this->isProtectedRuntimeSettingsFile($relPath) || $this->isIgnoredReleaseBootstrapEntry($relPath)) {
+        $allowTransitions = $manifest->isHotfix() && ZipSecurityGuard::isEphemeralHotfixTransitionPath($relPath);
+        if (
+            (!$allowTransitions && $this->isProtectedRuntimeSettingsFile($relPath))
+            || $this->isIgnoredReleaseBootstrapEntry($relPath)
+        ) {
             return false;
         }
         $stagingFile = $this->resolveStagedFilePath($stagingDir, $relPath);
@@ -188,22 +174,19 @@ final class FileOperationsService
             AtomicFileWriter::parseValidatedOctalMode($fileItem['permissions']);
         }
 
-        $destPath = $this->securityGuard->assertSafePath($this->projectRoot, $relPath);
+        $destPath = $this->securityGuard->assertSafePath($this->projectRoot, $relPath, $allowTransitions);
         if (is_link($destPath)) {
             throw new UpdaterException(sprintf('Refusing to write update file through symlink: %s', $relPath));
         }
         $guardCtx = [
-            'version'    => $targetVersion,
-            'mod_guard'  => $modGuard,
-            'prev_map'   => $prevMap,
-            'hotfix_map' => $activeHotfixMap,
+            'version' => $manifest->version, 'mod_guard' => $modGuard,
+            'prev_map' => $prevMap, 'hotfix_map' => $activeHotfixMap,
         ];
         if ($this->shouldSkipDestSwap(
             $destPath, $stagingFile, $relPath, $expectedSha256, $guardCtx, $preservedModified
         )) {
             return false;
         }
-
         $parentDir = dirname($destPath);
         if (!SafeDirectory::ensureIfWritable($parentDir, 0755)) {
             FileHelper::ensureDirectory($parentDir, 0755);
@@ -215,10 +198,8 @@ final class FileOperationsService
 
     /**
      * @param array{
-     *     version: string,
-     *     mod_guard: LocalCoreModificationGuard,
-     *     prev_map: array<string, string>,
-     *     hotfix_map: array<string, true>
+     *     version: string, mod_guard: LocalCoreModificationGuard,
+     *     prev_map: array<string, string>, hotfix_map: array<string, true>
      * } $guardCtx
      * @param list<string> $preservedModified
      */
@@ -279,22 +260,20 @@ final class FileOperationsService
      * @param list<string>          $preservedModified
      */
     private function deleteObsoleteFiles(
-        array $filesToDelete,
-        LocalCoreModificationGuard $modGuard,
-        array $prevMap,
-        array $activeHotfixMap,
-        array &$preservedModified,
+        array $filesToDelete, bool $isHotfix, LocalCoreModificationGuard $modGuard,
+        array $prevMap, array $activeHotfixMap, array &$preservedModified,
     ): int {
         $deleted = 0;
         foreach ($filesToDelete as $delRelPath) {
-            if ($this->isProtectedRuntimeSettingsFile($delRelPath)) {
+            $allowTrans = $isHotfix && ZipSecurityGuard::isEphemeralHotfixTransitionPath($delRelPath);
+            if (!$allowTrans && $this->isProtectedRuntimeSettingsFile($delRelPath)) {
                 continue;
             }
             if ($modGuard->shouldPreserveOnDelete($delRelPath, $prevMap, $activeHotfixMap)) {
                 $preservedModified[] = ltrim(str_replace('\\', '/', $delRelPath), '/');
                 continue;
             }
-            $destPath = $this->securityGuard->assertSafePath($this->projectRoot, $delRelPath);
+            $destPath = $this->securityGuard->assertSafePath($this->projectRoot, $delRelPath, $allowTrans);
             if (is_link($destPath)) {
                 throw new UpdaterException(sprintf('Refusing to delete symlink target path: %s', $delRelPath));
             }
@@ -307,9 +286,15 @@ final class FileOperationsService
         return $deleted;
     }
 
-    /** @return list<string> */
-    public function computeOrphanedFiles(UpdateManifestDto $currentManifest, UpdateManifestDto $previousManifest): array
-    {
+    /**
+     * @param array<string, true> $activeHotfixMap
+     * @return list<string>
+     */
+    public function computeOrphanedFiles(
+        UpdateManifestDto $currentManifest,
+        UpdateManifestDto $previousManifest,
+        array $activeHotfixMap = [],
+    ): array {
         /** @var array<string, bool> $currentPaths */
         $currentPaths = [];
         foreach ($currentManifest->filesAddOrUpdate as $item) {
@@ -318,12 +303,21 @@ final class FileOperationsService
                 $currentPaths[$norm] = true;
             }
         }
-
+        $candidates = array_map(
+            static fn(array $prevItem): string => ltrim(str_replace('\\', '/', $prevItem['target_path']), '/'),
+            $previousManifest->filesAddOrUpdate
+        );
+        if (!$currentManifest->isHotfix()) {
+            $candidates = [...$candidates, ...array_keys($activeHotfixMap)];
+        }
         $orphaned = [];
-        foreach ($previousManifest->filesAddOrUpdate as $prevItem) {
-            $norm = ltrim(str_replace('\\', '/', $prevItem['target_path']), '/');
-            if ($norm !== '' && !isset($currentPaths[$norm])
-                && !$this->isProtectedRuntimeSettingsFile($norm) && !$this->isIgnoredReleaseBootstrapEntry($norm)
+        foreach ($candidates as $norm) {
+            if (
+                $norm !== ''
+                && !isset($currentPaths[$norm])
+                && !ZipSecurityGuard::isEphemeralHotfixTransitionPath($norm)
+                && !$this->isProtectedRuntimeSettingsFile($norm)
+                && !$this->isIgnoredReleaseBootstrapEntry($norm)
             ) {
                 $orphaned[] = $norm;
             }

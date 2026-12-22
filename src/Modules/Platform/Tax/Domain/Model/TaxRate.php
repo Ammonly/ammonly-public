@@ -9,6 +9,7 @@ namespace App\Modules\Tax\Domain\Model;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Modules\Tax\Domain\ValueObject\TaxCalculationMode;
+use App\Modules\Tax\Domain\ValueObject\TaxRateClass;
 use App\Modules\Tax\Domain\ValueObject\TaxStatus;
 
 /**
@@ -47,6 +48,8 @@ final class TaxRate
         public int $owner = 1,
         public ?string $createdAt = null,
         public ?string $updatedAt = null,
+        public TaxRateClass $taxClass = TaxRateClass::STANDARD,
+        public ?string $countryCode = null,
     ) {
     }
 
@@ -71,6 +74,8 @@ final class TaxRate
             'owner' => $this->owner,
             'created_at' => $this->createdAt,
             'updated_at' => $this->updatedAt,
+            'tax_class' => $this->taxClass->value,
+            'country_code' => $this->countryCode,
         ];
     }
 }

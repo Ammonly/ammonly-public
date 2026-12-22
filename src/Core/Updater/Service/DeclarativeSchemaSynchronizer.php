@@ -8,6 +8,7 @@ namespace App\Core\Updater\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Updater\Dto\SchemaDriftItemDto;
 use App\Shared\Infrastructure\Config\InstanceConfigPaths;
@@ -65,31 +66,19 @@ final class DeclarativeSchemaSynchronizer
 
         $discovered = [];
         $this->appendMatchingGlobFiles(
-            $basePatterns,
-            static fn(string $file): bool => !is_link($file) && is_file($file),
-            $discovered
+            $basePatterns, static fn(string $f): bool => !is_link($f) && is_file($f), $discovered
         );
-        $this->appendMatchingGlobFiles(
-            $modulePatterns,
-            ExtensionSqlDiscovery::isDdlSqlFile(...),
-            $discovered
-        );
-        $activeTierNames = $this->resolveActiveTierNames($root);
-        foreach (ExtensionSqlDiscovery::discoverExtensionDdlFiles($root, $activeTierNames) as $extFile) {
-            $discovered[$extFile] = true;
+        $this->appendMatchingGlobFiles($modulePatterns, ExtensionSqlDiscovery::isDdlSqlFile(...), $discovered);
+        foreach (ExtensionSqlDiscovery::discoverExtensionDdlFiles($root, $this->resolveActiveTierNames($root)) as $ef) {
+            $discovered[$ef] = true;
         }
-
         $files = array_keys($discovered);
         sort($files);
 
         return $files;
     }
 
-    /**
-     * @param list<string>           $patterns
-     * @param callable(string): bool $filter
-     * @param array<string, true>    $discovered
-     */
+    /** @param list<string> $patterns @param callable(string): bool $filter @param array<string, true> $discovered */
     private function appendMatchingGlobFiles(array $patterns, callable $filter, array &$discovered): void
     {
         foreach ($patterns as $pattern) {
@@ -101,10 +90,7 @@ final class DeclarativeSchemaSynchronizer
         }
     }
 
-    /**
-     * @param list<string> $additionalPrefixes
-     * @return list<SchemaDriftItemDto>
-     */
+    /** @param list<string> $additionalPrefixes @return list<SchemaDriftItemDto> */
     public function check(array $additionalPrefixes = []): array
     {
         return $this->computeDrift($this->loadExpectedTables($additionalPrefixes));
@@ -119,8 +105,7 @@ final class DeclarativeSchemaSynchronizer
         $expectedTables = $this->loadExpectedTables($additionalPrefixes);
         $pendingItems = $this->computeDrift($expectedTables);
         $driver = $this->introspector->getDriverName();
-        $renameReconciler = new LegacyColumnRenameReconciler($this->pdo, $this->introspector);
-        $tableNames = array_keys($expectedTables);
+        $transitions = new EphemeralUpgradeTransitionRunner($this->projectRoot);
 
         $preIndexItems = array_values(array_filter(
             $pendingItems,
@@ -132,21 +117,26 @@ final class DeclarativeSchemaSynchronizer
         ));
 
         [$applied1, $failed1, $res1] = $this->executeDriftBatch($preIndexItems, $driver, $expectedTables);
-        $renameReconciler->reconcileTables($tableNames, $driver);
-        (new TaxRuleDuplicateReconciler($this->pdo, $this->introspector))->reconcile($tableNames, $driver);
+        $transitions->runBeforeSchemaIndexes($this->pdo, $this->introspector, $driver);
         $this->introspector->resetCache();
         $postColumnDrift = $this->computeDrift($expectedTables);
-        $indexItems = array_values(array_filter(
+        $rawIndexItems = array_values(array_filter(
             $postColumnDrift,
             static fn(SchemaDriftItemDto $i): bool => $i->operation === SchemaDriftItemDto::OP_ADD_INDEX
         ));
-        [$applied2, $failed2, $res2] = $this->executeDriftBatch($indexItems, $driver, $expectedTables);
+        [$safeIndexItems, $blockedIndexItems] = $this->partitionSafeIndexDrifts(
+            $rawIndexItems, $expectedTables, $driver
+        );
+        [$applied2, $failed2, $res2] = $this->executeDriftBatch($safeIndexItems, $driver, $expectedTables);
+        $failed2 += count($blockedIndexItems);
+        $res2 = [...$res2, ...$blockedIndexItems];
         $constraintItems = $this->filterSafeConstraintDrifts($postColumnDrift, $expectedTables, $driver);
         [$applied3, $failed3, $res3] = $this->executeDriftBatch($constraintItems, $driver, $expectedTables);
+        $allItems = [...$res1, ...$res2, ...$res3];
         if ($failed1 === 0 && $failed2 === 0 && $failed3 === 0) {
+            $transitions->runAfterSchemaSync($this->pdo, $this->introspector, $driver);
+            $this->introspector->resetCache();
             $liveTables = $this->introspector->fetchLiveTables($driver);
-            $renameReconciler->dropMigratedLegacyColumns($tableNames, $driver, $expectedTables);
-            (new LegacyNewsletterSchemaReconciler($this->pdo, $this->introspector))->reconcile($liveTables, $driver);
             (new MetadataAutoIncrementFloorReconciler($this->pdo))->reconcile($liveTables, $driver);
         }
         $this->introspector->resetCache();
@@ -155,8 +145,79 @@ final class DeclarativeSchemaSynchronizer
         return [
             'applied' => $applied1 + $applied2 + $applied3,
             'failed'  => $failed1 + $failed2 + $failed3,
-            'items'   => [...$res1, ...$res2, ...$res3],
+            'items'   => $allItems,
         ];
+    }
+
+    /**
+     * @param list<SchemaDriftItemDto>   $indexItems
+     * @param array<string, ParsedTable> $expectedTables
+     * @return array{0: list<SchemaDriftItemDto>, 1: list<SchemaDriftItemDto>}
+     */
+    private function partitionSafeIndexDrifts(array $indexItems, array $expectedTables, string $driver): array
+    {
+        $safe = [];
+        $blocked = [];
+        foreach ($indexItems as $item) {
+            $idxDef = $expectedTables[$item->tableName]['indexes'][$item->targetName] ?? null;
+            $reason = (is_array($idxDef) && ($idxDef['unique'] ?? false) === true)
+                ? $this->detectUniqueIndexDuplicateReason($item->tableName, $item->targetName, $idxDef, $driver)
+                : null;
+            if ($reason !== null) {
+                $blocked[] = $item->withStatus(SchemaDriftItemDto::STATUS_FAILED, $reason);
+            } else {
+                $safe[] = $item;
+            }
+        }
+
+        return [$safe, $blocked];
+    }
+
+    /** @param array<string, mixed> $idxDef */
+    private function detectUniqueIndexDuplicateReason(
+        string $tableName, string $indexName, array $idxDef, string $driver,
+    ): ?string {
+        $cleanCols = $this->resolveExistingUniqueIndexColumns($tableName, $idxDef, $driver);
+        if ($cleanCols === []) {
+            return null;
+        }
+        $qTbl = SqlIdentifierValidator::quote($tableName);
+        $quotedCols = array_map(SqlIdentifierValidator::quote(...), $cleanCols);
+        $nonNull = implode(' AND ', array_map(static fn(string $q): string => "{$q} IS NOT NULL", $quotedCols));
+        $groupSql = implode(', ', $quotedCols);
+        $hasDup = false;
+        try {
+            $stmt = $this->pdo->query(
+                "SELECT 1 FROM {$qTbl} WHERE {$nonNull} GROUP BY {$groupSql} HAVING COUNT(*) > 1 LIMIT 1"
+            );
+            $hasDup = $stmt !== false && $stmt->fetchColumn() !== false;
+        } catch (Exception $e) {
+            error_log('[DeclarativeSchemaSynchronizer] Unique precheck skipped: ' . $e->getMessage());
+        }
+
+        return $hasDup
+            ? sprintf(
+                'Cannot create unique index "%s" on "%s": duplicate non-null values exist in (%s).',
+                $indexName, $tableName, implode(', ', $cleanCols)
+            )
+            : null;
+    }
+
+    /** @param array<string, mixed> $idxDef @return list<string> */
+    private function resolveExistingUniqueIndexColumns(string $tableName, array $idxDef, string $driver): array
+    {
+        $rawCols = is_array($idxDef['columns'] ?? null) ? $idxDef['columns'] : [];
+        $liveCols = $this->introspector->fetchLiveColumns($tableName, $driver);
+        $cleanCols = [];
+        foreach ($rawCols as $colSpec) {
+            $col = trim((string) preg_replace('/\(.*\)$/', '', trim((string) $colSpec)), '` ');
+            if ($col === '' || !isset($liveCols[$col])) {
+                return [];
+            }
+            $cleanCols[] = $col;
+        }
+
+        return $cleanCols;
     }
 
     /**
@@ -213,10 +274,7 @@ final class DeclarativeSchemaSynchronizer
         return [$applied, 0, $results];
     }
 
-    /**
-     * @param list<string> $additionalPrefixes
-     * @return array<string, ParsedTable>
-     */
+    /** @param list<string> $additionalPrefixes @return array<string, ParsedTable> */
     private function loadExpectedTables(array $additionalPrefixes = []): array
     {
         return MultiTierSchemaExpansionHelper::expandAndFilter(
@@ -240,10 +298,7 @@ final class DeclarativeSchemaSynchronizer
         return array_values(array_unique($names));
     }
 
-    /**
-     * @param list<string> $additionalPrefixes
-     * @return list<string>
-     */
+    /** @param list<string> $additionalPrefixes @return list<string> */
     private function resolveActiveTierPrefixes(array $additionalPrefixes = []): array
     {
         $allTierPrefixes = TierRegistry::prefixes($this->projectRoot);
@@ -264,18 +319,13 @@ final class DeclarativeSchemaSynchronizer
             }
         }
         if ($fromInstalled !== []) {
-            $base = $fromInstalled;
-            if ($detected !== []) {
-                $scoped = array_values(array_intersect($fromInstalled, $detected));
-                $base = $scoped !== [] ? $scoped : $detected;
-            }
+            $scoped = $detected !== [] ? array_values(array_intersect($fromInstalled, $detected)) : $fromInstalled;
+            $base = $scoped !== [] ? $scoped : $detected;
 
             return array_values(array_unique([...$base, ...$extra]));
         }
 
-        return $detected !== []
-            ? array_values(array_unique([...$detected, ...$extra]))
-            : $allTierPrefixes;
+        return $detected !== [] ? array_values(array_unique([...$detected, ...$extra])) : $allTierPrefixes;
     }
 
     /** @return list<string> */
@@ -283,17 +333,11 @@ final class DeclarativeSchemaSynchronizer
     {
         $file = InstanceConfigPaths::installedFile($this->projectRoot);
         $loaded = (is_file($file) && is_readable($file)) ? (static fn(string $p): mixed => include $p)($file) : null;
-        if (!is_array($loaded)) {
-            return [];
-        }
-        $rawTiers = $loaded['installed_tiers'] ?? $loaded['installed_profiles'] ?? null;
-        $candidates = (is_array($rawTiers) && $rawTiers !== []) ? $rawTiers : [];
+        $rawTiers = is_array($loaded) ? ($loaded['installed_tiers'] ?? $loaded['installed_profiles'] ?? null) : null;
+        $candidates = is_array($rawTiers) ? $rawTiers : [];
         $prefixes = [];
         foreach ($candidates as $name) {
-            if (!is_string($name)) {
-                continue;
-            }
-            $desc = TierRegistry::descriptor(trim($name), $this->projectRoot);
+            $desc = is_string($name) ? TierRegistry::descriptor(trim($name), $this->projectRoot) : null;
             if ($desc !== null) {
                 $prefixes[] = $desc->prefix;
             }

@@ -137,10 +137,18 @@ final class NodeClusterIdentityService
             $currentTime,
             $cleanPanelUrl
         ): array {
-            $state = $this->loadAndValidateJoinSecret($request->joinSecret, $localTier, $currentTime);
+            $state = $this->loadAndValidateJoinSecret($request, $localTier, $currentTime);
+            $expectedHash = (string) ($state['join_token_hash'] ?? '');
             $identity = $this->ensureIdentity();
             $privateKey = $this->stateStore->readPrivateKey();
-            $creds = $this->unsealCredentials($request->sealedCredentials, $identity, $privateKey);
+            $creds = $this->unsealCredentials(
+                $request->sealedCredentials,
+                $identity,
+                $privateKey,
+                $expectedHash,
+                $localTier,
+                $request
+            );
             $this->persistAcceptedPeer(
                 $request,
                 $cleanPanelUrl,
@@ -270,26 +278,34 @@ final class NodeClusterIdentityService
      * @param array{algorithm: string, public_key: string} $identity
      * @return array{signing_key: string, bearer: string}
      */
-    private function unsealCredentials(string $sealed, array $identity, string $privateKey): array
-    {
+    private function unsealCredentials(
+        string $sealed,
+        array $identity,
+        string $privateKey,
+        string $expectedJoinTokenHash,
+        AppTier $localTier,
+        ClusterHandshakeRequestDto $request,
+    ): array {
         $unsealedJson = $this->crypto->unseal($sealed, $identity['public_key'], $privateKey, $identity['algorithm']);
-        if ($unsealedJson === null || !json_validate($unsealedJson)) {
+        if ($unsealedJson === null) {
             throw new UnexpectedValueException('Failed to unseal cluster credentials envelope.');
         }
-        /** @var array<string, mixed> $decoded */
-        $decoded = json_decode($unsealedJson, true);
-        $signingKey = (string) ($decoded['pair_signing_key'] ?? '');
-        $bearer = (string) ($decoded['cluster_bearer_token'] ?? '');
-        if (strlen($signingKey) < 32 || strlen($bearer) < 24) {
-            throw new UnexpectedValueException('Unsealed cluster credentials failed entropy validation.');
-        }
 
-        return ['signing_key' => $signingKey, 'bearer' => $bearer];
+        return ClusterPqcHandshakeCipher::unwrapCredentialsOrLegacy(
+            $unsealedJson,
+            $expectedJoinTokenHash,
+            $localTier,
+            $request->panelFingerprint,
+            $request->timestamp
+        );
     }
 
     /** @return array<string, mixed> */
-    private function loadAndValidateJoinSecret(string $providedSecret, AppTier $localTier, int $now): array
-    {
+    private function loadAndValidateJoinSecret(
+        ClusterHandshakeRequestDto $request,
+        AppTier $localTier,
+        int $now,
+    ): array {
         $state = $this->stateStore->loadJoinState();
         $expectedHash = (string) ($state['join_token_hash'] ?? '');
         if ($expectedHash === '' || ($state['consumed_at'] ?? null) !== null) {
@@ -304,7 +320,12 @@ final class NodeClusterIdentityService
                 'Join Token has expired. Generate a fresh token via cluster:join-token.'
             );
         }
-        if (!hash_equals($expectedHash, hash('sha256', trim($providedSecret)))) {
+        if (!ClusterPqcHandshakeCipher::verifyJoinProofOrLegacySecret(
+            $request->joinSecret,
+            $expectedHash,
+            $request->panelFingerprint,
+            $request->timestamp
+        )) {
             throw new UnexpectedValueException('Invalid Join Token secret rejected.');
         }
 

@@ -16,6 +16,7 @@ use App\Core\Sync\Infrastructure\Repository\SqlCoreSyncInboxRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlCoreSyncOutboxRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlNewsletterSystemSyncRepository;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\User\Invoices\Infrastructure\Ksef\Logging\KsefSyncProgressLogger;
 use DomainException;
 use Exception;
 use PDO;
@@ -201,27 +202,43 @@ final readonly class LocalTierSyncOutboxInboxService
         ?int $targetRecordId,
         array $payload,
     ): ?int {
+        if (in_array($moduleName, ['logs_ksef', 'ksef_sync_logs'], true) && $tier->isControlPlane()) {
+            $ingestedId = KsefSyncProgressLogger::ingestOutboxLogToPanel($this->pdo, $payload);
+
+            return $ingestedId > 0 ? $ingestedId : $targetRecordId;
+        }
         if (
             in_array($moduleName, ['shop_newsletter', 'newsletter'], true)
             && ($tier->isStorefront() || $this->crudService === null)
         ) {
             return $this->mutateLocalNewsletterRecord($tier, $operation, $targetRecordId, $payload);
         }
+
+        return $this->mutateCrudServiceRecord($tier, $moduleName, $operation, $targetRecordId, $payload);
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function mutateCrudServiceRecord(
+        AppTier $tier,
+        string $moduleName,
+        string $operation,
+        ?int $targetRecordId,
+        array $payload,
+    ): ?int {
         if ($this->crudService === null) {
             return $targetRecordId;
         }
-
         $sysCtx = PermissionContext::createSuperuser(actorTierId: $tier->tierId());
+        $tierPayload = ['_level' => $tier->value] + $payload;
+        $resultId = $targetRecordId;
         if ($operation === 'delete') {
             if ($targetRecordId !== null) {
                 $this->crudService->updateRecordStatus($moduleName, $targetRecordId, 3, $sysCtx, $tier->value);
             }
-            $resultId = $targetRecordId;
         } elseif ($targetRecordId !== null && $operation !== 'create') {
-            $this->crudService->update($moduleName, $targetRecordId, ['_level' => $tier->value] + $payload, $sysCtx);
-            $resultId = $targetRecordId;
+            $this->crudService->update($moduleName, $targetRecordId, $tierPayload, $sysCtx);
         } else {
-            $resultId = $this->crudService->create($moduleName, ['_level' => $tier->value] + $payload, $sysCtx);
+            $resultId = $this->crudService->create($moduleName, $tierPayload, $sysCtx);
         }
 
         return $resultId;
@@ -258,6 +275,9 @@ final readonly class LocalTierSyncOutboxInboxService
             ));
         }
         if (in_array($moduleName, ['newsletter', 'shop_newsletter'], true)) {
+            return;
+        }
+        if ($moduleName === 'logs_ksef' && $tier->isControlPlane()) {
             return;
         }
 

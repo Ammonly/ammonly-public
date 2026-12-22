@@ -18,6 +18,7 @@ use App\Modules\Integrations\Infrastructure\Security\SsrfProtectionClientInterfa
 use Brick\Math\BigDecimal;
 use DateTimeImmutable;
 use Exception;
+use InvalidArgumentException;
 use PDO;
 
 /**
@@ -81,7 +82,7 @@ final readonly class NbpExchangeRatesClient implements ExchangeRatesProviderInte
                 ['Accept' => 'application/json', 'User-Agent' => 'Ammonly/1.0'],
                 5
             );
-        } catch (IntegrationNetworkException $e) {
+        } catch (IntegrationNetworkException | InvalidArgumentException $e) {
             throw new ExchangeRatesException('Failed to connect to NBP Exchange Rates API: ' . $e->getMessage(), 0, $e);
         }
 
@@ -111,7 +112,7 @@ final readonly class NbpExchangeRatesClient implements ExchangeRatesProviderInte
                     ['Accept' => 'application/json', 'User-Agent' => 'Ammonly/1.0'],
                     5
                 );
-            } catch (IntegrationNetworkException $e) {
+            } catch (IntegrationNetworkException | InvalidArgumentException $e) {
                 throw new ExchangeRatesException(
                     'Failed to connect to NBP Exchange Rates API: ' . $e->getMessage(),
                     0,

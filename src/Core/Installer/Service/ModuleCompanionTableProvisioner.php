@@ -182,8 +182,18 @@ final readonly class ModuleCompanionTableProvisioner
     private static function resolveMysqlPkSqlType(PDO $pdo, string $tableName): string
     {
         $cols = SqlTableSchemaHelper::getTableColumns($pdo, $tableName);
-        $colType = strtoupper((string) ($cols['id']['type'] ?? ''));
+        $colType = strtoupper(trim((string) ($cols['id']['type'] ?? '')));
+        if ($colType === '') {
+            return 'INT UNSIGNED';
+        }
+        $width = match (true) {
+            str_contains($colType, 'TINYINT')   => 'TINYINT',
+            str_contains($colType, 'SMALLINT')  => 'SMALLINT',
+            str_contains($colType, 'MEDIUMINT') => 'MEDIUMINT',
+            str_contains($colType, 'BIGINT')    => 'BIGINT',
+            default                             => 'INT',
+        };
 
-        return str_contains($colType, 'BIGINT') ? 'BIGINT UNSIGNED' : 'INT UNSIGNED';
+        return str_contains($colType, 'UNSIGNED') ? ($width . ' UNSIGNED') : $width;
     }
 }

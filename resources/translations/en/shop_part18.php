@@ -25,4 +25,5 @@ return [
     'seller_bdo_label'              => 'BDO:',
     'seller_krs_label'              => 'KRS:',
     'seller_regon_label'            => 'REGON:',
+    'shop_iban_invalid_msg'         => 'Please enter a valid IBAN or domestic bank account number.',
 ];

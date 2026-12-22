@@ -1,0 +1,47 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/engine/error_state.twig
+  @description Tabler workspace error view for HTTP 403 (record locked / permission denied) and HTTP 404.
+#}
+{% extends active_shell_template.twig_template|default('layouts/admin_main.twig') %}
+
+{% block title %}
+    {{ error_heading|default(status_code == 403 ? 'Access Restricted' : 'Not Found')|e('html') }}
+{% endblock %}
+
+{% block content %}
+<div class="container-xl py-5">
+    <div class="row justify-content-center">
+        <div class="col-12 col-md-8 col-lg-6">
+            <div class="card shadow-sm border-secondary-subtle">
+                <div class="card-body p-4 text-center vstack gap-3 align-items-center">
+                    <span class="avatar avatar-lg rounded-circle {{
+                        status_code == 403
+                            ? 'bg-warning-subtle text-warning-emphasis'
+                            : 'bg-secondary-subtle text-body-secondary'
+                    }}">
+                        <i class="bi {{ status_code == 403 ? 'bi-lock-fill' : 'bi-exclamation-circle' }} fs-2"
+                           aria-hidden="true"></i>
+                    </span>
+                    <div class="vstack gap-1">
+                        <div class="badge bg-secondary-subtle text-secondary-emphasis align-self-center font-monospace">
+                            HTTP {{ status_code|e('html') }}
+                        </div>
+                        <h1 class="h3 mb-0 fw-bold text-body">{{ error_heading|e('html') }}</h1>
+                        <p class="text-body-secondary mb-0">{{ error_detail|e('html') }}</p>
+                    </div>
+                    {% if fallback_url is defined and fallback_url is not empty %}
+                        <div class="hstack gap-2 justify-content-center pt-1">
+                            <a href="{{ fallback_url|e('html_attr') }}"
+                               class="btn btn-primary d-inline-flex align-items-center gap-2">
+                                <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                                <span>{{ fallback_label|default('Return')|e('html') }}</span>
+                            </a>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

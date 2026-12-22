@@ -14,6 +14,7 @@ use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Domain\Model\SystemPatchRecordDto;
 use App\Core\Updater\Domain\Repository\SystemPatchRepositoryInterface;
+use App\Core\Updater\Security\ZipSecurityGuard;
 use PDO;
 use PDOException;
 use WeakMap;
@@ -264,12 +265,20 @@ final class SqlSystemPatchRepository implements SystemPatchRepositoryInterface, 
      */
     private function isPatchCoveredByRelease(array $patchFiles, array $coveredSet): bool
     {
-        if ($patchFiles === [] || $coveredSet === []) {
+        if ($patchFiles === []) {
             return false;
         }
+        $hasTransitionGuard = (new \ReflectionClass(ZipSecurityGuard::class))
+            ->hasMethod('isEphemeralHotfixTransitionPath');
         foreach ($patchFiles as $file) {
             $norm = ltrim(str_replace('\\', '/', trim($file)), '/');
-            if ($norm !== '' && !isset($coveredSet[$norm])) {
+            $isEphemeral = $hasTransitionGuard
+                ? ZipSecurityGuard::isEphemeralHotfixTransitionPath($norm)
+                : str_starts_with(strtolower($norm), 'extensions/release/transitions/');
+            if ($norm === '' || $isEphemeral) {
+                continue;
+            }
+            if (!isset($coveredSet[$norm])) {
                 return false;
             }
         }

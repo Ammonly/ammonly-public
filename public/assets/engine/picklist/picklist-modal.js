@@ -10,8 +10,10 @@
 
 (function () {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const byId = (id) => document.getElementById(id);
     let currentEditingId = null;
     let currentDeletingId = null;
+    let initialLockState = { locks_record_edit: 0, is_lock_irreversible: 0 };
 
     const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
         ? globalThis.AmmonlyUtils.escapeHtml(val)
@@ -19,12 +21,41 @@
             { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
         ));
 
+    function clearAndAppend(el, nodes) {
+        if (!el) return;
+        if (typeof el.replaceChildren === 'function') { el.replaceChildren(...nodes); return; }
+        el.textContent = '';
+        if (Array.isArray(el.children)) el.children.length = 0;
+        for (const n of nodes) { if (typeof el.appendChild === 'function') el.appendChild(n); }
+    }
+
+    function setButtonIconLabel(btn, iconOrSpinClass, labelText) {
+        if (!btn) return;
+        const iconEl = document.createElement(iconOrSpinClass.includes('spinner-border') ? 'span' : 'i');
+        iconEl.className = `${iconOrSpinClass} me-1`;
+        const textNode = typeof document.createTextNode === 'function'
+            ? document.createTextNode(` ${labelText}`)
+            : Object.assign(document.createElement('span'), { textContent: ` ${labelText}` });
+        clearAndAppend(btn, [iconEl, textNode]);
+    }
+
+    const setFieldValue = (id, v) => { const el = byId(id); if (el) el.value = v ?? ''; };
+    const setCheckbox = (id, checked) => { const el = byId(id); if (el) el.checked = Boolean(checked); };
+    const isTruthyFlag = (v) => Number(v) === 1 || v === true;
+
+    function showModalAlert(message) {
+        const alertBox = byId('val-modal-alert');
+        if (!alertBox) return;
+        alertBox.textContent = message;
+        alertBox.classList.toggle('d-none', message === '');
+    }
+
     function slugify(text) {
         return text ? text.toLowerCase().trim().split(/[^a-z0-9]+/i).filter(Boolean).join('_') : '';
     }
 
     function handleLabelInput(e) {
-        const valInput = document.getElementById('val-modal-value');
+        const valInput = byId('val-modal-value');
         if (currentEditingId === null && valInput && valInput.dataset.manual !== 'true') {
             valInput.value = slugify(e.target.value);
         }
@@ -32,156 +63,156 @@
     }
 
     function updateLivePreview() {
-        const preview = document.getElementById('val-modal-preview-badge');
+        const preview = byId('val-modal-preview-badge');
         if (!preview) return;
 
-        const label = document.getElementById('val-modal-label')?.value || 'Preview values';
-        const color = document.getElementById('val-modal-color')?.value || '';
-        const icon = document.getElementById('val-modal-icon')?.value || '';
-        const isDef = document.getElementById('val-modal-default')?.checked;
-
+        const label = byId('val-modal-label')?.value || 'Preview values';
+        const color = byId('val-modal-color')?.value || '';
+        const icon = byId('val-modal-icon')?.value || '';
+        const isDef = byId('val-modal-default')?.checked;
         const badgeClass = color && globalThis.AmmonlyPicklistIconPicker
             ? globalThis.AmmonlyPicklistIconPicker.getBadgeClass(color)
             : 'bg-body-secondary text-body';
 
         preview.className = `badge ${badgeClass} border fs-5 px-3 py-2 d-inline-flex align-items-center gap-2`;
-
-        let html = '';
+        const nodes = [];
         if (icon) {
-            html += `<i class="${escapeHtml(icon)}"></i>`;
+            const iconEl = document.createElement('i');
+            iconEl.className = String(icon);
+            nodes.push(iconEl);
         }
-        html += `<span>${escapeHtml(label)}</span>`;
+        const labelSpan = document.createElement('span');
+        labelSpan.textContent = String(label);
+        nodes.push(labelSpan);
         if (isDef) {
-            html += `<i class="bi bi-star-fill text-warning ms-1" title="Default"></i>`;
+            const starEl = document.createElement('i');
+            starEl.className = 'bi bi-star-fill text-warning ms-1';
+            starEl.title = 'Default';
+            nodes.push(starEl);
         }
-
-        preview.innerHTML = html;
+        clearAndAppend(preview, nodes);
     }
 
     function openValueModal(id, valuesCache) {
         currentEditingId = id;
-        const modalEl = document.getElementById('modal-picklist-val-form');
-        const alertBox = document.getElementById('val-modal-alert');
-
-        if (alertBox) {
-            alertBox.classList.add('d-none');
-            alertBox.textContent = '';
-        }
-
-        if (id === null) {
-            populateNewValueForm();
-        } else {
-            const item = (valuesCache || []).find(v => v.id === id);
-            if (!item) return;
-            populateEditValueForm(item);
-        }
-
+        const modalEl = byId('modal-picklist-val-form');
+        showModalAlert('');
+        const item = id === null ? null : (valuesCache || []).find((v) => v.id === id) || null;
+        if (id !== null && !item) return;
+        populateValueForm(item);
         updateLivePreview();
-
         if (modalEl && globalThis.bootstrap?.Modal) {
             globalThis.bootstrap.Modal.getOrCreateInstance(modalEl).show();
         }
     }
 
-    function populateNewValueForm() {
-        const modalTitle = document.getElementById('modal-val-title');
-        const labelInput = document.getElementById('val-modal-label');
-        const valInput = document.getElementById('val-modal-value');
-        const shortCodeInput = document.getElementById('val-modal-short-code');
-        const defInput = document.getElementById('val-modal-default');
-        const actInput = document.getElementById('val-modal-active');
-        const editInput = document.getElementById('val-modal-editable');
-
-        if (modalTitle) modalTitle.textContent = __t("Add new picklist value");
-        if (labelInput) labelInput.value = '';
-        if (shortCodeInput) shortCodeInput.value = '';
-        if (valInput) {
-            valInput.value = '';
-            valInput.dataset.manual = 'false';
+    function populateValueForm(item) {
+        const src = item || {};
+        const isNew = item === null;
+        const modalTitle = byId('modal-val-title');
+        if (modalTitle) {
+            modalTitle.textContent = isNew ? __t("Add new picklist value") : `${__t("Edit value:")} ${src.label}`;
         }
-        if (defInput) defInput.checked = false;
-        if (actInput) actInput.checked = true;
-        if (editInput) editInput.checked = true;
-        populateStageAndLockFields({});
+        setFieldValue('val-modal-label', src.label || '');
+        setFieldValue('val-modal-short-code', src.short_code || '');
+        setFieldValue('val-modal-value', src.value || '');
+        const valInput = byId('val-modal-value');
+        if (valInput) valInput.dataset.manual = isNew ? 'false' : 'true';
 
-        if (globalThis.AmmonlyPicklistIconPicker) {
-            globalThis.AmmonlyPicklistIconPicker.selectColor('', updateLivePreview);
-            globalThis.AmmonlyPicklistIconPicker.selectIcon('', updateLivePreview);
-        }
+        setCheckbox('val-modal-default', !isNew && src.is_default);
+        setCheckbox('val-modal-active', isNew ? true : src.is_active);
+        setCheckbox('val-modal-editable', isNew || src.is_editable === undefined ? true : src.is_editable);
+        populateStageAndLockFields(src);
+        syncIconPickerSelection(src);
     }
 
-    function populateEditValueForm(item) {
-        const modalTitle = document.getElementById('modal-val-title');
-        const labelInput = document.getElementById('val-modal-label');
-        const valInput = document.getElementById('val-modal-value');
-        const shortCodeInput = document.getElementById('val-modal-short-code');
-        const defInput = document.getElementById('val-modal-default');
-        const actInput = document.getElementById('val-modal-active');
-        const editInput = document.getElementById('val-modal-editable');
+    function syncIconPickerSelection(src) {
+        const picker = globalThis.AmmonlyPicklistIconPicker;
+        if (!picker) return;
+        picker.selectColor(src.color || '', updateLivePreview);
+        picker.selectIcon(src.icon_class || '', updateLivePreview);
+    }
 
-        if (modalTitle) modalTitle.textContent = `${__t("Edit value:")} ${item.label}`;
-        if (labelInput) labelInput.value = item.label;
-        if (shortCodeInput) shortCodeInput.value = item.short_code || '';
-        if (valInput) {
-            valInput.value = item.value;
-            valInput.dataset.manual = 'true';
-        }
-        if (defInput) defInput.checked = Boolean(item.is_default);
-        if (actInput) actInput.checked = Boolean(item.is_active);
-        if (editInput) {
-            editInput.checked = item.is_editable !== undefined ? Boolean(item.is_editable) : true;
-        }
-        populateStageAndLockFields(item);
-
-        if (globalThis.AmmonlyPicklistIconPicker) {
-            globalThis.AmmonlyPicklistIconPicker.selectColor(item.color || '', updateLivePreview);
-            globalThis.AmmonlyPicklistIconPicker.selectIcon(item.icon_class || '', updateLivePreview);
+    function parseLockExemptList(item) {
+        if (Array.isArray(item.lock_exempt_fields)) return item.lock_exempt_fields;
+        const raw = typeof item.lock_exempt_fields_json === 'string' ? item.lock_exempt_fields_json.trim() : '';
+        if (raw === '') return [];
+        try {
+            const parsed = JSON.parse(raw);
+            return Array.isArray(parsed) ? parsed : [];
+        } catch {
+            return [];
         }
     }
 
     function populateStageAndLockFields(item) {
-        const setVal = (id, v) => {
-            const el = document.getElementById(id);
-            if (el) el.value = v ?? '';
-        };
-        const setChk = (id, v) => {
-            const el = document.getElementById(id);
-            if (el) el.checked = Boolean(Number(v) === 1 || v === true);
-        };
-        setVal('val-modal-stage-category', item.stage_category || 'open');
-        setVal('val-modal-default-probability', item.default_probability ?? '');
-        setVal('val-modal-sla-max-hours', item.sla_max_hours ?? '');
-        setVal('val-modal-requires-reason-picklist-id', item.requires_reason_picklist_id ?? '');
-        setVal('val-modal-stage-hint', item.stage_hint || '');
-        setChk('val-modal-locks-record-edit', item.locks_record_edit);
-        setChk('val-modal-lock-irreversible', item.is_lock_irreversible);
-        setVal('val-modal-required-transition-action', item.required_transition_action || '');
-        setVal('val-modal-unlock-action', item.unlock_action || '');
-        let exemptList = [];
-        if (Array.isArray(item.lock_exempt_fields)) {
-            exemptList = item.lock_exempt_fields;
-        } else if (typeof item.lock_exempt_fields_json === 'string' && item.lock_exempt_fields_json.trim() !== '') {
-            try {
-                const parsed = JSON.parse(item.lock_exempt_fields_json);
-                if (Array.isArray(parsed)) exemptList = parsed;
-            } catch { exemptList = []; }
-        }
-        setVal('val-modal-lock-exempt-fields', exemptList.join(', '));
+        setFieldValue('val-modal-stage-category', item.stage_category || 'open');
+        setFieldValue('val-modal-default-probability', item.default_probability ?? '');
+        setFieldValue('val-modal-sla-max-hours', item.sla_max_hours ?? '');
+        setFieldValue('val-modal-requires-reason-picklist-id', item.requires_reason_picklist_id ?? '');
+        setFieldValue('val-modal-stage-hint', item.stage_hint || '');
+
+        const irrev = isTruthyFlag(item.is_lock_irreversible) ? 1 : 0;
+        const locks = (irrev === 1 || isTruthyFlag(item.locks_record_edit)) ? 1 : 0;
+        initialLockState = { locks_record_edit: locks, is_lock_irreversible: irrev };
+        setCheckbox('val-modal-locks-record-edit', locks === 1);
+        setCheckbox('val-modal-lock-irreversible', irrev === 1);
+        setCheckbox('val-modal-confirm-lock-change', false);
+
+        setFieldValue('val-modal-required-transition-action', item.required_transition_action || '');
+        setFieldValue('val-modal-unlock-action', item.unlock_action || '');
+        setFieldValue('val-modal-lock-exempt-fields', parseLockExemptList(item).join(', '));
+        syncLockConfirmationUi();
     }
 
-    function readTrimmed(id) {
-        const el = document.getElementById(id);
-        return el ? el.value.trim() : '';
-    }
-
-    function readFlag(id) {
-        const el = document.getElementById(id);
-        return el?.checked ? 1 : 0;
-    }
-
-    function readNullableInt(id) {
+    const readTrimmed = (id) => byId(id)?.value.trim() || '';
+    const readFlag = (id) => (byId(id)?.checked ? 1 : 0);
+    const readNullableInt = (id) => {
         const raw = readTrimmed(id);
         return raw !== '' ? Number.parseInt(raw, 10) : null;
+    };
+
+    function resolveLockDescriptionKey(locks, irrev) {
+        if (irrev === 1) return 'picklist_lock_irrev_desc';
+        if (locks === 1) return 'picklist_lock_edit_desc';
+        return 'picklist_lock_remove_desc';
+    }
+
+    function isLockPolicyConfirmationRequired() {
+        if (globalThis.AmmonlyPicklistStageMetadata?.isLockPolicyConfirmationRequired) {
+            return globalThis.AmmonlyPicklistStageMetadata.isLockPolicyConfirmationRequired();
+        }
+        const irrev = readFlag('val-modal-lock-irreversible');
+        const locks = irrev === 1 ? 1 : readFlag('val-modal-locks-record-edit');
+        return currentEditingId === null
+            ? (locks === 1 || irrev === 1)
+            : (locks !== initialLockState.locks_record_edit || irrev !== initialLockState.is_lock_irreversible);
+    }
+
+    function syncLockConfirmationUi() {
+        if (globalThis.AmmonlyPicklistStageMetadata?.syncLockConfirmationUi) {
+            globalThis.AmmonlyPicklistStageMetadata.syncLockConfirmationUi();
+            return;
+        }
+        const box = byId('val-modal-lock-confirm-box');
+        const desc = byId('val-modal-lock-confirm-desc');
+        if (!box) return;
+        const required = isLockPolicyConfirmationRequired();
+        box.classList.toggle('d-none', !required);
+        if (!required || !desc) return;
+        const irrev = readFlag('val-modal-lock-irreversible');
+        const locks = irrev === 1 ? 1 : readFlag('val-modal-locks-record-edit');
+        desc.textContent = __t(resolveLockDescriptionKey(locks, irrev));
+    }
+
+    function validateLockConfirmationBeforeSave() {
+        if (globalThis.AmmonlyPicklistStageMetadata?.validateLockConfirmationBeforeSave) {
+            return globalThis.AmmonlyPicklistStageMetadata.validateLockConfirmationBeforeSave();
+        }
+        if (!isLockPolicyConfirmationRequired() || byId('val-modal-confirm-lock-change')?.checked) return true;
+        syncLockConfirmationUi();
+        showModalAlert(__t('picklist_lock_confirm_required'));
+        return false;
     }
 
     function buildValuePayload(label) {
@@ -189,6 +220,7 @@
         const exemptFields = rawExempt !== ''
             ? rawExempt.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean)
             : [];
+        const irrev = readFlag('val-modal-lock-irreversible');
 
         return {
             label,
@@ -204,156 +236,122 @@
             sla_max_hours: readNullableInt('val-modal-sla-max-hours'),
             requires_reason_picklist_id: readNullableInt('val-modal-requires-reason-picklist-id'),
             stage_hint: readTrimmed('val-modal-stage-hint') || null,
-            locks_record_edit: readFlag('val-modal-locks-record-edit'),
-            is_lock_irreversible: readFlag('val-modal-lock-irreversible'),
+            locks_record_edit: irrev === 1 ? 1 : readFlag('val-modal-locks-record-edit'),
+            is_lock_irreversible: irrev,
             required_transition_action: readTrimmed('val-modal-required-transition-action') || null,
             unlock_action: readTrimmed('val-modal-unlock-action') || null,
             lock_exempt_fields: exemptFields,
+            confirm_lock_policy_change: readFlag('val-modal-confirm-lock-change'),
         };
     }
 
-    function hideValueModal() {
-        const modalEl = document.getElementById('modal-picklist-val-form');
+    function hideModalById(id) {
+        const modalEl = byId(id);
         if (modalEl && globalThis.bootstrap) globalThis.bootstrap.Modal.getInstance(modalEl)?.hide();
     }
 
-    async function handleSaveValue(picklistId, csrfToken, onSuccess) {
-        const label = document.getElementById('val-modal-label')?.value.trim();
-        const alertBox = document.getElementById('val-modal-alert');
-        const btnSave = document.getElementById('btn-save-picklist-val');
+    function toggleSaveButtonState(btnSave, isSaving) {
+        if (!btnSave) return;
+        btnSave.disabled = isSaving;
+        const icon = isSaving ? 'spinner-border spinner-border-sm' : 'bi bi-check-lg';
+        setButtonIconLabel(btnSave, icon, __t(isSaving ? "Saving..." : "Save"));
+    }
 
+    async function handleSaveValue(picklistId, csrfToken, onSuccess) {
+        const label = readTrimmed('val-modal-label');
         if (!label) {
-            if (alertBox) {
-                alertBox.textContent = __t("The Label field is required.");
-                alertBox.classList.remove('d-none');
-            }
+            showModalAlert(__t("The Label field is required."));
             return;
         }
+        if (!validateLockConfirmationBeforeSave()) return;
 
-        const payload = buildValuePayload(label);
-        const url = currentEditingId === null
-            ? `/htmx/engine/system_picklists/${picklistId}/values`
-            : `/htmx/engine/system_picklists/${picklistId}/values/${currentEditingId}`;
-        const method = currentEditingId === null ? 'POST' : 'PUT';
-
-        if (btnSave) {
-            btnSave.disabled = true;
-            btnSave.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> ' + __t("Saving...");
-        }
-
+        const isCreate = currentEditingId === null;
+        const suffix = isCreate ? '' : `/${currentEditingId}`;
+        const btnSave = byId('btn-save-picklist-val');
+        toggleSaveButtonState(btnSave, true);
         try {
-            const resp = await globalThis.AmmonlyApiClient.raw(url, {
-                method: method,
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-Token': csrfToken
-                },
-                body: JSON.stringify(payload)
-            });
-            const result = await resp.json();
-
-            if (result.success) {
-                hideValueModal();
-                if (typeof onSuccess === 'function') {
-                    await onSuccess();
+            const resp = await globalThis.AmmonlyApiClient.raw(
+                `/htmx/engine/system_picklists/${picklistId}/values${suffix}`,
+                {
+                    method: isCreate ? 'POST' : 'PUT',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+                    body: JSON.stringify(buildValuePayload(label)),
                 }
-            } else if (alertBox) {
-                alertBox.textContent = result.error || __t("An error occurred while saving.");
-                alertBox.classList.remove('d-none');
+            );
+            const result = await resp.json();
+            if (!result.success) {
+                showModalAlert(result.error || __t("An error occurred while saving."));
+                return;
             }
+            hideModalById('modal-picklist-val-form');
+            await onSuccess?.();
         } catch (err) {
             console.error('Failed to save picklist value:', err);
-            if (alertBox) {
-                alertBox.textContent = __t("Server communication error.");
-                alertBox.classList.remove('d-none');
-            }
+            showModalAlert(__t("Server communication error."));
         } finally {
-            if (btnSave) {
-                btnSave.disabled = false;
-                btnSave.innerHTML = '<i class="bi bi-check-lg me-1"></i> ' + __t("Save");
-            }
+            toggleSaveButtonState(btnSave, false);
         }
     }
 
     function openDeleteModal(id, valuesCache) {
         currentDeletingId = id;
-        const item = (valuesCache || []).find(v => v.id === id);
+        const item = (valuesCache || []).find((v) => v.id === id);
         if (!item) return;
 
-        const modalEl = document.getElementById('modal-picklist-val-delete');
-        const labelDisplay = document.getElementById('del-modal-val-label');
-        const selectReassign = document.getElementById('del-modal-reassign-select');
-        const reassignBlock = document.getElementById('del-modal-reassign-block');
+        const modalEl = byId('modal-picklist-val-delete');
+        const labelDisplay = byId('del-modal-val-label');
+        const selectReassign = byId('del-modal-reassign-select');
+        const reassignBlock = byId('del-modal-reassign-block');
+        if (labelDisplay) labelDisplay.textContent = `${item.label} (${item.value})`;
 
-        if (labelDisplay) {
-            labelDisplay.textContent = `${item.label} (${item.value})`;
-        }
-
-        const otherValues = (valuesCache || []).filter(v => v.id !== id && v.is_active);
-
+        const otherValues = (valuesCache || []).filter((v) => v.id !== id && v.is_active);
         if (selectReassign) {
-            selectReassign.innerHTML = '<option value="">-- '
-                + escapeHtml(__t("Do not reassign (keep existing relations)"))
-                + ' --</option>';
-            otherValues.forEach(other => {
+            const defaultOpt = document.createElement('option');
+            defaultOpt.value = '';
+            defaultOpt.textContent = `-- ${__t("Do not reassign (keep existing relations)")} --`;
+            const opts = [defaultOpt, ...otherValues.map((other) => {
                 const opt = document.createElement('option');
                 opt.value = other.id;
                 opt.textContent = `${other.label} (${other.value})`;
-                selectReassign.appendChild(opt);
-            });
+                return opt;
+            })];
+            clearAndAppend(selectReassign, opts);
         }
-
-        if (reassignBlock) {
-            reassignBlock.classList.toggle('d-none', otherValues.length === 0);
-        }
-
+        if (reassignBlock) reassignBlock.classList.toggle('d-none', otherValues.length === 0);
         if (modalEl && globalThis.bootstrap?.Modal) {
             globalThis.bootstrap.Modal.getOrCreateInstance(modalEl).show();
         }
     }
 
-    function hideDeleteModal() {
-        const modalEl = document.getElementById('modal-picklist-val-delete');
-        if (modalEl && globalThis.bootstrap) globalThis.bootstrap.Modal.getInstance(modalEl)?.hide();
-    }
-
     async function handleConfirmDelete(picklistId, csrfToken, onSuccess) {
         if (!currentDeletingId) return;
-
-        const selectReassign = document.getElementById('del-modal-reassign-select');
+        const selectReassign = byId('del-modal-reassign-select');
         const reassignId = selectReassign?.value ? Number.parseInt(selectReassign.value, 10) : null;
-        const btnDelete = document.getElementById('btn-confirm-delete-picklist-val');
-
+        const btnDelete = byId('btn-confirm-delete-picklist-val');
         if (btnDelete) {
             btnDelete.disabled = true;
-            btnDelete.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> ' + __t("Deleting...");
+            setButtonIconLabel(btnDelete, 'spinner-border spinner-border-sm', __t("Deleting..."));
         }
-
         try {
-            const deleteUrl = `/htmx/engine/system_picklists/${picklistId}/values/${currentDeletingId}`;
-            const resp = await globalThis.AmmonlyApiClient.raw(deleteUrl, {
-                method: 'DELETE',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-Token': csrfToken
-                },
-                body: JSON.stringify({ reassign_to_value_id: reassignId })
-            });
+            const resp = await globalThis.AmmonlyApiClient.raw(
+                `/htmx/engine/system_picklists/${picklistId}/values/${currentDeletingId}`,
+                {
+                    method: 'DELETE',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+                    body: JSON.stringify({ reassign_to_value_id: reassignId }),
+                }
+            );
             const result = await resp.json();
-
             if (result.success) {
-                hideDeleteModal();
+                hideModalById('modal-picklist-val-delete');
                 if (result.queued) {
                     showToastNotification(
                         __t('Task queued'),
                         result.message || __t('The task to delete and reassign values has been queued in background.'),
-                        true,
-                        '/automation/queue'
+                        true
                     );
                 }
-                if (typeof onSuccess === 'function') {
-                    await onSuccess();
-                }
+                if (typeof onSuccess === 'function') await onSuccess();
             } else {
                 showToastNotification(
                     __t('Error'),
@@ -367,7 +365,7 @@
         } finally {
             if (btnDelete) {
                 btnDelete.disabled = false;
-                btnDelete.innerHTML = '<i class="bi bi-trash me-1"></i> ' + __t("Reassign and delete");
+                setButtonIconLabel(btnDelete, 'bi bi-trash', __t("Reassign and delete"));
             }
         }
     }
@@ -382,14 +380,14 @@
     }
 
     function getBadgeClass(color) {
-        if (globalThis.AmmonlyPicklistIconPicker?.getBadgeClass) {
-            return globalThis.AmmonlyPicklistIconPicker.getBadgeClass(color);
-        }
-        return 'bg-secondary-lt';
+        return globalThis.AmmonlyPicklistIconPicker?.getBadgeClass
+            ? globalThis.AmmonlyPicklistIconPicker.getBadgeClass(color)
+            : 'bg-secondary-lt';
     }
 
     globalThis.AmmonlyPicklistModal = {
         handleLabelInput, slugify, updateLivePreview, openValueModal, handleSaveValue,
         openDeleteModal, handleConfirmDelete, showToastNotification, escapeHtml, getBadgeClass,
+        isLockPolicyConfirmationRequired, syncLockConfirmationUi, validateLockConfirmationBeforeSave,
     };
 })();

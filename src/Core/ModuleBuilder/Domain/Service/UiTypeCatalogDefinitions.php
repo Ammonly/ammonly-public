@@ -9,7 +9,7 @@ namespace App\Core\ModuleBuilder\Domain\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 /**
- * Raw metadata catalog definitions for all 53 canonical system UiTypes (`1001..9001`).
+ * Raw metadata catalog definitions for all 54 canonical system UiTypes (`1001..9001`).
  *
  * @package App\Core\ModuleBuilder\Domain\Service
  */
@@ -38,7 +38,7 @@ final class UiTypeCatalogDefinitions
     ];
 
     /**
-     * Returns full catalog definitions array covering all 53 canonical UiTypes.
+     * Returns full catalog definitions array covering all 54 canonical UiTypes.
      *
      * @return array<string, array<string, mixed>>
      */
@@ -316,6 +316,13 @@ final class UiTypeCatalogDefinitions
                 'virtual_relation_omnibox',
                 'Virtual Multi-Module Relations Omnibox',
                 'Unified multi-module relation search & pills backed by UIType 7008 relation slots'
+            ),
+            'counterparty_roles' => self::entry(
+                ['id' => 7012, 'cat' => 'relational', 'icon' => 'bi bi-buildings', 'sql' => self::INT_U],
+                'counterparty_roles',
+                'Document Counterparty Roles (Buyer / Recipient / Payer)',
+                'Single-fill Buyer selector with optional Recipient/Payer toggles and immutable copied party snapshots',
+                self::PH_SELECT
             ),
             'json_display' => self::entry(
                 ['id' => 8002, 'cat' => 'display', 'icon' => 'bi bi-filetype-json', 'sql' => 'JSON'],

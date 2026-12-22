@@ -37,26 +37,23 @@ final class ManifestValidator
     }
 
     /**
-     * Validates manifest requirements against current environment and active installation tier.
-     *
+     * @param list<string>|null $appliedHotfixIds Active `patch_id` values installed on `$currentSystemVersion`.
      * @return list<string>
      */
     public function validate(
-        UpdateManifestDto $manifest,
-        ?string $currentSystemVersion = null,
-        int $currentSystemEpoch = 1,
-        ?string $activeTier = null,
-        ?bool $allowUnsupportedJump = null,
+        UpdateManifestDto $manifest, ?string $currentSystemVersion = null, int $currentSystemEpoch = 1,
+        ?string $activeTier = null, ?bool $allowUnsupportedJump = null, ?array $appliedHotfixIds = null,
     ): array {
         if (!in_array($manifest->packageType, self::ALLOWED_PACKAGE_TYPES, true)) {
             return [sprintf('Unsupported package_type "%s" in update manifest.', $manifest->packageType)];
         }
-
         $effectiveEpoch = $manifest->isHotfix() ? 0 : $currentSystemEpoch;
         $allowJump = $allowUnsupportedJump ?? $this->allowUnsupportedJump;
 
         return [
-            ...$this->validateEnvironmentAndIdentity($manifest, $currentSystemVersion, $activeTier, $allowJump),
+            ...$this->validateEnvironmentAndIdentity(
+                $manifest, $currentSystemVersion, $activeTier, $allowJump, $appliedHotfixIds
+            ),
             ...$this->evaluateManifestSecurity($manifest, $effectiveEpoch),
         ];
     }
@@ -80,19 +77,15 @@ final class ManifestValidator
         return $baselinePolicy->evaluate($manifest, $currentSystemEpoch, $effectiveKeyRing ?? new JsonFileKeyRing([]));
     }
 
-    /** @return list<string> */
+    /** @param list<string>|null $appliedHotfixIds @return list<string> */
     private function validateEnvironmentAndIdentity(
-        UpdateManifestDto $manifest,
-        ?string $currentSystemVersion,
-        ?string $activeTier = null,
-        bool $allowUnsupportedJump = false,
+        UpdateManifestDto $manifest, ?string $currentSystemVersion, ?string $activeTier = null,
+        bool $allowUnsupportedJump = false, ?array $appliedHotfixIds = null,
     ): array {
         $errors = $this->validateTargetTierAlignment($manifest->targetTier, $activeTier);
         if (version_compare(PHP_VERSION, $manifest->phpMin, '<')) {
             $errors[] = sprintf(
-                'PHP version %s does not meet the minimum required version %s.',
-                PHP_VERSION,
-                $manifest->phpMin
+                'PHP version %s does not meet the minimum required version %s.', PHP_VERSION, $manifest->phpMin
             );
         }
         foreach ($manifest->requiredExtensions as $ext) {
@@ -100,7 +93,6 @@ final class ManifestValidator
                 $errors[] = sprintf('Required PHP extension "%s" is not installed or enabled.', $ext);
             }
         }
-
         foreach ($manifest->filesAddOrUpdate as $fileItem) {
             $targetPath = (string) ($fileItem['target_path'] ?? '');
             $sha256 = isset($fileItem['sha256']) ? trim((string) $fileItem['sha256']) : '';
@@ -112,9 +104,7 @@ final class ManifestValidator
         return $manifest->isHotfix()
             ? [...$errors, ...$this->validateHotfixIdentity($manifest, $currentSystemVersion)]
             : [...$errors, ...$this->validateReleaseIdentityAndVersion(
-                $manifest,
-                $currentSystemVersion,
-                $allowUnsupportedJump
+                $manifest, $currentSystemVersion, $allowUnsupportedJump, $appliedHotfixIds
             )];
     }
 
@@ -133,17 +123,39 @@ final class ManifestValidator
         return [...$errors, ...$this->hotfixPolicy->validate($manifest, $currentSystemVersion)];
     }
 
-    /** @return list<string> */
+    /** @param list<string>|null $appliedHotfixIds @return list<string> */
     private function validateReleaseIdentityAndVersion(
-        UpdateManifestDto $manifest,
-        ?string $currentSystemVersion,
-        bool $allowUnsupportedJump = false,
+        UpdateManifestDto $manifest, ?string $currentSystemVersion,
+        bool $allowUnsupportedJump = false, ?array $appliedHotfixIds = null,
     ): array {
         if (!$manifest->hasExplicitVersion || trim($manifest->version) === '') {
             return ['Target release version cannot be empty and must be explicitly declared in manifest.json.'];
         }
 
-        return $this->validateVersionProgression($manifest, $currentSystemVersion, $allowUnsupportedJump);
+        return [
+            ...$this->validateVersionProgression($manifest, $currentSystemVersion, $allowUnsupportedJump),
+            ...$this->validateRequiredHotfixes($manifest, $currentSystemVersion, $appliedHotfixIds),
+        ];
+    }
+
+    /** @param list<string>|null $appliedHotfixIds @return list<string> */
+    private function validateRequiredHotfixes(
+        UpdateManifestDto $manifest, ?string $currentSystemVersion, ?array $appliedHotfixIds,
+    ): array {
+        $curr = ltrim(trim((string) $currentSystemVersion), 'vV');
+        $target = ltrim(trim($manifest->version), 'vV');
+        if ($manifest->requiredHotfixes === [] || $curr === '' || $curr === $target) {
+            return [];
+        }
+        $appliedSet = array_fill_keys(array_map('trim', $appliedHotfixIds ?? []), true);
+        $missing = array_values(array_filter(
+            $manifest->requiredHotfixes, static fn(string $req): bool => !isset($appliedSet[trim($req)])
+        ));
+
+        return $missing === [] ? [] : [sprintf(
+            'Upgrade from version %s to %s requires active pre-upgrade hotfix(es) [%s] from release %s first.',
+            $curr, $target, implode(', ', $missing), $curr
+        )];
     }
 
     /** @return list<string> */
@@ -351,22 +363,16 @@ final class ManifestValidator
         if ($this->keyRing !== null) {
             return $this->keyRing;
         }
-
         $rawKey = $this->resolvePublicKey();
         if ($rawKey === null || trim($rawKey) === '') {
             return null;
         }
-
         $algorithm = str_contains($rawKey, '-----BEGIN') ? 'rsa-sha256' : 'ed25519';
-        $entry = new KeyRingEntryDto(
-            keyId: 'default-key',
-            algorithm: $algorithm,
-            publicKey: $rawKey,
-            role: KeyRingEntryDto::ROLE_RELEASE,
-            status: KeyRingEntryDto::STATUS_ACTIVE
-        );
 
-        return new JsonFileKeyRing(['default-key' => $entry]);
+        return new JsonFileKeyRing(['default-key' => new KeyRingEntryDto(
+            keyId: 'default-key', algorithm: $algorithm, publicKey: $rawKey,
+            role: KeyRingEntryDto::ROLE_RELEASE, status: KeyRingEntryDto::STATUS_ACTIVE
+        )]);
     }
 
     private function resolvePublicKey(): ?string

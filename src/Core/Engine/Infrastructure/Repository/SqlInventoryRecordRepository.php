@@ -216,18 +216,12 @@ final class SqlInventoryRecordRepository implements InventoryRecordRepositoryInt
     private function syncParentRecordTotals(PDO $pdo, string $inventoryTable, int $recordId, array $items): void
     {
         $parentTable = (string) preg_replace('/_inventory$/', '_records', $inventoryTable);
-        if ($parentTable === $inventoryTable) {
-            return;
-        }
-        $parentCols = array_flip($this->getTableColumns($parentTable));
+        $parentCols = $parentTable !== $inventoryTable ? array_flip($this->getTableColumns($parentTable)) : [];
         if (!isset($parentCols['subtotal'], $parentCols['grand_total'])) {
             return;
         }
 
-        $subtotalUnits = 0;
-        $taxUnits = 0;
-        $discountUnits = 0;
-        $grandUnits = 0;
+        [$subtotalUnits, $taxUnits, $discountUnits, $grandUnits] = [0, 0, 0, 0];
         foreach ($items as $item) {
             $subtotalUnits += self::toScaledDecimalUnits($item['net_amount'] ?? 0);
             $taxUnits += self::toScaledDecimalUnits($item['tax_amount'] ?? 0);
@@ -235,30 +229,39 @@ final class SqlInventoryRecordRepository implements InventoryRecordRepositoryInt
             $grandUnits += self::toScaledDecimalUnits($item['gross_amount'] ?? 0);
         }
 
-        $setParts = [
-            '`subtotal` = :subtotal',
-            '`tax_total` = :tax_total',
-            '`discount_total` = :discount_total',
-            '`grand_total` = :grand_total',
-        ];
+        $grandFormatted = self::formatScaledUnits($grandUnits);
+        $setParts = ['`subtotal` = :subtotal', '`grand_total` = :grand_total'];
+        $params = [':subtotal' => self::formatScaledUnits($subtotalUnits), ':grand_total' => $grandFormatted];
+        if (isset($parentCols['tax_total'])) {
+            $setParts[] = '`tax_total` = :tax_total';
+            $params[':tax_total'] = self::formatScaledUnits($taxUnits);
+        }
+        if (isset($parentCols['discount_total'])) {
+            $setParts[] = '`discount_total` = :discount_total';
+            $params[':discount_total'] = self::formatScaledUnits($discountUnits);
+        }
+        if (isset($parentCols['remaining_amount'])) {
+            $maxFn = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? 'MAX' : 'GREATEST';
+            $paidExpr = isset($parentCols['paid_amount']) ? 'COALESCE(`paid_amount`, 0)' : '0';
+            $advExpr = isset($parentCols['advance_deducted_gross']) ? ' - COALESCE(`advance_deducted_gross`, 0)' : '';
+            $setParts[] = "`remaining_amount` = {$maxFn}(0, :grand_total_rem - {$paidExpr}{$advExpr})";
+            $params[':grand_total_rem'] = $grandFormatted;
+        }
         if (isset($parentCols['updated_at'])) {
             $setParts[] = '`updated_at` = ' . $this->resolveTimestampExpr($pdo);
         }
 
-        $quotedParent = $this->quoteSafeIdentifier($parentTable);
-        $sql = "UPDATE {$quotedParent} SET " . implode(', ', $setParts) . ' WHERE `id` = :record_id';
+        $sql = "UPDATE {$this->quoteSafeIdentifier($parentTable)} SET " . implode(', ', $setParts)
+            . ' WHERE `id` = :record_id';
         $stmt = $pdo->prepare($sql);
-        $stmt->bindValue(':subtotal', self::formatScaledUnits($subtotalUnits), PDO::PARAM_STR);
-        $stmt->bindValue(':tax_total', self::formatScaledUnits($taxUnits), PDO::PARAM_STR);
-        $stmt->bindValue(':discount_total', self::formatScaledUnits($discountUnits), PDO::PARAM_STR);
-        $stmt->bindValue(':grand_total', self::formatScaledUnits($grandUnits), PDO::PARAM_STR);
+        foreach ($params as $pKey => $pVal) {
+            $stmt->bindValue($pKey, $pVal, PDO::PARAM_STR);
+        }
         $stmt->bindValue(self::PARAM_RECORD_ID, $recordId, PDO::PARAM_INT);
         $stmt->execute();
     }
 
-    /**
-     * Converts numeric/string monetary input into exact 10^-4 integer units without binary float drift.
-     */
+    /** Converts numeric/string monetary input into exact 10^-4 integer units without binary float drift. */
     private static function toScaledDecimalUnits(mixed $value): int
     {
         if ($value === null || $value === '' || is_int($value)) {
@@ -275,9 +278,7 @@ final class SqlInventoryRecordRepository implements InventoryRecordRepositoryInt
         return $sign * (((int) $m[2] * self::DECIMAL_SCALE_FACTOR) + $frac4);
     }
 
-    /**
-     * Rounds exact 10^-4 integer units half-away-from-zero to a 2-decimal monetary string.
-     */
+    /** Rounds exact 10^-4 integer units half-away-from-zero to a 2-decimal monetary string. */
     private static function formatScaledUnits(int $scaledUnits): string
     {
         $sign = $scaledUnits < 0 ? '-' : '';

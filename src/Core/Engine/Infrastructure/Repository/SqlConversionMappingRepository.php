@@ -30,7 +30,6 @@ final class SqlConversionMappingRepository implements ResettableCacheInterface
 {
     private const int MAX_CACHE_ENTRIES = 128;
     private const string SUFFIX_MAPPING_TABLE = 'core_data_mapping_records';
-    private const string SUFFIX_CURRENCIES_TABLE = 'mod_currencies_records';
 
     /** @var array<string, mixed>|null */
     private static ?array $bootstrapConfig = null;
@@ -113,39 +112,8 @@ final class SqlConversionMappingRepository implements ResettableCacheInterface
     public static function resolveBaseCurrency(?PDO $pdo = null, ?string $prefix = null): string
     {
         $effectivePrefix = self::normalizePrefix($prefix);
-        if ($pdo !== null && SqlModuleCatalogReader::isRealDriver($pdo)) {
-            $dbCode = self::queryBaseCurrencyFromTables($pdo, $effectivePrefix);
-            if ($dbCode !== null) {
-                return $dbCode;
-            }
-        }
 
-        return strtoupper(RuntimeSettingResolver::getString('default_currency', $pdo, $effectivePrefix, 'PLN'));
-    }
-
-    private static function queryBaseCurrencyFromTables(PDO $pdo, string $effectivePrefix): ?string
-    {
-        $tables = array_unique([
-            $effectivePrefix . self::SUFFIX_CURRENCIES_TABLE,
-            AppTier::panel()->prefix() . self::SUFFIX_CURRENCIES_TABLE,
-        ]);
-        foreach ($tables as $tbl) {
-            $cols = SqlTableSchemaHelper::getTableColumns($pdo, $tbl);
-            if (!isset($cols['code'], $cols['is_base'])) {
-                continue;
-            }
-            $quotedTbl = SqlIdentifierValidator::quote($tbl);
-            $where = isset($cols['special_access'])
-                ? 'WHERE `is_base` = 1 AND `special_access` = 1'
-                : 'WHERE `is_base` = 1';
-            $stmt = $pdo->query("SELECT `code` FROM {$quotedTbl} {$where} ORDER BY `id` ASC LIMIT 1");
-            $code = $stmt !== false ? trim((string) $stmt->fetchColumn()) : '';
-            if ($code !== '') {
-                return strtoupper($code);
-            }
-        }
-
-        return null;
+        return \App\Core\Settings\Application\Service\DefaultCurrencyResolver::resolve($pdo, $effectivePrefix);
     }
 
     /** @return array<string, mixed> */

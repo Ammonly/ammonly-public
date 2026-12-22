@@ -29,9 +29,12 @@ final readonly class Relation360GroupClassifier
     ];
 
     private const array FINANCE_DOC_MODULES = [
-        'contracts',
+        'proforma_invoices',
         'invoices',
         'cost_invoices',
+        'invoice_payments',
+        'bank_accounts',
+        'contracts',
         'documents',
     ];
 

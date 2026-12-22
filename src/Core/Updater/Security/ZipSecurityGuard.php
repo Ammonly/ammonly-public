@@ -77,6 +77,7 @@ final class ZipSecurityGuard
         /** @var array<string, bool> $seenEntries */
         $seenEntries = [];
 
+        $isHotfixArchive = $this->isHotfixManifestInArchive($zip);
         for ($i = 0; $i < $numFiles; $i++) {
             $stat = $zip->statIndex($i);
             if ($stat === false) {
@@ -84,7 +85,7 @@ final class ZipSecurityGuard
             }
 
             $entryName = $stat['name'];
-            $this->assertEntryName($entryName, true);
+            $this->assertEntryName($entryName, true, $isHotfixArchive);
             $normalizedKey = $this->normalizeEntryKey($entryName);
             if (isset($seenEntries[$normalizedKey])) {
                 throw new UpdaterException(sprintf('Duplicate ZIP archive entry detected: %s', $entryName));
@@ -144,20 +145,44 @@ final class ZipSecurityGuard
      *
      * @throws UpdaterException If entry is dangerous or invalid.
      */
-    public function assertSafeEntryName(string $name): void
+    public function assertSafeEntryName(string $name, bool $allowHotfixTransitions = false): void
     {
-        $this->assertEntryName($name, false);
+        $this->assertEntryName($name, false, $allowHotfixTransitions);
     }
 
     /**
-     * The single entry-name validator. Read-only ZIP inspection passes `$allowIgnoredReleaseKeyring = true` to
-     * tolerate the canonical `config/updater/keyring.json` of full standalone release packages, which
-     * `FileOperationsService` skips and never extracts or overwrites.
-     *
+     * Checks whether a relative path is an ephemeral `v{A} -> v{B}` upgrade transition script allowed only in hotfixes.
+     */
+    public static function isEphemeralHotfixTransitionPath(string $rawPath): bool
+    {
+        if (str_contains($rawPath, "\0") || str_contains($rawPath, '..') || str_contains($rawPath, '\\')) {
+            return false;
+        }
+        $rel = self::stripReleasePrefix($rawPath);
+
+        return preg_match('#\Aextensions/release/transitions/[a-z0-9][a-z0-9._-]{0,99}\.php\z#', $rel) === 1;
+    }
+
+    private function isHotfixManifestInArchive(ZipArchive $zip): bool
+    {
+        $raw = $zip->getFromName('manifest.json');
+        if (!is_string($raw)) {
+            $raw = $zip->getFromName('ammonly/manifest.json');
+        }
+        $decoded = is_string($raw) && json_validate($raw) ? json_decode($raw, true) : null;
+
+        return is_array($decoded)
+            && strtolower(trim((string) ($decoded['package_type'] ?? ''))) === 'hotfix';
+    }
+
+    /**
      * @throws UpdaterException
      */
-    private function assertEntryName(string $name, bool $allowIgnoredReleaseKeyring): void
-    {
+    private function assertEntryName(
+        string $name,
+        bool $allowIgnoredReleaseKeyring,
+        bool $allowHotfixTransitions = false,
+    ): void {
         if (str_contains($name, "\0")) {
             throw new UpdaterException(sprintf('Malicious ZIP entry with null-byte detected: %s', $name));
         }
@@ -178,7 +203,7 @@ final class ZipSecurityGuard
             throw new UpdaterException(sprintf('Malicious Zip Slip entry detected: %s', $name));
         }
 
-        $this->assertNotProtectedSystemPath($normalized, $name, $allowIgnoredReleaseKeyring);
+        $this->assertNotProtectedSystemPath($normalized, $name, $allowIgnoredReleaseKeyring, $allowHotfixTransitions);
     }
 
     /**
@@ -271,12 +296,15 @@ final class ZipSecurityGuard
         string $normalized,
         string $originalName,
         bool $allowIgnoredReleaseKeyring = false,
+        bool $allowHotfixTransitions = false,
     ): void {
         $rel = self::stripReleasePrefix($normalized);
         $isKeyringEntry = $rel === self::RELEASE_KEYRING_PATH || $rel === self::BOOTSTRAP_KEYRING_PATH;
         $isIgnoredKeyring = $allowIgnoredReleaseKeyring && $isKeyringEntry;
         $isAllowedSkeleton = (!$isKeyringEntry && self::isBootstrapSkeletonEntry($rel)) || $isIgnoredKeyring;
-        if ($rel === '' || $isAllowedSkeleton) {
+        $isAllowedHotfixTransition = $allowHotfixTransitions
+            && ($rel === 'extensions/release/transitions' || self::isEphemeralHotfixTransitionPath($normalized));
+        if ($rel === '' || $isAllowedSkeleton || $isAllowedHotfixTransition) {
             return;
         }
 
@@ -290,14 +318,14 @@ final class ZipSecurityGuard
     /**
      * Computes safe target path, ensuring it remains inside target directory and traverses no symlinks.
      *
-     * @param string $targetBaseDir Base directory where files will be unpacked.
-     * @param string $relativePath Relative path from the manifest/archive.
-     * @return string Canonical safe absolute path.
      * @throws UpdaterException If resolved path escapes target directory or hits a symlink.
      */
-    public function assertSafePath(string $targetBaseDir, string $relativePath): string
-    {
-        $this->assertSafeEntryName($relativePath);
+    public function assertSafePath(
+        string $targetBaseDir,
+        string $relativePath,
+        bool $allowHotfixTransitions = false,
+    ): string {
+        $this->assertSafeEntryName($relativePath, $allowHotfixTransitions);
         if (is_link($targetBaseDir)) {
             throw new UpdaterException('Refusing to operate on symlinked base directory.');
         }

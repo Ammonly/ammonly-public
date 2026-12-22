@@ -1,0 +1,117 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/modals/modal_ksef_qr_scanner.twig
+  @description Centered KSeF 2.0 QR Code Verification & Offline Stub Registration Modal (`KOD I` + `KOD II`).
+#}
+{% types {
+    module_name: 'string',
+} %}
+<div class="modal fade"
+     id="modal-ksef-qr-scanner"
+     tabindex="-1"
+     data-ksef-auto-show="1"
+     data-ksef-module="{{ module_name|e('html_attr') }}"
+     aria-labelledby="modal-ksef-qr-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header border-bottom py-3">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="avatar avatar-sm bg-primary-lt text-primary rounded" aria-hidden="true">
+                        <i class="bi bi-qr-code-scan fs-4"></i>
+                    </span>
+                    <h5 class="modal-title fw-semibold m-0" id="modal-ksef-qr-title">
+                        {{ 'ksef_qr_modal_title'|trans('invoices')
+                            |default('KSeF 2.0 QR Code Verification & Import') }}
+                    </h5>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+
+            <div class="modal-body py-3 px-4 vstack gap-3">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <button type="button"
+                            class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1"
+                            id="btn-ksef-qr-camera-toggle">
+                        <i class="bi bi-camera-video" aria-hidden="true"></i>
+                        <span>{{ 'ksef_qr_camera_btn'|trans('invoices')|default('Scan with Camera') }}</span>
+                    </button>
+                    <label class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1 mb-0"
+                           for="input-ksef-qr-image-file">
+                        <i class="bi bi-file-earmark-image" aria-hidden="true"></i>
+                        <span>{{ 'ksef_qr_image_btn'|trans('invoices')|default('Read from Image File') }}</span>
+                    </label>
+                    <input type="file"
+                           id="input-ksef-qr-image-file"
+                           class="d-none"
+                           accept="image/png,image/jpeg,image/webp">
+                </div>
+
+                <div id="ksef-qr-camera-box" class="d-none rounded border bg-dark p-2 text-center">
+                    <video id="ksef-qr-video" class="w-100 rounded" playsinline muted></video>
+                </div>
+
+                <div>
+                    <label class="form-label fw-medium small mb-1" for="input-ksef-qr-code-i">
+                        {{ 'ksef_qr_input_label'|trans('invoices')
+                            |default('Paste or scan KSeF QR verification link (KOD I)') }}
+                    </label>
+                    <input type="url"
+                           class="form-control form-control-sm font-monospace"
+                           id="input-ksef-qr-code-i"
+                           placeholder="https://.../invoice/5261040828/19-04-2026/..."
+                           autocomplete="off">
+                </div>
+
+                <div>
+                    <label class="form-label fw-medium small mb-1 text-body-secondary" for="input-ksef-qr-code-ii">
+                        {{ 'ksef_qr_cert_input_label'|trans('invoices')
+                            |default('Optional Offline Certificate QR link (KOD II)') }}
+                    </label>
+                    <input type="url"
+                           class="form-control form-control-sm font-monospace"
+                           id="input-ksef-qr-code-ii"
+                           placeholder="https://.../certificate/Nip/..."
+                           autocomplete="off">
+                </div>
+
+                <div class="form-check small mb-0">
+                    <input class="form-check-input"
+                           type="checkbox"
+                           id="input-ksef-qr-offline-stub"
+                           value="1"
+                           checked>
+                    <label class="form-check-label text-body-secondary" for="input-ksef-qr-offline-stub">
+                        {{ 'ksef_qr_offline_stub_toggle'|trans('invoices')
+                            |default('Register offline cost stub if seller has not uploaded XML to KSeF yet') }}
+                    </label>
+                </div>
+
+                <div id="ksef-qr-result-box" class="alert d-none mb-0 small" role="status">
+                    <div id="ksef-qr-result-text" class="fw-medium"></div>
+                    <div class="mt-2 d-none" id="ksef-qr-open-link-wrap">
+                        <button type="button"
+                                class="btn btn-sm btn-primary"
+                                id="btn-ksef-qr-open-record"
+                                data-target-href="">
+                            {{ 'ksef_qr_open_record_btn'|trans('invoices')|default('Open Matched Document') }}
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer border-top py-2.5 px-3 bg-body-tertiary d-flex justify-content-end gap-2">
+                <button type="button" class="btn btn-sm btn-ghost-secondary" data-bs-dismiss="modal">
+                    {{ 'close'|trans('action')|default('Close') }}
+                </button>
+                <button type="button"
+                        class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
+                        id="btn-ksef-qr-verify-submit">
+                    <i class="bi bi-shield-check" aria-hidden="true"></i>
+                    <span>{{ 'ksef_qr_verify_btn'|trans('invoices')|default('Verify & Match in KSeF') }}</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

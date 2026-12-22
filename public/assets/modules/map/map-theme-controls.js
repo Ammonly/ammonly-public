@@ -252,11 +252,16 @@
      * @param {Object} state Map state reference.
      */
     function setupFullscreenHandler(btnFullscreen, layoutEl, state) {
+        const onFullscreenError = (err) => {
+            if (globalThis.console?.debug) {
+                globalThis.console.debug("Fullscreen toggle rejected:", err);
+            }
+        };
         btnFullscreen.addEventListener("click", () => {
             if (!document.fullscreenElement) {
-                layoutEl.requestFullscreen().catch(() => {});
+                layoutEl.requestFullscreen().catch(onFullscreenError);
             } else {
-                document.exitFullscreen().catch(() => {});
+                document.exitFullscreen().catch(onFullscreenError);
             }
         });
 

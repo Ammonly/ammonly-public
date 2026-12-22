@@ -29,7 +29,7 @@ use App\Core\Format\Application\Service\UserNumberFormatService;
 use Yiisoft\Validator\{Validator, ValidatorInterface};
 
 /**
- * Authoritative factory registering all 53 canonical system UiTypes into `UiTypeRegistry`.
+ * Authoritative factory registering all 54 canonical system UiTypes into `UiTypeRegistry`.
  *
  * Unifies SQL column defaults, transformers, CRUD validators, and standalone Twig templates
  * under the exact same `UiTypeDefinitionInterface` contract used by extension modules.
@@ -50,7 +50,7 @@ final readonly class BuiltInUiTypeDefinitions
     private const string SQL_DATETIME = 'DATETIME';
 
     /**
-     * Canonical 53 built-in UiType specifications: `name => [sqlType, formTemplate, searchTemplate]`.
+     * Canonical 54 built-in UiType specifications: `name => [sqlType, formTemplate, searchTemplate]`.
      *
      * @var array<string, array{0: string, 1: string|null, 2: string|null}>
      */
@@ -103,6 +103,7 @@ final readonly class BuiltInUiTypeDefinitions
         'shared_emails'             => [self::SQL_JSON, null, null],
         'relation_mm_badges'        => [self::SQL_VARCHAR_255, 'uitypes/form/relation_mm_badges.twig', null],
         'virtual_relation_omnibox'  => [self::SQL_VARCHAR_500, 'uitypes/form/virtual_relation_omnibox.twig', null],
+        'counterparty_roles'        => [self::SQL_INT_UNSIGNED, 'uitypes/form/counterparty_roles.twig', null],
         'badge_status'              => [self::SQL_VARCHAR_32, null, null],
         'json_display'              => [self::SQL_JSON, null, null],
         'multi_image'               => [self::SQL_JSON, null, null],
@@ -117,7 +118,7 @@ final readonly class BuiltInUiTypeDefinitions
      */
     private const array LEGACY_VALIDATOR_ALIASES = [
         'date', '4001', 'datetime', '4002', 'int', 'integer', 'id', 'bigint', 'decimal', 'currency', '3001',
-        'rating', '9001', 'encrypted', '1030', 'qr_code', '1020', 'zen_editor', 'wysiwyg', '1019', '7011',
+        'rating', '9001', 'encrypted', '1030', 'qr_code', '1020', 'zen_editor', 'wysiwyg', '1019', '7011', '7012',
         'boolean', 'toggle', 'checkbox', '5001', '5002', '5003', '5004', 'pinned', 'picklist', 'select',
         'field_select', 'multi_field_select', 'color', '6006', '6008', '6010', 'record_status', 'domains_input',
         '6011', 'avatar_photo_picker', '6012', '6015', '8001', '8004', 'json', 'json_editor', 'json_array',
@@ -138,7 +139,7 @@ final readonly class BuiltInUiTypeDefinitions
     }
 
     /**
-     * Builds definitions for all 53 canonical system UiTypes.
+     * Builds definitions for all 54 canonical system UiTypes.
      *
      * @return list<UiTypeDefinitionInterface>
      */

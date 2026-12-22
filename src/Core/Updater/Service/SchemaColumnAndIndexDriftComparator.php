@@ -11,9 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Updater\Dto\SchemaDriftItemDto;
 
 /**
- * Compares live database columns and indexes against canonical parsed SQL definitions,
- * detecting type, scalar default, comment, column-order, and index-definition drift.
- *
+ * Compares live database columns and indexes against canonical parsed SQL definitions.
  * @phpstan-import-type ParsedColumn from SqlTableDefinitionParser
  * @phpstan-import-type ParsedIndex from SqlTableDefinitionParser
  * @phpstan-import-type LiveColumn from SchemaDriverIntrospector
@@ -21,23 +19,17 @@ use App\Core\Updater\Dto\SchemaDriftItemDto;
  */
 final readonly class SchemaColumnAndIndexDriftComparator
 {
-    public function __construct(private SchemaDriverIntrospector $introspector)
-    {
-    }
+    private const string AUTO_CO_OWNER_INDEX_REGEX = '/^(?:uk|idx)_[a-z0-9_]+_[0-9a-f]{8}_co_(?:user|structure)$/i';
 
-    /**
-     * @param array<string, ParsedColumn> $expectedCols
-     * @return list<SchemaDriftItemDto>
-     */
+    public function __construct(private SchemaDriverIntrospector $introspector) {}
+
+    /** @param array<string, ParsedColumn> $expectedCols @return list<SchemaDriftItemDto> */
     public function compareTableColumns(string $tableName, array $expectedCols, string $driver): array
     {
         $liveCols = $this->introspector->fetchLiveColumns($tableName, $driver);
         $hasFullMeta = $driver !== 'sqlite'
             && array_any($liveCols, static fn(array $c): bool => $c['has_default']);
-        $simOrder = array_values(array_filter(
-            array_keys($liveCols),
-            static fn(string $c): bool => !LegacyColumnRenameReconciler::isLegacyRenamedColumn($tableName, $c)
-        ));
+        $simOrder = array_keys($liveCols);
         $drifts = [];
         $prevCol = null;
 
@@ -60,19 +52,10 @@ final readonly class SchemaColumnAndIndexDriftComparator
         return $drifts;
     }
 
-    /**
-     * @param ParsedColumn    $colDef
-     * @param LiveColumn|null $liveCol
-     * @param list<string>    $simOrder
-     */
+    /** @param ParsedColumn $colDef @param LiveColumn|null $liveCol @param list<string> $simOrder */
     private function compareSingleColumn(
-        string $tableName,
-        array $colDef,
-        ?array $liveCol,
-        string $driver,
-        bool $hasFullMeta,
-        ?string $prevCol,
-        array &$simOrder,
+        string $tableName, array $colDef, ?array $liveCol, string $driver,
+        bool $hasFullMeta, ?string $prevCol, array &$simOrder,
     ): ?SchemaDriftItemDto {
         $colName = $colDef['name'];
         $raw = $colDef['raw_definition'];
@@ -80,38 +63,22 @@ final readonly class SchemaColumnAndIndexDriftComparator
             $posSql = $hasFullMeta ? $this->buildPositionClause($prevCol) : '';
             $fixSql = sprintf('ALTER TABLE `%s` ADD COLUMN `%s` %s%s;', $tableName, $colName, $raw, $posSql);
             $simOrder = $this->placeAfterInOrder($simOrder, $colName, $prevCol);
-
-            return new SchemaDriftItemDto(
-                SchemaDriftItemDto::OP_ADD_COLUMN,
-                $tableName,
-                $colName,
-                $raw,
-                null,
-                $fixSql
-            );
+            return new SchemaDriftItemDto(SchemaDriftItemDto::OP_ADD_COLUMN, $tableName, $colName, $raw, null, $fixSql);
         }
-
         $needsReorder = $hasFullMeta && $this->isColumnOutOfOrder($colName, $prevCol, $simOrder);
-        $equivalent = $driver === 'sqlite'
-            || $this->areColumnsEquivalent($tableName, $colName, $colDef, $liveCol);
-        if ($equivalent && !$needsReorder) {
+        if (($driver === 'sqlite' || $this->areColumnsEquivalent($tableName, $colName, $colDef, $liveCol))
+            && !$needsReorder
+        ) {
             return null;
         }
-
         $posSql = $needsReorder ? $this->buildPositionClause($prevCol) : '';
         $fixSql = sprintf('ALTER TABLE `%s` MODIFY COLUMN `%s` %s%s;', $tableName, $colName, $raw, $posSql);
         [$expLbl, $actLbl] = $this->resolveModifyDriftLabels($colDef, $liveCol, $needsReorder);
         if ($needsReorder) {
             $simOrder = $this->placeAfterInOrder($simOrder, $colName, $prevCol);
         }
-
         return new SchemaDriftItemDto(
-            SchemaDriftItemDto::OP_MODIFY_COLUMN,
-            $tableName,
-            $colName,
-            $expLbl,
-            $actLbl,
-            $fixSql
+            SchemaDriftItemDto::OP_MODIFY_COLUMN, $tableName, $colName, $expLbl, $actLbl, $fixSql
         );
     }
 
@@ -137,6 +104,7 @@ final readonly class SchemaColumnAndIndexDriftComparator
         if ($driver !== 'sqlite') {
             array_push(
                 $drifts,
+                ...$this->buildRedundantCoOwnerIndexDropDrifts($tableName, $expectedIndexes, $liveIndexes),
                 ...$this->buildTrailingSharedIndexDrifts($tableName, $liveIndexes, $addedOrRebuilt)
             );
         }
@@ -145,24 +113,38 @@ final readonly class SchemaColumnAndIndexDriftComparator
     }
 
     /**
-     * @param ParsedIndex    $idxDef
-     * @param LiveIndex|null $liveIdx
+     * @param array<string, ParsedIndex> $expectedIndexes
+     * @param array<string, LiveIndex>   $liveIndexes
+     * @return list<SchemaDriftItemDto>
      */
+    private function buildRedundantCoOwnerIndexDropDrifts(
+        string $tableName, array $expectedIndexes, array $liveIndexes,
+    ): array {
+        if (!str_ends_with($tableName, '_co_owners') || $expectedIndexes === []) {
+            return [];
+        }
+        $drops = [];
+        foreach ($liveIndexes as $liveName => $liveIdx) {
+            if (!isset($expectedIndexes[$liveName]) && preg_match(self::AUTO_CO_OWNER_INDEX_REGEX, $liveName) === 1) {
+                $drops[] = new SchemaDriftItemDto(
+                    SchemaDriftItemDto::OP_ADD_INDEX, $tableName, $liveName, '(absent)',
+                    implode(',', $liveIdx['columns']),
+                    sprintf('ALTER TABLE `%s` DROP INDEX `%s`;', $tableName, $liveName)
+                );
+            }
+        }
+
+        return $drops;
+    }
+
+    /** @param ParsedIndex $idxDef @param LiveIndex|null $liveIdx */
     private function compareSingleIndex(
-        string $tableName,
-        string $idxName,
-        array $idxDef,
-        ?array $liveIdx,
-        string $driver,
+        string $tableName, string $idxName, array $idxDef, ?array $liveIdx, string $driver,
     ): ?SchemaDriftItemDto {
         if ($liveIdx === null) {
             return new SchemaDriftItemDto(
-                SchemaDriftItemDto::OP_ADD_INDEX,
-                $tableName,
-                $idxName,
-                implode(',', $idxDef['columns']),
-                null,
-                $idxDef['add_sql']
+                SchemaDriftItemDto::OP_ADD_INDEX, $tableName, $idxName,
+                implode(',', $idxDef['columns']), null, $idxDef['add_sql']
             );
         }
         $expFt = (bool) ($idxDef['fulltext'] ?? false);
@@ -173,24 +155,18 @@ final readonly class SchemaColumnAndIndexDriftComparator
             return null;
         }
         $quoted = array_map(static fn(string $c): string => '`' . $c . '`', $idxDef['columns']);
-        $kw = 'ADD INDEX';
-        if ($expFt) {
-            $kw = 'ADD FULLTEXT INDEX';
-        } elseif ($idxDef['unique']) {
-            $kw = 'ADD UNIQUE INDEX';
-        }
+        $kw = match (true) {
+            $expFt            => 'ADD FULLTEXT INDEX',
+            $idxDef['unique'] => 'ADD UNIQUE INDEX',
+            default           => 'ADD INDEX',
+        };
         $fixSql = sprintf(
             'ALTER TABLE `%s` DROP INDEX `%s`, %s `%s` (%s);',
             $tableName, $idxName, $kw, $idxName, implode(', ', $quoted)
         );
-
         return new SchemaDriftItemDto(
-            SchemaDriftItemDto::OP_ADD_INDEX,
-            $tableName,
-            $idxName,
-            implode(',', $idxDef['columns']),
-            implode(',', $liveIdx['columns']),
-            $fixSql
+            SchemaDriftItemDto::OP_ADD_INDEX, $tableName, $idxName,
+            implode(',', $idxDef['columns']), implode(',', $liveIdx['columns']), $fixSql
         );
     }
 
@@ -282,16 +258,13 @@ final readonly class SchemaColumnAndIndexDriftComparator
         return $without;
     }
 
-    /**
-     * @param ParsedColumn $colDef
-     * @param LiveColumn   $liveCol
-     */
+    /** @param ParsedColumn $colDef @param LiveColumn $liveCol */
     private function areColumnsEquivalent(string $tableName, string $colName, array $colDef, array $liveCol): bool
     {
         $typesEquivalent = $liveCol['normalized_type'] === $colDef['normalized_type']
             || $this->areJsonColumnTypesEquivalent($tableName, $colName, $colDef, $liveCol['normalized_type']);
-        $expectedComment = $this->extractDeclaredColumnComment($colDef['raw_definition']);
-        $commentOk = $expectedComment === null || $liveCol['comment'] === $expectedComment;
+        $expectedComment = $this->extractDeclaredColumnComment($colDef['raw_definition']) ?? '';
+        $commentOk = $liveCol['comment'] === $expectedComment;
         $defaultOk = !$liveCol['has_default']
             || $this->isDeclaredDefaultEquivalent($colDef['raw_definition'], $liveCol['default']);
 
@@ -351,17 +324,11 @@ final readonly class SchemaColumnAndIndexDriftComparator
         return (int) $liveDefault === (int) $rawToken;
     }
 
-    /**
-     * @param ParsedColumn $colDef
-     * @param LiveColumn   $liveCol
-     * @return array{0: string, 1: string}
-     */
+    /** @param ParsedColumn $colDef @param LiveColumn $liveCol @return array{0: string, 1: string} */
     private function resolveModifyDriftLabels(array $colDef, array $liveCol, bool $needsReorder): array
     {
-        $expComment = $this->extractDeclaredColumnComment($colDef['raw_definition']);
-        if ($expComment !== null && $liveCol['comment'] !== $expComment
-            && $liveCol['normalized_type'] === $colDef['normalized_type']
-        ) {
+        $expComment = $this->extractDeclaredColumnComment($colDef['raw_definition']) ?? '';
+        if ($liveCol['comment'] !== $expComment && $liveCol['normalized_type'] === $colDef['normalized_type']) {
             return [
                 $colDef['normalized_type'] . " COMMENT '{$expComment}'",
                 $liveCol['normalized_type'] . " COMMENT '{$liveCol['comment']}'",

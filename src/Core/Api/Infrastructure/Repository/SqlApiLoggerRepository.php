@@ -50,7 +50,7 @@ final readonly class SqlApiLoggerRepository implements ApiLoggerInterface
     {
         try {
             $reqTable = $this->tablePrefix . 'logs_api_requests_records';
-            $tierId = AppTier::fromPrefix($this->tablePrefix)->tierId();
+            $tierId = AppTier::requireFromPrefix($this->tablePrefix)->tierId();
             $sql = "INSERT INTO `{$reqTable}` (
                 `request_id`, `user_instance_id`, `user_id`, `api_key_id`, `api_plane`, `actor_tier_id`,
                 `http_method`, `route_pattern`, `request_uri`, `status_code`,

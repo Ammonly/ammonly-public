@@ -8,6 +8,8 @@ namespace App\Core\Engine\Presentation\Twig;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\FieldMechanism\SmartPatternEngine;
+use App\Core\Engine\Application\Registry\FieldMechanismRegistryFactory;
 use App\Core\Engine\Application\Registry\UiTypeRegistry;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use Twig\Environment as TwigEnvironment;
@@ -60,7 +62,40 @@ final class TwigUiTypeExtension extends AbstractExtension
                 $this->resolveSearchTemplateInEnvironment(...),
                 ['needs_environment' => true]
             ),
+            new TwigFunction(
+                'field_mechanism_spec',
+                $this->resolveFieldMechanismSpec(...),
+            ),
+            new TwigFunction(
+                'field_mechanism_catalog',
+                $this->resolveFieldMechanismCatalog(...),
+            ),
         ];
+    }
+
+    /**
+     * Builds the client-side 3-axis descriptor (`widget`, `dupMode`, `patternRule`, `bounds`) for a field.
+     *
+     * @return array<string, mixed>
+     */
+    public function resolveFieldMechanismSpec(FieldMetadata|null $field): array
+    {
+        if (!$field instanceof FieldMetadata) {
+            return [];
+        }
+        $registry = FieldMechanismRegistryFactory::fromBasePath(dirname(__DIR__, 5));
+
+        return (new SmartPatternEngine($registry))->buildClientDescriptor($field);
+    }
+
+    /**
+     * Exports the 3-axis UIType compatibility catalog for Module `#10 system_fields` UI filtering.
+     *
+     * @return array<string, mixed>
+     */
+    public function resolveFieldMechanismCatalog(): array
+    {
+        return FieldMechanismRegistryFactory::fromBasePath(dirname(__DIR__, 5))->exportCatalogForFrontend();
     }
 
     /**

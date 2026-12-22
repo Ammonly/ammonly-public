@@ -14,14 +14,13 @@ use App\Modules\User\Invoices\Domain\Enum\BuyerEntityType;
 use App\Modules\User\Invoices\Infrastructure\Ksef\Exception\KsefIntegrationException;
 
 /**
- * Hard zero-production boundary and default-disabled gate for KSeF 2.0 operations.
- *
- * Unconditionally blocks any connection attempt to official production KSeF endpoints
- * and prevents outbound traffic while the #80 integration record is inactive.
+ * Enforces environment safety, default-mock isolation, production unlock guard (`ksef_allow_production`),
+ * and SSRF verification for KSeF API v2.0 operations.
  */
 final readonly class KsefEnvironmentSafetyGuard
 {
-    private const array ALLOWED_ENVIRONMENTS = ['mock', 'test', 'demo'];
+    public const string LOCAL_MOCK_BASE_URL = 'mock://ksef-v2.local';
+    private const array SANDBOX_ENVIRONMENTS = ['mock', 'test', 'demo'];
 
     public function __construct(
         private Fa3SchemaRegistry $schemaRegistry = new Fa3SchemaRegistry(),
@@ -29,10 +28,10 @@ final readonly class KsefEnvironmentSafetyGuard
     }
 
     /**
-     * Validates integration activation status, non-production environment mode, and SSRF-safe endpoint URL.
+     * Validates integration activation status, environment mode, production unlock policy, and SSRF-safe URLs.
      *
-     * @param array<string, mixed> $integrationRecord Row from p_mod_integrations_records (driver = ksef_v2)
-     * @return array<string, mixed> Validated normalized configuration parameters
+     * @param array<string, mixed> $integrationRecord Row from `{prefix}mod_integrations_records` (`driver = ksef_v2`)
+     * @return array<string, mixed> Normalized validated configuration parameters
      */
     public function assertIntegrationReadyAndSafe(array $integrationRecord): array
     {
@@ -41,42 +40,75 @@ final readonly class KsefEnvironmentSafetyGuard
             throw KsefIntegrationException::integrationInactive();
         }
 
-        $params = $this->decodeParameters($integrationRecord['config_parameters'] ?? null);
-        $env = strtolower(trim((string) ($params['environment'] ?? 'disabled')));
-
-        if (in_array($env, ['production', 'prod', 'live'], true)) {
-            throw KsefIntegrationException::productionEnvironmentBlocked(
-                sprintf('Environment mode "%s" is strictly prohibited.', $env)
-            );
-        }
-        if (!in_array($env, self::ALLOWED_ENVIRONMENTS, true)) {
-            throw KsefIntegrationException::integrationInactive();
-        }
-
-        $apiUrl = trim((string) ($integrationRecord['api_url'] ?? ''));
-        $qrBaseUrl = trim((string) ($params['qr_base_url'] ?? ''));
-
-        if ($apiUrl !== '') {
-            $this->assertNonProductionEndpoint($apiUrl, $env === 'mock');
-        } elseif ($env !== 'mock') {
-            throw KsefIntegrationException::integrationInactive();
-        }
-
-        if ($qrBaseUrl !== '') {
-            $this->assertNonProductionEndpoint($qrBaseUrl, $env === 'mock');
-        }
+        $params = $this->mergeColumnAndJsonParameters($integrationRecord);
+        $env = $this->resolveAndValidateEnvironment($params, $status);
+        $apiUrl = $this->validateEnvironmentEndpoints(
+            $env,
+            trim((string) ($integrationRecord['api_url'] ?? '')),
+            trim((string) ($params['qr_base_url'] ?? ''))
+        );
 
         $params['environment'] = $env;
         $params['api_url'] = rtrim($apiUrl, '/');
-        $params['qr_base_url'] = rtrim($qrBaseUrl, '/');
+        $params['qr_base_url'] = rtrim(trim((string) ($params['qr_base_url'] ?? '')), '/');
         $params['send_person_invoices_to_ksef'] = !empty($params['send_person_invoices_to_ksef']);
 
         return $params;
     }
 
+    /** @param array<string, mixed> $params */
+    private function resolveAndValidateEnvironment(array $params, string $status): string
+    {
+        $env = strtolower(trim((string) ($params['environment'] ?? 'disabled')));
+        if (in_array($env, ['production', 'prod', 'live'], true)) {
+            if ($status !== 'active' || empty($params['allow_production'])) {
+                throw KsefIntegrationException::productionEnvironmentBlocked(
+                    sprintf('Environment mode "%s" is blocked unless ksef_allow_production is unlocked.', $env)
+                );
+            }
+
+            return 'prod';
+        }
+        if (!in_array($env, self::SANDBOX_ENVIRONMENTS, true)) {
+            throw KsefIntegrationException::integrationInactive();
+        }
+
+        return $env;
+    }
+
+    private function validateEnvironmentEndpoints(string $env, string $apiUrl, string $qrBaseUrl): string
+    {
+        if ($env === 'mock') {
+            if ($apiUrl !== '' && !str_starts_with(strtolower($apiUrl), 'mock://')) {
+                $this->assertNonProductionEndpoint($apiUrl, true);
+            } else {
+                $apiUrl = self::LOCAL_MOCK_BASE_URL;
+            }
+            if ($qrBaseUrl !== '' && !str_starts_with(strtolower($qrBaseUrl), 'mock://')) {
+                $this->assertNonProductionEndpoint($qrBaseUrl, true);
+            }
+
+            return $apiUrl;
+        }
+        if ($apiUrl === '') {
+            throw KsefIntegrationException::integrationInactive();
+        }
+        if ($env === 'prod') {
+            $this->assertHttpsAndSsrfSafe($apiUrl);
+            if ($qrBaseUrl !== '') {
+                $this->assertHttpsAndSsrfSafe($qrBaseUrl);
+            }
+        } else {
+            $this->assertNonProductionEndpoint($apiUrl, false);
+            if ($qrBaseUrl !== '') {
+                $this->assertNonProductionEndpoint($qrBaseUrl, false);
+            }
+        }
+
+        return $apiUrl;
+    }
+
     /**
-     * Asserts whether a specific invoice buyer category may be transmitted to KSeF.
-     *
      * @param array<string, mixed> $invoice
      * @param array<string, mixed> $validatedParams
      */
@@ -89,9 +121,6 @@ final readonly class KsefEnvironmentSafetyGuard
         }
     }
 
-    /**
-     * Verifies that a candidate URL never points to a production KSeF domain and passes SSRF checks.
-     */
     public function assertNonProductionEndpoint(string $url, bool $isMockMode = false): void
     {
         $parts = parse_url(trim($url));
@@ -107,6 +136,24 @@ final readonly class KsefEnvironmentSafetyGuard
         $this->assertHostIsNonProduction($host);
 
         if (!$isMockMode && !SsrfGuard::isUrlSafe($url, false)) {
+            throw KsefIntegrationException::productionEnvironmentBlocked(
+                'Target KSeF URL failed SSRF network boundary verification.'
+            );
+        }
+    }
+
+    private function assertHttpsAndSsrfSafe(string $url): void
+    {
+        $parts = parse_url(trim($url));
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        $host = strtolower(trim((string) ($parts['host'] ?? ''), '.'));
+
+        if ($scheme !== 'https' || $host === '') {
+            throw KsefIntegrationException::productionEnvironmentBlocked(
+                'KSeF endpoint must be a valid HTTPS URL.'
+            );
+        }
+        if (!SsrfGuard::isUrlSafe($url, false)) {
             throw KsefIntegrationException::productionEnvironmentBlocked(
                 'Target KSeF URL failed SSRF network boundary verification.'
             );
@@ -147,8 +194,34 @@ final readonly class KsefEnvironmentSafetyGuard
     }
 
     /**
+     * @param array<string, mixed> $record
      * @return array<string, mixed>
      */
+    private function mergeColumnAndJsonParameters(array $record): array
+    {
+        $params = $this->decodeParameters($record['config_parameters'] ?? null);
+        if (!empty($record['ksef_environment'])) {
+            $params['environment'] = strtolower(trim((string) $record['ksef_environment']));
+        }
+        if (!empty($record['ksef_qr_base_url'])) {
+            $params['qr_base_url'] = trim((string) $record['ksef_qr_base_url']);
+        }
+        if (array_key_exists('ksef_allow_production', $record)) {
+            $params['allow_production'] = !empty($record['ksef_allow_production']);
+        }
+        if (array_key_exists('ksef_b2c_auto_send_policy', $record)) {
+            $params['send_person_invoices_to_ksef'] = !empty($record['ksef_b2c_auto_send_policy']);
+        }
+        foreach (['ksef_auth_method', 'ksef_context_type', 'ksef_context_value', 'ksef_offline_cert_serial'] as $col) {
+            if (!empty($record[$col])) {
+                $params[$col] = trim((string) $record[$col]);
+            }
+        }
+
+        return $params;
+    }
+
+    /** @return array<string, mixed> */
     private function decodeParameters(mixed $raw): array
     {
         if (is_array($raw)) {
@@ -156,6 +229,7 @@ final readonly class KsefEnvironmentSafetyGuard
         }
         if (is_string($raw) && trim($raw) !== '') {
             $decoded = json_decode($raw, true);
+
             return is_array($decoded) ? $decoded : [];
         }
 

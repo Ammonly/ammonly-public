@@ -205,7 +205,7 @@ final readonly class HotfixManagerService
                 throw new UpdaterException('Hotfix manifest validation failed: ' . implode('; ', $errors));
             }
             $report('staging', 'Extracting verified hotfix files to isolated staging directory...');
-            $fileOps->extractToStaging($snapshot['zip'], $stagingDir);
+            $fileOps->extractToStaging($snapshot['zip'], $stagingDir, true);
 
             @ignore_user_abort(true);
             $lock = $this->maintenanceLock ?? new MaintenanceModeLockService($this->projectRoot);
@@ -246,7 +246,8 @@ final readonly class HotfixManagerService
         $backupManifest = new UpdateManifestDto(
             version: 'hotfix_' . $patchId,
             filesAddOrUpdate: $manifest->filesAddOrUpdate,
-            filesDelete: $manifest->filesDelete
+            filesDelete: $manifest->filesDelete,
+            packageType: UpdateManifestDto::TYPE_HOTFIX
         );
         $report('backup', 'Creating safety backup of targeted files before applying hotfix...');
         $backupsDir = $this->projectRoot . '/storage/backups';

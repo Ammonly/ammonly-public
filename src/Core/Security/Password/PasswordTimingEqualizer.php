@@ -31,6 +31,45 @@ final class PasswordTimingEqualizer
         return defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_DEFAULT;
     }
 
+    /** Hashes a plain-text password with {@see self::defaultAlgorithm()} so account digests match the equalizer. */
+    public static function hash(string $plainPassword): string
+    {
+        return password_hash($plainPassword, self::defaultAlgorithm());
+    }
+
+    /** Generates a cryptographically random password digest for non-password (SSO, virtual, AI, guest) accounts. */
+    public static function hashRandomUnusable(): string
+    {
+        return self::hash(bin2hex(random_bytes(32)));
+    }
+
+    /**
+     * Hashes a plain-text password during installation using Argon2id (with fast real Argon2id parameters under
+     * PHPUnit so installer test suites stay within the sub-second unit budget while matching the Argon2id algorithm).
+     */
+    public static function hashForProvisioning(string $plainPassword, ?bool $fastTestParameters = null): string
+    {
+        $algo = self::defaultAlgorithm();
+        $useFast = $fastTestParameters ?? defined('PHPUNIT_COMPOSER_INSTALL');
+        $options = ($useFast && defined('PASSWORD_ARGON2ID') && $algo === PASSWORD_ARGON2ID)
+            ? ['memory_cost' => 8192, 'time_cost' => 1, 'threads' => 1]
+            : [];
+
+        return password_hash($plainPassword, $algo, $options);
+    }
+
+    /** Generates a random unusable Argon2id digest for system daemon provisioning. */
+    public static function hashRandomUnusableForProvisioning(?bool $fastTestParameters = null): string
+    {
+        return self::hashForProvisioning(bin2hex(random_bytes(32)), $fastTestParameters);
+    }
+
+    /** Checks whether a stored password digest requires rehashing under {@see self::defaultAlgorithm()}. */
+    public static function needsRehash(string $passwordHash): bool
+    {
+        return $passwordHash !== '' && password_needs_rehash($passwordHash, self::defaultAlgorithm());
+    }
+
     /** Returns the dummy timing-equalization digest matching {@see self::defaultAlgorithm()}. */
     public static function defaultDigest(): string
     {

@@ -80,7 +80,7 @@ final class SqlPicklistValueRepository implements PicklistValueRepositoryInterfa
         }
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->picklistValueTableName());
 
-        return isset($cols['locks_record_edit'], $cols['lock_exempt_fields_json']);
+        return isset($cols['locks_record_edit']);
     }
 
     /** {@inheritdoc} */
@@ -227,7 +227,12 @@ final class SqlPicklistValueRepository implements PicklistValueRepositoryInterfa
         if (BoundedLruMap::has(self::$valueCache, $cacheKey)) {
             return BoundedLruMap::get(self::$valueCache, $cacheKey);
         }
-        $sql = 'SELECT id, value, label FROM ' . $this->picklistValueTable() . ' ' . self::WHERE_ID_PICKLIST;
+        $lockCols = $this->supportsLockPolicyColumns()
+            ? ', locks_record_edit, is_lock_irreversible, required_transition_action, '
+                . 'unlock_action, lock_exempt_fields_json'
+            : '';
+        $sql = 'SELECT id, value, label' . $lockCols
+            . ' FROM ' . $this->picklistValueTable() . ' ' . self::WHERE_ID_PICKLIST;
         try {
             $stmt = $this->pdo->prepare($sql);
             $stmt->execute([':id' => $valueId, ':pid' => $picklistId]);

@@ -166,6 +166,17 @@ final readonly class InventoryRowHydrator
         if (!empty($catData['quantity_format'])) {
             $item['quantity_format'] = (string) $catData['quantity_format'];
         }
+        foreach (['sku', 'pkwiu', 'cn_code', 'gtu_code'] as $field) {
+            if (trim((string) ($item[$field] ?? '')) === '' && !empty($catData[$field])) {
+                $item[$field] = (string) $catData[$field];
+            }
+        }
+        if (trim((string) ($item['gtin_ean'] ?? '')) === '' && !empty($catData['barcode'])) {
+            $item['gtin_ean'] = (string) $catData['barcode'];
+        }
+        if (!isset($item['is_mpp_annex15']) && !empty($catData['is_mpp_annex15'])) {
+            $item['is_mpp_annex15'] = 1;
+        }
 
         return $item;
     }

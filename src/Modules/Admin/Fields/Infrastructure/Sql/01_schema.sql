@@ -41,6 +41,14 @@ CREATE TABLE IF NOT EXISTS `p_core_field_records` (
     `relation_key`      VARCHAR(64)   NULL DEFAULT NULL,
     `relation_label`    VARCHAR(64)   NULL DEFAULT NULL,
     `relation_display`  VARCHAR(128)  NULL DEFAULT NULL,
+    `input_pattern`     VARCHAR(512)  NULL DEFAULT NULL
+        COMMENT 'Axis 1: Extended PCRE regex with <:fn:> tokens for input parsing, masking, and validation',
+    `ui_widget`         VARCHAR(64)   NULL DEFAULT NULL
+        COMMENT 'Axis 2: Visual UI/UX entry assistant key compatible with uitype_id',
+    `duplicate_matcher` VARCHAR(64)   NULL DEFAULT NULL
+        COMMENT 'Axis 3a: Single-field duplicate normalization/fuzzy strategy key',
+    `duplicate_mode`    VARCHAR(16)   NOT NULL DEFAULT 'none'
+        COMMENT 'Axis 3b: Live and save-time duplicate policy (none, warn, block)',
     `validation_rules`  JSON          NULL DEFAULT NULL,
     `filter_options`    JSON          NULL DEFAULT NULL,
     `default_value`     VARCHAR(255)  NULL DEFAULT NULL,
@@ -117,3 +125,25 @@ CREATE TABLE IF NOT EXISTS `p_core_field_dependencies` (
 CREATE TABLE IF NOT EXISTS `h_core_field_dependencies` LIKE `p_core_field_dependencies`;
 CREATE TABLE IF NOT EXISTS `c_core_field_dependencies` LIKE `p_core_field_dependencies`;
 CREATE TABLE IF NOT EXISTS `s_core_field_dependencies` LIKE `p_core_field_dependencies`;
+
+-- ============================================================================
+-- Table Structure: p_core_duplicate_fingerprints (ESR Indexed SHA-256 Tokens)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS `p_core_duplicate_fingerprints` (
+    `id`             BIGINT UNSIGNED  NOT NULL AUTO_INCREMENT,
+    `module_id`      INT UNSIGNED     NOT NULL,
+    `record_id`      INT UNSIGNED     NOT NULL,
+    `field_key`      VARCHAR(64)      NOT NULL,
+    `token_hash`     CHAR(64)         NOT NULL COMMENT 'SHA-256 hex digest of normalized duplicate token',
+    `special_access` TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '0=Hidden, 1=Available, 2=Archived, 3=Deleted',
+    `updated_at`     DATETIME(6)      NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_dup_fp_mod_rec_fld` (`module_id`, `record_id`, `field_key`),
+    KEY `idx_dup_fp_esr_lookup` (`module_id`, `field_key`, `token_hash`, `special_access`),
+    KEY `idx_dup_fp_record` (`module_id`, `record_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `h_core_duplicate_fingerprints` LIKE `p_core_duplicate_fingerprints`;
+CREATE TABLE IF NOT EXISTS `c_core_duplicate_fingerprints` LIKE `p_core_duplicate_fingerprints`;
+CREATE TABLE IF NOT EXISTS `s_core_duplicate_fingerprints` LIKE `p_core_duplicate_fingerprints`;

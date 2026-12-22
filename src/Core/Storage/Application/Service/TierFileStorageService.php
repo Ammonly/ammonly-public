@@ -337,7 +337,7 @@ final readonly class TierFileStorageService
 
     private function resolveRootDirectory(): string
     {
-        $raw = $this->baseStorageRoot ?? (dirname(__DIR__, 4) . '/storage/tiers');
+        $raw = $this->baseStorageRoot ?? (dirname(__DIR__, 5) . '/storage/tiers');
         return rtrim(str_replace('\\', '/', $raw), '/');
     }
 

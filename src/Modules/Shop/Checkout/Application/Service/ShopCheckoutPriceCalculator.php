@@ -91,6 +91,7 @@ final readonly class ShopCheckoutPriceCalculator
             throw new ShopCheckoutException('Service is no longer available: ' . $item->itemName);
         }
         if ((string) ($item->attributesSnapshot['price_locked'] ?? '') !== '1') {
+            $item->attributesSnapshot['tax_class'] = $svc->taxClass;
             $this->applyItemPrice($item, $svc->salesPriceGross, $svc->salesPriceNet, $svc->taxRate);
         }
     }
@@ -135,6 +136,7 @@ final readonly class ShopCheckoutPriceCalculator
             ],
             $uid, $item->attributesSnapshot
         );
+        $item->attributesSnapshot['tax_class'] = $product->taxClass;
         $this->applyItemPrice($item, $effGross, $effNet, $product->taxRate);
     }
 
@@ -235,6 +237,9 @@ final readonly class ShopCheckoutPriceCalculator
             ];
             if (!empty($ci->attributesSnapshot['tax_calc_mode'])) {
                 $row['calculation_mode'] = (string) $ci->attributesSnapshot['tax_calc_mode'];
+            }
+            if (!empty($ci->attributesSnapshot['tax_class'])) {
+                $row['tax_class'] = (string) $ci->attributesSnapshot['tax_class'];
             }
 
             return $row;

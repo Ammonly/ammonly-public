@@ -35,7 +35,11 @@ use PDO;
  *     tax_code: string|null,
  *     tax_rates: list<array{id: int, tax_code: string, tax_name: string, rate_percent: float}>,
  *     unit: string,
- *     quantity_format: string
+ *     quantity_format: string,
+ *     pkwiu?: string,
+ *     cn_code?: string,
+ *     gtu_code?: string,
+ *     is_mpp_annex15?: int
  * }
  */
 final class InventoryCatalogProvider implements ResettableCacheInterface
@@ -236,6 +240,10 @@ final class InventoryCatalogProvider implements ResettableCacheInterface
             'tax_rates'       => [],
             'unit'            => $rowUnit,
             'quantity_format' => (string) ($r['quantity_format'] ?? $spec['format']),
+            'pkwiu'           => (string) ($r['pkwiu'] ?? ''),
+            'cn_code'         => (string) ($r['cn_code'] ?? ''),
+            'gtu_code'        => (string) ($r['gtu_code'] ?? ''),
+            'is_mpp_annex15'  => !empty($r['is_mpp_annex15']) ? 1 : 0,
         ];
     }
 
@@ -314,6 +322,10 @@ final class InventoryCatalogProvider implements ResettableCacheInterface
                 'tax_rates'       => $this->taxRateResolver->loadAllowedTaxRates($type, $itemId),
                 'unit'            => (string) ($row['unit'] ?? $defaultUnit),
                 'quantity_format' => (string) ($row['quantity_format'] ?? $defaultQtyFormat),
+                'pkwiu'           => (string) ($row['pkwiu'] ?? ''),
+                'cn_code'         => (string) ($row['cn_code'] ?? ''),
+                'gtu_code'        => (string) ($row['gtu_code'] ?? ''),
+                'is_mpp_annex15'  => !empty($row['is_mpp_annex15']) ? 1 : 0,
             ];
         }
     }

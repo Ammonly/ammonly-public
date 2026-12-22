@@ -46,7 +46,7 @@ final readonly class CentralEngineWebController
     private CentralModuleWorkspaceRenderer $workspaceRenderer;
 
     public function __construct(
-        private TwigEnvironment $twig, private Psr17Factory $psr17,
+        private TwigEnvironment $twig, Psr17Factory $psr17,
         private CentralEngineApiController $engineApi, private ?SessionInterface $session = null,
         ?RecordWidgetModuleConfigService $widgetsConfigService = null,
         ?CronActivityQueryService $cronActivityService = null,
@@ -99,7 +99,9 @@ final readonly class CentralEngineWebController
             ModuleNotFoundException | RecordNotFoundException
             | PermissionDeniedException | RemoteInstanceApiException $e
         ) {
-            return $this->mapWebExceptionResponse($e);
+            return $this->orchestrator->renderExceptionResponse(
+                $e, $request, $context, $this->resolveBasePath($request)
+            );
         }
     }
 
@@ -154,7 +156,9 @@ final readonly class CentralEngineWebController
             ModuleNotFoundException | RecordNotFoundException
             | PermissionDeniedException | RemoteInstanceApiException $e
         ) {
-            return $this->mapWebExceptionResponse($e);
+            return $this->orchestrator->renderExceptionResponse(
+                $e, $request, $context, $this->resolveBasePath($request)
+            );
         }
     }
 
@@ -213,8 +217,11 @@ final readonly class CentralEngineWebController
                 ->resolveWorkspaceTabs($module, 'detail', $context, $visRelKeys, $rawRequestedTab, $tabBadges);
             $resolvedTabs = array_map(static fn(RecordTabDescriptor $d): array => $d->toArray(), $tabState['tabs']);
             $extras = $this->engineApi->fetchTemplateExtras($module, $moduleName);
+            $fieldsList = is_array($moduleContext['fields'] ?? null) ? $moduleContext['fields'] : [];
+            $isStateLocked = $this->editGuard->isRecordStateLocked($moduleName, $record, $fieldsList, $context);
             $viewData = array_merge($moduleContext, $extras, [
                 'request' => $request, 'record' => $record, 'record_id' => $id, 'record_title' => $title,
+                'is_record_state_locked' => $isStateLocked,
                 'linked_emails' => $linkedEmails, 'linked_email' => $linkedEmails[0] ?? null,
                 'ticket_context' => $ticketContext, 'mailboxes' => $mailboxes,
                 'navigation' => $navigation, 'hierarchy' => $hierarchy,
@@ -237,7 +244,9 @@ final readonly class CentralEngineWebController
             ModuleNotFoundException | RecordNotFoundException
             | PermissionDeniedException | RemoteInstanceApiException $e
         ) {
-            return $this->mapWebExceptionResponse($e);
+            return $this->orchestrator->renderExceptionResponse(
+                $e, $request, $context, $this->resolveBasePath($request)
+            );
         }
     }
 
@@ -259,13 +268,15 @@ final readonly class CentralEngineWebController
             /** @var ModuleMetadata $module */
             $module = $moduleContext['module'];
             $record = $this->engineApi->fetchRecord($moduleName, $id, $context, $level);
-            $this->editGuard->assertCanEditRecord($moduleName, $record, $context, $module);
-            $title = $this->titleResolver->resolveTitle($moduleContext['fields'], $record, $id);
+            $targetField = isset($queryParams['field']) ? trim((string) $queryParams['field']) : '';
+            $fieldsList = is_array($moduleContext['fields'] ?? null) ? $moduleContext['fields'] : [];
+            $proposed = $targetField !== '' ? [$targetField => $record[$targetField] ?? null] : [];
+            $this->editGuard->assertCanEditRecord($moduleName, $record, $context, $module, $proposed, $fieldsList);
+            $title = $this->titleResolver->resolveTitle($fieldsList, $record, $id);
             $hierarchy = $this->engineApi->fetchHierarchy($moduleName, $id, $context, $level);
             $widgetsConfig = $this->widgetsConfigService->resolveModuleConfig(
                 $moduleName, $module->id, $context->actorUserId
             );
-            $targetField = isset($queryParams['field']) ? (string) $queryParams['field'] : '';
             $isModal = isset($queryParams['modal']) && (string) $queryParams['modal'] === '1';
             $isPopup = isset($queryParams['popup']) && (string) $queryParams['popup'] === '1';
             $template = match (true) {
@@ -292,7 +303,9 @@ final readonly class CentralEngineWebController
             ModuleNotFoundException | RecordNotFoundException
             | PermissionDeniedException | RemoteInstanceApiException $e
         ) {
-            return $this->mapWebExceptionResponse($e);
+            return $this->orchestrator->renderExceptionResponse(
+                $e, $request, $context, $this->resolveBasePath($request)
+            );
         }
     }
 
@@ -317,8 +330,8 @@ final readonly class CentralEngineWebController
         if (is_string($attr)) {
             return $attr;
         }
-        $globalBase = $this->twig->getGlobals()['base_path'] ?? null;
-        return is_string($globalBase) ? $globalBase : '';
+        $global = $this->twig->getGlobals()['base_path'] ?? null;
+        return is_string($global) ? $global : '';
     }
 
     private function resolveSession(ServerRequestInterface $request): ?SessionInterface
@@ -381,18 +394,5 @@ final readonly class CentralEngineWebController
         $enforced = $resolver->enforceForPanelModule($moduleName, $explicit);
 
         return $explicit !== null || !$enforced->isControlPlane() ? $enforced->value : null;
-    }
-
-    private function mapWebExceptionResponse(\Throwable $e): ResponseInterface
-    {
-        $status = match (true) {
-            $e instanceof ModuleNotFoundException, $e instanceof RecordNotFoundException => 404,
-            $e instanceof PermissionDeniedException => 403,
-            $e instanceof RemoteInstanceApiException
-                => in_array($e->getCode(), [401, 403, 404, 422, 503], true) ? $e->getCode() : 503,
-            default => 500,
-        };
-
-        return $this->psr17->createResponse($status);
     }
 }

@@ -8,6 +8,7 @@ namespace App\Modules\User\Invoices\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Application\Security\BusinessRecordStateLockGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\PrefixGeneratorService;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
@@ -15,21 +16,31 @@ use App\Core\Engine\Domain\Exception\RecordNotFoundException;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
+use App\Modules\User\InvoicePayments\Application\Service\InvoicePaymentSettlementService;
 use App\Modules\User\Invoices\Application\Security\InvoiceRecordAuthorizationGuard;
 use App\Modules\User\Invoices\Domain\Enum\CalculationBasis;
+use App\Modules\User\Invoices\Domain\Enum\InvoiceKind;
 use App\Modules\User\Invoices\Domain\Enum\InvoiceStatus;
 use App\Modules\User\Invoices\Domain\Enum\MarginProcedure;
 use App\Modules\User\Invoices\Domain\Event\InvoiceIssuedEvent;
 use App\Modules\User\Invoices\Domain\Exception\InvoiceDomainException;
 use App\Modules\User\Invoices\Domain\Policy\ImmutableInvoiceGuard;
 use App\Modules\User\Invoices\Domain\Repository\InvoicePersistenceRepositoryInterface;
+use App\Modules\User\Invoices\Domain\Service\AdvanceOrderAllocationCalculator;
+use App\Modules\User\Invoices\Domain\Service\CorrectionComparisonCalculator;
 use App\Modules\User\Invoices\Domain\Service\InvoiceTaxSummaryCalculator;
 use App\Modules\User\Invoices\Domain\ValueObject\InvoiceLineCalculationInput;
+use App\Modules\User\Invoices\Domain\ValueObject\InvoiceTaxSummaryResult;
+use App\Modules\User\Invoices\Infrastructure\Repository\SqlInvoicePersistenceRepository;
+use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
 use DateTimeImmutable;
+use Exception;
 use Psr\EventDispatcher\EventDispatcherInterface;
 
 /**
- * Coordinates the 5-stage Invoice workflow, gapless COMP/PERS series numbering, and FA(3) XML freeze.
+ * Coordinates the 5-stage Invoice workflow, gapless series numbering on `accepted`,
+ * ROZ advance bucket hydration, and immutable FA(3) v1-0E XML freeze.
  */
 final readonly class InvoiceApprovalAndIssuanceService
 {
@@ -44,6 +55,9 @@ final readonly class InvoiceApprovalAndIssuanceService
         private ?PermissionGuard $permissionGuard = null,
         private ?MetadataRepositoryInterface $metadataRepository = null,
         private ?EventDispatcherInterface $eventDispatcher = null,
+        private AdvanceOrderAllocationCalculator $advanceAllocator = new AdvanceOrderAllocationCalculator(),
+        private ?InvoicePaymentSettlementService $paymentSettlementService = null,
+        private BusinessRecordStateLockGuard $stateLockGuard = new BusinessRecordStateLockGuard(),
     ) {
     }
 
@@ -62,57 +76,57 @@ final readonly class InvoiceApprovalAndIssuanceService
         $this->assertWorkflowPermissions($targetStatus, $context);
 
         $result = $this->repository->runInTransaction(function () use (
-            $invoiceId,
-            $targetStatus,
-            $context,
-            $moduleFields
+            $invoiceId, $targetStatus, $context, $moduleFields
         ): array {
-            $invoice = $this->repository->findInvoiceById($invoiceId, true);
-            if ($invoice === null) {
-                throw RecordNotFoundException::forId('invoices', $invoiceId);
-            }
-
+            $invoice = $this->repository->findInvoiceById($invoiceId, true)
+                ?? throw RecordNotFoundException::forId('invoices', $invoiceId);
             InvoiceRecordAuthorizationGuard::assertRecordAccessible(
-                $invoice,
-                'invoices',
-                $context,
-                $this->permissionGuard,
-                'write'
+                $invoice, 'invoices', $context, $this->permissionGuard, 'write'
             );
+            $currentStatus = (string) ($invoice['invoice_status'] ?? '');
+            if ($currentStatus === InvoiceStatus::Accepted->value && $targetStatus === InvoiceStatus::Accepted) {
+                throw InvoiceDomainException::immutableRecord((string) ($invoice['invoice_number'] ?? "#{$invoiceId}"));
+            }
             $this->immutableGuard->assertUpdateAllowed($invoice, ['invoice_status' => $targetStatus->value]);
+            $this->assertDeclarativePicklistTransitionAllowed($invoice, $targetStatus, $context, $moduleFields);
 
             $lines = $this->repository->findInvoiceLines($invoiceId);
             if ($targetStatus === InvoiceStatus::Verification || $targetStatus === InvoiceStatus::PendingApproval) {
                 $this->preFlightValidator->assertValid($invoice, $lines);
-                $this->repository->updateInvoiceFields($invoiceId, ['invoice_status' => $targetStatus->value]);
-
-                return array_merge($invoice, ['invoice_status' => $targetStatus->value]);
-            }
-
-            if ($targetStatus === InvoiceStatus::Accepted) {
+            } elseif ($targetStatus === InvoiceStatus::Accepted) {
                 return $this->approveAndFreezeXml($invoiceId, $invoice, $lines, $context, $moduleFields);
             }
-
             $this->repository->updateInvoiceFields($invoiceId, ['invoice_status' => $targetStatus->value]);
 
             return array_merge($invoice, ['invoice_status' => $targetStatus->value]);
         });
 
-        if ($targetStatus === InvoiceStatus::Accepted && $this->eventDispatcher !== null) {
-            $this->eventDispatcher->dispatch(new InvoiceIssuedEvent(
-                invoiceId: $invoiceId,
-                invoiceNumber: (string) ($result['invoice_number'] ?? ''),
-                invoiceKind: (string) ($result['invoice_kind'] ?? 'VAT'),
-                buyerEntityType: (string) ($result['buyer_entity_type'] ?? 'company'),
-                currency: (string) ($result['currency'] ?? ''),
-                grandTotal: (string) ($result['grand_total'] ?? '0.00'),
-                xmlSha256Hex: (string) ($result['ksef_xml_sha256'] ?? ''),
-                actorUserId: max(1, $context->actorUserId),
-                orderId: !empty($result['order_id']) ? (int) $result['order_id'] : null,
-            ));
-        }
+        $this->dispatchTransitionEvents($invoiceId, $targetStatus, $result, $context);
 
         return $result;
+    }
+
+    /** @param array<string, mixed> $result */
+    private function dispatchTransitionEvents(
+        int $invoiceId, InvoiceStatus $targetStatus, array $result, PermissionContext $context,
+    ): void {
+        if ($this->eventDispatcher === null) {
+            return;
+        }
+        if ($targetStatus === InvoiceStatus::Accepted) {
+            $this->eventDispatcher->dispatch(new InvoiceIssuedEvent(
+                $invoiceId, (string) ($result['invoice_number'] ?? ''),
+                (string) ($result['invoice_kind'] ?? 'VAT'), (string) ($result['buyer_entity_type'] ?? 'company'),
+                (string) ($result['currency'] ?? ''), (string) ($result['grand_total'] ?? '0.00'),
+                (string) ($result['ksef_xml_sha256'] ?? ''), max(1, $context->actorUserId),
+                !empty($result['order_id']) ? (int) $result['order_id'] : null,
+            ));
+        }
+        $this->eventDispatcher->dispatch(new \App\Core\Engine\Domain\Event\RecordUpdatedEvent(
+            'invoices', $invoiceId,
+            ['invoice_status' => ['old' => $result['previous_status'] ?? null, 'new' => $targetStatus->value]],
+            $context,
+        ));
     }
 
     private function assertWorkflowPermissions(InvoiceStatus $targetStatus, PermissionContext $context): void
@@ -127,80 +141,206 @@ final readonly class InvoiceApprovalAndIssuanceService
     }
 
     /**
+     * @param array<string, mixed>      $invoice
+     * @param array<int, FieldMetadata> $moduleFields
+     */
+    private function assertDeclarativePicklistTransitionAllowed(
+        array $invoice, InvoiceStatus $targetStatus, PermissionContext $context, array $moduleFields,
+    ): void {
+        $reason = $this->stateLockGuard->detectMutationBlockReason(
+            'invoices', $invoice, 'edit', ['invoice_status' => $targetStatus->value],
+            $moduleFields, $context, $this->permissionGuard
+        );
+        if ($reason === null) {
+            return;
+        }
+        if (str_starts_with($reason, 'STATUS_TRANSITION_PERMISSION_DENIED:')
+            || str_starts_with($reason, 'STATUS_UNLOCK_PERMISSION_DENIED:')
+        ) {
+            throw PermissionDeniedException::superuserRequired('invoices');
+        }
+        $currentStatus = (string) ($invoice['invoice_status'] ?? InvoiceStatus::Draft->value);
+        throw InvoiceDomainException::invalidStatusTransition($currentStatus, $targetStatus->value);
+    }
+
+    /**
      * @param array<string, mixed>       $invoice
      * @param list<array<string, mixed>> $lines
      * @param array<int, FieldMetadata>  $moduleFields
      * @return array<string, mixed>
      */
     private function approveAndFreezeXml(
-        int $invoiceId,
-        array $invoice,
-        array $lines,
-        PermissionContext $context,
-        array $moduleFields,
+        int $invoiceId, array $invoice, array $lines, PermissionContext $context, array $moduleFields,
     ): array {
         $assignedNumber = $this->resolveIssuedSeriesNumber($invoice, $moduleFields);
         $invoice['invoice_number'] = $assignedNumber;
 
-        $this->preFlightValidator->assertValid($invoice, $lines);
+        $kind = InvoiceKind::tryFrom((string) ($invoice['invoice_kind'] ?? 'VAT')) ?? InvoiceKind::Vat;
+        [$advanceRefs, $advanceBuckets] = $this->resolveSettlementAdvances($invoiceId, $invoice, $kind);
+        if ($advanceRefs !== []) {
+            $invoice['advance_references'] = $advanceRefs;
+        }
+        if ($this->paymentSettlementService !== null) {
+            $payCtx = $this->paymentSettlementService->buildFa3PaymentContextForInvoice($invoiceId);
+            if (empty($invoice['partial_payments']) && $payCtx['partial_payments'] !== []) {
+                $invoice['partial_payments'] = $payCtx['partial_payments'];
+            }
+            if (empty($invoice['ksef_payment_id']) && $payCtx['ksef_payment_id'] !== null) {
+                $invoice['ksef_payment_id'] = $payCtx['ksef_payment_id'];
+            }
+        }
 
-        $defaultBasis = CalculationBasis::tryFrom((string) ($invoice['calculation_basis'] ?? 'net'))
-            ?? CalculationBasis::Net;
-        $margin = MarginProcedure::tryFrom((string) ($invoice['margin_procedure'] ?? 'none'))
-            ?? MarginProcedure::None;
-        $inputs = array_map(
-            static fn(array $row): InvoiceLineCalculationInput => InvoiceLineCalculationInput::fromArray(
-                $row,
-                $defaultBasis
-            ),
-            $lines
+        [$summary, $xmlLines] = $this->calculateApprovalSummaryAndXmlLines(
+            $invoiceId, $invoice, $lines, $kind, $advanceBuckets
         );
+        $invoice['grand_total'] = $summary->payableAfterAdvancesGross;
 
-        $summary = $this->calculator->calculate(
-            $inputs,
-            (string) ($invoice['currency'] ?? 'PLN'),
-            (string) ($invoice['exchange_rate'] ?? '1.000000'),
-            $margin,
-            (string) ($invoice['advance_deducted_gross'] ?? '0.00'),
-        );
+        $this->preFlightValidator->assertValid($invoice, $xmlLines);
 
-        $compiled = $this->xmlSerializer->serialize($invoice, $summary->calculatedLines, $summary);
+        $compiled = $this->xmlSerializer->serialize($invoice, $xmlLines, $summary);
         $this->xsdValidator->assertValidXml($compiled['xml']);
 
         $nowStr = (new DateTimeImmutable())->format('Y-m-d H:i:s.u');
         $ksefMode = (string) ($invoice['ksef_issue_mode'] ?? 'outside_ksef');
-        $ksefStatus = $ksefMode === 'outside_ksef' ? 'not_applicable' : 'pending';
+        $ksefStatus = match (true) {
+            $ksefMode === 'outside_ksef' => 'not_applicable',
+            in_array($ksefMode, ['offline24', 'offline_unavailable', 'emergency'], true) => 'offline_pending',
+            default => 'pending',
+        };
+
+        $paidAmount = BigDecimal::of((string) ($invoice['paid_amount'] ?? '0.00'));
+        $payable = BigDecimal::of($summary->payableAfterAdvancesGross);
+        $remaining = $payable->minus($paidAmount);
+        if ($remaining->isNegative() && !$payable->isNegative()) {
+            $remaining = BigDecimal::zero();
+        }
 
         $changes = [
-            'invoice_number' => $assignedNumber,
-            'invoice_status' => InvoiceStatus::Accepted->value,
-            'subtotal' => $summary->subtotalNet,
-            'discount_total' => $summary->discountTotal,
-            'tax_total' => $summary->taxTotal,
-            'tax_total_pln' => $summary->taxTotalPln,
+            'invoice_number' => $assignedNumber, 'invoice_status' => InvoiceStatus::Accepted->value,
+            'subtotal' => $summary->subtotalNet, 'discount_total' => $summary->discountTotal,
+            'tax_total' => $summary->taxTotal, 'tax_total_pln' => $summary->taxTotalPln,
             'grand_total' => $summary->payableAfterAdvancesGross,
+            'remaining_amount' => $remaining->toScale(2, RoundingMode::HalfUp)->__toString(),
+            'tax_buckets_json' => json_encode($summary->rateBuckets, JSON_THROW_ON_ERROR),
             'is_split_payment_p18a' => $summary->requiresSplitPaymentMpp
-                ? 1
-                : (int) ($invoice['is_split_payment_p18a'] ?? 0),
-            'ksef_xml_sha256' => $compiled['sha256_hex'],
-            'ksef_sync_status' => $ksefStatus,
-            'accepted_at' => $nowStr,
-            'accepted_by' => max(1, $context->actorUserId),
-            'is_immutable' => 1,
+                ? 1 : (int) ($invoice['is_split_payment_p18a'] ?? 0),
+            'ksef_xml_sha256' => $compiled['sha256_hex'], 'ksef_sync_status' => $ksefStatus,
+            'accepted_at' => $nowStr, 'accepted_by' => max(1, $context->actorUserId), 'is_immutable' => 1,
         ];
 
         $this->repository->updateInvoiceFields($invoiceId, $changes);
         $this->repository->saveFrozenKsefDocument(
-            $invoiceId,
-            $compiled['xml'],
-            $compiled['sha256_hex'],
-            $compiled['sha256_base64url'],
+            $invoiceId, $compiled['xml'], $compiled['sha256_hex'], $compiled['sha256_base64url']
+        );
+        if ($kind === InvoiceKind::Advance && !empty($invoice['order_id'])) {
+            $order = $this->repository->findOrderById((int) $invoice['order_id'], true);
+            if ($order !== null) {
+                $adv = BigDecimal::of((string) ($order['invoiced_advance_gross'] ?? '0.00'))->plus($payable);
+                $this->repository->updateOrderInvoicingState((int) $invoice['order_id'], [
+                    'invoiced_advance_gross' => $adv->toScale(2, RoundingMode::HalfUp)->__toString(),
+                ]);
+            }
+        }
+        return array_merge($invoice, $changes, [
+            'fa3_xml' => $compiled['xml'], 'xml_sha256_base64url' => $compiled['sha256_base64url'],
+        ]);
+    }
+
+    /**
+     * @param array<string, mixed>                $invoice
+     * @param list<array<string, mixed>>          $lines
+     * @param array<string, array<string, mixed>> $advanceBuckets
+     * @return array{0: InvoiceTaxSummaryResult, 1: list<array<string, mixed>>}
+     */
+    private function calculateApprovalSummaryAndXmlLines(
+        int $invoiceId,
+        array $invoice,
+        array $lines,
+        InvoiceKind $kind,
+        array $advanceBuckets,
+    ): array {
+        $defaultBasis = CalculationBasis::tryFrom((string) ($invoice['calculation_basis'] ?? 'net'))
+            ?? CalculationBasis::Net;
+        $margin = MarginProcedure::tryFrom((string) ($invoice['margin_procedure'] ?? 'none'))
+            ?? MarginProcedure::None;
+        $currency = (string) ($invoice['currency'] ?? 'PLN');
+        $exchangeRate = (string) ($invoice['exchange_rate'] ?? '1.000000');
+
+        $hasBefore = array_any($lines, static fn (array $r): bool => ((int) ($r['is_before_correction'] ?? 0)) === 1);
+        if ($kind->isCorrection() && !$hasBefore) {
+            $prevId = $this->resolvePrecedingInvoiceId($invoiceId, $invoice);
+            $beforeLines = $prevId !== null && $prevId > 0 ? $this->repository->findInvoiceLines($prevId) : [];
+            if ($beforeLines !== []) {
+                $comp = (new CorrectionComparisonCalculator($this->calculator))
+                    ->compare($beforeLines, $lines, $defaultBasis, $currency, $exchangeRate, $margin);
+
+                return [$comp['delta_summary'], $comp['fa3_lines']];
+            }
+        }
+
+        $inputs = array_map(
+            static fn (array $r): InvoiceLineCalculationInput => InvoiceLineCalculationInput::fromArray(
+                $r,
+                $defaultBasis
+            ),
+            $lines
+        );
+        $advDeducted = (string) ($invoice['advance_deducted_gross'] ?? '0.00');
+        $summary = $this->calculator->calculate(
+            $inputs, $currency, $exchangeRate, $margin, $advDeducted, $advanceBuckets
         );
 
-        return array_merge($invoice, $changes, [
-            'fa3_xml' => $compiled['xml'],
-            'xml_sha256_base64url' => $compiled['sha256_base64url'],
-        ]);
+        return [$summary, $summary->calculatedLines];
+    }
+
+    /** @param array<string, mixed> $invoice */
+    private function resolvePrecedingInvoiceId(int $invoiceId, array $invoice): ?int
+    {
+        if ($this->repository instanceof SqlInvoicePersistenceRepository) {
+            return $this->repository->findPrecedingAcceptedStateInvoiceId($invoiceId, $invoice);
+        }
+
+        return !empty($invoice['corrected_invoice_id']) ? (int) $invoice['corrected_invoice_id'] : null;
+    }
+
+    /**
+     * @param array<string, mixed> $invoice
+     * @return array{0: list<array<string, mixed>>, 1: array<string, array<string, string>>}
+     */
+    private function resolveSettlementAdvances(int $invoiceId, array $invoice, InvoiceKind $kind): array
+    {
+        if (!$kind->isSettlement()) {
+            return [[], []];
+        }
+        $existingRefs = isset($invoice['advance_references']) && is_array($invoice['advance_references'])
+            ? $invoice['advance_references']
+            : [];
+        $allocRows = $this->repository->findAdvanceAllocationsForSettlement($invoiceId);
+        if ($allocRows === []) {
+            return [$existingRefs, []];
+        }
+
+        $refs = [];
+        $pseudoAdvances = [];
+        foreach ($allocRows as $row) {
+            $rawKsef = !empty($row['live_ksef_no']) ? $row['live_ksef_no'] : ($row['advance_ksef_number'] ?? '');
+            $ksefNo = trim((string) $rawKsef) !== '' ? (string) $rawKsef : null;
+            $advNo = (string) ($row['advance_invoice_number'] ?? '');
+            $refs[] = ['invoice_number' => $advNo, 'ksef_number' => $ksefNo];
+            $pseudoAdvances[] = [
+                'id' => (int) ($row['advance_invoice_id'] ?? 0), 'invoice_number' => $advNo,
+                'ksef_number' => $ksefNo, 'subtotal' => (string) ($row['allocated_net'] ?? '0.00'),
+                'tax_total' => (string) ($row['allocated_tax'] ?? '0.00'),
+                'grand_total' => (string) ($row['allocated_gross'] ?? '0.00'),
+                'tax_buckets_json' => $row['tax_buckets_json'] ?? null,
+            ];
+        }
+
+        $agg = $kind === InvoiceKind::Settlement
+            ? $this->advanceAllocator->aggregatePriorAdvances($pseudoAdvances)
+            : ['deducted_buckets' => []];
+
+        return [$refs, $agg['deducted_buckets']];
     }
 
     /**
@@ -246,7 +386,7 @@ final readonly class InvoiceApprovalAndIssuanceService
         }
         try {
             return new DateTimeImmutable($trimmed);
-        } catch (\Exception) {
+        } catch (Exception) {
             throw InvoiceDomainException::validationFailed([
                 sprintf('invalid_issue_date: Invoice issue_date "%s" is not a valid calendar date.', $trimmed),
             ]);

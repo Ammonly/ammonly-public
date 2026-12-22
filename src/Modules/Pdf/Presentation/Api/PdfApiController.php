@@ -16,6 +16,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Template\Application\Service\TemplateCompilerService;
 use App\Core\Template\Application\Service\TemplateVariableResolver;
 use App\Core\Template\Application\Service\TemplateVariableResolverInterface;
+use App\Modules\Pdf\Application\Service\PdfExportAccessPolicy;
 use App\Modules\Pdf\Application\Service\PdfGeneratorServiceInterface;
 use App\Modules\Pdf\Domain\Model\PdfTemplate;
 use App\Modules\Pdf\Domain\Repository\PdfTemplateRepositoryInterface;
@@ -78,18 +79,10 @@ final readonly class PdfApiController
 
         $templates = $this->repository->findAllActiveByModule($module, $lang);
         $guard = $this->permissionGuard;
+        $policy = new PdfExportAccessPolicy();
         $data = [];
         foreach ($templates as $tpl) {
-            if ($guard === null) {
-                continue;
-            }
-            $subject = array_merge($tpl->toArray(), [
-                'module'         => self::TEMPLATES_MODULE,
-                'module_name'    => self::TEMPLATES_MODULE,
-                'special_access' => $tpl->recordStatus,
-                'co_owners'      => $tpl->coOwners,
-            ]);
-            if ($guard->canRecord($ctx, $subject, 'read')) {
+            if ($guard !== null && $guard->canRecord($ctx, $policy->buildTemplateRecordSubject($tpl), 'read')) {
                 $data[] = $tpl->toArray();
             }
         }
@@ -278,21 +271,11 @@ final readonly class PdfApiController
         if ($template === null) {
             return $this->jsonError($this->responseFactory, self::ERR_TEMPLATE_NOT_FOUND, 404);
         }
-        $tplModule = strtolower(trim($template->targetModule));
-        $mismatch = $expectedModule !== null
-            && $tplModule !== ''
-            && $tplModule !== 'global'
-            && $tplModule !== $expectedModule;
-        if ($mismatch) {
+        $policy = new PdfExportAccessPolicy();
+        if ($expectedModule !== null && !$policy->isTemplateCompatibleWithModule($template, $expectedModule)) {
             return $this->jsonError($this->responseFactory, 'Template does not match requested module.', 403);
         }
-
-        $subject = array_merge($template->toArray(), [
-            'module'         => self::TEMPLATES_MODULE,
-            'module_name'    => self::TEMPLATES_MODULE,
-            'special_access' => $template->recordStatus,
-            'co_owners'      => $template->coOwners,
-        ]);
+        $subject = $policy->buildTemplateRecordSubject($template);
 
         return ($this->permissionGuard !== null && $this->permissionGuard->canRecord($context, $subject, $operation))
             ? null

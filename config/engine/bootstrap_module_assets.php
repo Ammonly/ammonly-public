@@ -236,6 +236,23 @@ return [
     'view_templates' => [
         'grid_scripts' => ['/assets/engine/record/template-import-modal.js'],
     ],
+    'invoices' => [
+        'supports_ksef_sync'    => true,
+        'supports_ksef_qr_scan' => true,
+        'ksef_inbound_sync'     => false,
+        'grid_scripts'          => ['/assets/engine/ksef/ksef-modals.js'],
+        'detail_scripts'        => ['/assets/engine/ksef/ksef-modals.js'],
+    ],
+    'cost_invoices' => [
+        'supports_ksef_sync'    => true,
+        'supports_ksef_qr_scan' => true,
+        'ksef_inbound_sync'     => true,
+        'grid_scripts'          => ['/assets/engine/ksef/ksef-modals.js'],
+        'detail_scripts'        => ['/assets/engine/ksef/ksef-modals.js'],
+    ],
+    'invoice_payments' => [
+        'detail_scripts' => ['/assets/engine/accounting/payment-line-settlement.js'],
+    ],
     'automation_queue' => ['disable_engine_create' => true],
     'data_mapping'     => ['disable_engine_create' => true],
     'server_instances' => ['disable_engine_create' => true],

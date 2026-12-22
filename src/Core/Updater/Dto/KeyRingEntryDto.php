@@ -35,6 +35,7 @@ final readonly class KeyRingEntryDto
         'public/**',
         'profiles/**',
         'config/routes/**',
+        'extensions/release/transitions/*',
     ];
 
     /** @var list<string> Exact files permanently off-limits to `hotfix` signing keys. */

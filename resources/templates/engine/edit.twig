@@ -152,7 +152,14 @@
     <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record-timeline.js') }}" defer></script>
 {% endif %}
 <script {{ csp_script_attr() }}
+        src="{{ asset('/assets/engine/uitypes/counterparty-roles.js') }}" defer></script>
+<script {{ csp_script_attr() }}
         src="{{ asset('/assets/engine/record/record-registry-and-duplicates.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/js/engine-datetime-picker.js') }}" defer></script>
+<script {{ csp_script_attr() }}
+        src="{{ asset('/assets/engine/record/engine-field-pattern-core.js') }}" defer></script>
+<script {{ csp_script_attr() }}
+        src="{{ asset('/assets/engine/record/engine-field-mechanisms.js') }}" defer></script>
 {% if module.isCalendarModule() or module.hasCalendar %}
     <script {{ csp_script_attr() }}
             src="{{ asset('/assets/vendor/event-calendar/event-calendar.min.js') }}" defer></script>

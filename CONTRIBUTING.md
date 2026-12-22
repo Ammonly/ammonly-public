@@ -88,6 +88,9 @@ your report:
   diff, verifies runtime behavior against edge cases, and takes full responsibility for accuracy and security.
 - **Conventional Commits**: Format commit titles as `feat(scope): ...`, `fix(scope): ...`, `refactor(scope): ...`,
   `docs(scope): ...`, or `perf(scope): ...`.
-- **Licensing**: By submitting a contribution to this repository, you confirm that you have the legal right to submit
-  the work and agree that your contribution may be distributed under the repository's licensing model (`LICENSE`,
-  `licenses/TERMS.md`, and `licenses/LICENSE-GPL`).
+- **Licensing & Relicensing Grant ([`licenses/CLA.md`](licenses/CLA.md))**: Pull Requests without an accepted CLA
+  checkbox will not be merged. By submitting a contribution and checking the **CLA & Relicensing Grant** box in the Pull
+  Request template, you confirm that you hold all necessary legal and licensing rights to the submitted code and
+  irrevocably grant `ammonly.com` permission to include, modify, and distribute it under the current licensing model
+  (`LICENSE`, `licenses/TERMS.md`, and `licenses/LICENSE-GPL`) as well as under **any other license** under which
+  `ammonly.com` distributes the system in the future, in accordance with [`licenses/CLA.md`](licenses/CLA.md).

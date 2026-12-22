@@ -8,6 +8,7 @@ namespace App\Core\DataExchange\Domain\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Domain\Contract\FieldPatternEvaluatorInterface;
 use App\Core\Engine\Domain\Contract\UiTypeImportValidatorLookupInterface;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 
@@ -22,6 +23,9 @@ final readonly class UiTypeImportValidator
     private const int DEFAULT_TEXT_MAX_LENGTH = 65535;
     private const int INT32_MAX = 2147483647;
     private const int INT32_MIN = -2147483648;
+    private const string INT64_MAX_DIGITS = '9223372036854775807';
+    private const string INT64_MIN_DIGITS = '9223372036854775808';
+    private const string NBSP = "\xc2\xa0";
     private const string HTTPS_SCHEME = 'https://';
 
     private ImportDateNormalizer $dateNormalizer;
@@ -29,6 +33,7 @@ final readonly class UiTypeImportValidator
     public function __construct(
         ?ImportDateNormalizer $dateNormalizer = null,
         private ?UiTypeImportValidatorLookupInterface $registry = null,
+        private ?FieldPatternEvaluatorInterface $patternEvaluator = null,
     ) {
         $this->dateNormalizer = $dateNormalizer ?? new ImportDateNormalizer();
     }
@@ -51,16 +56,21 @@ final readonly class UiTypeImportValidator
                 : ['valid' => true, 'value' => null, 'error' => null];
         }
 
-        $registeredValidator = $this->registry?->getImportValidator($field->uitypeName);
-        if ($registeredValidator !== null) {
-            return $registeredValidator->validateAndNormalize($stringVal, $field);
+        [$patternError, $stringVal] = $this->applyFieldPattern($stringVal, $field);
+        if ($patternError !== null) {
+            return ['valid' => false, 'value' => null, 'error' => $patternError];
         }
 
-        return match ($field->uitypeName) {
+        $registeredValidator = $this->registry?->getImportValidator($field->uitypeName);
+
+        return $registeredValidator !== null
+            ? $registeredValidator->validateAndNormalize($stringVal, $field)
+            : match ($field->uitypeName) {
             'email_input'                      => $this->validateEmail($stringVal, $field),
             'phone_input'                      => $this->validatePhone($stringVal, $field),
             'url_input'                        => $this->validateUrl($stringVal, $field),
             'integer_number', 'user_reference' => $this->validateInteger($stringVal, $field),
+            'bigint_number'                    => $this->validateBigInteger($stringVal, $field),
             'currency_amount', 'currency_input', 'decimal_number' =>
                 $this->validateDecimal($stringVal, $field),
             'date_picker'                      => $this->dateNormalizer->validateDate($stringVal, $field),
@@ -150,7 +160,7 @@ final readonly class UiTypeImportValidator
     /** @return array{valid: bool, value: mixed, error: string|null} */
     private function validateInteger(string $value, FieldMetadata $field): array
     {
-        $cleaned = str_replace([' ', "\xc2\xa0", '_'], '', $value);
+        $cleaned = str_replace([' ', self::NBSP, '_'], '', $value);
         if (preg_match('/^-?[1-9]\d{0,2}(?:,\d{3})+$/', $cleaned) === 1) {
             $cleaned = str_replace(',', '', $cleaned);
         }
@@ -177,10 +187,42 @@ final readonly class UiTypeImportValidator
     }
 
     /** @return array{valid: bool, value: mixed, error: string|null} */
+    private function validateBigInteger(string $value, FieldMetadata $field): array
+    {
+        $cleaned = str_replace([' ', self::NBSP, '_'], '', $value);
+        if (preg_match('/^-?[1-9]\d{0,2}(?:,\d{3})+$/', $cleaned) === 1) {
+            $cleaned = str_replace(',', '', $cleaned);
+        }
+
+        $error = $this->resolveBigIntegerError($cleaned, $field);
+        if ($error !== null) {
+            return ['valid' => false, 'value' => null, 'error' => $error];
+        }
+
+        $digits = ltrim(ltrim($cleaned, '-'), '0');
+        $sign = str_starts_with($cleaned, '-') && $digits !== '' ? '-' : '';
+
+        return ['valid' => true, 'value' => $sign . ($digits !== '' ? $digits : '0'), 'error' => null];
+    }
+
+    private function resolveBigIntegerError(string $cleaned, FieldMetadata $field): ?string
+    {
+        if (preg_match('/^-?\d+$/', $cleaned) !== 1) {
+            return "'{$field->label}' must be an integer number.";
+        }
+
+        $digits = ltrim(ltrim($cleaned, '-'), '0');
+        $limit = str_starts_with($cleaned, '-') ? self::INT64_MIN_DIGITS : self::INT64_MAX_DIGITS;
+        $exceeds = strlen($digits) > 19 || (strlen($digits) === 19 && strcmp($digits, $limit) > 0);
+
+        return $exceeds ? "Integer in '{$field->label}' exceeds 64-bit numeric limits." : null;
+    }
+
+    /** @return array{valid: bool, value: mixed, error: string|null} */
     private function validateDecimal(string $value, FieldMetadata $field): array
     {
         $clean = str_replace(
-            [' ', "\xc2\xa0", "z\u{0142}", 'PLN', '$', '€', 'EUR', '£', 'GBP', 'CHF', '%'],
+            [' ', self::NBSP, "z\u{0142}", 'PLN', '$', '€', 'EUR', '£', 'GBP', 'CHF', '%'],
             '',
             $value
         );
@@ -334,5 +376,16 @@ final readonly class UiTypeImportValidator
         }
 
         return ['valid' => true, 'value' => $clean, 'error' => null];
+    }
+
+    /** @return array{0: ?string, 1: string} */
+    private function applyFieldPattern(string $value, FieldMetadata $field): array
+    {
+        if ($this->patternEvaluator === null || $field->inputPattern === null || $field->inputPattern === '') {
+            return [null, $value];
+        }
+        $res = $this->patternEvaluator->evaluateToTuple($field->inputPattern, $value, [], $field->label);
+
+        return $res['valid'] ? [null, $res['value']] : [$res['error'] ?? 'Invalid format.', $value];
     }
 }

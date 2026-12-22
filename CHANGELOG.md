@@ -7,6 +7,79 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.0.20] - 2026-12-22 (Early Public Preview — Testing Only, Not for Production)
+
+> [!WARNING]
+> **Early Testing & Architecture Review Release (`v0.0.20`):** Intended strictly for sandbox evaluation and community
+> security/architecture feedback — **not for live production use**. Distributed as **strictly ONE self-contained
+> universal archive** (`ammonly-v0.0.20.zip`, zero detached `.sig` / `.sha256` / `.sbom` sidecars) embedding the
+> `AMMONLY-ENVELOPE-v1:` Ed25519 / hybrid PQC EOCD signature, signed `manifest.json`, and CycloneDX 1.5 `sbom.cdx.json`
+> for both fresh installations and sequential `0.0.19 -> 0.0.20` in-place upgrades.
+
+### Security
+
+- **Post-Quantum Cryptography Hardening, Encrypted Session Payloads & Centralized Argon2id Hashing**: Added hybrid
+  `ed25519-mldsa65` (`Ed25519` + NIST FIPS 204 `ML-DSA-65`) TUF package and keyring signing/verification, Nginx TLS 1.3
+  `X25519MLKEM768` hybrid ECDH key exchange, and HNDL-resistant `AES-256-GCM` + `HMAC-SHA256` cluster pairing
+  (`ClusterPqcHandshakeCipher` with 4096-bit RSA fallback); encrypted `{prefix}mod_user_sessions.data` at rest with
+  `AES-256-GCM` (`HKDF-SHA256`) bound to `{tier}:session:{sessionId}` AAD; centralized Argon2id password hashing via
+  `PasswordTimingEqualizer` across `InitialUserProvisioner`, identity enrichment, SSO/AI/sync/guest provisioners, and
+  transparent login-time rehashing; and upgraded `twig/twig` to `v3.32.1` alongside Yii3 packages.
+- **Accounting Structure/Company/Payment CBAC, Strict Tier Prefix Resolution & Pre-Validated Uploads**: Enforced
+  structure, recipient/payer company (`Podmiot3`), and writable payment authorization across KSeF readiness/sync,
+  accounting document saves, and transactional M:M payment linking (`create_invoice_correction` and
+  `generate_invoice_from_order` capability codes), preserved `co_owners` in `PdfExportAccessPolicy`, routed
+  `OpenApiDocAccessGuard` denials through `ApiJsonResponder` (RFC 9457), failed closed on unknown tier `table_prefix`
+  values in `AppTier::fromPrefix()`, `CliKernel`, `bin/mail-scanner`, and `CronRunner`, and pre-validated Storefront
+  complaint `defect_photo` uploads via `ShopMagicByteUploadValidator` prior to record creation.
+
+### Added
+
+- **5-Module CRM Accounting Suite, FA(3) `1-0E` KSeF `v2.11.0` Sandbox, Per-Line Settlements & Finance 360**: Introduced
+  the CRM Accounting suite — `#70` Sales Invoices (`VAT`, `ZAL`, `ROZ`, `UPR`, `KOR`, `KOR_ZAL`, `KOR_ROZ`), `#72` Cost
+  Invoices (inventory lines, Subject2/Subject3 sync, QR `KOD I`/`KOD II` verification), `#73` Proforma Invoices
+  (1-click `ZAL`/`VAT` conversion with payment carry-over), `#74` Invoice Payments (`c_rel_payment_line_allocations`
+  per-line FIFO settlements across `#70`/`#72`/`#73`/`#69`, `MPP`, `ZaplataCzesciowa`, `IPKSeF`), and `#110` Bank
+  Accounts (`TRachunekBankowy` / factor accounts) — with UIType `7012` (`party_snapshot`), Finance 360 (`finance_360`)
+  tabs, `Po korekcie` branched correction trees (`CorrectionComparisonCalculator`), and Panel `#80` KSeF `v2.11.0`
+  mock/sandbox integration streaming redacted telemetry unidirectionally to Panel `#1063` (`/logs/ksef`).
+- **3-Axis Field Input Mechanisms, `<:fn:>` Smart Patterns, Live Duplicate Detection & EU OSS / EC TEDB Tax Engine**:
+  Implemented declarative Module `#10` field mechanisms (`input_pattern`, `ui_widget`, `duplicate_matcher`,
+  `duplicate_mode`) with Yii3 `RulesDumper` export, Framer-style datetime picker, contextual NRB/IBAN normalization, and
+  CBAC/BOLA-safe live duplicate preview and save-time blocking; added canonical `TaxRateClass` tiers (`standard`,
+  `reduced`, `super_reduced`, `parking`, `zero`, `exempt`) for EU OSS VAT determination, SSRF-pinned European Commission
+  TEDB VAT synchronization (`eu_tedb_vat` in `#80` Integrations, inactive by default), dated fiscal FX rate
+  triangulation (`FiscalExchangeRateResolver` for NBP/ECB), and `CONTRIBUTOR_LICENSE_AGREEMENT.md`.
+
+### Changed
+
+- **Zero-Legacy Core Architecture, Declarative Picklist Status Locks & Pure Repository Persistence**: Purged all
+  historical version-specific `Legacy*` and `Metadata*Repairer` migrators from `src/`, introduced
+  `UpgradeTransitionInterface` and `EphemeralUpgradeTransitionRunner` executing one-shot upgrade bridges exclusively
+  from signed source-version hotfixes (`extensions/release/transitions/*.php`, auto-purged after finalization, with
+  optional `required_hotfixes` manifest binding), governed two-tier invoice/record status locks declaratively via `#19`
+  picklist values with consequence confirmation (`confirm_lock_policy_change`) and audit timeline diffs, centralized
+  tier-agnostic currency lookup in `DefaultCurrencyResolver`, replaced DOM `innerHTML` sinks with safe DOM node
+  construction in Engine assets, and extracted SQL persistence from accounting, invoicing, tax, and field mechanism
+  Application services into Infrastructure repositories.
+
+### Fixed
+
+- **Cross-Release CLI Finalizer ABI Preservation, Backup Row-Count Verification & Update Diagnostics**: Preserved the
+  cross-release `LegacyInMemoryFinalizerBridge` -> `SubprocessFinalizerBridge` parent-process autoload ABI shim,
+  preloaded all post-swap updater collaborators prior to `FileOperationsService::applyChanges()`, and guarded mixed
+  in-memory `ZipSecurityGuard` hotfix transition checks for seamless single-ZIP `0.0.x -> 0.0.20` CLI upgrades; enforced
+  exact declared row-count verification before dropping post-snapshot tables on backup restore, forwarded
+  `preserved_retired_tables` and finalizer diagnostics across two-phase and CLI update summaries while dropping
+  independent empty retired tables, aligned `_co_owners` companion FK integer width/signedness, unified session
+  idle/lifetime resolution (`SessionLifetimePolicyResolver`) and Helpdesk SLA ceilings, scoped Storefront checkout
+  order-number locks outside external VIES/tax HTTP calls, prevented shipping double-counting during catalog discount
+  allocation, fixed `GatekeeperIngestDrainService` and `TierFileStorageService` default project storage paths, and
+  closed HTMX Tax/Discount/Inventory modal, settings, BigDecimal number formatting, Polish NIP country-name
+  (`PL`/`POL`/`POLSKA`/`POLAND`), FA(3) `Podmiot3` `IDWew`, and `bigint_number` import gaps.
+
+---
+
 ## [0.0.19] - 2026-12-20 (Early Public Preview — Testing Only, Not for Production)
 
 > [!WARNING]

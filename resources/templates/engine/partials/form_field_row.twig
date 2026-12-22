@@ -22,14 +22,21 @@
 {% set is_readonly_mode = (view_mode is defined and view_mode == 'detail')
     or not can_write_field
     or (field.isReadonly or (field.isSystem and not (is_create_mode and is_password_field))) %}
+{% set row_state_locked = is_record_state_locked|default(false) %}
 {% set is_detail_editable = (view_mode is defined and view_mode == 'detail')
     and can_write_field
+    and (not row_state_locked or (field.isEditableWhenLocked is defined and field.isEditableWhenLocked))
     and not field.isReadonly and not field.isSystem and not is_template_builder_field
     and field.fieldKey not in ['id', 'created_at', 'created_by', 'updated_at', 'updated_by', 'is_system'] %}
 {% set is_calendar_status = (field.fieldKey == 'status')
     and ((module is defined and module and module.isCalendarModule())
         or (record.start_date is defined and record.end_date is defined)) %}
-{% set raw_route = module is defined and module ? module.routeUrl|default('') : '' %}
+{% set fallback_mod_route = (module is defined and module and module.name is defined and module.name is not empty)
+    ? ('/' ~ (module.name|replace({'_': '-'})))
+    : '' %}
+{% set raw_route = (module is defined and module and module.routeUrl|default('') is not empty)
+    ? module.routeUrl
+    : fallback_mod_route %}
 {% set cur_base = base_path|default('') %}
 {% set contextual_route = (cur_base and raw_route and not (raw_route starts with cur_base))
     ? (cur_base ~ (raw_route starts with '/' ? raw_route : ('/' ~ raw_route))) : raw_route %}
@@ -56,6 +63,7 @@
 {% set summary_hide_cls = (is_sum_hid ? ' engine-summary-hidden' : '')
     ~ ((is_sum_hid or is_pref_hidden) ? ' d-none' : '')
     ~ (is_hl_field ? ' engine-r360-field-highlighted' : '') %}
+{% set am_mech = field_mechanism_spec(field) %}
 
 {% if is_field_visible %}
     {% if field.fieldKey in ['body_html', 'email_content'] and (view_mode is defined and view_mode == 'detail')
@@ -70,7 +78,8 @@
         or (not is_template_builder_field and (field.getFormDisplayMode() == 'stacked_card'
             or field.uitypeName in ['text_area', 'textarea', 'json_display', 'json', 'wysiwyg',
                                     'code', 'editor_fullscreen', 'reminder_builder', 'event_attendees',
-                                    'event_recurrence', 'multi_image', 'images_gallery']
+                                    'event_recurrence', 'multi_image', 'images_gallery',
+                                    'counterparty_roles', '7012']
             or field.fieldKey in ['description', 'lead_in', 'notes', 'comment', 'content',
                                   'sql_query', 'custom_css', 'custom_js', 'output_log', 'reminders',
                                   'attendees', 'images', 'photos', 'gallery'])) %}
@@ -81,7 +90,10 @@
              id="field-group-{{ field.fieldKey|e('html_attr') }}"
              data-field-key="{{ field.fieldKey|e('html_attr') }}"
              data-pref-hidden="{{ is_pref_hidden ? '1' : '0' }}"
-             data-summary-field="{{ is_summary_mode_visible }}">
+             data-summary-field="{{ is_summary_mode_visible }}"
+             {% if am_mech is not empty %}
+             data-am-mechanism="{{ am_mech|json_encode(15)|e('html_attr') }}"
+             {% endif %}>
             <label for="field-{{ field.fieldKey|e('html_attr') }}" class="visually-hidden">
                 {{ field_trans_label|e('html') }}
             </label>
@@ -117,6 +129,9 @@
              data-field-key="{{ field.fieldKey|e('html_attr') }}"
              data-pref-hidden="{{ is_pref_hidden ? '1' : '0' }}"
              data-summary-field="{{ is_summary_mode_visible }}"
+             {% if am_mech is not empty %}
+             data-am-mechanism="{{ am_mech|json_encode(15)|e('html_attr') }}"
+             {% endif %}
              {% if is_detail_editable %}
              data-editable="true"
              data-record-id="{{ record_id|default(record.id|default('')) }}"

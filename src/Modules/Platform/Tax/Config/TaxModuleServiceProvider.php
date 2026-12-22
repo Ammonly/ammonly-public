@@ -10,12 +10,16 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
+use App\Modules\Integrations\Infrastructure\Tax\EcTedbVatRatesClient;
+use App\Modules\Tax\Application\Service\EuOssVatRateSyncService;
 use App\Modules\Tax\Application\Service\TaxApplicationService;
+use App\Modules\Tax\Application\Task\SyncEuOssVatRatesTask;
 use App\Modules\Tax\Domain\Repository\TaxGroupRepositoryInterface;
 use App\Modules\Tax\Domain\Repository\TaxRateRepositoryInterface;
 use App\Modules\Tax\Domain\Repository\TaxRuleRepositoryInterface;
 use App\Modules\Tax\Domain\Service\TaxDeterminationMatrix;
 use App\Modules\Tax\Domain\Service\TaxEngine;
+use App\Modules\Tax\Infrastructure\Repository\SqlEuOssVatRateMatrixRepository;
 use App\Modules\Tax\Infrastructure\Repository\SqlTaxGroupRepository;
 use App\Modules\Tax\Infrastructure\Repository\SqlTaxRateRepository;
 use App\Modules\Tax\Infrastructure\Repository\SqlTaxRuleRepository;
@@ -134,6 +138,18 @@ final class TaxModuleServiceProvider
                     self::resolveOptional($c, PermissionGuard::class),
                     self::resolveOptional($c, SessionInterface::class)
                 ),
+
+            SqlEuOssVatRateMatrixRepository::class => static fn(PDO $pdo): SqlEuOssVatRateMatrixRepository
+                => new SqlEuOssVatRateMatrixRepository($pdo),
+
+            EuOssVatRateSyncService::class => static fn(ContainerInterface $c): EuOssVatRateSyncService
+                => new EuOssVatRateSyncService(
+                    new EcTedbVatRatesClient(pdo: $c->get(PDO::class)),
+                    $c->get(SqlEuOssVatRateMatrixRepository::class)
+                ),
+
+            SyncEuOssVatRatesTask::class => static fn(PDO $pdo): SyncEuOssVatRatesTask
+                => new SyncEuOssVatRatesTask($pdo),
         ];
     }
 

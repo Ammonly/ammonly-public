@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\AvatarCatalogService;
 use App\Core\Engine\Application\Service\AvatarUploadService;
+use App\Core\Engine\Application\Service\LiveDuplicateCheckService;
 use App\Core\Engine\Application\Service\RecordDuplicateDetectorService;
 use App\Core\Engine\Application\Service\SharedEmailsAutocompleteService;
 use App\Core\Engine\Application\Service\UniversalRecordMergeService;
@@ -199,7 +200,9 @@ final readonly class EngineSubControllerFactory
             new RecordDuplicateDetectorService($pdo, $guard, $prefix),
             $pdo !== null ? new UniversalRecordMergeService($pdo, $guard) : null,
             $factory,
-            $guard
+            $guard,
+            null,
+            new LiveDuplicateCheckService($pdo, $guard, $prefix),
         );
     }
 

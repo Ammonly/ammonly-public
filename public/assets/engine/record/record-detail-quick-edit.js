@@ -287,7 +287,10 @@
     }
 
     function buildModalEditUrl(row, moduleName, recordId, fieldKey) {
-        let routeBase = row.dataset.routeBase || `/system/${encodeURIComponent(moduleName)}`;
+        const defaultSlug = moduleName.startsWith("system_")
+            ? `/system/${encodeURIComponent(moduleName.replace(/^system_/, "").replaceAll("_", "-"))}`
+            : `/${encodeURIComponent(moduleName.replaceAll("_", "-"))}`;
+        let routeBase = row.dataset.routeBase || defaultSlug;
         if (routeBase === "/system/system_administrators") routeBase = "/system/administrators";
         if (globalThis.AmmonlyUtils?.prefixPath) {
             routeBase = globalThis.AmmonlyUtils.prefixPath(routeBase);

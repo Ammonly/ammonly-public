@@ -89,7 +89,15 @@ final readonly class EngineRecordLifecycleActionHandler extends AbstractDomainAc
     private function assertNotStateLocked(string $moduleName, int $recordId, PermissionContext $context): void
     {
         $snapshot = $this->crudService->read($moduleName, $recordId, $context);
-        $blockReason = $this->stateLockGuard->detectMutationBlockReason($moduleName, $snapshot, 'edit_state');
+        $blockReason = $this->stateLockGuard->detectMutationBlockReason(
+            $moduleName,
+            $snapshot,
+            'edit_state',
+            [],
+            [],
+            $context,
+            $this->permissionGuard
+        );
         if ($blockReason !== null) {
             throw new PermissionDeniedException(sprintf(
                 'Record #%d in module "%s" cannot change lifecycle state (%s).',

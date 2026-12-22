@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Bootstrap\Configurator\BootstrapRouteDispatcher;
 use App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator;
 use App\Core\Bootstrap\Dispatcher\SalesWorkflowRouteDispatcher;
+use App\Core\Bootstrap\Factory\AccountingServicesBootstrapFactory;
 use App\Core\Bootstrap\Support\LazyServiceProxyFactory;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
@@ -142,29 +143,15 @@ final readonly class SalesWorkflowBootstrapProvider
             ];
         };
 
-        $apis = [
-            'sales_conversion' => LazyServiceProxyFactory::proxy(
-                SalesConversionApiController::class,
-                static fn(): SalesConversionApiController => $resolveCore()['sales_api']
-            ),
-        ];
-        if ($pdo instanceof PDO) {
-            $apis['invoices'] = LazyServiceProxyFactory::proxy(
-                \App\Modules\User\Invoices\Presentation\Api\InvoicesApiController::class,
-                function () use ($pdo, $contextFactory, $metadataRepo, $crudService, $resolveCore): object {
-                    $c = $resolveCore();
-                    return $this->createInvoicesApiController(
-                        $pdo,
-                        $c['crm_prefix'],
-                        $contextFactory,
-                        $c['guard'],
-                        $c['validation'],
-                        $metadataRepo,
-                        $crudService
-                    );
-                }
-            );
-        }
+        $apis = $this->assembleSalesApis($pdo, $contextFactory, $metadataRepo, $crudService, $resolveCore);
+        $ksefModals = $pdo instanceof PDO
+            ? LazyServiceProxyFactory::proxy(
+                \App\Modules\User\Invoices\Presentation\Htmx\KsefModalsHtmxController::class,
+                static fn(): object => AccountingServicesBootstrapFactory::createKsefModalsHtmxController(
+                    $pdo, $resolveCore()['crm_prefix'], $sec->twig, $psr17, $contextFactory, $resolveCore()['guard']
+                )
+            )
+            : null;
 
         return [
             'apis' => $apis,
@@ -188,6 +175,7 @@ final readonly class SalesWorkflowBootstrapProvider
                 CartsConversionWebController::class,
                 static fn(): CartsConversionWebController => $resolveCore()['carts_web']
             ),
+            'ksef_modals_htmx' => $ksefModals,
         ];
     }
 
@@ -206,6 +194,10 @@ final readonly class SalesWorkflowBootstrapProvider
         $cartsWeb = ($salesSetup['carts_conversion_web'] ?? null) instanceof CartsConversionWebController
             ? $salesSetup['carts_conversion_web']
             : null;
+        $ksefModals = ($salesSetup['ksef_modals_htmx'] ?? null)
+            instanceof \App\Modules\User\Invoices\Presentation\Htmx\KsefModalsHtmxController
+            ? $salesSetup['ksef_modals_htmx']
+            : null;
 
         return new SalesWorkflowRouteDispatcher(
             $inquiriesHtmx,
@@ -213,7 +205,8 @@ final readonly class SalesWorkflowBootstrapProvider
             $cartsWeb,
             $authMiddleware,
             $this->psr17Factory,
-            $csrfMiddleware
+            $csrfMiddleware,
+            $ksefModals
         );
     }
 
@@ -228,6 +221,8 @@ final readonly class SalesWorkflowBootstrapProvider
         $cartWeb = $c?->has(CartsConversionWebController::class)
             ? $c->get(CartsConversionWebController::class)
             : null;
+        $ksefClass = \App\Modules\User\Invoices\Presentation\Htmx\KsefModalsHtmxController::class;
+        $ksefHtmx = $c?->has($ksefClass) ? $c->get($ksefClass) : null;
 
         return new SalesWorkflowRouteDispatcher(
             $htmx instanceof InquiriesHtmxController ? $htmx : null,
@@ -236,6 +231,9 @@ final readonly class SalesWorkflowBootstrapProvider
             $d->authMiddleware,
             $d->psr17Factory,
             $d->csrfMiddleware,
+            $ksefHtmx instanceof \App\Modules\User\Invoices\Presentation\Htmx\KsefModalsHtmxController
+                ? $ksefHtmx
+                : null,
         );
     }
 
@@ -259,61 +257,50 @@ final readonly class SalesWorkflowBootstrapProvider
         return array_key_exists($key, $options) ? null : $defaultFactory();
     }
 
-    private function createInvoicesApiController(
-        PDO $pdo,
-        string $crmPrefix,
+    /**
+     * @param callable(): array<string, mixed> $resolveCore
+     * @return array<string, object>
+     */
+    private function assembleSalesApis(
+        ?PDO $pdo,
         PermissionContextFactory $contextFactory,
-        PermissionGuard $permissionGuard,
-        RequestValidationService $validation,
         MetadataRepositoryInterface $metadataRepo,
-        ?\App\Core\Engine\Application\Service\UniversalCrudServiceInterface $crudService = null,
-    ): \App\Modules\User\Invoices\Presentation\Api\InvoicesApiController {
-        $eventDispatcher = $crudService instanceof \App\Core\Engine\Application\Service\UniversalCrudService
-            ? $crudService->getEventDispatcher()
-            : null;
-        $invRepo = new \App\Modules\User\Invoices\Infrastructure\Repository\SqlInvoicePersistenceRepository(
-            $pdo,
-            $crmPrefix
-        );
-        $lockService = strtolower((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) === 'mysql'
-            ? \App\Core\Concurrency\Application\Service\DistributedLockService::createMysql($pdo)
-            : null;
-        $prefixGen = new \App\Core\Engine\Application\Service\PrefixGeneratorService(
-            new \App\Core\Engine\Infrastructure\Repository\SqlPrefixRepository($pdo, $crmPrefix),
-            $lockService
-        );
-        $calc = new \App\Modules\User\Invoices\Domain\Service\InvoiceTaxSummaryCalculator();
-        $ksef = new \App\Modules\User\Invoices\Infrastructure\Ksef\Service\KsefV2SynchronizationOrchestrator(
-            $invRepo,
-            new \App\Modules\User\Invoices\Infrastructure\Ksef\Transport\HttpKsefTransport(),
-            new \App\Modules\User\Invoices\Infrastructure\Ksef\Logging\KsefSyncProgressLogger($pdo),
-            pdo: $pdo,
-        );
+        ?\App\Core\Engine\Application\Service\UniversalCrudServiceInterface $crudService,
+        callable $resolveCore,
+    ): array {
+        $apis = [
+            'sales_conversion' => LazyServiceProxyFactory::proxy(
+                SalesConversionApiController::class,
+                static fn(): SalesConversionApiController => $resolveCore()['sales_api']
+            ),
+        ];
+        if ($pdo instanceof PDO) {
+            $psr17 = $this->psr17Factory;
+            $apis['invoices'] = LazyServiceProxyFactory::proxy(
+                \App\Modules\User\Invoices\Presentation\Api\InvoicesApiController::class,
+                static function () use (
+                    $pdo,
+                    $contextFactory,
+                    $metadataRepo,
+                    $crudService,
+                    $psr17,
+                    $resolveCore
+                ): object {
+                    $c = $resolveCore();
+                    return AccountingServicesBootstrapFactory::createInvoicesApiController(
+                        $pdo,
+                        $c['crm_prefix'],
+                        $contextFactory,
+                        $c['guard'],
+                        $metadataRepo,
+                        $psr17,
+                        $crudService,
+                    );
+                }
+            );
+        }
 
-        return new \App\Modules\User\Invoices\Presentation\Api\InvoicesApiController(
-            conversionService: new \App\Modules\User\Invoices\Application\Service\OrderToInvoiceConversionService(
-                $invRepo, $calc, $permissionGuard
-            ),
-            approvalService: new \App\Modules\User\Invoices\Application\Service\InvoiceApprovalAndIssuanceService(
-                repository: $invRepo,
-                prefixGenerator: $prefixGen,
-                calculator: $calc,
-                permissionGuard: $permissionGuard,
-                metadataRepository: $metadataRepo,
-                eventDispatcher: $eventDispatcher,
-            ),
-            correctionService: new \App\Modules\User\Invoices\Application\Service\InvoiceCorrectionCreatorService(
-                $invRepo, $calc, $permissionGuard
-            ),
-            visualizationService: new \App\Modules\User\Invoices\Application\Service\InvoiceVisualizationService(
-                $invRepo
-            ),
-            ksefOrchestrator: $ksef,
-            contextFactory: $contextFactory,
-            permissionGuard: $permissionGuard,
-            validationService: $validation,
-            responseFactory: $this->psr17Factory,
-        );
+        return $apis;
     }
 
     /** @param array<string, mixed> $options */

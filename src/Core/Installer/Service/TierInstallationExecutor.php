@@ -331,6 +331,8 @@ final class TierInstallationExecutor implements TierInstallationExecutorInterfac
         } elseif (is_file($this->rootDir . '/config/settings/installed.php')) {
             $writer->writeInstalledConfig($this->rootDir, $hostProfile, [$profile]);
         }
+        \App\Shared\Infrastructure\Config\InstallerConfigLoader::reset();
+        \App\Core\Database\FallbackPdoResolver::resetMemoryState();
     }
 
     private function recordVersionAndCompileMetadata(

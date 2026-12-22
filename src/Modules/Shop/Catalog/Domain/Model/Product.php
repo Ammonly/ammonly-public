@@ -84,7 +84,8 @@ final class Product
         public ?string $supplierLogoUrl = null,
         public ?string $supplierSlug = null,
         public ?string $brandName = null,
-        public ?string $googleProductCategory = null
+        public ?string $googleProductCategory = null,
+        public string $taxClass = 'standard'
     ) {
         $this->name = $this->productName;
         $this->priceGross = $this->salesPriceGross;

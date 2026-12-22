@@ -29,7 +29,6 @@ readonly class TierDatabasePrivilegeProvisioner
 
     /**
      * Highly sensitive Control Plane tables strictly inaccessible by non-control-plane tier database users.
-     *
      * @return list<string>
      */
     public static function forbiddenTierTables(): array
@@ -137,8 +136,26 @@ readonly class TierDatabasePrivilegeProvisioner
                 );
             }
         }
+        $this->ensureAdditiveSchemaAdminGrant($adminPdo, $dbName, $allTables);
 
         return $grantedTotal;
+    }
+
+    /** @param list<string> $allTables */
+    private function ensureAdditiveSchemaAdminGrant(PDO $adminPdo, string $dbName, array $allTables): void
+    {
+        if (!in_array(AppTier::panel()->coreTable('module_records'), $allTables, true)
+            || $this->discoverExistingUserHosts($adminPdo, self::SCHEMA_ADMIN_USER) === []
+        ) {
+            return;
+        }
+        $qDb = SqlIdentifierValidator::quote($dbName);
+        $privs = self::SCHEMA_ADMIN_PRIVILEGES;
+        try {
+            $adminPdo->exec("GRANT {$privs} ON {$qDb}.* TO '" . self::SCHEMA_ADMIN_USER . "'@'%' WITH GRANT OPTION;");
+        } catch (Exception $e) {
+            error_log('[TierDatabasePrivilegeProvisioner] Schema admin grant skipped: ' . $e->getMessage());
+        }
     }
 
     private function resolveMysqlDatabaseName(PDO $pdo, ?string $databaseName): ?string
@@ -156,9 +173,7 @@ readonly class TierDatabasePrivilegeProvisioner
         return $candidate !== '' && SqlIdentifierValidator::isValid($candidate) ? $candidate : null;
     }
 
-    /**
-     * @return list<string>
-     */
+    /** @return list<string> */
     private function fetchTables(PDO $pdo, string $databaseName): array
     {
         $quotedDb = SqlIdentifierValidator::quote($databaseName);
@@ -166,7 +181,6 @@ readonly class TierDatabasePrivilegeProvisioner
         if (!$stmt) {
             return [];
         }
-
         /** @var list<string> $tables */
         $tables = $stmt->fetchAll(PDO::FETCH_COLUMN) ?: [];
         sort($tables);
@@ -263,16 +277,9 @@ readonly class TierDatabasePrivilegeProvisioner
         }
     }
 
-    /**
-     * @param list<string> $allTables
-     * @param list<string> $allowedPrefixes
-     */
+    /** @param list<string> $allTables @param list<string> $allowedPrefixes */
     private function grantTierTableAccess(
-        PDO $pdo,
-        string $databaseName,
-        string $username,
-        array $allTables,
-        array $allowedPrefixes
+        PDO $pdo, string $databaseName, string $username, array $allTables, array $allowedPrefixes,
     ): int {
         $quotedDb = SqlIdentifierValidator::quote($databaseName);
         SqlIdentifierValidator::assertIdentifier($username, 'db_user');
@@ -303,11 +310,7 @@ readonly class TierDatabasePrivilegeProvisioner
         return $count;
     }
 
-    /**
-     * @param list<string> $allTables
-     * @param list<string> $allowedPrefixes
-     * @return list<string>
-     */
+    /** @param list<string> $allTables @param list<string> $allowedPrefixes @return list<string> */
     private function filterAllowedTierTables(string $username, array $allTables, array $allowedPrefixes): array
     {
         $panelPrefix = AppTier::panel()->prefix();

@@ -27,6 +27,9 @@ final readonly class TimelineEventFieldFilter
 {
     public const string AUDIT_MODULE = 'logs_audit_update';
     private const array FIELD_MAP_KEYS = ['payload', 'snapshot'];
+    private const array MODULE_SYNTHETIC_AUDIT_FIELDS = [
+        'system_picklists' => ['picklist_value_lock_policy'],
+    ];
 
     public function __construct(private PermissionGuard $guard)
     {
@@ -61,6 +64,14 @@ final readonly class TimelineEventFieldFilter
                 && $this->guard->canField($context, $moduleName, $field->fieldKey, 'read')
             ) {
                 $keys[] = $field->fieldKey;
+            }
+        }
+        $synthetic = self::MODULE_SYNTHETIC_AUDIT_FIELDS[$module->name]
+            ?? self::MODULE_SYNTHETIC_AUDIT_FIELDS[$moduleName]
+            ?? [];
+        foreach ($synthetic as $syntheticKey) {
+            if ($this->guard->canField($context, $moduleName, $syntheticKey, 'read')) {
+                $keys[] = $syntheticKey;
             }
         }
 

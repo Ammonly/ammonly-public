@@ -360,7 +360,7 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
         $cfgMods = array_values(array_unique(array_filter(
             array_merge(
                 BootstrapModuleCatalogConfig::getStringList('configuration_modules'),
-                MetadataCatalogRepairer::PANEL_ONLY_MODULES
+                BootstrapModuleCatalogConfig::PANEL_ONLY_MODULES
             ),
             static fn(string $n): bool => preg_match('/^[a-z0-9_]+$/', $n) === 1
         )));

@@ -66,7 +66,7 @@ final readonly class DedicatedRouteStepUpMap
             . '|import-upload|\d+/(?:favorite|pin|mark-timeline-read)|widget/(?:positions|reset|\d+/(?:params|reset))'
             . '|record-views/[a-z0-9_-]+/preferences'
             . '|filters/(?:save-from-columns|\d+/(?:columns|columns/reset|cards|cards/reset))'
-            . '|quick-search|\d+/vote)$#i',
+            . '|quick-search|duplicates-preview|\d+/vote)$#i',
             $path
         ) === 1;
     }
@@ -255,14 +255,22 @@ final readonly class DedicatedRouteStepUpMap
                 => ['kind' => 'crud', 'module' => 'inquiries', 'op' => $inquiriesOp],
             $path === '/api/v1/carts' || preg_match('#^/api/v1/carts/\d+/convert/[a-z0-9_-]+$#i', $path) === 1
                 => ['kind' => 'crud', 'module' => 'carts', 'op' => $path === '/api/v1/carts' ? 'create' : 'edit'],
-            preg_match('#^/api/v1/orders/\d+/generate-invoice$#', $path) === 1
+            preg_match('#^/api/v1/(?:orders/\d+/generate-invoice|proforma-invoices/\d+/convert)$#', $path) === 1
                 || preg_match('#^/api/v1/invoices/\d+/(status|corrections|ksef-submit)$#', $path, $im) === 1 => [
                     'kind'   => 'crud',
                     'module' => 'invoices',
-                    'op'     => (str_ends_with($path, '/generate-invoice') || (($im[1] ?? '') === 'corrections'))
-                        ? 'create'
-                        : 'edit',
+                    'op'     => (
+                        str_ends_with($path, '/generate-invoice')
+                        || str_ends_with($path, '/convert')
+                        || (($im[1] ?? '') === 'corrections')
+                    ) ? 'create' : 'edit',
                 ],
+            preg_match('#^/api/v1/invoice-payments/\d+/allocate$#', $path) === 1
+                => ['kind' => 'crud', 'module' => 'invoice_payments', 'op' => 'edit'],
+            $path === '/api/v1/ksef/sync'
+                => ['kind' => 'crud', 'module' => 'invoices', 'op' => 'edit'],
+            $path === '/api/v1/ksef/qr-verify'
+                => ['kind' => 'crud', 'module' => 'cost_invoices', 'op' => 'create'],
             preg_match('#^/api/v1/shop/orders/[^/]+$#', $path) === 1
                 => ['kind' => 'crud', 'module' => 'orders', 'op' => $method === 'DELETE' ? 'delete' : 'edit'],
             preg_match('#^/api/v1/shop/(products|services)/\d+/translations/[a-z0-9_-]+$#i', $path, $sm) === 1
@@ -334,7 +342,7 @@ final readonly class DedicatedRouteStepUpMap
     {
         $enginePreviewPattern = '#^/(?:api/v1/|htmx/)?engine/[a-z0-9_-]+/'
             . '(?:check-password|\d+/check-password|export|import/analyze'
-            . '|export-modal|export-download|import-upload|quick-search)$#i';
+            . '|export-modal|export-download|import-upload|quick-search|duplicates-preview)$#i';
         if (preg_match($enginePreviewPattern, $path) === 1) {
             return true;
         }

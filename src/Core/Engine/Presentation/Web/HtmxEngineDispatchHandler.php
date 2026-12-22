@@ -87,10 +87,15 @@ final readonly class HtmxEngineDispatchHandler implements RequestHandlerInterfac
         }
 
         if (preg_match('#^/htmx/engine/([a-zA-Z0-9_-]+)#', $path, $m)) {
-            return $m[1];
+            return self::normalizeModuleSlug($m[1]);
         }
 
         return null;
+    }
+
+    public static function normalizeModuleSlug(string $rawSlug): string
+    {
+        return str_replace('-', '_', strtolower(trim($rawSlug)));
     }
 
     private function assertHtmxStateChangingMfa(
@@ -195,17 +200,17 @@ final readonly class HtmxEngineDispatchHandler implements RequestHandlerInterfac
 
         return match (true) {
             (bool) preg_match('#^/htmx/engine/([a-zA-Z0-9_-]+)/export-modal$#', $path, $m)
-                => $controller->actionExportModal($r, $m[1], $ctx),
+                => $controller->actionExportModal($r, self::normalizeModuleSlug($m[1]), $ctx),
             (bool) preg_match('#^/htmx/engine/([a-zA-Z0-9_-]+)/export-download$#', $path, $m)
-                => $controller->actionExportDownload($r, $m[1], $ctx),
+                => $controller->actionExportDownload($r, self::normalizeModuleSlug($m[1]), $ctx),
             (bool) preg_match('#^/htmx/engine/([a-zA-Z0-9_-]+)/import-modal$#', $path, $m)
-                => $controller->actionImportModal($m[1], $ctx),
+                => $controller->actionImportModal(self::normalizeModuleSlug($m[1]), $ctx),
             (bool) preg_match('#^/htmx/engine/([a-zA-Z0-9_-]+)/import-upload$#', $path, $m)
-                => $controller->actionUploadAndAnalyze($r, $m[1], $ctx),
+                => $controller->actionUploadAndAnalyze($r, self::normalizeModuleSlug($m[1]), $ctx),
             (bool) preg_match('#^/htmx/engine/([a-zA-Z0-9_-]+)/import-start$#', $path, $m)
-                => $controller->actionStartImport($r, $m[1], $ctx),
+                => $controller->actionStartImport($r, self::normalizeModuleSlug($m[1]), $ctx),
             (bool) preg_match('#^/htmx/engine/([a-zA-Z0-9_-]+)/import-progress/(\d+)$#', $path, $m)
-                => $controller->actionImportProgress($m[1], (int) $m[2], $ctx),
+                => $controller->actionImportProgress(self::normalizeModuleSlug($m[1]), (int) $m[2], $ctx),
             default => null,
         };
     }
@@ -222,21 +227,21 @@ final readonly class HtmxEngineDispatchHandler implements RequestHandlerInterfac
 
         return match (true) {
             (bool) preg_match('#^/htmx/engine/([a-zA-Z0-9_-]+)/filters/(\d+)/columns-modal$#', $path, $m)
-                => $api->actionModal($r, $m[1], (int) $m[2], $ctx),
+                => $api->actionModal($r, self::normalizeModuleSlug($m[1]), (int) $m[2], $ctx),
             (bool) (preg_match('#^/htmx/engine/([a-zA-Z0-9_-]+)/filters/(\d+)/columns/reset$#', $path, $m)
                 && $r->getMethod() === 'POST')
-                => $api->actionReset($r, $m[1], (int) $m[2], $ctx),
+                => $api->actionReset($r, self::normalizeModuleSlug($m[1]), (int) $m[2], $ctx),
             (bool) (preg_match('#^/htmx/engine/([a-zA-Z0-9_-]+)/filters/(\d+)/columns$#', $path, $m)
                 && $r->getMethod() === 'POST')
-                => $api->actionSave($r, $m[1], (int) $m[2], $ctx),
+                => $api->actionSave($r, self::normalizeModuleSlug($m[1]), (int) $m[2], $ctx),
             (bool) preg_match('#^/htmx/engine/([a-zA-Z0-9_-]+)/filters/(\d+)/cards-modal$#', $path, $m)
-                => $cardsApi->actionModal($r, $m[1], (int) $m[2], $ctx),
+                => $cardsApi->actionModal($r, self::normalizeModuleSlug($m[1]), (int) $m[2], $ctx),
             (bool) (preg_match('#^/htmx/engine/([a-zA-Z0-9_-]+)/filters/(\d+)/cards/reset$#', $path, $m)
                 && $r->getMethod() === 'POST')
-                => $cardsApi->actionReset($r, $m[1], (int) $m[2], $ctx),
+                => $cardsApi->actionReset($r, self::normalizeModuleSlug($m[1]), (int) $m[2], $ctx),
             (bool) (preg_match('#^/htmx/engine/([a-zA-Z0-9_-]+)/filters/(\d+)/cards$#', $path, $m)
                 && $r->getMethod() === 'POST')
-                => $cardsApi->actionSave($r, $m[1], (int) $m[2], $ctx),
+                => $cardsApi->actionSave($r, self::normalizeModuleSlug($m[1]), (int) $m[2], $ctx),
             default => null,
         };
     }
@@ -359,28 +364,30 @@ final readonly class HtmxEngineDispatchHandler implements RequestHandlerInterfac
         $factory = $this->parent->getFactory();
 
         return match (true) {
-            (bool) preg_match('#^/htmx/engine/([a-z0-9_]+)/list$#', $path, $m)
-                => $engineApi->actionList($r, $m[1], $ctx),
-            (bool) preg_match('#^/htmx/engine/([a-z0-9_]+)/schema$#', $path, $m)
-                => $engineApi->actionSchema($m[1], $ctx),
-            (bool) preg_match('#^/htmx/engine/([a-z0-9_]+)/(\d+)/timeline$#', $path, $m)
-                => $engineApi->actionTimeline($m[1], (int) $m[2], $ctx, $r),
-            (bool) preg_match('#^/htmx/engine/([a-z0-9_]+)/(\d+)/status/(\d+)$#', $path, $m)
+            (bool) preg_match('#^/htmx/engine/([a-zA-Z0-9_-]+)/list$#', $path, $m)
+                => $engineApi->actionList($r, self::normalizeModuleSlug($m[1]), $ctx),
+            (bool) preg_match('#^/htmx/engine/([a-zA-Z0-9_-]+)/schema$#', $path, $m)
+                => $engineApi->actionSchema(self::normalizeModuleSlug($m[1]), $ctx),
+            (bool) preg_match('#^/htmx/engine/([a-zA-Z0-9_-]+)/(\d+)/timeline$#', $path, $m)
+                => $engineApi->actionTimeline(self::normalizeModuleSlug($m[1]), (int) $m[2], $ctx, $r),
+            (bool) preg_match('#^/htmx/engine/([a-zA-Z0-9_-]+)/(\d+)/status/(\d+)$#', $path, $m)
                 => match ($r->getMethod()) {
-                    'POST', 'PUT', 'PATCH' => $engineApi->actionStatus($m[1], (int) $m[2], (int) $m[3], $ctx, $r),
-                    default                => $factory->createResponse(405),
+                    'POST', 'PUT', 'PATCH' => $engineApi->actionStatus(
+                        self::normalizeModuleSlug($m[1]), (int) $m[2], (int) $m[3], $ctx, $r
+                    ),
+                    default => $factory->createResponse(405),
                 },
-            (bool) preg_match('#^/htmx/engine/([a-z0-9_]+)/(\d+)$#', $path, $m)
+            (bool) preg_match('#^/htmx/engine/([a-zA-Z0-9_-]+)/(\d+)$#', $path, $m)
                 => match ($r->getMethod()) {
-                    'GET'         => $engineApi->actionRead($m[1], (int) $m[2], $ctx, $r),
-                    'PUT', 'POST' => $engineApi->actionUpdate($r, $m[1], (int) $m[2], $ctx),
-                    'DELETE'      => $engineApi->actionDelete($m[1], (int) $m[2], $ctx, $r),
+                    'GET'         => $engineApi->actionRead(self::normalizeModuleSlug($m[1]), (int) $m[2], $ctx, $r),
+                    'PUT', 'POST' => $engineApi->actionUpdate($r, self::normalizeModuleSlug($m[1]), (int) $m[2], $ctx),
+                    'DELETE'      => $engineApi->actionDelete(self::normalizeModuleSlug($m[1]), (int) $m[2], $ctx, $r),
                     default       => $factory->createResponse(405),
                 },
-            (bool) preg_match('#^/htmx/engine/([a-z0-9_]+)$#', $path, $m)
+            (bool) preg_match('#^/htmx/engine/([a-zA-Z0-9_-]+)$#', $path, $m)
                 => match ($r->getMethod()) {
-                    'GET'    => $engineApi->actionList($r, $m[1], $ctx),
-                    'POST'   => $engineApi->actionCreate($r, $m[1], $ctx),
+                    'GET'    => $engineApi->actionList($r, self::normalizeModuleSlug($m[1]), $ctx),
+                    'POST'   => $engineApi->actionCreate($r, self::normalizeModuleSlug($m[1]), $ctx),
                     default  => $factory->createResponse(405),
                 },
             default => null,

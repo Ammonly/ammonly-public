@@ -282,7 +282,8 @@ final class CliInstallerRunner
                 $this->executor->recompileDeferredTierApi($lastPdo, $tierDef->name);
             }
         }
-        if (!empty($options['skip-initial-cron']) || !$this->executor instanceof TierInstallationExecutor) {
+        $skipInitialCron = isset($options['skip-initial-cron']) && $options['skip-initial-cron'] !== '0';
+        if ($skipInitialCron || !$this->executor instanceof TierInstallationExecutor) {
             return;
         }
         foreach ($tiersToRun as $tierDef) {

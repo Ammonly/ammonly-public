@@ -20,20 +20,25 @@ final readonly class InvoiceVisualizationHtmlRenderer
     private const string TR_OPEN = '<tr><td>';
     private const string TD_SEP = '</td><td>';
     private const string TR_CLOSE = '</td></tr>';
+    private const string TABLE_CLOSE = '</tbody></table>';
 
     /** @param array<string, mixed> $ctx */
     public function renderDocument(array $ctx, string $locale): string
     {
-        $heading = $this->esc(
-            InvoiceTranslationResolver::translate('Invoice Visualization', 'Invoice Visualization', $locale)
-        );
-        $subtitle = $this->esc(
-            InvoiceTranslationResolver::translate(
-                'invoice_visualization_subtitle',
-                'Structured e-Invoice FA(3)',
-                $locale
-            )
-        );
+        $heading = !empty($ctx['custom_heading'])
+            ? $this->esc((string) $ctx['custom_heading'])
+            : $this->esc(
+                InvoiceTranslationResolver::translate('Invoice Visualization', 'Invoice Visualization', $locale)
+            );
+        $subtitle = !empty($ctx['custom_subtitle'])
+            ? $this->esc((string) $ctx['custom_subtitle'])
+            : $this->esc(
+                InvoiceTranslationResolver::translate(
+                    'invoice_visualization_subtitle',
+                    'Structured e-Invoice FA(3)',
+                    $locale
+                )
+            );
         $watermark = !empty($ctx['is_draft'])
             ? sprintf(
                 '<p class="invoice-draft-banner">%s</p>',
@@ -45,10 +50,27 @@ final readonly class InvoiceVisualizationHtmlRenderer
         $buyerTitle = InvoiceTranslationResolver::translate('invoice_buyer_heading', 'Buyer', $locale);
         $sellerHtml = $this->renderPartyBox($sellerTitle, (array) ($ctx['seller'] ?? []));
         $buyerHtml = $this->renderPartyBox($buyerTitle, (array) ($ctx['buyer'] ?? []));
+        $recipient = is_array($ctx['recipient'] ?? null) ? $ctx['recipient'] : [];
+        $payer = is_array($ctx['payer'] ?? null) ? $ctx['payer'] : [];
+        $recipientHtml = !empty($recipient['name'])
+            ? $this->renderPartyBox(
+                InvoiceTranslationResolver::translate('invoice_recipient_heading', 'Recipient', $locale),
+                $recipient
+            )
+            : '';
+        $payerHtml = !empty($payer['name'])
+            ? $this->renderPartyBox(
+                InvoiceTranslationResolver::translate('invoice_payer_heading', 'Payer', $locale),
+                $payer
+            )
+            : '';
         $lines = (array) ($ctx['lines'] ?? []);
         $isMargin = (bool) ($ctx['is_margin'] ?? false);
         $currency = (string) ($ctx['currency'] ?? '');
-        $tableHtml = $this->renderLinesTable($lines, $isMargin, $currency, $locale);
+        $corrSections = is_array($ctx['correction_sections'] ?? null) ? $ctx['correction_sections'] : null;
+        $tableHtml = $corrSections !== null
+            ? $this->renderCorrectionThreeSections($corrSections, $isMargin, $currency, $locale)
+            : $this->renderLinesTable($lines, $isMargin, $currency, $locale);
         $rateSummaryHtml = $isMargin ? '' : $this->renderRateSummaryTable($lines, $currency, $locale);
         $notices = $this->renderStatutoryNotices($ctx, $locale);
         $issueDate = (string) ($ctx['issue_date'] ?? '');
@@ -62,7 +84,7 @@ final readonly class InvoiceVisualizationHtmlRenderer
             . '<header class="invoice-vis-header">'
             . '<section class="invoice-vis-title"><h1>%s</h1><p>%s</p></section>'
             . '<section class="invoice-vis-meta"><strong>%s</strong><span>%s | %s%s</span></section>'
-            . '</header><section class="invoice-vis-parties">%s%s</section>%s%s'
+            . '</header><section class="invoice-vis-parties">%s%s%s%s</section>%s%s'
             . '<footer class="invoice-vis-total">%s %s</footer>%s%s</article>',
             $watermark,
             $heading,
@@ -73,6 +95,8 @@ final readonly class InvoiceVisualizationHtmlRenderer
             $saleMeta,
             $sellerHtml,
             $buyerHtml,
+            $recipientHtml,
+            $payerHtml,
             $tableHtml,
             $rateSummaryHtml,
             $this->esc((string) ($ctx['grand_total'] ?? '0.00')),
@@ -100,6 +124,58 @@ final readonly class InvoiceVisualizationHtmlRenderer
             $nipLine,
             $this->esc($addr)
         );
+    }
+
+    /** @param array<string, mixed> $sections */
+    private function renderCorrectionThreeSections(
+        array $sections,
+        bool $isMargin,
+        string $currency,
+        string $locale,
+    ): string {
+        $beforeTitle = $this->tr('invoice_section_before_correction', '1. Before Correction', $locale);
+        $afterTitle = $this->tr('invoice_section_after_correction', '2. After Correction', $locale);
+        $changeTitle = $this->tr('invoice_section_correction_change', '3. Change (Difference)', $locale);
+
+        $beforeHtml = $this->renderLinesTable((array) ($sections['before_lines'] ?? []), $isMargin, $currency, $locale);
+        $afterHtml = $this->renderLinesTable((array) ($sections['after_lines'] ?? []), $isMargin, $currency, $locale);
+        $changes = (array) ($sections['change_lines'] ?? []);
+        $safeCurr = $this->esc($currency);
+        $changeRows = '';
+        foreach ($changes as $idx => $ch) {
+            if (!is_array($ch)) {
+                continue;
+            }
+            $cells = [
+                (string) ($idx + 1),
+                $this->esc((string) ($ch['item_name'] ?? '')),
+                $this->esc((string) ($ch['delta_quantity'] ?? '0')),
+                $this->esc((string) ($ch['unit'] ?? 'pcs')),
+                $this->esc((string) ($ch['delta_net'] ?? '0.00')),
+                $this->esc((string) ($ch['tax_code'] ?? '')),
+                $this->esc((string) ($ch['delta_tax'] ?? '0.00')),
+                $this->esc((string) ($ch['delta_gross'] ?? '0.00')),
+            ];
+            $changeRows .= self::TR_OPEN . implode(self::TD_SEP, $cells) . self::TR_CLOSE;
+        }
+        $grossLbl = $this->tr('invoice_col_gross', 'Delta Gross', $locale) . ($safeCurr !== '' ? " ({$safeCurr})" : '');
+        $hdrCells = [
+            '#',
+            $this->tr('invoice_col_item', 'Item', $locale),
+            $this->tr('invoice_col_qty', 'Delta Qty', $locale),
+            $this->tr('invoice_col_unit', 'Unit', $locale),
+            $this->tr('invoice_col_net', 'Delta Net', $locale),
+            $this->tr('invoice_col_vat', 'VAT', $locale),
+            $this->tr('invoice_col_vat_amount', 'Delta VAT', $locale),
+            $grossLbl,
+        ];
+        $changeTable = '<table class="invoice-vis-table invoice-vis-change-table"><thead><tr><th>'
+            . implode('</th><th>', $hdrCells) . '</th></tr></thead><tbody>'
+            . $changeRows . self::TABLE_CLOSE;
+
+        return "<section class=\"invoice-vis-corr-section\"><h3>{$beforeTitle}</h3>{$beforeHtml}</section>"
+            . "<section class=\"invoice-vis-corr-section\"><h3>{$afterTitle}</h3>{$afterHtml}</section>"
+            . "<section class=\"invoice-vis-corr-section\"><h3>{$changeTitle}</h3>{$changeTable}</section>";
     }
 
     /** @param list<array<string, mixed>> $lines */
@@ -130,7 +206,7 @@ final readonly class InvoiceVisualizationHtmlRenderer
         }
 
         return '<table class="invoice-vis-table"><thead><tr>' . $headers . '</tr></thead>'
-            . '<tbody>' . $rowsHtml . '</tbody></table>';
+            . '<tbody>' . $rowsHtml . self::TABLE_CLOSE;
     }
 
     /** @param array<string, mixed> $line */

@@ -280,7 +280,13 @@ VALUES
  'resources/templates/uitypes/form/virtual_relation_omnibox.twig','resources/templates/uitypes/search/relation.twig',
  'VARCHAR(500)','Acme Corp, Deal #104, Order #88',
  'Virtual multi-module relation omnibox discovering and linking UIType 7008 relation slots',
- 'bi bi-diagram-3-fill',1,1,1,1)
+ 'bi bi-diagram-3-fill',1,1,1,1),
+(7012,'relational','counterparty_roles','Document Counterparty Roles (Buyer / Recipient / Payer)',
+ 'App\\Core\\Engine\\Application\\Transformer\\CounterpartyRolesTransformer',
+ 'resources/templates/uitypes/form/counterparty_roles.twig','resources/templates/uitypes/search/relation.twig',
+ 'INT UNSIGNED','10',
+ 'Multi-role document counterparty selector (Buyer, Recipient, Payer) with immutable copied fiscal/address snapshots',
+ 'bi bi-buildings',1,1,1,1)
 ON DUPLICATE KEY UPDATE
     `label`                = VALUES(`label`),
     `icon_class`           = VALUES(`icon_class`),

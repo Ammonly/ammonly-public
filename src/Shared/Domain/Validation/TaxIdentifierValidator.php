@@ -12,14 +12,22 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
  * Multi-country Tax & VAT Identifier validator (`#327`).
  *
  * Enforces Polish 10-digit NIP modulo-11 checksums ONLY when the identifier carries an explicit
- * `PL` prefix or the explicit country context is `PL` (Zero Hardcoded Regional Defaults), while
- * validating EU/ISO 2-letter VAT numbers and international corporate tax identifiers (US EIN,
- * UK UTR, Swiss UID, etc.).
+ * `PL` prefix or the explicit country context names Poland (`PL`, `POL`, `Polska`, `Poland`) (Zero
+ * Hardcoded Regional Defaults), while validating EU/ISO 2-letter VAT numbers and international
+ * corporate tax identifiers (US EIN, UK UTR, Swiss UID, etc.).
  */
 final readonly class TaxIdentifierValidator
 {
     /** @var list<int> Statutory Polish NIP modulo-11 weights. */
     private const array POLISH_NIP_WEIGHTS = [6, 5, 7, 2, 3, 4, 5, 6, 7];
+
+    /** @var list<string> Country codes and free-text names designating Poland. */
+    private const array POLISH_COUNTRY_ALIASES = ['PL', 'POL', 'POLSKA', 'POLAND'];
+
+    public static function isPolishCountryContext(?string $countryCode): bool
+    {
+        return in_array(strtoupper(trim((string) $countryCode)), self::POLISH_COUNTRY_ALIASES, true);
+    }
 
     /**
      * Validates a Polish 10-digit NIP (with optional `PL` prefix, spaces, or hyphens).
@@ -67,9 +75,12 @@ final readonly class TaxIdentifierValidator
 
         $compact = strtoupper((string) preg_replace('/[\s\-]/', '', $trimmed));
         $strippedPunct = strtoupper((string) preg_replace('/[\s\-.\/]/', '', $trimmed));
-        $country = strtoupper(trim((string) $countryCode));
 
-        if (str_starts_with($compact, 'PL') || str_starts_with($strippedPunct, 'PL') || $country === 'PL') {
+        if (
+            str_starts_with($compact, 'PL')
+            || str_starts_with($strippedPunct, 'PL')
+            || self::isPolishCountryContext($countryCode)
+        ) {
             return self::isValidPolishNip($trimmed);
         }
 

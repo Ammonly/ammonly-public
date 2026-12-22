@@ -1,0 +1,66 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/inventory/partials/correction_sections_change.twig
+  @description Read-only auto-calculated Section 3 ("Change / Difference") for invoice corrections.
+#}
+{% if correction_sections is defined and correction_sections is not null %}
+    <div class="mb-3">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge bg-info-subtle text-info-emphasis">3</span>
+                <strong class="small text-uppercase text-info-emphasis">
+                    {{ 'Change (Calculated Difference)'|trans('invoices')|default('Change (Calculated Difference)') }}
+                </strong>
+            </div>
+            <span class="badge bg-body-secondary text-body font-monospace">
+                {{ 'Total Delta'|trans('invoices')|default('Total Delta') }}:
+                {{ correction_sections.delta_gross|default('0.00')|user_number(2) }} {{ current_curr_symbol }}
+            </span>
+        </div>
+        <div class="table-responsive border border-info-subtle rounded">
+            <table class="table table-sm table-vcenter mb-0 small font-monospace">
+                <thead class="text-uppercase text-secondary">
+                    <tr>
+                        <th>#</th>
+                        <th class="font-sans">{{ 'Item Name'|trans('inventory')|default('Item Name') }}</th>
+                        <th class="text-end">{{ 'Delta Qty'|trans('invoices')|default('Delta Qty') }}</th>
+                        <th class="text-center">{{ 'Unit'|trans('inventory')|default('Unit') }}</th>
+                        <th class="text-end">{{ 'Delta Net'|trans('invoices')|default('Delta Net') }}</th>
+                        <th class="text-end">{{ 'VAT'|trans('inventory')|default('VAT') }}</th>
+                        <th class="text-end">{{ 'Delta VAT'|trans('invoices')|default('Delta VAT') }}</th>
+                        <th class="text-end">{{ 'Delta Gross'|trans('invoices')|default('Delta Gross') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% set change_list = correction_sections.change_lines|default([]) %}
+                    {% if change_list is empty %}
+                        <tr>
+                            <td colspan="8" class="text-center text-body-secondary font-sans py-2">
+                                {{ 'No differences detected compared to state before correction.'
+                                    |trans('invoices')
+                                    |default('No differences detected compared to state before correction.') }}
+                            </td>
+                        </tr>
+                    {% else %}
+                        {% for ch in change_list %}
+                            {% set is_neg = (ch.delta_gross|default('0') starts with '-') %}
+                            <tr>
+                                <td>{{ loop.index }}</td>
+                                <td class="font-sans">{{ ch.item_name }}</td>
+                                <td class="text-end">{{ ch.delta_quantity|user_number(2) }}</td>
+                                <td class="text-center">{{ ch.unit }}</td>
+                                <td class="text-end">{{ ch.delta_net|user_number(2) }}</td>
+                                <td class="text-end">{{ ch.tax_code }}</td>
+                                <td class="text-end">{{ ch.delta_tax|user_number(2) }}</td>
+                                <td class="text-end fw-bold {{ is_neg ? 'text-danger' : 'text-success' }}">
+                                    {{ ch.delta_gross|user_number(2) }}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% endif %}

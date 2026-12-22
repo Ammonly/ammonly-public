@@ -10,6 +10,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Sync\Application\Service\ShopSyncOutboxService;
 use App\Core\Sync\Infrastructure\Repository\SqlShopSyncOutboxRepository;
+use App\Core\Translation\Infrastructure\Source\ExactCatalogMessageLookup;
+use App\Core\Translation\Infrastructure\Source\ModularPhpMessageSource;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
 use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopCheckoutLogisticsRepository;
 use App\Modules\Shop\Customer\Domain\Exception\ShopAftersalesException;
@@ -75,7 +77,14 @@ final readonly class ShopReturnService
             ));
         }
 
-        $cleanIban = IbanValidator::normalizeOrNull($refundIban);
+        $orderCountry = (string) ($orderRow['billing_country']
+            ?? $orderRow['shipping_country']
+            ?? $this->configService->companyCountry());
+        $cleanIban = IbanValidator::normalizeOrNull(
+            $refundIban,
+            $orderCountry,
+            $this->resolveIbanErrorMessage()
+        );
         $cleanReason = $reason !== null ? mb_substr(trim($reason), 0, 255) : null;
 
         $ownTx = !$this->pdo->inTransaction();
@@ -183,5 +192,20 @@ final readonly class ShopReturnService
         $pfx = SqlShopCheckoutLogisticsRepository::resolveDocumentPrefix($this->pdo, 'returns');
 
         return sprintf('%s-%s-%s', $pfx, (new DateTimeImmutable())->format('Ym'), strtoupper(bin2hex(random_bytes(2))));
+    }
+
+    private function resolveIbanErrorMessage(): string
+    {
+        $locale = strtolower(substr($this->configService->defaultLocale(), 0, 2)) ?: 'en';
+        $translationsDir = dirname(__DIR__, 5) . '/resources/translations';
+        if (is_dir($translationsDir)) {
+            $lookup = new ExactCatalogMessageLookup(new ModularPhpMessageSource($translationsDir));
+            $translated = $lookup->findExactMessage('shop_iban_invalid_msg', 'shop', $locale);
+            if ($translated !== null) {
+                return $translated;
+            }
+        }
+
+        return IbanValidator::DEFAULT_INVALID_MESSAGE;
     }
 }

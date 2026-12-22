@@ -1,0 +1,53 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/inventory/partials/correction_sections_before.twig
+  @description Read-only Section 1 ("Before Correction") and Section 2 header for invoice corrections.
+#}
+{% if correction_sections is defined and correction_sections is not null %}
+    <div class="mb-3">
+        <div class="d-flex align-items-center gap-2 mb-2">
+            <span class="badge bg-secondary-subtle text-secondary-emphasis">1</span>
+            <strong class="small text-uppercase text-body-secondary">
+                {{ 'Before Correction'|trans('invoices')|default('Before Correction') }}
+            </strong>
+        </div>
+        <div class="table-responsive border border-secondary-subtle rounded bg-body-tertiary">
+            <table class="table table-sm table-vcenter mb-0 small font-monospace">
+                <thead class="text-uppercase text-secondary">
+                    <tr>
+                        <th>#</th>
+                        <th class="font-sans">{{ 'Item Name'|trans('inventory')|default('Item Name') }}</th>
+                        <th class="text-end">{{ 'Qty'|trans('inventory')|default('Qty') }}</th>
+                        <th class="text-center">{{ 'Unit'|trans('inventory')|default('Unit') }}</th>
+                        <th class="text-end">{{ 'Unit Price'|trans('inventory')|default('Unit Price') }}</th>
+                        <th class="text-end">{{ 'Net'|trans('inventory')|default('Net') }}</th>
+                        <th class="text-end">{{ 'VAT'|trans('inventory')|default('VAT') }}</th>
+                        <th class="text-end">{{ 'Gross'|trans('inventory')|default('Gross') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for b_row in correction_sections.before_lines|default([]) %}
+                        <tr>
+                            <td>{{ loop.index }}</td>
+                            <td class="font-sans">{{ b_row.item_name }}</td>
+                            <td class="text-end">{{ b_row.quantity|user_number(2) }}</td>
+                            <td class="text-center">{{ b_row.unit }}</td>
+                            <td class="text-end">{{ b_row.unit_price|user_number(2) }}</td>
+                            <td class="text-end">{{ b_row.net_amount|user_number(2) }}</td>
+                            <td class="text-end">{{ b_row.tax_code }} ({{ b_row.tax_amount|user_number(2) }})</td>
+                            <td class="text-end fw-semibold">{{ b_row.gross_amount|user_number(2) }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="d-flex align-items-center gap-2 mb-2">
+        <span class="badge bg-primary-subtle text-primary-emphasis">2</span>
+        <strong class="small text-uppercase text-primary-emphasis">
+            {{ 'After Correction'|trans('invoices')|default('After Correction') }}
+        </strong>
+    </div>
+{% endif %}

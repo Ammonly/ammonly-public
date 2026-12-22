@@ -22,6 +22,8 @@ VALUES
  'general',    'public/index.php', 1, 1),
 ('session_lifetime_seconds',    '7200',                'integer', 1, 0, 'Max inactivity before session expiration',
  'session',    'CleanupExpiredSessionsTask::run()', 1, 1),
+('session_idle_timeout',        '900',                 'integer', 1, 0, 'Session idle timeout in seconds',
+ 'session',    'SessionSecurityValidator::validate()', 1, 1),
 ('auth_max_login_attempts',     '10',                  'integer', 1, 0, 'Max failed login attempts before limit',
  'auth',       'AuthApiController::login()', 1, 1),
 ('auth_lockout_enabled',        '1',                   'boolean', 1, 0,

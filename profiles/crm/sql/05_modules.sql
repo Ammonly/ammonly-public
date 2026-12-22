@@ -130,16 +130,24 @@ VALUES
  'c_mod_process_targets_records','ptg','id','[]',1,1),
 (70,'crud','invoices',           'Invoices',        '/invoices',
  '/api/v1/engine/invoices/list',          'bi bi-receipt-cutoff',  '1.0.0',1,1,1,'list', 3, 'crm',
- 'Sales e-invoices (FA(3)), named consumer invoices, advances, and visualizations',
+ 'Sales e-invoices (FA(3)), named consumer invoices, advances, corrections, and visualizations',
  'c_mod_invoices_records','inv','id','[]',1,1),
-(71,'log','ksef_sync_logs',      'KSeF Logs',       '/logs/ksef',
- '/api/v1/engine/ksef_sync_logs/list',    'bi bi-cloud-check',     '1.0.0',1,1,0,'list', 3, 'crm',
- 'CRM KSeF 2.0 session and invoice synchronization progress log',
- 'c_logs_ksef_sync_records','klog','id','[]',1,1),
 (72,'crud','cost_invoices',      'Purchase Invoices','/cost-invoices',
  '/api/v1/engine/cost_invoices/list',     'bi bi-file-earmark-arrow-down','1.0.0',1,1,1,'list', 3, 'crm',
- 'Inbound purchase and cost e-invoices (KSeF Subject2 FA(3)) registry',
+ 'Inbound purchase and cost e-invoices (KSeF Subject2/Subject3, QR & manual) registry',
  'c_mod_cost_invoices_records','cinv','id','[]',1,1),
+(73,'crud','proforma_invoices',  'Proforma Invoices','/proforma-invoices',
+ '/api/v1/engine/proforma_invoices/list', 'bi bi-file-earmark-ruled','1.0.0',1,1,1,'list', 3, 'crm',
+ 'Commercial pre-payment proforma documents convertible into statutory ZAL or VAT invoices',
+ 'c_mod_proforma_invoices_records','pro','id','[]',1,1),
+(74,'crud','invoice_payments',   'Payments & Settlements','/invoice-payments',
+ '/api/v1/engine/invoice_payments/list',  'bi bi-cash-coin',       '1.0.0',1,1,1,'list', 3, 'crm',
+ 'Incoming, outgoing, and refund payment settlements linked M:M to invoices, proformas, and orders',
+ 'c_mod_invoice_payments_records','ipay','id','[]',1,1),
+(110,'crud','bank_accounts',     'Bank Accounts',   '/bank-accounts',
+ '/api/v1/engine/bank_accounts/list',     'bi bi-bank2',           '1.0.0',1,1,1,'list', 3, 'crm',
+ 'Organizational, factor, customer, and supplier bank accounts (FA(3) TRachunekBankowy & White List)',
+ 'c_mod_bank_accounts_records','bnk','id','[]',1,1),
 (1050,'crud','notifications',    'Notifications',   '/notifications',
  '/api/v1/engine/notifications/list',   'bi bi-bell',            '2.0.0',1,1,1,'list', 3, 'crm',
  'Scheduled notifications, promo banners, and system alerts',
@@ -192,8 +200,32 @@ ON DUPLICATE KEY UPDATE
  `name` = VALUES(`name`);
 
 UPDATE `c_core_module_records`
-SET `has_inventory` = 1, `has_kanban` = 1, `kanban_field_name` = 'invoice_status'
+SET `has_inventory` = 1, `has_kanban` = 1, `kanban_field_name` = 'invoice_status',
+    `description` = 'Sales e-invoices (FA(3)), named consumer invoices, advances, corrections, and visualizations',
+    `assets_json` = CONCAT(
+        '{"supports_ksef_sync":true,"supports_ksef_qr_scan":true,"ksef_inbound_sync":false,',
+        '"grid_scripts":["/assets/engine/ksef/ksef-modals.js"],',
+        '"detail_scripts":["/assets/engine/ksef/ksef-modals.js"]}'
+    )
 WHERE `id` = 70;
+
+UPDATE `c_core_module_records`
+SET `has_inventory` = 1, `has_kanban` = 1, `kanban_field_name` = 'invoice_status',
+    `description` = 'Inbound purchase and cost e-invoices (KSeF Subject2/Subject3, QR & manual) registry',
+    `assets_json` = CONCAT(
+        '{"supports_ksef_sync":true,"supports_ksef_qr_scan":true,"ksef_inbound_sync":true,',
+        '"grid_scripts":["/assets/engine/ksef/ksef-modals.js"],',
+        '"detail_scripts":["/assets/engine/ksef/ksef-modals.js"]}'
+    )
+WHERE `id` = 72;
+
+UPDATE `c_core_module_records`
+SET `has_inventory` = 1, `has_kanban` = 1, `kanban_field_name` = 'proforma_status'
+WHERE `id` = 73;
+
+UPDATE `c_core_module_records`
+SET `assets_json` = '{"detail_scripts":["/assets/engine/accounting/payment-line-settlement.js"]}'
+WHERE `id` = 74;
 
 UPDATE `c_core_module_records`
 SET `has_calendar` = 1, `default_view` = 'calendar'
@@ -248,9 +280,7 @@ UPDATE `c_core_module_records`
 SET `is_configuration` = 1, `is_panel_managed` = 1
 WHERE `id` IN (6, 7, 16, 20, 21, 23, 45, 53, 55, 65, 270);
 
-UPDATE `c_core_module_records`
-SET `is_configuration` = 1
-WHERE `id` = 71 AND `name` = 'ksef_sync_logs';
+DELETE FROM `c_core_module_records` WHERE `id` = 71 AND `name` = 'ksef_sync_logs';
 
 UPDATE `c_core_module_records`
 SET `has_grid` = 0, `has_tree` = 1, `default_view` = 'tree'
@@ -267,3 +297,7 @@ WHERE `id` = 105 AND `name` = 'campaigns' AND (`system_key` IS NULL OR `system_k
 UPDATE `c_core_module_records`
 SET `system_key` = 'crm.newsletter'
 WHERE `id` = 95 AND `name` = 'newsletter' AND (`system_key` IS NULL OR `system_key` = '');
+
+UPDATE `c_core_module_records`
+SET `system_key` = CONCAT('crm.', `name`)
+WHERE `id` IN (73, 74, 110) AND (`system_key` IS NULL OR `system_key` = '');

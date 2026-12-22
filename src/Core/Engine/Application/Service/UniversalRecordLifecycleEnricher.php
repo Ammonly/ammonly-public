@@ -12,12 +12,13 @@ use App\Core\Access\Application\Service\DefaultUserRoleAssignmentResolver;
 use App\Core\Assistant\Application\Context\AiExecutionAttributionContext;
 use App\Core\Engine\Application\{
     Persistence\UniversalPersistenceManager, Security\PermissionGuard, Security\PostHookPayloadSanitizer,
-    Transformer\PolymorphicRelationTransformer, Validator\FieldDefinitionUiTypeValidator
+    Service\Support\MarketingRecordPayloadNormalizer, Transformer\PolymorphicRelationTransformer,
+    Validator\FieldDefinitionUiTypeValidator
 };
 use App\Core\Engine\Domain\{
-    Exception\PermissionDeniedException, Exception\ValidationException,
-    Model\FieldMetadata, Model\ModuleMetadata, Model\PermissionContext,
-    Repository\InventoryRecordRepositoryInterface, Service\WorkflowEngineInterface
+    Exception\PermissionDeniedException, Exception\ValidationException, Model\FieldMetadata,
+    Model\ModuleMetadata, Model\PermissionContext, Repository\InventoryRecordRepositoryInterface,
+    Service\WorkflowEngineInterface
 };
 use App\Core\Engine\Infrastructure\{
     Repository\SqlInventoryRecordRepository, Repository\SqlMetadataRepository,
@@ -27,13 +28,14 @@ use App\Core\Process\{
     Application\Service\StageTransitionOrchestrator, Infrastructure\Repository\SqlProcessMetadataRepository
 };
 use App\Core\Search\Application\Service\SearchIndexOptimizer;
+use App\Core\Security\Password\PasswordTimingEqualizer;
 use App\Core\Settings\Domain\Service\SettingsSecretMasker;
 use App\Core\Sync\{Application\Service\SyncExecutionContext, Domain\Policy\SharedRecordPolicy};
 use App\Core\Tier\Domain\Service\TierRegistry;
-use App\Core\Engine\Application\Service\Support\MarketingRecordPayloadNormalizer;
 use App\Modules\Map\Application\Service\MapGeocodingService;
-use App\Modules\Profiles\Application\Service\ProfilePermissionService;
-use App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
+use App\Modules\Profiles\{
+    Application\Service\ProfilePermissionService, Domain\Repository\ProfilePermissionRepositoryInterface
+};
 use Exception;
 
 /** Handles record lifecycle enrichment, integration configurations, geocoding, and post-create side effects. */
@@ -66,7 +68,6 @@ final readonly class UniversalRecordLifecycleEnricher
         $this->modulesHandler = $modulesHandler ?? new SystemModulesLifecycleHandler($pdo);
     }
 
-    /** Prepares and enriches payload before record creation. */
     public function prepareCreatePayload(
         string $moduleName, ModuleMetadata $module, array $fields, array $data, array $input,
         PermissionContext $context, bool $allocatePrefixes = true
@@ -88,14 +89,12 @@ final readonly class UniversalRecordLifecycleEnricher
         return $data;
     }
 
-    /** Allocates sequential prefix numbers inside the insert transaction so failed validation leaves zero gaps. */
     public function allocateCreatePrefixes(ModuleMetadata $module, array $fields, array $data): array
     {
         if ($this->prefixGenerator !== null) {
             $data = $this->prefixGenerator->generateForCreate($module, $fields, $data);
         }
         $this->populateAutonumberAndSharedFields($module, $fields, $data);
-
         return $data;
     }
 
@@ -233,9 +232,7 @@ final readonly class UniversalRecordLifecycleEnricher
     {
         $first = (string) ($data['first_name'] ?? $input['first_name'] ?? $snapshot['first_name'] ?? '');
         $last = (string) ($data['last_name'] ?? $input['last_name'] ?? $snapshot['last_name'] ?? '');
-        if (($fn = trim("{$first} {$last}")) !== '') {
-            $data['formatted_name'] = $fn;
-        }
+        if (($fn = trim("{$first} {$last}")) !== '') { $data['formatted_name'] = $fn; }
     }
 
     /** @param array<int, FieldMetadata> $fields @param list<string> $skipAutonumberKeys */
@@ -259,7 +256,6 @@ final readonly class UniversalRecordLifecycleEnricher
         $this->populateAutonumberAndSharedFields($module, $fields, $data, $skipAutonumberKeys);
     }
 
-    /** @param array<string, mixed> $data */
     private function populateDerivedCodeSlugs(ModuleMetadata $module, array &$data): void
     {
         $repo = new SqlNestedSetTreeRepository($this->persistence->getPdo());
@@ -365,17 +361,20 @@ final readonly class UniversalRecordLifecycleEnricher
         (new SqlNestedSetTreeRepository($this->persistence->getPdo()))
             ->syncContactOrganizationRelations($contactId, $p['module'] ?? null, (int) ($p['id'] ?? 0));
     }
-    private function enrichUserAccountDefaults(string $tableName, array $data, array $input): array {
-        $rawPass = (string) ($input['password_hash'] ?? $input['password'] ?? bin2hex(random_bytes(32)));
-        $data['password_hash'] = empty($data['password_hash'])
-            ? password_hash($rawPass, PASSWORD_DEFAULT) : $data['password_hash'];
+    private function enrichUserAccountDefaults(string $tableName, array $data, array $input): array
+    {
+        if (empty($data['password_hash'])) {
+            $rawPass = $input['password_hash'] ?? $input['password'] ?? null;
+            $data['password_hash'] = is_string($rawPass) && $rawPass !== ''
+                ? PasswordTimingEqualizer::hash($rawPass) : PasswordTimingEqualizer::hashRandomUnusable();
+        }
         $data['locale'] = empty($data['locale']) ? 'pl' : (string) $data['locale'];
         $data['timezone'] = empty($data['timezone']) ? 'Europe/Warsaw' : (string) $data['timezone'];
         $data['status'] = empty($data['status']) ? 'active' : (string) $data['status'];
         $pdo = $this->persistence->getPdo();
         $prefix = TierRegistry::extractTablePrefix(strtolower($tableName));
-        $cols = $tableName !== '' ? SqlTableSchemaHelper::getTableColumns($pdo, $tableName) : [];
         if ($prefix === null) { return $data; }
+        $cols = $tableName !== '' ? SqlTableSchemaHelper::getTableColumns($pdo, $tableName) : [];
         $defaults = DefaultUserRoleAssignmentResolver::resolve($pdo, $prefix);
         foreach (['profile_id', 'access_id', 'structure_id'] as $col) {
             if (empty($data[$col]) && ($cols === [] || isset($cols[$col])) && $defaults[$col] !== null) {

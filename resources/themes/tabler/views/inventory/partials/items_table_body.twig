@@ -26,7 +26,9 @@
                 {% if show_currencies and currency_mode == 'individual' %}
                     <th class="w-6 text-center">{{ 'Currency'|trans('inventory')|default('Currency') }}</th>
                 {% endif %}
-                <th class="w-8 text-end">{{ 'Purchase'|trans('inventory')|default('Purchase') }}</th>
+                {% if show_margins|flag(true) %}
+                    <th class="w-8 text-end">{{ 'Purchase'|trans('inventory')|default('Purchase') }}</th>
+                {% endif %}
                 <th class="w-10 text-end">{{ 'Unit Price'|trans('inventory')|default('Unit Price') }}</th>
                 {% if show_discounts %}
                     <th class="inventory-col-discount text-end">
@@ -37,16 +39,18 @@
                         {{ 'After Disc.'|trans('inventory')|default('After Disc.') }}
                     </th>
                 {% endif %}
-                <th class="w-4 text-end text-nowrap"
-                    title="{{ 'Margin (%)'|trans('inventory')|default('Margin (%)') }}"
-                    data-bs-toggle="tooltip">
-                    {{ 'M (%)'|trans('inventory')|default('M (%)') }}
-                </th>
-                <th class="w-5 text-end text-nowrap"
-                    title="{{ 'Margin'|trans('inventory')|default('Margin') }}"
-                    data-bs-toggle="tooltip">
-                    {{ 'M'|trans('inventory')|default('M') }}
-                </th>
+                {% if show_margins|flag(true) %}
+                    <th class="w-4 text-end text-nowrap"
+                        title="{{ 'Margin (%)'|trans('inventory')|default('Margin (%)') }}"
+                        data-bs-toggle="tooltip">
+                        {{ 'M (%)'|trans('inventory')|default('M (%)') }}
+                    </th>
+                    <th class="w-5 text-end text-nowrap"
+                        title="{{ 'Margin'|trans('inventory')|default('Margin') }}"
+                        data-bs-toggle="tooltip">
+                        {{ 'M'|trans('inventory')|default('M') }}
+                    </th>
+                {% endif %}
                 <th class="w-10 text-end">{{ 'Net'|trans('inventory')|default('Net') }}</th>
                 {% if show_taxes %}
                     <th class="w-8 text-end">{{ 'Tax'|trans('inventory')|default('Tax') }}</th>
@@ -241,7 +245,9 @@
                         </span>
                     </div>
                 </td>
-                <td class="text-end">{{ summary.total_purchase|user_number(2) }}</td>
+                {% if show_margins|flag(true) %}
+                    <td class="text-end">{{ summary.total_purchase|user_number(2) }}</td>
+                {% endif %}
                 <td></td>
                 {% if show_discounts %}
                     <td class="text-end text-danger">
@@ -249,8 +255,10 @@
                     </td>
                     <td></td>
                 {% endif %}
-                <td class="text-end">{{ summary.total_margin_percent|user_number(0) }} %</td>
-                <td class="text-end">{{ summary.total_margin_amount|user_number(2) }}</td>
+                {% if show_margins|flag(true) %}
+                    <td class="text-end">{{ summary.total_margin_percent|user_number(0) }} %</td>
+                    <td class="text-end">{{ summary.total_margin_amount|user_number(2) }}</td>
+                {% endif %}
                 <td class="text-end fw-bold">{{ summary.total_after_discount|user_number(2) }}</td>
                 {% if show_taxes %}
                     <td class="text-end">{{ summary.total_tax|user_number(2) }}</td>

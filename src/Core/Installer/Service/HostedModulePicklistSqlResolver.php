@@ -61,9 +61,9 @@ final readonly class HostedModulePicklistSqlResolver
             natsort($moduleFiles);
             array_push($candidates, ...array_filter($moduleFiles, self::isMetadataSqlFile(...)));
         }
-        $crmPicklists = glob($root . '/src/Modules/User/*/Infrastructure/Sql/*picklist*.sql') ?: [];
-        natsort($crmPicklists);
-        array_push($candidates, ...array_filter($crmPicklists, self::isMetadataSqlFile(...)));
+        $crmMetaFiles = glob($root . '/src/Modules/User/*' . self::MODULE_SQL_GLOB) ?: [];
+        natsort($crmMetaFiles);
+        array_push($candidates, ...array_filter($crmMetaFiles, self::isMetadataSqlFile(...)));
         $known = array_flip(array_map(self::normalizePath(...), $collectedFiles));
         $files = [];
         foreach ($candidates as $file) {
@@ -139,17 +139,33 @@ final readonly class HostedModulePicklistSqlResolver
         $root = rtrim(self::normalizePath($projectRoot), '/');
         if ($tier->isControlPlane()) {
             $candidates = [
+                $root . '/src/Modules/Admin/Fields/Infrastructure/Sql/02_picklists.sql',
+                $root . '/src/Modules/Admin/LogsKsef/Infrastructure/Sql/02_sections.sql',
+                $root . '/src/Modules/Admin/LogsKsef/Infrastructure/Sql/03_fields.sql',
+                $root . '/src/Modules/Admin/LogsKsef/Infrastructure/Sql/04_filters.sql',
+                $root . '/src/Modules/Integrations/Infrastructure/Sql/05_ksef_metadata.sql',
                 $root . '/src/Modules/Shop/Catalog/Infrastructure/Sql/04_sections.sql',
                 $root . '/src/Modules/Shop/Catalog/Infrastructure/Sql/05_fields.sql',
                 $root . '/src/Modules/Shop/Newsletter/Infrastructure/Sql/03_sections.sql',
                 $root . '/src/Modules/Shop/Newsletter/Infrastructure/Sql/04_fields.sql',
                 $root . '/src/Modules/Shop/Newsletter/Infrastructure/Sql/06_filters.sql',
+                $root . '/src/Modules/User/BankAccounts/Infrastructure/Sql/02_metadata.sql',
                 $root . '/src/Modules/User/Calendar/Infrastructure/Sql/03_fields.sql',
                 $root . '/src/Modules/User/Contacts/Infrastructure/Sql/03_fields.sql',
                 $root . '/src/Modules/User/Contacts/Infrastructure/Sql/05_relations.sql',
                 $root . '/src/Modules/User/Contacts/Infrastructure/Sql/06_filters.sql',
+                $root . '/src/Modules/User/InvoicePayments/Infrastructure/Sql/02_metadata.sql',
                 $root . '/src/Modules/User/Invoices/Infrastructure/Sql/04_picklists.sql',
+                $root . '/src/Modules/User/Invoices/Infrastructure/Sql/02_sections.sql',
                 $root . '/src/Modules/User/Invoices/Infrastructure/Sql/03a_fields_invoices.sql',
+                $root . '/src/Modules/User/Invoices/Infrastructure/Sql/03b_fields_portal_and_cost.sql',
+                $root . '/src/Modules/User/Invoices/Infrastructure/Sql/03c_fields_related_modules.sql',
+                $root . '/src/Modules/User/Invoices/Infrastructure/Sql/05_relations.sql',
+                $root . '/src/Modules/User/Invoices/Infrastructure/Sql/06_filters.sql',
+                $root . '/src/Modules/User/ProformaInvoices/Infrastructure/Sql/02_metadata.sql',
+                $root . '/src/Modules/User/Quotes/Infrastructure/Sql/03_fields.sql',
+                $root . '/src/Modules/User/Mail/Infrastructure/Sql/02_sections.sql',
+                $root . '/src/Modules/User/Mail/Infrastructure/Sql/03_fields_mailboxes.sql',
                 $root . '/src/Modules/User/Mail/Infrastructure/Sql/03_fields.sql',
                 $root . '/src/Modules/User/Newsletter/Infrastructure/Sql/04_picklists.sql',
                 $root . '/src/Modules/User/Newsletter/Infrastructure/Sql/02_sections.sql',
@@ -172,6 +188,9 @@ final readonly class HostedModulePicklistSqlResolver
                 $root . '/src/Modules/Menu/Infrastructure/Sql/02_fields.sql',
                 $root . '/src/Modules/User/Categories/Infrastructure/Sql/02_sections.sql',
                 $root . '/src/Modules/User/Categories/Infrastructure/Sql/03_fields.sql',
+                $root . '/src/Modules/User/Invoices/Infrastructure/Sql/02_sections.sql',
+                $root . '/src/Modules/User/Invoices/Infrastructure/Sql/03b_fields_portal_and_cost.sql',
+                $root . '/src/Modules/User/Invoices/Infrastructure/Sql/06_filters.sql',
                 $root . '/src/Modules/Admin/Logs/Infrastructure/Sql/02_metadata.sql',
                 $root . '/src/Modules/Admin/Logs/Infrastructure/Sql/03_filters.sql',
                 $root . '/src/Modules/Admin/MailServers/Infrastructure/Sql/06_filters.sql',

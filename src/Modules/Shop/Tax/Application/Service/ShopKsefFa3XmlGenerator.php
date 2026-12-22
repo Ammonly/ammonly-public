@@ -9,27 +9,33 @@ namespace App\Modules\Shop\Tax\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Modules\Shop\Tax\Application\Config\ShopKsefTaxDraftConfig;
+use App\Modules\User\Invoices\Application\Service\Fa3XmlSerializerService;
+use App\Modules\User\Invoices\Application\Service\Fa3XsdValidatorService;
+use App\Modules\User\Invoices\Domain\Enum\CalculationBasis;
+use App\Modules\User\Invoices\Domain\Service\Fa3TaxCodeNormalizer;
+use App\Modules\User\Invoices\Domain\Service\InvoiceTaxSummaryCalculator;
+use App\Modules\User\Invoices\Domain\ValueObject\InvoiceLineCalculationInput;
 use App\Shared\Domain\Validation\TaxIdentifierValidator;
+use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
 use DateTimeImmutable;
-use DOMDocument;
 use InvalidArgumentException;
-use XMLWriter;
 
 /**
- * Storefront FA(3) structured e-Invoice XML draft skeleton generator & NIP modulo-11 validator.
- * Reads declarative `ShopKsefTaxDraftConfig` (zero hardcoded regional defaults; live KSeF hard-blocked).
+ * Storefront FA(3) structured e-Invoice XML adapter backed by the shared `BigDecimal`
+ * `InvoiceTaxSummaryCalculator` and `Fa3XmlSerializerService` (zero float rounding drift,
+ * zero hardcoded regional defaults).
  */
 final readonly class ShopKsefFa3XmlGenerator
 {
-    private const array SUMMARY_NODE_ORDER = [
-        'P_13_1', 'P_14_1', 'P_13_2', 'P_14_2', 'P_13_3', 'P_14_3', 'P_13_4', 'P_14_4',
-        'P_13_6_1', 'P_13_6_2', 'P_13_6_3', 'P_13_7', 'P_13_8', 'P_13_9', 'P_13_10',
-    ];
-
     private ShopKsefTaxDraftConfig $draftConfig;
 
-    public function __construct(?ShopKsefTaxDraftConfig $draftConfig = null)
-    {
+    public function __construct(
+        ?ShopKsefTaxDraftConfig $draftConfig = null,
+        private InvoiceTaxSummaryCalculator $calculator = new InvoiceTaxSummaryCalculator(),
+        private Fa3XmlSerializerService $serializer = new Fa3XmlSerializerService(),
+        private Fa3XsdValidatorService $xsdValidator = new Fa3XsdValidatorService(),
+    ) {
         $this->draftConfig = $draftConfig ?? new ShopKsefTaxDraftConfig();
     }
 
@@ -41,7 +47,7 @@ final readonly class ShopKsefFa3XmlGenerator
     public static function requiresStructuredFa3(
         string $orderType,
         ?string $vatId,
-        float $totalGross = 0.0,
+        float|string $totalGross = '0.00',
         ?DateTimeImmutable $at = null,
         ?ShopKsefTaxDraftConfig $config = null,
     ): bool {
@@ -54,8 +60,10 @@ final readonly class ShopKsefFa3XmlGenerator
         if ($refDate >= $cfg->cliffDate()) {
             return true;
         }
+        $grossDec = BigDecimal::of((string) $totalGross);
+        $maxDec = BigDecimal::of((string) $cfg->maxSimplifiedReceiptGross());
 
-        return $orderType === 'b2b' || $totalGross > $cfg->maxSimplifiedReceiptGross();
+        return $orderType === 'b2b' || $grossDec->isGreaterThan($maxDec);
     }
 
     /**
@@ -68,48 +76,76 @@ final readonly class ShopKsefFa3XmlGenerator
     public function generateFa3Xml(array $order, array $items, array $seller, array $buyer): array
     {
         $schema = $this->draftConfig->schema();
-        $ns = $schema['namespace'] ?? '';
-        if ($ns === '') {
+        if (($schema['namespace'] ?? '') === '') {
             throw new InvalidArgumentException('FA(3) XML namespace is missing in shop_ksef_tax_draft configuration.');
         }
 
-        $xw = new XMLWriter();
-        $xw->openMemory();
-        $xw->startDocument('1.0', 'UTF-8');
-        $xw->startElementNS(null, 'Faktura', $ns);
+        $sellerSnap = $this->buildSellerSnapshot($seller);
+        $currency = $this->resolveCurrency($order);
+        $buyerSnap = $this->buildBuyerSnapshot($buyer);
+        [$lineInputs, $hasExempt] = $this->buildLineInputs($items, $order);
 
-        $this->writeHeader($xw, $schema, (string) ($order['created_at'] ?? date('Y-m-d\TH:i:s')));
-        $this->writeSeller($xw, $seller);
-        $this->writeBuyer($xw, $buyer);
-        $this->writeInvoiceBody($xw, $order, $items);
+        $summary = $this->calculator->calculate($lineInputs, $currency, '1.000000');
+        $calculatedLines = $this->normalizeDisplayQuantities($summary->calculatedLines);
+        $summary = $this->applyExplicitEmptyOrderGross($order, $items, $summary, $calculatedLines);
 
-        $xw->endElement();
-        $xw->endDocument();
-        $xml = $xw->outputMemory();
-        $this->assertValidAgainstXsd($xml);
-
-        return ['xml' => $xml, 'sha256' => hash('sha256', $xml)];
-    }
-
-    /** @param array<string, string> $schema */
-    private function writeHeader(XMLWriter $xw, array $schema, string $createdAt): void
-    {
-        $xw->startElement('Naglowek');
-        $xw->startElement('KodFormularza');
-        $xw->writeAttribute('kodSystemowy', $schema['system_code'] ?? 'FA (3)');
-        $xw->writeAttribute('wersjaSchemy', $schema['schema_version'] ?? '1-0E');
-        $xw->text($schema['form_code'] ?? 'FA');
-        $xw->endElement();
-        $xw->writeElement('WariantFormularza', $schema['form_variant'] ?? '3');
-        $xw->writeElement('DataWytworzeniaFa', gmdate('Y-m-d\TH:i:s\Z', strtotime($createdAt) ?: time()));
-        if (!empty($schema['system_info'])) {
-            $xw->writeElement('SystemInfo', $schema['system_info']);
+        $docNumber = $this->resolveDocumentNumber($order);
+        $createdAtRaw = (string) ($order['created_at'] ?? date('Y-m-d\TH:i:s'));
+        $createdAtUtc = gmdate('Y-m-d\TH:i:s\Z', strtotime($createdAtRaw) ?: time());
+        $exemptBasis = trim((string) ($order['exemption_basis'] ?? ''));
+        $isExempt = $hasExempt || $exemptBasis !== '';
+        $resolvedExemptBasis = null;
+        if ($isExempt) {
+            $resolvedExemptBasis = $exemptBasis !== '' ? $exemptBasis : 'Exempt supply';
         }
-        $xw->endElement();
+
+        $serialized = $this->serializer->serialize([
+            'invoice_number' => $docNumber,
+            'invoice_kind' => 'VAT',
+            'currency' => $currency,
+            'created_at_utc' => $createdAtUtc,
+            'system_info' => $schema['system_info'] ?? 'Ammonly Storefront',
+            'issue_date' => substr((string) ($order['issue_date'] ?? $createdAtRaw), 0, 10),
+            'sale_date' => !empty($order['sale_date']) ? substr((string) $order['sale_date'], 0, 10) : null,
+            'is_cash_method_p16' => !empty($order['is_cash_method']) ? 1 : 0,
+            'is_self_billing_p17' => !empty($order['is_self_billing']) ? 1 : 0,
+            'is_reverse_charge_p18' => !empty($order['is_reverse_charge']) ? 1 : 0,
+            'is_split_payment_p18a' => !empty($order['is_split_payment']) ? 1 : 0,
+            'is_tax_exempt_p19' => $isExempt ? 1 : 0,
+            'tax_exemption_legal_basis' => $resolvedExemptBasis,
+            'seller' => $sellerSnap,
+            'buyer' => $buyerSnap,
+        ], $calculatedLines, $summary);
+
+        $errors = $this->xsdValidator->validateXml($serialized['xml']);
+        if ($errors !== []) {
+            throw new InvalidArgumentException('Generated Storefront FA(3) XML violates FA(3) XSD: ' . $errors[0]);
+        }
+
+        return ['xml' => $serialized['xml'], 'sha256' => $serialized['sha256_hex']];
     }
 
-    /** @param array<string, string> $seller */
-    private function writeSeller(XMLWriter $xw, array $seller): void
+    /** @param array<string, mixed> $order */
+    private function resolveCurrency(array $order): string
+    {
+        $currency = strtoupper(trim((string) ($order['currency'] ?? '')));
+        if ($currency === '') {
+            $currency = strtoupper($this->draftConfig->defaultValue('default_currency_code'));
+        }
+        if (preg_match('/^[A-Z]{3}$/', $currency) !== 1) {
+            throw new InvalidArgumentException(
+                'Valid 3-letter ISO currency code is required on the order (zero hardcoded currency fallback).'
+            );
+        }
+
+        return $currency;
+    }
+
+    /**
+     * @param array<string, string> $seller
+     * @return array<string, mixed>
+     */
+    private function buildSellerSnapshot(array $seller): array
     {
         $rawTaxId = trim((string) ($seller['vat_id'] ?? $seller['tax_id'] ?? ''));
         if (!self::isValidPolishNip($rawTaxId)) {
@@ -120,22 +156,14 @@ final readonly class ShopKsefFa3XmlGenerator
         $cityLine = trim(((string) ($seller['postal_code'] ?? '')) . ' ' . ((string) ($seller['city'] ?? '')));
         $parts = array_values(array_filter([trim((string) ($seller['street'] ?? '')), $cityLine]));
         $rawAddress = $parts !== [] ? implode(', ', $parts) : trim((string) ($seller['address'] ?? ''));
-        $fallbackAddr = trim($this->draftConfig->defaultValue('default_seller_address'));
-        if ($fallbackAddr === '') {
-            $fallbackAddr = '-';
-        }
-        $adresL1 = $rawAddress !== '' ? $rawAddress : $fallbackAddr;
+        $fallbackAddr = trim($this->draftConfig->defaultValue('default_seller_address')) ?: '-';
 
-        $xw->startElement('Podmiot1');
-        $xw->startElement('DaneIdentyfikacyjne');
-        $xw->writeElement('NIP', $nip);
-        $xw->writeElement('Nazwa', trim((string) ($seller['name'] ?? '')) ?: 'Seller');
-        $xw->endElement();
-        $xw->startElement('Adres');
-        $xw->writeElement('KodKraju', $country);
-        $xw->writeElement('AdresL1', $adresL1);
-        $xw->endElement();
-        $xw->endElement();
+        return [
+            'nip' => $nip,
+            'name' => trim((string) ($seller['name'] ?? '')) ?: 'Seller',
+            'country_code' => $country,
+            'address_line_1' => $rawAddress !== '' ? $rawAddress : $fallbackAddr,
+        ];
     }
 
     /** @param array<string, string> $seller */
@@ -158,8 +186,11 @@ final readonly class ShopKsefFa3XmlGenerator
         );
     }
 
-    /** @param array<string, mixed> $buyer */
-    private function writeBuyer(XMLWriter $xw, array $buyer): void
+    /**
+     * @param array<string, mixed> $buyer
+     * @return array<string, mixed>
+     */
+    private function buildBuyerSnapshot(array $buyer): array
     {
         $rawVat = strtoupper((string) preg_replace('/[^A-Z0-9]/', '', (string) ($buyer['vat_id'] ?? '')));
         $nip = self::isValidPolishNip($rawVat) ? substr((string) preg_replace('/\D/', '', $rawVat), -10) : '';
@@ -168,218 +199,145 @@ final readonly class ShopKsefFa3XmlGenerator
             $name = trim(((string) ($buyer['first_name'] ?? '')) . ' ' . ((string) ($buyer['last_name'] ?? '')));
         }
 
-        $xw->startElement('Podmiot2');
-        $xw->startElement('DaneIdentyfikacyjne');
-        if ($nip !== '') {
-            $xw->writeElement('NIP', $nip);
-        } else {
-            $xw->writeElement('BrakID', '1');
-        }
-        $xw->writeElement('Nazwa', $name !== '' ? $name : 'Buyer');
-        $xw->endElement();
-        $xw->writeElement('JST', !empty($buyer['jst_flag']) ? '1' : '2');
-        $xw->writeElement('GV', !empty($buyer['gv_flag']) ? '1' : '2');
-        $xw->endElement();
-    }
-
-    /**
-     * @param array<string, mixed>       $order
-     * @param list<array<string, mixed>> $items
-     */
-    private function writeInvoiceBody(XMLWriter $xw, array $order, array $items): void
-    {
-        $currency = strtoupper(trim((string) ($order['currency'] ?? '')));
-        if ($currency === '') {
-            $currency = strtoupper($this->draftConfig->defaultValue('default_currency_code'));
-        }
-        if (preg_match('/^[A-Z]{3}$/', $currency) !== 1) {
-            throw new InvalidArgumentException(
-                'Valid 3-letter ISO currency code is required on the order (zero hardcoded currency fallback).'
-            );
-        }
-
-        $docNumber = trim((string) ($order['invoice_number'] ?? ''));
-        if ($docNumber === '') {
-            $prefix = $this->draftConfig->defaultValue('draft_number_prefix');
-            $ordNo = trim((string) ($order['order_number'] ?? '1'));
-            $docNumber = $prefix . $ordNo;
-        }
-
-        [$preparedLines, $summaryTotals, $hasExempt] = $this->compileLinesAndBuckets($items, $order);
-
-        $issueDate = substr((string) ($order['issue_date'] ?? $order['created_at'] ?? date('Y-m-d')), 0, 10);
-        $xw->startElement('Fa');
-        $xw->writeElement('KodWaluty', $currency);
-        $xw->writeElement('P_1', $issueDate);
-        $xw->writeElement('P_2', $docNumber);
-        if (!empty($order['sale_date'])) {
-            $xw->writeElement('P_6', substr((string) $order['sale_date'], 0, 10));
-        }
-        foreach (self::SUMMARY_NODE_ORDER as $node) {
-            if (isset($summaryTotals[$node])) {
-                $xw->writeElement($node, number_format($summaryTotals[$node], 2, '.', ''));
-            }
-        }
-        $gross = isset($order['total_gross']) ? (float) $order['total_gross'] : $summaryTotals['gross'];
-        $xw->writeElement('P_15', number_format($gross, 2, '.', ''));
-        $this->writeAnnotations($xw, $order, $hasExempt);
-        $xw->writeElement('RodzajFaktury', 'VAT');
-
-        foreach ($preparedLines as $idx => $line) {
-            $xw->startElement('FaWiersz');
-            $xw->writeElement('NrWierszaFa', (string) ($idx + 1));
-            $xw->writeElement('P_7', $line['name']);
-            $xw->writeElement('P_8A', $line['unit']);
-            $xw->writeElement('P_8B', $line['qty']);
-            $xw->writeElement('P_9A', $line['unit_net']);
-            $xw->writeElement('P_11', $line['line_net']);
-            $xw->writeElement('P_12', $line['fa3_code']);
-            $xw->endElement();
-        }
-        $xw->endElement();
+        return [
+            'nip' => $nip,
+            'tax_identifier_kind' => $nip !== '' ? 'nip' : 'none',
+            'name' => $name !== '' ? $name : 'Buyer',
+            'jst_flag' => !empty($buyer['jst_flag']) ? 1 : 2,
+            'vat_group_gv_flag' => !empty($buyer['gv_flag']) ? 1 : 2,
+        ];
     }
 
     /**
      * @param list<array<string, mixed>> $items
      * @param array<string, mixed>       $order
-     * @return array{0: list<array<string, string>>, 1: array<string, float>, 2: bool}
+     * @return array{0: list<InvoiceLineCalculationInput>, 1: bool}
      */
-    private function compileLinesAndBuckets(array $items, array $order): array
+    private function buildLineInputs(array $items, array $order): array
     {
         $defaultUnit = $this->draftConfig->defaultValue('default_unit') ?: 'pcs';
-        $prepared = [];
-        $totals = ['gross' => 0.0];
+        $inputs = [];
         $hasExempt = false;
 
-        foreach (array_values($items) as $item) {
-            [$lineSpec, $bucket, $lineNet, $lineVat] = $this->compileSingleLine($item, $defaultUnit);
-            $hasExempt = $hasExempt || $bucket['fa3_code'] === 'zw';
-            $totals[$bucket['net_node']] = round(($totals[$bucket['net_node']] ?? 0.0) + $lineNet, 2);
-            if ($bucket['vat_node'] !== null) {
-                $totals[$bucket['vat_node']] = round(($totals[$bucket['vat_node']] ?? 0.0) + $lineVat, 2);
-            }
-            $totals['gross'] = round($totals['gross'] + $lineNet + $lineVat, 2);
-            $prepared[] = $lineSpec;
+        foreach ($items as $item) {
+            [$lineInput, $isLineExempt] = $this->mapSingleShopItem($item, $defaultUnit);
+            $inputs[] = $lineInput;
+            $hasExempt = $hasExempt || $isLineExempt;
         }
 
-        $this->applyOrderLevelFallbackBucket($prepared, $order, $totals);
+        if ($inputs === [] && !empty($order['tax_code']) && !empty($order['total_net'])) {
+            $inputs[] = $this->buildFallbackOrderSummaryInput($order);
+        }
 
-        return [$prepared, $totals, $hasExempt];
+        return [$inputs, $hasExempt];
     }
 
     /**
      * @param array<string, mixed> $item
-     * @return array{
-     *     0: array<string, string>,
-     *     1: array{fa3_code: string, net_node: string, vat_node: ?string},
-     *     2: float,
-     *     3: float
-     * }
+     * @return array{0: InvoiceLineCalculationInput, 1: bool}
      */
-    private function compileSingleLine(array $item, string $defaultUnit): array
+    private function mapSingleShopItem(array $item, string $defaultUnit): array
     {
-        $rawQty = (float) ($item['quantity'] ?? 1);
-        $qtyFloat = $rawQty > 0.0 ? $rawQty : 1.0;
-        $unitNet = (float) ($item['unit_price_net'] ?? 0.0);
-        $lineNet = isset($item['total_net']) ? (float) $item['total_net'] : round($unitNet * $qtyFloat, 2);
-        $ratePercent = (float) ($item['tax_rate'] ?? 0.0);
-        $rawRateToken = trim((string) ($item['tax_code'] ?? ''));
-        if ($rawRateToken === '') {
-            $rawRateToken = rtrim(rtrim(number_format($ratePercent, 4, '.', ''), '0'), '.');
+        $qtyDec = BigDecimal::of((string) ($item['quantity'] ?? '1'));
+        if ($qtyDec->isLessThanOrEqualTo(BigDecimal::zero())) {
+            $qtyDec = BigDecimal::one();
         }
-        $bucket = $this->draftConfig->resolveRateBucket($rawRateToken);
-        $lineVat = $this->resolveLineVatAmount($item, $lineNet, $ratePercent);
-        $qtyStr = floor($qtyFloat) === $qtyFloat
-            ? (string) (int) $qtyFloat
-            : rtrim(rtrim(number_format($qtyFloat, 4, '.', ''), '0'), '.');
+        $unitNet = BigDecimal::of((string) ($item['unit_price_net'] ?? '0.00'));
+        if ($unitNet->isZero() && isset($item['total_net'])) {
+            $unitNet = BigDecimal::of((string) $item['total_net'])->dividedBy($qtyDec, 4, RoundingMode::HalfUp);
+        }
+        $ratePct = BigDecimal::of((string) ($item['tax_rate'] ?? '0.00'));
+        $rawToken = trim((string) ($item['tax_code'] ?? ''));
+        if ($rawToken === '') {
+            $rawToken = rtrim(rtrim($ratePct->toScale(4, RoundingMode::HalfUp)->__toString(), '0'), '.');
+        }
+        $fa3Code = Fa3TaxCodeNormalizer::toFa3RateCode($this->draftConfig->resolveRateBucket($rawToken)['fa3_code']);
 
-        $spec = [
-            'name'     => trim((string) ($item['name'] ?? 'Item')) ?: 'Item',
-            'unit'     => trim((string) ($item['unit'] ?? $defaultUnit)) ?: $defaultUnit,
-            'qty'      => $qtyStr,
-            'unit_net' => number_format($unitNet, 2, '.', ''),
-            'line_net' => number_format($lineNet, 2, '.', ''),
-            'fa3_code' => $bucket['fa3_code'],
+        return [
+            new InvoiceLineCalculationInput(
+                itemName: trim((string) ($item['name'] ?? 'Item')) ?: 'Item',
+                quantity: $qtyDec->__toString(),
+                unitPrice: $unitNet->__toString(),
+                taxCode: $fa3Code,
+                taxPercent: $ratePct->toScale(2, RoundingMode::HalfUp)->__toString(),
+                basis: CalculationBasis::Net,
+                unit: trim((string) ($item['unit'] ?? $defaultUnit)) ?: $defaultUnit,
+            ),
+            $fa3Code === 'zw',
         ];
-
-        return [$spec, $bucket, $lineNet, $lineVat];
-    }
-
-    /** @param array<string, mixed> $item */
-    private function resolveLineVatAmount(array $item, float $lineNet, float $ratePercent): float
-    {
-        if (isset($item['total_tax'])) {
-            return (float) $item['total_tax'];
-        }
-        if (isset($item['total_gross'])) {
-            return round(((float) $item['total_gross']) - $lineNet, 2);
-        }
-
-        return round($lineNet * ($ratePercent / 100.0), 2);
-    }
-
-    /**
-     * @param list<array<string, string>> $prepared
-     * @param array<string, mixed>        $order
-     * @param array<string, float>        $totals
-     */
-    private function applyOrderLevelFallbackBucket(array $prepared, array $order, array &$totals): void
-    {
-        $orderToken = trim((string) ($order['tax_code'] ?? ''));
-        if ($prepared !== [] || $orderToken === '' || (float) ($order['total_net'] ?? 0.0) <= 0.0) {
-            return;
-        }
-        $bucket = $this->draftConfig->resolveRateBucket($orderToken);
-        $totals[$bucket['net_node']] = (float) $order['total_net'];
-        if ($bucket['vat_node'] !== null) {
-            $totals[$bucket['vat_node']] = (float) ($order['total_tax'] ?? 0.0);
-        }
     }
 
     /** @param array<string, mixed> $order */
-    private function writeAnnotations(XMLWriter $xw, array $order, bool $hasExempt): void
+    private function buildFallbackOrderSummaryInput(array $order): InvoiceLineCalculationInput
     {
-        $xw->startElement('Adnotacje');
-        $xw->writeElement('P_16', !empty($order['is_cash_method']) ? '1' : '2');
-        $xw->writeElement('P_17', !empty($order['is_self_billing']) ? '1' : '2');
-        $xw->writeElement('P_18', !empty($order['is_reverse_charge']) ? '1' : '2');
-        $xw->writeElement('P_18A', !empty($order['is_split_payment']) ? '1' : '2');
-        $xw->startElement('Zwolnienie');
-        $exemptBasis = trim((string) ($order['exemption_basis'] ?? ''));
-        if ($hasExempt || $exemptBasis !== '') {
-            $xw->writeElement('P_19', '1');
-            $xw->writeElement('P_19A', $exemptBasis !== '' ? $exemptBasis : 'Exempt supply');
-        } else {
-            $xw->writeElement('P_19N', '1');
-        }
-        $xw->endElement();
-        $xw->startElement('NoweSrodkiTransportu');
-        $xw->writeElement('P_22N', '1');
-        $xw->endElement();
-        $xw->writeElement('P_23', '2');
-        $xw->startElement('PMarzy');
-        $xw->writeElement('P_PMarzyN', '1');
-        $xw->endElement();
-        $xw->endElement();
+        $bucket = $this->draftConfig->resolveRateBucket((string) $order['tax_code']);
+        $fa3Code = Fa3TaxCodeNormalizer::toFa3RateCode($bucket['fa3_code']);
+        $net = BigDecimal::of((string) $order['total_net']);
+        $tax = BigDecimal::of((string) ($order['total_tax'] ?? '0.00'));
+        $pct = $net->isGreaterThan(BigDecimal::zero())
+            ? $tax->multipliedBy('100')->dividedBy($net, 2, RoundingMode::HalfUp)->__toString()
+            : '0.00';
+
+        return new InvoiceLineCalculationInput(
+            itemName: 'Order Summary',
+            quantity: '1',
+            unitPrice: $net->toScale(2, RoundingMode::HalfUp)->__toString(),
+            taxCode: $fa3Code,
+            taxPercent: $pct,
+        );
     }
 
-    private function assertValidAgainstXsd(string $xml): void
+    /**
+     * @param array<string, mixed>       $order
+     * @param list<array<string, mixed>> $items
+     * @param list<array<string, mixed>> $calculatedLines
+     */
+    private function applyExplicitEmptyOrderGross(
+        array $order,
+        array $items,
+        \App\Modules\User\Invoices\Domain\ValueObject\InvoiceTaxSummaryResult $summary,
+        array $calculatedLines,
+    ): \App\Modules\User\Invoices\Domain\ValueObject\InvoiceTaxSummaryResult {
+        if (!isset($order['total_gross']) || $items !== []) {
+            return $summary;
+        }
+        $explicitGross = BigDecimal::of((string) $order['total_gross'])->toScale(2, RoundingMode::HalfUp);
+
+        return new \App\Modules\User\Invoices\Domain\ValueObject\InvoiceTaxSummaryResult(
+            subtotalNet: $summary->subtotalNet,
+            discountTotal: $summary->discountTotal,
+            taxTotal: $summary->taxTotal,
+            taxTotalPln: $summary->taxTotalPln,
+            grandTotalGross: $explicitGross->__toString(),
+            payableAfterAdvancesGross: $explicitGross->__toString(),
+            requiresSplitPaymentMpp: $summary->requiresSplitPaymentMpp,
+            calculatedLines: $calculatedLines,
+            rateBuckets: $summary->rateBuckets,
+            fa3SummaryNodes: $summary->fa3SummaryNodes,
+        );
+    }
+
+    /** @param array<string, mixed> $order */
+    private function resolveDocumentNumber(array $order): string
     {
-        $xsdPath = $this->draftConfig->xsdFilePath();
-        if (!is_file($xsdPath)) {
-            return;
+        $docNumber = trim((string) ($order['invoice_number'] ?? ''));
+        $fallback = $this->draftConfig->defaultValue('draft_number_prefix')
+            . trim((string) ($order['order_number'] ?? '1'));
+
+        return $docNumber !== '' ? $docNumber : $fallback;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $lines
+     * @return list<array<string, mixed>>
+     */
+    private function normalizeDisplayQuantities(array $lines): array
+    {
+        foreach ($lines as $idx => $line) {
+            $qtyStr = rtrim(rtrim((string) ($line['quantity'] ?? '1'), '0'), '.');
+            $lines[$idx]['quantity'] = $qtyStr !== '' ? $qtyStr : '1';
         }
-        $prev = libxml_use_internal_errors(true);
-        libxml_clear_errors();
-        $dom = new DOMDocument();
-        $loaded = $dom->loadXML($xml, LIBXML_NONET);
-        $valid = $loaded && $dom->schemaValidate($xsdPath);
-        $errors = libxml_get_errors();
-        libxml_clear_errors();
-        libxml_use_internal_errors($prev);
-        if (!$valid) {
-            $first = isset($errors[0]) ? trim($errors[0]->message) : 'XSD validation failed';
-            throw new InvalidArgumentException('Generated Storefront FA(3) XML violates FA(3) XSD: ' . $first);
-        }
+
+        return $lines;
     }
 }

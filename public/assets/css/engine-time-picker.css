@@ -256,3 +256,114 @@
         min-width: 44px;
     }
 }
+
+/* Framer-Style Modern Date & Time Picker Card + 3-Axis Input Widgets */
+.engine-dt-popover {
+    position: absolute;
+    z-index: 1075;
+    width: 316px;
+    background: var(--tblr-bg-surface, #ffffff);
+    border: 1px solid var(--tblr-border-color, #e6e8eb);
+    border-radius: 14px;
+    box-shadow: 0 16px 40px rgba(15, 23, 42, 0.18);
+    padding: 12px;
+    user-select: none;
+    animation: engineTimePickerFadeIn 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.engine-dt-popover.has-time-pane { width: 428px; }
+@media (max-width: 575.98px) {
+    .engine-dt-popover, .engine-dt-popover.has-time-pane {
+        position: fixed;
+        left: 50%;
+        top: auto;
+        bottom: 14px;
+        transform: translateX(-50%);
+        width: min(390px, calc(100vw - 24px));
+        z-index: 1095;
+    }
+}
+.engine-dt-body { display: flex; gap: 10px; align-items: stretch; }
+.engine-dt-cal-pane { flex: 1 1 auto; min-width: 0; }
+.engine-dt-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.engine-dt-weekdays, .engine-dt-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 2px;
+    text-align: center;
+}
+.engine-dt-weekdays span {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--tblr-secondary, #64748b);
+    padding: 2px 0 4px;
+}
+
+.engine-dt-day {
+    height: 34px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--tblr-body-color, #1e293b);
+    font-size: 0.82rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.engine-dt-day:hover:not(:disabled) {
+    background: var(--tblr-primary-subtle, rgba(32, 107, 196, 0.12));
+    color: var(--tblr-primary, #206bc4);
+}
+
+.engine-dt-day.is-today {
+    border-color: var(--tblr-primary, #206bc4);
+    font-weight: 700;
+}
+
+.engine-dt-day.is-selected {
+    background: var(--tblr-primary, #206bc4);
+    color: #ffffff;
+    font-weight: 700;
+}
+
+.engine-dt-day.is-outside,
+.engine-dt-day:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+.engine-dt-time-pane {
+    width: 102px;
+    flex-shrink: 0;
+    border-left: 1px solid var(--tblr-border-color, #e6e8eb);
+    padding-left: 8px;
+    display: flex;
+    flex-direction: column;
+}
+
+.engine-dt-time-pane .engine-time-picker__wheels {
+    height: 184px;
+    margin: 0;
+}
+
+.engine-dt-time-pane .engine-time-wheel {
+    height: 184px;
+    padding: 72px 0;
+}
+
+.engine-dup-live-banner {
+    font-size: 0.78rem;
+    border-radius: 8px;
+}
+
+.engine-seg-pills .btn {
+    font-size: 0.78rem;
+}
+
+@media (pointer: coarse) {
+    .engine-dt-day,
+    .engine-num-stepper-btn {
+        min-height: 40px;
+        min-width: 40px;
+    }
+}

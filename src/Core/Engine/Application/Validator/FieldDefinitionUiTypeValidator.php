@@ -9,9 +9,13 @@ namespace App\Core\Engine\Application\Validator;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\FieldMechanism\SmartPatternEngine;
+use App\Core\Engine\Application\Registry\FieldMechanismRegistry;
+use App\Core\Engine\Application\Registry\FieldMechanismRegistryFactory;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Service\FieldDefinitionUiTypeValidatorInterface;
 use App\Core\Engine\Domain\Service\InlinePicklistCreationServiceInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlRecordDuplicateRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use PDO;
 
@@ -23,6 +27,9 @@ use PDO;
 final readonly class FieldDefinitionUiTypeValidator implements FieldDefinitionUiTypeValidatorInterface
 {
     private string $tablePrefix;
+    private FieldMechanismRegistry $mechanismRegistry;
+    private SmartPatternEngine $patternEngine;
+    private SqlRecordDuplicateRepository $metadataLookupRepo;
 
     /**
      * FieldDefinitionUiTypeValidator constructor.
@@ -30,13 +37,18 @@ final readonly class FieldDefinitionUiTypeValidator implements FieldDefinitionUi
      * @param PDO $pdo Database connection.
      * @param InlinePicklistCreationServiceInterface $inlinePicklistService Inline picklist generator.
      * @param string|null $tablePrefix Optional database table prefix.
+     * @param FieldMechanismRegistry|null $mechanismRegistry Optional 3-axis field mechanism registry.
      */
     public function __construct(
         private PDO $pdo,
         private InlinePicklistCreationServiceInterface $inlinePicklistService,
-        ?string $tablePrefix = null
+        ?string $tablePrefix = null,
+        ?FieldMechanismRegistry $mechanismRegistry = null,
     ) {
         $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
+        $this->mechanismRegistry = $mechanismRegistry ?? FieldMechanismRegistryFactory::createDefault();
+        $this->patternEngine = new SmartPatternEngine($this->mechanismRegistry);
+        $this->metadataLookupRepo = new SqlRecordDuplicateRepository($this->pdo, $this->tablePrefix);
     }
 
     /**
@@ -56,12 +68,74 @@ final readonly class FieldDefinitionUiTypeValidator implements FieldDefinitionUi
         }
 
         if ($this->isSpecialUiType($uitypeId)) {
-            return $this->dispatchTypeValidation($uitypeId, $data, $input, $context);
+            $specialError = $this->dispatchTypeValidation($uitypeId, $data, $input, $context);
+            if ($specialError !== null) {
+                return $specialError;
+            }
+        } else {
+            $this->cleanIrrelevantRelationalData($data);
         }
 
-        $this->cleanIrrelevantRelationalData($data);
+        return $this->validateThreeAxisMechanisms($uitypeId, $data, $input);
+    }
 
-        return null;
+    /**
+     * Enforces 3-Axis (`input_pattern`, `ui_widget`, `duplicate_matcher`, `duplicate_mode`) compatibility
+     * with the target `UIType`.
+     *
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $input
+     */
+    private function validateThreeAxisMechanisms(int $uitypeId, array &$data, array $input): ?string
+    {
+        $pattern = trim((string) ($data['input_pattern'] ?? $input['input_pattern'] ?? ''));
+        $widget = trim((string) ($data['ui_widget'] ?? $input['ui_widget'] ?? ''));
+        $dupMatcher = trim((string) ($data['duplicate_matcher'] ?? $input['duplicate_matcher'] ?? ''));
+        $dupMode = strtolower(trim((string) ($data['duplicate_mode'] ?? $input['duplicate_mode'] ?? 'none')));
+        if (!in_array($dupMode, ['', 'none', 'warn', 'block'], true)) {
+            return sprintf('Invalid duplicate_mode "%s". Allowed: none, warn, block.', $dupMode);
+        }
+
+        $hasAxisConfig = $pattern !== ''
+            || ($widget !== '' && $widget !== 'default')
+            || ($dupMode !== '' && $dupMode !== 'none');
+        $uitypeName = $hasAxisConfig
+            ? $this->metadataLookupRepo->resolveUiTypeName($this->tablePrefix, $uitypeId)
+            : null;
+        if ($uitypeName === null) {
+            return null;
+        }
+
+        $error = $this->checkAxisCompatibility($uitypeName, $pattern, $widget, $dupMode, $dupMatcher);
+        if ($error === null && $pattern !== '') {
+            $data['input_pattern'] = $pattern;
+        }
+
+        return $error;
+    }
+
+    private function checkAxisCompatibility(
+        string $uitypeName,
+        string $pattern,
+        string $widget,
+        string $dupMode,
+        string $dupMatcher,
+    ): ?string {
+        if ($pattern !== '') {
+            $patternErr = $this->patternEngine->validateDefinition($pattern, $uitypeName);
+            if ($patternErr !== null) {
+                return $patternErr;
+            }
+        }
+        if ($widget !== '' && !$this->mechanismRegistry->isUiWidgetCompatible($widget, $uitypeName)) {
+            return sprintf('UI/UX widget "%s" is not compatible with UiType "%s".', $widget, $uitypeName);
+        }
+        $badDup = $dupMode !== '' && $dupMode !== 'none' && $dupMatcher !== ''
+            && !$this->mechanismRegistry->isDuplicateMatcherCompatible($dupMatcher, $uitypeName);
+
+        return $badDup
+            ? sprintf('Duplicate matcher "%s" is not compatible with UiType "%s".', $dupMatcher, $uitypeName)
+            : null;
     }
 
     private function isSpecialUiType(int $uitypeId): bool

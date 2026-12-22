@@ -13,8 +13,11 @@ use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Format\Domain\Model\UserNumberFormatSettings;
 use App\Core\Format\Domain\Service\NumberFormatterInterface;
 use App\Core\Format\Domain\Service\NumberParserInterface;
-use PDO;
+use Brick\Math\BigDecimal;
+use Brick\Math\Exception\MathException;
+use Brick\Math\RoundingMode;
 use Exception;
+use PDO;
 use Yiisoft\Session\SessionInterface;
 use Yiisoft\User\CurrentUser;
 
@@ -121,17 +124,8 @@ final class UserNumberFormatService implements NumberFormatterInterface, NumberP
         }
 
         $active = $settings ?? $this->getActiveSettings();
-        $floatVal = (float) $canonical;
-        $isNegative = ($floatVal < 0.0);
-        $absVal = abs($floatVal);
-
-        $prec = $decimals ?? ($this->parser->hasDecimalPart($canonical) ? 2 : 0);
-        $formatted = number_format(
-            $absVal,
-            $prec,
-            $active->getActualDecimalSeparator(),
-            $active->getActualThousandsSeparator()
-        );
+        $prec = max(0, $decimals ?? ($this->parser->hasDecimalPart($canonical) ? 2 : 0));
+        [$isNegative, $formatted] = $this->formatExactAbsolute($canonical, $prec, $active);
 
         return $isNegative ? '-' . $formatted : $formatted;
     }
@@ -151,17 +145,8 @@ final class UserNumberFormatService implements NumberFormatterInterface, NumberP
         }
 
         $active = $settings ?? $this->getActiveSettings();
-        $floatVal = (float) $canonical;
-        $isNegative = ($floatVal < 0.0);
-        $absVal = abs($floatVal);
-
-        $prec = $decimals ?? $active->currencyPrecision;
-        $formattedNumber = number_format(
-            $absVal,
-            $prec,
-            $active->getActualDecimalSeparator(),
-            $active->getActualThousandsSeparator()
-        );
+        $prec = max(0, $decimals ?? $active->currencyPrecision);
+        [$isNegative, $formattedNumber] = $this->formatExactAbsolute($canonical, $prec, $active);
 
         $currCode = strtoupper(trim($currency));
         $currencyText = $active->currencyDisplayMode === UserNumberFormatSettings::MODE_CODE
@@ -199,16 +184,7 @@ final class UserNumberFormatService implements NumberFormatterInterface, NumberP
         }
 
         $active = $settings ?? $this->getActiveSettings();
-        $intVal = (int) round((float) $canonical);
-        $isNegative = ($intVal < 0);
-        $absVal = abs($intVal);
-
-        $formatted = number_format(
-            $absVal,
-            0,
-            $active->getActualDecimalSeparator(),
-            $active->getActualThousandsSeparator()
-        );
+        [$isNegative, $formatted] = $this->formatExactAbsolute($canonical, 0, $active);
 
         return $isNegative ? '-' . $formatted : $formatted;
     }
@@ -227,19 +203,59 @@ final class UserNumberFormatService implements NumberFormatterInterface, NumberP
         }
 
         $active = $settings ?? $this->getActiveSettings();
-        $floatVal = (float) $canonical;
-        $isNegative = ($floatVal < 0.0);
-        $absVal = abs($floatVal);
-
-        $formatted = number_format(
-            $absVal,
-            $decimals,
-            $active->getActualDecimalSeparator(),
-            $active->getActualThousandsSeparator()
-        );
-
+        [$isNegative, $formatted] = $this->formatExactAbsolute($canonical, max(0, $decimals), $active);
         $result = $formatted . ' %';
+
         return $isNegative ? '-' . $result : $result;
+    }
+
+    /**
+     * Rounds a canonical numeric string via arbitrary-precision BigDecimal and determines sign post-rounding.
+     *
+     * @return array{0: bool, 1: string}
+     */
+    private function formatExactAbsolute(
+        string $canonical,
+        int $scale,
+        UserNumberFormatSettings $active
+    ): array {
+        try {
+            $scaled = BigDecimal::of($canonical)->toScale($scale, RoundingMode::HalfUp);
+            $isNegative = $scaled->isNegative();
+            $parts = explode('.', (string) $scaled->abs(), 2);
+            $groupedInt = $this->groupDigits($parts[0], $active->getActualThousandsSeparator());
+            $fracPart = $parts[1] ?? '';
+            $formatted = $fracPart !== ''
+                ? $groupedInt . $active->getActualDecimalSeparator() . $fracPart
+                : $groupedInt;
+
+            return [$isNegative, $formatted];
+        } catch (MathException) {
+            $rounded = round((float) $canonical, $scale);
+            $formatted = number_format(
+                abs($rounded),
+                $scale,
+                $active->getActualDecimalSeparator(),
+                $active->getActualThousandsSeparator()
+            );
+
+            return [$rounded < 0.0, $formatted];
+        }
+    }
+
+    private function groupDigits(string $digits, string $thousandsSep): string
+    {
+        $len = strlen($digits);
+        if ($thousandsSep === '' || $len <= 3) {
+            return $digits;
+        }
+        $headLen = $len % 3;
+        $chunks = $headLen > 0 ? [substr($digits, 0, $headLen)] : [];
+        for ($offset = $headLen; $offset < $len; $offset += 3) {
+            $chunks[] = substr($digits, $offset, 3);
+        }
+
+        return implode($thousandsSep, $chunks);
     }
 
     /**

@@ -313,8 +313,9 @@ final class WorkflowShopTierReplicator
                 'category'     => $categoryMap,
                 'skuImage'     => $skuImageMap,
                 'skuCatSlug'   => $skuCatSlugMap,
-                'catBySlug'    => $this->bridge->preloadUniqueLookup($shopCategoriesTable, 'slug'),
-                'taxRatesById' => $taxContext['rates_by_id'],
+                'catBySlug'      => $this->bridge->preloadUniqueLookup($shopCategoriesTable, 'slug'),
+                'taxRatesById'   => $taxContext['rates_by_id'],
+                'taxClassesById' => $taxContext['classes_by_id'] ?? [],
             ],
         ];
     }

@@ -12,6 +12,8 @@
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const ALLOWED_CATEGORIES = new Set(["open", "won", "lost", "cancelled", "on_hold"]);
     let activeEditingId = null;
+    let initialLockState = { locks_record_edit: 0, is_lock_irreversible: 0 };
+    let lockListenersBound = false;
 
     function byId(id) {
         return document.getElementById(id);
@@ -81,12 +83,26 @@
     function readStagePayload() {
         const rawCat = String(byId("val-modal-stage-category")?.value || "open").trim().toLowerCase();
         const rawHint = String(byId("val-modal-stage-hint")?.value || "").trim();
+        const irrev = byId("val-modal-lock-irreversible")?.checked ? 1 : 0;
+        const locks = (irrev === 1 || byId("val-modal-locks-record-edit")?.checked) ? 1 : 0;
+        const rawReqAct = String(byId("val-modal-required-transition-action")?.value || "").trim();
+        const rawUnlockAct = String(byId("val-modal-unlock-action")?.value || "").trim();
+        const rawExempt = String(byId("val-modal-lock-exempt-fields")?.value || "").trim();
+        const exemptFields = rawExempt !== ""
+            ? rawExempt.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean)
+            : [];
         return {
             stage_category: ALLOWED_CATEGORIES.has(rawCat) ? rawCat : "open",
             default_probability: parseNullableInt(byId("val-modal-default-probability")?.value, 0, 100),
             sla_max_hours: parseNullableInt(byId("val-modal-sla-max-hours")?.value, 1),
             requires_reason_picklist_id: parseNullableInt(byId("val-modal-requires-reason-picklist-id")?.value, 1),
-            stage_hint: rawHint !== "" ? rawHint.slice(0, 500) : null
+            stage_hint: rawHint !== "" ? rawHint.slice(0, 500) : null,
+            locks_record_edit: locks,
+            is_lock_irreversible: irrev,
+            required_transition_action: rawReqAct !== "" ? rawReqAct : null,
+            unlock_action: rawUnlockAct !== "" ? rawUnlockAct : null,
+            lock_exempt_fields: exemptFields,
+            confirm_lock_policy_change: byId("val-modal-confirm-lock-change")?.checked ? 1 : 0
         };
     }
 
@@ -123,10 +139,91 @@
         }
     }
 
+    function readLockPair() {
+        const irrev = byId("val-modal-lock-irreversible")?.checked ? 1 : 0;
+        const locks = (irrev === 1 || byId("val-modal-locks-record-edit")?.checked) ? 1 : 0;
+        return { locks, irrev };
+    }
+
+    function ensureLockListeners() {
+        if (lockListenersBound) return;
+        const locksEl = byId("val-modal-locks-record-edit");
+        const irrevEl = byId("val-modal-lock-irreversible");
+        if (!locksEl && !irrevEl) return;
+        locksEl?.addEventListener("change", () => {
+            if (!locksEl.checked && irrevEl) irrevEl.checked = false;
+            const chk = byId("val-modal-confirm-lock-change");
+            if (chk) chk.checked = false;
+            syncLockConfirmationUi();
+        });
+        irrevEl?.addEventListener("change", () => {
+            if (irrevEl.checked && locksEl) locksEl.checked = true;
+            const chk = byId("val-modal-confirm-lock-change");
+            if (chk) chk.checked = false;
+            syncLockConfirmationUi();
+        });
+        lockListenersBound = true;
+    }
+
+    function initLockConfirmationState(editingId, item) {
+        activeEditingId = editingId;
+        ensureLockListeners();
+        const irrev = Number(item?.is_lock_irreversible) === 1 || item?.is_lock_irreversible === true ? 1 : 0;
+        const locks = (irrev === 1 || Number(item?.locks_record_edit) === 1 || item?.locks_record_edit === true)
+            ? 1
+            : 0;
+        initialLockState = { locks_record_edit: locks, is_lock_irreversible: irrev };
+        const chk = byId("val-modal-confirm-lock-change");
+        if (chk) chk.checked = false;
+        syncLockConfirmationUi();
+    }
+
+    function isLockPolicyConfirmationRequired() {
+        const { locks, irrev } = readLockPair();
+        if (activeEditingId === null) {
+            return locks === 1 || irrev === 1;
+        }
+        return locks !== initialLockState.locks_record_edit || irrev !== initialLockState.is_lock_irreversible;
+    }
+
+    function syncLockConfirmationUi() {
+        const box = byId("val-modal-lock-confirm-box");
+        const desc = byId("val-modal-lock-confirm-desc");
+        if (!box) return;
+        const required = isLockPolicyConfirmationRequired();
+        box.classList.toggle("d-none", !required);
+        if (!required || !desc) return;
+        const { locks, irrev } = readLockPair();
+        if (irrev === 1) {
+            desc.textContent = __t("picklist_lock_irrev_desc");
+        } else if (locks === 1) {
+            desc.textContent = __t("picklist_lock_edit_desc");
+        } else {
+            desc.textContent = __t("picklist_lock_remove_desc");
+        }
+    }
+
+    function validateLockConfirmationBeforeSave() {
+        if (!isLockPolicyConfirmationRequired()) {
+            return true;
+        }
+        const chk = byId("val-modal-confirm-lock-change");
+        if (chk?.checked) {
+            return true;
+        }
+        syncLockConfirmationUi();
+        chk?.focus?.();
+        showModalError(__t("picklist_lock_confirm_required"));
+        return false;
+    }
+
     async function saveWithStageMetadata(picklistId, csrfToken, onSuccess) {
         const label = byId("val-modal-label")?.value?.trim() || "";
         if (!label) {
             showModalError(__t("The Label field is required."));
+            return;
+        }
+        if (!validateLockConfirmationBeforeSave()) {
             return;
         }
         const btnSave = byId("btn-save-picklist-val");
@@ -167,6 +264,7 @@
             origOpen(id, valuesCache);
             const item = id === null ? null : (valuesCache || []).find((v) => v.id === id) || null;
             populateStageInputs(item);
+            initLockConfirmationState(id, item || {});
             const isSystem = byId("picklist-values-card")?.dataset?.isSystem === "1";
             toggleSystemCoreFieldLock(Boolean(isSystem && id !== null));
         };
@@ -178,7 +276,11 @@
         install,
         populateStageInputs,
         readStagePayload,
-        saveWithStageMetadata
+        saveWithStageMetadata,
+        initLockConfirmationState,
+        isLockPolicyConfirmationRequired,
+        syncLockConfirmationUi,
+        validateLockConfirmationBeforeSave
     };
 
     install();

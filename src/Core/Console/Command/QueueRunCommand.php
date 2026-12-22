@@ -58,7 +58,7 @@ final class QueueRunCommand extends Command
             $queueWorker = $this->queueWorker ?? $this->resolveTaskFromContainer(ProcessQueueTask::class);
             $resQueue = $queueWorker->run();
             $output->writeln("Result: {$resQueue}");
-        } catch (Exception $e) {
+        } catch (Exception | \ValueError $e) {
             $hasFailure = true;
             $output->writeln(sprintf('<error>Queue worker failed: %s</error>', $e->getMessage()));
         }
@@ -68,7 +68,7 @@ final class QueueRunCommand extends Command
             $mailWorker = $this->mailWorker ?? $this->resolveTaskFromContainer(ProcessMailQueueTask::class);
             $resMail = $mailWorker->run();
             $output->writeln("Result: {$resMail}");
-        } catch (Exception $e) {
+        } catch (Exception | \ValueError $e) {
             $hasFailure = true;
             $output->writeln(sprintf('<error>Mail queue worker failed: %s</error>', $e->getMessage()));
         }

@@ -49,22 +49,15 @@ final class SqlTableDefinitionParser
     }
 
     /**
-     * Parses a raw SQL string and merges discovered table definitions into the given map.
-     *
-     * @param string $sql Raw SQL content.
-     * @param array<string, ParsedTable> $tables Existing parsed table map.
+     * @param array<string, ParsedTable> $tables
      * @return array<string, ParsedTable>
      */
     public function parseSql(string $sql, array $tables = []): array
     {
-        $cleaned = $this->scanner->stripComments($sql);
-
-        return $this->parseStatements($this->scanner->splitTopLevel($cleaned, ';'), $tables);
+        return $this->parseStatements($this->scanner->splitTopLevel($this->scanner->stripComments($sql), ';'), $tables);
     }
 
-    /**
-     * Normalizes a SQL column data type string for cross-version MySQL 8, MariaDB, and SQLite comparison.
-     */
+    /** Normalizes a SQL column data type string for cross-version MySQL 8, MariaDB, and SQLite comparison. */
     public function normalizeColumnType(string $rawType): string
     {
         $normalized = $this->scanner->normalizeTypeOutsideQuotes(trim($rawType));
@@ -332,12 +325,13 @@ final class SqlTableDefinitionParser
         $cols = [];
         $specs = [];
         foreach (explode(',', $rawColList) as $rawCol) {
+            $dir = preg_match('/\bDESC\b\s*$/i', trim($rawCol)) === 1 ? ' DESC' : '';
             $colToken = trim((string) preg_replace('/\b(ASC|DESC)\b/i', '', $rawCol));
             $prefixLen = preg_match('/\((\d+)\)\s*$/', $colToken, $lm) === 1 ? '(' . $lm[1] . ')' : '';
             $colName = trim((string) preg_replace('/\(\d+\)\s*$/', '', $colToken), " \t\n\r\0\x0B`");
             if ($colName !== '') {
                 $cols[] = $colName;
-                $specs[] = '`' . $colName . '`' . $prefixLen;
+                $specs[] = '`' . $colName . '`' . $prefixLen . $dir;
             }
         }
 

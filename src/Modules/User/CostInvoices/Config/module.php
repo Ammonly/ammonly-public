@@ -23,6 +23,16 @@ return [
     'tier_id' => 3,
     'tier' => 'crm',
     'allowed_profiles' => ['crm'],
+    'has_inventory' => 1,
+    'has_kanban' => 1,
+    'kanban_field_name' => 'invoice_status',
+    'assets' => [
+        'supports_ksef_sync' => true,
+        'supports_ksef_qr_scan' => true,
+        'ksef_inbound_sync' => true,
+        'grid_scripts' => ['/assets/engine/ksef/ksef-modals.js'],
+        'detail_scripts' => ['/assets/engine/ksef/ksef-modals.js'],
+    ],
     'prefix' => [
         'code' => 'CINV',
         'field_key' => 'internal_number',

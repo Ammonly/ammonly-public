@@ -10,11 +10,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Contract\RecordLifecycleHookInterface;
 use App\Core\Engine\Domain\Event\RecordLifecycleHookContext;
-use App\Modules\Mail\Application\Service\Security\MailCredentialAadMigrationService;
+use App\Modules\Mail\Application\Service\Security\MailCredentialAadBinderService;
 use PDO;
 
 /**
- * Rebinds legacy mail credential AAD envelopes on CRUD save via `RecordLifecycleHookInterface`.
+ * Binds mail credential AES-256-GCM AAD envelopes on CRUD save via `RecordLifecycleHookInterface`.
  */
 final readonly class MailCredentialAadLifecycleHook implements RecordLifecycleHookInterface
 {
@@ -31,7 +31,7 @@ final readonly class MailCredentialAadLifecycleHook implements RecordLifecycleHo
     /** @return array<string, mixed> */
     public function handle(RecordLifecycleHookContext $hookContext): array
     {
-        MailCredentialAadMigrationService::rebindCrudRecordIfNeeded(
+        MailCredentialAadBinderService::rebindCrudRecordIfNeeded(
             $this->pdo,
             $hookContext->module->tableName,
             $hookContext->recordId,

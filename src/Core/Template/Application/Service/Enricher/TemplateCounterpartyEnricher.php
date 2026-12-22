@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Transformer\CounterpartyRolesTransformer;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
@@ -52,6 +53,11 @@ final readonly class TemplateCounterpartyEnricher
         ?PermissionContext $context = null,
         ?PermissionGuard $permissionGuard = null
     ): array {
+        $buyerSnap = CounterpartyRolesTransformer::decodeSnapshot($recordData['buyer_snapshot_json'] ?? null);
+        if ($buyerSnap !== [] && !empty($buyerSnap['name'])) {
+            return $this->enrichFromImmutableDocumentSnapshots($recordData, $buyerSnap);
+        }
+
         $activeContext = $context ?? $this->defaultContext;
         $activeGuard = $permissionGuard ?? $this->defaultGuard;
         if (
@@ -65,6 +71,68 @@ final readonly class TemplateCounterpartyEnricher
         $recordData = $this->enrichPartner($recordData, $activeContext, $activeGuard);
 
         return $this->enrichContact($recordData, $activeContext, $activeGuard);
+    }
+
+    /**
+     * Populates all PDF/Email print counterparty variables strictly from immutable copied document snapshots.
+     *
+     * @param array<string, mixed> $recordData
+     * @param array<string, mixed> $buyerSnap
+     * @return array<string, mixed>
+     */
+    private function enrichFromImmutableDocumentSnapshots(array $recordData, array $buyerSnap): array
+    {
+        $bName = trim((string) ($buyerSnap['name'] ?? ''));
+        $bTax = trim((string) (
+            $buyerSnap['nip'] ?? $buyerSnap['eu_vat_id'] ?? $buyerSnap['foreign_tax_id']
+            ?? $buyerSnap['tax_identifier'] ?? ''
+        ));
+        $bAddr = trim(((string) ($buyerSnap['address_line_1'] ?? '')) . ' '
+            . ((string) ($buyerSnap['address_line_2'] ?? '')));
+
+        $recordData['buyer_name'] = $bName;
+        $recordData['buyer_nip'] = $bTax;
+        $recordData['buyer_tax_id'] = $bTax;
+        $recordData['buyer_address'] = $bAddr;
+        $recordData['buyer_country_code'] = (string) ($buyerSnap['country_code'] ?? '');
+        $recordData['company_name'] = $bName;
+        $recordData['company_short_name'] = $bName;
+        $recordData['company_tax_id'] = $bTax;
+        $recordData['company_nip'] = $bTax;
+        $recordData['company_address'] = $bAddr;
+        $recordData['company_street'] = (string) ($buyerSnap['street'] ?? '');
+        $recordData['company_postal_code'] = (string) ($buyerSnap['postal_code'] ?? '');
+        $recordData['company_city'] = (string) ($buyerSnap['city'] ?? '');
+        $recordData['company_email'] = (string) ($buyerSnap['email'] ?? '');
+        $recordData['company_phone'] = (string) ($buyerSnap['phone'] ?? '');
+        $recordData['counterparty_name'] = $bName;
+        $recordData['counterparty_short_name'] = $bName;
+
+        $recSnap = CounterpartyRolesTransformer::decodeSnapshot($recordData['recipient_snapshot_json'] ?? null);
+        $hasRec = $recSnap !== [] && !empty($recSnap['name']);
+        $recTax = $hasRec
+            ? trim((string) ($recSnap['nip'] ?? $recSnap['eu_vat_id'] ?? $recSnap['foreign_tax_id'] ?? '')) : '';
+        $recordData['has_separate_recipient'] = $hasRec;
+        $recordData['recipient_name'] = $hasRec ? trim((string) $recSnap['name']) : '';
+        $recordData['recipient_nip'] = $recTax;
+        $recordData['recipient_tax_id'] = $recTax;
+        $recordData['recipient_address'] = $hasRec
+            ? trim(((string) ($recSnap['address_line_1'] ?? '')) . ' ' . ((string) ($recSnap['address_line_2'] ?? '')))
+            : '';
+
+        $paySnap = CounterpartyRolesTransformer::decodeSnapshot($recordData['payer_snapshot_json'] ?? null);
+        $hasPay = $paySnap !== [] && !empty($paySnap['name']);
+        $payTax = $hasPay
+            ? trim((string) ($paySnap['nip'] ?? $paySnap['eu_vat_id'] ?? $paySnap['foreign_tax_id'] ?? '')) : $bTax;
+        $recordData['has_separate_payer'] = $hasPay;
+        $recordData['payer_name'] = $hasPay ? trim((string) $paySnap['name']) : $bName;
+        $recordData['payer_nip'] = $payTax;
+        $recordData['payer_tax_id'] = $payTax;
+        $recordData['payer_address'] = $hasPay
+            ? trim(((string) ($paySnap['address_line_1'] ?? '')) . ' ' . ((string) ($paySnap['address_line_2'] ?? '')))
+            : $bAddr;
+
+        return $recordData;
     }
 
     /**

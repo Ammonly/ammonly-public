@@ -73,7 +73,28 @@ final readonly class FieldMetadataHydrator
             isSearchableType: (bool) ($row['is_searchable_type'] ?? false),
             supportsPlaceholder: isset($row['supports_placeholder']) ? (bool) $row['supports_placeholder'] : true,
             isEditableWhenLocked: (bool) ($row['is_editable_when_locked'] ?? false),
+            inputPattern:     self::trimmedOrNull($row['input_pattern'] ?? null),
+            uiWidget:         self::trimmedOrNull($row['ui_widget'] ?? null),
+            duplicateMatcher: self::trimmedOrNull($row['duplicate_matcher'] ?? null),
+            duplicateMode:    self::normalizeDuplicateMode($row['duplicate_mode'] ?? null),
         );
+    }
+
+    private static function trimmedOrNull(mixed $val): ?string
+    {
+        if (!is_scalar($val)) {
+            return null;
+        }
+        $trimmed = trim((string) $val);
+
+        return $trimmed !== '' ? $trimmed : null;
+    }
+
+    private static function normalizeDuplicateMode(mixed $val): string
+    {
+        $mode = is_scalar($val) ? strtolower(trim((string) $val)) : 'none';
+
+        return in_array($mode, ['none', 'warn', 'block'], true) ? $mode : 'none';
     }
 
     /**
@@ -185,6 +206,10 @@ final readonly class FieldMetadataHydrator
             'is_searchable_type'  => $meta->isSearchableType,
             'supports_placeholder' => $meta->supportsPlaceholder,
             'is_editable_when_locked' => $meta->isEditableWhenLocked,
+            'input_pattern'       => $meta->inputPattern,
+            'ui_widget'           => $meta->uiWidget,
+            'duplicate_matcher'   => $meta->duplicateMatcher,
+            'duplicate_mode'      => $meta->duplicateMode,
             'form_display_mode'   => $meta->getFormDisplayMode(),
             'is_hero_display'     => $meta->isHeroDisplay(),
         ];

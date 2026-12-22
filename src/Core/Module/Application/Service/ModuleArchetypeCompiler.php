@@ -227,7 +227,7 @@ final class ModuleArchetypeCompiler
                 . "{$createdAtSort}, {$secSys}, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1, 1)";
         }
         if (!isset($declaredFields['owner'])) {
-            $tier = AppTier::fromPrefix($this->tablePrefix);
+            $tier = AppTier::requireFromPrefix($this->tablePrefix);
             $qOwnerMod = $this->quoteSqlLiteral($tier->usersModuleName());
             $qOwnerTbl = $this->quoteSqlLiteral($tier->usersTable());
             $rows[] = "({$moduleId}, 'owner', '{$alias}.owner', 'Owner', 7004, 1, 1, 1, 0, 1, 0, {$ownerSort}, "

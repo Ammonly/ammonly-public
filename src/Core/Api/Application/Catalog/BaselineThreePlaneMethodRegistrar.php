@@ -248,6 +248,7 @@ final class BaselineThreePlaneMethodRegistrar
             ['engine.module.calendar_users', 'GET', '/api/v1/engine/{module}/calendar-users'],
             ['engine.module.save_column_filter', 'POST', '/api/v1/engine/{module}/filters/save-from-columns'],
             ['engine.module.registry_lookup', 'GET', '/api/v1/engine/{module}/registry-lookup'],
+            ['engine.module.duplicates_preview', 'POST', '/api/v1/engine/{module}/duplicates-preview'],
             ['engine.module.process_analytics', 'GET', '/api/v1/engine/{module}/process-analytics'],
             ['engine.record.calendar_events', 'GET', '/api/v1/engine/{module}/{id}/calendar-events'],
             ['engine.record.work_time', 'GET', '/api/v1/engine/{module}/{id}/work-time-records'],

@@ -21,6 +21,9 @@ final readonly class ModuleDiKeyAggregator
     public const string DI_PROFILES_KEY = 'di.profiles';
     public const string SYNC_HANDLERS_KEY = 'sync.extension_handlers';
     public const string UITYPE_DEFS_KEY = 'engine.uitype_definitions';
+    public const string FIELD_PATTERN_FUNCTIONS_KEY = 'engine.field_pattern_functions';
+    public const string FIELD_UI_WIDGETS_KEY = 'engine.field_ui_widgets';
+    public const string FIELD_DUPLICATE_MATCHERS_KEY = 'engine.field_duplicate_matchers';
     public const string POST_PERSIST_ACTIONS_KEY = 'engine.post_persist_actions';
     public const string RELATION_MM_HOOKS_KEY = 'engine.relation_mm_link_hooks';
     public const string RECORD_LIFECYCLE_HOOKS_KEY = 'engine.record_lifecycle_hooks';
@@ -30,6 +33,9 @@ final readonly class ModuleDiKeyAggregator
     private const array LIST_KEYS = [
         self::SYNC_HANDLERS_KEY,
         self::UITYPE_DEFS_KEY,
+        self::FIELD_PATTERN_FUNCTIONS_KEY,
+        self::FIELD_UI_WIDGETS_KEY,
+        self::FIELD_DUPLICATE_MATCHERS_KEY,
         self::RELATION_MM_HOOKS_KEY,
         self::RECORD_LIFECYCLE_HOOKS_KEY,
     ];

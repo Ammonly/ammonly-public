@@ -1,10 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Ammonly Self-Contained Offline FA(3) Validation Subset (Draft Skeleton)
-  NOTE: This file is an intentionally self-contained offline XML Schema subset (validated with LIBXML_NONET
-  and zero external xs:import / network fetches to crd.gov.pl) covering the FA(3) elements emitted by
-  Ammonly's draft e-invoicing skeleton. Live KSeF communication remains unconditionally hard-blocked in
-  code pending full statutory KSeF 2.0 integration analysis.
+  Ammonly Self-Contained Offline FA(3) v1-0E XML Schema (wzór 2025/06/25/13775)
+  Self-contained XSD 1.0 schema validated offline with LIBXML_NONET (zero external xs:import network fetches).
 -->
 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
            xmlns:tns="http://crd.gov.pl/wzor/2025/06/25/13775/"
@@ -14,6 +11,12 @@
   <xs:simpleType name="TNIP">
     <xs:restriction base="xs:string">
       <xs:pattern value="[1-9]((\d[1-9])|([1-9]\d))\d{7}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="TIDWew">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[1-9]((\d[1-9])|([1-9]\d))\d{7}-\d{5}"/>
     </xs:restriction>
   </xs:simpleType>
 
@@ -44,6 +47,15 @@
     </xs:restriction>
   </xs:simpleType>
 
+  <xs:simpleType name="TWybor1_4">
+    <xs:restriction base="xs:integer">
+      <xs:enumeration value="1"/>
+      <xs:enumeration value="2"/>
+      <xs:enumeration value="3"/>
+      <xs:enumeration value="4"/>
+    </xs:restriction>
+  </xs:simpleType>
+
   <xs:simpleType name="TKodKraju">
     <xs:restriction base="xs:string">
       <xs:pattern value="[A-Z]{2}"/>
@@ -70,6 +82,15 @@
     </xs:restriction>
   </xs:simpleType>
 
+  <xs:simpleType name="TProcentowy">
+    <xs:restriction base="xs:decimal">
+      <xs:minInclusive value="0"/>
+      <xs:maxInclusive value="100"/>
+      <xs:totalDigits value="9"/>
+      <xs:fractionDigits value="6"/>
+    </xs:restriction>
+  </xs:simpleType>
+
   <xs:simpleType name="TIlosci">
     <xs:restriction base="xs:decimal">
       <xs:totalDigits value="22"/>
@@ -81,6 +102,13 @@
     <xs:restriction base="xs:token">
       <xs:minLength value="1"/>
       <xs:maxLength value="256"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="TZnakowy50">
+    <xs:restriction base="xs:token">
+      <xs:minLength value="1"/>
+      <xs:maxLength value="50"/>
     </xs:restriction>
   </xs:simpleType>
 
@@ -127,6 +155,7 @@
       <xs:element name="KodKraju" type="tns:TKodKraju"/>
       <xs:element name="AdresL1" type="tns:TZnakowy512"/>
       <xs:element name="AdresL2" type="tns:TZnakowy512" minOccurs="0"/>
+      <xs:element name="GLN" type="tns:TZnakowy50" minOccurs="0"/>
     </xs:sequence>
   </xs:complexType>
 
@@ -134,6 +163,34 @@
     <xs:sequence>
       <xs:element name="Email" type="tns:TZnakowy" minOccurs="0"/>
       <xs:element name="Telefon" type="tns:TZnakowy" minOccurs="0"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="TRachunekBankowy">
+    <xs:sequence>
+      <xs:element name="NrRB" type="tns:TZnakowy"/>
+      <xs:element name="SWIFT" type="tns:TZnakowy50" minOccurs="0"/>
+      <xs:element name="RachunekWlasnyBanku" type="tns:TWybor1_3" minOccurs="0"/>
+      <xs:element name="NazwaBanku" type="tns:TZnakowy" minOccurs="0"/>
+      <xs:element name="OpisRachunku" type="tns:TZnakowy" minOccurs="0"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="TPodmiot2Identyfikacja">
+    <xs:sequence>
+      <xs:choice>
+        <xs:element name="NIP" type="tns:TNIP"/>
+        <xs:sequence>
+          <xs:element name="KodUE" type="tns:TKodKraju"/>
+          <xs:element name="NrVatUE" type="tns:TZnakowy"/>
+        </xs:sequence>
+        <xs:sequence>
+          <xs:element name="KodKraju" type="tns:TKodKraju" minOccurs="0"/>
+          <xs:element name="NrID" type="tns:TZnakowy"/>
+        </xs:sequence>
+        <xs:element name="BrakID" type="tns:TWybor1"/>
+      </xs:choice>
+      <xs:element name="Nazwa" type="tns:TZnakowy512" minOccurs="0"/>
     </xs:sequence>
   </xs:complexType>
 
@@ -169,6 +226,8 @@
         <xs:element name="Podmiot1">
           <xs:complexType>
             <xs:sequence>
+              <xs:element name="PrefiksPodatnika" type="tns:TKodKraju" minOccurs="0"/>
+              <xs:element name="NrEORI" type="tns:TZnakowy" minOccurs="0"/>
               <xs:element name="DaneIdentyfikacyjne">
                 <xs:complexType>
                   <xs:sequence>
@@ -178,7 +237,9 @@
                 </xs:complexType>
               </xs:element>
               <xs:element name="Adres" type="tns:TAdres"/>
+              <xs:element name="AdresKoresp" type="tns:TAdres" minOccurs="0"/>
               <xs:element name="DaneKontaktowe" type="tns:TDaneKontaktowe" minOccurs="0" maxOccurs="3"/>
+              <xs:element name="StatusInfoPodatnika" type="tns:TWybor1_4" minOccurs="0"/>
             </xs:sequence>
           </xs:complexType>
         </xs:element>
@@ -186,11 +247,30 @@
         <xs:element name="Podmiot2">
           <xs:complexType>
             <xs:sequence>
+              <xs:element name="NrEORI" type="tns:TZnakowy" minOccurs="0"/>
+              <xs:element name="DaneIdentyfikacyjne" type="tns:TPodmiot2Identyfikacja"/>
+              <xs:element name="Adres" type="tns:TAdres" minOccurs="0"/>
+              <xs:element name="AdresKoresp" type="tns:TAdres" minOccurs="0"/>
+              <xs:element name="DaneKontaktowe" type="tns:TDaneKontaktowe" minOccurs="0" maxOccurs="3"/>
+              <xs:element name="NrKlienta" type="tns:TZnakowy" minOccurs="0"/>
+              <xs:element name="IDNabywcy" type="tns:TZnakowy50" minOccurs="0"/>
+              <xs:element name="JST" type="tns:TWybor1_2"/>
+              <xs:element name="GV" type="tns:TWybor1_2"/>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+
+        <xs:element name="Podmiot3" minOccurs="0" maxOccurs="100">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="IDNabywcy" type="tns:TZnakowy50" minOccurs="0"/>
+              <xs:element name="NrEORI" type="tns:TZnakowy" minOccurs="0"/>
               <xs:element name="DaneIdentyfikacyjne">
                 <xs:complexType>
                   <xs:sequence>
                     <xs:choice>
                       <xs:element name="NIP" type="tns:TNIP"/>
+                      <xs:element name="IDWew" type="tns:TIDWew"/>
                       <xs:sequence>
                         <xs:element name="KodUE" type="tns:TKodKraju"/>
                         <xs:element name="NrVatUE" type="tns:TZnakowy"/>
@@ -206,30 +286,8 @@
                 </xs:complexType>
               </xs:element>
               <xs:element name="Adres" type="tns:TAdres" minOccurs="0"/>
+              <xs:element name="AdresKoresp" type="tns:TAdres" minOccurs="0"/>
               <xs:element name="DaneKontaktowe" type="tns:TDaneKontaktowe" minOccurs="0" maxOccurs="3"/>
-              <xs:element name="NrKlienta" type="tns:TZnakowy" minOccurs="0"/>
-              <xs:element name="JST" type="tns:TWybor1_2"/>
-              <xs:element name="GV" type="tns:TWybor1_2"/>
-            </xs:sequence>
-          </xs:complexType>
-        </xs:element>
-
-        <xs:element name="Podmiot3" minOccurs="0" maxOccurs="100">
-          <xs:complexType>
-            <xs:sequence>
-              <xs:element name="DaneIdentyfikacyjne">
-                <xs:complexType>
-                  <xs:sequence>
-                    <xs:choice>
-                      <xs:element name="NIP" type="tns:TNIP"/>
-                      <xs:element name="NrID" type="tns:TZnakowy"/>
-                      <xs:element name="BrakID" type="tns:TWybor1"/>
-                    </xs:choice>
-                    <xs:element name="Nazwa" type="tns:TZnakowy512" minOccurs="0"/>
-                  </xs:sequence>
-                </xs:complexType>
-              </xs:element>
-              <xs:element name="Adres" type="tns:TAdres" minOccurs="0"/>
               <xs:choice>
                 <xs:element name="Rola" type="xs:positiveInteger"/>
                 <xs:sequence>
@@ -237,6 +295,28 @@
                   <xs:element name="OpisRoli" type="tns:TZnakowy"/>
                 </xs:sequence>
               </xs:choice>
+              <xs:element name="Udzial" type="tns:TProcentowy" minOccurs="0"/>
+              <xs:element name="NrKlienta" type="tns:TZnakowy" minOccurs="0"/>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+
+        <xs:element name="PodmiotUpowazniony" minOccurs="0">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="NrEORI" type="tns:TZnakowy" minOccurs="0"/>
+              <xs:element name="DaneIdentyfikacyjne">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="NIP" type="tns:TNIP"/>
+                    <xs:element name="Nazwa" type="tns:TZnakowy512"/>
+                  </xs:sequence>
+                </xs:complexType>
+              </xs:element>
+              <xs:element name="Adres" type="tns:TAdres"/>
+              <xs:element name="AdresKoresp" type="tns:TAdres" minOccurs="0"/>
+              <xs:element name="DaneKontaktowe" type="tns:TDaneKontaktowe" minOccurs="0" maxOccurs="3"/>
+              <xs:element name="RolaPU" type="tns:TWybor1_3"/>
             </xs:sequence>
           </xs:complexType>
         </xs:element>
@@ -248,6 +328,7 @@
               <xs:element name="P_1" type="xs:date"/>
               <xs:element name="P_1M" type="tns:TZnakowy" minOccurs="0"/>
               <xs:element name="P_2" type="tns:TZnakowy"/>
+              <xs:element name="WZ" type="tns:TZnakowy" minOccurs="0" maxOccurs="1000"/>
               <xs:choice minOccurs="0">
                 <xs:element name="P_6" type="xs:date"/>
                 <xs:element name="OkresFa">
@@ -335,7 +416,7 @@
               <xs:element name="RodzajFaktury" type="tns:TRodzajFaktury"/>
               <xs:element name="PrzyczynaKorekty" type="tns:TZnakowy" minOccurs="0"/>
               <xs:element name="TypKorekty" type="tns:TWybor1_3" minOccurs="0"/>
-              <xs:element name="DaneFaKorygowanej" minOccurs="0" maxOccurs="1000">
+              <xs:element name="DaneFaKorygowanej" minOccurs="0" maxOccurs="50000">
                 <xs:complexType>
                   <xs:sequence>
                     <xs:element name="DataWystFaKorygowanej" type="xs:date"/>
@@ -350,6 +431,46 @@
                   </xs:sequence>
                 </xs:complexType>
               </xs:element>
+              <xs:element name="OkresFaKorygowanej" type="tns:TZnakowy" minOccurs="0"/>
+              <xs:element name="NrFaKorygowany" type="tns:TZnakowy" minOccurs="0"/>
+              <xs:element name="Podmiot1K" minOccurs="0">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="PrefiksPodatnika" type="tns:TKodKraju" minOccurs="0"/>
+                    <xs:element name="DaneIdentyfikacyjne">
+                      <xs:complexType>
+                        <xs:sequence>
+                          <xs:element name="NIP" type="tns:TNIP"/>
+                          <xs:element name="Nazwa" type="tns:TZnakowy512"/>
+                        </xs:sequence>
+                      </xs:complexType>
+                    </xs:element>
+                    <xs:element name="Adres" type="tns:TAdres"/>
+                  </xs:sequence>
+                </xs:complexType>
+              </xs:element>
+              <xs:element name="Podmiot2K" minOccurs="0" maxOccurs="101">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="DaneIdentyfikacyjne" type="tns:TPodmiot2Identyfikacja"/>
+                    <xs:element name="Adres" type="tns:TAdres" minOccurs="0"/>
+                    <xs:element name="IDNabywcy" type="tns:TZnakowy50" minOccurs="0"/>
+                  </xs:sequence>
+                </xs:complexType>
+              </xs:element>
+              <xs:element name="P_15ZK" type="tns:TKwotowy" minOccurs="0"/>
+              <xs:element name="KursWalutyZK" type="tns:TKwotowy2" minOccurs="0"/>
+              <xs:element name="FP" type="tns:TWybor1" minOccurs="0"/>
+              <xs:element name="TP" type="tns:TWybor1" minOccurs="0"/>
+              <xs:element name="DodatkowyOpis" minOccurs="0" maxOccurs="10000">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="NrWiersza" type="xs:positiveInteger" minOccurs="0"/>
+                    <xs:element name="Klucz" type="tns:TZnakowy"/>
+                    <xs:element name="Wartosc" type="tns:TZnakowy"/>
+                  </xs:sequence>
+                </xs:complexType>
+              </xs:element>
               <xs:element name="FakturaZaliczkowa" minOccurs="0" maxOccurs="100">
                 <xs:complexType>
                   <xs:choice>
@@ -361,25 +482,19 @@
                   </xs:choice>
                 </xs:complexType>
               </xs:element>
-              <xs:element name="DodatkowyOpis" minOccurs="0" maxOccurs="1000">
-                <xs:complexType>
-                  <xs:sequence>
-                    <xs:element name="Klucz" type="tns:TZnakowy"/>
-                    <xs:element name="Wartosc" type="tns:TZnakowy"/>
-                  </xs:sequence>
-                </xs:complexType>
-              </xs:element>
+              <xs:element name="ZwrotAkcyzy" type="tns:TWybor1" minOccurs="0"/>
               <xs:element name="FaWiersz" minOccurs="0" maxOccurs="10000">
                 <xs:complexType>
                   <xs:sequence>
                     <xs:element name="NrWierszaFa" type="xs:positiveInteger"/>
-                    <xs:element name="UU_ID" type="tns:TZnakowy" minOccurs="0"/>
+                    <xs:element name="UU_ID" type="tns:TZnakowy50" minOccurs="0"/>
                     <xs:element name="P_6A" type="xs:date" minOccurs="0"/>
                     <xs:element name="P_7" type="tns:TZnakowy512" minOccurs="0"/>
-                    <xs:element name="Indeks" type="tns:TZnakowy" minOccurs="0"/>
-                    <xs:element name="GTIN" type="tns:TZnakowy" minOccurs="0"/>
-                    <xs:element name="PKWiU" type="tns:TZnakowy" minOccurs="0"/>
-                    <xs:element name="CN" type="tns:TZnakowy" minOccurs="0"/>
+                    <xs:element name="Indeks" type="tns:TZnakowy50" minOccurs="0"/>
+                    <xs:element name="GTIN" type="tns:TZnakowy50" minOccurs="0"/>
+                    <xs:element name="PKWiU" type="tns:TZnakowy50" minOccurs="0"/>
+                    <xs:element name="CN" type="tns:TZnakowy50" minOccurs="0"/>
+                    <xs:element name="PKOB" type="tns:TZnakowy50" minOccurs="0"/>
                     <xs:element name="P_8A" type="tns:TZnakowy" minOccurs="0"/>
                     <xs:element name="P_8B" type="tns:TIlosci" minOccurs="0"/>
                     <xs:element name="P_9A" type="tns:TKwotowy2" minOccurs="0"/>
@@ -389,8 +504,12 @@
                     <xs:element name="P_11A" type="tns:TKwotowy" minOccurs="0"/>
                     <xs:element name="P_11Vat" type="tns:TKwotowy" minOccurs="0"/>
                     <xs:element name="P_12" type="tns:TStawkaPodatku" minOccurs="0"/>
-                    <xs:element name="GTU" type="tns:TZnakowy" minOccurs="0"/>
-                    <xs:element name="Procedura" type="tns:TZnakowy" minOccurs="0"/>
+                    <xs:element name="P_12_XII" type="tns:TProcentowy" minOccurs="0"/>
+                    <xs:element name="P_12_Zal_15" type="tns:TWybor1" minOccurs="0"/>
+                    <xs:element name="KwotaAkcyzy" type="tns:TKwotowy" minOccurs="0"/>
+                    <xs:element name="GTU" type="tns:TZnakowy50" minOccurs="0"/>
+                    <xs:element name="Procedura" type="tns:TZnakowy50" minOccurs="0"/>
+                    <xs:element name="KursWaluty" type="tns:TKwotowy2" minOccurs="0"/>
                     <xs:element name="StanPrzed" type="tns:TWybor1" minOccurs="0"/>
                   </xs:sequence>
                 </xs:complexType>
@@ -406,6 +525,7 @@
                         </xs:sequence>
                       </xs:complexType>
                     </xs:element>
+                    <xs:element name="SumaObciazen" type="tns:TKwotowy" minOccurs="0"/>
                     <xs:element name="Odliczenia" minOccurs="0" maxOccurs="100">
                       <xs:complexType>
                         <xs:sequence>
@@ -414,52 +534,119 @@
                         </xs:sequence>
                       </xs:complexType>
                     </xs:element>
+                    <xs:element name="SumaOdliczen" type="tns:TKwotowy" minOccurs="0"/>
+                    <xs:choice minOccurs="0">
+                      <xs:element name="DoZaplaty" type="tns:TKwotowy"/>
+                      <xs:element name="DoRozliczenia" type="tns:TKwotowy"/>
+                    </xs:choice>
                   </xs:sequence>
                 </xs:complexType>
               </xs:element>
               <xs:element name="Platnosc" minOccurs="0">
                 <xs:complexType>
                   <xs:sequence>
-                    <xs:element name="Zaplacono" type="tns:TWybor1" minOccurs="0"/>
-                    <xs:element name="DataZaplaty" type="xs:date" minOccurs="0"/>
-                    <xs:element name="ZnacznikZaplatyCzesciowej" type="tns:TWybor1_2" minOccurs="0"/>
-                    <xs:element name="ZaplataCzesciowa" minOccurs="0" maxOccurs="100">
-                      <xs:complexType>
-                        <xs:sequence>
-                          <xs:element name="KwotaZaplatyCzesciowej" type="tns:TKwotowy"/>
-                          <xs:element name="DataZaplaty" type="xs:date"/>
-                        </xs:sequence>
-                      </xs:complexType>
-                    </xs:element>
+                    <xs:choice minOccurs="0">
+                      <xs:sequence>
+                        <xs:element name="Zaplacono" type="tns:TWybor1"/>
+                        <xs:element name="DataZaplaty" type="xs:date"/>
+                      </xs:sequence>
+                      <xs:sequence>
+                        <xs:element name="ZnacznikZaplatyCzesciowej" type="tns:TWybor1_2"/>
+                        <xs:element name="ZaplataCzesciowa" maxOccurs="100">
+                          <xs:complexType>
+                            <xs:sequence>
+                              <xs:element name="KwotaZaplatyCzesciowej" type="tns:TKwotowy"/>
+                              <xs:element name="DataZaplatyCzesciowej" type="xs:date"/>
+                              <xs:choice minOccurs="0">
+                                <xs:element name="FormaPlatnosci" type="xs:positiveInteger"/>
+                                <xs:sequence>
+                                  <xs:element name="PlatnoscInna" type="tns:TWybor1"/>
+                                  <xs:element name="OpisPlatnosci" type="tns:TZnakowy"/>
+                                </xs:sequence>
+                              </xs:choice>
+                            </xs:sequence>
+                          </xs:complexType>
+                        </xs:element>
+                      </xs:sequence>
+                    </xs:choice>
                     <xs:element name="TerminPlatnosci" minOccurs="0" maxOccurs="100">
                       <xs:complexType>
                         <xs:sequence>
-                          <xs:element name="Termin" type="xs:date"/>
+                          <xs:element name="Termin" type="xs:date" minOccurs="0"/>
+                          <xs:element name="TerminOpis" minOccurs="0">
+                            <xs:complexType>
+                              <xs:sequence>
+                                <xs:element name="Ilosc" type="xs:integer"/>
+                                <xs:element name="Jednostka" type="tns:TZnakowy50"/>
+                                <xs:element name="ZdarzeniePoczatkowe" type="tns:TZnakowy"/>
+                              </xs:sequence>
+                            </xs:complexType>
+                          </xs:element>
                         </xs:sequence>
                       </xs:complexType>
                     </xs:element>
-                    <xs:element name="FormaPlatnosci" type="xs:positiveInteger" minOccurs="0"/>
-                    <xs:element name="RachunekBankowy" minOccurs="0" maxOccurs="100">
+                    <xs:choice minOccurs="0">
+                      <xs:element name="FormaPlatnosci" type="xs:positiveInteger"/>
+                      <xs:sequence>
+                        <xs:element name="PlatnoscInna" type="tns:TWybor1"/>
+                        <xs:element name="OpisPlatnosci" type="tns:TZnakowy"/>
+                      </xs:sequence>
+                    </xs:choice>
+                    <xs:element name="RachunekBankowy" type="tns:TRachunekBankowy" minOccurs="0" maxOccurs="100"/>
+                    <xs:element name="RachunekBankowyFaktora" type="tns:TRachunekBankowy" minOccurs="0" maxOccurs="20"/>
+                    <xs:element name="Skonto" minOccurs="0">
                       <xs:complexType>
                         <xs:sequence>
-                          <xs:element name="NrRB" type="tns:TZnakowy"/>
+                          <xs:element name="WarunkiSkonta" type="tns:TZnakowy"/>
+                          <xs:element name="WysokoscSkonta" type="tns:TZnakowy"/>
                         </xs:sequence>
                       </xs:complexType>
                     </xs:element>
+                    <xs:element name="LinkDoPlatnosci" type="xs:string" minOccurs="0"/>
+                    <xs:element name="IPKSeF" type="tns:TZnakowy50" minOccurs="0"/>
                   </xs:sequence>
                 </xs:complexType>
               </xs:element>
               <xs:element name="WarunkiTransakcji" minOccurs="0">
                 <xs:complexType>
                   <xs:sequence>
+                    <xs:element name="Umowy" minOccurs="0" maxOccurs="100">
+                      <xs:complexType>
+                        <xs:sequence>
+                          <xs:element name="DataUmowy" type="xs:date" minOccurs="0"/>
+                          <xs:element name="NrUmowy" type="tns:TZnakowy" minOccurs="0"/>
+                        </xs:sequence>
+                      </xs:complexType>
+                    </xs:element>
                     <xs:element name="Zamowienia" minOccurs="0" maxOccurs="100">
                       <xs:complexType>
                         <xs:sequence>
                           <xs:element name="DataZamowienia" type="xs:date" minOccurs="0"/>
-                          <xs:element name="NrZamowienia" type="tns:TZnakowy"/>
+                          <xs:element name="NrZamowienia" type="tns:TZnakowy" minOccurs="0"/>
                         </xs:sequence>
                       </xs:complexType>
                     </xs:element>
+                    <xs:element name="NrPartiiTowaru" type="tns:TZnakowy" minOccurs="0" maxOccurs="1000"/>
+                    <xs:element name="WarunkiDostawy" type="tns:TZnakowy" minOccurs="0"/>
+                    <xs:sequence minOccurs="0">
+                      <xs:element name="KursUmowny" type="tns:TKwotowy2"/>
+                      <xs:element name="WalutaUmowna" type="tns:TKodWaluty"/>
+                    </xs:sequence>
+                    <xs:element name="Transport" minOccurs="0" maxOccurs="20">
+                      <xs:complexType>
+                        <xs:sequence>
+                          <xs:choice minOccurs="0">
+                            <xs:element name="RodzajTransportu" type="xs:positiveInteger"/>
+                            <xs:sequence>
+                              <xs:element name="TransportInny" type="tns:TWybor1"/>
+                              <xs:element name="OpisInnegoTransportu" type="tns:TZnakowy50"/>
+                            </xs:sequence>
+                          </xs:choice>
+                          <xs:element name="NrZleceniaTransportu" type="tns:TZnakowy" minOccurs="0"/>
+                        </xs:sequence>
+                      </xs:complexType>
+                    </xs:element>
+                    <xs:element name="PodmiotPosredniczacy" type="tns:TWybor1" minOccurs="0"/>
                   </xs:sequence>
                 </xs:complexType>
               </xs:element>
@@ -471,13 +658,25 @@
                       <xs:complexType>
                         <xs:sequence>
                           <xs:element name="NrWierszaZam" type="xs:positiveInteger"/>
-                          <xs:element name="P_7" type="tns:TZnakowy512" minOccurs="0"/>
-                          <xs:element name="P_8A" type="tns:TZnakowy" minOccurs="0"/>
-                          <xs:element name="P_8B" type="tns:TIlosci" minOccurs="0"/>
-                          <xs:element name="P_9A" type="tns:TKwotowy2" minOccurs="0"/>
-                          <xs:element name="P_11Netto" type="tns:TKwotowy" minOccurs="0"/>
-                          <xs:element name="P_11Vat" type="tns:TKwotowy" minOccurs="0"/>
-                          <xs:element name="P_12" type="tns:TStawkaPodatku" minOccurs="0"/>
+                          <xs:element name="UU_IDZ" type="tns:TZnakowy50" minOccurs="0"/>
+                          <xs:element name="P_7Z" type="tns:TZnakowy512" minOccurs="0"/>
+                          <xs:element name="IndeksZ" type="tns:TZnakowy50" minOccurs="0"/>
+                          <xs:element name="GTINZ" type="tns:TZnakowy50" minOccurs="0"/>
+                          <xs:element name="PKWiUZ" type="tns:TZnakowy50" minOccurs="0"/>
+                          <xs:element name="CNZ" type="tns:TZnakowy50" minOccurs="0"/>
+                          <xs:element name="PKOBZ" type="tns:TZnakowy50" minOccurs="0"/>
+                          <xs:element name="P_8AZ" type="tns:TZnakowy" minOccurs="0"/>
+                          <xs:element name="P_8BZ" type="tns:TIlosci" minOccurs="0"/>
+                          <xs:element name="P_9AZ" type="tns:TKwotowy2" minOccurs="0"/>
+                          <xs:element name="P_11NettoZ" type="tns:TKwotowy" minOccurs="0"/>
+                          <xs:element name="P_11VatZ" type="tns:TKwotowy" minOccurs="0"/>
+                          <xs:element name="P_12Z" type="tns:TStawkaPodatku" minOccurs="0"/>
+                          <xs:element name="P_12Z_XII" type="tns:TProcentowy" minOccurs="0"/>
+                          <xs:element name="P_12Z_Zal_15" type="tns:TWybor1" minOccurs="0"/>
+                          <xs:element name="GTUZ" type="tns:TZnakowy50" minOccurs="0"/>
+                          <xs:element name="ProceduraZ" type="tns:TZnakowy50" minOccurs="0"/>
+                          <xs:element name="KwotaAkcyzyZ" type="tns:TKwotowy" minOccurs="0"/>
+                          <xs:element name="StanPrzedZ" type="tns:TWybor1" minOccurs="0"/>
                         </xs:sequence>
                       </xs:complexType>
                     </xs:element>
@@ -501,9 +700,10 @@
               <xs:element name="Rejestry" minOccurs="0" maxOccurs="100">
                 <xs:complexType>
                   <xs:sequence>
-                    <xs:element name="KRS" type="tns:TZnakowy" minOccurs="0"/>
-                    <xs:element name="REGON" type="tns:TZnakowy" minOccurs="0"/>
-                    <xs:element name="BDO" type="tns:TZnakowy" minOccurs="0"/>
+                    <xs:element name="PelnaNazwa" type="tns:TZnakowy" minOccurs="0"/>
+                    <xs:element name="KRS" type="tns:TZnakowy50" minOccurs="0"/>
+                    <xs:element name="REGON" type="tns:TZnakowy50" minOccurs="0"/>
+                    <xs:element name="BDO" type="tns:TZnakowy50" minOccurs="0"/>
                   </xs:sequence>
                 </xs:complexType>
               </xs:element>

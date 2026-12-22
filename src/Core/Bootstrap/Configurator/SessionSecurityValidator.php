@@ -15,6 +15,7 @@ use App\Core\Memory\Domain\Contract\RequestMemoryResettableInterface;
 use App\Core\Security\Csrf\YiiSessionCsrfTokenManager;
 use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Security\StepUp\ReAuthenticationService;
+use App\Core\Session\Application\Service\SessionLifetimePolicyResolver;
 use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -124,7 +125,7 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
         $now = time();
         $lastActivity = (int) ($this->session->get('last_activity', $now));
         $sessionTierId = (int) $this->session->get('auth_tier_id', 0);
-        $idleTimeout = RuntimeSettingResolver::getInt('session_idle_timeout', $this->pdo, $targetTier->prefix());
+        $idleTimeout = SessionLifetimePolicyResolver::resolveIdleTimeout($this->pdo, $targetTier->prefix());
 
         if (
             ($now - $lastActivity > $idleTimeout)
@@ -367,7 +368,7 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
         $now = time();
         $lastActivity = (int) $this->session->get('last_activity', $now);
         $sessionTierId = (int) $this->session->get('auth_tier_id', 0);
-        $idleTimeout = RuntimeSettingResolver::getInt('session_idle_timeout', $this->pdo, $targetTier->prefix());
+        $idleTimeout = SessionLifetimePolicyResolver::resolveIdleTimeout($this->pdo, $targetTier->prefix());
         if ($sessionTierId !== $targetTier->tierId() || ($idleTimeout > 0 && ($now - $lastActivity) > $idleTimeout)) {
             foreach (self::CLEARED_SHOP_CUSTOMER_KEYS as $key) {
                 $this->session->remove($key);

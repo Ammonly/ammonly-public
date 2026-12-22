@@ -111,4 +111,72 @@ final readonly class TwoPhasePendingStateHelper
 
         return is_array($decoded) ? $decoded : null;
     }
+
+    /**
+     * Normalizes post-update finalizer output and appends structured progress steps to the two-phase execution log.
+     *
+     * @param array<string, mixed>|null  $finalizerResult
+     * @param list<array<string, mixed>> $log
+     * @return array{
+     *     schema_changes: int,
+     *     preserved_retired_tables: list<string>,
+     *     gateway_config_updated: bool,
+     *     compose_stack_updated: bool
+     * }
+     */
+    public static function appendFinalizerDiagnostics(
+        ?array $finalizerResult,
+        array &$log,
+        int $cleanedRelease,
+    ): array {
+        $now = date('c');
+        if ($cleanedRelease > 0) {
+            $log[] = [
+                'step'      => 'clean_release_overlay',
+                'message'   => sprintf('Purged %d temporary extensions/release file(s).', $cleanedRelease),
+                'timestamp' => $now,
+            ];
+        }
+        $rawTables = is_array($finalizerResult['preserved_retired_tables'] ?? null)
+            ? $finalizerResult['preserved_retired_tables']
+            : [];
+        $preservedRetired = array_values(array_filter(
+            array_map(static fn(mixed $t): string => is_string($t) ? trim($t) : '', $rawTables),
+            static fn(string $t): bool => $t !== ''
+        ));
+        if ($preservedRetired !== []) {
+            $log[] = [
+                'step'      => 'preserved_retired_tables',
+                'message'   => sprintf(
+                    'Preserved %d non-empty retired table(s) for manual operator review: %s.',
+                    count($preservedRetired),
+                    implode(', ', $preservedRetired)
+                ),
+                'timestamp' => $now,
+            ];
+        }
+        $gatewayUpdated = (bool) ($finalizerResult['gateway_config_updated'] ?? false);
+        if ($gatewayUpdated) {
+            $log[] = [
+                'step'      => 'docker_gateway',
+                'message'   => 'Updated nginx-gateway.generated.conf; reload ammonly_ingress.',
+                'timestamp' => $now,
+            ];
+        }
+        $composeUpdated = (bool) ($finalizerResult['compose_stack_updated'] ?? false);
+        if ($composeUpdated) {
+            $log[] = [
+                'step'      => 'docker_compose',
+                'message'   => 'Updated docker-compose.generated.yml; recreate ingress and gotenberg.',
+                'timestamp' => $now,
+            ];
+        }
+
+        return [
+            'schema_changes'           => (int) ($finalizerResult['schema_applied'] ?? 0),
+            'preserved_retired_tables' => $preservedRetired,
+            'gateway_config_updated'   => $gatewayUpdated,
+            'compose_stack_updated'    => $composeUpdated,
+        ];
+    }
 }

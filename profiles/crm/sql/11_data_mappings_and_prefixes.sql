@@ -173,6 +173,64 @@ VALUES
         '{"source_field":"discount_total","target_field":"discount_total","type":"copy"},',
         '{"source_field":"tax_total","target_field":"tax_total","type":"copy"},',
         '{"source_field":"grand_total","target_field":"grand_total","type":"copy"}]}'),
+ 1, 1, 1, 1),
+(66, 73, 'quotes', 'proforma_invoices', 'convert_quote_to_proforma', NULL, 1,
+ '{"proforma_status":"draft"}',
+ '{}',
+ 'Quote to Proforma Invoice',
+ CONCAT('{"copy_inventory_items":true,"fields":[',
+        '{"source_field":"id","target_field":"quote_id","type":"copy"},',
+        '{"source_field":"opportunity_id","target_field":"opportunity_id","type":"copy"},',
+        '{"source_field":"subject","target_field":"subject","type":"copy"},',
+        '{"source_field":"company_id","target_field":"company_id","type":"copy"},',
+        '{"source_field":"account_id","target_field":"contact_id","type":"copy"},',
+        '{"source_field":"currency","target_field":"currency","type":"copy"},',
+        '{"source_field":"exchange_rate","target_field":"exchange_rate","type":"copy"},',
+        '{"source_field":"subtotal","target_field":"subtotal","type":"copy"},',
+        '{"source_field":"discount_total","target_field":"discount_total","type":"copy"},',
+        '{"source_field":"tax_total","target_field":"tax_total","type":"copy"},',
+        '{"source_field":"grand_total","target_field":"grand_total","type":"copy"}]}'),
+ 1, 1, 1, 1),
+(69, 73, 'orders', 'proforma_invoices', 'convert_order_to_proforma', NULL, 1,
+ '{"proforma_status":"draft"}',
+ '{}',
+ 'Order to Proforma Invoice',
+ CONCAT('{"copy_inventory_items":true,"fields":[',
+        '{"source_field":"id","target_field":"order_id","type":"copy"},',
+        '{"source_field":"quote_id","target_field":"quote_id","type":"copy"},',
+        '{"source_field":"contract_id","target_field":"contract_id","type":"copy"},',
+        '{"source_field":"project_id","target_field":"project_id","type":"copy"},',
+        '{"source_field":"subject","target_field":"subject","type":"copy"},',
+        '{"source_field":"company_id","target_field":"company_id","type":"copy"},',
+        '{"source_field":"account_id","target_field":"contact_id","type":"copy"},',
+        '{"source_field":"currency","target_field":"currency","type":"copy"},',
+        '{"source_field":"exchange_rate","target_field":"exchange_rate","type":"copy"},',
+        '{"source_field":"subtotal","target_field":"subtotal","type":"copy"},',
+        '{"source_field":"discount_total","target_field":"discount_total","type":"copy"},',
+        '{"source_field":"tax_total","target_field":"tax_total","type":"copy"},',
+        '{"source_field":"grand_total","target_field":"grand_total","type":"copy"}]}'),
+ 1, 1, 1, 1),
+(73, 70, 'proforma_invoices', 'invoices', 'convert_proforma_to_invoice', 'converted_invoice_id', 1,
+ '{"invoice_status":"draft","invoice_kind":"VAT","is_shared":0}',
+ '{"proforma_status":"converted"}',
+ 'Proforma to Sales Invoice',
+ CONCAT('{"copy_inventory_items":true,"fields":[',
+        '{"source_field":"id","target_field":"proforma_id","type":"copy"},',
+        '{"source_field":"quote_id","target_field":"quote_id","type":"copy"},',
+        '{"source_field":"order_id","target_field":"order_id","type":"copy"},',
+        '{"source_field":"contract_id","target_field":"contract_id","type":"copy"},',
+        '{"source_field":"project_id","target_field":"project_id","type":"copy"},',
+        '{"source_field":"structure_id","target_field":"structure_id","type":"copy"},',
+        '{"source_field":"seller_bank_account_id","target_field":"seller_bank_account_id","type":"copy"},',
+        '{"source_field":"subject","target_field":"subject","type":"copy"},',
+        '{"source_field":"company_id","target_field":"company_id","type":"copy"},',
+        '{"source_field":"contact_id","target_field":"contact_id","type":"copy"},',
+        '{"source_field":"currency","target_field":"currency","type":"copy"},',
+        '{"source_field":"exchange_rate","target_field":"exchange_rate","type":"copy"},',
+        '{"source_field":"subtotal","target_field":"subtotal","type":"copy"},',
+        '{"source_field":"discount_total","target_field":"discount_total","type":"copy"},',
+        '{"source_field":"tax_total","target_field":"tax_total","type":"copy"},',
+        '{"source_field":"grand_total","target_field":"grand_total","type":"copy"}]}'),
  1, 1, 1, 1)
 ON DUPLICATE KEY UPDATE
     `source_module_name`         = VALUES(`source_module_name`),
@@ -217,10 +275,19 @@ SELECT
         WHEN 'contacts' THEN 'KT'
         WHEN 'partners' THEN 'PT'
         WHEN 'work_time' THEN 'WT'
+        WHEN 'invoices' THEN 'INV'
+        WHEN 'cost_invoices' THEN 'CINV'
+        WHEN 'proforma_invoices' THEN 'PRO'
+        WHEN 'invoice_payments' THEN 'PAY'
         ELSE UPPER(LEFT(m.`name`, 2))
     END,
     '',
-    CASE WHEN m.`name` IN ('inquiries', 'reviews') THEN '{PREFIX}-{NUMBER}' ELSE '{PREFIX}{NUMBER}' END,
+    CASE
+        WHEN m.`name` IN ('inquiries', 'reviews') THEN '{PREFIX}-{NUMBER}'
+        WHEN m.`name` = 'invoices' THEN '{PREFIX}/{picklist:buyer_entity_type}/{NUMBER}'
+        WHEN m.`name` IN ('cost_invoices', 'proforma_invoices', 'invoice_payments') THEN '{PREFIX}/{YYYY}/{NUMBER}'
+        ELSE '{PREFIX}{NUMBER}'
+    END,
     5, 1, 1, 1, 'never', 1, 'active', 1, 1, 1
 FROM `c_core_field_records` f
 INNER JOIN `c_core_module_records` m ON m.`id` = f.`module_id`

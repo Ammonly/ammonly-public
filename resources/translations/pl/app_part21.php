@@ -138,4 +138,17 @@ return [
     'Drop files here to attach' => 'Upuść pliki tutaj, aby dodać załączniki',
     'Drag & drop files here or click to attach' => 'Przeciągnij i upuść pliki tutaj lub kliknij, aby dodać załączniki',
     'Remove attachment' => 'Usuń załącznik',
+    'Allocated' => 'Rozliczono',
+    'Remaining' => 'Pozostało',
+    'Settle Documents & Line Items' => 'Rozlicz dokumenty i pozycje',
+    'Save Line Settlements' => 'Zapisz rozliczenie pozycji',
+    'No matching open documents in this payment currency.' => 'Brak otwartych dokumentów w walucie tej płatności.',
+    'Select at least one document line with a positive amount.' =>
+        'Wybierz co najmniej jedną pozycję z kwotą większą od zera.',
+    'Payment line allocations saved successfully.' => 'Rozliczenie pozycji płatności zostało zapisane.',
+    'Failed to allocate payment.' => 'Nie udało się zapisać rozliczenia płatności.',
+    'An error occurred while saving payment allocations.' => 'Wystąpił błąd podczas zapisywania rozliczenia płatności.',
+    'Could not load settleable documents.' => 'Nie udało się pobrać dokumentów do rozliczenia.',
+    'An error occurred while loading settleable documents.' =>
+        'Wystąpił błąd podczas pobierania dokumentów do rozliczenia.',
 ];

@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Mail\UnconfirmedRecipientMailGuard;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
+use App\Core\Security\Password\PasswordTimingEqualizer;
 use App\Modules\Shop\Customer\Domain\Model\ShopCustomer;
 use App\Modules\Shop\Customer\Domain\Repository\ShopCustomerRepositoryInterface;
 
@@ -279,7 +280,7 @@ final readonly class ShopGuestCustomerProvisioner
             'pl'    => 'pl-PL',
             default => 'en-US',
         };
-        $randomPasswordHash = password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT);
+        $randomPasswordHash = PasswordTimingEqualizer::hashRandomUnusable();
 
         $guest = new ShopCustomer(
             id: 0,

@@ -49,10 +49,8 @@ final class RollbackService
             [$backedUpCount, $backedUpSet] = $this->addFilesToBackupArchive($zip, $uniqueFiles);
             $keyringSha = $this->backupLiveKeyringIfPresent($zip, $backedUpCount);
             $metaJson = (string) json_encode([
-                'version' => $manifest->version,
-                'created_at' => date('c'),
-                'backed_up_count' => $backedUpCount,
-                'keyring_sha256' => $keyringSha,
+                'version' => $manifest->version, 'created_at' => date('c'),
+                'backed_up_count' => $backedUpCount, 'keyring_sha256' => $keyringSha,
                 'files_to_remove_on_rollback' => $this->identifyNewFiles($manifest, $previousManifest, $backedUpSet),
             ], JSON_PRETTY_PRINT);
             if ($zip->addFromString(self::ROLLBACK_MANIFEST_FILE, $metaJson) !== true) {
@@ -63,9 +61,7 @@ final class RollbackService
                 throw new UpdaterException(sprintf('Failed to finalize rollback backup archive: %s', $backupPath));
             }
         } catch (UpdaterException $e) {
-            if ($zipOpen) {
-                $zip->close();
-            }
+            if ($zipOpen) { $zip->close(); }
             AtomicFileWriter::unlinkQuietly($backupPath);
             throw $e;
         } finally {
@@ -108,17 +104,13 @@ final class RollbackService
     private function readRollbackManifestMeta(ZipArchive $zip): array
     {
         $metaJson = $zip->getFromName(self::ROLLBACK_MANIFEST_FILE);
-        if (!is_string($metaJson) || trim($metaJson) === '') {
-            return [false, [], null];
-        }
-        $decoded = json_decode($metaJson, true);
+        $decoded = (is_string($metaJson) && trim($metaJson) !== '') ? json_decode($metaJson, true) : null;
         if (!is_array($decoded)) {
             return [false, [], null];
         }
         /** @var list<string> $filesToRemove */
         $filesToRemove = is_array($decoded['files_to_remove_on_rollback'] ?? null)
-            ? $decoded['files_to_remove_on_rollback']
-            : [];
+            ? $decoded['files_to_remove_on_rollback'] : [];
         $keyringSha = is_string($decoded['keyring_sha256'] ?? null) ? $decoded['keyring_sha256'] : null;
 
         return [true, $filesToRemove, $keyringSha];
@@ -153,16 +145,15 @@ final class RollbackService
             ...$extraFilesToDelete,
         ];
 
+        $allowTrans = $manifest->isHotfix();
         return array_values(array_unique(array_filter(
             $candidates,
             static fn(string $p): bool => !ZipSecurityGuard::isProtectedRuntimePath($p)
+                || ($allowTrans && ZipSecurityGuard::isEphemeralHotfixTransitionPath($p))
         )));
     }
 
-    /**
-     * @param list<string> $uniqueFiles
-     * @return array{0: int, 1: array<string, bool>}
-     */
+    /** @param list<string> $uniqueFiles @return array{0: int, 1: array<string, bool>} */
     private function addFilesToBackupArchive(ZipArchive $zip, array $uniqueFiles): array
     {
         $backedUpCount = 0;
@@ -170,7 +161,8 @@ final class RollbackService
         $backedUpSet = [];
 
         foreach ($uniqueFiles as $relPath) {
-            $absPath = $this->securityGuard->assertSafePath($this->projectRoot, $relPath);
+            $allowTrans = ZipSecurityGuard::isEphemeralHotfixTransitionPath($relPath);
+            $absPath = $this->securityGuard->assertSafePath($this->projectRoot, $relPath, $allowTrans);
             if (!is_link($absPath) && file_exists($absPath) && is_file($absPath)) {
                 $normRel = ltrim(str_replace('\\', '/', $relPath), '/');
                 if ($zip->addFile($absPath, $normRel) !== true) {
@@ -272,8 +264,9 @@ final class RollbackService
         }
         $normName = str_replace('\\', '/', $entryName);
         $isLiveKeyring = $normName === self::REL_LIVE_KEYRING;
+        $allowTrans = ZipSecurityGuard::isEphemeralHotfixTransitionPath($normName);
         if (!$isLiveKeyring) {
-            $this->securityGuard->assertSafeEntryName($entryName);
+            $this->securityGuard->assertSafeEntryName($entryName, $allowTrans);
         }
         $this->securityGuard->assertNotSymlinkEntry($zip, $index, $entryName);
         if (str_ends_with($normName, '/')) {
@@ -281,7 +274,7 @@ final class RollbackService
         }
         $destPath = $isLiveKeyring
             ? $this->resolveSafeLiveKeyringPath()
-            : $this->securityGuard->assertSafePath($this->projectRoot, $entryName);
+            : $this->securityGuard->assertSafePath($this->projectRoot, $entryName, $allowTrans);
         if (is_link($destPath)) {
             throw new UpdaterException(sprintf('Refusing to restore backup over symlink: %s', $entryName));
         }
@@ -303,7 +296,8 @@ final class RollbackService
     private function removeRollbackNewFiles(array $newFilesToRemove): void
     {
         foreach ($newFilesToRemove as $newFile) {
-            $absPath = $this->securityGuard->assertSafePath($this->projectRoot, $newFile);
+            $allowTrans = ZipSecurityGuard::isEphemeralHotfixTransitionPath($newFile);
+            $absPath = $this->securityGuard->assertSafePath($this->projectRoot, $newFile, $allowTrans);
             if (is_link($absPath)) {
                 throw new UpdaterException(sprintf('Refusing to unlink symlink during rollback: %s', $newFile));
             }
@@ -317,27 +311,12 @@ final class RollbackService
     private function identifyNewFiles(
         UpdateManifestDto $manifest, ?UpdateManifestDto $previousManifest, array $backedUpSet,
     ): array {
-        /** @var array<string, bool> $previousPaths */
-        $previousPaths = [];
-        $prevItems = $previousManifest !== null ? $previousManifest->filesAddOrUpdate : [];
-        foreach ($prevItems as $prevItem) {
-            $normPrev = ltrim(str_replace('\\', '/', $prevItem['target_path']), '/');
-            if ($normPrev !== '') {
-                $previousPaths[$normPrev] = true;
-            }
-        }
+        $previousPaths = $this->collectPreviousManifestPaths($previousManifest);
         /** @var array<string, bool> $newFiles */
         $newFiles = [];
         foreach ($manifest->filesAddOrUpdate as $item) {
             $normRel = ltrim(str_replace('\\', '/', $item['target_path']), '/');
-            if ($normRel === '' || ZipSecurityGuard::isProtectedRuntimePath($normRel)) {
-                continue;
-            }
-            $absPath = $this->securityGuard->assertSafePath($this->projectRoot, $normRel);
-            $addedSincePrevious = $previousManifest !== null
-                && !isset($previousPaths[$normRel])
-                && !isset($backedUpSet[$normRel]);
-            if (!file_exists($absPath) || $addedSincePrevious) {
+            if ($this->isNewRollbackCandidate($normRel, $manifest, $previousManifest, $previousPaths, $backedUpSet)) {
                 $newFiles[$normRel] = true;
             }
         }
@@ -348,6 +327,35 @@ final class RollbackService
         }
 
         return array_keys($newFiles);
+    }
+
+    /** @return array<string, bool> */
+    private function collectPreviousManifestPaths(?UpdateManifestDto $previousManifest): array
+    {
+        $paths = [];
+        foreach ($previousManifest !== null ? $previousManifest->filesAddOrUpdate : [] as $prevItem) {
+            $norm = ltrim(str_replace('\\', '/', $prevItem['target_path']), '/');
+            if ($norm !== '') {
+                $paths[$norm] = true;
+            }
+        }
+
+        return $paths;
+    }
+
+    /** @param array<string, bool> $previousPaths @param array<string, bool> $backedUpSet */
+    private function isNewRollbackCandidate(
+        string $normRel, UpdateManifestDto $manifest, ?UpdateManifestDto $previousManifest,
+        array $previousPaths, array $backedUpSet,
+    ): bool {
+        $allowTrans = $manifest->isHotfix() && ZipSecurityGuard::isEphemeralHotfixTransitionPath($normRel);
+        if ($normRel === '' || (!$allowTrans && ZipSecurityGuard::isProtectedRuntimePath($normRel))) {
+            return false;
+        }
+        $absPath = $this->securityGuard->assertSafePath($this->projectRoot, $normRel, $allowTrans);
+        $added = $previousManifest !== null && !isset($previousPaths[$normRel]) && !isset($backedUpSet[$normRel]);
+
+        return !file_exists($absPath) || $added;
     }
 
     /** Retains at most `$maxKeep` most recent pre-update file and SQL backup archives in `$backupDir`. */

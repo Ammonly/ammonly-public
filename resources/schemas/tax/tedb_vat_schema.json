@@ -1,0 +1,10 @@
+{
+  "soap_envelope_ns": "http://schemas.xmlsoap.org/soap/envelope/",
+  "service_ns": "urn:ec.europa.eu:taxud:tedb:services:v1:IVatRetrievalService",
+  "types_ns": "urn:ec.europa.eu:taxud:tedb:services:v1:IVatRetrievalService:types",
+  "eu_member_states": [
+    "AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "EL",
+    "ES", "FI", "FR", "HR", "HU", "IE", "IT", "LT", "LU",
+    "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK"
+  ]
+}

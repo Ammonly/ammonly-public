@@ -43,6 +43,24 @@ final readonly class RelationalFilterClauseBuilder
     ): void {
         $safeCol = SqlIdentifierValidator::assertValidColumnExpression($matchedField->columnExpression);
         if (ctype_digit($cleanVal)) {
+            if (in_array($matchedField->uitypeName, ['counterparty_roles', '7012'], true)) {
+                $dotPos = strrpos($safeCol, '.');
+                $tblPrefix = $dotPos !== false ? substr($safeCol, 0, $dotPos + 1) : '';
+                $conditions[] = sprintf(
+                    '(%s = %s OR %s`recipient_company_id` = %s OR %s`payer_company_id` = %s)',
+                    $safeCol,
+                    $paramKey,
+                    $tblPrefix,
+                    $paramKey . '_rec',
+                    $tblPrefix,
+                    $paramKey . '_pay'
+                );
+                $idVal = (int) $cleanVal;
+                $params[$paramKey] = $idVal;
+                $params[$paramKey . '_rec'] = $idVal;
+                $params[$paramKey . '_pay'] = $idVal;
+                return;
+            }
             $conditions[] = sprintf(self::EQUALS_FORMAT, $safeCol, $paramKey);
             $params[$paramKey] = (int) $cleanVal;
             return;

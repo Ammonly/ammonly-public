@@ -20,6 +20,7 @@ use App\Modules\User\Application\Service\UserMfaDeviceServiceInterface;
 use App\Modules\User\Domain\Model\AuthAttemptLog;
 use App\Modules\User\Domain\Model\AuthFailureReason;
 use App\Modules\User\Domain\Model\User;
+use App\Modules\User\Domain\Repository\PasswordHashUpgradableRepositoryInterface;
 use App\Modules\User\Domain\Repository\UserRepositoryInterface;
 use App\Modules\User\Domain\Security\PasswordVerifierInterface;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
@@ -255,9 +256,7 @@ final readonly class AuthApiController
     }
 
     private function resolveTier(ServerRequestInterface $request): AppTier
-    {
-        return $this->userContextResolver->resolveTier($request);
-    }
+    { return $this->userContextResolver->resolveTier($request); }
 
     private function resolveMfaEnrollmentUrl(AppTier $tier, ServerRequestInterface $request): string
     {
@@ -269,23 +268,14 @@ final readonly class AuthApiController
         return $basePath . '/profile?mfa_setup=1';
     }
 
-    /** Verifies second factor (TOTP, recovery code, or WebAuthn passkey) using temporary MFA ticket. */
     public function mfaVerify(ServerRequestInterface $request): ResponseInterface
-    {
-        return $this->mfaDelegate->verify($request);
-    }
+    { return $this->mfaDelegate->verify($request); }
 
-    /** Handles password reset request submission via API. */
     public function forgotPassword(ServerRequestInterface $request): ResponseInterface
-    {
-        return $this->passwordResetDelegate->forgotPassword($request, $this->passwordResetService);
-    }
+    { return $this->passwordResetDelegate->forgotPassword($request, $this->passwordResetService); }
 
-    /** Handles password reset confirmation via API. */
     public function resetPassword(ServerRequestInterface $request): ResponseInterface
-    {
-        return $this->passwordResetDelegate->resetPassword($request, $this->passwordResetService);
-    }
+    { return $this->passwordResetDelegate->resetPassword($request, $this->passwordResetService); }
 
     /** Handles API logout request, records logout audit telemetry, and destroys server-side session state. */
     public function logout(?ServerRequestInterface $request = null): ResponseInterface
@@ -381,9 +371,18 @@ final readonly class AuthApiController
             return AuthFailureReason::BLOCKED_ACCOUNT;
         }
 
-        return !$user->verifyPassword($password, $this->passwordHasher)
-            ? AuthFailureReason::INVALID_PASSWORD
-            : null;
+        $verified = $user->verifyPassword($password, $this->passwordHasher);
+        if (
+            $verified
+            && $this->passwordHasher === null
+            && $this->userRepository instanceof PasswordHashUpgradableRepositoryInterface
+            && (int) $user->getId() > 0
+            && PasswordTimingEqualizer::needsRehash($user->getPasswordHash())
+        ) {
+            $this->userRepository->upgradePasswordHash((int) $user->getId(), PasswordTimingEqualizer::hash($password));
+        }
+
+        return $verified ? null : AuthFailureReason::INVALID_PASSWORD;
     }
 
     private function verifyDummyPassword(string $password): void
@@ -392,7 +391,6 @@ final readonly class AuthApiController
             $this->passwordHasher->validate($password, PasswordTimingEqualizer::ARGON2ID_DIGEST);
             return;
         }
-
         PasswordTimingEqualizer::equalize($password, PasswordTimingEqualizer::ARGON2ID_DIGEST);
     }
 }

@@ -8,7 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
+use App\Core\Settings\Application\Service\DefaultCurrencyResolver;
 use PDO;
 
 /**
@@ -16,7 +16,6 @@ use PDO;
  */
 final readonly class InventoryExchangeRateResolver
 {
-    private const string SETTING_DEFAULT_CURRENCY = 'default_currency';
     private const string FALLBACK_CURRENCY = 'USD';
 
     /**
@@ -31,11 +30,9 @@ final readonly class InventoryExchangeRateResolver
             return strtoupper($explicit);
         }
 
-        $configured = trim(
-            RuntimeSettingResolver::getString(self::SETTING_DEFAULT_CURRENCY, $pdo, null, self::FALLBACK_CURRENCY)
-        );
+        $configured = DefaultCurrencyResolver::resolve($pdo, null, self::FALLBACK_CURRENCY);
 
-        return $configured !== '' ? strtoupper($configured) : self::FALLBACK_CURRENCY;
+        return $configured !== '' ? $configured : self::FALLBACK_CURRENCY;
     }
 
     /**

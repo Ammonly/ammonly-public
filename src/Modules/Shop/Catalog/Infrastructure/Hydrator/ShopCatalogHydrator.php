@@ -14,6 +14,7 @@ use App\Modules\Shop\Catalog\Domain\Model\ProductVariant;
 use App\Modules\Shop\Catalog\Domain\Model\ShopService;
 use App\Modules\Shop\Catalog\Domain\Model\ShopSupplier;
 use App\Modules\Shop\Catalog\Infrastructure\Repository\SqlShopCatalogVariantAndMediaLoader;
+use App\Modules\Tax\Domain\ValueObject\TaxRateClass;
 use DateTimeImmutable;
 use PDO;
 
@@ -111,7 +112,8 @@ final class ShopCatalogHydrator
             googleProductCategory: $this->firstNonEmptyString(
                 $row,
                 ['google_product_category', 'category_google_product_category']
-            )
+            ),
+            taxClass: TaxRateClass::normalize(isset($row['tax_class']) ? (string) $row['tax_class'] : null)->value
         );
     }
 
@@ -207,7 +209,8 @@ final class ShopCatalogHydrator
             googleProductCategory: $this->firstNonEmptyString(
                 $row,
                 ['google_product_category', 'category_google_product_category']
-            )
+            ),
+            taxClass: TaxRateClass::normalize(isset($row['tax_class']) ? (string) $row['tax_class'] : null)->value
         );
     }
 

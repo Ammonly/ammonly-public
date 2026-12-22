@@ -25,6 +25,7 @@ use App\Modules\Tax\Domain\ValueObject\DocumentTaxSummary;
 use App\Modules\Tax\Domain\ValueObject\RoundingMethod;
 use App\Modules\Tax\Domain\ValueObject\RoundingStrategy;
 use App\Modules\Tax\Domain\ValueObject\TaxCalculationMode;
+use App\Modules\Tax\Domain\ValueObject\TaxRateClass;
 use App\Modules\Tax\Domain\ValueObject\TaxStatus;
 use InvalidArgumentException;
 
@@ -77,8 +78,13 @@ final readonly class TaxApplicationService
         }
         $calcMode = TaxCalculationMode::tryFrom($dto->calculationMode);
         $taxStatus = TaxStatus::tryFrom($dto->taxStatus);
-        if ($calcMode === null || $taxStatus === null) {
-            throw new InvalidArgumentException('Invalid tax calculation mode or status.');
+        $taxClass = TaxRateClass::tryNormalize($dto->taxClass);
+        if ($calcMode === null || $taxStatus === null || $taxClass === null) {
+            throw new InvalidArgumentException('Invalid tax calculation mode, status, or class.');
+        }
+        $cc = $dto->countryCode !== null ? strtoupper(trim($dto->countryCode)) : '';
+        if ($cc !== '' && preg_match('/^[A-Z]{2}$/', $cc) !== 1) {
+            throw new InvalidArgumentException('Country code must be a 2-letter ISO code.');
         }
 
         $taxRate = new TaxRate(
@@ -93,6 +99,8 @@ final readonly class TaxApplicationService
             isDefault: $dto->isDefault,
             isActive: $dto->isActive,
             owner: max(1, $owner),
+            taxClass: $taxClass,
+            countryCode: $cc !== '' ? $cc : null,
         );
 
         return $this->taxRateRepo->save($taxRate);

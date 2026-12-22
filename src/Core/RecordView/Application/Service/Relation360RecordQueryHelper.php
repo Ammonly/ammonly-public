@@ -8,15 +8,13 @@ namespace App\Core\RecordView\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
-use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy;
+use App\Core\Engine\Application\Security\{PermissionGuard, Support\HelpdeskTenantKeyPolicy};
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Policy\TierAccessPolicy;
-use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\{Model\AppTier, Service\TierRegistry};
 use PDO;
 
 /**
@@ -214,11 +212,7 @@ final readonly class Relation360RecordQueryHelper
         }
 
         $params = array_merge([':pid' => $recordId], $hdFragment[1]);
-        $where = SqlIdentifierValidator::quote($fkKey) . ' = :pid';
-        if ($targetMod === 'calendar' && in_array('related_party_ref', $cols, true)) {
-            $where = '(' . $where . ' OR `related_party_ref` = :pref)';
-            $params[':pref'] = $parentModule . ':' . $recordId;
-        }
+        $where = $this->build1mWhereClause($parentModule, $targetMod, $fkKey, $recordId, $cols, $params);
         if (in_array('special_access', $cols, true)) {
             $where .= ' AND `special_access` = 1';
         }
@@ -230,8 +224,31 @@ final readonly class Relation360RecordQueryHelper
             . " WHERE {$where} ORDER BY `{$orderCol}` DESC LIMIT 100";
 
         return $this->projector->packageHydratedRelation(
-            $def, $targetMod, $fkKey, '1:M', $this->catalog->safeFetch($pdo, $sql, $params), $context, $guard
+            $def + ['_parent_module' => $parentModule, '_parent_id' => $recordId],
+            $targetMod, $fkKey, '1:M', $this->catalog->safeFetch($pdo, $sql, $params), $context, $guard
         );
+    }
+
+    /** @param list<string> $cols @param array<string, mixed> $params */
+    private function build1mWhereClause(
+        string $parentModule, string $targetMod, string $fkKey, int $recordId, array $cols, array &$params
+    ): string {
+        $where = SqlIdentifierValidator::quote($fkKey) . ' = :pid';
+        if ($parentModule === 'companies' && $fkKey === 'company_id') {
+            $clauses = [$where];
+            foreach (['recipient_company_id' => ':pid_rec', 'payer_company_id' => ':pid_pay'] as $rCol => $rPar) {
+                if (in_array($rCol, $cols, true)) {
+                    $clauses[] = "`{$rCol}` = {$rPar}";
+                    $params[$rPar] = $recordId;
+                }
+            }
+            $where = count($clauses) > 1 ? '(' . implode(' OR ', $clauses) . ')' : $where;
+        }
+        if ($targetMod === 'calendar' && in_array('related_party_ref', $cols, true)) {
+            $where = "({$where} OR `related_party_ref` = :pref)";
+            $params[':pref'] = $parentModule . ':' . $recordId;
+        }
+        return $where;
     }
 
     /**
@@ -240,16 +257,14 @@ final readonly class Relation360RecordQueryHelper
      * @return list<array<string, mixed>>
      */
     private function resolveAllowedMmTargetRows(
-        PDO $pdo, string $prefix, array $mmDef, ?array $onlyTargetModules,
+        PDO $pdo, string $prefix, array $mmDef, ?array $onlyTargetModules
     ): array {
         $targetIds = json_decode((string) ($mmDef['target_module_ids'] ?? '[]'), true);
         $rows = [];
         foreach (is_array($targetIds) ? $targetIds : [] as $rawId) {
-            $idInt = (int) $rawId;
-            $targetRow = $idInt > 0 ? $this->catalog->findActiveModuleRowById($pdo, $prefix, $idInt) : null;
-            $targetMod = (string) ($targetRow['name'] ?? '');
-            $inScope = $onlyTargetModules === null || in_array($targetMod, $onlyTargetModules, true);
-            if ($targetRow !== null && $inScope) {
+            $targetRow = (int) $rawId > 0 ? $this->catalog->findActiveModuleRowById($pdo, $prefix, (int) $rawId) : null;
+            $mod = (string) ($targetRow['name'] ?? '');
+            if ($targetRow !== null && ($onlyTargetModules === null || in_array($mod, $onlyTargetModules, true))) {
                 $rows[] = $targetRow;
             }
         }
@@ -257,10 +272,7 @@ final readonly class Relation360RecordQueryHelper
         return $rows;
     }
 
-    /**
-     * @param array<string, mixed> $mmDef
-     * @return array<string, mixed>|null
-     */
+    /** @param array<string, mixed> $mmDef @return array<string, mixed>|null */
     private function hydrateMmRelation(
         PDO $pdo, string $prefix, string $sourceModule, int $recordId,
         array $mmDef, PermissionContext $context, PermissionGuard $guard,
@@ -306,11 +318,8 @@ final readonly class Relation360RecordQueryHelper
     private function buildMmPivotJoinSpec(
         string $sourceModule, string $targetMod, int $recordId, array $pivotCols,
     ): ?array {
-        $isPolyPair = count(array_intersect(
-            ['source_module', 'source_id', 'target_module', 'target_id'],
-            $pivotCols
-        )) === 4;
-        if ($isPolyPair) {
+        $polyCols = ['source_module', 'source_id', 'target_module', 'target_id'];
+        if (count(array_intersect($polyCols, $pivotCols)) === 4) {
             $joinCond = '(p.`source_module` = :smod1 AND p.`source_id` = :sid AND p.`target_module` = :tmod1 '
                 . 'AND p.`target_id` = t.`id`) OR (p.`target_module` = :smod2 AND p.`target_id` = :sid2 '
                 . 'AND p.`source_module` = :tmod2 AND p.`source_id` = t.`id`)';
@@ -319,7 +328,6 @@ final readonly class Relation360RecordQueryHelper
                 ':smod2' => $sourceModule, ':sid2' => $recordId, ':tmod2' => $targetMod,
             ]];
         }
-
         [$srcPivotCol, $tgtPivotCol] = $this->resolveMmColumns($sourceModule, $targetMod, $pivotCols);
         if ($srcPivotCol === null || $tgtPivotCol === null) {
             return null;
@@ -331,7 +339,6 @@ final readonly class Relation360RecordQueryHelper
             $params[':emod'] = $srcPivotCol === 'entity_id' ? $sourceModule : $targetMod;
             $where .= ' AND p.`entity_module` = :emod';
         }
-
         return [$joinCond, $where, $params];
     }
 
@@ -354,10 +361,7 @@ final readonly class Relation360RecordQueryHelper
         return $resolved;
     }
 
-    /**
-     * @param list<string> $cols
-     * @return array{0: string, 1: array<string, mixed>}|null
-     */
+    /** @param list<string> $cols @return array{0: string, 1: array<string, mixed>}|null */
     public function buildHelpdeskCompanyFragment(
         string $prefix, string $targetMod, array $cols,
         PermissionContext $context, PermissionGuard $guard, string $aliasPrefix = '',
@@ -371,13 +375,9 @@ final readonly class Relation360RecordQueryHelper
             return null;
         }
         $tCol = HelpdeskTenantKeyPolicy::tenantColumn($targetMod, in_array('company_id', $cols, true));
-        $cidParam = ':_r360_hd_cid';
-
         return $tCol !== null
-            ? [
-                " AND {$aliasPrefix}" . SqlIdentifierValidator::quote($tCol) . " = {$cidParam}",
-                [$cidParam => $context->actorCompanyId],
-            ]
+            ? [" AND {$aliasPrefix}" . SqlIdentifierValidator::quote($tCol) . ' = :_r360_hd_cid',
+               [':_r360_hd_cid' => $context->actorCompanyId]]
             : ['', []];
     }
 

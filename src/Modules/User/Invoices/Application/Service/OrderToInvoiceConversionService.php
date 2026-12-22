@@ -14,6 +14,7 @@ use App\Core\Engine\Domain\Exception\RecordNotFoundException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Integrations\Domain\Contract\ExchangeRatesProviderInterface;
+use App\Core\Engine\Application\Transformer\CounterpartyRolesTransformer;
 use App\Modules\User\Invoices\Application\Security\InvoiceRecordAuthorizationGuard;
 use App\Modules\User\Invoices\Domain\Enum\CalculationBasis;
 use App\Modules\User\Invoices\Domain\Enum\InvoiceKind;
@@ -21,6 +22,7 @@ use App\Modules\User\Invoices\Domain\Enum\InvoiceStatus;
 use App\Modules\User\Invoices\Domain\Enum\MarginProcedure;
 use App\Modules\User\Invoices\Domain\Exception\InvoiceDomainException;
 use App\Modules\User\Invoices\Domain\Repository\InvoicePersistenceRepositoryInterface;
+use App\Modules\User\Invoices\Domain\Service\AdvanceOrderAllocationCalculator;
 use App\Modules\User\Invoices\Domain\Service\InvoiceTaxSummaryCalculator;
 use App\Modules\User\Invoices\Domain\ValueObject\InvoiceLineCalculationInput;
 use Brick\Math\BigDecimal;
@@ -28,15 +30,14 @@ use Brick\Math\RoundingMode;
 use DateTimeImmutable;
 
 /**
- * Converts CRM Sales Orders into Draft Sales Invoices exclusively on the CRM tier.
- *
- * Automatically resolves B2B (COMP) vs B2C named consumer (PERS BrakID=1) buyer categories,
- * supports multi-advance chains (ZAL -> ROZ), sets is_shared = 0 (CRM default), and links
- * polymorphic sales_document_ref = 'invoices:{id}' alongside 1:M order_id.
+ * Converts CRM Sales Orders (`#69`) into Draft Sales Invoices (`#70`) exclusively on the CRM tier,
+ * preserving full relational lineage (`quote_id`, `order_id`, `proforma_id`, `contract_id`, `project_id`,
+ * `seller_bank_account_id`) and proportional multi-rate `ZAL -> ROZ` VAT allocations.
  */
 final readonly class OrderToInvoiceConversionService
 {
     private InvoicePartySnapshotResolver $partyResolver;
+    private AdvanceOrderAllocationCalculator $advanceAllocator;
 
     public function __construct(
         private InvoicePersistenceRepositoryInterface $repository,
@@ -44,15 +45,17 @@ final readonly class OrderToInvoiceConversionService
         private ?PermissionGuard $permissionGuard = null,
         ?InvoicePartySnapshotResolver $partyResolver = null,
         private ?ExchangeRatesProviderInterface $exchangeRatesProvider = null,
+        ?AdvanceOrderAllocationCalculator $advanceAllocator = null,
     ) {
         $this->partyResolver = $partyResolver ?? new InvoicePartySnapshotResolver($repository);
+        $this->advanceAllocator = $advanceAllocator ?? new AdvanceOrderAllocationCalculator($this->calculator);
     }
 
     /**
      * Generates a draft invoice in CRM from an existing CRM order atomically.
      *
-     * @param array<string, mixed> $options Optional overrides: invoice_kind, advance_gross_amount, margin_procedure
-     * @return array<string, mixed> Created invoice summary including invoice_id and sales_document_ref
+     * @param array<string, mixed> $options
+     * @return array<string, mixed>
      */
     public function generateFromCrmOrder(
         int $orderId,
@@ -68,7 +71,6 @@ final readonly class OrderToInvoiceConversionService
                 403
             );
         }
-
         $this->assertConversionPermission($context);
 
         return $this->repository->runInTransaction(function () use ($orderId, $context, $options): array {
@@ -91,14 +93,11 @@ final readonly class OrderToInvoiceConversionService
             [$buyerType, $basis, $buyerSnapshot] = $this->partyResolver->resolveBuyerProfile($order);
             $structureId = isset($options['structure_id']) ? (int) $options['structure_id'] : null;
             InvoiceRecordAuthorizationGuard::assertStructureAuthorized($structureId, $context, $this->permissionGuard);
-            $sellerSnapshot = $this->partyResolver->resolveSellerSnapshot($structureId);
-            [$lineInputs, $advanceDeducted, $advanceAllocations] = $this->prepareLinesAndAdvances(
-                $order,
-                $orderLines,
-                $kind,
-                $basis,
-                $options
-            );
+            $explicitBankId = isset($options['seller_bank_account_id'])
+                ? (int) $options['seller_bank_account_id']
+                : null;
+            $rawCurrency = (string) ($options['currency'] ?? $order['currency'] ?? '');
+            $sellerSnapshot = $this->partyResolver->resolveSellerSnapshot($structureId, $explicitBankId, $rawCurrency);
 
             $currency = $this->partyResolver->resolveOrderCurrency($order, $options, $sellerSnapshot);
             [$exchangeRate, $rateDate, $rateTableNo] = $this->partyResolver->resolveFiscalExchangeRate(
@@ -108,36 +107,51 @@ final readonly class OrderToInvoiceConversionService
                 $sellerSnapshot,
                 $this->exchangeRatesProvider
             );
-            $summary = $this->calculator->calculate($lineInputs, $currency, $exchangeRate, $margin, $advanceDeducted);
+
+            $prepared = $this->prepareLinesAndAdvances(
+                $order,
+                $orderLines,
+                $kind,
+                $basis,
+                $options,
+                $currency,
+                $exchangeRate
+            );
+            $summary = $this->calculator->calculate(
+                $prepared['inputs'],
+                $currency,
+                $exchangeRate,
+                $margin,
+                $prepared['deducted_gross'],
+                $prepared['deducted_buckets']
+            );
 
             $draftNumber = sprintf('DRAFT-%d-%s', $orderId, strtoupper(bin2hex(random_bytes(3))));
-            $invoiceData = $this->buildInvoiceRowData(
-                $orderId,
-                $order,
-                $context,
-                $options,
-                [
-                    'draft_number' => $draftNumber,
-                    'kind' => $kind,
-                    'buyer_type' => $buyerType,
-                    'basis' => $basis,
-                    'margin' => $margin,
-                    'currency' => $currency,
-                    'exchange_rate' => $exchangeRate,
-                    'currency_rate_date' => $rateDate,
-                    'currency_table_no' => $rateTableNo,
-                    'advance_deducted' => $advanceDeducted,
-                    'seller' => $sellerSnapshot,
-                    'buyer' => $buyerSnapshot,
-                    'summary' => $summary,
-                ]
-            );
+            $invoiceData = $this->buildInvoiceRowData($orderId, $order, $context, $options, [
+                'draft_number' => $draftNumber,
+                'kind' => $kind,
+                'buyer_type' => $buyerType,
+                'basis' => $basis,
+                'margin' => $margin,
+                'currency' => $currency,
+                'exchange_rate' => $exchangeRate,
+                'currency_rate_date' => $rateDate,
+                'currency_table_no' => $rateTableNo,
+                'advance_deducted' => $prepared['deducted_gross'],
+                'order_snapshot_lines' => $prepared['order_snapshot_lines'],
+                'order_gross_total' => $prepared['order_gross_total'],
+                'seller' => $sellerSnapshot,
+                'buyer' => $buyerSnapshot,
+                'summary' => $summary,
+            ]);
 
             $dbLines = $this->mapComputedLinesForStorage($summary->calculatedLines, $currency);
             $invoiceId = $this->repository->insertInvoiceWithLines($invoiceData, $dbLines);
-            if ($advanceAllocations !== []) {
-                $this->repository->saveAdvanceAllocations($invoiceId, $advanceAllocations);
+            if ($prepared['allocations'] !== []) {
+                $this->repository->saveAdvanceAllocations($invoiceId, $prepared['allocations']);
             }
+            $priorInvoiced = BigDecimal::of((string) ($order['invoiced_gross_total'] ?? '0.00'));
+            $hasExistingInvoice = $priorInvoiced->isPositive() || !empty($order['sales_document_ref']);
             $salesDocRef = 'invoices:' . $invoiceId;
             $orderChanges = $this->buildOrderStateUpdate(
                 $order,
@@ -156,8 +170,77 @@ final readonly class OrderToInvoiceConversionService
                 'is_shared' => 0,
                 'sales_document_ref' => $salesDocRef,
                 'grand_total' => $summary->payableAfterAdvancesGross,
+                'has_existing_invoice' => $hasExistingInvoice,
+                'prior_invoiced_gross_total' => $priorInvoiced->toScale(2, RoundingMode::HalfUp)->__toString(),
             ];
         });
+    }
+
+    /**
+     * @param array<string, mixed>       $order
+     * @param list<array<string, mixed>> $orderLines
+     * @param array<string, mixed>       $options
+     * @return array{
+     *     inputs: list<\App\Modules\User\Invoices\Domain\ValueObject\InvoiceLineCalculationInput>,
+     *     deducted_gross: string,
+     *     deducted_buckets: array<string, array<string, string>>,
+     *     allocations: list<array<string, mixed>>,
+     *     order_snapshot_lines: list<array<string, mixed>>,
+     *     order_gross_total: ?string
+     * }
+     */
+    private function prepareLinesAndAdvances(
+        array $order,
+        array $orderLines,
+        InvoiceKind $kind,
+        CalculationBasis $basis,
+        array $options,
+        string $currency,
+        string $exchangeRate,
+    ): array {
+        if ($kind === InvoiceKind::Advance) {
+            $allocated = $this->advanceAllocator->allocateAdvance(
+                $order,
+                $orderLines,
+                $basis,
+                $options,
+                $currency,
+                $exchangeRate
+            );
+
+            return [
+                'inputs' => $allocated['advance_inputs'],
+                'deducted_gross' => '0.00',
+                'deducted_buckets' => [],
+                'allocations' => [],
+                'order_snapshot_lines' => $allocated['order_snapshot_lines'],
+                'order_gross_total' => $allocated['order_gross_total'],
+            ];
+        }
+
+        $inputs = $this->advanceAllocator->buildNormalizedOrderInputs($orderLines, $basis);
+        if ($kind !== InvoiceKind::Settlement) {
+            return [
+                'inputs' => $inputs,
+                'deducted_gross' => '0.00',
+                'deducted_buckets' => [],
+                'allocations' => [],
+                'order_snapshot_lines' => [],
+                'order_gross_total' => null,
+            ];
+        }
+
+        $priorAdvances = $this->repository->findAcceptedAdvancesForOrder((int) $order['id']);
+        $aggregated = $this->advanceAllocator->aggregatePriorAdvances($priorAdvances);
+
+        return [
+            'inputs' => $inputs,
+            'deducted_gross' => $aggregated['deducted_gross'],
+            'deducted_buckets' => $aggregated['deducted_buckets'],
+            'allocations' => $aggregated['allocations'],
+            'order_snapshot_lines' => [],
+            'order_gross_total' => null,
+        ];
     }
 
     /**
@@ -167,11 +250,7 @@ final readonly class OrderToInvoiceConversionService
      * @return array<string, mixed>
      */
     private function buildInvoiceRowData(
-        int $orderId,
-        array $order,
-        PermissionContext $context,
-        array $options,
-        array $meta
+        int $orderId, array $order, PermissionContext $context, array $options, array $meta,
     ): array {
         $today = (new DateTimeImmutable())->format('Y-m-d');
         $dueDate = (string) ($options['payment_due_date'] ?? (new DateTimeImmutable('+14 days'))->format('Y-m-d'));
@@ -179,57 +258,60 @@ final readonly class OrderToInvoiceConversionService
         $buyer = is_array($meta['buyer']) ? $meta['buyer'] : [];
         /** @var \App\Modules\User\Invoices\Domain\ValueObject\InvoiceTaxSummaryResult $summary */
         $summary = $meta['summary'];
-        /** @var InvoiceKind $kind */
-        $kind = $meta['kind'];
-        /** @var \App\Modules\User\Invoices\Domain\Enum\BuyerEntityType $buyerType */
-        $buyerType = $meta['buyer_type'];
-        /** @var CalculationBasis $basis */
-        $basis = $meta['basis'];
-        /** @var MarginProcedure $margin */
-        $margin = $meta['margin'];
+        $jsonFlags = JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE;
+        $fk = static fn(string $k): ?int => !empty($order[$k]) ? (int) $order[$k] : null;
+        $tp = DocumentCounterpartySnapshotService::buildThirdPartiesList(
+            CounterpartyRolesTransformer::decodeSnapshot($order['recipient_snapshot_json'] ?? null) ?: null,
+            CounterpartyRolesTransformer::decodeSnapshot($order['payer_snapshot_json'] ?? null) ?: null
+        );
 
-        return [
-            'invoice_number' => (string) $meta['draft_number'],
+        $row = [
+            'invoice_number' => (string) $meta['draft_number'], 'draft_code' => (string) $meta['draft_number'],
             'subject' => (string) ($order['subject'] ?? ('Order ' . ($order['order_number'] ?? $orderId))),
-            'invoice_kind' => $kind->value,
-            'invoice_status' => InvoiceStatus::Draft->value,
-            'buyer_entity_type' => $buyerType->value,
-            'calculation_basis' => $basis->value,
+            'invoice_kind' => $meta['kind']->value, 'invoice_status' => InvoiceStatus::Draft->value,
+            'buyer_entity_type' => $meta['buyer_type']->value, 'calculation_basis' => $meta['basis']->value,
             'structure_id' => $seller['structure_id'] ?? null,
-            'company_id' => !empty($order['company_id']) ? (int) $order['company_id'] : null,
-            'contact_id' => !empty($order['account_id']) ? (int) $order['account_id'] : null,
-            'order_id' => $orderId,
+            'company_id' => $fk('company_id'),
+            'contact_id' => $fk('contact_id') ?? $fk('account_id'),
+            'recipient_company_id' => $fk('recipient_company_id'), 'payer_company_id' => $fk('payer_company_id'),
+            'order_id' => $orderId, 'quote_id' => $fk('quote_id'),
+            'proforma_id' => !empty($options['proforma_id']) ? (int) $options['proforma_id'] : null,
+            'contract_id' => $fk('contract_id'), 'project_id' => $fk('project_id'),
+            'seller_bank_account_id' => $seller['bank_account_id'] ?? null,
             'issue_date' => (string) ($options['issue_date'] ?? $today),
             'issue_place' => $seller['issue_place'] ?? null,
-            'sale_date' => (string) ($options['sale_date'] ?? $today),
+            'sale_date' => $this->partyResolver->resolveEffectiveSaleDate($order, $options, $today),
             'payment_due_date' => $dueDate,
-            'payment_method_code' => (string) ($options['payment_method_code'] ?? '6'),
-            'payment_status' => 'unpaid',
-            'bank_account_iban' => $seller['iban'] ?? null,
-            'currency' => (string) $meta['currency'],
-            'currency_id' => (int) ($order['currency_id'] ?? 1),
-            'exchange_rate' => (string) $meta['exchange_rate'],
+            'payment_method_code' => (string) ($options['payment_method_code'] ?? '6'), 'payment_status' => 'unpaid',
+            'bank_account_iban' => $seller['iban'] ?? null, 'currency' => (string) $meta['currency'],
+            'currency_id' => (int) ($order['currency_id'] ?? 1), 'exchange_rate' => (string) $meta['exchange_rate'],
             'currency_rate_date' => $meta['currency_rate_date'] ?? null,
             'currency_table_no' => $meta['currency_table_no'] ?? null,
-            'subtotal' => $summary->subtotalNet,
-            'discount_total' => $summary->discountTotal,
-            'tax_total' => $summary->taxTotal,
-            'tax_total_pln' => $summary->taxTotalPln,
+            'subtotal' => $summary->subtotalNet, 'discount_total' => $summary->discountTotal,
+            'tax_total' => $summary->taxTotal, 'tax_total_pln' => $summary->taxTotalPln,
             'grand_total' => $summary->payableAfterAdvancesGross,
             'remaining_amount' => $summary->payableAfterAdvancesGross,
             'advance_deducted_gross' => (string) $meta['advance_deducted'],
+            'order_gross_total' => $meta['order_gross_total'] ?? null,
             'is_split_payment_p18a' => $summary->requiresSplitPaymentMpp ? 1 : 0,
-            'margin_procedure' => $margin->value,
-            'seller_snapshot_json' => json_encode($seller, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-            'buyer_snapshot_json' => json_encode($buyer, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+            'is_related_party_tp' => !empty($buyer['is_related_party_tp']) ? 1 : 0,
+            'margin_procedure' => $meta['margin']->value,
+            'seller_snapshot_json' => json_encode($seller, $jsonFlags),
+            'buyer_snapshot_json' => json_encode($buyer, $jsonFlags),
+            'recipient_snapshot_json' => $order['recipient_snapshot_json'] ?? null,
+            'payer_snapshot_json' => $order['payer_snapshot_json'] ?? null,
+            'third_parties_json' => $tp !== [] ? json_encode($tp, $jsonFlags) : null,
             'tax_buckets_json' => json_encode($summary->rateBuckets, JSON_THROW_ON_ERROR),
-            'ksef_issue_mode' => 'outside_ksef',
-            'ksef_sync_status' => 'not_applicable',
-            'is_immutable' => 0,
-            'is_shared' => 0,
+            'ksef_issue_mode' => 'outside_ksef', 'ksef_sync_status' => 'not_applicable',
+            'is_immutable' => 0, 'is_shared' => 0,
             'created_by' => $context->actorUserId > 0 ? $context->actorUserId : (int) ($order['created_by'] ?? 1),
             'owner' => !empty($order['owner']) ? (int) $order['owner'] : max(1, $context->actorUserId),
         ];
+        if (!empty($meta['order_snapshot_lines'])) {
+            $row['advance_order_snapshot_json'] = json_encode($meta['order_snapshot_lines'], $jsonFlags);
+        }
+
+        return $row;
     }
 
     private function assertConversionPermission(PermissionContext $context): void
@@ -245,82 +327,6 @@ final readonly class OrderToInvoiceConversionService
     }
 
     /**
-     * @param array<string, mixed>       $order
-     * @param list<array<string, mixed>> $orderLines
-     * @param array<string, mixed>       $options
-     * @return array{0: list<InvoiceLineCalculationInput>, 1: string, 2: list<array<string, mixed>>}
-     */
-    private function prepareLinesAndAdvances(
-        array $order,
-        array $orderLines,
-        InvoiceKind $kind,
-        CalculationBasis $basis,
-        array $options,
-    ): array {
-        if ($kind === InvoiceKind::Advance) {
-            $advanceGross = BigDecimal::of((string) ($options['advance_gross_amount'] ?? $order['grand_total'] ?? '0'));
-            $orderGross = BigDecimal::of((string) ($order['grand_total'] ?? '0'));
-            $alreadyAdvanced = BigDecimal::of((string) ($order['invoiced_advance_gross'] ?? '0'));
-
-            if (
-                $advanceGross->isLessThanOrEqualTo(BigDecimal::zero())
-                || $alreadyAdvanced->plus($advanceGross)->isGreaterThan($orderGross)
-            ) {
-                throw InvoiceDomainException::validationFailed([
-                    'invalid_advance_amount: Advance exceeds remaining order balance.',
-                ]);
-            }
-
-            $defaultTaxPct = isset($orderLines[0]['tax_percent']) ? (string) $orderLines[0]['tax_percent'] : '0.00';
-            $defaultTaxCode = isset($orderLines[0]['tax_code']) && $orderLines[0]['tax_code'] !== ''
-                ? (string) $orderLines[0]['tax_code']
-                : rtrim(rtrim($defaultTaxPct, '0'), '.');
-
-            return [[
-                new InvoiceLineCalculationInput(
-                    itemName: 'Advance payment for order ' . ($order['order_number'] ?? '#' . $order['id']),
-                    quantity: '1',
-                    unitPrice: $advanceGross->toScale(2, RoundingMode::HalfUp)->__toString(),
-                    taxCode: $defaultTaxCode,
-                    taxPercent: $defaultTaxPct,
-                    basis: CalculationBasis::Gross,
-                ),
-            ], '0.00', []];
-        }
-
-        $inputs = [];
-        foreach ($orderLines as $row) {
-            if ($basis === CalculationBasis::Gross && empty($row['unit_price_gross'])) {
-                $qty = max(1.0, (float) ($row['quantity'] ?? 1.0));
-                $row['unit_price_gross'] = number_format(((float) ($row['gross_amount'] ?? 0.0)) / $qty, 4, '.', '');
-            }
-            $inputs[] = InvoiceLineCalculationInput::fromArray($row, $basis);
-        }
-
-        if ($kind !== InvoiceKind::Settlement) {
-            return [$inputs, '0.00', []];
-        }
-
-        $priorAdvances = $this->repository->findAcceptedAdvancesForOrder((int) $order['id']);
-        $deducted = BigDecimal::zero();
-        $allocations = [];
-        foreach ($priorAdvances as $adv) {
-            $gross = BigDecimal::of((string) ($adv['grand_total'] ?? '0.00'))->toScale(2, RoundingMode::HalfUp);
-            $deducted = $deducted->plus($gross);
-            $allocations[] = [
-                'advance_invoice_id' => (int) $adv['id'],
-                'advance_invoice_number' => (string) $adv['invoice_number'],
-                'advance_ksef_number' => $adv['ksef_number'] ?? null,
-                'allocated_net' => (string) ($adv['subtotal'] ?? '0.00'),
-                'allocated_tax' => (string) ($adv['tax_total'] ?? '0.00'),
-                'allocated_gross' => $gross->__toString(),
-            ];
-        }
-
-        return [$inputs, $deducted->toScale(2, RoundingMode::HalfUp)->__toString(), $allocations];
-    }
-
-    /**
      * @param list<array<string, mixed>> $calculatedLines
      * @return list<array<string, mixed>>
      */
@@ -328,26 +334,25 @@ final readonly class OrderToInvoiceConversionService
     {
         $rows = [];
         foreach ($calculatedLines as $idx => $line) {
+            $rawUuid = trim((string) ($line['line_uuid'] ?? $line['unique_line_uuid'] ?? ''));
+            $lineUuid = $rawUuid !== '' ? $rawUuid : InvoiceLineCalculationInput::generateLineUuid();
             $rows[] = [
-                'item_name' => (string) $line['item_name'],
-                'pkwiu' => $line['pkwiu'] ?? null,
-                'gtu_code' => $line['gtu_code'] ?? null,
+                'item_name' => (string) $line['item_name'], 'sku' => $line['sku'] ?? null, 'line_uuid' => $lineUuid,
+                'pkwiu' => $line['pkwiu'] ?? null, 'cn_code' => $line['cn_code'] ?? null,
+                'pkob' => $line['pkob'] ?? null, 'gtin_ean' => $line['gtin_ean'] ?? null,
+                'gtu_code' => $line['gtu_code'] ?? null, 'procedure_code' => $line['procedure_code'] ?? null,
                 'calculation_basis' => (string) $line['calculation_basis'],
                 'is_before_correction' => !empty($line['is_before_correction']) ? 1 : 0,
-                'currency' => $currency,
-                'unit' => (string) $line['unit'],
-                'quantity' => (string) $line['quantity'],
-                'unit_price' => (string) $line['unit_price'],
-                'unit_price_gross' => (string) $line['unit_price_gross'],
+                'is_mpp_annex15' => !empty($line['is_mpp_annex15']) ? 1 : 0,
+                'is_margin_line' => !empty($line['is_margin_line']) ? 1 : 0,
+                'currency' => $currency, 'unit' => (string) $line['unit'], 'quantity' => (string) $line['quantity'],
+                'unit_price' => (string) $line['unit_price'], 'unit_price_gross' => (string) $line['unit_price_gross'],
                 'discount_percent' => (string) $line['discount_percent'],
                 'discount_amount' => (string) $line['discount_amount'],
-                'purchase_cost' => (string) $line['purchase_cost'],
-                'net_amount' => (string) $line['net_amount'],
-                'tax_percent' => (string) $line['tax_percent'],
-                'tax_code' => (string) $line['tax_code'],
-                'tax_amount' => (string) $line['tax_amount'],
-                'gross_amount' => (string) $line['gross_amount'],
-                'sort_order' => ($idx + 1) * 10,
+                'purchase_cost' => (string) $line['purchase_cost'], 'net_amount' => (string) $line['net_amount'],
+                'tax_percent' => (string) $line['tax_percent'], 'tax_code' => (string) $line['tax_code'],
+                'oss_vat_rate' => $line['oss_vat_rate'] ?? null, 'tax_amount' => (string) $line['tax_amount'],
+                'gross_amount' => (string) $line['gross_amount'], 'sort_order' => ($idx + 1) * 10,
             ];
         }
 
@@ -365,14 +370,12 @@ final readonly class OrderToInvoiceConversionService
         string $salesDocRef,
     ): array {
         $prevInvoiced = BigDecimal::of((string) ($order['invoiced_gross_total'] ?? '0.00'));
-        $prevAdvance = BigDecimal::of((string) ($order['invoiced_advance_gross'] ?? '0.00'));
         $added = BigDecimal::of($invoicePayableGross);
 
         if ($kind === InvoiceKind::Advance) {
             return [
                 'sales_document_ref' => $salesDocRef,
                 'invoicing_status' => 'partially_invoiced',
-                'invoiced_advance_gross' => $prevAdvance->plus($added)->toScale(2, RoundingMode::HalfUp)->__toString(),
             ];
         }
 

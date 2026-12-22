@@ -1,0 +1,182 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/modals/modal_ksef_sync.twig
+  @description Centered KSeF 2.0 Synchronization Modal with pre-flight configuration readiness checklist
+               (`a, b, c` missing items) and 4-step animated synchronization progress UI.
+#}
+{% types {
+    ksef_target_module: 'string',
+    is_inbound_sync: 'bool',
+    invoice_id?: 'int|null',
+    readiness: 'array',
+} %}
+{% set env_mode = readiness.environment|default('mock') %}
+{% set env_badge_map = {
+    'mock': {'cls': 'bg-teal-lt text-teal', 'key': 'ksef_env_mock_badge', 'def': 'Mock Simulator (Offline)'},
+    'test': {'cls': 'bg-info-lt text-info', 'key': 'ksef_env_test_badge', 'def': 'MF Test Sandbox'},
+    'demo': {'cls': 'bg-warning-lt text-warning', 'key': 'ksef_env_demo_badge', 'def': 'MF Pre-Production Demo'},
+    'prod': {'cls': 'bg-danger-lt text-danger', 'key': 'ksef_env_prod_badge', 'def': 'MF Production'},
+} %}
+{% set badge_cfg = env_badge_map[env_mode]|default(env_badge_map.mock) %}
+{% set badge_text = badge_cfg.key|trans('invoices')|default(badge_cfg.def) %}
+{% set letters = ['a', 'b', 'c', 'd', 'e', 'f'] %}
+
+<div class="modal fade"
+     id="modal-ksef-sync"
+     tabindex="-1"
+     data-ksef-auto-show="1"
+     data-ksef-module="{{ ksef_target_module|e('html_attr') }}"
+     data-ksef-invoice-id="{{ invoice_id|default('')|e('html_attr') }}"
+     data-ksef-structure-id="{{ readiness.structure_id|default('')|e('html_attr') }}"
+     aria-labelledby="modal-ksef-sync-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header border-bottom py-3">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="avatar avatar-sm bg-primary-lt text-primary rounded" aria-hidden="true">
+                        <i class="bi {{ is_inbound_sync
+                            ? 'bi-cloud-arrow-down-fill' : 'bi-cloud-arrow-up-fill' }} fs-4"></i>
+                    </span>
+                    <div>
+                        <h5 class="modal-title fw-semibold m-0" id="modal-ksef-sync-title">
+                            {{ 'ksef_modal_title'|trans('invoices')|default('KSeF 2.0 Synchronization') }}
+                        </h5>
+                        <div class="d-flex align-items-center gap-2 mt-1">
+                            <span class="badge {{ badge_cfg.cls }}">{{ badge_text|e('html') }}</span>
+                            {% if readiness.seller_nip|default('') != '' %}
+                                <span class="text-body-secondary small font-monospace">
+                                    NIP: {{ readiness.seller_nip|e('html') }}
+                                </span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+
+            <div class="modal-body py-3 px-4">
+                {% if not readiness.is_ready %}
+                    <div class="alert alert-warning border-warning-subtle mb-0" role="alert">
+                        <div class="d-flex align-items-start gap-2">
+                            <i class="bi bi-exclamation-triangle-fill fs-4 text-warning flex-shrink-0"
+                               aria-hidden="true"></i>
+                            <div class="w-100">
+                                <div class="fw-semibold text-body mb-2">
+                                    {{ 'ksef_missing_config_heading'|trans('invoices')
+                                        |default('Missing KSeF configuration for this module:') }}
+                                </div>
+                                <ul class="list-unstyled mb-0 vstack gap-1 small">
+                                    {% for idx, item in readiness.missing_items|default([]) %}
+                                        {% set prefix = letters[idx]|default((idx + 1) ~ '') %}
+                                        {% set item_key = item.label_key|split('.')|last %}
+                                        <li class="d-flex align-items-start gap-2 text-body">
+                                            <span class="badge bg-warning-lt text-warning font-monospace">
+                                                {{ prefix }})
+                                            </span>
+                                            <span>
+                                                {{ item_key|trans('invoices')|default(item.message)|e('html') }}
+                                            </span>
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                {% else %}
+                    <div class="p-3 rounded bg-body-tertiary border mb-3">
+                        <div class="d-flex align-items-center justify-content-between gap-2">
+                            <div class="d-flex align-items-center gap-2 text-success fw-medium small">
+                                <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
+                                <span>
+                                    {{ 'ksef_ready_heading'|trans('invoices')
+                                        |default('KSeF configuration verified and ready') }}
+                                </span>
+                            </div>
+                            {% if not is_inbound_sync and invoice_id is null %}
+                                <span class="badge bg-primary-lt text-primary font-monospace">
+                                    {{ readiness.pending_count|default(0) }}
+                                </span>
+                            {% endif %}
+                        </div>
+                        {% if not is_inbound_sync and invoice_id is null %}
+                            <div class="text-body-secondary small mt-1">
+                                {{ 'ksef_pending_outbound_label'|trans('invoices')
+                                    |default('Accepted invoices awaiting KSeF transmission:') }}
+                                <strong class="text-body">{{ readiness.pending_count|default(0) }}</strong>
+                            </div>
+                        {% elseif is_inbound_sync %}
+                            <div class="form-check mt-2 mb-0 small">
+                                <input class="form-check-input"
+                                       type="checkbox"
+                                       id="ksef-sync-include-subject3"
+                                       value="1">
+                                <label class="form-check-label text-body-secondary"
+                                       for="ksef-sync-include-subject3">
+                                    {{ 'ksef_inbound_subject3_toggle'|trans('invoices')
+                                        |default('Also fetch Subject3 purchase invoices') }}
+                                </label>
+                            </div>
+                        {% endif %}
+                    </div>
+
+                    <div id="ksef-sync-progress-wrapper" class="vstack gap-2">
+                        <progress class="w-100"
+                                  id="ksef-sync-progress-bar"
+                                  value="0"
+                                  max="100"
+                                  aria-label="KSeF Synchronization Progress"></progress>
+                        <ol class="list-unstyled mb-0 vstack gap-1 small text-body-secondary" id="ksef-sync-steps">
+                            <li data-ksef-step="1" class="d-flex align-items-center gap-2">
+                                <i class="bi bi-circle text-secondary" aria-hidden="true"></i>
+                                <span>
+                                    {{ 'ksef_step_1_label'|trans('invoices')
+                                        |default('1. FA(3) XSD & Session Handshake') }}
+                                </span>
+                            </li>
+                            <li data-ksef-step="2" class="d-flex align-items-center gap-2">
+                                <i class="bi bi-circle text-secondary" aria-hidden="true"></i>
+                                <span>
+                                    {{ 'ksef_step_2_label'|trans('invoices')
+                                        |default('2. AES-256 Encryption & KSeF Transfer') }}
+                                </span>
+                            </li>
+                            <li data-ksef-step="3" class="d-flex align-items-center gap-2">
+                                <i class="bi bi-circle text-secondary" aria-hidden="true"></i>
+                                <span>
+                                    {{ 'ksef_step_3_label'|trans('invoices')
+                                        |default('3. UPO / Cost Invoice Persistence') }}
+                                </span>
+                            </li>
+                            <li data-ksef-step="4" class="d-flex align-items-center gap-2">
+                                <i class="bi bi-circle text-secondary" aria-hidden="true"></i>
+                                <span>
+                                    {{ 'ksef_step_4_label'|trans('invoices')
+                                        |default('4. Synchronization Complete') }}
+                                </span>
+                            </li>
+                        </ol>
+                        <div id="ksef-sync-result-alert" class="alert d-none mb-0 mt-2 small" role="status"></div>
+                    </div>
+                {% endif %}
+            </div>
+
+            <div class="modal-footer border-top py-2.5 px-3 bg-body-tertiary d-flex justify-content-end gap-2">
+                <button type="button" class="btn btn-sm btn-ghost-secondary" data-bs-dismiss="modal">
+                    {{ 'close'|trans('action')|default('Close') }}
+                </button>
+                {% if readiness.is_ready %}
+                    <button type="button"
+                            class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
+                            id="btn-ksef-start-sync">
+                        <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+                        <span>
+                            {{ 'ksef_start_sync_btn'|trans('invoices')|default('Start Synchronization') }}
+                        </span>
+                    </button>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>

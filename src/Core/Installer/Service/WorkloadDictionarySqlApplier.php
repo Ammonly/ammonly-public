@@ -170,13 +170,10 @@ final readonly class WorkloadDictionarySqlApplier
     private function toMissingOnlyInsert(string $statement, string $driver): ?array
     {
         $trimmed = trim($statement);
-        if (
-            preg_match('/^UPDATE\s+`?(\w+_core_picklist_value_records)`?\s+SET\b/i', $trimmed, $um) === 1
-            && stripos($trimmed, 'locks_record_edit') !== false
-            && preg_match('/`?(?:label|color|icon_class)`?\s*=/i', $trimmed) !== 1
-        ) {
+        $mutatedTable = $this->matchDictionaryMutationTable($trimmed);
+        if ($mutatedTable !== null) {
             return [
-                'table' => strtolower($um[1]),
+                'table' => $mutatedTable,
                 'sql'   => $driver === 'sqlite' ? str_replace("\\'", "''", $trimmed) : $trimmed,
             ];
         }
@@ -197,6 +194,25 @@ final readonly class WorkloadDictionarySqlApplier
         }
 
         return ['table' => $table, 'sql' => $finalSql];
+    }
+
+    private function matchDictionaryMutationTable(string $trimmed): ?string
+    {
+        $delRx = '/^DELETE\s+FROM\s+`?(\w+_core_picklist_value_records)`?\s+WHERE\s+\S/is';
+        if (preg_match($delRx, $trimmed, $dm) === 1) {
+            return strtolower($dm[1]);
+        }
+        $valUpdRx = '/^UPDATE\s+`?(\w+_core_picklist_value_records)`?\s+SET\b/i';
+        $isSafeValueUpdate = preg_match($valUpdRx, $trimmed, $um) === 1
+            && preg_match('/\b(?:locks_record_edit|short_code)\b/i', $trimmed) === 1
+            && preg_match('/`?(?:label|color|icon_class)`?\s*=/i', $trimmed) !== 1;
+        if ($isSafeValueUpdate) {
+            return strtolower($um[1]);
+        }
+        $isSafePk = preg_match('/^UPDATE\s+`?(\w+_core_picklist_records)`?\s+SET\b/i', $trimmed, $pm) === 1
+            && preg_match('/`?label`?\s*=/i', $trimmed) !== 1;
+
+        return $isSafePk ? strtolower($pm[1]) : null;
     }
 
     private function execAffected(string $sql): int

@@ -38,8 +38,8 @@
         "symfony/html-sanitizer": "^8.2",
         "symfony/mailer": "^8.2",
         "symfony/mime": "^8.2",
-        "twig/twig": "^3.30",
-        "yiisoft/assets": "^5.1",
+        "twig/twig": "^3.32.1",
+        "yiisoft/assets": "^5.2",
         "yiisoft/cache": "^3.2",
         "yiisoft/cache-file": "^3.2",
         "yiisoft/csrf": "^2.2",
@@ -50,8 +50,8 @@
         "yiisoft/di": "^1.4",
         "yiisoft/event-dispatcher": "^1.1",
         "yiisoft/files": "^2.1",
-        "yiisoft/hydrator": "^1.6",
-        "yiisoft/hydrator-validator": "^2.0",
+        "yiisoft/hydrator": "^1.7",
+        "yiisoft/hydrator-validator": "^2.1",
         "yiisoft/middleware-dispatcher": "^5.4",
         "yiisoft/mutex": "^1.1",
         "yiisoft/mutex-file": "^1.1",
@@ -60,11 +60,11 @@
         "yiisoft/rate-limiter": "^3.0",
         "yiisoft/response-download": "^1.1",
         "yiisoft/router-fastroute": "^4.0",
-        "yiisoft/session": "^3.0.3",
+        "yiisoft/session": "^3.0.4",
         "yiisoft/translator": "^3.2",
         "yiisoft/translator-message-db": "^1.1",
         "yiisoft/user": "^2.3",
-        "yiisoft/validator": "^2.6.1"
+        "yiisoft/validator": "^2.6.3"
     },
     "config": {
         "sort-packages": true

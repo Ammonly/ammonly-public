@@ -14,6 +14,7 @@ use InvalidArgumentException;
 
 use App\Core\Security\Password\CompromisedPasswordValidatorInterface;
 use App\Core\Security\Password\HibpCompromisedPasswordValidator;
+use App\Core\Security\Password\PasswordTimingEqualizer;
 use App\Modules\Security\Application\Service\AccountLockoutManager;
 
 /**
@@ -108,8 +109,7 @@ final readonly class UserProfileService
             return ['success' => false, 'message' => $validationError];
         }
 
-        $algo = defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_DEFAULT;
-        $newHash = password_hash($newPassword, $algo);
+        $newHash = PasswordTimingEqualizer::hash($newPassword);
         $updated = $this->userRepository->updatePassword($userId, $newHash, $keepSessionToken);
 
         $response = [

@@ -165,6 +165,13 @@
     const positionPopover = () => {
       const floatingDom = globalThis.FloatingUIDOM;
       const placement = activeTrigger.id === "btn-auth-card-prefs" ? "top-end" : "bottom-end";
+      const applyViewportFallback = () => {
+        const rect = activeTrigger.getBoundingClientRect();
+        const popWidth = popover.offsetWidth || 320;
+        const left = Math.max(12, Math.min(rect.right - popWidth, globalThis.innerWidth - popWidth - 12));
+        popover.style.left = Math.round(left + globalThis.scrollX) + "px";
+        popover.style.top = Math.round(rect.bottom + globalThis.scrollY + 8) + "px";
+      };
       if (floatingDom && typeof floatingDom.computePosition === "function") {
         floatingDom
           .computePosition(activeTrigger, popover, {
@@ -179,14 +186,10 @@
             popover.style.left = Math.round(x) + "px";
             popover.style.top = Math.round(y) + "px";
           })
-          .catch(() => {});
+          .catch(applyViewportFallback);
         return;
       }
-      const rect = activeTrigger.getBoundingClientRect();
-      const popWidth = popover.offsetWidth || 320;
-      const left = Math.max(12, Math.min(rect.right - popWidth, globalThis.innerWidth - popWidth - 12));
-      popover.style.left = Math.round(left + globalThis.scrollX) + "px";
-      popover.style.top = Math.round(rect.bottom + globalThis.scrollY + 8) + "px";
+      applyViewportFallback();
     };
 
     popover.addEventListener("toggle", (event) => {

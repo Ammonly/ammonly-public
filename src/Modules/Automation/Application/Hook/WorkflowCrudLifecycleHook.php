@@ -149,7 +149,7 @@ final readonly class WorkflowCrudLifecycleHook implements RecordLifecycleHookInt
     {
         $prefix = TierRegistry::extractTablePrefix($context->module->tableName);
         if ($prefix !== null) {
-            return AppTier::fromPrefix($prefix);
+            return AppTier::requireFromPrefix($prefix);
         }
 
         return AppTier::tryFromTierId($context->actorContext->actorTierId) ?? AppTier::panel();

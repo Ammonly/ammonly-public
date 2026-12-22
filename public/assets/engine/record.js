@@ -171,6 +171,36 @@
      *
      * @returns {void}
      */
+    function applySummaryFieldValue(fieldKey, rawVal) {
+        if (rawVal === undefined || rawVal === null) return;
+        const formatted = typeof rawVal === 'number' ? rawVal.toFixed(2) : String(rawVal);
+        const input = document.getElementById(`field-${fieldKey}`);
+        if (input) input.value = formatted;
+        const group = document.getElementById(`field-group-${fieldKey}`);
+        group?.querySelectorAll('.engine-field-value-text').forEach((el) => { el.textContent = formatted; });
+    }
+
+    function handleInventoryRecordUpdated(event) {
+        const detail = event?.detail || {};
+        const summary = detail.summary;
+        if (!summary || typeof summary !== 'object') return;
+        const subtotal = Number(summary.total_after_discount ?? summary.total_net ?? 0);
+        const discountTotal = Number(summary.total_discount ?? 0);
+        const taxTotal = Number(summary.total_tax ?? 0);
+        const grandTotal = Number(summary.total_gross ?? 0);
+        applySummaryFieldValue('subtotal', subtotal);
+        applySummaryFieldValue('discount_total', discountTotal);
+        applySummaryFieldValue('tax_total', taxTotal);
+        applySummaryFieldValue('grand_total', grandTotal);
+        const paid = Number.parseFloat(document.getElementById('field-paid_amount')?.value || '0') || 0;
+        const adv = Number.parseFloat(document.getElementById('field-advance_deducted_gross')?.value || '0') || 0;
+        applySummaryFieldValue('remaining_amount', Math.max(0, grandTotal - paid - adv));
+        if (detail.currency) applySummaryFieldValue('currency', String(detail.currency));
+        if (detail.exchange_rate !== undefined) {
+            applySummaryFieldValue('exchange_rate', Number(detail.exchange_rate).toFixed(4));
+        }
+    }
+
     function initRecordView() {
         const refreshSurface = () => {
             initRecordSubmodules();
@@ -179,17 +209,12 @@
         };
         refreshSurface();
         document.addEventListener('amm:surfaceSwapped', refreshSurface);
+        document.body?.addEventListener('recordUpdated', handleInventoryRecordUpdated);
         document.addEventListener('click', handleToggleRecordFavoriteClick);
         document.addEventListener('click', handleToggleRecordPinClick);
     }
 
-    /**
-     * Updates visual appearance and attributes of favorite toggle buttons for a record.
-     *
-     * @param {NodeListOf<HTMLElement>|HTMLElement[]} buttons
-     * @param {boolean} isFavorite
-     * @returns {void}
-     */
+    /** Updates visual appearance and attributes of favorite toggle buttons for a record. */
     function syncFavoriteButtons(buttons, isFavorite) {
         const title = isFavorite ? __t('Remove from favorites') : __t('Add to favorites');
         const labelText = isFavorite ? __t('In favorites') : __t('Add to favorites');
@@ -231,12 +256,7 @@
         return { ok: true, data: await res.json() };
     }
 
-    /**
-     * Handles clicking a favorite star button on record views.
-     *
-     * @param {MouseEvent} event
-     * @returns {Promise<void>}
-     */
+    /** Handles clicking a favorite star button on record views. */
     async function handleToggleRecordFavoriteClick(event) {
         const btn = event.target.closest('.js-record-toggle-favorite');
         if (!btn) {
@@ -277,13 +297,7 @@
         }
     }
 
-    /**
-     * Updates visual appearance and attributes of pin toggle buttons for a record.
-     *
-     * @param {NodeListOf<HTMLElement>|HTMLElement[]} buttons
-     * @param {boolean} isPinned
-     * @returns {void}
-     */
+    /** Updates visual appearance and attributes of pin toggle buttons for a record. */
     function syncPinButtons(buttons, isPinned) {
         const title = isPinned ? __t('Unpin record') : __t('Pin record');
         const labelText = isPinned ? __t('Pinned') : __t('Pin');
@@ -313,12 +327,7 @@
         });
     }
 
-    /**
-     * Handles clicking a record pin button.
-     *
-     * @param {MouseEvent} event
-     * @returns {Promise<void>}
-     */
+    /** Handles clicking a record pin button. */
     async function handleToggleRecordPinClick(event) {
         const btn = event.target.closest('.js-record-toggle-pin');
         if (!btn) {

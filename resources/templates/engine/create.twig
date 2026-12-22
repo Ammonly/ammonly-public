@@ -76,6 +76,9 @@
                   data-mode="create"
                   data-redirect-url="{{ return_url
                       |default(contextual_route ~ tier_query)|e('html_attr') }}"
+                  {% if module.isFieldDefinitionModule() %}
+                  data-mechanism-catalog="{{ field_mechanism_catalog()|json_encode(15)|e('html_attr') }}"
+                  {% endif %}
                   novalidate>
                 <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
                 {% if duplicate_from is defined and duplicate_from %}
@@ -233,6 +236,7 @@
         src="{{ asset('/assets/engine/record/record-filter-builder.js') }}" defer></script>
 {% endif %}
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/uitypes/tags-input.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/uitypes/counterparty-roles.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/record-form-tomselect.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/record-form-validation.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/record-form-payload.js') }}" defer></script>
@@ -258,4 +262,9 @@
 {% endif %}
 <script {{ csp_script_attr() }}
         src="{{ asset('/assets/engine/record/record-registry-and-duplicates.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/js/engine-datetime-picker.js') }}" defer></script>
+<script {{ csp_script_attr() }}
+        src="{{ asset('/assets/engine/record/engine-field-pattern-core.js') }}" defer></script>
+<script {{ csp_script_attr() }}
+        src="{{ asset('/assets/engine/record/engine-field-mechanisms.js') }}" defer></script>
 {% endblock %}

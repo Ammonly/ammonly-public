@@ -82,6 +82,7 @@
         'current_level': current_level|default(null),
         'current_user_id': current_user_id|default(null),
         'is_system_record': is_system_record|default(false),
+        'is_record_state_locked': is_record_state_locked|default(false),
         'is_custom_record_view': is_custom_record_view|default(false),
         'workspace_360': workspace_360|default(null)
     } %}
@@ -150,6 +151,7 @@
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/record-tabs.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/record-detail-actions.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/quick-edit-modal.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/uitypes/counterparty-roles.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/record-detail-quick-edit.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-data-exchange.js') }}" defer></script>
@@ -198,6 +200,11 @@
         src="{{ asset('/assets/engine/record/record-timeline-and-cadence.js') }}" defer></script>
 <script {{ csp_script_attr() }}
         src="{{ asset('/assets/engine/record/record-registry-and-duplicates.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/js/engine-datetime-picker.js') }}" defer></script>
+<script {{ csp_script_attr() }}
+        src="{{ asset('/assets/engine/record/engine-field-pattern-core.js') }}" defer></script>
+<script {{ csp_script_attr() }}
+        src="{{ asset('/assets/engine/record/engine-field-mechanisms.js') }}" defer></script>
 <script {{ csp_script_attr() }}
         src="{{ asset('/assets/engine/record/process-analytics-echarts.js') }}" defer></script>
 {% set already_loaded_js = [

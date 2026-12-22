@@ -16,6 +16,7 @@ use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\User\Domain\Model\AuthAttemptLog;
 use App\Modules\User\Domain\Model\User;
+use App\Modules\User\Domain\Repository\PasswordHashUpgradableRepositoryInterface;
 use App\Modules\User\Domain\Repository\UserRepositoryInterface;
 use DateTimeImmutable;
 use InvalidArgumentException;
@@ -25,7 +26,10 @@ use PDOException;
 /**
  * SQL Implementation of User Repository Interface.
  */
-final class SqlUserRepository implements UserRepositoryInterface, ResettableCacheInterface
+final class SqlUserRepository implements
+    UserRepositoryInterface,
+    PasswordHashUpgradableRepositoryInterface,
+    ResettableCacheInterface
 {
     private const int MAX_USER_CACHE = 256;
     private const string SYSTEM_USERNAME = 'system';
@@ -230,6 +234,26 @@ final class SqlUserRepository implements UserRepositoryInterface, ResettableCach
     /** {@inheritdoc} */
     public function updatePassword(int $userId, string $passwordHash, ?string $keepSessionToken = null): bool
     {
+        $updated = $this->persistPasswordHashColumn($userId, $passwordHash);
+        if ($updated) {
+            if ($keepSessionToken !== null && $keepSessionToken !== '') {
+                $this->sessionRepo->revokeOtherUserSessions($userId, $keepSessionToken, false);
+            } else {
+                $this->sessionRepo->revokeAllUserSessions($userId, false);
+            }
+        }
+
+        return $updated;
+    }
+
+    /** {@inheritdoc} */
+    public function upgradePasswordHash(int $userId, string $passwordHash): bool
+    {
+        return $this->persistPasswordHashColumn($userId, $passwordHash);
+    }
+
+    private function persistPasswordHashColumn(int $userId, string $passwordHash): bool
+    {
         $checkStmt = $this->pdo->prepare(
             "SELECT `username`, `special_access` FROM {$this->quotedUsersTable} WHERE `id` = :id LIMIT 1"
         );
@@ -244,28 +268,18 @@ final class SqlUserRepository implements UserRepositoryInterface, ResettableCach
         ) {
             return false;
         }
-
         $sql = "UPDATE {$this->quotedUsersTable} "
             . 'SET `password_hash` = :hash, `updated_at` = :updated_at '
             . "WHERE `id` = :id AND LOWER(`username`) != 'system' AND `special_access` = 1";
         $stmt = $this->pdo->prepare($sql);
         $executed = $stmt->execute([
-            ':hash'       => $passwordHash,
+            ':hash' => $passwordHash,
             ':updated_at' => (new DateTimeImmutable())->format(self::DATETIME_FORMAT),
-            ':id'         => $userId,
+            ':id' => $userId,
         ]);
-        $updated = $executed && $stmt->rowCount() === 1;
         self::clearCache();
 
-        if ($updated) {
-            if ($keepSessionToken !== null && $keepSessionToken !== '') {
-                $this->sessionRepo->revokeOtherUserSessions($userId, $keepSessionToken, false);
-            } else {
-                $this->sessionRepo->revokeAllUserSessions($userId, false);
-            }
-        }
-
-        return $updated;
+        return $executed && $stmt->rowCount() === 1;
     }
 
     /** {@inheritdoc} */

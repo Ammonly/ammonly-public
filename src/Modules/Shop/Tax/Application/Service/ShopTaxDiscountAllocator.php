@@ -135,6 +135,10 @@ final readonly class ShopTaxDiscountAllocator
         return $allocated;
     }
 
+    /**
+     * Applies an order-level gross discount to goods first (pro rata across VAT baskets) and any remainder to shipping,
+     * detaching merged shipping from `taxBreakdown` before allocation so shipping is counted exactly once.
+     */
     public static function applyDiscountToTaxResult(
         ShopTaxCalculationResultDto $res,
         float $discountGross
@@ -145,8 +149,17 @@ final readonly class ShopTaxDiscountAllocator
         }
         $itemsGrossBefore = max(0.0, round($res->totalGross - $res->shippingGross, 2));
         $itemDisc = min($itemsGrossBefore, $effDisc);
+        $shipRate = $res->shippingRatePercent ?? (($res->shippingNet > 0.0 && $res->shippingTax > 0.0)
+            ? round(($res->shippingTax / $res->shippingNet) * 100.0, 2)
+            : 0.0);
         $buckets = self::extractTaxBreakdownBuckets($res, $itemsGrossBefore);
+        $shipKey = self::detachShippingFromBuckets($buckets, $res, $itemsGrossBefore, $shipRate);
         $allocated = self::allocateDiscountAcrossVatBuckets($buckets, $itemDisc);
+
+        $remShipDisc = max(0.0, round($effDisc - $itemDisc, 2));
+        $shipGross = max(0.0, round($res->shippingGross - $remShipDisc, 2));
+        $shipNet = $shipRate > 0.0 ? round($shipGross / (1.0 + ($shipRate / 100.0)), 2) : $shipGross;
+        $shipTax = round($shipGross - $shipNet, 2);
 
         $subNet = 0.0;
         $itemsTax = 0.0;
@@ -156,23 +169,17 @@ final readonly class ShopTaxDiscountAllocator
             $subNet = round($subNet + $row['net'], 2);
             $itemsTax = round($itemsTax + $row['tax'], 2);
             $itemsGross = round($itemsGross + $row['gross'], 2);
+            $withShipping = $k === $shipKey;
             $origIdx = (int) substr($k, 2);
             $origNote = $res->taxBreakdown[$origIdx]['legal_note'] ?? $res->legalExemptionNote;
             $newBreakdown[] = [
                 'rate_percent' => $row['rate'],
-                'net_amount'   => $row['net'],
-                'tax_amount'   => $row['tax'],
-                'gross_amount' => $row['gross'],
+                'net_amount'   => $withShipping ? round($row['net'] + $shipNet, 2) : $row['net'],
+                'tax_amount'   => $withShipping ? round($row['tax'] + $shipTax, 2) : $row['tax'],
+                'gross_amount' => $withShipping ? round($row['gross'] + $shipGross, 2) : $row['gross'],
                 'legal_note'   => $origNote,
             ];
         }
-        $remShipDisc = max(0.0, round($effDisc - $itemDisc, 2));
-        $shipGross = max(0.0, round($res->shippingGross - $remShipDisc, 2));
-        $shipRate = ($res->shippingNet > 0.0 && $res->shippingTax > 0.0)
-            ? round(($res->shippingTax / $res->shippingNet) * 100.0, 2)
-            : 0.0;
-        $shipNet = $shipRate > 0.0 ? round($shipGross / (1.0 + ($shipRate / 100.0)), 2) : $shipGross;
-        $shipTax = round($shipGross - $shipNet, 2);
 
         return new ShopTaxCalculationResultDto(
             subtotalNet: $subNet,
@@ -184,8 +191,46 @@ final readonly class ShopTaxDiscountAllocator
             isReverseCharge: $res->isReverseCharge,
             isExport: $res->isExport,
             legalExemptionNote: $res->legalExemptionNote,
-            taxBreakdown: $newBreakdown
+            taxBreakdown: $newBreakdown,
+            shippingRatePercent: $res->shippingRatePercent
         );
+    }
+
+    /**
+     * @param array<string, array{rate: float, net: float, tax: float, gross: float}> $buckets
+     */
+    private static function detachShippingFromBuckets(
+        array &$buckets,
+        ShopTaxCalculationResultDto $res,
+        float $itemsGrossBefore,
+        float $shipRate
+    ): ?string {
+        if ($res->shippingGross <= 0.0 || $buckets === []) {
+            return null;
+        }
+        $sumGross = 0.0;
+        foreach ($buckets as $bucket) {
+            $sumGross = round($sumGross + $bucket['gross'], 2);
+        }
+        if (abs($sumGross - $res->totalGross) >= abs($sumGross - $itemsGrossBefore)) {
+            return null;
+        }
+
+        $shipKey = array_key_first($buckets);
+        foreach ($buckets as $key => $bucket) {
+            if (abs($bucket['rate'] - $shipRate) < abs($buckets[$shipKey]['rate'] - $shipRate)) {
+                $shipKey = $key;
+            }
+        }
+        $shipBucket = $buckets[$shipKey];
+        $buckets[$shipKey] = [
+            'rate'  => $shipBucket['rate'],
+            'net'   => max(0.0, round($shipBucket['net'] - $res->shippingNet, 2)),
+            'tax'   => max(0.0, round($shipBucket['tax'] - $res->shippingTax, 2)),
+            'gross' => max(0.0, round($shipBucket['gross'] - $res->shippingGross, 2)),
+        ];
+
+        return $shipKey;
     }
 
     /**

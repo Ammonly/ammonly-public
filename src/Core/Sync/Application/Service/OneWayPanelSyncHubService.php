@@ -181,6 +181,25 @@ final readonly class OneWayPanelSyncHubService
         $sourceModule = (string) ($item['module_name'] ?? '');
         $sourceRecordId = (int) ($item['record_id'] ?? 0);
         $operation = (string) ($item['operation'] ?? 'upsert');
+        if ($sourceModule === 'logs_ksef') {
+            $logPayload = is_array($item['payload'] ?? null) ? $item['payload'] : [];
+            $logRes = $this->apiClient->post(
+                AppTier::panel(),
+                '/sync/inbox',
+                [
+                    'event_uuid' => $uuid,
+                    'source_tier_id' => $sourceTier->tierId(),
+                    'module_name' => 'logs_ksef',
+                    'source_record_id' => $sourceRecordId,
+                    'operation' => $operation,
+                    'payload' => $logPayload,
+                ],
+                ApiPlane::System,
+                'sync-' . $uuid
+            );
+
+            return $logRes->isSuccessful() ? null : ($logRes->error ?? ('HTTP ' . $logRes->statusCode));
+        }
         if (
             $this->newsletterSync !== null
             && $sourceRecordId > 0
@@ -194,8 +213,9 @@ final readonly class OneWayPanelSyncHubService
             ? $item['payload_hash']
             : null;
         $targetModule = $profile->resolveTargetModule($sourceModule);
-        if ($targetModule !== null) {
-            return $this->dispatchMappedOutboxItem($sourceTier, $targetTier, $profile, [
+
+        return $targetModule !== null
+            ? $this->dispatchMappedOutboxItem($sourceTier, $targetTier, $profile, [
                 'source_module'    => $sourceModule,
                 'target_module'    => $targetModule,
                 'source_record_id' => $sourceRecordId,
@@ -203,10 +223,8 @@ final readonly class OneWayPanelSyncHubService
                 'payload'          => $rawPayload,
                 'payload_hash'     => $payloadHash,
                 'uuid'             => $uuid,
-            ]);
-        }
-
-        return null;
+            ])
+            : null;
     }
 
     /**

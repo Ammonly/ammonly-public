@@ -53,7 +53,7 @@ final readonly class HtmxEngineRelationsDispatcher
     private function routeRelation1m(ServerRequestInterface $r, PermissionContext $ctx): ?ResponseInterface
     {
         $path = $this->parent->getPath();
-        if (preg_match('#^/htmx/engine/([a-z0-9_]+)/(\d+)/relations-1m/([a-z0-9_]+)$#', $path, $m) !== 1) {
+        if (preg_match('#^/htmx/engine/([a-zA-Z0-9_-]+)/(\d+)/relations-1m/([a-zA-Z0-9_-]+)$#', $path, $m) !== 1) {
             return null;
         }
         if ($r->getMethod() !== 'GET') {
@@ -63,7 +63,13 @@ final readonly class HtmxEngineRelationsDispatcher
         return (new Support\Relation1mHtmxTableRenderer(
             $this->parent->getEngineApi()->getCrudService(),
             $this->parent->getFactory()
-        ))->render($r, $m[1], (int) $m[2], $m[3], $ctx);
+        ))->render(
+            $r,
+            HtmxEngineDispatchHandler::normalizeModuleSlug($m[1]),
+            (int) $m[2],
+            HtmxEngineDispatchHandler::normalizeModuleSlug($m[3]),
+            $ctx
+        );
     }
 
     /**
@@ -282,35 +288,58 @@ final readonly class HtmxEngineRelationsDispatcher
 
         return match (true) {
             (bool) preg_match(
-                '#^/htmx/engine/([a-z0-9_]+)/(\d+)/relations/([a-z0-9_]+)/picker$#',
+                '#^/htmx/engine/([a-zA-Z0-9_-]+)/(\d+)/relations/([a-zA-Z0-9_-]+)/picker$#',
                 $path,
                 $m
             ) => match ($r->getMethod()) {
-                'GET'   => $relationMmApi->picker($r, $m[1], (int) $m[2], $m[3], $ctx),
+                'GET' => $relationMmApi->picker(
+                    $r,
+                    HtmxEngineDispatchHandler::normalizeModuleSlug($m[1]),
+                    (int) $m[2],
+                    HtmxEngineDispatchHandler::normalizeModuleSlug($m[3]),
+                    $ctx
+                ),
                 default => $factory->createResponse(405),
             },
             (bool) preg_match(
-                '#^/htmx/engine/([a-z0-9_]+)/(\d+)/relations/([a-z0-9_]+)/link$#',
+                '#^/htmx/engine/([a-zA-Z0-9_-]+)/(\d+)/relations/([a-zA-Z0-9_-]+)/link$#',
                 $path,
                 $m
             ) => match ($r->getMethod()) {
-                'POST'  => $relationMmApi->link($r, $m[1], (int) $m[2], $m[3], $ctx),
+                'POST' => $relationMmApi->link(
+                    $r,
+                    HtmxEngineDispatchHandler::normalizeModuleSlug($m[1]),
+                    (int) $m[2],
+                    HtmxEngineDispatchHandler::normalizeModuleSlug($m[3]),
+                    $ctx
+                ),
                 default => $factory->createResponse(405),
             },
             (bool) preg_match(
-                '#^/htmx/engine/([a-z0-9_]+)/(\d+)/relations/([a-z0-9_]+)/unlink/(\d+)$#',
+                '#^/htmx/engine/([a-zA-Z0-9_-]+)/(\d+)/relations/([a-zA-Z0-9_-]+)/unlink/(\d+)$#',
                 $path,
                 $m
             ) => match ($r->getMethod()) {
-                'DELETE', 'POST' => $relationMmApi->unlink($m[1], (int) $m[2], $m[3], (int) $m[4], $ctx),
-                default          => $factory->createResponse(405),
+                'DELETE', 'POST' => $relationMmApi->unlink(
+                    HtmxEngineDispatchHandler::normalizeModuleSlug($m[1]),
+                    (int) $m[2],
+                    HtmxEngineDispatchHandler::normalizeModuleSlug($m[3]),
+                    (int) $m[4],
+                    $ctx
+                ),
+                default => $factory->createResponse(405),
             },
             (bool) preg_match(
-                '#^/htmx/engine/([a-z0-9_]+)/(\d+)/relations/([a-z0-9_]+)$#',
+                '#^/htmx/engine/([a-zA-Z0-9_-]+)/(\d+)/relations/([a-zA-Z0-9_-]+)$#',
                 $path,
                 $m
             ) => match ($r->getMethod()) {
-                'GET'   => $relationMmApi->list($m[1], (int) $m[2], $m[3], $ctx),
+                'GET' => $relationMmApi->list(
+                    HtmxEngineDispatchHandler::normalizeModuleSlug($m[1]),
+                    (int) $m[2],
+                    HtmxEngineDispatchHandler::normalizeModuleSlug($m[3]),
+                    $ctx
+                ),
                 default => $factory->createResponse(405),
             },
             default => null,

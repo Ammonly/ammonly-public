@@ -12,6 +12,7 @@ use App\Core\Api\Application\Security\BusinessRecordStateLockGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Security\Support\RecordCapabilityEvaluator;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
+use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Model\RecordStatus;
@@ -33,25 +34,24 @@ final readonly class RecordEditPermissionGuard
     }
 
     /**
-     * Checks whether the record can be edited, failing closed (`false`) if the guard is unavailable.
-     *
-     * @param string               $moduleName Module machine name.
-     * @param array<string, mixed> $record     Record attributes.
-     * @param PermissionContext    $context    User permission context.
-     * @param ModuleMetadata|null  $module     Optional resolved module metadata for owner-scope awareness.
+     * @param array<string, mixed>      $record
+     * @param array<string, mixed>      $proposedChanges
+     * @param array<int, FieldMetadata> $fields
      */
     public function canEditRecord(
         string $moduleName,
         array $record,
         PermissionContext $context,
         ?ModuleMetadata $module = null,
+        array $proposedChanges = [],
+        array $fields = [],
     ): bool {
         if ($this->permissionGuard === null) {
             return false;
         }
 
         try {
-            $this->assertCanEditRecord($moduleName, $record, $context, $module);
+            $this->assertCanEditRecord($moduleName, $record, $context, $module, $proposedChanges, $fields);
 
             return true;
         } catch (PermissionDeniedException) {
@@ -60,12 +60,41 @@ final readonly class RecordEditPermissionGuard
     }
 
     /**
+     * Checks whether the record is locked by fiscal/declarative state rules against full-record editing.
+     *
+     * @param array<string, mixed>      $record
+     * @param array<int, FieldMetadata> $fields
+     */
+    public function isRecordStateLocked(
+        string $moduleName,
+        array $record,
+        array $fields = [],
+        ?PermissionContext $context = null,
+    ): bool {
+        $lockGuard = $this->stateLockGuard
+            ?? BusinessRecordStateLockGuard::fromHandle($this->connectionHandle, $this->tablePrefix);
+        $reason = $lockGuard->detectMutationBlockReason(
+            $moduleName,
+            $record,
+            'edit',
+            [],
+            $fields,
+            $context,
+            $this->permissionGuard
+        );
+
+        return $reason !== null && $reason !== 'RECORD_EXPLICITLY_LOCKED';
+    }
+
+    /**
      * Validates that the record is not system-locked and user has edit rights.
      *
-     * @param string               $moduleName Module machine name.
-     * @param array<string, mixed> $record     Record attributes.
-     * @param PermissionContext    $context    User permission context.
-     * @param ModuleMetadata|null  $module     Optional resolved module metadata for owner-scope awareness.
+     * @param string                    $moduleName      Module machine name.
+     * @param array<string, mixed>      $record          Record attributes.
+     * @param PermissionContext         $context         User permission context.
+     * @param ModuleMetadata|null       $module          Optional resolved module metadata for owner-scope awareness.
+     * @param array<string, mixed>      $proposedChanges Optional field map (e.g. single quick-edit field).
+     * @param array<int, FieldMetadata> $fields          Optional module field definitions for lock exemptions.
      * @throws PermissionDeniedException If modification is forbidden or permission guard is unavailable.
      */
     public function assertCanEditRecord(
@@ -73,6 +102,8 @@ final readonly class RecordEditPermissionGuard
         array $record,
         PermissionContext $context,
         ?ModuleMetadata $module = null,
+        array $proposedChanges = [],
+        array $fields = [],
     ): void {
         if ((bool) ($record['is_system'] ?? false)) {
             throw new PermissionDeniedException(
@@ -94,7 +125,15 @@ final readonly class RecordEditPermissionGuard
         $this->assertNotLockedByAnotherUser($moduleName, $record, $context, $guard);
         $lockGuard = $this->stateLockGuard
             ?? BusinessRecordStateLockGuard::fromHandle($this->connectionHandle, $this->tablePrefix);
-        $lockReason = $lockGuard->detectMutationBlockReason($moduleName, $record, 'edit');
+        $lockReason = $lockGuard->detectMutationBlockReason(
+            $moduleName,
+            $record,
+            'edit',
+            $proposedChanges,
+            $fields,
+            $context,
+            $guard
+        );
         if ($lockReason !== null && $lockReason !== 'RECORD_EXPLICITLY_LOCKED') {
             throw new PermissionDeniedException(
                 sprintf('Record in module "%s" is locked (%s) and cannot be modified.', $moduleName, $lockReason)

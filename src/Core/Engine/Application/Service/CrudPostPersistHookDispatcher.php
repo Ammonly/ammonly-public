@@ -12,7 +12,9 @@ use App\Core\Bootstrap\Configurator\ModuleDiKeyAggregator;
 use App\Core\Engine\Domain\Event\RecordLifecycleHookContext;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Infrastructure\Repository\SqlMetadataRepository;
 use App\Core\Engine\Infrastructure\Repository\SqlWorkflowPresenceInspector;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Event\SystemEventDispatcher;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
@@ -70,6 +72,8 @@ final readonly class CrudPostPersistHookDispatcher
         ?int $actorUserId = null,
     ): void {
         $crmPrefix = AppTier::crm()->prefix();
+        $merged = $snapshot !== null ? array_merge($snapshot, $data) : $data;
+        $this->syncDuplicateFingerprints($module, $recordId, $merged);
         if ($this->lifecycleHookRegistry !== null && $recordId > 0) {
             $phase = $snapshot === null ? 'after_create' : 'after_update';
             $actorCtx = new PermissionContext(
@@ -118,12 +122,33 @@ final readonly class CrudPostPersistHookDispatcher
         array $snapshot,
         PermissionContext $context,
     ): void {
+        $this->syncDuplicateFingerprints($module, $recordId, ['special_access' => 3]);
         if ($this->lifecycleHookRegistry === null || $recordId <= 0) {
             return;
         }
         $this->lifecycleHookRegistry->dispatchAfter(
             new RecordLifecycleHookContext($module, 'after_delete', $recordId, [], $snapshot, $context)
         );
+    }
+
+    /** @param array<string, mixed> $recordData */
+    private function syncDuplicateFingerprints(ModuleMetadata $module, int $recordId, array $recordData): void
+    {
+        if ($this->pdo === null || $recordId <= 0 || $module->id <= 0) {
+            return;
+        }
+        $driver = strtolower((string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
+        if (!in_array($driver, ['mysql', 'sqlite'], true)) {
+            return;
+        }
+        $prefix = TierRegistry::extractTablePrefix(strtolower($module->tableName)) ?? AppTier::panel()->prefix();
+        $hasFp = SqlTableSchemaHelper::getTableColumns($this->pdo, $prefix . 'core_duplicate_fingerprints') !== [];
+        $hasFields = $hasFp && SqlTableSchemaHelper::getTableColumns($this->pdo, $prefix . 'core_field_records') !== [];
+        if (!$hasFields) {
+            return;
+        }
+        $fields = (new SqlMetadataRepository($this->pdo))->findFields($module->id);
+        (new LiveDuplicateCheckService($this->pdo))->syncRecordFingerprints($module, $fields, $recordId, $recordData);
     }
 
     /** @return array<string, string> */

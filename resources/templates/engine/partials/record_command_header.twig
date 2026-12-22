@@ -9,6 +9,7 @@
 {% set cmd_id = record_id|default(record.id|default(0)) %}
 {% set cmd_title = record_title|default('#' ~ cmd_id) %}
 {% set cmd_locked = record.is_locked|default(0) == 1 %}
+{% set cmd_state_locked = is_record_state_locked|default(false) %}
 {% set cmd_locked_other = cmd_locked
     and record.locked_by|default(0) > 0
     and record.locked_by|default(0) != current_user_id|default(0)
@@ -20,6 +21,7 @@
     and module.isWritable()
     and not cmd_locked_other
     and not cmd_sys_ro
+    and not cmd_state_locked
     and can_action('edit', module.name) %}
 {% set cmd_has_docs = cmd_id > 0
     and has_pdf_templates|default(false)
@@ -61,11 +63,12 @@
                             #{{ cmd_id|e('html') }}
                         </span>
                     {% endif %}
-                    {% if cmd_locked %}
+                    {% if cmd_locked or cmd_state_locked %}
                         <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle
                                      d-inline-flex align-items-center gap-1">
                             <i class="bi bi-lock-fill" aria-hidden="true"></i>
-                            <span>{{ 'Locked'|trans('app')|default('Locked') }}</span>
+                            <span>{{ (cmd_state_locked ? 'Finalized' : 'Locked')|trans('app')
+                                |default(cmd_state_locked ? 'Finalized' : 'Locked') }}</span>
                         </span>
                     {% endif %}
                 </div>

@@ -16,106 +16,98 @@ use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 
 /**
- * Exact decimal tax, margin (PMarzy), NBP foreign-currency VAT, and advance settlement calculator.
+ * Exact decimal tax, mixed/pure margin (PMarzy), OSS, foreign-currency VAT, and ROZ settlement calculator.
  *
- * Strictly adheres to KSeF FA(3) rounding rules using Brick\Math\BigDecimal (HALF_UP, zero float drift)
- * and resolves all VAT rates dynamically from line inputs without hardcoded multipliers.
+ * Uses Brick\Math\BigDecimal (HALF_UP, zero float drift) across all statutory FA(3) P_13/P_14 buckets.
  */
 final readonly class InvoiceTaxSummaryCalculator
 {
     private const string MPP_THRESHOLD_PLN = '15000.00';
+    private const string STATUTORY_KSEF_TAX_CURRENCY = 'PLN';
+    private const string ZERO_AMOUNT = '0.00';
 
     /**
-     * Calculates line totals, FA(3) P_13/P_14 rate buckets, PLN VAT equivalents, and MPP obligation.
-     *
-     * @param list<InvoiceLineCalculationInput> $lines
+     * @param list<InvoiceLineCalculationInput>   $lines
+     * @param array<string, array<string, mixed>> $deductedAdvanceBuckets
      */
     public function calculate(
         array $lines,
-        string $currency = 'PLN',
+        string $currency = self::STATUTORY_KSEF_TAX_CURRENCY,
         string $exchangeRate = '1.000000',
         MarginProcedure $marginProcedure = MarginProcedure::None,
-        string $advanceDeductedGross = '0.00',
+        string $advanceDeductedGross = self::ZERO_AMOUNT,
+        array $deductedAdvanceBuckets = [],
     ): InvoiceTaxSummaryResult {
         $rateScale = BigDecimal::of($exchangeRate !== '' ? $exchangeRate : '1.000000');
         if ($rateScale->isLessThanOrEqualTo(BigDecimal::zero())) {
             $rateScale = BigDecimal::one();
         }
-        $isForeignCurrency = strtoupper(trim($currency)) !== 'PLN';
+        $isForeignCurrency = strtoupper(trim($currency)) !== self::STATUTORY_KSEF_TAX_CURRENCY;
 
-        $calculatedLines = [];
-        $buckets = [];
-        $discountSum = BigDecimal::zero();
-        $marginGrossSum = BigDecimal::zero();
-        $hasAnnex15Item = false;
+        [$calculatedLines, $buckets] = [[], []];
+        $discountSum = $marginGrossSum = $marginNetSum = $marginTaxSum = BigDecimal::zero();
+        $hasAnnex15Item = $hasAnyMarginLine = false;
 
         foreach ($lines as $index => $line) {
-            if ($line->isMppAnnex15) {
-                $hasAnnex15Item = true;
-            }
-            $computed = $this->computeLine($line, $index + 1, $marginProcedure);
+            $hasAnnex15Item = $hasAnnex15Item || $line->isMppAnnex15;
+            $treatAsMargin = $line->isMarginLine
+                || ($marginProcedure->isMarginActive() && !$this->hasExplicitNonMarginOverride($line));
+            $computed = $this->computeLine($line, $index + 1, $treatAsMargin);
             $calculatedLines[] = $computed;
 
             $sign = $line->isBeforeCorrection ? -1 : 1;
             $discountSum = $discountSum->plus(BigDecimal::of($computed['discount_amount'])->multipliedBy($sign));
-
-            if ($marginProcedure->isMarginActive()) {
+            if ($treatAsMargin) {
+                $hasAnyMarginLine = true;
                 $marginGrossSum = $marginGrossSum->plus(BigDecimal::of($computed['gross_amount'])->multipliedBy($sign));
+                $marginNetSum = $marginNetSum->plus(BigDecimal::of($computed['net_amount'])->multipliedBy($sign));
+                $marginTaxSum = $marginTaxSum->plus(BigDecimal::of($computed['tax_amount'])->multipliedBy($sign));
                 continue;
             }
 
-            $bucketKey = $this->resolveBucketGroup($line->taxCode);
+            $bucketKey = $line->ossVatRate !== null ? 'oss' : Fa3TaxCodeNormalizer::toBucketGroup($line->taxCode);
             $rateStr = BigDecimal::of($line->taxPercent)->toScale(2, RoundingMode::HalfUp)->__toString();
             $subKey = $bucketKey . '|' . $rateStr . '|' . $line->basis->value;
-            $current = $buckets[$subKey] ?? [
-                'bucket_key' => $bucketKey,
-                'net' => BigDecimal::zero(),
-                'gross' => BigDecimal::zero(),
-                'rate' => BigDecimal::of($line->taxPercent),
-                'basis' => $line->basis,
+            $cur = $buckets[$subKey] ?? [
+                'bucket_key' => $bucketKey, 'net' => BigDecimal::zero(), 'gross' => BigDecimal::zero(),
+                'rate' => BigDecimal::of($line->taxPercent), 'basis' => $line->basis,
             ];
-            $current['net'] = $current['net']->plus(BigDecimal::of($computed['net_amount'])->multipliedBy($sign));
-            $current['gross'] = $current['gross']->plus(BigDecimal::of($computed['gross_amount'])->multipliedBy($sign));
-            $buckets[$subKey] = $current;
+            $cur['net'] = $cur['net']->plus(BigDecimal::of($computed['net_amount'])->multipliedBy($sign));
+            $cur['gross'] = $cur['gross']->plus(BigDecimal::of($computed['gross_amount'])->multipliedBy($sign));
+            $buckets[$subKey] = $cur;
         }
 
-        return $this->finalizeSummary(
-            $calculatedLines,
-            $buckets,
-            [
-                'discount_sum' => $discountSum,
-                'margin_gross_sum' => $marginGrossSum,
-                'margin_procedure' => $marginProcedure,
-                'is_foreign' => $isForeignCurrency,
-                'rate_scale' => $rateScale,
-                'advance_deducted' => $advanceDeductedGross,
-                'has_annex15' => $hasAnnex15Item,
-            ],
-        );
+        return $this->finalizeSummary($calculatedLines, $buckets, [
+            'discount_sum' => $discountSum, 'margin_gross_sum' => $marginGrossSum,
+            'margin_net_sum' => $marginNetSum, 'margin_tax_sum' => $marginTaxSum,
+            'has_margin_line' => $hasAnyMarginLine, 'is_foreign' => $isForeignCurrency,
+            'rate_scale' => $rateScale, 'advance_deducted' => $advanceDeductedGross,
+            'advance_buckets' => $deductedAdvanceBuckets, 'has_annex15' => $hasAnnex15Item,
+        ]);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
-    private function computeLine(
-        InvoiceLineCalculationInput $line,
-        int $lineNumber,
-        MarginProcedure $marginProcedure,
-    ): array {
-        $qty = BigDecimal::of($line->quantity);
-        $price = BigDecimal::of($line->unitPrice);
-        $discPct = BigDecimal::of($line->discountPercent);
-        $hundred = BigDecimal::of('100');
-        $rate = BigDecimal::of($line->taxPercent);
+    private function hasExplicitNonMarginOverride(InvoiceLineCalculationInput $line): bool
+    {
+        return !$line->isMarginLine
+            && BigDecimal::of($line->purchaseCost)->isZero()
+            && $line->ossVatRate !== null;
+    }
 
+    /** @return array<string, mixed> */
+    private function computeLine(InvoiceLineCalculationInput $line, int $lineNumber, bool $treatAsMargin): array
+    {
+        [$qty, $price] = [BigDecimal::of($line->quantity), BigDecimal::of($line->unitPrice)];
+        [$discPct, $hundred, $rate] = [
+            BigDecimal::of($line->discountPercent), BigDecimal::of('100'), BigDecimal::of($line->taxPercent),
+        ];
         $rawBase = $qty->multipliedBy($price);
         $discountAmount = $discPct->isZero()
             ? BigDecimal::zero()
             : $rawBase->multipliedBy($discPct)->dividedBy($hundred, 2, RoundingMode::HalfUp);
         $afterDiscount = $rawBase->minus($discountAmount)->toScale(2, RoundingMode::HalfUp);
 
-        if ($marginProcedure->isMarginActive()) {
-            return $this->buildMarginLine($line, $lineNumber, $discountAmount, $afterDiscount, $rate, $hundred);
+        if ($treatAsMargin) {
+            return $this->buildMarginLine($line, $lineNumber, $qty, $discountAmount, $afterDiscount, $rate, $hundred);
         }
 
         if ($line->basis === CalculationBasis::Gross) {
@@ -139,123 +131,130 @@ final readonly class InvoiceTaxSummaryCalculator
             $unitGross = $price->multipliedBy($hundred->plus($rate))->dividedBy($hundred, 4, RoundingMode::HalfUp);
         }
 
-        return [
-            'line_number' => $lineNumber,
-            'item_name' => $line->itemName,
-            'unit' => $line->unit,
-            'quantity' => $qty->toScale(4, RoundingMode::HalfUp)->__toString(),
-            'calculation_basis' => $line->basis->value,
-            'unit_price' => $unitNet->__toString(),
-            'unit_price_gross' => $unitGross->__toString(),
-            'discount_percent' => $discPct->toScale(2, RoundingMode::HalfUp)->__toString(),
-            'discount_amount' => $discountAmount->toScale(2, RoundingMode::HalfUp)->__toString(),
-            'net_amount' => $net->__toString(),
-            'tax_code' => Fa3TaxCodeNormalizer::toFa3RateCode($line->taxCode),
-            'tax_percent' => $rate->toScale(2, RoundingMode::HalfUp)->__toString(),
-            'tax_amount' => $tax->__toString(),
-            'gross_amount' => $gross->__toString(),
-            'purchase_cost' => BigDecimal::of($line->purchaseCost)->toScale(2, RoundingMode::HalfUp)->__toString(),
-            'is_before_correction' => $line->isBeforeCorrection,
-            'pkwiu' => $line->pkwiu,
-            'gtu_code' => $line->gtuCode,
-            'sku' => $line->sku,
-        ];
+        $taxCodeOut = $line->ossVatRate !== null
+            ? $line->taxCode
+            : Fa3TaxCodeNormalizer::toFa3RateCode($line->taxCode);
+
+        return $this->formatLineOutput($line, $lineNumber, [
+            'basis' => $line->basis->value, 'qty' => $qty, 'unit_net' => $unitNet, 'unit_gross' => $unitGross,
+            'disc_pct' => $discPct, 'disc_amt' => $discountAmount, 'net' => $net, 'tax_code' => $taxCodeOut,
+            'rate' => $rate, 'tax' => $tax, 'gross' => $gross, 'is_margin' => false, 'margin_gross' => null,
+        ]);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private function buildMarginLine(
         InvoiceLineCalculationInput $line,
         int $lineNumber,
+        BigDecimal $qty,
         BigDecimal $discountAmount,
         BigDecimal $grossSaleValue,
         BigDecimal $rate,
         BigDecimal $hundred,
     ): array {
-        $cost = BigDecimal::of($line->purchaseCost)->toScale(2, RoundingMode::HalfUp);
-        $marginGross = $grossSaleValue->minus($cost);
+        $totalPurchaseCost = $qty->abs()->multipliedBy(BigDecimal::of($line->purchaseCost))
+            ->toScale(2, RoundingMode::HalfUp);
+        $marginGross = $grossSaleValue->minus($totalPurchaseCost);
         $taxableMarginGross = $marginGross->isNegative() ? BigDecimal::zero() : $marginGross;
-        $divisor = $hundred->plus($rate);
         $internalTax = $rate->isZero()
             ? BigDecimal::zero()
-            : $taxableMarginGross->multipliedBy($rate)->dividedBy($divisor, 2, RoundingMode::HalfUp);
+            : $taxableMarginGross->multipliedBy($rate)->dividedBy($hundred->plus($rate), 2, RoundingMode::HalfUp);
         $netAmount = $grossSaleValue->minus($internalTax)->toScale(2, RoundingMode::HalfUp);
+        $unitPriceScaled = BigDecimal::of($line->unitPrice)->toScale(4, RoundingMode::HalfUp);
 
-        $discPctScaled = BigDecimal::of($line->discountPercent)->toScale(2, RoundingMode::HalfUp)->__toString();
-
-        return [
-            'line_number' => $lineNumber,
-            'item_name' => $line->itemName,
-            'unit' => $line->unit,
-            'quantity' => BigDecimal::of($line->quantity)->toScale(4, RoundingMode::HalfUp)->__toString(),
-            'calculation_basis' => CalculationBasis::Gross->value,
-            'unit_price' => BigDecimal::of($line->unitPrice)->toScale(4, RoundingMode::HalfUp)->__toString(),
-            'unit_price_gross' => BigDecimal::of($line->unitPrice)->toScale(4, RoundingMode::HalfUp)->__toString(),
-            'discount_percent' => $discPctScaled,
-            'discount_amount' => $discountAmount->toScale(2, RoundingMode::HalfUp)->__toString(),
-            'net_amount' => $netAmount->__toString(),
-            'tax_code' => $line->taxCode,
-            'tax_percent' => $rate->toScale(2, RoundingMode::HalfUp)->__toString(),
-            'tax_amount' => $internalTax->__toString(),
-            'gross_amount' => $grossSaleValue->__toString(),
-            'purchase_cost' => $cost->__toString(),
+        return $this->formatLineOutput($line, $lineNumber, [
+            'basis' => CalculationBasis::Gross->value, 'qty' => $qty, 'unit_net' => $unitPriceScaled,
+            'unit_gross' => $unitPriceScaled, 'disc_pct' => BigDecimal::of($line->discountPercent),
+            'disc_amt' => $discountAmount, 'net' => $netAmount, 'tax_code' => $line->taxCode, 'rate' => $rate,
+            'tax' => $internalTax, 'gross' => $grossSaleValue, 'is_margin' => true,
             'margin_gross' => $marginGross->toScale(2, RoundingMode::HalfUp)->__toString(),
-            'is_before_correction' => $line->isBeforeCorrection,
-            'pkwiu' => $line->pkwiu,
-            'gtu_code' => $line->gtuCode,
-            'sku' => $line->sku,
-        ];
+        ]);
     }
 
     /**
-     * @param list<array<string, mixed>>   $calculatedLines
+     * @param array<string, mixed> $vals
+     * @return array<string, mixed>
+     */
+    private function formatLineOutput(InvoiceLineCalculationInput $line, int $lineNumber, array $vals): array
+    {
+        $out = [
+            'line_number' => $lineNumber,
+            'item_name' => $line->itemName,
+            'unit' => $line->unit,
+            'quantity' => $vals['qty']->toScale(4, RoundingMode::HalfUp)->__toString(),
+            'calculation_basis' => (string) $vals['basis'],
+            'unit_price' => $vals['unit_net']->__toString(),
+            'unit_price_gross' => $vals['unit_gross']->__toString(),
+            'discount_percent' => $vals['disc_pct']->toScale(2, RoundingMode::HalfUp)->__toString(),
+            'discount_amount' => $vals['disc_amt']->toScale(2, RoundingMode::HalfUp)->__toString(),
+            'net_amount' => $vals['net']->toScale(2, RoundingMode::HalfUp)->__toString(),
+            'tax_code' => (string) $vals['tax_code'],
+            'tax_percent' => $vals['rate']->toScale(2, RoundingMode::HalfUp)->__toString(),
+            'tax_amount' => $vals['tax']->toScale(2, RoundingMode::HalfUp)->__toString(),
+            'gross_amount' => $vals['gross']->toScale(2, RoundingMode::HalfUp)->__toString(),
+            'purchase_cost' => BigDecimal::of($line->purchaseCost)->toScale(2, RoundingMode::HalfUp)->__toString(),
+            'is_before_correction' => $line->isBeforeCorrection,
+            'is_mpp_annex15' => $line->isMppAnnex15,
+            'is_margin_line' => (bool) $vals['is_margin'],
+            'pkwiu' => $line->pkwiu, 'gtu_code' => $line->gtuCode, 'sku' => $line->sku,
+            'cn_code' => $line->cnCode, 'pkob' => $line->pkob, 'gtin_ean' => $line->gtinEan,
+            'procedure_code' => $line->procedureCode, 'oss_vat_rate' => $line->ossVatRate,
+            'supply_date_p6a' => $line->supplyDateP6a, 'excise_amount' => $line->exciseAmount,
+            'line_uuid' => $line->lineUuid, 'unique_line_uuid' => $line->lineUuid,
+        ];
+        if ($vals['margin_gross'] !== null) {
+            $out['margin_gross'] = $vals['margin_gross'];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param list<array<string, mixed>>          $calculatedLines
      * @param array<string, array<string, mixed>> $buckets
-     * @param array<string, mixed>         $meta
+     * @param array<string, mixed>                $meta
      */
     private function finalizeSummary(array $calculatedLines, array $buckets, array $meta): InvoiceTaxSummaryResult
     {
         /** @var BigDecimal $discountSum */
         $discountSum = $meta['discount_sum'];
-        /** @var BigDecimal $marginGrossSum */
-        $marginGrossSum = $meta['margin_gross_sum'];
-        /** @var MarginProcedure $marginProcedure */
-        $marginProcedure = $meta['margin_procedure'];
-        $isForeignCurrency = (bool) $meta['is_foreign'];
         /** @var BigDecimal $rateScale */
         $rateScale = $meta['rate_scale'];
-        $advanceDeductedGross = (string) $meta['advance_deducted'];
-        $hasAnnex15Item = (bool) $meta['has_annex15'];
-        $subtotalNet = $taxTotal = BigDecimal::zero();
-        $rateBucketsOut = [];
         $fa3Nodes = [];
-        $hundred = BigDecimal::of('100');
 
-        if ($marginProcedure->isMarginActive()) {
-            foreach ($calculatedLines as $row) {
-                $sign = !empty($row['is_before_correction']) ? -1 : 1;
-                $subtotalNet = $subtotalNet->plus(BigDecimal::of((string) $row['net_amount'])->multipliedBy($sign));
-                $taxTotal = $taxTotal->plus(BigDecimal::of((string) $row['tax_amount'])->multipliedBy($sign));
-            }
-            $grandGross = $marginGrossSum->toScale(2, RoundingMode::HalfUp);
-            $taxTotalPln = $taxTotal->multipliedBy($rateScale)->toScale(2, RoundingMode::HalfUp);
-            $fa3Nodes['gross_margin_total'] = $grandGross->__toString();
-        } else {
-            [$subtotalNet, $taxTotal, $taxTotalPln, $grandGross, $rateBucketsOut] = $this->aggregateBuckets(
-                $buckets,
-                $hundred,
-                $rateScale,
-                $isForeignCurrency,
-                $fa3Nodes
-            );
+        [$subtotalNet, $taxTotal, $taxTotalPln, $grandGross, $rateBucketsOut] = $this->aggregateBuckets(
+            $buckets,
+            BigDecimal::of('100'),
+            $rateScale,
+            (bool) $meta['is_foreign'],
+            is_array($meta['advance_buckets'] ?? null) ? $meta['advance_buckets'] : [],
+            $fa3Nodes
+        );
+
+        if ((bool) $meta['has_margin_line']) {
+            /** @var BigDecimal $mGross */
+            $mGross = $meta['margin_gross_sum'];
+            /** @var BigDecimal $mNet */
+            $mNet = $meta['margin_net_sum'];
+            /** @var BigDecimal $mTax */
+            $mTax = $meta['margin_tax_sum'];
+            $subtotalNet = $subtotalNet->plus($mNet);
+            $taxTotal = $taxTotal->plus($mTax);
+            $taxTotalPln = $taxTotalPln->plus($mTax->multipliedBy($rateScale)->toScale(2, RoundingMode::HalfUp));
+            $grandGross = $grandGross->plus($mGross->toScale(2, RoundingMode::HalfUp));
+            $fa3Nodes['gross_margin_total'] = $mGross->toScale(2, RoundingMode::HalfUp)->__toString();
         }
 
-        $deducted = BigDecimal::of($advanceDeductedGross !== '' ? $advanceDeductedGross : '0.00')
-            ->toScale(2, RoundingMode::HalfUp);
+        $hasBucketDeductions = is_array($meta['advance_buckets'] ?? null) && $meta['advance_buckets'] !== [];
+        $rawDeducted = trim((string) $meta['advance_deducted']);
+        $safeDeducted = $rawDeducted !== '' ? $rawDeducted : self::ZERO_AMOUNT;
+        $deducted = $hasBucketDeductions
+            ? BigDecimal::zero()->toScale(2)
+            : BigDecimal::of($safeDeducted)->toScale(2, RoundingMode::HalfUp);
         $payableGross = $grandGross->minus($deducted)->toScale(2, RoundingMode::HalfUp);
         $grossInPln = $grandGross->multipliedBy($rateScale)->toScale(2, RoundingMode::HalfUp);
-        $requiresMpp = $hasAnnex15Item
-            && $grossInPln->isGreaterThanOrEqualTo(BigDecimal::of(self::MPP_THRESHOLD_PLN));
+        $requiresMpp = ((bool) $meta['has_annex15'])
+            && $grossInPln->isGreaterThan(BigDecimal::of(self::MPP_THRESHOLD_PLN));
 
         return new InvoiceTaxSummaryResult(
             subtotalNet: $subtotalNet->toScale(2, RoundingMode::HalfUp)->__toString(),
@@ -273,6 +272,7 @@ final readonly class InvoiceTaxSummaryCalculator
 
     /**
      * @param array<string, array<string, mixed>> $buckets
+     * @param array<string, array<string, mixed>> $deductedAdvanceBuckets
      * @param array<string, string>               $fa3Nodes
      * @return array{0:BigDecimal,1:BigDecimal,2:BigDecimal,3:BigDecimal,4:array<string,array<string,string>>}
      */
@@ -281,7 +281,8 @@ final readonly class InvoiceTaxSummaryCalculator
         BigDecimal $hundred,
         BigDecimal $rateScale,
         bool $isForeignCurrency,
-        array &$fa3Nodes
+        array $deductedAdvanceBuckets,
+        array &$fa3Nodes,
     ): array {
         $subtotalNet = $taxTotal = $taxTotalPln = $grandGross = BigDecimal::zero();
         $merged = [];
@@ -289,10 +290,6 @@ final readonly class InvoiceTaxSummaryCalculator
             $k = (string) $entry['bucket_key'];
             [$net, $vat, $gross] = $this->computeBucketTotals($entry, $hundred);
             $vatPln = $vat->multipliedBy($rateScale)->toScale(2, RoundingMode::HalfUp);
-            $subtotalNet = $subtotalNet->plus($net);
-            $taxTotal = $taxTotal->plus($vat);
-            $taxTotalPln = $taxTotalPln->plus($vatPln);
-            $grandGross = $grandGross->plus($gross);
             $p = $merged[$k] ?? [
                 'net' => BigDecimal::zero(), 'vat' => BigDecimal::zero(),
                 'vat_pln' => BigDecimal::zero(), 'gross' => BigDecimal::zero(),
@@ -305,13 +302,25 @@ final readonly class InvoiceTaxSummaryCalculator
         $out = [];
         foreach ($merged as $rawKey => $m) {
             $key = (string) $rawKey;
+            $adv = is_array($deductedAdvanceBuckets[$key] ?? null) ? $deductedAdvanceBuckets[$key] : null;
+            $net = $adv !== null ? $m['net']->minus(BigDecimal::of((string) ($adv['net'] ?? '0'))) : $m['net'];
+            $vat = $adv !== null ? $m['vat']->minus(BigDecimal::of((string) ($adv['vat'] ?? '0'))) : $m['vat'];
+            $vatPln = $adv !== null && isset($adv['vat_pln'])
+                ? $m['vat_pln']->minus(BigDecimal::of((string) $adv['vat_pln']))
+                : $vat->multipliedBy($rateScale)->toScale(2, RoundingMode::HalfUp);
+            $gross = $adv !== null ? $m['gross']->minus(BigDecimal::of((string) ($adv['gross'] ?? '0'))) : $m['gross'];
+
+            $subtotalNet = $subtotalNet->plus($net);
+            $taxTotal = $taxTotal->plus($vat);
+            $taxTotalPln = $taxTotalPln->plus($vatPln);
+            $grandGross = $grandGross->plus($gross);
             $out[$key] = [
-                'net' => $m['net']->toScale(2, RoundingMode::HalfUp)->__toString(),
-                'vat' => $m['vat']->toScale(2, RoundingMode::HalfUp)->__toString(),
-                'vat_pln' => $m['vat_pln']->toScale(2, RoundingMode::HalfUp)->__toString(),
-                'gross' => $m['gross']->toScale(2, RoundingMode::HalfUp)->__toString(),
+                'net' => $net->toScale(2, RoundingMode::HalfUp)->__toString(),
+                'vat' => $vat->toScale(2, RoundingMode::HalfUp)->__toString(),
+                'vat_pln' => $vatPln->toScale(2, RoundingMode::HalfUp)->__toString(),
+                'gross' => $gross->toScale(2, RoundingMode::HalfUp)->__toString(),
             ];
-            $this->populateFa3BucketNodes($fa3Nodes, $key, $m['net'], $m['vat'], $m['vat_pln'], $isForeignCurrency);
+            $this->populateFa3BucketNodes($fa3Nodes, $key, $net, $vat, $vatPln, $isForeignCurrency);
         }
 
         return [$subtotalNet, $taxTotal, $taxTotalPln, $grandGross, $out];
@@ -329,23 +338,18 @@ final readonly class InvoiceTaxSummaryCalculator
             $vat = $rate->isZero()
                 ? BigDecimal::zero()->toScale(2)
                 : $gross->multipliedBy($rate)->dividedBy($hundred->plus($rate), 2, RoundingMode::HalfUp);
-            $net = $gross->minus($vat)->toScale(2, RoundingMode::HalfUp);
 
-            return [$net, $vat, $gross];
+            return [$gross->minus($vat)->toScale(2, RoundingMode::HalfUp), $vat, $gross];
         }
-
         $net = $entry['net']->toScale(2, RoundingMode::HalfUp);
         $vat = $rate->isZero()
             ? BigDecimal::zero()->toScale(2)
             : $net->multipliedBy($rate)->dividedBy($hundred, 2, RoundingMode::HalfUp);
-        $gross = $net->plus($vat)->toScale(2, RoundingMode::HalfUp);
 
-        return [$net, $vat, $gross];
+        return [$net, $vat, $net->plus($vat)->toScale(2, RoundingMode::HalfUp)];
     }
 
-    /**
-     * @param array<string, string> $fa3Nodes
-     */
+    /** @param array<string, string> $fa3Nodes */
     private function populateFa3BucketNodes(
         array &$fa3Nodes,
         string $bucketKey,
@@ -355,33 +359,23 @@ final readonly class InvoiceTaxSummaryCalculator
         bool $isForeignCurrency,
     ): void {
         $map = [
-            '23' => ['net_23', 'vat_23', 'vat_23_pln'],
-            '8' => ['net_8', 'vat_8', 'vat_8_pln'],
-            '5' => ['net_5', 'vat_5', 'vat_5_pln'],
-            'taxi' => ['net_taxi', 'vat_taxi', 'vat_taxi_pln'],
-            '0_kr' => ['net_0_kr', null, null],
-            '0_wdt' => ['net_0_wdt', null, null],
-            '0_ex' => ['net_0_ex', null, null],
-            'zw' => ['net_exempt', null, null],
-            'np_i' => ['net_np_i', null, null],
-            'np_ii' => ['net_np_ii', null, null],
-            'oo' => ['net_oo', null, null],
+            '23' => ['net_23', 'vat_23', 'vat_23_pln'], '8' => ['net_8', 'vat_8', 'vat_8_pln'],
+            '5' => ['net_5', 'vat_5', 'vat_5_pln'], 'taxi' => ['net_taxi', 'vat_taxi', 'vat_taxi_pln'],
+            'oss' => ['net_foreign', 'vat_foreign', null], '0_kr' => ['net_0_kr', null, null],
+            '0_wdt' => ['net_0_wdt', null, null], '0_ex' => ['net_0_ex', null, null],
+            'zw' => ['net_exempt', null, null], 'np_i' => ['net_np_i', null, null],
+            'np_ii' => ['net_np_ii', null, null], 'oo' => ['net_oo', null, null],
         ];
         if (!isset($map[$bucketKey])) {
             return;
         }
         [$netNode, $vatNode, $vatPlnNode] = $map[$bucketKey];
-        $fa3Nodes[$netNode] = $net->__toString();
+        $fa3Nodes[$netNode] = $net->toScale(2, RoundingMode::HalfUp)->__toString();
         if ($vatNode !== null) {
-            $fa3Nodes[$vatNode] = $vat->__toString();
+            $fa3Nodes[$vatNode] = $vat->toScale(2, RoundingMode::HalfUp)->__toString();
         }
         if ($isForeignCurrency && $vatPlnNode !== null) {
-            $fa3Nodes[$vatPlnNode] = $vatPln->__toString();
+            $fa3Nodes[$vatPlnNode] = $vatPln->toScale(2, RoundingMode::HalfUp)->__toString();
         }
-    }
-
-    private function resolveBucketGroup(string $taxCode): string
-    {
-        return Fa3TaxCodeNormalizer::toBucketGroup($taxCode);
     }
 }

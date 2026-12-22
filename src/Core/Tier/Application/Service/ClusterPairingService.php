@@ -90,12 +90,13 @@ final class ClusterPairingService
         $panelMeta = $this->localIdentity->ensureIdentity();
         $pairSigningKey = bin2hex(random_bytes(32));
         $clusterBearerToken = 'amk_cluster_' . bin2hex(random_bytes(24));
-        $sealedCredentials = $this->crypto->seal(
-            (string) json_encode([
-                'pair_signing_key' => $pairSigningKey, 'cluster_bearer_token' => $clusterBearerToken,
-            ], JSON_THROW_ON_ERROR),
-            $payload->publicKey,
-            $payload->algorithm
+        $pqcInner = ClusterPqcHandshakeCipher::wrapCredentialsWithSecret(
+            ['pair_signing_key' => $pairSigningKey, 'cluster_bearer_token' => $clusterBearerToken],
+            $payload->joinSecret, $payload->tier, $panelMeta['fingerprint'], $currentTime
+        );
+        $sealedCredentials = $this->crypto->seal($pqcInner, $payload->publicKey, $payload->algorithm);
+        $joinProof = ClusterPqcHandshakeCipher::computeJoinProofFromSecret(
+            $payload->joinSecret, $panelMeta['fingerprint'], $currentTime
         );
 
         $response = $this->transport->send(
@@ -103,7 +104,7 @@ final class ClusterPairingService
             rtrim($payload->apiBaseUrl, '/') . '/cluster/handshake',
             ['Accept: ' . self::JSON_MIME, self::JSON_CONTENT_TYPE],
             (string) json_encode([
-                'join_secret' => $payload->joinSecret, 'panel_node_uuid' => $panelMeta['node_uuid'],
+                'join_secret' => $joinProof, 'panel_node_uuid' => $panelMeta['node_uuid'],
                 'panel_fingerprint' => $panelMeta['fingerprint'], 'panel_public_key' => $panelMeta['public_key'],
                 'panel_algorithm' => $panelMeta['algorithm'], 'panel_url' => $this->resolvePanelApiBaseUrl(),
                 'sealed_credentials' => $sealedCredentials, 'timestamp' => $currentTime,

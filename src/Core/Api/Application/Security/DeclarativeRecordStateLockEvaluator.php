@@ -24,6 +24,7 @@ use PDO;
 final readonly class DeclarativeRecordStateLockEvaluator implements ResettableCacheInterface
 {
     private const array IGNORED_DIFF_KEYS = ['updated_at', 'updated_by', '_level', 'level', '_csrf', '_token'];
+    private const string DEFAULT_UNLOCK_ACTION = 'force_unlock_record';
 
     private DeclarativeRecordLockPolicyLoader $policyLoader;
 
@@ -130,16 +131,41 @@ final readonly class DeclarativeRecordStateLockEvaluator implements ResettableCa
         ?PermissionContext $context,
         ?PermissionGuard $guard,
     ): ?string {
-        [$lockReason, $lockedField, $activePolicy] = $this->resolveCurrentLockState($snapshot, $meta);
-        if ($lockReason === null || $operation !== 'edit' || $changes === []) {
-            return $lockReason;
+        $lockState = $this->resolveCurrentLockState($snapshot, $meta);
+        if ($lockState[0] === null) {
+            return null;
+        }
+        if ($operation === 'delete' || $operation === 'edit_state') {
+            return $this->isLockedRecordDeletionPermitted($moduleName, $snapshot, $lockState[2], $context, $guard)
+                ? null
+                : $lockState[0];
         }
 
+        return ($operation === 'edit' && $changes !== [])
+            ? $this->detectLockedFieldEditBlock($moduleName, $snapshot, $changes, $meta, $lockState, $context, $guard)
+            : $lockState[0];
+    }
+
+    /**
+     * @param array<string, mixed>                                  $snapshot
+     * @param array<string, mixed>                                  $changes
+     * @param ModuleLockMeta                                        $meta
+     * @param array{0: string, 1: string|null, 2: OptionLockPolicy|null} $lockState
+     */
+    private function detectLockedFieldEditBlock(
+        string $moduleName,
+        array $snapshot,
+        array $changes,
+        array $meta,
+        array $lockState,
+        ?PermissionContext $context,
+        ?PermissionGuard $guard,
+    ): ?string {
+        [$lockReason, $lockedField, $activePolicy] = $lockState;
         $changedKeys = $this->extractChangedFieldKeys($snapshot, $changes);
         if ($changedKeys === []) {
             return null;
         }
-
         $exitBlock = ($lockedField !== null && in_array($lockedField, $changedKeys, true))
             ? $this->detectLockedStatusExitBlock($moduleName, $snapshot, $activePolicy, $context, $guard)
             : null;
@@ -166,7 +192,7 @@ final readonly class DeclarativeRecordStateLockEvaluator implements ResettableCa
                 continue;
             }
             $policy = $this->policyLoader->findOptionPolicy($pkSpec['picklist_id'], $pkSpec['picklist_name'], $curVal);
-            if ($policy !== null && $policy['locks_record_edit']) {
+            if ($policy !== null && ($policy['locks_record_edit'] || $policy['is_lock_irreversible'])) {
                 $reason = ($policy['fiscal_lock'] || $isFiscalLocked)
                     ? 'RECORD_FISCALLY_FINALIZED'
                     : 'RECORD_LOCKED_BY_STATUS';
@@ -180,9 +206,6 @@ final readonly class DeclarativeRecordStateLockEvaluator implements ResettableCa
     /** @param array<string, mixed> $row */
     private function hasExternalFiscalLock(array $row): bool
     {
-        if (!empty($row['is_immutable'])) {
-            return true;
-        }
         $ksefRef = trim((string) ($row['ksef_number'] ?? $row['ksef_reference_number'] ?? ''));
         $ksefStatus = strtolower(trim((string) (
             $row['ksef_status'] ?? $row['ksef_sync_status'] ?? $row['fiscal_status'] ?? ''
@@ -196,6 +219,25 @@ final readonly class DeclarativeRecordStateLockEvaluator implements ResettableCa
      * @param array<string, mixed>  $snapshot
      * @param OptionLockPolicy|null $policy
      */
+    private function isLockedRecordDeletionPermitted(
+        string $moduleName,
+        array $snapshot,
+        ?array $policy,
+        ?PermissionContext $context,
+        ?PermissionGuard $guard,
+    ): bool {
+        if ($policy === null || ($policy['is_lock_irreversible'] ?? false) || $this->hasExternalFiscalLock($snapshot)) {
+            return false;
+        }
+        $unlockAction = $this->resolveEffectiveUnlockAction($policy);
+
+        return $guard !== null && $context !== null && $guard->canAction($context, $unlockAction, $moduleName);
+    }
+
+    /**
+     * @param array<string, mixed>  $snapshot
+     * @param OptionLockPolicy|null $policy
+     */
     private function detectLockedStatusExitBlock(
         string $moduleName,
         array $snapshot,
@@ -203,19 +245,21 @@ final readonly class DeclarativeRecordStateLockEvaluator implements ResettableCa
         ?PermissionContext $context,
         ?PermissionGuard $guard,
     ): ?string {
-        $inExternalCirculation = $this->hasExternalFiscalLock($snapshot) && !empty($snapshot['ksef_number']);
-        if (($policy['is_lock_irreversible'] ?? false) || $inExternalCirculation) {
+        if (($policy['is_lock_irreversible'] ?? false) || $this->hasExternalFiscalLock($snapshot)) {
             return 'RECORD_LOCK_IRREVERSIBLE';
         }
-        $unlockAction = $policy['unlock_action'] ?? null;
-        if ($unlockAction !== null && $unlockAction !== '') {
-            $allowed = $guard !== null && $context !== null && $guard->canAction($context, $unlockAction, $moduleName);
-            if (!$allowed) {
-                return 'STATUS_UNLOCK_PERMISSION_DENIED:' . $unlockAction;
-            }
-        }
+        $unlockAction = $this->resolveEffectiveUnlockAction($policy);
+        $allowed = $guard !== null && $context !== null && $guard->canAction($context, $unlockAction, $moduleName);
 
-        return null;
+        return $allowed ? null : ('STATUS_UNLOCK_PERMISSION_DENIED:' . $unlockAction);
+    }
+
+    /** @param OptionLockPolicy|null $policy */
+    private function resolveEffectiveUnlockAction(?array $policy): string
+    {
+        $configured = $policy['unlock_action'] ?? null;
+
+        return ($configured !== null && $configured !== '') ? $configured : self::DEFAULT_UNLOCK_ACTION;
     }
 
     /**

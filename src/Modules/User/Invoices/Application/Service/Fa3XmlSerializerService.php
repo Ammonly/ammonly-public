@@ -8,10 +8,11 @@ namespace App\Modules\User\Invoices\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Modules\User\Invoices\Domain\Enum\CalculationBasis;
 use App\Modules\User\Invoices\Domain\Enum\InvoiceKind;
 use App\Modules\User\Invoices\Domain\Enum\MarginProcedure;
 use App\Modules\User\Invoices\Domain\ValueObject\InvoiceTaxSummaryResult;
+use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
 use DOMDocument;
 use DOMElement;
 
@@ -20,13 +21,21 @@ use DOMElement;
  */
 final readonly class Fa3XmlSerializerService
 {
+    private const string STATUTORY_PLN = 'PLN';
+
     private Fa3PartyAndFooterXmlBuilder $partyBuilder;
+    private Fa3LinesAndOrderXmlBuilder $linesBuilder;
+    private Fa3PaymentAndTermsXmlBuilder $paymentBuilder;
 
     public function __construct(
         private Fa3SchemaRegistry $registry = new Fa3SchemaRegistry(),
         ?Fa3PartyAndFooterXmlBuilder $partyBuilder = null,
+        ?Fa3LinesAndOrderXmlBuilder $linesBuilder = null,
+        ?Fa3PaymentAndTermsXmlBuilder $paymentBuilder = null,
     ) {
         $this->partyBuilder = $partyBuilder ?? new Fa3PartyAndFooterXmlBuilder($this->registry);
+        $this->linesBuilder = $linesBuilder ?? new Fa3LinesAndOrderXmlBuilder($this->partyBuilder);
+        $this->paymentBuilder = $paymentBuilder ?? new Fa3PaymentAndTermsXmlBuilder($this->partyBuilder);
     }
 
     /**
@@ -51,6 +60,7 @@ final readonly class Fa3XmlSerializerService
         $this->partyBuilder->appendSeller($dom, $root, $ns, $invoice);
         $this->partyBuilder->appendBuyer($dom, $root, $ns, $invoice);
         $this->partyBuilder->appendThirdParties($dom, $root, $ns, $invoice);
+        $this->partyBuilder->appendAuthorizedParty($dom, $root, $ns, $invoice);
         $this->appendInvoiceBody($dom, $root, $ns, $invoice, $lines, $summary);
         $this->partyBuilder->appendFooter($dom, $root, $ns, $invoice);
         $this->partyBuilder->appendAttachment($dom, $root, $ns, $invoice);
@@ -78,40 +88,62 @@ final readonly class Fa3XmlSerializerService
         InvoiceTaxSummaryResult $summary,
     ): void {
         $kind = InvoiceKind::tryFrom((string) ($invoice['invoice_kind'] ?? 'VAT')) ?? InvoiceKind::Vat;
-        $faKind = $kind->isStructuredFa3() ? $kind->value : InvoiceKind::Vat->value;
         $fa = $this->partyBuilder->addChild($dom, $root, $ns, 'invoice_body');
 
-        $currency = strtoupper(trim((string) ($invoice['currency'] ?? 'PLN')));
+        $currency = strtoupper(trim((string) ($invoice['currency'] ?? self::STATUTORY_PLN)));
         $this->partyBuilder->addText($dom, $fa, $ns, 'currency_code', $currency);
         $this->partyBuilder->addText($dom, $fa, $ns, 'issue_date', (string) ($invoice['issue_date'] ?? date('Y-m-d')));
         if (!empty($invoice['issue_place'])) {
             $this->partyBuilder->addText($dom, $fa, $ns, 'issue_place', (string) $invoice['issue_place']);
         }
-        $invNo = (string) ($invoice['invoice_number'] ?? 'DRAFT');
-        $this->partyBuilder->addText($dom, $fa, $ns, 'invoice_number', $invNo);
+        $invNumber = (string) ($invoice['invoice_number'] ?? 'DRAFT');
+        $this->partyBuilder->addText($dom, $fa, $ns, 'invoice_number', $invNumber);
+        $this->appendWzDocuments($dom, $fa, $ns, $invoice);
         $this->appendSaleDateOrPeriod($dom, $fa, $ns, $invoice);
-        $this->appendSummaryBuckets($dom, $fa, $ns, $invoice, $summary, $currency);
+        $this->appendSummaryBuckets($dom, $fa, $ns, $invoice, $summary, $currency, $kind);
         $this->appendAnnotations($dom, $fa, $ns, $invoice, $summary);
-        $this->partyBuilder->addText($dom, $fa, $ns, 'invoice_kind', $faKind);
+        $this->partyBuilder->addText($dom, $fa, $ns, 'invoice_kind', $kind->value);
 
         $this->appendCorrectionMetadata($dom, $fa, $ns, $invoice, $kind);
-        $this->appendAdvanceReferences($dom, $fa, $ns, $invoice, $kind);
+        $this->appendOptionalBodyMarkers($dom, $fa, $ns, $invoice);
         $this->appendAdditionalDescriptions($dom, $fa, $ns, $invoice);
-
-        if ($kind !== InvoiceKind::Advance) {
-            $this->appendLineItems($dom, $fa, $ns, $lines, $invoice);
+        $this->appendAdvanceReferences($dom, $fa, $ns, $invoice, $kind);
+        if (((int) ($invoice['is_excise_refund'] ?? 0)) === 1) {
+            $this->partyBuilder->addText($dom, $fa, $ns, 'excise_refund', '1');
         }
-        $this->appendPaymentAndOrderTerms($dom, $fa, $ns, $invoice);
+
+        if (!$kind->isAdvance()) {
+            $this->linesBuilder->appendLineItems($dom, $fa, $ns, $lines, $invoice, $currency);
+            $this->paymentBuilder->appendSettlement($dom, $fa, $ns, $invoice);
+        }
+        $this->paymentBuilder->appendPayment($dom, $fa, $ns, $invoice);
+        $this->paymentBuilder->appendTransactionTerms($dom, $fa, $ns, $invoice);
         if ($kind->isAdvance()) {
-            $this->appendAdvanceOrderNode($dom, $fa, $ns, $invoice, $lines, $summary);
+            $this->linesBuilder->appendAdvanceOrderNode($dom, $fa, $ns, $invoice, $lines, $summary);
         }
     }
 
-    /**
-     * @param array<string, mixed> $invoice
-     */
+    /** @param array<string, mixed> $invoice */
+    private function appendWzDocuments(DOMDocument $dom, DOMElement $fa, string $ns, array $invoice): void
+    {
+        $rawWz = $invoice['wz_numbers'] ?? ($invoice['wz_document_numbers_json'] ?? []);
+        $list = is_string($rawWz) && !str_starts_with(trim($rawWz), '[')
+            ? array_filter(array_map('trim', explode(',', $rawWz)))
+            : $this->partyBuilder->decodeBag($rawWz);
+        foreach ($list as $wz) {
+            if (is_string($wz) && trim($wz) !== '') {
+                $this->partyBuilder->addText($dom, $fa, $ns, 'wz_number', mb_substr(trim($wz), 0, 256));
+            }
+        }
+    }
+
+    /** @param array<string, mixed> $invoice */
     private function appendSaleDateOrPeriod(DOMDocument $dom, DOMElement $fa, string $ns, array $invoice): void
     {
+        $mode = (string) ($invoice['sale_date_mode'] ?? '');
+        if ($mode === 'per_line_p6a' || $mode === 'none') {
+            return;
+        }
         if (!empty($invoice['period_from']) && !empty($invoice['period_to'])) {
             $period = $this->partyBuilder->addChild($dom, $fa, $ns, 'billing_period');
             $this->partyBuilder->addText($dom, $period, $ns, 'period_from', (string) $invoice['period_from']);
@@ -123,9 +155,7 @@ final readonly class Fa3XmlSerializerService
         }
     }
 
-    /**
-     * @param array<string, mixed> $invoice
-     */
+    /** @param array<string, mixed> $invoice */
     private function appendSummaryBuckets(
         DOMDocument $dom,
         DOMElement $fa,
@@ -133,6 +163,7 @@ final readonly class Fa3XmlSerializerService
         array $invoice,
         InvoiceTaxSummaryResult $summary,
         string $currency,
+        InvoiceKind $kind,
     ): void {
         $orderedKeys = [
             'net_23', 'vat_23', 'vat_23_pln', 'net_8', 'vat_8', 'vat_8_pln',
@@ -146,15 +177,15 @@ final readonly class Fa3XmlSerializerService
             }
         }
         $this->partyBuilder->addText($dom, $fa, $ns, 'gross_total', $summary->payableAfterAdvancesGross);
-        if ($currency !== 'PLN' && !empty($invoice['exchange_rate'])) {
-            $rateStr = number_format((float) $invoice['exchange_rate'], 6, '.', '');
-            $this->partyBuilder->addText($dom, $fa, $ns, 'exchange_rate', $rateStr);
+        if ($kind->isAdvance() && $currency !== self::STATUTORY_PLN && !empty($invoice['exchange_rate'])) {
+            $rateStr = BigDecimal::of((string) $invoice['exchange_rate'])
+                ->toScale(6, RoundingMode::HalfUp)
+                ->__toString();
+            $this->partyBuilder->addText($dom, $fa, $ns, 'advance_exchange_rate', $rateStr);
         }
     }
 
-    /**
-     * @param array<string, mixed> $invoice
-     */
+    /** @param array<string, mixed> $invoice */
     private function appendAnnotations(
         DOMDocument $dom,
         DOMElement $fa,
@@ -174,17 +205,24 @@ final readonly class Fa3XmlSerializerService
         $this->partyBuilder->addText($dom, $ann, $ns, 'split_payment', $mpp ? '1' : '2');
 
         $zw = $this->partyBuilder->addChild($dom, $ann, $ns, 'exemption');
-        if (((int) ($invoice['is_tax_exempt_p19'] ?? 0)) === 1) {
-            $basis = (string) ($invoice['tax_exemption_legal_basis'] ?? 'Art. 43');
+        $basisText = trim((string) ($invoice['tax_exemption_legal_basis'] ?? $invoice['legal_exemption_note'] ?? ''));
+        if (((int) ($invoice['is_tax_exempt_p19'] ?? 0)) === 1 && $basisText !== '') {
+            $basisKind = match ((string) ($invoice['tax_exemption_basis_kind'] ?? 'act')) {
+                'directive' => 'exemption_directive',
+                'other' => 'exemption_other',
+                default => 'exemption_act',
+            };
             $this->partyBuilder->addText($dom, $zw, $ns, 'exemption_flag', '1');
-            $this->partyBuilder->addText($dom, $zw, $ns, 'exemption_act', $basis);
+            $this->partyBuilder->addText($dom, $zw, $ns, $basisKind, mb_substr($basisText, 0, 256));
         } else {
             $this->partyBuilder->addText($dom, $zw, $ns, 'no_exemption_flag', '1');
         }
 
         $nst = $this->partyBuilder->addChild($dom, $ann, $ns, 'new_transport_means');
         $this->partyBuilder->addText($dom, $nst, $ns, 'no_new_transport_flag', '1');
-        $this->partyBuilder->addText($dom, $ann, $ns, 'simplified_triangulation', '2');
+
+        $triFlag = ((int) ($invoice['is_triangular_p23'] ?? 0)) === 1 ? '1' : '2';
+        $this->partyBuilder->addText($dom, $ann, $ns, 'simplified_triangulation', $triFlag);
 
         $margin = MarginProcedure::tryFrom((string) ($invoice['margin_procedure'] ?? 'none')) ?? MarginProcedure::None;
         $pm = $this->partyBuilder->addChild($dom, $ann, $ns, 'margin_node');
@@ -197,9 +235,7 @@ final readonly class Fa3XmlSerializerService
         }
     }
 
-    /**
-     * @param array<string, mixed> $invoice
-     */
+    /** @param array<string, mixed> $invoice */
     private function appendCorrectionMetadata(
         DOMDocument $dom,
         DOMElement $fa,
@@ -211,7 +247,8 @@ final readonly class Fa3XmlSerializerService
             return;
         }
         if (!empty($invoice['correction_reason'])) {
-            $this->partyBuilder->addText($dom, $fa, $ns, 'correction_reason', (string) $invoice['correction_reason']);
+            $reason = mb_substr((string) $invoice['correction_reason'], 0, 256);
+            $this->partyBuilder->addText($dom, $fa, $ns, 'correction_reason', $reason);
         }
         if (!empty($invoice['correction_type'])) {
             $this->partyBuilder->addText($dom, $fa, $ns, 'correction_type', (string) (int) $invoice['correction_type']);
@@ -233,6 +270,57 @@ final readonly class Fa3XmlSerializerService
                 $this->partyBuilder->addText($dom, $node, $ns, 'corrected_outside_ksef_flag', '1');
             }
         }
+        if (!empty($invoice['corrected_period_text'])) {
+            $periodText = mb_substr((string) $invoice['corrected_period_text'], 0, 256);
+            $this->partyBuilder->addText($dom, $fa, $ns, 'corrected_period', $periodText);
+        }
+        if (!empty($invoice['corrected_number_override'])) {
+            $newNumber = mb_substr((string) $invoice['corrected_number_override'], 0, 256);
+            $this->partyBuilder->addText($dom, $fa, $ns, 'corrected_number_new', $newNumber);
+        }
+        $this->partyBuilder->appendCorrectedParties($dom, $fa, $ns, $invoice);
+
+        $rawP15Zk = (string) ($invoice['amount_before_correction_p15zk'] ?? '');
+        if ($kind->requiresP15Zk() && $rawP15Zk !== '') {
+            $p15zk = BigDecimal::of($rawP15Zk)->toScale(2, RoundingMode::HalfUp)->__toString();
+            $this->partyBuilder->addText($dom, $fa, $ns, 'amount_before_correction_zk', $p15zk);
+            if (!empty($invoice['rate_before_correction_zk'])) {
+                $rzk = BigDecimal::of((string) $invoice['rate_before_correction_zk'])
+                    ->toScale(6, RoundingMode::HalfUp)
+                    ->__toString();
+                $this->partyBuilder->addText($dom, $fa, $ns, 'rate_before_correction_zk', $rzk);
+            }
+        }
+    }
+
+    /** @param array<string, mixed> $invoice */
+    private function appendOptionalBodyMarkers(DOMDocument $dom, DOMElement $fa, string $ns, array $invoice): void
+    {
+        if (((int) ($invoice['is_receipt_invoice_fp'] ?? 0)) === 1) {
+            $this->partyBuilder->addText($dom, $fa, $ns, 'receipt_invoice_fp', '1');
+        }
+        if (((int) ($invoice['is_related_party_tp'] ?? 0)) === 1) {
+            $this->partyBuilder->addText($dom, $fa, $ns, 'related_party_tp', '1');
+        }
+    }
+
+    /** @param array<string, mixed> $invoice */
+    private function appendAdditionalDescriptions(DOMDocument $dom, DOMElement $fa, string $ns, array $invoice): void
+    {
+        $rawDesc = $invoice['additional_descriptions_json'] ?? ($invoice['descriptions'] ?? []);
+        $entries = $this->partyBuilder->decodeBag($rawDesc);
+        foreach ($entries as $entry) {
+            if (!is_array($entry) || empty($entry['key']) || !isset($entry['value'])) {
+                continue;
+            }
+            $node = $this->partyBuilder->addChild($dom, $fa, $ns, 'additional_description');
+            if (!empty($entry['line_number']) && (int) $entry['line_number'] > 0) {
+                $lineNo = (string) (int) $entry['line_number'];
+                $this->partyBuilder->addText($dom, $node, $ns, 'desc_line_number', $lineNo);
+            }
+            $this->partyBuilder->addText($dom, $node, $ns, 'desc_key', mb_substr((string) $entry['key'], 0, 256));
+            $this->partyBuilder->addText($dom, $node, $ns, 'desc_value', mb_substr((string) $entry['value'], 0, 256));
+        }
     }
 
     /** @param array<string, mixed> $invoice */
@@ -243,7 +331,7 @@ final readonly class Fa3XmlSerializerService
         array $invoice,
         InvoiceKind $kind,
     ): void {
-        if (!$kind->isSettlement()) {
+        if (!$kind->isSettlement() && empty($invoice['is_final_100_percent_advance'])) {
             return;
         }
         $advances = $this->partyBuilder->decodeBag($invoice['advance_references'] ?? []);
@@ -255,134 +343,10 @@ final readonly class Fa3XmlSerializerService
             if (!empty($adv['ksef_number'])) {
                 $this->partyBuilder->addText($dom, $node, $ns, 'advance_ksef_number', (string) $adv['ksef_number']);
             } else {
-                $advNo = (string) ($adv['invoice_number'] ?? '');
                 $this->partyBuilder->addText($dom, $node, $ns, 'advance_outside_ksef_flag', '1');
+                $advNo = (string) ($adv['invoice_number'] ?? '');
                 $this->partyBuilder->addText($dom, $node, $ns, 'advance_number', $advNo);
             }
-        }
-    }
-
-    /**
-     * @param array<string, mixed> $invoice
-     */
-    private function appendAdditionalDescriptions(DOMDocument $dom, DOMElement $fa, string $ns, array $invoice): void
-    {
-        $entries = $this->partyBuilder->decodeBag($invoice['additional_descriptions_json'] ?? []);
-        foreach ($entries as $entry) {
-            if (!is_array($entry) || empty($entry['key']) || !isset($entry['value'])) {
-                continue;
-            }
-            $node = $this->partyBuilder->addChild($dom, $fa, $ns, 'additional_description');
-            $this->partyBuilder->addText($dom, $node, $ns, 'desc_key', (string) $entry['key']);
-            $this->partyBuilder->addText($dom, $node, $ns, 'desc_value', (string) $entry['value']);
-        }
-    }
-
-    /**
-     * @param list<array<string, mixed>> $lines
-     * @param array<string, mixed>       $invoice
-     */
-    private function appendLineItems(DOMDocument $dom, DOMElement $fa, string $ns, array $lines, array $invoice): void
-    {
-        $margin = MarginProcedure::tryFrom((string) ($invoice['margin_procedure'] ?? 'none')) ?? MarginProcedure::None;
-        foreach ($lines as $idx => $line) {
-            $row = $this->partyBuilder->addChild($dom, $fa, $ns, 'line_item');
-            $this->partyBuilder->addText($dom, $row, $ns, 'line_number', (string) ($idx + 1));
-            $itemName = mb_substr((string) ($line['item_name'] ?? 'Item'), 0, 512, 'UTF-8');
-            $this->partyBuilder->addText($dom, $row, $ns, 'line_name', $itemName);
-            if (!empty($line['pkwiu'])) {
-                $this->partyBuilder->addText($dom, $row, $ns, 'line_pkwiu', (string) $line['pkwiu']);
-            }
-            $this->partyBuilder->addText($dom, $row, $ns, 'line_unit', (string) ($line['unit'] ?? 'pcs'));
-            $this->partyBuilder->addText($dom, $row, $ns, 'line_quantity', (string) ($line['quantity'] ?? '1.0000'));
-
-            $basis = CalculationBasis::tryFrom((string) ($line['calculation_basis'] ?? 'net')) ?? CalculationBasis::Net;
-            $pb = $this->partyBuilder;
-            if ($margin->isMarginActive() || $basis === CalculationBasis::Gross) {
-                $pb->addText($dom, $row, $ns, 'line_unit_gross', (string) ($line['unit_price_gross'] ?? '0.00'));
-                $pb->addText($dom, $row, $ns, 'line_gross_value', (string) ($line['gross_amount'] ?? '0.00'));
-            } else {
-                $pb->addText($dom, $row, $ns, 'line_unit_net', (string) ($line['unit_price'] ?? '0.00'));
-                $pb->addText($dom, $row, $ns, 'line_net_value', (string) ($line['net_amount'] ?? '0.00'));
-            }
-            if (!$margin->isMarginActive()) {
-                $rawLineTaxCode = (string) ($line['einvoice_rate_code'] ?? $line['tax_code'] ?? '');
-                $fa3RateCode = \App\Modules\User\Invoices\Domain\Service\Fa3TaxCodeNormalizer::toFa3RateCode(
-                    $rawLineTaxCode
-                );
-                $this->partyBuilder->addText($dom, $row, $ns, 'line_vat_code', $fa3RateCode);
-            }
-            if (!empty($line['gtu_code'])) {
-                $this->partyBuilder->addText($dom, $row, $ns, 'line_gtu', (string) $line['gtu_code']);
-            }
-            if (!empty($line['is_before_correction'])) {
-                $this->partyBuilder->addText($dom, $row, $ns, 'line_before_correction', '1');
-            }
-        }
-    }
-
-    /** @param array<string, mixed> $invoice */
-    private function appendPaymentAndOrderTerms(DOMDocument $dom, DOMElement $fa, string $ns, array $invoice): void
-    {
-        $pay = $this->partyBuilder->addChild($dom, $fa, $ns, 'payment');
-        if (($invoice['payment_status'] ?? '') === 'paid' && !empty($invoice['paid_date'])) {
-            $this->partyBuilder->addText($dom, $pay, $ns, 'paid_flag', '1');
-            $this->partyBuilder->addText($dom, $pay, $ns, 'paid_date', (string) $invoice['paid_date']);
-        }
-        if (!empty($invoice['payment_due_date'])) {
-            $dueNode = $this->partyBuilder->addChild($dom, $pay, $ns, 'due_date_node');
-            $this->partyBuilder->addText($dom, $dueNode, $ns, 'due_date', (string) $invoice['payment_due_date']);
-        }
-        if (!empty($invoice['payment_method_code'])) {
-            $method = (string) (int) $invoice['payment_method_code'];
-            $this->partyBuilder->addText($dom, $pay, $ns, 'payment_method', $method);
-        }
-        if (!empty($invoice['bank_account_iban'])) {
-            $rb = $this->partyBuilder->addChild($dom, $pay, $ns, 'bank_account');
-            $iban = (string) preg_replace('/\s+/', '', (string) $invoice['bank_account_iban']);
-            $this->partyBuilder->addText($dom, $rb, $ns, 'iban', $iban);
-        }
-        if (!empty($invoice['order_number_ref'])) {
-            $terms = $this->partyBuilder->addChild($dom, $fa, $ns, 'transaction_terms');
-            $ord = $this->partyBuilder->addChild($dom, $terms, $ns, 'order_ref');
-            if (!empty($invoice['order_date_ref'])) {
-                $this->partyBuilder->addText($dom, $ord, $ns, 'order_date', (string) $invoice['order_date_ref']);
-            }
-            $this->partyBuilder->addText($dom, $ord, $ns, 'order_number', (string) $invoice['order_number_ref']);
-        }
-    }
-
-    /**
-     * @param array<string, mixed>       $invoice
-     * @param list<array<string, mixed>> $lines
-     */
-    private function appendAdvanceOrderNode(
-        DOMDocument $dom,
-        DOMElement $fa,
-        string $ns,
-        array $invoice,
-        array $lines,
-        InvoiceTaxSummaryResult $summary,
-    ): void {
-        $orderLines = isset($invoice['advance_order_lines']) && is_array($invoice['advance_order_lines'])
-            ? $invoice['advance_order_lines']
-            : $lines;
-        if ($orderLines === []) {
-            return;
-        }
-        $ordNode = $this->partyBuilder->addChild($dom, $fa, $ns, 'advance_order');
-        $total = (string) ($invoice['advance_order_total'] ?? $summary->grandTotalGross);
-        $this->partyBuilder->addText($dom, $ordNode, $ns, 'advance_order_total', $total);
-        foreach ($orderLines as $idx => $line) {
-            if (!is_array($line)) {
-                continue;
-            }
-            $row = $this->partyBuilder->addChild($dom, $ordNode, $ns, 'advance_order_line');
-            $this->partyBuilder->addText($dom, $row, $ns, 'advance_line_number', (string) ($idx + 1));
-            $this->partyBuilder->addText($dom, $row, $ns, 'line_name', (string) ($line['item_name'] ?? 'Order Item'));
-            $this->partyBuilder->addText($dom, $row, $ns, 'line_unit', (string) ($line['unit'] ?? 'pcs'));
-            $this->partyBuilder->addText($dom, $row, $ns, 'line_quantity', (string) ($line['quantity'] ?? '1.0000'));
-            $this->partyBuilder->addText($dom, $row, $ns, 'line_vat_code', (string) ($line['tax_code'] ?? '23'));
         }
     }
 }

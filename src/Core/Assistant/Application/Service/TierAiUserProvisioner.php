@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Assistant\Domain\Exception\AiCopilotException;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Security\Password\PasswordTimingEqualizer;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -181,7 +182,7 @@ final readonly class TierAiUserProvisioner
         $candidates = [
             'username'            => $fields['username'],
             'email'               => $fields['email'],
-            'password_hash'       => password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT),
+            'password_hash'       => PasswordTimingEqualizer::hashRandomUnusable(),
             'first_name'          => $fields['first_name'],
             'last_name'           => $fields['last_name'],
             'status'              => 'active',

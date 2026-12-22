@@ -42,6 +42,7 @@ final readonly class UpdateManifestDto
      * @param string|null $title Optional human-readable summary for manual hotfix packages.
      * @param bool $requiresSchemaSync Whether post-apply declarative SQL sync is needed.
      * @param bool $hasExplicitVersion Whether `version` was explicitly declared in manifest JSON.
+     * @param list<string> $requiredHotfixes Mandatory active `patch_id` list on `from_version` prior to upgrading.
      */
     public function __construct(
         public string $version,
@@ -65,6 +66,7 @@ final readonly class UpdateManifestDto
         public ?string $title = null,
         public bool $requiresSchemaSync = true,
         public bool $hasExplicitVersion = true,
+        public array $requiredHotfixes = [],
     ) {
     }
 
@@ -119,6 +121,7 @@ final readonly class UpdateManifestDto
             title: self::optionalTrimmedString($data, 'title'),
             requiresSchemaSync: $requiresSchemaSync,
             hasExplicitVersion: $hasExplicitVersion,
+            requiredHotfixes: self::parseRequiredHotfixes($data, $requirements),
         );
     }
 
@@ -186,6 +189,9 @@ final readonly class UpdateManifestDto
         }
         if ($this->targetTier !== null) {
             $payload['target_tier'] = $this->targetTier;
+        }
+        if ($this->requiredHotfixes !== []) {
+            $payload['required_hotfixes'] = $this->requiredHotfixes;
         }
         if ($this->isHotfix()) {
             $payload['package_type'] = $this->packageType;
@@ -260,5 +266,26 @@ final readonly class UpdateManifestDto
         }
 
         return $extensions;
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $requirements
+     * @return list<string>
+     */
+    private static function parseRequiredHotfixes(array $data, array $requirements): array
+    {
+        $raw = $data['required_hotfixes'] ?? ($requirements['hotfixes'] ?? null);
+        if (!is_array($raw)) {
+            return [];
+        }
+        $ids = [];
+        foreach ($raw as $item) {
+            if (is_string($item) && trim($item) !== '') {
+                $ids[] = trim($item);
+            }
+        }
+
+        return array_values(array_unique($ids));
     }
 }

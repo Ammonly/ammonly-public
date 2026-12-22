@@ -1,7 +1,7 @@
 ---
 name: customize-fields-and-picklists
 description: >-
-  Add custom fields, form sections, dictionary picklists, DataGrid filters, and entity relations using all 53 UITypes.
+  Add custom fields, form sections, dictionary picklists, DataGrid filters, and entity relations using all 54 UITypes.
 ---
 
 # Customize Fields, Picklists & Relations (`customize-fields-and-picklists`)

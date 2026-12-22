@@ -158,10 +158,17 @@ final class SqlShopSyncOutboxRepository implements ShopSyncOutboxRepositoryInter
         $safeLimit = max(1, min($limit, 500));
         $now = gmdate(self::DATETIME_FORMAT);
         $startedTx = $this->beginClaimTransaction();
-        $rows = $this->fetchDueRows($now, $safeLimit);
-        $this->lockClaimedRows($rows, $now);
-        if ($startedTx && $this->pdo->inTransaction()) {
-            $this->pdo->commit();
+        try {
+            $rows = $this->fetchDueRows($now, $safeLimit);
+            $this->lockClaimedRows($rows, $now);
+            if ($startedTx && $this->pdo->inTransaction()) {
+                $this->pdo->commit();
+            }
+        } catch (\PDOException $exception) {
+            if ($startedTx && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
         }
 
         return $rows;

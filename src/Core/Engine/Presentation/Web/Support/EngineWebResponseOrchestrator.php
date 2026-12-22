@@ -80,6 +80,102 @@ final readonly class EngineWebResponseOrchestrator
         return $this->htmlResponse($this->twig->render($template, $mergedData), $contentType);
     }
 
+    public function renderExceptionResponse(
+        \Throwable $exception,
+        ?ServerRequestInterface $request = null,
+        ?PermissionContext $context = null,
+        string $basePath = '',
+    ): ResponseInterface {
+        $status = match (true) {
+            $exception instanceof \App\Core\Engine\Domain\Exception\ModuleNotFoundException,
+            $exception instanceof \App\Core\Engine\Domain\Exception\RecordNotFoundException => 404,
+            $exception instanceof \App\Core\Engine\Domain\Exception\PermissionDeniedException => 403,
+            $exception instanceof \App\Core\Instance\Domain\Exception\RemoteInstanceApiException
+                => in_array($exception->getCode(), [401, 403, 404, 422, 503], true) ? $exception->getCode() : 503,
+            default => 500,
+        };
+
+        return $this->renderErrorResponse($status, $exception, $request, $context, $basePath);
+    }
+
+    public function renderErrorResponse(
+        int $status,
+        \Throwable $exception,
+        ?ServerRequestInterface $request = null,
+        ?PermissionContext $context = null,
+        string $basePath = '',
+    ): ResponseInterface {
+        $isAjax = $this->isAjaxOrModalRequest($request);
+        [$isLocked, $heading, $detail] = $this->classifyErrorMessage($status, $exception->getMessage());
+        if ($isAjax || $request === null || !$this->twig->getLoader()->exists('engine/error_state.twig')) {
+            return $this->buildRawOrAjaxErrorResponse($status, $isAjax, $isLocked, $detail);
+        }
+        $path = $request->getUri()->getPath();
+        $defaultBase = $basePath !== '' ? $basePath : '/';
+        $stripped = preg_replace('#/edit$#', '', $path) ?: $defaultBase;
+        $fallbackUrl = $stripped !== $path ? $stripped : $defaultBase;
+        $rendered = $this->renderSurface($request, 'engine/error_state.twig', [
+            'status_code' => $status,
+            'error_heading' => $heading,
+            'error_detail' => $detail,
+            'fallback_url' => $fallbackUrl,
+            'fallback_label' => $stripped !== $path ? 'View Record' : 'Back to Workspace',
+            'base_path' => $basePath,
+        ], 'detail', $context);
+
+        return $rendered->withStatus($status);
+    }
+
+    private function isAjaxOrModalRequest(?ServerRequestInterface $request): bool
+    {
+        if ($request === null) {
+            return false;
+        }
+        return strtolower($request->getHeaderLine('X-Requested-With')) === 'xmlhttprequest'
+            || $request->getHeaderLine('HX-Request') === 'true'
+            || (($request->getQueryParams()['modal'] ?? '') === '1');
+    }
+
+    /** @return array{0: bool, 1: string, 2: string} */
+    private function classifyErrorMessage(int $status, string $rawMessage): array
+    {
+        $msg = trim($rawMessage);
+        $isLocked = str_contains($msg, 'RECORD_FISCALLY_FINALIZED')
+            || str_contains($msg, 'RECORD_STATE_LOCKED')
+            || str_contains($msg, 'is locked');
+        $heading = match (true) {
+            $status === 403 && $isLocked => 'Document Locked Against Editing',
+            $status === 403 => 'Access Restricted',
+            $status === 404 => 'Page or Record Not Found',
+            default => 'Service Unavailable',
+        };
+        $detail = match (true) {
+            $status === 403 && $isLocked => 'This document is approved/finalized and locked against direct editing.',
+            $status === 403 => 'You do not have permission to perform this operation on the selected record.',
+            $status === 404 => 'The requested record or page could not be found.',
+            default => 'The requested operation is temporarily unavailable.',
+        };
+
+        return [$isLocked, $heading, $detail];
+    }
+
+    private function buildRawOrAjaxErrorResponse(
+        int $status, bool $isAjax, bool $isLocked, string $detail
+    ): ResponseInterface {
+        $res = $this->responseFactory->createResponse($status);
+        if (!$isAjax) {
+            return $res;
+        }
+        $res = $res->withHeader('Content-Type', 'application/json; charset=UTF-8')
+            ->withHeader('X-Ammonly-Error-Reason', $isLocked ? 'record_locked' : 'access_error');
+        $res->getBody()->write((string) json_encode([
+            'status' => false,
+            'error' => ['code' => $status, 'reason' => $isLocked ? 'record_locked' : 'error', 'message' => $detail],
+        ], JSON_UNESCAPED_UNICODE));
+
+        return $res;
+    }
+
     public function extractMenuRoute(ServerRequestInterface $request): ?CmsMenuRouteNode
     {
         $attr = $request->getAttribute(MenuRouteContextResolver::REQUEST_ATTRIBUTE);

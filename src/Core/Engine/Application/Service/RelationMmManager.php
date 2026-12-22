@@ -254,16 +254,22 @@ final readonly class RelationMmManager
 
         /** @var RelationMmMetadata $relation */
         $info = $this->resolveRelationIdentifiers($sourceModule, $targetModule, $relation);
-        $pendingHooks = $this->linkHookRegistry->runBeforeLink(
-            $sourceModule, $sourceRecordId, $targetModule, $targetRecordId, $context
-        );
-        $linked = (new RelationMmPivotSchemaResolver($this->fieldResolver))
-            ->executeLink($this->pdo, $info, $sourceRecordId, $targetRecordId);
-        if ($linked && $pendingHooks !== []) {
-            $this->linkHookRegistry->runAfterLink($pendingHooks, $context);
+        $startedTx = !$this->pdo->inTransaction();
+        if ($startedTx) $this->pdo->beginTransaction();
+        $committed = false;
+        try {
+            $pendingHooks = $this->linkHookRegistry->runBeforeLink(
+                $sourceModule, $sourceRecordId, $targetModule, $targetRecordId, $context
+            );
+            $linked = (new RelationMmPivotSchemaResolver($this->fieldResolver))
+                ->executeLink($this->pdo, $info, $sourceRecordId, $targetRecordId);
+            if ($linked && $pendingHooks !== []) $this->linkHookRegistry->runAfterLink($pendingHooks, $context);
+            if ($startedTx && $this->pdo->inTransaction()) $this->pdo->commit();
+            $committed = true;
+            return $linked;
+        } finally {
+            if ($startedTx && !$committed && $this->pdo->inTransaction()) $this->pdo->rollBack();
         }
-
-        return $linked;
     }
 
     /** Unlinks a target record from a source record after BOLA verification on both records. */

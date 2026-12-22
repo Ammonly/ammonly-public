@@ -68,15 +68,13 @@ final class SystemUpdateConsoleCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
-        if (trim((string) $input->getOption('db-admin-pass')) !== ''
-            && !(bool) $input->getOption('insecure-cli-secrets')
-        ) {
+        $hasCliPass = trim((string) $input->getOption('db-admin-pass')) !== '';
+        if ($hasCliPass && !(bool) $input->getOption('insecure-cli-secrets')) {
             $io->error(
                 'Passing --db-admin-pass on the command line is refused because CLI arguments are visible in '
                 . 'process lists. Set AMMONLY_DB_ADMIN_PASS, use the interactive hidden prompt, or pass '
                 . '--insecure-cli-secrets.'
             );
-
             return Command::FAILURE;
         }
         $specialActionResult = $this->handleDiagnosticOptions($input, $io);
@@ -92,7 +90,6 @@ final class SystemUpdateConsoleCommand extends Command
         $packageArg = trim((string) $input->getArgument('package'));
         if ($packageArg === '') {
             $io->error('Update package path argument is required.');
-
             return Command::FAILURE;
         }
 
@@ -310,6 +307,14 @@ final class SystemUpdateConsoleCommand extends Command
             if ($preserved !== []) {
                 $summary[] = sprintf('Preserved %d locally modified core file(s) untouched.', count($preserved));
             }
+            $retired = $result['preserved_retired_tables'] ?? [];
+            if ($retired !== []) {
+                $summary[] = sprintf(
+                    'Preserved %d non-empty retired table(s) for manual review: %s.',
+                    count($retired),
+                    implode(', ', $retired)
+                );
+            }
             $relCleaned = (int) ($result['release_overlay_cleaned'] ?? 0);
             if ($relCleaned > 0) {
                 $summary[] = sprintf('Cleaned %d temporary file(s) from extensions/release/.', $relCleaned);
@@ -374,12 +379,8 @@ final class SystemUpdateConsoleCommand extends Command
         }
 
         return new UpdateManagerService(
-            projectRoot: $this->projectRoot,
-            keyRing: $keyRing,
-            pdo: $pdo,
-            postUpdateFinalizer: $finalizer,
-            requireDetachedEnvelope: false,
-            targetTier: $targetTier
+            projectRoot: $this->projectRoot, keyRing: $keyRing, pdo: $pdo,
+            postUpdateFinalizer: $finalizer, requireDetachedEnvelope: false, targetTier: $targetTier
         );
     }
 }

@@ -23,7 +23,7 @@ use DateTimeZone;
  */
 final readonly class HotfixApplicabilityPolicy
 {
-    public const int MAX_VALIDITY_DAYS = 180;
+    public const int MAX_VALIDITY_DAYS = 365;
 
     public function __construct(private ?DateTimeImmutable $now = null)
     {

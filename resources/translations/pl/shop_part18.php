@@ -25,4 +25,5 @@ return [
     'seller_bdo_label'              => 'BDO:',
     'seller_krs_label'              => 'KRS:',
     'seller_regon_label'            => 'REGON:',
+    'shop_iban_invalid_msg'         => 'Podaj prawidłowy numer rachunku bankowego IBAN lub 26-cyfrowy numer NRB.',
 ];

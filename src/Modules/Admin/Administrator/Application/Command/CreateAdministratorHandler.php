@@ -9,6 +9,7 @@ namespace App\Modules\Admin\Administrator\Application\Command;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Password\PasswordStrengthValidator;
+use App\Core\Security\Password\PasswordTimingEqualizer;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Admin\Administrator\Domain\Model\Administrator;
@@ -80,7 +81,7 @@ final readonly class CreateAdministratorHandler
             throw new InvalidArgumentException('Administrator email already in use.');
         }
 
-        $passwordHash = password_hash($command->plainPassword, PASSWORD_DEFAULT);
+        $passwordHash = PasswordTimingEqualizer::hash($command->plainPassword);
         $now = new DateTimeImmutable();
 
         $admin = new Administrator(

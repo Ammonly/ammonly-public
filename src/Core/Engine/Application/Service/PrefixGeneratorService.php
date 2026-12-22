@@ -200,8 +200,14 @@ final readonly class PrefixGeneratorService
                 }
             }
         }
+        $periodKey = match (strtolower($rule->resetFrequency)) {
+            'yearly' => $now->format('Y'),
+            'monthly' => $now->format('Y-m'),
+            'daily' => $now->format('Y-m-d'),
+            default => '',
+        };
         if (!$hasDynamicTag) {
-            return '';
+            return $periodKey;
         }
 
         $stripped = (string) preg_replace(
@@ -210,8 +216,10 @@ final readonly class PrefixGeneratorService
             $pattern
         );
         $resolved = $this->interpolatePattern($stripped, $rule, '', $fields, $data, $now);
+        $baseKey = trim($resolved, '/-_ ');
+        $parts = array_filter([$baseKey, $periodKey], static fn(string $p): bool => $p !== '');
 
-        return substr(trim($resolved, '/-_ '), 0, 120);
+        return substr(implode(':', $parts), 0, 120);
     }
 
     /**

@@ -10,6 +10,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\Application\Service\ShopSyncOutboxService;
+use App\Core\Translation\Infrastructure\Source\ExactCatalogMessageLookup;
+use App\Core\Translation\Infrastructure\Source\ModularPhpMessageSource;
 use App\Modules\Shop\Customer\Application\DTO\ShopCustomerTicketCreateDto;
 use App\Modules\Shop\Customer\Domain\Model\ShopCustomer;
 use App\Modules\Shop\Customer\Domain\Repository\ShopCustomerRepositoryInterface;
@@ -109,7 +111,12 @@ final readonly class ShopCustomerTicketsService
         [$shopCompanyId, $crmCompanyId] = $this->ticketsRepository->resolveVerifiedCompanyPair($customerId);
         $relations = $this->validateAndResolveLinkedEntities($customerId, $shopCompanyId, $crmCompanyId, $dto);
         $cleanRes = $dto->preferredResolution !== null ? strtolower(trim($dto->preferredResolution)) : '';
-        $cleanIban = IbanValidator::normalizeOrNull($dto->refundIban) ?? '';
+        $countryContext = ($dto->countryCode !== null && trim($dto->countryCode) !== '')
+            ? trim($dto->countryCode)
+            : null;
+        $locale = strtolower(substr($customer->locale, 0, 2)) ?: 'en';
+        $ibanErr = self::translateShopIbanError($locale);
+        $cleanIban = IbanValidator::normalizeOrNull($dto->refundIban, $countryContext, $ibanErr) ?? '';
 
         $created = $this->ticketsRepository->createTicket([
             'customer_id'          => $customerId,
@@ -283,5 +290,19 @@ final readonly class ShopCustomerTicketsService
             }
         }
         $this->outboxService?->enqueueImmediateSync($entityType, $entityId, $operation);
+    }
+
+    private static function translateShopIbanError(string $locale): string
+    {
+        $translationsDir = dirname(__DIR__, 5) . '/resources/translations';
+        if (is_dir($translationsDir)) {
+            $lookup = new ExactCatalogMessageLookup(new ModularPhpMessageSource($translationsDir));
+            $translated = $lookup->findExactMessage('shop_iban_invalid_msg', 'shop', $locale);
+            if ($translated !== null) {
+                return $translated;
+            }
+        }
+
+        return IbanValidator::DEFAULT_INVALID_MESSAGE;
     }
 }

@@ -82,6 +82,7 @@ final readonly class ShopTaxDeterminationService
         $ossRate = (!$isZeroRate && $request->customerType !== 'b2b')
             ? $this->resolveEuOssRate($country, $originCountry)
             : null;
+        $ossCountry = $ossRate !== null ? $country : null;
         $geoZone = $this->resolveGeoZone($status, $ossRate);
         $legalNote = $status['legalNote'] ?? ($ossRate !== null ? sprintf('EU OSS VAT (%s)', $country) : null);
 
@@ -96,6 +97,7 @@ final readonly class ShopTaxDeterminationService
                 'defaultRate'  => $defaultDomesticRate,
                 'defaultMode'  => $defaultCalcMode,
                 'ossRate'      => $ossRate,
+                'ossCountry'   => $ossCountry,
                 'customerType' => $request->customerType,
                 'geoZone'      => $geoZone,
             ]);
@@ -131,7 +133,8 @@ final readonly class ShopTaxDeterminationService
             isReverseCharge: $status['isReverseCharge'],
             isExport: $status['isExport'],
             legalExemptionNote: $legalNote,
-            taxBreakdown: array_values($baskets)
+            taxBreakdown: array_values($baskets),
+            shippingRatePercent: max(0.0, $shipRate)
         );
     }
 
@@ -181,6 +184,7 @@ final readonly class ShopTaxDeterminationService
      *     defaultRate: float,
      *     defaultMode: TaxCalculationMode,
      *     ossRate: ?float,
+     *     ossCountry: ?string,
      *     customerType: string,
      *     geoZone: string
      * } $ctx
@@ -210,14 +214,15 @@ final readonly class ShopTaxDeterminationService
             : max(0.0, (float) ($rawItem['unit_price_gross'] ?? $rawItem['price'] ?? 0.0));
         $discount = $this->resolveLineDiscount($rawItem, $unitPrice, $qty);
 
-        if ($ctx['isZeroRate'] || ($ctx['ossRate'] !== null && $baseRate > 0.0)) {
+        $crossBorderTargetRate = $this->resolveCrossBorderItemRate($rawItem, $baseRate, $ctx);
+        if ($crossBorderTargetRate !== null) {
             return $this->calculateCrossBorderLine(
                 $unitPrice,
                 $qty,
                 $discount,
                 $baseRate,
                 $useExclusive,
-                $ctx['isZeroRate'] ? 0.0 : (float) $ctx['ossRate']
+                $crossBorderTargetRate
             );
         }
 
@@ -360,6 +365,24 @@ final readonly class ShopTaxDeterminationService
             return ['net' => $net, 'tax' => round($shippingGross - $net, 2), 'gross' => $shippingGross];
         }
         return ['net' => $shippingGross, 'tax' => 0.0, 'gross' => $shippingGross];
+    }
+
+    /**
+     * @param array<string, mixed> $rawItem
+     * @param array{isZeroRate: bool, defaultRate: float, ossRate: ?float, ossCountry: ?string} $ctx
+     */
+    private function resolveCrossBorderItemRate(array $rawItem, float $baseRate, array $ctx): ?float
+    {
+        if ($ctx['isZeroRate']) {
+            return 0.0;
+        }
+        if ($ctx['ossCountry'] === null || $ctx['ossRate'] === null) {
+            return null;
+        }
+        $itemClass = $this->taxRateRepository->resolveItemTaxClass($rawItem, $baseRate, $ctx['defaultRate']);
+
+        return $this->taxRateRepository->resolveEuOssRateForClass($ctx['ossCountry'], $itemClass)
+            ?? ($itemClass->isNonTaxableInOss() ? 0.0 : $ctx['ossRate']);
     }
 
     private function resolveEuOssRate(string $country, string $originCountry): ?float

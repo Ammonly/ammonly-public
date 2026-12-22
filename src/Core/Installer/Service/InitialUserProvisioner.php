@@ -10,11 +10,12 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Service\UserDefaultAvatarGenerator;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
+use App\Core\Security\Password\PasswordTimingEqualizer;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
- * Provisions baseline system users with dynamic bcrypt password hashing and audit log tracking.
+ * Provisions baseline system users with Argon2id password hashing and audit log tracking.
  *
  * Coordinates required system daemon, administrator, user, and agent accounts during installation,
  * registering immutable CREATE audit log entries with cryptographic hash chaining for full CRUD traceability.
@@ -23,16 +24,9 @@ use PDO;
  */
 class InitialUserProvisioner implements ResettableCacheInterface
 {
-    private const int BCRYPT_COST = 10;
-
     public static function resetMemoryState(): void
     {
         // Stateless: passwords are never cached in PHP memory to prevent plaintext exposure and salt reuse.
-    }
-
-    private static function resolveBcryptCost(): int
-    {
-        return defined('PHPUNIT_COMPOSER_INSTALL') ? 4 : self::BCRYPT_COST;
     }
 
     private readonly InitialUserAuditLogger $auditLogger;
@@ -272,8 +266,7 @@ class InitialUserProvisioner implements ResettableCacheInterface
     private function insertUser(PDO $pdo, string $profile, array $data): array
     {
         $plain = (string) $data['plainPassword'];
-        $cost = self::resolveBcryptCost();
-        $hash = password_hash($plain, PASSWORD_BCRYPT, ['cost' => $cost]);
+        $hash = PasswordTimingEqualizer::hashForProvisioning($plain);
         $cCn = trim($data['firstName'] . ' ' . $data['lastName']);
         $now = date('Y-m-d H:i:s');
 
@@ -321,13 +314,7 @@ class InitialUserProvisioner implements ResettableCacheInterface
      */
     private function ensureSystemDaemon(PDO $pdo, string $profile): void
     {
-        $randomSecret = bin2hex(random_bytes(32));
-        $dummyHash = password_hash(
-            $randomSecret,
-            PASSWORD_BCRYPT,
-            ['cost' => self::resolveBcryptCost()]
-        );
-        unset($randomSecret);
+        $dummyHash = PasswordTimingEqualizer::hashRandomUnusableForProvisioning();
         $now = date('Y-m-d H:i:s');
 
         $daemonData = [

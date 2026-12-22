@@ -150,6 +150,7 @@ final class DatabaseBackupService
                 throw new UnexpectedValueException("Database backup file is empty: {$backupFilePath}");
             }
             BackupStreamIntegrityHelper::assertDeclaredTablesRestored($expectedTables, $snapshotTables);
+            BackupStreamIntegrityHelper::assertDeclaredRowCountsRestored($this->pdo, $expectedTables);
             if ($isFullSnapshot) {
                 $executed += $this->dropTablesAbsentFromSnapshot($driver, $snapshotTables);
             }

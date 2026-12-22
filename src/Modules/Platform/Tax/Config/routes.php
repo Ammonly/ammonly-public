@@ -43,6 +43,10 @@ return [
         ->middleware(AuthenticatedOnlyMiddleware::class)
         ->action([TaxHtmxController::class, 'tabSettings']),
 
+    Route::post('/htmx/tax/settings-save')
+        ->middleware(AuthenticatedOnlyMiddleware::class)
+        ->action([TaxHtmxController::class, 'settingsSave']),
+
     Route::get('/htmx/tax/tab-simulator')
         ->middleware(AuthenticatedOnlyMiddleware::class)
         ->action([TaxHtmxController::class, 'tabSimulator']),

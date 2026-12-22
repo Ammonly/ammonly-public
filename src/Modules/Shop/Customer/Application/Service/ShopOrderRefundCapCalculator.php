@@ -45,6 +45,7 @@ final readonly class ShopOrderRefundCapCalculator
         $optCols = [
             'status', 'payment_status', 'discount_gross', 'total_gross',
             'shipping_cost_gross', 'delivered_at', 'updated_at',
+            'billing_country', 'shipping_country',
         ];
         $extra = array_values(array_filter($optCols, static fn(string $c): bool => isset($cols[$c])));
         $select = '`id`, `order_number`, `created_at`'

@@ -182,6 +182,33 @@ return [
             'uitype' => 1001,
             'sort_order' => 210,
         ],
+        'input_pattern' => [
+            'label' => 'Input Pattern & Format Rules',
+            'uitype' => 1001,
+            'placeholder' => '^(?:<:nip:>|<:pesel:>)$',
+            'sort_order' => 220,
+        ],
+        'ui_widget' => [
+            'label' => 'UI/UX Input Widget',
+            'uitype' => 6001,
+            'picklist_id' => 292,
+            'default_value' => 'default',
+            'sort_order' => 230,
+        ],
+        'duplicate_matcher' => [
+            'label' => 'Duplicate Matching Mechanism',
+            'uitype' => 6001,
+            'picklist_id' => 293,
+            'default_value' => 'exact_normalized',
+            'sort_order' => 240,
+        ],
+        'duplicate_mode' => [
+            'label' => 'Duplicate Policy',
+            'uitype' => 6001,
+            'picklist_id' => 294,
+            'default_value' => 'none',
+            'sort_order' => 250,
+        ],
         'special_access' => [
             'label' => 'Special Access',
             'uitype' => 6001,

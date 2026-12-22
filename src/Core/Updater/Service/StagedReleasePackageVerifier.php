@@ -90,7 +90,8 @@ final readonly class StagedReleasePackageVerifier
             $currentVersion,
             $stateService->resolveCurrentEpoch(),
             $activeTierName,
-            $allowUnsupportedJump
+            $allowUnsupportedJump,
+            $stateService->resolveActiveHotfixIds()
         );
         if ($errors !== []) {
             throw new UpdaterException('Manifest validation failed: ' . implode('; ', $errors));

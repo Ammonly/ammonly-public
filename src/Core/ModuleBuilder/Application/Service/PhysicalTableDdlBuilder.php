@@ -241,8 +241,19 @@ final readonly class PhysicalTableDdlBuilder
 
     private function normalizeRecordIdSqlType(string $recordIdSqlType): string
     {
-        return str_contains(strtoupper($recordIdSqlType), 'BIGINT')
-            ? self::SQL_BIGINT_UNSIGNED : self::SQL_INT_UNSIGNED;
+        $upper = strtoupper(trim($recordIdSqlType));
+        if ($upper === '') {
+            return self::SQL_INT_UNSIGNED;
+        }
+        $width = match (true) {
+            str_contains($upper, 'TINYINT')   => 'TINYINT',
+            str_contains($upper, 'SMALLINT')  => 'SMALLINT',
+            str_contains($upper, 'MEDIUMINT') => 'MEDIUMINT',
+            str_contains($upper, 'BIGINT')    => 'BIGINT',
+            default                           => 'INT',
+        };
+
+        return str_contains($upper, 'UNSIGNED') ? ($width . ' UNSIGNED') : $width;
     }
 
     /**

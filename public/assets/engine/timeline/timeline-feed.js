@@ -29,7 +29,8 @@
         uitype_id: 'Field type (UiType)', view_scope: 'Visibility in views', record_limit: 'Record limit',
         port: 'Port', host: 'Host / IP', protocol: 'Protocol', ip_address: 'Primary IP address',
         secondary_ip: 'Secondary IP address', stratum: 'Stratum', category: 'Category',
-        setting_key: 'Setting key', setting_value: 'Setting value'
+        setting_key: 'Setting key', setting_value: 'Setting value',
+        picklist_value_lock_policy: 'Picklist Value Lock Policy'
     };
     const STATUS_BADGES = {
         active: 'Active', inactive: 'Inactive', planned: 'Planned', in_progress: 'In progress',

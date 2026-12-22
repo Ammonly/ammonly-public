@@ -117,18 +117,16 @@ final class InventoryItemsHtmxController
 
         $currencies = $this->currencyResolver->getActiveCurrencies();
         $baseCurrency = $this->currencyResolver->resolveBaseCurrencyCode($currencies);
-        $defaultCurrency = $currencies[0] ?? [
-            'code' => $baseCurrency, 'symbol' => $baseCurrency, 'exchange_rate' => 1.0,
-        ];
+        $defCurr = $currencies[0] ?? ['code' => $baseCurrency, 'symbol' => $baseCurrency, 'exchange_rate' => 1.0];
         $currencyCode = $modes['enable_currencies']
-            ? (string) ($items[0]['currency'] ?? $defaultCurrency['code']) : $baseCurrency;
+            ? (string) ($items[0]['currency'] ?? $defCurr['code']) : $baseCurrency;
         $exchangeRate = $modes['enable_currencies']
-            ? (float) ($items[0]['exchange_rate'] ?? $defaultCurrency['exchange_rate']) : 1.0;
+            ? (float) ($items[0]['exchange_rate'] ?? $defCurr['exchange_rate']) : 1.0;
 
-        $currencyRates = $this->currencyResolver->buildCurrencyRatesMap($currencies);
         $calculated = $this->calculationService->calculateItemsSummary(
-            $items, $currencyCode, $exchangeRate,
-            $modes['enable_discounts'], $modes['enable_taxes'], $modes['enable_currencies'], $currencyRates
+            $items, $currencyCode, $exchangeRate, $modes['enable_discounts'],
+            $modes['enable_taxes'], $modes['enable_currencies'],
+            $this->currencyResolver->buildCurrencyRatesMap($currencies)
         );
         $envelope = $this->viewModelBuilder->buildContextEnvelope(
             $modes, $currencies, $currencyCode, $exchangeRate, $features, $baseCurrency
@@ -200,11 +198,8 @@ final class InventoryItemsHtmxController
             $effectiveGuard = $this->resolveEffectiveGuard();
             $features = $this->viewModelBuilder->detectActiveFeatures();
             $catalog = $this->catalogProvider->getCatalogItems(
-                $features['products'] ?? false,
-                $features['services'] ?? false,
-                $features['digitals'] ?? false,
-                $ctx,
-                $effectiveGuard
+                $features['products'] ?? false, $features['services'] ?? false,
+                $features['digitals'] ?? false, $ctx, $effectiveGuard
             );
             $rawItems = $this->rowHydrator->hydrateItemsFromRequest($submittedItems, $catalog);
 
@@ -215,6 +210,8 @@ final class InventoryItemsHtmxController
             $body['tax_mode'] = $modes['tax_mode'];
             $body['currency_mode'] = $modes['currency_mode'];
             [$currencies, $currencyCode, $exchangeRate, $currencyRates] = $this->resolveCurrencyState($body, $modes);
+            $body['resolved_currency'] = $currencyCode;
+            $body['resolved_exchange_rate'] = $exchangeRate;
 
             if ((bool) $modes['enable_currencies'] && $modes['currency_mode'] === 'global') {
                 foreach ($rawItems as &$item) {
@@ -250,7 +247,11 @@ final class InventoryItemsHtmxController
                 ]
             );
             $triggerPayload = [
-                'recordUpdated' => ['id' => $recordId, 'module' => $moduleName, 'summary' => $calculated['summary']],
+                'recordUpdated' => [
+                    'id' => $recordId, 'module' => $moduleName,
+                    'currency' => $currencyCode, 'exchange_rate' => $exchangeRate,
+                    'summary' => $calculated['summary'],
+                ],
             ];
 
             return $this->htmlResponse($this->twig->render(self::TEMPLATE_ITEMS_TABLE, $viewParams))
@@ -371,11 +372,8 @@ final class InventoryItemsHtmxController
     {
         $features = $this->viewModelBuilder->detectActiveFeatures();
         $catalog = $this->catalogProvider->getCatalogItems(
-            $features['products'] ?? false,
-            $features['services'] ?? false,
-            $features['digitals'] ?? false,
-            $ctx,
-            $this->resolveEffectiveGuard()
+            $features['products'] ?? false, $features['services'] ?? false,
+            $features['digitals'] ?? false, $ctx, $this->resolveEffectiveGuard()
         );
         $rawItems = (isset($body['items']) && is_array($body['items'])) ? array_values($body['items']) : [];
         $rawItems = $this->rowHydrator->hydrateItemsFromRequest($rawItems, $catalog);

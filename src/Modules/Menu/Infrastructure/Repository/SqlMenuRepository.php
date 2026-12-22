@@ -84,8 +84,8 @@ final class SqlMenuRepository implements MenuRepositoryInterface, ResettableCach
      */
     private function fetchRawRows(string $profile): array
     {
-        $tier = AppTier::tryFromProfile($profile) ?? AppTier::fromPrefix($this->tablePrefix);
-        $dedicatedTable = $tier->menuTable();
+        $tier = AppTier::tryFromProfile($profile) ?? AppTier::tryFromPrefix($this->tablePrefix);
+        $dedicatedTable = $tier !== null ? $tier->menuTable() : ($this->tablePrefix . 'core_menu_records');
         if (!$this->tableExists($dedicatedTable)) {
             $dedicatedTable = $this->tablePrefix . 'core_menu_records';
         }

@@ -271,9 +271,9 @@ if (array_key_exists('wid', $payload) && (!is_int($payload['wid']) || $payload['
     renderGateError(400, 'Invalid Payload', 'The workflow identifier is invalid.');
 }
 
-$configuredIngestDir = trim((string) (getenv('AMMONLY_GATE_INGEST_DIR') ?: ''));
+$configuredIngestDir = trim((string) (getenv('AMMONLY_GATE_INGEST_DIR') ?: ($_ENV['AMMONLY_GATE_INGEST_DIR'] ?? '')));
 $bufferDir = $configuredIngestDir !== ''
-    ? $configuredIngestDir
+    ? rtrim($configuredIngestDir, '/\\')
     : dirname(__DIR__, 2) . '/storage/runtime/ingest';
 
 $replayId = isset($payload['nonce']) && is_string($payload['nonce']) && $payload['nonce'] !== ''

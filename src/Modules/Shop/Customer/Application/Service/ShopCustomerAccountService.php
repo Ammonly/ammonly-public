@@ -56,7 +56,7 @@ final readonly class ShopCustomerAccountService
             id: 0,
             username: $dto->email,
             email: strtolower($dto->email),
-            passwordHash: password_hash($dto->password, PasswordTimingEqualizer::defaultAlgorithm()),
+            passwordHash: PasswordTimingEqualizer::hash($dto->password),
             firstName: $dto->firstName !== '' ? $dto->firstName : null,
             lastName: $dto->lastName !== '' ? $dto->lastName : null,
             phone: $dto->phone !== '' ? $dto->phone : null,
@@ -104,7 +104,7 @@ final readonly class ShopCustomerAccountService
         }
         $algo = PasswordTimingEqualizer::defaultAlgorithm();
         if (password_needs_rehash($customer->passwordHash, $algo)) {
-            $customer->passwordHash = password_hash($password, $algo);
+            $customer->passwordHash = PasswordTimingEqualizer::hash($password);
             $this->customerRepository->update($customer);
         }
 
@@ -129,7 +129,7 @@ final readonly class ShopCustomerAccountService
             throw new InvalidArgumentException(sprintf('Password must be at least %d characters long.', $minLen));
         }
 
-        $customer->passwordHash = password_hash($dto->password, PasswordTimingEqualizer::defaultAlgorithm());
+        $customer->passwordHash = PasswordTimingEqualizer::hash($dto->password);
         $customer->status = ShopCustomer::STATUS_ACTIVE;
         $customer->firstName = $dto->firstName !== '' ? $dto->firstName : $customer->firstName;
         $customer->lastName = $dto->lastName !== '' ? $dto->lastName : $customer->lastName;
@@ -263,7 +263,7 @@ final readonly class ShopCustomerAccountService
                 sprintf('New password must be at least %d characters long.', $minLen)
             );
         }
-        $customer->passwordHash = password_hash($dto->newPassword, PasswordTimingEqualizer::defaultAlgorithm());
+        $customer->passwordHash = PasswordTimingEqualizer::hash($dto->newPassword);
 
         return true;
     }

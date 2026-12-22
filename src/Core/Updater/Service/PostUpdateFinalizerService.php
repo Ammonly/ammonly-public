@@ -9,17 +9,14 @@ namespace App\Core\Updater\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Service\MetadataCompilerService;
-use App\Core\Installer\Service\ExtensionOverlayProvisioner;
-use App\Core\Installer\Service\MetadataCatalogSyncService;
-use App\Core\Installer\Service\ModuleAssetPublisher;
-use App\Core\Installer\Service\TierPhysicalTableSynchronizer;
-use App\Core\Tier\Application\Service\TierStoragePathResolver;
-use App\Core\Tier\Domain\Model\AppTier;
-use App\Core\Tier\Domain\Service\TierRegistry;
-use App\Core\Updater\Dto\SchemaDriftItemDto;
-use App\Core\Updater\Dto\UpdateManifestDto;
-use App\Core\Updater\Exception\UpdaterException;
-use App\Core\Updater\Infrastructure\Repository\SqlSystemPatchRepository;
+use App\Core\Installer\Service\{
+    ExtensionOverlayProvisioner, MetadataCatalogSyncService, ModuleAssetPublisher, TierPhysicalTableSynchronizer
+};
+use App\Core\Tier\{Application\Service\TierStoragePathResolver, Domain\Model\AppTier, Domain\Service\TierRegistry};
+use App\Core\Updater\{
+    Dto\SchemaDriftItemDto, Dto\UpdateManifestDto, Exception\UpdaterException,
+    Infrastructure\Repository\SqlSystemPatchRepository
+};
 use Exception;
 use PDO;
 use RuntimeException;
@@ -27,14 +24,14 @@ use RuntimeException;
 /**
  * Orchestrates post-update database schema self-healing, declarative metadata catalog repair,
  * multi-tier physical table synchronization, and module frontend asset publishing/pruning.
- *
- * @package App\Core\Updater\Service
  */
 final class PostUpdateFinalizerService
 {
     private bool $isolateSubprocess = false;
     private ?string $dbAdminUser = null;
     private ?string $dbAdminPass = null;
+    /** @var list<string> */
+    private array $preservedRetiredTables = [];
 
     public function __construct(
         private readonly string $projectRoot,
@@ -49,6 +46,7 @@ final class PostUpdateFinalizerService
 
     public function withSubprocessIsolation(?string $dbAdminUser = null, ?string $dbAdminPass = null): self
     {
+        class_exists(SubprocessFinalizerBridge::class);
         $clone = clone $this;
         $clone->isolateSubprocess = true;
         $clone->dbAdminUser = $dbAdminUser;
@@ -118,14 +116,10 @@ final class PostUpdateFinalizerService
 
     public static function supersedeCoveredHotfixes(?PDO $pdo, UpdateManifestDto $manifest, AppTier $tier): void
     {
-        if ($pdo === null) {
-            return;
-        }
+        if ($pdo === null) { return; }
         $paths = array_map(static fn(array $f): string => $f['target_path'], $manifest->filesAddOrUpdate);
-        (new SqlSystemPatchRepository($pdo, $tier->prefix()))->markSupersededByRelease(
-            $manifest->version,
-            [...$paths, ...$manifest->filesDelete]
-        );
+        (new SqlSystemPatchRepository($pdo, $tier->prefix()))
+            ->markSupersededByRelease($manifest->version, [...$paths, ...$manifest->filesDelete]);
     }
 
     public static function verifyArchivePackageBindings(UpdateManifestDto $manifest, string $immutableZip): void
@@ -150,7 +144,8 @@ final class PostUpdateFinalizerService
 
     /**
      * @return array{schema_applied: int, schema_failed: int, metadata_synced: bool, tiers_synced: bool,
-     *     assets_published: int, gateway_config_updated: bool, compose_stack_updated?: bool}
+     *     assets_published: int, gateway_config_updated: bool, compose_stack_updated?: bool,
+     *     preserved_retired_tables?: list<string>}
      * @throws UpdaterException
      */
     public function finalize(): array
@@ -158,12 +153,11 @@ final class PostUpdateFinalizerService
         if ($this->shouldRunInIsolatedSubprocess()) {
             return $this->runIsolatedSubprocessFinalizer();
         }
+        $this->preservedRetiredTables = [];
         [$schemaApplied, $schemaFailed] = $this->runSchemaSynchronization();
         \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::resetCache();
         $metadataSynced = $this->runMetadataSynchronization();
         $tiersSynced = $this->runTierSynchronization($metadataSynced);
-        $this->backfillCoOwnerTables();
-        $this->migrateMailCredentialAad();
         $this->synchronizeRecordScopeIndexes();
         $this->synchronizeSearchIndexes();
         $this->runExtensionOverlayProvisioning();
@@ -182,6 +176,7 @@ final class PostUpdateFinalizerService
             'assets_published' => $assetsPublished,
             'gateway_config_updated' => $gatewayUpdated,
             'compose_stack_updated' => $composeUpdated,
+            'preserved_retired_tables' => $this->preservedRetiredTables,
         ];
     }
 
@@ -205,7 +200,7 @@ final class PostUpdateFinalizerService
     {
         return $this->isolateSubprocess
             && PHP_SAPI === 'cli'
-            && getenv(LegacyInMemoryFinalizerBridge::ENV_FINALIZE_ROOT) === false
+            && getenv(SubprocessFinalizerBridge::ENV_FINALIZE_ROOT) === false
             && $this->schemaSynchronizer === null
             && $this->metadataSyncService === null
             && $this->pdo !== null
@@ -213,18 +208,10 @@ final class PostUpdateFinalizerService
             && is_file($this->projectRoot . '/vendor/autoload.php');
     }
 
-    /**
-     * @return array{schema_applied: int, schema_failed: int, metadata_synced: bool, tiers_synced: bool,
-     *     assets_published: int, gateway_config_updated: bool, compose_stack_updated?: bool}
-     */
     private function runIsolatedSubprocessFinalizer(): array
     {
-        return LegacyInMemoryFinalizerBridge::runSubprocess(
-            $this->projectRoot,
-            $this->profile,
-            $this->publishModuleAssets,
-            $this->dbAdminUser,
-            $this->dbAdminPass
+        return SubprocessFinalizerBridge::runSubprocess(
+            $this->projectRoot, $this->profile, $this->publishModuleAssets, $this->dbAdminUser, $this->dbAdminPass
         );
     }
 
@@ -270,16 +257,18 @@ final class PostUpdateFinalizerService
     {
         if ($this->metadataSyncService !== null) {
             $this->metadataSyncService->sync(null, purgeCache: false);
+            $this->preservedRetiredTables = $this->metadataSyncService->getLastPreservedRetiredTables();
 
             return true;
         }
         if ($this->pdo === null || (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
             return false;
         }
-
         $synced = false;
         try {
-            (new MetadataCatalogSyncService($this->pdo, $this->projectRoot))->sync(null, purgeCache: false);
+            $sync = new MetadataCatalogSyncService($this->pdo, $this->projectRoot);
+            $sync->sync(null, purgeCache: false);
+            $this->preservedRetiredTables = $sync->getLastPreservedRetiredTables();
             $synced = true;
         } catch (RuntimeException $e) {
             error_log('PostUpdateFinalizerService metadata sync warning: ' . $e->getMessage());
@@ -315,37 +304,6 @@ final class PostUpdateFinalizerService
             $pdo,
             $explicitTier,
             'core_module_records'
-        );
-    }
-
-    /** Co-owners written only to the legacy JSON column are copied into the co-owner table (access source). */
-    private function backfillCoOwnerTables(): void
-    {
-        if ($this->pdo === null || (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
-            return;
-        }
-        $backfill = new \App\Core\Engine\Infrastructure\Repository\CoOwnerTableBackfillService($this->pdo);
-        foreach ($this->locallyHostedTiers($this->pdo) as $tier) {
-            try {
-                $backfill->backfillTier($tier->prefix());
-            } catch (\PDOException $e) {
-                error_log('PostUpdateFinalizerService co-owner backfill notice: ' . $e->getMessage());
-            }
-        }
-    }
-
-    private function migrateMailCredentialAad(): void
-    {
-        if ($this->pdo === null) {
-            return;
-        }
-        $tiers = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
-            ? AppTier::cases()
-            : $this->locallyHostedTiers($this->pdo);
-        \App\Modules\Mail\Application\Service\Security\MailCredentialAadMigrationService::migrateHostedTiers(
-            $this->pdo,
-            $this->projectRoot,
-            $tiers
         );
     }
 

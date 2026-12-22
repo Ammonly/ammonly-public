@@ -12,6 +12,7 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Transformer\CounterpartyRolesTransformer;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use PDO;
 
@@ -121,7 +122,14 @@ final readonly class Relation360RowProjector
                 $totalHours += $hrs;
                 $hasHours = true;
             }
-            $authorized[] = $this->formatSummaryItem($readableRow, $targetMod, $route, $amt, $hrs, $canEditRow);
+            $item = $this->formatSummaryItem($readableRow, $targetMod, $route, $amt, $hrs, $canEditRow);
+            if (($def['_parent_module'] ?? '') === 'companies' && (int) ($def['_parent_id'] ?? 0) > 0) {
+                $item['party_roles'] = CounterpartyRolesTransformer::resolveCompanyRoles(
+                    $row,
+                    (int) $def['_parent_id']
+                );
+            }
+            $authorized[] = $item;
         }
 
         $modLabel = trim((string) ($def['target_module_label'] ?? ''));

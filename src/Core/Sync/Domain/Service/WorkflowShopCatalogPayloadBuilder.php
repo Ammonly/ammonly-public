@@ -33,7 +33,7 @@ final readonly class WorkflowShopCatalogPayloadBuilder
      * @param array{
      *     supplier: array<int, int>, category: array<int, int>, skuImage: array<string, string>,
      *     skuCatSlug: array<string, string>, catBySlug: array<string, int>,
-     *     taxRatesById?: array<int, float>
+     *     taxRatesById?: array<int, float>, taxClassesById?: array<int, string>
      * } $maps
      * @param array<string, mixed> $defaults
      * @return array{0: array<string, mixed>, 1: bool}
@@ -52,6 +52,7 @@ final readonly class WorkflowShopCatalogPayloadBuilder
         $modMeta = $this->resolveItemModuleMetadata($isProduct, $defaults);
         $sku = trim((string) ($row['sku'] ?? ''));
         $taxRate = $this->resolveItemTaxRate($row, $maps['taxRatesById'] ?? [], $modMeta);
+        $taxClass = $this->resolveItemTaxClass($row, $maps['taxClassesById'] ?? []);
         $gross = round((float) ($row['sales_price'] ?? 0.0), 2);
         $net = round($gross / (1.0 + ($taxRate / 100.0)), 2);
         [$shopSupId, $shopCatId, $hasCat] = $this->resolveItemLinks(
@@ -67,6 +68,7 @@ final readonly class WorkflowShopCatalogPayloadBuilder
             'sales_price_gross'  => $gross,
             'sales_price_net'    => $net,
             'tax_rate'           => $taxRate,
+            'tax_class'          => $taxClass,
             'currency'           => $this->resolveItemCurrency($row, $modMeta),
             'unit'               => $this->resolveItemUnit($row, $modMeta),
             'is_for_sale'        => $flags['for_sale'],
@@ -245,6 +247,17 @@ final readonly class WorkflowShopCatalogPayloadBuilder
         return isset($meta['default_tax_rate']) && is_numeric($meta['default_tax_rate'])
             ? (float) $meta['default_tax_rate']
             : 0.0;
+    }
+
+    /** @param array<string, mixed> $row @param array<int, string> $taxClassesById */
+    private function resolveItemTaxClass(array $row, array $taxClassesById): string
+    {
+        if (!empty($row['tax_class']) && is_string($row['tax_class'])) {
+            return strtolower(trim($row['tax_class']));
+        }
+        $taxId = (int) ($row['tax_rate_id'] ?? ($row['default_tax_rate_id'] ?? 0));
+
+        return ($taxId > 0 && isset($taxClassesById[$taxId])) ? $taxClassesById[$taxId] : 'standard';
     }
 
     /**

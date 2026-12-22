@@ -43,14 +43,17 @@ final readonly class HtmxRecordWorkspaceDispatcher
 
         return match (true) {
             preg_match('#^/htmx/engine/([a-zA-Z0-9_-]+)/(\d+)/tab/([a-zA-Z0-9_-]+)$#', $path, $m) === 1
-                => $isGet ? $this->renderLazyTab($request, $m[1], (int) $m[2], $m[3], $context)
-                    : $this->methodNotAllowedResponse(),
+                => $isGet ? $this->renderLazyTab(
+                    $request, HtmxEngineDispatchHandler::normalizeModuleSlug($m[1]), (int) $m[2], $m[3], $context
+                ) : $this->methodNotAllowedResponse(),
             preg_match('#^/htmx/engine/([a-zA-Z0-9_-]+)/(\d+)/section-form/(\d+)$#', $path, $m) === 1
-                => $isGet ? $this->renderInlineSectionForm($request, $m[1], (int) $m[2], (int) $m[3], $context)
-                    : $this->methodNotAllowedResponse(),
+                => $isGet ? $this->renderInlineSectionForm(
+                    $request, HtmxEngineDispatchHandler::normalizeModuleSlug($m[1]), (int) $m[2], (int) $m[3], $context
+                ) : $this->methodNotAllowedResponse(),
             preg_match('#^/htmx/engine/([a-zA-Z0-9_-]+)/bulk-edit-form$#', $path, $m) === 1
-                => $isGet ? $this->renderBulkEditForm($request, $m[1], $context)
-                    : $this->methodNotAllowedResponse(),
+                => $isGet ? $this->renderBulkEditForm(
+                    $request, HtmxEngineDispatchHandler::normalizeModuleSlug($m[1]), $context
+                ) : $this->methodNotAllowedResponse(),
             default => null,
         };
     }

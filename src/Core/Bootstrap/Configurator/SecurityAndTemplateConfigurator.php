@@ -259,11 +259,11 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
 
         $useHost = $isHttps && TierOriginIsolationPolicyEvaluator::shouldUseHostCookiePrefix($pdo, $tier->prefix());
         $cookieName = $tier->effectiveSessionCookieName($isHttps, $useHost);
-        $idle = \App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver::getInt(
-            'session_idle_timeout', $pdo, $tier->prefix(), 900
+        $idle = \App\Core\Session\Application\Service\SessionLifetimePolicyResolver::resolveIdleTimeout(
+            $pdo, $tier->prefix()
         );
-        $abs = \App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver::getInt(
-            'session_absolute_lifetime_seconds', $pdo, $tier->prefix(), 43200
+        $abs = \App\Core\Session\Application\Service\SessionLifetimePolicyResolver::resolveAbsoluteLifetime(
+            $pdo, $tier->prefix()
         );
         $sessionHandler = new SqlSessionHandler($pdo, $tier->prefix(), $idle, $abs, $this->sessionStrictUa);
         return new Session([

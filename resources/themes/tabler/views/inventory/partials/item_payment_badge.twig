@@ -1,0 +1,21 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/inventory/partials/item_payment_badge.twig
+  @description Compact hidden-details hover icon displaying per-line settled payment breakdown.
+#}
+{% set line_paid = item.paid_amount|default(0) %}
+{% if line_paid > 0 or (item.payment_details_json is defined and item.payment_details_json != '') %}
+    {% set line_gross = item.gross_amount|default(0) %}
+    {% set is_line_fully_paid = line_gross > 0 and line_paid >= line_gross %}
+    {% set pay_tip %}
+        {{ 'Settled on line'|trans('invoices')|default('Settled on line') }}:
+        {{ line_paid|user_number(2) }} / {{ line_gross|user_number(2) }} {{ item_curr }}
+    {% endset %}
+    <span class="input-group-text px-1 {{ is_line_fully_paid ? 'text-success' : 'text-warning' }}"
+          data-bs-toggle="tooltip"
+          title="{{ pay_tip|trim|e('html_attr') }}"
+          aria-label="{{ pay_tip|trim|e('html_attr') }}">
+        <i class="bi {{ is_line_fully_paid ? 'bi-check-circle-fill' : 'bi-cash-coin' }}"></i>
+    </span>
+{% endif %}

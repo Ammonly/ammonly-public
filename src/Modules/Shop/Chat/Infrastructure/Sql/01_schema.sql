@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS `s_mod_product_chats_records` (
   `source` varchar(40) NOT NULL DEFAULT 'shop_pdp',
   `is_public_faq` tinyint(1) NOT NULL DEFAULT 0,
   `crm_inquiry_id` int(10) unsigned DEFAULT NULL,
+  `is_ephemeral` tinyint(1) unsigned NOT NULL DEFAULT 0,
+  `ephemeral_expires_at` datetime DEFAULT NULL,
   `special_access` tinyint(3) unsigned NOT NULL DEFAULT 1,
   `subject` varchar(255) DEFAULT NULL,
   `status` enum('open','answered','closed') NOT NULL DEFAULT 'open',
@@ -43,6 +45,7 @@ CREATE TABLE IF NOT EXISTS `s_mod_product_chats_records` (
   KEY `idx_chat_crm` (`crm_inquiry_id`),
   KEY `idx_chat_contact` (`contact_id`),
   KEY `idx_chat_faq` (`is_public_faq`, `product_id`),
+  KEY `idx_chat_ephemeral` (`is_ephemeral`, `ephemeral_expires_at`),
   KEY `idx_s_mod_product_chats_records_shared` (`is_shared`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -65,4 +68,23 @@ CREATE TABLE IF NOT EXISTS `s_mod_product_chat_messages_records` (
   KEY `idx_chat_msg_crm` (`crm_message_id`),
   CONSTRAINT `fk_chat_msg_parent` FOREIGN KEY (`chat_id`)
     REFERENCES `s_mod_product_chats_records` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Table: s_mod_public_product_faq_records (PII-free public product Q&A projection populated via Panel)
+CREATE TABLE IF NOT EXISTS `s_mod_public_product_faq_records` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `crm_inquiry_id` int(10) unsigned NOT NULL,
+  `product_id` int(10) unsigned NOT NULL,
+  `crm_product_id` int(10) unsigned DEFAULT NULL,
+  `question` text NOT NULL,
+  `answer` text NOT NULL,
+  `author_initials` varchar(16) NOT NULL DEFAULT '',
+  `language_code` varchar(12) NOT NULL DEFAULT '*',
+  `answered_at` datetime DEFAULT NULL,
+  `special_access` tinyint(3) unsigned NOT NULL DEFAULT 1,
+  `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
+  `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_s_pub_faq_crm_inq` (`crm_inquiry_id`),
+  KEY `idx_s_pub_faq_prod` (`special_access`, `product_id`, `answered_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

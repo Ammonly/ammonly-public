@@ -41,8 +41,10 @@
                     {{ 'contact_success_title'|trans('shop')|default('Thank you! Your inquiry has been received.') }}
                 </div>
                 <p class="small mb-0">
-                    {{ 'contact_success_ref_label'|trans('shop')|default('Reference number:') }}
-                    <strong class="font-monospace">{{ ticket_ref|default('INQ-00001')|e('html') }}</strong>.
+                    {% if ticket_ref is defined and ticket_ref is not empty %}
+                        {{ 'contact_success_ref_label'|trans('shop')|default('Reference number:') }}
+                        <strong class="font-monospace">{{ ticket_ref|e('html') }}</strong>.
+                    {% endif %}
                     {{ 'contact_success_body'|trans('shop')|default(
                         'Our customer service team will reply to the provided email address.'
                     ) }}
@@ -65,6 +67,9 @@
               hx-swap="outerHTML"
               data-shop-htmx-form>
             {{ csrf_field() }}
+            <div class="d-none" aria-hidden="true">
+                <input type="text" name="website" value="" tabindex="-1" autocomplete="off">
+            </div>
             <div class="row g-3">
                 <div class="col-md-6">
                     <label class="form-label small fw-bold shop-text-heading" for="shop-contact-name">

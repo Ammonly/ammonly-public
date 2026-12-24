@@ -13,6 +13,7 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Model\TierDescriptor;
+use App\Core\Tier\Domain\Model\TierResidencyMode;
 use App\Core\Tier\Domain\Repository\ClusterTierRegistryRepositoryInterface;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
@@ -150,31 +151,35 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
         if (!$this->pdo instanceof PDO) {
             return;
         }
-
+        $tierCols = SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::controlPlaneTiersTable());
+        $hasResidency = isset($tierCols['residency_mode']);
+        $residencySql = $hasResidency ? '`residency_mode` = :res_mode, ' : '';
         $stmt = $this->pdo->prepare(
             self::updateTiersPrefix()
-            . 'SET `environment` = :env, `topology_mode` = :mode, `pairing_status` = :status, '
+            . 'SET `environment` = :env, `topology_mode` = :mode, `pairing_status` = :status, ' . $residencySql
             . '`web_url` = :web, `api_base_url` = :api, `api_doc_url` = :doc, '
             . '`node_uuid` = :uuid, `node_fingerprint` = :fp, `node_public_key` = :pub, '
             . '`tls_cert_fingerprint` = :tls, `paired_at` = :paired, `last_heartbeat_at` = :hb, '
-            . '`is_active` = 1, `special_access` = 1 '
-            . self::WHERE_ID_CLAUSE
+            . '`is_active` = 1, `special_access` = 1 ' . self::WHERE_ID_CLAUSE
         );
-        $stmt->execute([
-            ':env'    => (string) ($attributes['environment'] ?? 'production'),
-            ':mode'   => 'remote',
-            ':status' => 'paired',
-            ':web'    => (string) ($attributes['web_url'] ?? ''),
-            ':api'    => (string) ($attributes['api_base_url'] ?? ''),
-            ':doc'    => (string) ($attributes['api_doc_url'] ?? ''),
-            ':uuid'   => $attributes['node_uuid'] ?? null,
-            ':fp'     => $attributes['node_fingerprint'] ?? null,
-            ':pub'    => $attributes['node_public_key'] ?? null,
-            ':tls'    => $attributes['tls_cert_fingerprint'] ?? null,
-            ':paired' => $attributes['paired_at'] ?? null,
-            ':hb'     => $attributes['last_heartbeat_at'] ?? null,
-            ':id'     => $tier->tierId(),
-        ]);
+        $params = [
+            ':env' => (string) ($attributes['environment'] ?? 'production'), ':mode' => 'remote',
+            ':status' => 'paired', ':web' => (string) ($attributes['web_url'] ?? ''),
+            ':api' => (string) ($attributes['api_base_url'] ?? ''),
+            ':doc' => (string) ($attributes['api_doc_url'] ?? ''),
+            ':uuid' => $attributes['node_uuid'] ?? null, ':fp' => $attributes['node_fingerprint'] ?? null,
+            ':pub' => $attributes['node_public_key'] ?? null, ':tls' => $attributes['tls_cert_fingerprint'] ?? null,
+            ':paired' => $attributes['paired_at'] ?? null, ':hb' => $attributes['last_heartbeat_at'] ?? null,
+            ':id' => $tier->tierId(),
+        ];
+        if ($hasResidency) {
+            $rawRes = isset($attributes['residency_mode']) ? (string) $attributes['residency_mode'] : null;
+            $params[':res_mode'] = TierResidencyMode::fromRaw(
+                $rawRes,
+                $tier->descriptor()->defaultRemoteResidencyMode()
+            )->value;
+        }
+        $stmt->execute($params);
     }
 
     public function updateHeartbeatStatus(AppTier $tier, string $pairingStatus, ?string $heartbeatAt): void
@@ -350,8 +355,9 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
         $quotedTable = SqlIdentifierValidator::quote($table);
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
         $indexCol = isset($cols['is_search_indexable']) ? '`is_search_indexable`, ' : '';
+        $resCol = isset($cols['residency_mode']) ? '`residency_mode`, ' : '';
         $extendedSql = 'SELECT `id`, `code`, `name`, `prefix`, `subdomain_prefix`, `environment`, '
-            . '`topology_mode`, `pairing_status`, `web_url`, `api_base_url`, `api_doc_url`, '
+            . "`topology_mode`, `pairing_status`, {$resCol}`web_url`, `api_base_url`, `api_doc_url`, "
             . '`node_uuid`, `node_fingerprint`, `tls_cert_fingerprint`, `paired_at`, `last_heartbeat_at`, '
             . "`description`, `sort_order`, {$indexCol}`is_active`, `special_access` "
             . "FROM {$quotedTable} ORDER BY `sort_order` ASC, `id` ASC";

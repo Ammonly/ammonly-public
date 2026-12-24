@@ -10,6 +10,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Sync\Vault\Application\Policy\TierResidencyPolicy;
+use App\Core\Sync\Vault\Infrastructure\Repository\SqlOnDemandEvictionRepository;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Newsletter\Domain\Repository\ShopNewsletterRepositoryInterface;
 use App\Modules\Shop\Newsletter\Domain\Service\CampaignPublicNameListParser;
@@ -228,8 +230,12 @@ final readonly class SqlShopNewsletterRepository implements ShopNewsletterReposi
             . 'WHERE `id` = :id AND `used_at` IS NULL AND `revoked_at` IS NULL'
         );
         $stmt->execute([':used_at' => $usedAt, ':id' => $tokenId]);
+        $marked = $stmt->rowCount() > 0;
+        if ($marked && (new TierResidencyPolicy($this->pdo))->isOnDemandTier(AppTier::shop(), $this->pdo)) {
+            (new SqlOnDemandEvictionRepository($this->pdo))->purgeConsumedOrExpiredNewsletterTokens(AppTier::shop());
+        }
 
-        return $stmt->rowCount() > 0;
+        return $marked;
     }
 
     public function revokeActiveTokensByEmail(string $email, string $purpose, string $revokedAt): void
@@ -319,10 +325,8 @@ final readonly class SqlShopNewsletterRepository implements ShopNewsletterReposi
         return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
     }
 
-    /**
-     * @param array<string, mixed> $params
-     * @return array<string, mixed>|null
-     */
+    /** @param array<string, mixed> $params
+     *  @return array<string, mixed>|null */
     private function fetchSingleRow(string $table, string $where, array $params): ?array
     {
         $stmt = $this->pdo->prepare("SELECT {$this->eventColumns()} FROM `{$table}` WHERE {$where} LIMIT 1");

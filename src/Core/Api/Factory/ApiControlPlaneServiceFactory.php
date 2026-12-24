@@ -22,6 +22,8 @@ use App\Core\Sharing\Application\Service\SharingFieldPolicyService;
 use App\Core\Sharing\Presentation\Api\SharingPolicyApiController;
 use App\Core\Sync\Application\Service\LocalTierSyncOutboxInboxService;
 use App\Core\Sync\Presentation\Api\SystemSyncOutboxInboxApiController;
+use App\Core\Sync\Vault\Application\Service\PersistentTierVaultQueryService;
+use App\Core\Sync\Vault\Presentation\Api\SystemVaultApiController;
 use App\Core\Template\Application\Importer\ShellTemplatePackageImporter;
 use App\Core\Template\Presentation\Api\ViewTemplateImportApiController;
 use App\Modules\Admin\SystemApi\Presentation\Api\SystemApiAuditAndRollbackController;
@@ -123,6 +125,20 @@ final readonly class ApiControlPlaneServiceFactory
             new \App\Core\Sync\Application\Service\PanelMailServerSyncService($pdo),
             new \App\Core\Sync\Application\Service\NewsletterSystemSyncEndpointService($pdo)
         );
+    }
+
+    /**
+     * Assembles SystemVaultApiController when PDO is available.
+     */
+    public static function createSystemVaultApi(
+        ?CentralEngineApiController $engineApi,
+        ResponseFactoryInterface $factory,
+    ): ?SystemVaultApiController {
+        $pdo = self::extractPdo($engineApi);
+
+        return $pdo !== null
+            ? new SystemVaultApiController($factory, new PersistentTierVaultQueryService($pdo))
+            : null;
     }
 
     /**

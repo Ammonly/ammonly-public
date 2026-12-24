@@ -364,6 +364,12 @@ final readonly class StorefrontLayoutWidgetService
                 null,
                 $this->translator
             ),
+            'B2bLeadModalPluginBlock' => new \App\Modules\Shop\Presentation\Block\B2bLeadModalPluginBlock(
+                $this->twig,
+                $this->configService,
+                null,
+                $this->translator
+            ),
             'ArticleTocPluginBlock' => new ArticleTocPluginBlock($this->translator),
             'ArticlePrevNextPluginBlock' => new ArticlePrevNextPluginBlock($this->translator),
             'BreadcrumbsPluginBlock' => new BreadcrumbsPluginBlock(),

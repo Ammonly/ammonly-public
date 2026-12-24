@@ -16,6 +16,7 @@ use App\Modules\Shop\Customer\Presentation\Api\{
     ShopCustomerAccountApiController, ShopCustomerAuthApiController,
     ShopCustomerTicketsApiController, ShopOrderPdfApiController
 };
+use App\Modules\Shop\Leads\Presentation\Api\ShopLeadSubmissionApiController;
 use App\Modules\Shop\Newsletter\Presentation\Api\ShopNewsletterApiController;
 use App\Modules\Shop\Pages\Presentation\Api\ShopPagesApiController;
 use App\Modules\Shop\Tax\Presentation\Api\ShopTaxApiController;
@@ -36,6 +37,7 @@ final class ShopApiRouteDispatcher implements ResettableCacheInterface
     /** @var array<string, list<int>> */
     private static array $rateBuckets = [];
     private ?ShopNewsletterApiController $newsletterApiController = null;
+    private ?ShopLeadSubmissionApiController $leadApiController = null;
     private ?ShopCustomerTicketsApiController $ticketsApiController = null;
     private ?ShopWishlistApiController $wishlistApiController = null;
     private ?ShopCatalogTranslationApiController $catalogTranslationApiController = null;
@@ -63,6 +65,13 @@ final class ShopApiRouteDispatcher implements ResettableCacheInterface
     {
         $c = clone $this;
         $c->newsletterApiController = $controller;
+        return $c;
+    }
+
+    public function withLeadApiController(?ShopLeadSubmissionApiController $controller): self
+    {
+        $c = clone $this;
+        $c->leadApiController = $controller;
         return $c;
     }
 
@@ -103,6 +112,9 @@ final class ShopApiRouteDispatcher implements ResettableCacheInterface
         $guestSub = new ShopGuestCheckoutApiSubDispatcher(
             $this->guestCheckoutApiController, $this->withCsrf(...), $this->withRateLimit(...)
         );
+        $nlSub = new ShopNewsletterAndLeadApiSubDispatcher(
+            $this->newsletterApiController, $this->leadApiController, $this->withCsrf(...), $this->withRateLimit(...)
+        );
 
         return $transSub->dispatch($path, $method, $request)
             ?? $guestSub->dispatch($path, $method, $request)
@@ -110,33 +122,9 @@ final class ShopApiRouteDispatcher implements ResettableCacheInterface
             ?? $this->dispatchCustomerAuthApi($path, $method, $request)
             ?? $this->dispatchCustomerAccountApi($path, $method, $request)
             ?? $this->dispatchChatApi($path, $method, $request)
-            ?? $this->dispatchNewsletterApi($path, $method, $request)
+            ?? $nlSub->dispatch($path, $method, $request)
             ?? $this->dispatchStorefrontCatalogAndCartApi($path, $method, $request)
             ?? $this->responseFactory->createResponse(404);
-    }
-
-    private function dispatchNewsletterApi(
-        string $path, string $method, ServerRequestInterface $request
-    ): ?ResponseInterface {
-        if ($method !== 'POST' || $this->newsletterApiController === null) {
-            return null;
-        }
-        $ctrl = $this->newsletterApiController;
-        $spec = match ($path) {
-            '/api/v1/shop/newsletter/subscribe'   => ['shop_nl_sub', 15, $ctrl->subscribe(...)],
-            '/api/v1/shop/newsletter/confirm'     => ['shop_nl_confirm', 20, $ctrl->confirm(...)],
-            '/api/v1/shop/newsletter/unsubscribe' => ['shop_nl_unsub', 20, $ctrl->unsubscribe(...)],
-            default                               => null,
-        };
-        if ($spec === null) {
-            return null;
-        }
-        [$bucket, $limit, $handler] = $spec;
-
-        return $this->withCsrf(
-            $request,
-            fn(ServerRequestInterface $req): ResponseInterface => $this->withRateLimit($req, $bucket, $limit, $handler)
-        );
     }
 
     private function dispatchStorefrontCatalogAndCartApi(

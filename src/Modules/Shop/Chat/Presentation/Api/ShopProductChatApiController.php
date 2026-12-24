@@ -11,6 +11,9 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
+use App\Core\Sync\Vault\Application\Policy\TierResidencyPolicy;
+use App\Core\Sync\Vault\Domain\Model\WriteOnlyIntakeReceipt;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
 use App\Modules\Shop\Chat\Application\DTO\ShopChatSendMessageDto;
 use App\Modules\Shop\Chat\Application\DTO\ShopContactInquiryDto;
@@ -52,7 +55,8 @@ final readonly class ShopProductChatApiController
         private TrustedDomainService $trustedDomainService = new TrustedDomainService(),
         private ?bool $liveChatEnabled = null,
         private ?ShopCatalogService $catalogService = null,
-        private StorefrontViewAccessPolicy $viewAccessPolicy = new StorefrontViewAccessPolicy()
+        private StorefrontViewAccessPolicy $viewAccessPolicy = new StorefrontViewAccessPolicy(),
+        private ?TierResidencyPolicy $residencyPolicy = null,
     ) {
     }
 
@@ -129,8 +133,12 @@ final readonly class ShopProductChatApiController
      */
     public function sendMessage(ServerRequestInterface $request, int $productId = 0): ResponseInterface
     {
-        if (!$this->isLiveChatEnabled()) {
-            return $this->jsonError($this->responseFactory, self::LIVE_CHAT_DISABLED_MSG, 403);
+        if ($this->isOnDemandMode() || !$this->isLiveChatEnabled()) {
+            $denyMsg = $this->isOnDemandMode()
+                ? 'Direct anonymous thread mutation is disabled on On-Demand tiers.'
+                : self::LIVE_CHAT_DISABLED_MSG;
+
+            return $this->jsonError($this->responseFactory, $denyMsg, 403);
         }
         $resolvedId = (int) ($request->getAttribute('id') ?? $productId);
         $valResult = $this->validationService->validateRequest($request, ShopChatSendMessageDto::class);
@@ -175,8 +183,12 @@ final readonly class ShopProductChatApiController
      */
     public function getMessages(ServerRequestInterface $request, int $productId = 0): ResponseInterface
     {
-        if (!$this->isLiveChatEnabled()) {
-            return $this->jsonError($this->responseFactory, self::LIVE_CHAT_DISABLED_MSG, 403);
+        if ($this->isOnDemandMode() || !$this->isLiveChatEnabled()) {
+            $denyMsg = $this->isOnDemandMode()
+                ? 'Direct anonymous thread read is disabled on On-Demand tiers.'
+                : self::LIVE_CHAT_DISABLED_MSG;
+
+            return $this->jsonError($this->responseFactory, $denyMsg, 403);
         }
         $resolvedId = (int) ($request->getAttribute('id') ?? $productId);
         $params = $request->getQueryParams();
@@ -271,13 +283,17 @@ final readonly class ShopProductChatApiController
                 requestHost: $safeHost
             );
 
-            return $this->jsonSuccess($this->responseFactory, [
-                'success'        => true,
-                'chat_id'        => $res['chat_id'],
-                'inquiry_number' => $res['inquiry_number'],
-                'thread_token'   => $res['thread_token'],
-                'message_id'     => $res['message_id'],
-            ], 201);
+            $payload = $this->isOnDemandMode()
+                ? WriteOnlyIntakeReceipt::publicAcknowledgement()
+                : [
+                    'success'        => true,
+                    'chat_id'        => $res['chat_id'],
+                    'inquiry_number' => $res['inquiry_number'],
+                    'thread_token'   => $res['thread_token'],
+                    'message_id'     => $res['message_id'],
+                ];
+
+            return $this->jsonSuccess($this->responseFactory, $payload, 201);
         } catch (InvalidArgumentException $e) {
             error_log('[ShopProductChatApiController] submitInquiry validation: ' . $e->getMessage());
 
@@ -297,13 +313,16 @@ final readonly class ShopProductChatApiController
 
         try {
             $result = $this->chatService->submitGeneralInquiry($dto, $customerId);
+            $payload = $this->isOnDemandMode()
+                ? WriteOnlyIntakeReceipt::publicAcknowledgement()
+                : [
+                    'chat_id'      => $result['chat_id'],
+                    'thread_token' => $result['thread_token'],
+                    'message_id'   => $result['message_id'],
+                    'ticket_ref'   => $result['ticket_ref'],
+                ];
 
-            return $this->jsonSuccess($this->responseFactory, [
-                'chat_id'      => $result['chat_id'],
-                'thread_token' => $result['thread_token'],
-                'message_id'   => $result['message_id'],
-                'ticket_ref'   => $result['ticket_ref'],
-            ], 201);
+            return $this->jsonSuccess($this->responseFactory, $payload, 201);
         } catch (InvalidArgumentException $e) {
             error_log('[ShopProductChatApiController] submitContact validation: ' . $e->getMessage());
 
@@ -350,5 +369,10 @@ final readonly class ShopProductChatApiController
     {
         return $this->liveChatEnabled
             ?? RuntimeSettingResolver::getBool('shop.product_live_chat_enabled', default: false);
+    }
+
+    private function isOnDemandMode(): bool
+    {
+        return $this->residencyPolicy?->isOnDemandTier(AppTier::shop()) === true;
     }
 }

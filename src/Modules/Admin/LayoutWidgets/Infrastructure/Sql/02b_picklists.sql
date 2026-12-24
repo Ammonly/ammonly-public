@@ -354,7 +354,9 @@ VALUES
 (130859, 1308, 'google_tag', 'GTAG_GTM', 'Google Tag / Tag Manager',
  59, 'blue', 'bi bi-google', 0, 1, 1, 1, 1),
 (130860, 1308, 'ai_copilot_launcher', 'AI_COPLT', 'AI Copilot Assistant Launcher',
- 60, 'purple', 'bi bi-stars', 0, 1, 1, 1, 1)
+ 60, 'purple', 'bi bi-stars', 0, 1, 1, 1, 1),
+(130861, 1308, 'b2b_lead_modal', 'B2B_LEAD', 'B2B Lead & Partner Inquiry Modal',
+ 61, 'indigo', 'bi bi-person-plus', 0, 1, 1, 1, 1)
 ON DUPLICATE KEY UPDATE
     `value`      = VALUES(`value`),
     `short_code` = VALUES(`short_code`),

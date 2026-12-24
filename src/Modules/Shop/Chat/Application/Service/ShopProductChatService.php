@@ -9,6 +9,8 @@ namespace App\Modules\Shop\Chat\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Sync\Application\Service\ShopSyncOutboxService;
+use App\Core\Sync\Vault\Application\Policy\TierResidencyPolicy;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Chat\Application\DTO\ShopContactInquiryDto;
 use App\Modules\Shop\Chat\Application\DTO\ShopProductQuestionDto;
 use App\Modules\Shop\Chat\Domain\Exception\ShopChatException;
@@ -36,7 +38,8 @@ final readonly class ShopProductChatService
         private PDO $pdo,
         ?ShopProductChatRepositoryInterface $repository = null,
         private ?ShopGuestCustomerProvisioner $guestProvisioner = null,
-        private ?ShopSyncOutboxService $outboxService = null
+        private ?ShopSyncOutboxService $outboxService = null,
+        private ?TierResidencyPolicy $residencyPolicy = null,
     ) {
         $sqlRepo = $repository instanceof SqlShopProductChatRepository
             ? $repository
@@ -124,14 +127,17 @@ final readonly class ShopProductChatService
         array $ctx = []
     ): array {
         $locale = (string) ($ctx['locale'] ?? 'pl');
-        $identity = $this->guestProvisioner?->resolveOrProvisionForInquiry(
+        $skipGuestAccount = $customerId === null
+            && $this->residencyPolicy?->isOnDemandTier(AppTier::shop()) === true;
+        $provisioned = $skipGuestAccount ? null : $this->guestProvisioner?->resolveOrProvisionForInquiry(
             $dto->email,
             $dto->firstName,
             $dto->lastName,
             $dto->phone,
             $customerId,
             $locale
-        ) ?? [
+        );
+        $identity = $provisioned ?? [
             'customer_id'            => $customerId,
             'email'                  => $dto->email,
             'first_name'             => $dto->firstName,

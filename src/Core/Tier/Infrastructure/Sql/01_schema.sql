@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS `p_core_tiers` (
     `environment`          VARCHAR(32)       NOT NULL DEFAULT 'production',
     `topology_mode`        VARCHAR(24)       NOT NULL DEFAULT 'local',
     `pairing_status`       VARCHAR(24)       NOT NULL DEFAULT 'local_active',
+    `residency_mode`       VARCHAR(24)       NOT NULL DEFAULT 'persistent'
+        COMMENT 'control_plane, persistent, on_demand',
     `web_url`              VARCHAR(255)      NOT NULL DEFAULT '',
     `api_base_url`         VARCHAR(255)      NOT NULL DEFAULT '',
     `api_doc_url`          VARCHAR(255)      DEFAULT NULL,
@@ -40,30 +42,30 @@ CREATE TABLE IF NOT EXISTS `p_core_tiers` (
 
 INSERT IGNORE INTO `p_core_tiers` (
     `id`, `code`, `name`, `prefix`, `subdomain_prefix`, `environment`,
-    `topology_mode`, `pairing_status`, `web_url`, `api_base_url`, `api_doc_url`,
+    `topology_mode`, `pairing_status`, `residency_mode`, `web_url`, `api_base_url`, `api_doc_url`,
     `description`, `sort_order`, `is_active`, `special_access`
 ) VALUES
 (
     1, 'panel', 'Panel', 'p_', 'panel', 'production',
-    'local', 'local_active', '/panel', '/api/v1/panel', '/panel/api',
+    'local', 'local_active', 'control_plane', '/panel', '/api/v1/panel', '/panel/api',
     'Global Panel Management Console: administration, identity, and topology',
     10, 1, 1
 ),
 (
     2, 'helpdesk', 'Helpdesk', 'h_', 'helpdesk', 'production',
-    'local', 'local_active', '/helpdesk', '/api/v1/helpdesk', '/helpdesk/api',
+    'local', 'local_active', 'persistent', '/helpdesk', '/api/v1/helpdesk', '/helpdesk/api',
     'Customer Service & Helpdesk Portal: ticketing, communication, and support',
     20, 1, 1
 ),
 (
     3, 'crm', 'CRM', 'c_', 'crm', 'production',
-    'local', 'local_active', '/crm', '/api/v1/crm', '/crm/api',
+    'local', 'local_active', 'persistent', '/crm', '/api/v1/crm', '/crm/api',
     'End-User SaaS CRM Business Application: sales, operations, and inventory',
     30, 1, 1
 ),
 (
     4, 'shop', 'Shop', 's_', 'shop', 'production',
-    'local', 'local_active', '/shop', '/api/v1/shop', '/shop/api',
+    'local', 'local_active', 'persistent', '/shop', '/api/v1/shop', '/shop/api',
     'Public Storefront & E-Commerce Application: products, services, cart, and orders',
     40, 1, 1
 );

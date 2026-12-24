@@ -14,6 +14,7 @@ use App\Core\Access\Infrastructure\Repository\SqlAccessRepository;
 use App\Core\Bootstrap\Provider\UserAndAuthBootstrapProvider;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Event\RecordEventListenerRegistry;
 use App\Core\Translation\Middleware\LocaleDetectionMiddleware;
 use App\Modules\Profiles\Infrastructure\Repository\CachedProfilePermissionRepository;
 use App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository;
@@ -103,7 +104,15 @@ final readonly class SecuritySubsystemInitializer
             ]
         );
 
-        $userAuthProvider = new UserAndAuthBootstrapProvider($this->psr17Factory, $this->session, $tierResolver);
+        $extRegistry = ($context['extensionRegistry'] ?? null) instanceof RecordEventListenerRegistry
+            ? $context['extensionRegistry']
+            : null;
+        $userAuthProvider = new UserAndAuthBootstrapProvider(
+            $this->psr17Factory,
+            $this->session,
+            $tierResolver,
+            $extRegistry
+        );
         [
             $authApiController,
             $mfaApiController,

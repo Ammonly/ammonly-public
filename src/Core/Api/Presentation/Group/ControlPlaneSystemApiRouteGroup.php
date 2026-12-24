@@ -13,6 +13,7 @@ use App\Core\Api\Domain\Model\ApiPlane;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Sync\Presentation\Api\SystemSyncOutboxInboxApiController;
+use App\Core\Sync\Vault\Presentation\Api\SystemVaultApiController;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Admin\SystemApi\Presentation\Api\SystemApiAuditAndRollbackController;
 use App\Modules\Admin\SystemApi\Presentation\Api\SystemApiInspectorController;
@@ -36,6 +37,9 @@ final readonly class ControlPlaneSystemApiRouteGroup
     private const string PATH_SYNC_ACK = '/api/v1/system/sync/ack';
     private const string PATH_SYNC_MAIL_SERVERS = '/api/v1/system/mail-servers/sync';
     private const string PATH_SYNC_NEWSLETTER = '/api/v1/system/sync/newsletter';
+    private const string PATH_VAULT_QUERY = '/api/v1/system/vault/query';
+    private const string PATH_VAULT_VERIFY_GRANT = '/api/v1/system/vault/verify-grant';
+    private const string PATH_VAULT_PUBLIC_FAQ = '/api/v1/system/vault/public-faq';
 
     public function __construct(
         private ResponseFactoryInterface $factory,
@@ -44,6 +48,7 @@ final readonly class ControlPlaneSystemApiRouteGroup
         private ?SystemApiAuditAndRollbackController $auditRollbackApi = null,
         private ?SystemUpdatesApiRouteGroup $updatesRouteGroup = null,
         private ?PermissionGuard $permissionGuard = null,
+        private ?SystemVaultApiController $systemVaultApi = null,
     ) {
     }
 
@@ -56,6 +61,7 @@ final readonly class ControlPlaneSystemApiRouteGroup
 
         return $this->updatesRouteGroup?->route($path, $req, $ctx)
             ?? $this->routeSyncOutboxInbox($path, $method, $req)
+            ?? $this->routeSystemVault($path, $method, $req)
             ?? $this->routeInspectorEndpoints($path, $method, $req, $ctx);
     }
 
@@ -95,6 +101,32 @@ final readonly class ControlPlaneSystemApiRouteGroup
                 => $this->syncOutboxInboxApi->pullNewsletter($req),
             $path === self::PATH_SYNC_NEWSLETTER && $method === 'PUT'
                 => $this->syncOutboxInboxApi->syncNewsletter($req),
+            default => null,
+        };
+    }
+
+    private function routeSystemVault(string $path, string $method, ServerRequestInterface $req): ?ResponseInterface
+    {
+        $vaultPaths = [self::PATH_VAULT_QUERY, self::PATH_VAULT_VERIFY_GRANT, self::PATH_VAULT_PUBLIC_FAQ];
+        if ($this->systemVaultApi === null || !in_array($path, $vaultPaths, true)) {
+            return null;
+        }
+        if (!$this->isAuthorizedForSyncPlane($req)) {
+            return (new ApiJsonResponder($this->factory))->error(
+                'Forbidden: System vault plane requires verified Panel S2S transport.',
+                403,
+                null,
+                null,
+                $req
+            );
+        }
+
+        return match (true) {
+            $path === self::PATH_VAULT_QUERY && $method === 'POST' => $this->systemVaultApi->queryCustomerVault($req),
+            $path === self::PATH_VAULT_VERIFY_GRANT && $method === 'POST'
+                => $this->systemVaultApi->verifyShareGrant($req),
+            $path === self::PATH_VAULT_PUBLIC_FAQ && $method === 'GET'
+                => $this->systemVaultApi->listPublicProductFaq($req),
             default => null,
         };
     }

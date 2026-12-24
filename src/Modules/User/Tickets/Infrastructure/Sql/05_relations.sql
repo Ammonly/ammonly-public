@@ -22,8 +22,14 @@ INSERT INTO `p_core_relation_1m_records`
  `target_module_ids`, `relation_type`, `allowed_actions`, `is_active`, `sort_order`,
  `created_by`, `owner`)
 VALUES
+('tickets_documents', 'Documents', 50, 79, 'ticket_id', NULL, '1:M',
+ '["create","select","refresh"]', 1, 22, 1, 1),
 ('tickets_calendar', 'Calendar', 50, 84, 'ticket_id', NULL, '1:M',
- '["create","refresh"]', 1, 25, 1, 1)
+ '["create","refresh"]', 1, 25, 1, 1),
+('tickets_knowledge_base', 'Knowledge Base', 50, 101, 'source_ticket_id', NULL, '1:M',
+ '["create","refresh"]', 1, 35, 1, 1),
+('sold_items_tickets', 'Tickets', 92, 50, 'sold_item_id', NULL, '1:M',
+ '["create","refresh"]', 1, 15, 1, 1)
 ON DUPLICATE KEY UPDATE
     `label` = VALUES(`label`),
     `source_module_id` = VALUES(`source_module_id`),

@@ -189,4 +189,8 @@ return [
     'event_links' => 'Event & Links',
     'Audit & System Information' => 'Audit & System Information',
     'audit_system' => 'Audit & System Information',
+    'lead_details' => 'Lead Submission Details',
+    'Lead Submission Details' => 'Lead Submission Details',
+    'sync_system' => 'Synchronization & System',
+    'Synchronization & System' => 'Synchronization & System',
 ];

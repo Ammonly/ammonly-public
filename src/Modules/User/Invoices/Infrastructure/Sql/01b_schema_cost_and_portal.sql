@@ -162,6 +162,8 @@ CREATE TABLE IF NOT EXISTS `h_mod_invoices_records` (
   `ksef_number` varchar(40) DEFAULT NULL,
   `ksef_qr_verification_url` varchar(512) DEFAULT NULL,
   `is_shared` tinyint(1) unsigned NOT NULL DEFAULT 1,
+  `is_ephemeral` tinyint(1) unsigned NOT NULL DEFAULT 0,
+  `ephemeral_expires_at` datetime DEFAULT NULL,
   `special_access` tinyint(3) unsigned NOT NULL DEFAULT 1,
   `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
   `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6),
@@ -195,6 +197,8 @@ CREATE TABLE IF NOT EXISTS `s_mod_invoices_records` (
   `ksef_number` varchar(40) DEFAULT NULL,
   `ksef_qr_verification_url` varchar(512) DEFAULT NULL,
   `is_shared` tinyint(1) unsigned NOT NULL DEFAULT 1,
+  `is_ephemeral` tinyint(1) unsigned NOT NULL DEFAULT 0,
+  `ephemeral_expires_at` datetime DEFAULT NULL,
   `special_access` tinyint(3) unsigned NOT NULL DEFAULT 1,
   `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
   `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6),
@@ -205,5 +209,6 @@ CREATE TABLE IF NOT EXISTS `s_mod_invoices_records` (
   UNIQUE KEY `uk_s_inv_number` (`invoice_number`),
   KEY `idx_s_inv_order` (`order_id`),
   KEY `idx_s_inv_company` (`company_id`, `issue_date` DESC),
+  KEY `idx_s_inv_ephemeral` (`is_ephemeral`, `ephemeral_expires_at`),
   KEY `idx_s_inv_contact` (`contact_id`, `issue_date` DESC)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

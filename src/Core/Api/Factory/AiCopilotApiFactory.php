@@ -25,6 +25,7 @@ use App\Core\Assistant\Application\Service\AiRuntimeLimitsConfig;
 use App\Core\Assistant\Application\Service\AiSpeechTranscriptionService;
 use App\Core\Assistant\Application\Service\AiWorkspaceActionBuilderService;
 use App\Core\Assistant\Application\Service\LlmGatewayService;
+use App\Core\Assistant\Application\Service\RemoteTierAiAdminProxyService;
 use App\Core\Assistant\Application\Service\TierAiUserProvisioner;
 use App\Core\Assistant\Infrastructure\Llm\PinnedCurlJsonTransport;
 use App\Core\Assistant\Infrastructure\Repository\SqlAiChatAuditLogger;
@@ -38,6 +39,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Presentation\Api\CentralEngineApiController;
 use App\Core\Security\StepUp\Middleware\SudoModeMiddleware;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Application\Service\TierTopologyService;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Profiles\Domain\Repository\ProfileMfaPermissionRepositoryInterface;
 use Exception;
@@ -127,6 +129,13 @@ final readonly class AiCopilotApiFactory
                 $compiler
             );
 
+            $activeNodeTier = (new TierPrefixResolver(pdo: $pdo))->resolveTier();
+            $remoteAdminProxy = new RemoteTierAiAdminProxyService(
+                localNodeTier: $activeNodeTier,
+                topologyService: new TierTopologyService($pdo),
+                responseFactory: $factory,
+            );
+
             return new AiCopilotApiController(
                 availabilityGate: $availabilityGate,
                 orchestrator: $orchestrator,
@@ -136,7 +145,8 @@ final readonly class AiCopilotApiFactory
                 permissionGuard: $guard,
                 factory: $factory,
                 sudoMiddleware: $sudoMiddleware,
-                speechController: $speechCtrl
+                speechController: $speechCtrl,
+                remoteAdminProxy: $remoteAdminProxy,
             );
         } catch (Exception $e) {
             error_log('[AiCopilotApiFactory] Failed closed during wiring: ' . $e->getMessage());

@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS `s_mod_complaints_records` (
   `internal_notes` text DEFAULT NULL,
   `assigned_user_id` int(10) unsigned DEFAULT NULL,
   `resolved_at` datetime DEFAULT NULL,
+  `is_ephemeral` tinyint(1) unsigned NOT NULL DEFAULT 0,
+  `ephemeral_expires_at` datetime DEFAULT NULL,
   `special_access` tinyint(3) unsigned NOT NULL DEFAULT 1,
   `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
   `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6),
@@ -35,6 +37,7 @@ CREATE TABLE IF NOT EXISTS `s_mod_complaints_records` (
   KEY `idx_complaint_order` (`order_id`),
   KEY `idx_complaint_cust` (`customer_id`),
   KEY `idx_complaint_crm_ticket` (`crm_ticket_id`),
+  KEY `idx_complaint_ephemeral` (`is_ephemeral`, `ephemeral_expires_at`),
   KEY `idx_complaint_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -78,6 +81,8 @@ CREATE TABLE IF NOT EXISTS `s_mod_returns_records` (
   `confirmed_at` datetime DEFAULT NULL,
   `received_at` datetime DEFAULT NULL,
   `refunded_at` datetime DEFAULT NULL,
+  `is_ephemeral` tinyint(1) unsigned NOT NULL DEFAULT 0,
+  `ephemeral_expires_at` datetime DEFAULT NULL,
   `special_access` tinyint(3) unsigned NOT NULL DEFAULT 1,
   `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
   `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6),
@@ -88,6 +93,7 @@ CREATE TABLE IF NOT EXISTS `s_mod_returns_records` (
   UNIQUE KEY `uniq_return_number` (`return_number`),
   KEY `idx_return_order` (`order_id`),
   KEY `idx_return_cust` (`customer_id`),
+  KEY `idx_return_ephemeral` (`is_ephemeral`, `ephemeral_expires_at`),
   KEY `idx_return_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

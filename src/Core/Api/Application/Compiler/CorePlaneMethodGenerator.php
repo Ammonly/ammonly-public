@@ -315,6 +315,9 @@ final readonly class CorePlaneMethodGenerator
                     false,
                 ],
             ]],
+            [$this->pickActive($active, 'shop_leads', 'lead_submissions'), [
+                ['guest.shop.leads.submit', 'POST', '/api/v1/guest/shop/lead-inquiry/submit', 'public', false],
+            ]],
         ];
 
         $methods = [];

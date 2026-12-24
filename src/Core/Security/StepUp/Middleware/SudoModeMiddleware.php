@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\StepUp\Http\MfaStepUpResponseBuilder;
 use App\Core\Security\StepUp\ReAuthenticationServiceInterface;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Infrastructure\Http\ApiJsonResponder;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -54,17 +55,32 @@ final readonly class SudoModeMiddleware implements MiddlewareInterface
      */
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
+        if ($this->isVerifiedControlPlaneInterTierRequest($request) || $this->hasFreshInteractiveSession($request)) {
+            return $handler->handle($request);
+        }
+
+        return $this->buildSudoRequiredResponse($request);
+    }
+
+    private function hasFreshInteractiveSession(ServerRequestInterface $request): bool
+    {
         $session = $this->resolveSession($request);
-        if ($session === null) {
-            return $this->buildSudoRequiredResponse($request);
-        }
+        $userId = $session !== null ? $this->resolveUserId($request) : null;
 
-        $userId = $this->resolveUserId($request);
-        if ($userId === null || !$this->reAuthService->hasFreshAuth($session, $this->maxAgeSeconds)) {
-            return $this->buildSudoRequiredResponse($request);
-        }
+        return $session !== null
+            && $userId !== null
+            && $this->reAuthService->hasFreshAuth($session, $this->maxAgeSeconds);
+    }
 
-        return $handler->handle($request);
+    private function isVerifiedControlPlaneInterTierRequest(ServerRequestInterface $request): bool
+    {
+        $issuer = $request->getAttribute('issuer_tier');
+
+        return $request->getAttribute('tier_signature_verified') === true
+            && $request->getAttribute('actor_token_verified') === true
+            && $issuer instanceof AppTier
+            && $issuer->isControlPlane()
+            && $this->resolveUserId($request) !== null;
     }
 
     /**

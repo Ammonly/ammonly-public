@@ -9,26 +9,21 @@ namespace App\Modules\Comments\Presentation\Api;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\DatabaseErrorSanitizer;
-use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Application\Service\UniversalCrudService;
-use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
-use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Application\Service\{UniversalCrudService, UniversalCrudServiceInterface};
+use App\Core\Engine\{Application\Security\PermissionGuard, Domain\Model\PermissionContext};
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Search\Application\Service\GlobalSearchServiceInterface;
-use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\{Application\Service\TierPrefixResolver, Domain\Model\AppTier};
 use App\Modules\Comments\Application\DTO\CreateCommentDto;
-use App\Modules\Comments\Application\Service\CommentMentionsQueryService;
-use App\Modules\Comments\Application\Service\CommentMentionsQueryServiceInterface;
-use App\Modules\Comments\Application\Service\CommentServiceInterface;
+use App\Modules\Comments\Application\Service\{
+    CommentMentionsQueryService, CommentMentionsQueryServiceInterface, CommentService, CommentServiceInterface
+};
 use App\Modules\Comments\Domain\Model\CommentFilterScope;
 use App\Modules\User\Domain\Repository\UserRepositoryInterface;
 use App\Shared\Infrastructure\{Http\ApiResponseTrait, Validation\RequestValidationService};
 use Exception;
 use PDO;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 
 /** REST API Controller providing JSON endpoints for conversation timeline integration. */
 final readonly class CommentsApiController
@@ -53,11 +48,8 @@ final readonly class CommentsApiController
         private ?PermissionGuard $permissionGuard = null,
         private ?UniversalCrudServiceInterface $crudService = null,
     ) {
-        $this->autocompleteResolver = $autocompleteResolver ?? new CommentAutocompleteResolver(
-            $userRepository,
-            $searchService,
-            $pdo
-        );
+        $this->autocompleteResolver = $autocompleteResolver
+            ?? new CommentAutocompleteResolver($userRepository, $searchService, $pdo);
     }
 
     /** Handles GET /api/v1/comments/mentions */
@@ -205,7 +197,9 @@ final readonly class CommentsApiController
                 isVerified:     $isVerified,
                 attachments:    []
             );
-            $comment = $this->commentService->createComment($dto, $ctx->actorUserId, $this->resolveAuthorName($ctx));
+            $comment = $this->commentService instanceof CommentService
+                ? $this->commentService->createComment($dto, $ctx->actorUserId, $this->resolveAuthorName($ctx), $ctx)
+                : $this->commentService->createComment($dto, $ctx->actorUserId, $this->resolveAuthorName($ctx));
 
             return $this->jsonSuccess($comment->toArray(), 201);
         } catch (Exception $e) {

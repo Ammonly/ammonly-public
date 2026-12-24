@@ -187,85 +187,8 @@ final readonly class SqlShopProductChatRepository implements ShopProductChatRepo
      */
     public function fetchPublicProductFaq(int $productId, int $limit = 10): array
     {
-        $productsTable = $this->productsTable();
-        $messagesTable = $this->messagesTable();
-        $chatsTable = $this->chatsTable();
-        $prodCols = \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::getTableColumns(
-            $this->pdo,
-            $productsTable
-        );
-        if ($prodCols === []) {
-            return [];
-        }
-        $safeLimit = max(1, min(100, $limit));
-        $chatAccess = $this->hasChatColumn('special_access') ? ' AND c.`special_access` = 1' : '';
-        $prodForSale = isset($prodCols['is_for_sale']) ? ' AND p.`is_for_sale` = 1' : '';
-        $prodAccess = isset($prodCols['special_access']) ? ' AND p.`special_access` = 1' : '';
-        $today = gmdate('Y-m-d');
-        $saleStart = isset($prodCols['sale_start_date'])
-            ? ' AND (p.`sale_start_date` IS NULL OR p.`sale_start_date` <= :p_today_end)' : '';
-        $saleEnd = isset($prodCols['sale_end_date'])
-            ? ' AND (p.`sale_end_date` IS NULL OR p.`sale_end_date` >= :p_today_start)' : '';
-
-        $stmt = $this->pdo->prepare(
-            'SELECT c.`customer_name` AS author_name, m_q.`message` AS question, '
-            . 'm_a.`message` AS answer, m_a.`created_at` AS answered_at '
-            . "FROM `{$messagesTable}` m_a "
-            . "JOIN `{$chatsTable}` c ON c.`id` = m_a.`chat_id` "
-            . "JOIN `{$productsTable}` p ON p.`id` = c.`product_id` "
-            . "JOIN `{$messagesTable}` m_q ON m_q.`id` = ("
-            . "  SELECT MAX(q.`id`) FROM `{$messagesTable}` q "
-            . "  WHERE q.`chat_id` = c.`id` AND q.`sender_type` = 'customer' AND q.`id` < m_a.`id`"
-            . ') '
-            . "WHERE c.`product_id` = :pid{$chatAccess}{$prodForSale}{$prodAccess}{$saleStart}{$saleEnd} "
-            . "AND m_a.`sender_type` = 'agent' AND m_a.`is_public_faq` = 1 "
-            . 'ORDER BY m_a.`id` DESC LIMIT :lim'
-        );
-        $stmt->bindValue(':pid', $productId, PDO::PARAM_INT);
-        $stmt->bindValue(':lim', $safeLimit, PDO::PARAM_INT);
-        if ($saleStart !== '') {
-            $stmt->bindValue(':p_today_end', $today . ' 23:59:59');
-        }
-        if ($saleEnd !== '') {
-            $stmt->bindValue(':p_today_start', $today . ' 00:00:00');
-        }
-        $stmt->execute();
-
-        $mode = strtolower(trim(\App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver::getString(
-            'shop.faq_author_display_mode',
-            $this->pdo,
-            $this->tablePrefix,
-            'anonymous'
-        )));
-        $rows = [];
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $rows[] = [
-                'author_name' => $this->formatPublicFaqAuthor((string) ($row['author_name'] ?? ''), $mode),
-                'question'    => (string) ($row['question'] ?? ''),
-                'answer'      => (string) ($row['answer'] ?? ''),
-                'answered_at' => (string) ($row['answered_at'] ?? ''),
-            ];
-        }
-
-        return $rows;
-    }
-
-    private function formatPublicFaqAuthor(string $rawAuthor, string $mode): string
-    {
-        $clean = trim($rawAuthor);
-        if ($mode !== 'initials' || $clean === '' || str_contains($clean, '@')) {
-            return '';
-        }
-        $parts = preg_split('/\s+/u', $clean, -1, PREG_SPLIT_NO_EMPTY) ?: [];
-        $initials = [];
-        foreach (array_slice($parts, 0, 2) as $part) {
-            $ch = mb_strtoupper(mb_substr($part, 0, 1));
-            if ($ch !== '') {
-                $initials[] = $ch . '.';
-            }
-        }
-
-        return implode(' ', $initials);
+        return (new SqlShopPublicProductFaqReader($this->pdo, $this->tablePrefix))
+            ->fetchPublicProductFaq($productId, $limit);
     }
 
     public function resolveActiveProductName(int $productId): ?string

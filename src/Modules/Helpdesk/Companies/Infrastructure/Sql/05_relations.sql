@@ -18,8 +18,20 @@ VALUES
 (2003, 'hd_companies_documents', 'Documents', 2039, 2079, 'company_id', NULL, '1:M',
  '["create","select","refresh"]', 1, 30, 1, 1),
 (2009, 'hd_companies_work_time', 'Work Time', 2039, 2078, 'company_id', NULL, '1:M',
- '["refresh"]', 1, 40, 1, 1)
+ '["refresh"]', 1, 40, 1, 1),
+(2021, 'hd_companies_sub_companies', 'Subsidiaries', 2039, 2039, 'parent_id', NULL, '1:M',
+ '["refresh"]', 1, 12, 1, 1),
+(2022, 'hd_companies_users', 'Users', 2039, 98, 'company_id', NULL, '1:M',
+ '["refresh"]', 1, 15, 1, 1),
+(2023, 'hd_companies_comments', 'Comments', 2039, 2085, 'company_id', NULL, '1:M',
+ '["create","refresh"]', 1, 50, 1, 1),
+(2024, 'hd_companies_process_targets', 'Process Targets', 2039, 2109, 'company_id', NULL, '1:M',
+ '["refresh"]', 1, 55, 1, 1)
 ON DUPLICATE KEY UPDATE
+    `name`               = VALUES(`name`),
     `label`              = VALUES(`label`),
+    `source_module_id`   = VALUES(`source_module_id`),
+    `target_module_id`   = VALUES(`target_module_id`),
+    `target_field_key`   = VALUES(`target_field_key`),
     `target_module_ids`  = VALUES(`target_module_ids`),
     `allowed_actions`    = VALUES(`allowed_actions`);

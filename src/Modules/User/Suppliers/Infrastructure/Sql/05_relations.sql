@@ -19,3 +19,17 @@ ON DUPLICATE KEY UPDATE
     `label`              = VALUES(`label`),
     `target_module_ids`  = VALUES(`target_module_ids`),
     `allowed_actions`    = VALUES(`allowed_actions`);
+
+INSERT INTO `p_core_relation_1m_records`
+(`name`, `label`, `source_module_id`, `target_module_id`, `target_field_key`,
+ `target_module_ids`, `relation_type`, `allowed_actions`, `is_active`, `sort_order`,
+ `created_by`, `owner`)
+VALUES
+('suppliers_digitals', 'Digitals', 96, 99, 'supplier_id', NULL, '1:M',
+ '["create","select","refresh"]', 1, 25, 1, 1)
+ON DUPLICATE KEY UPDATE
+    `label` = VALUES(`label`),
+    `source_module_id` = VALUES(`source_module_id`),
+    `target_module_id` = VALUES(`target_module_id`),
+    `target_field_key` = VALUES(`target_field_key`),
+    `allowed_actions` = VALUES(`allowed_actions`);

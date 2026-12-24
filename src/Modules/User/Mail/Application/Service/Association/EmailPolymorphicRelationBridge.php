@@ -46,9 +46,9 @@ final readonly class EmailPolymorphicRelationBridge
         'orders' => ['subprocess_ref', 'order'], 'invoices' => ['subprocess_ref', 'invoice'],
     ];
     private const array CANONICAL_MODULE_IDS = [
-        'companies' => 39, 'contacts' => 40, 'opportunities' => 41, 'quotes' => 42, 'orders' => 43,
-        'invoices' => 44, 'contracts' => 45, 'tickets' => 50, 'projects' => 75, 'project_stages' => 76,
-        'project_tasks' => 77, 'partners' => 88, 'suppliers' => 92, 'campaigns' => 105,
+        'contacts' => 38, 'companies' => 39, 'partners' => 40, 'tickets' => 50, 'contracts' => 51,
+        'quotes' => 66, 'orders' => 69, 'invoices' => 70, 'projects' => 75, 'project_stages' => 76,
+        'project_tasks' => 77, 'opportunities' => 86, 'suppliers' => 96, 'campaigns' => 105,
     ];
     private const array TITLE_CANDIDATES = [
         'name', 'company_name', 'partner_name', 'supplier_name', 'opportunity_name', 'contract_name',

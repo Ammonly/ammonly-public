@@ -50,6 +50,7 @@ final readonly class TierDescriptor
         public bool $isExtensionTier = false,
         public array $modules = [],
         public string $preset = 'workload',
+        public TierResidencyMode $residencyMode = TierResidencyMode::Persistent,
     ) {
     }
 
@@ -80,6 +81,7 @@ final readonly class TierDescriptor
             $rootDir
         );
         [$capabilities, $aliases, $hooks, $modules, $preset] = self::resolveNormalizedLists($config, $id, $name);
+        $residencyMode = self::resolveResidencyMode($config, $preset, $capabilities);
 
         return new self(
             id: $id,
@@ -106,6 +108,7 @@ final readonly class TierDescriptor
             isExtensionTier: $isExt,
             modules: $modules,
             preset: $preset,
+            residencyMode: $residencyMode,
         );
     }
 
@@ -139,6 +142,26 @@ final readonly class TierDescriptor
         }
 
         return [$capabilities, $aliases, $hooks, $modules, $preset];
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     * @param list<string>         $capabilities
+     */
+    private static function resolveResidencyMode(
+        array $config,
+        string $preset,
+        array $capabilities,
+    ): TierResidencyMode {
+        $fallback = TierResidencyMode::Persistent;
+        if ($preset === 'control_plane') {
+            $fallback = TierResidencyMode::ControlPlane;
+        } elseif (in_array('on_demand', $capabilities, true)) {
+            $fallback = TierResidencyMode::OnDemand;
+        }
+        $raw = $config['residency_mode'] ?? null;
+
+        return is_string($raw) ? TierResidencyMode::fromRaw($raw, $fallback) : $fallback;
     }
 
     /**
@@ -188,8 +211,23 @@ final readonly class TierDescriptor
     public function exposesGuestPlane(): bool
     {
         return $this->preset === 'storefront'
+            || $this->residencyMode === TierResidencyMode::OnDemand
             || $this->hasCapability('storefront')
             || $this->hasCapability('guest_portal');
+    }
+
+    /**
+     * Resolves the default residency mode when this tier is paired as a standalone remote DMZ/cluster node.
+     */
+    public function defaultRemoteResidencyMode(): TierResidencyMode
+    {
+        if ($this->preset === 'control_plane' || $this->residencyMode === TierResidencyMode::ControlPlane) {
+            return TierResidencyMode::ControlPlane;
+        }
+
+        return ($this->exposesGuestPlane() || $this->residencyMode === TierResidencyMode::OnDemand)
+            ? TierResidencyMode::OnDemand
+            : TierResidencyMode::Persistent;
     }
 
     public function allowsOperationalModule(string $moduleName): bool

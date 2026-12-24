@@ -4,9 +4,9 @@
   @file resources/templates/engine/record_360/_relations_column.twig
   @description Right 3/12 CRM Relations Column:
                1. Interactive Stage-Driven Checklist at the top (when configured for the module),
-               2. Unified Calendar block with circular count badge, hover row actions / 3-dots, and mini-pagination,
-               3. Unified Related Module Blocks with single-row 2-3 column items, hover row actions / 3-dots,
-                  compact mini-pagination (shown only when records exceed limit), and summary/settings footer.
+               2. Unified 1:1 Related Module Blocks (including Calendar, Emails, Comments & domain modules)
+                  with single-row 2-3 column items, hover row actions / 3-dots, compact mini-pagination,
+                  and summary/settings footer.
 #}
 {% macro render_rel_card(rel, ctx) %}
     {% set rel_label = rel.label|trans('module')|default(rel.label) %}
@@ -17,16 +17,18 @@
     {% set is_spotlight = rel.is_highlighted|default(false) %}
     {% set is_expanded = rel.is_expanded|default(false) %}
     {% set has_cfg = rel.has_custom_config|default(false) %}
-    {% set block_key = 'relation:' ~ rel.target_module %}
+    {% set t_mod = rel.target_module|default('') %}
+    {% set block_key = 'relation:' ~ t_mod %}
     {% set cnt_cls = rel_count == 0
         ? 'engine-r360-count-circle--zero'
         : (is_spotlight ? 'engine-r360-count-circle--spotlight' : 'engine-r360-count-circle--active') %}
     {% set create_href = (ctx.base and not (rel.create_url starts with ctx.base))
         ? (ctx.base ~ rel.create_url) : rel.create_url %}
-    {% set list_href = (ctx.base and not (rel.list_url starts with ctx.base))
-        ? (ctx.base ~ rel.list_url) : rel.list_url %}
+    {% set list_href = t_mod == 'calendar'
+        ? ctx.cal_deep_href
+        : ((ctx.base and not (rel.list_url starts with ctx.base)) ? (ctx.base ~ rel.list_url) : rel.list_url) %}
     {% set settings_json = (rel.settings_payload|default({
-        'target_module': rel.target_module,
+        'target_module': t_mod,
         'label': rel_label,
         'status_field': '',
         'statuses': [],
@@ -38,7 +40,7 @@
     <section class="card shadow-sm border-secondary-subtle engine-r360-rel-block{{
                  rel_count == 0 ? ' engine-r360-rel-block--empty' : '' }}{{
                  is_spotlight ? ' engine-r360-rel-block--spotlight' : '' }}"
-             data-r360-relation-block="{{ rel.target_module|e('html_attr') }}"
+             data-r360-relation-block="{{ t_mod|e('html_attr') }}"
              data-r360-paged-scope="1"
              data-r360-block-key="{{ block_key|e('html_attr') }}"
              data-r360-spotlight="{{ is_spotlight ? '1' : '0' }}">
@@ -61,17 +63,56 @@
             </div>
 
             <div class="d-flex align-items-center gap-0.5 flex-shrink-0">
-                {% if rel.can_create|default(false) %}
+                {% if t_mod == 'emails' and ctx.can_mail %}
+                    <button type="button"
+                            class="btn btn-icon btn-xs btn-ghost-primary"
+                            data-r360-action="compose-email"
+                            data-presentation="modal"
+                            data-email-to="{{ ctx.recipient_email|e('html_attr') }}"
+                            data-module="{{ ctx.mod_name|e('html_attr') }}"
+                            data-record-id="{{ ctx.record_id|e('html_attr') }}"
+                            title="{{ ('+ ' ~ rel_label)|e('html_attr') }}"
+                            aria-label="{{ ('+ ' ~ rel_label)|e('html_attr') }}">
+                        <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    </button>
+                {% elseif t_mod == 'comments' and rel.can_create|default(false) %}
+                    <button type="button"
+                            class="btn btn-icon btn-xs btn-ghost-primary"
+                            data-r360-action="focus-note"
+                            title="{{ ('+ ' ~ rel_label)|e('html_attr') }}"
+                            aria-label="{{ ('+ ' ~ rel_label)|e('html_attr') }}">
+                        <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    </button>
+                {% elseif t_mod == 'calendar' and rel.can_create|default(false) %}
+                    <button type="button"
+                            class="btn btn-icon btn-xs btn-ghost-primary js-r360-open-modal"
+                            data-modal-url="{{ ctx.cal_add_url|e('html_attr') }}"
+                            data-target-module="calendar"
+                            data-prefill-field="{{ ctx.cal_prefill_field|e('html_attr') }}"
+                            data-prefill-value="{{ ctx.cal_prefill_value|e('html_attr') }}"
+                            title="{{ ('+ ' ~ rel_label)|e('html_attr') }}"
+                            aria-label="{{ ('+ ' ~ rel_label)|e('html_attr') }}">
+                        <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    </button>
+                {% elseif rel.can_create|default(false) %}
                     <button type="button"
                             class="btn btn-icon btn-xs btn-ghost-primary js-r360-open-modal"
                             data-modal-url="{{ create_href|e('html_attr') }}"
-                            data-target-module="{{ rel.target_module|e('html_attr') }}"
+                            data-target-module="{{ t_mod|e('html_attr') }}"
                             data-prefill-field="{{ rel.target_field_key|default('')|e('html_attr') }}"
                             data-prefill-value="{{ ctx.record_id|e('html_attr') }}"
                             title="{{ ('+ ' ~ rel_label)|e('html_attr') }}"
                             aria-label="{{ ('+ ' ~ rel_label)|e('html_attr') }}">
                         <i class="bi bi-plus-lg" aria-hidden="true"></i>
                     </button>
+                {% endif %}
+                {% if t_mod == 'calendar' %}
+                    <a href="{{ ctx.cal_deep_href|e('html_attr') }}"
+                       class="btn btn-xs btn-icon btn-ghost-secondary"
+                       title="{{ 'r360_open_calendar'|trans('app')|default('Open in Calendar') }}"
+                       aria-label="{{ 'r360_open_calendar'|trans('app')|default('Open in Calendar') }}">
+                        <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                    </a>
                 {% endif %}
                 <button type="button"
                         class="btn btn-icon btn-xs btn-ghost-secondary js-r360-collapse-btn"
@@ -105,7 +146,7 @@
                     'total_count': rel_rows|length,
                     'page_limit': rel_limit,
                     'allowed_limits': rel_allowed_limits,
-                    'target_module': rel.target_module
+                    'target_module': t_mod
                 } only %}
             {% else %}
                 <div class="px-2.5 py-2 text-body-secondary fs-xs">
@@ -138,7 +179,7 @@
                             ? 'btn-ghost-primary text-primary fw-semibold'
                             : 'btn-ghost-secondary' }} d-inline-flex align-items-center gap-1 py-0.5 px-1.5
                             flex-shrink-0 js-r360-block-settings-btn"
-                        data-target-module="{{ rel.target_module|e('html_attr') }}"
+                        data-target-module="{{ t_mod|e('html_attr') }}"
                         data-block-label="{{ rel_label|e('html_attr') }}"
                         data-block-settings="{{ settings_json|e('html_attr') }}"
                         title="{{ ctx.lbl_settings|e('html_attr') }}"
@@ -154,8 +195,7 @@
 {% set rail = ws.right_rail|default({}) %}
 {% set tasks = rail.all_upcoming_tasks|default(rail.upcoming_tasks|default([])) %}
 {% set tasks_count = rail.tasks_total_count|default(tasks|length) %}
-{% set rail_limit = rail.page_limit|default(5) %}
-{% set rail_allowed = rail.allowed_limits|default([3, 5, 10, 15, 25]) %}
+{% set acts = ws.capabilities.actions|default(ws.timeline_actions|default({})) %}
 {% set relation_blocks = ws.module_relation_blocks|default(ws.pinned_relation_cards|default([])) %}
 {% set hidden_blocks = ws.hidden_blocks|default([]) %}
 {% set expanded_blocks = ws.expanded_blocks|default([]) %}
@@ -164,6 +204,8 @@
 {% set cal_deep_href = (current_base and not (rail.calendar_deep_url|default('/calendar') starts with current_base))
     ? (current_base ~ rail.calendar_deep_url|default('/calendar'))
     : rail.calendar_deep_url|default('/calendar') %}
+{% set cal_add_url = current_base ~ '/calendar/create?modal=1&source_module='
+    ~ (mod_name|url_encode) ~ '&source_id=' ~ (record_id|url_encode) %}
 {% set lbl_toggle = 'r360_toggle_block'|trans('app')|default('Collapse / expand block') %}
 {% set lbl_show_all = 'r360_show_all'|trans('app')|default('Show all') %}
 {% set render_ctx = {
@@ -171,6 +213,11 @@
     'mod_name': mod_name,
     'record_id': record_id,
     'can_mail': can_mail,
+    'recipient_email': acts.recipient_email|default(ws.hero.email|default('')),
+    'cal_deep_href': cal_deep_href,
+    'cal_add_url': cal_add_url,
+    'cal_prefill_field': rail.schedule_prefill_field|default('related_party_ref'),
+    'cal_prefill_value': rail.schedule_prefill_value|default(mod_name ~ ':' ~ record_id),
     'lbl_settings': 'r360_block_settings'|trans('app')|default('Related block settings'),
     'lbl_toggle': lbl_toggle,
     'lbl_empty': 'r360_empty_relations_title'|trans('app')|default('No related records yet'),
@@ -189,103 +236,7 @@
     'lbl_toggle': lbl_toggle
 }, with_context = false) }}
 
-{# 2. Unified Calendar Block (Shown Only When Calendar Is Supported in Tier & Module) #}
-{% set show_cal_rail = (rail.supports_calendar_rail is not defined or rail.supports_calendar_rail)
-    and ('system:upcoming_tasks' not in hidden_blocks) %}
-{% if show_cal_rail %}
-    {% set cal_expanded = 'system:upcoming_tasks' in expanded_blocks %}
-    {% set cal_cnt_cls = tasks_count == 0
-        ? 'engine-r360-count-circle--zero' : 'engine-r360-count-circle--spotlight' %}
-    <section class="card shadow-sm border-secondary-subtle engine-r360-rel-block"
-             data-r360-paged-scope="1"
-             data-r360-block-key="system:upcoming_tasks">
-        <div class="card-header engine-r360-rel-hdr d-flex align-items-center justify-content-between gap-1.5{{
-            not cal_expanded ? ' border-bottom-0' : '' }}">
-            <div class="d-flex align-items-center gap-1.5 min-w-0 flex-grow-1 cursor-pointer js-r360-collapse-trigger"
-                 data-block-key="system:upcoming_tasks">
-                <span class="engine-r360-block-icon engine-r360-block-icon--sm bg-warning-lt text-warning"
-                      aria-hidden="true">
-                    <i class="bi bi-calendar2-check"></i>
-                </span>
-                <h2 class="m-0 fw-semibold text-body text-truncate engine-r360-rel-title">
-                    {{ 'r360_next_steps_title'|trans('app')|default('Calendar') }}
-                </h2>
-                <span class="engine-r360-count-circle {{ cal_cnt_cls }}">{{ tasks_count }}</span>
-            </div>
-            <div class="d-flex align-items-center gap-0.5 flex-shrink-0">
-                {% if rail.can_schedule|default(false) %}
-                    {% set cal_add_url = current_base ~ '/calendar/create?modal=1&source_module='
-                        ~ (mod_name|url_encode) ~ '&source_id=' ~ (record_id|url_encode) %}
-                    <button type="button"
-                            class="btn btn-icon btn-xs btn-ghost-primary js-r360-open-modal"
-                            data-modal-url="{{ cal_add_url|e('html_attr') }}"
-                            data-target-module="calendar"
-                            data-prefill-field="{{ rail.schedule_prefill_field
-                                |default('related_party_ref')|e('html_attr') }}"
-                            data-prefill-value="{{ rail.schedule_prefill_value|default('')|e('html_attr') }}"
-                            title="{{ 'r360_schedule_activity'|trans('app')|default('Schedule Activity') }}"
-                            aria-label="{{ 'r360_schedule_activity'|trans('app')|default('Schedule Activity') }}">
-                        <i class="bi bi-plus-lg" aria-hidden="true"></i>
-                    </button>
-                {% endif %}
-                <a href="{{ cal_deep_href|e('html_attr') }}"
-                   class="btn btn-xs btn-icon btn-ghost-secondary"
-                   title="{{ 'r360_open_calendar'|trans('app')|default('Open in Calendar') }}"
-                   aria-label="{{ 'r360_open_calendar'|trans('app')|default('Open in Calendar') }}">
-                    <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
-                </a>
-                <button type="button"
-                        class="btn btn-icon btn-xs btn-ghost-secondary js-r360-collapse-btn"
-                        data-block-key="system:upcoming_tasks"
-                        aria-expanded="{{ cal_expanded ? 'true' : 'false' }}"
-                        title="{{ lbl_toggle|e('html_attr') }}"
-                        aria-label="{{ lbl_toggle|e('html_attr') }}">
-                    <i class="bi {{ cal_expanded ? 'bi-chevron-up' : 'bi-chevron-down' }}" aria-hidden="true"></i>
-                </button>
-            </div>
-        </div>
-
-        <div class="js-r360-block-body{{ not cal_expanded ? ' d-none' : '' }}"
-             data-block-body="system:upcoming_tasks">
-            {% if tasks|length > 0 %}
-                <div class="card-body p-0 divide-y" data-r360-paged-list="1">
-                    {% for task in tasks %}
-                        {% include 'engine/record_360/_right_column_row.twig' with {
-                            'item': task,
-                            'row_index': loop.index,
-                            'page_limit': rail_limit,
-                            'base_path': current_base,
-                            'parent_module': mod_name,
-                            'parent_record_id': record_id,
-                            'can_send_email': can_mail,
-                            'row_kind': 'task'
-                        } only %}
-                    {% endfor %}
-                </div>
-                {% include 'engine/record_360/_mini_pagination.twig' with {
-                    'total_count': tasks|length,
-                    'page_limit': rail_limit,
-                    'allowed_limits': rail_allowed
-                } only %}
-                {% if tasks_count > rail_limit %}
-                    <div class="card-footer engine-r360-rel-footer d-flex align-items-center justify-content-between">
-                        <a href="{{ cal_deep_href|e('html_attr') }}"
-                           class="fs-xs fw-medium text-primary text-decoration-none d-inline-flex align-items-center">
-                            <span>{{ lbl_show_all }} ({{ tasks_count }})</span>
-                            <i class="bi bi-arrow-right-short" aria-hidden="true"></i>
-                        </a>
-                    </div>
-                {% endif %}
-            {% else %}
-                <div class="px-2.5 py-2 text-body-secondary fs-xs">
-                    {{ 'r360_no_upcoming_tasks'|trans('app')|default('No open tasks scheduled.') }}
-                </div>
-            {% endif %}
-        </div>
-    </section>
-{% endif %}
-
-{# 3. Immediate Related Module Blocks & Optional "More (N)" Overflow Section (O(n) Arrow Filter) #}
+{# 2. Immediate 1:1 Related Module Blocks & Optional "More (N)" Overflow Section #}
 {% set immediate_blocks = relation_blocks|filter(r => not (r.is_overflow|default(false)))|values %}
 {% set overflow_blocks = relation_blocks|filter(r => r.is_overflow|default(false))|values %}
 

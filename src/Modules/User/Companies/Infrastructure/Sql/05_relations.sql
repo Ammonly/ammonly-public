@@ -9,6 +9,8 @@ INSERT INTO `p_core_relation_1m_records`
  `target_module_ids`, `relation_type`, `allowed_actions`, `is_active`, `sort_order`,
  `created_by`, `owner`)
 VALUES
+('companies_sub_companies', 'Subsidiaries', 39, 39, 'parent_id', NULL, '1:M',
+ '["create","refresh"]', 1, 12, 1, 1),
 ('companies_documents', 'Documents', 39, 79, 'company_id', NULL, '1:M',
  '["create","select","refresh"]', 1, 15, 1, 1),
 ('companies_calendar', 'Calendar', 39, 84, 'company_id', NULL, '1:M',

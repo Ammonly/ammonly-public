@@ -8,6 +8,8 @@ namespace App\Core\Sync\Domain\Model;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\TierResidencyMode;
+
 /**
  * Synchronization Profile Entity.
  *
@@ -40,6 +42,8 @@ final readonly class SyncProfile
         public string $targetTier = 'helpdesk',
         public int $owner = 1,
         public int $specialAccess = 1,
+        public TierResidencyMode $residencyMode = TierResidencyMode::Persistent,
+        public int $hydrationCircuitBreakerPerMin = 30,
     ) {
     }
 

@@ -106,11 +106,13 @@ php bin/clear-cache
 
 1. **Domain & Record Lifecycle Events (`RecordEventListenerRegistry`)**:
    Register custom PSR-14 listeners in `extensions/<slug>/Config/di.php` via `RecordEventListenerRegistry`
-   (multiple extensions are aggregated automatically). Extension listeners run across HTTP, CLI, CRON, Queue,
-   and Inbound Mail workers inside the active transaction **before** the non-bypassable Core Audit listeners
-   so the `FOR UPDATE` hash-chain lock window stays minimal; listener exceptions are deferred until after Core
-   Audit executes (then rethrown to roll back the surrounding transaction). Global registrations persist across
-   worker requests and are never wiped by `RuntimeMemoryCleaner`. Schedule external network side effects via
+   (using `->addListener(InvoiceIssuedEvent::class, $callable)` or typed `__invoke` / `on*` subscriber objects;
+   multiple extensions are aggregated automatically across HTTP, CLI, CRON, Queue, and Inbound Mail workers).
+   In-transaction record lifecycle listeners execute **before** non-bypassable Core Audit listeners so the
+   `FOR UPDATE` hash-chain lock window stays minimal (exceptions are deferred until after Core Audit executes,
+   then rethrown to roll back the transaction), while post-commit domain events (such as `InvoiceIssuedEvent`)
+   fire after the database transaction commits. Global registrations persist across worker requests and are never
+   wiped by `RuntimeMemoryCleaner`. Schedule external network side effects via
    `SqlTransactionManager::scheduleAfterCommit()`.
 2. **Cross-Tier Synchronization (`SyncTargetHandlerInterface`)**:
    Tag or bind custom `SyncTargetHandlerInterface` implementations under `'sync.extension_handlers'` in DI

@@ -49,6 +49,8 @@ CREATE TABLE IF NOT EXISTS `s_mod_orders_records` (
   `customer_note` text DEFAULT NULL,
   `terms_accepted_at` datetime(6) DEFAULT NULL,
   `is_shared` TINYINT(1) UNSIGNED NOT NULL DEFAULT 1,
+  `is_ephemeral` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
+  `ephemeral_expires_at` DATETIME DEFAULT NULL,
   `special_access` TINYINT UNSIGNED NOT NULL DEFAULT 1,
   `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
   `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6),
@@ -63,6 +65,7 @@ CREATE TABLE IF NOT EXISTS `s_mod_orders_records` (
   KEY `idx_shop_orders_crm_id` (`crm_order_id`),
   KEY `idx_shop_orders_contact` (`contact_id`),
   KEY `idx_shop_orders_comp` (`company_id`),
+  KEY `idx_shop_orders_ephemeral` (`is_ephemeral`, `ephemeral_expires_at`),
   CONSTRAINT `fk_shop_ord_user` FOREIGN KEY (`user_id`)
     REFERENCES `s_mod_users_records` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_shop_ord_contact` FOREIGN KEY (`contact_id`)

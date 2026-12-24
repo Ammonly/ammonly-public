@@ -93,6 +93,10 @@ VALUES
  '/api/v1/shop/account/tickets', 'bi bi-life-preserver', '1.0.0', 1, 0, 0, 'list', 4, 'shop',
  'Unified storefront customer support tickets, returns, and RMA claims synchronized with CRM',
  's_mod_tickets_records', 'stck', 'id', '[]', 1, 1),
+(144, 'crud', 'shop_leads', 'B2B Lead Submissions', '/shop-leads',
+ '/api/v1/engine/shop_leads/list', 'bi bi-person-plus', '1.0.0', 1, 1, 1, 'list', 4, 'shop',
+ 'Storefront B2B lead and partner inquiry submissions synchronized with CRM via Panel',
+ 's_mod_lead_submissions_records', 'sled', 'id', '[1,4]', 1, 1),
 (58, 'crud', 'mail_reputation', 'Mail Reputation', '/mail/reputation',
  '/api/v1/engine/mail_reputation/list', 'bi bi-shield-check', '1.0.0', 1, 1, 1, 'list', 4, 'shop',
  'Storefront sender domain and IP reputation registry',
@@ -197,7 +201,7 @@ SET `assets_json` = JSON_COMPACT(
 )
 WHERE `name` IN (
     'automation_queue', 'shop_companies', 'shop_contacts', 'shop_orders',
-    'shop_inquiries', 'shop_newsletter', 'shop_tickets'
+    'shop_inquiries', 'shop_leads', 'shop_newsletter', 'shop_tickets'
 );
 
 UPDATE `s_core_module_records`

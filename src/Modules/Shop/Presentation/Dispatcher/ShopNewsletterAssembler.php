@@ -16,6 +16,8 @@ use App\Core\Security\Cryptography\Psr16NonceCache;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\Application\Service\ShopSyncOutboxService;
 use App\Core\Sync\Infrastructure\Repository\SqlShopSyncOutboxRepository;
+use App\Core\Sync\Vault\Application\Policy\TierResidencyPolicy;
+use App\Core\Sync\Vault\Application\Service\OnDemandVaultReadService;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Mail\Application\Service\SystemMailSenderService;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
@@ -23,6 +25,10 @@ use App\Modules\Shop\Cart\Application\Service\ShopCartService;
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
 use App\Modules\Shop\Customer\Application\Service\ShopCustomerAccountService;
 use App\Modules\Shop\Customer\Application\Service\ShopCustomerSessionManager;
+use App\Modules\Shop\Leads\Application\Service\ShopLeadSubmissionService;
+use App\Modules\Shop\Leads\Infrastructure\Repository\SqlShopLeadSubmissionRepository;
+use App\Modules\Shop\Leads\Presentation\Api\ShopLeadSubmissionApiController;
+use App\Modules\Shop\Leads\Presentation\Web\ShopLeadSubmissionWebController;
 use App\Modules\Shop\Newsletter\Application\Service\ShopNewsletterCustomerPreferenceService;
 use App\Modules\Shop\Newsletter\Application\Service\ShopNewsletterMailerService;
 use App\Modules\Shop\Newsletter\Application\Service\ShopNewsletterService;
@@ -61,9 +67,12 @@ final class ShopNewsletterAssembler
      *     newsletterService: ShopNewsletterService,
      *     unsubscribeService: ShopNewsletterUnsubscribeService,
      *     customerPreferenceService: ShopNewsletterCustomerPreferenceService,
+     *     leadService: ShopLeadSubmissionService,
      *     powService: ?PowChallengeService,
      *     controller: ShopNewsletterWebController,
+     *     leadController: ShopLeadSubmissionWebController,
      *     apiController: ShopNewsletterApiController,
+     *     leadApiController: ShopLeadSubmissionApiController,
      *     routeDispatcher: ShopNewsletterRouteDispatcher
      * }
      */
@@ -88,25 +97,30 @@ final class ShopNewsletterAssembler
         );
         $outbox = $outboxService ?? new ShopSyncOutboxService(new SqlShopSyncOutboxRepository($pdo), $pdo);
 
+        $residencyPolicy = new TierResidencyPolicy($pdo);
         $newsletterService = new ShopNewsletterService(
             $repository,
             $tokenService,
             $mailerService,
             $services['config'],
-            outboxService: $outbox
+            outboxService: $outbox,
+            residencyPolicy: $residencyPolicy
         );
         $unsubscribeService = new ShopNewsletterUnsubscribeService(
             $repository,
             $tokenService,
             $mailerService,
             $services['config'],
-            outboxService: $outbox
+            outboxService: $outbox,
+            residencyPolicy: $residencyPolicy
         );
         $customerPreferenceService = new ShopNewsletterCustomerPreferenceService(
             $repository,
             $newsletterService,
             $tokenService,
-            outboxService: $outbox
+            outboxService: $outbox,
+            vaultReadService: new OnDemandVaultReadService($pdo, $residencyPolicy),
+            session: $d->session
         );
 
         [$powService, $enforcePow] = self::buildPowConfiguration($isShopContext ? $pdo : null);
@@ -131,10 +145,23 @@ final class ShopNewsletterAssembler
             $enforcePow,
             $services['config']
         );
+        $leadService = new ShopLeadSubmissionService(
+            new SqlShopLeadSubmissionRepository($pdo, AppTier::shop()),
+            $newsletterService
+        );
+        $leadController = new ShopLeadSubmissionWebController(
+            $leadService,
+            $responder,
+            new RequestValidationService(),
+            $powService,
+            $enforcePow,
+            $services['config']
+        );
         $routeDispatcher = new ShopNewsletterRouteDispatcher(
             $controller,
             $d->psr17Factory,
-            $d->csrfMiddleware
+            $d->csrfMiddleware,
+            $leadController
         );
 
         $apiController = new ShopNewsletterApiController(
@@ -145,14 +172,25 @@ final class ShopNewsletterAssembler
             $powService,
             $enforcePow
         );
+        $leadApiController = new ShopLeadSubmissionApiController(
+            $d->psr17Factory,
+            $leadService,
+            $services['config'],
+            $powService,
+            $enforcePow,
+            $residencyPolicy
+        );
 
         return [
             'newsletterService'         => $newsletterService,
             'unsubscribeService'        => $unsubscribeService,
             'customerPreferenceService' => $customerPreferenceService,
+            'leadService'               => $leadService,
             'powService'                => $enforcePow ? $powService : null,
             'controller'                => $controller,
+            'leadController'            => $leadController,
             'apiController'             => $apiController,
+            'leadApiController'         => $leadApiController,
             'routeDispatcher'           => $routeDispatcher,
         ];
     }
@@ -175,13 +213,42 @@ final class ShopNewsletterAssembler
         $outbox = $outboxService ?? new ShopSyncOutboxService(new SqlShopSyncOutboxRepository($pdo), $pdo);
         [$powService, $enforcePow] = self::buildPowConfiguration($pdo);
 
+        $residencyPolicy = new TierResidencyPolicy($pdo);
+
         return new ShopNewsletterApiController(
             $responseFactory,
-            new ShopNewsletterService($repo, $tok, $mailer, $cfg, outboxService: $outbox),
-            new ShopNewsletterUnsubscribeService($repo, $tok, $mailer, $cfg, outboxService: $outbox),
+            new ShopNewsletterService(
+                $repo, $tok, $mailer, $cfg, outboxService: $outbox, residencyPolicy: $residencyPolicy
+            ),
+            new ShopNewsletterUnsubscribeService(
+                $repo,
+                $tok,
+                $mailer,
+                $cfg,
+                outboxService: $outbox,
+                residencyPolicy: $residencyPolicy
+            ),
             $cfg,
             $powService,
             $enforcePow
+        );
+    }
+
+    public static function createLeadApiController(
+        PDO $pdo,
+        ResponseFactoryInterface $responseFactory,
+        ?StorefrontConfigService $config = null,
+    ): ShopLeadSubmissionApiController {
+        $cfg = $config ?? new StorefrontConfigService();
+        [$powService, $enforcePow] = self::buildPowConfiguration($pdo);
+
+        return new ShopLeadSubmissionApiController(
+            $responseFactory,
+            new ShopLeadSubmissionService(new SqlShopLeadSubmissionRepository($pdo, AppTier::shop())),
+            $cfg,
+            $powService,
+            $enforcePow,
+            new TierResidencyPolicy($pdo)
         );
     }
 

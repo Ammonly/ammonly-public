@@ -14,6 +14,7 @@ use App\Core\Sync\Domain\Model\ConflictResolution;
 use App\Core\Sync\Domain\Model\SyncDirection;
 use App\Core\Sync\Domain\Model\SyncProfile;
 use App\Core\Sync\Domain\Repository\SyncProfileRepositoryInterface;
+use App\Core\Tier\Domain\Model\TierResidencyMode;
 use PDO;
 use PDOException;
 use Yiisoft\Cache\CacheInterface;
@@ -162,7 +163,15 @@ final readonly class SqlSyncProfileRepository implements SyncProfileRepositoryIn
         $quotedTable = SqlIdentifierValidator::quote($table);
         $existingCols = array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, $table));
         $columns = self::BASE_PROFILE_COLUMNS;
-        foreach (['source_tier', 'target_tier', 'owner', 'special_access'] as $optCol) {
+        $optionalCols = [
+            'source_tier',
+            'target_tier',
+            'owner',
+            'special_access',
+            'residency_mode',
+            'hydration_circuit_breaker_per_min',
+        ];
+        foreach ($optionalCols as $optCol) {
             if (in_array($optCol, $existingCols, true)) {
                 $columns[] = $optCol;
             }
@@ -197,6 +206,13 @@ final readonly class SqlSyncProfileRepository implements SyncProfileRepositoryIn
             targetTier: $targetTier !== '' ? strtolower($targetTier) : 'helpdesk',
             owner: isset($row['owner']) ? max(1, (int) $row['owner']) : 1,
             specialAccess: isset($row['special_access']) ? (int) $row['special_access'] : 1,
+            residencyMode: TierResidencyMode::fromRaw(
+                isset($row['residency_mode']) ? (string) $row['residency_mode'] : null,
+                TierResidencyMode::Persistent
+            ),
+            hydrationCircuitBreakerPerMin: isset($row['hydration_circuit_breaker_per_min'])
+                ? max(1, (int) $row['hydration_circuit_breaker_per_min'])
+                : 30,
         );
     }
 

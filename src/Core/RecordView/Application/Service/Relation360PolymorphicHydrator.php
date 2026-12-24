@@ -77,7 +77,7 @@ final readonly class Relation360PolymorphicHydrator
         $helper = new Relation360RecordQueryHelper($this->projector, $this->catalog);
         foreach ($sources as $srcSpec) {
             $srcMod = (string) ($srcSpec['name'] ?? '');
-            if ($srcMod === '' || !$guard->canView($context, 'module', $srcMod)) {
+            if ($srcMod === '' || $srcMod === 'emails' || !$guard->canView($context, 'module', $srcMod)) {
                 continue;
             }
             $hydrated = $this->hydrateInboundSource($pdo, $prefix, $srcSpec, $targetScope, $context, $guard, $helper);

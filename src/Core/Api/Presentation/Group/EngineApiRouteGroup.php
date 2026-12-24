@@ -20,6 +20,7 @@ use App\Core\Engine\Presentation\Api\GridWidgetApiController;
 use App\Core\Engine\Presentation\Api\MediaUploadApiControllerInterface;
 use App\Core\Engine\Presentation\Api\PicklistValuesApiController;
 use App\Core\Engine\Presentation\Api\RecordPasswordApiController;
+use App\Core\Sync\Vault\Application\Security\OnDemandEngineApiGuard;
 use App\Modules\Automation\Checklist\Presentation\Api\ChecklistApiController;
 use App\Modules\Structure\Presentation\Api\OwnershipApiController;
 use App\Shared\Infrastructure\Http\ApiJsonResponder;
@@ -195,6 +196,14 @@ final readonly class EngineApiRouteGroup
         ServerRequestInterface $req,
         PermissionContext $ctx,
     ): ?ResponseInterface {
+        if (preg_match('#^/api/v1/engine/([a-z0-9_]+)(?:/|$)#', $path, $modMatch) === 1) {
+            $pdo = EngineSubControllerFactory::extractPdo($this->engineApi);
+            $blocked = OnDemandEngineApiGuard::guardIfBlocked($modMatch[1], $req, $ctx, $pdo, $this->factory);
+            if ($blocked !== null) {
+                return $blocked;
+            }
+        }
+
         $filterRegex = '#^/api/v1/engine/([a-z0-9_]+)/filters/(\d+)/'
             . '(columns/reset|columns|columns-modal|cards/reset|cards|cards-modal)$#';
 

@@ -122,4 +122,8 @@ return [
     'Per-user storefront newsletter event ledger (subscribe, confirm, unsubscribe)' =>
         'Per-user storefront newsletter event ledger (subscribe, confirm, unsubscribe)',
     'API Accounts Studio & Inspector' => 'API Accounts Studio & Inspector',
+    'shop_leads' => 'B2B Lead Submissions',
+    'B2B Lead Submissions' => 'B2B Lead Submissions',
+    'Storefront B2B lead and partner inquiry submissions synchronized with CRM via Panel' =>
+        'Storefront B2B lead and partner inquiry submissions synchronized with CRM via Panel',
 ];

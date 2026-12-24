@@ -40,8 +40,14 @@ use Yiisoft\EventDispatcher\Provider\Provider;
  */
 final class SystemEventDispatcher implements EventDispatcherInterface
 {
-    private readonly Dispatcher $dispatcher;
+    private Dispatcher $dispatcher;
     private ?\stdClass $deferredExtensionError = null;
+    private ?SqlAuditRepository $auditRepo = null;
+    private ?EngineSettings $settings = null;
+    /** @var list<object|null> */
+    private array $moduleListeners = [];
+    private ?object $sessionListener = null;
+    private ?RecordEventListenerRegistry $extensionRegistry = null;
 
     public function __construct(
         SqlAuditRepository|ListenerProviderInterface $source,
@@ -59,10 +65,14 @@ final class SystemEventDispatcher implements EventDispatcherInterface
         }
 
         $slot = (object) ['first' => null];
+        $this->auditRepo = $source;
+        $this->settings = $settings;
+        $this->moduleListeners = [$davListener, $workflowListener, $calendarListener, $syncListener];
+        $this->sessionListener = $sessionListener;
         $collection = self::buildProviderCollection(
             $source,
             $settings,
-            [$davListener, $workflowListener, $calendarListener, $syncListener],
+            $this->moduleListeners,
             $sessionListener,
             null,
             $slot
@@ -94,8 +104,39 @@ final class SystemEventDispatcher implements EventDispatcherInterface
 
         $instance = new self(new Provider($collection));
         $instance->deferredExtensionError = $slot;
+        $instance->auditRepo = $auditRepo;
+        $instance->settings = $settings;
+        $instance->moduleListeners = $moduleListeners;
+        $instance->sessionListener = $sessionListener;
+        $instance->extensionRegistry = $extensionRegistry;
 
         return $instance;
+    }
+
+    /**
+     * Attaches or merges DI-discovered extension listeners into this dispatcher while preserving Core Audit order.
+     */
+    public function attachExtensionRegistry(?RecordEventListenerRegistry $extensionRegistry): void
+    {
+        if ($extensionRegistry === null || $this->auditRepo === null || $this->deferredExtensionError === null) {
+            return;
+        }
+        $merged = new RecordEventListenerRegistry();
+        if ($this->extensionRegistry !== null) {
+            $merged->mergeFrom($this->extensionRegistry);
+        }
+        $merged->mergeFrom($extensionRegistry);
+        $this->extensionRegistry = $merged;
+
+        $collection = self::buildProviderCollection(
+            $this->auditRepo,
+            $this->settings,
+            $this->moduleListeners,
+            $this->sessionListener,
+            $merged,
+            $this->deferredExtensionError
+        );
+        $this->dispatcher = new Dispatcher(new Provider($collection));
     }
 
     /**

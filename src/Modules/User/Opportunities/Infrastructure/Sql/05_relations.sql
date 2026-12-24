@@ -38,7 +38,7 @@ VALUES
 ('opportunities_documents', 'Documents', '[86]', '[79]',
  'c_rel_opportunities_documents_records', 'M:M', 'detail', 20,
  '["create","select","refresh"]', 1, 50, 1, 1),
-('opportunities_emails', 'Emails', '[86]', '[56]',
+('opportunities_emails', 'Emails', '[86]', '[67]',
  'c_rel_opportunities_emails_records', 'M:M', 'detail', 20,
  '["create","select","refresh"]', 1, 60, 1, 1)
 ON DUPLICATE KEY UPDATE

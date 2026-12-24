@@ -98,8 +98,12 @@ final readonly class CommentService implements CommentServiceInterface
      * Posts a new comment or reply atomically: validates all attachments before DB insert,
      * executes persistence inside a transaction, and cleans up written files on rollback.
      */
-    public function createComment(CreateCommentDto $dto, int $authorUserId, string $authorName): Comment
-    {
+    public function createComment(
+        CreateCommentDto $dto,
+        int $authorUserId,
+        string $authorName,
+        ?PermissionContext $context = null,
+    ): Comment {
         $trimmedContent = trim($dto->content);
         if ($trimmedContent === '') {
             throw CommentValidationException::forEmptyContent();
@@ -115,7 +119,13 @@ final readonly class CommentService implements CommentServiceInterface
         $now = date('Y-m-d H:i:s');
         $comment = $this->buildNewCommentEntity($dto, $trimmedContent, $hierarchy, $authorUserId, $authorName, $now);
 
-        return $this->persistCommentAndAttachmentsAtomically($comment, $dto->attachments, $authorUserId, $parent);
+        return $this->persistCommentAndAttachmentsAtomically(
+            $comment,
+            $dto->attachments,
+            $authorUserId,
+            $parent,
+            $context
+        );
     }
 
     /** Toggles comment pinned highlight state. */
@@ -221,12 +231,15 @@ final readonly class CommentService implements CommentServiceInterface
         Comment $comment,
         array $rawFiles,
         int $authorUserId,
-        ?Comment $parent
+        ?Comment $parent,
+        ?PermissionContext $context = null,
     ): Comment {
         /** @var list<string> $writtenPaths */
         $writtenPaths = [];
-        $work = function () use ($comment, $rawFiles, $authorUserId, $parent, &$writtenPaths): Comment {
-            $newId = $this->repository->save($comment);
+        $work = function () use ($comment, $rawFiles, $authorUserId, $parent, $context, &$writtenPaths): Comment {
+            $newId = $this->repository instanceof SqlCommentRepository
+                ? $this->repository->save($comment, $context)
+                : $this->repository->save($comment);
             $storedAttachments = $this->processRawAttachments($rawFiles, $newId, $authorUserId, $writtenPaths);
 
             return new Comment(

@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Access\Application\Service\DefaultUserRoleAssignmentResolver;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Session\Infrastructure\Handler\SessionLifecycleArchiver;
+use App\Core\Sync\Vault\Application\Service\PostSyncEvictionService;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Customer\Domain\Model\ShopCustomer;
 use App\Modules\Shop\Customer\Domain\Repository\ShopCustomerRepositoryInterface;
@@ -259,6 +260,9 @@ final readonly class SqlShopCustomerRepository implements ShopCustomerRepository
             null,
             $keepSessionToken
         );
+        if ($keepSessionToken === null) {
+            (new PostSyncEvictionService($this->pdo))->evictLeasesForSessionOrActor(AppTier::shop(), $customerId);
+        }
     }
 
     public function getCustomerOrders(int $customerId, int $limit = 50, int $offset = 0): array

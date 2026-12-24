@@ -40,6 +40,7 @@ final readonly class TierTopologyDto
         public ?string $lastHeartbeatAt = null,
         public int $specialAccess = 1,
         public bool $isSearchIndexable = false,
+        public string $residencyMode = 'persistent',
     ) {
     }
 
@@ -70,6 +71,7 @@ final readonly class TierTopologyDto
             status: 'active',
             isSuspended: false,
             description: $desc,
+            residencyMode: $tier->defaultResidencyMode()->value,
         );
     }
 
@@ -107,6 +109,7 @@ final readonly class TierTopologyDto
             lastHeartbeatAt: self::nonEmptyString($row, 'last_heartbeat_at'),
             specialAccess: $specialAccess,
             isSearchIndexable: !empty($row['is_search_indexable']),
+            residencyMode: self::nonEmptyString($row, 'residency_mode') ?? $def->residencyMode,
         );
     }
 
@@ -165,6 +168,8 @@ final readonly class TierTopologyDto
             'is_active'            => $this->isActive,
             'isSearchIndexable'    => $this->isSearchIndexable,
             'is_search_indexable'  => $this->isSearchIndexable,
+            'residencyMode'        => $this->residencyMode,
+            'residency_mode'       => $this->residencyMode,
             'specialAccess'        => $this->specialAccess,
             'special_access'       => $this->specialAccess,
             'status'               => $this->status,

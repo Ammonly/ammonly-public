@@ -111,7 +111,9 @@ final readonly class ApiDispatcherGroupAssembler
                     null,
                     ApiControlPlaneServiceFactory::createSystemOfflineModeApi($factory, $guard, $sudoMw)
                 ),
-                $guard
+                $guard,
+                $deps['systemVaultApi']
+                    ?? ApiControlPlaneServiceFactory::createSystemVaultApi($engineApi, $factory)
             ),
         ];
     }

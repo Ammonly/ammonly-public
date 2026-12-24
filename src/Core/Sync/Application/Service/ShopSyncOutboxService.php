@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\Domain\Repository\ShopSyncOutboxRepositoryInterface;
+use App\Core\Sync\Infrastructure\Repository\SqlCoreSyncOutboxRepository;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
@@ -66,5 +67,26 @@ final readonly class ShopSyncOutboxService
         }
 
         $this->repository->upsertEvent($entityType, $entityId, $operation, $payloadHash, 0);
+    }
+
+    /**
+     * Enqueues a hub outbox event carrying an explicit JSON payload (e.g. `ephemeral_hydration_request`,
+     * `newsletter_unsubscribe_request`, `ephemeral_form_submissions`, `quote_sign_submission`).
+     *
+     * @param array<string, mixed> $payload
+     */
+    public function enqueueHubPayloadEvent(
+        string $moduleName,
+        int $recordId,
+        string $operation,
+        array $payload,
+        ?AppTier $tier = null,
+    ): ?string {
+        if (!$this->pdo instanceof PDO || trim($moduleName) === '') {
+            return null;
+        }
+
+        return (new SqlCoreSyncOutboxRepository($this->pdo, $tier ?? AppTier::shop()))
+            ->enqueue($moduleName, max(0, $recordId), $operation, $payload);
     }
 }

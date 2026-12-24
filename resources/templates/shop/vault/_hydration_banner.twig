@@ -1,0 +1,53 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/vault/_hydration_banner.twig
+  @description HTMX polling partial for On-Demand Vault hydration status with Tabler placeholder-glow skeleton.
+  @var string $shop_base
+  @var string $hydration_status
+  @var string|null $lease_uuid
+  @var string|null $denial_reason
+#}
+{% set poll_base = shop_base|default('/shop') %}
+{% set poll_url = poll_base ~ '/vault/hydration-status'
+    ~ (lease_uuid ? '?lease=' ~ (lease_uuid|e('url')) : '') %}
+
+{% if hydration_status == 'pending' %}
+    <div id="on-demand-hydration-banner"
+         class="card border-0 shadow-sm"
+         hx-get="{{ poll_url|e('html_attr') }}"
+         hx-trigger="every 1500ms"
+         hx-swap="outerHTML"
+         role="status"
+         aria-live="polite">
+        <div class="card-body p-4">
+            <div class="d-flex align-items-center gap-3 mb-3">
+                <span class="spinner-border spinner-border-sm text-primary" aria-hidden="true">·</span>
+                <div>
+                    <h2 class="h5 mb-1">
+                        {{ 'vault_hydration_pending_title'|trans('shop')|default('Loading your secure workspace...') }}
+                    </h2>
+                    <p class="text-body-secondary small mb-0">
+                        {{ 'vault_hydration_pending_desc'|trans('shop')|default(
+                            'Your data is fetched on demand and cleared automatically after your session ends.'
+                        ) }}
+                    </p>
+                </div>
+            </div>
+            <p class="placeholder-glow mb-0" aria-hidden="true">
+                <span class="placeholder col-7 rounded">...</span>
+                <span class="placeholder col-11 mt-2 rounded">...</span>
+            </p>
+        </div>
+    </div>
+{% else %}
+    <div id="on-demand-hydration-banner" class="alert alert-warning shadow-sm mb-0" role="alert">
+        <h2 class="h5 alert-title mb-1">
+            {{ 'vault_hydration_denied_title'|trans('shop')|default('Temporary access unavailable') }}
+        </h2>
+        <p class="text-body-secondary mb-0">
+            {{ 'vault_hydration_denied_desc'|trans('shop')|default(
+                'This on-demand request could not be completed or reached the temporary rate limit. Please retry.'
+            ) }}
+        </p>
+    </div>
+{% endif %}

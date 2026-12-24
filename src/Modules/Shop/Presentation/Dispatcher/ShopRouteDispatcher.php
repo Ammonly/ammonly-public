@@ -44,6 +44,7 @@ final readonly class ShopRouteDispatcher implements ModuleRouteDispatcherInterfa
     private ?ShopPrivacyRouteDispatcher $privacyRouteDispatcher;
     private ?ShopWishlistWebController $wishlistWebController;
     private ?ModuleRouteDispatcherInterface $extendedRouteDispatcher;
+    private ?OnDemandStorefrontRouteInterceptor $onDemandInterceptor;
     private ShopApiRouteDispatcher $apiDispatcher;
     private ShopCustomerRouteDispatcher $customerRouteDispatcher;
     private CmsMenuRouteDispatcher $cmsMenuDispatcher;
@@ -66,6 +67,8 @@ final readonly class ShopRouteDispatcher implements ModuleRouteDispatcherInterfa
         $this->wishlistWebController = $options['wishlistWebController'] ?? null;
         $ext = $options['extendedRouteDispatcher'] ?? null;
         $this->extendedRouteDispatcher = $ext instanceof ModuleRouteDispatcherInterface ? $ext : null;
+        $od = $options['onDemandInterceptor'] ?? null;
+        $this->onDemandInterceptor = $od instanceof OnDemandStorefrontRouteInterceptor ? $od : null;
         $this->apiDispatcher = $options['apiDispatcher'] ?? new ShopApiRouteDispatcher(
             $responseFactory, $options['taxApiController'] ?? null, $options['customerAuthApiController'] ?? null,
             $options['customerAccountApiController'] ?? null, $options['orderPdfApiController'] ?? null,
@@ -126,7 +129,11 @@ final readonly class ShopRouteDispatcher implements ModuleRouteDispatcherInterfa
 
     public function dispatch(string $path, ServerRequestInterface $request): ?ResponseInterface
     {
-        if (str_starts_with($path, '/api/v1/shop/')) { return $this->apiDispatcher->dispatch($path, $request); }
+        $method = strtoupper($request->getMethod());
+        if (str_starts_with($path, '/api/v1/shop/')) {
+            return $this->onDemandInterceptor?->interceptApi($path, $method, $request)
+                ?? $this->apiDispatcher->dispatch($path, $request);
+        }
         $redirect = $this->resolveCanonicalPathRedirect($path, $request);
         if ($redirect !== null) { return $redirect; }
         $norm = $this->normalizePath($path);
@@ -134,10 +141,10 @@ final readonly class ShopRouteDispatcher implements ModuleRouteDispatcherInterfa
         $langTarget = $request->getAttribute('storefront_lang_redirect_target');
         $langRedirect = (is_string($langTarget) && SafeRedirectPathNormalizer::isSafe($langTarget))
             ? $this->responseFactory->createResponse(302)->withHeader('Location', $langTarget) : null;
-        $method = strtoupper($request->getMethod());
         $shopPrefix = $this->isShopProfile() ? '' : self::ROUTE_SHOP;
         $fallbackLocale = StorefrontThemeModeResolver::resolveLanguageCode($request);
-        $response = $langRedirect ?? (($method === 'GET' || $method === 'HEAD')
+        $response = $langRedirect ?? $this->onDemandInterceptor?->interceptWeb($norm, $method, $request)
+            ?? (($method === 'GET' || $method === 'HEAD')
                 ? $this->cmsMenuDispatcher->dispatchDynamicRoute(
                     $norm, $path, $shopPrefix, $request, $fallbackLocale, 'Home'
                 ) : null)
@@ -196,15 +203,15 @@ final readonly class ShopRouteDispatcher implements ModuleRouteDispatcherInterfa
     {
         if ($path === self::ROUTE_SHOP || str_starts_with($path, self::ROUTE_SHOP_SLASH)) {
             $rest = trim(substr($path, strlen(self::ROUTE_SHOP)), '/');
-            $baseTarget = '/' . $rest;
+            $base = '/' . $rest;
             if ($rest === '') {
-                $baseTarget = '/';
+                $base = '/';
             }
-            if (!SafeRedirectPathNormalizer::isSafe($baseTarget)) { return '/'; }
+            if (!SafeRedirectPathNormalizer::isSafe($base)) { return '/'; }
             if ($qs !== '') {
-                $baseTarget .= '?' . $qs;
+                $base .= '?' . $qs;
             }
-            return $baseTarget;
+            return $base;
         }
         return ($path !== '/' && str_ends_with($path, '/')) ? rtrim($path, '/') : null;
     }

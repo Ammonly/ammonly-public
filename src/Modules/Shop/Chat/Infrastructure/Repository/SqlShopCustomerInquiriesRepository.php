@@ -198,6 +198,7 @@ final readonly class SqlShopCustomerInquiriesRepository
     {
         return [
             $alias . '.`id`',
+            $this->hasChatColumn('crm_inquiry_id') ? $alias . '.`crm_inquiry_id`' : 'NULL AS `crm_inquiry_id`',
             $this->hasChatColumn('inquiry_number') ? $alias . '.`inquiry_number`' : 'NULL AS `inquiry_number`',
             $alias . '.`thread_token`',
             $alias . '.`product_id`',

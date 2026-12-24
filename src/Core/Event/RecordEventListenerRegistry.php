@@ -59,8 +59,9 @@ final class RecordEventListenerRegistry implements ResettableCacheInterface
     public static function registerGlobalSubscriber(object $subscriber): void
     {
         RuntimeMemoryRegistry::register(self::class);
-        foreach (self::extractLifecycleCallbacks($subscriber) as [$eventClass, $callback]) {
-            self::$globalListeners[self::buildSubscriberDedupeKey($eventClass, $subscriber)] = [$eventClass, $callback];
+        foreach (self::extractSubscriberEntries($subscriber) as [$eventClass, $callback, $method]) {
+            $key = self::buildSubscriberDedupeKey($eventClass, $subscriber, $method);
+            self::$globalListeners[$key] = [$eventClass, $callback];
         }
     }
 
@@ -101,8 +102,11 @@ final class RecordEventListenerRegistry implements ResettableCacheInterface
 
     public function addLifecycleSubscriber(object $subscriber): self
     {
-        foreach (self::extractLifecycleCallbacks($subscriber) as [$eventClass, $callback]) {
-            $this->listeners[self::buildSubscriberDedupeKey($eventClass, $subscriber)] = [$eventClass, $callback];
+        foreach (self::extractSubscriberEntries($subscriber) as [$eventClass, $callback, $method]) {
+            $this->listeners[self::buildSubscriberDedupeKey($eventClass, $subscriber, $method)] = [
+                $eventClass,
+                $callback,
+            ];
         }
 
         return $this;
@@ -123,9 +127,23 @@ final class RecordEventListenerRegistry implements ResettableCacheInterface
     }
 
     /**
+     * Extracts record lifecycle (`onRecordCreated/Updated/Deleted`) and typed domain-event (`__invoke` / `on*`)
+     * callbacks from a subscriber object.
+     *
      * @return list<array{0: class-string, 1: callable}>
      */
     public static function extractLifecycleCallbacks(object $subscriber): array
+    {
+        return array_map(
+            static fn(array $entry): array => [$entry[0], $entry[1]],
+            self::extractSubscriberEntries($subscriber)
+        );
+    }
+
+    /**
+     * @return list<array{0: class-string, 1: callable, 2: string}>
+     */
+    private static function extractSubscriberEntries(object $subscriber): array
     {
         $bindings = [];
         $methodMap = [
@@ -135,16 +153,61 @@ final class RecordEventListenerRegistry implements ResettableCacheInterface
         ];
         foreach ($methodMap as $method => $eventClass) {
             if (method_exists($subscriber, $method)) {
-                $bindings[] = [$eventClass, static fn(object $event) => $subscriber->{$method}($event)];
+                $bindings[] = [$eventClass, static fn(object $event) => $subscriber->{$method}($event), $method];
+            }
+        }
+        $reflection = new \ReflectionObject($subscriber);
+        foreach ($reflection->getMethods(\ReflectionMethod::IS_PUBLIC) as $refMethod) {
+            $name = $refMethod->getName();
+            if (isset($methodMap[$name]) || $refMethod->isStatic() || $refMethod->isAbstract()) {
+                continue;
+            }
+            if ($name !== '__invoke' && (!str_starts_with($name, 'on') || strlen($name) <= 2)) {
+                continue;
+            }
+            foreach (self::extractTypedParameterEventClasses($refMethod) as $eventClass) {
+                $bindings[] = [$eventClass, static fn(object $event) => $subscriber->{$name}($event), $name];
             }
         }
 
         return $bindings;
     }
 
-    private static function buildSubscriberDedupeKey(string $eventClass, object $subscriber): string
+    /**
+     * @return list<class-string>
+     */
+    private static function extractTypedParameterEventClasses(\ReflectionMethod $method): array
     {
-        return $eventClass . '#' . self::formatObjectIdentity($subscriber, 'cls:');
+        $params = $method->getParameters();
+        if ($params === [] || $method->getNumberOfRequiredParameters() > 1) {
+            return [];
+        }
+        $type = $params[0]->getType();
+        $candidates = match (true) {
+            $type instanceof \ReflectionNamedType => [$type],
+            $type instanceof \ReflectionUnionType => $type->getTypes(),
+            default => [],
+        };
+        $classes = [];
+        foreach ($candidates as $candidate) {
+            if ($candidate instanceof \ReflectionNamedType && !$candidate->isBuiltin()) {
+                /** @var class-string $eventClass */
+                $eventClass = $candidate->getName();
+                $classes[] = $eventClass;
+            }
+        }
+
+        return $classes;
+    }
+
+    private static function buildSubscriberDedupeKey(
+        string $eventClass,
+        object $subscriber,
+        string $method = '',
+    ): string {
+        $suffix = $method !== '' ? ('::' . $method) : '';
+
+        return $eventClass . '#' . self::formatObjectIdentity($subscriber, 'cls:') . $suffix;
     }
 
     private static function buildCallableDedupeKey(string $eventClass, callable $listener): string

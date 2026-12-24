@@ -39,4 +39,24 @@ return [
     'verify_email_takeover_cta'        => 'To nie ja zakładałem to konto',
     'published_at'                     => 'Opublikowano:',
     'shop_price_net_plus_vat'          => 'netto + VAT',
+    'b2b_lead_modal_title'             => 'Zapytanie B2B i partnerskie',
+    'b2b_lead_modal_subtitle'          =>
+        'Zostaw dane kontaktowe firmy, a nasz zespół wkrótce się z Tobą skontaktuje.',
+    'b2b_lead_company_label'           => 'Nazwa firmy',
+    'b2b_lead_full_name_label'         => 'Imię i nazwisko',
+    'b2b_lead_phone_label'             => 'Telefon',
+    'b2b_lead_email_label'             => 'E-mail',
+    'b2b_lead_message_label'           => 'Krótka notatka (opcjonalnie)',
+    'b2b_lead_privacy_consent'         =>
+        'Zapoznałem(-am) się z Polityką prywatności i wyrażam zgodę na kontakt w sprawie tego zapytania.',
+    'b2b_lead_privacy_consent_prefix'  => 'Zapoznałem(-am) się z',
+    'b2b_lead_privacy_consent_suffix'  => 'i wyrażam zgodę na kontakt w sprawie tego zapytania.',
+    'b2b_lead_newsletter_consent'      => 'Przesyłaj mi także informacje o produktach i programie partnerskim.',
+    'b2b_lead_submit_btn'              => 'Wyślij zgłoszenie',
+    'b2b_lead_trigger_btn'             => 'Zostań Partnerem',
+    'b2b_lead_submitted_heading'       => 'Dziękujemy — zgłoszenie zostało przyjęte!',
+    'b2b_lead_submitted_msg'           =>
+        'Nasz zespół B2B i partnerski otrzymał Twoje dane i skontaktuje się z Tobą wkrótce.',
+    'b2b_lead_validation_failed_msg'   => 'Wypełnij wszystkie wymagane pola i zaakceptuj Politykę prywatności.',
+    'b2b_lead_privacy_required_msg'    => 'Zaakceptuj Politykę prywatności, aby wysłać zgłoszenie.',
 ];

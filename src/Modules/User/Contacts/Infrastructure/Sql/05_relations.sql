@@ -9,6 +9,10 @@ INSERT INTO `p_core_relation_1m_records`
  `target_module_ids`, `relation_type`, `allowed_actions`, `is_active`, `sort_order`,
  `created_by`, `owner`)
 VALUES
+('contacts_sub_contacts', 'Subordinate Contacts', 38, 38, 'parent_id', NULL, '1:M',
+ '["create","refresh"]', 1, 12, 1, 1),
+('contacts_documents', 'Documents', 38, 79, 'contact_id', NULL, '1:M',
+ '["create","select","refresh"]', 1, 28, 1, 1),
 ('contacts_calendar', 'Calendar', 38, 84, 'contact_id', NULL, '1:M',
  '["create","refresh"]', 1, 30, 1, 1),
 ('contacts_work_time', 'Work Time', 38, 78, 'contact_id', NULL, '1:M',

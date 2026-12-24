@@ -8,15 +8,14 @@ namespace App\Core\Sync\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Sync\Application\DTO\SyncHubPayloadDto;
 use App\Core\Sync\Infrastructure\Repository\SqlCoreSyncInboxRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlCoreSyncOutboxRepository;
-use App\Core\Sync\Infrastructure\Repository\SqlNewsletterSystemSyncRepository;
+use App\Core\Sync\Vault\Application\Service\PostSyncEvictionService;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\User\Invoices\Infrastructure\Ksef\Logging\KsefSyncProgressLogger;
+use App\Modules\Shop\Leads\Infrastructure\Repository\SqlShopLeadSubmissionRepository;
 use DomainException;
 use Exception;
 use PDO;
@@ -45,10 +44,14 @@ final readonly class LocalTierSyncOutboxInboxService
         'totp_secret',
     ];
 
+    private LocalTierInboxSpecialEventApplier $specialApplier;
+
     public function __construct(
         private PDO $pdo,
         private ?UniversalCrudServiceInterface $crudService = null,
+        ?LocalTierInboxSpecialEventApplier $specialApplier = null,
     ) {
+        $this->specialApplier = $specialApplier ?? new LocalTierInboxSpecialEventApplier($this->pdo);
     }
 
     /** @return list<array<string, mixed>> */
@@ -61,7 +64,7 @@ final readonly class LocalTierSyncOutboxInboxService
      * Atomically reserves the inbox `event_uuid` inside a transaction before mutating local data.
      *
      * @param array<string, mixed> $body
-     * @return array{event_uuid: string, status: string, local_record_id: ?int}
+     * @return array{event_uuid: string, status: string, local_record_id: ?int, correlated_ids?: array<string, ?int>}
      */
     public function applyInboxEvent(AppTier $tier, string $uuid, string $moduleName, array $body): array
     {
@@ -96,22 +99,39 @@ final readonly class LocalTierSyncOutboxInboxService
                 return $this->buildDuplicateResponse($inbox, $uuid, $payloadHash);
             }
 
-            $localId = $this->executeLocalMutationInContext(
-                $tier,
-                $normalizedModule,
-                $operation,
-                $targetRecordId,
-                $sourceRecordId,
-                $payload
-            );
+            $correlated = null;
+            if ($normalizedModule === 'shop_leads' && $tier === AppTier::crm()) {
+                $leadResult = $this->executeShopLeadMutationInContext(
+                    $uuid,
+                    $targetRecordId,
+                    $sourceRecordId,
+                    $payload
+                );
+                $localId = $leadResult['inquiry_id'];
+                $correlated = $leadResult;
+            } else {
+                $localId = $this->executeLocalMutationInContext(
+                    $tier,
+                    $normalizedModule,
+                    $operation,
+                    $targetRecordId,
+                    $sourceRecordId,
+                    $payload
+                );
+            }
             $inbox->markApplied($uuid, $localId);
             $this->commitIfStarted($startedTx);
 
-            return [
+            $response = [
                 'event_uuid'      => $uuid,
                 'status'          => 'applied',
                 'local_record_id' => $localId,
             ];
+            if ($correlated !== null) {
+                $response['correlated_ids'] = $correlated;
+            }
+
+            return $response;
         } catch (Exception $e) {
             $this->rollbackIfStarted($startedTx);
 
@@ -125,7 +145,21 @@ final readonly class LocalTierSyncOutboxInboxService
      */
     public function acknowledgeOutbox(AppTier $tier, array $ackedUuids, array $failedErrorsByUuid = []): int
     {
-        return (new SqlCoreSyncOutboxRepository($this->pdo, $tier))->acknowledge($ackedUuids, $failedErrorsByUuid);
+        $updated = (new SqlCoreSyncOutboxRepository($this->pdo, $tier))->acknowledge($ackedUuids, $failedErrorsByUuid);
+        if ($tier->isStorefront() && ($ackedUuids !== [] || $failedErrorsByUuid !== [])) {
+            $leadRepo = new SqlShopLeadSubmissionRepository($this->pdo, $tier);
+            foreach ($ackedUuids as $uuid) {
+                $leadRepo->markSyncOutcomeByEventUuid($uuid, 'synced');
+            }
+            foreach (array_keys($failedErrorsByUuid) as $failedUuid) {
+                $leadRepo->markSyncOutcomeByEventUuid((string) $failedUuid, 'failed');
+            }
+        }
+        if ($ackedUuids !== []) {
+            (new PostSyncEvictionService($this->pdo))->evictAfterOutboxAck($tier, $ackedUuids);
+        }
+
+        return $updated;
     }
 
     private function beginTransactionIfNeeded(): bool
@@ -177,6 +211,25 @@ final readonly class LocalTierSyncOutboxInboxService
         ];
     }
 
+    /**
+     * @param array<string, mixed> $payload
+     * @return array{inquiry_id: int, contact_id: ?int, partner_id: ?int, company_id: ?int, campaign_id: ?int}
+     */
+    private function executeShopLeadMutationInContext(
+        string $eventUuid,
+        ?int $targetRecordId,
+        int $sourceRecordId,
+        array $payload,
+    ): array {
+        SyncExecutionContext::enter('inquiries', $targetRecordId ?? $sourceRecordId);
+        try {
+            return (new ShopLeadSubmissionSyncTargetHandler($this->pdo))
+                ->applyLeadPayload($payload, $eventUuid, $targetRecordId);
+        } finally {
+            SyncExecutionContext::leave('inquiries', $targetRecordId ?? $sourceRecordId);
+        }
+    }
+
     /** @param array<string, mixed> $payload */
     private function executeLocalMutationInContext(
         AppTier $tier,
@@ -202,16 +255,16 @@ final readonly class LocalTierSyncOutboxInboxService
         ?int $targetRecordId,
         array $payload,
     ): ?int {
-        if (in_array($moduleName, ['logs_ksef', 'ksef_sync_logs'], true) && $tier->isControlPlane()) {
-            $ingestedId = KsefSyncProgressLogger::ingestOutboxLogToPanel($this->pdo, $payload);
-
-            return $ingestedId > 0 ? $ingestedId : $targetRecordId;
-        }
-        if (
-            in_array($moduleName, ['shop_newsletter', 'newsletter'], true)
-            && ($tier->isStorefront() || $this->crudService === null)
-        ) {
-            return $this->mutateLocalNewsletterRecord($tier, $operation, $targetRecordId, $payload);
+        $special = $this->specialApplier->tryApplySpecialMutation(
+            $tier,
+            $moduleName,
+            $operation,
+            $targetRecordId,
+            $payload,
+            $this->crudService !== null
+        );
+        if ($special['handled']) {
+            return $special['local_id'];
         }
 
         return $this->mutateCrudServiceRecord($tier, $moduleName, $operation, $targetRecordId, $payload);
@@ -229,37 +282,39 @@ final readonly class LocalTierSyncOutboxInboxService
             return $targetRecordId;
         }
         $sysCtx = PermissionContext::createSuperuser(actorTierId: $tier->tierId());
-        $tierPayload = ['_level' => $tier->value] + $payload;
+        $cleanPayload = $this->stripInternalHydrationKeys($payload);
+        $tierPayload = ['_level' => $tier->value] + $cleanPayload;
         $resultId = $targetRecordId;
         if ($operation === 'delete') {
-            if ($targetRecordId !== null) {
+            if (
+                $targetRecordId !== null
+                && $this->specialApplier->recordExistsInCrudTable($tier, $moduleName, $targetRecordId)
+            ) {
                 $this->crudService->updateRecordStatus($moduleName, $targetRecordId, 3, $sysCtx, $tier->value);
             }
-        } elseif ($targetRecordId !== null && $operation !== 'create') {
+        } elseif (
+            $targetRecordId !== null
+            && $operation !== 'create'
+            && $this->specialApplier->recordExistsInCrudTable($tier, $moduleName, $targetRecordId)
+        ) {
             $this->crudService->update($moduleName, $targetRecordId, $tierPayload, $sysCtx);
         } else {
             $resultId = $this->crudService->create($moduleName, $tierPayload, $sysCtx);
         }
+        $this->specialApplier->bindHydratedRecordToLeaseIfRequested($tier, $moduleName, $resultId, $payload);
 
         return $resultId;
     }
 
-    /** @param array<string, mixed> $payload */
-    private function mutateLocalNewsletterRecord(
-        AppTier $tier,
-        string $operation,
-        ?int $targetRecordId,
-        array $payload,
-    ): ?int {
-        $repo = new SqlNewsletterSystemSyncRepository($this->pdo);
-        if ($operation === 'delete') {
-            return $targetRecordId !== null
-                ? $repo->upsertTierSubscription($tier, ['special_access' => 3], $targetRecordId)
-                : null;
-        }
-        $id = $repo->upsertTierSubscription($tier, $payload, $targetRecordId);
+    /**
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
+     */
+    private function stripInternalHydrationKeys(array $payload): array
+    {
+        unset($payload['_hydration_lease_uuid'], $payload['_ephemeral_expires_at']);
 
-        return $id > 0 ? $id : $targetRecordId;
+        return $payload;
     }
 
     private function assertSyncableTargetModule(AppTier $tier, string $moduleName): void
@@ -274,25 +329,12 @@ final readonly class LocalTierSyncOutboxInboxService
                 $moduleName
             ));
         }
-        if (in_array($moduleName, ['newsletter', 'shop_newsletter'], true)) {
-            return;
-        }
-        if ($moduleName === 'logs_ksef' && $tier->isControlPlane()) {
+        if (LocalTierInboxSpecialEventApplier::isSpecialSyncableModule($tier, $moduleName)) {
             return;
         }
 
-        $modulesTable = SqlIdentifierValidator::quote($tier->coreTable('module_records'));
         try {
-            $stmt = $this->pdo->prepare(
-                "SELECT `is_active`, `is_configuration`, `special_access`
-                 FROM {$modulesTable}
-                 WHERE `name` = :name
-                 LIMIT 1"
-            );
-            $stmt->execute([':name' => $moduleName]);
-            /** @var array<string, mixed>|false $row */
-            $row = $stmt->fetch(PDO::FETCH_ASSOC);
-            $stmt->closeCursor();
+            $row = (new SqlCoreSyncInboxRepository($this->pdo, $tier))->fetchModuleSyncCatalogRow($tier, $moduleName);
         } catch (PDOException $e) {
             error_log('[LocalTierSyncOutboxInboxService] module catalog probe failed: ' . $e->getMessage());
 

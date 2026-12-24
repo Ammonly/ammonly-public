@@ -13,6 +13,7 @@ use App\Core\Database\FallbackPdoResolver;
 use App\Core\Database\MultiDbRouter;
 use App\Core\Sync\Application\Service\OneWayPanelSyncHubService;
 use App\Core\Sync\Application\Service\ShopOrderCrmSyncService;
+use App\Core\Sync\Vault\Application\Policy\TierResidencyPolicy;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
@@ -57,9 +58,12 @@ final readonly class ReconcileShopOrdersTask implements CronTaskInterface
                 AppTier::from('crm'), $pdo
             );
             $hub = $this->oneWayHub ?? OneWayPanelSyncHubService::fromPanelPdo($pdo);
+            $shopOnDemand = (new TierResidencyPolicy($pdo))->isOnDemandTier(AppTier::from('shop'), $pdo);
             $s2c = $hub->drainTierOutbox(AppTier::from('shop'), AppTier::from('crm'), null, 50);
-            $c2s = $hub->drainTierOutbox(AppTier::from('crm'), AppTier::from('shop'), null, 50);
-            $bothLocal = !$shopRemote && !$crmRemote
+            $c2s = $shopOnDemand
+                ? ['acked' => 0]
+                : $hub->drainTierOutbox(AppTier::from('crm'), AppTier::from('shop'), null, 50);
+            $bothLocal = !$shopOnDemand && !$shopRemote && !$crmRemote
                 && \App\Core\Tier\Application\Service\LocalHostingTierResolver::isLocallyHosted(
                     AppTier::from('shop'), $pdo, 'mod_orders_records'
                 )

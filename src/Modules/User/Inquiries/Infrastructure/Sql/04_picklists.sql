@@ -36,6 +36,7 @@ VALUES
 (24103, 241, 'manual', 'Manual CRM Entry', 30, 'secondary', 'bi bi-pencil-square', 0, 1, 1, 1),
 (24104, 241, 'email', 'Email', 40, 'info', 'bi bi-envelope', 0, 1, 1, 1),
 (24105, 241, 'phone', 'Phone', 50, 'teal', 'bi bi-telephone', 0, 1, 1, 1),
+(24106, 241, 'shop_b2b_lead', 'B2B / Partner Modal', 60, 'indigo', 'bi bi-person-plus', 0, 1, 1, 1),
 
 -- Picklist 242: inquiry_priority
 (24201, 242, 'low', 'Low', 10, 'secondary', 'bi bi-arrow-down', 0, 1, 1, 1),

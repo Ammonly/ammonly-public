@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Sync\Application\Service\ShopSyncOutboxService;
 use App\Core\Sync\Infrastructure\Repository\SqlShopSyncOutboxRepository;
+use App\Core\Sync\Vault\Application\Policy\TierResidencyPolicy;
 use App\Modules\Shop\Chat\Application\Service\ShopProductChatService;
 use App\Modules\Shop\Chat\Infrastructure\Repository\SqlShopProductChatRepository;
 use App\Modules\Shop\Customer\Application\Service\ShopCustomerRegistrationMailerService;
@@ -30,13 +31,14 @@ final readonly class ShopChatAssembler
         ?ShopCustomerRegistrationMailerService $registrationMailer = null
     ): ShopProductChatService {
         $provisioner = new ShopGuestCustomerProvisioner($customerRepository, $registrationMailer);
-        $outbox = new ShopSyncOutboxService(new SqlShopSyncOutboxRepository($pdo));
+        $outbox = new ShopSyncOutboxService(new SqlShopSyncOutboxRepository($pdo), $pdo);
 
         return new ShopProductChatService(
             pdo: $pdo,
             repository: new SqlShopProductChatRepository($pdo),
             guestProvisioner: $provisioner,
-            outboxService: $outbox
+            outboxService: $outbox,
+            residencyPolicy: new TierResidencyPolicy($pdo)
         );
     }
 }

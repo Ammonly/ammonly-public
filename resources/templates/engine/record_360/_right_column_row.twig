@@ -33,7 +33,9 @@
 {% set primary_txt = item.primary_text|default(item.title|default('#' ~ item.id|default(0))) %}
 {% set sec_cells = kind == 'relation' ? (item.secondary_cells|default([])) : [] %}
 {% set can_edit_row = item.can_edit|default(false) %}
-{% set has_complete = target_mod == 'calendar' and can_edit_row and (item.id|default(0) > 0) %}
+{% set row_status_low = (item.status|default(''))|lower %}
+{% set has_complete = target_mod == 'calendar' and can_edit_row and (item.id|default(0) > 0)
+    and (row_status_low not in ['completed', 'done', 'closed', 'cancelled']) %}
 {% set email_val = item.email|default('') %}
 {% set has_email = email_val != '' and (can_send_email|default(false)) %}
 {% set phone_val = item.phone|default('') %}

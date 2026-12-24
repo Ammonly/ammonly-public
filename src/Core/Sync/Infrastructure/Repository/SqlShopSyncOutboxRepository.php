@@ -61,10 +61,12 @@ final class SqlShopSyncOutboxRepository implements ShopSyncOutboxRepositoryInter
         }
 
         $cleanType = trim($entityType);
+        $canonicalModule = self::normalizeCanonicalModuleName($cleanType);
         $cleanOp = trim($operation) !== '' ? trim($operation) : 'update';
         $dueTs = time() + max(0, $debounceSeconds);
         $dueAt = gmdate(self::DATETIME_FORMAT, $dueTs);
-        if ($this->hasHubColumns() && in_array($cleanType, ['shop_newsletter', 'newsletter'], true)) {
+        $isHubIdOnlyModule = in_array($canonicalModule, ['shop_newsletter', 'newsletter'], true);
+        if ($isHubIdOnlyModule && $this->hasHubColumns()) {
             $availAt = gmdate(self::TS_MICRO_FORMAT, $dueTs);
             $sql = $this->isSqlite()
                 ? "INSERT INTO `{$shopPrefix}core_sync_outbox`"
@@ -94,7 +96,7 @@ final class SqlShopSyncOutboxRepository implements ShopSyncOutboxRepositoryInter
             $stmt = $this->pdo->prepare($sql);
             $stmt->execute([
                 ':uuid'     => $this->generateUuidV4(),
-                ':mod_name' => $cleanType,
+                ':mod_name' => $canonicalModule,
                 ':rec_id'   => $entityId,
                 ':et'       => $cleanType,
                 ':eid'      => $entityId,
@@ -278,5 +280,21 @@ final class SqlShopSyncOutboxRepository implements ShopSyncOutboxRepositoryInter
     private function isSqlite(): bool
     {
         return (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
+    }
+
+    private static function normalizeCanonicalModuleName(string $entityType): string
+    {
+        return match (strtolower(trim($entityType))) {
+            'shop_order'        => 'shop_orders',
+            'shop_inquiry'      => 'shop_inquiries',
+            'shop_lead'         => 'shop_leads',
+            'shop_quote'        => 'shop_quotes',
+            'shop_ticket'       => 'shop_tickets',
+            'shop_complaint'    => 'shop_complaints',
+            'shop_return'       => 'shop_returns',
+            'shop_cart'         => 'shop_carts',
+            'shop_review'       => 'shop_reviews',
+            default             => strtolower(trim($entityType)),
+        };
     }
 }

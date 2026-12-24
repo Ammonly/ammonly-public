@@ -79,4 +79,17 @@ CREATE TABLE IF NOT EXISTS `c_mod_comment_attachments_records` (
   CONSTRAINT `fk_comment_attachments_created_by` FOREIGN KEY (`created_by`) REFERENCES `c_mod_users_records` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Table: c_mod_comments_records_mentions (Reverse #record mention relations across modules)
+CREATE TABLE IF NOT EXISTS `c_mod_comments_records_mentions` (
+  `comment_id` int(10) unsigned NOT NULL,
+  `target_module` varchar(64) NOT NULL,
+  `target_record_id` int(10) unsigned NOT NULL,
+  `mention_token` varchar(191) NOT NULL DEFAULT '',
+  `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
+  PRIMARY KEY (`comment_id`,`target_module`,`target_record_id`),
+  KEY `idx_cmm_rec_mentions_target` (`target_module`,`target_record_id`,`comment_id`),
+  CONSTRAINT `fk_cmm_rec_mentions_comment`
+    FOREIGN KEY (`comment_id`) REFERENCES `c_mod_comments_records` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Legacy cleanup: drop u_ and a_ views

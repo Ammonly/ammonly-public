@@ -9,6 +9,8 @@ namespace App\Modules\Shop\Newsletter\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Sync\Application\Service\ShopSyncOutboxService;
+use App\Core\Sync\Vault\Application\Policy\TierResidencyPolicy;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
 use App\Modules\Shop\Newsletter\Application\DTO\ShopNewsletterTokenActionDto;
 use App\Modules\Shop\Newsletter\Application\DTO\ShopNewsletterUnsubscribeRequestDto;
@@ -31,6 +33,7 @@ final readonly class ShopNewsletterUnsubscribeService
         private ShopNewsletterMailerService $mailerService,
         private StorefrontConfigService $configService,
         private ?ShopSyncOutboxService $outboxService = null,
+        private ?TierResidencyPolicy $residencyPolicy = null,
     ) {
     }
 
@@ -42,34 +45,37 @@ final readonly class ShopNewsletterUnsubscribeService
         ?string $requestHost = null,
     ): array {
         unset($clientIp);
-        if ($dto->honeypot !== '' || $this->repository->hasBlockedEventsForEmail($dto->email)) {
+        if ($this->isOnDemandMode()) {
+            if ($dto->honeypot === '') {
+                $this->outboxService?->enqueueHubPayloadEvent('newsletter_unsubscribe_request', 0, 'create', [
+                    'email' => strtolower(trim($dto->email)), 'locale' => $locale, 'request_host' => $requestHost,
+                ]);
+            }
             $this->tokenService->performDummyAntiEnumerationWork($dto->email);
 
             return ['accepted' => true];
         }
-
-        $latestEvents = $this->repository->findLatestEffectiveEventsByEmail($dto->email);
-        $activeCampaigns = $this->extractActiveCampaignNames($latestEvents);
-        if ($activeCampaigns === [] || !$this->isOutsideCooldown($dto->email)) {
+        $blocked = $dto->honeypot !== '' || $this->repository->hasBlockedEventsForEmail($dto->email);
+        $latestEvents = $blocked ? [] : $this->repository->findLatestEffectiveEventsByEmail($dto->email);
+        $activeCampaigns = $blocked ? [] : $this->extractActiveCampaignNames($latestEvents);
+        $outsideCooldown = !$blocked && $this->isOutsideCooldown($dto->email);
+        if ($blocked || !$outsideCooldown || $activeCampaigns === []) {
             $this->tokenService->performDummyAntiEnumerationWork($dto->email);
 
             return ['accepted' => true];
         }
 
         $firstRow = reset($latestEvents);
-        $fallbackLocale = (string) ($firstRow['language_code'] ?? '');
-        if ($fallbackLocale === '') {
-            $fallbackLocale = $this->configService->newsletterDefaultLanguage();
-        }
+        $rawRowLang = (string) ($firstRow['language_code'] ?? '');
+        $fallbackLocale = $rawRowLang !== '' ? $rawRowLang : $this->configService->newsletterDefaultLanguage();
         $effectiveLocale = trim($locale) !== '' ? $locale : $fallbackLocale;
-
         $now = gmdate(self::TS_FORMAT);
         $this->repository->revokeActiveTokensByEmail($dto->email, self::PURPOSE_UNSUB, $now);
         $token = $this->tokenService->generateSingleUseToken();
         $ttlHours = max(1, $this->configService->newsletterUnsubTokenTtlHours());
+        $firstName = is_array($firstRow) ? (string) ($firstRow['first_name'] ?? '') : '';
         $this->repository->createToken([
-            'email' => $dto->email,
-            'first_name' => is_array($firstRow) ? (string) ($firstRow['first_name'] ?? '') : '',
+            'email' => $dto->email, 'first_name' => $firstName,
             'last_name' => is_array($firstRow) ? ($firstRow['last_name'] ?? null) : null,
             'purpose' => self::PURPOSE_UNSUB, 'token_hash' => $token['hash'],
             'campaigns' => $activeCampaigns, 'expires_at' => gmdate(self::TS_FORMAT, time() + $ttlHours * 3600),
@@ -81,14 +87,8 @@ final readonly class ShopNewsletterUnsubscribeService
             $rawLabel = $catalog[$name]['label'] ?? $name;
             $labels[] = $this->mailerService->translateCategoryLabel($rawLabel, $effectiveLocale);
         }
-
         $this->mailerService->sendUnsubscribeConfirmationEmail(
-            $dto->email,
-            is_array($firstRow) ? (string) ($firstRow['first_name'] ?? '') : '',
-            $token['raw'],
-            $labels,
-            $effectiveLocale,
-            $requestHost
+            $dto->email, $firstName, $token['raw'], $labels, $effectiveLocale, $requestHost
         );
 
         return ['accepted' => true];
@@ -96,10 +96,8 @@ final readonly class ShopNewsletterUnsubscribeService
 
     /**
      * @return array{
-     *     valid: bool,
-     *     masked_email: string,
-     *     active_categories: list<array{code: string, label: string}>,
-     *     already_unsubscribed?: bool
+     *     valid: bool, masked_email: string,
+     *     active_categories: list<array{code: string, label: string}>, already_unsubscribed?: bool
      * }
      */
     public function inspectUnsubscribeToken(string $rawToken, string $locale = 'en'): array
@@ -179,6 +177,9 @@ final readonly class ShopNewsletterUnsubscribeService
         }
 
         $currentActive = $this->extractActiveCampaignNames($latestEvents);
+        if ($currentActive === [] && $this->isOnDemandMode()) {
+            $currentActive = $this->resolveStatelessScopeCampaigns($claims['scope']);
+        }
         if ($currentActive !== []) {
             $removed = $claims['scope'] === '*'
                 ? $currentActive
@@ -278,11 +279,8 @@ final readonly class ShopNewsletterUnsubscribeService
 
     /**
      * @return array{
-     *     token_id: int|null,
-     *     email: string,
-     *     source: string,
-     *     active_campaigns: list<string>,
-     *     latest_events: array<string, array<string, mixed>>
+     *     token_id: int|null, email: string, source: string,
+     *     active_campaigns: list<string>, latest_events: array<string, array<string, mixed>>
      * }|null
      */
     private function loadSignedUnsubscribeTarget(string $rawToken): ?array
@@ -295,23 +293,25 @@ final readonly class ShopNewsletterUnsubscribeService
         }
 
         $latestEvents = $this->repository->findLatestEffectiveEventsByEmail($claims['email']);
-        if ($latestEvents === [] || $this->isTokenSuperseded($latestEvents, $claims['issued_at'])) {
+        $supersededOrMissing = ($latestEvents !== [] && $this->isTokenSuperseded($latestEvents, $claims['issued_at']))
+            || ($latestEvents === [] && !$this->isOnDemandMode());
+        if ($supersededOrMissing) {
             return null;
         }
+        $active = $latestEvents === []
+            ? $this->resolveStatelessScopeCampaigns($claims['scope'])
+            : $this->extractActiveCampaignNames($latestEvents);
 
         return [
             'token_id' => null, 'email' => $claims['email'], 'source' => 'newsletter_email_link',
-            'active_campaigns' => $this->extractActiveCampaignNames($latestEvents), 'latest_events' => $latestEvents,
+            'active_campaigns' => $active, 'latest_events' => $latestEvents,
         ];
     }
 
     /**
      * @return array{
-     *     token_id: int|null,
-     *     email: string,
-     *     source: string,
-     *     active_campaigns: list<string>,
-     *     latest_events: array<string, array<string, mixed>>
+     *     token_id: int|null, email: string, source: string,
+     *     active_campaigns: list<string>, latest_events: array<string, array<string, mixed>>
      * }|null
      */
     private function consumeUnsubscribeTarget(string $rawToken, string $now): ?array
@@ -356,6 +356,21 @@ final readonly class ShopNewsletterUnsubscribeService
         }
 
         return $active;
+    }
+
+    private function isOnDemandMode(): bool
+    {
+        return $this->residencyPolicy !== null && $this->residencyPolicy->isOnDemandTier(AppTier::shop());
+    }
+
+    /** @return list<string> */
+    private function resolveStatelessScopeCampaigns(string $scope): array
+    {
+        $allowed = array_keys($this->repository->fetchAllowedCampaignCatalog());
+
+        return ($scope === '*' || trim($scope) === '')
+            ? $allowed
+            : CampaignPublicNameListParser::intersectAllowed([$scope], $allowed);
     }
 
     private function maskEmail(string $email): string

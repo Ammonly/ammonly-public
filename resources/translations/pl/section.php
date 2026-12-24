@@ -189,4 +189,8 @@ return [
     'event_links' => 'Zdarzenie i powiązania',
     'Audit & System Information' => 'Audyt i informacje systemowe',
     'audit_system' => 'Audyt i informacje systemowe',
+    'lead_details' => 'Szczegóły zgłoszenia B2B',
+    'Lead Submission Details' => 'Szczegóły zgłoszenia B2B',
+    'sync_system' => 'Synchronizacja i system',
+    'Synchronization & System' => 'Synchronizacja i system',
 ];

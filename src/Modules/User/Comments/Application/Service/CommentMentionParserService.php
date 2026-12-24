@@ -265,4 +265,37 @@ final readonly class CommentMentionParserService
 
         return [];
     }
+
+    /**
+     * Extracts distinct `#record` reference tokens (`#[Title]`, `#module:id`, `#Record_Title`) outside code/URLs.
+     *
+     * @return list<string>
+     */
+    public function extractRecordReferenceTokens(string $text): array
+    {
+        $stripped = (string) preg_replace('/```[\s\S]*?```|`[^`\n]+`/u', ' ', $text);
+        $stripped = (string) preg_replace('/\[[^\]\n]+\]\([^)\s"<>]+\)/u', ' ', $stripped);
+        $found = [];
+
+        if (preg_match_all('/(?<=^|\s)#\[([^\]\r\n]{1,191})\]/u', $stripped, $bracketMatches) > 0) {
+            foreach ($bracketMatches[1] as $raw) {
+                $clean = trim($this->sanitizePlainChipText($raw));
+                if ($clean !== '') {
+                    $found[] = $clean;
+                }
+            }
+            $stripped = (string) preg_replace('/(?<=^|\s)#\[[^\]\r\n]{1,191}\]/u', ' ', $stripped);
+        }
+
+        if (preg_match_all('/(?<=^|\s)#([\p{L}\p{N}_:\.\-\/]{2,191})/u', $stripped, $stdMatches) > 0) {
+            foreach ($stdMatches[1] as $raw) {
+                $clean = trim($raw, " \t\n\r\0\x0B.,;:!?");
+                if ($clean !== '' && !ctype_digit($clean)) {
+                    $found[] = $clean;
+                }
+            }
+        }
+
+        return array_values(array_unique($found));
+    }
 }

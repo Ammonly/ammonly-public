@@ -12,6 +12,7 @@ use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\Domain\Repository\ShopSyncOutboxRepositoryInterface;
 use App\Core\Sync\Infrastructure\Repository\PanelShopTierConnectionPool;
 use App\Core\Sync\Infrastructure\Repository\SqlShopSyncOutboxRepository;
+use App\Core\Sync\Vault\Application\Service\PostSyncEvictionService;
 use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 use PDO;
@@ -134,6 +135,11 @@ final readonly class ShopToCrmSyncOutboxWorker
             $ok = $this->dispatchOutboxEntity($entityType, $entityId, $operation);
             if ($ok) {
                 $this->outboxRepository->markCompleted($jobId);
+                if ($this->pdo instanceof PDO) {
+                    $shopPdo = PanelShopTierConnectionPool::fromEnvironment($this->pdo)->shop();
+                    (new PostSyncEvictionService($shopPdo))->evictAfterOutboxJobCompleted(AppTier::shop(), $jobId);
+                }
+
                 return true;
             }
 
@@ -172,6 +178,8 @@ final readonly class ShopToCrmSyncOutboxWorker
             in_array($entityType, ['shop_newsletter', 'shop_newsletter_subscriptions'], true)
                 && $this->newsletterSync !== null =>
                 $this->newsletterSync->syncShopSubscriptionToCrm($entityId) !== null,
+            in_array($entityType, ['shop_lead', 'shop_leads'], true) && $this->pdo instanceof PDO =>
+                $this->syncLocalShopLeadToCrm($entityId),
             in_array($entityType, ['shop_review', 'shop_reviews'], true)
                 && $this->handlerRegistry === null
                 && $this->pdo instanceof PDO =>
@@ -219,6 +227,48 @@ final readonly class ShopToCrmSyncOutboxWorker
                 $this->erpMirrorSync?->syncShopQuoteToCrm($entityId) !== null,
             default => null,
         };
+    }
+
+    private function syncLocalShopLeadToCrm(int $leadId): bool
+    {
+        if (!$this->pdo instanceof PDO) {
+            return false;
+        }
+        $pool = PanelShopTierConnectionPool::fromEnvironment($this->pdo);
+        $leadRepo = new \App\Modules\Shop\Leads\Infrastructure\Repository\SqlShopLeadSubmissionRepository(
+            $pool->shop(),
+            AppTier::shop()
+        );
+        $row = $leadRepo->findById($leadId);
+        if ($row === null) {
+            return false;
+        }
+
+        $uuid = trim((string) ($row['event_uuid'] ?? ''));
+        $idMap = new \App\Core\Sync\Infrastructure\Repository\SqlSyncIdentityMapRepository($pool->panel());
+        $recorder = new ShopLeadSyncCorrelationRecorder(
+            $idMap,
+            new \App\Core\Sync\Infrastructure\Repository\SqlSyncAuditRepository($pool->panel())
+        );
+        $existingInq = $recorder->resolveExistingInquiryId('shop', $leadId, 'crm');
+        $res = (new ShopLeadSubmissionSyncTargetHandler(
+            $pool->crm(),
+            new CrmIdentityResolverService($pool->crm(), null, $idMap)
+        ))->applyLeadPayload($row, $uuid, $existingInq);
+
+        $synced = $res['inquiry_id'] > 0;
+        if ($synced) {
+            if ($uuid !== '') {
+                $leadRepo->markSyncOutcomeByEventUuid($uuid, 'synced');
+            }
+            $recorder->recordSuccess(2, $leadId, $res['inquiry_id'], $row, $res, [
+                'endpoint_url' => '/internal/sync/shop-leads/' . $leadId,
+                'http_status'  => 201,
+                'event_uuid'   => $uuid,
+            ]);
+        }
+
+        return $synced;
     }
 
     private function computeBackoffSeconds(int $attempts): int

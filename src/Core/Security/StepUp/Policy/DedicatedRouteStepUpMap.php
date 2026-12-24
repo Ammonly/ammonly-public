@@ -325,7 +325,7 @@ final readonly class DedicatedRouteStepUpMap
         return preg_match(
             '#^/api/v1/shop/(?:(?:guest/)?cart/(?:items|checkout)|tax/calculate|vat/verify-vies|contact'
             . '|products/\d+/(?:inquiry|chat/(?:start|message))|webhooks/payment'
-            . '|newsletter/(?:subscribe|confirm|unsubscribe))$#',
+            . '|newsletter/(?:subscribe|confirm|unsubscribe)|lead-inquiry/submit)$#',
             $path
         ) === 1;
     }
@@ -335,6 +335,7 @@ final readonly class DedicatedRouteStepUpMap
         return in_array($path, [
             '/api/v1/system/sync/inbox', '/api/v1/system/sync/ack', '/api/v1/system/sync/newsletter',
             '/api/v1/system/mail-servers/sync', '/api/v1/system/cache/purge',
+            '/api/v1/system/vault/query', '/api/v1/system/vault/verify-grant',
         ], true);
     }
 

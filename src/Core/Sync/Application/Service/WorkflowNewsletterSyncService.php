@@ -21,6 +21,7 @@ use App\Core\Sync\Infrastructure\Repository\SqlNewsletterSystemSyncRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlSyncAuditRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlSyncIdentityMapRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlWorkflowNewsletterSyncRepository;
+use App\Core\Sync\Vault\Application\Policy\TierResidencyPolicy;
 use App\Core\Tier\Application\Service\ClusterPeerKeyStore;
 use App\Core\Tier\Application\Service\TierTopologyService;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -40,6 +41,7 @@ final readonly class WorkflowNewsletterSyncService
         private WorkflowNewsletterSyncRepositoryInterface $repository,
         private ?SyncIdentityMapRepositoryInterface $identityMap = null,
         private ?SyncAuditRepositoryInterface $auditRepository = null,
+        private ?PDO $panelPdo = null,
     ) {
     }
 
@@ -71,7 +73,8 @@ final readonly class WorkflowNewsletterSyncService
         return new self(
             $repo,
             new SqlSyncIdentityMapRepository($pdo),
-            new SqlSyncAuditRepository($pdo)
+            new SqlSyncAuditRepository($pdo),
+            $pdo
         );
     }
 
@@ -110,10 +113,13 @@ final readonly class WorkflowNewsletterSyncService
 
     public function syncCrmRecordToShop(int $crmRecordId, ?string $operation = null): bool
     {
+        $shopOnDemand = $this->panelPdo instanceof PDO
+            && (new TierResidencyPolicy($this->panelPdo))->isOnDemandTier(AppTier::shop(), $this->panelPdo);
         if (
             $crmRecordId <= 0
             || SyncExecutionContext::isSuppressed('newsletter', $crmRecordId)
             || !$this->repository->canAccessTier('shop')
+            || $shopOnDemand
         ) {
             return false;
         }
@@ -121,9 +127,7 @@ final readonly class WorkflowNewsletterSyncService
         return $this->persistCrmEventToShop($crmRecordId, $operation ?? 'create');
     }
 
-    /**
-     * @return array{dictionary_values: int, shop_to_crm: int, crm_to_shop: int}
-     */
+    /** @return array{dictionary_values: int, shop_to_crm: int, crm_to_shop: int} */
     public function reconcileNewsletterBatch(int $limit = 100): array
     {
         $dictionaryValues = $this->syncDictionaryToShop();
@@ -135,16 +139,18 @@ final readonly class WorkflowNewsletterSyncService
         }
 
         $crmToShop = 0;
-        foreach ($this->repository->findCrmNewsletterIdsForReconciliation($limit) as $crmId) {
-            if ($this->syncCrmRecordToShop($crmId, 'create')) {
-                $crmToShop++;
+        $shopOnDemand = $this->panelPdo instanceof PDO
+            && (new TierResidencyPolicy($this->panelPdo))->isOnDemandTier(AppTier::shop(), $this->panelPdo);
+        if (!$shopOnDemand) {
+            foreach ($this->repository->findCrmNewsletterIdsForReconciliation($limit) as $crmId) {
+                if ($this->syncCrmRecordToShop($crmId, 'create')) {
+                    $crmToShop++;
+                }
             }
         }
 
         return [
-            'dictionary_values' => $dictionaryValues,
-            'shop_to_crm'       => $shopToCrm,
-            'crm_to_shop'       => $crmToShop,
+            'dictionary_values' => $dictionaryValues, 'shop_to_crm' => $shopToCrm, 'crm_to_shop' => $crmToShop,
         ];
     }
 
@@ -237,22 +243,17 @@ final readonly class WorkflowNewsletterSyncService
             return true;
         }
         $shopPayload = [
-            'event_uuid'           => $uuid,
-            'campaign_public_name' => $campaignName,
-            'email'                => $email,
-            'first_name'           => (string) ($crmRow['first_name'] ?? ''),
-            'last_name'            => $crmRow['last_name'] ?? null,
-            'newsletter_status'    => $status,
-            'requested_action'     => (string) (($crmRow['requested_action'] ?? '') ?: match ($status) {
+            'event_uuid' => $uuid, 'campaign_public_name' => $campaignName, 'email' => $email,
+            'first_name' => (string) ($crmRow['first_name'] ?? ''), 'last_name' => $crmRow['last_name'] ?? null,
+            'newsletter_status' => $status,
+            'requested_action' => (string) (($crmRow['requested_action'] ?? '') ?: match ($status) {
                 'confirmed' => 'confirm', 'unsubscribed' => 'unsubscribe', default => 'subscribe',
             }),
-            'occurred_at'          => (string) (($crmRow['occurred_at'] ?? '') ?: gmdate('Y-m-d H:i:s.u')),
-            'ip_address'           => $crmRow['ip_address'] ?? null,
-            'user_agent'           => $crmRow['user_agent'] ?? null,
-            'source'               => (string) (($crmRow['source'] ?? '') ?: 'crm_manual'),
-            'language_code'        => (string) (($crmRow['language_code'] ?? '') ?: 'en'),
-            'consent_version'      => $crmRow['consent_version'] ?? null,
-            'special_access'       => 1,
+            'occurred_at' => (string) (($crmRow['occurred_at'] ?? '') ?: gmdate('Y-m-d H:i:s.u')),
+            'ip_address' => $crmRow['ip_address'] ?? null, 'user_agent' => $crmRow['user_agent'] ?? null,
+            'source' => (string) (($crmRow['source'] ?? '') ?: 'crm_manual'),
+            'language_code' => (string) (($crmRow['language_code'] ?? '') ?: 'en'),
+            'consent_version' => $crmRow['consent_version'] ?? null, 'special_access' => 1,
         ];
         $shopId = $this->repository->upsertShopEvent($shopPayload, null);
         if ($shopId > 0) {
@@ -357,16 +358,8 @@ final readonly class WorkflowNewsletterSyncService
             if ($this->identityMap !== null) {
                 $hash = hash('sha256', (string) json_encode($summary));
                 $this->identityMap->recordMapping(new SyncIdentityMapPayloadDto(
-                    profileId: self::SHOP_SYNC_PROFILE_ID,
-                    sourceTier: 'shop',
-                    sourceModule: 'shop_newsletter',
-                    sourceRecordId: $shopId,
-                    targetTier: 'crm',
-                    targetModule: 'newsletter',
-                    targetRecordId: $crmId,
-                    sourceVersionHash: $hash,
-                    targetVersionHash: $hash,
-                    lastSyncDirection: $direction
+                    self::SHOP_SYNC_PROFILE_ID, 'shop', 'shop_newsletter', $shopId,
+                    'crm', 'newsletter', $crmId, $hash, $hash, lastSyncDirection: $direction
                 ));
             }
         } catch (PDOException $e) {

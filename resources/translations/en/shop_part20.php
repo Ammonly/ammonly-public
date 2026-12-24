@@ -39,4 +39,24 @@ return [
     'verify_email_takeover_cta'        => 'I did not register this account',
     'published_at'                     => 'Published:',
     'shop_price_net_plus_vat'          => 'net + VAT',
+    'b2b_lead_modal_title'             => 'B2B & Partner Inquiry',
+    'b2b_lead_modal_subtitle'          =>
+        'Leave your company contact details and our team will get back to you shortly.',
+    'b2b_lead_company_label'           => 'Company Name',
+    'b2b_lead_full_name_label'         => 'Full Name',
+    'b2b_lead_phone_label'             => 'Phone',
+    'b2b_lead_email_label'             => 'Email',
+    'b2b_lead_message_label'           => 'Short Notes (optional)',
+    'b2b_lead_privacy_consent'         =>
+        'I acknowledge the Privacy Policy and consent to contact regarding this inquiry.',
+    'b2b_lead_privacy_consent_prefix'  => 'I acknowledge the',
+    'b2b_lead_privacy_consent_suffix'  => 'and consent to contact regarding this inquiry.',
+    'b2b_lead_newsletter_consent'      => 'Also send me product briefings and partner updates.',
+    'b2b_lead_submit_btn'              => 'Send Inquiry',
+    'b2b_lead_trigger_btn'             => 'Become a Partner',
+    'b2b_lead_submitted_heading'       => 'Thank you — inquiry received!',
+    'b2b_lead_submitted_msg'           =>
+        'Our B2B & partner team has received your details and will contact you shortly.',
+    'b2b_lead_validation_failed_msg'   => 'Please fill in all required fields and accept the Privacy Policy.',
+    'b2b_lead_privacy_required_msg'    => 'Please accept the Privacy Policy to submit your inquiry.',
 ];

@@ -41,7 +41,11 @@ VALUES
  'Storefront customer reviews and ratings management', 's_mod_reviews_records', 'rev', 'id', '[]', 1, 1),
 (134, 'dynamic', 'shop_checkout', 'Shop Checkout', '/checkout',
  '/api/v1/shop/checkout', 'bi bi-credit-card', '1.0.0', 1, 0, 0, 'list', 4, 'shop',
- 'Storefront checkout, B2B/B2C order placement and confirmations', 's_mod_orders_records', 'ord', 'id', '[]', 1, 1)
+ 'Storefront checkout, B2B/B2C order placement and confirmations', 's_mod_orders_records', 'ord', 'id', '[]', 1, 1),
+(144, 'crud', 'shop_leads', 'B2B Lead Submissions', '/shop-leads',
+ '/api/v1/engine/shop_leads/list', 'bi bi-person-plus', '1.0.0', 1, 1, 1, 'list', 4, 'shop',
+ 'Storefront B2B lead and partner inquiry submissions synchronized with CRM via Panel',
+ 's_mod_lead_submissions_records', 'sled', 'id', '[1,4]', 1, 1)
 ON DUPLICATE KEY UPDATE
     `type` = VALUES(`type`),
     `api_endpoint` = VALUES(`api_endpoint`),
@@ -66,7 +70,7 @@ UPDATE `p_core_module_records`
 SET `assets_json` = JSON_COMPACT(
     JSON_MERGE_PATCH(COALESCE(NULLIF(`assets_json`, ''), '{}'), '{"disable_engine_create":true}')
 )
-WHERE `name` IN ('shop_companies', 'shop_contacts', 'shop_orders', 'shop_newsletter');
+WHERE `name` IN ('shop_companies', 'shop_contacts', 'shop_orders', 'shop_leads', 'shop_newsletter');
 
 UPDATE `p_core_module_records`
 SET `assets_json` = JSON_COMPACT(
@@ -172,7 +176,9 @@ VALUES
  '{"require_shared":true,"exclude_internal_comments":true}', NULL,
  '{"default_ticket_status":"verification","default_priority":"p3_medium","default_channel":"portal"}'),
 (25, 2, 'crm', 'shop', 'reviews', 'shop_reviews', 'bidirectional', 1, 0, NULL, NULL,
- '{"default_review_status":"pending","default_source":"shop_pdp"}')
+ '{"default_review_status":"pending","default_source":"shop_pdp"}'),
+(26, 2, 'shop', 'crm', 'shop_leads', 'inquiries', 'shop_to_crm', 1, 1, NULL, NULL,
+ '{"lead_target_partner_status":"lead","default_inquiry_source":"shop_b2b_lead"}')
 ON DUPLICATE KEY UPDATE
     `source_tier`             = VALUES(`source_tier`),
     `target_tier`             = VALUES(`target_tier`),

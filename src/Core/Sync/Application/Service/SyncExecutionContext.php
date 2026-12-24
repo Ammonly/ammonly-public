@@ -39,9 +39,20 @@ final class SyncExecutionContext implements ResettableCacheInterface
     /** @var bool Inbound HTTP sync execution flag preventing outbound re-broadcast. */
     private static bool $originatingFromSync = false;
 
+    /** @var int Re-entrant depth counter for tier-local cache eviction / PII scrubbing on On-Demand tiers. */
+    private static int $localEvictionDepth = 0;
+
     public static function resetMemoryState(): void
     {
         self::reset();
+    }
+
+    /**
+     * Indicates whether execution is currently performing a tier-local cache eviction or PII scrub.
+     */
+    public static function isLocalCacheEviction(): bool
+    {
+        return self::$localEvictionDepth > 0;
     }
 
     /**
@@ -49,7 +60,7 @@ final class SyncExecutionContext implements ResettableCacheInterface
      */
     public static function isSuppressed(string $module, int $recordId): bool
     {
-        if (self::$globallySuppressed) {
+        if (self::$globallySuppressed || self::$localEvictionDepth > 0) {
             return true;
         }
 
@@ -185,6 +196,28 @@ final class SyncExecutionContext implements ResettableCacheInterface
     }
 
     /**
+     * Executes a tier-local cache eviction or PII scrub on an On-Demand tier while suppressing
+     * outbound outbox events and local CRUD audit snapshot capture.
+     *
+     * @template T
+     * @param callable(): T $action
+     * @return T
+     */
+    public static function runLocalEviction(string $module, int $recordId, callable $action): mixed
+    {
+        self::$localEvictionDepth++;
+        self::enter($module, $recordId);
+        RuntimeMemoryRegistry::register(self::class);
+
+        try {
+            return $action();
+        } finally {
+            self::leave($module, $recordId);
+            self::$localEvictionDepth = max(0, self::$localEvictionDepth - 1);
+        }
+    }
+
+    /**
      * Resets execution context state (for unit testing and clean request isolation).
      */
     public static function reset(): void
@@ -192,6 +225,7 @@ final class SyncExecutionContext implements ResettableCacheInterface
         self::$inFlight = [];
         self::$globallySuppressed = false;
         self::$originatingFromSync = false;
+        self::$localEvictionDepth = 0;
     }
 
     private static function buildKey(string $module, int $recordId): string

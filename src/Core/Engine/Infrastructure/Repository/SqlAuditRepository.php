@@ -18,6 +18,7 @@ use App\Core\Engine\Infrastructure\Settings\EngineSettings;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
+use App\Core\Sync\Vault\Application\Policy\OnDemandAuditRedactionPolicy;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
@@ -114,23 +115,36 @@ final class SqlAuditRepository implements AuditRepositoryInterface, ResettableCa
 
     public function logCreate(string $moduleName, int $recordId, array $payload, PermissionContext $context): void
     {
+        if (OnDemandAuditRedactionPolicy::shouldSkipAuditWrite()) {
+            return;
+        }
         $this->persistSnapshotAudit('logs_audit_create_records', 'payload', $moduleName, $recordId, $payload, $context);
     }
 
     public function logRead(string $moduleName, ?int $recordId, ?array $filters, PermissionContext $context): void
     {
-        if ($this->settings !== null && !$this->settings->isAuditReadEnabled()) {
+        if (
+            OnDemandAuditRedactionPolicy::shouldSkipAuditWrite()
+            || ($this->settings !== null && !$this->settings->isAuditReadEnabled())
+        ) {
             return;
         }
         $pfx = SqlAuditChainHelper::assertValidTierPrefix($this->resolveTablePrefix($moduleName));
+        $safeFilters = OnDemandAuditRedactionPolicy::redactReadFiltersIfOnDemand(
+            $this->pdo,
+            $pfx,
+            $moduleName,
+            $filters
+        );
         $safeTable = SqlIdentifierValidator::quote($pfx . 'logs_audit_read_records');
         $sql = "INSERT INTO {$safeTable} "
             . '(`module_name`, `record_id`, `filter_json`, `actor_id`, `actor_tier_id`, `ip_address`, `request_id`) '
             . 'VALUES (:module_name, :record_id, :filter_json, :actor_id, :actor_tier_id, :ip_address, :request_id)';
+        $filterJson = $safeFilters !== null ? (string) json_encode($safeFilters, JSON_UNESCAPED_UNICODE) : null;
         $this->executeSafe($sql, [
             ':module_name'   => $moduleName,
             ':record_id'     => $recordId,
-            ':filter_json'   => $filters !== null ? (string) json_encode($filters, JSON_UNESCAPED_UNICODE) : null,
+            ':filter_json'   => $filterJson,
             ':actor_id'      => $context->getAuditActorUserId(),
             ':actor_tier_id' => $context->getAuditActorTierId(),
             ':ip_address'    => $context->actorIp,
@@ -140,10 +154,11 @@ final class SqlAuditRepository implements AuditRepositoryInterface, ResettableCa
 
     public function logUpdate(string $moduleName, int $recordId, array $diff, PermissionContext $context): void
     {
-        if ($diff === []) {
+        if ($diff === [] || OnDemandAuditRedactionPolicy::shouldSkipAuditWrite()) {
             return;
         }
         $pfx = SqlAuditChainHelper::assertValidTierPrefix($this->resolveTablePrefix($moduleName));
+        $effectiveDiff = OnDemandAuditRedactionPolicy::redactUpdateDiffIfOnDemand($this->pdo, $pfx, $moduleName, $diff);
         $safeTable = SqlIdentifierValidator::quote($pfx . 'logs_audit_update_records');
 
         $newHash = $this->chainHelper->runAtomicChainWrite(function () use (
@@ -151,23 +166,14 @@ final class SqlAuditRepository implements AuditRepositoryInterface, ResettableCa
             $pfx,
             $moduleName,
             $recordId,
-            $diff,
+            $effectiveDiff,
             $context
         ): ?string {
             $runningHash = $this->resolveLatestHashLocked('logs_audit_update_records', $pfx);
-            $rowPlaceholders = [];
-            $params = [];
-            $i = 0;
-
-            foreach ($diff as $fieldKey => $change) {
+            [$rowPlaceholders, $params, $i] = [[], [], 0];
+            foreach ($effectiveDiff as $fieldKey => $change) {
                 $row = $this->chainHelper->buildUpdateAuditRow(
-                    $moduleName,
-                    $recordId,
-                    $fieldKey,
-                    $change,
-                    $context,
-                    $i,
-                    $runningHash
+                    $moduleName, $recordId, $fieldKey, $change, $context, $i, $runningHash
                 );
                 if ($row === null) {
                     continue;
@@ -197,13 +203,11 @@ final class SqlAuditRepository implements AuditRepositoryInterface, ResettableCa
 
     public function logDelete(string $moduleName, int $recordId, array $snapshot, PermissionContext $context): void
     {
+        if (OnDemandAuditRedactionPolicy::shouldSkipAuditWrite()) {
+            return;
+        }
         $this->persistSnapshotAudit(
-            'logs_audit_delete_records',
-            'snapshot',
-            $moduleName,
-            $recordId,
-            $snapshot,
-            $context
+            'logs_audit_delete_records', 'snapshot', $moduleName, $recordId, $snapshot, $context
         );
     }
 
@@ -315,9 +319,10 @@ final class SqlAuditRepository implements AuditRepositoryInterface, ResettableCa
         PermissionContext $context
     ): void {
         $pfx = SqlAuditChainHelper::assertValidTierPrefix($this->resolveTablePrefix($moduleName));
+        $effectiveData = OnDemandAuditRedactionPolicy::redactSnapshotIfOnDemand($this->pdo, $pfx, $moduleName, $data);
         $safeTable = SqlIdentifierValidator::quote($pfx . $tableName);
         $safeCol = SqlIdentifierValidator::quote($columnName);
-        $json = (string) json_encode($this->sanitizer->sanitize($data), JSON_UNESCAPED_UNICODE);
+        $json = (string) json_encode($this->sanitizer->sanitize($effectiveData), JSON_UNESCAPED_UNICODE);
 
         $newHash = $this->chainHelper->runAtomicChainWrite(function () use (
             $tableName, $pfx, $safeTable, $safeCol, $columnName, $moduleName, $recordId, $json, $context

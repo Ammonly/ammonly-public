@@ -10,6 +10,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\Application\Service\ShopSyncOutboxService;
+use App\Core\Sync\Vault\Application\Policy\TierResidencyPolicy;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
 use App\Modules\Shop\Newsletter\Application\DTO\ShopNewsletterSubscribeDto;
 use App\Modules\Shop\Newsletter\Domain\Repository\ShopNewsletterRepositoryInterface;
@@ -31,6 +33,7 @@ final readonly class ShopNewsletterService
         private ShopNewsletterMailerService $mailerService,
         private StorefrontConfigService $configService,
         private ?ShopSyncOutboxService $outboxService = null,
+        private ?TierResidencyPolicy $residencyPolicy = null,
     ) {
     }
 
@@ -62,6 +65,11 @@ final readonly class ShopNewsletterService
         $effectiveLocale = $this->resolveEffectiveLocale($dto->languageCode, $locale);
         $catalog = $this->repository->fetchAllowedCampaignCatalog();
         $requested = $this->resolveValidCampaigns($dto, $catalog);
+        if ($this->residencyPolicy?->isOnDemandTier(AppTier::shop()) === true) {
+            return $this->dispatchOnDemandSubscribeRequest(
+                $dto, $requested, $effectiveLocale, ['ip' => $clientIp, 'host' => $requestHost, 'ua' => $userAgent]
+            );
+        }
         $now = gmdate(self::TS_FORMAT);
         if (!$this->isRequestDispatchable($dto, $requested, $now)) {
             return ['accepted' => true, 'status_code' => 'accepted'];
@@ -77,31 +85,21 @@ final readonly class ShopNewsletterService
         $newToConfirm = CampaignPublicNameListParser::exclude($requested, $alreadyConfirmed);
         if ($newToConfirm === []) {
             $this->tokenService->performDummyAntiEnumerationWork($dto->email);
-
-            return ['accepted' => true, 'status_code' => 'accepted'];
+        } else {
+            $ownerId = ($authenticatedUserId !== null && $authenticatedUserId > 1)
+                ? $authenticatedUserId : ($this->repository->resolveVerifiedShopUserIdByEmail($dto->email) ?? 1);
+            $this->appendSubscribedEvents($dto, $newToConfirm, $latestEvents, [
+                'locale' => $effectiveLocale, 'owner_id' => $ownerId,
+                'ip' => $clientIp, 'ua' => $userAgent, 'now' => $now,
+            ]);
+            $token = $this->issueDoiToken($dto, $newToConfirm, $effectiveLocale, $ownerId, $userAgent);
+            $labels = $this->mapCampaignLabels($newToConfirm, $catalog, $effectiveLocale);
+            $scope = count($newToConfirm) === 1 ? $newToConfirm[0] : '*';
+            $this->mailerService->sendDoiConfirmationEmail(
+                $dto->email, $this->resolveGreetingName($latestEvents, $dto->firstName),
+                $token['raw'], $labels, $effectiveLocale, $requestHost, $scope
+            );
         }
-
-        $ownerId = ($authenticatedUserId !== null && $authenticatedUserId > 1)
-            ? $authenticatedUserId : ($this->repository->resolveVerifiedShopUserIdByEmail($dto->email) ?? 1);
-        $this->appendSubscribedEvents(
-            $dto,
-            $newToConfirm,
-            $latestEvents,
-            ['locale' => $effectiveLocale, 'owner_id' => $ownerId, 'ip' => $clientIp, 'ua' => $userAgent, 'now' => $now]
-        );
-
-        $token = $this->issueDoiToken($dto, $newToConfirm, $effectiveLocale, $ownerId, $userAgent);
-        $labels = $this->mapCampaignLabels($newToConfirm, $catalog, $effectiveLocale);
-        $scope = count($newToConfirm) === 1 ? $newToConfirm[0] : '*';
-        $this->mailerService->sendDoiConfirmationEmail(
-            $dto->email,
-            $this->resolveGreetingName($latestEvents, $dto->firstName),
-            $token['raw'],
-            $labels,
-            $effectiveLocale,
-            $requestHost,
-            $scope
-        );
 
         return ['accepted' => true, 'status_code' => 'accepted'];
     }
@@ -171,10 +169,7 @@ final readonly class ShopNewsletterService
         return ['confirmed' => true, 'categories' => $activeConfirmed];
     }
 
-    /**
-     * @param array<string, array{code: string, label: string}> $catalog
-     * @return list<string>
-     */
+    /** @param array<string, array{code: string, label: string}> $catalog @return list<string> */
     private function resolveValidCampaigns(ShopNewsletterSubscribeDto $dto, array $catalog): array
     {
         $explicit = $dto->sanitizedCampaigns();
@@ -183,10 +178,8 @@ final readonly class ShopNewsletterService
             return CampaignPublicNameListParser::intersectAllowed($explicit, $allowed);
         }
         $matched = CampaignPublicNameListParser::intersectAllowed(
-            [$this->configService->newsletterDefaultCategory()],
-            $allowed
+            [$this->configService->newsletterDefaultCategory()], $allowed
         );
-
         return $matched !== [] ? $matched : [$allowed[0] ?? 'Store News'];
     }
 
@@ -194,17 +187,13 @@ final readonly class ShopNewsletterService
     private function isRequestDispatchable(ShopNewsletterSubscribeDto $dto, array $requested, string $now): bool
     {
         if (
-            $dto->honeypot !== ''
-            || $requested === []
+            $dto->honeypot !== '' || $requested === []
             || $this->repository->hasBlockedEventsForEmail($dto->email)
-            || !$this->isOutsideCooldown($dto->email)
-            || !$this->hasOpenTokenBudget($dto->email, $now)
+            || !$this->isOutsideCooldown($dto->email) || !$this->hasOpenTokenBudget($dto->email, $now)
         ) {
             $this->tokenService->performDummyAntiEnumerationWork($dto->email);
-
             return false;
         }
-
         return true;
     }
 
@@ -213,30 +202,22 @@ final readonly class ShopNewsletterService
         $lastSent = $this->repository->findLatestTokenCreatedAt($email, self::PURPOSE_DOI);
         $cooldown = $this->configService->newsletterResendCooldownSeconds();
         $lastTs = ($lastSent !== null && $cooldown > 0) ? strtotime($lastSent . ' UTC') : false;
-
         return $lastTs === false || (time() - $lastTs) >= $cooldown;
     }
 
     private function hasOpenTokenBudget(string $email, string $now): bool
     {
-        $maxOpen = max(1, min(10, (int) RuntimeSettingResolver::getFloat(
-            'shop.newsletter_max_open_doi_tokens',
-            default: 3.0
-        )));
-
-        return $this->repository->countOpenTokensByEmail($email, self::PURPOSE_DOI, $now) < $maxOpen;
+        $max = (int) RuntimeSettingResolver::getFloat('shop.newsletter_max_open_doi_tokens', default: 3.0);
+        return $this->repository->countOpenTokensByEmail($email, self::PURPOSE_DOI, $now) < max(1, min(10, $max));
     }
 
     /**
-     * @param list<string>                        $newToConfirm
+     * @param list<string> $newToConfirm
      * @param array<string, array<string, mixed>> $latestEvents
      * @param array{locale: string, owner_id: int, ip: ?string, ua: ?string, now: string} $meta
      */
     private function appendSubscribedEvents(
-        ShopNewsletterSubscribeDto $dto,
-        array $newToConfirm,
-        array $latestEvents,
-        array $meta,
+        ShopNewsletterSubscribeDto $dto, array $newToConfirm, array $latestEvents, array $meta,
     ): void {
         $existingStatuses = [];
         foreach ($latestEvents as $cmp => $ev) {
@@ -245,7 +226,6 @@ final readonly class ShopNewsletterService
         if (in_array('confirmed', $existingStatuses, true)) {
             return;
         }
-
         foreach ($newToConfirm as $campaignName) {
             if (($existingStatuses[mb_strtolower($campaignName, 'UTF-8')] ?? '') === 'subscribed') {
                 continue;
@@ -263,16 +243,9 @@ final readonly class ShopNewsletterService
         }
     }
 
-    /**
-     * @param list<string> $campaigns
-     * @return array{raw: string, hash: string}
-     */
+    /** @param list<string> $campaigns @return array{raw: string, hash: string} */
     private function issueDoiToken(
-        ShopNewsletterSubscribeDto $dto,
-        array $campaigns,
-        string $locale,
-        int $ownerId,
-        ?string $userAgent,
+        ShopNewsletterSubscribeDto $dto, array $campaigns, string $locale, int $ownerId, ?string $userAgent,
     ): array {
         $token = $this->tokenService->generateSingleUseToken();
         $ttl = max(1, $this->configService->newsletterDoiTtlHours()) * 3600;
@@ -286,7 +259,6 @@ final readonly class ShopNewsletterService
                 'consent_version' => self::CONSENT_VERSION, 'user_agent' => $userAgent ?? '',
             ],
         ]);
-
         return $token;
     }
 
@@ -341,11 +313,8 @@ final readonly class ShopNewsletterService
         $expTs = $row !== null ? strtotime((string) $row['expires_at'] . ' UTC') : false;
 
         return (
-            $row !== null
-            && $row['used_at'] === null
-            && $row['revoked_at'] === null
-            && $expTs !== false
-            && $expTs > time()
+            $row !== null && $row['used_at'] === null && $row['revoked_at'] === null
+            && $expTs !== false && $expTs > time()
             && !$this->repository->hasBlockedEventsForEmail((string) ($row['email'] ?? ''))
         ) ? $row : null;
     }
@@ -371,6 +340,29 @@ final readonly class ShopNewsletterService
 
         return count($parts) === 2
             ? substr($parts[0], 0, min(2, strlen($parts[0]))) . '***@' . $parts[1] : '***';
+    }
+
+    /**
+     * @param list<string>                                $requested
+     * @param array{ip: ?string, host: ?string, ua: ?string} $http
+     * @return array{accepted: bool, status_code: string}
+     */
+    private function dispatchOnDemandSubscribeRequest(
+        ShopNewsletterSubscribeDto $dto, array $requested, string $loc, array $http,
+    ): array {
+        if ($dto->honeypot === '' && $requested !== []) {
+            $this->outboxService?->enqueueHubPayloadEvent('newsletter_subscribe_request', 0, 'create', [
+                'email' => strtolower(trim($dto->email)), 'first_name' => $dto->firstName,
+                'last_name' => $dto->lastName, 'contact_payload' => $dto->sanitizedContactPayload(),
+                'campaigns' => $requested, 'language_code' => $loc, 'source' => $dto->source,
+                'request_host' => $http['host'], 'consent_version' => self::CONSENT_VERSION,
+                'ip_address' => $http['ip'], 'user_agent' => $http['ua'],
+                'ttl_hours' => $this->configService->newsletterDoiTtlHours(),
+            ]);
+        }
+        $this->tokenService->performDummyAntiEnumerationWork($dto->email);
+
+        return ['accepted' => true, 'status_code' => 'accepted'];
     }
 
     private function resolveEffectiveLocale(string $dtoLanguageCode, string $callerLocale): string

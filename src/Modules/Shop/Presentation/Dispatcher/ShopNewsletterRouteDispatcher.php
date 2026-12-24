@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Presentation\Dispatcher;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Http\WebRouteRateLimiter;
+use App\Modules\Shop\Leads\Presentation\Web\ShopLeadSubmissionWebController;
 use App\Modules\Shop\Newsletter\Presentation\Web\ShopNewsletterWebController;
 use Closure;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -31,35 +32,54 @@ final readonly class ShopNewsletterRouteDispatcher
     public function __construct(
         private ?ShopNewsletterWebController $controller = null,
         private ?ResponseFactoryInterface $responseFactory = null,
-        private ?MiddlewareInterface $csrfMiddleware = null
+        private ?MiddlewareInterface $csrfMiddleware = null,
+        private ?ShopLeadSubmissionWebController $leadController = null,
     ) {
     }
 
     private const string ROUTE_SUBSCRIPTIONS_SUBSCRIBE = '/subscriptions/subscribe';
+    private const string ROUTE_LEAD_INQUIRY_SUBMIT = '/lead-inquiry/submit';
 
     private const array POST_ONLY_ROUTES = [
         '/newsletter/subscribe',
         self::ROUTE_SUBSCRIPTIONS_SUBSCRIBE,
         '/newsletter/one-click-unsubscribe',
+        self::ROUTE_LEAD_INQUIRY_SUBMIT,
     ];
 
     public function dispatch(string $norm, string $method, ServerRequestInterface $request): ?ResponseInterface
     {
+        if ($norm === self::ROUTE_LEAD_INQUIRY_SUBMIT && $this->leadController !== null) {
+            return $this->dispatchLeadSubmission($this->leadController, $method, $request);
+        }
+
         $ctrl = $this->controller;
         $isNewsletterRoute = str_starts_with($norm, '/newsletter/') || $norm === self::ROUTE_SUBSCRIPTIONS_SUBSCRIBE;
         if ($ctrl === null || !$isNewsletterRoute) {
             return null;
         }
 
-        if ($method !== 'POST' && in_array($norm, self::POST_ONLY_ROUTES, true)) {
-            return $this->responseFactory?->createResponse(405)->withHeader('Allow', 'POST');
-        }
+        return ($method !== 'POST' && in_array($norm, self::POST_ONLY_ROUTES, true))
+            ? $this->responseFactory?->createResponse(405)->withHeader('Allow', 'POST')
+            : match ($method) {
+                'GET', 'HEAD' => $this->dispatchGet($ctrl, $norm, $request),
+                'POST'        => $this->dispatchPost($ctrl, $norm, $request),
+                default       => null,
+            };
+    }
 
-        return match ($method) {
-            'GET', 'HEAD' => $this->dispatchGet($ctrl, $norm, $request),
-            'POST'        => $this->dispatchPost($ctrl, $norm, $request),
-            default       => null,
-        };
+    private function dispatchLeadSubmission(
+        ShopLeadSubmissionWebController $leadCtrl,
+        string $method,
+        ServerRequestInterface $request,
+    ): ?ResponseInterface {
+        return $method !== 'POST'
+            ? $this->responseFactory?->createResponse(405)->withHeader('Allow', 'POST')
+            : $this->guardCsrfMutation(
+                $request,
+                'shop_lead_inquiry_submit',
+                static fn(ServerRequestInterface $r): ResponseInterface => $leadCtrl->submit($r)
+            );
     }
 
     private function dispatchGet(

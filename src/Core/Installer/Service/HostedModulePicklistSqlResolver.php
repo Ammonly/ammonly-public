@@ -61,9 +61,11 @@ final readonly class HostedModulePicklistSqlResolver
             natsort($moduleFiles);
             array_push($candidates, ...array_filter($moduleFiles, self::isMetadataSqlFile(...)));
         }
-        $crmMetaFiles = glob($root . '/src/Modules/User/*' . self::MODULE_SQL_GLOB) ?: [];
-        natsort($crmMetaFiles);
-        array_push($candidates, ...array_filter($crmMetaFiles, self::isMetadataSqlFile(...)));
+        foreach (['/src/Modules/User/*', '/src/Modules/Shop/*'] as $domainGlob) {
+            $domainMetaFiles = glob($root . $domainGlob . self::MODULE_SQL_GLOB) ?: [];
+            natsort($domainMetaFiles);
+            array_push($candidates, ...array_filter($domainMetaFiles, self::isMetadataSqlFile(...)));
+        }
         $known = array_flip(array_map(self::normalizePath(...), $collectedFiles));
         $files = [];
         foreach ($candidates as $file) {
@@ -149,11 +151,20 @@ final readonly class HostedModulePicklistSqlResolver
                 $root . '/src/Modules/Shop/Newsletter/Infrastructure/Sql/03_sections.sql',
                 $root . '/src/Modules/Shop/Newsletter/Infrastructure/Sql/04_fields.sql',
                 $root . '/src/Modules/Shop/Newsletter/Infrastructure/Sql/06_filters.sql',
+                $root . '/src/Modules/Shop/Leads/Infrastructure/Sql/02_picklists.sql',
+                $root . '/src/Modules/Shop/Leads/Infrastructure/Sql/03_sections.sql',
+                $root . '/src/Modules/Shop/Leads/Infrastructure/Sql/04_fields.sql',
+                $root . '/src/Modules/Shop/Leads/Infrastructure/Sql/06_filters.sql',
+                $root . '/src/Modules/User/Inquiries/Infrastructure/Sql/04_picklists.sql',
+                $root . '/src/Modules/User/Inquiries/Infrastructure/Sql/03_fields.sql',
+                $root . '/src/Modules/User/Partners/Infrastructure/Sql/05_relations.sql',
                 $root . '/src/Modules/User/BankAccounts/Infrastructure/Sql/02_metadata.sql',
                 $root . '/src/Modules/User/Calendar/Infrastructure/Sql/03_fields.sql',
                 $root . '/src/Modules/User/Contacts/Infrastructure/Sql/03_fields.sql',
                 $root . '/src/Modules/User/Contacts/Infrastructure/Sql/05_relations.sql',
                 $root . '/src/Modules/User/Contacts/Infrastructure/Sql/06_filters.sql',
+                $root . '/src/Modules/User/Contracts/Infrastructure/Sql/03_fields.sql',
+                $root . '/src/Modules/User/Contracts/Infrastructure/Sql/05_relations.sql',
                 $root . '/src/Modules/User/Documents/Infrastructure/Sql/04_picklists.sql',
                 $root . '/src/Modules/User/Documents/Infrastructure/Sql/02_sections.sql',
                 $root . '/src/Modules/User/Documents/Infrastructure/Sql/03_fields.sql',
@@ -234,7 +245,11 @@ final readonly class HostedModulePicklistSqlResolver
                     $root . '/src/Modules/Shop/PaymentMethods/Infrastructure/Sql/04_filters.sql',
                     $root . '/src/Modules/Shop/ShippingMethods/Infrastructure/Sql/02_sections.sql',
                     $root . '/src/Modules/Shop/ShippingMethods/Infrastructure/Sql/03_fields.sql',
-                    $root . '/src/Modules/Shop/ShippingMethods/Infrastructure/Sql/04_filters.sql'
+                    $root . '/src/Modules/Shop/ShippingMethods/Infrastructure/Sql/04_filters.sql',
+                    $root . '/src/Modules/Shop/Leads/Infrastructure/Sql/02_picklists.sql',
+                    $root . '/src/Modules/Shop/Leads/Infrastructure/Sql/03_sections.sql',
+                    $root . '/src/Modules/Shop/Leads/Infrastructure/Sql/04_fields.sql',
+                    $root . '/src/Modules/Shop/Leads/Infrastructure/Sql/06_filters.sql'
                 );
             }
         }

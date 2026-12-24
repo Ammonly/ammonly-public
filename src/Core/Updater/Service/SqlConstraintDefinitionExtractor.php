@@ -19,6 +19,8 @@ use App\Core\Tier\Domain\Service\TierRegistry;
  *     local_columns: list<string>,
  *     ref_table: string,
  *     ref_columns: list<string>,
+ *     on_delete: string,
+ *     on_update: string,
  *     expression: string,
  *     add_sql: string
  * }
@@ -62,6 +64,7 @@ final readonly class SqlConstraintDefinitionExtractor
 
         $name = $m[1] !== '' ? $m[1] : ('fk_' . $tableName . '_' . $localCols[0]);
         $tail = $this->scanner->collapseWhitespaceOutsideQuotes(trim($m[5]));
+        [$onDelete, $onUpdate] = self::extractReferentialActions($tail);
         $tailSql = $tail !== '' ? ' ' . $tail : '';
         $locSql = implode(', ', array_map(static fn(string $c): string => "`{$c}`", $localCols));
         $refSql = implode(', ', array_map(static fn(string $c): string => "`{$c}`", $refCols));
@@ -72,6 +75,8 @@ final readonly class SqlConstraintDefinitionExtractor
             'local_columns' => $localCols,
             'ref_table'     => $refTable,
             'ref_columns'   => $refCols,
+            'on_delete'     => $onDelete,
+            'on_update'     => $onUpdate,
             'expression'    => '',
             'add_sql'       => sprintf(
                 'ALTER TABLE `%s` ADD CONSTRAINT `%s` FOREIGN KEY (%s) REFERENCES `%s` (%s)%s;',
@@ -105,6 +110,8 @@ final readonly class SqlConstraintDefinitionExtractor
             'local_columns' => [],
             'ref_table'     => '',
             'ref_columns'   => [],
+            'on_delete'     => '',
+            'on_update'     => '',
             'expression'    => $cleanExpr,
             'add_sql'       => sprintf(
                 'ALTER TABLE `%s` ADD CONSTRAINT `%s` CHECK (%s);',
@@ -113,6 +120,23 @@ final readonly class SqlConstraintDefinitionExtractor
                 $cleanExpr
             ),
         ];
+    }
+
+    /** @return array{0: string, 1: string} */
+    public static function extractReferentialActions(string $tail): array
+    {
+        $actionRe = 'SET\s+NULL|SET\s+DEFAULT|NO\s+ACTION|CASCADE|RESTRICT';
+        $onDel = preg_match('/\bON\s+DELETE\s+(' . $actionRe . ')\b/i', $tail, $dm) === 1 ? $dm[1] : null;
+        $onUpd = preg_match('/\bON\s+UPDATE\s+(' . $actionRe . ')\b/i', $tail, $um) === 1 ? $um[1] : null;
+
+        return [self::normalizeReferentialAction($onDel), self::normalizeReferentialAction($onUpd)];
+    }
+
+    public static function normalizeReferentialAction(?string $raw): string
+    {
+        $upper = strtoupper((string) preg_replace('/\s+/', ' ', trim((string) $raw)));
+
+        return in_array($upper, ['CASCADE', 'SET NULL', 'SET DEFAULT'], true) ? $upper : 'RESTRICT';
     }
 
     /**

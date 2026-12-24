@@ -46,6 +46,8 @@ CREATE TABLE IF NOT EXISTS `s_mod_tickets_records` (
   `resolution_comment` text DEFAULT NULL,
   `is_shared` tinyint(1) unsigned NOT NULL DEFAULT 1,
   `is_synced` tinyint(1) unsigned NOT NULL DEFAULT 0,
+  `is_ephemeral` tinyint(1) unsigned NOT NULL DEFAULT 0,
+  `ephemeral_expires_at` datetime DEFAULT NULL,
   `special_access` tinyint(3) unsigned NOT NULL DEFAULT 1 COMMENT '0=Hidden, 1=Available, 2=Archived, 3=Deleted',
   `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
   `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6),
@@ -60,6 +62,7 @@ CREATE TABLE IF NOT EXISTS `s_mod_tickets_records` (
   KEY `idx_shop_tickets_company` (`special_access`, `company_id`, `crm_company_id`, `created_at` DESC),
   KEY `idx_shop_tickets_category_status` (`special_access`, `category`, `ticket_status`, `created_at` DESC),
   KEY `idx_shop_tickets_unsynced` (`is_synced`, `special_access`, `id`),
+  KEY `idx_shop_tickets_ephemeral` (`is_ephemeral`, `ephemeral_expires_at`),
   KEY `idx_shop_tickets_order` (`order_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

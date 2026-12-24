@@ -9,11 +9,15 @@ namespace App\Modules\Shop\Newsletter\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Sync\Application\Service\ShopSyncOutboxService;
+use App\Core\Sync\Vault\Application\Service\OnDemandVaultReadService;
+use App\Core\Sync\Vault\Domain\Model\OnDemandLeaseContext;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Customer\Domain\Model\ShopCustomer;
 use App\Modules\Shop\Newsletter\Application\DTO\ShopNewsletterCustomerPreferencesDto;
 use App\Modules\Shop\Newsletter\Application\DTO\ShopNewsletterSubscribeDto;
 use App\Modules\Shop\Newsletter\Domain\Repository\ShopNewsletterRepositoryInterface;
 use App\Modules\Shop\Newsletter\Domain\Service\CampaignPublicNameListParser;
+use Yiisoft\Session\SessionInterface;
 
 /**
  * Per-user `owner` BOLA-isolated Customer Newsletter preference service for `/shop/account/privacy`
@@ -32,6 +36,8 @@ final readonly class ShopNewsletterCustomerPreferenceService
         private ShopNewsletterService $newsletterService,
         ?ShopNewsletterTokenService $tokenService = null,
         private ?ShopSyncOutboxService $outboxService = null,
+        private ?OnDemandVaultReadService $vaultReadService = null,
+        private ?SessionInterface $session = null,
     ) {
         unset($tokenService);
     }
@@ -40,17 +46,10 @@ final readonly class ShopNewsletterCustomerPreferenceService
      * Builds the authenticated customer's newsletter campaign snapshot for `/shop/account/privacy`.
      *
      * @return array{
-     *     status: string,
-     *     active_categories: list<string>,
-     *     pending_categories: list<string>,
-     *     confirmed_at: string|null,
-     *     unsubscribed_at: string|null,
+     *     status: string, active_categories: list<string>, pending_categories: list<string>,
+     *     confirmed_at: string|null, unsubscribed_at: string|null,
      *     available_categories: list<array{
-     *         code: string,
-     *         label: string,
-     *         icon_class: string,
-     *         is_active: bool,
-     *         is_pending: bool
+     *         code: string, label: string, icon_class: string, is_active: bool, is_pending: bool
      *     }>
      * }
      */
@@ -61,7 +60,7 @@ final readonly class ShopNewsletterCustomerPreferenceService
     ): array {
         $cleanEmail = strtolower(trim($customerEmail));
         $latestEvents = $cleanEmail !== ''
-            ? $this->repository->findLatestEffectiveEventsByEmail($cleanEmail, $customerUserId)
+            ? $this->loadLeaseScopedLatestEvents($cleanEmail, $customerUserId)
             : [];
         [$active, $pending, $confirmedAt, $unsubscribedAt] = $this->classifyCustomerEvents($latestEvents);
 
@@ -305,40 +304,24 @@ final readonly class ShopNewsletterCustomerPreferenceService
             source: 'account_email_changed'
         );
         $this->newsletterService->requestSubscription(
-            $subDto,
-            $locale,
-            $clientIp,
-            $requestHost,
-            $updatedCustomer->id
+            $subDto, $locale, $clientIp, $requestHost, $updatedCustomer->id
         );
     }
 
-    /**
-     * @param list<string> $campaignsToRemove
-     */
+    /** @param list<string> $campaignsToRemove */
     private function appendCustomerUnsubscribeEvents(
-        ShopCustomer $customer,
-        string $email,
-        array $campaignsToRemove,
-        string $source,
-        ?string $clientIp,
+        ShopCustomer $customer, string $email, array $campaignsToRemove, string $source, ?string $clientIp,
     ): void {
         $now = gmdate(self::TS_FORMAT);
         $ownerId = $customer->id > 0 ? $customer->id : 1;
         foreach ($campaignsToRemove as $campaignName) {
             $eventId = $this->repository->appendEvent([
-                'campaign_public_name' => $campaignName,
-                'email'                => $email,
-                'first_name'           => $customer->firstName ?? '',
-                'last_name'            => $customer->lastName,
-                'newsletter_status'    => 'unsubscribed',
-                'requested_action'     => 'unsubscribe',
-                'occurred_at'          => $now,
-                'ip_address'           => $clientIp,
-                'source'               => $source,
-                'consent_version'      => ShopNewsletterService::CONSENT_VERSION,
-                'created_by'           => $ownerId,
-                'owner'                => $ownerId,
+                'campaign_public_name' => $campaignName, 'email' => $email,
+                'first_name' => $customer->firstName ?? '', 'last_name' => $customer->lastName,
+                'newsletter_status' => 'unsubscribed', 'requested_action' => 'unsubscribe',
+                'occurred_at' => $now, 'ip_address' => $clientIp, 'source' => $source,
+                'consent_version' => ShopNewsletterService::CONSENT_VERSION,
+                'created_by' => $ownerId, 'owner' => $ownerId,
             ]);
             $this->outboxService?->enqueueImmediateSync('shop_newsletter', $eventId, 'create');
         }
@@ -364,6 +347,25 @@ final readonly class ShopNewsletterCustomerPreferenceService
         }
 
         return $out;
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    private function loadLeaseScopedLatestEvents(string $cleanEmail, ?int $customerUserId): array
+    {
+        $events = $this->repository->findLatestEffectiveEventsByEmail($cleanEmail, $customerUserId);
+        if ($this->vaultReadService === null || !$this->vaultReadService->isOnDemandActive(AppTier::shop())) {
+            return $events;
+        }
+        $state = $this->vaultReadService->inspectSessionHydration(AppTier::shop(), $this->session, $customerUserId);
+        if (!$state['allowed'] || !$state['lease'] instanceof OnDemandLeaseContext) {
+            return [];
+        }
+        $allowedIds = array_flip(array_map(
+            static fn(array $r): int => (int) ($r['id'] ?? 0),
+            $this->vaultReadService->filterLeasedRecords($state['lease'], 'newsletter', array_values($events))
+        ));
+
+        return array_filter($events, static fn(array $ev): bool => isset($allowedIds[(int) ($ev['id'] ?? 0)]));
     }
 
     private function resolveDefaultCampaignName(string $locale): string

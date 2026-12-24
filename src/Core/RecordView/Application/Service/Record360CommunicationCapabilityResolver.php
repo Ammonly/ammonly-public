@@ -256,9 +256,7 @@ final class Record360CommunicationCapabilityResolver implements ResettableCacheI
         if ($scope['mod_type'] === 'log') {
             return false;
         }
-        if ($supportsCalendar && !in_array('system:upcoming_tasks', $hidden, true)) {
-            return true;
-        }
+        unset($supportsCalendar, $hidden);
 
         return !$scope['catalog_exists']
             ? !in_array($mod, self::STANDALONE_NO_RELATION_MODULES, true)

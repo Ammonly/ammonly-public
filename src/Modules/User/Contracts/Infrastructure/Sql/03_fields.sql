@@ -34,8 +34,12 @@ VALUES
  NULL, NULL, NULL, NULL, NULL, NULL, 'active', NULL,
  1, 1, 1),
 (51, 'company_id', 'ctr.company_id', 'Company', 7001,
- 1, 1, 1, 0, 0, 0, 60, 5101, NULL, 'companies',
+ 1, 1, 0, 0, 0, 0, 60, 5101, NULL, 'companies',
  'c_mod_companies_records', 'id', 'name', NULL, NULL, NULL, NULL, NULL,
+ 1, 1, 1),
+(51, 'partner_id', 'ctr.partner_id', 'Partner', 7001,
+ 1, 1, 0, 0, 0, 0, 65, 5101, NULL, 'partners',
+ 'c_mod_partners_records', 'id', 'name', NULL, NULL, NULL, NULL, NULL,
  1, 1, 1),
 (51, 'contact_id', 'ctr.contact_id', 'Contact', 7001,
  1, 1, 0, 0, 0, 0, 70, 5101, NULL, 'contacts',
@@ -185,5 +189,8 @@ VALUES
  1, 1, 1)
 ON DUPLICATE KEY UPDATE
     `label` = VALUES(`label`),
+    `is_mandatory` = VALUES(`is_mandatory`),
     `sort_order` = VALUES(`sort_order`),
-    `section_id` = VALUES(`section_id`);
+    `section_id` = VALUES(`section_id`),
+    `relation_module` = VALUES(`relation_module`),
+    `relation_table` = VALUES(`relation_table`);

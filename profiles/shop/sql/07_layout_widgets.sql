@@ -60,4 +60,12 @@ INSERT IGNORE INTO `s_core_layout_widgets` (
      'home-bottom', '*', 'inline', 'raw',
      'App\\Modules\\Shop\\Presentation\\Block\\NewsletterPluginBlock',
      '{"campaign_names":"Store News","form_fields":"","source":"shop_plugin"}',
-     '*', 'guest', 'all', NULL, 10, 0, 1, 1, 1);
+     '*', 'guest', 'all', NULL, 10, 0, 1, 1, 1),
+    ('ui_shop_b2b_lead_modal', 144, 'commerce', 'b2b_lead_modal', 'B2B Lead & Partner Inquiry Modal', 0, 'h3',
+     'debug', '*', 'default', 'raw',
+     'App\\Modules\\Shop\\Presentation\\Block\\B2bLeadModalPluginBlock',
+     CONCAT(
+         '{"form_key":"partner_application","lead_type":"partner",',
+         '"campaign_public_name":"","show_message":1,"show_newsletter":0}'
+     ),
+     '*', 'guest', 'all', NULL, 11, 0, 1, 1, 1);

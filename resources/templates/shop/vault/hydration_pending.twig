@@ -1,0 +1,29 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/vault/hydration_pending.twig
+  @description Full storefront page wrapper displayed while an On-Demand customer session lease is hydrating.
+  @var string $shop_base
+  @var string $hydration_status
+  @var string|null $lease_uuid
+  @var string|null $denial_reason
+#}
+{% extends 'shop/layout.twig' %}
+
+{% block title %}
+    {{- 'vault_hydration_pending_title'|trans('shop')|default('Secure On-Demand Access') -}}
+{% endblock %}
+
+{% block content %}
+<div class="container-xl py-4 py-md-5">
+    <div class="row justify-content-center">
+        <div class="col-12 col-lg-8">
+            {{ include('shop/vault/_hydration_banner.twig', {
+                'shop_base': shop_base|default('/shop'),
+                'hydration_status': hydration_status|default('pending'),
+                'lease_uuid': lease_uuid|default(null),
+                'denial_reason': denial_reason|default(null)
+            }, with_context = false) }}
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -102,4 +102,5 @@ return [
     'Unallocated / Overpayments' => 'Unallocated / Overpayments',
     'All Bank Accounts' => 'All Bank Accounts',
     'Own Organization Accounts' => 'Own Organization Accounts',
+    'All Lead Submissions' => 'All Lead Submissions',
 ];

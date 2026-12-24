@@ -115,12 +115,14 @@ final readonly class InvoiceApprovalAndIssuanceService
             return;
         }
         if ($targetStatus === InvoiceStatus::Accepted) {
+            $payableTotal = (string) ($result['grand_total'] ?? '0.00');
             $this->eventDispatcher->dispatch(new InvoiceIssuedEvent(
                 $invoiceId, (string) ($result['invoice_number'] ?? ''),
                 (string) ($result['invoice_kind'] ?? 'VAT'), (string) ($result['buyer_entity_type'] ?? 'company'),
-                (string) ($result['currency'] ?? ''), (string) ($result['grand_total'] ?? '0.00'),
+                (string) ($result['currency'] ?? ''), $payableTotal,
                 (string) ($result['ksef_xml_sha256'] ?? ''), max(1, $context->actorUserId),
                 !empty($result['order_id']) ? (int) $result['order_id'] : null,
+                (string) ($result['invoice_gross_total'] ?? $payableTotal),
             ));
         }
         $this->eventDispatcher->dispatch(new \App\Core\Engine\Domain\Event\RecordUpdatedEvent(
@@ -178,7 +180,7 @@ final readonly class InvoiceApprovalAndIssuanceService
         if ($advanceRefs !== []) {
             $invoice['advance_references'] = $advanceRefs;
         }
-        [$summary, $xmlLines] = $this->calculateApprovalSummaryAndXmlLines(
+        [$summary, $xmlLines, $invoiceGrossTotal] = $this->calculateApprovalSummaryAndXmlLines(
             $invoiceId, $invoice, $lines, $kind, $advanceBuckets
         );
         $payable = BigDecimal::of($summary->payableAfterAdvancesGross);
@@ -237,7 +239,9 @@ final readonly class InvoiceApprovalAndIssuanceService
         );
 
         return array_merge($invoice, $changes, [
-            'fa3_xml' => $compiled['xml'], 'xml_sha256_base64url' => $compiled['sha256_base64url'],
+            'fa3_xml' => $compiled['xml'],
+            'xml_sha256_base64url' => $compiled['sha256_base64url'],
+            'invoice_gross_total' => $invoiceGrossTotal,
         ]);
     }
 
@@ -245,7 +249,7 @@ final readonly class InvoiceApprovalAndIssuanceService
      * @param array<string, mixed>                $invoice
      * @param list<array<string, mixed>>          $lines
      * @param array<string, array<string, mixed>> $advanceBuckets
-     * @return array{0: InvoiceTaxSummaryResult, 1: list<array<string, mixed>>}
+     * @return array{0: InvoiceTaxSummaryResult, 1: list<array<string, mixed>>, 2: string}
      */
     private function calculateApprovalSummaryAndXmlLines(
         int $invoiceId,
@@ -269,7 +273,7 @@ final readonly class InvoiceApprovalAndIssuanceService
                 $comp = (new CorrectionComparisonCalculator($this->calculator))
                     ->compare($beforeLines, $lines, $defaultBasis, $currency, $exchangeRate, $margin);
 
-                return [$comp['delta_summary'], $comp['fa3_lines']];
+                return [$comp['delta_summary'], $comp['fa3_lines'], $comp['delta_summary']->grandTotalGross];
             }
         }
 
@@ -284,8 +288,11 @@ final readonly class InvoiceApprovalAndIssuanceService
         $summary = $this->calculator->calculate(
             $inputs, $currency, $exchangeRate, $margin, $advDeducted, $advanceBuckets
         );
+        $invoiceGrossTotal = $advanceBuckets === []
+            ? $summary->grandTotalGross
+            : $this->calculator->calculate($inputs, $currency, $exchangeRate, $margin)->grandTotalGross;
 
-        return [$summary, $summary->calculatedLines];
+        return [$summary, $summary->calculatedLines, $invoiceGrossTotal];
     }
 
     /** @param array<string, mixed> $invoice */
@@ -351,15 +358,10 @@ final readonly class InvoiceApprovalAndIssuanceService
 
         if ($this->prefixGenerator !== null && $this->metadataRepository !== null) {
             $moduleId = $this->metadataRepository->findModule('invoices')->id;
-            $effectiveFields = $moduleFields !== []
-                ? $moduleFields
-                : $this->metadataRepository->findFields($moduleId);
+            $effectiveFields = $moduleFields !== [] ? $moduleFields : $this->metadataRepository->findFields($moduleId);
             $issueDate = $this->parseInvoiceIssueDate((string) ($invoice['issue_date'] ?? ''));
             $allocated = $this->prefixGenerator->allocateSeriesNumber(
-                $moduleId,
-                $effectiveFields,
-                $invoice,
-                $issueDate
+                $moduleId, $effectiveFields, $invoice, $issueDate
             );
             if ($allocated !== null && $allocated !== '') {
                 return $allocated;

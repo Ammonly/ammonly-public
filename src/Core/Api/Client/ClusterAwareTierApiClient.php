@@ -9,6 +9,7 @@ namespace App\Core\Api\Client;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Domain\Model\ApiPlane;
+use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\Cryptography\ActorTokenSigner;
 use App\Core\Security\Cryptography\TierCryptographicSigner;
 use App\Core\Tier\Application\DTO\TierTopologyDto;
@@ -52,9 +53,31 @@ final readonly class ClusterAwareTierApiClient implements TierApiClientInterface
         private ?CurrentUser $currentUser = null,
         private ?ActorTokenSigner $actorSigner = null,
         private ?SessionInterface $session = null,
+        private ?PermissionContext $actorContext = null,
     ) {
         $this->transportClient = $transportClient ?? new ClusterHttpTransportClient($basePath, true);
         $this->hasCustomTransport = $transportClient !== null;
+    }
+
+    public function withActorContext(?PermissionContext $actorContext): self
+    {
+        $local = $this->localClient instanceof InternalSubRequestApiClient
+            ? $this->localClient->withActorContext($actorContext)
+            : $this->localClient;
+
+        return new self(
+            $this->localTier,
+            $local,
+            $this->topologyService,
+            $this->peerKeyStore,
+            $this->fallbackSigner,
+            $this->basePath,
+            $this->hasCustomTransport ? $this->transportClient : null,
+            $this->currentUser,
+            $this->actorSigner,
+            $this->session,
+            $actorContext,
+        );
     }
 
     public function get(
@@ -206,6 +229,7 @@ final readonly class ClusterAwareTierApiClient implements TierApiClientInterface
                 $this->dispatchClusterHttp($this->transportClient, $method, $url, $headers, $body, $tlsPin),
             bearerToken: $pairedBearer,
             session: $this->session,
+            actorContext: $this->actorContext,
         );
     }
 
@@ -234,6 +258,7 @@ final readonly class ClusterAwareTierApiClient implements TierApiClientInterface
             transportRunner: fn(string $url, array $headers, string $method, ?string $body): array =>
                 $this->dispatchClusterHttp($transport, $method, $url, $headers, $body, null),
             session: $this->session,
+            actorContext: $this->actorContext,
         );
     }
 

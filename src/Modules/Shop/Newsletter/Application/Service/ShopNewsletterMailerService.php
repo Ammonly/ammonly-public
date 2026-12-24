@@ -53,7 +53,9 @@ final readonly class ShopNewsletterMailerService
     ): bool {
         $normLocale = $this->normalizeLocale($locale);
         $baseUrl = $this->resolveSafeBaseUrl($requestHost);
-        $confirmUrl = $baseUrl . '/shop/newsletter/confirm?token=' . rawurlencode($rawToken);
+        $confirmUrl = str_starts_with($rawToken, 'share:')
+            ? ($baseUrl . '/shop/s/' . rawurlencode(substr($rawToken, 6)))
+            : ($baseUrl . '/shop/newsletter/confirm?token=' . rawurlencode($rawToken));
         $signedUnsub = $this->tokenService->createUnsubscribeConfirmToken($email, $oneClickScope);
         $unsubscribeUrl = $baseUrl . '/shop/newsletter/unsubscribe/confirm?token=' . rawurlencode($signedUnsub);
         $headers = $this->buildRfc8058Headers($baseUrl, $email, $oneClickScope);
@@ -115,7 +117,9 @@ final readonly class ShopNewsletterMailerService
     ): bool {
         $normLocale = $this->normalizeLocale($locale);
         $baseUrl = $this->resolveSafeBaseUrl($requestHost);
-        $confirmUrl = $baseUrl . '/shop/newsletter/unsubscribe/confirm?token=' . rawurlencode($rawToken);
+        $confirmUrl = str_starts_with($rawToken, 'share:')
+            ? ($baseUrl . '/shop/s/' . rawurlencode(substr($rawToken, 6)))
+            : ($baseUrl . '/shop/newsletter/unsubscribe/confirm?token=' . rawurlencode($rawToken));
         $headers = $this->buildRfc8058Headers($baseUrl, $email, '*');
         $ttlHours = $this->configService->newsletterUnsubTokenTtlHours();
         $appName = $this->configService->appName();

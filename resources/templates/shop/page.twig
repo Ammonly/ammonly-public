@@ -53,7 +53,19 @@
 {% block title %}{{ (page_title|default(page.title))|e('html') }}{% endblock %}
 
 {% block content %}
-<div class="{{ containerClass|e('html_attr') }} py-4 py-md-5">
+{% set allowedHeadingTags = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] %}
+{% set rawTitleTag = page.titleTag|default('h1')|lower %}
+{% set titleTag = rawTitleTag == 'hidden'
+    ? 'hidden'
+    : (rawTitleTag in allowedHeadingTags ? rawTitleTag : 'h1') %}
+{% set isShowcaseEmptyArticle = (titleTag == 'hidden')
+    and (page.subtitle|default('')|trim == '')
+    and (page.content|default('')|trim == '') %}
+{% set hasVisibleMenuHeading = menu_route is defined and menu_route and menu_route.showPageHeading
+    and menu_route.pageHeading and (menu_route.pageHeadingTag|default('h1')|lower != 'hidden') %}
+{% set showOuterShell = (not isShowcaseEmptyArticle) or showBreadcrumbs or hasVisibleMenuHeading or showSidebar %}
+{% if showOuterShell %}
+<div class="{{ containerClass|e('html_attr') }}{{ isShowcaseEmptyArticle ? '' : ' py-4 py-md-5' }}">
     {% if showBreadcrumbs %}
         <nav aria-label="Breadcrumb" class="mb-4">
             <ol class="breadcrumb mb-0">
@@ -86,7 +98,6 @@
         </nav>
     {% endif %}
 
-    {% set allowedHeadingTags = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] %}
     {% if menu_route is defined and menu_route and menu_route.showPageHeading and menu_route.pageHeading %}
         {% set rawMenuHtag = menu_route.pageHeadingTag|default('h1')|lower %}
         {% if rawMenuHtag != 'hidden' %}
@@ -152,6 +163,7 @@
                 ? 'col-12 col-lg-6 order-lg-2'
                 : (sidePos == 'right' ? 'col-12 col-lg-9 order-lg-1' : 'col-12 col-lg-9 order-lg-2')) %}
         <div class="{{ mainColClass }}">
+            {% if not isShowcaseEmptyArticle %}
             <article class="shop-surface-card shop-hud-frame p-4 p-md-5 rounded-4">
                 {% set pres = presentation_params|default(null) %}
                 {% set showCover = pres is null or pres.showCover %}
@@ -164,10 +176,6 @@
                     </figure>
                 {% endif %}
 
-                {% set rawTitleTag = page.titleTag|default('h1')|lower %}
-                {% set titleTag = rawTitleTag == 'hidden'
-                    ? 'hidden'
-                    : (rawTitleTag in allowedHeadingTags ? rawTitleTag : 'h1') %}
                 {% set infoPos = pres ? pres.infoBlockPosition : (page.infoBlockPosition|default('above')) %}
                 {% if titleTag != 'hidden' or page.subtitle or infoPos in ['above', 'both'] %}
                 <header class="border-bottom shop-border-subtle pb-4 mb-4">
@@ -318,6 +326,7 @@
                     {% endif %}
                 </footer>
             </article>
+            {% endif %}
         </div>
 
         {% if showSidebar and sidePos == 'both' %}
@@ -331,4 +340,5 @@
         {% endif %}
     </div>
 </div>
+{% endif %}
 {% endblock %}

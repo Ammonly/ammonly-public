@@ -1,6 +1,6 @@
 # Ammonly — Unified Business Operating System & Extensible Multi-Tier Platform
 
-[![Status: v0.0.21 Preview — Not for Production][status-badge]](#early-public-preview-status-v0021)
+[![Status: v0.0.22 Preview — Not for Production][status-badge]](#early-public-preview-status-v0022)
 [![PHP 8.6+][php-badge]](https://www.php.net/)
 [![Database: MariaDB 12.3 LTS][db-badge]](https://mariadb.org/)
 [![Framework: Yii3 + DDD][yii-badge]](https://yiiframework.com/)
@@ -20,8 +20,8 @@
 [terms-doc]: licenses/TERMS.md
 
 > [!WARNING]
-> **Early Public Preview (`v0.0.21`) — Testing & Evaluation Only (NOT for Production):**
-> This is an **early public preview** of Ammonly, released specifically for **testing, community feedback, and early security & architectural review** — **do not deploy `v0.0.21` in live production environments**. While core multi-tier isolation, CBAC/BOLA security, the metadata engine, 360° record workspaces, installer, and signed updater are in place for inspection, several domain UI/UX refinements and workflow surfaces are still under active development.
+> **Early Public Preview (`v0.0.22`) — Testing & Evaluation Only (NOT for Production):**
+> This is an **early public preview** of Ammonly, released specifically for **testing, community feedback, and early security & architectural review** — **do not deploy `v0.0.22` in live production environments**. While core multi-tier isolation, CBAC/BOLA security, the metadata engine, 360° record workspaces, installer, and signed updater are in place for inspection, several domain UI/UX refinements and workflow surfaces are still under active development.
 
 ---
 
@@ -31,11 +31,11 @@
 
 Deploy all **4 ready-to-run business tiers** out of the box — or start with just the subset you need today — onboard **unlimited employees, operators, and external clients** under predictable company-size pricing, and extend the platform with **any number of custom domain tiers** as your business evolves, without ever rewriting the core.
 
-### Early Public Preview Status (`v0.0.21`)
+### Early Public Preview Status (`v0.0.22`)
 - **Why We Published Early**: To open up our multi-tier architecture (`p_` / `h_` / `c_` / `s_`), universal metadata engine, API-First contracts, console cluster installer, and `Ed25519` updater for transparent **community feedback, architectural critique, and security testing** from day one.
 - **What Is Ready to Test**: Multi-tier runtime & SQL isolation, capability-based authorization (`CBAC` + `BOLA` + Profile MFA), `54` `UITypes`, 3-column 360° record workspaces, CRUD/DataGrid/Kanban/Calendar engines, Webmail/CalDAV/CardDAV, Storefront/CMS foundations, `./install.sh` topologies, versionless hotfixes, and signed update rollbacks.
-- **What Is Not Finished Yet**: **Do not use `v0.0.21` on production data.** Several user-experience layers — including additional visual UI polish across domain modules and final workflow ergonomics — are still being refined for upcoming releases.
-- **KSeF e-Invoicing Status (Intentionally Hard-Blocked Draft Skeleton)**: Outbound communication with official production endpoints of the Polish National e-Invoice System (**KSeF**) is **unconditionally blocked in code** (`KsefEnvironmentSafetyGuard` permits only `mock`, `test`, and `demo` sandboxes). The FA(3) XML serializers, self-contained offline XSD validation subset (`resources/schemas/ksef/FA_3_v1-0E.xsd`, validated with `LIBXML_NONET` and zero external `xs:import` fetches), visualization layouts, and temporary storefront tax configuration included in `v0.0.21` are an **early architectural draft/skeleton** for community review only — full statutory KSeF 2.0 support (official full-tree XSD validation, production certificates, offline24/emergency modes, and cross-tier tax synchronization) requires deeper legal and technical analysis scheduled for a dedicated future milestone.
+- **What Is Not Finished Yet**: **Do not use `v0.0.22` on production data.** Several user-experience layers — including additional visual UI polish across domain modules and final workflow ergonomics — are still being refined for upcoming releases.
+- **KSeF e-Invoicing Status (Intentionally Hard-Blocked Draft Skeleton)**: Outbound communication with official production endpoints of the Polish National e-Invoice System (**KSeF**) is **unconditionally blocked in code** (`KsefEnvironmentSafetyGuard` permits only `mock`, `test`, and `demo` sandboxes). The FA(3) XML serializers, self-contained offline XSD validation subset (`resources/schemas/ksef/FA_3_v1-0E.xsd`, validated with `LIBXML_NONET` and zero external `xs:import` fetches), visualization layouts, and temporary storefront tax configuration included in `v0.0.22` are an **early architectural draft/skeleton** for community review only — full statutory KSeF 2.0 support (official full-tree XSD validation, production certificates, offline24/emergency modes, and cross-tier tax synchronization) requires deeper legal and technical analysis scheduled for a dedicated future milestone.
 - **Where to Share Findings**: Post architecture, UX, and roadmap feedback in **[GitHub Discussions](https://github.com/Ammonly/ammonly-public/discussions)**, file reproducible bugs in **[GitHub Issues](https://github.com/Ammonly/ammonly-public/issues)**, and report security vulnerabilities privately to **`security@ammonly.com`** (see [`SECURITY.md`](SECURITY.md)).
 
 ---
@@ -251,9 +251,9 @@ php bin/yii cluster:status
 
 # Apply an Ed25519-signed universal release archive sequentially version-by-version
 # (via ./install.sh, `php bin/yii system:update` when `install.sh` was removed by `post-install-cleanup.php`, or /panel/system/updates):
-sudo AMMONLY_DB_ADMIN_PASS="YourSchemaAdminPass!" ./install.sh ammonly-v0.0.21.zip --force
-sudo ./install.sh ammonly-v0.0.21.zip --secrets=.secrets.env --force
-AMMONLY_DB_ADMIN_PASS="YourSchemaAdminPass!" php bin/yii system:update ammonly-v0.0.21.zip --force
+sudo AMMONLY_DB_ADMIN_PASS="YourSchemaAdminPass!" ./install.sh ammonly-v0.0.22.zip --force
+sudo ./install.sh ammonly-v0.0.22.zip --secrets=.secrets.env --force
+AMMONLY_DB_ADMIN_PASS="YourSchemaAdminPass!" php bin/yii system:update ammonly-v0.0.22.zip --force
 ```
 
 ### Zero-Legacy Core & Source-Version Transition Hotfixes

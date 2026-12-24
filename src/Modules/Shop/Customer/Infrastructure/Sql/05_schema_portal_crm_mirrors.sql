@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS `s_mod_quotes_records` (
   `items_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
     CHECK (json_valid(`items_json`)),
   `rfq_notes` text DEFAULT NULL,
+  `is_ephemeral` tinyint(1) unsigned NOT NULL DEFAULT 0,
+  `ephemeral_expires_at` datetime DEFAULT NULL,
   `special_access` tinyint(3) unsigned NOT NULL DEFAULT 1,
   `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
   `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6),
@@ -37,6 +39,7 @@ CREATE TABLE IF NOT EXISTS `s_mod_quotes_records` (
   KEY `idx_shop_quotes_comp` (`company_id`, `special_access`),
   KEY `idx_shop_quotes_crm_comp` (`crm_company_id`, `special_access`),
   KEY `idx_shop_quotes_crm_id` (`crm_quote_id`),
+  KEY `idx_shop_quotes_ephemeral` (`is_ephemeral`, `ephemeral_expires_at`),
   KEY `idx_shop_quotes_order` (`order_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -58,6 +61,8 @@ CREATE TABLE IF NOT EXISTS `s_mod_contracts_records` (
   `remaining_hours_current_cycle` decimal(8,2) NOT NULL DEFAULT 0.00,
   `start_date` date DEFAULT NULL,
   `end_date` date DEFAULT NULL,
+  `is_ephemeral` tinyint(1) unsigned NOT NULL DEFAULT 0,
+  `ephemeral_expires_at` datetime DEFAULT NULL,
   `special_access` tinyint(3) unsigned NOT NULL DEFAULT 1,
   `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
   `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6),
@@ -67,6 +72,7 @@ CREATE TABLE IF NOT EXISTS `s_mod_contracts_records` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_shop_contract_crm` (`crm_contract_id`),
   KEY `idx_shop_contracts_comp` (`company_id`, `special_access`),
+  KEY `idx_shop_contracts_ephemeral` (`is_ephemeral`, `ephemeral_expires_at`),
   KEY `idx_shop_contracts_crm_comp` (`crm_company_id`, `special_access`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -85,6 +91,8 @@ CREATE TABLE IF NOT EXISTS `s_mod_sold_items_records` (
   `crm_order_id` int(10) unsigned DEFAULT NULL,
   `sold_date` date DEFAULT NULL,
   `expiry_date` date DEFAULT NULL,
+  `is_ephemeral` tinyint(1) unsigned NOT NULL DEFAULT 0,
+  `ephemeral_expires_at` datetime DEFAULT NULL,
   `special_access` tinyint(3) unsigned NOT NULL DEFAULT 1,
   `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
   `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6),
@@ -96,6 +104,7 @@ CREATE TABLE IF NOT EXISTS `s_mod_sold_items_records` (
   KEY `idx_shop_sold_items_comp` (`company_id`, `special_access`),
   KEY `idx_shop_sold_items_crm_comp` (`crm_company_id`, `special_access`),
   KEY `idx_shop_sold_items_ord` (`order_id`),
+  KEY `idx_shop_sold_items_ephemeral` (`is_ephemeral`, `ephemeral_expires_at`),
   KEY `idx_shop_sold_items_crm_ord` (`crm_order_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -111,6 +120,8 @@ CREATE TABLE IF NOT EXISTS `s_mod_projects_records` (
   `progress` decimal(5,2) NOT NULL DEFAULT 0.00,
   `start_date` date DEFAULT NULL,
   `target_end_date` date DEFAULT NULL,
+  `is_ephemeral` tinyint(1) unsigned NOT NULL DEFAULT 0,
+  `ephemeral_expires_at` datetime DEFAULT NULL,
   `special_access` tinyint(3) unsigned NOT NULL DEFAULT 1,
   `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
   `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6),
@@ -120,6 +131,7 @@ CREATE TABLE IF NOT EXISTS `s_mod_projects_records` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_shop_project_crm` (`crm_project_id`),
   KEY `idx_shop_projects_contract` (`contract_id`, `special_access`),
+  KEY `idx_shop_projects_ephemeral` (`is_ephemeral`, `ephemeral_expires_at`),
   KEY `idx_shop_projects_crm_contract` (`crm_contract_id`, `special_access`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

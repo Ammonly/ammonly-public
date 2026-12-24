@@ -11,6 +11,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Sync\Infrastructure\Repository\PanelShopTierConnectionPool;
 use App\Core\Sync\Infrastructure\Repository\SqlShopErpMirrorReadProjector;
 use App\Core\Sync\Infrastructure\Repository\SqlShopErpMirrorSyncRepository;
+use App\Core\Sync\Vault\Application\Policy\TierResidencyPolicy;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -28,7 +30,7 @@ final readonly class ShopErpMirrorSyncService
     private ShopCustomerTicketCrmSyncService $ticketSync;
 
     public function __construct(
-        PDO $pdo,
+        private PDO $pdo,
         ?SqlShopErpMirrorSyncRepository $repository = null,
         ?SqlShopErpMirrorReadProjector $projector = null,
         ?ShopComplaintTicketSyncService $complaintSync = null,
@@ -145,12 +147,30 @@ final readonly class ShopErpMirrorSyncService
 
     public function projectSingleCrmTicketToShop(int $crmTicketId): int
     {
+        if ((new TierResidencyPolicy($this->pdo))->isOnDemandTier(AppTier::shop(), $this->pdo)) {
+            return 0;
+        }
+
         return $this->ticketSync->projectCrmTicketsAndCommentsToShop(1, $crmTicketId);
     }
 
     /** @return array<string, int> */
     public function reconcileErpMirrorsBatch(int $limit = 100): array
     {
+        if ((new TierResidencyPolicy($this->pdo))->isOnDemandTier(AppTier::shop(), $this->pdo)) {
+            return [
+                'companies_contacts'  => 0,
+                'quotes'              => 0,
+                'contracts_projects'  => 0,
+                'sold_items_digitals' => 0,
+                'invoices'            => 0,
+                'knowledge_base'      => $this->projector->projectKnowledgeBaseToShop($limit),
+                'rma_threads'         => 0,
+                'tickets_unsynced'    => $this->ticketSync->reconcileUnsyncedBatch($limit, $this->complaintSync),
+                'customer_tickets'    => 0,
+            ];
+        }
+
         return [
             'companies_contacts'  => $this->projector->projectCrmCompaniesAndContactsToShop($limit),
             'quotes'              => $this->projector->projectCrmQuotesToShop($limit),

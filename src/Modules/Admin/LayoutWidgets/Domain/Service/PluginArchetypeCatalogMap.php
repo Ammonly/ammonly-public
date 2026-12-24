@@ -178,6 +178,13 @@ final readonly class PluginArchetypeCatalogMap
             self::ROUTE_SETTINGS_PARAMS, 'Configure Contact Details',
             ['default', 'card'], [],
         ],
+        'b2b_lead_modal' => [
+            'bi bi-person-plus',
+            'Modal B2B lead and partner inquiry dialog triggered by #lead-modal CTAs and synced to CRM via Panel.',
+            '/shop-leads', 'Manage Lead Submissions',
+            ['default'],
+            ['form_key', 'lead_type', 'campaign_public_name', 'show_message', 'show_newsletter'],
+        ],
         'shipping_payment_matrix' => [
             'bi bi-truck',
             'Live table of active shipping carriers and payment methods from Shop settings.',
@@ -276,6 +283,7 @@ final readonly class PluginArchetypeCatalogMap
         'StoreIdentityWidgetBlock' => 'store_identity',
         'NewsletterPluginBlock' => 'newsletter',
         'ContactFormPluginBlock' => 'contact_form',
+        'B2bLeadModalPluginBlock' => 'b2b_lead_modal',
         'ShippingPaymentMatrixPluginBlock' => 'shipping_payment_matrix',
         'PrivacyRetentionMatrixPluginBlock' => 'privacy_retention_matrix',
         'LanguageSwitcherPluginBlock' => 'language_switcher',

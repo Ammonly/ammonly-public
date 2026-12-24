@@ -80,8 +80,8 @@ final readonly class Relation360GroupClassifier
     }
 
     /**
-     * Builds unified right-column Module Relation Blocks (including `contacts` and 0-count modules with `+` create),
-     * excluding only center-column communication stream modules (`calendar`, `emails`, `comments`) and hidden blocks.
+     * Builds unified right-column 1:1 Module Relation Blocks (including `calendar`, `emails`, `comments`,
+     * `contacts`, and 0-count full modules with `+` create), excluding only user-hidden blocks.
      *
      * @param list<array<string, mixed>> $relations
      * @param array<string, mixed>       $effectiveConfig
@@ -105,12 +105,7 @@ final readonly class Relation360GroupClassifier
         foreach ($relations as $rel) {
             $tMod = strtolower(trim((string) ($rel['target_module'] ?? '')));
             $blockKey = 'relation:' . $tMod;
-            if (
-                $tMod === ''
-                || isset($seen[$tMod])
-                || in_array($tMod, RecordSectionBlockRegistry::CENTER_ACTIVITY_MODULES, true)
-                || in_array($blockKey, $hiddenBlocks, true)
-            ) {
+            if ($tMod === '' || isset($seen[$tMod]) || in_array($blockKey, $hiddenBlocks, true)) {
                 continue;
             }
             $seen[$tMod] = true;
@@ -238,7 +233,7 @@ final readonly class Relation360GroupClassifier
 
     private function isExcludedFromPortfolio(string $targetMod): bool
     {
-        return in_array($targetMod, RecordSectionBlockRegistry::CENTER_ACTIVITY_MODULES, true)
+        return in_array($targetMod, RecordSectionBlockRegistry::PORTFOLIO_STREAM_MODULES, true)
             || in_array($targetMod, Relation360HeroAndRailBuilder::STAKEHOLDER_MODULES, true);
     }
 

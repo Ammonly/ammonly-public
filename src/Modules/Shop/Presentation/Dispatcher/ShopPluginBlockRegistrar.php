@@ -25,6 +25,7 @@ use App\Modules\Shop\Pages\Application\Service\ShopPageService;
 use App\Modules\Shop\Presentation\Block\AnnouncementBarWidgetBlock;
 use App\Modules\Shop\Presentation\Block\ArticlePrevNextPluginBlock;
 use App\Modules\Shop\Presentation\Block\ArticleTocPluginBlock;
+use App\Modules\Shop\Presentation\Block\B2bLeadModalPluginBlock;
 use App\Modules\Shop\Presentation\Block\BrandMarqueeWidgetBlock;
 use App\Modules\Shop\Presentation\Block\BreadcrumbsPluginBlock;
 use App\Modules\Shop\Presentation\Block\CartIndicatorPluginBlock;
@@ -115,6 +116,7 @@ final readonly class ShopPluginBlockRegistrar
         $privacyMatrix = new PrivacyRetentionMatrixPluginBlock($configService, $translator);
         $productInquiry = new ProductInquiryPluginBlock($twig, $configService, $translator);
         $newsletter = new NewsletterPluginBlock($twig, $configService, $powChallengeService, $translator);
+        $b2bLeadModal = new B2bLeadModalPluginBlock($twig, $configService, $powChallengeService, $translator);
         $categoriesTree = new CategoriesTreeWidgetBlock(
             $catalogService, $policy, $twig, $pageService, $hierarchyRouter
         );
@@ -174,6 +176,7 @@ final readonly class ShopPluginBlockRegistrar
                 PrivacyRetentionMatrixPluginBlock::class    => $privacyMatrix,
                 ProductInquiryPluginBlock::class            => $productInquiry,
                 NewsletterPluginBlock::class                => $newsletter,
+                B2bLeadModalPluginBlock::class              => $b2bLeadModal,
                 ArticleTocPluginBlock::class                => new ArticleTocPluginBlock($translator),
                 ArticlePrevNextPluginBlock::class           => new ArticlePrevNextPluginBlock($translator),
                 BreadcrumbsPluginBlock::class               => new BreadcrumbsPluginBlock(),
@@ -213,6 +216,7 @@ final readonly class ShopPluginBlockRegistrar
             'privacy_retention_matrix' => $privacyMatrix,
             'product_inquiry'          => $productInquiry,
             'newsletter'               => $newsletter,
+            'b2b_lead_modal'           => $b2bLeadModal,
             'categories_tree'          => $categoriesTree,
             'latest_articles'          => $latestArticles,
             'release_feed'             => $releaseFeed,

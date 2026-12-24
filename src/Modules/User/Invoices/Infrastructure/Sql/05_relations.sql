@@ -77,7 +77,15 @@ VALUES
  NULL, '1:M', '["create","refresh"]', 1, 30, 1, 1),
 ('bank_accounts_invoices', 'Sales Invoices', 110, 70, 'seller_bank_account_id',
  NULL, '1:M', '["refresh"]', 1, 10, 1, 1),
+('bank_accounts_proformas', 'Proforma Invoices', 110, 73, 'seller_bank_account_id',
+ NULL, '1:M', '["refresh"]', 1, 12, 1, 1),
+('bank_accounts_cost_invoices', 'Cost Invoices', 110, 72, 'supplier_bank_account_id',
+ NULL, '1:M', '["refresh"]', 1, 15, 1, 1),
 ('bank_accounts_payments', 'Payments & Settlements', 110, 74, 'bank_account_id',
+ NULL, '1:M', '["refresh"]', 1, 20, 1, 1),
+('invoices_proformas', 'Source Proforma Invoices', 70, 73, 'converted_invoice_id',
+ NULL, '1:M', '["refresh"]', 1, 15, 1, 1),
+('documents_cost_invoices', 'Cost Invoices', 79, 72, 'source_scan_document_id',
  NULL, '1:M', '["refresh"]', 1, 20, 1, 1),
 
 -- 4. Helpdesk & Shop Projections

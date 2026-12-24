@@ -7,6 +7,61 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.0.22] - 2026-12-24 (Early Public Preview — Testing Only, Not for Production)
+
+> [!WARNING]
+> **Early Testing & Architecture Review Release (`v0.0.22`):** Intended strictly for sandbox evaluation and community
+> security/architecture feedback — **not for live production use**. Distributed as **strictly ONE self-contained
+> universal archive** (`ammonly-v0.0.22.zip`, zero detached `.sig` / `.sha256` / `.sbom` sidecars) embedding the
+> `AMMONLY-ENVELOPE-v1:` Ed25519 / hybrid PQC EOCD signature, signed `manifest.json`, and CycloneDX 1.5 `sbom.cdx.json`
+> for both fresh installations and sequential `0.0.21 -> 0.0.22` in-place upgrades.
+
+### Security
+
+- **On-Demand Tier Data Residency Vault, Write-Only Intake, Post-ACK Eviction & `AMMONLY-SHARE-v1` Grants**: Introduced
+  domain-agnostic `TierResidencyMode` (`control_plane`, `persistent`, `on_demand`) and `TierResidencyPolicy` enforcing
+  Write-Only storefront intake (`OnDemandEngineApiGuard`), automatic `PostSyncEvictionService` PII scrubbing across
+  acknowledged outbox payloads, unsettled payment webhooks, consumed newsletter tokens, and hash-chain-safe audit logs,
+  reference-counted session hydration leases (`/api/v1/system/vault/*` + `EvictExpiredOnDemandLeasesTask`), and
+  single-use or Argon2id password-protected `AMMONLY-SHARE-v1` grants (with 5-attempt `FOR UPDATE` lockout) covering
+  newsletter confirmation/management, inquiry thread replies, quote signing, shared forms, and order tracking.
+- **Two-Channel Control-Plane Step-Up Verification & Remote-Tier AI Copilot Admin Proxy**: Permitted cryptographically
+  verified Two-Channel Control-Plane requests (tier HMAC/Ed25519 signature + Panel-issued `TierClientActorTokenBuilder`
+  actor token) through stateless remote-host `SudoModeMiddleware` strictly after interactive step-up sudo succeeds on
+  Panel, resolved workload-node tiers deterministically in `AiCopilotApiController`, and proxied remote-tier AI
+  integration and log administration over `RemoteTierAiAdminProxyService` and `ClusterAwareTierApiClient`.
+
+### Added
+
+- **Storefront B2B Lead Inquiry Modal Plugin (`#144 shop_leads`) & Panel-Orchestrated CRM Sync**: Added Tier 4 module
+  `#144` (`s_mod_lead_submissions_records`), `B2bLeadModalPluginBlock` (`#lead-modal[:form_key]`) protected by CSRF,
+  honeypot, and proof-of-work validation, CRM Inquiries `partner_id` and `campaign_id` `1:M` relations, and
+  unidirectional Panel-orchestrated `Shop -> CRM` outbox/inbox synchronization with Contact, Partner, Company, and
+  Campaign deduplication.
+- **360° Workspace Full-Module Relations, Activity Hydration & `#Record` Comment Mentions**: Exposed `1:1` full-module
+  relation coverage (`1:M`, `M:M` via `Relation360MmHydrator`, polymorphic, and activity modules via
+  `Relation360ActivityModuleHydrator` including Webmail emails and comments) in the 3rd column of the 360° record
+  workspace, and added `CommentRecordMentionSyncService` parsing `#record` tokens in CRM and Helpdesk comments to keep
+  bidirectional record-mention links synchronized.
+- **HTTP Extension Domain-Event Subscriber Wiring & Pre-Advance `invoiceGrossTotal` Exposure**: Connected DI-aggregated
+  `RecordEventListenerRegistry` definitions from `extensions/<slug>/Config/di.php` to the active HTTP
+  `SystemEventDispatcher` (discovering typed `__invoke` and `on*` event callbacks) and exposed explicit pre-advance
+  `invoiceGrossTotal` alongside payable `grandTotal` on `InvoiceIssuedEvent`.
+
+### Changed
+
+- **Sync Inbox Catalog Repository Delegation**: Routed tier module sync-eligibility catalog queries through
+  `SqlCoreSyncInboxRepository` so `src/Core/Sync/Application` remains free of direct `PDO` statement preparation.
+
+### Fixed
+
+- **Declarative Schema Column Nullability & Foreign-Key Referential Action Drift Reconciliation**: Extended
+  `SchemaColumnAndIndexDriftComparator` and `SchemaConstraintDriftComparator` to detect `NOT NULL <-> DEFAULT NULL`
+  column nullability transitions and modified `ON DELETE` / `ON UPDATE` foreign-key referential actions during
+  single-ZIP in-place upgrades and isolated workload-node finalization.
+
+---
+
 ## [0.0.21] - 2026-12-24 (Early Public Preview — Testing Only, Not for Production)
 
 > [!WARNING]

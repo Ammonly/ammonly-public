@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Customer\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Sync\Vault\Application\Policy\TierResidencyPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Cart\Application\Service\ShopB2bCorporatePolicyService;
 use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopShippingAndPaymentMethodRepository;
@@ -54,6 +55,7 @@ final readonly class SqlShopCustomerOrderQueryHelper
             ? "(o.`user_id` = :user_id OR EXISTS (SELECT 1 FROM `{$sharedEmailsTable}` se "
                 . "WHERE se.`email` = :semail AND se.`module_name` = 'orders' AND se.`record_id` = o.`id`))"
             : 'o.`user_id` = :user_id';
+        $whereSql .= $this->buildOnDemandLeaseClause('o.`id`', $customerId);
         $stmt = $this->pdo->prepare(
             "SELECT o.`id`, o.`order_number`, o.`created_at`, o.`status`, o.`payment_status`,
                     o.`total_gross`, o.`currency`, COUNT(i.`id`) AS `items_count`
@@ -90,6 +92,7 @@ final readonly class SqlShopCustomerOrderQueryHelper
                 . "WHERE se.`email` = :semail AND se.`module_name` = 'orders' "
                 . "AND se.`record_id` = `{$ordersTable}`.`id`))"
             : '`user_id` = :user_id';
+        $whereSql .= $this->buildOnDemandLeaseClause("`{$ordersTable}`.`id`", $customerId);
         $stmt = $this->pdo->prepare("SELECT COUNT(*) FROM `{$ordersTable}` WHERE {$whereSql}");
         $stmt->bindValue(':user_id', $customerId, PDO::PARAM_INT);
         if ($sharedEmail !== null) {
@@ -113,6 +116,7 @@ final readonly class SqlShopCustomerOrderQueryHelper
             ? "`id` = :oid AND (`user_id` = :uid OR EXISTS (SELECT 1 FROM `{$sharedEmailsTable}` se "
                 . "WHERE se.`email` = :semail AND se.`module_name` = 'orders' AND se.`record_id` = :oid2))"
             : '`id` = :oid AND `user_id` = :uid';
+        $whereSql .= $this->buildOnDemandLeaseClause('`id`', $customerId);
         $stmt = $this->pdo->prepare($this->selectOrdersSql() . "WHERE {$whereSql} LIMIT 1");
         $params = [':oid' => $orderId, ':uid' => $customerId];
         if ($sharedEmail !== null) {
@@ -229,5 +233,26 @@ final readonly class SqlShopCustomerOrderQueryHelper
         $ordCompanyId = is_array($candidate) && !empty($candidate['company_id']) ? (int) $candidate['company_id'] : 0;
 
         return ($ordCompanyId > 0 && in_array($ordCompanyId, $companyIds, true)) ? $candidate : null;
+    }
+
+    private function buildOnDemandLeaseClause(string $orderIdExpr, int $customerId): string
+    {
+        $tier = AppTier::shop();
+        $leasesTable = $tier->coreTable('ephemeral_leases');
+        $recsTable = $tier->coreTable('ephemeral_lease_records');
+        $enforce = (new TierResidencyPolicy($this->pdo))->isOnDemandTier($tier, $this->pdo)
+            && SqlTableSchemaHelper::tableExists($this->pdo, $leasesTable)
+            && SqlTableSchemaHelper::tableExists($this->pdo, $recsTable);
+        if (!$enforce) {
+            return '';
+        }
+        $now = $this->pdo->quote(gmdate('Y-m-d H:i:s.u'));
+        $safeUid = max(0, $customerId);
+
+        return " AND EXISTS (SELECT 1 FROM `{$recsTable}` lr "
+            . "INNER JOIN `{$leasesTable}` l ON l.`lease_uuid` = lr.`lease_uuid` "
+            . "WHERE lr.`module_name` IN ('orders', 'shop_orders') AND lr.`record_id` = {$orderIdExpr} "
+            . "AND l.`actor_id` = {$safeUid} AND l.`status` = 'ready' AND l.`special_access` = 1 "
+            . "AND l.`expires_at` > {$now} AND lr.`expires_at` > {$now})";
     }
 }

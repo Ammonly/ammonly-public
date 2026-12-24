@@ -8,8 +8,11 @@ namespace App\Modules\Shop\Pages\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Security\Captcha\PowChallengeService;
 use App\Core\Security\Sanitizer\HtmlSanitizerService;
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
+use App\Core\Sync\Vault\Application\Policy\TierResidencyPolicy;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
 use App\Modules\Shop\Chat\Application\DTO\ShopContactInquiryDto;
@@ -47,7 +50,10 @@ final readonly class ShopContactAndLegalWebController
         private ?SessionInterface $session = null,
         private ?StorefrontConfigService $configService = null,
         private RequestValidationService $validationService = new RequestValidationService(),
-        private ?ShopCatalogService $catalogService = null
+        private ?ShopCatalogService $catalogService = null,
+        private ?TierResidencyPolicy $residencyPolicy = null,
+        private ?PowChallengeService $powChallengeService = null,
+        private bool $enforcePow = false,
     ) {
     }
 
@@ -77,7 +83,8 @@ final readonly class ShopContactAndLegalWebController
         }
 
         $contentHtml = HtmlSanitizerService::sanitizeRichText($page->content);
-        if ($this->contentPluginProcessor !== null && str_contains($contentHtml, '{')) {
+        $openBrace = '{}'[0];
+        if ($this->contentPluginProcessor !== null && str_contains($contentHtml, $openBrace)) {
             $lang = $page->languageCode !== '*' ? $page->languageCode : $this->resolveLocale($request);
             $contentHtml = $this->contentPluginProcessor->process($contentHtml, [
                 'language_code'   => $lang,
@@ -99,43 +106,50 @@ final readonly class ShopContactAndLegalWebController
         $locale = $this->resolveLocale($request);
 
         $valResult = $this->validationService->validateRequest($request, ShopContactInquiryDto::class);
-        $dto = $valResult->isValid && $valResult->dto instanceof ShopContactInquiryDto ? $valResult->dto : null;
-        $validationError = null;
-        if ($dto === null) {
-            $validationError = $valResult->getFirstError() ?? 'Please complete all required fields.';
-        } elseif (!$dto->privacyAccepted) {
-            $validationError = 'You must accept the Privacy Policy to submit an inquiry.';
+        $rawDto = $valResult->dto instanceof ShopContactInquiryDto ? $valResult->dto : null;
+        if ($rawDto !== null && $rawDto->website !== '') {
+            return $this->renderContactFormResponse($isHtmx, true, null, null, [], $locale, 200);
         }
 
+        $dto = $valResult->isValid && $rawDto !== null ? $rawDto : null;
+        $validationError = $this->resolveContactValidationError($dto, $valResult->getFirstError());
         if ($validationError !== null || $dto === null) {
             return $this->renderContactFormResponse($isHtmx, false, null, $validationError, $body, $locale, 422);
         }
 
         $customerId = $this->sessionManager?->getAuthenticatedCustomerId($request, $this->session);
+        [$submitted, $publicRef, $submitErr, $status] = $this->executeContactInquirySubmission($dto, $customerId);
+
+        return $this->renderContactFormResponse(
+            $isHtmx,
+            $submitted,
+            $publicRef,
+            $submitErr,
+            $submitted ? [] : $body,
+            $locale,
+            $status
+        );
+    }
+
+    /** @return array{0: bool, 1: ?string, 2: ?string, 3: int} */
+    private function executeContactInquirySubmission(ShopContactInquiryDto $dto, ?int $customerId): array
+    {
         try {
             $result = $this->chatService->submitGeneralInquiry($dto, $customerId);
+            $publicRef = ($this->residencyPolicy?->isOnDemandTier(AppTier::shop()) === true)
+                ? null
+                : $result['ticket_ref'];
 
-            return $this->renderContactFormResponse(
-                $isHtmx,
-                true,
-                $result['ticket_ref'],
-                null,
-                [],
-                $locale,
-                200
-            );
+            return [true, $publicRef, null, 200];
         } catch (InvalidArgumentException $e) {
             error_log('[ShopContactAndLegalWebController] submitContact validation: ' . $e->getMessage());
 
-            return $this->renderContactFormResponse(
-                $isHtmx,
+            return [
                 false,
                 null,
                 'Unable to submit your contact inquiry. Please verify the form fields and try again.',
-                $body,
-                $locale,
-                422
-            );
+                422,
+            ];
         }
     }
 
@@ -168,7 +182,8 @@ final readonly class ShopContactAndLegalWebController
     ): ResponseInterface {
         if (!$isHtmx && $submitted) {
             $contactSlug = $this->configService?->contactPageSlug($locale) ?? 'kontakt';
-            $target = '/shop/' . ltrim($contactSlug, '/') . '?sent=1&ref=' . urlencode((string) $ticketRef);
+            $refSuffix = ($ticketRef !== null && $ticketRef !== '') ? ('&ref=' . urlencode($ticketRef)) : '';
+            $target = '/shop/' . ltrim($contactSlug, '/') . '?sent=1' . $refSuffix;
             return $this->responseFactory->createResponse(303)->withHeader('Location', $target);
         }
 
@@ -181,6 +196,25 @@ final readonly class ShopContactAndLegalWebController
         ]);
 
         return $this->htmlResponse($html, $status);
+    }
+
+    private function resolveContactValidationError(?ShopContactInquiryDto $dto, ?string $firstErr): ?string
+    {
+        $error = null;
+        if ($dto === null) {
+            $error = $firstErr ?? 'Please complete all required fields.';
+        } elseif (!$dto->privacyAccepted) {
+            $error = 'You must accept the Privacy Policy to submit an inquiry.';
+        } elseif ($this->powChallengeService !== null) {
+            $powOk = $dto->powPayload === ''
+                ? !$this->enforcePow
+                : $this->powChallengeService->verifySolution($dto->powPayload);
+            if (!$powOk) {
+                $error = 'Proof-of-Work challenge verification failed.';
+            }
+        }
+
+        return $error;
     }
 
     private function resolveLocale(ServerRequestInterface $request): string

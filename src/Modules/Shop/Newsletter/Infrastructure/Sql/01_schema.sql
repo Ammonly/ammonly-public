@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS `s_mod_newsletter_records` (
   `language_code` VARCHAR(12) NOT NULL DEFAULT 'en',
   `consent_version` VARCHAR(32) DEFAULT NULL,
   `is_pinned` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
+  `is_ephemeral` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
+  `ephemeral_expires_at` DATETIME DEFAULT NULL,
   `special_access` TINYINT UNSIGNED NOT NULL DEFAULT 1
     COMMENT '0=Blocked, 1=Available, 2=Archived, 3=Deleted',
   `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -38,6 +40,7 @@ CREATE TABLE IF NOT EXISTS `s_mod_newsletter_records` (
   KEY `idx_s_nwl_owner_acc_occ` (`owner`, `special_access`, `occurred_at`, `id`),
   KEY `idx_s_nwl_status_acc_occ` (`newsletter_status`, `special_access`, `occurred_at`),
   KEY `idx_s_nwl_updated_at` (`updated_at`),
+  KEY `idx_s_nwl_ephemeral` (`is_ephemeral`, `ephemeral_expires_at`),
   KEY `idx_s_mod_newsletter_records_shared` (`is_shared`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

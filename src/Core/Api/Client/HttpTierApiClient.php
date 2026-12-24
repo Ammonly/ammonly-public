@@ -8,8 +8,10 @@ namespace App\Core\Api\Client;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Client\Support\TierClientActorTokenBuilder;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Api\Domain\Model\ApiPlane;
+use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Exception\SystemConfigurationException;
 use App\Core\Security\Cryptography\ActorTokenSigner;
 use App\Core\Security\Cryptography\TierCryptographicSigner;
@@ -64,9 +66,29 @@ final readonly class HttpTierApiClient implements TierApiClientInterface
         ?callable $transportRunner = null,
         private ?string $bearerToken = null,
         private ?SessionInterface $session = null,
+        private ?PermissionContext $actorContext = null,
     ) {
         $this->validateBaseUrl($baseUrl);
         $this->transportRunner = $transportRunner !== null ? Closure::fromCallable($transportRunner) : null;
+    }
+
+    public function withActorContext(?PermissionContext $actorContext): self
+    {
+        return new self(
+            $this->baseUrl,
+            $this->signer,
+            $this->activeTier,
+            $this->currentUser,
+            $this->actorSigner,
+            $this->sslCertPath,
+            $this->sslKeyPath,
+            $this->caCertPath,
+            $this->timeoutSeconds,
+            $this->transportRunner,
+            $this->bearerToken,
+            $this->session,
+            $actorContext,
+        );
     }
 
     public function get(
@@ -178,35 +200,13 @@ final readonly class HttpTierApiClient implements TierApiClientInterface
 
     private function createSignedActorToken(AppTier $targetTier): string
     {
-        if (
-            $this->currentUser === null
-            || $this->currentUser->isGuest()
-            || $this->actorSigner === null
-            || !$this->actorSigner->canSign()
-        ) {
-            return '';
-        }
-
-        $actorId = (int) ($this->currentUser->getId() ?? 0);
-        if ($actorId <= 0) {
-            return '';
-        }
-
-        $sessionUser = $this->session !== null
-            ? \App\Core\Engine\Application\Service\ReleasedSessionValueReader::read($this->session, 'user')
-            : null;
-        $profileId = is_array($sessionUser) ? max(0, (int) ($sessionUser['profile_id'] ?? 0)) : 0;
-        $isSuperuser = is_array($sessionUser) && !empty($sessionUser['is_superuser']);
-        $sessionId = (string) ($this->session?->getId() ?? '');
-
-        return $this->actorSigner->createAudienceBoundToken(
-            userId: $actorId,
-            profileId: $profileId,
-            tierId: $this->activeTier->tierId(),
-            audience: $targetTier->value,
-            issuer: $this->activeTier->value,
-            sessionId: $sessionId,
-            isSuperuser: $isSuperuser
+        return TierClientActorTokenBuilder::build(
+            $this->actorSigner,
+            $this->activeTier,
+            $targetTier,
+            $this->actorContext,
+            $this->currentUser,
+            $this->session
         );
     }
 

@@ -173,13 +173,25 @@ final class Relation360CatalogLoader implements ResettableCacheInterface
     /** @return list<array<string, mixed>> */
     public function loadMmDefinitions(PDO $pdo, string $prefix, int $srcModuleId): array
     {
-        $rows = $this->activeMmRelationRows($pdo, $prefix);
+        $matched = [];
+        foreach ($this->activeMmRelationRows($pdo, $prefix) as $row) {
+            $rawSrc = json_decode((string) ($row['source_module_ids'] ?? '[]'), true);
+            $rawTgt = json_decode((string) ($row['target_module_ids'] ?? '[]'), true);
+            $srcIds = is_array($rawSrc) ? array_map('intval', $rawSrc) : [];
+            $tgtIds = is_array($rawTgt) ? array_map('intval', $rawTgt) : [];
+            $inSrc = in_array($srcModuleId, $srcIds, true);
+            $inTgt = in_array($srcModuleId, $tgtIds, true);
+            if ($inSrc || $inTgt) {
+                $peerIds = $inSrc ? $tgtIds : $srcIds;
+                if ($inSrc && $inTgt) {
+                    $peerIds = array_values(array_unique([...$tgtIds, ...$srcIds]));
+                }
+                $row['_peer_module_ids'] = $peerIds;
+                $matched[] = $row;
+            }
+        }
 
-        return array_values(array_filter($rows, static function (array $r) use ($srcModuleId): bool {
-            $ids = json_decode((string) ($r['source_module_ids'] ?? '[]'), true);
-
-            return is_array($ids) && in_array($srcModuleId, array_map('intval', $ids), true);
-        }));
+        return $matched;
     }
 
     /** @return list<array<string, mixed>> */

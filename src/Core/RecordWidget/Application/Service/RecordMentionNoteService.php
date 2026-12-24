@@ -151,6 +151,14 @@ final readonly class RecordMentionNoteService
 
         $actorUserId = $actor->getAuditActorUserId() > 0 ? $actor->getAuditActorUserId() : $actor->actorUserId;
         $commentId = $this->insertCommentRow($prefix, $mod, $recordId, $clean, $actorUserId, $isPinned, $companyId);
+        if ($commentId > 0) {
+            (new CommentRecordMentionSyncService($this->pdo, $this->guard))->syncForComment($prefix, [
+                'comment_id'       => $commentId,
+                'source_module'    => $mod,
+                'source_record_id' => $recordId,
+                'content'          => $clean,
+            ], $actor);
+        }
         if ($commentId > 0 && $actorUserId > 0) {
             (new RecordTimelineReadStateService($this->pdo, $prefix))
                 ->markRead($mod, $recordId, $actorUserId, $prefix);

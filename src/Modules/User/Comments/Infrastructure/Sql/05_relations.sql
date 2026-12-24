@@ -30,6 +30,8 @@ VALUES
 (310, 'services_comments', 'Comments', 91, 85, 'target_record_id',
  NULL, '1:M', '["create","refresh"]', 1, 15, 1, 1),
 (311, 'documents_comments', 'Comments', 79, 85, 'target_record_id',
+ NULL, '1:M', '["create","refresh"]', 1, 15, 1, 1),
+(312, 'opportunities_comments', 'Comments', 86, 85, 'opportunity_id',
  NULL, '1:M', '["create","refresh"]', 1, 15, 1, 1)
 ON DUPLICATE KEY UPDATE
     `label` = VALUES(`label`),

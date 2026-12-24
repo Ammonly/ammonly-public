@@ -33,6 +33,8 @@ use App\Core\Engine\Infrastructure\Settings\EngineSettings;
 use App\Core\Engine\Presentation\Api\CentralEngineApiController;
 use App\Core\Engine\Presentation\Api\SalesConversionApiController;
 use App\Core\Engine\Presentation\Web\CentralEngineWebController;
+use App\Core\Event\RecordEventListenerRegistry;
+use App\Core\Event\SystemEventDispatcher;
 use App\Core\Layout\Presentation\Api\LayoutApiController;
 use App\Core\Memory\Infrastructure\YiiStateResetterBridge;
 use App\Core\Preference\Presentation\Api\UserPreferencesApiController;
@@ -92,73 +94,48 @@ use Yiisoft\Router\UrlMatcherInterface;
 use Yiisoft\Session\SessionInterface;
 use Yiisoft\User\CurrentUser;
 
-/**
- * Builds DI definitions and configures the PSR-11 dependency injection container.
- *
- * @package App\Core\Bootstrap\Configurator
- */
+/** Builds DI definitions and configures the PSR-11 dependency injection container. */
 final readonly class ApplicationContainerBuilder
 {
     /**
-     * Builds container service definition array.
-     *
      * @param array<string, mixed> $baseServices
      * @param array<string, mixed> $dashboard
      * @param array<string, mixed> $commerce
      * @return array<string, mixed>
      */
-    public function buildContainerServices(
-        array $baseServices,
-        array $dashboard,
-        array $commerce
-    ): array {
+    public function buildContainerServices(array $baseServices, array $dashboard, array $commerce): array
+    {
         return array_merge($baseServices, [
             'dashboard_widgets_service' => $dashboard['widgets_service'],
-            'dashboard_action_service'  => $dashboard['action_service'],
-            'dashboard_htmx'            => $dashboard['htmx'],
-            'dashboard_web'             => $dashboard['web'],
-            'tax_web'                   => $commerce['tax_web'],
-            'tax_htmx'                  => $commerce['tax_htmx'],
-            'discount_web'              => $commerce['discount_web'],
-            'discount_htmx'             => $commerce['discount_htmx'],
-            'inventory_web'             => $commerce['inventory_web'],
-            'inventory_htmx'            => $commerce['inventory_htmx'],
-            'inventory_items_htmx'      => $commerce['inventory_items_htmx'],
-            'mapping_web'               => $commerce['mapping_web'],
-            'mapping_htmx'              => $commerce['mapping_htmx'],
-            'quote_conversion_web'      => $commerce['quote_conversion_web'],
-            'currencies_web'            => $commerce['currencies_web'],
-            'currencies_api'            => $commerce['currencies_api'],
-            'sales_workflow'            => $commerce['sales_workflow'] ?? [],
+            'dashboard_action_service' => $dashboard['action_service'],
+            'dashboard_htmx' => $dashboard['htmx'], 'dashboard_web' => $dashboard['web'],
+            'tax_web' => $commerce['tax_web'], 'tax_htmx' => $commerce['tax_htmx'],
+            'discount_web' => $commerce['discount_web'], 'discount_htmx' => $commerce['discount_htmx'],
+            'inventory_web' => $commerce['inventory_web'], 'inventory_htmx' => $commerce['inventory_htmx'],
+            'inventory_items_htmx' => $commerce['inventory_items_htmx'],
+            'mapping_web' => $commerce['mapping_web'], 'mapping_htmx' => $commerce['mapping_htmx'],
+            'quote_conversion_web' => $commerce['quote_conversion_web'],
+            'currencies_web' => $commerce['currencies_web'], 'currencies_api' => $commerce['currencies_api'],
+            'sales_workflow' => $commerce['sales_workflow'] ?? [],
         ]);
     }
 
     /**
-     * Configures and creates the DI container.
-     *
-     * @param array<string, mixed> $context Core environment and security context.
-     * @param array<string, mixed> $domainServices Initialized domain engines and controllers.
-     * @param array<string, mixed> $services Aggregated container service definitions.
+     * @param array<string, mixed> $context
+     * @param array<string, mixed> $domainServices
+     * @param array<string, mixed> $services
      */
-    public function build(
-        array $context,
-        array $domainServices,
-        array $services
-    ): ContainerInterface {
-        $coreDefinitions = $this->createCoreDefinitions(
-            $context,
-            $domainServices,
-            $services
-        );
+    public function build(array $context, array $domainServices, array $services): ContainerInterface
+    {
+        $coreDefinitions = $this->createCoreDefinitions($context, $domainServices, $services);
 
         /** @var SecurityAndTemplateConfigurator $sec */
         $sec = $services['sec'];
-        $basePath = (string)($services['basePath'] ?? dirname(__DIR__, 4));
+        $basePath = (string) ($services['basePath'] ?? dirname(__DIR__, 4));
         $moduleDefinitions = ModuleDiRegistry::loadModuleDefinitions($basePath, $sec->activeProfile->name);
         $profileDefinitions = $sec->profileManager->loadDiDefinitions($sec->activeProfile);
         $extensionDefinitions = ModuleDiRegistry::loadExtensionOverrideDefinitions(
-            $basePath,
-            $sec->activeProfile->name
+            $basePath, $sec->activeProfile->name
         );
         $providers = [
             \App\Core\Bootstrap\Provider\CoreServiceProvider::class,
@@ -169,7 +146,7 @@ final readonly class ApplicationContainerBuilder
             ...ModuleDiRegistry::loadModuleProviders($basePath, $sec->activeProfile->name),
         ];
 
-        return ContainerConfigurator::create(
+        $container = ContainerConfigurator::create(
             ModuleDiKeyAggregator::mergeDefinitions(
                 $moduleDefinitions,
                 $profileDefinitions,
@@ -178,11 +155,39 @@ final readonly class ApplicationContainerBuilder
             ),
             $providers
         );
+        $this->bindContainerExtensionListeners($container, $context, $domainServices);
+
+        return $container;
     }
 
     /**
-     * Constructs core DI container service definitions array.
-     *
+     * @param array<string, mixed> $context
+     * @param array<string, mixed> $domainServices
+     */
+    private function bindContainerExtensionListeners(
+        ContainerInterface $container,
+        array $context,
+        array $domainServices,
+    ): void {
+        if (!$container->has(RecordEventListenerRegistry::class)) {
+            return;
+        }
+        $centralApi = ($domainServices['centralEngineApiController'] ?? null) instanceof CentralEngineApiController
+            ? $domainServices['centralEngineApiController']
+            : null;
+        $eventDispatcher = ($context['secContext']['eventDispatcher'] ?? null) instanceof SystemEventDispatcher
+            ? $context['secContext']['eventDispatcher']
+            : $centralApi?->getCrudService()->getEventDispatcher();
+        if (!$eventDispatcher instanceof SystemEventDispatcher) {
+            return;
+        }
+        $registry = $container->get(RecordEventListenerRegistry::class);
+        if ($registry instanceof RecordEventListenerRegistry) {
+            $eventDispatcher->attachExtensionRegistry($registry);
+        }
+    }
+
+    /**
      * @param array<string, mixed> $context
      * @param array<string, mixed> $domainServices
      * @param array<string, mixed> $services

@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS `c_mod_contracts_records` (
   `contract_name` varchar(255) NOT NULL,
   `contract_type` varchar(64) NOT NULL DEFAULT 'sla_support',
   `contract_status` varchar(32) NOT NULL DEFAULT 'active',
-  `company_id` int(10) unsigned NOT NULL,
+  `company_id` int(10) unsigned DEFAULT NULL,
+  `partner_id` int(10) unsigned DEFAULT NULL,
   `contact_id` int(10) unsigned DEFAULT NULL,
   `parent_id` int(10) unsigned DEFAULT NULL,
   `signed_date` date DEFAULT NULL,
@@ -50,6 +51,7 @@ CREATE TABLE IF NOT EXISTS `c_mod_contracts_records` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_contract_no` (`contract_no`),
   KEY `idx_contracts_company_id` (`company_id`),
+  KEY `idx_contracts_partner_id` (`partner_id`),
   KEY `idx_contracts_contact_id` (`contact_id`),
   KEY `idx_contracts_status` (`contract_status`),
   KEY `idx_contracts_dates` (`start_date`,`end_date`),
@@ -57,7 +59,10 @@ CREATE TABLE IF NOT EXISTS `c_mod_contracts_records` (
   KEY `idx_contracts_pinned` (`is_pinned`,`id`),
   KEY `idx_contracts_owner` (`owner`),
   KEY `fk_contracts_created_by` (`created_by`),
-  CONSTRAINT `fk_contracts_company` FOREIGN KEY (`company_id`) REFERENCES `c_mod_companies_records` (`id`),
+  CONSTRAINT `fk_contracts_company`
+    FOREIGN KEY (`company_id`) REFERENCES `c_mod_companies_records` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_contracts_partner`
+    FOREIGN KEY (`partner_id`) REFERENCES `c_mod_partners_records` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_contracts_contact`
     FOREIGN KEY (`contact_id`) REFERENCES `c_mod_contacts_records` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_contracts_created_by` FOREIGN KEY (`created_by`) REFERENCES `c_mod_users_records` (`id`),

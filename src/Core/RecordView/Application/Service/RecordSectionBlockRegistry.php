@@ -28,11 +28,15 @@ use PDO;
  */
 final readonly class RecordSectionBlockRegistry
 {
-    public const array CENTER_ACTIVITY_MODULES = ['calendar', 'emails', 'comments'];
+    public const array CENTER_ACTIVITY_MODULES = [];
+
+    public const array PORTFOLIO_STREAM_MODULES = ['calendar', 'emails', 'comments'];
 
     public const array DEFAULT_PINNED_RELATIONS = [
-        'contacts', 'opportunities', 'quotes', 'orders', 'invoices', 'contracts',
-        'deliveries', 'shipments', 'tickets', 'projects', 'project_stages', 'project_tasks', 'work_time',
+        'calendar', 'contacts', 'opportunities', 'quotes', 'orders', 'proforma_invoices',
+        'invoices', 'cost_invoices', 'invoice_payments', 'contracts', 'deliveries', 'shipments',
+        'tickets', 'projects', 'project_stages', 'project_tasks', 'documents', 'work_time',
+        'emails', 'comments',
     ];
 
     private Relation360CatalogLoader $catalog;
@@ -179,8 +183,10 @@ final readonly class RecordSectionBlockRegistry
             ['system:kpi_strip', 'Key Metrics Strip', 'bi bi-graph-up-arrow', $streamZone, 10],
             ['system:timeline_360', 'Communication & Timeline', 'bi bi-chat-left-dots', $streamZone, 20],
             ['system:process_checklist', 'Process Checklist', 'bi bi-ui-checks', $relZone, 10],
-            ['system:upcoming_tasks', 'Calendar', 'bi bi-calendar2-check', $relZone, 20],
         ];
+        if ($arch !== RecordLayoutArchetype::CrmThreeColumn) {
+            $defs[] = ['system:upcoming_tasks', 'Calendar', 'bi bi-calendar2-check', $relZone, 20];
+        }
         if (in_array(strtolower($moduleName), ['automation_cron', 'cron'], true)) {
             $defs[] = ['system:cron_activity', 'CRON Execution Chart', 'bi bi-cpu', $streamZone, 15];
         }
@@ -202,21 +208,23 @@ final readonly class RecordSectionBlockRegistry
     ): array {
         $seen = [];
         $items = [];
+        $srcRow = $this->catalog->findActiveModuleRow($pdo, $prefix, $srcModuleName);
+        $srcType = strtolower(trim((string) ($srcRow['type'] ?? 'crud')));
         foreach ($this->catalog->load1mDefinitions($pdo, $prefix, $srcModuleId) as $def) {
             $tMod = strtolower(trim((string) ($def['target_name'] ?? '')));
             $modLbl = trim((string) ($def['target_module_label'] ?? ''));
             $lbl = $modLbl !== '' ? $modLbl : (string) ($def['label'] ?? ucfirst($tMod));
             $icon = (string) ($def['target_icon'] ?? 'bi bi-folder2');
-            $this->tryAddTarget($items, $seen, $tMod, $lbl, $icon, $context, $guard);
+            $this->tryAddTarget($pdo, $prefix, $items, $seen, [$tMod, $lbl, $icon], $context, $guard);
         }
         foreach ($this->catalog->loadMmDefinitions($pdo, $prefix, $srcModuleId) as $mm) {
-            $targetIds = json_decode((string) ($mm['target_module_ids'] ?? '[]'), true);
-            foreach (is_array($targetIds) ? array_map('intval', $targetIds) : [] as $tid) {
+            $peerIds = $this->extractMmPeerIds($mm);
+            foreach (array_map('intval', $peerIds) as $tid) {
                 $tRow = $this->catalog->findActiveModuleRowById($pdo, $prefix, $tid);
                 $tMod = strtolower(trim((string) ($tRow['name'] ?? '')));
                 $lbl = (string) ($tRow['label'] ?? $mm['label'] ?? ucfirst($tMod));
                 $icon = (string) ($tRow['icon_class'] ?? 'bi bi-link-45deg');
-                $this->tryAddTarget($items, $seen, $tMod, $lbl, $icon, $context, $guard);
+                $this->tryAddTarget($pdo, $prefix, $items, $seen, [$tMod, $lbl, $icon], $context, $guard);
             }
         }
         $polySources = (new PolymorphicRelationManager($prefix))
@@ -225,7 +233,15 @@ final readonly class RecordSectionBlockRegistry
             $tMod = strtolower(trim((string) ($poly['name'] ?? '')));
             $lbl = (string) ($poly['label'] ?? ucfirst($tMod));
             $icon = (string) ($poly['icon'] ?? 'bi bi-link-45deg');
-            $this->tryAddTarget($items, $seen, $tMod, $lbl, $icon, $context, $guard);
+            $this->tryAddTarget($pdo, $prefix, $items, $seen, [$tMod, $lbl, $icon], $context, $guard);
+        }
+        if ($srcType !== 'log' && $srcModuleName !== 'comments') {
+            $cmmRow = $this->catalog->findActiveModuleRow($pdo, $prefix, 'comments');
+            if ($cmmRow !== null) {
+                $cmmLbl = (string) ($cmmRow['label'] ?? 'Comments');
+                $cmmIcon = (string) ($cmmRow['icon_class'] ?? 'bi bi-chat-dots');
+                $this->tryAddTarget($pdo, $prefix, $items, $seen, ['comments', $cmmLbl, $cmmIcon], $context, $guard);
+            }
         }
 
         return $items;
@@ -233,17 +249,40 @@ final readonly class RecordSectionBlockRegistry
 
     /**
      * @param list<array{target_module: string, label: string, icon_class: string}> $items
-     * @param array<string, bool> $seen
+     * @param array<string, bool>                                                   $seen
+     * @param array{0: string, 1: string, 2: string}                                $targetSpec
      */
     private function tryAddTarget(
-        array &$items, array &$seen, string $tMod, string $label, string $icon,
+        PDO $pdo, string $prefix, array &$items, array &$seen, array $targetSpec,
         PermissionContext $ctx, PermissionGuard $guard,
     ): void {
-        if ($tMod !== '' && !isset($seen[$tMod])
-            && !in_array($tMod, self::CENTER_ACTIVITY_MODULES, true) && $guard->canView($ctx, 'module', $tMod)) {
+        [$tMod, $label, $icon] = $targetSpec;
+        if ($tMod === '' || isset($seen[$tMod])) {
+            return;
+        }
+        $modRow = $this->catalog->findActiveModuleRow($pdo, $prefix, $tMod);
+        $isFullModule = $modRow !== null
+            && strtolower(trim((string) ($modRow['type'] ?? 'crud'))) !== 'log'
+            && ((string) ($modRow['table_name'] ?? '') !== ''
+                || $this->catalog->resolvePhysicalTable($pdo, $prefix, $tMod, $modRow) !== null);
+        if ($isFullModule && $guard->canView($ctx, 'module', $tMod)) {
             $seen[$tMod] = true;
             $items[] = ['target_module' => $tMod, 'label' => $label, 'icon_class' => $icon];
         }
+    }
+
+    /**
+     * @param array<string, mixed> $mm
+     * @return array<mixed>
+     */
+    private function extractMmPeerIds(array $mm): array
+    {
+        if (is_array($mm['_peer_module_ids'] ?? null)) {
+            return $mm['_peer_module_ids'];
+        }
+        $decoded = json_decode((string) ($mm['target_module_ids'] ?? '[]'), true);
+
+        return is_array($decoded) ? $decoded : [];
     }
 
     /** @return list<array<string, mixed>> */

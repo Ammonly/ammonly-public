@@ -20,6 +20,7 @@ use App\Core\Console\Command\LogsCleanupCommand;
 use App\Core\Console\Command\QueueRunCommand;
 use App\Core\Installer\Service\InstallerReleaseVersionResolver;
 use App\Core\Installer\Service\WorkspaceExtensionBridge;
+use App\Core\Sync\Presentation\Cli\SyncPanelWatchOutboxConsoleCommand;
 use App\Core\Sync\Presentation\Cli\SyncQueueWorkerConsoleCommand;
 use App\Core\Sync\Presentation\Cli\SyncRecordConsoleCommand;
 use App\Core\Tier\Presentation\Cli\ClusterJoinTokenConsoleCommand;
@@ -42,6 +43,7 @@ $commands = [
     new InstallRunCommand($basePath),
     new LogsCleanupCommand($basePath),
     new QueueRunCommand(null, null, null, $basePath),
+    new SyncPanelWatchOutboxConsoleCommand(null, $basePath),
     new SyncQueueWorkerConsoleCommand(null, $basePath),
     new SyncRecordConsoleCommand(null, $basePath),
     new SystemHotfixConsoleCommand($basePath),

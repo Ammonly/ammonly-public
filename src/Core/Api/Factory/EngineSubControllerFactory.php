@@ -217,18 +217,21 @@ final readonly class EngineSubControllerFactory
         return new RecordViewBlockPreferencesApiController($service, $factory);
     }
 
-    private static function extractPdo(?CentralEngineApiController $engineApi): ?PDO
+    public static function extractPdo(?CentralEngineApiController $engineApi): ?PDO
     {
-        if ($engineApi === null) {
-            return null;
+        $pdo = null;
+        if ($engineApi !== null) {
+            $ref = new \ReflectionObject($engineApi);
+            $ready = $ref->hasProperty('crudService') && $ref->getProperty('crudService')->isInitialized($engineApi);
+            if ($ready) {
+                try {
+                    $pdo = $engineApi->getPdo();
+                } catch (Exception $e) {
+                    error_log('[EngineSubControllerFactory] PDO extraction error: ' . $e->getMessage());
+                }
+            }
         }
 
-        try {
-            return $engineApi->getPdo();
-        } catch (Exception $e) {
-            error_log('[EngineSubControllerFactory] PDO extraction error: ' . $e->getMessage());
-
-            return null;
-        }
+        return $pdo;
     }
 }

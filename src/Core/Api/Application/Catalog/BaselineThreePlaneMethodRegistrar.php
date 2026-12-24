@@ -36,6 +36,7 @@ final class BaselineThreePlaneMethodRegistrar
     public static function register(ApiMethodCatalog $catalog, array $allTiers): void
     {
         self::registerSystemPlaneMethods($catalog, $allTiers);
+        SystemVaultMethodRegistrar::register($catalog, $allTiers);
         self::registerGuestAndShopMethods($catalog, $allTiers);
         self::registerEngineExtendedAndConfigMethods($catalog, $allTiers);
         self::registerUserAndPlatformMethods($catalog, $allTiers);
@@ -192,6 +193,7 @@ final class BaselineThreePlaneMethodRegistrar
             ['shop.newsletter.subscribe', 'POST', '/api/v1/shop/newsletter/subscribe'],
             ['shop.newsletter.confirm', 'POST', '/api/v1/shop/newsletter/confirm'],
             ['shop.newsletter.unsubscribe', 'POST', '/api/v1/shop/newsletter/unsubscribe'],
+            ['shop.leads.submit', 'POST', '/api/v1/shop/lead-inquiry/submit'],
         ];
         foreach ($shopGuest as [$code, $verb, $path]) {
             $catalog->register(new ApiMethodDefinition(

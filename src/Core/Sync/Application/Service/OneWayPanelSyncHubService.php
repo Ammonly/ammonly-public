@@ -13,10 +13,13 @@ use App\Core\Api\Client\TierApiResponse;
 use App\Core\Api\Domain\Model\ApiPlane;
 use App\Core\Sync\Domain\DTO\SyncIdentityMapPayloadDto;
 use App\Core\Sync\Domain\Model\SyncProfile;
+use App\Core\Sync\Domain\Repository\SyncAuditRepositoryInterface;
 use App\Core\Sync\Domain\Repository\SyncIdentityMapRepositoryInterface;
 use App\Core\Sync\Domain\Repository\SyncProfileRepositoryInterface;
+use App\Core\Sync\Vault\Application\Service\PanelOnDemandHydrationOrchestrator;
 use App\Core\Tier\Domain\Model\AppTier;
 use DomainException;
+use PDO;
 
 /**
  * Strictly One-Way Panel Sync & Control-Plane Hub (`Always Panel -> Tier System API`).
@@ -24,13 +27,18 @@ use DomainException;
  * Orchestrates cross-tier data synchronization (`Shop <-> CRM`, `CRM <-> Helpdesk`) exclusively
  * from `Panel` by pulling `{source}/system/sync/outbox`, mapping surrogate IDs & payloads,
  * pushing to `{target}/system/sync/inbox` with `Idempotency-Key`, and acknowledging `{source}/system/sync/ack`.
- * Also routes `Panel -> Panel` self-management strictly through `/api/v1/panel/system/*`.
  *
  * @package App\Core\Sync\Application\Service
  */
 final readonly class OneWayPanelSyncHubService
 {
+    private const string ENDPOINT_SYNC_INBOX = '/sync/inbox';
+    private const string HTTP_ERROR_PREFIX = 'HTTP ';
+    private const string SYNC_KEY_PREFIX = 'sync-';
+
     private AppTier $executingTier;
+    private ShopLeadSyncCorrelationRecorder $leadCorrelationRecorder;
+    private PanelOnDemandHydrationOrchestrator $hydrationOrchestrator;
 
     public function __construct(
         private TierApiClientInterface $apiClient,
@@ -39,14 +47,24 @@ final readonly class OneWayPanelSyncHubService
         private SyncPayloadTransformer $transformer,
         ?AppTier $executingTier = null,
         private ?WorkflowNewsletterSyncService $newsletterSync = null,
+        ?SyncAuditRepositoryInterface $auditRepo = null,
+        ?PDO $panelPdo = null,
+        ?PanelOnDemandHydrationOrchestrator $hydrationOrchestrator = null,
     ) {
         $this->executingTier = $executingTier ?? AppTier::from('panel');
         if (!$this->executingTier->isControlPlane()) {
             throw new DomainException('OneWayPanelSyncHubService may execute exclusively on the Panel tier.');
         }
+        $this->leadCorrelationRecorder = new ShopLeadSyncCorrelationRecorder($this->identityMap, $auditRepo);
+        $this->hydrationOrchestrator = $hydrationOrchestrator ?? new PanelOnDemandHydrationOrchestrator(
+            $this->apiClient,
+            $this->identityMap,
+            $panelPdo,
+            $auditRepo
+        );
     }
 
-    public static function fromPanelPdo(\PDO $panelPdo, ?string $basePath = null): self
+    public static function fromPanelPdo(PDO $panelPdo, ?string $basePath = null): self
     {
         $root = $basePath ?? dirname(__DIR__, 5);
         $panel = AppTier::from('panel');
@@ -66,39 +84,28 @@ final readonly class OneWayPanelSyncHubService
             $identityMap,
             new SyncPayloadTransformer($identityMap),
             $panel,
-            WorkflowNewsletterSyncService::createFromPdo($panelPdo, $client, $root)
+            WorkflowNewsletterSyncService::createFromPdo($panelPdo, $client, $root),
+            new \App\Core\Sync\Infrastructure\Repository\SqlSyncAuditRepository($panelPdo),
+            $panelPdo
         );
     }
 
-    /**
-     * Executes a `Panel -> Panel` (or `Panel -> Tier`) System-plane command strictly through `TierApiClientInterface`.
-     *
-     * @param array<string, mixed> $payloadOrQuery
-     */
+    public function hydrationOrchestrator(): PanelOnDemandHydrationOrchestrator
+    {
+        return $this->hydrationOrchestrator;
+    }
+
+    /** @param array<string, mixed> $payloadOrQuery */
     public function callSystemPlane(
-        AppTier $targetTier,
-        string $method,
-        string $systemEndpoint,
-        array $payloadOrQuery = [],
-        ?string $idempotencyKey = null,
+        AppTier $targetTier, string $method, string $systemEndpoint,
+        array $payloadOrQuery = [], ?string $idempotencyKey = null,
     ): TierApiResponse {
+        $p = ApiPlane::System;
         return match (strtoupper($method)) {
-            'GET'    => $this->apiClient->get($targetTier, $systemEndpoint, $payloadOrQuery, ApiPlane::System),
-            'POST'   => $this->apiClient->post(
-                $targetTier,
-                $systemEndpoint,
-                $payloadOrQuery,
-                ApiPlane::System,
-                $idempotencyKey
-            ),
-            'PUT'    => $this->apiClient->put(
-                $targetTier,
-                $systemEndpoint,
-                $payloadOrQuery,
-                ApiPlane::System,
-                $idempotencyKey
-            ),
-            'DELETE' => $this->apiClient->delete($targetTier, $systemEndpoint, ApiPlane::System, $idempotencyKey),
+            'GET'    => $this->apiClient->get($targetTier, $systemEndpoint, $payloadOrQuery, $p),
+            'POST'   => $this->apiClient->post($targetTier, $systemEndpoint, $payloadOrQuery, $p, $idempotencyKey),
+            'PUT'    => $this->apiClient->put($targetTier, $systemEndpoint, $payloadOrQuery, $p, $idempotencyKey),
+            'DELETE' => $this->apiClient->delete($targetTier, $systemEndpoint, $p, $idempotencyKey),
             default  => throw new DomainException(sprintf('Unsupported HTTP verb [%s].', $method)),
         };
     }
@@ -130,13 +137,9 @@ final readonly class OneWayPanelSyncHubService
             return ['pulled' => 0, 'acked' => 0, 'failed' => 0];
         }
 
-        $ackedUuids = [];
-        $failedMap = [];
+        [$ackedUuids, $failedMap] = [[], []];
         foreach ($rawItems as $item) {
-            if (!is_array($item)) {
-                continue;
-            }
-            $uuid = trim((string) ($item['event_uuid'] ?? ''));
+            $uuid = is_array($item) ? trim((string) ($item['event_uuid'] ?? '')) : '';
             if ($uuid === '') {
                 continue;
             }
@@ -181,61 +184,71 @@ final readonly class OneWayPanelSyncHubService
         $sourceModule = (string) ($item['module_name'] ?? '');
         $sourceRecordId = (int) ($item['record_id'] ?? 0);
         $operation = (string) ($item['operation'] ?? 'upsert');
-        if ($sourceModule === 'logs_ksef') {
-            $logPayload = is_array($item['payload'] ?? null) ? $item['payload'] : [];
-            $logRes = $this->apiClient->post(
-                AppTier::panel(),
-                '/sync/inbox',
-                [
-                    'event_uuid' => $uuid,
-                    'source_tier_id' => $sourceTier->tierId(),
-                    'module_name' => 'logs_ksef',
-                    'source_record_id' => $sourceRecordId,
-                    'operation' => $operation,
-                    'payload' => $logPayload,
-                ],
-                ApiPlane::System,
-                'sync-' . $uuid
-            );
-
-            return $logRes->isSuccessful() ? null : ($logRes->error ?? ('HTTP ' . $logRes->statusCode));
-        }
-        if (
-            $this->newsletterSync !== null
-            && $sourceRecordId > 0
-            && in_array($sourceModule, ['shop_newsletter', 'newsletter'], true)
-        ) {
-            return $this->replicateNewsletterOutboxItem($sourceTier, $sourceRecordId, $operation);
-        }
-
         $rawPayload = is_array($item['payload'] ?? null) ? $item['payload'] : [];
+
+        $vaultOutcome = $this->hydrationOrchestrator->tryHandleOutboxEvent(
+            $sourceTier,
+            $targetTier,
+            $profile,
+            $item,
+            $uuid
+        );
+        if ($vaultOutcome['handled']) {
+            return $vaultOutcome['error'];
+        }
+
+        return match (true) {
+            $this->newsletterSync !== null
+                && $sourceRecordId > 0
+                && in_array($sourceModule, ['shop_newsletter', 'newsletter'], true) =>
+                $this->replicateNewsletterOutboxItem($sourceTier, $sourceRecordId, $operation),
+            $sourceModule === 'shop_leads'
+                && $sourceTier->isStorefront()
+                && $targetTier === AppTier::crm()
+                && $profile->hasModule('shop_leads') =>
+                $this->leadCorrelationRecorder->replicateViaSystemApi(
+                    $this->apiClient, $sourceTier, $targetTier, $profile,
+                    [
+                        'record_id' => $sourceRecordId, 'operation' => $operation,
+                        'payload' => $rawPayload, 'uuid' => $uuid,
+                    ]
+                ),
+            default => $this->replicateProfileMappedOutboxItem($sourceTier, $targetTier, $profile, $item, $uuid),
+        };
+    }
+
+    /** @param array<string, mixed> $item */
+    private function replicateProfileMappedOutboxItem(
+        AppTier $sourceTier,
+        AppTier $targetTier,
+        SyncProfile $profile,
+        array $item,
+        string $uuid,
+    ): ?string {
+        $sourceModule = (string) ($item['module_name'] ?? '');
+        $targetModule = $profile->resolveTargetModule($sourceModule);
+        if ($targetModule === null) {
+            return null;
+        }
         $payloadHash = isset($item['payload_hash']) && is_string($item['payload_hash']) && $item['payload_hash'] !== ''
             ? $item['payload_hash']
             : null;
-        $targetModule = $profile->resolveTargetModule($sourceModule);
 
-        return $targetModule !== null
-            ? $this->dispatchMappedOutboxItem($sourceTier, $targetTier, $profile, [
-                'source_module'    => $sourceModule,
-                'target_module'    => $targetModule,
-                'source_record_id' => $sourceRecordId,
-                'operation'        => $operation,
-                'payload'          => $rawPayload,
-                'payload_hash'     => $payloadHash,
-                'uuid'             => $uuid,
-            ])
-            : null;
+        return $this->dispatchMappedOutboxItem($sourceTier, $targetTier, $profile, [
+            'source_module'    => $sourceModule,
+            'target_module'    => $targetModule,
+            'source_record_id' => (int) ($item['record_id'] ?? 0),
+            'operation'        => (string) ($item['operation'] ?? 'upsert'),
+            'payload'          => is_array($item['payload'] ?? null) ? $item['payload'] : [],
+            'payload_hash'     => $payloadHash,
+            'uuid'             => $uuid,
+        ]);
     }
 
     /**
      * @param array{
-     *     source_module: string,
-     *     target_module: string,
-     *     source_record_id: int,
-     *     operation: string,
-     *     payload: array<string, mixed>,
-     *     payload_hash: string|null,
-     *     uuid: string
+     *     source_module: string, target_module: string, source_record_id: int,
+     *     operation: string, payload: array<string, mixed>, payload_hash: string|null, uuid: string
      * } $itemMeta
      */
     private function dispatchMappedOutboxItem(
@@ -248,7 +261,6 @@ final readonly class OneWayPanelSyncHubService
         $targetModule = $itemMeta['target_module'];
         $sourceRecordId = $itemMeta['source_record_id'];
         $operation = $itemMeta['operation'];
-        $rawPayload = $itemMeta['payload'];
         $uuid = $itemMeta['uuid'];
 
         $transformed = $operation === 'delete'
@@ -258,10 +270,9 @@ final readonly class OneWayPanelSyncHubService
                 $targetModule,
                 $sourceTier->value,
                 $targetTier->value,
-                $rawPayload,
+                $itemMeta['payload'],
                 $profile
             );
-
         $existingTargetId = $this->identityMap->resolveTargetId(
             $sourceTier->value,
             $sourceModule,
@@ -272,7 +283,7 @@ final readonly class OneWayPanelSyncHubService
 
         $inboxRes = $this->apiClient->post(
             $targetTier,
-            '/sync/inbox',
+            self::ENDPOINT_SYNC_INBOX,
             [
                 'event_uuid'       => $uuid,
                 'source_tier_id'   => $sourceTier->tierId(),
@@ -283,10 +294,10 @@ final readonly class OneWayPanelSyncHubService
                 'payload'          => $transformed,
             ],
             ApiPlane::System,
-            'sync-' . $uuid
+            self::SYNC_KEY_PREFIX . $uuid
         );
         if (!$inboxRes->isSuccessful()) {
-            return $inboxRes->error ?? ('HTTP ' . $inboxRes->statusCode);
+            return $inboxRes->error ?? (self::HTTP_ERROR_PREFIX . $inboxRes->statusCode);
         }
 
         $localId = (int) ($inboxRes->data['local_record_id'] ?? $existingTargetId ?? 0);
@@ -308,11 +319,8 @@ final readonly class OneWayPanelSyncHubService
         return null;
     }
 
-    private function resolveProfileForPair(
-        AppTier $sourceTier,
-        AppTier $targetTier,
-        ?int $profileId,
-    ): ?SyncProfile {
+    private function resolveProfileForPair(AppTier $sourceTier, AppTier $targetTier, ?int $profileId): ?SyncProfile
+    {
         if ($profileId !== null) {
             return $this->profileRepo->findById($profileId);
         }

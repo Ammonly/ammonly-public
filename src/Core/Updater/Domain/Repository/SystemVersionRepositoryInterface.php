@@ -21,10 +21,10 @@ interface SystemVersionRepositoryInterface
      * Canonical single-source-of-truth codebase release version seeded into `{prefix}core_system_version`
      * when installing directly from source without an archive `manifest.json`.
      */
-    public const string INITIAL_BASELINE_VERSION = '0.0.21';
+    public const string INITIAL_BASELINE_VERSION = '0.0.22';
 
     /**
-     * Resolves the currently active installed system version (e.g. `'0.0.21'`), or `null` if uninitialized.
+     * Resolves the currently active installed system version (e.g. `'0.0.22'`), or `null` if uninitialized.
      */
     public function findCurrentVersion(): ?string;
 

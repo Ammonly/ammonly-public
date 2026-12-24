@@ -90,3 +90,15 @@ CREATE TABLE IF NOT EXISTS `h_mod_comments_records_co_owners` (
   CONSTRAINT `fk_h_cmm_co_record`
     FOREIGN KEY (`record_id`) REFERENCES `h_mod_comments_records` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `h_mod_comments_records_mentions` (
+  `comment_id` int(10) unsigned NOT NULL,
+  `target_module` varchar(64) NOT NULL,
+  `target_record_id` int(10) unsigned NOT NULL,
+  `mention_token` varchar(191) NOT NULL DEFAULT '',
+  `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
+  PRIMARY KEY (`comment_id`,`target_module`,`target_record_id`),
+  KEY `idx_h_cmm_rec_mentions_target` (`target_module`,`target_record_id`,`comment_id`),
+  CONSTRAINT `fk_h_cmm_rec_mentions_comment`
+    FOREIGN KEY (`comment_id`) REFERENCES `h_mod_comments_records` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

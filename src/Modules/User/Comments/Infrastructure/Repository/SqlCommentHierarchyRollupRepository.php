@@ -84,7 +84,12 @@ final readonly class SqlCommentHierarchyRollupRepository implements CommentHiera
     /** {@inheritdoc} */
     public function findContractHierarchyRow(int $contractId): ?array
     {
-        return $this->fetchSingleRow('mod_contracts_records', 'company_id, contact_id', $contractId);
+        $table = $this->tablePrefix . 'mod_contracts_records';
+        $cols = SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'partner_id')
+            ? 'company_id, partner_id, contact_id'
+            : 'company_id, contact_id';
+
+        return $this->fetchSingleRow('mod_contracts_records', $cols, $contractId);
     }
 
     /** {@inheritdoc} */

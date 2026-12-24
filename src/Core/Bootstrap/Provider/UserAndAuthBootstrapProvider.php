@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator;
 use App\Core\Engine\Infrastructure\Repository\SqlAuditRepository;
+use App\Core\Event\RecordEventListenerRegistry;
 use App\Core\Event\SystemEventDispatcher;
 use App\Modules\User\Config\UserAndAuthBootstrapProvider as ModuleUserAndAuthBootstrapProvider;
 use App\Core\Tier\Application\Service\Contract\TierPrefixResolverInterface;
@@ -35,9 +36,15 @@ final readonly class UserAndAuthBootstrapProvider
     public function __construct(
         Psr17Factory $psr17Factory,
         SessionInterface $session,
-        ?TierPrefixResolverInterface $tierResolver = null
+        ?TierPrefixResolverInterface $tierResolver = null,
+        ?RecordEventListenerRegistry $extensionRegistry = null,
     ) {
-        $this->delegate = new ModuleUserAndAuthBootstrapProvider($psr17Factory, $session, $tierResolver);
+        $this->delegate = new ModuleUserAndAuthBootstrapProvider(
+            $psr17Factory,
+            $session,
+            $tierResolver,
+            $extensionRegistry
+        );
     }
 
     /**

@@ -1,0 +1,29 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/leads/_lead_submit_result.twig
+  @description HTMX inline feedback fragment rendered inside `_b2b_lead_modal.twig` on lead submission.
+  @var bool accepted
+  @var string message_key
+#}
+{% if accepted %}
+    <div class="alert alert-success rounded-3 p-3 mb-0 d-flex align-items-start gap-2" role="status">
+        <i class="bi bi-check-circle-fill fs-5 flex-shrink-0" aria-hidden="true"></i>
+        <div>
+            <div class="fw-bold mb-1">
+                {{- 'b2b_lead_submitted_heading'|trans('shop')|default('Thank you — inquiry received!') -}}
+            </div>
+            <div class="small">
+                {{- (message_key|default('b2b_lead_submitted_msg'))|trans('shop')
+                    |default('Our B2B & partner team has received your details and will contact you shortly.') -}}
+            </div>
+        </div>
+    </div>
+{% else %}
+    <div class="alert alert-warning rounded-3 p-3 mb-0 d-flex align-items-start gap-2" role="alert">
+        <i class="bi bi-exclamation-triangle-fill fs-5 flex-shrink-0" aria-hidden="true"></i>
+        <div class="small">
+            {{- (message_key|default('b2b_lead_validation_failed_msg'))|trans('shop')
+                |default('Please fill in all required fields and accept the Privacy Policy.') -}}
+        </div>
+    </div>
+{% endif %}

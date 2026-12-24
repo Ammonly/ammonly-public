@@ -10,6 +10,8 @@ INSERT INTO `p_core_relation_1m_records`
  `target_module_ids`, `relation_type`, `allowed_actions`, `is_active`, `sort_order`,
  `created_by`, `owner`)
 VALUES
+('campaigns_inquiries', 'Inquiries', 105, 102, 'campaign_id', NULL, '1:M',
+ '["create","refresh"]', 1, 15, 1, 1),
 ('campaigns_newsletter', 'Newsletter', 105, 95, 'campaign_id', NULL, '1:M',
  '["create","refresh"]', 1, 20, 1, 1)
 ON DUPLICATE KEY UPDATE

@@ -122,4 +122,8 @@ return [
     'Per-user storefront newsletter event ledger (subscribe, confirm, unsubscribe)' =>
         'Izolowany per użytkownik rejestr zdarzeń newslettera w sklepie (zapis, potwierdzenie, wypisanie)',
     'API Accounts Studio & Inspector' => 'Studio i inspektor kont API',
+    'shop_leads' => 'Zgłoszenia B2B i partnerskie',
+    'B2B Lead Submissions' => 'Zgłoszenia B2B i partnerskie',
+    'Storefront B2B lead and partner inquiry submissions synchronized with CRM via Panel' =>
+        'Zgłoszenia B2B i zapytania partnerskie ze sklepu synchronizowane z CRM przez Panel',
 ];

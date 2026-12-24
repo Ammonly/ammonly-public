@@ -19,6 +19,7 @@ use App\Core\Sync\Application\Service\ShopReviewCrmSyncService;
 use App\Core\Sync\Application\Service\ShopToCrmSyncOutboxWorker;
 use App\Core\Sync\Infrastructure\Repository\PanelShopTierConnectionPool;
 use App\Core\Sync\Infrastructure\Repository\SqlShopSyncOutboxRepository;
+use App\Core\Sync\Vault\Application\Policy\TierResidencyPolicy;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
@@ -61,8 +62,18 @@ final readonly class ReconcileShopCartsAndInquiriesTask implements CronTaskInter
             );
             if (!$shopLocal || !$crmLocal) {
                 $hub = \App\Core\Sync\Application\Service\OneWayPanelSyncHubService::fromPanelPdo($panelPdo);
+                $shopOnDemand = (new TierResidencyPolicy($panelPdo))->isOnDemandTier(AppTier::from('shop'), $panelPdo);
                 $s2c = $hub->drainTierOutbox(AppTier::from('shop'), AppTier::from('crm'), null, 100);
-                $c2s = $hub->drainTierOutbox(AppTier::from('crm'), AppTier::from('shop'), null, 100);
+                $c2s = $shopOnDemand
+                    ? ['acked' => 0, 'failed' => 0]
+                    : $hub->drainTierOutbox(AppTier::from('crm'), AppTier::from('shop'), null, 100);
+                if ($shopOnDemand) {
+                    $hub->hydrationOrchestrator()->syncPublicProductFaq(
+                        AppTier::from('crm'),
+                        AppTier::from('shop'),
+                        50
+                    );
+                }
                 $newsStats = \App\Core\Sync\Application\Service\WorkflowNewsletterSyncService::createFromPdo($panelPdo)
                     ->reconcileNewsletterBatch(50);
                 $durationMs = (int) round((microtime(true) - $started) * 1000);
@@ -92,6 +103,11 @@ final readonly class ReconcileShopCartsAndInquiriesTask implements CronTaskInter
             ShopReviewCrmSyncService::createFromPdo($resolvedPdo)->reconcileBatch(50);
             (new \App\Core\Sync\Application\Service\WorkflowShopTierReplicator($resolvedPdo))
                 ->replicateCatalogOnly(2);
+            if ((new TierResidencyPolicy($resolvedPdo))->isOnDemandTier(AppTier::from('shop'), $resolvedPdo)) {
+                \App\Core\Sync\Application\Service\OneWayPanelSyncHubService::fromPanelPdo($resolvedPdo)
+                    ->hydrationOrchestrator()
+                    ->syncPublicProductFaq(AppTier::from('crm'), AppTier::from('shop'), 50);
+            }
         }
         $durationMs = (int) round((microtime(true) - $started) * 1000);
 

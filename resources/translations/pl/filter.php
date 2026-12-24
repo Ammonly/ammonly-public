@@ -102,4 +102,5 @@ return [
     'Unallocated / Overpayments' => 'Nierozliczone / nadpłaty',
     'All Bank Accounts' => 'Wszystkie rachunki bankowe',
     'Own Organization Accounts' => 'Rachunki własnej organizacji',
+    'All Lead Submissions' => 'Wszystkie zgłoszenia B2B',
 ];

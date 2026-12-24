@@ -149,4 +149,23 @@ final readonly class SqlCoreSyncInboxRepository
             || $driverCode === 19
             || str_contains(strtolower($e->getMessage()), 'unique');
     }
+
+    /**
+     * Fetches the tier module catalog entry (`is_active`, `is_configuration`, `special_access`) for sync eligibility.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function fetchModuleSyncCatalogRow(AppTier $tier, string $moduleName): ?array
+    {
+        $modulesTable = SqlIdentifierValidator::quote($tier->coreTable('module_records'));
+        $stmt = $this->pdo->prepare(
+            "SELECT `is_active`, `is_configuration`, `special_access` "
+            . "FROM {$modulesTable} WHERE `name` = :name LIMIT 1"
+        );
+        $stmt->execute([':name' => $moduleName]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        $stmt->closeCursor();
+
+        return is_array($row) ? $row : null;
+    }
 }

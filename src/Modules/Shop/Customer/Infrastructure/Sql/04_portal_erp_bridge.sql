@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS `s_mod_digital_deliveries_records` (
   `download_url` varchar(500) DEFAULT NULL,
   `download_count` int(10) unsigned NOT NULL DEFAULT 0,
   `expires_at` datetime DEFAULT NULL,
+  `is_ephemeral` tinyint(1) unsigned NOT NULL DEFAULT 0,
+  `ephemeral_expires_at` datetime DEFAULT NULL,
   `special_access` tinyint(3) unsigned NOT NULL DEFAULT 1,
   `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
   `created_by` int(10) unsigned NOT NULL DEFAULT 1,
@@ -22,6 +24,7 @@ CREATE TABLE IF NOT EXISTS `s_mod_digital_deliveries_records` (
   `shared_with` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`shared_with`)),
   PRIMARY KEY (`id`),
   KEY `idx_shop_dig_deliv_cust` (`customer_id`, `special_access`),
+  KEY `idx_shop_dig_deliv_ephemeral` (`is_ephemeral`, `ephemeral_expires_at`),
   KEY `idx_shop_dig_deliv_ord` (`order_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

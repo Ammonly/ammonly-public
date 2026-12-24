@@ -16,6 +16,10 @@ CREATE TABLE IF NOT EXISTS `p_mod_sync_profiles_records` (
     COMMENT 'crm_wins, helpdesk_wins, last_write_wins',
   `is_active` tinyint(1) NOT NULL DEFAULT 1 COMMENT 'Active sync schedule status',
   `sync_interval_minutes` int(10) unsigned NOT NULL DEFAULT 15 COMMENT 'Sync interval in minutes',
+  `residency_mode` varchar(24) NOT NULL DEFAULT 'persistent'
+    COMMENT 'Target tier data residency: persistent or on_demand',
+  `hydration_circuit_breaker_per_min` int(10) unsigned NOT NULL DEFAULT 30
+    COMMENT 'Max distinct on-demand principal hydrations per minute',
   `description` text DEFAULT NULL COMMENT 'Sync profile description and operational notes',
   `special_access` tinyint(3) unsigned NOT NULL DEFAULT 1 COMMENT '0=Hidden, 1=Available, 2=Archived, 3=Deleted',
   `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
@@ -181,6 +185,7 @@ CREATE TABLE IF NOT EXISTS `h_mod_emails_records` (
   `crm_email_id` int(10) unsigned DEFAULT NULL,
   `ticket_id` int(10) unsigned DEFAULT NULL,
   `company_id` int(10) unsigned DEFAULT NULL,
+  `partner_id` int(10) unsigned DEFAULT NULL,
   `contact_id` int(10) unsigned DEFAULT NULL,
   `related_party_ref` varchar(64) DEFAULT NULL,
   `contact_ref` varchar(64) DEFAULT NULL,

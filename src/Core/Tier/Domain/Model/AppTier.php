@@ -272,6 +272,13 @@ final class AppTier
 
     public function isShop(): bool { return $this->isStorefront() || $this->hasCapability('shop'); }
 
+    public function defaultResidencyMode(): TierResidencyMode
+    {
+        return $this->isControlPlane()
+            ? TierResidencyMode::ControlPlane
+            : $this->descriptor()->residencyMode;
+    }
+
     /** @return list<string> */
     public function capabilities(): array
     {

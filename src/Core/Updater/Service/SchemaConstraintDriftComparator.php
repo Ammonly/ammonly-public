@@ -47,13 +47,27 @@ final readonly class SchemaConstraintDriftComparator
         }
 
         $drifts = $this->buildRedundantCoOwnerFkDropDrifts($tableName, $expectedConstraints, $liveDdl);
+        $liveFks = $this->parseLiveForeignKeys($liveDdl);
         $strictByName = str_ends_with($tableName, '_co_owners');
         foreach ($expectedConstraints as $constraintName => $def) {
-            if ($this->isConstraintPresentInDdl($liveDdl, $constraintName, $def, $strictByName)) {
+            $staleFkName = $this->resolveStaleForeignKeyToDrop($constraintName, $def, $liveFks, $strictByName);
+            $isPresent = $staleFkName === null
+                && $this->isConstraintPresent($liveDdl, $constraintName, $def, $liveFks, $strictByName);
+            if ($isPresent) {
                 continue;
             }
             if ($def['type'] === 'FOREIGN_KEY' && !isset($liveTables[$def['ref_table']])) {
                 continue;
+            }
+            if ($staleFkName !== null) {
+                $drifts[] = new SchemaDriftItemDto(
+                    SchemaDriftItemDto::OP_DROP_CONSTRAINT,
+                    $tableName,
+                    $staleFkName,
+                    '(updated definition)',
+                    'FOREIGN KEY ' . $staleFkName,
+                    sprintf('ALTER TABLE `%s` DROP FOREIGN KEY `%s`;', $tableName, $staleFkName)
+                );
             }
 
             $expectedLabel = $def['type'] === 'FOREIGN_KEY'
@@ -165,29 +179,135 @@ final readonly class SchemaConstraintDriftComparator
     }
 
     /**
-     * @param ParsedConstraint $def
+     * @param ParsedConstraint                                                                                      $def
+     * @param list<array{name: string, local_columns: list<string>, ref_table: string, ref_columns: list<string>,
+     *     on_delete: string, on_update: string}> $liveFks
      */
-    private function isConstraintPresentInDdl(
+    private function isConstraintPresent(
         string $liveDdl,
         string $constraintName,
         array $def,
+        array $liveFks,
         bool $strictByName = false,
     ): bool {
-        $byName = '/\bCONSTRAINT\s+`?' . preg_quote($constraintName, '/') . '`?\b/i';
-        if (preg_match($byName, $liveDdl) === 1) {
-            return true;
+        if ($def['type'] !== 'FOREIGN_KEY') {
+            return preg_match('/\bCONSTRAINT\s+`?' . preg_quote($constraintName, '/') . '`?\b/i', $liveDdl) === 1;
         }
-        if (!$strictByName && $def['type'] === 'FOREIGN_KEY' && $def['local_columns'] !== []) {
-            $colsRegex = implode('\s*,\s*', array_map(
-                static fn(string $c): string => '`?' . preg_quote($c, '/') . '`?',
-                $def['local_columns']
-            ));
-            $fkSig = '/\bFOREIGN\s+KEY\s*\(\s*' . $colsRegex . '\s*\)\s*REFERENCES\s+`?'
-                . preg_quote($def['ref_table'], '/') . '`?\b/i';
-
-            return preg_match($fkSig, $liveDdl) === 1;
+        foreach ($liveFks as $fk) {
+            $nameMatches = strcasecmp($fk['name'], $constraintName) === 0;
+            if (($nameMatches || !$strictByName) && $this->foreignKeyMatchesExpected($fk, $def)) {
+                return true;
+            }
         }
 
         return false;
+    }
+
+    /**
+     * @param ParsedConstraint                                                                                      $def
+     * @param list<array{name: string, local_columns: list<string>, ref_table: string, ref_columns: list<string>,
+     *     on_delete: string, on_update: string}> $liveFks
+     */
+    private function resolveStaleForeignKeyToDrop(
+        string $constraintName,
+        array $def,
+        array $liveFks,
+        bool $strictByName,
+    ): ?string {
+        if ($def['type'] !== 'FOREIGN_KEY') {
+            return null;
+        }
+        $staleName = null;
+        $foundExactName = false;
+        foreach ($liveFks as $fk) {
+            if ($fk['name'] !== '' && strcasecmp($fk['name'], $constraintName) === 0) {
+                $foundExactName = true;
+                $staleName = $this->foreignKeyMatchesExpected($fk, $def) ? null : $fk['name'];
+                break;
+            }
+        }
+        if (!$foundExactName && !$strictByName) {
+            $staleName = $this->findStaleForeignKeyByColumns($def, $liveFks);
+        }
+
+        return $staleName;
+    }
+
+    /**
+     * @param ParsedConstraint                                                                                      $def
+     * @param list<array{name: string, local_columns: list<string>, ref_table: string, ref_columns: list<string>,
+     *     on_delete: string, on_update: string}> $liveFks
+     */
+    private function findStaleForeignKeyByColumns(array $def, array $liveFks): ?string
+    {
+        foreach ($liveFks as $fk) {
+            if ($fk['name'] !== ''
+                && $fk['local_columns'] === $def['local_columns']
+                && strcasecmp($fk['ref_table'], $def['ref_table']) === 0
+                && !$this->foreignKeyMatchesExpected($fk, $def)
+            ) {
+                return $fk['name'];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param array{name: string, local_columns: list<string>, ref_table: string, ref_columns: list<string>,
+     *     on_delete: string, on_update: string} $liveFk
+     * @param ParsedConstraint $def
+     */
+    private function foreignKeyMatchesExpected(array $liveFk, array $def): bool
+    {
+        $expDel = SqlConstraintDefinitionExtractor::normalizeReferentialAction($def['on_delete'] ?? null);
+        $expUpd = SqlConstraintDefinitionExtractor::normalizeReferentialAction($def['on_update'] ?? null);
+
+        return $liveFk['local_columns'] === $def['local_columns']
+            && strcasecmp($liveFk['ref_table'], $def['ref_table']) === 0
+            && $liveFk['ref_columns'] === $def['ref_columns']
+            && $liveFk['on_delete'] === $expDel
+            && $liveFk['on_update'] === $expUpd;
+    }
+
+    /**
+     * @return list<array{name: string, local_columns: list<string>, ref_table: string, ref_columns: list<string>,
+     *     on_delete: string, on_update: string}>
+     */
+    private function parseLiveForeignKeys(string $liveDdl): array
+    {
+        $re = '/(?:CONSTRAINT\s+`?(\w+)`?\s+)?FOREIGN\s+KEY\s*\(([^)]+)\)\s*REFERENCES\s+`?(\w+)`?\s*\(([^)]+)\)'
+            . '((?:\s+ON\s+(?:DELETE|UPDATE)\s+(?:SET\s+NULL|SET\s+DEFAULT|NO\s+ACTION|CASCADE|RESTRICT))*)/i';
+        if (preg_match_all($re, $liveDdl, $matches, PREG_SET_ORDER) < 1) {
+            return [];
+        }
+        $parsed = [];
+        foreach ($matches as $m) {
+            [$onDel, $onUpd] = SqlConstraintDefinitionExtractor::extractReferentialActions($m[5]);
+            $parsed[] = [
+                'name'          => $m[1],
+                'local_columns' => $this->splitIdentifierList($m[2]),
+                'ref_table'     => $m[3],
+                'ref_columns'   => $this->splitIdentifierList($m[4]),
+                'on_delete'     => $onDel,
+                'on_update'     => $onUpd,
+            ];
+        }
+
+        return $parsed;
+    }
+
+    /** @return list<string> */
+    private function splitIdentifierList(string $raw): array
+    {
+        $cols = [];
+        foreach (explode(',', $raw) as $token) {
+            $clean = trim($token, " \t\n\r\0\x0B`");
+            if ($clean !== '') {
+                $cols[] = $clean;
+            }
+        }
+
+        return $cols;
     }
 }

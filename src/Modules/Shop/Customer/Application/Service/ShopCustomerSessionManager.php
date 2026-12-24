@@ -13,6 +13,7 @@ use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Modules\Shop\Customer\Domain\Model\ShopCustomer;
 use App\Modules\User\Application\Service\UserMfaDeviceService;
 use App\Modules\User\Application\Service\UserMfaDeviceServiceInterface;
+use Closure;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Session\SessionInterface;
 
@@ -37,9 +38,15 @@ final class ShopCustomerSessionManager
     private const string USER_TYPE_CUSTOMER = 'customer';
     private const int SHOP_TIER_ID = 4;
 
+    /**
+     * @param ?Closure(SessionInterface, int, ?int): void $onLoginCallback
+     * @param ?Closure(?int, string, ?int): void          $onLogoutCallback
+     */
     public function __construct(
         private readonly ?ShopCustomerAuthAuditService $authAuditService = null,
         private readonly ?\App\Core\Template\Application\Service\TierShellTemplateResolver $shellResolver = null,
+        private readonly ?Closure $onLoginCallback = null,
+        private readonly ?Closure $onLogoutCallback = null,
     ) {
     }
 
@@ -152,6 +159,9 @@ final class ShopCustomerSessionManager
         );
         $authLogId = $this->authAuditService?->recordLoginSuccess($request, $customer, $isRegistration, $authMethod);
         $this->login($session, $customer, $authLogId, $authMethod);
+        if ($this->onLoginCallback !== null) {
+            ($this->onLoginCallback)($session, $customer->id, $authLogId);
+        }
         \App\Core\Template\Application\Service\UserLoginTemplateSyncService::synchronizeOnLogin(
             $this->shellResolver,
             $customer->id,
@@ -182,6 +192,12 @@ final class ShopCustomerSessionManager
     {
         $rawId = $session->get(self::SESSION_KEY_CUSTOMER_ID);
         $customerId = ($rawId !== null && is_numeric($rawId) && (int) $rawId > 0) ? (int) $rawId : null;
+        if ($this->onLogoutCallback !== null) {
+            $rawSessionId = $session->isActive() ? (string) ($session->getId() ?? '') : '';
+            $rawAuthLog = $session->get(self::SESSION_KEY_AUTH_LOG_ID);
+            $authLogId = (is_numeric($rawAuthLog) && (int) $rawAuthLog > 0) ? (int) $rawAuthLog : null;
+            ($this->onLogoutCallback)($customerId, $rawSessionId, $authLogId);
+        }
         if ($customerId !== null && $this->authAuditService !== null) {
             $rawEmail = $session->get(self::SESSION_KEY_CUSTOMER_EMAIL);
             $resolvedMethod = SessionAuthMethod::normalize($session->get(self::SESSION_KEY_AUTH_METHOD), true);

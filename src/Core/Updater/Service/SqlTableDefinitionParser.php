@@ -194,17 +194,23 @@ final class SqlTableDefinitionParser
      */
     private function parseTableBody(string $tableName, string $body): array
     {
-        $columns = [];
-        $indexes = [];
-        $constraints = [];
+        [$columns, $indexes, $constraints, $pkColumns] = [[], [], [], []];
         $constraintExtractor = new SqlConstraintDefinitionExtractor($this->scanner);
 
         foreach ($this->scanner->splitTopLevel($body, ',') as $item) {
             $trimmed = trim($item);
-            if ($trimmed !== '') {
-                $this->classifyTableBodyItem(
-                    $tableName, $trimmed, $constraintExtractor, $columns, $indexes, $constraints
-                );
+            if ($trimmed === '') {
+                continue;
+            }
+            if (preg_match('/^PRIMARY\s+KEY\s*\(([^)]+)\)/i', $trimmed, $pm) === 1) {
+                array_push($pkColumns, ...$this->parseIndexColumnSpecs($pm[1])[0]);
+                continue;
+            }
+            $this->classifyTableBodyItem($tableName, $trimmed, $constraintExtractor, $columns, $indexes, $constraints);
+        }
+        foreach ($pkColumns as $pkCol) {
+            if (isset($columns[$pkCol])) {
+                $columns[$pkCol]['nullable'] = false;
             }
         }
 
@@ -356,7 +362,7 @@ final class SqlTableDefinitionParser
 
         $rawDef = $this->scanner->collapseWhitespaceOutsideQuotes(trim($m[2]));
         $unquotedDef = (string) preg_replace("/'(?:\\\\.|''|[^'])*'|\"(?:\\\\.|\"\"|[^\"])*\"/", "''", $rawDef);
-        $nullable = preg_match('/\bNOT\s+NULL\b/i', $unquotedDef) !== 1;
+        $nullable = preg_match('/\b(?:NOT\s+NULL|PRIMARY\s+KEY)\b/i', $unquotedDef) !== 1;
         $typeToken = $this->extractLeadingDataType($rawDef);
 
         return [

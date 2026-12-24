@@ -40,6 +40,10 @@ final class ShopContactInquiryDto
 
     public bool $privacyAccepted = false;
     public ?string $orderNumber = null;
+    #[Length(max: 2048, skipOnEmpty: true)]
+    public string $powPayload = '';
+    #[Length(max: 256, skipOnEmpty: true)]
+    public string $website = '';
 
     public function __construct(
         string $name = '',
@@ -47,7 +51,7 @@ final class ShopContactInquiryDto
         string $subject = '',
         string $message = '',
         ?string $orderNumber = null,
-        mixed $privacyAccepted = false
+        mixed $privacyAccepted = false,
     ) {
         $this->name = trim($name);
         $this->email = strtolower(trim($email));
@@ -59,11 +63,14 @@ final class ShopContactInquiryDto
 
     public function __set(string $name, mixed $value): void
     {
+        $scalarVal = is_scalar($value) ? (string) $value : '';
         match ($name) {
             'order_number', 'orderNumber'         => $this->orderNumber = self::normalizeOrderNumber(
-                is_scalar($value) ? (string) $value : null
+                is_scalar($value) ? $scalarVal : null
             ),
             'privacy_accepted', 'privacyAccepted' => $this->privacyAccepted = self::parseBool($value),
+            'pow_payload', 'powPayload'           => $this->powPayload = trim($scalarVal),
+            'website', 'website_url'              => $this->website = trim($scalarVal),
             default                               => null,
         };
     }
@@ -73,13 +80,18 @@ final class ShopContactInquiryDto
         return match ($name) {
             'order_number', 'orderNumber'         => $this->orderNumber,
             'privacy_accepted', 'privacyAccepted' => $this->privacyAccepted,
+            'pow_payload', 'powPayload'           => $this->powPayload,
+            'website', 'website_url'              => $this->website,
             default                               => null,
         };
     }
 
     public function __isset(string $name): bool
     {
-        return in_array($name, ['order_number', 'orderNumber', 'privacy_accepted', 'privacyAccepted'], true);
+        return in_array($name, [
+            'order_number', 'orderNumber', 'privacy_accepted', 'privacyAccepted',
+            'pow_payload', 'powPayload', 'website', 'website_url',
+        ], true);
     }
 
     /**
@@ -87,7 +99,7 @@ final class ShopContactInquiryDto
      */
     public static function fromArray(array $data): self
     {
-        return new self(
+        $dto = new self(
             name: (string) ($data['name'] ?? ''),
             email: (string) ($data['email'] ?? ''),
             subject: (string) ($data['subject'] ?? ''),
@@ -95,8 +107,12 @@ final class ShopContactInquiryDto
             orderNumber: isset($data['order_number']) || isset($data['orderNumber'])
                 ? (string) ($data['order_number'] ?? $data['orderNumber'])
                 : null,
-            privacyAccepted: $data['privacy_accepted'] ?? $data['privacyAccepted'] ?? false
+            privacyAccepted: $data['privacy_accepted'] ?? $data['privacyAccepted'] ?? false,
         );
+        $dto->powPayload = trim((string) ($data['pow_payload'] ?? $data['powPayload'] ?? ''));
+        $dto->website = trim((string) ($data['website'] ?? $data['website_url'] ?? ''));
+
+        return $dto;
     }
 
     private static function normalizeOrderNumber(?string $orderNumber): ?string

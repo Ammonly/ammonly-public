@@ -45,9 +45,17 @@ final readonly class Relation360RowProjector
         'stage_status',
         'task_status',
         'invoice_status',
+        'proforma_status',
         'payment_status',
+        'quote_stage',
         'quote_status',
         'order_status',
+        'contract_status',
+        'document_status',
+        'inquiry_status',
+        'cart_status',
+        'campaign_status',
+        'email_status',
     ];
 
     public const array AMOUNT_CANDIDATES = [
@@ -67,18 +75,21 @@ final readonly class Relation360RowProjector
     ];
 
     private const array HEAVY_OR_SENSITIVE_COLUMNS = [
-        'description', 'content', 'body', 'html_body', 'text_body', 'raw_mime', 'raw_headers',
-        'notes', 'payload', 'password', 'password_hash', 'secret', 'token', 'api_key', 'c_etag', 'c_uid',
+        'description', 'content', 'body', 'body_html', 'body_text', 'html_body', 'text_body', 'raw_mime',
+        'raw_headers', 'notes', 'payload', 'password', 'password_hash', 'secret', 'token', 'api_key',
+        'c_etag', 'c_uid', 'seller_snapshot_json', 'buyer_snapshot_json',
     ];
 
     public const array DATE_CANDIDATES = [
         'start_date',
+        'received_at',
         'end_date',
         'target_end_date',
         'expected_close_date',
         'payment_due_date',
         'resolution_due',
         'issue_date',
+        'signed_date',
         'created_at',
     ];
 

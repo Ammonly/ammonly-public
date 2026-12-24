@@ -263,12 +263,13 @@ final readonly class SchemaColumnAndIndexDriftComparator
     {
         $typesEquivalent = $liveCol['normalized_type'] === $colDef['normalized_type']
             || $this->areJsonColumnTypesEquivalent($tableName, $colName, $colDef, $liveCol['normalized_type']);
+        $nullabilityOk = !$liveCol['has_default'] || $liveCol['nullable'] === $colDef['nullable'];
         $expectedComment = $this->extractDeclaredColumnComment($colDef['raw_definition']) ?? '';
         $commentOk = $liveCol['comment'] === $expectedComment;
         $defaultOk = !$liveCol['has_default']
             || $this->isDeclaredDefaultEquivalent($colDef['raw_definition'], $liveCol['default']);
 
-        return $typesEquivalent && $commentOk && $defaultOk;
+        return $typesEquivalent && $nullabilityOk && $commentOk && $defaultOk;
     }
 
     /** @param ParsedColumn $colDef */
@@ -328,17 +329,23 @@ final readonly class SchemaColumnAndIndexDriftComparator
     private function resolveModifyDriftLabels(array $colDef, array $liveCol, bool $needsReorder): array
     {
         $expComment = $this->extractDeclaredColumnComment($colDef['raw_definition']) ?? '';
-        if ($liveCol['comment'] !== $expComment && $liveCol['normalized_type'] === $colDef['normalized_type']) {
-            return [
+        $sameType = $liveCol['normalized_type'] === $colDef['normalized_type'];
+
+        return match (true) {
+            $sameType && $liveCol['has_default'] && $liveCol['nullable'] !== $colDef['nullable'] => [
+                $colDef['normalized_type'] . ($colDef['nullable'] ? ' NULL' : ' NOT NULL'),
+                $liveCol['normalized_type'] . ($liveCol['nullable'] ? ' NULL' : ' NOT NULL'),
+            ],
+            $sameType && $liveCol['comment'] !== $expComment => [
                 $colDef['normalized_type'] . " COMMENT '{$expComment}'",
                 $liveCol['normalized_type'] . " COMMENT '{$liveCol['comment']}'",
-            ];
-        }
-        if ($needsReorder && $liveCol['normalized_type'] === $colDef['normalized_type']) {
-            return [$colDef['normalized_type'] . ' (canonical order)', $liveCol['normalized_type'] . ' (out of order)'];
-        }
-
-        return [$colDef['normalized_type'], $liveCol['normalized_type']];
+            ],
+            $sameType && $needsReorder => [
+                $colDef['normalized_type'] . ' (canonical order)',
+                $liveCol['normalized_type'] . ' (out of order)',
+            ],
+            default => [$colDef['normalized_type'], $liveCol['normalized_type']],
+        };
     }
 
     private function extractDeclaredColumnComment(string $rawDefinition): ?string

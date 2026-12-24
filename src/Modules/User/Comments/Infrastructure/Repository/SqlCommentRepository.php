@@ -8,16 +8,13 @@ namespace App\Modules\Comments\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Comments\Domain\Model\Comment;
-use App\Modules\Comments\Domain\Model\CommentAttachment;
-use App\Modules\Comments\Domain\Model\CommentFilterScope;
-use App\Modules\Comments\Domain\Repository\CommentRepositoryInterface;
-use App\Modules\Comments\Domain\Repository\CommentTargetMetadataRepositoryInterface;
-use App\Modules\Comments\Domain\Repository\TransactionalCommentRepositoryInterface;
+use App\Core\Engine\{Application\Security\PermissionGuard, Domain\Model\PermissionContext};
+use App\Core\RecordWidget\Application\Service\CommentRecordMentionSyncService;
+use App\Core\Tier\{Application\Service\TierPrefixResolver, Domain\Model\AppTier};
+use App\Modules\Comments\Domain\Model\{Comment, CommentAttachment, CommentFilterScope};
+use App\Modules\Comments\Domain\Repository\{
+    CommentRepositoryInterface, CommentTargetMetadataRepositoryInterface, TransactionalCommentRepositoryInterface
+};
 use App\Modules\Comments\Infrastructure\Hydrator\CommentRelationHydrator;
 use Exception;
 use PDO;
@@ -55,17 +52,11 @@ final readonly class SqlCommentRepository implements
         $tableUsers = AppTier::requireFromPrefix($this->tablePrefix)->usersTable();
 
         $this->hydrator = $hydrator ?? new CommentRelationHydrator($this->pdo, $this->tablePrefix);
-        $this->attachmentRepo = $attachmentRepo ?? new SqlCommentAttachmentRepository(
-            $this->pdo,
-            $this->hydrator,
-            $this->tablePrefix
-        );
+        $this->attachmentRepo = $attachmentRepo
+            ?? new SqlCommentAttachmentRepository($this->pdo, $this->hydrator, $this->tablePrefix);
         $this->queryHelper = $queryHelper ?? new CommentHierarchyQueryHelper();
         $this->queryBuilder = new CommentStreamQueryBuilder(
-            $this->pdo,
-            $tableComments,
-            $tableUsers,
-            $this->queryHelper
+            $this->pdo, $tableComments, $tableUsers, $this->queryHelper
         );
         $this->targetMetadataRepo = new SqlCommentTargetMetadataRepository($this->pdo, $this->tablePrefix);
     }
@@ -132,13 +123,7 @@ final readonly class SqlCommentRepository implements
 
         $stmt = $this->pdo->prepare($this->queryBuilder->buildStreamSelectSql($module, $scope));
         $authorizedRows = $this->fetchPaginatedAuthorizedRows(
-            $stmt,
-            $module,
-            $recordId,
-            $scope,
-            $currentUserId,
-            [max(1, $limit), max(0, $offset)],
-            $context
+            $stmt, $module, $recordId, $scope, $currentUserId, [max(1, $limit), max(0, $offset)], $context
         );
 
         return $authorizedRows === [] ? [] : $this->hydrator->hydrateStream($authorizedRows);
@@ -162,13 +147,8 @@ final readonly class SqlCommentRepository implements
         $stmt->execute();
 
         $authorized = $this->queryHelper->filterAuthorizedRollupRows(
-            $this->pdo,
-            $this->tablePrefix,
-            $stmt->fetchAll(PDO::FETCH_ASSOC),
-            $module,
-            $recordId,
-            $context,
-            $this->permissionGuard
+            $this->pdo, $this->tablePrefix, $stmt->fetchAll(PDO::FETCH_ASSOC),
+            $module, $recordId, $context, $this->permissionGuard
         );
 
         return count($authorized);
@@ -201,13 +181,8 @@ final readonly class SqlCommentRepository implements
         $stmt->execute();
 
         $authorized = $this->queryHelper->filterAuthorizedRollupRows(
-            $this->pdo,
-            $this->tablePrefix,
-            $stmt->fetchAll(PDO::FETCH_ASSOC),
-            $module,
-            $recordId,
-            $context,
-            $this->permissionGuard
+            $this->pdo, $this->tablePrefix, $stmt->fetchAll(PDO::FETCH_ASSOC),
+            $module, $recordId, $context, $this->permissionGuard
         );
 
         return $this->aggregateScopeCounts($authorized, $currentUserId);
@@ -226,19 +201,29 @@ final readonly class SqlCommentRepository implements
     }
 
     /** {@inheritdoc} */
-    public function save(Comment $comment): int
+    public function save(Comment $comment, ?PermissionContext $context = null): int
     {
         if ($comment->id > 0) {
-            $stmt = $this->pdo->prepare($this->queryBuilder->buildUpdateSql());
-            $stmt->execute($this->queryBuilder->extractUpdateParams($comment));
-
-            return $comment->id;
+            $this->pdo->prepare($this->queryBuilder->buildUpdateSql())
+                ->execute($this->queryBuilder->extractUpdateParams($comment));
+            $savedId = $comment->id;
+        } else {
+            $this->pdo->prepare($this->queryBuilder->buildInsertSql())
+                ->execute($this->queryBuilder->extractInsertParams($comment));
+            $savedId = (int) $this->pdo->lastInsertId();
         }
+        (new CommentRecordMentionSyncService($this->pdo, $this->permissionGuard))->syncForComment(
+            $this->tablePrefix,
+            [
+                'comment_id'       => $savedId,
+                'source_module'    => $comment->targetModule,
+                'source_record_id' => $comment->targetRecordId,
+                'content'          => $comment->content,
+            ],
+            $context
+        );
 
-        $stmt = $this->pdo->prepare($this->queryBuilder->buildInsertSql());
-        $stmt->execute($this->queryBuilder->extractInsertParams($comment));
-
-        return (int) $this->pdo->lastInsertId();
+        return $savedId;
     }
 
     /** {@inheritdoc} */

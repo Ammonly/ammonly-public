@@ -17,10 +17,10 @@ use App\Core\Assistant\Application\Service\AiAdminManagementService;
 use App\Core\Assistant\Application\Service\AiChatOrchestratorService;
 use App\Core\Assistant\Application\Service\AiProposalConfirmationService;
 use App\Core\Assistant\Application\Service\AiRuntimeLimitsConfig;
+use App\Core\Assistant\Application\Service\RemoteTierAiAdminProxyService;
 use App\Core\Assistant\Domain\Exception\AiCopilotException;
 use App\Core\Assistant\Domain\Model\AvailableAiAssistantDto;
 use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Application\Service\SystemLevelResolver;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\StepUp\Middleware\SudoModeMiddleware;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -54,6 +54,7 @@ final readonly class AiCopilotApiController
         private RequestValidationService $validator = new RequestValidationService(),
         private ?SudoModeMiddleware $sudoMiddleware = null,
         private ?AiSpeechApiController $speechController = null,
+        private RemoteTierAiAdminProxyService $remoteAdminProxy = new RemoteTierAiAdminProxyService(),
     ) {
     }
 
@@ -195,13 +196,12 @@ final readonly class AiCopilotApiController
             return $this->jsonError($this->factory, 'Access denied to test AI Integrations.', 403);
         }
 
-        return $this->runSafely(function () use ($req, $ctx, $id): ResponseInterface {
-            $tier = $this->resolveAdminManagedTier($req, $ctx);
-            return $this->buildJsonResponse($this->factory, [
-                'success' => true,
-                'data'    => $this->adminService->testIntegration($tier, $id),
-            ]);
-        });
+        return $this->runSafely(fn(): ResponseInterface => $this->remoteAdminProxy->executeOrProxy(
+            $req, $ctx, 'POST', "/api/v1/integrations/{$id}/ai-test",
+            fn(AppTier $t): ResponseInterface => $this->buildJsonResponse(
+                $this->factory, ['success' => true, 'data' => $this->adminService->testIntegration($t, $id)]
+            )
+        ));
     }
 
     public function discoverModels(ServerRequestInterface $req, PermissionContext $ctx, int $id): ResponseInterface
@@ -210,13 +210,13 @@ final readonly class AiCopilotApiController
             return $this->jsonError($this->factory, 'Access denied to query AI models.', 403);
         }
 
-        return $this->runSafely(function () use ($req, $ctx, $id): ResponseInterface {
-            $tier = $this->resolveAdminManagedTier($req, $ctx);
-            return $this->buildJsonResponse($this->factory, [
+        return $this->runSafely(fn(): ResponseInterface => $this->remoteAdminProxy->executeOrProxy(
+            $req, $ctx, 'GET', "/api/v1/integrations/{$id}/ai-models",
+            fn(AppTier $t): ResponseInterface => $this->buildJsonResponse($this->factory, [
                 'success' => true,
-                'data'    => ['models' => $this->adminService->discoverModels($tier, $id)],
-            ]);
-        });
+                'data'    => ['models' => $this->adminService->discoverModels($t, $id)],
+            ])
+        ));
     }
 
     public function provisionAiUser(ServerRequestInterface $req, PermissionContext $ctx, int $id): ResponseInterface
@@ -234,11 +234,17 @@ final readonly class AiCopilotApiController
             /** @var AiUserProvisionDto $dto */
             $dto = $v->getDto();
 
-            return $this->runSafely(function () use ($req, $ctx, $id, $dto): ResponseInterface {
-                $tier = $this->resolveAdminManagedTier($req, $ctx);
-                $created = $this->adminService->provisionAiUser($tier, $id, $dto, $ctx->actorUserId, $ctx);
-                return $this->buildJsonResponse($this->factory, ['success' => true, 'data' => $created], 201);
-            });
+            return $this->runSafely(fn(): ResponseInterface => $this->remoteAdminProxy->executeOrProxy(
+                $req, $ctx, 'POST', "/api/v1/integrations/{$id}/ai-user",
+                fn(AppTier $t): ResponseInterface => $this->buildJsonResponse($this->factory, [
+                    'success' => true,
+                    'data'    => $this->adminService->provisionAiUser($t, $id, $dto, $ctx->actorUserId, $ctx),
+                ], 201),
+                RemoteTierAiAdminProxyService::serializeProvisionPayload($dto),
+                fn(AppTier $t) => RemoteTierAiAdminProxyService::assertProvisionCeiling(
+                    $this->permissionGuard, $t, $ctx, $dto
+                )
+            ));
         });
     }
 
@@ -248,13 +254,12 @@ final readonly class AiCopilotApiController
             return $this->jsonError($this->factory, 'Access denied to inspect AI Schema.', 403);
         }
 
-        return $this->runSafely(function () use ($req, $ctx, $id): ResponseInterface {
-            $tier = $this->resolveAdminManagedTier($req, $ctx);
-            return $this->buildJsonResponse($this->factory, [
-                'success' => true,
-                'data'    => $this->adminService->inspectSchema($tier, $id),
-            ]);
-        });
+        return $this->runSafely(fn(): ResponseInterface => $this->remoteAdminProxy->executeOrProxy(
+            $req, $ctx, 'GET', "/api/v1/integrations/{$id}/ai-schema",
+            fn(AppTier $t): ResponseInterface => $this->buildJsonResponse(
+                $this->factory, ['success' => true, 'data' => $this->adminService->inspectSchema($t, $id)]
+            )
+        ));
     }
 
     public function updateSchema(ServerRequestInterface $req, PermissionContext $ctx, int $id): ResponseInterface
@@ -272,13 +277,13 @@ final readonly class AiCopilotApiController
             /** @var AiSchemaUpdateDto $dto */
             $dto = $v->getDto();
 
-            return $this->runSafely(function () use ($req, $ctx, $id, $dto): ResponseInterface {
-                $tier = $this->resolveAdminManagedTier($req, $ctx);
-                return $this->buildJsonResponse($this->factory, [
-                    'success' => true,
-                    'data'    => $this->adminService->updateSchema($tier, $id, $dto),
-                ]);
-            });
+            return $this->runSafely(fn(): ResponseInterface => $this->remoteAdminProxy->executeOrProxy(
+                $req, $ctx, 'PUT', "/api/v1/integrations/{$id}/ai-schema",
+                fn(AppTier $t): ResponseInterface => $this->buildJsonResponse(
+                    $this->factory, ['success' => true, 'data' => $this->adminService->updateSchema($t, $id, $dto)]
+                ),
+                RemoteTierAiAdminProxyService::serializeSchemaPayload($dto)
+            ));
         });
     }
 
@@ -292,13 +297,16 @@ final readonly class AiCopilotApiController
             return $this->jsonError($this->factory, 'Access denied to AI Chat audit logs.', 403);
         }
 
-        $tier = $this->resolveAdminManagedTier($req, $ctx);
-        $detail = $this->adminService->getAuditLogDetail($tier, $id);
-        if ($detail === null) {
-            return $this->jsonError($this->factory, 'AI Chat log entry not found.', 404);
-        }
+        return $this->remoteAdminProxy->executeOrProxy(
+            $req, $ctx, 'GET', "/api/v1/logs/ai-chat/{$id}/payload",
+            function (AppTier $tier) use ($id): ResponseInterface {
+                $detail = $this->adminService->getAuditLogDetail($tier, $id);
 
-        return $this->buildJsonResponse($this->factory, ['success' => true, 'data' => $detail]);
+                return $detail === null
+                    ? $this->jsonError($this->factory, 'AI Chat log entry not found.', 404)
+                    : $this->buildJsonResponse($this->factory, ['success' => true, 'data' => $detail]);
+            }
+        );
     }
 
     private function canAdministerIntegrations(PermissionContext $ctx): bool
@@ -317,38 +325,7 @@ final readonly class AiCopilotApiController
 
     private function resolveCurrentTier(ServerRequestInterface $req, PermissionContext $ctx): AppTier
     {
-        $hdr = trim($req->getHeaderLine('X-App-Tier'));
-        if ($hdr !== '') {
-            $parsed = AppTier::tryFromProfile($hdr);
-            if ($parsed !== null && ($parsed->tierId() === $ctx->actorTierId || $ctx->actorTierId === 1)) {
-                return $parsed;
-            }
-        }
-
-        return AppTier::tryFromTierId($ctx->actorTierId) ?? AppTier::panel();
-    }
-
-    private function resolveAdminManagedTier(ServerRequestInterface $req, PermissionContext $ctx): AppTier
-    {
-        if ($ctx->actorTierId !== AppTier::panel()->tierId()) {
-            return AppTier::tryFromTierId($ctx->actorTierId) ?? AppTier::panel();
-        }
-        $q = $req->getQueryParams();
-        $candidates = [
-            $q['tier'] ?? null,
-            $q['level'] ?? null,
-            $req->getHeaderLine('X-Target-Tier'),
-            SystemLevelResolver::resolveSessionLevel(),
-            $req->getHeaderLine('X-App-Tier'),
-        ];
-        foreach ($candidates as $raw) {
-            $parsed = is_string($raw) && trim($raw) !== '' ? AppTier::tryFromProfile(trim($raw)) : null;
-            if ($parsed !== null) {
-                return $parsed;
-            }
-        }
-
-        return AppTier::panel();
+        return $this->remoteAdminProxy->resolveCurrentTier($req, $ctx);
     }
 
     /**

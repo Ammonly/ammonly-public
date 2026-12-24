@@ -8,7 +8,9 @@ namespace App\Modules\Tax\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Modules\Tax\Application\DTO\CalculateDocumentRequest;
+use App\Modules\Tax\Application\DTO\TaxEngineSettingsDto;
 use App\Modules\Tax\Application\DTO\TaxGroupDto;
 use App\Modules\Tax\Application\DTO\TaxRateDto;
 use App\Modules\Tax\Application\DTO\TaxRuleDto;
@@ -19,6 +21,7 @@ use App\Modules\Tax\Domain\Model\TaxRule;
 use App\Modules\Tax\Domain\Repository\TaxGroupRepositoryInterface;
 use App\Modules\Tax\Domain\Repository\TaxRateRepositoryInterface;
 use App\Modules\Tax\Domain\Repository\TaxRuleRepositoryInterface;
+use App\Modules\Tax\Domain\Repository\TaxSettingsRepositoryInterface;
 use App\Modules\Tax\Domain\Service\TaxDeterminationMatrix;
 use App\Modules\Tax\Domain\Service\TaxEngine;
 use App\Modules\Tax\Domain\ValueObject\DocumentTaxSummary;
@@ -43,7 +46,39 @@ final readonly class TaxApplicationService
         private TaxRuleRepositoryInterface $taxRuleRepo,
         private TaxEngine $taxEngine,
         private TaxDeterminationMatrix $determinationMatrix,
+        private ?TaxSettingsRepositoryInterface $settingsRepo = null,
     ) {
+    }
+
+    /**
+     * @return array{
+     *     default_price_mode: string,
+     *     wht_enabled: bool,
+     *     rounding_strategy: string,
+     *     math_rounding_mode: string
+     * }
+     */
+    public function getEngineSettings(): array
+    {
+        if ($this->settingsRepo !== null) {
+            return $this->settingsRepo->loadSettings();
+        }
+        $priceMode = RuntimeSettingResolver::getString('tax_default_price_mode');
+        $strategy = RuntimeSettingResolver::getString('tax_rounding_strategy');
+        $mathMode = RuntimeSettingResolver::getString('tax_math_rounding_mode');
+
+        return [
+            'default_price_mode' => in_array($priceMode, ['exclusive', 'inclusive'], true) ? $priceMode : 'exclusive',
+            'wht_enabled'        => RuntimeSettingResolver::getBool('tax_wht_enabled', default: true),
+            'rounding_strategy'  => in_array($strategy, ['line_level', 'header_level'], true)
+                ? $strategy : 'line_level',
+            'math_rounding_mode' => in_array($mathMode, ['half_up', 'half_even'], true) ? $mathMode : 'half_up',
+        ];
+    }
+
+    public function saveEngineSettings(TaxEngineSettingsDto $dto): bool
+    {
+        return $this->settingsRepo !== null && $this->settingsRepo->saveSettings($dto->toSettingsArray());
     }
 
     /**
@@ -254,8 +289,11 @@ final readonly class TaxApplicationService
             ? $this->taxRateRepo->findById($request->shippingTaxRateId)
             : $defaultRate;
 
-        $strategy = RoundingStrategy::tryFrom($request->roundingStrategy) ?? RoundingStrategy::LINE_LEVEL;
-        $method = RoundingMethod::tryFrom($request->roundingMethod) ?? RoundingMethod::HALF_UP;
+        $cfg = $this->getEngineSettings();
+        $rawStrategy = $request->roundingStrategy !== '' ? $request->roundingStrategy : $cfg['rounding_strategy'];
+        $rawMethod = $request->roundingMethod !== '' ? $request->roundingMethod : $cfg['math_rounding_mode'];
+        $strategy = RoundingStrategy::tryFrom($rawStrategy) ?? RoundingStrategy::LINE_LEVEL;
+        $method = RoundingMethod::tryFrom($rawMethod) ?? RoundingMethod::HALF_UP;
 
         return $this->taxEngine->calculateDocument(
             items: $items,

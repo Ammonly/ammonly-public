@@ -19,7 +19,7 @@
         {% set qs_parts = qs_parts|merge(['return_url=' ~ (return_url|url_encode)]) %}
     {% endif %}
     {% set base_qs = qs_parts|join('&') %}
-    {% set use_inline_pills = views_list|length <= 3 %}
+    {% set use_inline_pills = has_multi_views and (views_list|length <= 3) %}
     {% set fallback_rv = {
         'slug': active_record_view_slug|default('summary_360'),
         'label': '360° View',

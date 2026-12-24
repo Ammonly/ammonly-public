@@ -362,7 +362,15 @@ VALUES
 ('record_360_timeline_default_limit', '10', 'integer', 0, 0, 'Default items per page in Unified 360 Timeline',
  'general', 'RecordTimelineRollupResolver::resolveUnifiedTimeline()', 1, 1),
 ('record_360_relation_default_limit', '5', 'integer', 0, 0, 'Default items per page in 360 right-column tabs',
- 'general', 'Relation360BlockConfigApplier::apply()', 1, 1);
+ 'general', 'Relation360BlockConfigApplier::apply()', 1, 1),
+('tax_default_price_mode', 'exclusive', 'string', 0, 0, 'Default tax price mode (exclusive or inclusive)',
+ 'general', 'TaxApplicationService::getEngineSettings()', 1, 1),
+('tax_wht_enabled', '1', 'boolean', 0, 0, 'Enable cross-border withholding tax (WHT) deductions',
+ 'general', 'TaxApplicationService::getEngineSettings()', 1, 1),
+('tax_rounding_strategy', 'line_level', 'string', 0, 0, 'Tax rounding strategy (line_level or header_level)',
+ 'general', 'TaxApplicationService::getEngineSettings()', 1, 1),
+('tax_math_rounding_mode', 'half_up', 'string', 0, 0, 'Tax mathematical rounding mode (half_up or half_even)',
+ 'general', 'TaxApplicationService::getEngineSettings()', 1, 1);
 
 
 -- Required baseline UiType catalog;

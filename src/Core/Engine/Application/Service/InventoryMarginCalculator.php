@@ -44,10 +44,14 @@ final class InventoryMarginCalculator
 
         $discPct = self::parseStrictField($item, 'discount_percent', BigDecimal::zero());
         $discRules = $fieldRules['discount_percent'] ?? [];
-        $minDisc = self::ruleDecimalOrDefault($discRules, 'min', BigDecimal::zero());
-        $maxDisc = self::ruleDecimalOrDefault($discRules, 'max', BigDecimal::of('100'));
+        $minDisc = self::clampPercent(self::ruleDecimalOrDefault($discRules, 'min', BigDecimal::zero()));
+        $maxDisc = self::clampPercent(self::ruleDecimalOrDefault($discRules, 'max', BigDecimal::of('100')));
         if ($discPct->isLessThan($minDisc) || $discPct->isGreaterThan($maxDisc)) {
-            throw new InvalidArgumentException('Inventory line item discount percent must be between 0 and 100.');
+            throw new InvalidArgumentException(sprintf(
+                'Inventory line item discount percent must be between %s and %s.',
+                $minDisc->__toString(),
+                $maxDisc->__toString()
+            ));
         }
     }
 
@@ -62,16 +66,18 @@ final class InventoryMarginCalculator
             if ($val->isLessThan(BigDecimal::of((string) $rules['min']))) {
                 throw new InvalidArgumentException($defaultError);
             }
-            return;
+        } elseif (empty($rules['allow_negative'])) {
+            $violated = $strictlyPositiveByDefault
+                ? !$val->isGreaterThan(BigDecimal::zero())
+                : $val->isLessThan(BigDecimal::zero());
+            if ($violated) {
+                throw new InvalidArgumentException($defaultError);
+            }
         }
-        if (!empty($rules['allow_negative'])) {
-            return;
-        }
-        $violated = $strictlyPositiveByDefault
-            ? !$val->isGreaterThan(BigDecimal::zero())
-            : $val->isLessThan(BigDecimal::zero());
-        if ($violated) {
-            throw new InvalidArgumentException($defaultError);
+        $exceedsMax = isset($rules['max']) && is_numeric($rules['max'])
+            && $val->isGreaterThan(BigDecimal::of((string) $rules['max']));
+        if ($exceedsMax) {
+            throw new InvalidArgumentException('Inventory line item exceeds maximum allowed value.');
         }
     }
 
@@ -109,9 +115,14 @@ final class InventoryMarginCalculator
 
         $netAmount = $qty->multipliedBy($unitPrice)->toScale(self::SCALE_MONEY, RoundingMode::HalfUp);
         if ($netAmount->isNegative()) {
-            $discountAmount = BigDecimal::zero();
-            $discountPct = BigDecimal::zero();
-            $priceAfterDiscount = $netAmount;
+            [$absDiscount, $discountPct] = $this->resolveDiscountValues(
+                $item,
+                $netAmount->abs(),
+                $discountPct,
+                $enableDiscounts
+            );
+            $discountAmount = $absDiscount->isZero() ? BigDecimal::zero() : $absDiscount->negated();
+            $priceAfterDiscount = $netAmount->minus($discountAmount)->toScale(self::SCALE_MONEY, RoundingMode::HalfUp);
         } else {
             [$discountAmount, $discountPct] = $this->resolveDiscountValues(
                 $item,
@@ -123,7 +134,7 @@ final class InventoryMarginCalculator
                 $netAmount->minus($discountAmount)->toScale(self::SCALE_MONEY, RoundingMode::HalfUp)
             );
         }
-        $unitPriceAfterDiscount = $priceAfterDiscount->dividedBy($qty->abs(), self::SCALE_MONEY, RoundingMode::HalfUp);
+        $unitPriceAfterDiscount = $priceAfterDiscount->dividedBy($qty, self::SCALE_MONEY, RoundingMode::HalfUp);
         [$taxPct, $taxAmount] = $this->resolveTaxValues($item, $priceAfterDiscount, $taxPct, $enableTaxes);
         $grossAmount = $enableTaxes
             ? $priceAfterDiscount->plus($taxAmount)->toScale(self::SCALE_MONEY, RoundingMode::HalfUp)
@@ -238,7 +249,7 @@ final class InventoryMarginCalculator
             return [BigDecimal::zero(), BigDecimal::zero()];
         }
 
-        $rawDiscountAmount = self::maxZero(self::decimal($item['discount_amount'] ?? '0'));
+        $rawDiscountAmount = self::decimal($item['discount_amount'] ?? '0')->abs();
         $boundedAmount = $rawDiscountAmount->isGreaterThan($netAmount) ? $netAmount : $rawDiscountAmount;
         $discountMode = (string) ($item['discount_mode'] ?? '');
         $hundred = BigDecimal::of('100');

@@ -189,8 +189,10 @@
     'lbl_toggle': lbl_toggle
 }, with_context = false) }}
 
-{# 2. Unified Calendar Block (Circular Count, Hover Row Actions / 3-Dots & Mini-Pagination) #}
-{% if 'system:upcoming_tasks' not in hidden_blocks %}
+{# 2. Unified Calendar Block (Shown Only When Calendar Is Supported in Tier & Module) #}
+{% set show_cal_rail = (rail.supports_calendar_rail is not defined or rail.supports_calendar_rail)
+    and ('system:upcoming_tasks' not in hidden_blocks) %}
+{% if show_cal_rail %}
     {% set cal_expanded = 'system:upcoming_tasks' in expanded_blocks %}
     {% set cal_cnt_cls = tasks_count == 0
         ? 'engine-r360-count-circle--zero' : 'engine-r360-count-circle--spotlight' %}

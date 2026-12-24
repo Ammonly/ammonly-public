@@ -322,8 +322,8 @@ final class MetadataCatalogSyncService
 
     private function isAllowedCatalogMutation(string $trimmed, bool $isProfileSql): bool
     {
-        $delRx = '/^\s*DELETE\s+FROM\s+`?(\w+_core_(?:module|section|field|filter|picklist_value|menu)_records)`?'
-            . '\s+WHERE\s+\S/is';
+        $delRx = '/^\s*DELETE\s+FROM\s+`?(\w+_core_(?:module|section|field|filter|'
+            . 'picklist_value|record_view|menu)_records)`?\s+WHERE\s+\S/is';
         if (preg_match($delRx, $trimmed, $dm) === 1) {
             return $this->extractRegisteredTablePrefix($dm[1]) !== null;
         }

@@ -21,6 +21,7 @@ use App\Core\Engine\Domain\Exception\RecordNotFoundException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Presentation\Api\Dto\GenerateAvatarRequestDto;
+use App\Core\Engine\Presentation\Api\Dto\UploadAvatarRequestDto;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Exception;
@@ -80,10 +81,12 @@ final readonly class AvatarApiController
             return $this->jsonError($this->psr17, self::ERR_AUTH_REQUIRED, 401);
         }
         try {
-            if (!$this->canViewCatalog($ctx)) {
+            [$moduleId, $recordId, $rawModule] = $this->extractCatalogQueryTargets($request, $ctx);
+            $hasExplicitTarget = $moduleId !== null || ($rawModule !== null && $rawModule !== '');
+            $targetModule = $hasExplicitTarget ? $this->resolveTargetModuleName($rawModule, $moduleId) : null;
+            if (!$this->canViewCatalog($ctx, $targetModule, $hasExplicitTarget)) {
                 throw new PermissionDeniedException(self::ERR_ACCESS_DENIED);
             }
-            [$moduleId, $recordId] = $this->extractCatalogQueryTargets($request, $ctx);
             $result = $this->catalogService->getCatalog($moduleId, $recordId);
             $payload = isset($result['catalog']) ? $result : [
                 'catalog'       => $result,
@@ -99,11 +102,11 @@ final readonly class AvatarApiController
         }
     }
 
-    /** @return array{0: int|null, 1: int|null} */
+    /** @return array{0: int|null, 1: int|null, 2: string|null} */
     private function extractCatalogQueryTargets(?ServerRequestInterface $request, PermissionContext $ctx): array
     {
         if ($request === null) {
-            return [null, null];
+            return [null, null, null];
         }
         $params = $request->getQueryParams();
         $rawTier = $params['tier'] ?? ($params['level'] ?? null);
@@ -112,8 +115,10 @@ final readonly class AvatarApiController
         }
         $moduleId = isset($params['module_id']) && is_numeric($params['module_id']) ? (int) $params['module_id'] : null;
         $recordId = isset($params['record_id']) && is_numeric($params['record_id']) ? (int) $params['record_id'] : null;
+        $rawMod = isset($params['module']) && is_string($params['module']) ? trim($params['module']) : null;
+        $module = ($rawMod !== null && preg_match('/^[a-zA-Z0-9_.-]{1,64}$/D', $rawMod) === 1) ? $rawMod : null;
 
-        return [$moduleId, $recordId];
+        return [$moduleId, $recordId, $module];
     }
 
     /** Generates a new unique DiceBear SVG avatar. */
@@ -168,7 +173,7 @@ final readonly class AvatarApiController
         }
     }
 
-    /** Uploads and processes a photo image for user avatar. */
+    /** Uploads and processes a photo image for user or module record avatar/logo. */
     public function uploadPhoto(
         ServerRequestInterface $request,
         ?PermissionContext $context = null,
@@ -177,17 +182,37 @@ final readonly class AvatarApiController
         if ($ctx === null || !$ctx->isAuthenticated()) {
             return $this->jsonError($this->psr17, self::ERR_AUTH_REQUIRED, 401);
         }
-        $params = $request->getQueryParams();
-        $rawModule = isset($params['module']) && is_string($params['module']) ? trim($params['module']) : null;
-        $moduleId = isset($params['module_id']) && is_numeric($params['module_id']) ? (int) $params['module_id'] : null;
-        $recordId = isset($params['record_id']) && is_numeric($params['record_id']) ? (int) $params['record_id'] : null;
-        $targetModule = $this->resolveTargetModuleName($rawModule, $moduleId);
-        $err = $this->authorizeAvatarMutationTarget($ctx, $targetModule, $recordId);
-        if ($err !== null) {
-            return $err;
+        $authErr = $this->validateAndAuthorizeUploadPhoto($request, $ctx);
+        if ($authErr !== null) {
+            return $authErr;
         }
 
         return $this->processUploadedAvatarFile($request);
+    }
+
+    private function validateAndAuthorizeUploadPhoto(
+        ServerRequestInterface $request,
+        PermissionContext $ctx,
+    ): ?ResponseInterface {
+        $valResult = $this->validationService->validateRequest($request, UploadAvatarRequestDto::class);
+        $bodyDto = $valResult->getDto();
+        if (!$valResult->isValid() || !($bodyDto instanceof UploadAvatarRequestDto)) {
+            return $this->jsonError($this->psr17, $valResult->getFirstError() ?? 'Invalid upload target.', 422);
+        }
+        $query = $request->getQueryParams();
+        $mergedDto = new UploadAvatarRequestDto(
+            moduleId: $bodyDto->moduleId ?? ($query['module_id'] ?? null),
+            recordId: $bodyDto->recordId ?? ($query['record_id'] ?? null),
+            module: $bodyDto->resolvedModule()
+                ?? (isset($query['module']) && is_string($query['module']) ? trim($query['module']) : null),
+        );
+        $mergedResult = $this->validationService->validateDto($mergedDto);
+        if (!$mergedResult->isValid()) {
+            return $this->jsonError($this->psr17, $mergedResult->getFirstError() ?? 'Invalid upload target.', 422);
+        }
+        $targetModule = $this->resolveTargetModuleName($mergedDto->resolvedModule(), $mergedDto->resolvedModuleId());
+
+        return $this->authorizeAvatarMutationTarget($ctx, $targetModule, $mergedDto->resolvedRecordId());
     }
 
     private function processUploadedAvatarFile(ServerRequestInterface $request): ResponseInterface
@@ -217,13 +242,16 @@ final readonly class AvatarApiController
     ): ?ResponseInterface {
         $allowed = false;
         if ($this->guard !== null && $targetModule !== null && $this->isAvatarTierPermitted($targetModule, $ctx)) {
-            $isSelfUserProfile = $recordId !== null
-                && $recordId > 0
-                && $recordId === $ctx->actorUserId
-                && in_array($targetModule, self::USER_SELF_MODULES, true);
-            $hasEdit = $this->guard->canAction($ctx, 'edit', $targetModule);
-            $hasRecord = $this->canEditAvatarTargetRecord($ctx, $targetModule, $recordId);
-            $allowed = $isSelfUserProfile || ($hasEdit && $hasRecord);
+            if ($recordId !== null && $recordId > 0) {
+                $isSelfUserProfile = $recordId === $ctx->actorUserId
+                    && in_array($targetModule, self::USER_SELF_MODULES, true);
+                $hasEdit = $this->guard->canAction($ctx, 'edit', $targetModule);
+                $allowed = $isSelfUserProfile
+                    || ($hasEdit && $this->canEditAvatarTargetRecord($ctx, $targetModule, $recordId));
+            } else {
+                $allowed = $this->guard->canAction($ctx, 'create', $targetModule)
+                    || $this->guard->canAction($ctx, 'edit', $targetModule);
+            }
         }
 
         return $allowed ? null : $this->jsonError($this->psr17, self::ERR_ACCESS_DENIED, 403);
@@ -279,13 +307,25 @@ final readonly class AvatarApiController
         return $resolved;
     }
 
-    private function canViewCatalog(PermissionContext $ctx): bool
-    {
-        if ($this->guard === null) {
+    private function canViewCatalog(
+        PermissionContext $ctx,
+        ?string $targetModule = null,
+        bool $hasExplicitTarget = false,
+    ): bool {
+        if (
+            $this->guard === null
+            || ($hasExplicitTarget && ($targetModule === null || !$this->isAvatarTierPermitted($targetModule, $ctx)))
+        ) {
             return false;
         }
+        $hasTargetAccess = $targetModule !== null
+            && ($this->guard->canView($ctx, 'module', $targetModule)
+                || $this->guard->canView($ctx, $targetModule, $targetModule)
+                || $this->guard->canAction($ctx, 'create', $targetModule)
+                || $this->guard->canAction($ctx, 'edit', $targetModule));
 
-        return $this->guard->canView($ctx, 'users', 'users')
+        return $hasTargetAccess
+            || $this->guard->canView($ctx, 'users', 'users')
             || $this->guard->canView($ctx, 'dashboard', 'dashboard');
     }
 

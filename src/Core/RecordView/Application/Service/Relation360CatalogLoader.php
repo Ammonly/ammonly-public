@@ -61,6 +61,20 @@ final class Relation360CatalogLoader implements ResettableCacheInterface
         return null;
     }
 
+    /** @return array<string, array<string, mixed>> */
+    public function findActiveModulesByName(PDO $pdo, string $prefix): array
+    {
+        $map = [];
+        foreach ($this->activeModuleRows($pdo, $prefix) as $row) {
+            $name = strtolower(trim((string) ($row['name'] ?? '')));
+            if ($name !== '') {
+                $map[$name] = $row;
+            }
+        }
+
+        return $map;
+    }
+
     /**
      * Active module rows of one tier, read once per connection and request: a 360 view resolves the source
      * module, every relation target and every parent link, which used to cost one catalog query each.
@@ -72,19 +86,41 @@ final class Relation360CatalogLoader implements ResettableCacheInterface
         self::$moduleRows ??= new WeakMap();
         $byPrefix = self::$moduleRows[$pdo] ?? [];
         if (!isset($byPrefix[$prefix])) {
-            $modTable = $prefix . 'core_module_records';
-            $byPrefix[$prefix] = SqlTableSchemaHelper::getTableColumns($pdo, $modTable) === []
-                ? []
-                : $this->safeFetch(
-                    $pdo,
-                    'SELECT `id`, `name`, `label`, `table_name`, `route_url`, `icon_class` FROM '
-                    . SqlIdentifierValidator::quote($modTable) . ' WHERE `is_active` = 1 ORDER BY `id` ASC',
-                    []
-                );
+            $byPrefix[$prefix] = $this->queryActiveModuleRows($pdo, $prefix . 'core_module_records');
             self::$moduleRows[$pdo] = $byPrefix;
         }
 
         return $byPrefix[$prefix];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function queryActiveModuleRows(PDO $pdo, string $modTable): array
+    {
+        $cols = SqlTableSchemaHelper::getTableColumns($pdo, $modTable);
+        if ($cols === []) {
+            return [];
+        }
+        $sel = ['`id`', '`name`'];
+        foreach (['label', 'table_name', 'route_url', 'icon_class', 'type', 'has_inventory'] as $optCol) {
+            if (isset($cols[$optCol])) {
+                $sel[] = SqlIdentifierValidator::quote($optCol);
+            }
+        }
+        $whereParts = [];
+        if (isset($cols['is_active'])) {
+            $whereParts[] = '`is_active` = 1';
+        }
+        if (isset($cols['special_access'])) {
+            $whereParts[] = '`special_access` = 1';
+        }
+        $where = $whereParts !== [] ? ' WHERE ' . implode(' AND ', $whereParts) : '';
+
+        return $this->safeFetch(
+            $pdo,
+            'SELECT ' . implode(', ', $sel) . ' FROM '
+            . SqlIdentifierValidator::quote($modTable) . $where . ' ORDER BY `id` ASC',
+            []
+        );
     }
 
     /** @param array<string, mixed>|null $modRow */

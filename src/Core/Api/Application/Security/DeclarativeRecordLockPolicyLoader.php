@@ -110,6 +110,17 @@ final class DeclarativeRecordLockPolicyLoader implements ResettableCacheInterfac
         return $policies[$lowerValue] ?? null;
     }
 
+    public static function isBootstrapFiscalLockOption(string $picklistName, string $optionValue): bool
+    {
+        $valKey = strtolower(trim($optionValue));
+        if ($valKey === '') {
+            return false;
+        }
+        $policies = self::loadBootstrapPolicies($picklistName);
+
+        return !empty($policies[$valKey]['fiscal_lock']);
+    }
+
     /** @return ModuleLockMeta */
     private function loadModuleLockMetaFromDb(string $moduleName): array
     {

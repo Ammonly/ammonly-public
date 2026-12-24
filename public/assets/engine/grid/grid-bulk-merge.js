@@ -33,10 +33,10 @@
     function isSafeHtmxPath(url) {
         const str = String(url || "").trim();
         if (!str.startsWith("/") || str.startsWith("//")) return false;
-        const base = globalThis.AmmonlyUtils?.resolveBasePath?.()
-            || document.body?.dataset?.basePath
-            || document.body?.dataset?.tierPrefix
-            || "";
+        const rawBase = typeof globalThis.AmmonlyUtils?.resolveBasePath === "function"
+            ? globalThis.AmmonlyUtils.resolveBasePath()
+            : (document.body?.dataset?.basePath ?? "");
+        const base = /^[a-z]+_$/i.test(String(rawBase).trim()) ? "" : String(rawBase).trim();
         if (str.startsWith("/htmx/") || (base !== "" && str.startsWith(`${base}/htmx/`))) return true;
         const seg = /^\/([a-z0-9_-]+)\/htmx\//.exec(str)?.[1] || "";
         return Boolean(seg && globalThis.AmmonlyUtils?.isValidTierSlug?.(seg));

@@ -171,6 +171,7 @@
         globalThis.AmmonlyCounterpartyRoles?.initAll?.(modalEl);
         globalThis.AmmonlyRecordFieldsCustomizer?.init?.(modalEl);
         globalThis.AmmonlyCalendarCreateSplitPreview?.init?.(modalEl);
+        globalThis.AmmonlyAvatarPicker?.init?.(modalEl);
         const modalForm = modalEl.querySelector('#record-modal-form') || modalEl.querySelector('form');
         if (modalForm) {
             FormSync()?.initUnifiedFormContainers?.(modalForm);
@@ -181,8 +182,14 @@
     }
 
     function detectModalBasePath() {
+        if (typeof globalThis.AmmonlyUtils?.resolveBasePath === 'function') {
+            return globalThis.AmmonlyUtils.resolveBasePath();
+        }
         const ds = typeof document !== 'undefined' ? document.body?.dataset : null;
-        if (ds?.basePath || ds?.tierPrefix) return ds.basePath || ds.tierPrefix;
+        if (ds?.basePath !== undefined) {
+            const clean = String(ds.basePath || '').trim();
+            return /^[a-z]+_$/i.test(clean) ? '' : clean;
+        }
         const locMatch = /^\/(panel|crm|helpdesk|shop)(\/|$)/i.exec(String(globalThis.location?.pathname || ''));
         return locMatch ? `/${locMatch[1].toLowerCase()}` : '';
     }

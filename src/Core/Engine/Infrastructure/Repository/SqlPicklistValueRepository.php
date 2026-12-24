@@ -52,15 +52,22 @@ final class SqlPicklistValueRepository implements PicklistValueRepositoryInterfa
         $this->tablePrefix = $prefix;
     }
 
-    public static function clearCache(): void
-    {
-        self::$picklistCache = [];
-        self::$valueCache = [];
-    }
+    public static function clearCache(): void { self::$picklistCache = []; self::$valueCache = []; }
 
-    public static function resetMemoryState(): void
+    public static function resetMemoryState(): void { self::clearCache(); }
+
+    public function findPicklistName(int $picklistId): string
     {
-        self::clearCache();
+        $rawTable = $this->tablePrefix . 'core_picklist_records';
+        if (!isset(SqlTableSchemaHelper::getTableColumns($this->pdo, $rawTable)['name'])) {
+            return '';
+        }
+        $quoted = SqlIdentifierValidator::quote($rawTable);
+        $stmt = $this->pdo->prepare("SELECT `name` FROM {$quoted} WHERE `id` = :id");
+        $stmt->execute([':id' => $picklistId]);
+        $val = $stmt->fetchColumn();
+
+        return is_string($val) ? trim($val) : '';
     }
 
     private function picklistValueTableName(): string

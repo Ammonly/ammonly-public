@@ -64,7 +64,7 @@ final readonly class PrefixGeneratorService
             }
 
             $seriesKey = $this->resolveDynamicSeriesKey($rule, $fields, $inputData, $effectiveNow);
-            $allocatedNumber = $this->acquireSynchronizedNextNumber($rule->id, $effectiveNow, $seriesKey);
+            $allocatedNumber = $this->acquireSynchronizedNextNumber($rule->id, $effectiveNow, $seriesKey, $rule);
             $generatedCode = $this->buildPrefixString($rule, $allocatedNumber, $fields, $inputData, $effectiveNow);
 
             $inputData[$targetField->fieldKey] = $generatedCode;
@@ -129,7 +129,7 @@ final readonly class PrefixGeneratorService
         $effectiveNow = $now ?? new DateTimeImmutable();
         $rule = $prefixRules[0];
         $seriesKey = $this->resolveDynamicSeriesKey($rule, $fields, $data, $effectiveNow);
-        $allocated = $this->acquireSynchronizedNextNumber($rule->id, $effectiveNow, $seriesKey);
+        $allocated = $this->acquireSynchronizedNextNumber($rule->id, $effectiveNow, $seriesKey, $rule);
 
         return $this->buildPrefixString($rule, $allocated, $fields, $data, $effectiveNow);
     }
@@ -137,22 +137,28 @@ final readonly class PrefixGeneratorService
     /**
      * Generates and increments the next formatted prefix string for a given module ID.
      *
-     * @param int    $moduleId Module primary key ID.
-     * @param string $fieldKey Optional field key hint.
+     * @param int                    $moduleId Module primary key ID.
+     * @param string                 $fieldKey Optional field key hint.
+     * @param DateTimeImmutable|null $now      Optional point in time.
      * @return string|null Generated prefix string or null when no active rule exists.
      */
-    public function generateNextValue(int $moduleId, string $fieldKey = ''): ?string
-    {
+    public function generateNextValue(
+        int $moduleId,
+        string $fieldKey = '',
+        ?DateTimeImmutable $now = null,
+    ): ?string {
         $prefixRules = $this->prefixRepo->findActiveByModule($moduleId);
         if ($prefixRules === []) {
             return null;
         }
 
-        $now = new DateTimeImmutable();
+        $effectiveNow = $now ?? new DateTimeImmutable();
         $rule = $prefixRules[0];
-        $allocatedNumber = $this->acquireSynchronizedNextNumber($rule->id, $now);
+        $input = $fieldKey !== '' ? [$fieldKey => ''] : [];
+        $seriesKey = $this->resolveDynamicSeriesKey($rule, [], $input, $effectiveNow);
+        $allocatedNumber = $this->acquireSynchronizedNextNumber($rule->id, $effectiveNow, $seriesKey, $rule);
 
-        return $this->buildPrefixString($rule, $allocatedNumber, [], $fieldKey !== '' ? [$fieldKey => ''] : [], $now);
+        return $this->buildPrefixString($rule, $allocatedNumber, [], $input, $effectiveNow);
     }
 
     /**
@@ -161,10 +167,13 @@ final readonly class PrefixGeneratorService
     private function acquireSynchronizedNextNumber(
         int $ruleId,
         DateTimeImmutable $now,
-        string $seriesKey = ''
+        string $seriesKey = '',
+        ?PrefixMetadata $rule = null,
     ): int {
         $useSeries = $seriesKey !== '' && $this->prefixRepo instanceof SeriesAwarePrefixRepositoryInterface;
-        $lockKey = $useSeries ? "prefix:rule:{$ruleId}:{$seriesKey}" : "prefix:rule:{$ruleId}";
+        $periodKey = $rule !== null ? $this->resolvePeriodKey($rule->resetFrequency, $now) : '';
+        $periodSuffix = ($periodKey !== '' && $periodKey !== $seriesKey) ? ":{$periodKey}" : '';
+        $lockKey = $useSeries ? "prefix:rule:{$ruleId}:{$seriesKey}{$periodSuffix}" : "prefix:rule:{$ruleId}";
         $acquirer = function () use ($useSeries, $ruleId, $seriesKey, $now): int {
             /** @var SeriesAwarePrefixRepositoryInterface $seriesRepo */
             $seriesRepo = $this->prefixRepo;
@@ -200,12 +209,7 @@ final readonly class PrefixGeneratorService
                 }
             }
         }
-        $periodKey = match (strtolower($rule->resetFrequency)) {
-            'yearly' => $now->format('Y'),
-            'monthly' => $now->format('Y-m'),
-            'daily' => $now->format('Y-m-d'),
-            default => '',
-        };
+        $periodKey = $this->resolvePeriodKey($rule->resetFrequency, $now);
         if (!$hasDynamicTag) {
             return $periodKey;
         }
@@ -217,9 +221,18 @@ final readonly class PrefixGeneratorService
         );
         $resolved = $this->interpolatePattern($stripped, $rule, '', $fields, $data, $now);
         $baseKey = trim($resolved, '/-_ ');
-        $parts = array_filter([$baseKey, $periodKey], static fn(string $p): bool => $p !== '');
 
-        return substr(implode(':', $parts), 0, 120);
+        return $baseKey !== '' ? substr($baseKey, 0, 120) : $periodKey;
+    }
+
+    private function resolvePeriodKey(string $resetFrequency, DateTimeImmutable $now): string
+    {
+        return match (strtolower(trim($resetFrequency))) {
+            'yearly', 'annual' => $now->format('Y'),
+            'monthly' => $now->format('Y-m'),
+            'daily' => $now->format('Y-m-d'),
+            default => '',
+        };
     }
 
     /**

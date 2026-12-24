@@ -87,12 +87,20 @@ final readonly class PicklistBadgeMetadataResolver
         }
     }
 
+    public static function isChoiceDictionaryField(FieldMetadata $field): bool
+    {
+        return in_array($field->uitypeName, ['multi_select', '6015'], true)
+            || self::isPicklistField($field);
+    }
+
     private static function isPicklistField(FieldMetadata $field): bool
     {
         return !$field->hasRelation()
             && (
                 in_array($field->uitypeName, [
-                    'single_select', 'picklist', 'badge_status', 'boolean_toggle', 'tree_select',
+                    'single_select', 'picklist', 'badge_status', 'boolean_toggle',
+                    'tree_select', 'tree_categories', 'hierarchical_tree',
+                    'special_access', 'record_status',
                 ], true)
                 || ($field->picklistId ?? 0) > 0
                 || $field->filterOptions !== []

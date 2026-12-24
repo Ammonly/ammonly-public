@@ -25,6 +25,11 @@ interface RecordViewRepositoryInterface
     public function findActiveForModule(string $moduleName, ?string $tablePrefix = null): array;
 
     /**
+     * Checks whether any record view rows (active or disabled) exist in storage for `$moduleName`.
+     */
+    public function hasAnyDefinitionsForModule(string $moduleName, ?string $tablePrefix = null): bool;
+
+    /**
      * Reads the persisted user-selected record view slug for `$moduleName`, or null if unset.
      */
     public function readUserPreferredView(int $userId, string $moduleName, ?string $tablePrefix = null): ?string;

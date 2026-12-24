@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Application\Security\DeclarativeRecordLockPolicyLoader;
 use App\Core\Api\Application\Security\DeclarativeRecordStateLockEvaluator;
 use App\Core\Engine\Application\Dto\AbstractPicklistValueDto;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -16,8 +17,17 @@ use App\Core\Engine\Domain\Repository\PicklistValueRepositoryInterface;
 use Exception;
 
 /**
- * Enforces explicit consequence confirmation when adding or removing status lock flags (`locks_record_edit`,
- * `is_lock_irreversible`) on `#19 system_picklists` values and records changes on the parent picklist's audit trail.
+ * Enforces explicit consequence confirmation when mutating status lock policy fields (`locks_record_edit`,
+ * `is_lock_irreversible`, `unlock_action`, `required_transition_action`, `lock_exempt_fields_json`), guards
+ * fiscal lock options against non-operational field exemptions, and writes full policy diffs to the audit trail.
+ *
+ * @phpstan-type NormalizedLockPolicy array{
+ *     locks: int,
+ *     irrev: int,
+ *     unlock: string|null,
+ *     transition: string|null,
+ *     exempt: list<string>
+ * }
  */
 final readonly class PicklistLockPolicyAuditService
 {
@@ -32,14 +42,28 @@ final readonly class PicklistLockPolicyAuditService
     ) {
     }
 
-    public function validateCreateConfirmation(AbstractPicklistValueDto $dto): ?string
-    {
-        $enablesLock = $dto->locksRecordEdit === 1 || $dto->isLockIrreversible === 1;
-        if ($enablesLock && $dto->confirmLockPolicyChange !== 1) {
-            return self::ERR_CONFIRMATION_REQUIRED;
+    public function validateCreateConfirmation(
+        AbstractPicklistValueDto $dto,
+        string $picklistName = '',
+        string $valueCode = '',
+        int $picklistId = 0,
+    ): ?string {
+        $resolvedName = $picklistName !== '' ? $picklistName : $this->resolvePicklistName($picklistId);
+        $policy = self::extractDtoPolicy($dto);
+        $fiscalErr = self::validateFiscalExemptions(
+            $policy['exempt'],
+            DeclarativeRecordLockPolicyLoader::isBootstrapFiscalLockOption($resolvedName, $valueCode)
+        );
+        if ($fiscalErr !== null) {
+            return $fiscalErr;
         }
+        $hasLockConfig = $policy['locks'] === 1
+            || $policy['irrev'] === 1
+            || $policy['unlock'] !== null
+            || $policy['transition'] !== null
+            || $policy['exempt'] !== [];
 
-        return null;
+        return ($hasLockConfig && $dto->confirmLockPolicyChange !== 1) ? self::ERR_CONFIRMATION_REQUIRED : null;
     }
 
     public function recordCreateAuditIfLocked(
@@ -49,13 +73,16 @@ final readonly class PicklistLockPolicyAuditService
         PermissionContext $context,
     ): void {
         DeclarativeRecordStateLockEvaluator::resetMemoryState();
-        $locks = ($dto->locksRecordEdit === 1 || $dto->isLockIrreversible === 1) ? 1 : 0;
-        $irrev = $dto->isLockIrreversible === 1 ? 1 : 0;
-        if ($locks === 0 && $irrev === 0) {
+        $policy = self::extractDtoPolicy($dto);
+        $isEmpty = $policy['locks'] === 0
+            && $policy['irrev'] === 0
+            && $policy['transition'] === null
+            && $policy['exempt'] === [];
+        if ($isEmpty) {
             return;
         }
 
-        $newSummary = self::formatPolicySummary($valueCode, $dto->label, $locks, $irrev, $dto->unlockAction);
+        $newSummary = self::formatPolicySummary($valueCode, $dto->label, $policy);
         $this->writeAuditDiff($picklistId, '(none)', $newSummary, $context);
     }
 
@@ -66,21 +93,30 @@ final readonly class PicklistLockPolicyAuditService
         int $picklistId,
         int $valueId,
         AbstractPicklistValueDto $dto,
+        string $picklistName = '',
     ): array {
-        [$newLocks, $newIrrev] = self::extractDtoLockPair($dto);
-        $hasLockRequest = $dto->hasLockPolicyInput || $newLocks === 1 || $dto->confirmLockPolicyChange === 1;
+        $newPolicy = self::extractDtoPolicy($dto);
+        $hasLockRequest = $dto->hasLockPolicyInput || $newPolicy['locks'] === 1 || $dto->confirmLockPolicyChange === 1;
         $previous = ($this->hasRealPersistenceDriver || $hasLockRequest)
             ? $this->valueRepository->findValue($valueId, $picklistId)
             : null;
 
+        $optionCode = $dto->value !== '' ? $dto->value : (string) ($previous['value'] ?? '');
+        $resolvedName = $picklistName !== '' ? $picklistName : $this->resolvePicklistName($picklistId);
+        $isFiscal = self::isFiscalOption($resolvedName, $optionCode, $previous);
+        $fiscalErr = self::validateFiscalExemptions($newPolicy['exempt'], $isFiscal);
+        if ($fiscalErr !== null) {
+            return [$fiscalErr, $previous];
+        }
+
         if ($previous === null) {
-            $needsConfirm = $hasLockRequest && $newLocks === 1 && $dto->confirmLockPolicyChange !== 1;
+            $needsConfirm = $hasLockRequest && $newPolicy['locks'] === 1 && $dto->confirmLockPolicyChange !== 1;
 
             return [$needsConfirm ? self::ERR_CONFIRMATION_REQUIRED : null, null];
         }
 
-        [$oldLocks, $oldIrrev] = self::extractRowLockPair($previous);
-        $changed = ($oldLocks !== $newLocks) || ($oldIrrev !== $newIrrev);
+        $oldPolicy = self::extractRowPolicy($previous);
+        $changed = $oldPolicy !== $newPolicy;
 
         return [($changed && $dto->confirmLockPolicyChange !== 1) ? self::ERR_CONFIRMATION_REQUIRED : null, $previous];
     }
@@ -100,12 +136,9 @@ final readonly class PicklistLockPolicyAuditService
             return;
         }
 
-        [$oldLocks, $oldIrrev] = self::extractRowLockPair($previous);
-        $oldUnlock = self::normalizeAction($previous['unlock_action'] ?? null);
-        [$newLocks, $newIrrev] = self::extractDtoLockPair($dto);
-        $newUnlock = self::normalizeAction($dto->unlockAction);
-
-        if ($oldLocks === $newLocks && $oldIrrev === $newIrrev && $oldUnlock === $newUnlock) {
+        $oldPolicy = self::extractRowPolicy($previous);
+        $newPolicy = self::extractDtoPolicy($dto);
+        if ($oldPolicy === $newPolicy) {
             return;
         }
 
@@ -115,31 +148,94 @@ final readonly class PicklistLockPolicyAuditService
 
         $this->writeAuditDiff(
             $picklistId,
-            self::formatPolicySummary($code, $oldLabel, $oldLocks, $oldIrrev, $oldUnlock),
-            self::formatPolicySummary($code, $newLabel, $newLocks, $newIrrev, $newUnlock),
+            self::formatPolicySummary($code, $oldLabel, $oldPolicy),
+            self::formatPolicySummary($code, $newLabel, $newPolicy),
             $context
         );
     }
 
-    /** @return array{0: int, 1: int} */
-    private static function extractDtoLockPair(AbstractPicklistValueDto $dto): array
+    /**
+     * @param list<string> $exemptFields
+     */
+    private static function validateFiscalExemptions(array $exemptFields, bool $isFiscal): ?string
+    {
+        if (!$isFiscal || $exemptFields === []) {
+            return null;
+        }
+        $allowed = array_flip(DeclarativeRecordStateLockEvaluator::FISCAL_OPERATIONAL_EXEMPT_FIELDS);
+        $forbidden = [];
+        foreach ($exemptFields as $field) {
+            if (!isset($allowed[$field])) {
+                $forbidden[] = $field;
+            }
+        }
+        if ($forbidden === []) {
+            return null;
+        }
+
+        return sprintf(
+            'Non-operational fiscal field(s) cannot be exempted from a fiscal status lock: %s.',
+            implode(', ', $forbidden)
+        );
+    }
+
+    /**
+     * @param array<string, mixed>|null $previous
+     */
+    private static function isFiscalOption(string $picklistName, string $optionCode, ?array $previous): bool
+    {
+        if (DeclarativeRecordLockPolicyLoader::isBootstrapFiscalLockOption($picklistName, $optionCode)) {
+            return true;
+        }
+        $rawMeta = $previous['meta_json'] ?? null;
+        if (!is_string($rawMeta) || trim($rawMeta) === '') {
+            return false;
+        }
+        $decoded = json_decode($rawMeta, true);
+
+        return is_array($decoded) && !empty($decoded['fiscal_lock']);
+    }
+
+    /** @return NormalizedLockPolicy */
+    private static function extractDtoPolicy(AbstractPicklistValueDto $dto): array
     {
         $irrev = $dto->isLockIrreversible === 1 ? 1 : 0;
         $locks = ($dto->locksRecordEdit === 1 || $irrev === 1) ? 1 : 0;
 
-        return [$locks, $irrev];
+        return [
+            'locks' => $locks,
+            'irrev' => $irrev,
+            'unlock' => self::normalizeAction($dto->unlockAction),
+            'transition' => self::normalizeAction($dto->requiredTransitionAction),
+            'exempt' => self::normalizeExemptList($dto->lockExemptFields),
+        ];
     }
 
     /**
      * @param array<string, mixed> $row
-     * @return array{0: int, 1: int}
+     * @return NormalizedLockPolicy
      */
-    private static function extractRowLockPair(array $row): array
+    private static function extractRowPolicy(array $row): array
     {
         $irrev = !empty($row['is_lock_irreversible']) ? 1 : 0;
         $locks = (!empty($row['locks_record_edit']) || $irrev === 1) ? 1 : 0;
 
-        return [$locks, $irrev];
+        return [
+            'locks' => $locks,
+            'irrev' => $irrev,
+            'unlock' => self::normalizeAction($row['unlock_action'] ?? null),
+            'transition' => self::normalizeAction($row['required_transition_action'] ?? null),
+            'exempt' => self::normalizeExemptList($row['lock_exempt_fields_json'] ?? null),
+        ];
+    }
+
+    /** @return list<string> */
+    private static function normalizeExemptList(mixed $raw): array
+    {
+        $parsed = AbstractPicklistValueDto::parseLockExemptFields($raw) ?? [];
+        sort($parsed);
+
+        return $parsed;
     }
 
     private function writeAuditDiff(
@@ -163,23 +259,34 @@ final readonly class PicklistLockPolicyAuditService
         }
     }
 
-    private static function formatPolicySummary(
-        string $code,
-        string $label,
-        int $locksEdit,
-        int $irreversible,
-        ?string $unlockAction,
-    ): string {
+    /** @param NormalizedLockPolicy $policy */
+    private static function formatPolicySummary(string $code, string $label, array $policy): string
+    {
         $header = trim($label) !== '' ? sprintf('%s (%s)', $code, trim($label)) : $code;
         $parts = [
-            'locks_record_edit=' . $locksEdit,
-            'is_lock_irreversible=' . $irreversible,
+            'locks_record_edit=' . $policy['locks'],
+            'is_lock_irreversible=' . $policy['irrev'],
         ];
-        if ($locksEdit === 1 && $irreversible === 0) {
-            $parts[] = 'unlock_action=' . ($unlockAction ?? 'force_unlock_record');
+        if ($policy['locks'] === 1 && $policy['irrev'] === 0) {
+            $parts[] = 'unlock_action=' . ($policy['unlock'] ?? 'force_unlock_record');
+        } elseif ($policy['unlock'] !== null) {
+            $parts[] = 'unlock_action=' . $policy['unlock'];
+        }
+        if ($policy['transition'] !== null) {
+            $parts[] = 'required_transition_action=' . $policy['transition'];
+        }
+        if ($policy['exempt'] !== []) {
+            $parts[] = 'lock_exempt_fields=[' . implode(',', $policy['exempt']) . ']';
         }
 
         return $header . ': ' . implode(', ', $parts);
+    }
+
+    private function resolvePicklistName(int $picklistId): string
+    {
+        return ($picklistId > 0 && $this->hasRealPersistenceDriver)
+            ? $this->valueRepository->findPicklistName($picklistId)
+            : '';
     }
 
     private static function normalizeAction(mixed $val): ?string

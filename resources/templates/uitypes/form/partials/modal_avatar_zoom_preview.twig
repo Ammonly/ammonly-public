@@ -1,0 +1,36 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/partials/modal_avatar_zoom_preview.twig
+  @description Shared root-level modal dialog for zooming an avatar or logo thumbnail.
+#}
+<div class="modal modal-blur fade"
+     id="modal-avatar-zoom-preview"
+     tabindex="-1"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="modal-avatar-zoom-title">
+    <div class="modal-dialog modal-sm modal-dialog-centered" role="document">
+        <div class="modal-content shadow-lg border-0 text-center p-3">
+            <div class="modal-header border-0 pb-0 justify-content-end p-0">
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        title="{{ 'Close'|trans|e('html_attr') }}"
+                        aria-label="{{ 'Close'|trans|e('html_attr') }}"></button>
+            </div>
+            <div class="modal-body p-2 d-flex flex-column align-items-center">
+                <div class="engine-avatar-zoom-wrapper rounded-circle border shadow mb-3">
+                    <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E"
+                         id="modal-zoom-img"
+                         class="rounded-circle w-100 h-100 object-fit-cover"
+                         alt="Avatar">
+                </div>
+                <h6 class="modal-title mb-1" id="modal-avatar-zoom-title">
+                    {{ 'avatar.preview'|trans|default('Avatar preview') }}
+                </h6>
+                <small class="text-secondary" id="modal-avatar-zoom-sub"></small>
+            </div>
+        </div>
+    </div>
+</div>

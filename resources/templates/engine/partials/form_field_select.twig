@@ -298,7 +298,15 @@
 {% elseif (field.filterOptions is defined and field.filterOptions is not empty)
     or field.uitypeName in ['single_select', 'picklist', 'badge_status']
     or (field.picklistId is defined and field.picklistId > 0) %}
-    {% set current_selected_val = record[field.fieldKey]|default(field.defaultValue) %}
+    {% set raw_select_key = field.fieldKey ~ '_raw' %}
+    {% set is_existing_rec = (view_mode is defined and view_mode in ['edit', 'detail'])
+        or (record is defined and record.id is defined) %}
+    {% set raw_candidate = (record is defined and record[raw_select_key] is defined)
+        ? record[raw_select_key]
+        : (record[field.fieldKey] ?? null) %}
+    {% set current_selected_val = is_existing_rec
+        ? raw_candidate
+        : ((raw_candidate ~ '') != '' ? raw_candidate : field.defaultValue) %}
     {% set filter_opts = field.filterOptions|default({}) %}
     {% if view_mode is defined and view_mode == 'detail' %}
         {% set fallback_opt = filter_opts[current_selected_val ~ '']|default(current_selected_val|default('-')) %}

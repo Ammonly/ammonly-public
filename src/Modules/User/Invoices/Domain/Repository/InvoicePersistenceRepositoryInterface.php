@@ -56,6 +56,14 @@ interface InvoicePersistenceRepositoryInterface
     /** @return list<array<string, mixed>> */
     public function findAcceptedAdvancesForOrder(int $orderId): array;
 
+    /**
+     * Returns all accepted advance invoices (`ZAL`) and advance corrections (`KOR_ZAL`) for an order,
+     * including advances already linked to a settlement (`ROZ`) invoice.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function findAllAcceptedOrderAdvances(int $orderId): array;
+
     /** @return list<array<string, mixed>> */
     public function findAdvanceAllocationsForSettlement(int $settlementInvoiceId): array;
 

@@ -26,6 +26,14 @@ abstract class AbstractPicklistValueDto
 {
     public const array ALLOWED_STAGE_CATEGORIES = ['open', 'won', 'lost', 'cancelled', 'on_hold'];
 
+    private const array LOCK_POLICY_PAYLOAD_KEYS = [
+        'locksRecordEdit' => true, 'locks_record_edit' => true,
+        'isLockIrreversible' => true, 'is_lock_irreversible' => true,
+        'requiredTransitionAction' => true, 'required_transition_action' => true,
+        'unlockAction' => true, 'unlock_action' => true,
+        'lockExemptFields' => true, 'lock_exempt_fields' => true, 'lock_exempt_fields_json' => true,
+    ];
+
     #[Required(message: 'Label is required.')]
     #[Length(min: 1, max: 128)]
     public string $label = '';
@@ -160,14 +168,14 @@ abstract class AbstractPicklistValueDto
     /** @param array<string|int, mixed> $payload */
     private function hydrateLockPolicyMetadata(array $payload): void
     {
-        $hasLocksKey = array_key_exists('locksRecordEdit', $payload) || array_key_exists('locks_record_edit', $payload);
-        $hasIrrevKey = array_key_exists('isLockIrreversible', $payload)
+        $hasLocks = array_key_exists('locksRecordEdit', $payload) || array_key_exists('locks_record_edit', $payload);
+        $hasIrrev = array_key_exists('isLockIrreversible', $payload)
             || array_key_exists('is_lock_irreversible', $payload);
-        $this->hasLockPolicyInput = $hasLocksKey || $hasIrrevKey;
-        if ($hasLocksKey) {
+        $this->hasLockPolicyInput = array_intersect_key($payload, self::LOCK_POLICY_PAYLOAD_KEYS) !== [];
+        if ($hasLocks) {
             $this->locksRecordEdit = !empty($payload['locksRecordEdit'] ?? $payload['locks_record_edit']) ? 1 : 0;
         }
-        if ($hasIrrevKey) {
+        if ($hasIrrev) {
             $this->isLockIrreversible = !empty(
                 $payload['isLockIrreversible'] ?? $payload['is_lock_irreversible']
             ) ? 1 : 0;

@@ -89,6 +89,7 @@ final readonly class InvoiceApprovalAndIssuanceService
             }
             $this->immutableGuard->assertUpdateAllowed($invoice, ['invoice_status' => $targetStatus->value]);
             $this->assertDeclarativePicklistTransitionAllowed($invoice, $targetStatus, $context, $moduleFields);
+            $invoice['previous_status'] = $currentStatus;
 
             $lines = $this->repository->findInvoiceLines($invoiceId);
             if ($targetStatus === InvoiceStatus::Verification || $targetStatus === InvoiceStatus::PendingApproval) {
@@ -172,14 +173,22 @@ final readonly class InvoiceApprovalAndIssuanceService
     private function approveAndFreezeXml(
         int $invoiceId, array $invoice, array $lines, PermissionContext $context, array $moduleFields,
     ): array {
-        $assignedNumber = $this->resolveIssuedSeriesNumber($invoice, $moduleFields);
-        $invoice['invoice_number'] = $assignedNumber;
-
         $kind = InvoiceKind::tryFrom((string) ($invoice['invoice_kind'] ?? 'VAT')) ?? InvoiceKind::Vat;
         [$advanceRefs, $advanceBuckets] = $this->resolveSettlementAdvances($invoiceId, $invoice, $kind);
         if ($advanceRefs !== []) {
             $invoice['advance_references'] = $advanceRefs;
         }
+        [$summary, $xmlLines] = $this->calculateApprovalSummaryAndXmlLines(
+            $invoiceId, $invoice, $lines, $kind, $advanceBuckets
+        );
+        $payable = BigDecimal::of($summary->payableAfterAdvancesGross);
+        if ($kind === InvoiceKind::Advance || $kind === InvoiceKind::AdvanceCorrection) {
+            (new AcceptedAdvanceOrderBalanceService($this->repository))->register($invoiceId, $invoice, $payable);
+        }
+
+        $assignedNumber = $this->resolveIssuedSeriesNumber($invoice, $moduleFields);
+        $invoice['invoice_number'] = $assignedNumber;
+        $invoice['grand_total'] = $summary->payableAfterAdvancesGross;
         if ($this->paymentSettlementService !== null) {
             $payCtx = $this->paymentSettlementService->buildFa3PaymentContextForInvoice($invoiceId);
             if (empty($invoice['partial_payments']) && $payCtx['partial_payments'] !== []) {
@@ -189,11 +198,6 @@ final readonly class InvoiceApprovalAndIssuanceService
                 $invoice['ksef_payment_id'] = $payCtx['ksef_payment_id'];
             }
         }
-
-        [$summary, $xmlLines] = $this->calculateApprovalSummaryAndXmlLines(
-            $invoiceId, $invoice, $lines, $kind, $advanceBuckets
-        );
-        $invoice['grand_total'] = $summary->payableAfterAdvancesGross;
 
         $this->preFlightValidator->assertValid($invoice, $xmlLines);
 
@@ -209,7 +213,6 @@ final readonly class InvoiceApprovalAndIssuanceService
         };
 
         $paidAmount = BigDecimal::of((string) ($invoice['paid_amount'] ?? '0.00'));
-        $payable = BigDecimal::of($summary->payableAfterAdvancesGross);
         $remaining = $payable->minus($paidAmount);
         if ($remaining->isNegative() && !$payable->isNegative()) {
             $remaining = BigDecimal::zero();
@@ -232,15 +235,7 @@ final readonly class InvoiceApprovalAndIssuanceService
         $this->repository->saveFrozenKsefDocument(
             $invoiceId, $compiled['xml'], $compiled['sha256_hex'], $compiled['sha256_base64url']
         );
-        if ($kind === InvoiceKind::Advance && !empty($invoice['order_id'])) {
-            $order = $this->repository->findOrderById((int) $invoice['order_id'], true);
-            if ($order !== null) {
-                $adv = BigDecimal::of((string) ($order['invoiced_advance_gross'] ?? '0.00'))->plus($payable);
-                $this->repository->updateOrderInvoicingState((int) $invoice['order_id'], [
-                    'invoiced_advance_gross' => $adv->toScale(2, RoundingMode::HalfUp)->__toString(),
-                ]);
-            }
-        }
+
         return array_merge($invoice, $changes, [
             'fa3_xml' => $compiled['xml'], 'xml_sha256_base64url' => $compiled['sha256_base64url'],
         ]);

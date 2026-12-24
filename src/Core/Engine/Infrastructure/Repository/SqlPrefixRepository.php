@@ -238,7 +238,16 @@ final readonly class SqlPrefixRepository implements SeriesAwarePrefixRepositoryI
         try {
             $meta = $this->loadLockedPrefixRule($prefixId);
             $periodKey = $this->resolveSeriesPeriodKey($meta->resetFrequency, $now);
+            $seeder = new PrefixSeriesCounterSeeder($this->pdo, $this->tablePrefix);
+            $seeder->seed($meta, $cleanSeries, $periodKey);
             $allocated = $this->incrementSeriesCounterRow($prefixId, $cleanSeries, $periodKey, $meta);
+            $seeder->syncRulePreviewCounter(
+                $meta,
+                $cleanSeries,
+                $periodKey,
+                $allocated + max(1, $meta->step),
+                $now
+            );
 
             if ($ownsTransaction) {
                 $this->pdo->commit();

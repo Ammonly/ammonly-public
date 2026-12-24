@@ -20,6 +20,7 @@ use App\Modules\User\InvoicePayments\Infrastructure\Repository\SqlInvoicePayment
 use App\Modules\User\InvoicePayments\Infrastructure\Repository\SqlPaymentLineAllocationRepository;
 use App\Modules\User\Invoices\Application\Security\InvoiceRecordAuthorizationGuard;
 use App\Modules\User\Invoices\Application\Service\DocumentCounterpartySnapshotService;
+use App\Modules\User\Invoices\Application\Service\FiscalExchangeRateResolver;
 use App\Modules\User\Invoices\Application\Service\InvoicePartySnapshotResolver;
 use App\Modules\User\Invoices\Domain\Enum\CalculationBasis;
 use App\Modules\User\Invoices\Domain\Enum\InvoiceKind;
@@ -59,7 +60,10 @@ final readonly class ProformaToInvoiceConversionService
         $this->proformaRepo = $proformaRepoOrPdo instanceof SqlProformaConversionRepository
             ? $proformaRepoOrPdo
             : new SqlProformaConversionRepository($proformaRepoOrPdo, $prefix);
-        $this->partyResolver = $partyResolver ?? new InvoicePartySnapshotResolver($this->invoiceRepository);
+        $this->partyResolver = $partyResolver ?? new InvoicePartySnapshotResolver(
+            $this->invoiceRepository,
+            new FiscalExchangeRateResolver($this->proformaRepo->pdo(), $this->proformaRepo->prefix())
+        );
         $this->advanceAllocator = $advanceAllocator ?? new AdvanceOrderAllocationCalculator($this->calculator);
     }
 
@@ -89,7 +93,7 @@ final readonly class ProformaToInvoiceConversionService
             $rawCurr = strtoupper(trim((string) ($options['currency'] ?? $proforma['currency'] ?? '')));
             $currency = $rawCurr !== ''
                 ? $rawCurr
-                : DefaultCurrencyResolver::resolve($this->proformaRepo->pdo(), $this->proformaRepo->prefix(), 'PLN');
+                : DefaultCurrencyResolver::resolve($this->proformaRepo->pdo(), $this->proformaRepo->prefix());
             $sellerSnap = $this->partyResolver->resolveSellerSnapshot($structureId, $bankId, $currency);
             [$exchangeRate, $rateDate, $rateTableNo] = $this->partyResolver->resolveFiscalExchangeRate(
                 $proforma,

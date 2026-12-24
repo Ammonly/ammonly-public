@@ -44,30 +44,7 @@ final readonly class EuOssTaxRateResolver
             return null;
         }
 
-        if ($taxClass->isNonTaxableInOss()) {
-            return $this->resolveNonTaxableOssRate($cc, $taxClass, $euConsumerRuleFallback);
-        }
-
         return $this->resolveTaxableChainRate($cc, $taxClass) ?? $euConsumerRuleFallback();
-    }
-
-    /**
-     * @param callable(): ?float $euConsumerRuleFallback
-     */
-    private function resolveNonTaxableOssRate(
-        string $cc,
-        TaxRateClass $taxClass,
-        callable $euConsumerRuleFallback,
-    ): ?float {
-        $explicit = $this->queryDbOssRateForClass($cc, $taxClass);
-        if ($explicit !== null) {
-            return $explicit;
-        }
-
-        return $this->resolveTaxableChainRate($cc, TaxRateClass::STANDARD) !== null
-            || $euConsumerRuleFallback() !== null
-            ? 0.0
-            : null;
     }
 
     private function resolveTaxableChainRate(string $cc, TaxRateClass $taxClass): ?float
@@ -194,7 +171,7 @@ final readonly class EuOssTaxRateResolver
     {
         $rateCols = $this->loadRateColumns();
         if (!isset($rateCols['tax_code']) || $this->pdo === null) {
-            return null;
+            return TaxRateClass::tryNormalize($taxCode);
         }
         $select = ['`rate_percent`'];
         foreach (['tax_class', 'tax_status'] as $col) {
@@ -202,23 +179,52 @@ final readonly class EuOssTaxRateResolver
                 $select[] = "`{$col}`";
             }
         }
-        $activeCond = isset($rateCols['is_active']) ? self::SQL_ACTIVE : '';
-        $accessCond = isset($rateCols['special_access']) ? self::SQL_AVAILABLE : '';
+        [$codeWhere, $params] = $this->buildDomesticCodeMatchWhere($taxCode, $rateCols);
         $resolved = null;
 
         try {
             $stmt = $this->pdo->prepare(
                 'SELECT ' . implode(', ', $select)
-                . " FROM `{$this->ratesTable}` WHERE `tax_code` = :code{$activeCond}{$accessCond} LIMIT 1"
+                . " FROM `{$this->ratesTable}` WHERE {$codeWhere} ORDER BY `id` ASC LIMIT 1"
             );
-            $stmt->execute([':code' => $taxCode]);
+            $stmt->execute($params);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
-            $resolved = is_array($row) ? self::classifyDomesticRow($row, null) : null;
+            $resolved = is_array($row) ? self::classifyDomesticRow($row, null) : TaxRateClass::tryNormalize($taxCode);
         } catch (PDOException $e) {
             error_log('[EuOssTaxRateResolver] queryDomesticClassByCode failed: ' . $e->getMessage());
         }
 
         return $resolved;
+    }
+
+    /**
+     * @param array<string, mixed> $rateCols
+     * @return array{0: string, 1: array<string, string>}
+     */
+    private function buildDomesticCodeMatchWhere(string $taxCode, array $rateCols): array
+    {
+        $orParts = ['`tax_code` = :code'];
+        $params = [':code' => $taxCode];
+        if (isset($rateCols['einvoice_rate_code'])) {
+            $orParts[] = 'LOWER(`einvoice_rate_code`) = LOWER(:ecode)';
+            $params[':ecode'] = $taxCode;
+        }
+        if (isset($rateCols['fiscal_code'])) {
+            $orParts[] = '`fiscal_code` = :fcode';
+            $params[':fcode'] = $taxCode;
+        }
+        $conds = ['(' . implode(' OR ', $orParts) . ')'];
+        if (isset($rateCols['country_code'])) {
+            $conds[] = "(`country_code` IS NULL OR `country_code` = '')";
+        }
+        if (isset($rateCols['is_active'])) {
+            $conds[] = '`is_active` = 1';
+        }
+        if (isset($rateCols['special_access'])) {
+            $conds[] = '`special_access` = 1';
+        }
+
+        return [implode(' AND ', $conds), $params];
     }
 
     private function matchDomesticRateClass(float $baseRate): ?TaxRateClass

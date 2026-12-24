@@ -1,0 +1,207 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/record_360/_inventory_items_readonly_card.twig
+  @description Compact read-only commercial line-items summary card rendered at the top of the Center Column
+               in Record 360° Workspaces for modules with `has_inventory = 1` (Invoices, Quotes, Orders, Carts).
+  @var array          inv            Hydrated inventory summary payload (`items`, `currency`, `grand_total`, etc.).
+  @var ModuleMetadata module         Active module metadata.
+  @var array          record         Parent record payload.
+  @var int            record_id      Parent record primary key.
+  @var bool           is_state_lock  Whether parent record is finalized/locked against edits.
+  @var string         current_base   Active tier base path prefix.
+  @var string|null    return_url     Optional safe return URL.
+#}
+{% set items = inv.items|default([]) %}
+{% set items_cnt = inv.items_count|default(items|length) %}
+{% set curr = inv.currency|default('') %}
+{% set curr_suffix = curr != '' ? (' ' ~ curr) : '' %}
+{% set show_disc = inv.has_discounts|default(false) %}
+{% set mod_name = module.name|default('') %}
+{% set rec_ctx = (record|default({}))|merge({'module_name': mod_name}) %}
+{% set is_locked = record.is_locked|default(0) == 1 or is_state_lock|default(false) %}
+{% set is_sys_ro = record.is_system|default(0) == 1 or record.is_readonly|default(0) == 1 %}
+{% set can_edit_items = record_id|default(0) > 0
+    and module.isWritable is defined and module.isWritable()
+    and not is_locked and not is_sys_ro
+    and can_action('edit', mod_name) and can_record(rec_ctx, 'edit') %}
+
+<section class="card shadow-sm border-secondary-subtle engine-r360-inventory-card"
+         id="r360-inventory-summary-{{ record_id|e('html_attr') }}"
+         data-r360-inventory-card="1"
+         aria-label="{{ 'Items'|trans('app')|default('Items')|e('html_attr') }}">
+    <div class="card-header py-2 px-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2 min-w-0">
+            <span class="engine-r360-block-icon engine-r360-block-icon--sm bg-primary-lt text-primary"
+                  aria-hidden="true">
+                <i class="bi bi-box-seam"></i>
+            </span>
+            <h2 class="h4 m-0 fw-semibold text-body text-truncate">
+                {{ 'Items'|trans('app')|default('Items') }}
+            </h2>
+            <span class="badge bg-secondary-subtle text-secondary-emphasis rounded-pill font-monospace tabular-nums">
+                {{ items_cnt }}
+            </span>
+            {% if curr != '' %}
+                <span class="badge bg-primary-subtle text-primary-emphasis rounded-pill font-monospace">
+                    {{ curr }}
+                </span>
+            {% endif %}
+        </div>
+
+        <div class="d-flex align-items-center gap-1 flex-wrap">
+            {% for conv in inv.conversion_actions|default([]) %}
+                {% set conv_url = (current_base and not (conv.url starts with current_base))
+                    ? (current_base ~ conv.url) : conv.url %}
+                {% set conv_lbl = conv.label|trans(conv.domain|default('app'))|default(conv.label) %}
+                <button type="button"
+                        class="btn btn-xs {{ conv.btn_class|default('btn-outline-primary')|e('html_attr') }}
+                               d-inline-flex align-items-center gap-1"
+                        hx-post="{{ conv_url|e('html_attr') }}"
+                        {% if conv.confirm|default('') != '' %}
+                            hx-confirm="{{ (conv.confirm|trans(conv.domain|default('app'))
+                                |default(conv.confirm))|e('html_attr') }}"
+                        {% endif %}>
+                    <i class="{{ conv.icon|default('bi bi-arrow-right-circle')|e('html_attr') }}"
+                       aria-hidden="true"></i>
+                    <span>{{ conv_lbl }}</span>
+                </button>
+            {% endfor %}
+
+            {% if can_edit_items %}
+                {% set edit_items_lbl = 'edit'|trans('action')|default('Edit') %}
+                <a {{ amm_nav(module, 'edit', record_id, {'return_url': return_url|default(null)}) }}
+                   class="btn btn-icon btn-xs btn-ghost-primary"
+                   title="{{ edit_items_lbl|e('html_attr') }}"
+                   aria-label="{{ edit_items_lbl|e('html_attr') }}">
+                    <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                </a>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if items_cnt == 0 %}
+        <div class="card-body py-3 px-3 text-center text-body-secondary small">
+            {{ 'No line items recorded yet.'|trans('inventory')|default('No line items recorded yet.') }}
+        </div>
+    {% else %}
+        <div class="table-responsive">
+            <table class="table table-sm table-vcenter table-hover card-table m-0">
+                <thead>
+                    <tr>
+                        <th class="text-body-secondary extra-small text-end">#</th>
+                        <th class="text-body-secondary extra-small">
+                            {{ 'Item'|trans('inventory')|default('Item') }}
+                        </th>
+                        <th class="text-body-secondary extra-small text-end">
+                            {{ 'Qty'|trans('inventory')|default('Qty') }}
+                        </th>
+                        <th class="text-body-secondary extra-small text-end">
+                            {{ 'Net Price'|trans('inventory')|default('Net Price') }}
+                        </th>
+                        {% if show_disc %}
+                            <th class="text-body-secondary extra-small text-end">
+                                {{ 'Discount'|trans('inventory')|default('Discount') }}
+                            </th>
+                        {% endif %}
+                        <th class="text-body-secondary extra-small text-end">VAT</th>
+                        <th class="text-body-secondary extra-small text-end">
+                            {{ 'Net'|trans('inventory')|default('Net') }}
+                        </th>
+                        <th class="text-body-secondary extra-small text-end">
+                            {{ 'Gross'|trans('inventory')|default('Gross') }}
+                        </th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in items %}
+                        {% set item_href = (row.item_url|default('') != '')
+                            ? (current_base and not (row.item_url starts with current_base)
+                                ? (current_base ~ row.item_url) : row.item_url)
+                            : '' %}
+                        <tr>
+                            <td class="text-end text-body-secondary small tabular-nums">{{ row.line_no }}</td>
+                            <td class="min-w-0">
+                                <div class="fw-medium text-body small text-break">
+                                    {% if item_href != '' %}
+                                        <a href="{{ item_href|e('html_attr') }}"
+                                           class="text-body text-decoration-none">
+                                            {{ row.item_name }}
+                                        </a>
+                                    {% else %}
+                                        {{ row.item_name }}
+                                    {% endif %}
+                                </div>
+                                {% if row.sku != '' or row.comment != '' %}
+                                    <div class="extra-small text-body-secondary text-truncate">
+                                        {% if row.sku != '' %}
+                                            <span class="font-monospace">{{ row.sku }}</span>
+                                        {% endif %}
+                                        {% if row.sku != '' and row.comment != '' %} &bull; {% endif %}
+                                        {% if row.comment != '' %}{{ row.comment }}{% endif %}
+                                    </div>
+                                {% endif %}
+                            </td>
+                            <td class="text-end small tabular-nums text-nowrap">
+                                {{ row.quantity|user_number(2) }}{% if row.unit != '' %} {{ row.unit }}{% endif %}
+                            </td>
+                            <td class="text-end small tabular-nums text-nowrap">
+                                {{ row.unit_price|user_number(2) }}
+                            </td>
+                            {% if show_disc %}
+                                <td class="text-end small tabular-nums text-nowrap text-body-secondary">
+                                    {% if row.discount_percent > 0 %}
+                                        -{{ row.discount_percent|user_number(1) }}%
+                                    {% elseif row.discount_amount > 0 %}
+                                        -{{ row.discount_amount|user_number(2) }}
+                                    {% else %}
+                                        &mdash;
+                                    {% endif %}
+                                </td>
+                            {% endif %}
+                            <td class="text-end extra-small tabular-nums text-nowrap text-body-secondary">
+                                {% if row.tax_code != '' %}
+                                    {{ row.tax_code }}
+                                {% else %}
+                                    {{ row.tax_percent|user_number(0) }}%
+                                {% endif %}
+                            </td>
+                            <td class="text-end small tabular-nums text-nowrap">
+                                {{ row.net_amount|user_number(2) }}
+                            </td>
+                            <td class="text-end small fw-semibold tabular-nums text-nowrap">
+                                {{ row.gross_amount|user_number(2) }}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="card-footer bg-body-tertiary py-2 px-3 d-flex align-items-center justify-content-end
+                    flex-wrap gap-3 small">
+            <span class="text-body-secondary tabular-nums">
+                {{ 'Net'|trans('inventory')|default('Net') }}:
+                <strong class="text-body">{{ inv.subtotal_net|default(0)|user_number(2) }}{{ curr_suffix }}</strong>
+            </span>
+            {% if show_disc and inv.discount_total|default(0) > 0 %}
+                <span class="text-body-secondary tabular-nums">
+                    {{ 'Discount'|trans('inventory')|default('Discount') }}:
+                    <strong class="text-danger-emphasis">
+                        -{{ inv.discount_total|default(0)|user_number(2) }}{{ curr_suffix }}
+                    </strong>
+                </span>
+            {% endif %}
+            <span class="text-body-secondary tabular-nums">
+                VAT:
+                <strong class="text-body">{{ inv.tax_total|default(0)|user_number(2) }}{{ curr_suffix }}</strong>
+            </span>
+            <span class="text-body tabular-nums">
+                {{ 'Total Gross'|trans('inventory')|default('Total Gross') }}:
+                <strong class="text-primary fs-5">
+                    {{ inv.grand_total|default(0)|user_number(2) }}{{ curr_suffix }}
+                </strong>
+            </span>
+        </div>
+    {% endif %}
+</section>

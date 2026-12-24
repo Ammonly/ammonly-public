@@ -40,12 +40,16 @@
     </div>
 {% else %}
     {# 2. Edit / Create View: Single form-control row with seamless borderless icons #}
+    {% set resolved_mod_name = module is defined and module is not null ? module.name|default('') : '' %}
+    {% set resolved_mod_id = field.moduleId|default(module is defined and module ? module.id|default('') : '') %}
+    {% set resolved_rec_id = record_id|default(record.id|default('')) %}
     <div class="form-control form-control-sm d-flex align-items-center justify-content-between
                 engine-avatar-picker-control cursor-pointer"
          id="avatar-control-{{ field.fieldKey|e('html_attr') }}"
          data-field-key="{{ field.fieldKey|e('html_attr') }}"
-         data-module-id="{{ field.moduleId|default(module.id|default('')) }}"
-         data-record-id="{{ record.id|default('') }}"
+         data-module="{{ resolved_mod_name|e('html_attr') }}"
+         data-module-id="{{ resolved_mod_id|e('html_attr') }}"
+         data-record-id="{{ resolved_rec_id|e('html_attr') }}"
          {% if not is_readonly_mode %}
          data-bs-toggle="modal"
          data-bs-target="#modal-avatar-photo-picker"
@@ -115,8 +119,9 @@
                                btn-open-avatar-picker-modal"
                         id="btn-edit-{{ field.fieldKey|e('html_attr') }}"
                         data-field-key="{{ field.fieldKey|e('html_attr') }}"
-                        data-module-id="{{ field.moduleId|default(module.id|default('')) }}"
-                        data-record-id="{{ record.id|default('') }}"
+                        data-module="{{ resolved_mod_name|e('html_attr') }}"
+                        data-module-id="{{ resolved_mod_id|e('html_attr') }}"
+                        data-record-id="{{ resolved_rec_id|e('html_attr') }}"
                         data-bs-toggle="modal"
                         data-bs-target="#modal-avatar-photo-picker"
                         title="{{ 'Change avatar'|trans('app')|default('Change avatar') }}"
@@ -135,34 +140,4 @@
             </div>
         {% endif %}
     </div>
-
-    {% include 'uitypes/form/partials/modal_avatar_photo_picker.twig' %}
 {% endif %}
-
-{# Modal Zoom Preview (for detail and edit view) #}
-<div class="modal modal-blur fade"
-     id="modal-avatar-zoom-preview"
-     tabindex="-1"
-     role="dialog"
-     aria-modal="true"
-     aria-labelledby="modal-avatar-zoom-title">
-    <div class="modal-dialog modal-sm modal-dialog-centered" role="document">
-        <div class="modal-content shadow-lg border-0 text-center p-3">
-            <div class="modal-header border-0 pb-0 justify-content-end p-0">
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="
-                {{ 'Close'|trans }}"></button>
-            </div>
-            <div class="modal-body p-2 d-flex flex-column align-items-center">
-                <div class="engine-avatar-zoom-wrapper rounded-circle border shadow mb-3">
-                    <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E"
-                         id="modal-zoom-img"
-                         class="rounded-circle w-100 h-100 object-fit-cover"
-                         alt="Avatar">
-                </div>
-                <h6 class="modal-title mb-1" id="modal-avatar-zoom-title">{{
-                    'avatar.preview'|trans|default('Avatar preview') }}</h6>
-                <small class="text-secondary" id="modal-avatar-zoom-sub"></small>
-            </div>
-        </div>
-    </div>
-</div>

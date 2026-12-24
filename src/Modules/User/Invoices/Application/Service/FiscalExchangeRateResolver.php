@@ -48,7 +48,7 @@ final readonly class FiscalExchangeRateResolver
     {
         return $this->pdo !== null
             ? DefaultCurrencyResolver::resolve($this->pdo, $this->tablePrefix)
-            : '';
+            : DefaultCurrencyResolver::resolveBootstrapDefault();
     }
 
     /**
@@ -119,7 +119,7 @@ final readonly class FiscalExchangeRateResolver
 
         return $this->isProviderUsable($provider)
             ? $this->fetchAndTriangulateFromProvider($sourceDoc, $options, $docCurrency, $baseCurrency, $provider)
-            : $this->resolveFallbackRate($sourceDoc, $docCurrency);
+            : $this->resolveFallbackRate($sourceDoc, $docCurrency, $baseCurrency);
     }
 
     /**
@@ -265,10 +265,14 @@ final readonly class FiscalExchangeRateResolver
      * @param array<string, mixed> $sourceDoc
      * @return array{0: string, 1: ?string, 2: ?string}
      */
-    private function resolveFallbackRate(array $sourceDoc, string $docCurrency): array
+    private function resolveFallbackRate(array $sourceDoc, string $docCurrency, string $baseCurrency): array
     {
         $srcCurrency = strtoupper(trim((string) ($sourceDoc['currency'] ?? '')));
         $srcRate = trim((string) ($sourceDoc['exchange_rate'] ?? ''));
+        $requiresVerifiedRate = $docCurrency !== '' && ($baseCurrency === '' || $docCurrency !== $baseCurrency);
+        if ($requiresVerifiedRate && self::isUnconfirmedParity($srcRate, $sourceDoc['currency_rate_date'] ?? null)) {
+            $srcRate = '';
+        }
         if (($srcCurrency === '' || $srcCurrency === $docCurrency) && $srcRate !== '') {
             return [
                 $srcRate,
@@ -281,8 +285,24 @@ final readonly class FiscalExchangeRateResolver
         if ($catalogFallback !== null) {
             return $catalogFallback;
         }
+        if ($requiresVerifiedRate) {
+            throw InvoiceDomainException::validationFailed([
+                'fx_rate_unavailable',
+                sprintf('exchange_rate: No exchange rate is available for document currency "%s".', $docCurrency),
+            ]);
+        }
 
         return [self::DEFAULT_RATE, null, null];
+    }
+
+    /**
+     * The column default (`1.000000`, no rate date) on a foreign-currency source is a placeholder, not a rate.
+     */
+    private static function isUnconfirmedParity(string $rate, mixed $rateDate): bool
+    {
+        return (is_scalar($rateDate) ? trim((string) $rateDate) : '') === ''
+            && is_numeric($rate)
+            && BigDecimal::of($rate)->isEqualTo(BigDecimal::one());
     }
 
     /** @return ?array{0: string, 1: ?string, 2: ?string} */

@@ -15,10 +15,11 @@
         "date", "date_picker", "boolean", "toggle", "boolean_toggle", "ip_address"
     ]);
     function resolveTierPrefix() {
-        const explicit = globalThis.AmmonlyUtils?.resolveBasePath?.()
-            || document.body?.dataset?.basePath
-            || document.body?.dataset?.tierPrefix;
-        if (explicit) return explicit.startsWith("/") ? explicit : `/${explicit}`;
+        const explicit = typeof globalThis.AmmonlyUtils?.resolveBasePath === "function"
+            ? globalThis.AmmonlyUtils.resolveBasePath()
+            : document.body?.dataset?.basePath;
+        const clean = String(explicit ?? "").trim();
+        if (clean !== "" && !/^[a-z]+_$/i.test(clean)) return clean.startsWith("/") ? clean : `/${clean}`;
         const m = /^\/(panel|helpdesk|crm|shop)(?=\/|$)/i.exec(String(globalThis.location?.pathname || ""));
         return m ? `/${m[1].toLowerCase()}` : "";
     }

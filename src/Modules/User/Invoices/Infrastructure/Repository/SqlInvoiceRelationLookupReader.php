@@ -282,12 +282,27 @@ final readonly class SqlInvoiceRelationLookupReader
 
     public function resolveForUpdateClause(bool $forUpdate): string
     {
-        if (!$forUpdate || !$this->pdo->inTransaction()) {
+        if (!$forUpdate) {
             return '';
         }
         $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
 
-        return in_array($driver, ['mysql', 'pgsql'], true) ? ' FOR UPDATE' : '';
+        return $this->pdo->inTransaction() && in_array($driver, ['mysql', 'pgsql'], true) ? ' FOR UPDATE' : '';
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function findAllAcceptedOrderAdvances(int $orderId): array
+    {
+        $table = $this->prefix . 'mod_invoices_records';
+        $cols = $this->buildSelectColumnList($table, ['id', 'invoice_kind', 'grand_total']);
+        $stmt = $this->pdo->prepare(
+            "SELECT {$cols} FROM `{$table}` WHERE `order_id` = :oid "
+            . "AND `invoice_kind` IN ('ZAL', 'KOR_ZAL') "
+            . "AND `invoice_status` = 'accepted' AND `special_access` = 1 ORDER BY `id` ASC"
+        );
+        $stmt->execute([':oid' => $orderId]);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
     /** @return ?array{0: string, 1: ?string, 2: ?string} */
@@ -310,22 +325,31 @@ final readonly class SqlInvoiceRelationLookupReader
                 . " FROM {$quoted} WHERE " . implode(' AND ', $where) . ' LIMIT 1';
             $stmt = $this->pdo->prepare($sql);
             $stmt->execute([':code' => $docCurrency]);
-            $row = $stmt->fetch(PDO::FETCH_ASSOC);
-            if (is_array($row) && isset($row['exchange_rate']) && (float) $row['exchange_rate'] > 0.0) {
-                $rate = BigDecimal::of((string) $row['exchange_rate'])
-                    ->toScale(6, RoundingMode::HalfUp)
-                    ->__toString();
-                $resolved = [
-                    $rate,
-                    !empty($row['effective_date']) ? (string) $row['effective_date'] : null,
-                    !empty($row['rate_table_no']) ? (string) $row['rate_table_no'] : null,
-                ];
-            }
+            $resolved = self::mapCatalogCurrencyRow($stmt->fetch(PDO::FETCH_ASSOC));
         } catch (PDOException $e) {
             error_log('[SqlInvoiceRelationLookupReader] findCatalogCurrencyRate failed: ' . $e->getMessage());
         }
 
         return $resolved;
+    }
+
+    /** @return ?array{0: string, 1: ?string, 2: ?string} */
+    private static function mapCatalogCurrencyRow(mixed $row): ?array
+    {
+        if (!is_array($row) || !isset($row['exchange_rate']) || (float) $row['exchange_rate'] <= 0.0) {
+            return null;
+        }
+        $rate = BigDecimal::of((string) $row['exchange_rate'])
+            ->toScale(6, RoundingMode::HalfUp)
+            ->__toString();
+        $date = !empty($row['effective_date']) ? (string) $row['effective_date'] : null;
+        $tableNo = !empty($row['rate_table_no']) ? (string) $row['rate_table_no'] : null;
+        $isNonBasePlaceholder = isset($row['is_base'])
+            && (int) $row['is_base'] === 0
+            && BigDecimal::of($rate)->isEqualTo(BigDecimal::one())
+            && ($date === null || strtoupper(trim((string) $tableNo)) === 'BASE');
+
+        return $isNonBasePlaceholder ? null : [$rate, $date, $tableNo];
     }
 
     /**
@@ -335,6 +359,9 @@ final readonly class SqlInvoiceRelationLookupReader
     private static function buildCatalogCurrencyQueryParts(array $cols): array
     {
         $select = ['`exchange_rate`'];
+        if (isset($cols['is_base'])) {
+            $select[] = '`is_base`';
+        }
         if (isset($cols['effective_date'])) {
             $select[] = '`effective_date`';
         }

@@ -8,6 +8,7 @@ namespace App\Modules\User\Invoices\Domain\Policy;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Domain\Policy\FiscalOperationalFieldAllowlist;
 use App\Modules\User\Invoices\Domain\Enum\InvoiceStatus;
 use App\Modules\User\Invoices\Domain\Exception\InvoiceDomainException;
 
@@ -21,23 +22,7 @@ final readonly class ImmutableInvoiceGuard
 {
     private const array KSEF_LOCKED_STATUSES = ['processing', 'accepted', 'offline_pending'];
 
-    private const array MUTABLE_OPERATIONAL_FIELDS = [
-        'is_shared',
-        'payment_status',
-        'paid_amount',
-        'remaining_amount',
-        'paid_date',
-        'ksef_sync_status',
-        'ksef_number',
-        'ksef_session_ref',
-        'ksef_invoice_ref',
-        'ksef_upo_ref',
-        'ksef_qr_verification_url',
-        'ksef_qr_certificate_url',
-        'ksef_accepted_at',
-        'co_owners',
-        'owner',
-    ];
+    private const array MUTABLE_OPERATIONAL_FIELDS = FiscalOperationalFieldAllowlist::FIELDS;
 
     /**
      * Asserts that an update payload uses a valid status enum and respects statutory KSeF circulation immutability.
@@ -59,6 +44,9 @@ final readonly class ImmutableInvoiceGuard
         }
 
         if (!$this->hasEnteredKsefCirculation($existingRecord)) {
+            if (!empty($existingRecord['is_immutable'])) {
+                $this->assertOnlyOperationalFieldsModified($existingRecord, $proposedChanges, true);
+            }
             return;
         }
 
@@ -66,7 +54,7 @@ final readonly class ImmutableInvoiceGuard
             throw InvoiceDomainException::invalidStatusTransition($currentStatus->value, $targetStatus->value);
         }
 
-        $this->assertOnlyOperationalFieldsModified($existingRecord, $proposedChanges);
+        $this->assertOnlyOperationalFieldsModified($existingRecord, $proposedChanges, false);
     }
 
     /**
@@ -96,12 +84,18 @@ final readonly class ImmutableInvoiceGuard
      * @param array<string, mixed> $existingRecord
      * @param array<string, mixed> $proposedChanges
      */
-    private function assertOnlyOperationalFieldsModified(array $existingRecord, array $proposedChanges): void
-    {
+    private function assertOnlyOperationalFieldsModified(
+        array $existingRecord,
+        array $proposedChanges,
+        bool $allowStatusTransition = false,
+    ): void {
         $invoiceNumber = (string) ($existingRecord['invoice_number'] ?? '#' . ($existingRecord['id'] ?? '0'));
 
         foreach ($proposedChanges as $field => $newValue) {
-            if (in_array($field, self::MUTABLE_OPERATIONAL_FIELDS, true)) {
+            if (
+                ($allowStatusTransition && $field === 'invoice_status')
+                || in_array($field, self::MUTABLE_OPERATIONAL_FIELDS, true)
+            ) {
                 continue;
             }
             $existingValue = $existingRecord[$field] ?? null;

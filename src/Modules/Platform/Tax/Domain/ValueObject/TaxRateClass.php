@@ -63,8 +63,8 @@ enum TaxRateClass: string
             self::PARKING => [self::PARKING, self::REDUCED, self::STANDARD],
             self::REDUCED => [self::REDUCED, self::STANDARD],
             self::STANDARD => [self::STANDARD],
-            self::ZERO => [self::ZERO],
-            self::EXEMPT => [self::EXEMPT],
+            self::ZERO => [self::ZERO, self::STANDARD],
+            self::EXEMPT => [self::EXEMPT, self::STANDARD],
         };
     }
 

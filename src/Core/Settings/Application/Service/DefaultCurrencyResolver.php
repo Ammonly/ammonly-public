@@ -62,6 +62,11 @@ final class DefaultCurrencyResolver implements ResettableCacheInterface
         return $paramCode !== '' ? strtoupper($paramCode) : strtoupper(trim($fallback));
     }
 
+    public static function resolveBootstrapDefault(string $fallback = ''): string
+    {
+        return strtoupper(trim(RuntimeSettingResolver::getBootstrapString(self::SETTING_DEFAULT_CURRENCY, $fallback)));
+    }
+
     private static function resolveDefaultPdoOnce(): ?PDO
     {
         if (!self::$defaultPdoProbed) {

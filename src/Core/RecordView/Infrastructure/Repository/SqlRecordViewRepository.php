@@ -84,6 +84,30 @@ final class SqlRecordViewRepository implements RecordViewRepositoryInterface, Re
     }
 
     /** {@inheritdoc} */
+    public function hasAnyDefinitionsForModule(string $moduleName, ?string $tablePrefix = null): bool
+    {
+        $mod = strtolower(trim($moduleName));
+        if ($this->pdo === null || $mod === '') {
+            return false;
+        }
+        $table = SqlIdentifierValidator::assertIdentifier(
+            $this->sanitizePrefix($tablePrefix ?? $this->defaultPrefix) . 'core_record_view_records',
+            'record_views_table'
+        );
+
+        try {
+            $stmt = $this->pdo->prepare("SELECT 1 FROM `{$table}` WHERE `target_module` = :mod LIMIT 1");
+            $stmt->execute([':mod' => $mod]);
+
+            return $stmt->fetchColumn() !== false;
+        } catch (PDOException $e) {
+            error_log('[SqlRecordViewRepository::hasAnyDefinitionsForModule] ' . $e->getMessage());
+
+            return false;
+        }
+    }
+
+    /** {@inheritdoc} */
     public function readUserPreferredView(int $userId, string $moduleName, ?string $tablePrefix = null): ?string
     {
         $mod = strtolower(trim($moduleName));

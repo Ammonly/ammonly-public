@@ -11,7 +11,10 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Shop\Application\Service\StorefrontStructureIdentityResolver;
 use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopShippingAndPaymentMethodRepository;
+use App\Modules\Shop\Domain\Model\IsoCountryNormalizer;
+use App\Modules\Shop\Infrastructure\Repository\SqlStorefrontStructureIdentityQuery;
 use App\Modules\Tax\Domain\Model\TaxRate;
 use App\Modules\Tax\Domain\Model\TaxRule;
 use App\Modules\Tax\Domain\Service\TaxDeterminationMatrix;
@@ -45,25 +48,32 @@ final class SqlShopTaxRateRepository
     public function resolveSellerOriginCountry(): string
     {
         $fallback = $this->defaultOriginCountry();
-        $settingsTable = $this->settingsTable();
-        $cols = $this->loadColumnsIfRealDriver($settingsTable);
-        if (!isset($cols['setting_key'], $cols['setting_value']) || $this->pdo === null) {
+        if ($this->pdo === null || !SqlModuleCatalogReader::isRealDriver($this->pdo)) {
             return $fallback;
         }
-        $where = isset($cols['special_access'])
-            ? "`setting_key` = 'shop.company_country' AND `special_access` = 1"
-            : "`setting_key` = 'shop.company_country'";
+        $structRow = (new SqlStorefrontStructureIdentityQuery($this->pdo, $this->tablePrefix))->fetch();
+        $structCc = StorefrontStructureIdentityResolver::normalize($structRow)['country_code'];
+        if (preg_match(self::COUNTRY_CODE_PATTERN, $structCc) === 1) {
+            return $structCc;
+        }
 
+        $settingsTable = $this->settingsTable();
+        $cols = $this->loadColumnsIfRealDriver($settingsTable);
         $resolved = $fallback;
-        try {
-            $stmt = $this->pdo->query("SELECT `setting_value` FROM `{$settingsTable}` WHERE {$where} LIMIT 1");
-            $raw = $stmt !== false ? $stmt->fetchColumn() : false;
-            $cc = is_scalar($raw) ? strtoupper(trim((string) $raw)) : '';
-            if (preg_match(self::COUNTRY_CODE_PATTERN, $cc) === 1) {
-                $resolved = $cc;
+        if (isset($cols['setting_key'], $cols['setting_value'])) {
+            $where = isset($cols['special_access'])
+                ? "`setting_key` = 'shop.company_country' AND `special_access` = 1"
+                : "`setting_key` = 'shop.company_country'";
+            try {
+                $stmt = $this->pdo->query("SELECT `setting_value` FROM `{$settingsTable}` WHERE {$where} LIMIT 1");
+                $raw = $stmt !== false ? $stmt->fetchColumn() : false;
+                [$cc] = is_scalar($raw) ? IsoCountryNormalizer::normalize((string) $raw) : [''];
+                if (preg_match(self::COUNTRY_CODE_PATTERN, $cc) === 1) {
+                    $resolved = $cc;
+                }
+            } catch (PDOException $e) {
+                error_log('[SqlShopTaxRateRepository] resolveSellerOriginCountry failed: ' . $e->getMessage());
             }
-        } catch (PDOException $e) {
-            error_log('[SqlShopTaxRateRepository] resolveSellerOriginCountry failed: ' . $e->getMessage());
         }
 
         return $resolved;

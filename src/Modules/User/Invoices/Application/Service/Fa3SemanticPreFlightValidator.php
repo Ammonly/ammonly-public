@@ -8,6 +8,7 @@ namespace App\Modules\User\Invoices\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Settings\Application\Service\DefaultCurrencyResolver;
 use App\Modules\User\Invoices\Domain\Enum\BuyerEntityType;
 use App\Modules\User\Invoices\Domain\Enum\InvoiceKind;
 use App\Modules\User\Invoices\Domain\Enum\MarginProcedure;
@@ -81,10 +82,19 @@ final readonly class Fa3SemanticPreFlightValidator
             $errors[] = 'invalid_currency: Currency code (KodWaluty) must be a 3-letter ISO-4217 code.';
             return;
         }
-        if ($currency !== 'PLN') {
+        $seller = $this->extractJsonOrArray($invoice['seller_snapshot_json'] ?? ($invoice['seller'] ?? []));
+        $rawBase = (string) ($invoice['base_currency'] ?? $seller['base_currency'] ?? '');
+        $baseCurr = strtoupper(trim($rawBase !== '' ? $rawBase : DefaultCurrencyResolver::resolveBootstrapDefault()));
+        if ($currency !== $baseCurr) {
             $rawRate = trim((string) ($invoice['exchange_rate'] ?? '0'));
             if (!is_numeric($rawRate) || BigDecimal::of($rawRate)->isLessThanOrEqualTo(BigDecimal::zero())) {
                 $errors[] = 'missing_exchange_rate: Foreign currency invoices require a positive exchange rate.';
+            } elseif (
+                BigDecimal::of($rawRate)->isEqualTo(BigDecimal::one())
+                && trim((string) ($invoice['currency_rate_date'] ?? '')) === ''
+                && trim((string) ($invoice['currency_table_no'] ?? '')) === ''
+            ) {
+                $errors[] = 'fx_rate_unavailable: Foreign-currency invoices require a confirmed rate date.';
             }
         }
     }

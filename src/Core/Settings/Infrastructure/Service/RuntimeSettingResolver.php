@@ -205,6 +205,14 @@ final class RuntimeSettingResolver implements ResettableCacheInterface
         return is_numeric($val) && (int) $val > 0 ? (int) $val : $default;
     }
 
+    public static function getBootstrapString(string $key, string $default = ''): string
+    {
+        $limits = self::loadBootstrapLimits();
+        $val = $limits[$key] ?? null;
+
+        return is_string($val) && trim($val) !== '' ? trim($val) : $default;
+    }
+
     private static function resolveRawSetting(string $key, ?PDO $pdo, ?string $prefix): ?string
     {
         $effectivePdo = $pdo ?? self::resolveDefaultPdo();

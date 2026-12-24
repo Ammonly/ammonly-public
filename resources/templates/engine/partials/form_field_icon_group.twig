@@ -10,7 +10,10 @@
     view_mode?: 'string',
     is_readonly_mode?: 'bool'
 } %}
-{% set current_val = record[field.fieldKey]|default(field.defaultValue|default('')) %}
+{% set raw_icon_key = field.fieldKey ~ '_raw' %}
+{% set current_val = (record is defined and record[raw_icon_key] is defined)
+    ? record[raw_icon_key]
+    : (record[field.fieldKey]|default(field.defaultValue|default(''))) %}
 
 {% if field.fieldKey == 'event_type' %}
     {% set options_list = [

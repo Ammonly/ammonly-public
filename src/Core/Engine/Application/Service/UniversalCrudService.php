@@ -9,16 +9,13 @@ namespace App\Core\Engine\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Transaction\SqlTransactionManager;
-use App\Core\Tier\Domain\Model\AppTier;
-use App\Core\Tier\Domain\Service\TierRegistry;
-use App\Core\Engine\Application\Navigation\RecordNavigationServiceInterface;
-use App\Core\Engine\Application\Persistence\UniversalPersistenceManager;
-use App\Core\Engine\Application\Query\UniversalQueryBuilder;
+use App\Core\Tier\Domain\{Model\AppTier, Service\TierRegistry};
+use App\Core\Engine\Application\{Navigation\RecordNavigationServiceInterface, Persistence\UniversalPersistenceManager};
+use App\Core\Engine\Application\{Query\UniversalQueryBuilder, Transformer\UiTypeTransformerPipeline};
+use App\Core\Engine\Application\Validator\UniversalValidationEngine;
 use App\Core\Engine\Application\Security\{
     CrossTierBoundaryGuard, PermissionGuard, PostHookPayloadSanitizer, TimelineEventFieldFilter
 };
-use App\Core\Engine\Application\Transformer\UiTypeTransformerPipeline;
-use App\Core\Engine\Application\Validator\UniversalValidationEngine;
 use App\Core\Engine\Domain\DataSource\DynamicDataProviderRegistry;
 use App\Core\Engine\Domain\Event\{RecordCreatedEvent, RecordDeletedEvent, RecordUpdatedEvent};
 use App\Core\Engine\Domain\Model\{FieldMetadata, ModuleMetadata, PermissionContext, RecordNavigationResult};
@@ -151,20 +148,22 @@ final readonly class UniversalCrudService implements UniversalCrudServiceInterfa
                 || (isset($data[$f->fieldKey]) && $data[$f->fieldKey] !== '' && $data[$f->fieldKey] !== '[auto]')
         ));
         $this->validator->validate($preValFields, $data, $module->tableName, null, [], $context);
-        $tx = SqlTransactionManager::forPdo($this->persistence->getPdo());
-        $newId = $tx->transactional(function () use ($moduleName, $module, $fields, $data, $safeInput, $context): int {
-            $data = $this->components->lifecycleEnricher->allocateCreatePrefixes($module, $fields, $data);
-            $id = $this->persistence->insert($module, $data, $context);
-            $this->components->lifecycleEnricher->handlePostCreateSideEffects(
-                $module, $id, $data, $safeInput, $context
-            );
-            $this->components->polymorphicService->persistPolymorphicRelations(
-                $this->persistence->getPdo(), $module->id, $id, $data, $this->metadata, $fields, $module
-            );
-            $this->runPostPersistHooks($module, $id, $data, null, $context->actorUserId);
-            $this->eventDispatcher->dispatch(new RecordCreatedEvent($moduleName, $id, $data, $context));
-            return $id;
-        });
+        $pdo = $this->persistence->getPdo();
+        $enricher = $this->components->lifecycleEnricher;
+        $newId = DuplicateBlockConcurrencyGuard::runTransactionalCreate(
+            $pdo, $preValFields, $data, $module->tableName,
+            function () use ($moduleName, $module, $fields, $data, $safeInput, $context, $pdo, $enricher): int {
+                $data = $enricher->allocateCreatePrefixes($module, $fields, $data);
+                $id = $this->persistence->insert($module, $data, $context);
+                $enricher->handlePostCreateSideEffects($module, $id, $data, $safeInput, $context);
+                $this->components->polymorphicService->persistPolymorphicRelations(
+                    $pdo, $module->id, $id, $data, $this->metadata, $fields, $module
+                );
+                $this->runPostPersistHooks($module, $id, $data, null, $context->actorUserId);
+                $this->eventDispatcher->dispatch(new RecordCreatedEvent($moduleName, $id, $data, $context));
+                return $id;
+            }
+        );
         $this->navigationService?->invalidateModule($moduleName, $module->tableName);
         return $newId;
     }

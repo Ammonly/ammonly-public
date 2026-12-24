@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Concurrency\Application\Service\DistributedLockService;
 use App\Core\Engine\Application\Dto\DuplicatePreviewRequestDto;
 use App\Core\Engine\Application\FieldMechanism\SmartPatternEngine;
 use App\Core\Engine\Application\Registry\FieldMechanismRegistry;
@@ -45,6 +46,7 @@ final readonly class LiveDuplicateCheckService
         ?string $defaultPrefix = null,
         ?FieldMechanismRegistry $registry = null,
         ?SqlDuplicateFingerprintRepository $fpRepo = null,
+        private ?DistributedLockService $lockService = null,
     ) {
         $resolved = $defaultPrefix !== null && TierRegistry::isValidPrefix(trim($defaultPrefix))
             ? trim($defaultPrefix)
@@ -70,8 +72,12 @@ final readonly class LiveDuplicateCheckService
         }
 
         $modRow = $this->modRepo->resolveModuleRow($prefix, $mod);
-        $modId = (int) ($modRow['id'] ?? 0);
-        $field = $modRow !== null ? $this->modRepo->loadFieldMetadata($prefix, $modId, $dto->fieldKey) : null;
+        $field = $modRow !== null
+            ? $this->modRepo->loadFieldMetadata($prefix, (int) ($modRow['id'] ?? 0), $dto->fieldKey)
+            : null;
+        if ($field !== null) {
+            $this->assertPreviewFieldPermitted($mod, $field->fieldKey, $context);
+        }
         if ($modRow === null || $field === null || ($field->duplicateMode === 'none' && !$field->isUnique)) {
             return ['duplicate_mode' => 'none', 'matches' => []];
         }
@@ -79,11 +85,17 @@ final readonly class LiveDuplicateCheckService
         return $this->executeFieldDuplicateLookup($prefix, $mod, $modRow, $field, $dto, $context);
     }
 
-    private function guardAndResolvePreviewPrefix(
-        string $mod,
-        ?string $tablePrefix,
-        PermissionContext $context,
-    ): string {
+    private function assertPreviewFieldPermitted(string $mod, string $fieldKey, PermissionContext $context): void
+    {
+        if (!$this->guard?->canField($context, $mod, $fieldKey, 'read')
+            || !$this->guard->canField($context, $mod, $fieldKey, 'write')
+        ) {
+            throw PermissionDeniedException::superuserRequired($mod);
+        }
+    }
+
+    private function guardAndResolvePreviewPrefix(string $mod, ?string $tablePrefix, PermissionContext $context): string
+    {
         if (!$context->isAuthenticated() || $this->guard === null) {
             throw PermissionDeniedException::superuserRequired($mod !== '' ? $mod : 'engine');
         }
@@ -157,11 +169,10 @@ final readonly class LiveDuplicateCheckService
             $matches = $this->fpRepo->findMatchingRows($prefix, $table, $cols, [
                 'module_id' => $field->moduleId, 'field_key' => $field->fieldKey, 'token_hashes' => $hashes,
                 'normalized_value' => $norm, 'exclude_id' => $recordId ?? 0, 'title_col' => null,
-            ]);
+            ], true);
             if ($matches !== []) {
                 $errors[$field->fieldKey] = sprintf(
-                    'A record with a matching value in "%s" already exists.',
-                    $field->label
+                    'A record with a matching value in "%s" already exists.', $field->label
                 );
             }
         }
@@ -170,14 +181,35 @@ final readonly class LiveDuplicateCheckService
     }
 
     /**
+     * @template T
      * @param array<int, FieldMetadata> $fields
-     * @param array<string, mixed>      $recordData
+     * @param array<string, mixed>      $data
+     * @param callable(): T             $callback
+     * @return T
      */
+    public function executeWithBlockingDuplicateLocks(
+        array $fields, array $data, string $table, ?int $recordId, callable $callback,
+    ): mixed {
+        $prefix = TierRegistry::extractTablePrefix(strtolower($table)) ?? $this->defaultPrefix;
+        $lockKeys = [];
+        foreach ($fields as $field) {
+            $rawVal = $data[$field->fieldKey] ?? null;
+            if ($field->duplicateMode !== 'block' || !is_scalar($rawVal) || trim((string) $rawVal) === '') {
+                continue;
+            }
+            [$norm, $hashes] = $this->computeValueAndTokenHashes($field, (string) $rawVal, $data);
+            foreach ($hashes !== [] ? $hashes : [hash('sha256', strtolower($norm))] as $hash) {
+                $lockKeys[] = sprintf('dup:%s%d:%s', $prefix, $field->moduleId, substr($hash, 0, 24));
+            }
+        }
+
+        return (new DuplicateBlockConcurrencyGuard($this->pdo, $this->lockService, $this))
+            ->execute($fields, $data, $table, $recordId, $lockKeys, $callback);
+    }
+
+    /** @param array<int, FieldMetadata> $fields @param array<string, mixed> $recordData */
     public function syncRecordFingerprints(
-        ModuleMetadata $module,
-        array $fields,
-        int $recordId,
-        array $recordData,
+        ModuleMetadata $module, array $fields, int $recordId, array $recordData,
     ): void {
         if ($this->pdo === null || $recordId <= 0) {
             return;
@@ -243,11 +275,13 @@ final readonly class LiveDuplicateCheckService
         PermissionContext $context,
     ): array {
         $filtered = $this->filterVisibleDuplicateRows($mod, $rows, $context);
-        $ownerIds = array_values(array_filter(array_map(
-            static fn(array $r): int => (int) ($r['owner'] ?? 0),
-            $filtered
-        )));
-        $ownerNames = $this->fpRepo->resolveOwnerDisplayNames($prefix, $ownerIds);
+        $canReadOwner = $this->guard?->canField($context, $mod, 'owner', 'read') ?? false;
+        $isStaffTier = in_array($prefix, [AppTier::panel()->prefix(), AppTier::crm()->prefix()], true)
+            && !in_array($context->actorTierId, [AppTier::helpdesk()->tierId(), AppTier::shop()->tierId()], true);
+        $ownerIds = $canReadOwner
+            ? array_values(array_filter(array_map(static fn(array $r): int => (int) ($r['owner'] ?? 0), $filtered)))
+            : [];
+        $ownerNames = $ownerIds !== [] ? $this->fpRepo->resolveOwnerDisplayNames($prefix, $ownerIds) : [];
         $canReadTitleField = $titleCol !== null
             && ($this->guard?->canField($context, $mod, $titleCol, 'read') ?? false);
 
@@ -257,11 +291,12 @@ final readonly class LiveDuplicateCheckService
             $oid = (int) ($row['owner'] ?? 0);
             $id = (int) ($row['id'] ?? 0);
             $title = self::resolveCollisionCardTitle($row, $id, $titleCol, $canReadRecord, $canReadTitleField);
+            $showOwner = $canReadOwner && ($canReadRecord || $isStaffTier);
             $cards[] = [
                 'id' => $canReadRecord ? $id : null, 'can_open' => $canReadRecord && $id > 0,
                 'module_name' => $mod, 'module_label' => $moduleLabel, 'title' => $title,
                 'matched_field' => $field->fieldKey, 'matched_field_label' => $field->label,
-                'owner_name' => $ownerNames[$oid] ?? null,
+                'owner_name' => $showOwner ? ($ownerNames[$oid] ?? null) : null,
             ];
         }
 

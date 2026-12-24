@@ -141,8 +141,11 @@ final readonly class InventoryItemsApiController
             $data = (new RequestValidationService())->extractSanitizedBody($request);
             $remote = $this->resolveRemoteInstance();
             $submittedItems = (isset($data['items']) && is_array($data['items'])) ? array_values($data['items']) : [];
-            $this->calculationService->assertValidLineItems($submittedItems);
             if ($remote !== null && $this->remoteGateway !== null) {
+                $this->calculationService->assertValidLineItems(
+                    $submittedItems,
+                    $this->recordSynchronizer->resolveLineValidationRulesForModule($moduleName)
+                );
                 $remoteData = $this->remoteGateway->saveInventoryItems(
                     $remote,
                     $moduleName,
@@ -181,7 +184,16 @@ final readonly class InventoryItemsApiController
         array $data,
         ?PermissionContext $ctx
     ): array {
+        if (!$this->recordSynchronizer->hasRuleSource()) {
+            $this->calculationService->assertValidLineItems($submittedItems);
+        }
         $module = $this->metadataRepository->findModule($moduleName);
+        if ($this->recordSynchronizer->hasRuleSource()) {
+            $this->calculationService->assertValidLineItems(
+                $submittedItems,
+                $this->recordSynchronizer->loadLineValidationRules($module)
+            );
+        }
         $baseCurr = RuntimeSettingResolver::getString(self::SETTING_DEFAULT_CURRENCY, null, null, 'PLN');
         $currencyCode = strtoupper((string) ($data['currency'] ?? $baseCurr));
         $rawRate = (float) ($data['exchange_rate'] ?? 1.0);

@@ -141,6 +141,15 @@ final readonly class InventoryBootstrapProvider
             $this->psr17Factory,
             $permissionGuard
         );
+        $recordSynchronizer = new \App\Modules\Inventory\Application\Service\InventoryRecordSynchronizer(
+            $metadataRepo,
+            $remoteGateway,
+            $pdo,
+            $instanceContextManager,
+            null,
+            $permissionGuard,
+            $crudService
+        );
         $inventoryItemsApi = new InventoryItemsApiController(
             $inventoryService,
             $metadataRepo,
@@ -149,7 +158,8 @@ final readonly class InventoryBootstrapProvider
             $instanceContextManager,
             $remoteGateway,
             $permissionGuard,
-            $crudService
+            $crudService,
+            $recordSynchronizer
         );
 
         return [

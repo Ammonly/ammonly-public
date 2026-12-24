@@ -17,12 +17,14 @@ use App\Modules\Tax\Application\Task\SyncEuOssVatRatesTask;
 use App\Modules\Tax\Domain\Repository\TaxGroupRepositoryInterface;
 use App\Modules\Tax\Domain\Repository\TaxRateRepositoryInterface;
 use App\Modules\Tax\Domain\Repository\TaxRuleRepositoryInterface;
+use App\Modules\Tax\Domain\Repository\TaxSettingsRepositoryInterface;
 use App\Modules\Tax\Domain\Service\TaxDeterminationMatrix;
 use App\Modules\Tax\Domain\Service\TaxEngine;
 use App\Modules\Tax\Infrastructure\Repository\SqlEuOssVatRateMatrixRepository;
 use App\Modules\Tax\Infrastructure\Repository\SqlTaxGroupRepository;
 use App\Modules\Tax\Infrastructure\Repository\SqlTaxRateRepository;
 use App\Modules\Tax\Infrastructure\Repository\SqlTaxRuleRepository;
+use App\Modules\Tax\Infrastructure\Repository\SqlTaxSettingsRepository;
 use App\Modules\Tax\Presentation\Api\TaxCalculateApiController;
 use App\Modules\Tax\Presentation\Api\TaxGroupsApiController;
 use App\Modules\Tax\Presentation\Api\TaxRatesApiController;
@@ -78,6 +80,12 @@ final class TaxModuleServiceProvider
                     $c->get(TaxRateRepositoryInterface::class)
                 ),
 
+            TaxSettingsRepositoryInterface::class => static fn(PDO $pdo): TaxSettingsRepositoryInterface
+                => new SqlTaxSettingsRepository($pdo),
+
+            SqlTaxSettingsRepository::class => static fn(PDO $pdo): SqlTaxSettingsRepository
+                => new SqlTaxSettingsRepository($pdo),
+
             TaxEngine::class => static fn(): TaxEngine => new TaxEngine(),
 
             TaxDeterminationMatrix::class => static fn(): TaxDeterminationMatrix => new TaxDeterminationMatrix(),
@@ -88,7 +96,8 @@ final class TaxModuleServiceProvider
                     $c->get(TaxGroupRepositoryInterface::class),
                     $c->get(TaxRuleRepositoryInterface::class),
                     $c->get(TaxEngine::class),
-                    $c->get(TaxDeterminationMatrix::class)
+                    $c->get(TaxDeterminationMatrix::class),
+                    self::resolveOptional($c, TaxSettingsRepositoryInterface::class)
                 ),
 
             TaxRatesApiController::class => static fn(ContainerInterface $c): TaxRatesApiController

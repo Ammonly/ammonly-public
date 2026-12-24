@@ -20,6 +20,8 @@ use App\Core\RecordView\Domain\Model\ResolvedRecordViewState;
 use App\Core\RecordView\Domain\Repository\RecordViewRepositoryInterface;
 use App\Core\RecordWidget\Domain\Model\RecordModuleLayoutConfig;
 use App\Core\Sync\Application\Service\SyncConditionEvaluator;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Modules\Automation\Application\RecordView\WorkflowConfigurationRecordViewProvider;
 use PDO;
 
@@ -32,6 +34,16 @@ use PDO;
 final readonly class RecordViewOrchestrator
 {
     private const string SAFE_DB_TEMPLATE_PATTERN = '/^@views\/(?:[\w-]+\/)*[\w-]+\.twig$/';
+
+    /**
+     * Dedicated Panel (`p_`) builder/studio modules that retain specialized 8/12 configuration studios.
+     */
+    private const array PANEL_DEDICATED_STUDIO_MODULES = [
+        'categories', 'layout_widgets', 'menu', 'modules', 'pages', 'picklists', 'profiles',
+        'shop_categories', 'shop_pages', 'structure', 'sync_profiles', 'system_languages',
+        'system_menu', 'system_modules', 'system_picklists', 'system_profiles', 'system_structure',
+        'system_tags', 'system_users', 'system_widgets', 'system_widgets_layout', 'tags', 'users', 'widgets',
+    ];
 
     /** @var array<string, RecordViewProviderInterface> */
     private array $providers;
@@ -47,7 +59,7 @@ final readonly class RecordViewOrchestrator
         ?SyncConditionEvaluator $conditionEvaluator = null,
         ?iterable $customProviders = null,
         ?PDO $pdo = null,
-        ?string $defaultPrefix = null,
+        private ?string $defaultPrefix = null,
     ) {
         $this->conditionEvaluator = $conditionEvaluator ?? new SyncConditionEvaluator();
 
@@ -73,7 +85,8 @@ final readonly class RecordViewOrchestrator
             $query->moduleName,
             $query->record,
             $query->context,
-            $query->tablePrefix
+            $query->tablePrefix,
+            $query->level
         );
         $activeView = $this->preferenceService->resolveActiveView(
             $query->requestedViewSlug,
@@ -144,6 +157,7 @@ final readonly class RecordViewOrchestrator
         array $record,
         PermissionContext $context,
         ?string $tablePrefix,
+        ?string $level = null,
     ): array {
         if (!$context->isAuthenticated()) {
             return [RecordViewDefinition::createDefaultFallback($moduleName)];
@@ -157,8 +171,55 @@ final readonly class RecordViewOrchestrator
                 $authorized[] = $def;
             }
         }
+        if ($authorized !== []) {
+            return $authorized;
+        }
+        $hasRejectedOrDisabledRows = $definitions !== []
+            || $this->repository->hasAnyDefinitionsForModule($moduleName, $tablePrefix);
 
-        return $authorized !== [] ? $authorized : [RecordViewDefinition::createDefaultFallback($moduleName)];
+        return [
+            $hasRejectedOrDisabledRows
+                ? RecordViewDefinition::createDefaultFallback($moduleName)
+                : $this->resolveImplicitDefaultView($moduleName, $context, $tablePrefix, $level),
+        ];
+    }
+
+    private function resolveImplicitDefaultView(
+        string $moduleName,
+        PermissionContext $context,
+        ?string $tablePrefix,
+        ?string $level,
+    ): RecordViewDefinition {
+        $prefix = $this->resolveEffectivePrefix($context, $tablePrefix, $level);
+        $cleanMod = strtolower(trim($moduleName));
+        $isPanelStudio = $prefix === AppTier::panel()->prefix()
+            && in_array($cleanMod, self::PANEL_DEDICATED_STUDIO_MODULES, true);
+        $useFallback = !isset($this->providers[Record360WorkspaceViewProvider::PROVIDER_KEY])
+            || $prefix === AppTier::shop()->prefix()
+            || $isPanelStudio;
+
+        return $useFallback
+            ? RecordViewDefinition::createDefaultFallback($moduleName)
+            : RecordViewDefinition::createDefault360Workspace($moduleName);
+    }
+
+    private function resolveEffectivePrefix(
+        PermissionContext $context,
+        ?string $tablePrefix,
+        ?string $level,
+    ): string {
+        $levelTier = AppTier::tryFromProfile(strtolower(trim((string) $level)));
+        if ($levelTier !== null) {
+            return $levelTier->prefix();
+        }
+        $trimmedPfx = trim((string) $tablePrefix);
+        if (TierRegistry::isValidPrefix($trimmedPfx)) {
+            return $trimmedPfx;
+        }
+        $actorPrefix = AppTier::tryFromTierId($context->actorTierId)?->prefix();
+        $defPfx = trim((string) $this->defaultPrefix);
+
+        return $actorPrefix ?? (TierRegistry::isValidPrefix($defPfx) ? $defPfx : AppTier::panel()->prefix());
     }
 
     /**

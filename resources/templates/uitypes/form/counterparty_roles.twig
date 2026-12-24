@@ -16,7 +16,7 @@
 {% set is_detail = view_mode is defined and view_mode == 'detail' %}
 {% set src_mod = module.name|default(currentModule.name|default('invoices')) %}
 {% set cur_base = base_path|default('') %}
-{% set buyer_type = record.buyer_entity_type|default('company') %}
+{% set buyer_type = record.buyer_entity_type_raw|default(record.buyer_entity_type|default('company')) %}
 {% set buyer_cid = record.company_id|default('') %}
 {% set buyer_pid = record.contact_id|default('') %}
 {% set rec_cid = record.recipient_company_id|default('') %}

@@ -8,6 +8,7 @@ namespace App\Core\Session\Infrastructure\Handler;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Exception\SystemConfigurationException;
 use App\Core\Security\Cryptography\AppSecretKeyResolver;
 use App\Core\Security\Encryption\AesGcmEncryptionService;
 use App\Core\Security\Encryption\EncryptionException;
@@ -48,7 +49,9 @@ final readonly class SessionPayloadCipher
         }
         $activeCipher = $cipher ?? self::resolveAmbientCipher();
         if ($activeCipher === null) {
-            return $plaintext;
+            throw new SystemConfigurationException(
+                'Session payload encryption key is not configured and config/settings/security.php is missing.'
+            );
         }
 
         return $activeCipher->encrypt($plaintext, self::buildAad($tablePrefix, $sessionId));

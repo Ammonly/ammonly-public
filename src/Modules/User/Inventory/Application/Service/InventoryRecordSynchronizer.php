@@ -60,6 +60,31 @@ final class InventoryRecordSynchronizer
         $this->headerRepository = $headerRepository ?? new SqlInventoryParentHeaderRepository();
     }
 
+    public function hasRuleSource(): bool
+    {
+        return $this->pdo !== null;
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    public function loadLineValidationRules(object $module): array
+    {
+        return $this->headerRepository->loadInventoryFieldValidationRules(
+            $this->pdo,
+            (int) ($module->id ?? 0),
+            (string) ($module->tableName ?? '')
+        );
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    public function resolveLineValidationRulesForModule(string $moduleName): array
+    {
+        if ($this->pdo === null || trim($moduleName) === '') {
+            return [];
+        }
+
+        return $this->loadLineValidationRules($this->metadataRepository->findModule($moduleName));
+    }
+
     /** @param array<string, mixed> $body */
     public function syncParentRecordFieldsRemote(
         UserInstance $instance,
@@ -204,11 +229,7 @@ final class InventoryRecordSynchronizer
         object $module, string $moduleName, int $recordId, array $items,
         array $body, InventoryApplicationService $inventoryService, ?PermissionContext $context = null
     ): void {
-        $lineRules = $this->headerRepository->loadInventoryFieldValidationRules(
-            $this->pdo,
-            (int) ($module->id ?? 0),
-            (string) ($module->tableName ?? '')
-        );
+        $lineRules = $this->loadLineValidationRules($module);
         foreach ((isset($body['items']) && is_array($body['items'])) ? $body['items'] : [] as $rawItem) {
             if (is_array($rawItem)) {
                 InventoryMarginCalculator::assertValidLineItem($rawItem, $lineRules);

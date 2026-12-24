@@ -9,6 +9,12 @@
 {% set cur_wht = tax_cfg.wht_enabled is defined ? tax_cfg.wht_enabled : true %}
 {% set cur_round_strat = tax_cfg.rounding_strategy|default('line_level') %}
 {% set cur_round_mode = tax_cfg.math_rounding_mode|default('half_up') %}
+{% if settings_saved|default(false) %}
+<div class="alert alert-success py-2 mb-3" role="status">
+    <i class="bi bi-check-circle me-1" aria-hidden="true"></i>
+    {{ 'settings_saved_success'|trans('tax')|default('Tax engine settings have been saved.') }}
+</div>
+{% endif %}
 <form method="POST"
       action="{{ base_path|default('') }}/htmx/tax/settings-save"
       hx-post="{{ base_path|default('') }}/htmx/tax/settings-save"

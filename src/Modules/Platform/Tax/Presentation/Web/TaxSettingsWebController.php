@@ -57,6 +57,7 @@ final readonly class TaxSettingsWebController
             'rates' => $rates,
             'groups' => $groups,
             'rules' => $rules,
+            'tax_settings' => $this->taxService->getEngineSettings(),
             'page_title' => 'Tax & VAT Management',
             'active_instance' => $activeInstance,
         ];

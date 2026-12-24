@@ -25,13 +25,14 @@ final class InventoryCalculationService
     /**
      * Validates an array of submitted line items prior to persistence.
      *
-     * @param array<int|string, mixed> $rawItems
+     * @param array<int|string, mixed>            $rawItems
+     * @param array<string, array<string, mixed>> $fieldRules
      */
-    public function assertValidLineItems(array $rawItems): void
+    public function assertValidLineItems(array $rawItems, array $fieldRules = []): void
     {
         foreach ($rawItems as $item) {
             if (is_array($item)) {
-                InventoryMarginCalculator::assertValidLineItem($item);
+                InventoryMarginCalculator::assertValidLineItem($item, $fieldRules);
             }
         }
     }

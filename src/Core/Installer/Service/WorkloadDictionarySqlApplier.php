@@ -198,7 +198,7 @@ final readonly class WorkloadDictionarySqlApplier
 
     private function matchDictionaryMutationTable(string $trimmed): ?string
     {
-        $delRx = '/^DELETE\s+FROM\s+`?(\w+_core_picklist_value_records)`?\s+WHERE\s+\S/is';
+        $delRx = '/^DELETE\s+FROM\s+`?(\w+_core_(?:picklist_value|record_view)_records)`?\s+WHERE\s+\S/is';
         if (preg_match($delRx, $trimmed, $dm) === 1) {
             return strtolower($dm[1]);
         }

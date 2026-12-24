@@ -7,6 +7,65 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.0.21] - 2026-12-24 (Early Public Preview — Testing Only, Not for Production)
+
+> [!WARNING]
+> **Early Testing & Architecture Review Release (`v0.0.21`):** Intended strictly for sandbox evaluation and community
+> security/architecture feedback — **not for live production use**. Distributed as **strictly ONE self-contained
+> universal archive** (`ammonly-v0.0.21.zip`, zero detached `.sig` / `.sha256` / `.sbom` sidecars) embedding the
+> `AMMONLY-ENVELOPE-v1:` Ed25519 / hybrid PQC EOCD signature, signed `manifest.json`, and CycloneDX 1.5 `sbom.cdx.json`
+> for both fresh installations and sequential `0.0.20 -> 0.0.21` in-place upgrades.
+
+### Security
+
+- **Fail-Close Session Payload Encryption, Fiscal Lock Precedence & Picklist Policy Auditing**: Enforced fail-close
+  encryption in `SessionPayloadCipher::seal()` and `SqlSessionHandler::write()` when no session master key is
+  configured instead of falling back to plaintext storage; prioritized `FiscalOperationalFieldAllowlist` over per-field
+  `is_editable_when_locked` exemptions on `is_immutable`, KSeF-referenced, and `fiscal_lock` documents across single
+  edits, Kanban transitions, and `BulkActionService` (with module-level preflight before per-record `canRecord()` BOLA
+  checks); required `confirm_lock_policy_change` confirmation and wrote complete audit timeline diffs across all five
+  picklist lock attributes while rejecting non-operational fiscal field exemptions on `fiscal_lock` options.
+- **Live Duplicate Preview Field CBAC, Redacted Owner Scoping, Rate Limiting & Save-Time Token Mutexes**: Required both
+  read and write field capabilities on queried columns in `LiveDuplicateCheckService::previewFieldDuplicates()`,
+  restricted `owner_name` exposure on redacted match cards strictly to internal staff tiers with owner read permission,
+  enforced per-actor sliding-window rate limits on `duplicates-preview`, and serialized `duplicate_mode = block` saves
+  under sorted per-token mutexes paired with `LOCK IN SHARE MODE` reads.
+
+### Added
+
+- **Standard Adaptive 360° Record Workspace Across CRM & Helpdesk**: Promoted the adaptive 360° record workspace to the
+  standard detail view across CRM and Helpdesk business modules.
+
+### Changed
+
+- **Cluster Handshake Route Fast-Path & Transition Hotfix Documentation**: Skipped
+  `ClusterNodeHandshakeApiController` container instantiation on non-cluster API routes and documented signed
+  source-version transition hotfixes (`ammonly-hotfix-v{A}-<slug>.zip`) alongside the `0.0.x` forward-only preview
+  upgrade policy in `README.md`.
+
+### Fixed
+
+- **Raw Picklist Key Preservation Across Single-Record Reads & Form Controls**: Preserved canonical stored picklist keys
+  on single-record `UniversalRecordEnricher` reads (exposing localized labels via `{field}_display` alongside
+  `{field}_raw`) and bound SSR `single_select` / `multi_select` controls and state-lock evaluation to raw keys so edit
+  forms never inject duplicate label options, fail save validation, or clear optional selections.
+- **Periodic Prefix Counter Carry-Over, Advance Balance Ceilings, Foreign-Currency FX Guards & Status Diffs**: Seeded
+  first-use periodic prefix series rows from running prior-scheme counters under row locks in
+  `PrefixSeriesCounterSeeder`, enforced order balance ceilings on `ZAL` / `KOR_ZAL` acceptance under order row locks
+  with settled-advance recount fallback in `AcceptedAdvanceOrderBalanceService`, rejected foreign-currency documents
+  lacking verified exchange rates (treating undated `1.000000` defaults as missing) in `FiscalExchangeRateResolver`, and
+  recorded pre-transition statuses in `InvoiceApprovalAndIssuanceService::transitionStatus()` for accurate
+  `RecordUpdatedEvent` audit diffs.
+- **Declarative HTMX Tax Settings, EU OSS Zero/Exempt VAT Fallback, Inventory Line Rules & UI Fixes**: Seeded and
+  persisted validated `TaxEngineSettingsDto` defaults across all four tiers via `SqlTaxSettingsRepository`, cascaded EU
+  OSS `ZERO` and `EXEMPT` items without explicit destination rules to destination `STANDARD` VAT in
+  `SqlShopTaxRateRepository`, enforced `max` ceilings, signed negative-line discounts, and declarative REST items API
+  validation rules in `InventoryMarginCalculator`, synchronized `Documents` polymorphic field metadata and
+  `core_record_view_records` descriptions during `0.0.20 -> 0.0.21` catalog upgrades, and fixed `avatar_picker` modal
+  initialization, subdomain API route prefixes, and create-action CBAC guards.
+
+---
+
 ## [0.0.20] - 2026-12-22 (Early Public Preview — Testing Only, Not for Production)
 
 > [!WARNING]

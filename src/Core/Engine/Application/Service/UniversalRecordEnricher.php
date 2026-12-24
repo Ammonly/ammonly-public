@@ -257,6 +257,8 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
             $displayVal = $this->resolveFieldDisplayString($source, $key, $val, $field);
             $target[$key] = $displayVal;
             $this->appendRelationCompanionMetadata($target, $source, $field, $val, $val, $displayVal);
+        } elseif (PicklistBadgeMetadataResolver::isChoiceDictionaryField($field)) {
+            $target[$key . '_display'] = $this->resolveFieldDisplayString($source, $key, $val, $field);
         } elseif ($this->shouldTransformSingleRecordField($field, $key, $val)) {
             $target[$key] = $this->transformers?->transformRead($val, $field) ?? $val;
         }

@@ -31,6 +31,16 @@ final readonly class SqlInvoicePersistenceRepository implements InvoicePersisten
         $this->lookupReader = new SqlInvoiceRelationLookupReader($this->pdo, $this->prefix);
     }
 
+    public function pdo(): PDO
+    {
+        return $this->pdo;
+    }
+
+    public function prefix(): string
+    {
+        return $this->prefix;
+    }
+
     public function runInTransaction(callable $callback): mixed
     {
         $ownsTx = !$this->pdo->inTransaction();
@@ -173,6 +183,11 @@ final readonly class SqlInvoicePersistenceRepository implements InvoicePersisten
         $stmt->execute([':oid' => $orderId]);
 
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function findAllAcceptedOrderAdvances(int $orderId): array
+    {
+        return $this->lookupReader->findAllAcceptedOrderAdvances($orderId);
     }
 
     public function findAdvanceAllocationsForSettlement(int $settlementInvoiceId): array

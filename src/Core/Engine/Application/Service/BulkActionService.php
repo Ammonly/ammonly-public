@@ -11,23 +11,17 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Api\Application\Security\BusinessRecordStateLockGuard;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
-use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
-use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Domain\Event\RecordDeletedEvent;
-use App\Core\Engine\Domain\Event\RecordUpdatedEvent;
-use App\Core\Engine\Domain\Exception\PermissionDeniedException;
-use App\Core\Engine\Domain\Exception\ValidationException;
-use App\Core\Engine\Domain\Model\FieldMetadata;
-use App\Core\Engine\Domain\Model\ModuleMetadata;
-use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Domain\Model\SpecialAccess;
+use App\Core\Engine\Application\Security\{CrossTierBoundaryGuard, PermissionGuard};
+use App\Core\Engine\Domain\Event\{RecordDeletedEvent, RecordUpdatedEvent};
+use App\Core\Engine\Domain\Exception\{PermissionDeniedException, ValidationException};
+use App\Core\Engine\Domain\Model\{FieldMetadata, ModuleMetadata, PermissionContext, SpecialAccess};
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Domain\Service\WorkflowEngineInterface;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Automation\Queue\Application\Handler\BulkActionJobHandler;
-use App\Modules\Automation\Queue\Domain\Repository\QueueRepositoryInterface;
+use App\Core\Tier\{Application\Service\TierPrefixResolver, Domain\Model\AppTier};
+use App\Modules\Automation\Queue\{
+    Application\Handler\BulkActionJobHandler, Domain\Repository\QueueRepositoryInterface,
+};
 use InvalidArgumentException;
 use PDO;
 use Psr\EventDispatcher\EventDispatcherInterface;
@@ -81,7 +75,7 @@ final class BulkActionService
         $module = $this->resolveScopedModule($moduleName, $this->metadataRepository->findModule($moduleName), $context);
         $fields = $this->metadataRepository->findFields($module->id);
         $requiredAction = $actionType === 'bulk_delete' ? 'delete' : 'update';
-        $activeGuard->assertWriteAccess($module, $context, null, [], 'user', $requiredAction);
+        $this->assertModuleBulkWriteCapability($module, $context, $activeGuard, $actionType, $requiredAction);
         $this->assertBulkMfaStepUp($activeGuard, $context, $moduleName, $module->name, $actionType, $requiredAction);
         $safeUpdates = $actionType === 'bulk_edit'
             ? $this->filterAuthorizedBulkUpdates($module, $fields, $updates, $context, $activeGuard)
@@ -140,7 +134,7 @@ final class BulkActionService
         $module = $this->metadataRepository->findModule($moduleName);
         $fields = $this->metadataRepository->findFields($module->id);
         $requiredAction = $actionType === 'bulk_delete' ? 'delete' : 'update';
-        $activeGuard->assertWriteAccess($module, $context, null, [], 'user', $requiredAction);
+        $this->assertModuleBulkWriteCapability($module, $context, $activeGuard, $actionType, $requiredAction);
         $this->assertBulkMfaStepUp($activeGuard, $context, $moduleName, $module->name, $actionType, $requiredAction);
         $safeUpdates = $actionType === 'bulk_edit'
             ? $this->filterAuthorizedBulkUpdates($module, $fields, $updates, $context, $activeGuard)
@@ -178,37 +172,43 @@ final class BulkActionService
         ];
     }
 
+    private function assertModuleBulkWriteCapability(
+        ModuleMetadata $module, PermissionContext $ctx, PermissionGuard $guard, string $actionType, string $reqAction,
+    ): void {
+        $guard->assertReadAccess($module, $ctx);
+        $cap = $reqAction === 'delete' ? 'delete' : 'edit';
+        $allowed = $module->isWritable() && (
+            $guard->canAction($ctx, $cap, $module->name)
+            || ($actionType === 'bulk_edit' && $guard->canAction($ctx, 'bulk_edit', $module->name))
+            || ($actionType === 'bulk_delete' && $guard->canAction($ctx, 'bulk_delete', $module->name))
+        );
+        if (!$allowed) {
+            throw PermissionDeniedException::superuserRequired($module->name);
+        }
+    }
+
     private function assertBulkMfaStepUp(
-        PermissionGuard $guard,
-        PermissionContext $context,
-        string $moduleName,
-        string $resolvedModuleName,
-        string $actionType,
-        string $requiredAction,
+        PermissionGuard $guard, PermissionContext $ctx, string $modName,
+        string $resolvedMod, string $actionType, string $reqAction,
     ): void {
         if (in_array($actionType, ['bulk_archive', 'bulk_restore'], true)) {
-            $guard->assertActionMfaStepUp($context, 'modify_special_access', $moduleName);
+            $guard->assertActionMfaStepUp($ctx, 'modify_special_access', $modName);
         }
-        $guard->assertOperationMfaStepUp($context, $moduleName, $requiredAction, $resolvedModuleName);
+        $guard->assertOperationMfaStepUp($ctx, $modName, $reqAction, $resolvedMod);
     }
 
     private function assertAuthenticatedGuard(
-        string $moduleName,
-        ?PermissionContext $context,
-        ?PermissionGuard $guard
+        string $moduleName, ?PermissionContext $context, ?PermissionGuard $guard,
     ): PermissionGuard {
         $activeGuard = $guard ?? $this->defaultGuard;
         if ($context === null || !$context->isAuthenticated() || $activeGuard === null) {
             throw PermissionDeniedException::superuserRequired($moduleName);
         }
-
         return $activeGuard;
     }
 
     private function resolveScopedModule(
-        string $moduleName,
-        ModuleMetadata $module,
-        PermissionContext $context
+        string $moduleName, ModuleMetadata $module, PermissionContext $context,
     ): ModuleMetadata {
         $levelResolver = new SystemLevelResolver($this->pdo, $this->tablePrefix);
         if (!$module->isPanelManaged() && !$levelResolver->isLevelScopedModule($moduleName)) {
@@ -227,13 +227,8 @@ final class BulkActionService
      * @return array<int, array<string, mixed>>
      */
     private function assertRecordsUnlockedAndAuthorized(
-        ModuleMetadata $module,
-        array $fields,
-        string $actionType,
-        array $targetIds,
-        array $safeUpdates,
-        PermissionContext $context,
-        PermissionGuard $guard
+        ModuleMetadata $module, array $fields, string $actionType, array $targetIds,
+        array $safeUpdates, PermissionContext $context, PermissionGuard $guard,
     ): array {
         if ($this->pdo === null || !SqlIdentifierValidator::isValid($module->tableName)) {
             return [];

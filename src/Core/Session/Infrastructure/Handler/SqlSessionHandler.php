@@ -9,6 +9,7 @@ namespace App\Core\Session\Infrastructure\Handler;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Exception\SystemConfigurationException;
 use App\Core\Security\Encryption\AesGcmEncryptionService;
 use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -201,18 +202,23 @@ class SqlSessionHandler implements SessionHandlerInterface, SessionIdInterface, 
             return true;
         }
 
-        $params = $this->buildWriteParameters($id, $data, $lastActivity);
-        $isRevokedTombstone = !isset($this->mintedSessionIds[$id])
+        try {
+            $params = $this->buildWriteParameters($id, $data, $lastActivity);
+        } catch (SystemConfigurationException $e) {
+            error_log('[SqlSessionHandler] Refusing to persist unencrypted session payload: ' . $e->getMessage());
+            return false;
+        }
+        $isRevokedTombstone = $params !== null
+            && !isset($this->mintedSessionIds[$id])
             && SessionRevocationWriteGuard::isArchivedSessionHash($this->pdo, $table, $id);
-        if ($params === null || $isRevokedTombstone) {
-            if ($isRevokedTombstone) {
-                unset($this->readSnapshots[$id], $this->knownExistingIds[$id]);
-            }
-            return true;
+        if ($isRevokedTombstone) {
+            unset($this->readSnapshots[$id], $this->knownExistingIds[$id]);
         }
 
-        return $this->executeWrite($table, $params, $id, $data, $lastActivity)
-            && SessionImpersonationLink::sync($this->pdo, $table, $id, $_SESSION ?? []);
+        return $params === null || $isRevokedTombstone || (
+            $this->executeWrite($table, $params, $id, $data, $lastActivity)
+            && SessionImpersonationLink::sync($this->pdo, $table, $id, $_SESSION ?? [])
+        );
     }
 
     /** @return array<string, mixed>|null */

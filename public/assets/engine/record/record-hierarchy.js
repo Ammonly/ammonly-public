@@ -61,10 +61,10 @@
      */
     function buildHierarchyEndpointUrl(moduleName, recordId) {
         const rawPath = `/api/v1/engine/${encodeURIComponent(moduleName)}/${recordId}/hierarchy`;
-        const resolvedBase = globalThis.AmmonlyUtils?.resolveBasePath?.()
-            || document.body?.dataset?.basePath
-            || document.body?.dataset?.tierPrefix
-            || "";
+        const rawBase = typeof globalThis.AmmonlyUtils?.resolveBasePath === "function"
+            ? globalThis.AmmonlyUtils.resolveBasePath()
+            : (document.body?.dataset?.basePath ?? "");
+        const resolvedBase = /^[a-z]+_$/i.test(String(rawBase).trim()) ? "" : String(rawBase).trim();
         const fallbackPath = resolvedBase !== "" ? `${resolvedBase}${rawPath}` : rawPath;
         return globalThis.AmmonlyUtils?.prefixPath
             ? globalThis.AmmonlyUtils.prefixPath(rawPath)

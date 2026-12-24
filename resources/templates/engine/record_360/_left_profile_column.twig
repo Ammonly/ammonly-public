@@ -17,6 +17,7 @@
 {% set hide_hdr_dups = ws.hide_header_duplicates is defined ? ws.hide_header_duplicates : true %}
 {% set rec_ctx = (record|default({}))|merge({'module_name': module.name}) %}
 {% set is_locked = record.is_locked|default(0) == 1 %}
+{% set is_state_lock = is_record_state_locked|default(false) %}
 {% set is_sys_ro = is_system_record|default(false)
     or record.is_system|default(0) == 1
     or record.is_readonly|default(0) == 1 %}
@@ -26,8 +27,8 @@
     and not can_action('force_unlock_record', module.name) %}
 {% set can_edit_rec = record_id|default(0) > 0
     and module.isWritable is defined and module.isWritable()
-    and not is_sys_ro and not locked_other
-    and can_action('edit', module.name) %}
+    and not is_sys_ro and not locked_other and not is_state_lock
+    and can_action('edit', module.name) and can_record(rec_ctx, 'edit') %}
 {% set can_delete_rec = module.isWritable is defined and module.isWritable()
     and not is_sys_ro and not locked_other
     and can_action('delete', module.name) and can_record(rec_ctx, 'delete') %}
@@ -278,79 +279,23 @@
             </div>
         {% endif %}
 
-        {# 3. Footer Toolbar: Customize Fields, Print, Download PDF, Hierarchy, Map & Delete #}
-        <div class="card-footer bg-body-tertiary py-2 px-3 border-top
-                    d-flex align-items-center justify-content-between gap-2">
-            <div class="d-flex align-items-center gap-1">
-                <button type="button"
-                        class="btn btn-icon btn-sm btn-ghost-secondary"
-                        data-bs-toggle="modal"
-                        data-bs-target="#r360-fields-customizer-{{ fld_cust_id|e('html_attr') }}"
-                        title="{{ 'r360_customize_fields'|trans('app')|default('Customize Fields')|e('html_attr') }}"
-                        aria-label="{{ 'r360_customize_fields'|trans('app')
-                            |default('Customize Fields')|e('html_attr') }}">
-                    <i class="bi bi-sliders" aria-hidden="true"></i>
-                </button>
-                {% if can_export_docs %}
-                    {% set pdf_base = current_base ~ '/htmx/pdf/' ~ (module.name|lower|e('html_attr'))
-                        ~ '/print-modal/' ~ record_id %}
-                    <button type="button"
-                            class="btn btn-icon btn-sm btn-ghost-secondary"
-                            hx-get="{{ pdf_base|e('html_attr') }}"
-                            hx-target="#modal-print-record-container"
-                            hx-swap="innerHTML"
-                            title="{{ 'Print'|trans|e('html_attr') }}"
-                            aria-label="{{ 'Print'|trans|e('html_attr') }}">
-                        <i class="bi bi-printer" aria-hidden="true"></i>
-                    </button>
-                    <button type="button"
-                            class="btn btn-icon btn-sm btn-ghost-secondary text-danger-emphasis"
-                            hx-get="{{ (pdf_base ~ '?action=download')|e('html_attr') }}"
-                            hx-target="#modal-print-record-container"
-                            hx-swap="innerHTML"
-                            title="{{ 'Download PDF'|trans|e('html_attr') }}"
-                            aria-label="{{ 'Download PDF'|trans|e('html_attr') }}">
-                        <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
-                    </button>
-                {% endif %}
-                {% if module.getAssetFlag('supports_hierarchy_modal') or has_hierarchy|default(false) %}
-                    <button type="button"
-                            class="btn btn-icon btn-sm btn-ghost-secondary"
-                            id="btn-record-hierarchy-footer-{{ record_id }}"
-                            data-bs-toggle="modal"
-                            data-bs-target="#modal-record-hierarchy"
-                            data-module="{{ module.name|e('html_attr') }}"
-                            data-record-id="{{ record_id|e('html_attr') }}"
-                            title="{{ 'hierarchy'|trans('general')|default('Hierarchy') }}"
-                            aria-label="{{ 'hierarchy'|trans('general')|default('Hierarchy') }}">
-                        <i class="bi bi-diagram-3" aria-hidden="true"></i>
-                    </button>
-                {% endif %}
-                {% if module.getGeocodingFlag('supports_map_link') or module.supportsGeocoding() %}
-                    <a href="{{ current_base }}/maps?module={{ module.name|e('html_attr') }}&id={{
-                        record_id|e('html_attr') }}"
-                       class="btn btn-icon btn-sm btn-ghost-secondary"
-                       id="btn-record-map-{{ record_id }}"
-                       title="{{ 'show_on_map'|trans('general')|default('Show on map') }}"
-                       aria-label="{{ 'show_on_map'|trans('general')|default('Show on map') }}">
-                        <i class="bi bi-geo-alt" aria-hidden="true"></i>
-                    </a>
-                {% endif %}
-            </div>
-            {% if can_delete_rec %}
-                <button type="button"
-                        class="btn btn-icon btn-sm btn-ghost-danger btn-delete-record"
-                        id="btn-delete-r360-footer-{{ record_id }}"
-                        data-record-id="{{ record_id }}"
-                        data-module="{{ module.name|e('html_attr') }}"
-                        data-record-title="{{ record_title|default('#' ~ record_id)|e('html_attr') }}"
-                        data-redirect-url="{{ return_url|default(mod_route ~ tier_query)|e('html_attr') }}"
-                        title="{{ 'delete'|trans('action')|default('Delete') }}"
-                        aria-label="{{ 'delete'|trans('action')|default('Delete') }}">
-                    <i class="bi bi-trash" aria-hidden="true"></i>
-                </button>
-            {% endif %}
-        </div>
+        {# 3. Footer Toolbar: Customize Fields, Print, PDF, Hierarchy, Map, Actions & Delete #}
+        {% include 'engine/record_360/_left_profile_footer.twig' with {
+            'module': module,
+            'record': record,
+            'record_id': record_id,
+            'record_title': record_title,
+            'fld_cust_id': fld_cust_id,
+            'can_export_docs': can_export_docs,
+            'can_edit_rec': can_edit_rec,
+            'can_delete_rec': can_delete_rec,
+            'has_hierarchy': has_hierarchy|default(false),
+            'detail_actions': detail_actions|default([]),
+            'current_base': current_base,
+            'mod_route': mod_route,
+            'tier_query': tier_query,
+            'return_url': return_url|default(null)
+        } %}
     {% endif %}
 </section>
 

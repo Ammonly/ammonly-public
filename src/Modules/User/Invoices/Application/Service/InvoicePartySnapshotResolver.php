@@ -15,6 +15,7 @@ use App\Modules\User\Invoices\Domain\Enum\CalculationBasis;
 use App\Modules\User\Invoices\Domain\Enum\TaxIdentifierKind;
 use App\Modules\User\Invoices\Domain\Exception\InvoiceDomainException;
 use App\Modules\User\Invoices\Domain\Repository\InvoicePersistenceRepositoryInterface;
+use App\Modules\User\Invoices\Infrastructure\Repository\SqlInvoicePersistenceRepository;
 
 /**
  * Resolves buyer (B2B COMP with NIP/EU-VAT/Foreign-ID/No-ID vs B2C PERS), seller (`#82` Structure + `#110` Bank
@@ -28,7 +29,9 @@ final readonly class InvoicePartySnapshotResolver
         private InvoicePersistenceRepositoryInterface $repository,
         ?FiscalExchangeRateResolver $fxResolver = null,
     ) {
-        $this->fxResolver = $fxResolver ?? new FiscalExchangeRateResolver();
+        $this->fxResolver = $fxResolver ?? ($repository instanceof SqlInvoicePersistenceRepository
+            ? new FiscalExchangeRateResolver($repository->pdo(), $repository->prefix())
+            : new FiscalExchangeRateResolver());
     }
 
     /**

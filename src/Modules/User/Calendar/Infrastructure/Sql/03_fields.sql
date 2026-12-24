@@ -44,7 +44,10 @@ VALUES
  '["opportunities","contracts","projects","campaigns"]', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Search phrase...',
  'create,edit,detail', 1, 1),
 (84, 8401, 'subprocess_ref', 'cal.subprocess_ref', 'Subprocess', 7008, 1, 1, 0, 0, 0, 0, 40, NULL,
- '["tickets","quotes","orders","invoices","project_stages","project_tasks"]',
+ CONCAT(
+   '["tickets","quotes","orders","invoices","cost_invoices","proforma_invoices",',
+   '"invoice_payments","inquiries","carts","project_stages","project_tasks"]'
+ ),
  NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Search phrase...', 'create,edit,detail', 1, 1),
 (84, 8401, 'event_type', 'cal.event_type', 'Type', 6001, 1, 1, 1, 0, 0, 0, 50, 85,
  NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'meeting', NULL, NULL, 1, 1),

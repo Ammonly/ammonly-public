@@ -14,9 +14,15 @@
     is_readonly_mode?: 'bool',
     view_mode?: 'string'
 } %}
-{% set raw_multi_val = record[field.fieldKey] is defined
-    ? record[field.fieldKey]
-    : (field.defaultValue|default([])) %}
+{% set raw_multi_key = field.fieldKey ~ '_raw' %}
+{% set is_existing_rec = (view_mode is defined and view_mode in ['edit', 'detail'])
+    or (record is defined and record.id is defined) %}
+{% set has_raw_multi = record is defined and record[raw_multi_key] is defined %}
+{% set raw_multi_val = has_raw_multi
+    ? record[raw_multi_key]
+    : (record is defined and record[field.fieldKey] is defined
+        ? record[field.fieldKey]
+        : (is_existing_rec ? [] : (field.defaultValue|default([])))) %}
 {% if raw_multi_val is iterable %}
     {% set raw_multi_items = raw_multi_val %}
 {% elseif raw_multi_val is not empty and (raw_multi_val ~ '')|slice(0, 1) == '[' %}

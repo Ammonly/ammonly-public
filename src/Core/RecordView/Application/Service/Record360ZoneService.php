@@ -221,32 +221,19 @@ final readonly class Record360ZoneService
         if (!SqlTableSchemaHelper::hasColumn($pdo, $viewsTable, 'provider_key')) {
             return [true, [], 'summary_360'];
         }
-        $defs = (new SqlRecordViewRepository($pdo, $prefix))->findActiveForModule($moduleName, $prefix);
+        $repo = new SqlRecordViewRepository($pdo, $prefix);
+        $defs = $repo->findActiveForModule($moduleName, $prefix);
         $matched = array_find(
             $defs,
             static fn(RecordViewDefinition $d): bool => $d->providerKey === Record360WorkspaceViewProvider::PROVIDER_KEY
         );
         if ($matched === null) {
-            return [$defs === [] && !$this->hasAnyConfiguredRecordViews($pdo, $viewsTable), [], 'summary_360'];
+            return [$defs === [] && !$repo->hasAnyDefinitionsForModule($moduleName, $prefix), [], 'summary_360'];
         }
         $actionAllowed = $matched->requiredAction === null
             || $guard->canAction($context, $matched->requiredAction, $moduleName);
 
         return [$actionAllowed, $matched->config, $matched->slug];
-    }
-
-    private function hasAnyConfiguredRecordViews(PDO $pdo, string $viewsTable): bool
-    {
-        try {
-            $quoted = \App\Core\Database\Security\SqlIdentifierValidator::quote($viewsTable);
-            $stmt = $pdo->query("SELECT 1 FROM {$quoted} LIMIT 1");
-
-            return $stmt !== false && $stmt->fetchColumn() !== false;
-        } catch (PDOException $e) {
-            error_log('[Record360ZoneService] Record view lookup skipped: ' . $e->getMessage());
-
-            return false;
-        }
     }
 
     /**

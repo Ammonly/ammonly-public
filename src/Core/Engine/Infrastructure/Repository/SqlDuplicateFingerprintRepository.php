@@ -113,18 +113,21 @@ final readonly class SqlDuplicateFingerprintRepository
         string $table,
         array $cols,
         array $query,
+        bool $forShare = false,
     ): array {
         $fieldKey = $query['field_key'];
         if ($this->pdo === null || !SqlIdentifierValidator::isValid($fieldKey)) {
             return [];
         }
+        $lockClause = $this->resolveShareLockClause($forShare);
         $resolvedPrefix = $this->resolvePrefix($prefix);
         $fpIds = $this->lookupIdsFromFingerprintIndex(
             $resolvedPrefix,
             $query['module_id'],
             $fieldKey,
             $query['token_hashes'],
-            $query['exclude_id']
+            $query['exclude_id'],
+            $lockClause
         );
 
         [$orClauses, $params] = $this->buildDuplicateOrClauses(
@@ -143,7 +146,7 @@ final readonly class SqlDuplicateFingerprintRepository
         $saClause = isset($cols['special_access']) ? ' AND `special_access` = 1' : '';
         $sql = "SELECT {$selectSql} FROM {$safeTable} "
             . 'WHERE `id` != :self_id' . $saClause . ' AND (' . implode(' OR ', $orClauses) . ') '
-            . 'ORDER BY `id` ASC LIMIT 5';
+            . 'ORDER BY `id` ASC LIMIT 5' . $lockClause;
 
         $rows = [];
         try {
@@ -252,6 +255,7 @@ final readonly class SqlDuplicateFingerprintRepository
         string $fieldKey,
         array $tokenHashes,
         int $excludeRecordId,
+        string $lockClause = '',
     ): array {
         $fpTable = $prefix . self::FINGERPRINTS_SUFFIX;
         if (
@@ -278,7 +282,7 @@ final readonly class SqlDuplicateFingerprintRepository
                 "SELECT `record_id` FROM {$quotedFp} "
                 . 'WHERE `module_id` = :mid AND `field_key` = :fk '
                 . 'AND `token_hash` IN (' . implode(', ', $hashPh) . ') '
-                . 'AND `special_access` = 1 AND `record_id` != :self_id LIMIT 10'
+                . 'AND `special_access` = 1 AND `record_id` != :self_id LIMIT 10' . $lockClause
             );
             if ($stmt !== false) {
                 $stmt->execute($params);
@@ -315,6 +319,16 @@ final readonly class SqlDuplicateFingerprintRepository
         }
 
         return implode(', ', $exprs);
+    }
+
+    private function resolveShareLockClause(bool $forShare): string
+    {
+        if (!$forShare || $this->pdo === null || !$this->pdo->inTransaction()) {
+            return '';
+        }
+        $driver = strtolower((string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
+
+        return $driver === 'mysql' ? ' LOCK IN SHARE MODE' : '';
     }
 
     private function resolvePrefix(?string $prefix): string

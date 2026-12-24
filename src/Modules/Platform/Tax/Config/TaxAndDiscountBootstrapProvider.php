@@ -21,6 +21,7 @@ use App\Modules\Tax\Domain\Service\TaxEngine;
 use App\Modules\Tax\Infrastructure\Repository\SqlTaxGroupRepository;
 use App\Modules\Tax\Infrastructure\Repository\SqlTaxRateRepository;
 use App\Modules\Tax\Infrastructure\Repository\SqlTaxRuleRepository;
+use App\Modules\Tax\Infrastructure\Repository\SqlTaxSettingsRepository;
 use App\Modules\Tax\Presentation\Api\TaxCalculateApiController;
 use App\Modules\Tax\Presentation\Api\TaxGroupsApiController;
 use App\Modules\Tax\Presentation\Api\TaxRatesApiController;
@@ -62,7 +63,8 @@ final readonly class TaxAndDiscountBootstrapProvider
 
         $taxEngine = new TaxEngine();
         $matrix = new TaxDeterminationMatrix();
-        $taxService = new TaxApplicationService($rateRepo, $groupRepo, $ruleRepo, $taxEngine, $matrix);
+        $settingsRepo = new SqlTaxSettingsRepository($userPdo ?? $pdo, $prefix);
+        $taxService = new TaxApplicationService($rateRepo, $groupRepo, $ruleRepo, $taxEngine, $matrix, $settingsRepo);
 
         $guard = isset($sec->permissionGuard) ? $sec->permissionGuard : null;
         $session = isset($sec->session) ? $sec->session : null;

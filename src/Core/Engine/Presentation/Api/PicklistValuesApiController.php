@@ -147,7 +147,7 @@ final readonly class PicklistValuesApiController
         $value = $dto->value !== '' ? $dto->value : $this->helper->slugify($dto->label);
         $error = $this->helper->validateValueInput($targetId, $dto->label, $value, $dto->shortCode)
             ?? (!$dto->isValidStageCategory() ? self::ERR_INVALID_STAGE_CAT : null)
-            ?? $this->lockAuditService->validateCreateConfirmation($dto);
+            ?? $this->lockAuditService->validateCreateConfirmation($dto, '', $value, $targetId);
 
         return $error !== null ? $this->jsonResponse(['success' => false, 'error' => $error], 422) : [$dto, $value];
     }

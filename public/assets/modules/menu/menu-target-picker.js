@@ -40,8 +40,10 @@
         const el = document.getElementById(id);
         return el && "value" in el ? String(el.value ?? fb) : fb;
     };
-    const resolveBasePath = () => globalThis.AmmonlyUtils?.resolveBasePath?.()
-        || document.body?.dataset?.basePath || document.body?.dataset?.tierPrefix || "";
+    const resolveBasePath = () => {
+        const s = String(globalThis.AmmonlyUtils?.resolveBasePath?.() ?? document.body?.dataset?.basePath ?? "").trim();
+        return /^[a-z]+_$/i.test(s) ? "" : s;
+    };
 
     function resolveTierSlug() {
         const sel = document.getElementById("item-editor-tier-id");

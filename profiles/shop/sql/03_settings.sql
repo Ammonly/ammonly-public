@@ -381,7 +381,11 @@ VALUES
 ('ai.proposal_ttl_minutes', '15', 'integer', 1, 0,
  'Validity window in minutes for pending AI mutation proposals', 'ai_assistant', 'AiRuntimeLimitsConfig', 1, 1),
 ('ai.log_retention_days', '180', 'integer', 1, 0,
- 'Retention window in days for chronological AI chat audit logs', 'ai_assistant', 'PruneAiChatLogsTask::run()', 1, 1)
+ 'Retention window in days for chronological AI chat audit logs', 'ai_assistant', 'PruneAiChatLogsTask::run()', 1, 1),
+('tax_default_price_mode', 'exclusive', 'string', 0, 0, 'Tax price mode', 'general', 'TaxApplicationService', 1, 1),
+('tax_wht_enabled', '1', 'boolean', 0, 0, 'Enable WHT deductions', 'general', 'TaxApplicationService', 1, 1),
+('tax_rounding_strategy', 'line_level', 'string', 0, 0, 'Rounding strategy', 'general', 'TaxApplicationService', 1, 1),
+('tax_math_rounding_mode', 'half_up', 'string', 0, 0, 'Tax rounding mode', 'general', 'TaxApplicationService', 1, 1)
 ON DUPLICATE KEY UPDATE `value_type` = VALUES(`value_type`), `description` = VALUES(`description`),
   `category` = VALUES(`category`), `used_by` = VALUES(`used_by`),
   `is_system` = VALUES(`is_system`), `is_readonly` = VALUES(`is_readonly`);

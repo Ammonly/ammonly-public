@@ -96,6 +96,27 @@ final readonly class RecordViewDefinition
         );
     }
 
+    /**
+     * Creates the implicit dynamic 360° workspace view for modules without explicit DB rows.
+     */
+    public static function createDefault360Workspace(string $moduleName): self
+    {
+        $mod = strtolower(trim($moduleName));
+
+        return new self(
+            id: 0,
+            viewCode: strtoupper($mod) . '_360_DEFAULT',
+            targetModule: $mod,
+            slug: 'summary_360',
+            label: '360° View',
+            iconClass: 'bi bi-bullseye',
+            viewKind: self::KIND_CUSTOM,
+            providerKey: 'record_360_workspace',
+            isDefault: true,
+            sortOrder: 5,
+        );
+    }
+
     public function isCustomWorkspace(): bool
     {
         return $this->viewKind === self::KIND_CUSTOM && $this->providerKey !== null;

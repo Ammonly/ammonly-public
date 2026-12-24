@@ -17,6 +17,7 @@ use App\Core\Engine\Application\Service\RecordDuplicateDetectorService;
 use App\Core\Engine\Application\Service\UniversalRecordMergeService;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Security\Http\WebRouteRateLimiter;
 use App\Core\Security\StepUp\Exception\MfaStepUpRequiredException;
 use App\Core\Security\StepUp\Http\MfaStepUpResponseBuilder;
 use App\Modules\Integrations\Application\Service\EntityRegistryLookupService;
@@ -54,6 +55,7 @@ final readonly class EntityRegistryAndDuplicateApiController
         private ?PermissionGuard $guard = null,
         ?RequestValidationService $validationService = null,
         private ?LiveDuplicateCheckService $liveDuplicateService = null,
+        private int $previewRateLimitPerMinute = 60,
     ) {
         $this->factory = $factory ?? new Psr17Factory();
         $this->validationService = $validationService ?? new RequestValidationService();
@@ -118,7 +120,7 @@ final readonly class EntityRegistryAndDuplicateApiController
         PermissionContext $context,
         ?string $tablePrefix = null,
     ): ResponseInterface {
-        $denied = $this->guardModuleView($context, $module);
+        $denied = $this->guardModuleView($context, $module) ?? $this->checkPreviewRateLimit($context);
         if ($denied !== null) {
             return $denied;
         }
@@ -232,6 +234,22 @@ final readonly class EntityRegistryAndDuplicateApiController
             error_log('[EntityRegistryAndDuplicateApiController] Lookup error: ' . $e->getMessage());
             return $this->jsonError($this->factory, 'Invalid lookup identifier or driver.', 422);
         }
+    }
+
+    private function checkPreviewRateLimit(PermissionContext $context): ?ResponseInterface
+    {
+        if ($this->previewRateLimitPerMinute <= 0) {
+            return null;
+        }
+        $rateKey = sprintf('t%d:u%d:%s', $context->actorTierId, $context->actorUserId, $context->actorIp);
+        $throttled = WebRouteRateLimiter::checkKeyOrReject(
+            $this->factory, 'api_duplicates_preview', $rateKey, $this->previewRateLimitPerMinute, 60, true
+        );
+
+        return $throttled !== null
+            ? $this->jsonError($this->factory, 'Rate limit exceeded. Please try again later.', 429)
+                ->withHeader('Retry-After', '60')
+            : null;
     }
 
     private function guardModuleView(PermissionContext $context, string $module): ?ResponseInterface

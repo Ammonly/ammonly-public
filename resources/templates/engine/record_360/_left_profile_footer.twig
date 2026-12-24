@@ -1,0 +1,165 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/record_360/_left_profile_footer.twig
+  @description Footer action toolbar for the Left 360° Profile Column: Customize Fields, Print, Download PDF,
+               Hierarchy, Map, Knowledge Base Publish, Record Lock Toggle, Custom Detail Actions & Delete.
+  @var ModuleMetadata module          Active module metadata.
+  @var array          record          Record data payload.
+  @var int            record_id       Record primary key.
+  @var string         record_title    Record display title.
+  @var string         fld_cust_id     Fields customizer modal DOM ID suffix.
+  @var bool           can_export_docs Whether print/PDF export is authorized.
+  @var bool           can_edit_rec    Whether editing the record is authorized.
+  @var bool           can_delete_rec  Whether deleting the record is authorized.
+  @var bool           has_hierarchy   Whether record hierarchy exists.
+  @var array          detail_actions  Custom module record actions (`*_core_action_records`).
+  @var string         current_base    Active tier base path prefix.
+  @var string         mod_route       Contextual module route URL.
+  @var string         tier_query      Optional tier query string.
+  @var string|null    return_url      Optional safe return URL.
+#}
+<div class="card-footer bg-body-tertiary py-2 px-3 border-top
+            d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <div class="d-flex align-items-center flex-wrap gap-1">
+        <button type="button"
+                class="btn btn-icon btn-sm btn-ghost-secondary"
+                data-bs-toggle="modal"
+                data-bs-target="#r360-fields-customizer-{{ fld_cust_id|e('html_attr') }}"
+                title="{{ 'r360_customize_fields'|trans('app')|default('Customize Fields')|e('html_attr') }}"
+                aria-label="{{ 'r360_customize_fields'|trans('app')|default('Customize Fields')|e('html_attr') }}">
+            <i class="bi bi-sliders" aria-hidden="true"></i>
+        </button>
+
+        {% if can_export_docs %}
+            {% set pdf_base = current_base ~ '/htmx/pdf/' ~ (module.name|lower|e('html_attr'))
+                ~ '/print-modal/' ~ record_id %}
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary"
+                    hx-get="{{ pdf_base|e('html_attr') }}"
+                    hx-target="#modal-print-record-container"
+                    hx-swap="innerHTML"
+                    title="{{ 'Print'|trans|e('html_attr') }}"
+                    aria-label="{{ 'Print'|trans|e('html_attr') }}">
+                <i class="bi bi-printer" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary text-danger-emphasis"
+                    hx-get="{{ (pdf_base ~ '?action=download')|e('html_attr') }}"
+                    hx-target="#modal-print-record-container"
+                    hx-swap="innerHTML"
+                    title="{{ 'Download PDF'|trans|e('html_attr') }}"
+                    aria-label="{{ 'Download PDF'|trans|e('html_attr') }}">
+                <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
+            </button>
+        {% endif %}
+
+        {% if module.getAssetFlag('supports_hierarchy_modal') or has_hierarchy|default(false) %}
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary"
+                    id="btn-record-hierarchy-footer-{{ record_id }}"
+                    data-bs-toggle="modal"
+                    data-bs-target="#modal-record-hierarchy"
+                    data-module="{{ module.name|e('html_attr') }}"
+                    data-record-id="{{ record_id|e('html_attr') }}"
+                    title="{{ 'hierarchy'|trans('general')|default('Hierarchy')|e('html_attr') }}"
+                    aria-label="{{ 'hierarchy'|trans('general')|default('Hierarchy')|e('html_attr') }}">
+                <i class="bi bi-diagram-3" aria-hidden="true"></i>
+            </button>
+        {% endif %}
+
+        {% if module.getGeocodingFlag('supports_map_link') or module.supportsGeocoding() %}
+            <a href="{{ current_base }}/maps?module={{ module.name|e('html_attr') }}&id={{
+                record_id|e('html_attr') }}"
+               class="btn btn-icon btn-sm btn-ghost-secondary"
+               id="btn-record-map-{{ record_id }}"
+               title="{{ 'show_on_map'|trans('general')|default('Show on map')|e('html_attr') }}"
+               aria-label="{{ 'show_on_map'|trans('general')|default('Show on map')|e('html_attr') }}">
+                <i class="bi bi-geo-alt" aria-hidden="true"></i>
+            </a>
+        {% endif %}
+
+        {% if module.supportsKnowledgeBasePublish is defined and module.supportsKnowledgeBasePublish()
+            and can_action('create', 'knowledge_base') %}
+            {% set kb_lbl = 'Publish to Knowledge Base'|trans('app')|default('Publish to Knowledge Base') %}
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-azure"
+                    data-action="open-kb-publish-modal"
+                    data-ticket-id="{{ record_id }}"
+                    title="{{ kb_lbl|e('html_attr') }}"
+                    aria-label="{{ kb_lbl|e('html_attr') }}">
+                <i class="bi bi-journal-bookmark-fill" aria-hidden="true"></i>
+            </button>
+        {% endif %}
+
+        {% if record.is_locked is defined and can_edit_rec %}
+            {% set is_rec_locked = record.is_locked|default(0) == 1 %}
+            {% set lck_lbl = (is_rec_locked ? 'Unlock Record' : 'Lock Record')|trans('app')
+                |default(is_rec_locked ? 'Unlock Record' : 'Lock Record') %}
+            <button type="button"
+                    class="btn btn-icon btn-sm {{ is_rec_locked ? 'btn-ghost-warning' : 'btn-ghost-secondary' }}"
+                    data-action="toggle-record-lock"
+                    data-module="{{ module.name|e('html_attr') }}"
+                    data-record-id="{{ record_id }}"
+                    title="{{ lck_lbl|e('html_attr') }}"
+                    aria-label="{{ lck_lbl|e('html_attr') }}">
+                <i class="bi {{ is_rec_locked ? 'bi-lock-fill' : 'bi-unlock' }}" aria-hidden="true"></i>
+            </button>
+        {% endif %}
+
+        {% if detail_actions|default([]) is not empty and record_id > 0 %}
+            {% set act_menu_lbl = 'actions'|trans('app')|default('Actions') %}
+            <div class="dropdown d-inline-block">
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-secondary dropdown-toggle"
+                        id="dropdown-r360-actions-{{ module.name|e('html_attr') }}-{{ record_id }}"
+                        data-bs-toggle="dropdown"
+                        aria-expanded="false"
+                        title="{{ act_menu_lbl|e('html_attr') }}"
+                        aria-label="{{ act_menu_lbl|e('html_attr') }}">
+                    <i class="bi bi-gear" aria-hidden="true"></i>
+                </button>
+                <ul class="dropdown-menu shadow-sm"
+                    aria-labelledby="dropdown-r360-actions-{{ module.name|e('html_attr') }}-{{ record_id }}">
+                    {% for action in detail_actions %}
+                        <li>
+                            <button type="button"
+                                    class="dropdown-item d-flex align-items-center gap-2
+                                           {{ action.buttonClass|default('')|e('html_attr') }}
+                                           btn-record-detail-action"
+                                    data-action-name="{{ action.name|e('html_attr') }}"
+                                    data-handler-key="{{ action.handlerKey|e('html_attr') }}"
+                                    data-module="{{ module.name|e('html_attr') }}"
+                                    data-record-id="{{ record_id|e('html_attr') }}"
+                                    {% if action.confirmationRequired|default(false) %}
+                                        data-confirm="true"
+                                        data-confirm-message="{{ action.confirmationMessage|default(
+                                            ('Are you sure you want to perform this action?')|trans
+                                        )|e('html_attr') }}"
+                                    {% endif %}>
+                                {% if action.iconClass|default('') != '' %}
+                                    <i class="{{ action.iconClass|e('html_attr') }}" aria-hidden="true"></i>
+                                {% endif %}
+                                <span>{{ action.label|trans('action')|default(action.label) }}</span>
+                            </button>
+                        </li>
+                    {% endfor %}
+                </ul>
+            </div>
+        {% endif %}
+    </div>
+
+    {% if can_delete_rec %}
+        <button type="button"
+                class="btn btn-icon btn-sm btn-ghost-danger btn-delete-record"
+                id="btn-delete-r360-footer-{{ record_id }}"
+                data-record-id="{{ record_id }}"
+                data-module="{{ module.name|e('html_attr') }}"
+                data-record-title="{{ record_title|default('#' ~ record_id)|e('html_attr') }}"
+                data-redirect-url="{{ return_url|default(mod_route ~ tier_query)|e('html_attr') }}"
+                title="{{ 'delete'|trans('action')|default('Delete')|e('html_attr') }}"
+                aria-label="{{ 'delete'|trans('action')|default('Delete')|e('html_attr') }}">
+            <i class="bi bi-trash" aria-hidden="true"></i>
+        </button>
+    {% endif %}
+</div>

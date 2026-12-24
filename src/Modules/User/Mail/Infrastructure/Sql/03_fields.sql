@@ -50,7 +50,10 @@ VALUES
  '["opportunities","contracts","projects","campaigns"]', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Search phrase...',
  'create,edit,detail', 1, 1),
 (67, 6702, 'subprocess_ref', 'eml.subprocess_ref', 'Subprocess', 7008, 1, 1, 0, 0, 0, 0, 89, NULL,
- '["tickets","quotes","orders","invoices","project_stages","project_tasks"]',
+ CONCAT(
+   '["tickets","quotes","orders","invoices","cost_invoices","proforma_invoices",',
+   '"invoice_payments","inquiries","carts","project_stages","project_tasks"]'
+ ),
  NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Search phrase...', 'create,edit,detail', 1, 1),
 (67, 6702, 'contact_id', 'eml.contact_id', 'Contact (FK)', 7001, 1, 1, 0, 0, 0, 0, 90, NULL,
  'contacts', 'c_mod_contacts_records', 'id', 'first_name,last_name', NULL, NULL, NULL, NULL, NULL,

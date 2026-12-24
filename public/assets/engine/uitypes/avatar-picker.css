@@ -168,6 +168,11 @@
     scroll-behavior: smooth;
 }
 
+.avatar-catalog-status,
+.avatar-catalog-grid > :not(.avatar-card-item) {
+    grid-column: 1 / -1;
+}
+
 .avatar-card-item {
     cursor: pointer;
     background: var(--tblr-card-bg, #ffffff);

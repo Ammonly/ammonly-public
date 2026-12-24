@@ -113,6 +113,9 @@ final readonly class SystemClusterAndInstancesRouteGroup
         string $method,
         ServerRequestInterface $req,
     ): ?ResponseInterface {
+        if (!str_starts_with($path, '/api/v1/cluster/')) {
+            return null;
+        }
         $clusterApi = $this->clusterNodeApi ?? new ClusterNodeHandshakeApiController($this->factory);
 
         return match ([$path, $method]) {

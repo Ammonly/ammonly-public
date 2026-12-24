@@ -381,8 +381,7 @@ final readonly class ShopTaxDeterminationService
         }
         $itemClass = $this->taxRateRepository->resolveItemTaxClass($rawItem, $baseRate, $ctx['defaultRate']);
 
-        return $this->taxRateRepository->resolveEuOssRateForClass($ctx['ossCountry'], $itemClass)
-            ?? ($itemClass->isNonTaxableInOss() ? 0.0 : $ctx['ossRate']);
+        return $this->taxRateRepository->resolveEuOssRateForClass($ctx['ossCountry'], $itemClass) ?? $ctx['ossRate'];
     }
 
     private function resolveEuOssRate(string $country, string $originCountry): ?float

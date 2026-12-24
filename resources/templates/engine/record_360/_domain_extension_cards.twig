@@ -1,0 +1,70 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/record_360/_domain_extension_cards.twig
+  @description Renders specialized non-redundant domain extension tabs (e.g. Document Files, Inquiry Q&A Thread,
+               Synchronization Audit, Gantt, Security Matrices) as clean cards inside Record 360° columns.
+  @var array          domain_tabs    Filtered list of non-redundant domain extension tab descriptors.
+  @var ModuleMetadata module         Active module metadata.
+  @var array          record         Record payload.
+  @var int            record_id      Record primary key.
+  @var array          fields         Module field metadata list.
+  @var string|null    return_url     Optional return URL.
+  @var bool           expanded_first Whether the first domain card starts expanded.
+#}
+{% set lbl_toggle = 'r360_toggle_block'|trans('app')|default('Collapse / expand block') %}
+
+{% for tab in domain_tabs|default([]) %}
+    {% set tab_key = 'domain:' ~ tab.id %}
+    {% set is_open = (expanded_first|flag(true)) ? loop.first : false %}
+    {% set tab_lbl = tab.label|trans(tab.category|default('app'))|default(tab.label) %}
+    <section class="card shadow-sm border-secondary-subtle engine-r360-rel-block"
+             data-r360-domain-card="{{ tab.id|e('html_attr') }}"
+             data-r360-block-key="{{ tab_key|e('html_attr') }}">
+        <div class="card-header engine-r360-rel-hdr d-flex align-items-center justify-content-between gap-2{{
+            not is_open ? ' border-bottom-0' : '' }}">
+            <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1 cursor-pointer js-r360-collapse-trigger"
+                 data-block-key="{{ tab_key|e('html_attr') }}">
+                <span class="engine-r360-block-icon engine-r360-block-icon--sm bg-primary-lt text-primary"
+                      aria-hidden="true">
+                    <i class="{{ tab.icon|default('bi bi-layers')|e('html_attr') }}"></i>
+                </span>
+                <h2 class="m-0 fw-semibold text-body text-truncate engine-r360-rel-title"
+                    title="{{ tab_lbl|e('html_attr') }}">
+                    {{ tab_lbl }}
+                </h2>
+                {% if tab.badge_count is defined and tab.badge_count is not null %}
+                    <span class="engine-r360-count-circle {{ tab.badge_count > 0
+                        ? 'engine-r360-count-circle--active' : 'engine-r360-count-circle--zero' }}">
+                        {{ tab.badge_count }}
+                    </span>
+                {% endif %}
+            </div>
+            <button type="button"
+                    class="btn btn-icon btn-xs btn-ghost-secondary js-r360-collapse-btn"
+                    data-block-key="{{ tab_key|e('html_attr') }}"
+                    aria-expanded="{{ is_open ? 'true' : 'false' }}"
+                    title="{{ lbl_toggle|e('html_attr') }}"
+                    aria-label="{{ lbl_toggle|e('html_attr') }}">
+                <i class="bi {{ is_open ? 'bi-chevron-up' : 'bi-chevron-down' }}" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <div class="js-r360-block-body{{ not is_open ? ' d-none' : '' }}"
+             data-block-body="{{ tab_key|e('html_attr') }}">
+            {% include tab.partial with {
+                'module': module,
+                'module_name': module.name,
+                'record': record,
+                'record_id': record_id,
+                'fields': fields|default([]),
+                'tab_id': tab.id,
+                'tab_label': tab.label,
+                'is_first_tab': true,
+                'view_mode': 'detail',
+                'readonly': true,
+                'return_url': return_url|default(null)
+            } %}
+        </div>
+    </section>
+{% endfor %}

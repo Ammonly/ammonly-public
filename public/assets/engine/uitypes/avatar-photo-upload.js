@@ -8,60 +8,74 @@
 
 (function (root) {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const SQL_PREFIX_RE = /^[a-z]+_$/i;
+    const boundElements = new WeakSet();
     let currentSelectedFile = null;
     let onUploadSuccessCallback = null;
+    let activeContextProvider = null;
 
-    function initPhotoUpload(onSuccess) {
-        onUploadSuccessCallback = onSuccess;
-        const dropzone = document.getElementById("avatar-photo-dropzone");
-        const fileInput = document.getElementById("avatar-file-input");
-        const cancelBtn = document.getElementById("btn-cancel-photo-upload");
-        const confirmBtn = document.getElementById("btn-confirm-photo-upload");
+    function resolveTierApiPrefix() {
+        const raw = typeof globalThis.AmmonlyUtils?.resolveBasePath === "function"
+            ? globalThis.AmmonlyUtils.resolveBasePath()
+            : (document.body?.dataset?.basePath ?? "");
+        const trimmed = String(raw ?? "").trim();
+        const cleanBase = SQL_PREFIX_RE.test(trimmed) ? "" : trimmed;
+        const slug = cleanBase.split("/").filter(Boolean).join("/");
+        return slug ? `/api/v1/${slug}` : "/api/v1";
+    }
 
-        if (!dropzone || !fileInput) {
-            return;
-        }
-
-        dropzone.addEventListener("click", () => fileInput.click());
-
+    function bindDropzoneListeners(dropzone) {
+        if (!dropzone || boundElements.has(dropzone)) return;
+        boundElements.add(dropzone);
+        dropzone.addEventListener("click", () => document.getElementById("avatar-file-input")?.click());
         dropzone.addEventListener("dragover", (e) => {
             e.preventDefault();
             dropzone.classList.add("is-dragover");
         });
-
-        dropzone.addEventListener("dragleave", () => {
-            dropzone.classList.remove("is-dragover");
-        });
-
+        dropzone.addEventListener("dragleave", () => dropzone.classList.remove("is-dragover"));
         dropzone.addEventListener("drop", (e) => {
             e.preventDefault();
             dropzone.classList.remove("is-dragover");
-            if (e.dataTransfer.files?.[0]) {
-                handleSelectedPhoto(e.dataTransfer.files[0]);
-            }
+            if (e.dataTransfer?.files?.[0]) handleSelectedPhoto(e.dataTransfer.files[0]);
         });
+    }
 
-        fileInput.addEventListener("change", () => {
-            if (fileInput.files?.[0]) {
-                handleSelectedPhoto(fileInput.files[0]);
-            }
-        });
-
-        if (cancelBtn) {
+    function bindFileAndActionButtons(fileInput, cancelBtn, confirmBtn) {
+        if (fileInput && !boundElements.has(fileInput)) {
+            boundElements.add(fileInput);
+            fileInput.addEventListener("change", () => {
+                if (fileInput.files?.[0]) handleSelectedPhoto(fileInput.files[0]);
+            });
+        }
+        if (cancelBtn && !boundElements.has(cancelBtn)) {
+            boundElements.add(cancelBtn);
             cancelBtn.addEventListener("click", resetUploadState);
         }
-
-        if (confirmBtn) {
+        if (confirmBtn && !boundElements.has(confirmBtn)) {
+            boundElements.add(confirmBtn);
             confirmBtn.addEventListener("click", () => {
-                if (currentSelectedFile) {
-                    uploadPhotoToServer(currentSelectedFile, confirmBtn);
-                }
+                if (currentSelectedFile) uploadPhotoToServer(currentSelectedFile, confirmBtn);
             });
         }
     }
 
+    function initPhotoUpload(onSuccess, contextProvider = null) {
+        if (typeof onSuccess === "function") onUploadSuccessCallback = onSuccess;
+        if (typeof contextProvider === "function") activeContextProvider = contextProvider;
+        const dropzone = document.getElementById("avatar-photo-dropzone");
+        const fileInput = document.getElementById("avatar-file-input");
+        if (!dropzone || !fileInput) return;
+
+        bindDropzoneListeners(dropzone);
+        bindFileAndActionButtons(
+            fileInput,
+            document.getElementById("btn-cancel-photo-upload"),
+            document.getElementById("btn-confirm-photo-upload")
+        );
+    }
+
     function handleSelectedPhoto(file) {
-        if (!file.type.startsWith("image/")) {
+        if (!String(file?.type || "").startsWith("image/")) {
             (globalThis.AmmonlyUtils?.showToast || globalThis.showToast)?.(
                 "warning",
                 __t("Select a valid image file (JPG, PNG, WebP, GIF).")
@@ -80,7 +94,7 @@
                 previewImg.src = evt.target.result;
             }
             if (fileNameEl) {
-                fileNameEl.textContent = file.name + " (" + Math.round(file.size / 1024) + " KB)";
+                fileNameEl.textContent = `${file.name} (${Math.round(file.size / 1024)} KB)`;
             }
             if (dropzone) {
                 dropzone.classList.add("d-none");
@@ -109,6 +123,49 @@
         }
     }
 
+    function buildUploadTarget(formData) {
+        const ctx = (typeof activeContextProvider === "function" ? activeContextProvider() : null) || {};
+        const params = new URLSearchParams();
+        if (ctx.moduleId) {
+            const mid = String(ctx.moduleId);
+            formData.append("module_id", mid);
+            params.set("module_id", mid);
+        }
+        if (ctx.module) {
+            const mod = String(ctx.module).trim();
+            if (mod) {
+                formData.append("module", mod);
+                params.set("module", mod);
+            }
+        }
+        if (ctx.recordId) {
+            const rid = String(ctx.recordId);
+            formData.append("record_id", rid);
+            params.set("record_id", rid);
+        }
+        const queryStr = params.toString() ? `?${params.toString()}` : "";
+        return `${resolveTierApiPrefix()}/engine/avatar/upload${queryStr}`;
+    }
+
+    function extractUploadErrorMessage(data, status) {
+        if (typeof globalThis.AmmonlyApiClient?.normalizeErrorMessage === "function") {
+            const normalized = globalThis.AmmonlyApiClient.normalizeErrorMessage(data, status);
+            if (normalized && !/^HTTP\s+\d+$/i.test(normalized)) {
+                return normalized;
+            }
+        }
+        if (typeof data?.error === "string" && data.error !== "") {
+            return data.error;
+        }
+        if (typeof data?.error?.message === "string" && data.error.message !== "") {
+            return data.error.message;
+        }
+        if (typeof data?.message === "string" && data.message !== "") {
+            return data.message;
+        }
+        return __t("Photo upload failed.");
+    }
+
     function uploadPhotoToServer(file, btnEl) {
         const origText = btnEl.innerHTML;
         btnEl.disabled = true;
@@ -116,38 +173,35 @@
 
         const formData = new FormData();
         formData.append("photo", file);
+        const uploadUrl = buildUploadTarget(formData);
 
-        const csrfTokenMeta = document.querySelector('meta[name="csrf-token"]');
-        const headers = {};
-        if (csrfTokenMeta) {
-            headers["X-CSRF-Token"] = csrfTokenMeta.getAttribute("content");
-        }
-
-        const base = globalThis.AmmonlyUtils?.resolveBasePath?.()
-            || document.body?.dataset?.basePath
-            || document.body?.dataset?.tierPrefix
+        const csrfToken = globalThis.AmmonlyApiClient?.getCsrfToken?.()
+            || document.querySelector('meta[name="csrf-token"]')?.getAttribute?.("content")
+            || document.querySelector('meta[name="csrf-token"]')?.content
+            || document.querySelector('input[name="_csrf"]')?.value
             || "";
-        const slug = base.split("/").filter(Boolean).join("/");
-        const apiPrefix = slug ? `/api/v1/${slug}` : "/api/v1";
+        const headers = csrfToken ? { "X-CSRF-Token": csrfToken } : {};
 
-        globalThis.AmmonlyApiClient.raw(`${apiPrefix}/engine/avatar/upload`, {
+        globalThis.AmmonlyApiClient.raw(uploadUrl, {
             method: "POST",
-            headers: headers,
+            headers,
+            credentials: "same-origin",
             body: formData,
         })
-            .then((res) => res.json())
-            .then((data) => {
+            .then((res) => res.json().then((data) => ({ ok: res.ok, status: res.status, data })))
+            .then(({ ok, status, data }) => {
                 btnEl.disabled = false;
                 btnEl.innerHTML = origText;
-                if (data?.avatar_url) {
+                const uploadedUrl = data?.data?.avatar_url || data?.avatar_url;
+                if (ok && uploadedUrl) {
                     resetUploadState();
                     if (typeof onUploadSuccessCallback === "function") {
-                        onUploadSuccessCallback(data.avatar_url);
+                        onUploadSuccessCallback(uploadedUrl);
                     }
                 } else {
                     (globalThis.AmmonlyUtils?.showToast || globalThis.showToast)?.(
                         "danger",
-                        data?.error || __t("Photo upload failed.")
+                        extractUploadErrorMessage(data, status)
                     );
                 }
             })
@@ -165,5 +219,6 @@
     root.AmmonlyAvatarPhotoUpload = {
         init: initPhotoUpload,
         reset: resetUploadState,
+        resolveTierApiPrefix,
     };
 })(globalThis);

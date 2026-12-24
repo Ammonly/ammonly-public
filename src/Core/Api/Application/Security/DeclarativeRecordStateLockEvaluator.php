@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Policy\FiscalOperationalFieldAllowlist;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use PDO;
 
@@ -23,6 +24,8 @@ use PDO;
  */
 final readonly class DeclarativeRecordStateLockEvaluator implements ResettableCacheInterface
 {
+    public const array FISCAL_OPERATIONAL_EXEMPT_FIELDS = FiscalOperationalFieldAllowlist::FIELDS;
+
     private const array IGNORED_DIFF_KEYS = ['updated_at', 'updated_by', '_level', 'level', '_csrf', '_token'];
     private const string DEFAULT_UNLOCK_ACTION = 'force_unlock_record';
 
@@ -173,9 +176,10 @@ final readonly class DeclarativeRecordStateLockEvaluator implements ResettableCa
             $changedKeys,
             static fn(string $k): bool => $k !== $lockedField
         ));
+        $isFiscal = $lockReason === 'RECORD_FISCALLY_FINALIZED';
 
         return $exitBlock
-            ?? ($this->areAllChangedFieldsExempt($remainingKeys, $meta, $activePolicy) ? null : $lockReason);
+            ?? ($this->areAllChangedFieldsExempt($remainingKeys, $meta, $activePolicy, $isFiscal) ? null : $lockReason);
     }
 
     /**
@@ -185,14 +189,21 @@ final readonly class DeclarativeRecordStateLockEvaluator implements ResettableCa
      */
     private function resolveCurrentLockState(array $snapshot, array $meta): array
     {
-        $isFiscalLocked = $this->hasExternalFiscalLock($snapshot);
+        $isImmutable = !empty($snapshot['is_immutable']);
+        $isFiscalLocked = $this->hasExternalFiscalLock($snapshot) || $isImmutable;
         foreach ($meta['picklist_fields'] as $fieldKey => $pkSpec) {
-            $curVal = strtolower(trim((string) ($snapshot[$fieldKey] ?? '')));
+            $curVal = strtolower(trim((string) ($snapshot[$fieldKey . '_raw'] ?? $snapshot[$fieldKey] ?? '')));
             if ($curVal === '') {
                 continue;
             }
             $policy = $this->policyLoader->findOptionPolicy($pkSpec['picklist_id'], $pkSpec['picklist_name'], $curVal);
-            if ($policy !== null && ($policy['locks_record_edit'] || $policy['is_lock_irreversible'])) {
+            $locksRow = $policy !== null && (
+                $policy['locks_record_edit']
+                || $policy['is_lock_irreversible']
+                || $policy['fiscal_lock']
+                || $isImmutable
+            );
+            if ($locksRow) {
                 $reason = ($policy['fiscal_lock'] || $isFiscalLocked)
                     ? 'RECORD_FISCALLY_FINALIZED'
                     : 'RECORD_LOCKED_BY_STATUS';
@@ -226,7 +237,12 @@ final readonly class DeclarativeRecordStateLockEvaluator implements ResettableCa
         ?PermissionContext $context,
         ?PermissionGuard $guard,
     ): bool {
-        if ($policy === null || ($policy['is_lock_irreversible'] ?? false) || $this->hasExternalFiscalLock($snapshot)) {
+        if (
+            $policy === null
+            || ($policy['is_lock_irreversible'] ?? false)
+            || !empty($snapshot['is_immutable'])
+            || $this->hasExternalFiscalLock($snapshot)
+        ) {
             return false;
         }
         $unlockAction = $this->resolveEffectiveUnlockAction($policy);
@@ -267,11 +283,19 @@ final readonly class DeclarativeRecordStateLockEvaluator implements ResettableCa
      * @param ModuleLockMeta        $meta
      * @param OptionLockPolicy|null $activePolicy
      */
-    private function areAllChangedFieldsExempt(array $changedKeys, array $meta, ?array $activePolicy): bool
-    {
+    private function areAllChangedFieldsExempt(
+        array $changedKeys,
+        array $meta,
+        ?array $activePolicy,
+        bool $isFiscal = false,
+    ): bool {
         $valueExempt = array_flip($activePolicy['lock_exempt_fields'] ?? []);
+        $fiscalAllow = $isFiscal ? array_flip(self::FISCAL_OPERATIONAL_EXEMPT_FIELDS) : null;
         foreach ($changedKeys as $key) {
             $isFieldExempt = $meta['editable_when_locked'][$key] ?? false;
+            if ($fiscalAllow !== null && !isset($fiscalAllow[$key])) {
+                return false;
+            }
             if (!$isFieldExempt && !isset($valueExempt[$key])) {
                 return false;
             }

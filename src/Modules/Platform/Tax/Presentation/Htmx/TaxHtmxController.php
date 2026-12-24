@@ -14,6 +14,7 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Modules\Tax\Application\DTO\CalculateDocumentRequest;
+use App\Modules\Tax\Application\DTO\TaxEngineSettingsDto;
 use App\Modules\Tax\Application\DTO\TaxRateDto;
 use App\Modules\Tax\Application\DTO\TaxRuleDto;
 use App\Modules\Tax\Application\Service\TaxApplicationService;
@@ -91,15 +92,9 @@ final readonly class TaxHtmxController
         if (($denied = $this->authorize($request)) !== null) {
             return $denied;
         }
-        $settings = [
-            'default_price_mode' => RuntimeSettingResolver::getString('tax_default_price_mode') ?: 'exclusive',
-            'wht_enabled' => RuntimeSettingResolver::getBool('tax_wht_enabled', default: true),
-            'rounding_strategy' => RuntimeSettingResolver::getString('tax_rounding_strategy') ?: 'line_level',
-            'math_rounding_mode' => RuntimeSettingResolver::getString('tax_math_rounding_mode') ?: 'half_up',
-        ];
 
         return $this->htmlResponse($this->twig->render('tax/partials/settings_tab.twig', [
-            'tax_settings' => $settings,
+            'tax_settings' => $this->taxService->getEngineSettings(),
         ]));
     }
 
@@ -109,22 +104,17 @@ final readonly class TaxHtmxController
         if (($denied = $this->authorize($request, 'edit')) !== null) {
             return $denied;
         }
-        $body = $this->validationService->extractSanitizedBody($request);
-        $priceMode = in_array($body['default_price_mode'] ?? '', ['exclusive', 'inclusive'], true)
-            ? (string) $body['default_price_mode'] : 'exclusive';
-        $strategy = in_array($body['rounding_strategy'] ?? '', ['line_level', 'header_level'], true)
-            ? (string) $body['rounding_strategy'] : 'line_level';
-        $mode = in_array($body['math_rounding_mode'] ?? '', ['half_up', 'half_even'], true)
-            ? (string) $body['math_rounding_mode'] : 'half_up';
-        $wht = !empty($body['wht_enabled']);
+        $validation = $this->validationService->validateRequest($request, TaxEngineSettingsDto::class);
+        $dto = $validation->getDto();
+        $saved = $validation->isValid()
+            && $dto instanceof TaxEngineSettingsDto
+            && $this->taxService->saveEngineSettings($dto);
+        if (!$saved) {
+            return $this->htmlResponse(self::ERR_SAVE_ALERT, 422);
+        }
 
         return $this->htmlResponse($this->twig->render('tax/partials/settings_tab.twig', [
-            'tax_settings' => [
-                'default_price_mode' => $priceMode,
-                'wht_enabled' => $wht,
-                'rounding_strategy' => $strategy,
-                'math_rounding_mode' => $mode,
-            ],
+            'tax_settings'   => $this->taxService->getEngineSettings(),
             'settings_saved' => true,
         ]));
     }
@@ -319,6 +309,7 @@ final readonly class TaxHtmxController
 
         $body = $this->validationService->extractSanitizedBody($request);
 
+        $engineCfg = $this->taxService->getEngineSettings();
         $req = new CalculateDocumentRequest(
             items: [
                 [
@@ -335,8 +326,8 @@ final readonly class TaxHtmxController
             globalDiscount: (float) ($body['global_discount'] ?? 0.0),
             shippingNet: (float) ($body['shipping_net'] ?? 0.0),
             returnableDeposits: (float) ($body['returnable_deposits'] ?? 0.0),
-            roundingStrategy: (string) ($body['rounding_strategy'] ?? 'line_level'),
-            roundingMethod: (string) ($body['rounding_method'] ?? 'half_up')
+            roundingStrategy: (string) ($body['rounding_strategy'] ?? $engineCfg['rounding_strategy']),
+            roundingMethod: (string) ($body['rounding_method'] ?? $engineCfg['math_rounding_mode'])
         );
 
         $summary = $this->taxService->calculateDocument($req);

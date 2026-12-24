@@ -67,4 +67,9 @@ interface PicklistValueRepositoryInterface
      * @param list<int|string> $orderIds
      */
     public function reorderValues(int $picklistId, array $orderIds): bool;
+
+    /**
+     * Resolves the canonical machine name of a picklist by ID (or empty string if unknown).
+     */
+    public function findPicklistName(int $picklistId): string;
 }

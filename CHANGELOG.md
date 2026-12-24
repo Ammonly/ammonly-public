@@ -7,6 +7,39 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.0.23] - 2026-12-24 (Early Public Preview — Testing Only, Not for Production)
+
+> [!WARNING]
+> **Early Testing & Architecture Review Release (`v0.0.23`):** Intended strictly for sandbox evaluation and community
+> security/architecture feedback — **not for live production use**. Distributed as **strictly ONE self-contained
+> universal archive** (`ammonly-v0.0.23.zip`, zero detached `.sig` / `.sha256` / `.sbom` sidecars) embedding the
+> `AMMONLY-ENVELOPE-v1:` Ed25519 / hybrid PQC EOCD signature, signed `manifest.json`, and CycloneDX 1.5 `sbom.cdx.json`
+> for both fresh installations and sequential `0.0.22 -> 0.0.23` in-place upgrades.
+
+### Security
+
+- **Multimodal AI Copilot Attachment Verification & Indirect Prompt-Injection Firewall**: Added
+  `AiChatAttachmentSanitizer` and `AiHardPolicy::withUntrustedAttachmentFirewall()` enforcing strict magic-byte
+  validation (`PNG`, `JPEG`, `WebP`, `GIF`, `PDF`), size bounds (`<= 4` files, `<= 512 KB` per binary, `<= 1.2 MB`
+  combined, `<= 64 KB` UTF-8 text), SVG/HTML/script polyglot blocking, BiDi/control-character and `<untrusted_file_*>`
+  tag-breakout neutralization, secret redaction in audit logs, and persistent thread-level `attachment_tainted`
+  hardening (`double_confirm`, `allowDelete: false`, `allowSchemaBuilder: false`).
+
+### Added
+
+- **Unified AI Copilot Chat Composer with File Upload, Drag-and-Drop & Clipboard Screenshots**: Upgraded the AI Copilot
+  offcanvas drawer across all tiers and themes (`tabler`, `wcag`, `shop`) with multi-file attachment cards, drag-and-drop
+  dropzone, `Ctrl+V` / `PrintScreen` / `Win+Shift+S` clipboard screenshot capture with automatic client-side image
+  downscaling, `Enter` / `Shift+Enter` keyboard handling, and native multimodal vision/document forwarding across
+  `GeminiRestAdapter`, `AnthropicMessagesAdapter`, and `OpenAiCompatibleRestAdapter` (with bounded PDF plain-text
+  fallback for text-only OpenAI-compatible models).
+- **360° Timeline Multi-Field Save Grouping & Compact Localized Audit Diffs**: Extracted `RecordTimelineAuditLoader`,
+  `RecordTimelineAuditEntryFormatter`, and `_timeline_compact_entry.twig` to coalesce multi-field edits from the same
+  save request (or 3-second actor save window) into a single CBAC-filtered timeline row with localized field labels,
+  `AuditDataSanitizer` sensitive-field redaction, and XSS-safe `old -> new` diff preview modals.
+
+---
+
 ## [0.0.22] - 2026-12-24 (Early Public Preview — Testing Only, Not for Production)
 
 > [!WARNING]

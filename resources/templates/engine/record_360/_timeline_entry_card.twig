@@ -45,53 +45,22 @@
 {% set hidden_cls = is_hidden_page|default(false) ? ' d-none' : '' %}
 
 {% if item_type in ['audit', 'checklist'] %}
-    {# Single-Row Compact Audit / Checklist Entry #}
-    <div class="engine-r360-timeline-item engine-r360-timeline-item--{{ item_type|e('html_attr') }}{{ hidden_cls }}"
-         data-r360-timeline-type="{{ item_type|e('html_attr') }}"
-         data-r360-unread="{{ is_unread ? '1' : '0' }}">
-        <div class="engine-r360-tl-card engine-r360-tl-card--compact
-                    engine-r360-tl-card--{{ item_type|e('html_attr') }} {{ read_cls }}">
-            <div class="d-flex align-items-center justify-content-between gap-2">
-                <div class="d-flex flex-wrap align-items-center gap-1 min-w-0 small">
-                    <span class="engine-r360-tl-inline-icon engine-r360-tl-inline-icon--{{ item_type|e('html_attr') }}"
-                          title="{{ type_lbl|e('html_attr') }}"
-                          aria-hidden="true">
-                        <i class="bi {{ i_cls }}"></i>
-                    </span>
-                    {% if item_type == 'checklist' %}
-                        <span class="{{ is_unread ? 'fw-semibold text-body' : 'fw-medium text-body' }}">
-                            {{ item.title|default('Checklist')|e('html') }}
-                        </span>
-                        <span class="text-body-secondary">· {{ author_txt|e('html') }}</span>
-                        {% if snippet_txt|trim != '' %}
-                            <span class="text-body-secondary text-truncate">— {{ snippet_txt|e('html') }}</span>
-                        {% endif %}
-                    {% else %}
-                        <span class="fw-medium text-body">{{ author_txt|e('html') }}</span>
-                        <span class="text-body-secondary">·</span>
-                        <span class="text-body-secondary">
-                            {{ item.summary|default(item.title|default('Updated'))|e('html') }}
-                        </span>
-                    {% endif %}
-                </div>
-                <div class="d-flex align-items-center gap-1 flex-shrink-0">
-                    {% if is_unread %}
-                        <span class="engine-r360-tl-unread-dot"
-                              data-r360-role="unread-dot"
-                              title="{{ lbl_unread_dot|e('html_attr') }}"
-                              aria-label="{{ lbl_unread_dot|e('html_attr') }}"></span>
-                    {% endif %}
-                    <span class="text-body-secondary fs-xs engine-r360-tabular text-nowrap"
-                          title="{{ date_tooltip|e('html_attr') }}">
-                        {% include 'engine/record_360/_timeline_date_label.twig' with {
-                            'date_desc': date_desc,
-                            'fallback': when_raw
-                        } only %}
-                    </span>
-                </div>
-            </div>
-        </div>
-    </div>
+    {% include 'engine/record_360/_timeline_compact_entry.twig' with {
+        'item': item,
+        'item_type': item_type,
+        'is_unread': is_unread,
+        'read_cls': read_cls,
+        'hidden_cls': hidden_cls,
+        'i_cls': i_cls,
+        'type_lbl': type_lbl,
+        'author_txt': author_txt,
+        'snippet_txt': snippet_txt,
+        'lbl_preview': lbl_preview|default('Preview'),
+        'lbl_unread_dot': lbl_unread_dot,
+        'date_tooltip': date_tooltip,
+        'date_desc': date_desc,
+        'when_raw': when_raw
+    } only %}
 {% else %}
     {# Full-Width Compact Communication / Activity / Document Card #}
     {% set heading_txt = item_type == 'comment'

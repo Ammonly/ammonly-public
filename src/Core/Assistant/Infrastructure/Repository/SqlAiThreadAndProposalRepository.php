@@ -156,8 +156,8 @@ final readonly class SqlAiThreadAndProposalRepository
     }
 
     /**
-     * @param list<array<string, mixed>>                        $existingTurns
-     * @param int|array{tokens?: int, meta?: array<string, mixed>} $tokensOrOptions
+     * @param list<array<string, mixed>>                                                            $existingTurns
+     * @param int|array{tokens?: int, meta?: array<string, mixed>, user_meta?: array<string, mixed>} $tokensOrOptions
      */
     public function appendExchangeToThread(
         AppTier $tier,
@@ -172,12 +172,19 @@ final readonly class SqlAiThreadAndProposalRepository
         $assistantTurnMeta = is_array($tokensOrOptions) && is_array($tokensOrOptions['meta'] ?? null)
             ? $tokensOrOptions['meta']
             : [];
+        $userTurnMeta = is_array($tokensOrOptions) && is_array($tokensOrOptions['user_meta'] ?? null)
+            ? $tokensOrOptions['user_meta']
+            : [];
 
-        $existingTurns[] = [
+        $userTurn = [
             'role'       => 'user',
             'content'    => $userMessage,
             'created_at' => gmdate(DATE_ATOM),
         ];
+        if ($userTurnMeta !== []) {
+            $userTurn['meta'] = $userTurnMeta;
+        }
+        $existingTurns[] = $userTurn;
         $existingTurns[] = [
             'role'       => 'assistant',
             'content'    => $assistantMessage,

@@ -160,7 +160,11 @@ final readonly class AiMutationProposalCreatorService
             $priorTurns,
             $prompt,
             $safeMsg,
-            ['tokens' => $usage['total_tokens'], 'meta' => ['proposal' => $proposalCard]]
+            [
+                'tokens'    => $usage['total_tokens'],
+                'user_meta' => is_array($turnCtx['user_meta'] ?? null) ? $turnCtx['user_meta'] : [],
+                'meta'      => ['proposal' => $proposalCard],
+            ]
         );
         $this->auditLogger->recordInteraction($currentTier, [
             'request_id'        => $corrId,

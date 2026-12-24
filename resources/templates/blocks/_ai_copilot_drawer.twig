@@ -1,8 +1,9 @@
 {# For full copyright and license information, please see the LICENSE.md file. #}
 {#
   @file resources/templates/blocks/_ai_copilot_drawer.twig
-  @description Accessible Multi-Model AI Copilot Offcanvas Drawer with Voice (STT/TTS) and Live Action Workspace
-               shared across all tiers (`panel`, `helpdesk`, `crm`, `shop`) and themes (`tabler`, `wcag`, `shop`).
+  @description Accessible Multi-Model AI Copilot Offcanvas Drawer with unified Chat Composer,
+               File/Screenshot Attachments (PrintScreen / Win+Shift+S / Ctrl+V / Drag-and-Drop),
+               Voice (STT/TTS), and Live Action Workspace across all tiers and themes.
 #}
 {% types {
     assistants: 'array',
@@ -21,9 +22,15 @@
 {% set archive_lbl = 'archive_thread'|trans('ai_copilot')|default('Archive conversation') %}
 {% set tts_auto_lbl = 'auto_read_replies'|trans('ai_copilot')|default('Read replies aloud automatically') %}
 {% set voice_btn_lbl = 'voice_input_toggle'|trans('ai_copilot')|default('Dictate by voice') %}
+{% set attach_lbl = 'attach_files_btn'|trans('ai_copilot')|default('Attach files or images') %}
+{% set paste_lbl = 'paste_screenshot_btn'|trans('ai_copilot')
+    |default('Paste screenshot from clipboard (PrtSc / Win+Shift+S)') %}
+{% set drop_lbl = 'drop_files_hint'|trans('ai_copilot')|default('Drop files or screenshots here') %}
+{% set shortcut_lbl = 'composer_shortcut_hint'|trans('ai_copilot')
+    |default('Enter to send · Shift+Enter new line · Ctrl+V paste screenshot') %}
 {% set prompt_lbl = 'prompt_label'|trans('ai_copilot')|default('Ask a question or describe a change') %}
 {% set prompt_ph = 'prompt_placeholder'|trans('ai_copilot')
-    |default('Ask about records, dictate by voice, or open a prefilled form...') %}
+    |default('Ask anything, paste a screenshot (Ctrl+V), or drop files...') %}
 {% set send_lbl = 'send_button'|trans('ai_copilot')|default('Send') %}
 {% set close_lbl = 'close_drawer'|trans('ai_copilot')|default('Close AI Copilot') %}
 {% set ctx_lbl = 'page_context_prefix'|trans('ai_copilot')|default('Context:') %}
@@ -33,6 +40,8 @@
 {% set clear_clip_lbl = 'detach_webclip'|trans('ai_copilot')|default('Detach web clip') %}
 {% set empty_hint = 'empty_state_hint'|trans('ai_copilot')
     |default('Read queries run immediately. Forms and dictionary changes open for your review before saving.') %}
+{% set allowed_accept = 'image/png,image/jpeg,image/webp,image/gif,application/pdf,'
+    ~ '.pdf,.txt,.md,.csv,.tsv,.json,.xml,.yaml,.yml,.log,.sql' %}
 
 <div class="offcanvas offcanvas-end ai-copilot-drawer"
      tabindex="-1"
@@ -140,76 +149,118 @@
             <span class="placeholder col-5 rounded"></span>
         </div>
 
-        <form id="ai-copilot-form" class="ai-copilot-composer border-top p-3 bg-body" method="post" novalidate>
+        <form id="ai-copilot-form" class="ai-copilot-composer border-top p-2 bg-body" method="post" novalidate>
             {{ csrf_field()|raw }}
-            <div class="d-flex flex-wrap align-items-center gap-1 mb-2">
-                {% set pill_cls = 'ai-copilot-context-pill badge bg-azure-lt '
-                    ~ 'text-azure-emphasis d-inline-flex align-items-center gap-1' %}
-                <div id="ai-copilot-context-pill" class="{{ pill_cls }}" hidden>
-                    <i class="bi bi-link-45deg" aria-hidden="true"></i>
-                    <span>{{ ctx_lbl }}</span>
-                    <span id="ai-copilot-context-text" class="fw-semibold"></span>
-                    <button type="button"
-                            id="btn-ai-copilot-detach-context"
-                            class="btn-close btn-close-sm ms-1"
-                            title="{{ clear_ctx_lbl|e('html_attr') }}"
-                            aria-label="{{ clear_ctx_lbl|e('html_attr') }}"></button>
+            <div id="ai-copilot-composer-box" class="ai-copilot-composer-box position-relative">
+                <div id="ai-copilot-drop-overlay"
+                     class="ai-copilot-drop-overlay"
+                     hidden
+                     aria-hidden="true">
+                    <i class="bi bi-cloud-arrow-up fs-3" aria-hidden="true"></i>
+                    <span class="fw-semibold small">{{ drop_lbl }}</span>
                 </div>
-                {% set form_pill_cls = 'ai-copilot-context-pill badge bg-teal-lt '
-                    ~ 'text-teal-emphasis d-inline-flex align-items-center gap-1' %}
-                <div id="ai-copilot-open-form-pill" class="{{ form_pill_cls }}" hidden>
-                    <i class="bi bi-window-sidebar" aria-hidden="true"></i>
-                    <span>{{ form_ctx_lbl }}</span>
-                    <span id="ai-copilot-open-form-text" class="fw-semibold"></span>
+
+                <div id="ai-copilot-composer-tray" class="ai-copilot-composer-tray">
+                    <div class="d-flex flex-wrap align-items-center gap-1">
+                        {% set pill_cls = 'ai-copilot-context-pill badge bg-azure-lt '
+                            ~ 'text-azure-emphasis d-inline-flex align-items-center gap-1' %}
+                        <div id="ai-copilot-context-pill" class="{{ pill_cls }}" hidden>
+                            <i class="bi bi-link-45deg" aria-hidden="true"></i>
+                            <span>{{ ctx_lbl }}</span>
+                            <span id="ai-copilot-context-text" class="fw-semibold"></span>
+                            <button type="button"
+                                    id="btn-ai-copilot-detach-context"
+                                    class="btn-close btn-close-sm ms-1"
+                                    title="{{ clear_ctx_lbl|e('html_attr') }}"
+                                    aria-label="{{ clear_ctx_lbl|e('html_attr') }}"></button>
+                        </div>
+                        {% set form_pill_cls = 'ai-copilot-context-pill badge bg-teal-lt '
+                            ~ 'text-teal-emphasis d-inline-flex align-items-center gap-1' %}
+                        <div id="ai-copilot-open-form-pill" class="{{ form_pill_cls }}" hidden>
+                            <i class="bi bi-window-sidebar" aria-hidden="true"></i>
+                            <span>{{ form_ctx_lbl }}</span>
+                            <span id="ai-copilot-open-form-text" class="fw-semibold"></span>
+                        </div>
+                        {% set clip_pill_cls = 'ai-copilot-context-pill badge bg-purple-lt '
+                            ~ 'text-purple-emphasis d-inline-flex align-items-center gap-1' %}
+                        <div id="ai-copilot-webclip-pill" class="{{ clip_pill_cls }}" hidden>
+                            <i class="bi bi-scissors" aria-hidden="true"></i>
+                            <span>{{ clip_ctx_lbl }}</span>
+                            <span id="ai-copilot-webclip-text" class="fw-semibold text-truncate"></span>
+                            <button type="button"
+                                    id="btn-ai-copilot-detach-webclip"
+                                    class="btn-close btn-close-sm ms-1"
+                                    title="{{ clear_clip_lbl|e('html_attr') }}"
+                                    aria-label="{{ clear_clip_lbl|e('html_attr') }}"></button>
+                        </div>
+                    </div>
+                    <div id="ai-copilot-attachments-list"
+                         class="ai-copilot-attachments-list"
+                         role="list"
+                         hidden></div>
                 </div>
-                {% set clip_pill_cls = 'ai-copilot-context-pill badge bg-purple-lt '
-                    ~ 'text-purple-emphasis d-inline-flex align-items-center gap-1' %}
-                <div id="ai-copilot-webclip-pill" class="{{ clip_pill_cls }}" hidden>
-                    <i class="bi bi-scissors" aria-hidden="true"></i>
-                    <span>{{ clip_ctx_lbl }}</span>
-                    <span id="ai-copilot-webclip-text" class="fw-semibold text-truncate"></span>
-                    <button type="button"
-                            id="btn-ai-copilot-detach-webclip"
-                            class="btn-close btn-close-sm ms-1"
-                            title="{{ clear_clip_lbl|e('html_attr') }}"
-                            aria-label="{{ clear_clip_lbl|e('html_attr') }}"></button>
+
+                <label class="form-label visually-hidden" for="ai-copilot-file-input">{{ attach_lbl }}</label>
+                <input type="file"
+                       id="ai-copilot-file-input"
+                       class="visually-hidden"
+                       multiple
+                       accept="{{ allowed_accept|e('html_attr') }}">
+
+                <label class="form-label visually-hidden" for="ai-copilot-prompt">{{ prompt_lbl }}</label>
+                <textarea id="ai-copilot-prompt"
+                          class="ai-copilot-prompt-input"
+                          rows="1"
+                          maxlength="{{ max_chars|e('html_attr') }}"
+                          placeholder="{{ prompt_ph|e('html_attr') }}"></textarea>
+
+                <div class="ai-copilot-composer-actions">
+                    <div class="hstack gap-1 min-w-0">
+                        <button type="button"
+                                id="btn-ai-copilot-attach"
+                                class="btn btn-sm btn-ghost-secondary ai-copilot-tool-btn flex-shrink-0"
+                                title="{{ attach_lbl|e('html_attr') }}"
+                                aria-label="{{ attach_lbl|e('html_attr') }}">
+                            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                        </button>
+                        <button type="button"
+                                id="btn-ai-copilot-paste-clip"
+                                class="btn btn-sm btn-ghost-secondary ai-copilot-tool-btn flex-shrink-0"
+                                title="{{ paste_lbl|e('html_attr') }}"
+                                aria-label="{{ paste_lbl|e('html_attr') }}">
+                            <i class="bi bi-clipboard-plus" aria-hidden="true"></i>
+                        </button>
+                        <small id="ai-copilot-char-counter"
+                               class="text-body-secondary tabular-nums flex-shrink-0 ms-1">
+                            0 / {{ max_chars }}
+                        </small>
+                        <small id="ai-copilot-voice-status"
+                               class="ai-copilot-voice-status text-primary-emphasis fw-medium text-truncate ms-1"
+                               role="status"
+                               aria-live="polite"
+                               hidden></small>
+                    </div>
+                    <div class="hstack gap-1 flex-shrink-0">
+                        <button type="button"
+                                id="btn-ai-copilot-mic"
+                                class="btn btn-sm btn-ghost-secondary ai-copilot-mic-btn ai-copilot-tool-btn"
+                                aria-pressed="false"
+                                title="{{ voice_btn_lbl|e('html_attr') }}"
+                                aria-label="{{ voice_btn_lbl|e('html_attr') }}">
+                            <i class="bi bi-mic" aria-hidden="true"></i>
+                        </button>
+                        <button type="submit"
+                                id="btn-ai-copilot-send"
+                                class="btn btn-primary ai-copilot-send-round"
+                                title="{{ send_lbl|e('html_attr') }}"
+                                aria-label="{{ send_lbl|e('html_attr') }}">
+                            <i class="bi bi-arrow-up" aria-hidden="true"></i>
+                        </button>
+                    </div>
                 </div>
             </div>
-
-            <label class="form-label visually-hidden" for="ai-copilot-prompt">{{ prompt_lbl }}</label>
-            <textarea id="ai-copilot-prompt"
-                      class="form-control form-control-sm mb-2"
-                      rows="3"
-                      maxlength="{{ max_chars|e('html_attr') }}"
-                      placeholder="{{ prompt_ph|e('html_attr') }}"
-                      required></textarea>
-            <div class="d-flex align-items-center justify-content-between gap-2">
-                <div class="d-flex align-items-center gap-2 min-w-0">
-                    <small id="ai-copilot-char-counter" class="text-body-secondary tabular-nums flex-shrink-0">
-                        0 / {{ max_chars }}
-                    </small>
-                    <small id="ai-copilot-voice-status"
-                           class="ai-copilot-voice-status text-danger-emphasis fw-medium text-truncate"
-                           role="status"
-                           aria-live="polite"
-                           hidden></small>
-                </div>
-                <div class="hstack gap-1 flex-shrink-0">
-                    <button type="button"
-                            id="btn-ai-copilot-mic"
-                            class="btn btn-sm btn-outline-secondary ai-copilot-mic-btn ai-copilot-icon-btn"
-                            aria-pressed="false"
-                            title="{{ voice_btn_lbl|e('html_attr') }}"
-                            aria-label="{{ voice_btn_lbl|e('html_attr') }}">
-                        <i class="bi bi-mic" aria-hidden="true"></i>
-                    </button>
-                    <button type="submit"
-                            id="btn-ai-copilot-send"
-                            class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1">
-                        <i class="bi bi-send-fill" aria-hidden="true"></i>
-                        <span>{{ send_lbl }}</span>
-                    </button>
-                </div>
+            <div class="ai-copilot-composer-hint text-body-secondary">
+                {{ shortcut_lbl }}
             </div>
         </form>
     </div>
@@ -218,5 +269,6 @@
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot-renderer.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot-speech.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot-workspace.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot-attachments.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot.js') }}" defer></script>
 {% endif %}

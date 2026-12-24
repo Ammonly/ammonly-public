@@ -334,8 +334,32 @@
         };
     }
 
+    const bindDrawerVoice = (dom, maxChars, apiPost, tr, onStatus, onInputSync) => {
+        const speech = createSpeechController({
+            tr, getLocale: () => document.documentElement?.lang || "pl",
+            getAssistantId: () => (dom.assistantSelect?.value ? Number.parseInt(dom.assistantSelect.value, 10) : null),
+            apiPost,
+            onTranscript: (text) => {
+                if (!dom.promptInput) return;
+                dom.promptInput.value = text.slice(0, maxChars);
+                onInputSync?.(dom.promptInput);
+                if (dom.charCounter) dom.charCounter.textContent = `${dom.promptInput.value.length} / ${maxChars}`;
+            },
+            onStatusChange: (msg) => onStatus?.(msg),
+        });
+        if (dom.btnTtsAuto) {
+            speech.syncAutoReadButton(dom.btnTtsAuto);
+            dom.btnTtsAuto.addEventListener("click", () => speech.toggleAutoRead(dom.btnTtsAuto));
+        }
+        dom.btnMic?.addEventListener("click", () => {
+            speech.toggleRecording(dom.btnMic, dom.promptInput ? dom.promptInput.value : "");
+        });
+        return speech;
+    };
+
     root.AmmonlyAiSpeech = Object.freeze({
         createSpeechController,
+        bindDrawerVoice,
         mapLocaleToBcp47,
     });
 })(globalThis);

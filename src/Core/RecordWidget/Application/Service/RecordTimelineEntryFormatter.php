@@ -19,10 +19,14 @@ final readonly class RecordTimelineEntryFormatter
     private const int PREVIEW_MAX_CHARS = 2500;
 
     private RelativeTimelineDateFormatter $dateFormatter;
+    private RecordTimelineAuditEntryFormatter $auditFormatter;
 
-    public function __construct(?RelativeTimelineDateFormatter $dateFormatter = null)
-    {
+    public function __construct(
+        ?RelativeTimelineDateFormatter $dateFormatter = null,
+        ?RecordTimelineAuditEntryFormatter $auditFormatter = null,
+    ) {
         $this->dateFormatter = $dateFormatter ?? new RelativeTimelineDateFormatter();
+        $this->auditFormatter = $auditFormatter ?? new RecordTimelineAuditEntryFormatter($this->dateFormatter);
     }
 
     /**
@@ -254,28 +258,7 @@ final readonly class RecordTimelineEntryFormatter
      */
     public function formatAudit(array $row): array
     {
-        $id = (int) ($row['id'] ?? 0);
-        $fieldKey = trim((string) ($row['field_key'] ?? ''));
-        $created = trim((string) ($row['created_at'] ?? ''));
-        $actorId = (int) ($row['actor_id'] ?? 0);
-
-        return [
-            'id'                   => 'audit:' . $id,
-            'raw_id'               => $id,
-            'type'                 => 'audit',
-            'icon'                 => 'bi-clock-history',
-            'badge_color'          => 'secondary',
-            'title'                => 'Field Updated',
-            'field_key'            => $fieldKey,
-            'summary'              => $fieldKey !== '' ? ('Changed: ' . $fieldKey) : 'Record updated',
-            'is_pinned'            => false,
-            'can_edit_entry'       => false,
-            'author_id'            => $actorId,
-            'created_by_id'        => $actorId,
-            'occurred_at'          => $created,
-            'activity_recorded_at' => $created,
-            'date_desc'            => $this->dateFormatter->describe($created),
-        ];
+        return $this->auditFormatter->format($row, $this->extractPlainText(...));
     }
 
     /** Strips `<style>` / `<script>` blocks and HTML tags, decoding entities into clean plain text. */

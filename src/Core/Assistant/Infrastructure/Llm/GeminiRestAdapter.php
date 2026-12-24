@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Assistant\Domain\Contract\LlmRestAdapterInterface;
 use App\Core\Assistant\Domain\Exception\AiCopilotException;
 use App\Core\Assistant\Domain\Model\AiIntegrationConfig;
+use App\Core\Assistant\Domain\Model\LlmChatAttachment;
 use App\Core\Assistant\Domain\Model\LlmCompletionRequest;
 use App\Core\Assistant\Domain\Model\LlmCompletionResult;
 
@@ -34,7 +35,7 @@ final readonly class GeminiRestAdapter implements LlmRestAdapterInterface
 
     public function complete(AiIntegrationConfig $config, LlmCompletionRequest $request): LlmCompletionResult
     {
-        $contents = $this->buildContents($request->messages);
+        $contents = $this->buildContents($request->messages, $request->attachments);
         $model = $config->effectiveModel();
         $genConfig = [
             'maxOutputTokens' => max(1024, $request->maxOutputTokens),
@@ -182,17 +183,40 @@ final readonly class GeminiRestAdapter implements LlmRestAdapterInterface
 
     /**
      * @param list<array{role: string, content: string}> $messages
+     * @param list<LlmChatAttachment>                    $attachments
      * @return list<array<string, mixed>>
      */
-    private function buildContents(array $messages): array
+    private function buildContents(array $messages, array $attachments = []): array
     {
         $contents = [];
         foreach ($messages as $msg) {
             $role = $msg['role'] === 'assistant' ? 'model' : 'user';
             $contents[] = ['role' => $role, 'parts' => [['text' => $msg['content']]]];
         }
+        if ($contents === []) {
+            $contents[] = ['role' => 'user', 'parts' => [['text' => 'Hello']]];
+        }
+        $targetIdx = $this->resolveAttachmentTurnIndex($contents);
+        foreach ($attachments as $att) {
+            if ($att->isBinary()) {
+                $contents[$targetIdx]['parts'][] = [
+                    'inlineData' => ['mimeType' => $att->mimeType, 'data' => $att->base64Data],
+                ];
+            }
+        }
 
-        return $contents !== [] ? $contents : [['role' => 'user', 'parts' => [['text' => 'Hello']]]];
+        return $contents;
+    }
+
+    /** @param list<array<string, mixed>> $contents */
+    private function resolveAttachmentTurnIndex(array $contents): int
+    {
+        $last = count($contents) - 1;
+        if ($last >= 1 && $contents[$last]['role'] === 'user' && $contents[$last - 1]['role'] === 'user') {
+            return $last - 1;
+        }
+
+        return max(0, $last);
     }
 
     private function supportsThinkingConfig(string $model): bool

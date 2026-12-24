@@ -10,11 +10,13 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Client\TierApiClientInterface;
 use App\Core\Assistant\Application\Schema\TierAiContextCompiler;
+use App\Core\Assistant\Application\Security\AiChatAttachmentSanitizer;
 use App\Core\Assistant\Application\Security\AiChatAvailabilityGate;
 use App\Core\Assistant\Application\Security\AiOutputAndPromptSanitizer;
 use App\Core\Assistant\Application\Security\AiSchemaPolicyGuard;
 use App\Core\Assistant\Domain\Model\AiHardPolicy;
 use App\Core\Assistant\Domain\Model\AiIntegrationConfig;
+use App\Core\Assistant\Domain\Model\LlmChatAttachment;
 use App\Core\Assistant\Domain\Model\LlmCompletionResult;
 use App\Core\Assistant\Infrastructure\Repository\SqlAiChatAuditLogger;
 use App\Core\Assistant\Infrastructure\Repository\SqlAiThreadAndProposalRepository;
@@ -71,21 +73,29 @@ final readonly class AiChatOrchestratorService
         string $locale = 'pl',
     ): array {
         [$assistantDto, $config] = $this->availabilityGate->assertAssistantAuthorized(
-            $currentTier,
-            $humanContext,
-            $requestedAiUserId
+            $currentTier, $humanContext, $requestedAiUserId
         );
-        $prompt = $this->sanitizer->validateAndNormalizePrompt($currentTier, $rawPrompt);
+        $attachments = (new AiChatAttachmentSanitizer($this->sanitizer))
+            ->validateAndNormalizeList($pageContext['attachments'] ?? null);
+        $effectiveRaw = (trim($rawPrompt) === '' && $attachments !== []) ? 'Analyze the attached files.' : $rawPrompt;
+        $prompt = $this->sanitizer->validateAndNormalizePrompt($currentTier, $effectiveRaw);
+        $attMeta = array_map(static fn(LlmChatAttachment $a): array => $a->toMetaArray(), $attachments);
+        $pageContext['validated_attachments'] = $attachments;
         $rawReqId = trim((string) ($pageContext['request_id'] ?? $humanContext->requestId ?? ''));
         $corrId = $rawReqId !== '' ? $rawReqId : bin2hex(random_bytes(12));
         $thread = $this->threadRepo->createOrLoadThread(
             $currentTier, $threadUuid, $humanContext->actorUserId, $assistantDto->aiUserId,
             $config->id, $prompt, $pageContext
         );
-        [$priorTurns, $priorTainted] = $this->decodePriorTurnsAndTaint((string) ($thread['turns_json'] ?? '[]'));
-        $isWebClipTainted = $priorTainted || trim((string) ($pageContext['external_clip'] ?? '')) !== '';
+        [$priorTurns, $priorTainted, $priorAttTainted] = AiChatAttachmentSanitizer::decodePriorTurnsAndTaint(
+            (string) ($thread['turns_json'] ?? '[]')
+        );
         $policy = AiHardPolicy::fromJson($config->rawHardPolicyJson, $currentTier);
-        if ($isWebClipTainted) {
+        if ($priorAttTainted || $attachments !== []) {
+            $policy = $policy->withUntrustedAttachmentFirewall();
+            $pageContext['attachment_tainted'] = true;
+        }
+        if ($priorTainted || trim((string) ($pageContext['external_clip'] ?? '')) !== '') {
             $policy = $policy->withExternalWebClipFirewall();
             $pageContext['web_clip_tainted'] = true;
         }
@@ -95,17 +105,15 @@ final readonly class AiChatOrchestratorService
             $config, $humanContext, $prompt, $priorTurns, $pageContext, null, $locale
         );
         [$res1, $env1] = $this->llmGateway->completeStructured($config, $req1, $humanContext->actorUserId);
+        $auditPrompt = $attachments !== []
+            ? ($prompt . ' ' . AiChatAttachmentSanitizer::formatAuditSummary($attachments))
+            : $prompt;
         $turnCtx = [
-            'thread'         => $thread,
-            'prior_turns'    => $priorTurns,
-            'prompt'         => $prompt,
-            'page_context'   => $pageContext,
-            'locale'         => $locale,
-            'corr_id'        => $corrId,
-            'assistant_dto'  => $assistantDto->toArray(),
-            'step1_tokens'   => $res1->totalTokens,
-            'step1_duration' => $res1->durationMs,
-            'assistant_text' => (string) ($env1['assistant_message'] ?? ''),
+            'thread' => $thread, 'prior_turns' => $priorTurns, 'prompt' => $prompt, 'audit_prompt' => $auditPrompt,
+            'attachment_meta' => $attMeta, 'user_meta' => $attMeta !== [] ? ['attachments' => $attMeta] : [],
+            'page_context' => $pageContext, 'locale' => $locale, 'corr_id' => $corrId,
+            'assistant_dto' => $assistantDto->toArray(), 'step1_tokens' => $res1->totalTokens,
+            'step1_duration' => $res1->durationMs, 'assistant_text' => (string) ($env1['assistant_message'] ?? ''),
         ];
 
         return $this->dispatchStepOneIntent($currentTier, $humanContext, $config, $policy, $turnCtx, $res1, $env1);
@@ -227,10 +235,13 @@ final readonly class AiChatOrchestratorService
             )
             : [];
 
-        $taintMeta = !empty($pageContext['web_clip_tainted']) ? ['web_clip_tainted' => true] : [];
+        $taintMeta = $this->buildTaintMeta($pageContext);
         $this->threadRepo->appendExchangeToThread(
             $currentTier, (int) $thread['id'], $humanContext->actorUserId, $priorTurns, $prompt, $safeAnswer,
-            ['tokens' => $usage['total_tokens'], 'meta' => ['ui_cards' => $uiCards, 'hints' => $hints] + $taintMeta]
+            [
+                'tokens' => $usage['total_tokens'], 'user_meta' => $turnCtx['user_meta'] ?? [],
+                'meta' => ['ui_cards' => $uiCards, 'hints' => $hints] + $taintMeta,
+            ]
         );
         $this->recordGetAudit($currentTier, $humanContext, $config, $turnCtx, $res2, [
             'response'      => $safeAnswer,
@@ -307,10 +318,13 @@ final readonly class AiChatOrchestratorService
             $env['ui_cards'] ?? null, $this->contextCompiler->resolveModuleRouteMap($currentTier)
         );
 
-        $taintMeta = !empty($turnCtx['page_context']['web_clip_tainted']) ? ['web_clip_tainted' => true] : [];
+        $taintMeta = $this->buildTaintMeta(is_array($turnCtx['page_context'] ?? null) ? $turnCtx['page_context'] : []);
         $this->threadRepo->appendExchangeToThread(
             $currentTier, (int) $thread['id'], $humanContext->actorUserId, $priorTurns, $prompt, $safeAnswer,
-            ['tokens' => $res->totalTokens, 'meta' => ['ui_cards' => $uiCards] + $taintMeta]
+            [
+                'tokens' => $res->totalTokens, 'user_meta' => $turnCtx['user_meta'] ?? [],
+                'meta' => ['ui_cards' => $uiCards] + $taintMeta,
+            ]
         );
         $this->recordGetAudit($currentTier, $humanContext, $config, $turnCtx, $res, [
             'response' => $safeAnswer,
@@ -340,7 +354,8 @@ final readonly class AiChatOrchestratorService
             'integration_id' => $res->integrationId ?: $config->id, 'model_identifier' => $res->modelUsed,
             'schema_hash' => $config->schemaHash(), 'context_module' => $pageCtx['module'] ?? null,
             'context_record_id' => $pageCtx['record_id'] ?? null, 'http_method' => 'GET',
-            'policy_outcome' => 'executed_get', 'prompt' => (string) $turnCtx['prompt'],
+            'policy_outcome' => 'executed_get',
+            'prompt' => (string) ($turnCtx['audit_prompt'] ?? $turnCtx['prompt']),
             'prompt_tokens' => $res->promptTokens, 'completion_tokens' => $res->completionTokens,
             'total_tokens' => $res->totalTokens, 'duration_ms' => $res->durationMs, 'ip_address' => $humanCtx->actorIp,
         ], $overrides));
@@ -357,27 +372,17 @@ final readonly class AiChatOrchestratorService
         ];
     }
 
-    /** @return array{0: list<array{role: string, content: string}>, 1: bool} */
-    private function decodePriorTurnsAndTaint(string $rawJson): array
+    /** @param array<string, mixed> $pageContext @return array<string, bool> */
+    private function buildTaintMeta(array $pageContext): array
     {
-        $decoded = json_decode($rawJson, true);
-        if (!is_array($decoded)) {
-            return [[], false];
+        $meta = [];
+        if (!empty($pageContext['web_clip_tainted'])) {
+            $meta['web_clip_tainted'] = true;
         }
-        $turns = [];
-        $tainted = false;
-        foreach ($decoded as $item) {
-            if (!is_array($item)) {
-                continue;
-            }
-            if (!empty($item['meta']['web_clip_tainted'])) {
-                $tainted = true;
-            }
-            if (is_string($item['role'] ?? null) && is_string($item['content'] ?? null)) {
-                $turns[] = ['role' => $item['role'], 'content' => $item['content']];
-            }
+        if (!empty($pageContext['attachment_tainted'])) {
+            $meta['attachment_tainted'] = true;
         }
 
-        return [$turns, $tainted];
+        return $meta;
     }
 }

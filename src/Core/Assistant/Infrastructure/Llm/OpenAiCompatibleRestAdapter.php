@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Assistant\Domain\Contract\LlmRestAdapterInterface;
 use App\Core\Assistant\Domain\Exception\AiCopilotException;
 use App\Core\Assistant\Domain\Model\AiIntegrationConfig;
+use App\Core\Assistant\Domain\Model\LlmChatAttachment;
 use App\Core\Assistant\Domain\Model\LlmCompletionRequest;
 use App\Core\Assistant\Domain\Model\LlmCompletionResult;
 
@@ -41,7 +42,7 @@ final readonly class OpenAiCompatibleRestAdapter implements LlmRestAdapterInterf
     {
         $endpoint = $this->resolveChatEndpoint($config->apiUrl);
         $headers = $this->buildAuthHeaders($config);
-        $messages = [['role' => 'system', 'content' => $request->systemPrompt], ...$request->messages];
+        $messages = $this->buildChatMessages($request->systemPrompt, $request->messages, $request->attachments);
         $payload = [
             'model'       => $config->effectiveModel(),
             'messages'    => $messages,
@@ -177,6 +178,38 @@ final readonly class OpenAiCompatibleRestAdapter implements LlmRestAdapterInterf
         }
 
         return $resp;
+    }
+
+    /**
+     * @param list<array{role: string, content: string}> $turns
+     * @param list<LlmChatAttachment>                    $attachments
+     * @return list<array<string, mixed>>
+     */
+    private function buildChatMessages(string $systemPrompt, array $turns, array $attachments): array
+    {
+        $messages = [['role' => 'system', 'content' => $systemPrompt], ...$turns];
+        $imageParts = [];
+        foreach ($attachments as $att) {
+            if ($att->isImage()) {
+                $imageParts[] = [
+                    'type'      => 'image_url',
+                    'image_url' => ['url' => sprintf('data:%s;base64,%s', $att->mimeType, $att->base64Data)],
+                ];
+            }
+        }
+        if ($imageParts === [] || count($messages) < 2) {
+            return $messages;
+        }
+        $last = count($messages) - 1;
+        $idx = ($last >= 2 && $messages[$last]['role'] === 'user' && $messages[$last - 1]['role'] === 'user')
+            ? $last - 1
+            : $last;
+        $messages[$idx]['content'] = [
+            ['type' => 'text', 'text' => (string) $messages[$idx]['content']],
+            ...$imageParts,
+        ];
+
+        return $messages;
     }
 
     /** @return array<string, string> */

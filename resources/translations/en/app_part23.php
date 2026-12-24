@@ -333,4 +333,9 @@ return [
     'r360_edit_record' => 'Edit record',
     'r360_send_email' => 'Send email',
     'r360_call_phone' => 'Call',
+    'r360_audit_changed_fields' => 'Changed: %fields%',
+    'r360_audit_updated_count' => 'Updated fields (%count%): %fields%',
+    'r360_audit_record_updated' => 'Record updated',
+    'r360_audit_preview_title' => 'Record Update (%count%)',
+    'r360_audit_value_redacted' => 'Changed (protected value)',
 ];

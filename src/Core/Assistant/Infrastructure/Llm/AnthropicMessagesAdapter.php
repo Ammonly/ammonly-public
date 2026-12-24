@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Assistant\Domain\Contract\LlmRestAdapterInterface;
 use App\Core\Assistant\Domain\Exception\AiCopilotException;
 use App\Core\Assistant\Domain\Model\AiIntegrationConfig;
+use App\Core\Assistant\Domain\Model\LlmChatAttachment;
 use App\Core\Assistant\Domain\Model\LlmCompletionRequest;
 use App\Core\Assistant\Domain\Model\LlmCompletionResult;
 
@@ -36,14 +37,7 @@ final readonly class AnthropicMessagesAdapter implements LlmRestAdapterInterface
 
     public function complete(AiIntegrationConfig $config, LlmCompletionRequest $request): LlmCompletionResult
     {
-        $messages = [];
-        foreach ($request->messages as $msg) {
-            $role = $msg['role'] === 'assistant' ? 'assistant' : 'user';
-            $messages[] = ['role' => $role, 'content' => $msg['content']];
-        }
-        if ($messages === []) {
-            $messages[] = ['role' => 'user', 'content' => 'Hello'];
-        }
+        $messages = $this->buildAnthropicMessages($request->messages, $request->attachments);
 
         $payload = [
             'model'       => $config->effectiveModel(),
@@ -124,6 +118,42 @@ final readonly class AnthropicMessagesAdapter implements LlmRestAdapterInterface
         }
 
         return array_values(array_unique($models));
+    }
+
+    /**
+     * @param list<array{role: string, content: string}> $rawMessages
+     * @param list<LlmChatAttachment>                    $attachments
+     * @return list<array<string, mixed>>
+     */
+    private function buildAnthropicMessages(array $rawMessages, array $attachments): array
+    {
+        $messages = [];
+        foreach ($rawMessages as $msg) {
+            $role = $msg['role'] === 'assistant' ? 'assistant' : 'user';
+            $messages[] = ['role' => $role, 'content' => $msg['content']];
+        }
+        if ($messages === []) {
+            $messages[] = ['role' => 'user', 'content' => 'Hello'];
+        }
+        $blocks = [];
+        foreach ($attachments as $att) {
+            if ($att->isImage() || $att->isPdf()) {
+                $blocks[] = [
+                    'type'   => $att->isPdf() ? 'document' : 'image',
+                    'source' => ['type' => 'base64', 'media_type' => $att->mimeType, 'data' => $att->base64Data],
+                ];
+            }
+        }
+        if ($blocks !== []) {
+            $last = count($messages) - 1;
+            $idx = ($last >= 1 && $messages[$last]['role'] === 'user' && $messages[$last - 1]['role'] === 'user')
+                ? $last - 1
+                : max(0, $last);
+            $blocks[] = ['type' => 'text', 'text' => (string) $messages[$idx]['content']];
+            $messages[$idx]['content'] = $blocks;
+        }
+
+        return $messages;
     }
 
     /** @return array<string, string> */

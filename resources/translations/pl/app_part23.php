@@ -337,4 +337,9 @@ return [
     'r360_edit_record' => 'Edytuj rekord',
     'r360_send_email' => 'Wyślij e-mail',
     'r360_call_phone' => 'Zadzwoń',
+    'r360_audit_changed_fields' => 'Zmieniono: %fields%',
+    'r360_audit_updated_count' => 'Zaktualizowano pola (%count%): %fields%',
+    'r360_audit_record_updated' => 'Zaktualizowano rekord',
+    'r360_audit_preview_title' => 'Aktualizacja rekordu (%count%)',
+    'r360_audit_value_redacted' => 'Zmieniono (wartość chroniona)',
 ];

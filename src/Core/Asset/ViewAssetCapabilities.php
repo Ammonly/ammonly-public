@@ -132,6 +132,7 @@ final class ViewAssetCapabilities
         '/assets/engine/ai/ai-copilot-renderer.js',
         '/assets/engine/ai/ai-copilot-speech.js',
         '/assets/engine/ai/ai-copilot-workspace.js',
+        '/assets/engine/ai/ai-copilot-attachments.js',
         '/assets/engine/ai/ai-copilot.js',
     ];
 

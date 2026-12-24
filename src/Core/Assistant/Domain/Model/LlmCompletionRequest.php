@@ -18,6 +18,7 @@ final readonly class LlmCompletionRequest
     /**
      * @param list<array{role: string, content: string}> $messages
      * @param array<string, mixed>|null                  $jsonSchema
+     * @param list<LlmChatAttachment>                    $attachments
      */
     public function __construct(
         public string $systemPrompt,
@@ -29,6 +30,7 @@ final readonly class LlmCompletionRequest
         public int $connectTimeoutSeconds = 4,
         public int $requestTimeoutSeconds = 30,
         public ?int $thinkingBudgetTokens = 0,
+        public array $attachments = [],
     ) {
     }
 }

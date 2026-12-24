@@ -162,6 +162,26 @@ final readonly class AiHardPolicy
     }
 
     /**
+     * Hardens active policy when user-uploaded files or pasted screenshots are present in the thread,
+     * preserving permitted tier modules while blocking destructive `DELETE` and headless schema changes.
+     */
+    public function withUntrustedAttachmentFirewall(): self
+    {
+        return new self(
+            allowCreate: $this->allowCreate,
+            allowUpdate: $this->allowUpdate,
+            allowDelete: false,
+            allowSchemaBuilder: false,
+            confirmationMode: 'double_confirm',
+            allowedModules: $this->allowedModules,
+            excludedModules: $this->excludedModules,
+            enableDuplicatePreflight: true,
+            enableContextualFollowUps: $this->enableContextualFollowUps,
+            enableProactivePostRead: $this->enableProactivePostRead
+        );
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function toArray(): array

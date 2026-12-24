@@ -14,7 +14,6 @@ use App\Core\Engine\Application\Service\RecordEmailAccessPolicy;
 use App\Core\Engine\{
     Application\Security\PermissionGuard, Domain\Model\PermissionContext, Infrastructure\Schema\SqlTableSchemaHelper
 };
-use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
 
@@ -27,17 +26,20 @@ final readonly class RecordTimelineSourceLoader
     private const string MOD_CHECKLIST = 'checklist';
     private const string MOD_EMAILS = 'emails';
     private const string MOD_DOCUMENTS = 'documents';
-    private const string MOD_AUDIT = 'logs_audit_update';
     private RecordTimelineSecurityFilter $securityFilter;
     private RecordTimelineEntryFormatter $formatter;
+    private RecordTimelineAuditLoader $auditLoader;
 
     public function __construct(
         private ?PDO $pdo = null,
         ?RecordTimelineSecurityFilter $securityFilter = null,
         ?RecordTimelineEntryFormatter $formatter = null,
+        ?RecordTimelineAuditLoader $auditLoader = null,
     ) {
         $this->securityFilter = $securityFilter ?? new RecordTimelineSecurityFilter();
         $this->formatter = $formatter ?? new RecordTimelineEntryFormatter();
+        $this->auditLoader = $auditLoader
+            ?? new RecordTimelineAuditLoader($pdo, $this->securityFilter, $this->formatter);
     }
 
     /** @return list<array<string, mixed>> */
@@ -284,35 +286,7 @@ final readonly class RecordTimelineSourceLoader
     public function loadAuditEntries(
         string $prefix, string $mod, int $recordId, PermissionContext $context, PermissionGuard $guard,
     ): array {
-        $table = $this->findTierTable($prefix . 'logs_audit_update_records');
-        $cols = $this->getTableColumns($table);
-        $tierSlug = AppTier::tryFromPrefix($prefix)->value;
-        $params = [':mod' => $mod, ':qmod' => $tierSlug . '.' . $mod, ':rid' => $recordId];
-        $hdSuffix = ($table !== null && isset($cols['module_name'], $cols['record_id']))
-            ? $this->securityFilter->buildHelpdeskCompanySuffix(
-                $prefix, $cols, self::MOD_AUDIT, $context, $guard, $params
-            ) : null;
-        if ($table === null || $hdSuffix === null) {
-            return [];
-        }
-        $fieldExpr = isset($cols['field_key']) ? '`field_key`' : 'NULL AS `field_key`';
-        $actorExpr = isset($cols['actor_id']) ? '`actor_id`' : '0 AS `actor_id`';
-        $extra = $this->buildOptionalSelectList($cols, $this->securityColumnsExcept(), $table);
-        $saClause = isset($cols['special_access']) ? ' AND `special_access` = 1' : '';
-        $profClause = $this->buildSqlProfileFieldClause($prefix, $table, $mod, $cols, $context, $params);
-        $sql = "SELECT `id`, {$fieldExpr}, {$actorExpr}, `created_at`{$extra} "
-             . self::SQL_FROM . SqlIdentifierValidator::quote($table)
-             . " WHERE (`module_name` = :mod OR `module_name` = :qmod) AND `record_id` = :rid"
-             . "{$saClause}{$profClause}{$hdSuffix} ORDER BY `id` DESC LIMIT 60";
-        $rows = $this->securityFilter->filterAuthorizedRows(
-            $this->safeFetchAll($sql, $params), self::MOD_AUDIT, $context, $guard
-        );
-
-        return array_map($this->formatter->formatAudit(...), array_values(array_filter(
-            $rows,
-            static fn(array $r): bool => trim((string) ($r['field_key'] ?? '')) === ''
-                || $guard->canField($context, $mod, trim((string) ($r['field_key'] ?? '')), 'read')
-        )));
+        return $this->auditLoader->loadEntries($prefix, $mod, $recordId, $context, $guard);
     }
 
     /** @param array<string, mixed> $cols @param list<string> $optional */
@@ -345,24 +319,6 @@ final readonly class RecordTimelineSourceLoader
     {
         return ($table !== null && $this->pdo !== null)
             ? SqlTableSchemaHelper::getTableColumns($this->pdo, $table) : [];
-    }
-
-    /** @param array<string, mixed> $cols @param array<string, mixed> $params */
-    private function buildSqlProfileFieldClause(
-        string $prefix, string $table, string $mod, array $cols, PermissionContext $ctx, array &$params
-    ): string {
-        $pfTbl = $this->findTierTable($prefix . 'core_profile_fields');
-        if (!isset($cols['field_key']) || $pfTbl === null || $ctx->isSuperuser || ($ctx->actorProfileId ?? 0) <= 0) {
-            return '';
-        }
-        $params[':pf_id'] = (int) $ctx->actorProfileId;
-        $params[':pf_mod'] = $mod;
-        $qPf = SqlIdentifierValidator::quote($pfTbl);
-        $qTbl = SqlIdentifierValidator::quote($table);
-
-        return " AND (`field_key` IS NULL OR `field_key` = '' OR NOT EXISTS (SELECT 1 FROM {$qPf} pf "
-            . "WHERE pf.`profile_id` = :pf_id AND pf.`module_name` = :pf_mod "
-            . "AND pf.`field_key` = {$qTbl}.`field_key` AND pf.`permission` = 'hide'))";
     }
 
     private function findTierTable(string $tableName): ?string

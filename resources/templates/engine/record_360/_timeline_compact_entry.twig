@@ -1,0 +1,127 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/record_360/_timeline_compact_entry.twig
+  @description Renders a single-row compact 360° Timeline entry (`audit` or `checklist`)
+               with localized field labels, grouped multi-field summaries, and XSS-safe diff preview.
+#}
+{% set audit_changes = item.changes|default([]) %}
+{% if item_type == 'audit' and audit_changes is empty and item.field_key|default('') != '' %}
+    {% set audit_changes = [{
+        'field_key': item.field_key,
+        'label': '',
+        'old_value': '',
+        'new_value': '',
+        'has_values': false,
+        'is_sensitive': false
+    }] %}
+{% endif %}
+{% set audit_labels = [] %}
+{% set audit_preview_lines = [] %}
+{% set lbl_redacted = 'r360_audit_value_redacted'|trans('app')|default('Changed (protected value)') %}
+{% for ch in audit_changes %}
+    {% set raw_fk = ch.field_key|default('') %}
+    {% set raw_lbl = ch.label|default('') %}
+    {% set f_lbl = raw_lbl != ''
+        ? (raw_lbl|trans('field')|default(raw_lbl))
+        : (raw_fk|trans('field')|default(raw_fk)) %}
+    {% set audit_labels = audit_labels|merge([f_lbl]) %}
+    {% if ch.is_sensitive|default(false) %}
+        {% set audit_preview_lines = audit_preview_lines|merge(['• ' ~ f_lbl ~ ': ' ~ lbl_redacted]) %}
+    {% elseif ch.has_values|default(false) %}
+        {% set old_v = ch.old_value|default('') != '' ? ch.old_value : '—' %}
+        {% set new_v = ch.new_value|default('') != '' ? ch.new_value : '—' %}
+        {% set audit_preview_lines = audit_preview_lines|merge(['• ' ~ f_lbl ~ ': ' ~ old_v ~ ' → ' ~ new_v]) %}
+    {% else %}
+        {% set audit_preview_lines = audit_preview_lines|merge(['• ' ~ f_lbl]) %}
+    {% endif %}
+{% endfor %}
+{% set ch_cnt = audit_labels|length %}
+{% set head_lbls = audit_labels|slice(0, 3)|join(', ') %}
+{% if ch_cnt == 0 %}
+    {% set audit_summary = 'r360_audit_record_updated'|trans('app')|default('Record updated') %}
+{% elseif ch_cnt <= 3 %}
+    {% set audit_summary = ('r360_audit_changed_fields'|trans('app')|default('Changed: %fields%'))
+        |replace({'%fields%': head_lbls}) %}
+{% else %}
+    {% set short_list = head_lbls ~ ' (+' ~ (ch_cnt - 3) ~ ')' %}
+    {% set audit_summary = ('r360_audit_updated_count'|trans('app')
+        |default('Updated fields (%count%): %fields%'))
+        |replace({'%count%': ch_cnt ~ '', '%fields%': short_list}) %}
+{% endif %}
+{% set audit_tooltip = ch_cnt > 1 ? (audit_labels|join(', ')) : audit_summary %}
+{% set audit_prev_title = ch_cnt > 0
+    ? (('r360_audit_preview_title'|trans('app')|default('Record Update (%count%)'))
+        |replace({'%count%': ch_cnt ~ ''}))
+    : audit_summary %}
+{% set audit_prev_body = audit_preview_lines is not empty ? (audit_preview_lines|join("\n")) : audit_summary %}
+
+<div class="engine-r360-timeline-item engine-r360-timeline-item--{{ item_type|e('html_attr') }}{{ hidden_cls }}"
+     data-r360-timeline-type="{{ item_type|e('html_attr') }}"
+     data-r360-unread="{{ is_unread ? '1' : '0' }}">
+    <div class="engine-r360-tl-card engine-r360-tl-card--compact
+                engine-r360-tl-card--{{ item_type|e('html_attr') }} {{ read_cls }}">
+        <div class="d-flex align-items-center justify-content-between gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-1 min-w-0 small">
+                <span class="engine-r360-tl-inline-icon engine-r360-tl-inline-icon--{{ item_type|e('html_attr') }}"
+                      title="{{ type_lbl|e('html_attr') }}"
+                      aria-hidden="true">
+                    <i class="bi {{ i_cls }}"></i>
+                </span>
+                {% if item_type == 'checklist' %}
+                    <span class="{{ is_unread ? 'fw-semibold text-body' : 'fw-medium text-body' }}">
+                        {{ item.title|default('Checklist')|e('html') }}
+                    </span>
+                    <span class="text-body-secondary">· {{ author_txt|e('html') }}</span>
+                    {% if snippet_txt|trim != '' %}
+                        <span class="text-body-secondary text-truncate">— {{ snippet_txt|e('html') }}</span>
+                    {% endif %}
+                {% else %}
+                    <span class="fw-medium text-body">{{ author_txt|e('html') }}</span>
+                    <span class="text-body-secondary">·</span>
+                    <span class="text-body-secondary{{ ch_cnt > 0 ? ' engine-r360-tl-body-line d-inline' : '' }}"
+                          {% if ch_cnt > 0 %}data-r360-snippet-open="1"{% endif %}
+                          title="{{ audit_tooltip|e('html_attr') }}">
+                        {{- audit_summary|e('html') -}}
+                    </span>
+                {% endif %}
+            </div>
+            <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                {% if item_type == 'audit' and ch_cnt > 0 %}
+                    <div class="engine-r360-tl-hover-actions hstack gap-1 flex-shrink-0">
+                        <button type="button"
+                                class="engine-r360-tl-action-btn"
+                                data-r360-preview-trigger="1"
+                                data-preview-type="audit"
+                                data-preview-type-label="{{ type_lbl|e('html_attr') }}"
+                                data-preview-icon="bi {{ i_cls }}"
+                                data-preview-title="{{ audit_prev_title|e('html_attr') }}"
+                                data-preview-author="{{ author_txt|e('html_attr') }}"
+                                data-preview-when="{{ date_tooltip|e('html_attr') }}"
+                                data-preview-meta-primary=""
+                                data-preview-meta-secondary=""
+                                data-preview-body="{{ audit_prev_body|e('html_attr') }}"
+                                data-preview-url=""
+                                title="{{ lbl_preview|e('html_attr') }}"
+                                aria-label="{{ lbl_preview|e('html_attr') }}">
+                            <i class="bi bi-eye" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                {% endif %}
+                {% if is_unread %}
+                    <span class="engine-r360-tl-unread-dot"
+                          data-r360-role="unread-dot"
+                          title="{{ lbl_unread_dot|e('html_attr') }}"
+                          aria-label="{{ lbl_unread_dot|e('html_attr') }}"></span>
+                {% endif %}
+                <span class="text-body-secondary fs-xs engine-r360-tabular text-nowrap"
+                      title="{{ date_tooltip|e('html_attr') }}">
+                    {% include 'engine/record_360/_timeline_date_label.twig' with {
+                        'date_desc': date_desc,
+                        'fallback': when_raw
+                    } only %}
+                </span>
+            </div>
+        </div>
+    </div>
+</div>

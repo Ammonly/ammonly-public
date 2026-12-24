@@ -147,7 +147,7 @@ final readonly class AiCopilotApiController
                 'open_form_module' => $dto->openFormModule, 'open_form_mode' => $dto->openFormMode,
                 'open_form_record_id' => $dto->openFormRecordId, 'open_form_values' => $dto->openFormValues,
                 'external_clip' => $dto->externalClip, 'external_clip_url' => $dto->externalClipUrl,
-                'request_id' => $req->getHeaderLine('X-Request-ID'),
+                'attachments' => $dto->attachments, 'request_id' => $req->getHeaderLine('X-Request-ID'),
             ];
             $result = $this->orchestrator->handleUserPrompt(
                 $tier, $ctx, $dto->prompt, $dto->aiUserId, $dto->threadUuid, $pageCtx, $dto->locale

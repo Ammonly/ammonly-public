@@ -90,9 +90,10 @@ final readonly class AiWorkspaceActionBuilderService
         );
         $targetMod = (string) ($uiAction['module'] ?? 'system_picklists');
 
+        $uMeta = is_array($turnCtx['user_meta'] ?? null) ? $turnCtx['user_meta'] : [];
         $this->threadRepo->appendExchangeToThread(
             $currentTier, (int) $thread['id'], $humanContext->actorUserId, $turnCtx['prior_turns'], $prompt, $safeMsg,
-            ['tokens' => $usage['total_tokens'], 'meta' => ['ui_action' => $uiAction]]
+            ['tokens' => $usage['total_tokens'], 'user_meta' => $uMeta, 'meta' => ['ui_action' => $uiAction]]
         );
         $this->auditLogger->recordInteraction($currentTier, [
             'request_id' => (string) $turnCtx['corr_id'], 'thread_id' => (int) $thread['id'],

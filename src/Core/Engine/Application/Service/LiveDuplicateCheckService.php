@@ -10,11 +10,13 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Concurrency\Application\Service\DistributedLockService;
 use App\Core\Engine\Application\Dto\DuplicatePreviewRequestDto;
+use App\Core\Engine\Application\FieldMechanism\FuzzyEntityNameTokenizer;
 use App\Core\Engine\Application\FieldMechanism\SmartPatternEngine;
 use App\Core\Engine\Application\Registry\FieldMechanismRegistry;
 use App\Core\Engine\Application\Registry\FieldMechanismRegistryFactory;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Service\Support\DuplicateCollisionCardFormatter;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
@@ -30,15 +32,22 @@ use PDO;
 /**
  * Central Axis-3 single-field Duplicate Detection & Fingerprint Synchronization Engine (`#622`).
  *
+ * Executes strictly within the active tier (`{prefix}core_duplicate_fingerprints` + `{prefix}mod_*`),
+ * never performing cross-prefix SQL reads.
+ *
  * @package App\Core\Engine\Application\Service
  */
 final readonly class LiveDuplicateCheckService
 {
+    public const string OVERRIDE_REASON_KEY = '_duplicate_override_reason';
+    private const string SETTING_DEFAULT_COUNTRY = 'regional.default_country_code';
+
     private string $defaultPrefix;
     private FieldMechanismRegistry $registry;
     private SmartPatternEngine $patternEngine;
     private SqlDuplicateFingerprintRepository $fpRepo;
     private SqlRecordDuplicateRepository $modRepo;
+    private DuplicateCollisionCardFormatter $cardFormatter;
 
     public function __construct(
         private ?PDO $pdo = null,
@@ -56,6 +65,12 @@ final readonly class LiveDuplicateCheckService
         $this->patternEngine = new SmartPatternEngine($this->registry);
         $this->fpRepo = $fpRepo ?? new SqlDuplicateFingerprintRepository($this->pdo, $this->defaultPrefix);
         $this->modRepo = new SqlRecordDuplicateRepository($this->pdo, $this->defaultPrefix);
+        $this->cardFormatter = new DuplicateCollisionCardFormatter(
+            $this->pdo,
+            $this->guard,
+            $this->fpRepo,
+            $this->modRepo
+        );
     }
 
     /** @return array{duplicate_mode: string, matches: list<array<string, mixed>>} */
@@ -85,9 +100,166 @@ final readonly class LiveDuplicateCheckService
         return $this->executeFieldDuplicateLookup($prefix, $mod, $modRow, $field, $dto, $context);
     }
 
+    /**
+     * @param array<int, FieldMetadata> $fields
+     * @param array<string, mixed>      $data
+     * @return array<string, string>
+     */
+    public function validateBlockingDuplicates(array $fields, array $data, string $table, ?int $recordId): array
+    {
+        $cols = ($this->pdo !== null && $fields !== [])
+            ? SqlTableSchemaHelper::getTableColumns($this->pdo, $table)
+            : [];
+        if ($cols === []) {
+            return [];
+        }
+        $prefix = TierRegistry::extractTablePrefix(strtolower($table)) ?? $this->defaultPrefix;
+        $enriched = $this->withTierCountryContext($prefix, $data);
+        $reason = trim((string) ($data[self::OVERRIDE_REASON_KEY] ?? ''));
+        $errors = [];
+        foreach ($fields as $field) {
+            $err = $this->checkSingleFieldWritePolicy($prefix, $table, $cols, $field, $enriched, $recordId, $reason);
+            if ($err !== null) {
+                $errors[$field->fieldKey] = $err;
+            }
+        }
+        return $errors;
+    }
+
+    /**
+     * @template T
+     * @param array<int, FieldMetadata> $fields
+     * @param array<string, mixed>      $data
+     * @param callable(): T             $callback
+     * @return T
+     */
+    public function executeWithBlockingDuplicateLocks(
+        array $fields, array $data, string $table, ?int $recordId, callable $callback,
+    ): mixed {
+        $prefix = TierRegistry::extractTablePrefix(strtolower($table)) ?? $this->defaultPrefix;
+        $enriched = $this->withTierCountryContext($prefix, $data);
+        $lockKeys = [];
+        foreach ($fields as $field) {
+            $rawVal = $data[$field->fieldKey] ?? null;
+            if (!in_array($field->duplicateMode, ['block', 'require_reason'], true)
+                || !is_scalar($rawVal) || trim((string) $rawVal) === ''
+            ) {
+                continue;
+            }
+            [$norm, $hashes] = $this->computeValueAndTokenHashes($field, (string) $rawVal, $enriched, true);
+            foreach ($hashes !== [] ? $hashes : [hash('sha256', strtolower($norm))] as $hash) {
+                $lockKeys[] = sprintf('dup:%s%d:%s', $prefix, $field->moduleId, substr($hash, 0, 24));
+            }
+        }
+        return (new DuplicateBlockConcurrencyGuard($this->pdo, $this->lockService, $this))
+            ->execute($fields, $data, $table, $recordId, $lockKeys, $callback);
+    }
+
+    /** @param array<int, FieldMetadata> $fields @param array<string, mixed> $recordData */
+    public function syncRecordFingerprints(
+        ModuleMetadata $module, array $fields, int $recordId, array $recordData,
+    ): void {
+        if ($this->pdo === null || $recordId <= 0) {
+            return;
+        }
+        $prefix = TierRegistry::extractTablePrefix(strtolower($module->tableName)) ?? $this->defaultPrefix;
+        $enriched = $this->withTierCountryContext($prefix, $recordData);
+        $hashesByField = [];
+        foreach ($fields as $field) {
+            $val = $recordData[$field->fieldKey] ?? null;
+            $active = $field->duplicateMode !== 'none' || $field->isUnique || $field->duplicateMatcher !== null;
+            if ($active && is_scalar($val) && trim((string) $val) !== '') {
+                [, $hashes] = $this->computeValueAndTokenHashes($field, (string) $val, $enriched);
+                if ($hashes !== []) {
+                    $hashesByField[$field->fieldKey] = $hashes;
+                }
+            }
+        }
+        $this->fpRepo->syncRecordFingerprints(
+            $prefix, $module->id, $recordId, $hashesByField, (int) ($recordData['special_access'] ?? 1)
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     * @return array{0: string, 1: list<string>}
+     */
+    public function computeValueAndTokenHashes(
+        FieldMetadata $field,
+        string $rawValue,
+        array $context = [],
+        bool $exactTokensOnly = false,
+    ): array {
+        $normalized = trim($rawValue);
+        if ($field->inputPattern !== null && $field->inputPattern !== '') {
+            $eval = $this->patternEngine->evaluate($field->inputPattern, $normalized, $context, $field->label);
+            if ($eval->isValid) {
+                $normalized = $eval->storageValue;
+            }
+        }
+
+        $matcherKey = ($field->duplicateMatcher !== null && $field->duplicateMatcher !== '')
+            ? $field->duplicateMatcher
+            : 'exact_normalized';
+        $matcher = $this->registry->getDuplicateMatcher($matcherKey)
+            ?? $this->registry->getDuplicateMatcher('exact_normalized');
+        $tokens = $matcher !== null ? $matcher->buildTokens($normalized, $field, $context) : [$normalized];
+        if ($exactTokensOnly) {
+            $tokens = array_values(array_filter(
+                $tokens,
+                static fn(string $t): bool => !FuzzyEntityNameTokenizer::isBlockingToken($t)
+            ));
+        }
+        $hashes = array_values(array_unique(array_map(
+            static fn(string $tok): string => hash('sha256', $tok),
+            array_filter($tokens, static fn(string $t): bool => $t !== '')
+        )));
+
+        return [$normalized, $hashes];
+    }
+
+    /** @param array<int, FieldMetadata> $fields */
+    public function backfillModuleFingerprints(ModuleMetadata $module, array $fields, int $limit = 5000): int
+    {
+        if ($this->pdo === null) {
+            return 0;
+        }
+        $fieldKeys = array_values(array_map(static fn(FieldMetadata $f): string => $f->fieldKey, $fields));
+        $rows = $this->modRepo->fetchActiveRowsForBackfill($module->tableName, $fieldKeys, $limit);
+        foreach ($rows as $row) {
+            $this->syncRecordFingerprints($module, $fields, (int) ($row['id'] ?? 0), $row);
+        }
+
+        return count($rows);
+    }
+
+    /** @param array<string, mixed> $cols @param array<string, mixed> $enriched */
+    private function checkSingleFieldWritePolicy(
+        string $prefix, string $table, array $cols, FieldMetadata $field,
+        array $enriched, ?int $recordId, string $reason,
+    ): ?string {
+        $mode = $field->duplicateMode;
+        $rawVal = $enriched[$field->fieldKey] ?? null;
+        $bypassed = !in_array($mode, ['block', 'require_reason'], true) || !is_scalar($rawVal)
+            || trim((string) $rawVal) === '' || ($mode === 'require_reason' && mb_strlen($reason, 'UTF-8') >= 3);
+        if ($bypassed) {
+            return null;
+        }
+        [$norm, $hashes] = $this->computeValueAndTokenHashes($field, (string) $rawVal, $enriched, true);
+        $matches = $this->fpRepo->findMatchingRows($prefix, $table, $cols, [
+            'module_id' => $field->moduleId, 'field_key' => $field->fieldKey, 'token_hashes' => $hashes,
+            'normalized_value' => $norm, 'exclude_id' => $recordId ?? 0, 'title_col' => null,
+        ], true);
+        $msg = $mode === 'require_reason'
+            ? sprintf('Field "%s" matches an existing record. Provide a reason to continue.', $field->label)
+            : sprintf('A record with a matching value in "%s" already exists.', $field->label);
+        return $matches === [] ? null : $msg;
+    }
+
     private function assertPreviewFieldPermitted(string $mod, string $fieldKey, PermissionContext $context): void
     {
-        if (!$this->guard?->canField($context, $mod, $fieldKey, 'read')
+        if (
+            !$this->guard?->canField($context, $mod, $fieldKey, 'read')
             || !$this->guard->canField($context, $mod, $fieldKey, 'write')
         ) {
             throw PermissionDeniedException::superuserRequired($mod);
@@ -122,253 +294,60 @@ final readonly class LiveDuplicateCheckService
     ): array {
         $mode = $field->duplicateMode !== 'none' ? $field->duplicateMode : 'warn';
         $table = (string) ($modRow['table_name'] ?? '');
-        [$normalizedVal, $tokenHashes] = $this->computeValueAndTokenHashes($field, $dto->value, $dto->context);
-        $cols = ($this->pdo !== null && ($normalizedVal !== '' || $tokenHashes !== []))
+        [$norm, $hashes] = $this->computeValueAndTokenHashes(
+            $field,
+            $dto->value,
+            $this->withTierCountryContext($prefix, $dto->context)
+        );
+        $cols = ($this->pdo !== null && ($norm !== '' || $hashes !== []))
             ? SqlTableSchemaHelper::getTableColumns($this->pdo, $table)
             : [];
         $titleCol = self::resolveTitleColumn($cols);
         $rows = $cols !== []
             ? $this->fpRepo->findMatchingRows($prefix, $table, $cols, [
-                'module_id'        => (int) ($modRow['id'] ?? 0),
-                'field_key'        => $field->fieldKey,
-                'token_hashes'     => $tokenHashes,
-                'normalized_value' => $normalizedVal,
-                'exclude_id'       => max(0, (int) ($dto->excludeRecordId ?? 0)),
-                'title_col'        => $titleCol,
+                'module_id' => (int) ($modRow['id'] ?? 0), 'field_key' => $field->fieldKey,
+                'token_hashes' => $hashes, 'normalized_value' => $norm,
+                'exclude_id' => max(0, (int) ($dto->excludeRecordId ?? 0)), 'title_col' => $titleCol,
             ])
             : [];
-        $label = (string) ($modRow['label'] ?? $mod);
-        $cards = $rows !== []
-            ? $this->formatCollisionCards($prefix, $mod, $label, $field, $rows, $titleCol, $context)
-            : [];
+        if ($rows === []) {
+            return ['duplicate_mode' => $mode, 'matches' => []];
+        }
+        $probe = $norm !== '' ? $norm : $dto->value;
+        $cards = $this->cardFormatter->formatCards([
+            'prefix' => $prefix, 'module_name' => $mod, 'module_label' => (string) ($modRow['label'] ?? $mod),
+            'field' => $field, 'probe_value' => $probe, 'title_col' => $titleCol,
+        ], $rows, $context);
 
         return ['duplicate_mode' => $mode, 'matches' => $cards];
     }
 
-    /**
-     * @param array<int, FieldMetadata> $fields
-     * @param array<string, mixed>      $data
-     * @return array<string, string>
-     */
-    public function validateBlockingDuplicates(array $fields, array $data, string $table, ?int $recordId): array
+    /** @param array<string, mixed> $context @return array<string, mixed> */
+    private function withTierCountryContext(string $prefix, array $context): array
     {
-        $cols = ($this->pdo !== null && $fields !== [])
-            ? SqlTableSchemaHelper::getTableColumns($this->pdo, $table)
-            : [];
-        if ($cols === []) {
-            return [];
+        if (isset($context['_tier_country']) && is_scalar($context['_tier_country'])) {
+            return $context;
         }
-        $prefix = TierRegistry::extractTablePrefix(strtolower($table)) ?? $this->defaultPrefix;
-        $errors = [];
-        foreach ($fields as $field) {
-            $rawVal = $data[$field->fieldKey] ?? null;
-            if ($field->duplicateMode !== 'block' || !is_scalar($rawVal) || trim((string) $rawVal) === '') {
-                continue;
-            }
-            [$norm, $hashes] = $this->computeValueAndTokenHashes($field, (string) $rawVal, $data);
-            $matches = $this->fpRepo->findMatchingRows($prefix, $table, $cols, [
-                'module_id' => $field->moduleId, 'field_key' => $field->fieldKey, 'token_hashes' => $hashes,
-                'normalized_value' => $norm, 'exclude_id' => $recordId ?? 0, 'title_col' => null,
-            ], true);
-            if ($matches !== []) {
-                $errors[$field->fieldKey] = sprintf(
-                    'A record with a matching value in "%s" already exists.', $field->label
-                );
-            }
+        $tierCountry = $this->cardFormatter->readTierLocalSetting($prefix, self::SETTING_DEFAULT_COUNTRY);
+        if ($tierCountry !== null && $tierCountry !== '') {
+            $context['_tier_country'] = $tierCountry;
         }
 
-        return $errors;
-    }
-
-    /**
-     * @template T
-     * @param array<int, FieldMetadata> $fields
-     * @param array<string, mixed>      $data
-     * @param callable(): T             $callback
-     * @return T
-     */
-    public function executeWithBlockingDuplicateLocks(
-        array $fields, array $data, string $table, ?int $recordId, callable $callback,
-    ): mixed {
-        $prefix = TierRegistry::extractTablePrefix(strtolower($table)) ?? $this->defaultPrefix;
-        $lockKeys = [];
-        foreach ($fields as $field) {
-            $rawVal = $data[$field->fieldKey] ?? null;
-            if ($field->duplicateMode !== 'block' || !is_scalar($rawVal) || trim((string) $rawVal) === '') {
-                continue;
-            }
-            [$norm, $hashes] = $this->computeValueAndTokenHashes($field, (string) $rawVal, $data);
-            foreach ($hashes !== [] ? $hashes : [hash('sha256', strtolower($norm))] as $hash) {
-                $lockKeys[] = sprintf('dup:%s%d:%s', $prefix, $field->moduleId, substr($hash, 0, 24));
-            }
-        }
-
-        return (new DuplicateBlockConcurrencyGuard($this->pdo, $this->lockService, $this))
-            ->execute($fields, $data, $table, $recordId, $lockKeys, $callback);
-    }
-
-    /** @param array<int, FieldMetadata> $fields @param array<string, mixed> $recordData */
-    public function syncRecordFingerprints(
-        ModuleMetadata $module, array $fields, int $recordId, array $recordData,
-    ): void {
-        if ($this->pdo === null || $recordId <= 0) {
-            return;
-        }
-        $prefix = TierRegistry::extractTablePrefix(strtolower($module->tableName)) ?? $this->defaultPrefix;
-        $hashes = [];
-        foreach ($fields as $field) {
-            $val = $recordData[$field->fieldKey] ?? null;
-            $skip = ($field->duplicateMode === 'none' && !$field->isUnique)
-                || !is_scalar($val)
-                || trim((string) $val) === '';
-            if ($skip) {
-                continue;
-            }
-            [, $tokenHashes] = $this->computeValueAndTokenHashes($field, (string) $val, $recordData);
-            if ($tokenHashes !== []) {
-                $hashes[$field->fieldKey] = $tokenHashes[0];
-            }
-        }
-        $sa = (int) ($recordData['special_access'] ?? 1);
-        $this->fpRepo->syncRecordFingerprints($prefix, $module->id, $recordId, $hashes, $sa);
-    }
-
-    /**
-     * @param array<string, mixed> $context
-     * @return array{0: string, 1: list<string>}
-     */
-    private function computeValueAndTokenHashes(FieldMetadata $field, string $rawValue, array $context): array
-    {
-        $normalized = trim($rawValue);
-        if ($field->inputPattern !== null && $field->inputPattern !== '') {
-            $eval = $this->patternEngine->evaluate($field->inputPattern, $normalized, $context, $field->label);
-            if ($eval->isValid) {
-                $normalized = $eval->storageValue;
-            }
-        }
-
-        $matcherKey = ($field->duplicateMatcher !== null && $field->duplicateMatcher !== '')
-            ? $field->duplicateMatcher
-            : 'exact_normalized';
-        $matcher = $this->registry->getDuplicateMatcher($matcherKey)
-            ?? $this->registry->getDuplicateMatcher('exact_normalized');
-        $tokens = $matcher !== null ? $matcher->buildTokens($normalized, $field, $context) : [$normalized];
-        $hashes = array_values(array_unique(array_map(
-            static fn(string $tok): string => hash('sha256', $tok),
-            array_filter($tokens, static fn(string $t): bool => $t !== '')
-        )));
-
-        return [$normalized, $hashes];
-    }
-
-    /**
-     * @param list<array<string, mixed>> $rows
-     * @return list<array<string, mixed>>
-     */
-    private function formatCollisionCards(
-        string $prefix,
-        string $mod,
-        string $moduleLabel,
-        FieldMetadata $field,
-        array $rows,
-        ?string $titleCol,
-        PermissionContext $context,
-    ): array {
-        $filtered = $this->filterVisibleDuplicateRows($mod, $rows, $context);
-        $canReadOwner = $this->guard?->canField($context, $mod, 'owner', 'read') ?? false;
-        $isStaffTier = in_array($prefix, [AppTier::panel()->prefix(), AppTier::crm()->prefix()], true)
-            && !in_array($context->actorTierId, [AppTier::helpdesk()->tierId(), AppTier::shop()->tierId()], true);
-        $ownerIds = $canReadOwner
-            ? array_values(array_filter(array_map(static fn(array $r): int => (int) ($r['owner'] ?? 0), $filtered)))
-            : [];
-        $ownerNames = $ownerIds !== [] ? $this->fpRepo->resolveOwnerDisplayNames($prefix, $ownerIds) : [];
-        $canReadTitleField = $titleCol !== null
-            && ($this->guard?->canField($context, $mod, $titleCol, 'read') ?? false);
-
-        $cards = [];
-        foreach ($filtered as $row) {
-            $canReadRecord = $this->guard?->canRecord($context, $row + ['module_name' => $mod], 'read') ?? false;
-            $oid = (int) ($row['owner'] ?? 0);
-            $id = (int) ($row['id'] ?? 0);
-            $title = self::resolveCollisionCardTitle($row, $id, $titleCol, $canReadRecord, $canReadTitleField);
-            $showOwner = $canReadOwner && ($canReadRecord || $isStaffTier);
-            $cards[] = [
-                'id' => $canReadRecord ? $id : null, 'can_open' => $canReadRecord && $id > 0,
-                'module_name' => $mod, 'module_label' => $moduleLabel, 'title' => $title,
-                'matched_field' => $field->fieldKey, 'matched_field_label' => $field->label,
-                'owner_name' => $showOwner ? ($ownerNames[$oid] ?? null) : null,
-            ];
-        }
-
-        return $cards;
-    }
-
-    /**
-     * @param list<array<string, mixed>> $rows
-     * @return list<array<string, mixed>>
-     */
-    private function filterVisibleDuplicateRows(string $mod, array $rows, PermissionContext $context): array
-    {
-        $filtered = [];
-        foreach ($rows as $row) {
-            $active = (int) ($row['special_access'] ?? 1) === 1;
-            if ($active && $this->passesHelpdeskRowCompanyIsolation($mod, $row, $context)) {
-                $filtered[] = $row;
-            }
-        }
-
-        return $filtered;
-    }
-
-    /** @param array<string, mixed> $row */
-    private static function resolveCollisionCardTitle(
-        array $row,
-        int $id,
-        ?string $titleCol,
-        bool $canReadRecord,
-        bool $canReadTitleField,
-    ): ?string {
-        if (!$canReadRecord) {
-            return null;
-        }
-        if ($canReadTitleField && $titleCol !== null && !empty($row[$titleCol])) {
-            return (string) $row[$titleCol];
-        }
-
-        return "#{$id}";
-    }
-
-    /** @param array<string, mixed> $row */
-    private function passesHelpdeskRowCompanyIsolation(string $mod, array $row, PermissionContext $context): bool
-    {
-        $bypass = $context->actorTierId !== AppTier::from('helpdesk')->tierId()
-            || ($this->guard?->canView($context, 'all_companies', $mod) ?? false)
-            || !array_key_exists('company_id', $row);
-
-        return $bypass || (
-            $context->actorCompanyId !== null
-            && $context->actorCompanyId > 0
-            && (int) ($row['company_id'] ?? 0) === $context->actorCompanyId
-        );
+        return $context;
     }
 
     private function resolveAuthorizedPrefix(string $mod, ?string $tablePrefix, PermissionContext $context): string
     {
         CrossTierBoundaryGuard::assertModuleTierBoundary($mod, $context);
-        $requestedLevel = null;
-        if ($tablePrefix !== null && trim($tablePrefix) !== '') {
-            $cand = trim($tablePrefix);
-            $tier = TierRegistry::isValidPrefix($cand) ? AppTier::tryFromPrefix($cand) : null;
-            if ($tier === null) {
-                throw new PermissionDeniedException(sprintf('Invalid tier table prefix "%s".', $cand));
-            }
-            $requestedLevel = $tier->value;
+        $cand = $tablePrefix !== null ? trim($tablePrefix) : '';
+        $tier = ($cand !== '' && TierRegistry::isValidPrefix($cand)) ? AppTier::tryFromPrefix($cand) : null;
+        if ($cand !== '' && $tier === null) {
+            throw new PermissionDeniedException(sprintf('Invalid tier table prefix "%s".', $cand));
         }
-        $safeLevel = CrossTierBoundaryGuard::assertAndResolveLevel($requestedLevel, $context);
+        $safeLevel = CrossTierBoundaryGuard::assertAndResolveLevel($tier?->value, $context);
+        $tierPrefix = $safeLevel !== null ? AppTier::tryFromProfile($safeLevel)?->prefix() : null;
 
-        return $safeLevel !== null
-            ? (AppTier::tryFromProfile($safeLevel)?->prefix() ?? $this->defaultPrefix)
-            : $this->defaultPrefix;
+        return $tierPrefix ?? $this->defaultPrefix;
     }
 
     private function assertHelpdeskCompanyBound(string $mod, PermissionContext $context): void
@@ -383,9 +362,9 @@ final readonly class LiveDuplicateCheckService
     }
 
     /** @param array<string, mixed> $cols */
-    private static function resolveTitleColumn(array $cols): ?string
+    public static function resolveTitleColumn(array $cols): ?string
     {
-        foreach (['name', 'company_name', 'title', 'subject', 'label', 'email'] as $cand) {
+        foreach (['name', 'company_name', 'formatted_name', 'title', 'subject', 'label', 'email'] as $cand) {
             if (isset($cols[$cand])) {
                 return $cand;
             }

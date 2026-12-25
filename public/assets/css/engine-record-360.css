@@ -72,8 +72,16 @@
     padding: 0.4rem 0.65rem; border-radius: 7px;
     background-color: rgba(32, 107, 196, 0.06); border: 1px solid rgba(32, 107, 196, 0.18);
 }
-.engine-r360-rel-block--spotlight {
-    border-color: rgba(245, 159, 0, 0.45); box-shadow: 0 2px 8px rgba(245, 159, 0, 0.08);
+.engine-r360-rel-block {
+    --tblr-card-border-color: #cbd5e1;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    overflow: hidden;
+    background-color: var(--tblr-bg-surface, #ffffff);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+.engine-r360-rel-block.engine-r360-rel-block--spotlight {
+    border-color: rgba(245, 159, 0, 0.55); box-shadow: 0 2px 8px rgba(245, 159, 0, 0.09);
 }
 
 /* Communication Channels Strip (Above Unified 360° Timeline) */
@@ -165,9 +173,21 @@
     font-variant-numeric: tabular-nums;
 }
 
-/* Compact Default-Collapsed Right Column & Single-Row Items */
-.engine-r360-relations-stack { display: flex; flex-direction: column; gap: 0.375rem; }
-.engine-r360-rel-hdr { padding: 0.32rem 0.55rem; min-height: 34px; }
+/* Compact Default-Collapsed Right Column & Single-Row Delicate Columns */
+.engine-r360-relations-stack { display: flex; flex-direction: column; gap: 0.42rem; }
+.engine-r360-rel-hdr,
+.engine-r360-rel-block .engine-r360-rel-hdr {
+    padding: 0.3rem 0.55rem; min-height: 33px;
+    border-bottom: 1px solid #cbd5e1; background-color: var(--tblr-bg-surface, #ffffff);
+}
+.engine-r360-rel-block .divide-y > :not(:first-child) { border-top: 1px solid #e2e8f0; }
+.engine-r360-rel-block .engine-r360-rel-footer {
+    padding: 0.12rem 0.5rem; min-height: 24px;
+    border-top: 1px solid #cbd5e1; background-color: #f8fafc;
+}
+.engine-r360-rel-footer-btn {
+    min-height: 20px; height: 20px; padding: 0 0.32rem; border-radius: 4px; font-size: 0.74rem; line-height: 1;
+}
 .engine-r360-block-icon--sm { width: 24px; height: 24px; border-radius: 6px; font-size: 0.8rem; }
 .engine-r360-rel-title { font-size: 0.8125rem; line-height: 1.25; }
 .engine-r360-count-pill { font-size: 0.7rem; padding: 0.12rem 0.42rem; }
@@ -175,10 +195,22 @@
     display: flex; align-items: center; justify-content: space-between; gap: 0.4rem;
     min-height: 29px; padding: 0.22rem 0.55rem; white-space: nowrap; transition: background-color 0.12s ease;
 }
+.engine-r360-single-row-item--cols { gap: 0; padding: 0.2rem 0.4rem 0.2rem 0.55rem; }
 .engine-r360-single-row-item:hover { background-color: rgba(32, 107, 196, 0.04); }
-.engine-r360-row-primary { flex: 1 1 0; min-width: 0; font-size: 0.78125rem; }
-.engine-r360-row-primary:hover { color: var(--tblr-primary, #206bc4); }
-.engine-r360-row-badge { max-width: 112px; font-size: 0.68rem; padding: 0.1rem 0.38rem; }
+.engine-r360-col-primary { flex: 1.25 1 0; min-width: 0; padding-right: 0.4rem; }
+.engine-r360-col-track { display: flex; align-items: center; min-width: 0; }
+.engine-r360-col-track--1 { flex: 1.05 1 0; }
+.engine-r360-col-track--2 { flex: 1.75 1 0; }
+.engine-r360-col-track--3 { flex: 2.35 1 0; }
+.engine-r360-col-cell {
+    flex: 1 1 0; min-width: 0; display: flex; align-items: center;
+    padding: 0 0.4rem; border-left: 1px solid rgba(15, 23, 42, 0.09); overflow: hidden;
+}
+.engine-r360-col-cell--num { justify-content: flex-end; }
+.engine-r360-col-text { display: block; max-width: 100%; font-size: 0.72rem; line-height: 1.25; }
+.engine-r360-row-primary { flex: 1 1 0; min-width: 0; font-size: 0.78125rem; text-decoration: none; }
+.engine-r360-row-primary:is(:hover, :focus-visible) { color: var(--tblr-primary, #206bc4); text-decoration: underline; }
+.engine-r360-row-badge { max-width: 100%; font-size: 0.67rem; padding: 0.08rem 0.34rem; }
 .engine-r360-row-meta { max-width: 118px; font-size: 0.72rem; }
 .engine-r360-more-btn { border: 1px dashed var(--tblr-border-color, #cbd5e1); border-radius: 7px; font-size: 0.76rem; }
 .engine-r360-row-leading-icon { font-size: 0.78rem; line-height: 1; }
@@ -309,11 +341,28 @@
 @media (pointer: coarse) {
     .engine-r360-tab-btn, .engine-r360-quick-pill, .engine-r360-task-check,
     .engine-r360-action-tile, .engine-r360-mobile-tab { min-height: 44px; }
-    .engine-r360-row-actions-slot, .engine-r360-row-action-btn { width: 32px; height: 32px; min-height: 32px; }
+    .engine-r360-row-actions-slot, .engine-r360-row-action-btn,
+    .engine-r360-rel-footer-btn { width: 32px; height: 32px; min-height: 32px; }
     .engine-r360-mini-pages .page-link, .engine-r360-mini-limit { min-height: 32px; height: 32px; }
 }
 
 /* Dark Mode */
+:is([data-bs-theme="dark"], .theme-dark) .engine-r360-rel-block {
+    --tblr-card-border-color: rgba(148, 163, 184, 0.26);
+    border-color: rgba(148, 163, 184, 0.26); background-color: var(--tblr-bg-surface, #182433);
+}
+:is([data-bs-theme="dark"], .theme-dark) .engine-r360-rel-block .engine-r360-rel-hdr {
+    border-bottom-color: rgba(148, 163, 184, 0.2); background-color: var(--tblr-bg-surface, #182433);
+}
+:is([data-bs-theme="dark"], .theme-dark) .engine-r360-rel-block .divide-y > :not(:first-child) {
+    border-top-color: rgba(148, 163, 184, 0.14);
+}
+:is([data-bs-theme="dark"], .theme-dark) .engine-r360-rel-block .engine-r360-rel-footer {
+    border-top-color: rgba(148, 163, 184, 0.2); background-color: rgba(255, 255, 255, 0.03);
+}
+:is([data-bs-theme="dark"], .theme-dark) .engine-r360-col-cell {
+    border-left-color: rgba(148, 163, 184, 0.18);
+}
 :is([data-bs-theme="dark"], .theme-dark)
 :is(.engine-r360-kpi-tile, .engine-r360-parent-chip, .engine-r360-copy-chip, .engine-r360-action-tile,
     .engine-r360-mini-entity-card, .engine-r360-channel-card, .engine-r360-mini-pager) {
@@ -332,11 +381,12 @@
 
 /* WCAG High Contrast */
 :root[data-theme="wcag"]
-:is(.engine-r360-kpi-tile, .engine-r360-parent-chip, .engine-r360-quick-pill, .engine-r360-tab-pills,
-    .engine-r360-action-tile, .engine-r360-mini-entity-card, .engine-r360-mobile-nav,
+:is(.engine-r360-rel-block, .engine-r360-kpi-tile, .engine-r360-parent-chip, .engine-r360-quick-pill,
+    .engine-r360-tab-pills, .engine-r360-action-tile, .engine-r360-mini-entity-card, .engine-r360-mobile-nav,
     .engine-r360-channel-card, .engine-r360-mini-pager) {
     background-color: #ffffff; border: 2px solid #000000; color: #000000; box-shadow: none;
 }
+:root[data-theme="wcag"] .engine-r360-col-cell { border-left: 1px solid #000000; }
 :root[data-theme="wcag"] .engine-r360-row-action-btn { color: #000000; }
 :root[data-theme="wcag"] .engine-r360-row-action-btn:is(:hover, :focus-visible) {
     background-color: #003e8a; color: #ffffff; outline: 2px solid #000000;

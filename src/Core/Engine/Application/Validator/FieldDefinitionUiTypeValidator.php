@@ -92,8 +92,8 @@ final readonly class FieldDefinitionUiTypeValidator implements FieldDefinitionUi
         $widget = trim((string) ($data['ui_widget'] ?? $input['ui_widget'] ?? ''));
         $dupMatcher = trim((string) ($data['duplicate_matcher'] ?? $input['duplicate_matcher'] ?? ''));
         $dupMode = strtolower(trim((string) ($data['duplicate_mode'] ?? $input['duplicate_mode'] ?? 'none')));
-        if (!in_array($dupMode, ['', 'none', 'warn', 'block'], true)) {
-            return sprintf('Invalid duplicate_mode "%s". Allowed: none, warn, block.', $dupMode);
+        if (!in_array($dupMode, ['', 'none', 'warn', 'require_reason', 'block'], true)) {
+            return sprintf('Invalid duplicate_mode "%s". Allowed: none, warn, require_reason, block.', $dupMode);
         }
 
         $hasAxisConfig = $pattern !== ''

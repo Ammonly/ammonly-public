@@ -18,6 +18,8 @@ final class NewsletterPluginFieldSpecParser
 {
     /**
      * @var array<string, array{
+     *     uitype_id: int,
+     *     uitype_name: string,
      *     default_label: string,
      *     input_type: string,
      *     max_length: int,
@@ -26,54 +28,72 @@ final class NewsletterPluginFieldSpecParser
      */
     public const array ALLOWED_CONTACT_FIELDS = [
         'first_name' => [
+            'uitype_id'     => 1001,
+            'uitype_name'   => 'string_input',
             'default_label' => 'First name',
             'input_type'    => 'text',
             'max_length'    => 64,
             'autocomplete'  => 'given-name',
         ],
         'last_name' => [
+            'uitype_id'     => 1001,
+            'uitype_name'   => 'string_input',
             'default_label' => 'Last name',
             'input_type'    => 'text',
             'max_length'    => 64,
             'autocomplete'  => 'family-name',
         ],
         'email' => [
+            'uitype_id'     => 1003,
+            'uitype_name'   => 'email_input',
             'default_label' => 'Email address',
             'input_type'    => 'email',
             'max_length'    => 191,
             'autocomplete'  => 'email',
         ],
         'phone' => [
+            'uitype_id'     => 1006,
+            'uitype_name'   => 'phone_input',
             'default_label' => 'Phone',
             'input_type'    => 'tel',
             'max_length'    => 64,
             'autocomplete'  => 'tel',
         ],
         'secondary_phone' => [
+            'uitype_id'     => 1006,
+            'uitype_name'   => 'phone_input',
             'default_label' => 'Secondary phone',
             'input_type'    => 'tel',
             'max_length'    => 64,
             'autocomplete'  => 'tel',
         ],
         'c_o' => [
+            'uitype_id'     => 1001,
+            'uitype_name'   => 'string_input',
             'default_label' => 'Company',
             'input_type'    => 'text',
             'max_length'    => 191,
             'autocomplete'  => 'organization',
         ],
         'job_title' => [
+            'uitype_id'     => 1001,
+            'uitype_name'   => 'string_input',
             'default_label' => 'Job title',
             'input_type'    => 'text',
             'max_length'    => 128,
             'autocomplete'  => 'organization-title',
         ],
         'address_city' => [
+            'uitype_id'     => 1001,
+            'uitype_name'   => 'string_input',
             'default_label' => 'City',
             'input_type'    => 'text',
             'max_length'    => 128,
             'autocomplete'  => 'address-level2',
         ],
         'address_country' => [
+            'uitype_id'     => 1001,
+            'uitype_name'   => 'string_input',
             'default_label' => 'Country',
             'input_type'    => 'text',
             'max_length'    => 64,
@@ -212,11 +232,44 @@ final class NewsletterPluginFieldSpecParser
 
         return [
             'field_key'    => $key,
+            'uitype_id'    => $meta['uitype_id'],
+            'uitype_name'  => $meta['uitype_name'],
             'label'        => $safeLabel,
             'required'     => $key === 'email' ? true : $required,
             'input_type'   => $meta['input_type'],
             'max_length'   => $meta['max_length'],
             'autocomplete' => $meta['autocomplete'],
         ];
+    }
+
+    /**
+     * Builds the canonical UIType field specification map for `DeclarativeFieldPayloadNormalizer`.
+     *
+     * @param list<string>|null $onlyKeys
+     * @return array<string, array{
+     *     uitype_id: int,
+     *     uitype_name: string,
+     *     label: string,
+     *     required: bool,
+     *     max_length: int
+     * }>
+     */
+    public static function buildEngineFieldSpecs(?array $onlyKeys = null): array
+    {
+        $specs = [];
+        foreach (self::ALLOWED_CONTACT_FIELDS as $fieldKey => $meta) {
+            if ($onlyKeys !== null && !in_array($fieldKey, $onlyKeys, true)) {
+                continue;
+            }
+            $specs[$fieldKey] = [
+                'uitype_id'   => $meta['uitype_id'],
+                'uitype_name' => $meta['uitype_name'],
+                'label'       => $meta['default_label'],
+                'required'    => $fieldKey === 'email',
+                'max_length'  => $meta['max_length'],
+            ];
+        }
+
+        return $specs;
     }
 }

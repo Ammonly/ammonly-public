@@ -160,3 +160,11 @@ UPDATE `p_core_field_records`
 SET `is_global_search` = 1
 WHERE `module_id` = 102
   AND `field_key` IN ('inquiry_number', 'subject', 'requester_email', 'tags');
+
+UPDATE `p_core_field_records`
+SET `duplicate_matcher` = 'email_canonical', `duplicate_mode` = 'warn'
+WHERE `module_id` = 102 AND `field_key` = 'requester_email';
+
+UPDATE `p_core_field_records`
+SET `duplicate_matcher` = 'phone_national_digits', `duplicate_mode` = 'warn'
+WHERE `module_id` = 102 AND `field_key` = 'requester_phone';

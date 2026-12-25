@@ -103,7 +103,7 @@
     }
 
     async function executeBulkUnlock(moduleName, button) {
-        const selectedIds = await (globalThis.AmmonlyGridSelection?.getSelectedIds(moduleName) || []);
+        const selectedIds = (await globalThis.AmmonlyGridSelection?.getSelectedIds(moduleName)) || [];
         if (selectedIds.length === 0) {
             showToast("warning", __t("Select at least one lockout record."), __t("No selection"));
             return;

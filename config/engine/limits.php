@@ -33,7 +33,9 @@ return [
     'record_360_relation_allowed_limits'      => [3, 5, 10, 15, 25],
     'widget.max_filter_series'                => 12,
     'newsletter.workflow_batch_limit'         => 500,
-    'session_idle_timeout'                    => 900,
+    'session_idle_timeout'                    => 360,
+    'shop.session_idle_timeout'               => 1800,
+    'session_warning_lead_seconds'            => 60,
     'session_absolute_lifetime_seconds'       => 43200,
     'impersonation_max_ttl'                   => 3600,
     'default_currency'                        => 'PLN',
@@ -136,4 +138,7 @@ return [
     'tickets.csat_survey_ttl_days'            => 30,
     'maps.geocode_cache_max_entries'          => 10000,
     'maps.geocode_cache_ttl_days'             => 30,
+    'duplicates.show_owner_on_collision'      => 1,
+    'duplicates.collision_title_visibility'   => 'authorized_only',
+    'regional.default_country_code'           => '',
 ];

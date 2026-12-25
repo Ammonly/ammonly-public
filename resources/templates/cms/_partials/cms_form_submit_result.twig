@@ -1,0 +1,49 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/cms/_partials/cms_form_submit_result.twig
+  @description HTMX feedback fragment rendered after submitting a declarative CMS Form (`cms_form`).
+  @var bool accepted
+  @var string message
+  @var ?string redirect_url
+  @var array<string, string> errors
+#}
+{% if accepted %}
+    <div class="alert alert-success rounded-3 p-3 p-md-4 mb-0 d-flex align-items-start gap-3" role="status">
+        <i class="bi bi-check-circle-fill fs-4 flex-shrink-0 text-success-emphasis" aria-hidden="true"></i>
+        <div>
+            <div class="fw-bold mb-1">
+                {{- 'cms_form_submitted_heading'|trans('cms')|default('Submission received') -}}
+            </div>
+            <div class="small">
+                {{- message|default('Thank you! Your submission has been received.') -}}
+            </div>
+            {% if redirect_url|default('') != '' %}
+                <div class="mt-2">
+                    <a href="{{ redirect_url|e('html_attr') }}" class="btn btn-sm btn-outline-success">
+                        {{- 'cms_form_continue_btn'|trans('cms')|default('Continue') -}}
+                    </a>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+{% else %}
+    <div class="alert alert-warning rounded-3 p-3 mb-0" role="alert">
+        <div class="d-flex align-items-start gap-2">
+            <i class="bi bi-exclamation-triangle-fill fs-5 flex-shrink-0 text-warning-emphasis" aria-hidden="true"></i>
+            <div class="min-w-0 flex-grow-1">
+                <div class="fw-semibold small">
+                    {{- message|default('Please check the highlighted form fields.') -}}
+                </div>
+                {% if errors is defined and errors is iterable and errors|length > 0 %}
+                    <ul class="extra-small mb-0 mt-1 ps-3">
+                        {% for field_key, err_text in errors %}
+                            {% if field_key != '_form' or errors|length > 1 %}
+                                <li>{{ err_text }}</li>
+                            {% endif %}
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+{% endif %}

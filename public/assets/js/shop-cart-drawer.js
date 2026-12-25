@@ -39,6 +39,14 @@
         return true;
     }
 
+    function sanitizeCartPath(rawUrl, fallback = "/shop/cart") {
+        const clean = String(rawUrl || "").trim();
+        if (!clean.startsWith("/") || clean.startsWith("//") || clean.startsWith("/\\")) {
+            return fallback;
+        }
+        try { return "/" + encodeURI(decodeURI(clean.slice(1))); } catch { return fallback; }
+    }
+
     function showFallbackToast() {
         const container = doc.getElementById("store-toast-container");
         const meta = doc.getElementById("shop-cart-toast-meta");
@@ -48,7 +56,7 @@
         const action = meta.getAttribute("data-action") || "added";
         const msg = meta.getAttribute("data-message") || "";
         const sub = meta.getAttribute("data-subtitle") || "";
-        const cartUrl = meta.getAttribute("data-cart-url") || "/shop/cart";
+        const cartUrl = sanitizeCartPath(meta.getAttribute("data-cart-url"));
         const cartLabel = meta.getAttribute("data-cart-label") || "Cart";
         const closeLabel = meta.getAttribute("data-close-label") || "Close";
         if (!msg) {

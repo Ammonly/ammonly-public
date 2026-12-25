@@ -51,14 +51,14 @@ final readonly class SqlWorkflowNewsletterDispatchRepository
                     COALESCE(NULLIF(cmp.`public_name`, ''), cmp.`name`, nwl.`campaign_public_name`)
                         AS `campaign_public_name`,
                     cnt.`first_name`, cnt.`last_name`, cnt.`email`,
-                    nwl.`newsletter_status`,
+                    nwl.`submission_status` AS `newsletter_status`,
                     COALESCE(NULLIF(nwl.`language_code`, ''), cnt.`locale`) AS `language_code`,
                     nwl.`special_access`, nwl.`owner`,
                     cnt.`special_access` AS `contact_special_access`
              FROM {$qNwl} nwl
              LEFT JOIN {$qCnt} cnt ON cnt.`id` = nwl.`contact_id`
              LEFT JOIN {$qCmp} cmp ON cmp.`id` = nwl.`campaign_id`
-             WHERE nwl.`id` = :id
+             WHERE nwl.`id` = :id AND nwl.`form_type` = 'newsletter'
              LIMIT 1"
         );
         $stmt->execute([':id' => $recordId]);
@@ -95,7 +95,8 @@ final readonly class SqlWorkflowNewsletterDispatchRepository
 
         $where = [
             'nwl.`special_access` = 1',
-            "nwl.`newsletter_status` != 'error'",
+            "nwl.`form_type` = 'newsletter'",
+            "nwl.`submission_status` != 'error'",
             'nwl.`contact_id` IS NOT NULL',
             'nwl.`campaign_id` IS NOT NULL',
             'cnt.`special_access` = 1',
@@ -117,7 +118,7 @@ final readonly class SqlWorkflowNewsletterDispatchRepository
                        COALESCE(NULLIF(cmp.`public_name`, ''), cmp.`name`, nwl.`campaign_public_name`)
                            AS `campaign_public_name`,
                        cnt.`first_name`, cnt.`last_name`, cnt.`email`,
-                       nwl.`newsletter_status`,
+                       nwl.`submission_status` AS `newsletter_status`,
                        COALESCE(NULLIF(nwl.`language_code`, ''), cnt.`locale`) AS `language_code`,
                        nwl.`special_access`, nwl.`owner`
                 FROM {$qNwl} nwl
@@ -232,12 +233,13 @@ final readonly class SqlWorkflowNewsletterDispatchRepository
     {
         assert($this->pdo !== null);
         $stmt = $this->pdo->prepare(
-            "SELECT `newsletter_status`
+            "SELECT `submission_status`
              FROM {$qNwl}
              WHERE `contact_id` = :cnt
                AND `campaign_id` = :cmp
+               AND `form_type` = 'newsletter'
                AND `special_access` = 1
-               AND `newsletter_status` != 'error'
+               AND `submission_status` != 'error'
              ORDER BY `occurred_at` DESC, `id` DESC
              LIMIT 1"
         );
@@ -253,7 +255,7 @@ final readonly class SqlWorkflowNewsletterDispatchRepository
         if ($this->pdo === null) {
             return null;
         }
-        $nwl = $this->crmPrefix . 'mod_newsletter_records';
+        $nwl = $this->crmPrefix . 'mod_form_submissions_records';
         $cnt = $this->crmPrefix . 'mod_contacts_records';
         $cmp = $this->crmPrefix . 'mod_campaigns_records';
         foreach ([$nwl, $cnt, $cmp] as $tbl) {

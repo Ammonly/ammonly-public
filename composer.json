@@ -31,6 +31,7 @@
         "php": "^8.6",
         "brick/money": "^0.15.2",
         "endroid/qr-code": "^6.3",
+        "giggsey/libphonenumber-for-php-lite": "^9.0",
         "nyholm/psr7": "^1.8",
         "nyholm/psr7-server": "^1.1",
         "sabre/vobject": "^5.0",

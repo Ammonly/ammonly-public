@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Dto\DuplicatePreviewRequestDto;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
@@ -102,7 +103,60 @@ final readonly class RecordDuplicateDetectorService
 
         return $matchFields === []
             ? []
-            : $this->formatAuthorizedDuplicates($mod, $table, $cols, $recordId, $matchFields, $context);
+            : $this->mergeFingerprintAndColumnDuplicates(
+                $prefix,
+                $mod,
+                $this->formatAuthorizedDuplicates($mod, $table, $cols, $recordId, $matchFields, $context),
+                $recordId,
+                $matchFields,
+                $activeRow,
+                $context
+            );
+    }
+
+    /**
+     * @param list<array<string, mixed>> $baseDuplicates
+     * @param array<string, string>      $matchFields
+     * @param array<string, mixed>       $activeRow
+     * @return list<array<string, mixed>>
+     */
+    private function mergeFingerprintAndColumnDuplicates(
+        string $prefix,
+        string $mod,
+        array $baseDuplicates,
+        int $recordId,
+        array $matchFields,
+        array $activeRow,
+        PermissionContext $context,
+    ): array {
+        $byId = [];
+        foreach ($baseDuplicates as $item) {
+            $byId[(int) $item['id']] = $item;
+        }
+        $live = new LiveDuplicateCheckService($this->pdo, $this->guard, $prefix);
+        foreach ($matchFields as $fieldKey => $val) {
+            if (!($this->guard?->canField($context, $mod, $fieldKey, 'write') ?? false)) {
+                continue;
+            }
+            $preview = $live->previewFieldDuplicates(
+                $mod,
+                new DuplicatePreviewRequestDto($fieldKey, $val, $recordId, $activeRow),
+                $context,
+                $prefix
+            );
+            foreach ($preview['matches'] as $card) {
+                $cid = isset($card['id']) ? (int) $card['id'] : 0;
+                if ($cid > 0 && !isset($byId[$cid])) {
+                    $byId[$cid] = [
+                        'id'            => $cid,
+                        'title'         => (string) ($card['title'] ?? "#{$cid}"),
+                        'matched_field' => (string) ($card['matched_field'] ?? $fieldKey),
+                    ];
+                }
+            }
+        }
+
+        return array_values($byId);
     }
 
     /**

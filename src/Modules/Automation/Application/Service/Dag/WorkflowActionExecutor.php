@@ -117,6 +117,9 @@ final readonly class WorkflowActionExecutor
             'action_newsletter_finalize_status' => (new WorkflowNewsletterLifecycleActionHandler(
                 $this->pdo, $this->tablePrefix
             ))->executeNode($nodeType, $execContext, $params),
+            'action_materialize_form_submission' => (new WorkflowFormMaterializationActionHandler(
+                $this->pdo, $this->tablePrefix
+            ))->execute($execContext, $params),
             'action_generate_pdf' => $this->executeActionGeneratePdf($execContext, $params),
             'action_send_email_with_pdf', 'action_send_email_pdf'
                 => $this->executeActionSendEmailWithPdf($execContext, $params),
@@ -335,10 +338,10 @@ final readonly class WorkflowActionExecutor
 
         $syncStats = ['mode' => 'noop'];
         if ($service !== null) {
-            if ($recordId > 0 && $execContext->moduleName === 'newsletter') {
+            if ($recordId > 0 && in_array($execContext->moduleName, ['newsletter', 'forms'], true)) {
                 $ok = $service->syncCrmRecordToShop($recordId);
                 $syncStats = ['mode' => 'crm_to_shop', 'record_id' => $recordId, 'synced' => $ok];
-            } elseif ($recordId > 0 && $execContext->moduleName === 'shop_newsletter') {
+            } elseif ($recordId > 0 && in_array($execContext->moduleName, ['shop_newsletter', 'shop_forms'], true)) {
                 $crmId = $service->syncShopSubscriptionToCrm($recordId);
                 $syncStats = ['mode' => 'shop_to_crm', 'record_id' => $recordId, 'crm_id' => $crmId];
             } else {

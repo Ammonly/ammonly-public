@@ -378,7 +378,7 @@ final readonly class SqlOnDemandEvictionRepository
 
     public function purgeConsumedOrExpiredNewsletterTokens(AppTier $tier): int
     {
-        $tokensTable = $tier->prefix() . 'mod_newsletter_tokens';
+        $tokensTable = $tier->prefix() . 'mod_form_tokens';
         if (!SqlTableSchemaHelper::tableExists($this->pdo, $tokensTable)) {
             return 0;
         }

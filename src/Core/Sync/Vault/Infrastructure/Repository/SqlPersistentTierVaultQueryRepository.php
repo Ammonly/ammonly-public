@@ -142,7 +142,7 @@ final readonly class SqlPersistentTierVaultQueryRepository
         array $emailCols,
         int $limit,
     ): array {
-        $table = $tier->moduleTable($module);
+        $table = $module === 'newsletter' ? $tier->moduleTable('form_submissions') : $tier->moduleTable($module);
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
         if ($cols === []) {
             return [];
@@ -155,13 +155,17 @@ final readonly class SqlPersistentTierVaultQueryRepository
         $quoted = SqlIdentifierValidator::quote($table);
         $colList = implode(', ', array_map(SqlIdentifierValidator::quote(...), array_keys($cols)));
         $whereSa = isset($cols['special_access']) ? '`special_access` = 1 AND ' : '';
+        $whereFormType = ($module === 'newsletter' && isset($cols['form_type']))
+            ? "`form_type` = 'newsletter' AND "
+            : '';
         $orClause = implode(' OR ', $predicates);
         $orderSql = ($module === 'newsletter' && isset($cols['occurred_at']))
             ? '`occurred_at` DESC, `id` DESC'
             : '`id` DESC';
         $fetchLim = $module === 'newsletter' ? max(100, $limit) : $limit;
         $stmt = $this->pdo->prepare(
-            "SELECT {$colList} FROM {$quoted} WHERE {$whereSa}({$orClause}) ORDER BY {$orderSql} LIMIT {$fetchLim}"
+            "SELECT {$colList} FROM {$quoted} WHERE {$whereSa}{$whereFormType}({$orClause}) "
+            . "ORDER BY {$orderSql} LIMIT {$fetchLim}"
         );
         $stmt->execute($params);
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -177,7 +181,8 @@ final readonly class SqlPersistentTierVaultQueryRepository
     {
         $latestByCampaign = [];
         foreach ($rows as $row) {
-            if (($row['newsletter_status'] ?? '') === 'error') {
+            $status = (string) ($row['newsletter_status'] ?? ($row['submission_status'] ?? ''));
+            if ($status === 'error') {
                 continue;
             }
             $cmp = mb_strtolower(trim((string) ($row['campaign_public_name'] ?? '')), 'UTF-8');
@@ -260,6 +265,11 @@ final readonly class SqlPersistentTierVaultQueryRepository
             $row = $this->normalizeProjectedInquiryFields(
                 $persistentTier, $row, $srcId, $crmProdId, $sourceActorId, $email
             );
+        } elseif ($module === 'newsletter') {
+            $row['form_key'] ??= 'newsletter';
+            $row['form_type'] ??= 'newsletter';
+            $row['submission_status'] ??= $row['newsletter_status'] ?? 'subscribed';
+            $row['newsletter_status'] ??= $row['submission_status'];
         }
         $row['user_id'] = $sourceActorId;
         $row['shop_user_id'] = $sourceActorId;

@@ -126,4 +126,13 @@ return [
     'B2B Lead Submissions' => 'Zgłoszenia B2B i partnerskie',
     'Storefront B2B lead and partner inquiry submissions synchronized with CRM via Panel' =>
         'Zgłoszenia B2B i zapytania partnerskie ze sklepu synchronizowane z CRM przez Panel',
+    'forms' => 'Formularze',
+    'Forms' => 'Formularze',
+    'Form Submission' => 'Zgłoszenie formularza',
+    'shop_forms' => 'Formularze sklepu',
+    'Storefront Forms' => 'Formularze sklepu',
+    'Immutable append-only form submission, GDPR consent snapshot, and DOI event ledger' =>
+        'Niezmienny rejestr zgłoszeń formularzy, snapshotów zgód RODO oraz zdarzeń Double Opt-In',
+    'Storefront CMS form submission Write-Only intake ledger synchronized via Panel Workflows' =>
+        'Bufor zgłoszeń formularzy CMS w sklepie synchronizowany z CRM przez Workflow w Panelu',
 ];

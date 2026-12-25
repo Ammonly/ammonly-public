@@ -46,10 +46,6 @@ VALUES
  '/api/v1/engine/shop_inquiries/list', 'bi bi-chat-square-text', '1.1.0', 1, 0, 0, 'list', 4, 'shop',
  'Storefront customer product inquiries and conversations', 's_mod_product_chats_records',
  'sinq', 'id', '[]', 1, 1),
-(130, 'crud', 'shop_newsletter', 'Storefront Newsletter', '/shop/newsletter/unsubscribe',
- '/api/v1/engine/shop_newsletter/list', 'bi bi-envelope-paper', '2.0.0', 1, 0, 0, 'list', 4, 'shop',
- 'Storefront newsletter consent event ledger scoped per user owner and DOI tokens',
- 's_mod_newsletter_records', 'snwl', 'id', '[]', 1, 1),
 (131, 'dynamic', 'shop_reviews', 'Reviews', '/shop/reviews',
  '/api/v1/shop/reviews', 'bi bi-star', '1.0.0', 1, 0, 0, 'list', 4, 'shop',
  'Storefront customer reviews and ratings management', 's_mod_reviews_records',
@@ -93,10 +89,10 @@ VALUES
  '/api/v1/shop/account/tickets', 'bi bi-life-preserver', '1.0.0', 1, 0, 0, 'list', 4, 'shop',
  'Unified storefront customer support tickets, returns, and RMA claims synchronized with CRM',
  's_mod_tickets_records', 'stck', 'id', '[]', 1, 1),
-(144, 'crud', 'shop_leads', 'B2B Lead Submissions', '/shop-leads',
- '/api/v1/engine/shop_leads/list', 'bi bi-person-plus', '1.0.0', 1, 1, 1, 'list', 4, 'shop',
- 'Storefront B2B lead and partner inquiry submissions synchronized with CRM via Panel',
- 's_mod_lead_submissions_records', 'sled', 'id', '[1,4]', 1, 1),
+(146, 'crud', 'shop_forms', 'Storefront Forms', '/shop/newsletter/unsubscribe',
+ '/api/v1/engine/shop_forms/list', 'bi bi-ui-checks-grid', '1.0.0', 1, 0, 0, 'list', 4, 'shop',
+ 'Storefront CMS form submissions, GDPR consent snapshots, DOI tokens, and conversion counters',
+ 's_mod_form_submissions_records', 'sfrm', 'id', '[]', 1, 1),
 (58, 'crud', 'mail_reputation', 'Mail Reputation', '/mail/reputation',
  '/api/v1/engine/mail_reputation/list', 'bi bi-shield-check', '1.0.0', 1, 1, 1, 'list', 4, 'shop',
  'Storefront sender domain and IP reputation registry',
@@ -160,7 +156,7 @@ ON DUPLICATE KEY UPDATE
 
 UPDATE `s_core_module_records`
 SET `has_list` = 0, `has_grid` = 0
-WHERE `id` IN (129, 130, 142) OR `name` IN ('shop_inquiries', 'shop_newsletter', 'shop_tickets');
+WHERE `id` IN (129, 142, 146) OR `name` IN ('shop_inquiries', 'shop_tickets', 'shop_forms');
 
 UPDATE `s_core_module_records`
 SET `is_active` = 0,
@@ -201,14 +197,14 @@ SET `assets_json` = JSON_COMPACT(
 )
 WHERE `name` IN (
     'automation_queue', 'shop_companies', 'shop_contacts', 'shop_orders',
-    'shop_inquiries', 'shop_leads', 'shop_newsletter', 'shop_tickets'
+    'shop_inquiries', 'shop_tickets', 'shop_forms'
 );
 
 UPDATE `s_core_module_records`
 SET `assets_json` = JSON_COMPACT(
     JSON_MERGE_PATCH(COALESCE(NULLIF(`assets_json`, ''), '{}'), '{"disable_engine_edit":true}')
 )
-WHERE `name` = 'shop_newsletter';
+WHERE `name` = 'shop_forms';
 
 UPDATE `s_core_module_records`
 SET `is_configuration` = 1, `is_panel_managed` = 1

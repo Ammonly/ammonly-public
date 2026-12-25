@@ -303,7 +303,7 @@
 
     function attachOffcanvasActionButtons(elements, moduleName, getCurrentUserId) {
         bindTomSelectAction(elements.resetMyBtn, moduleName, (ts) => {
-            const uid = typeof getCurrentUserId === "function" ? getCurrentUserId() : getCurrentUserId;
+            const uid = getCurrentUserId();
             if (uid) {
                 ts.setValue([String(uid)]);
             }

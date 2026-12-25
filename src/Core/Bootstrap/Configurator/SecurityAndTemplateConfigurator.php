@@ -269,7 +269,7 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
         return new Session([
             'name' => $cookieName, 'cookie_path' => '/', 'cookie_domain' => '',
             'cookie_secure' => $isHttps ? 1 : 0, 'cookie_httponly' => 1,
-            'cookie_samesite' => 'Strict', 'use_strict_mode' => 1,
+            'cookie_samesite' => 'Lax', 'use_strict_mode' => 1,
         ], $sessionHandler);
     }
 

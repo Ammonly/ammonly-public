@@ -227,3 +227,15 @@ UPDATE `p_core_field_records`
 SET `is_global_search` = 1
 WHERE `module_id` = 38
   AND `field_key` IN ('first_name', 'last_name', 'formatted_name', 'email', 'phone', 'tags');
+
+UPDATE `p_core_field_records`
+SET `duplicate_matcher` = 'email_canonical', `duplicate_mode` = 'warn'
+WHERE `module_id` = 38 AND `field_key` IN ('email', 'secondary_email');
+
+UPDATE `p_core_field_records`
+SET `duplicate_matcher` = 'phone_national_digits', `duplicate_mode` = 'warn'
+WHERE `module_id` = 38 AND `field_key` IN ('phone', 'secondary_phone');
+
+UPDATE `p_core_field_records`
+SET `duplicate_matcher` = 'url_domain_root', `duplicate_mode` = 'warn'
+WHERE `module_id` = 38 AND `field_key` = 'website';

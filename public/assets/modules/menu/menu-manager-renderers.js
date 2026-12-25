@@ -320,7 +320,7 @@
 
     function syncTargetTypeFields(targetType) {
         const isEntityTarget = [
-            "single_article", "landing_page", "contact_card", "directory_cards",
+            "single_article", "landing_page", "contact_card", "cms_form", "directory_cards",
             "category_blog", "category_tree_hub", "category_list", "category_faq",
             "shop_category", "shop_product", "menu_alias",
         ].includes(targetType);

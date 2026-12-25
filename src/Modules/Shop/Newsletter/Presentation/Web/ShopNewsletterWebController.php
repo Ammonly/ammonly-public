@@ -50,10 +50,10 @@ final readonly class ShopNewsletterWebController
         $dto = $validation->isValid && $validation->dto instanceof ShopNewsletterSubscribeDto ? $validation->dto : null;
         $cleanCampaigns = $dto?->sanitizedCampaigns() ?? [];
         $errorKey = match (true) {
-            $dto === null                         => 'newsletter_invalid_email_msg',
-            $cleanCampaigns === []                => 'newsletter_consent_required_msg',
-            !$this->verifyOptionalPow($dto->powPayload) => 'newsletter_pow_failed_msg',
-            default                               => null,
+            $dto === null || !$dto->validateViaFieldEngine()->isValid => 'newsletter_invalid_email_msg',
+            $cleanCampaigns === []                                    => 'newsletter_consent_required_msg',
+            !$this->verifyOptionalPow($dto->powPayload)               => 'newsletter_pow_failed_msg',
+            default                                                   => null,
         };
         if ($errorKey !== null || $dto === null) {
             return $this->renderSubscribeFeedback($request, false, $errorKey, 422);

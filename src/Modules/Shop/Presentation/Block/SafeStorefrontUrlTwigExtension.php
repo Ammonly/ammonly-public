@@ -8,11 +8,14 @@ namespace App\Modules\Shop\Presentation\Block;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\Registry\FieldMechanismRegistryFactory;
+use App\Core\Engine\Application\Service\DeclarativeFieldPayloadNormalizer;
 use App\Core\Security\Captcha\PowChallengeService;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Template\Application\Service\StorefrontPackageTemplateResolver;
 use App\Core\Template\Application\Service\StorefrontPreviewTokenService;
 use App\Core\Template\Infrastructure\Twig\AbstractAttributeTwigExtension;
+use App\Core\Tier\Domain\Model\AppTier;
 use Twig\Attribute\AsTwigFilter;
 use Twig\Attribute\AsTwigFunction;
 
@@ -54,6 +57,19 @@ final class SafeStorefrontUrlTwigExtension extends AbstractAttributeTwigExtensio
     public static function sanitizeUrl(mixed $url, string $fallback = '#'): string
     {
         return SafeStorefrontUrlFilter::sanitize($url, $fallback);
+    }
+
+    /**
+     * @param array<string, mixed> $fieldSpec
+     * @return array<string, mixed>
+     */
+    #[AsTwigFunction('plugin_field_mechanism_spec')]
+    public static function resolvePluginFieldMechanismSpec(array $fieldSpec, ?string $moduleName = null): array
+    {
+        $registry = FieldMechanismRegistryFactory::fromBasePath(dirname(__DIR__, 5));
+        $normalizer = new DeclarativeFieldPayloadNormalizer(null, AppTier::shop()->prefix(), $registry);
+
+        return $normalizer->buildPublicPluginMechanismSpec($fieldSpec, $moduleName);
     }
 
     /** @param array<string, mixed> $context */

@@ -61,7 +61,7 @@ final readonly class ExtensionRecordInstallerService
             TierPhysicalTableSynchronizer::syncExtensionPackageTables($pdo);
         }
 
-        if ($summary['templates_installed'] > 0 || $summary['languages_installed'] > 0) {
+        if (empty($options['quiet']) && ($summary['templates_installed'] > 0 || $summary['languages_installed'] > 0)) {
             printf(
                 "  -> Step 2 Extension Records (%s): %d template pack(s) (%d views), %d language(s) installed.\n",
                 $targetPrefix,

@@ -175,7 +175,8 @@
    ========================================================================== */
 .engine-r360-fields-customizer,
 .engine-r360-customizer-drawer,
-.engine-r360-block-settings-modal {
+.engine-r360-block-settings-modal,
+.engine-entity-relation-picker-modal {
     z-index: 1085;
 }
 
@@ -183,53 +184,74 @@
     z-index: 1080;
 }
 
-.engine-fld-cust-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4px;
-}
-
-@media (max-width: 767.98px) {
-    .engine-fld-cust-grid {
-        grid-template-columns: minmax(0, 1fr);
-    }
-}
+.engine-fld-cust-list { display: flex; flex-direction: column; gap: 4px; }
+.engine-fld-cust-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+@media (max-width: 767.98px) { .engine-fld-cust-grid { grid-template-columns: minmax(0, 1fr); } }
 
 .engine-fld-cust-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.35rem;
-    min-height: 29px;
-    padding: 2px 6px;
-    border-radius: 5px;
-    border: 1px solid var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.09));
+    display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+    min-height: 32px; padding: 3px 8px; border-radius: 6px;
+    border: 1px solid var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.1));
     background-color: var(--tblr-bg-surface, #ffffff);
 }
-
 .engine-fld-cust-item:hover {
-    border-color: var(--tblr-primary, #206bc4);
-    background-color: rgba(32, 107, 196, 0.03);
+    border-color: var(--tblr-primary, #206bc4); background-color: rgba(32, 107, 196, 0.03);
+}
+
+.engine-cust-icon-btn {
+    width: 26px; height: 26px; min-width: 26px; min-height: 26px; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    border-radius: 5px; border: 1px solid transparent; background-color: transparent;
+    color: var(--tblr-secondary, #64748b); font-size: 0.78rem; line-height: 1; cursor: pointer;
+    transition: color 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
+}
+.engine-cust-icon-btn:hover:not(:disabled, .is-active-star, .is-active-more) {
+    color: var(--tblr-primary, #206bc4); background-color: rgba(32, 107, 196, 0.1);
+}
+.engine-cust-icon-btn:focus-visible {
+    outline: 2px solid var(--tblr-primary, #206bc4); outline-offset: 1px;
+}
+.engine-cust-icon-btn:disabled { opacity: 0.32; cursor: default; pointer-events: none; }
+.engine-cust-icon-btn.is-active-star {
+    background-color: #fef3c7; border-color: #f59e0b; color: #b45309;
+}
+.engine-cust-icon-btn.is-active-more {
+    background-color: #e0f2fe; border-color: #0284c7; color: #0369a1;
+}
+@media (pointer: coarse) {
+    .engine-cust-icon-btn { width: 34px; height: 34px; min-width: 34px; min-height: 34px; }
 }
 
 .engine-r360-field-highlighted {
-    border-radius: 6px;
-    box-shadow: 0 0 0 1px rgba(245, 159, 0, 0.35);
+    border-radius: 6px; box-shadow: 0 0 0 1px rgba(245, 159, 0, 0.35);
 }
 
 :is([data-bs-theme="dark"], .theme-dark) .engine-cal-split-hdr-row {
     background-color: var(--tblr-bg-surface, #182433);
 }
-
 :is([data-bs-theme="dark"], .theme-dark) .engine-fld-cust-item {
-    background-color: #111827;
-    border-color: rgba(255, 255, 255, 0.12);
+    background-color: #111827; border-color: rgba(255, 255, 255, 0.12);
+}
+:is([data-bs-theme="dark"], .theme-dark) .engine-cust-icon-btn { color: #94a3b8; }
+:is([data-bs-theme="dark"], .theme-dark)
+.engine-cust-icon-btn:hover:not(:disabled, .is-active-star, .is-active-more) {
+    color: #bfdbfe; background-color: #1e3a5f;
+}
+:is([data-bs-theme="dark"], .theme-dark) .engine-cust-icon-btn.is-active-star {
+    background-color: #78350f; border-color: #f59e0b; color: #fde68a;
+}
+:is([data-bs-theme="dark"], .theme-dark) .engine-cust-icon-btn.is-active-more {
+    background-color: #0c4a6e; border-color: #38bdf8; color: #bae6fd;
 }
 
-:root[data-theme="wcag"] :is(.engine-cal-split-event, .engine-cal-split-draft) {
-    background-color: #ffffff;
-    color: #000000;
-    border: 2px solid #000000;
+:root[data-theme="wcag"] :is(.engine-cal-split-event, .engine-cal-split-draft, .engine-fld-cust-item) {
+    background-color: #ffffff; color: #000000; border: 2px solid #000000;
+}
+:root[data-theme="wcag"] .engine-cust-icon-btn {
+    color: #000000; border-color: #000000;
+}
+:root[data-theme="wcag"] .engine-cust-icon-btn:is(.is-active-star, .is-active-more) {
+    background-color: #003e8a; color: #ffffff; border-color: #000000;
 }
 
 /* ==========================================================================

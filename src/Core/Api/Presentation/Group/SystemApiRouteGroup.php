@@ -199,6 +199,14 @@ final readonly class SystemApiRouteGroup
                 => $method === 'POST'
                     ? ($this->authApi?->logout($req) ?? $this->factory->createResponse(404))
                     : $this->factory->createResponse(405),
+            $path === '/api/v1/auth/session-status'
+                => $method === 'GET'
+                    ? ($this->authApi?->sessionStatus($req) ?? $this->factory->createResponse(404))
+                    : $this->factory->createResponse(405),
+            $path === '/api/v1/auth/session-keepalive'
+                => $method === 'POST'
+                    ? ($this->authApi?->sessionKeepalive($req) ?? $this->factory->createResponse(404))
+                    : $this->factory->createResponse(405),
             $path === '/api/v1/auth/me' && $method === 'GET'
                 => $this->authApi?->me($req) ?? $this->factory->createResponse(404),
             $path === '/api/v1/menu/tree'

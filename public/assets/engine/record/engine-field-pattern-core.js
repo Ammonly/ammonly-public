@@ -42,6 +42,87 @@
         return (/^\d{26}$/.test(c) && cc === "PL") ? `PL${c}` : c;
     };
 
+    const REGION_DIALS = {
+        AT: "43", BE: "32", CA: "1", CH: "41", CZ: "420", DE: "49", DK: "45", EE: "372",
+        ES: "34", FI: "358", FR: "33", GB: "44", HU: "36", IE: "353", IT: "39", LT: "370",
+        LV: "371", NL: "31", NO: "47", PL: "48", PT: "351", RO: "40", SE: "46", SK: "421",
+        UA: "380", UK: "44", US: "1",
+    };
+    const DIAL_PREFIXES = Array.from(new Set(Object.values(REGION_DIALS)))
+        .sort((a, b) => b.length - a.length);
+
+    function resolveCountryDial(ctx, argField) {
+        const keys = [argField, "country_code", "billing_country", "address_country", "shipping_country",
+            "_tier_country"].filter(Boolean);
+        for (const k of keys) {
+            const iso = String(ctx?.[k] || "").trim().toUpperCase();
+            if (REGION_DIALS[iso]) return REGION_DIALS[iso];
+        }
+        return "";
+    }
+
+    function normalizePhoneDigits(raw, ctx, argField) {
+        const cleaned = String(raw || "").trim().replaceAll("(0)", "").replace(/^00/, "+");
+        const hasPlus = cleaned.startsWith("+");
+        const digits = cleaned.replace(/\D/g, "");
+        if (!digits) return "";
+        if (hasPlus) return `+${digits}`;
+        const dial = resolveCountryDial(ctx, argField);
+        if (!dial) return digits;
+        const local = (digits.length >= 9 && digits.startsWith("0")) ? digits.slice(1) : digits;
+        return (local.startsWith(dial) && local.length > 9) ? `+${local}` : `+${dial}${local}`;
+    }
+
+    function extractPhoneDialPrefix(raw, ctx) {
+        const cleaned = String(raw || "").trim().replace(/^00/, "+");
+        if (cleaned.startsWith("+")) {
+            const digits = cleaned.slice(1).replace(/\D/g, "");
+            return DIAL_PREFIXES.find((d) => digits.startsWith(d)) || digits.slice(0, Math.min(2, digits.length));
+        }
+        return resolveCountryDial(ctx, null);
+    }
+
+    function formatInternationalPhone(raw, ctx, argField) {
+        const norm = normalizePhoneDigits(raw, ctx, argField);
+        if (!norm.startsWith("+")) {
+            return /^\d{9}$/.test(norm) ? groupBlocks(norm, [3, 3, 3], " ") : String(raw || "").trim();
+        }
+        const digits = norm.slice(1);
+        const dial = DIAL_PREFIXES.find((d) => digits.startsWith(d)) || digits.slice(0, Math.min(2, digits.length));
+        const nat = digits.slice(dial.length);
+        const grouped = (nat.match(/.{1,3}/g) || [nat]).join(" ");
+        return nat ? `+${dial} ${grouped}` : norm;
+    }
+
+    function formatGroupsMask(c, raw, maskSpec) {
+        if (!Array.isArray(maskSpec.groups)) return raw;
+        const sp = String(maskSpec.stripPrefix || "");
+        const hasPref = sp !== "" && c.startsWith(sp);
+        const body = hasPref ? c.slice(sp.length) : c;
+        const total = maskSpec.groups.reduce((a, b) => a + Number(b), 0);
+        if (body.length !== total) return raw;
+        const prefixOut = hasPref ? `${sp} ` : "";
+        return `${prefixOut}${groupBlocks(body, maskSpec.groups, maskSpec.sep || "-")}`;
+    }
+
+    const MASK_FORMATTERS = {
+        groups: (c, raw, spec) => formatGroupsMask(c, raw, spec),
+        digits: (c, _raw, spec) => {
+            const d = c.replace(/\D/g, "");
+            return spec.maxDigits ? d.slice(0, Number(spec.maxDigits)) : d;
+        },
+        uppercase_trim: (c) => c,
+        id_card: (c, raw) => (c.length === 9 ? `${c.slice(0, 3)} ${c.slice(3)}` : raw),
+        iban_blocks: (c, raw, spec) =>
+            (c.match(new RegExp(`.{1,${Number(spec.blockSize) || 4}}`, "g")) || [raw]).join(" "),
+        phone_international: (_c, raw, _spec, ctx, arg) => formatInternationalPhone(raw, ctx, arg),
+    };
+
+    function formatByMaskSpec(raw, maskSpec, ctx, argField) {
+        const handler = maskSpec?.type ? MASK_FORMATTERS[maskSpec.type] : null;
+        return handler ? handler(stripSep(raw), raw, maskSpec, ctx, argField) : raw;
+    }
+
     const BUILTIN_FNS = {
         nip: {
             validate: (raw) => {
@@ -149,6 +230,14 @@
             format: (raw) => (stripSep(raw).match(/.{1,4}/g) || [raw]).join(" "),
             toStorage: (raw) => stripSep(raw),
         },
+        phone: {
+            validate: (raw, ctx, argField) => {
+                const norm = normalizePhoneDigits(raw, ctx, argField);
+                return norm.startsWith("+") ? /^\+[1-9]\d{6,14}$/.test(norm) : /^\d{7,15}$/.test(norm);
+            },
+            format: (raw, ctx, argField) => formatInternationalPhone(raw, ctx, argField),
+            toStorage: (raw, ctx, argField) => normalizePhoneDigits(raw, ctx, argField),
+        },
     };
 
     const getFunction = (name) => customFunctions.get(name) || BUILTIN_FNS[name] || null;
@@ -241,20 +330,23 @@
         return null;
     }
 
+    function formatTokenCapture(fn, cap, tok, ctx) {
+        return fn?.format ? fn.format(cap, ctx, tok.argField) : formatByMaskSpec(cap, tok.mask, ctx, tok.argField);
+    }
+
     function applyTokenEvaluators(val, m, opts, spec, ctx) {
         let formatted = val;
         let storage = val;
+        const canMask = spec?.widget === "masked_smart_input" || spec?.widget === "phone_country_input";
         for (const tok of (opts.tokens || [])) {
             const cap = m.groups?.[tok.group];
-            const fn = cap ? getFunction(tok.fn) : null;
-            if (!fn) continue;
-            if (!fn.validate(cap, ctx, tok.argField)) {
+            if (!cap) continue;
+            const fn = getFunction(tok.fn);
+            if (fn && !fn.validate(cap, ctx, tok.argField)) {
                 return { valid: false, error: opts.message?.template || __t("Checksum verification failed.") };
             }
-            if (fn.format && spec?.widget === "masked_smart_input") {
-                formatted = formatted.replace(cap, fn.format(cap, ctx, tok.argField));
-            }
-            if (fn.toStorage) storage = storage.replace(cap, fn.toStorage(cap, ctx, tok.argField));
+            if (canMask) formatted = formatted.replace(cap, formatTokenCapture(fn, cap, tok, ctx));
+            if (fn?.toStorage) storage = storage.replace(cap, fn.toStorage(cap, ctx, tok.argField));
         }
         return { valid: true, formatted, storage, verifiedChecksum: (opts.tokens || []).length > 0 };
     }
@@ -277,10 +369,16 @@
     }
 
     globalThis.AmmonlyFieldPatternCore = {
+        REGION_DIALS,
         registerFunction: (name, handler) => customFunctions.set(String(name), handler),
         getFunction,
         evaluateSafeFormula,
         evaluatePatternAndBounds,
+        formatByMaskSpec,
+        normalizePhoneDigits,
+        formatInternationalPhone,
+        extractPhoneDialPrefix,
+        resolveCountryDial,
         mod97Iban,
     };
 })();

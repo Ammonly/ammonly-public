@@ -27,8 +27,15 @@ use WeakMap;
 final class SqlRelation360BlockMetadataRepository implements ResettableCacheInterface
 {
     private const array SKIPPED_COLUMN_KEYS = [
-        'id', 'c_uid', 'c_etag', 'sequence', 'special_access', 'password', 'password_hash',
-        'api_key', 'secret', 'token', 'raw_mime', 'body_html', 'html_body',
+        'id', 'c_uid', 'c_name', 'c_etag', 'sequence', 'special_access', 'password', 'password_hash',
+        'api_key', 'secret', 'token', 'raw_mime', 'body_html', 'html_body', 'formatted_name',
+        'is_favorite', 'is_pinned', 'helpdesk_user_id',
+        'seller_snapshot_json', 'buyer_snapshot_json',
+        'address_building_number', 'address_apartment_number',
+    ];
+
+    private const array NON_SCALAR_COLUMN_UITYPES = [
+        1002, 1010, 5002, 5003, 7005, 7008, 7009, 7010, 7011, 7012, 8002,
     ];
 
     /** @var WeakMap<PDO, array<string, array<string, mixed>>>|null */
@@ -132,28 +139,27 @@ final class SqlRelation360BlockMetadataRepository implements ResettableCacheInte
             return [[], '', 0];
         }
         $selPicklist = isset($tableCols['picklist_id']) ? ', `picklist_id`' : '';
+        $selSystem = isset($tableCols['is_system']) ? ', `is_system`' : '';
         $activeWhere = isset($tableCols['special_access']) ? ' AND `special_access` = 1' : '';
         $orderCol = isset($tableCols['sort_order']) ? '`sort_order` ASC, `id` ASC' : '`id` ASC';
         $rows = $this->safeQuery(
             $pdo,
-            'SELECT `field_key`, `label`, `uitype_id`' . $selPicklist
+            'SELECT `field_key`, `label`, `uitype_id`' . $selPicklist . $selSystem
             . ' FROM ' . SqlIdentifierValidator::quote($fieldTable)
             . ' WHERE `module_id` = :mid' . $activeWhere . ' ORDER BY ' . $orderCol,
             [':mid' => $moduleId]
         );
 
+        $hasPersonNamePair = $this->rowsContainPersonNamePair($rows);
         $columns = [];
         $statusField = '';
         $statusPicklistId = 0;
         foreach ($rows as $r) {
             $key = strtolower(trim((string) ($r['field_key'] ?? '')));
             $uitypeId = (int) ($r['uitype_id'] ?? 1001);
-            if (
-                $key === ''
-                || in_array($key, self::SKIPPED_COLUMN_KEYS, true)
-                || in_array($uitypeId, [1010, 7011], true)
-                || !$guard->canField($context, $targetMod, $key, 'read')
-            ) {
+            if ($this->shouldSkipSelectableColumn(
+                $r, $key, $uitypeId, $hasPersonNamePair, $targetMod, $context, $guard
+            )) {
                 continue;
             }
             $lbl = trim((string) ($r['label'] ?? ''));
@@ -169,6 +175,37 @@ final class SqlRelation360BlockMetadataRepository implements ResettableCacheInte
         }
 
         return [$columns, $statusField, $statusPicklistId];
+    }
+
+    /** @param list<array<string, mixed>> $rows */
+    private function rowsContainPersonNamePair(array $rows): bool
+    {
+        $keys = array_map(static fn(array $r): string => strtolower(trim((string) ($r['field_key'] ?? ''))), $rows);
+
+        return in_array('first_name', $keys, true) && in_array('last_name', $keys, true);
+    }
+
+    /** @param array<string, mixed> $row */
+    private function shouldSkipSelectableColumn(
+        array $row,
+        string $key,
+        int $uitypeId,
+        bool $hasPersonNamePair,
+        string $targetMod,
+        PermissionContext $context,
+        PermissionGuard $guard,
+    ): bool {
+        $isPersonPart = $hasPersonNamePair && in_array($key, ['first_name', 'last_name', 'full_name'], true);
+        if ($key === '' || $isPersonPart || in_array($key, self::SKIPPED_COLUMN_KEYS, true)) {
+            return true;
+        }
+        $isSystemNonTimestamp = (int) ($row['is_system'] ?? 0) === 1
+            && !in_array($key, ['created_at', 'updated_at'], true);
+        if ($isSystemNonTimestamp || in_array($uitypeId, self::NON_SCALAR_COLUMN_UITYPES, true)) {
+            return true;
+        }
+
+        return !$guard->canField($context, $targetMod, $key, 'read');
     }
 
     /**

@@ -218,7 +218,7 @@ final readonly class Relation360RowProjector
     ): string {
         $extraScalars = [];
         foreach ($cols as $candCol) {
-            if (!in_array($candCol, self::HEAVY_OR_SENSITIVE_COLUMNS, true) && count($extraScalars) < 35) {
+            if (!in_array($candCol, self::HEAVY_OR_SENSITIVE_COLUMNS, true) && count($extraScalars) < 60) {
                 $extraScalars[] = $candCol;
             }
         }

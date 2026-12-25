@@ -139,7 +139,7 @@ CREATE TABLE IF NOT EXISTS `p_core_duplicate_fingerprints` (
     `special_access` TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '0=Hidden, 1=Available, 2=Archived, 3=Deleted',
     `updated_at`     DATETIME(6)      NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_dup_fp_mod_rec_fld` (`module_id`, `record_id`, `field_key`),
+    UNIQUE KEY `uk_dup_fp_mod_rec_fld_hash` (`module_id`, `record_id`, `field_key`, `token_hash`),
     KEY `idx_dup_fp_esr_lookup` (`module_id`, `field_key`, `token_hash`, `special_access`),
     KEY `idx_dup_fp_record` (`module_id`, `record_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

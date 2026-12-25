@@ -194,23 +194,22 @@
 
                             <div class="hstack gap-1 flex-shrink-0">
                                 <button type="button"
-                                        class="btn btn-icon btn-xs btn-ghost-secondary js-fld-cust-move"
+                                        class="engine-cust-icon-btn js-fld-cust-move"
                                         data-dir="-1"
                                         title="{{ up_lbl|e('html_attr') }}"
                                         aria-label="{{ up_lbl|e('html_attr') }}">
                                     <i class="bi bi-chevron-up" aria-hidden="true"></i>
                                 </button>
                                 <button type="button"
-                                        class="btn btn-icon btn-xs btn-ghost-secondary js-fld-cust-move"
+                                        class="engine-cust-icon-btn js-fld-cust-move"
                                         data-dir="1"
                                         title="{{ dn_lbl|e('html_attr') }}"
                                         aria-label="{{ dn_lbl|e('html_attr') }}">
                                     <i class="bi bi-chevron-down" aria-hidden="true"></i>
                                 </button>
                                 <button type="button"
-                                        class="btn btn-icon btn-xs {{ is_hl
-                                            ? 'btn-warning text-white active'
-                                            : 'btn-ghost-secondary' }} js-fld-cust-highlight"
+                                        class="engine-cust-icon-btn {{ is_hl
+                                            ? 'is-active-star active' : '' }} js-fld-cust-highlight"
                                         aria-pressed="{{ is_hl ? 'true' : 'false' }}"
                                         title="{{ 'r360_highlight_field'|trans('app')
                                             |default('Highlight above fields')|e('html_attr') }}"

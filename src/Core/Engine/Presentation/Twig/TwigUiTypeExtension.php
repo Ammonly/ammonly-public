@@ -11,7 +11,9 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Application\FieldMechanism\SmartPatternEngine;
 use App\Core\Engine\Application\Registry\FieldMechanismRegistryFactory;
 use App\Core\Engine\Application\Registry\UiTypeRegistry;
+use App\Core\Engine\Application\Service\DeclarativeFieldPayloadNormalizer;
 use App\Core\Engine\Domain\Model\FieldMetadata;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
 use Twig\Environment as TwigEnvironment;
 use Twig\Extension\AbstractExtension;
 use Twig\TwigFunction;
@@ -70,6 +72,10 @@ final class TwigUiTypeExtension extends AbstractExtension
                 'field_mechanism_catalog',
                 $this->resolveFieldMechanismCatalog(...),
             ),
+            new TwigFunction(
+                'plugin_field_mechanism_spec',
+                $this->resolvePluginFieldMechanismSpec(...),
+            ),
         ];
     }
 
@@ -96,6 +102,21 @@ final class TwigUiTypeExtension extends AbstractExtension
     public function resolveFieldMechanismCatalog(): array
     {
         return FieldMechanismRegistryFactory::fromBasePath(dirname(__DIR__, 5))->exportCatalogForFrontend();
+    }
+
+    /**
+     * Builds the Axis-1/Axis-2 client mechanism descriptor for non-CRUD plugin fields (with `dupMode` stripped).
+     *
+     * @param array<string, mixed> $fieldSpec
+     * @return array<string, mixed>
+     */
+    public function resolvePluginFieldMechanismSpec(array $fieldSpec, ?string $moduleName = null): array
+    {
+        $registry = FieldMechanismRegistryFactory::fromBasePath(dirname(__DIR__, 5));
+        $prefix = (new TierPrefixResolver())->resolvePrefix();
+        $normalizer = new DeclarativeFieldPayloadNormalizer(null, $prefix, $registry, null, true);
+
+        return $normalizer->buildPublicPluginMechanismSpec($fieldSpec, $moduleName);
     }
 
     /**

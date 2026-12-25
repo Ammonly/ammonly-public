@@ -57,6 +57,7 @@ return [
     ],
     'integer_bounds' => [
         'session_idle_timeout'                    => [60, 604800, 's'],
+        'session_warning_lead_seconds'            => [15, 600, 's'],
         'session_absolute_lifetime_seconds'       => [300, 2592000, 's'],
         'session_lifetime_seconds'                => [60, 604800, 's'],
         'auth_max_login_attempts'                 => [1, 100, null],

@@ -224,12 +224,14 @@ final readonly class SqlShopAbandonedCartRepository
         array &$nameParts,
         array &$localeParts
     ): void {
-        $newsTable = AppTier::shop()->moduleTable('newsletter');
+        $newsTable = AppTier::shop()->moduleTable('form_submissions');
         $newsCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $newsTable);
-        $statusCol = isset($newsCols['newsletter_status']) ? 'newsletter_status' : 'status';
+        $statusCol = $this->resolveNewsletterStatusColumn($newsCols);
         if (!isset($newsCols['email'], $newsCols[$statusCol], $cartCols['customer_email'])) {
             return;
         }
+        $tf1 = isset($newsCols['form_type']) ? " AND ns1.`form_type` = 'newsletter'" : '';
+        $tf2 = isset($newsCols['form_type']) ? "AND ns2.`form_type` = 'newsletter' " : '';
         $sa = isset($newsCols['special_access']) ? ' AND ns1.`special_access` = 1' : '';
         $fnExpr = isset($newsCols['first_name']) ? ', MAX(ns1.`first_name`) AS `first_name`' : '';
         $langExpr = isset($newsCols['language_code']) ? ', MAX(ns1.`language_code`) AS `language_code`' : '';
@@ -238,13 +240,13 @@ final readonly class SqlShopAbandonedCartRepository
             ? " AND NOT EXISTS (SELECT 1 FROM `{$newsTable}` ns2 "
                 . 'WHERE LOWER(ns2.`email`) = LOWER(ns1.`email`) '
                 . 'AND ns2.`campaign_public_name` = ns1.`campaign_public_name` '
-                . "AND ns2.`{$statusCol}` = 'unsubscribed' {$sa2}"
+                . "AND ns2.`{$statusCol}` = 'unsubscribed' {$tf2}{$sa2}"
                 . 'AND (ns2.`occurred_at` > ns1.`occurred_at` '
                 . 'OR (ns2.`occurred_at` = ns1.`occurred_at` AND ns2.`id` > ns1.`id`)))'
             : '';
         $joins[] = "LEFT JOIN (SELECT MIN(ns1.`email`) AS `email`{$fnExpr}{$langExpr} "
             . "FROM `{$newsTable}` ns1 "
-            . "WHERE ns1.`{$statusCol}` = 'confirmed'{$sa}{$unsubGuard} "
+            . "WHERE ns1.`{$statusCol}` = 'confirmed'{$tf1}{$sa}{$unsubGuard} "
             . 'GROUP BY LOWER(ns1.`email`)) ns ON LOWER(ns.`email`) = LOWER(c.`customer_email`)';
         $emailParts[] = 'ns.`email`';
         if (isset($newsCols['first_name'])) {
@@ -253,6 +255,16 @@ final readonly class SqlShopAbandonedCartRepository
         if (isset($newsCols['language_code'])) {
             $localeParts[] = 'ns.`language_code`';
         }
+    }
+
+    /** @param array<string, mixed> $newsCols */
+    private function resolveNewsletterStatusColumn(array $newsCols): string
+    {
+        if (isset($newsCols['submission_status'])) {
+            return 'submission_status';
+        }
+
+        return isset($newsCols['newsletter_status']) ? 'newsletter_status' : 'status';
     }
 
     /** @param list<string> $parts */

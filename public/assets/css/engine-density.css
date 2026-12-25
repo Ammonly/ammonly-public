@@ -136,9 +136,9 @@ html[data-spacing-density] body .table > :not(caption) > * > * {
     white-space: nowrap;
 }
 
-html[data-spacing-density] body:not(.auth-body-container) .card-header:not(.p-0),
+html[data-spacing-density] body:not(.auth-body-container) .card-header:not(.p-0):not(.engine-r360-rel-hdr),
 html[data-spacing-density] body:not(.auth-body-container) .card-body:not(.p-0),
-html[data-spacing-density] body:not(.auth-body-container) .card-footer:not(.p-0) {
+html[data-spacing-density] body:not(.auth-body-container) .card-footer:not(.p-0):not(.engine-r360-rel-footer) {
     padding: var(--density-card-padding-y) var(--density-card-padding-x);
 }
 

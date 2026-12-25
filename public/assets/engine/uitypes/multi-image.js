@@ -27,6 +27,18 @@
         }
     }
 
+    const SAFE_RASTER_DATA_PREFIXES = [
+        "data:image/png;base64,",
+        "data:image/jpeg;base64,",
+        "data:image/jpg;base64,",
+        "data:image/gif;base64,",
+        "data:image/webp;base64,",
+    ];
+
+    function decodeOnceOrRaw(val) {
+        try { return decodeURI(val); } catch { return val; }
+    }
+
     /**
      * Sanitizes an image URL to ensure it is a safe relative or absolute web URL.
      *
@@ -38,16 +50,29 @@
             return "";
         }
         const trimmed = url.trim();
-        const isSafeSingleSlash = trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.startsWith("/\\");
-        if (
-            /^https?:\/\/[^\s"'<>]+$/i.test(trimmed)
-            || isSafeSingleSlash
-            || /^\.\.?\/(?!\/)/.test(trimmed)
-        ) {
-            return trimmed;
+        if (/[<>'"\s]/.test(trimmed)) {
+            return "";
         }
-        if (/^data:image\/(?:png|jpeg|jpg|gif|webp);base64,[a-z0-9+/=]+$/i.test(trimmed)) {
-            return trimmed;
+        if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+            return "/" + encodeURI(decodeOnceOrRaw(trimmed.slice(1)));
+        }
+        for (const relPrefix of ["./", "../"]) {
+            if (trimmed.startsWith(relPrefix) && !trimmed.startsWith(`${relPrefix}/`)) {
+                return relPrefix + encodeURI(decodeOnceOrRaw(trimmed.slice(relPrefix.length)));
+            }
+        }
+        const lower = trimmed.toLowerCase();
+        for (const httpPrefix of ["https://", "http://"]) {
+            if (lower.startsWith(httpPrefix)) {
+                return httpPrefix + encodeURI(decodeOnceOrRaw(trimmed.slice(httpPrefix.length)));
+            }
+        }
+        const dataPrefix = SAFE_RASTER_DATA_PREFIXES.find((p) => lower.startsWith(p));
+        if (dataPrefix) {
+            const b64 = trimmed.slice(dataPrefix.length);
+            if (/^[a-z0-9+/=]+$/i.test(b64)) {
+                return dataPrefix + encodeURI(b64);
+            }
         }
         return "";
     }

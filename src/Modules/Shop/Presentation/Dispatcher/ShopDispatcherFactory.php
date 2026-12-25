@@ -133,7 +133,7 @@ final readonly class ShopDispatcherFactory
         $translator = ShopPluginBlockRegistrar::resolveTranslator($d->twig);
         $baseServices = [
             'catalog' => $catalogService, 'cart' => $cartService, 'account' => $accountService,
-            'sessionManager' => $sessionManager, 'config' => $configService,
+            'sessionManager' => $sessionManager, 'config' => $configService, 'pages' => $pageService,
         ];
         $newsletter = ShopNewsletterAssembler::create($pdo, $d, $baseServices, $translator, $outboxService, $isShopCtx);
         $languageRepo = new SqlLanguageRepository($pdo, AppTier::shop()->prefix());
@@ -226,6 +226,7 @@ final readonly class ShopDispatcherFactory
             $shared, $taxService, $pdfService, $chatService, $checkoutSvc, $authDeps
         )->withNewsletterApiController($newsletter['apiController'])
             ->withLeadApiController($newsletter['leadApiController'])
+            ->withCmsFormApiController($newsletter['cmsFormApiController'] ?? null)
             ->withTicketsApiController($tickets['api'])->withWishlistApiController($wishlist['api']);
         $activeProfile = defined('AMMONLY_APP_PROFILE') ? (string) constant('AMMONLY_APP_PROFILE') : '';
         $seoWeb = self::buildSeoWebController($shared, $activeProfile, $translator, $indexingPolicy, $richMediaParser);

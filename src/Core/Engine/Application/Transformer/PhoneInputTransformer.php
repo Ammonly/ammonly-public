@@ -9,6 +9,7 @@ namespace App\Core\Engine\Application\Transformer;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Model\FieldMetadata;
+use App\Shared\Domain\Validation\PhoneNumberParserService;
 
 /**
  * Phone Input UiType Transformer.
@@ -28,19 +29,11 @@ final class PhoneInputTransformer extends AbstractStringTransformer
     /** {@inheritdoc} */
     public function transformWrite(mixed $inputValue, FieldMetadata $field): mixed
     {
-        $raw = is_scalar($inputValue) ? trim((string)$inputValue) : '';
+        $raw = is_scalar($inputValue) ? trim((string) $inputValue) : '';
         if ($raw === '') {
             return null;
         }
 
-        $hasPlus = str_starts_with($raw, '+') || str_starts_with($raw, '00');
-        $cleanRaw = str_starts_with($raw, '00') ? substr($raw, 2) : $raw;
-        $digitsOnly = preg_replace('/\D/', '', $cleanRaw) ?? '';
-
-        if (strlen($digitsOnly) < 5) {
-            return $raw;
-        }
-
-        return $hasPlus ? '+' . $digitsOnly : $digitsOnly;
+        return PhoneNumberParserService::normalizeForStorage($raw, null);
     }
 }

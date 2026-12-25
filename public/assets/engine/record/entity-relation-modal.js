@@ -233,9 +233,11 @@
     function ensureModalElement() {
         const existing = document.getElementById('modal-entity-relation-picker');
         if (existing || !document.body || typeof document.createElement !== 'function') {
+            existing?.classList?.add('engine-entity-relation-picker-modal');
             return existing;
         }
-        const wrapper = createEl('div', 'modal fade', 'modal-entity-relation-picker');
+        const wrapper = createEl('div', 'modal fade engine-entity-relation-picker-modal',
+            'modal-entity-relation-picker');
         wrapper.tabIndex = -1;
         wrapper.setAttribute?.('aria-hidden', 'true');
         const dialog = createEl('div', 'modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable');
@@ -276,6 +278,44 @@
         return wrapper;
     }
 
+    function findOpenParentModals(modalEl) {
+        if (typeof document.querySelectorAll !== 'function') return [];
+        const candidates = Array.from(document.querySelectorAll('.modal.show, #engine-record-modal') || []);
+        return candidates.filter((m) => m !== modalEl && (
+            m.classList?.contains('show') || m.dataset?.aiOpening === '1'
+            || resolveModalApi()?.getInstance?.(m)?._isShown
+        ));
+    }
+
+    function bindStackedPickerLifecycle(modalEl) {
+        if (!modalEl || modalEl.dataset?.stackedPickerBound === '1') return;
+        if (modalEl.dataset) modalEl.dataset.stackedPickerBound = '1';
+        let parentModals = [];
+        modalEl.addEventListener?.('show.bs.modal', () => {
+            parentModals = findOpenParentModals(modalEl);
+            if (parentModals.length === 0) return;
+            const ModalApi = resolveModalApi();
+            parentModals.forEach((p) => ModalApi?.getInstance?.(p)?._focustrap?.deactivate?.());
+        });
+        modalEl.addEventListener?.('shown.bs.modal', () => {
+            if (parentModals.length > 0) {
+                const backdrops = document.querySelectorAll?.('.modal-backdrop') || [];
+                backdrops[backdrops.length - 1]?.classList?.add('engine-r360-stacked-backdrop');
+            }
+            document.getElementById('modal-entity-relation-search-input')?.focus?.();
+        });
+        modalEl.addEventListener?.('hidden.bs.modal', () => {
+            const stillOpen = findOpenParentModals(modalEl);
+            if (stillOpen.length > 0) {
+                document.body?.classList?.add('modal-open');
+                if (!document.body?.classList?.contains('ai-workspace-split')) {
+                    resolveModalApi()?.getInstance?.(stillOpen.at(-1))?._focustrap?.activate?.();
+                }
+            }
+            parentModals = [];
+        });
+    }
+
     function openEntityPickerModal(btnOrOpts) {
         const modalEl = ensureModalElement();
         const ModalApi = resolveModalApi();
@@ -296,7 +336,14 @@
         if (searchInput) searchInput.value = '';
         if (clearBtn) clearBtn.classList?.add('d-none');
 
-        ModalApi.getOrCreateInstance(modalEl).show();
+        bindStackedPickerLifecycle(modalEl);
+        const shouldMoveToEnd = document.body && (
+            modalEl.parentElement !== document.body
+            || (findOpenParentModals(modalEl).length > 0 && document.body.lastElementChild !== modalEl)
+        );
+        if (shouldMoveToEnd) document.body.appendChild(modalEl);
+        const modalOpts = ModalApi.DefaultType?.stacked ? { stacked: true } : undefined;
+        ModalApi.getOrCreateInstance(modalEl, modalOpts).show();
         loadModalRecords('');
     }
 

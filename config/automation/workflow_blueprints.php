@@ -29,6 +29,9 @@ $dirBidirectional = 'bidirectional';
 $resCrmWins = 'crm_wins';
 $tierCrm = 'crm';
 $tierHelpdesk = 'helpdesk';
+$mkNode = static fn(string $id, string $type, string $label, array $pos, array $params = []): array => [
+    'id' => $id, 'type' => $type, 'label' => $label, 'position' => $pos, 'parameters' => $params,
+];
 
 return [
     'bidirectional_crm_helpdesk_sync' => [
@@ -117,53 +120,27 @@ return [
                 'transactional'   => true,
             ],
             'nodes' => [
-                [
-                    'id'         => '1',
-                    'type'       => $typeRecEvent,
-                    'label'      => 'Trigger: Ticket Created',
-                    'position'   => [80, 180],
-                    'parameters' => ['module' => $modTickets, 'trigger_type' => $trigCreate],
-                ],
-                [
-                    'id'         => '2',
-                    'type'       => 'condition_switch',
-                    'label'      => 'Switch: Priority Router',
-                    'position'   => [360, 180],
-                    'parameters' => [
-                        'field_key'       => 'priority',
-                        'cases'           => ['urgent' => $out1, 'high' => $out1, 'low' => 'output_2'],
-                        'fallback_output' => $out1,
+                $mkNode('1', $typeRecEvent, 'Trigger: Ticket Created', [80, 180], [
+                    'module' => $modTickets, 'trigger_type' => $trigCreate,
+                ]),
+                $mkNode('2', 'condition_switch', 'Switch: Priority Router', [360, 180], [
+                    'field_key' => 'priority',
+                    'cases' => ['urgent' => $out1, 'high' => $out1, 'low' => 'output_2'],
+                    'fallback_output' => $out1,
+                ]),
+                $mkNode('3', 'action_edit_fields', 'Edit Fields (Set SLA Tag)', [660, 140], [
+                    'fields' => [
+                        'sla_status' => 'escalated',
+                        'escalation_note' => 'VIP SLA Alert: {{ $json.subject | upper }}',
                     ],
-                ],
-                [
-                    'id'         => '3',
-                    'type'       => 'action_edit_fields',
-                    'label'      => 'Edit Fields (Set SLA Tag)',
-                    'position'   => [660, 140],
-                    'parameters' => [
-                        'fields' => [
-                            'sla_status'      => 'escalated',
-                            'escalation_note' => 'VIP SLA Alert: {{ $json.subject | upper }}',
-                        ],
-                    ],
-                ],
-                [
-                    'id'         => '4',
-                    'type'       => 'action_assign_round_robin',
-                    'label'      => 'Assign Round-Robin Agent',
-                    'position'   => [960, 140],
-                    'parameters' => ['strategy' => 'least_loaded', 'on_error' => 'continue'],
-                ],
-                [
-                    'id'         => '5',
-                    'type'       => 'action_send_notification',
-                    'label'      => 'Notify Agent',
-                    'position'   => [1240, 140],
-                    'parameters' => [
-                        'title'   => 'Urgent Ticket Escalated',
-                        'message' => 'Ticket {{ $json.subject }} requires immediate SLA response.',
-                    ],
-                ],
+                ]),
+                $mkNode('4', 'action_assign_round_robin', 'Assign Round-Robin Agent', [960, 140], [
+                    'strategy' => 'least_loaded', 'on_error' => 'continue',
+                ]),
+                $mkNode('5', 'action_send_notification', 'Notify Agent', [1240, 140], [
+                    'title' => 'Urgent Ticket Escalated',
+                    'message' => 'Ticket {{ $json.subject }} requires immediate SLA response.',
+                ]),
             ],
             'connections' => [
                 '1' => [$out1 => [['node' => '2', 'input' => $in1]]],
@@ -308,6 +285,82 @@ return [
             'trigger_type'          => $trigSave,
             'execution_frequency'   => $freqAlways,
             'sync_interval_minutes' => 10,
+        ],
+    ],
+    'cms_form_to_crm_lead_pipeline' => [
+        'key'           => 'cms_form_to_crm_lead_pipeline',
+        'title'         => 'CMS Form Submission -> CRM Lead / Contact / Inquiry + Round-Robin',
+        'category'      => 'CMS Forms & Lead Routing',
+        'icon'          => 'bi bi-ui-checks-grid',
+        'badge'         => 'CMS Form -> CRM',
+        'description'   => 'Materializes incoming Forms (#145) records into deduplicated Contact, Company/Partner '
+            . 'lead, Campaign M:M link, and Inquiry, then assigns owner via Round-Robin.',
+        'target_module' => 'forms',
+        'trigger_type'  => $trigCreate,
+        'spec'          => [
+            'schema_version' => $verSpec,
+            'format'         => $fmtSpec,
+            'meta'           => [
+                'name'                => 'CMS Form Submission to CRM Lead & Round-Robin Pipeline',
+                'description'         => 'Decoupled materialization of CMS form submissions into CRM entities.',
+                'target_module'       => 'forms',
+                'trigger_type'        => $trigCreate,
+                'execution_frequency' => $freqAlways,
+                'is_active'           => true,
+            ],
+            'nodes' => [
+                $mkNode('1', $typeRecEvent, 'Trigger: Form Submission Created', [80, 180], [
+                    'module' => 'forms', 'trigger_type' => $trigCreate,
+                ]),
+                $mkNode('2', 'action_materialize_form_submission', 'Materialize Lead / Contact / Inquiry', [380, 180], [
+                    'target_mode' => 'auto',
+                ]),
+                $mkNode('3', 'assign_round_robin', 'Assign Owner (Round-Robin)', [680, 180], [
+                    'module' => 'inquiries',
+                ]),
+            ],
+            'connections' => [
+                '1' => [$out1 => [['node' => '2', 'input' => $in1]]],
+                '2' => [$out1 => [['node' => '3', 'input' => $in1]]],
+            ],
+        ],
+    ],
+    'cms_form_to_support_ticket_pipeline' => [
+        'key'           => 'cms_form_to_support_ticket_pipeline',
+        'title'         => 'CMS Support Form -> Service Ticket + SLA Clock + Helpdesk Sync',
+        'category'      => 'CMS Forms & Lead Routing',
+        'icon'          => 'bi bi-life-preserver',
+        'badge'         => 'CMS Form -> Ticket',
+        'description'   => 'Routes support form submissions into Service Tickets with category/priority, '
+            . 'starts SLA clock, and auto-enqueues Helpdesk portal sync for eligible companies.',
+        'target_module' => 'forms',
+        'trigger_type'  => $trigCreate,
+        'spec'          => [
+            'schema_version' => $verSpec,
+            'format'         => $fmtSpec,
+            'meta'           => [
+                'name'                => 'CMS Support Form to Service Ticket & SLA Pipeline',
+                'description'         => 'Creates CRM/Helpdesk support tickets from declarative CMS forms.',
+                'target_module'       => 'forms',
+                'trigger_type'        => $trigCreate,
+                'execution_frequency' => $freqAlways,
+                'is_active'           => true,
+            ],
+            'nodes' => [
+                $mkNode('1', $typeRecEvent, 'Trigger: Form Submission Created', [80, 180], [
+                    'module' => 'forms', 'trigger_type' => $trigCreate,
+                ]),
+                $mkNode('2', 'condition_filter_gate', 'Filter Gate: Ticket Forms Only', [380, 180], [
+                    'field_key' => 'form_type', 'operator' => 'equals', 'value' => 'ticket',
+                ]),
+                $mkNode('3', 'action_materialize_form_submission', 'Create Ticket & Helpdesk Outbox', [680, 180], [
+                    'target_mode' => 'ticket',
+                ]),
+            ],
+            'connections' => [
+                '1' => [$out1 => [['node' => '2', 'input' => $in1]]],
+                '2' => [$out1 => [['node' => '3', 'input' => $in1]]],
+            ],
         ],
     ],
 ];

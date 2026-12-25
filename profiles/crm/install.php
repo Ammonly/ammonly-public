@@ -28,8 +28,8 @@ return [
     'modules'        => [
         'bank_accounts', 'calendar', 'campaigns', 'carts', 'categories', 'comments', 'companies',
         'contacts', 'contracts', 'cost_invoices', 'dashboard', 'dav', 'digitals', 'documents', 'emails',
-        'inquiries', 'inventory', 'invoice_payments', 'invoices', 'knowledge_base', 'mail_reputation',
-        'mail_reputation_events', 'maps', 'newsletter', 'notifications', 'opportunities',
+        'forms', 'inquiries', 'inventory', 'invoice_payments', 'invoices', 'knowledge_base', 'mail_reputation',
+        'mail_reputation_events', 'maps', 'notifications', 'opportunities',
         'orders', 'partners', 'pricing_lookup', 'process_targets', 'products', 'proforma_invoices',
         'project_stages', 'project_tasks', 'projects', 'quotes', 'reviews', 'services', 'sold_items',
         'suppliers', 'tickets', 'user_mailboxes', 'webmail', 'work_time',

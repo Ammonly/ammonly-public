@@ -7,6 +7,56 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.0.24] - 2026-12-25 (Early Public Preview — Testing Only, Not for Production)
+
+> [!WARNING]
+> **Early Testing & Architecture Review Release (`v0.0.24`):** Intended strictly for sandbox evaluation and community
+> security/architecture feedback — **not for live production use**. Distributed as **strictly ONE self-contained
+> universal archive** (`ammonly-v0.0.24.zip`, zero detached `.sig` / `.sha256` / `.sbom` sidecars) embedding the
+> `AMMONLY-ENVELOPE-v1:` Ed25519 / hybrid PQC EOCD signature, signed `manifest.json`, and CycloneDX 1.5 `sbom.cdx.json`
+> for both fresh installations and sequential `0.0.23 -> 0.0.24` in-place upgrades.
+
+### Security
+
+- **OWASP ASVS 5.0 Idle/Absolute Session Policy, Passive Polling Isolation & Session-Status API**: Enforced server-side
+  idle (`360s` operator tiers, `1800s` storefront) and absolute (`43200s`) session lifetimes via
+  `SessionLifetimePolicyResolver` and `SqlSessionHandler`, added `PassiveSessionRequestMatcher`
+  (`X-Ammonly-Session-Touch: passive`) so background polling and telemetry endpoints never slide `last_activity`, and
+  exposed `/api/v1/auth/session-status` plus `/api/v1/auth/session-keepalive` (`AuthSessionStatusDelegate`) with WCAG
+  2.2.1 `session_warning_lead_seconds` (`60s`) countdown bounds.
+- **Frontend JavaScript Static Security & Quality Hardening**: Eliminated 23 CodeQL JavaScript security alerts and 41
+  code quality diagnostics across `global-search-modal.js`, `safe-redirector.js`, `multi-image.js`,
+  `shop-pdp-lightbox.js`, `shop-pdp-variants.js`, `workflow_suite.js`, and DataGrid bulk-action modules.
+
+### Added
+
+- **Declarative CMS Form Views (`cms_form`), Form Studio, Unified Forms Ledger & Workflow Materialization**: Added
+  declarative `cms_form` CMS views (`form_schema_json`), Panel `Form Studio`, `storefront_form_clean` distraction-free
+  layout, and `CmsFormPluginBlock` (`card` / `modal`), backed by `CmsFormSubmissionIntakeService` (UIType validation,
+  honeypot decoys, Proof-of-Work challenges, disposable/reputation email domain checks, server-only `fixedContext` and
+  allowlisted `utm_*` capture, SHA-256 GDPR consent wording snapshots, and zero-PII `*_mod_form_stats_daily` counters),
+  unified `#145 forms` and `#146 shop_forms` event ledgers, and decoupled `#65 Workflows`
+  (`action_materialize_form_submission`) cross-tier entity materialization.
+- **Smart Pre-Save & Import Duplicate Detection, E.164 Phone Normalization & Sync Conflict Resolution**: Integrated
+  `PhoneNumberParserService` (`giggsey/libphonenumber-for-php-lite`) for canonical E.164 storage, international
+  formatting, and National Significant Number tokens without hardcoded regional defaults, added ICU-backed
+  `FuzzyEntityNameTokenizer` stripping legal forms and scoring bounded 1-2 character typos across multi-token
+  fingerprints, and delivered tier-isolated live duplicate collision cards (`warn`, `require_reason`, `block`),
+  suspected-duplicates cluster reports, import collision previews, and `SyncDuplicateConflictResolverService`.
+
+### Fixed
+
+- **Declarative Upgrade Catalog & Core Unique-Index Convergence (`1:1` Upgrade Parity)**: Added generic
+  `RetiredCoreCatalogReconciler` pruning verified-empty retired built-in module tables/catalogs (`id < 10000`) while
+  preserving custom (`id >= 10000`) and non-empty tables, synchronized baseline `resources/packages` view templates
+  during `MetadataCatalogSyncService::sync()`, and dropped obsolete `UNIQUE` indexes on `{prefix}core_*` engine tables.
+- **360° Record Workspace Switcher, Field Customizer, Relation Columns & AI Copilot Polymorphic Prefill**: Restored the
+  active 360° breadcrumb switcher pill, HTMX OOB swap targets, and field customizer drawer ergonomics, synchronized 360°
+  relation block column projections (`Relation360BlockConfigApplier`), and resolved AI Copilot modal backdrop cleanup
+  alongside polymorphic relation form prefill (`AiPolymorphicRelationResolver`).
+
+---
+
 ## [0.0.23] - 2026-12-24 (Early Public Preview — Testing Only, Not for Production)
 
 > [!WARNING]

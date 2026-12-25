@@ -65,6 +65,7 @@ final readonly class AiWorkspaceActionBuilderService
     ): array {
         $actionType = strtolower(trim((string) ($rawAction['action_type'] ?? 'record_form')));
         $pageCtx = is_array($turnCtx['page_context'] ?? null) ? $turnCtx['page_context'] : [];
+        $pageCtx['_user_prompt'] = (string) ($turnCtx['prompt'] ?? '');
         try {
             $uiAction = match ($actionType) {
                 'picklist_value' => $this->picklistHelper->buildPicklistValueAction(
@@ -147,7 +148,8 @@ final readonly class AiWorkspaceActionBuilderService
             $this->preflightService->computeRecordSnapshotHash($tier, $module, $recordId);
         }
 
-        $resolved = $this->prefillResolver->resolvePrefill($tier, $module, $payload);
+        $userPrompt = (string) ($pageContext['_user_prompt'] ?? '');
+        $resolved = $this->prefillResolver->resolvePrefill($tier, $module, $payload, $pageContext, $userPrompt);
         $enriched = $this->preflightService->enrichMutationProposal($tier, $policy, [
             'module' => $module, 'http_method' => $httpMethod, 'payload' => $resolved['payload'],
         ]);

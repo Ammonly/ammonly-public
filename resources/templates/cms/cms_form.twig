@@ -1,0 +1,107 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/cms/cms_form.twig
+  @description Universal 4-Tier Interactive CMS Form view (`cms_form`: standard split & distraction_free landing).
+  @var ?\App\Core\Cms\Domain\Contract\PageNodeInterface page
+  @var array<string, mixed> cms_form_public
+  @var ?\App\Core\Cms\Domain\Model\CmsFormSchemaDefinition cms_form_schema
+  @var string form_submit_url
+  @var string contentHtml
+#}
+{% extends base_layout_twig|default('layouts/admin_main.twig') %}
+
+{% set root_path = base_path|default('/shop') %}
+{% set is_storefront = is_storefront_tier
+    |default('storefront' in (active_tier_capabilities|default(['storefront']))) %}
+{% set style_cfg = style_config|default({}) %}
+{% set is_distraction_free = (style_cfg.distraction_free|default(false))
+    or ((view_template.code|default('')) == 'cms_form_distraction_free') %}
+{% set raw_cont = style_cfg.container_size|default('container-xl') %}
+{% set container_cls = raw_cont in ['standard', 'wide', 'full', ''] ? 'container-xl' : raw_cont %}
+{% set loc = current_locale|default('en') %}
+{% set inactive_msg = cms_form_schema is defined and cms_form_schema is not null
+    ? cms_form_schema.inactiveMessageForLocale(loc)
+    : null %}
+
+{% block title %}{{ (page_title|default('Form')) }}{% endblock %}
+
+{% block content %}
+<div class="{{ container_cls|e('html_attr') }} py-4 py-lg-5">
+    {% if not is_distraction_free %}
+        {% include 'cms/_partials/breadcrumbs.twig' with {
+            'breadcrumbs': breadcrumbs|default([]),
+            'base_path': root_path,
+            'is_storefront_tier': is_storefront,
+            'active_tier': active_tier|default(''),
+            'current_label': page_title|default('Form')
+        } only %}
+    {% endif %}
+
+    {% if is_distraction_free %}
+        <div class="row justify-content-center">
+            <div class="col-12 col-md-10 col-lg-7">
+                <div class="text-center mb-4">
+                    <h1 class="h2 fw-bold mb-2">{{ page_title|default('Form') }}</h1>
+                    {% if page is defined and page is not null and page.pageExcerpt()|default('') != '' %}
+                        <p class="text-body-secondary mb-0">{{ page.pageExcerpt() }}</p>
+                    {% endif %}
+                </div>
+                {% if contentHtml|default('') != '' %}
+                    <div class="card border-0 bg-body-tertiary p-3 p-md-4 mb-4 lh-lg">{{ contentHtml|raw }}</div>
+                {% endif %}
+                {% include 'cms/_partials/cms_form_card.twig' with {
+                    'cms_form_public': cms_form_public|default({}),
+                    'form_submit_url': form_submit_url|default(''),
+                    'privacy_href': privacy_href|default(''),
+                    'pow_challenge': pow_challenge|default(null),
+                    'current_locale': loc,
+                    'current_path': current_path|default(''),
+                    'inactive_message': inactive_msg
+                } only %}
+            </div>
+        </div>
+    {% else %}
+        <div class="row g-4 g-lg-5 align-items-start">
+            {% set has_editorial = (contentHtml|default('') != '')
+                or (page is defined and page is not null and page.pageExcerpt()|default('') != '') %}
+            {% if has_editorial %}
+                <div class="col-12 col-lg-5">
+                    <article class="pe-lg-3">
+                        <h1 class="h2 fw-bold mb-3">{{ page_title|default('Form') }}</h1>
+                        {% if page is defined and page is not null and page.pageExcerpt()|default('') != '' %}
+                            <p class="lead fs-6 text-body-secondary mb-3">{{ page.pageExcerpt() }}</p>
+                        {% endif %}
+                        {% if contentHtml|default('') != '' %}
+                            <div class="lh-lg">{{ contentHtml|raw }}</div>
+                        {% endif %}
+                    </article>
+                </div>
+                <div class="col-12 col-lg-7">
+                    {% include 'cms/_partials/cms_form_card.twig' with {
+                        'cms_form_public': cms_form_public|default({}),
+                        'form_submit_url': form_submit_url|default(''),
+                        'privacy_href': privacy_href|default(''),
+                        'pow_challenge': pow_challenge|default(null),
+                        'current_locale': loc,
+                        'current_path': current_path|default(''),
+                        'inactive_message': inactive_msg
+                    } only %}
+                </div>
+            {% else %}
+                <div class="col-12 col-lg-8 mx-auto">
+                    <h1 class="h2 fw-bold mb-4">{{ page_title|default('Form') }}</h1>
+                    {% include 'cms/_partials/cms_form_card.twig' with {
+                        'cms_form_public': cms_form_public|default({}),
+                        'form_submit_url': form_submit_url|default(''),
+                        'privacy_href': privacy_href|default(''),
+                        'pow_challenge': pow_challenge|default(null),
+                        'current_locale': loc,
+                        'current_path': current_path|default(''),
+                        'inactive_message': inactive_msg
+                    } only %}
+                </div>
+            {% endif %}
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

@@ -54,6 +54,14 @@ final class BaselineCoreMethodRegistrar
             accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
         ));
         $catalog->register(new ApiMethodDefinition(
+            'auth.session_status', 'GET', '/api/v1/auth/session-status', 'User',
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
+        ));
+        $catalog->register(new ApiMethodDefinition(
+            'auth.session_keepalive', 'POST', '/api/v1/auth/session-keepalive', 'User',
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
+        ));
+        $catalog->register(new ApiMethodDefinition(
             'user.profile', 'GET', '/api/v1/user/profile', 'User',
             accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
         ));

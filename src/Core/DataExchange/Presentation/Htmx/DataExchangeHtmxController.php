@@ -202,12 +202,13 @@ final readonly class DataExchangeHtmxController
         $analysis = $this->importService->analyzeFile($staged['path'], $moduleName, $ctx);
 
         return $this->htmlResponse($this->twig->render('@DataMapping/step_mapping.twig', [
-            'module'            => $module,
-            'temp_file_path'    => basename($staged['path']),
-            'file_headers'      => $analysis['file_headers'],
-            'sample_rows'       => $analysis['sample_rows'],
-            'module_fields'     => $analysis['module_fields'],
-            'suggested_mapping' => $analysis['suggested_mapping'],
+            'module'                 => $module,
+            'temp_file_path'         => basename($staged['path']),
+            'file_headers'           => $analysis['file_headers'],
+            'sample_rows'            => $analysis['sample_rows'],
+            'module_fields'          => $analysis['module_fields'],
+            'suggested_mapping'      => $analysis['suggested_mapping'],
+            'duplicate_preview_rows' => $analysis['duplicate_preview_rows'] ?? [],
         ]));
     }
 

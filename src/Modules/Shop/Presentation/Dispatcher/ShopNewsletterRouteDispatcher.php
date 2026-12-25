@@ -9,7 +9,8 @@ namespace App\Modules\Shop\Presentation\Dispatcher;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Http\WebRouteRateLimiter;
-use App\Modules\Shop\Leads\Presentation\Web\ShopLeadSubmissionWebController;
+use App\Modules\Shop\Forms\Presentation\Web\ShopB2bLeadModalWebController;
+use App\Modules\Shop\Forms\Presentation\Web\ShopCmsFormWebController;
 use App\Modules\Shop\Newsletter\Presentation\Web\ShopNewsletterWebController;
 use Closure;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -33,7 +34,8 @@ final readonly class ShopNewsletterRouteDispatcher
         private ?ShopNewsletterWebController $controller = null,
         private ?ResponseFactoryInterface $responseFactory = null,
         private ?MiddlewareInterface $csrfMiddleware = null,
-        private ?ShopLeadSubmissionWebController $leadController = null,
+        private ?ShopB2bLeadModalWebController $leadController = null,
+        private ?ShopCmsFormWebController $cmsFormController = null,
     ) {
     }
 
@@ -49,8 +51,9 @@ final readonly class ShopNewsletterRouteDispatcher
 
     public function dispatch(string $norm, string $method, ServerRequestInterface $request): ?ResponseInterface
     {
-        if ($norm === self::ROUTE_LEAD_INQUIRY_SUBMIT && $this->leadController !== null) {
-            return $this->dispatchLeadSubmission($this->leadController, $method, $request);
+        $delegated = $this->tryDispatchLeadOrCmsForm($norm, $method, $request);
+        if ($delegated !== null) {
+            return $delegated;
         }
 
         $ctrl = $this->controller;
@@ -68,8 +71,26 @@ final readonly class ShopNewsletterRouteDispatcher
             };
     }
 
+    private function tryDispatchLeadOrCmsForm(
+        string $norm,
+        string $method,
+        ServerRequestInterface $request,
+    ): ?ResponseInterface {
+        if ($norm === self::ROUTE_LEAD_INQUIRY_SUBMIT && $this->leadController !== null) {
+            return $this->dispatchLeadSubmission($this->leadController, $method, $request);
+        }
+        if (
+            $this->cmsFormController !== null
+            && preg_match('#^/forms/([a-zA-Z0-9_-]{1,128})/submit$#', $norm, $m) === 1
+        ) {
+            return $this->dispatchCmsFormSubmission($this->cmsFormController, $m[1], $method, $request);
+        }
+
+        return null;
+    }
+
     private function dispatchLeadSubmission(
-        ShopLeadSubmissionWebController $leadCtrl,
+        ShopB2bLeadModalWebController $leadCtrl,
         string $method,
         ServerRequestInterface $request,
     ): ?ResponseInterface {
@@ -79,6 +100,21 @@ final readonly class ShopNewsletterRouteDispatcher
                 $request,
                 'shop_lead_inquiry_submit',
                 static fn(ServerRequestInterface $r): ResponseInterface => $leadCtrl->submit($r)
+            );
+    }
+
+    private function dispatchCmsFormSubmission(
+        ShopCmsFormWebController $formCtrl,
+        string $slug,
+        string $method,
+        ServerRequestInterface $request,
+    ): ?ResponseInterface {
+        return $method !== 'POST'
+            ? $this->responseFactory?->createResponse(405)->withHeader('Allow', 'POST')
+            : $this->guardCsrfMutation(
+                $request,
+                'shop_cms_form_' . $slug,
+                static fn(ServerRequestInterface $r): ResponseInterface => $formCtrl->submit($r, $slug)
             );
     }
 

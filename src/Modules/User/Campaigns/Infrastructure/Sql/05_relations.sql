@@ -2,7 +2,7 @@
 
 -- ============================================================================
 -- Domain Module: User/Campaigns - Relations (Module 105)
--- 1:M tab to Newsletter Events (95) & M:M tab to Contacts (38)
+-- 1:M tab to Inquiries (102) & M:M tab to Contacts (38)
 -- ============================================================================
 
 INSERT INTO `p_core_relation_1m_records`
@@ -11,9 +11,7 @@ INSERT INTO `p_core_relation_1m_records`
  `created_by`, `owner`)
 VALUES
 ('campaigns_inquiries', 'Inquiries', 105, 102, 'campaign_id', NULL, '1:M',
- '["create","refresh"]', 1, 15, 1, 1),
-('campaigns_newsletter', 'Newsletter', 105, 95, 'campaign_id', NULL, '1:M',
- '["create","refresh"]', 1, 20, 1, 1)
+ '["create","refresh"]', 1, 15, 1, 1)
 ON DUPLICATE KEY UPDATE
     `label` = VALUES(`label`),
     `source_module_id` = VALUES(`source_module_id`),

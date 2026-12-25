@@ -112,7 +112,7 @@ final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyn
 
         $id = $this->upsertRecord($table, SqlNewsletterSystemSyncRepository::CRM_COLUMNS, $payload, $existingCrmId);
         if ($id > 0 && ($existingCrmId === null || $existingCrmId <= 0) && empty($payload['contact_id'])) {
-            $ctx = new WorkflowExecutionContext('sync-' . $id, 4, 'after_create', 'newsletter', $id, $payload);
+            $ctx = new WorkflowExecutionContext('sync-' . $id, 4, 'after_create', 'forms', $id, $payload);
             (new WorkflowNewsletterLifecycleActionHandler($this->pool->crm(), AppTier::crm()->prefix()))
                 ->executeFullPipeline($ctx);
         }
@@ -181,41 +181,36 @@ final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyn
         ]);
     }
 
-    /**
-     * @param list<string> $columns
-     * @return list<string>
-     */
+    /** @param list<string> $columns @return list<string> */
     private function resolveSafeColumns(PDO $pdo, string $table, array $columns): array
     {
         $actual = array_keys(SqlTableSchemaHelper::getTableColumns($pdo, $table));
-
         return $actual !== [] ? array_values(array_intersect($columns, $actual)) : $columns;
     }
 
-    /**
-     * @param list<string> $columns
-     * @return array<string, mixed>|null
-     */
+    /** @param list<string> $columns @return array<string, mixed>|null */
     private function fetchSingleRow(string $table, array $columns, string $whereCol, int|string $val): ?array
     {
         if (!$this->tableExists($table)) {
             return null;
         }
         $pdo = $this->pool->pdoForTable($table);
-        $cols = '`' . implode('`, `', $this->resolveSafeColumns($pdo, $table, $columns)) . '`';
-        $stmt = $pdo->prepare(
-            "SELECT {$cols} FROM `{$table}` WHERE `{$whereCol}` = :v LIMIT 1"
-        );
+        $safeCols = $this->resolveSafeColumns($pdo, $table, $columns);
+        $cols = '`' . implode('`, `', $safeCols) . '`';
+        $typeFilter = in_array('form_type', $safeCols, true) ? " AND `form_type` = 'newsletter'" : '';
+        $stmt = $pdo->prepare("SELECT {$cols} FROM `{$table}` WHERE `{$whereCol}` = :v{$typeFilter} LIMIT 1");
         $stmt->execute([':v' => $val]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        return is_array($row) ? $row : null;
+        if (!is_array($row)) {
+            return null;
+        }
+        if (!isset($row['newsletter_status']) && isset($row['submission_status'])) {
+            $row['newsletter_status'] = $row['submission_status'];
+        }
+        return $row;
     }
 
-    /**
-     * @param array<string, mixed> $row
-     * @return array<string, mixed>
-     */
+    /** @param array<string, mixed> $row @return array<string, mixed> */
     private function enrichCrmRow(array $row): array
     {
         $crmPdo = $this->pool->crm();
@@ -266,13 +261,18 @@ final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyn
         return $id > 0 ? $id : 1;
     }
 
-    /**
-     * @param list<string>         $columns
-     * @param array<string, mixed> $payload
-     */
+    /** @param list<string> $columns @param array<string, mixed> $payload */
     private function upsertRecord(string $table, array $columns, array $payload, ?int $existingId): int
     {
         $writable = array_diff($this->resolveSafeColumns($this->pool->pdoForTable($table), $table, $columns), ['id']);
+        $isInsert = $existingId === null || $existingId <= 0;
+        if (isset($payload['newsletter_status']) && in_array('submission_status', $writable, true)) {
+            $payload['submission_status'] = $payload['newsletter_status'];
+        }
+        if ($isInsert) {
+            $payload['form_key'] = trim((string) ($payload['form_key'] ?? '')) ?: 'newsletter';
+            $payload['form_type'] = 'newsletter';
+        }
         $filtered = [];
         foreach (array_intersect_key($payload, array_flip($writable)) as $col => $val) {
             if (is_array($val)) {
@@ -285,7 +285,7 @@ final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyn
             return 0;
         }
 
-        if ($existingId !== null && $existingId > 0) {
+        if (!$isInsert) {
             unset($filtered['created_by'], $filtered['owner'], $filtered['event_uuid']);
             $this->executeUpdate($table, $existingId, $filtered);
 
@@ -352,12 +352,12 @@ final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyn
 
     private static function crmNewsletterTable(): string
     {
-        return AppTier::crm()->moduleTable('newsletter');
+        return AppTier::crm()->moduleTable('form_submissions');
     }
 
     private static function shopNewsletterTable(): string
     {
-        return AppTier::shop()->moduleTable('newsletter');
+        return AppTier::shop()->moduleTable('form_submissions');
     }
 
     /** @return list<string> */

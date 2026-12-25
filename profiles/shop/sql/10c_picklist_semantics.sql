@@ -34,11 +34,14 @@ ON DUPLICATE KEY UPDATE `meta_json` = VALUES(`meta_json`);
 INSERT INTO `s_core_picklist_records`
 (`id`, `module_id`, `name`, `label`, `description`, `is_active`, `is_system`, `created_by`, `owner`)
 VALUES
-(220, 130, 'newsletter_status', 'Newsletter Status',
+(220, 146, 'newsletter_status', 'Newsletter Status',
  'Newsletter consent event status dictionary (subscribed, confirmed, unsubscribed, error)', 1, 1, 1, 1),
-(952, 130, 'newsletter_requested_action', 'Newsletter Requested Action',
+(952, 146, 'newsletter_requested_action', 'Newsletter Requested Action',
  'Storefront newsletter requested action dictionary', 1, 1, 1, 1)
-ON DUPLICATE KEY UPDATE `label` = VALUES(`label`), `description` = VALUES(`description`);
+ON DUPLICATE KEY UPDATE
+    `module_id` = VALUES(`module_id`),
+    `label` = VALUES(`label`),
+    `description` = VALUES(`description`);
 
 INSERT INTO `s_core_picklist_value_records`
 (`id`, `picklist_id`, `value`, `label`, `sort_order`, `color`, `icon_class`,

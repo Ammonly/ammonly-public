@@ -40,11 +40,14 @@ final readonly class SqlWorkflowNewsletterLifecycleRepository
         if ($this->pdo === null || $recordId <= 0) {
             return null;
         }
-        $tableName = $this->crmPrefix . 'mod_newsletter_records';
+        $tableName = $this->crmPrefix . 'mod_form_submissions_records';
         $qNwl = SqlIdentifierValidator::quote($tableName);
         $nwlCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $tableName);
+        $statusExpr = isset($nwlCols['submission_status'])
+            ? '`submission_status` AS `newsletter_status`'
+            : '`newsletter_status`';
         $selectList = [
-            '`id`', '`contact_id`', '`campaign_id`', '`campaign_public_name`', '`newsletter_status`',
+            '`id`', '`contact_id`', '`campaign_id`', '`campaign_public_name`', $statusExpr,
             '`requested_action`', '`error_reason`', '`language_code`', '`source`',
             '`raw_contact_payload_json`', '`created_by`', '`owner`',
         ];
@@ -160,14 +163,18 @@ final readonly class SqlWorkflowNewsletterLifecycleRepository
         if ($this->pdo === null) {
             return false;
         }
-        $qNwl = SqlIdentifierValidator::quote($this->crmPrefix . 'mod_newsletter_records');
+        $tableName = $this->crmPrefix . 'mod_form_submissions_records';
+        $nwlCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $tableName);
+        $statusCol = isset($nwlCols['submission_status']) ? 'submission_status' : 'newsletter_status';
+        $typeFilter = isset($nwlCols['form_type']) ? " AND `form_type` = 'newsletter'" : '';
+        $qNwl = SqlIdentifierValidator::quote($tableName);
         $stmt = $this->pdo->prepare(
             "SELECT 1 FROM {$qNwl}
              WHERE `contact_id` = :cnt
                AND `campaign_id` = :cmp
-               AND `id` != :excl
+               AND `id` != :excl{$typeFilter}
                AND `special_access` = 1
-               AND `newsletter_status` IN ('subscribed', 'confirmed')
+               AND `{$statusCol}` IN ('subscribed', 'confirmed')
              LIMIT 1"
         );
         $stmt->execute([':cnt' => $contactId, ':cmp' => $campaignId, ':excl' => $excludeRecordId]);
@@ -203,8 +210,12 @@ final readonly class SqlWorkflowNewsletterLifecycleRepository
         if ($this->pdo === null || $recordId <= 0 || $columns === []) {
             return;
         }
-        $tableName = $this->crmPrefix . 'mod_newsletter_records';
+        $tableName = $this->crmPrefix . 'mod_form_submissions_records';
         $liveCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $tableName);
+        if (isset($columns['newsletter_status']) && isset($liveCols['submission_status'])) {
+            $columns['submission_status'] = $columns['newsletter_status'];
+            unset($columns['newsletter_status']);
+        }
         $qNwl = SqlIdentifierValidator::quote($tableName);
         $sets = [];
         $params = [':id' => $recordId];

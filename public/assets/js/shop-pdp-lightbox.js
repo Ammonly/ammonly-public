@@ -19,6 +19,20 @@
     const state = { slides: [], index: 0, zoomed: false };
 
     const readCsrf = () => doc.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+    const decodeOnce = (val) => { try { return decodeURI(val); } catch { return val; } };
+
+    function sanitizeMediaUrl(rawUrl) {
+        const trimmed = String(rawUrl || "").trim();
+        if (trimmed === "" || /[\u0000-\u001F\u007F\\]/.test(trimmed)) return "";
+        if (trimmed.startsWith("/")) {
+            return !trimmed.startsWith("//") ? "/" + encodeURI(decodeOnce(trimmed.slice(1))) : "";
+        }
+        const lower = trimmed.toLowerCase();
+        for (const prefix of ["https://", "http://"]) {
+            if (lower.startsWith(prefix)) return prefix + encodeURI(decodeOnce(trimmed.slice(prefix.length)));
+        }
+        return "";
+    }
 
     /**
      * Validates a customer email address before dispatching Back-in-Stock POST requests.
@@ -68,33 +82,42 @@
         }, { passive: true });
     }
 
+    function applySlideToVideo(vidEl, isVideo, safeItemUrl, safePosterUrl) {
+        if (!vidEl) return;
+        vidEl.classList?.toggle("d-none", !isVideo);
+        if (!isVideo) {
+            vidEl.pause?.();
+            return;
+        }
+        if (safeItemUrl) vidEl.src = safeItemUrl;
+        if (safePosterUrl) vidEl.poster = safePosterUrl;
+    }
+
+    function applySlideToMediaPair(imgEl, vidEl, item, keepExistingAlt) {
+        const isVideo = item.type === "video";
+        const safeItemUrl = sanitizeMediaUrl(item.url);
+        if (imgEl) {
+            if (!isVideo && safeItemUrl) {
+                imgEl.src = safeItemUrl;
+                imgEl.alt = item.alt || (keepExistingAlt ? imgEl.alt || "" : "");
+            }
+            imgEl.classList?.toggle("d-none", isVideo);
+        }
+        applySlideToVideo(vidEl, isVideo, safeItemUrl, sanitizeMediaUrl(item.poster_url));
+        return isVideo;
+    }
+
     function renderMainStage(idx) {
         const slides = state.slides.length > 0 ? state.slides : loadSlides();
         if (slides.length === 0) return;
         state.index = ((idx % slides.length) + slides.length) % slides.length;
-        const item = slides[state.index];
-        const mainImg = doc.getElementById("main-product-image");
-        const mainVid = doc.getElementById("main-product-video");
-        const openBtn = doc.getElementById("pdp-open-lightbox-btn");
-        const isVideo = item.type === "video";
-
-        if (mainImg) {
-            if (!isVideo) {
-                mainImg.src = item.url;
-                mainImg.alt = item.alt || mainImg.alt || "";
-            }
-            mainImg.classList?.toggle("d-none", isVideo);
-        }
-        openBtn?.classList?.toggle("d-none", isVideo);
-        if (mainVid) {
-            mainVid.classList?.toggle("d-none", !isVideo);
-            if (isVideo) {
-                mainVid.src = item.url;
-                if (item.poster_url) mainVid.poster = item.poster_url;
-            } else if (typeof mainVid.pause === "function") {
-                mainVid.pause();
-            }
-        }
+        const isVideo = applySlideToMediaPair(
+            doc.getElementById("main-product-image"),
+            doc.getElementById("main-product-video"),
+            slides[state.index],
+            true
+        );
+        doc.getElementById("pdp-open-lightbox-btn")?.classList?.toggle("d-none", isVideo);
         (doc.querySelectorAll?.(".pdp-thumb-btn, .variant-swatch[data-image-url]") || []).forEach((btn, i) => {
             const active = i === state.index;
             btn.classList?.toggle("is-active", active);
@@ -110,16 +133,17 @@
 
     /** Swaps main gallery image when selecting a product variant with its own thumbnail. */
     function syncVariantImage(url) {
-        if (!url) return;
+        const safeUrl = sanitizeMediaUrl(url);
+        if (!safeUrl) return;
         const slides = state.slides.length > 0 ? state.slides : loadSlides();
-        const foundIdx = slides.findIndex((s) => s.url === url || s.thumb_url === url);
+        const foundIdx = slides.findIndex((s) => s.url === url || s.thumb_url === url || s.url === safeUrl);
         if (foundIdx >= 0) {
             renderMainStage(foundIdx);
             return;
         }
         const mainImg = doc.getElementById("main-product-image");
         if (mainImg) {
-            mainImg.src = url;
+            mainImg.src = safeUrl;
             mainImg.classList?.remove("d-none");
         }
         doc.getElementById("pdp-open-lightbox-btn")?.classList?.remove("d-none");
@@ -162,7 +186,8 @@
             btn.className = "pdp-thumb-btn" + (i === state.index ? " is-active" : "");
             btn.setAttribute("aria-label", slide.alt || `Slide ${i + 1}`);
             const img = doc.createElement("img");
-            img.src = slide.thumb_url || slide.url;
+            const safeThumb = sanitizeMediaUrl(slide.thumb_url || slide.url);
+            if (safeThumb) img.src = safeThumb;
             img.alt = "";
             img.width = 56;
             img.height = 56;
@@ -200,29 +225,15 @@
         };
 
         const syncLightboxMedia = (item) => {
-            const isVideo = item.type === "video";
-            if (lightImg) {
-                lightImg.classList?.toggle("d-none", isVideo);
-                if (!isVideo) {
-                    lightImg.src = item.url;
-                    lightImg.alt = item.alt || "";
-                }
-            }
-            if (!lightVid) return;
-            lightVid.classList?.toggle("d-none", !isVideo);
-            if (isVideo) {
-                lightVid.src = item.url;
-                if (item.poster_url) lightVid.poster = item.poster_url;
-            } else {
-                lightVid.pause?.();
-            }
+            applySlideToMediaPair(lightImg, lightVid, item, false);
         };
 
         const renderSlide = (idx) => {
             const slides = state.slides.length > 0 ? state.slides : loadSlides();
             const mainImg = doc.getElementById("main-product-image");
             if (slides.length === 0) {
-                if (mainImg && lightImg) lightImg.src = mainImg.src;
+                const safeMainSrc = sanitizeMediaUrl(mainImg?.src);
+                if (safeMainSrc && lightImg) lightImg.src = safeMainSrc;
                 return;
             }
             state.index = ((idx % slides.length) + slides.length) % slides.length;

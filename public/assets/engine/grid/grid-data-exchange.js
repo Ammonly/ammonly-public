@@ -93,7 +93,7 @@
             return;
         }
 
-        const selectedIds = await (globalThis.AmmonlyGridSelection?.getSelectedIds(moduleName) || []);
+        const selectedIds = (await globalThis.AmmonlyGridSelection?.getSelectedIds(moduleName)) || [];
         if (selectedIds.length > 0) {
             const idsParam = encodeURIComponent(selectedIds.join(','));
             const exportUrl = `/htmx/engine/${encodeURIComponent(moduleName)}/export-modal`

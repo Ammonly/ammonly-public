@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Bootstrap\Configurator\ModuleDiKeyAggregator;
 use App\Core\Engine\Domain\Event\RecordLifecycleHookContext;
+use App\Core\Engine\Domain\Exception\ModuleNotFoundException;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Repository\SqlMetadataRepository;
@@ -148,7 +149,34 @@ final readonly class CrudPostPersistHookDispatcher
             return;
         }
         $fields = (new SqlMetadataRepository($this->pdo))->findFields($module->id);
-        (new LiveDuplicateCheckService($this->pdo))->syncRecordFingerprints($module, $fields, $recordId, $recordData);
+        $dupService = new LiveDuplicateCheckService($this->pdo);
+        $dupService->syncRecordFingerprints($module, $fields, $recordId, $recordData);
+        $this->backfillTargetModuleIfFieldMechanismChanged($module, $recordData, $dupService);
+    }
+
+    /** @param array<string, mixed> $recordData */
+    private function backfillTargetModuleIfFieldMechanismChanged(
+        ModuleMetadata $module,
+        array $recordData,
+        LiveDuplicateCheckService $dupService,
+    ): void {
+        if ($this->pdo === null || !str_ends_with(strtolower($module->tableName), 'core_field_records')) {
+            return;
+        }
+        $targetModuleId = (int) ($recordData['module_id'] ?? 0);
+        $dupMode = strtolower(trim((string) ($recordData['duplicate_mode'] ?? 'none')));
+        if ($targetModuleId <= 0 || $dupMode === '' || $dupMode === 'none') {
+            return;
+        }
+        $underscorePos = strpos($module->tableName, '_');
+        $prefix = $underscorePos !== false ? substr($module->tableName, 0, $underscorePos + 1) : null;
+        $metaRepo = new SqlMetadataRepository($this->pdo, tablePrefix: $prefix);
+        try {
+            $targetModule = $metaRepo->findModuleById($targetModuleId);
+            $dupService->backfillModuleFingerprints($targetModule, $metaRepo->findFields($targetModule->id), 2000);
+        } catch (ModuleNotFoundException) {
+            return;
+        }
     }
 
     /** @return array<string, string> */

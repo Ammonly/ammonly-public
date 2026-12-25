@@ -115,7 +115,16 @@
                                            ~ (customer.lastName|default('')))|trim|e('html_attr') }}"
                                        required>
                             </div>
-                            <div class="col-12 col-sm-6">
+                            {% set lead_ph_spec = {
+                                'field_key': 'phone', 'uitype_id': 1006,
+                                'uitype_name': 'phone_input', 'label': 'Phone'
+                            } %}
+                            {% set lead_ph_mech = plugin_field_mechanism_spec(lead_ph_spec, 'shop_leads') %}
+                            <div class="col-12 col-sm-6"
+                                 data-field-key="phone"
+                                 {% if lead_ph_mech is not empty %}
+                                 data-am-mechanism="{{ lead_ph_mech|json_encode(15)|e('html_attr') }}"
+                                 {% endif %}>
                                 <label class="form-label small fw-semibold" for="{{ (cid ~ '-ph')|e('html_attr') }}">
                                     {{- 'b2b_lead_phone_label'|trans('shop')|default('Phone') }} *
                                 </label>
@@ -127,7 +136,16 @@
                                        autocomplete="tel"
                                        required>
                             </div>
-                            <div class="col-12 col-sm-6">
+                            {% set lead_em_spec = {
+                                'field_key': 'email', 'uitype_id': 1003,
+                                'uitype_name': 'email_input', 'label': 'Email'
+                            } %}
+                            {% set lead_em_mech = plugin_field_mechanism_spec(lead_em_spec, 'shop_leads') %}
+                            <div class="col-12 col-sm-6"
+                                 data-field-key="email"
+                                 {% if lead_em_mech is not empty %}
+                                 data-am-mechanism="{{ lead_em_mech|json_encode(15)|e('html_attr') }}"
+                                 {% endif %}>
                                 <label class="form-label small fw-semibold" for="{{ (cid ~ '-em')|e('html_attr') }}">
                                     {{- 'b2b_lead_email_label'|trans('shop')|default('Email') }} *
                                 </label>

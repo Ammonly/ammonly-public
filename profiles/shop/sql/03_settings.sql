@@ -22,8 +22,15 @@ VALUES
  'general',    'public/index.php', 1, 1),
 ('session_lifetime_seconds',    '7200',                'integer', 1, 0, 'Max inactivity before session expiration',
  'session',    'CleanupExpiredSessionsTask::run()', 1, 1),
-('session_idle_timeout',        '900',                 'integer', 1, 0, 'Session idle timeout in seconds',
+('session_idle_timeout',        '1800',                'integer', 1, 0,
+ 'Session idle timeout in seconds (Storefront B2B/B2C policy, OWASP ASVS 5.0 V7.3.1)',
  'session',    'SessionSecurityValidator::validate()', 1, 1),
+('session_warning_lead_seconds','60',                  'integer', 1, 0,
+ 'Seconds before idle session expiration to display visual and audio countdown warning (WCAG 2.2.1)',
+ 'session',    'SessionLifetimePolicyResolver::resolveWarningLeadSeconds()', 1, 1),
+('session_absolute_lifetime_seconds', '43200',         'integer', 1, 0,
+ 'Absolute maximum session lifetime in seconds (OWASP ASVS 5.0 V7.3.2)',
+ 'session',    'SessionLifetimePolicyResolver::resolveAbsoluteLifetime()', 1, 1),
 ('auth_max_login_attempts',     '10',                  'integer', 1, 0, 'Max failed login attempts before limit',
  'auth',       'AuthApiController::login()', 1, 1),
 ('auth_lockout_enabled',        '1',                   'boolean', 1, 0,
@@ -385,7 +392,10 @@ VALUES
 ('tax_default_price_mode', 'exclusive', 'string', 0, 0, 'Tax price mode', 'general', 'TaxApplicationService', 1, 1),
 ('tax_wht_enabled', '1', 'boolean', 0, 0, 'Enable WHT deductions', 'general', 'TaxApplicationService', 1, 1),
 ('tax_rounding_strategy', 'line_level', 'string', 0, 0, 'Rounding strategy', 'general', 'TaxApplicationService', 1, 1),
-('tax_math_rounding_mode', 'half_up', 'string', 0, 0, 'Tax rounding mode', 'general', 'TaxApplicationService', 1, 1)
+('tax_math_rounding_mode', 'half_up', 'string', 0, 0, 'Tax rounding mode', 'general', 'TaxApplicationService', 1, 1),
+('duplicates.show_owner_on_collision', '0', 'boolean', 0, 0, 'Hide owner', 'engine', 'DuplicateGuard', 1, 1),
+('duplicates.collision_title_visibility', 'never', 'string', 0, 0, 'Hide title', 'engine', 'DuplicateGuard', 1, 1),
+('regional.default_country_code', '', 'string', 0, 0, 'Default phone ISO2 region', 'general', 'PhoneParser', 1, 1)
 ON DUPLICATE KEY UPDATE `value_type` = VALUES(`value_type`), `description` = VALUES(`description`),
   `category` = VALUES(`category`), `used_by` = VALUES(`used_by`),
   `is_system` = VALUES(`is_system`), `is_readonly` = VALUES(`is_readonly`);

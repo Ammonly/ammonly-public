@@ -161,7 +161,8 @@
                             or can_action('import', module.name) %}
                         {% set can_grid_export = can_action('export', module.name)
                             or can_action('export_data', module.name) %}
-                        {% if can_grid_import or can_grid_export %}
+                        {% set can_grid_dedup = can_action('merge_records', module.name) %}
+                        {% if can_grid_import or can_grid_export or can_grid_dedup %}
                         <li><hr class="dropdown-divider my-1 border-secondary opacity-25"></li>
                         <li class="dropdown-header">
                             {{ 'general_actions'|trans('app')|default('General actions') }}
@@ -187,6 +188,19 @@
                                     title="{{ 'export_data'|trans('action')|default('Export data') }}">
                                 <i class="bi bi-file-earmark-arrow-down text-azure fs-5" aria-hidden="true"></i>
                                 <span>{{ 'export_all'|trans('action')|default('Export data') }}</span>
+                            </button>
+                        </li>
+                        {% endif %}
+                        {% if can_grid_dedup %}
+                        <li>
+                            <button type="button"
+                                    class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-3
+                                           btn-trigger-suspected-duplicates"
+                                    data-action="open-suspected-duplicates"
+                                    data-module="{{ module.name|e('html_attr') }}"
+                                    title="{{ 'Suspected duplicates'|trans('app')|default('Suspected duplicates') }}">
+                                <i class="bi bi-layers-half text-warning fs-5" aria-hidden="true"></i>
+                                <span>{{ 'Suspected duplicates'|trans('app')|default('Suspected duplicates') }}</span>
                             </button>
                         </li>
                         {% endif %}

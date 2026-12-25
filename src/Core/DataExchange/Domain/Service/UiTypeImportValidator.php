@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Domain\Contract\FieldPatternEvaluatorInterface;
 use App\Core\Engine\Domain\Contract\UiTypeImportValidatorLookupInterface;
 use App\Core\Engine\Domain\Model\FieldMetadata;
+use App\Shared\Domain\Validation\PhoneNumberParserService;
 
 /**
  * Strict validator and normalizer enforcing UiType contracts and data integrity during imports.
@@ -125,7 +126,9 @@ final readonly class UiTypeImportValidator
             return ['valid' => false, 'value' => null, 'error' => $err];
         }
 
-        return ['valid' => true, 'value' => $sanitized, 'error' => null];
+        $normalized = PhoneNumberParserService::normalizeForStorage($value, null);
+
+        return ['valid' => true, 'value' => $normalized !== '' ? $normalized : $sanitized, 'error' => null];
     }
 
     /** @return array{valid: bool, value: mixed, error: string|null} */

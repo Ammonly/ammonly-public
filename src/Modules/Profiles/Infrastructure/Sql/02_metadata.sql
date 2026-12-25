@@ -249,7 +249,7 @@ INSERT INTO `s_core_profile_modules`
 (`profile_id`, `module_id`, `module_name`, `tier_id`, `can_view`, `can_create`,
  `can_edit`, `can_delete`, `can_export`, `can_import`)
 SELECT 2, `id`, `name`, 4, 1,
-       CASE WHEN `name` IN ('shop_orders', 'shop_cart', 'shop_inquiries', 'shop_checkout', 'shop_newsletter')
+       CASE WHEN `name` IN ('shop_orders', 'shop_cart', 'shop_inquiries', 'shop_checkout', 'shop_forms')
             THEN 1 ELSE 0 END,
        0, 0, 0, 0
 FROM `s_core_module_records`
@@ -268,7 +268,7 @@ SELECT 3, `id`, `name`, 4, 1, 1,
 FROM `s_core_module_records`
 WHERE `is_active` = 1
   AND `name` IN (
-    'shop_orders', 'shop_cart', 'shop_checkout', 'shop_inquiries', 'shop_newsletter',
+    'shop_orders', 'shop_cart', 'shop_checkout', 'shop_inquiries', 'shop_forms',
     'shop_product_chats', 'shop_tickets', 'shop_returns', 'shop_complaints'
   )
 ON DUPLICATE KEY UPDATE

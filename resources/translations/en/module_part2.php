@@ -126,4 +126,13 @@ return [
     'B2B Lead Submissions' => 'B2B Lead Submissions',
     'Storefront B2B lead and partner inquiry submissions synchronized with CRM via Panel' =>
         'Storefront B2B lead and partner inquiry submissions synchronized with CRM via Panel',
+    'forms' => 'Forms',
+    'Forms' => 'Forms',
+    'Form Submission' => 'Form Submission',
+    'shop_forms' => 'Storefront Forms',
+    'Storefront Forms' => 'Storefront Forms',
+    'Immutable append-only form submission, GDPR consent snapshot, and DOI event ledger' =>
+        'Immutable append-only form submission, GDPR consent snapshot, and DOI event ledger',
+    'Storefront CMS form submission Write-Only intake ledger synchronized via Panel Workflows' =>
+        'Storefront CMS form submission Write-Only intake ledger synchronized via Panel Workflows',
 ];

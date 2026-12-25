@@ -34,8 +34,6 @@ INSERT INTO `c_core_menu_records` (
     (3305, 3700, 3, 'carts', 'view', 'Carts', '/carts', 'bi bi-cart3', 10, 1, 1, 1),
     (3308, 3700, 3, 'inquiries', 'view', 'Inquiries', '/inquiries', 'bi bi-chat-square-text', 20, 1, 1, 1),
     (3720, 3700, 3, 'reviews', 'view', 'Product Reviews', '/reviews', 'bi bi-star-half', 25, 1, 1, 1),
-    (3710, 3700, 3, 'newsletter', 'view', 'Newsletter',
-     '/newsletter', 'bi bi-envelope-paper', 30, 1, 1, 1),
 
     -- 4. Sales (Sprzedaz)
     (3300, 3010, 3, 'group_sales', 'group', 'Sales', NULL, 'bi bi-briefcase', 400, 1, 1, 1),
@@ -87,6 +85,7 @@ INSERT INTO `c_core_menu_records` (
     (3160, 3900, 3, 'maps', 'view', 'Map', '/maps', 'bi bi-geo-alt', 10, 1, 1, 1),
     (3170, 3900, 3, 'notifications', 'view', 'Notifications', '/notifications', 'bi bi-bell', 20, 1, 1, 1),
     (3175, 3900, 3, 'user_mailboxes', 'view', 'Mailboxes', '/mailboxes', 'bi bi-inboxes', 30, 1, 1, 1),
+    (3190, 3900, 3, 'forms', 'view', 'Forms', '/forms', 'bi bi-ui-checks-grid', 35, 1, 1, 1),
     (3180, 3900, 3, 'comments', 'view', 'Comments', '/comments', 'bi bi-chat-left-text', 40, 1, 1, 1),
     (3185, 3900, 3, 'emails', 'view', 'Emails', '/emails', 'bi bi-envelope-at', 50, 1, 1, 1),
     (3150, 3900, 3, 'webmail', 'view', 'Mail', '/mail', 'bi bi-inboxes', 60, 1, 1, 1)
@@ -102,10 +101,10 @@ ON DUPLICATE KEY UPDATE
     `is_active` = VALUES(`is_active`);
 
 DELETE FROM `c_core_menu_records`
-WHERE `id` IN (3155, 3315, 3339, 3800, 3820, 3825)
+WHERE `id` IN (3155, 3315, 3339, 3710, 3800, 3820, 3825)
    OR `module_name` IN (
        'group_shop', 'group_inventory', 'shop_products', 'shop_categories',
-       'mail_reputation', 'mail_reputation_events', 'ksef_sync_logs', 'users'
+       'mail_reputation', 'mail_reputation_events', 'ksef_sync_logs', 'newsletter', 'users'
    )
    OR (`id` < 10000 AND (
        (`module_name` = 'user_mailboxes' AND `id` != 3175)

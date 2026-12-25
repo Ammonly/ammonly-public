@@ -143,7 +143,8 @@ final readonly class Relation360PortfolioHydrator
         );
 
         return [
-            'module_name' => $moduleName, 'record_id' => $recordId, 'timeline' => $timeline, 'capabilities' => $caps,
+            'module_name' => $moduleName, 'record_id' => $recordId, ...$this->extractLayoutViewFlags($viewConfig),
+            'timeline' => $timeline, 'capabilities' => $caps,
             'can_post_comment' => (bool) ($caps['actions']['can_comment'] ?? false),
             'timeline_actions' => $caps['actions'], 'hx_oob' => true,
         ];
@@ -304,10 +305,8 @@ final readonly class Relation360PortfolioHydrator
     }
 
     /**
-     * @param array<string, mixed>       $caps
-     * @param list<array<string, mixed>> $upcomingTasks
-     * @param list<array<string, mixed>> $peopleAndOrgs
-     * @return array<string, mixed>
+     * @param array<string, mixed> $caps @param list<array<string, mixed>> $upcomingTasks
+     * @param list<array<string, mixed>> $peopleAndOrgs @return array<string, mixed>
      */
     private function buildRightRailMeta(
         string $mod, int $id, array $caps, array $upcomingTasks, array $peopleAndOrgs, int $limit = 5,

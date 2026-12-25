@@ -249,6 +249,7 @@ final readonly class DefaultAiSchemaFactory
             7001 => '1:M Module Record Relation',
             7004 => 'User / Owner Relation',
             7005 => 'Co-owners Multi-User Relation',
+            7008 => 'Polymorphic Multi-Target Relation ("<target_module>:<id_or_name>", e.g. "partners:Acme")',
             8002 => 'Structured JSON Field',
         ];
     }

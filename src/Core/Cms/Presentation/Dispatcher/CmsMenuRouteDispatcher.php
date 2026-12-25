@@ -138,7 +138,7 @@ final readonly class CmsMenuRouteDispatcher
             'category_blog', 'category_list', 'category_tree_hub', 'category_faq', 'directory_cards' =>
                 $this->dispatchCategoryNode($route, $slug, $eid, $req),
             'featured_articles' => $this->cmsController->featuredArticles($req, $tid),
-            'landing_page', 'contact_card', 'tagged_items', 'archived_articles', 'smart_search' =>
+            'landing_page', 'contact_card', 'cms_form', 'tagged_items', 'archived_articles', 'smart_search' =>
                 $this->dispatchExtendedMenuTarget($route, $req),
             default => $this->moduleTargetDispatcher !== null
                 ? ($this->moduleTargetDispatcher)($route, $slug, $req)
@@ -162,6 +162,7 @@ final readonly class CmsMenuRouteDispatcher
         return match ($route->targetType()) {
             'landing_page'      => $this->cmsController->landingPage($req, $route, $tid),
             'contact_card'      => $this->cmsController->contactCard($req, $route, $tid),
+            'cms_form'          => $this->cmsController->cmsForm($req, $route, $tid),
             'tagged_items'      => $this->cmsController->taggedItems($req, $tagFilter, $tid),
             'archived_articles' => $this->cmsController->archivedArticles($req, null, null, $tid),
             'smart_search'      => $this->cmsController->smartSearch($req, $route, $tid),

@@ -30,7 +30,7 @@
         }
     }
     async function openBulkConfirmModal(moduleName, actionTypee) {
-        const selectedIds = await (globalThis.AmmonlyGridSelection?.getSelectedIds(moduleName) || []);
+        const selectedIds = (await globalThis.AmmonlyGridSelection?.getSelectedIds(moduleName)) || [];
         if (selectedIds.length === 0) {
             showToastNotification('warning', 'Please select records for this action.', 'No selection');
             return;
@@ -114,7 +114,7 @@
     }
 
     async function submitBulkAction(moduleName, actionTypee, updates = {}) {
-        const selectedIds = await (globalThis.AmmonlyGridSelection?.getSelectedIds(moduleName) || []);
+        const selectedIds = (await globalThis.AmmonlyGridSelection?.getSelectedIds(moduleName)) || [];
         if (selectedIds.length === 0) {
             showToastNotification('warning', __t('Please select records for this action.'), __t('No selection'));
             return;
@@ -173,7 +173,7 @@
     }
 
     async function openBulkMergeFromGrid(moduleName) {
-        const selectedIds = await (globalThis.AmmonlyGridSelection?.getSelectedIds(moduleName) || []);
+        const selectedIds = (await globalThis.AmmonlyGridSelection?.getSelectedIds(moduleName)) || [];
         if (selectedIds.length < 2) {
             showToastNotification('warning', 'Select at least 2 records to merge.', 'Merge Records');
             return;

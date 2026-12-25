@@ -199,15 +199,19 @@
         }
         const linkEl = trayEl.querySelector?.("[data-compare-tray-link]");
         if (linkEl) {
-            const base = trayEl.getAttribute("data-shop-base") || "/shop";
+            const base = sanitizeLocalUrl(trayEl.getAttribute("data-shop-base"), "/shop");
+            const fallbackUrl = sanitizeLocalUrl(`${base}/compare`, "/shop/compare");
             const url = state?.compare_url || (count > 0 ? `${base}/compare?ids=${ids.join(",")}` : `${base}/compare`);
-            linkEl.setAttribute("href", sanitizeLocalUrl(url, `${base}/compare`));
+            linkEl.setAttribute("href", sanitizeLocalUrl(url, fallbackUrl));
         }
     }
 
-    function sanitizeLocalUrl(raw, fallback) {
+    function sanitizeLocalUrl(raw, fallback = "/shop/compare") {
         const clean = String(raw || "").trim();
-        return clean.startsWith("/") && !clean.startsWith("//") ? clean : fallback;
+        if (!clean.startsWith("/") || clean.startsWith("//") || clean.startsWith("/\\")) {
+            return fallback;
+        }
+        try { return "/" + encodeURI(decodeURI(clean.slice(1))); } catch { return fallback; }
     }
 
     /**

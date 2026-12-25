@@ -23,9 +23,7 @@ use Exception;
 use PDO;
 
 /**
- * Authoritative `Persistent`-Tier Handler for On-Demand Newsletter Share-Grant Write-Backs
- * (`newsletter_subscribe_request`, `newsletter_confirm_submission`, `newsletter_unsubscribe_request`,
- * `newsletter_manage_submission`) — keeps zero 24h PII tokens on `On-Demand` DMZ tiers.
+ * Authoritative `Persistent`-Tier Handler for On-Demand Newsletter Share-Grant Write-Backs.
  */
 final readonly class SqlPersistentNewsletterAndInquiryVaultRepository
 {
@@ -43,7 +41,7 @@ final readonly class SqlPersistentNewsletterAndInquiryVaultRepository
     /** @param array<string, mixed> $payload */
     public function applyNewsletterSubscribeRequest(AppTier $tier, array $payload): ?int
     {
-        $table = $tier->moduleTable('newsletter');
+        $table = $tier->moduleTable('form_submissions');
         $email = strtolower(trim((string) ($payload['email'] ?? '')));
         $campaigns = self::normalizeStringList($payload['campaigns'] ?? []);
         if (!$this->isEligibleNewsletterTarget($table, $email) || $campaigns === []) {
@@ -67,7 +65,7 @@ final readonly class SqlPersistentNewsletterAndInquiryVaultRepository
     {
         $sel = trim((string) ($payload['grant_selector'] ?? ''));
         $gp = $this->consumeActiveNewsletterGrant($tier, $sel, 'newsletter_confirm');
-        $table = $tier->moduleTable('newsletter');
+        $table = $tier->moduleTable('form_submissions');
         $email = is_array($gp) ? strtolower(trim((string) ($gp['email'] ?? ''))) : '';
         $campaigns = is_array($gp) ? self::normalizeStringList($gp['campaigns'] ?? []) : [];
         if ($gp === null || $campaigns === [] || !$this->isEligibleNewsletterTarget($table, $email)) {
@@ -93,7 +91,7 @@ final readonly class SqlPersistentNewsletterAndInquiryVaultRepository
     /** @param array<string, mixed> $payload */
     public function applyNewsletterUnsubscribeLinkRequest(AppTier $tier, array $payload): ?int
     {
-        $table = $tier->moduleTable('newsletter');
+        $table = $tier->moduleTable('form_submissions');
         $email = strtolower(trim((string) ($payload['email'] ?? '')));
         if (!$this->isEligibleNewsletterTarget($table, $email)) {
             return null;
@@ -106,7 +104,7 @@ final readonly class SqlPersistentNewsletterAndInquiryVaultRepository
             return null;
         }
         $grant = $this->grantService->issueShareGrant($tier, [
-            'grant_kind' => 'newsletter_manage', 'target_module' => 'newsletter', 'target_record_id' => 0,
+            'grant_kind' => 'newsletter_manage', 'target_module' => 'forms', 'target_record_id' => 0,
             'allowed_actions' => ['view', 'newsletter_manage'], 'max_uses' => 1, 'expires_in_seconds' => 86400,
             'created_by' => $this->resolveDefaultUserId($tier),
             'resource_payload' => [
@@ -126,7 +124,7 @@ final readonly class SqlPersistentNewsletterAndInquiryVaultRepository
     {
         $sel = trim((string) ($payload['grant_selector'] ?? ''));
         $gp = $this->consumeActiveNewsletterGrant($tier, $sel, 'newsletter_manage');
-        $table = $tier->moduleTable('newsletter');
+        $table = $tier->moduleTable('form_submissions');
         $email = is_array($gp) ? strtolower(trim((string) ($gp['email'] ?? ''))) : '';
         if ($gp === null || !$this->isEligibleNewsletterTarget($table, $email)) {
             return null;
@@ -171,11 +169,8 @@ final readonly class SqlPersistentNewsletterAndInquiryVaultRepository
         return $out;
     }
 
-    /**
-     * @param list<string> $toConfirm
-     * @param array<string, array<string, mixed>> $latest
-     * @param array<string, mixed> $payload
-     */
+    /** @param list<string> $toConfirm @param array<string, array<string, mixed>> $latest
+     *  @param array<string, mixed> $payload */
     private function persistInitialSubscribedRows(
         string $table, string $email, array $toConfirm, array $latest, array $payload, int $actorId,
     ): ?int {
@@ -200,11 +195,8 @@ final readonly class SqlPersistentNewsletterAndInquiryVaultRepository
         return $lastId;
     }
 
-    /**
-     * @param list<string> $toConfirm
-     * @param array<string, mixed> $payload
-     * @return array{grant_uuid: string, grant_selector: string, envelope: string, expires_at: string}
-     */
+    /** @param list<string> $toConfirm @param array<string, mixed> $payload
+     *  @return array{grant_uuid: string, grant_selector: string, envelope: string, expires_at: string} */
     private function issueDoiShareGrant(
         AppTier $tier, string $email, array $toConfirm, array $payload, int $actorId,
     ): array {
@@ -212,7 +204,7 @@ final readonly class SqlPersistentNewsletterAndInquiryVaultRepository
         $ln = isset($payload['last_name']) ? mb_substr(trim((string) $payload['last_name']), 0, 64) : null;
         $ver = trim((string) ($payload['consent_version'] ?? '')) ?: ShopNewsletterService::CONSENT_VERSION;
         return $this->grantService->issueShareGrant($tier, [
-            'grant_kind' => 'newsletter_confirm', 'target_module' => 'newsletter', 'target_record_id' => 0,
+            'grant_kind' => 'newsletter_confirm', 'target_module' => 'forms', 'target_record_id' => 0,
             'allowed_actions' => ['view', 'newsletter_confirm'], 'max_uses' => 1,
             'expires_in_seconds' => $ttl, 'created_by' => $actorId,
             'resource_payload' => [
@@ -287,8 +279,10 @@ final readonly class SqlPersistentNewsletterAndInquiryVaultRepository
     private function hasBlockedNewsletterEmail(string $table, string $email): bool
     {
         $quoted = SqlIdentifierValidator::quote($table);
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
+        $tf = isset($cols['form_type']) ? " AND `form_type` = 'newsletter'" : '';
         $stmt = $this->pdo->prepare(
-            "SELECT 1 FROM {$quoted} WHERE LOWER(`email`) = :em AND `special_access` = 0 LIMIT 1"
+            "SELECT 1 FROM {$quoted} WHERE LOWER(`email`) = :em{$tf} AND `special_access` = 0 LIMIT 1"
         );
         $stmt->execute([':em' => $email]);
         $blocked = $stmt->fetchColumn() !== false;
@@ -300,18 +294,20 @@ final readonly class SqlPersistentNewsletterAndInquiryVaultRepository
     private function loadLatestNewsletterStatusMap(string $table, string $email): array
     {
         $quoted = SqlIdentifierValidator::quote($table);
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
+        $sc = isset($cols['submission_status']) ? 'submission_status' : 'newsletter_status';
+        $tf = isset($cols['form_type']) ? " AND `form_type` = 'newsletter'" : '';
         $stmt = $this->pdo->prepare(
-            "SELECT `id`, `campaign_public_name`, `newsletter_status`, `first_name`, `language_code` "
-            . "FROM {$quoted} WHERE LOWER(`email`) = :em AND `special_access` = 1 "
-            . "AND `newsletter_status` != 'error' ORDER BY `occurred_at` DESC, `id` DESC LIMIT 100"
+            "SELECT `id`, `campaign_public_name`, `{$sc}` AS `newsletter_status`, `first_name`, `language_code` "
+            . "FROM {$quoted} WHERE LOWER(`email`) = :em{$tf} AND `special_access` = 1 AND `{$sc}` != 'error' "
+            . 'ORDER BY `occurred_at` DESC, `id` DESC LIMIT 100'
         );
         $stmt->execute([':em' => $email]);
         $map = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $cmp = trim((string) ($row['campaign_public_name'] ?? ''));
-            $key = mb_strtolower($cmp, 'UTF-8');
-            if ($cmp !== '' && !isset($map[$key])) {
-                $map[$key] = $row;
+            if ($cmp !== '') {
+                $map[mb_strtolower($cmp, 'UTF-8')] ??= $row;
             }
         }
         return $map;
@@ -321,10 +317,13 @@ final readonly class SqlPersistentNewsletterAndInquiryVaultRepository
     private function insertNewsletterLedgerRow(string $table, array $values): int
     {
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
+        if (isset($values['newsletter_status'], $cols['submission_status'])) {
+            $values['submission_status'] = $values['newsletter_status'];
+        }
         $now = gmdate(self::TS_MICRO);
         $merged = [
-            'event_uuid' => self::generateUuidV4(), 'occurred_at' => $now,
-            'special_access' => 1, 'created_at' => $now, 'updated_at' => $now,
+            'event_uuid' => self::generateUuidV4(), 'form_key' => 'newsletter', 'form_type' => 'newsletter',
+            'occurred_at' => $now, 'special_access' => 1, 'created_at' => $now, 'updated_at' => $now,
         ] + $values;
         [$colSql, $phSql, $params] = [[], [], []];
         foreach ($merged as $col => $val) {
@@ -335,9 +334,8 @@ final readonly class SqlPersistentNewsletterAndInquiryVaultRepository
             }
         }
         $quoted = SqlIdentifierValidator::quote($table);
-        $this->pdo->prepare(
-            "INSERT INTO {$quoted} (" . implode(', ', $colSql) . ') VALUES (' . implode(', ', $phSql) . ')'
-        )->execute($params);
+        $sql = "INSERT INTO {$quoted} (" . implode(', ', $colSql) . ') VALUES (' . implode(', ', $phSql) . ')';
+        $this->pdo->prepare($sql)->execute($params);
         return (int) $this->pdo->lastInsertId();
     }
 
@@ -347,17 +345,14 @@ final readonly class SqlPersistentNewsletterAndInquiryVaultRepository
     ): void {
         try {
             $sender = $this->mailSender ?? new SystemMailSenderService($this->pdo, tablePrefix: $tier->prefix());
-            $mailer = new ShopNewsletterMailerService(
-                $sender, new ShopNewsletterTokenService(pdo: $this->pdo, tier: $tier), new StorefrontConfigService()
-            );
+            $tokSvc = new ShopNewsletterTokenService(pdo: $this->pdo, tier: $tier);
+            $mailer = new ShopNewsletterMailerService($sender, $tokSvc, new StorefrontConfigService());
             $email = strtolower(trim((string) ($meta['email'] ?? '')));
             $fn = trim((string) ($meta['first_name'] ?? ''));
             $loc = trim((string) ($meta['language_code'] ?? 'en')) ?: 'en';
             $host = is_string($meta['request_host'] ?? null) ? $meta['request_host'] : null;
-            $tok = 'share:' . $envelope;
-            $isDoi
-                ? $mailer->sendDoiConfirmationEmail($email, $fn, $tok, $campaigns, $loc, $host)
-                : $mailer->sendUnsubscribeConfirmationEmail($email, $fn, $tok, $campaigns, $loc, $host);
+            $isDoi ? $mailer->sendDoiConfirmationEmail($email, $fn, 'share:' . $envelope, $campaigns, $loc, $host)
+                : $mailer->sendUnsubscribeConfirmationEmail($email, $fn, 'share:' . $envelope, $campaigns, $loc, $host);
         } catch (Exception $e) {
             error_log('[SqlPersistentNewsletterAndInquiryVaultRepository] Mail dispatch skipped: ' . $e->getMessage());
         }
@@ -367,28 +362,30 @@ final readonly class SqlPersistentNewsletterAndInquiryVaultRepository
     {
         return (new SqlPersistentShareGrantRepository($this->pdo))->resolveDefaultUserId($tier);
     }
+
     private static function encodeNullableJson(mixed $raw): ?string
     {
-        $encoded = is_array($raw) ? json_encode($raw, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : false;
-        return is_string($encoded) ? $encoded : null;
+        $enc = is_array($raw) ? json_encode($raw, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : false;
+        return is_string($enc) ? $enc : null;
     }
+
     /** @return list<string> */
     private static function normalizeStringList(mixed $raw): array
     {
         $out = [];
         foreach (is_array($raw) ? $raw : [] as $item) {
-            $clean = is_scalar($item) ? trim((string) $item) : '';
-            if ($clean !== '') {
-                $out[] = mb_substr($clean, 0, 191);
+            if (is_scalar($item) && trim((string) $item) !== '') {
+                $out[] = mb_substr(trim((string) $item), 0, 191);
             }
         }
         return array_values(array_unique($out));
     }
     private static function maskEmail(string $email): string
     {
-        $parts = explode('@', strtolower(trim($email)), 2);
-        return count($parts) === 2 ? substr($parts[0], 0, min(2, strlen($parts[0]))) . '***@' . $parts[1] : '***';
+        $p = explode('@', strtolower(trim($email)), 2);
+        return count($p) === 2 ? substr($p[0], 0, min(2, strlen($p[0]))) . '***@' . $p[1] : '***';
     }
+
     private static function generateUuidV4(): string
     {
         $b = random_bytes(16);

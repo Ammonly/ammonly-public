@@ -19,13 +19,6 @@
         else n.textContent = "";
     }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    const escapeHtml = (v) => (globalThis.AmmonlyMapIcons?.escapeHtml || globalThis.AmmonlyUtils?.escapeHtml)?.(v)
-        ?? String(v ?? "")
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#39;");
     const notify = (msg, type = "warning") => {
         if (typeof globalThis.showToast === "function") {
             globalThis.showToast(msg, type);

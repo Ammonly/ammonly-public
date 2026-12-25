@@ -287,7 +287,7 @@ final class SqlShopSyncOutboxRepository implements ShopSyncOutboxRepositoryInter
         return match (strtolower(trim($entityType))) {
             'shop_order'        => 'shop_orders',
             'shop_inquiry'      => 'shop_inquiries',
-            'shop_lead'         => 'shop_leads',
+            'shop_form'         => 'shop_forms',
             'shop_quote'        => 'shop_quotes',
             'shop_ticket'       => 'shop_tickets',
             'shop_complaint'    => 'shop_complaints',

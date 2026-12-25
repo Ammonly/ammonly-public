@@ -100,24 +100,21 @@ final readonly class LocalTierSyncOutboxInboxService
             }
 
             $correlated = null;
-            if ($normalizedModule === 'shop_leads' && $tier === AppTier::crm()) {
-                $leadResult = $this->executeShopLeadMutationInContext(
-                    $uuid,
-                    $targetRecordId,
-                    $sourceRecordId,
-                    $payload
+            if (in_array($normalizedModule, ['shop_forms', 'forms'], true) && $tier === AppTier::crm()) {
+                $formResult = $this->executeShopFormMutationInContext(
+                    $uuid, $targetRecordId, $sourceRecordId, $payload
                 );
-                $localId = $leadResult['inquiry_id'];
-                $correlated = $leadResult;
+                $localId = (int) ($formResult['form_submission_id'] ?? 0);
+                $correlated = $formResult;
             } else {
-                $localId = $this->executeLocalMutationInContext(
-                    $tier,
-                    $normalizedModule,
-                    $operation,
-                    $targetRecordId,
-                    $sourceRecordId,
-                    $payload
-                );
+                $localId = $this->executeLocalMutationInContext($tier, $normalizedModule, [
+                    'operation'           => $operation,
+                    'target_record_id'    => $targetRecordId,
+                    'source_record_id'    => $sourceRecordId,
+                    'source_tier_id'      => $sourceTierId,
+                    'conflict_resolution' => (string) ($body['conflict_resolution'] ?? 'crm_wins'),
+                    'payload'             => $payload,
+                ]);
             }
             $inbox->markApplied($uuid, $localId);
             $this->commitIfStarted($startedTx);
@@ -146,15 +143,6 @@ final readonly class LocalTierSyncOutboxInboxService
     public function acknowledgeOutbox(AppTier $tier, array $ackedUuids, array $failedErrorsByUuid = []): int
     {
         $updated = (new SqlCoreSyncOutboxRepository($this->pdo, $tier))->acknowledge($ackedUuids, $failedErrorsByUuid);
-        if ($tier->isStorefront() && ($ackedUuids !== [] || $failedErrorsByUuid !== [])) {
-            $leadRepo = new SqlShopLeadSubmissionRepository($this->pdo, $tier);
-            foreach ($ackedUuids as $uuid) {
-                $leadRepo->markSyncOutcomeByEventUuid($uuid, 'synced');
-            }
-            foreach (array_keys($failedErrorsByUuid) as $failedUuid) {
-                $leadRepo->markSyncOutcomeByEventUuid((string) $failedUuid, 'failed');
-            }
-        }
         if ($ackedUuids !== []) {
             (new PostSyncEvictionService($this->pdo))->evictAfterOutboxAck($tier, $ackedUuids);
         }
@@ -162,35 +150,21 @@ final readonly class LocalTierSyncOutboxInboxService
         return $updated;
     }
 
-    private function beginTransactionIfNeeded(): bool
-    {
-        if ($this->pdo->inTransaction()) {
-            return false;
-        }
+    private function beginTransactionIfNeeded(): bool {
+        if ($this->pdo->inTransaction()) { return false; }
         $this->pdo->beginTransaction();
-
         return true;
     }
-
-    private function commitIfStarted(bool $startedTx): void
-    {
-        if ($startedTx && $this->pdo->inTransaction()) {
-            $this->pdo->commit();
-        }
+    private function commitIfStarted(bool $startedTx): void {
+        if ($startedTx && $this->pdo->inTransaction()) { $this->pdo->commit(); }
     }
-
-    private function rollbackIfStarted(bool $startedTx): void
-    {
-        if ($startedTx && $this->pdo->inTransaction()) {
-            $this->pdo->rollBack();
-        }
+    private function rollbackIfStarted(bool $startedTx): void {
+        if ($startedTx && $this->pdo->inTransaction()) { $this->pdo->rollBack(); }
     }
 
     /** @return array{event_uuid: string, status: string, local_record_id: ?int} */
     private function buildDuplicateResponse(
-        SqlCoreSyncInboxRepository $inbox,
-        string $uuid,
-        string $payloadHash,
+        SqlCoreSyncInboxRepository $inbox, string $uuid, string $payloadHash
     ): array {
         $existing = $inbox->findByEventUuid($uuid);
         $storedHash = is_array($existing) ? (string) ($existing['payload_hash'] ?? '') : '';
@@ -211,80 +185,64 @@ final readonly class LocalTierSyncOutboxInboxService
         ];
     }
 
-    /**
-     * @param array<string, mixed> $payload
-     * @return array{inquiry_id: int, contact_id: ?int, partner_id: ?int, company_id: ?int, campaign_id: ?int}
-     */
-    private function executeShopLeadMutationInContext(
-        string $eventUuid,
-        ?int $targetRecordId,
-        int $sourceRecordId,
-        array $payload,
+    /** @param array<string, mixed> $payload @return array<string, mixed> */
+    private function executeShopFormMutationInContext(
+        string $eventUuid, ?int $targetRecordId, int $sourceRecordId, array $payload
     ): array {
-        SyncExecutionContext::enter('inquiries', $targetRecordId ?? $sourceRecordId);
+        SyncExecutionContext::enter('forms', $targetRecordId ?? $sourceRecordId);
         try {
-            return (new ShopLeadSubmissionSyncTargetHandler($this->pdo))
-                ->applyLeadPayload($payload, $eventUuid, $targetRecordId);
+            return (new FormSubmissionSyncTargetHandler($this->pdo))
+                ->applyFormSubmissionPayload($payload, $eventUuid, $targetRecordId);
         } finally {
-            SyncExecutionContext::leave('inquiries', $targetRecordId ?? $sourceRecordId);
+            SyncExecutionContext::leave('forms', $targetRecordId ?? $sourceRecordId);
         }
     }
 
-    /** @param array<string, mixed> $payload */
-    private function executeLocalMutationInContext(
-        AppTier $tier,
-        string $moduleName,
-        string $operation,
-        ?int $targetRecordId,
-        int $sourceRecordId,
-        array $payload,
-    ): ?int {
-        SyncExecutionContext::enter($moduleName, $targetRecordId ?? $sourceRecordId);
+    /** @param array<string, mixed> $cmd */
+    private function executeLocalMutationInContext(AppTier $tier, string $moduleName, array $cmd): ?int
+    {
+        $lockId = $cmd['target_record_id'] ?? $cmd['source_record_id'];
+        SyncExecutionContext::enter($moduleName, $lockId);
         try {
-            return $this->mutateLocalRecord($tier, $moduleName, $operation, $targetRecordId, $payload);
+            $special = $this->specialApplier->tryApplySpecialMutation(
+                $tier,
+                $moduleName,
+                $cmd['operation'],
+                $cmd['target_record_id'],
+                $cmd['payload'],
+                $this->crudService !== null
+            );
+
+            return $special['handled']
+                ? $special['local_id']
+                : $this->mutateCrudServiceRecord($tier, $moduleName, $cmd);
         } finally {
-            SyncExecutionContext::leave($moduleName, $targetRecordId ?? $sourceRecordId);
+            SyncExecutionContext::leave($moduleName, $lockId);
         }
     }
 
-    /** @param array<string, mixed> $payload */
-    private function mutateLocalRecord(
-        AppTier $tier,
-        string $moduleName,
-        string $operation,
-        ?int $targetRecordId,
-        array $payload,
-    ): ?int {
-        $special = $this->specialApplier->tryApplySpecialMutation(
-            $tier,
-            $moduleName,
-            $operation,
-            $targetRecordId,
-            $payload,
-            $this->crudService !== null
-        );
-        if ($special['handled']) {
-            return $special['local_id'];
-        }
-
-        return $this->mutateCrudServiceRecord($tier, $moduleName, $operation, $targetRecordId, $payload);
-    }
-
-    /** @param array<string, mixed> $payload */
-    private function mutateCrudServiceRecord(
-        AppTier $tier,
-        string $moduleName,
-        string $operation,
-        ?int $targetRecordId,
-        array $payload,
-    ): ?int {
+    /**
+     * @param array{
+     *     operation: string,
+     *     target_record_id: ?int,
+     *     source_tier_id: int,
+     *     conflict_resolution: string,
+     *     payload: array<string, mixed>
+     * } $cmd
+     */
+    private function mutateCrudServiceRecord(AppTier $tier, string $moduleName, array $cmd): ?int
+    {
+        $targetRecordId = $cmd['target_record_id'];
         if ($this->crudService === null) {
             return $targetRecordId;
         }
+        $operation = $cmd['operation'];
+        $payload = $cmd['payload'];
         $sysCtx = PermissionContext::createSuperuser(actorTierId: $tier->tierId());
         $cleanPayload = $this->stripInternalHydrationKeys($payload);
         $tierPayload = ['_level' => $tier->value] + $cleanPayload;
         $resultId = $targetRecordId;
+
         if ($operation === 'delete') {
             if (
                 $targetRecordId !== null
@@ -299,7 +257,15 @@ final readonly class LocalTierSyncOutboxInboxService
         ) {
             $this->crudService->update($moduleName, $targetRecordId, $tierPayload, $sysCtx);
         } else {
-            $resultId = $this->crudService->create($moduleName, $tierPayload, $sysCtx);
+            $resultId = (new SyncDuplicateConflictResolverService($this->pdo))->createOrLinkViaCrud(
+                $this->crudService,
+                $tier,
+                $moduleName,
+                $cleanPayload,
+                $sysCtx,
+                $cmd['source_tier_id'],
+                $cmd['conflict_resolution']
+            );
         }
         $this->specialApplier->bindHydratedRecordToLeaseIfRequested($tier, $moduleName, $resultId, $payload);
 

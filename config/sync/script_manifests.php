@@ -57,17 +57,13 @@ return [
             $mapField('crm.companies.name <-> helpdesk.companies.name', 'name', 'name', 'Full company name'),
             $mapField(
                 'crm.companies.tax_identifier <-> helpdesk.companies.tax_identifier',
-                'tax_identifier',
-                'tax_identifier',
-                'Tax identification number (VAT / NIP)'
+                'tax_identifier', 'tax_identifier', 'Tax identification number (VAT / NIP)'
             ),
             $mapField('crm.companies.email <-> helpdesk.companies.email', 'email', 'email', 'Corporate email'),
             $mapField('crm.companies.phone <-> helpdesk.companies.phone', 'phone', 'phone', 'HQ phone number'),
             $mapField(
                 'crm.companies.special_access <-> helpdesk.companies.special_access',
-                'special_access',
-                'special_access',
-                'Lifecycle state (1=Available, 2=Archived, 3=Deleted)'
+                'special_access', 'special_access', 'Lifecycle state (1=Available, 2=Archived, 3=Deleted)'
             ),
         ],
         'special_mechanisms' => [
@@ -106,43 +102,26 @@ return [
         ],
         'field_mappings' => [
             $mapField('crm.tickets.subject <-> helpdesk.tickets.subject', 'subject', 'subject', 'Subject'),
-            $mapField(
-                'crm.tickets.description <-> helpdesk.tickets.description',
-                'description',
-                'description',
-                'Detailed technical ticket description'
-            ),
+            $mapField('crm.tickets.description <-> helpdesk.tickets.description', 'description', 'description', 'Body'),
             $mapField(
                 'crm.tickets.ticket_status <-> helpdesk.tickets.ticket_status | @status_dictionary_map',
-                'ticket_status',
-                'ticket_status',
-                'Ticket status dictionary mapping',
-                'bidirectional',
-                'status_dictionary_map'
+                'ticket_status', 'ticket_status', 'Ticket status dictionary mapping',
+                'bidirectional', 'status_dictionary_map'
             ),
             $mapField(
                 'crm.tickets.priority <-> helpdesk.tickets.priority | @priority_dictionary_map',
-                'priority',
-                'priority',
-                'SLA priority mapping (low, normal, high, urgent)',
-                'bidirectional',
-                'priority_dictionary_map'
+                'priority', 'priority', 'SLA priority mapping (low, normal, high, urgent)',
+                'bidirectional', 'priority_dictionary_map'
             ),
             $mapField(
                 'crm.tickets.company_id <-> helpdesk.tickets.company_id | @identity_map_lookup',
-                'company_id',
-                'company_id',
-                'Company foreign key translation via p_core_sync_identity_map',
-                'bidirectional',
-                'identity_map_lookup'
+                'company_id', 'company_id', 'Company foreign key translation via p_core_sync_identity_map',
+                'bidirectional', 'identity_map_lookup'
             ),
             $mapField(
                 'crm.tickets.contact_id > helpdesk.tickets.co_owners | @contact_to_helpdesk_user',
-                'contact_id',
-                'co_owners',
-                'Converts CRM contact into Helpdesk portal co-owner user',
-                'crm_to_helpdesk',
-                'contact_to_helpdesk_user'
+                'contact_id', 'co_owners', 'Converts CRM contact into Helpdesk portal co-owner user',
+                'crm_to_helpdesk', 'contact_to_helpdesk_user'
             ),
         ],
         'special_mechanisms' => [
@@ -343,25 +322,25 @@ return [
         'source_tier'   => 'crm',
         'target_tier'   => 'shop',
         'title'         => '6. Multi-Category Newsletter & Preferences (CRM <-> Shop)',
-        'source_module' => 'newsletter',
-        'target_module' => 'shop_newsletter',
+        'source_module' => 'forms',
+        'target_module' => 'shop_forms',
         'description'   => 'Replicates newsletter_category (#221) dictionary values and merges per-category '
-            . 'opt-in/opt-out states (CRDT LWW-Element-Set) across Storefronts and CRM.',
+            . 'opt-in/opt-out states (CRDT LWW-Element-Set) across Storefronts and CRM Forms (#145).',
         'declarative_rules' => [
             'panel.picklists.newsletter_category > shop.picklists.newsletter_category',
-            'shop.shop_newsletter.email <-> crm.newsletter.email',
-            'shop.shop_newsletter.categories <-> crm.newsletter.categories | @crdt_lww_set_merge',
-            'shop.shop_newsletter.status <-> crm.newsletter.newsletter_status | @category_status_invariant',
+            'shop.shop_forms.email <-> crm.forms.email',
+            'shop.shop_forms.campaign_public_name <-> crm.forms.campaign_public_name',
+            'shop.shop_forms.submission_status <-> crm.forms.submission_status | @category_status_invariant',
         ],
         'field_mappings' => [
-            $mapField('shop.shop_newsletter.email <-> crm.newsletter.email', 'email', 'email', 'Email'),
+            $mapField('shop.shop_forms.email <-> crm.forms.email', 'email', 'email', 'Email'),
             $mapField(
-                'shop.shop_newsletter.categories <-> crm.newsletter.categories | @crdt_lww_set_merge',
-                'categories',
-                'categories',
-                'Selected topic categories',
+                'shop.shop_forms.campaign_public_name <-> crm.forms.campaign_public_name',
+                'campaign_public_name',
+                'campaign_public_name',
+                'Selected newsletter campaign public name',
                 'bidirectional',
-                'crdt_lww_set_merge'
+                'direct'
             ),
         ],
         'special_mechanisms' => [
@@ -369,6 +348,47 @@ return [
                 'crdt_category_opt_out_safety',
                 'CRDT Per-Category Merge & Opt-Out Safety',
                 'Merges multi-node category states and auto-links CRM Contact/Company/Partner by email.'
+            ),
+        ],
+    ],
+    'FormSubmissionCrossTierSyncScript' => [
+        'script_key'    => 'FormSubmissionCrossTierSyncScript',
+        'source_tier'   => 'shop',
+        'target_tier'   => 'crm',
+        'title'         => '7. Declarative CMS Form Submissions & GDPR Snapshots (Shop -> CRM Forms)',
+        'source_module' => 'shop_forms',
+        'target_module' => 'forms',
+        'description'   => 'Replicates Write-Only CMS form submissions and SHA-256 frozen GDPR consent '
+            . 'snapshots to CRM Forms (#145) with post-ACK PII eviction and decoupled #65 Workflow materialization.',
+        'declarative_rules' => [
+            'shop.shop_forms.event_uuid > crm.forms.event_uuid',
+            'shop.shop_forms.form_key > crm.forms.form_key',
+            'shop.shop_forms.form_type > crm.forms.form_type',
+            'shop.shop_forms.consents_json > crm.forms.consents_json',
+            'shop.shop_forms.payload_json > crm.forms.payload_json',
+            'shop.shop_forms.context_json > crm.forms.context_json',
+        ],
+        'field_mappings' => [
+            $mapField(
+                'shop.shop_forms.form_key > crm.forms.form_key',
+                'form_key', 'form_key', 'Form key', 'shop_to_crm'
+            ),
+            $mapField('shop.shop_forms.email > crm.forms.email', 'email', 'email', 'Submitter email', 'shop_to_crm'),
+            $mapField(
+                'shop.shop_forms.consents_json > crm.forms.consents_json',
+                'consents_json', 'consents_json', 'Frozen SHA-256 GDPR consent wording snapshot', 'shop_to_crm'
+            ),
+        ],
+        'special_mechanisms' => [
+            $mechanism(
+                'post_ack_pii_eviction',
+                'On-Demand Write-Only Post-ACK PII Eviction',
+                'Purges PII from s_mod_form_submissions_records after CRM inbox acknowledgement.'
+            ),
+            $mechanism(
+                'decoupled_workflow_materialization',
+                'Decoupled #65 Workflow Entity Materialization',
+                'Triggers CRM Forms workflows to materialize Lead, Contact, Inquiry, or Ticket records.'
             ),
         ],
     ],

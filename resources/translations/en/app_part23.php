@@ -261,9 +261,9 @@ return [
     'r360_block_status_label' => 'Filter by status',
     'r360_block_status_all' => 'All statuses',
     'r360_block_limit_label' => 'Default displayed records',
-    'r360_block_columns_label' => 'Single-row columns (max 3)',
+    'r360_block_columns_label' => 'Additional columns (max 3)',
     'r360_block_columns_hint' =>
-        'Select up to 3 fields displayed on a single line (or inherit columns from selected filter).',
+        'Primary record link is always in column 1. Select up to 3 extra columns (e.g. job title, email, phone).',
     'r360_block_settings_saved' => 'Related block settings saved.',
     'r360_block_settings_reset' => 'Default block settings restored.',
     'r360_empty_filtered_block' => 'No records match the active filter criteria.',

@@ -95,7 +95,7 @@
             return;
         }
 
-        const selectedIds = await (globalThis.AmmonlyGridSelection?.getSelectedIds(moduleName) || []);
+        const selectedIds = (await globalThis.AmmonlyGridSelection?.getSelectedIds(moduleName)) || [];
         if (selectedIds.length === 0) {
             showToastNotification(
                 'warning',

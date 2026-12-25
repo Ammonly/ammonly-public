@@ -80,8 +80,8 @@ final readonly class ViewTemplatePackageUpserter
     ): void {
         $table = SqlIdentifierValidator::quote($rawTable);
         $verb = self::SQL_INSERT;
-        $hasId = isset($tpl['id']) && (int) $tpl['id'] > 0;
-        [$idCol, $idVal] = $hasId ? [self::SQL_ID_COL, self::SQL_ID_PARAM] : ['', ''];
+        $safeId = $this->resolveSafeTargetId($table, $code, $tpl['id'] ?? null);
+        [$idCol, $idVal] = $safeId !== null ? [self::SQL_ID_COL, self::SQL_ID_PARAM] : ['', ''];
         [$styleCols, $styleVals, $styleParams] = $this->resolveOptionalStyleSql(
             $tpl,
             $colFlags['style'],
@@ -112,8 +112,26 @@ final readonly class ViewTemplatePackageUpserter
             ':act' => !array_key_exists('is_active', $tpl) || !empty($tpl['is_active']) ? 1 : 0,
             ':uid1' => $userId,
             ':uid2' => $userId,
-        ] + $styleParams + $richParams + ($hasId ? [':id' => (int) $tpl['id']] : []);
+        ] + $styleParams + $richParams + ($safeId !== null ? [':id' => $safeId] : []);
         $this->pdo->prepare($sql)->execute($params);
+    }
+
+    private function resolveSafeTargetId(string $table, string $code, mixed $rawId): ?int
+    {
+        $byCode = $this->pdo->prepare("SELECT `id` FROM {$table} WHERE `code` = :lookup_code LIMIT 1");
+        $byCode->execute([':lookup_code' => $code]);
+        $existingId = $byCode->fetchColumn();
+        if (is_numeric($existingId) && (int) $existingId > 0) {
+            return (int) $existingId;
+        }
+        $desiredId = is_numeric($rawId) ? (int) $rawId : 0;
+        if ($desiredId <= 0) {
+            return null;
+        }
+        $byId = $this->pdo->prepare("SELECT 1 FROM {$table} WHERE `id` = :lookup_id LIMIT 1");
+        $byId->execute([':lookup_id' => $desiredId]);
+
+        return $byId->fetchColumn() === false ? $desiredId : null;
     }
 
     /**

@@ -13,6 +13,7 @@ use App\Core\Cms\Application\Service\CategoryHierarchyRouter;
 use App\Core\Cms\Domain\Contract\CategoryNodeInterface;
 use App\Core\Cms\Domain\Contract\MenuRouteNodeInterface;
 use App\Core\Cms\Domain\Contract\PageNodeInterface;
+use App\Core\Cms\Domain\Model\CmsFormSchemaDefinition;
 use App\Core\Cms\Domain\Model\MenuPresentationParamsDto;
 use App\Core\Http\Application\Service\FileDownloadService;
 use App\Core\Security\Sanitizer\HtmlSanitizerService;
@@ -186,6 +187,54 @@ final readonly class CmsExtendedViewsAssembler
             'page_title'          => $title,
             'canonical_url'       => $canonical,
             'schema_json_ld'      => $jsonLd,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed>|null $powChallenge
+     * @return array<string, mixed>
+     */
+    public function buildCmsFormContext(
+        ?PageNodeInterface $page,
+        ?MenuRouteNodeInterface $route,
+        string $basePrefix,
+        string $locale = 'en',
+        ?string $privacyHref = null,
+        ?array $powChallenge = null,
+        bool $isStorefront = true,
+    ): array {
+        $pres = MenuPresentationParamsDto::fromMixed($route?->routeParams());
+        $slug = $page?->pageSlug() ?: 'contact-form';
+        $schema = CmsFormSchemaDefinition::fromPageNode($page, $slug);
+        $effLang = ($locale !== '*' && $locale !== '') ? strtolower(substr($locale, 0, 2)) : 'en';
+        $title = $route?->metaTitle() ?: ($page?->pageTitle() ?: 'Form');
+        $prefix = rtrim($basePrefix, '/');
+        $routeSuffix = $route?->routeUrl() ?: ('/' . rawurlencode($slug));
+        $canonical = str_starts_with($routeSuffix, $prefix . '/') ? $routeSuffix : ($prefix . $routeSuffix);
+        $submitUrl = $isStorefront
+            ? ($prefix . '/forms/' . rawurlencode($slug) . '/submit')
+            : ($prefix . '/cms/forms/' . rawurlencode($slug) . '/submit');
+        $rawHtml = $page?->pageContent() ?? '';
+
+        return [
+            'page'                => $page,
+            'contentHtml'         => $rawHtml !== '' ? HtmlSanitizerService::sanitizeRichText($rawHtml) : '',
+            'cms_form_schema'     => $schema,
+            'cms_form_public'     => $schema->toPublicRenderArray($effLang),
+            'form_submit_url'     => $submitUrl,
+            'privacy_href'        => $privacyHref ?? ($prefix . '/privacy-policy'),
+            'pow_challenge'       => $powChallenge,
+            'current_locale'      => $effLang,
+            'presentation_params' => $pres,
+            'menu_route'          => $route,
+            'page_title'          => $title,
+            'meta_description'    => CmsSeoMetaHelper::coalesceNullable([
+                $route?->metaDescription(), $page?->pageMetaDescription(), $page?->pageExcerpt(),
+            ]),
+            'canonical_url'       => $canonical,
+            'schema_json_ld'      => $this->schemaBuilder?->buildContactPageJsonLd(
+                $title, $page?->pageExcerpt(), $canonical, $pres->toArray()
+            ) ?? '',
         ];
     }
 

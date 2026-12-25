@@ -8,28 +8,25 @@ namespace App\Modules\User\Presentation\Api;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Security\Mfa\ProfileMfaPolicyCheckerInterface;
-use App\Core\Security\Mfa\WebAuthn\WebAuthnCeremonyServiceInterface;
-use App\Core\Security\Mfa\WebAuthn\WebAuthnCredentialRepositoryInterface;
+use App\Core\Security\Mfa\{
+    ProfileMfaPolicyCheckerInterface, WebAuthn\WebAuthnCeremonyServiceInterface,
+    WebAuthn\WebAuthnCredentialRepositoryInterface
+};
+use App\Core\Security\Password\PasswordTimingEqualizer;
 use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Security\Application\Service\AccountLockoutManager;
-use App\Modules\User\Application\DTO\LoginRequestDto;
-use App\Modules\User\Application\Service\PasswordResetServiceInterface;
-use App\Modules\User\Application\Service\UserMfaDeviceServiceInterface;
-use App\Modules\User\Domain\Model\AuthAttemptLog;
-use App\Modules\User\Domain\Model\AuthFailureReason;
-use App\Modules\User\Domain\Model\User;
-use App\Modules\User\Domain\Repository\PasswordHashUpgradableRepositoryInterface;
-use App\Modules\User\Domain\Repository\UserRepositoryInterface;
-use App\Modules\User\Domain\Security\PasswordVerifierInterface;
-use App\Shared\Infrastructure\Http\ApiResponseTrait;
-use App\Shared\Infrastructure\Validation\RequestValidationService;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
+use App\Modules\User\Application\{
+    DTO\LoginRequestDto, Service\PasswordResetServiceInterface, Service\UserMfaDeviceServiceInterface
+};
+use App\Modules\User\Domain\{
+    Model\AuthAttemptLog, Model\AuthFailureReason, Model\User,
+    Repository\PasswordHashUpgradableRepositoryInterface, Repository\UserRepositoryInterface,
+    Security\PasswordVerifierInterface
+};
+use App\Shared\Infrastructure\{Http\ApiResponseTrait, Validation\RequestValidationService};
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 use Yiisoft\Session\SessionInterface;
-use App\Core\Security\Password\PasswordTimingEqualizer;
 
 /**
  * Authentication REST API Controller (`/api/v1/auth/*`).
@@ -46,6 +43,7 @@ final readonly class AuthApiController
     private AuthUserContextResolver $userContextResolver;
     private AuthPasswordResetDelegate $passwordResetDelegate;
     private AuthMfaDelegate $mfaDelegate;
+    private AuthSessionStatusDelegate $sessionStatusDelegate;
 
     public function __construct(
         private ResponseFactoryInterface $responseFactory,
@@ -72,6 +70,9 @@ final readonly class AuthApiController
             $this->responseFactory, $this->mfaTicketManager, $this->mfaService, $this->userRepository,
             $this->userContextResolver, $this->validationService, $this->lockoutManager,
             $this->webAuthnCeremonyService, null, $this->session
+        );
+        $this->sessionStatusDelegate = new AuthSessionStatusDelegate(
+            $this->responseFactory, $this->userContextResolver, $this->session
         );
     }
 
@@ -185,19 +186,14 @@ final readonly class AuthApiController
     }
 
     private function processAuthenticatedUser(
-        ServerRequestInterface $request,
-        User $user,
-        string $loginInput
+        ServerRequestInterface $request, User $user, string $loginInput
     ): ResponseInterface {
         $userId = (int) $user->getId();
         $tier = $this->resolveTier($request);
         $methods = $this->resolveEnrolledMfaMethods($user);
         if ($methods === null) {
-            return $this->jsonError(
-                $this->responseFactory,
-                'Multi-factor authentication verification is temporarily unavailable.',
-                503
-            );
+            $err = 'Multi-factor authentication verification is temporarily unavailable.';
+            return $this->jsonError($this->responseFactory, $err, 503);
         }
 
         if ($methods !== []) {
@@ -264,7 +260,6 @@ final readonly class AuthApiController
         $basePath = is_string($baseAttr)
             ? rtrim($baseAttr, '/')
             : rtrim($tier->baseUri($request->getUri()->getHost()), '/');
-
         return $basePath . '/profile?mfa_setup=1';
     }
 
@@ -276,6 +271,12 @@ final readonly class AuthApiController
 
     public function resetPassword(ServerRequestInterface $request): ResponseInterface
     { return $this->passwordResetDelegate->resetPassword($request, $this->passwordResetService); }
+
+    public function sessionStatus(ServerRequestInterface $request): ResponseInterface
+    { return $this->sessionStatusDelegate->status($request); }
+
+    public function sessionKeepalive(ServerRequestInterface $request): ResponseInterface
+    { return $this->sessionStatusDelegate->keepalive($request); }
 
     /** Handles API logout request, records logout audit telemetry, and destroys server-side session state. */
     public function logout(?ServerRequestInterface $request = null): ResponseInterface

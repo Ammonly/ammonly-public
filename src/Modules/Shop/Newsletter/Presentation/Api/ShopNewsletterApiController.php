@@ -46,12 +46,21 @@ final readonly class ShopNewsletterApiController extends AbstractTierApiControll
     public function subscribe(ServerRequestInterface $request): ResponseInterface
     {
         $validation = $this->validateDto($request, ShopNewsletterSubscribeDto::class);
-        if (!$validation->isValid || !$validation->dto instanceof ShopNewsletterSubscribeDto) {
+        $engineCheck = $validation->dto instanceof ShopNewsletterSubscribeDto
+            ? $validation->dto->validateViaFieldEngine()
+            : null;
+        if (
+            !$validation->isValid
+            || !$validation->dto instanceof ShopNewsletterSubscribeDto
+            || ($engineCheck !== null && !$engineCheck->isValid)
+        ) {
+            $fallbackErrors = $engineCheck !== null ? $engineCheck->errors : [];
+
             return $this->jsonError(
                 $this->responseFactory,
                 'Invalid newsletter subscription payload.',
                 422,
-                $validation->errors
+                $validation->errors !== [] ? $validation->errors : $fallbackErrors
             );
         }
         if (!$this->verifyOptionalPow($validation->dto->powPayload)) {

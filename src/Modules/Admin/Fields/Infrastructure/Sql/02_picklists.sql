@@ -56,6 +56,8 @@ VALUES
  10, 'secondary', 'bi bi-slash-circle', 1, 1, 1, 1),
 (29402, 294, 'warn', 'Warn Live During Entry (Allow Save)',
  20, 'warning', 'bi bi-exclamation-triangle', 0, 1, 1, 1),
+(29404, 294, 'require_reason', 'Require Reason to Save Duplicate',
+ 25, 'orange', 'bi bi-chat-square-quote', 0, 1, 1, 1),
 (29403, 294, 'block', 'Block Save on Duplicate (HTTP 422)',
  30, 'danger', 'bi bi-octagon-fill', 0, 1, 1, 1)
 ON DUPLICATE KEY UPDATE

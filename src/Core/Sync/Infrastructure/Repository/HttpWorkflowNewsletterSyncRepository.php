@@ -22,8 +22,8 @@ use App\Core\Tier\Domain\Model\AppTier;
 final readonly class HttpWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyncRepositoryInterface
 {
     private const string ENDPOINT_SYSTEM_SYNC = NewsletterPeerHttpGateway::CANONICAL_SYNC_ENDPOINT;
-    private const string ENDPOINT_CRM_ENGINE = '/api/v1/crm/engine/newsletter';
-    private const string ENDPOINT_SHOP_ENGINE = '/api/v1/shop/engine/shop_newsletter';
+    private const string ENDPOINT_CRM_ENGINE = '/api/v1/crm/engine/forms';
+    private const string ENDPOINT_SHOP_ENGINE = '/api/v1/shop/engine/shop_forms';
 
     private ?NewsletterPeerHttpGateway $crmGateway;
     private ?NewsletterPeerHttpGateway $shopGateway;

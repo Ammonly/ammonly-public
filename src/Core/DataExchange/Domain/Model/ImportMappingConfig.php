@@ -19,6 +19,10 @@ final readonly class ImportMappingConfig
     public const string STRATEGY_SKIP_DUPLICATES = 'skip_duplicates';
     public const string STRATEGY_UPDATE_DUPLICATES = 'update_duplicates';
 
+    public const string DECISION_UPDATE = 'update';
+    public const string DECISION_SKIP = 'skip';
+    public const string DECISION_CREATE = 'create';
+
     public string $moduleName;
     /** @var array<string, string> */
     public array $fieldMappings;
@@ -33,6 +37,8 @@ final readonly class ImportMappingConfig
     public bool $dryRun;
     public bool $isDryRun;
     public bool $isAsync;
+    /** @var array<int, 'update'|'skip'|'create'> */
+    public array $rowDecisions;
 
     /**
      * ImportMappingConfig constructor.
@@ -66,10 +72,13 @@ final readonly class ImportMappingConfig
         if (is_array($isDryRun)) {
             $dry = !empty($isDryRun['is_dry_run']) || !empty($isDryRun['dry_run']);
             $async = !empty($isDryRun['is_async']);
+            $rawDecisions = is_array($isDryRun['row_decisions'] ?? null) ? $isDryRun['row_decisions'] : [];
         } else {
             $dry = $isDryRun;
             $async = false;
+            $rawDecisions = [];
         }
+        $this->rowDecisions = self::sanitizeRowDecisions($rawDecisions);
 
         $this->dryRun = $dry;
         $this->isDryRun = $dry;
@@ -101,7 +110,11 @@ final readonly class ImportMappingConfig
             deduplicationStrategy: (string) ($data['deduplication_strategy'] ?? self::STRATEGY_INSERT_ALL),
             uniqueIdentifierField: $unique,
             dateFormat:            (string) ($data['date_format'] ?? 'auto'),
-            isDryRun:              ['is_dry_run' => $isDry, 'is_async' => (bool) ($data['is_async'] ?? false)]
+            isDryRun:              [
+                'is_dry_run'    => $isDry,
+                'is_async'      => (bool) ($data['is_async'] ?? false),
+                'row_decisions' => is_array($data['row_decisions'] ?? null) ? $data['row_decisions'] : [],
+            ]
         );
     }
 
@@ -124,6 +137,26 @@ final readonly class ImportMappingConfig
             'dry_run'                 => $this->dryRun,
             'is_dry_run'              => $this->isDryRun,
             'is_async'                => $this->isAsync,
+            'row_decisions'           => $this->rowDecisions,
         ];
+    }
+
+    /**
+     * @param array<int|string, mixed> $raw
+     * @return array<int, 'update'|'skip'|'create'>
+     */
+    public static function sanitizeRowDecisions(array $raw): array
+    {
+        $clean = [];
+        foreach ($raw as $rowNum => $decision) {
+            $idx = is_numeric($rowNum) ? (int) $rowNum : 0;
+            $val = is_scalar($decision) ? strtolower(trim((string) $decision)) : '';
+            if ($idx > 0 && in_array($val, [self::DECISION_UPDATE, self::DECISION_SKIP, self::DECISION_CREATE], true)) {
+                /** @var 'update'|'skip'|'create' $val */
+                $clean[$idx] = $val;
+            }
+        }
+
+        return $clean;
     }
 }

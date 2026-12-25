@@ -7,12 +7,7 @@
  * @description Universal DataGrid, Hierarchy, Record Lock, Ticket Split, KB, SLA & Sync UI controller.
  */
 (() => {
-    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+    const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
 
     function ensureSharedModal() {
         let modalEl = document.getElementById("modal-universal-record-merge");
@@ -245,6 +240,85 @@
         if (res.ok) globalThis.location?.reload();
     }
 
+    function buildSuspectedGroupCardDom(moduleName, group, canMerge) {
+        const card = document.createElement("div");
+        card.className = "card card-sm mb-2 border";
+        const body = document.createElement("div");
+        body.className = "card-body py-2 px-3";
+        const head = document.createElement("div");
+        head.className = "d-flex align-items-center justify-content-between gap-2 mb-2";
+        const badge = document.createElement("span");
+        badge.className = "badge bg-warning-lt text-warning-emphasis";
+        badge.textContent = `${__t("Matched field")}: ${group.field_label || group.field_key || ""}`;
+        head.appendChild(badge);
+        if (canMerge && Array.isArray(group.record_ids) && group.record_ids.length >= 2) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "btn btn-sm btn-primary py-0 px-2 js-merge-suspected-group";
+            btn.textContent = __t("Merge");
+            btn.addEventListener("click", () => runAsyncAction(openMergeModal(moduleName, group.record_ids)));
+            head.appendChild(btn);
+        }
+        body.appendChild(head);
+        for (const rec of (group.records || [])) {
+            const row = document.createElement("div");
+            row.className = "small d-flex flex-wrap align-items-center justify-content-between border-top pt-1 mt-1";
+            const left = document.createElement("strong");
+            left.textContent = `#${rec.id} ${rec.title || ""}`.trim();
+            const right = document.createElement("span");
+            right.className = "text-secondary";
+            right.textContent = [rec.matched_value, rec.owner_name ? `${__t("Owner")}: ${rec.owner_name}` : ""]
+                .filter(Boolean).join(" · ");
+            row.appendChild(left);
+            row.appendChild(right);
+            body.appendChild(row);
+        }
+        card.appendChild(body);
+        return card;
+    }
+
+    async function openSuspectedDuplicatesModal(moduleName) {
+        if (!moduleName) return;
+        const url = prefixPath(`/api/v1/engine/${encodeURIComponent(moduleName)}/suspected-duplicates`);
+        const res = await globalThis.AmmonlyApiClient.raw(url, { headers: { Accept: "application/json" } });
+        if (!res.ok) return;
+        const json = await res.json().catch(() => ({}));
+        const groups = Array.isArray(json?.data?.groups) ? json.data.groups : [];
+        const canMerge = Boolean(json?.data?.can_merge);
+        const modalEl = ensureSharedModal();
+        modalEl.textContent = "";
+        const dlg = document.createElement("div");
+        dlg.className = "modal-dialog modal-lg modal-dialog-scrollable";
+        const content = document.createElement("div");
+        content.className = "modal-content";
+        const header = document.createElement("div");
+        header.className = "modal-header";
+        const title = document.createElement("h5");
+        title.className = "modal-title";
+        title.textContent = `${__t("Suspected duplicates")} (${groups.length})`;
+        const closeBtn = document.createElement("button");
+        closeBtn.type = "button";
+        closeBtn.className = "btn-close";
+        closeBtn.setAttribute("data-bs-dismiss", "modal");
+        header.appendChild(title);
+        header.appendChild(closeBtn);
+        const body = document.createElement("div");
+        body.className = "modal-body";
+        if (groups.length === 0) {
+            const empty = document.createElement("div");
+            empty.className = "text-secondary text-center py-4";
+            empty.textContent = __t("No suspected duplicate groups found.");
+            body.appendChild(empty);
+        } else {
+            groups.forEach((g) => body.appendChild(buildSuspectedGroupCardDom(moduleName, g, canMerge)));
+        }
+        content.appendChild(header);
+        content.appendChild(body);
+        dlg.appendChild(content);
+        modalEl.appendChild(dlg);
+        globalThis.bootstrap?.Modal?.getOrCreateInstance(modalEl)?.show();
+    }
+
     const CLICK_DISPATCH_RULES = [
         {
             selector: "[data-action='bulk-merge-records'], [data-action='merge_records'], "
@@ -277,6 +351,10 @@
             selector: "[data-action='set-pending-preset']",
             handler: (btn) => runAsyncAction(handlePendingPresetClick(btn)),
         },
+        {
+            selector: "[data-action='open-suspected-duplicates']",
+            handler: (btn) => runAsyncAction(openSuspectedDuplicatesModal(btn.dataset.module || "")),
+        },
     ];
 
     document.addEventListener("click", (e) => {
@@ -295,5 +373,10 @@
         document.body.addEventListener(evt, () => closeSharedModalAndReload());
     }
 
-    globalThis.AmmonlyBulkMerge = { openMergeModal, toggleRecordLock, loadHtmlIntoSharedModal };
+    globalThis.AmmonlyBulkMerge = {
+        openMergeModal,
+        openSuspectedDuplicatesModal,
+        toggleRecordLock,
+        loadHtmlIntoSharedModal,
+    };
 })();

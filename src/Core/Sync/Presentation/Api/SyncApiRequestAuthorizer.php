@@ -44,14 +44,14 @@ final readonly class SyncApiRequestAuthorizer
         'crm' => [
             'companies', 'contacts', 'tickets', 'comments', 'documents',
             'work_time', 'emails', 'sold_items', 'knowledge_base',
-            'orders', 'newsletter', 'inquiries', 'carts', 'reviews',
+            'orders', 'newsletter', 'forms', 'inquiries', 'carts', 'reviews',
         ],
         'helpdesk' => [
             'companies', 'contacts', 'tickets', 'comments', 'documents',
             'work_time', 'emails', 'sold_items', 'knowledge_base',
         ],
         'shop' => [
-            'shop_orders', 'orders', 'shop_newsletter', 'shop_inquiries',
+            'shop_orders', 'orders', 'shop_newsletter', 'shop_forms', 'forms', 'shop_inquiries',
             'shop_cart', 'shop_carts', 'inquiries', 'carts', 'shop_contacts', 'shop_companies',
             'shop_ticket', 'shop_tickets', 'shop_ticket_comment', 'shop_ticket_comments',
             'shop_return', 'shop_returns', 'shop_customer', 'shop_customers',

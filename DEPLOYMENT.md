@@ -5,7 +5,7 @@ node pairing, diagnostics, and cryptographically signed updates for the **Ammonl
 `crm`, `shop`).
 
 > [!WARNING]
-> **Early Public Preview (`v0.0.23`) — Sandbox & Testing Environments Only (NOT for Production):**
+> **Early Public Preview (`v0.0.24`) — Sandbox & Testing Environments Only (NOT for Production):**
 > This public preview is published to gather community feedback and invite early **security and architectural review** of
 > our deployment topologies, cluster pairing, and tier isolation. **Do not deploy it for live production workloads** —
 > several UX surfaces are still under active development, and **live KSeF e-Invoicing communication is intentionally
@@ -92,10 +92,26 @@ entries are registered for Docker stacks).
 In **native** mode (`"runtime": "native"`), run a single `php /opt/ammonly/bin/cron --all` entry (for all enabled tiers)
 or `php /opt/ammonly/bin/cron --tier=<tier>` for each enabled tier.
 
-### B. Cryptographically Signed Updates
+### B. Backups, Declarative Schema Sync & Signed Updates
 ```bash
-php bin/yii system:update /path/to/ammonly-update.zip
+# Run an on-demand database backup (or schedule daily via cron, e.g. `0 2 * * *`):
+php bin/backup-db
+
+# Reconcile declarative SQL schema & module metadata without losing data:
+php bin/yii system:update --check-schema
+php bin/yii system:update --fix-schema
+php bin/yii system:update --sync-metadata
+php bin/clear-cache
+
+# Apply an Ed25519-signed universal release archive sequentially version-by-version
+# (via ./install.sh, `php bin/yii system:update` after `post-install-cleanup.php`, or /panel/system/updates):
+sudo ./install.sh ammonly-v0.0.24.zip --secrets=.secrets.env --force
+AMMONLY_DB_ADMIN_PASS="YourSchemaAdminPass!" php bin/yii system:update ammonly-v0.0.24.zip --force
+
+# When a v{A} -> v{B} step ships a source-version transition hotfix attached to v{A}, apply it before v{B}:
+php bin/yii system:update ammonly-hotfix-v{A}-<slug>.zip --force
 ```
 `UpdateManagerService` verifies the Ed25519 package envelope signature (`keyring.json`) and SHA-256 manifest hashes,
 creates a pre-update backup in `storage/backups/`, reconciles schema changes declaratively via
-`DeclarativeSchemaSynchronizer`, and triggers OPcache reset across active PHP-FPM pools.
+`DeclarativeSchemaSynchronizer`, purges any one-shot `extensions/release/transitions/*.php` hooks back to `0` files,
+and triggers OPcache reset across active PHP-FPM pools.

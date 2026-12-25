@@ -178,8 +178,8 @@ final readonly class ShopToCrmSyncOutboxWorker
             in_array($entityType, ['shop_newsletter', 'shop_newsletter_subscriptions'], true)
                 && $this->newsletterSync !== null =>
                 $this->newsletterSync->syncShopSubscriptionToCrm($entityId) !== null,
-            in_array($entityType, ['shop_lead', 'shop_leads'], true) && $this->pdo instanceof PDO =>
-                $this->syncLocalShopLeadToCrm($entityId),
+            in_array($entityType, ['shop_form', 'shop_forms'], true) && $this->pdo instanceof PDO =>
+                $this->syncLocalShopFormToCrm($entityId),
             in_array($entityType, ['shop_review', 'shop_reviews'], true)
                 && $this->handlerRegistry === null
                 && $this->pdo instanceof PDO =>
@@ -229,46 +229,41 @@ final readonly class ShopToCrmSyncOutboxWorker
         };
     }
 
-    private function syncLocalShopLeadToCrm(int $leadId): bool
+    private function syncLocalShopFormToCrm(int $formSubmissionId): bool
     {
         if (!$this->pdo instanceof PDO) {
             return false;
         }
         $pool = PanelShopTierConnectionPool::fromEnvironment($this->pdo);
-        $leadRepo = new \App\Modules\Shop\Leads\Infrastructure\Repository\SqlShopLeadSubmissionRepository(
+        $shopRepo = new \App\Modules\Automation\Infrastructure\Repository\SqlWorkflowFormMaterializationRepository(
             $pool->shop(),
-            AppTier::shop()
+            AppTier::shop()->prefix()
         );
-        $row = $leadRepo->findById($leadId);
-        if ($row === null) {
+        $row = $shopRepo->fetchSubmissionRow($formSubmissionId);
+        if ($row === []) {
             return false;
         }
-
         $uuid = trim((string) ($row['event_uuid'] ?? ''));
         $idMap = new \App\Core\Sync\Infrastructure\Repository\SqlSyncIdentityMapRepository($pool->panel());
-        $recorder = new ShopLeadSyncCorrelationRecorder(
+        $recorder = new FormSubmissionSyncCorrelationRecorder(
             $idMap,
             new \App\Core\Sync\Infrastructure\Repository\SqlSyncAuditRepository($pool->panel())
         );
-        $existingInq = $recorder->resolveExistingInquiryId('shop', $leadId, 'crm');
-        $res = (new ShopLeadSubmissionSyncTargetHandler(
+        $existingId = $recorder->resolveExistingFormSubmissionId('shop', $formSubmissionId, 'crm');
+        $res = (new FormSubmissionSyncTargetHandler(
             $pool->crm(),
             new CrmIdentityResolverService($pool->crm(), null, $idMap)
-        ))->applyLeadPayload($row, $uuid, $existingInq);
-
-        $synced = $res['inquiry_id'] > 0;
-        if ($synced) {
-            if ($uuid !== '') {
-                $leadRepo->markSyncOutcomeByEventUuid($uuid, 'synced');
-            }
-            $recorder->recordSuccess(2, $leadId, $res['inquiry_id'], $row, $res, [
-                'endpoint_url' => '/internal/sync/shop-leads/' . $leadId,
+        ))->applyFormSubmissionPayload($row, $uuid, $existingId);
+        $crmFormId = (int) ($res['form_submission_id'] ?? 0);
+        if ($crmFormId > 0) {
+            $recorder->recordSuccess(2, $formSubmissionId, $crmFormId, $row, $res, [
+                'endpoint_url' => '/internal/sync/shop-forms/' . $formSubmissionId,
                 'http_status'  => 201,
                 'event_uuid'   => $uuid,
             ]);
         }
 
-        return $synced;
+        return $crmFormId > 0;
     }
 
     private function computeBackoffSeconds(int $attempts): int

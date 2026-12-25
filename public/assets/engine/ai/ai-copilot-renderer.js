@@ -22,22 +22,22 @@
         if (typeof globalThis.AmmonlyUtils?.resolveBasePath === "function") {
             return trimSlashesEnd(globalThis.AmmonlyUtils.resolveBasePath());
         }
-        const rawFallback = globalThis.document?.body?.dataset?.basePath
+        const raw = globalThis.document?.body?.dataset?.basePath
             || globalThis.document?.body?.dataset?.tierPrefix || globalThis.AMMONLY_TIER_PREFIX || "";
-        const norm = String(rawFallback).trim();
-        return /^[a-z]+_$/.test(norm) ? "" : trimSlashesEnd(norm);
+        return /^[a-z]+_$/.test(String(raw).trim()) ? "" : trimSlashesEnd(String(raw).trim());
     };
     const stripSubdomainTierPrefix = (clean) => {
         const appTier = String(globalThis.document?.body?.dataset?.appTier || "").toLowerCase();
-        const isStorefront = appTier === "shop" || globalThis.document?.documentElement?.dataset?.tier === "shop";
-        return appTier && !isStorefront && clean.startsWith(`/${appTier}/`) ? clean.slice(appTier.length + 1) : clean;
+        const isShop = appTier === "shop" || globalThis.document?.documentElement?.dataset?.tier === "shop";
+        return appTier && !isShop && clean.startsWith(`/${appTier}/`) ? clean.slice(appTier.length + 1) : clean;
     };
     const isKnownTierSegment = (seg0) => {
         if (!seg0) return false;
         if (root.AmmonlyUtils?.isValidTierSlug?.(seg0)) return true;
         const appTier = String(globalThis.document?.body?.dataset?.appTier || "").toLowerCase();
-        let tierPfx = String(globalThis.document?.body?.dataset?.tierPrefix || globalThis.AMMONLY_TIER_PREFIX || "")
-            .toLowerCase();
+        let tierPfx = String(
+            globalThis.document?.body?.dataset?.tierPrefix || globalThis.AMMONLY_TIER_PREFIX || ""
+        ).toLowerCase();
         while (tierPfx.startsWith("/")) tierPfx = tierPfx.slice(1);
         while (tierPfx.endsWith("/")) tierPfx = tierPfx.slice(0, -1);
         return seg0 === appTier || seg0 === tierPfx;
@@ -45,33 +45,35 @@
     const prefixTierUrl = (rawUrl, basePath) => {
         if (!isSafeRelativePath(rawUrl)) return "";
         const clean = rawUrl.trim();
-        const useDefaultPrefix = (basePath === undefined || basePath === null)
-            && typeof globalThis.AmmonlyUtils?.prefixPath === "function";
-        if (useDefaultPrefix) return globalThis.AmmonlyUtils.prefixPath(clean);
+        if (basePath == null && typeof globalThis.AmmonlyUtils?.prefixPath === "function") {
+            return globalThis.AmmonlyUtils.prefixPath(clean);
+        }
         const base = resolveEffectiveBasePath(basePath);
         if (!base) return stripSubdomainTierPrefix(clean);
         if (clean === base || clean.startsWith(`${base}/`)) return clean;
-        const seg0 = (clean.split("/")[1] || "").toLowerCase();
-        return isKnownTierSegment(seg0) ? clean : `${base}${clean}`;
+        return isKnownTierSegment((clean.split("/")[1] || "").toLowerCase()) ? clean : `${base}${clean}`;
     };
     const isRedundantOrApiViewUrl = (rawUrl, basePath) => {
         if (!isSafeRelativePath(rawUrl) || /^\/(?:api|htmx)(?:\/|$|\?)/i.test(rawUrl.trim())) return true;
         const target = prefixTierUrl(rawUrl, basePath);
         if (!target || !globalThis.location?.pathname) return false;
-        const curPath = trimSlashesEnd(globalThis.location.pathname) || "/";
-        const curFull = `${curPath}${globalThis.location.search || ""}`;
+        const curFull = `${trimSlashesEnd(globalThis.location.pathname) || "/"}${globalThis.location.search || ""}`;
         const normTarget = trimSlashesEnd(target) || "/";
         if (normTarget === curFull) return true;
-        const base = resolveEffectiveBasePath(basePath);
-        const dashPath = `${base}/dashboard`;
+        const base = resolveEffectiveBasePath(basePath), dashPath = `${base}/dashboard`;
         return curFull === dashPath && (normTarget === (base || "/") || normTarget === dashPath);
     };
     const safeNavigateUrl = (url, basePath) => {
         const target = prefixTierUrl(url, basePath);
         if (!target || isRedundantOrApiViewUrl(url, basePath)) return;
+        const nav = globalThis.AmmonlySurfaceNavigator;
+        if (globalThis.document?.getElementById?.("ammonly-workspace-outlet") && nav?.navigateWorkspace) {
+            nav.navigateWorkspace(target, { recordReturnContext: true });
+            return;
+        }
         const R = globalThis.AmmonlySafeRedirector;
-        if (R && typeof R.redirect === "function") R.redirect(target);
-        else if (R && typeof R.safeRedirect === "function") R.safeRedirect(target, "/");
+        if (typeof R?.redirect === "function") R.redirect(target);
+        else if (typeof R?.safeRedirect === "function") R.safeRedirect(target, "/");
     };
     const renderInlineToken = (tok, opts) => {
         if (tok.startsWith("`") && tok.endsWith("`")) return el("code", "ai-copilot-inline-code", tok.slice(1, -1));
@@ -121,11 +123,7 @@
             const itemMatch = /^\s*([-*]|\d+\.)\s+(.+)$/.exec(rawLine);
             if (itemMatch) {
                 const wantType = itemMatch[1] === "-" || itemMatch[1] === "*" ? "ul" : "ol";
-                if (listType !== wantType) {
-                    flushList();
-                    listNode = el(wantType, "mb-1 ps-3");
-                    listType = wantType;
-                }
+                if (listType !== wantType) { flushList(); listNode = el(wantType, "mb-1 ps-3"); listType = wantType; }
                 const li = el("li", "");
                 appendInlineFormatted(li, itemMatch[2], opts);
                 listNode.appendChild(li);

@@ -21,17 +21,12 @@
     const byId = (id) => document.getElementById(id);
     const setTxt = (id, text) => { const el = byId(id); if (el) { el.textContent = text; } };
     const setHtml = (id, html) => { const el = byId(id); if (el) { el.innerHTML = html; } };
-    const valOf = (id, def = '') => byId(id)?.value || def;
     const onClk = (id, fn) => byId(id)?.addEventListener('click', fn);
 
     let cachedMappings = [];
     let activeModuleFilter = '';
     let activeSearchQuery = '';
 
-    const resolveBasePath = () => byId('view-tree-container-workflows')?.dataset.basePath
-        || document.body?.dataset?.basePath || '';
-    const resolveManagerUrl = (wfId) => `${byId('view-tree-container-workflows')?.dataset.routeUrl
-        || `${resolveBasePath()}/automation/workflows`}?view_mode=tree&workflow_id=${encodeURIComponent(String(wfId))}`;
     const getSummaryWorkflowId = () => Number.parseInt(byId('workflow-summary-root')?.dataset.workflowId || '0', 10);
     const getMonitorWorkflowId = () => Number.parseInt(byId('workflow-monitor-root')?.dataset.workflowId || '0', 10);
 

@@ -83,7 +83,11 @@ readonly class AuthenticatedOnlyMiddleware implements MiddlewareInterface
         }
 
         $clean = rtrim($normalized, '/') ?: '/';
-        if (in_array($clean, ['/profile', '/account/security', '/logout', '/api/v1/auth/logout'], true)) {
+        $allowedExact = [
+            '/profile', '/account/security', '/logout',
+            '/api/v1/auth/logout', '/api/v1/auth/session-status', '/api/v1/auth/session-keepalive',
+        ];
+        if (in_array($clean, $allowedExact, true)) {
             return true;
         }
 

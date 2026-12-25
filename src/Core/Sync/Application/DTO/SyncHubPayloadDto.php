@@ -29,6 +29,9 @@ final readonly class SyncHubPayloadDto
     /** @var list<string> */
     public const array ALLOWED_OPERATIONS = ['create', 'update', 'upsert', 'delete'];
 
+    /** @var list<string> */
+    public const array ALLOWED_CONFLICT_POLICIES = ['crm_wins', 'helpdesk_wins', 'last_write_wins'];
+
     /** @var list<string> Identity and control-plane modules strictly excluded from generic CRUD sync/inbox. */
     public const array FORBIDDEN_IDENTITY_AND_SECURITY_MODULES = [
         'access',
@@ -71,6 +74,8 @@ final readonly class SyncHubPayloadDto
         public string $operation = 'create',
         #[Count(max: 250, greaterThanMaxMessage: 'payload exceeds maximum field count.')]
         public array $payload = [],
+        #[In(values: self::ALLOWED_CONFLICT_POLICIES, skipOnEmpty: true)]
+        public string $conflictResolution = 'crm_wins',
     ) {
     }
 
@@ -83,12 +88,13 @@ final readonly class SyncHubPayloadDto
     public function toInboxArray(): array
     {
         $data = [
-            'event_uuid'       => $this->eventUuid,
-            'module_name'      => $this->moduleName,
-            'source_tier_id'   => $this->sourceTierId,
-            'source_record_id' => $this->sourceRecordId,
-            'operation'        => $this->operation,
-            'payload'          => $this->payload,
+            'event_uuid'          => $this->eventUuid,
+            'module_name'         => $this->moduleName,
+            'source_tier_id'      => $this->sourceTierId,
+            'source_record_id'    => $this->sourceRecordId,
+            'operation'           => $this->operation,
+            'conflict_resolution' => $this->conflictResolution,
+            'payload'             => $this->payload,
         ];
         if ($this->targetRecordId !== null) {
             $data['target_record_id'] = $this->targetRecordId;

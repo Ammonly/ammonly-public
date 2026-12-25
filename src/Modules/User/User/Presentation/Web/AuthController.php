@@ -277,7 +277,7 @@ readonly class AuthController
 
         $this->currentUser->logout();
         $expireCookie = sprintf(
-            '%s=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure; HttpOnly; SameSite=Strict',
+            '%s=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure; HttpOnly; SameSite=Lax',
             session_name() ?: 'PHPSESSID'
         );
 

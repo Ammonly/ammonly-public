@@ -41,6 +41,8 @@ CREATE TABLE IF NOT EXISTS `s_mod_pages_records` (
   `canonical_url` varchar(255) DEFAULT NULL,
   `layout_config_json` longtext DEFAULT NULL,
   `display_options_json` JSON DEFAULT NULL,
+  `form_schema_json` LONGTEXT DEFAULT NULL
+    CHECK (`form_schema_json` IS NULL OR json_valid(`form_schema_json`)),
   `content` mediumtext NOT NULL,
   `excerpt` text DEFAULT NULL,
   `description` text DEFAULT NULL,

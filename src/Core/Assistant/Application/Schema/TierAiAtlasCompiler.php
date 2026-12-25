@@ -95,16 +95,12 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
     public function collectPermittedModules(
         AppTier $tier, PermissionContext $ctx, ?AiHardPolicy $policy = null,
     ): array {
-        $effectivePolicy = $policy ?? AiHardPolicy::defaultsForTier($tier);
-        $items = $this->collectVisibleModules($tier, $ctx, $effectivePolicy);
-        foreach ($items as &$item) {
-            $type = strtolower(trim((string) ($item['row']['type'] ?? 'crud')));
-            $item['operations'] = $this->resolveModuleOperations(
-                $item['name'], $type, $ctx, $effectivePolicy, $item['fields']
-            );
-        }
-
-        return $items;
+        $eff = $policy ?? AiHardPolicy::defaultsForTier($tier);
+        return array_map(fn(array $it): array => $it + [
+            'operations' => $this->resolveModuleOperations(
+                $it['name'], strtolower(trim((string) ($it['row']['type'] ?? 'crud'))), $ctx, $eff, $it['fields']
+            ),
+        ], $this->collectVisibleModules($tier, $ctx, $eff));
     }
 
     public function compileAtlas(
@@ -168,11 +164,10 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
 
     private function compilePicklistSection(AppTier $tier, PermissionContext $ctx, AiHardPolicy $policy): string
     {
-        if (
-            !$tier->isControlPlane()
-            || !$policy->allowSchemaBuilder
-            || !$this->permissionGuard->canView($ctx, 'system_picklists')
-        ) {
+        $canManage = $tier->isControlPlane()
+            && $policy->allowSchemaBuilder
+            && $this->permissionGuard->canView($ctx, 'system_picklists');
+        if (!$canManage) {
             return '';
         }
         $items = $this->reader->fetchEditablePicklists($tier->prefix());
@@ -181,27 +176,24 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
             return $hdr . '- (no custom user dictionaries yet; use action_type="record_form" on '
                 . 'module="system_picklists" to create a custom dictionary first)';
         }
-        $formatted = array_map(
+
+        return $hdr . implode(', ', array_map(
             static fn(array $p): string => sprintf('%d:%s="%s"', $p['id'], $p['name'], $p['label']),
             $items
-        );
-
-        return $hdr . implode(', ', $formatted);
+        ));
     }
 
     /** @return list<string> */
     private function compilePermittedModuleLines(
         AppTier $tier, PermissionContext $humanContext, AiHardPolicy $policy, string $focusModule,
     ): array {
-        $lines = [];
-        foreach ($this->collectVisibleModules($tier, $humanContext, $policy) as $item) {
-            $lines[] = $this->formatModuleAtlasLine(
-                $item['name'], $item['row'], $item['menu'],
-                $item['fields'], $humanContext, $policy, $item['name'] === $focusModule
-            );
-        }
-
-        return $lines;
+        return array_map(
+            fn(array $it): string => $this->formatModuleAtlasLine(
+                $it['name'], $it['row'], $it['menu'], $it['fields'],
+                $humanContext, $policy, $it['name'] === $focusModule
+            ),
+            $this->collectVisibleModules($tier, $humanContext, $policy)
+        );
     }
 
     /**
@@ -234,24 +226,18 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
             }
         }
         $fieldsByModId = $this->reader->fetchFieldsBatch($prefix, $modIds);
-        $out = [];
-        foreach ($visible as $item) {
-            $out[] = [
-                'id' => $item['id'], 'name' => $item['name'], 'row' => $item['row'],
-                'menu' => $menuMap[$item['name']] ?? null, 'fields' => $fieldsByModId[$item['id']] ?? [],
-            ];
-        }
 
-        return $out;
+        return array_map(static fn(array $it): array => [
+            'id' => $it['id'], 'name' => $it['name'], 'row' => $it['row'],
+            'menu' => $menuMap[$it['name']] ?? null, 'fields' => $fieldsByModId[$it['id']] ?? [],
+        ], $visible);
     }
 
     private function isModuleCandidateAllowed(string $name, AiHardPolicy $policy): bool
     {
-        if ($name === '' || in_array($name, $policy->excludedModules, true)) {
-            return false;
-        }
-
-        return $policy->allowedModules === [] || in_array($name, $policy->allowedModules, true);
+        return $name !== ''
+            && !in_array($name, $policy->excludedModules, true)
+            && ($policy->allowedModules === [] || in_array($name, $policy->allowedModules, true));
     }
 
     /** @param array<string, mixed> $row */
@@ -266,10 +252,7 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
         );
     }
 
-    /**
-     * @param array<string, mixed>       $row
-     * @param list<array<string, mixed>> $rawFields
-     */
+    /** @param array<string, mixed> $row @param list<array<string, mixed>> $rawFields */
     private function formatModuleAtlasLine(
         string $name, array $row, ?string $menuPath, array $rawFields,
         PermissionContext $ctx, AiHardPolicy $policy, bool $isFocus,
@@ -280,9 +263,8 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
         $rawRoute = trim((string) ($row['route_url'] ?? ''));
         $routeUrl = '/' . ltrim($rawRoute !== '' ? $rawRoute : ('/' . $name), '/');
         $menuPart = $menuPath !== null ? ' menu="' . $menuPath . '"' : '';
-        $routePart = ($menuPath === null || !str_contains($menuPath, '(' . $routeUrl . ')'))
-            ? ' route="' . $routeUrl . '"'
-            : '';
+        $hasRouteInMenu = $menuPath !== null && str_contains($menuPath, '(' . $routeUrl . ')');
+        $routePart = !$hasRouteInMenu ? ' route="' . $routeUrl . '"' : '';
         $fieldsPart = $fields !== [] ? ' fields=[' . implode(',', $fields) . ']' : '';
 
         return sprintf(
@@ -333,21 +315,43 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
                 break;
             }
             $key = trim((string) ($f['field_key'] ?? ''));
-            if ($key === '' || !$this->permissionGuard->canField($ctx, $moduleName, $key, 'read')) {
-                continue;
-            }
-            $uiId = (int) ($f['uitype_id'] ?? 1001);
-            $cleanLbl = trim(str_replace(['"', '[', ']', "\r", "\n"], '', (string) ($f['label'] ?? '')));
-            if ($isFocus) {
-                $out[] = $cleanLbl !== '' ? sprintf('%s:%d("%s")', $key, $uiId, $cleanLbl) : ($key . ':' . $uiId);
-            } elseif (in_array($uiId, self::TEMPORAL_UITYPES, true) || str_ends_with($key, '_at')) {
-                $out[] = $key . ':date';
-            } else {
-                $out[] = $key;
+            if ($key !== '' && $this->permissionGuard->canField($ctx, $moduleName, $key, 'read')) {
+                $out[] = $this->formatSingleFieldToken($key, $f, $isFocus);
             }
         }
 
         return $out;
+    }
+
+    /** @param array<string, mixed> $f */
+    private function formatSingleFieldToken(string $key, array $f, bool $isFocus): string
+    {
+        $uiId = (int) ($f['uitype_id'] ?? 1001);
+        $polyTargets = $uiId === 7008 ? $this->formatPolyTargetsSuffix((string) ($f['relation_module'] ?? '')) : '';
+        if ($isFocus) {
+            $cleanLbl = trim(str_replace(['"', '[', ']', "\r", "\n"], '', (string) ($f['label'] ?? '')));
+            $lblPart = $cleanLbl !== '' ? sprintf('("%s"%s)', $cleanLbl, $polyTargets) : $polyTargets;
+
+            return sprintf('%s:%d%s', $key, $uiId, $lblPart);
+        }
+        if ($polyTargets !== '') {
+            return $key . ':poly' . $polyTargets;
+        }
+
+        return (in_array($uiId, self::TEMPORAL_UITYPES, true) || str_ends_with($key, '_at')) ? ($key . ':date') : $key;
+    }
+
+    private function formatPolyTargetsSuffix(string $rawRelMod): string
+    {
+        $clean = trim($rawRelMod);
+        if ($clean === '') {
+            return '';
+        }
+        $decoded = (str_starts_with($clean, '[') && str_ends_with($clean, ']')) ? json_decode($clean, true) : null;
+        $mods = is_array($decoded) ? $decoded : explode(',', $clean);
+        $slugs = array_values(array_filter(array_map(static fn(mixed $m): string => trim((string) $m), $mods)));
+
+        return $slugs !== [] ? '(' . implode('|', $slugs) . ')' : '';
     }
 
     private function buildCacheKey(

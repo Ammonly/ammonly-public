@@ -154,12 +154,6 @@
         return { params, level };
     }
 
-    function toggleAllFilter(moduleName) {
-        const state = getOrCreateState(moduleName);
-        state.isAllFilterSelected = !state.isAllFilterSelected;
-        updateToolbarUI(moduleName);
-    }
-
     function resolveListApiUrl(moduleName) {
         const gridTable = document.getElementById(`grid-table-${moduleName}`);
         const rawApi = gridTable?.dataset?.api

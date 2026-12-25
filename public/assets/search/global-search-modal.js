@@ -39,10 +39,7 @@
     function handoffToAiAssistant(ctx, rawQuery = "") {
         const query = String(rawQuery || ctx?.input?.value || "").trim();
         ctx?.bsModal?.hide?.();
-        if (typeof globalThis.AmmonlyAiCopilot?.open === "function") {
-            globalThis.AmmonlyAiCopilot.open(query);
-            return;
-        }
+        if (typeof globalThis.AmmonlyAiCopilot?.open === "function") return globalThis.AmmonlyAiCopilot.open(query);
         const drawer = document.getElementById("aiCopilotDrawer");
         if (!drawer) return;
         const promptInput = drawer.querySelector("#ai-copilot-prompt");
@@ -53,7 +50,6 @@
         globalThis.bootstrap?.Offcanvas?.getOrCreateInstance(drawer).show();
         setTimeout(() => promptInput?.focus?.(), 180);
     }
-
     function syncScopeButtons(ctx) {
         const detected = String(ctx.detectedPageModule || "");
         const hasCurrent = detected !== "";
@@ -72,24 +68,20 @@
         ctx.scopeCurrentBtn?.setAttribute("aria-pressed", !isAll ? "true" : "false");
         ctx.btnAskAi?.classList.toggle("d-none", !isAiCopilotAvailable());
     }
-
     function bindScopeAndAiButtons(ctx) {
         const applyScope = (mod) => {
             ctx.modalScopeModule = mod || "";
             syncScopeButtons(ctx);
             const val = ctx.input?.value.trim() || "";
-            if (val !== "") executeSearch(ctx, val);
-            else resetToInitialState(ctx);
+            if (val !== "") executeSearch(ctx, val); else resetToInitialState(ctx);
         };
         ctx.scopeAllBtn?.addEventListener("click", () => applyScope(""));
         ctx.scopeCurrentBtn?.addEventListener("click", () => applyScope(ctx.detectedPageModule || ""));
         ctx.btnAskAi?.addEventListener("click", () => handoffToAiAssistant(ctx));
     }
-
     function open(ctx, initialQuery = "") {
         syncScopeButtons(ctx);
-        if (ctx.bsModal) ctx.bsModal.show();
-        else ctx.modalEl?.classList.add("show");
+        if (ctx.bsModal) ctx.bsModal.show(); else ctx.modalEl?.classList.add("show");
         setTimeout(() => {
             if (!ctx.input) return;
             if (initialQuery !== "") {
@@ -101,7 +93,6 @@
             ctx.input.select?.();
         }, 120);
     }
-
     function bindInputEvents(ctx) {
         if (!ctx.input) return;
         ctx.input.addEventListener("input", () => {
@@ -119,48 +110,33 @@
         });
         ctx.input.addEventListener("keydown", (e) => handleKeyNavigation(ctx, e));
     }
-
     function activateModePill(ctx, btn) {
-        for (const b of ctx.modeButtons) {
-            b.classList.remove("active");
-            b.setAttribute("aria-checked", "false");
-        }
+        for (const b of ctx.modeButtons) { b.classList.remove("active"); b.setAttribute("aria-checked", "false"); }
         btn.classList.add("active");
         btn.setAttribute("aria-checked", "true");
         ctx.activeMode = btn.dataset.mode || "smart";
         if (ctx.topbarModeSelect) ctx.topbarModeSelect.value = ctx.activeMode;
-        if (globalThis.AmmonlyPreferenceManager) {
-            globalThis.AmmonlyPreferenceManager.set("search_mode", ctx.activeMode);
-        } else globalThis.localStorage?.setItem("ammonly_search_mode", ctx.activeMode);
+        if (globalThis.AmmonlyPreferenceManager) globalThis.AmmonlyPreferenceManager.set("search_mode", ctx.activeMode);
+        else globalThis.localStorage?.setItem("ammonly_search_mode", ctx.activeMode);
         const val = ctx.input?.value.trim() || "";
         if (val !== "") executeSearch(ctx, val);
     }
-
     function bindModeButtons(ctx) {
-        for (const btn of ctx.modeButtons) {
-            btn.addEventListener("click", () => activateModePill(ctx, btn));
-        }
+        for (const btn of ctx.modeButtons) btn.addEventListener("click", () => activateModePill(ctx, btn));
     }
-
     function activateSelectedItem(ctx, item) {
         if (!item) return;
         const recentTerm = item.dataset?.recentQuery;
         if (recentTerm && ctx.input) {
             ctx.input.value = recentTerm;
             ctx.btnClear?.classList.remove("d-none");
-            executeSearch(ctx, recentTerm);
-            return;
+            return executeSearch(ctx, recentTerm);
         }
         if (item.dataset?.askAi === "1") handoffToAiAssistant(ctx, ctx.input?.value || "");
         else if (item.href) globalThis.AmmonlySafeRedirector?.safeRedirect(item.href, "/");
     }
-
     function handleKeyNavigation(ctx, e) {
-        if (e.key === "Escape") {
-            e.preventDefault();
-            ctx.bsModal?.hide?.();
-            return;
-        }
+        if (e.key === "Escape") { e.preventDefault(); ctx.bsModal?.hide?.(); return; }
         if (ctx.itemsList.length === 0) return;
         if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
@@ -172,7 +148,6 @@
             activateSelectedItem(ctx, ctx.itemsList[ctx.activeIndex]);
         }
     }
-
     function updateActiveItem(ctx) {
         for (let i = 0; i < ctx.itemsList.length; i++) {
             const isActive = i === ctx.activeIndex;
@@ -180,7 +155,6 @@
             if (isActive) ctx.itemsList[i].scrollIntoView?.({ block: "nearest" });
         }
     }
-
     async function executeSearch(ctx, term) {
         if (term === "") return resetToInitialState(ctx);
         ctx.currentController?.abort();
@@ -194,17 +168,12 @@
             let url = `${apiBase}?q=${encodeURIComponent(term)}&mode=${encodeURIComponent(ctx.activeMode)}`;
             if (selectedModule !== "") url += `&modules=${encodeURIComponent(selectedModule)}`;
             const json = await globalThis.AmmonlyApiClient.get(
-                url,
-                { Accept: "application/json" },
-                { signal: ctx.currentController.signal }
+                url, { Accept: "application/json" }, { signal: ctx.currentController.signal }
             );
             saveRecentSearch(term);
             renderResults(ctx, json?.data || {}, term);
-        } catch (err) {
-            if (err.name !== "AbortError") renderError(ctx, err.message);
-        } finally {
-            ctx.spinner?.classList.add("d-none");
-        }
+        } catch (err) { if (err.name !== "AbortError") renderError(ctx, err.message); }
+        finally { ctx.spinner?.classList.add("d-none"); }
     }
 
     function renderSecondaryFields(item, term, esc, highlight) {
@@ -328,54 +297,81 @@
         updateActiveItem(ctx);
     }
 
+    function makeNode(tag, cls = "", text = null, attrs = null) {
+        const el = document.createElement(tag);
+        if (cls) el.className = cls;
+        if (text !== null) el.textContent = String(text);
+        if (attrs) Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v));
+        return el;
+    }
+
+    function buildInitialRowLead(iconCls, titleText) {
+        const lead = makeNode("div", "d-flex align-items-center gap-2");
+        lead.append(
+            makeNode("i", iconCls, null, { "aria-hidden": "true" }),
+            makeNode("span", "search-result-title", titleText)
+        );
+        return lead;
+    }
+
+    function buildRecentSearchesGroup(ctx, recents, t) {
+        const grp = makeNode("div", "search-module-group");
+        const hdr = makeNode("div", "search-group-header d-flex align-items-center justify-content-between");
+        const clrCls = "btn btn-link btn-sm p-0 text-decoration-none js-clear-recent-searches";
+        const clr = makeNode("button", clrCls, t("clearRecent"), { type: "button" });
+        clr.addEventListener("click", () => { clearRecentSearches(); resetToInitialState(ctx); });
+        hdr.append(makeNode("span", "", t("recentSearches")), clr);
+        const itemsWrap = makeNode("div", "search-group-items");
+        for (const q of recents) {
+            const cls = "search-result-item w-100 text-start border-0 bg-transparent";
+            const btn = makeNode("button", cls, null, { type: "button", role: "option" });
+            btn.dataset.recentQuery = q;
+            const trail = makeNode("i", "bi bi-arrow-return-left text-secondary small", null, {
+                "aria-hidden": "true",
+            });
+            btn.append(buildInitialRowLead("bi bi-clock-history text-secondary", q), trail);
+            btn.addEventListener("click", () => activateSelectedItem(ctx, btn));
+            itemsWrap.appendChild(btn);
+        }
+        grp.append(hdr, itemsWrap);
+        return grp;
+    }
+
+    function buildQuickModulesGroup(mods, t, getLabel) {
+        const sanitizeIconCls = (raw) => /^[a-zA-Z0-9_\s-]+$/.test(String(raw || "")) ? String(raw) : "bi bi-box";
+        const grp = makeNode("div", "search-module-group");
+        const itemsWrap = makeNode("div", "search-group-items");
+        for (const m of mods) {
+            const rawUrl = `/${String(m.module_name || "").replaceAll("_", "-")}`;
+            const href = sanitizeSearchHref(globalThis.AmmonlyUtils?.prefixPath?.(rawUrl) || rawUrl);
+            const a = makeNode("a", "search-result-item", null, { href, role: "option" });
+            const iconCls = `${sanitizeIconCls(m.icon_class)} text-primary`;
+            const trail = makeNode("i", "bi bi-chevron-right text-secondary small", null, { "aria-hidden": "true" });
+            a.append(buildInitialRowLead(iconCls, getLabel(m.module_name, m.label)), trail);
+            itemsWrap.appendChild(a);
+        }
+        grp.append(makeNode("div", "search-group-header", t("quickModuleJump")), itemsWrap);
+        return grp;
+    }
+
     function resetToInitialState(ctx) {
         if (!ctx.results) return;
-        const esc = escapeHtmlSafe;
         const t = I18n()?.t || ((k) => k);
         const getLabel = I18n()?.getModuleLabel || ((m, l) => l || m);
         const recents = readRecentSearches();
         const mods = Array.isArray(ctx.availableModules) ? ctx.availableModules.slice(0, 8) : [];
-        let html = "";
-        if (recents.length > 0) {
-            const recItems = recents.map((q) => (
-                `<button type="button" class="search-result-item w-100 text-start border-0 bg-transparent" `
-                + `role="option" data-recent-query="${esc(q)}"><div class="d-flex align-items-center gap-2">`
-                + `<i class="bi bi-clock-history text-secondary" aria-hidden="true"></i>`
-                + `<span class="search-result-title">${esc(q)}</span></div>`
-                + `<i class="bi bi-arrow-return-left text-secondary small" aria-hidden="true"></i></button>`
-            )).join("");
-            html += `<div class="search-module-group"><div class="search-group-header d-flex align-items-center `
-                + `justify-content-between"><span>${esc(t("recentSearches"))}</span>`
-                + `<button type="button" class="btn btn-link btn-sm p-0 text-decoration-none js-clear-recent-searches">`
-                + `${esc(t("clearRecent"))}</button></div><div class="search-group-items">${recItems}</div></div>`;
+        const nodes = [];
+        if (recents.length > 0) nodes.push(buildRecentSearchesGroup(ctx, recents, t));
+        if (mods.length > 0) nodes.push(buildQuickModulesGroup(mods, t, getLabel));
+        if (nodes.length === 0) {
+            const cls = "text-center py-5 text-secondary global-search-empty-state";
+            const empty = makeNode("div", cls, null, { id: "search-initial-state" });
+            const icon = makeNode("i", "bi bi-search fs-1 opacity-25 d-block mb-2", null, { "aria-hidden": "true" });
+            empty.append(icon, makeNode("div", "fw-semibold text-body mb-1", t("ready")));
+            nodes.push(empty);
         }
-        if (mods.length > 0) {
-            const modItems = mods.map((m) => {
-                const rawUrl = `/${String(m.module_name || "").replaceAll("_", "-")}`;
-                const href = sanitizeSearchHref(globalThis.AmmonlyUtils?.prefixPath?.(rawUrl) || rawUrl);
-                return `<a href="${esc(href)}" class="search-result-item" role="option">`
-                    + `<div class="d-flex align-items-center gap-2">`
-                    + `<i class="${esc(m.icon_class || "bi bi-box")} text-primary" aria-hidden="true"></i>`
-                    + `<span class="search-result-title">${esc(getLabel(m.module_name, m.label))}</span></div>`
-                    + `<i class="bi bi-chevron-right text-secondary small" aria-hidden="true"></i></a>`;
-            }).join("");
-            const jumpHdr = esc(t("quickModuleJump"));
-            html += `<div class="search-module-group"><div class="search-group-header">${jumpHdr}</div>`
-                + `<div class="search-group-items">${modItems}</div></div>`;
-        }
-        if (html === "") {
-            html = `<div class="text-center py-5 text-secondary global-search-empty-state" id="search-initial-state">`
-                + `<i class="bi bi-search fs-1 opacity-25 d-block mb-2" aria-hidden="true"></i>`
-                + `<div class="fw-semibold text-body mb-1">${esc(t("ready"))}</div></div>`;
-        }
-        ctx.results.innerHTML = html;
-        ctx.results.querySelectorAll("[data-recent-query]").forEach((btn) => {
-            btn.addEventListener("click", () => activateSelectedItem(ctx, btn));
-        });
-        ctx.results.querySelector(".js-clear-recent-searches")?.addEventListener("click", () => {
-            clearRecentSearches();
-            resetToInitialState(ctx);
-        });
+        if (typeof ctx.results.replaceChildren === "function") ctx.results.replaceChildren(...nodes);
+        else { ctx.results.textContent = ""; nodes.forEach((n) => ctx.results.appendChild(n)); }
         ctx.itemsList = Array.from(ctx.results.querySelectorAll(".search-result-item:not(.is-restricted)"));
         ctx.activeIndex = ctx.itemsList.length > 0 ? 0 : -1;
         updateActiveItem(ctx);

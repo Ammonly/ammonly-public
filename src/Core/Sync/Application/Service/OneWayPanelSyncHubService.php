@@ -37,7 +37,7 @@ final readonly class OneWayPanelSyncHubService
     private const string SYNC_KEY_PREFIX = 'sync-';
 
     private AppTier $executingTier;
-    private ShopLeadSyncCorrelationRecorder $leadCorrelationRecorder;
+    private FormSubmissionSyncCorrelationRecorder $formCorrelationRecorder;
     private PanelOnDemandHydrationOrchestrator $hydrationOrchestrator;
 
     public function __construct(
@@ -55,7 +55,7 @@ final readonly class OneWayPanelSyncHubService
         if (!$this->executingTier->isControlPlane()) {
             throw new DomainException('OneWayPanelSyncHubService may execute exclusively on the Panel tier.');
         }
-        $this->leadCorrelationRecorder = new ShopLeadSyncCorrelationRecorder($this->identityMap, $auditRepo);
+        $this->formCorrelationRecorder = new FormSubmissionSyncCorrelationRecorder($this->identityMap, $auditRepo);
         $this->hydrationOrchestrator = $hydrationOrchestrator ?? new PanelOnDemandHydrationOrchestrator(
             $this->apiClient,
             $this->identityMap,
@@ -202,11 +202,11 @@ final readonly class OneWayPanelSyncHubService
                 && $sourceRecordId > 0
                 && in_array($sourceModule, ['shop_newsletter', 'newsletter'], true) =>
                 $this->replicateNewsletterOutboxItem($sourceTier, $sourceRecordId, $operation),
-            $sourceModule === 'shop_leads'
+            $sourceModule === 'shop_forms'
                 && $sourceTier->isStorefront()
                 && $targetTier === AppTier::crm()
-                && $profile->hasModule('shop_leads') =>
-                $this->leadCorrelationRecorder->replicateViaSystemApi(
+                && ($profile->hasModule('shop_forms') || $profile->hasModule('forms')) =>
+                $this->formCorrelationRecorder->replicateViaSystemApi(
                     $this->apiClient, $sourceTier, $targetTier, $profile,
                     [
                         'record_id' => $sourceRecordId, 'operation' => $operation,
@@ -285,13 +285,14 @@ final readonly class OneWayPanelSyncHubService
             $targetTier,
             self::ENDPOINT_SYNC_INBOX,
             [
-                'event_uuid'       => $uuid,
-                'source_tier_id'   => $sourceTier->tierId(),
-                'module_name'      => $targetModule,
-                'source_record_id' => $sourceRecordId,
-                'target_record_id' => $existingTargetId,
-                'operation'        => $operation,
-                'payload'          => $transformed,
+                'event_uuid'          => $uuid,
+                'source_tier_id'      => $sourceTier->tierId(),
+                'module_name'         => $targetModule,
+                'source_record_id'    => $sourceRecordId,
+                'target_record_id'    => $existingTargetId,
+                'operation'           => $operation,
+                'conflict_resolution' => $profile->conflictResolution->value,
+                'payload'             => $transformed,
             ],
             ApiPlane::System,
             self::SYNC_KEY_PREFIX . $uuid

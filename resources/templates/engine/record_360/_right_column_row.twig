@@ -55,10 +55,13 @@
 {% set lbl_open = 'r360_open_full_record'|trans('app')|default('Open full record') %}
 
 {% set track_task = kind == 'task' or target_mod == 'calendar' %}
-<div class="engine-r360-single-row-item{{ is_hidden_page ? ' d-none' : '' }}"
+{% set has_rel_cols = kind == 'relation' and (sec_cells|length > 0) %}
+<div class="engine-r360-single-row-item{{ has_rel_cols ? ' engine-r360-single-row-item--cols' : '' }}{{
+    is_hidden_page ? ' d-none' : '' }}"
      data-r360-paged-row="1"
      {% if track_task %}data-r360-task-row="{{ item.id|default(0)|e('html_attr') }}"{% endif %}>
-    <div class="d-flex align-items-center gap-1.5 min-w-0 flex-grow-1">
+    <div class="d-flex align-items-center gap-1.5 min-w-0 {{
+        has_rel_cols ? 'engine-r360-col-primary' : 'flex-grow-1' }}">
         {% if kind == 'stakeholder' %}
             <span class="engine-r360-row-leading-icon text-primary flex-shrink-0" aria-hidden="true">
                 <i class="{{ item.icon|default('bi bi-person')|e('html_attr') }}"></i>
@@ -67,13 +70,15 @@
             <span class="engine-r360-overdue-dot bg-danger flex-shrink-0" aria-hidden="true"></span>
         {% endif %}
         <a href="{{ item_url|e('html_attr') }}"
-           class="engine-r360-row-primary fw-medium text-body text-decoration-none text-truncate"
+           class="engine-r360-row-primary fw-medium text-body text-truncate"
            title="{{ primary_txt|e('html_attr') }}">
             {{- primary_txt -}}
         </a>
     </div>
 
-    <div class="d-flex align-items-center gap-1 flex-shrink-0">
+    <div class="d-flex align-items-center {{
+        has_rel_cols ? ('engine-r360-col-track engine-r360-col-track--' ~ (sec_cells|length)) : 'gap-1 flex-shrink-0'
+    }}">
         {% if kind == 'task' %}
             {% if item.date|default('') != '' %}
                 <span class="badge {{ item.is_overdue|default(false)
@@ -93,24 +98,41 @@
             {% endif %}
         {% else %}
             {% for cell in sec_cells %}
-                {% if cell.is_status|default(false) %}
-                    <span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle
-                                 engine-r360-row-badge text-truncate">
-                        {{- cell.text|trans('picklist')|default(cell.text) -}}
-                    </span>
-                {% else %}
-                    <span class="engine-r360-row-meta text-truncate{{ cell.is_numeric|default(false)
-                        ? ' engine-r360-tabular fw-medium text-body'
-                        : ' text-body-secondary' }}">
-                        {{- cell.text -}}
-                    </span>
-                {% endif %}
+                {% set is_empty_cell = cell.is_empty|default(false) %}
+                {% set is_status_cell = cell.is_status|default(false) %}
+                {% set is_pick_cell = is_status_cell or (cell.is_picklist|default(false)) %}
+                {% set cell_txt = (is_pick_cell and not is_empty_cell)
+                    ? (cell.text|trans('picklist')|default(cell.text))
+                    : cell.text %}
+                {% set raw_lbl = cell.label|default('') %}
+                {% set cell_lbl = raw_lbl != '' ? (raw_lbl|trans('field')|default(raw_lbl)) : '' %}
+                {% set cell_tip = is_empty_cell
+                    ? cell_lbl
+                    : (cell_lbl != '' ? (cell_lbl ~ ': ' ~ cell_txt) : cell_txt) %}
+                <div class="engine-r360-col-cell{{
+                    cell.is_numeric|default(false) ? ' engine-r360-col-cell--num' : '' }}"
+                     {% if cell_tip != '' %}title="{{ cell_tip|e('html_attr') }}"{% endif %}>
+                    {% if is_status_cell and not is_empty_cell %}
+                        <span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle
+                                     engine-r360-row-badge text-truncate">
+                            {{- cell_txt -}}
+                        </span>
+                    {% else %}
+                        <span class="engine-r360-col-text text-truncate{{ is_empty_cell
+                            ? ' text-body-tertiary'
+                            : (cell.is_numeric|default(false)
+                                ? ' engine-r360-tabular fw-medium text-body'
+                                : ' text-body-secondary') }}">
+                            {{- cell_txt -}}
+                        </span>
+                    {% endif %}
+                </div>
             {% endfor %}
         {% endif %}
 
-        {% if action_count > 0 %}
+        {% if action_count > 0 or has_rel_cols %}
             <div class="engine-r360-row-actions-slot flex-shrink-0">
-                {% if use_dots_menu %}
+                {% if action_count > 0 and use_dots_menu %}
                     <div class="dropdown">
                         <button type="button"
                                 class="engine-r360-row-action-btn"

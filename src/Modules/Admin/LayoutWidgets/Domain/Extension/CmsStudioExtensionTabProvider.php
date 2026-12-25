@@ -94,6 +94,16 @@ final readonly class CmsStudioExtensionTabProvider implements ModuleExtensionTab
                     'views'     => ['detail', 'edit', 'create'],
                 ],
                 [
+                    'id'        => 'cms_form_studio',
+                    'label'     => 'Form Studio',
+                    'category'  => 'app',
+                    'icon'      => 'bi bi-ui-checks-grid',
+                    'partial'   => 'engine/partials/cms_form_studio_tab.twig',
+                    'has_add'   => false,
+                    'add_title' => '',
+                    'views'     => ['detail', 'edit', 'create'],
+                ],
+                [
                     'id'        => 'cms_seo_studio',
                     'label'     => 'SEO & SERP',
                     'category'  => 'app',

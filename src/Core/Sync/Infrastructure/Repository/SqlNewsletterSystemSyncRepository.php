@@ -28,16 +28,16 @@ final readonly class SqlNewsletterSystemSyncRepository
     public const string SETTING_UNSUB_TTL_DAYS = SqlNewsletterSharedConfigRepository::SETTING_UNSUB_TTL_DAYS;
 
     public const array CRM_COLUMNS = [
-        'id', 'event_uuid', 'contact_id', 'campaign_id', 'campaign_public_name',
+        'id', 'event_uuid', 'form_key', 'form_type', 'contact_id', 'campaign_id', 'campaign_public_name',
         'email', 'first_name', 'last_name',
-        'newsletter_status', 'requested_action', 'error_reason', 'occurred_at',
+        'submission_status', 'newsletter_status', 'requested_action', 'error_reason', 'occurred_at',
         'ip_address', 'user_agent', 'source', 'language_code', 'consent_version',
         'raw_contact_payload_json', 'special_access', 'updated_at', 'created_by', 'owner',
     ];
 
     public const array SHOP_COLUMNS = [
-        'id', 'event_uuid', 'campaign_public_name', 'email', 'first_name', 'last_name',
-        'contact_payload_json', 'newsletter_status', 'requested_action', 'occurred_at',
+        'id', 'event_uuid', 'form_key', 'form_type', 'campaign_public_name', 'email', 'first_name', 'last_name',
+        'contact_payload_json', 'submission_status', 'newsletter_status', 'requested_action', 'occurred_at',
         'ip_address', 'user_agent', 'source', 'language_code', 'consent_version',
         'special_access', 'updated_at', 'created_by', 'owner',
     ];
@@ -94,8 +94,11 @@ final readonly class SqlNewsletterSystemSyncRepository
         }
         $safeLimit = max(1, min(250, $limit));
         $selectCols = '`' . implode('`, `', $cols) . '`';
-        $stmt = $this->pdo->query("SELECT {$selectCols} FROM `{$table}` ORDER BY `id` DESC LIMIT {$safeLimit}");
-        $rows = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+        $typeClause = in_array('form_type', $cols, true) ? " WHERE `form_type` = 'newsletter'" : '';
+        $stmt = $this->pdo->query(
+            "SELECT {$selectCols} FROM `{$table}`{$typeClause} ORDER BY `id` DESC LIMIT {$safeLimit}"
+        );
+        $rows = $stmt !== false ? array_map(self::aliasStatusRow(...), $stmt->fetchAll(PDO::FETCH_ASSOC)) : [];
 
         return $tier === AppTier::crm() ? array_map($this->enrichCrmRow(...), $rows) : $rows;
     }
@@ -124,10 +127,7 @@ final readonly class SqlNewsletterSystemSyncRepository
         return $targetId ?? $this->insertAndRunCrmLifecycle($tier, $table, $payload, $filtered);
     }
 
-    /**
-     * @param list<string>         $cols
-     * @param array<string, mixed> $payload
-     */
+    /** @param list<string> $cols @param array<string, mixed> $payload */
     private function resolveExistingTierTargetId(string $table, array $cols, array $payload, ?int $recordId): ?int
     {
         if ($recordId !== null && $recordId > 0) {
@@ -135,48 +135,46 @@ final readonly class SqlNewsletterSystemSyncRepository
         }
         $uuid = trim((string) ($payload['event_uuid'] ?? ''));
         $existing = $uuid !== '' ? $this->selectOne($table, $cols, '`event_uuid` = :val', $uuid) : null;
-
         return $existing !== null ? (int) $existing['id'] : null;
     }
 
-    /**
-     * @param array<string, mixed> $payload
-     * @param array<string, mixed> $filtered
-     */
+    /** @param array<string, mixed> $payload @param array<string, mixed> $filtered */
     private function insertAndRunCrmLifecycle(AppTier $tier, string $table, array $payload, array $filtered): int
     {
         $insertedId = $this->executeInsert($table, $filtered);
         if ($insertedId > 0 && $tier === AppTier::crm() && empty($filtered['contact_id'])) {
             $ctx = new WorkflowExecutionContext(
-                'sync-' . $insertedId, 4, 'after_create', 'newsletter', $insertedId, array_merge($payload, $filtered)
+                'sync-' . $insertedId, 4, 'after_create', 'forms', $insertedId, array_merge($payload, $filtered)
             );
             (new WorkflowNewsletterLifecycleActionHandler($this->pdo, AppTier::crm()->prefix()))
                 ->executeFullPipeline($ctx);
         }
-
         return $insertedId;
     }
 
-    /**
-     * @param list<string> $cols
-     * @return array<string, mixed>|null
-     */
+    /** @param list<string> $cols @return array<string, mixed>|null */
     private function selectOne(string $table, array $cols, string $whereSql, int|string $val): ?array
     {
         $selectCols = '`' . implode('`, `', $cols) . '`';
+        $typeFilter = in_array('form_type', $cols, true) ? " AND `form_type` = 'newsletter'" : '';
         $stmt = $this->pdo->prepare(
-            "SELECT {$selectCols} FROM `{$table}` WHERE {$whereSql} ORDER BY `id` DESC LIMIT 1"
+            "SELECT {$selectCols} FROM `{$table}` WHERE {$whereSql}{$typeFilter} ORDER BY `id` DESC LIMIT 1"
         );
         $stmt->execute([':val' => $val]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        return is_array($row) ? $row : null;
+        return is_array($row) ? self::aliasStatusRow($row) : null;
     }
 
-    /**
-     * @param list<string> $cols
-     * @return array<string, mixed>|null
-     */
+    /** @param array<string, mixed> $row @return array<string, mixed> */
+    private static function aliasStatusRow(array $row): array
+    {
+        if (!isset($row['newsletter_status']) && isset($row['submission_status'])) {
+            $row['newsletter_status'] = $row['submission_status'];
+        }
+        return $row;
+    }
+
+    /** @param list<string> $cols @return array<string, mixed>|null */
     private function findLatestCrmEventByContactEmail(string $table, array $cols, string $email): ?array
     {
         $direct = $this->selectOne($table, $cols, 'LOWER(`email`) = :val', $email);
@@ -192,14 +190,10 @@ final readonly class SqlNewsletterSystemSyncRepository
         );
         $cStmt->execute([':em' => $email]);
         $cid = (int) $cStmt->fetchColumn();
-
         return $cid > 0 ? $this->selectOne($table, $cols, '`contact_id` = :val', $cid) : null;
     }
 
-    /**
-     * @param array<string, mixed> $row
-     * @return array<string, mixed>
-     */
+    /** @param array<string, mixed> $row @return array<string, mixed> */
     private function enrichCrmRow(array $row): array
     {
         $row = $this->enrichCrmContactFields($row, (int) ($row['contact_id'] ?? 0));
@@ -215,14 +209,10 @@ final readonly class SqlNewsletterSystemSyncRepository
                 $row['campaign_public_name'] = $pub;
             }
         }
-
         return $row;
     }
 
-    /**
-     * @param array<string, mixed> $row
-     * @return array<string, mixed>
-     */
+    /** @param array<string, mixed> $row @return array<string, mixed> */
     private function enrichCrmContactFields(array $row, int $contactId): array
     {
         $contactsTable = AppTier::crm()->moduleTable('contacts');
@@ -245,16 +235,15 @@ final readonly class SqlNewsletterSystemSyncRepository
         return $row;
     }
 
-    /**
-     * @param list<string>         $cols
-     * @param array<string, mixed> $payload
-     * @return array<string, mixed>
-     */
+    /** @param list<string> $cols @param array<string, mixed> $payload @return array<string, mixed> */
     private function filterPayloadForTier(AppTier $tier, array $cols, array $payload, bool $isInsert): array
     {
         $normalized = $payload;
         if (!isset($normalized['newsletter_status']) && isset($normalized['status'])) {
             $normalized['newsletter_status'] = $normalized['status'];
+        }
+        if (isset($normalized['newsletter_status']) && in_array('submission_status', $cols, true)) {
+            $normalized['submission_status'] = $normalized['newsletter_status'];
         }
         $normalized = $isInsert ? $this->populateInsertDefaults($tier, $normalized) : $normalized;
         $filtered = [];
@@ -272,16 +261,19 @@ final readonly class SqlNewsletterSystemSyncRepository
         return $filtered;
     }
 
-    /**
-     * @param array<string, mixed> $normalized
-     * @return array<string, mixed>
-     */
+    /** @param array<string, mixed> $normalized @return array<string, mixed> */
     private function populateInsertDefaults(AppTier $tier, array $normalized): array
     {
+        $normalized['form_key'] = trim((string) ($normalized['form_key'] ?? '')) ?: 'newsletter';
+        $normalized['form_type'] = 'newsletter';
         $normalized['event_uuid'] = trim((string) ($normalized['event_uuid'] ?? '')) ?: self::generateUuidV4();
         $normalized['occurred_at'] = trim((string) ($normalized['occurred_at'] ?? '')) ?: gmdate('Y-m-d H:i:s.u');
+        $st = strtolower(trim((string) (
+            $normalized['submission_status'] ?? ($normalized['newsletter_status'] ?? 'subscribed')
+        )));
+        $normalized['submission_status'] = $st;
+        $normalized['newsletter_status'] = $st;
         if (trim((string) ($normalized['requested_action'] ?? '')) === '') {
-            $st = strtolower(trim((string) ($normalized['newsletter_status'] ?? 'subscribed')));
             $normalized['requested_action'] = match ($st) {
                 'confirmed' => 'confirm', 'unsubscribed' => 'unsubscribe', default => 'subscribe',
             };
@@ -358,10 +350,10 @@ final readonly class SqlNewsletterSystemSyncRepository
         $table = null;
         $candidateCols = [];
         if ($tier->isStorefront()) {
-            $table = AppTier::shop()->moduleTable('newsletter');
+            $table = AppTier::shop()->moduleTable('form_submissions');
             $candidateCols = self::SHOP_COLUMNS;
         } elseif ($tier === AppTier::crm()) {
-            $table = AppTier::crm()->moduleTable('newsletter');
+            $table = AppTier::crm()->moduleTable('form_submissions');
             $candidateCols = self::CRM_COLUMNS;
         }
         if ($table === null || !SqlIdentifierValidator::isValid($table)) {

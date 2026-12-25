@@ -48,6 +48,8 @@ final readonly class StartImportRequestDto
         public ?string $uniqueIdentifierField = null,
         #[Data('is_dry_run')]
         public bool|int|string $isDryRun = false,
+        #[Data('row_decisions')]
+        public array $rowDecisions = [],
     ) {
     }
 
@@ -70,7 +72,10 @@ final readonly class StartImportRequestDto
             columnMapping: $cleanMapping,
             deduplicationStrategy: $this->deduplicationStrategy,
             uniqueIdentifierField: $unique,
-            isDryRun: (bool) filter_var($this->isDryRun, FILTER_VALIDATE_BOOLEAN),
+            isDryRun: [
+                'is_dry_run'    => (bool) filter_var($this->isDryRun, FILTER_VALIDATE_BOOLEAN),
+                'row_decisions' => $this->rowDecisions,
+            ],
         );
     }
 }

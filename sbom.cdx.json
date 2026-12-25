@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:54b54084-2c72-5491-b10e-9409d09d8cef",
+  "serialNumber": "urn:uuid:7e56e955-0df3-5ae4-b4de-ee2173dc9ee8",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-24T19:04:59.851Z",
+    "timestamp": "2026-12-25T17:27:46.629Z",
     "tools": [
       {
         "vendor": "Ammonly",
@@ -14,9 +14,9 @@
     ],
     "component": {
       "type": "application",
-      "bom-ref": "pkg:generic/ammonly@0.0.23",
+      "bom-ref": "pkg:generic/ammonly@0.0.24",
       "name": "ammonly",
-      "version": "0.0.23",
+      "version": "0.0.24",
       "licenses": [
         {
           "license": {
@@ -36,7 +36,7 @@
       },
       {
         "name": "ammonly:git:commit",
-        "value": "4b0e6a8b3aef5c17c11be9dac98f5b6481d87ab6"
+        "value": "07212d6c67dee4b8920506b6429f3b1dee35b203"
       }
     ]
   },
@@ -135,6 +135,20 @@
         {
           "license": {
             "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/giggsey/libphonenumber-for-php-lite@9.0.46",
+      "name": "giggsey/libphonenumber-for-php-lite",
+      "version": "9.0.46",
+      "purl": "pkg:composer/giggsey/libphonenumber-for-php-lite@9.0.46",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
           }
         }
       ]
@@ -1482,7 +1496,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:generic/ammonly@0.0.23",
+      "ref": "pkg:generic/ammonly@0.0.24",
       "dependsOn": [
         "pkg:composer/bacon/bacon-qr-code@3.1.1",
         "pkg:composer/brick/math@1.0.0",
@@ -1491,6 +1505,7 @@
         "pkg:composer/doctrine/lexer@3.0.3",
         "pkg:composer/egulias/email-validator@4.0.5",
         "pkg:composer/endroid/qr-code@6.4.0",
+        "pkg:composer/giggsey/libphonenumber-for-php-lite@9.0.46",
         "pkg:composer/league/uri-interfaces@7.10.1",
         "pkg:composer/league/uri@7.10.1",
         "pkg:composer/nikic/fast-route@1.4.0",

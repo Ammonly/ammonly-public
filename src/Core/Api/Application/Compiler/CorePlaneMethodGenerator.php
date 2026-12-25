@@ -297,26 +297,19 @@ final readonly class CorePlaneMethodGenerator
                 ['guest.shop.checkout', 'POST', '/api/v1/guest/shop/checkout', 'create', true],
                 ['guest.shop.order.track', 'GET', '/api/v1/guest/shop/orders/{orderNumber}', 'view', false],
                 [
-                    'guest.shop.webhook.payment',
-                    'POST',
-                    '/api/v1/guest/shop/webhooks/payment/{provider}',
-                    'public',
-                    false,
+                    'guest.shop.webhook.payment', 'POST',
+                    '/api/v1/guest/shop/webhooks/payment/{provider}', 'public', false,
                 ],
             ]],
-            [$this->pickActive($active, 'shop_newsletter', 'newsletter_subscribers'), [
+            [$this->pickActive($active, 'shop_forms', 'forms'), [
                 ['guest.shop.newsletter.subscribe', 'POST', '/api/v1/guest/shop/newsletter/subscribe', 'public', false],
                 ['guest.shop.newsletter.confirm', 'POST', '/api/v1/guest/shop/newsletter/confirm', 'public', false],
                 [
-                    'guest.shop.newsletter.unsubscribe',
-                    'POST',
-                    '/api/v1/guest/shop/newsletter/unsubscribe',
-                    'public',
-                    false,
+                    'guest.shop.newsletter.unsubscribe', 'POST',
+                    '/api/v1/guest/shop/newsletter/unsubscribe', 'public', false,
                 ],
-            ]],
-            [$this->pickActive($active, 'shop_leads', 'lead_submissions'), [
                 ['guest.shop.leads.submit', 'POST', '/api/v1/guest/shop/lead-inquiry/submit', 'public', false],
+                ['guest.shop.forms.submit', 'POST', '/api/v1/guest/shop/forms/{slug}/submit', 'public', false],
             ]],
         ];
 
@@ -363,25 +356,15 @@ final readonly class CorePlaneMethodGenerator
     }
 
     private function usr(
-        string $code,
-        string $verb,
-        string $pattern,
-        string $module,
-        AppTier $tier,
-        string $capType,
-        string $requiredScope = '',
+        string $code, string $verb, string $pattern, string $module,
+        AppTier $tier, string $capType, string $requiredScope = '',
     ): ApiMethodDefinition {
         return $this->usrFromSpec($tier, [$code, $verb, $pattern, $module, $capType, $requiredScope]);
     }
 
     private function gstCap(
-        string $code,
-        string $verb,
-        string $pattern,
-        string $module,
-        AppTier $tier,
-        string $capType,
-        bool $idempotent = false,
+        string $code, string $verb, string $pattern, string $module,
+        AppTier $tier, string $capType, bool $idempotent = false,
     ): ApiMethodDefinition {
         return new ApiMethodDefinition(
             methodCode:          $code,

@@ -13,6 +13,7 @@ use App\Core\Engine\Domain\Contract\FieldUiWidgetDefinitionInterface;
 use App\Core\Engine\Domain\Contract\PatternFunctionInterface;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Shared\Domain\Validation\IbanValidator;
+use App\Shared\Domain\Validation\PhoneNumberParserService;
 use App\Shared\Domain\Validation\PolishNationalIdValidator;
 use App\Shared\Domain\Validation\TaxIdentifierValidator;
 
@@ -132,6 +133,21 @@ final readonly class BuiltInFieldMechanismsCatalog
                 static fn(string $v): string => PolishNationalIdValidator::normalizeLuhn($v) ?? trim($v),
                 ['type' => 'digits', 'maxDigits' => 32],
             ),
+            new BuiltInPatternFunction(
+                'phone',
+                'Phone Number (ITU-T E.164 / Google libphonenumber)',
+                ['phone_input', ...$txt],
+                '\+?[\d\s\-().]{5,32}',
+                static fn(string $v, array $ctx, ?string $arg): bool => PhoneNumberParserService::isValid(
+                    $v,
+                    PhoneNumberParserService::resolveRegion(self::resolveContextCountry($ctx, $arg), $ctx)
+                ),
+                static fn(string $v, array $ctx, ?string $arg): string => PhoneNumberParserService::normalizeForStorage(
+                    $v,
+                    PhoneNumberParserService::resolveRegion(self::resolveContextCountry($ctx, $arg), $ctx)
+                ),
+                ['type' => 'phone_international'],
+            ),
         ];
     }
 
@@ -212,13 +228,17 @@ final readonly class BuiltInFieldMechanismsCatalog
                 'entity_name_fuzzy',
                 'Fuzzy Entity Name (Ignore Legal Form)',
                 ['string_input'],
-                static fn(mixed $val): array => self::tokenizeFuzzyEntityName($val),
+                static fn(mixed $val): array => FuzzyEntityNameTokenizer::tokenize($val),
             ),
             new BuiltInDuplicateMatcher(
                 'phone_national_digits',
-                'Phone Number (Normalized Last 9 Digits)',
+                'Phone Number (E.164 & National Significant Number)',
                 ['phone_input', 'string_input'],
-                static fn(mixed $val): array => self::tokenizePhoneDigits($val),
+                static fn(mixed $val, FieldMetadata $f, array $ctx): array =>
+                    PhoneNumberParserService::extractDuplicateTokens(
+                        $val,
+                        PhoneNumberParserService::resolveRegion(null, $ctx)
+                    ),
             ),
             new BuiltInDuplicateMatcher(
                 'email_canonical',
@@ -279,44 +299,6 @@ final readonly class BuiltInFieldMechanismsCatalog
         $alnumCompact = (string) preg_replace('/[\s\-]/u', '', $clean);
 
         return array_values(array_unique(array_filter([$clean, $alnumCompact])));
-    }
-
-    /** @return list<string> */
-    private static function tokenizeFuzzyEntityName(mixed $val): array
-    {
-        if (!is_scalar($val)) {
-            return [];
-        }
-        $lower = mb_strtolower(trim((string) $val), 'UTF-8');
-        if ($lower === '') {
-            return [];
-        }
-        $plSpolka = "sp\u{00F3}\u{0142}ka\\s+z\\s+ograniczon\u{0105}\\s+odpowiedzialno\u{015B}ci\u{0105}";
-        $legalFormsPattern = '/\b(?:sp\.?\s*z\s*o\.?\s*o\.?|' . $plSpolka
-            . '|spolka\s+z\s+ograniczona\s+odpowiedzialnoscia|s\.?\s*a\.?|sp\.?\s*k\.?|sp\.?\s*j\.?'
-            . '|ltd\.?|llc|gmbh|inc\.?|corp\.?|p\.?p\.?h\.?u\.?|f\.?h\.?u\.?)\b/iu';
-        $stripped = (string) preg_replace($legalFormsPattern, ' ', $lower);
-        $core = trim((string) preg_replace('/[^\p{L}\p{N}]+/u', ' ', $stripped));
-
-        return $core !== '' && mb_strlen($core, 'UTF-8') >= 2 ? [$core] : self::tokenizeExactNormalized($lower);
-    }
-
-    /** @return list<string> */
-    private static function tokenizePhoneDigits(mixed $val): array
-    {
-        if (!is_scalar($val)) {
-            return [];
-        }
-        $digits = (string) preg_replace('/\D/', '', (string) $val);
-        if (strlen($digits) < 6) {
-            return [];
-        }
-        $tokens = [$digits];
-        if (strlen($digits) > 9) {
-            $tokens[] = substr($digits, -9);
-        }
-
-        return array_values(array_unique($tokens));
     }
 
     /** @return list<string> */

@@ -26,6 +26,8 @@ final readonly class ShopAuthenticationPolicy implements TierAuthenticationPolic
         '/orders',
         '/api/v1/shop/account',
         '/api/v1/shop/orders',
+        '/api/v1/auth/session-status',
+        '/api/v1/auth/session-keepalive',
     ];
 
     private const array ADMIN_BACKOFFICE_PREFIXES = [

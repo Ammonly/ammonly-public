@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Cms\Application\Service\BlogEditorialEnricher;
 use App\Core\Cms\Application\Service\CategoryHierarchyRouter;
+use App\Core\Cms\Application\Service\CmsFormSubmissionIntakeService;
 use App\Core\Cms\Domain\Contract\MenuRouteNodeInterface;
 use App\Core\Cms\Domain\Model\DirectoryCardItemDto;
 use App\Core\Cms\Domain\Model\MenuPresentationParamsDto;
@@ -53,6 +54,7 @@ final readonly class ShopCmsExtendedRenderer
         ?CategoryHierarchyRouter $hierarchyRouter = null,
         ?KnowledgeGraphSchemaBuilder $schemaBuilder = null,
         private ?SiteIdentitySchemaBuilder $identitySchemaBuilder = null,
+        private ?CmsFormSubmissionIntakeService $formIntakeService = null,
     ) {
         $this->assembler = new CmsExtendedViewsAssembler($hierarchyRouter, $schemaBuilder, $identitySchemaBuilder);
     }
@@ -215,6 +217,43 @@ final readonly class ShopCmsExtendedRenderer
 
         return $this->renderShopCms(
             $req, 'contact_card', 'cms/contact_card.twig', $tplId ?? $route?->templateId(), $commonCtx, $ctx
+        );
+    }
+
+    /** @param array<string, mixed> $renderCtx */
+    public function renderCmsForm(
+        ServerRequestInterface $req,
+        ?MenuRouteNodeInterface $route,
+        ?int $tplId,
+        array $renderCtx,
+        ?ShopPage $explicitPage = null,
+    ): ResponseInterface {
+        /** @var array<string, mixed> $commonCtx */
+        $commonCtx = is_array($renderCtx['common'] ?? null) ? $renderCtx['common'] : [];
+        /** @var array<string, mixed> $visitorCtx */
+        $visitorCtx = is_array($renderCtx['visitor'] ?? null) ? $renderCtx['visitor'] : [];
+        $lang = (string) ($renderCtx['lang'] ?? 'en');
+        $prefix = (string) ($renderCtx['prefix'] ?? self::DEFAULT_SHOP_PREFIX);
+        $eid = $route?->targetEntityId();
+        $rawPage = $explicitPage ?? (($eid !== null && $eid > 0) ? $this->pageService->getPageById($eid) : null);
+        $effVisitor = $visitorCtx !== []
+            ? $visitorCtx
+            : ['is_authenticated' => !empty($commonCtx['customer']), 'identity_space' => 'customer'];
+        if ($rawPage === null || !$this->pageService->isPageAccessible(
+            $rawPage, $this->accessPolicy, $effVisitor, $this->catalogService
+        )) {
+            return $this->renderNotFound($commonCtx);
+        }
+        $this->pageService->recordPageView($rawPage->id);
+        $ctx = $this->assembler->buildCmsFormContext($rawPage, $route, $prefix, $lang, null, null, true);
+        $schema = $ctx['cms_form_schema'];
+        if ($schema instanceof \App\Core\Cms\Domain\Model\CmsFormSchemaDefinition) {
+            $this->formIntakeService?->recordFormView($schema->formKey, $rawPage->id);
+        }
+
+        return $this->renderShopCms(
+            $req, 'cms_form', 'cms/cms_form.twig',
+            $tplId ?? $route?->templateId() ?? $rawPage->templateId, $commonCtx, $ctx
         );
     }
 

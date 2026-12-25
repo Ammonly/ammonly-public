@@ -157,6 +157,10 @@ final class BaselineEngineMethodRegistrar
             isModuleScoped: true
         ));
         $catalog->register(new ApiMethodDefinition(
+            'engine.form_stats', 'GET', '/api/v1/engine/{module}/{id}/form-stats', 'Engine',
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers, isModuleScoped: true
+        ));
+        $catalog->register(new ApiMethodDefinition(
             'engine.password.change_record', 'POST', '/api/v1/engine/{module}/{id}/change-password', 'Engine',
             accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers, isModuleScoped: true
         ));

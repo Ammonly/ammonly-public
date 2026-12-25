@@ -90,6 +90,7 @@ return [
     'remove' => 'Remove',
     'remove_widget' => 'Remove widget',
     'reset' => 'Reset',
+    'Reset to default' => 'Reset to default',
     'reset_widget' => 'Reset widget',
     'save' => 'Save',
     'search' => 'Search',

@@ -49,10 +49,10 @@ VALUES
  '/api/v1/engine/reviews/list','bi bi-star-half','1.0.0',1,1,1,'list',
  'Storefront customer product reviews, star ratings, moderation, and seller replies',
  'c_mod_reviews_records','crev','id','[]',1,1),
-(95,'crud','newsletter',3,'crm','crm.newsletter',0,'Newsletter','/newsletter',
- '/api/v1/engine/newsletter/list','bi bi-envelope-paper','1.0.0',1,1,1,'list',
- 'CRM marketing newsletter event ledger linked to Contacts and Campaigns',
- 'c_mod_newsletter_records','nwl','id','[]',1,1),
+(145,'crud','forms',3,'crm','crm.forms',0,'Forms','/forms',
+ '/api/v1/engine/forms/list','bi bi-ui-checks-grid','1.0.0',1,1,1,'list',
+ 'Unified immutable form submission, GDPR consent wording, campaign, and DOI event ledger',
+ 'c_mod_form_submissions_records','fsub','id','[]',1,1),
 (105,'crud','campaigns',3,'crm','crm.campaigns',0,'Campaigns','/campaigns',
  '/api/v1/engine/campaigns/list','bi bi-megaphone','1.0.0',1,1,1,'list',
  'Multi-channel marketing campaigns, budgets, goals, and audience participation module',
@@ -252,7 +252,7 @@ UPDATE `p_core_module_records` SET `is_panel_managed` = 0 WHERE `name` IN (
     'invoice_payments', 'bank_accounts', 'shop_invoices', 'projects',
     'project_stages', 'project_tasks', 'work_time', 'documents', 'calendar', 'comments', 'opportunities',
     'products', 'services', 'digitals', 'sold_items', 'knowledge_base', 'inquiries', 'carts', 'reviews',
-    'campaigns', 'newsletter', 'shop_categories', 'shop_inquiries', 'shop_tickets', 'process_targets',
+    'campaigns', 'newsletter', 'forms', 'shop_categories', 'shop_inquiries', 'shop_tickets', 'process_targets',
     'server_instances', 'sso_providers', 'sync_monitor', 'sync_profiles',
     'system_api', 'system_debugging', 'system_record_views', 'system_sharing', 'system_updates'
 );

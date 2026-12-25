@@ -77,6 +77,7 @@ final readonly class ShopPage implements PageNodeInterface
         public ?string $displayOptionsJson = null,
         public ?string $allowedProfileIds = null,
         public ?string $allowedAccessIds = null,
+        public ?string $formSchemaJson = null,
     ) {
         $this->content = $alreadySanitized ? $content : HtmlSanitizerService::sanitizeRichText($content);
         $this->titleTag = self::allowedChoice($titleTag, self::ALLOWED_TITLE_TAGS, 'h1');
@@ -95,7 +96,7 @@ final readonly class ShopPage implements PageNodeInterface
             $this->owner, $this->coOwners, $this->subtitle, $this->titleTag, $this->introDisplayMode,
             $this->introTag, $this->infoBlockPosition, $this->showToc, $this->sidebarPosition, $this->imageAlt,
             $this->metaRobots, $this->canonicalUrl, $this->layoutConfigJson, true, $this->tags, $this->iconClass,
-            $this->displayOptionsJson, $this->allowedProfileIds, $this->allowedAccessIds
+            $this->displayOptionsJson, $this->allowedProfileIds, $this->allowedAccessIds, $this->formSchemaJson
         );
     }
 
@@ -144,21 +145,15 @@ final readonly class ShopPage implements PageNodeInterface
             subtitle: self::nullableString($row['subtitle'] ?? null),
             titleTag: self::allowedChoice($row['title_tag'] ?? 'h1', self::ALLOWED_TITLE_TAGS, 'h1'),
             introDisplayMode: self::allowedChoice(
-                $row['intro_display_mode'] ?? 'both',
-                self::ALLOWED_INTRO_MODES,
-                'both'
+                $row['intro_display_mode'] ?? 'both', self::ALLOWED_INTRO_MODES, 'both'
             ),
             introTag: self::allowedChoice($row['intro_tag'] ?? 'callout', self::ALLOWED_INTRO_TAGS, 'callout'),
             infoBlockPosition: self::allowedChoice(
-                $row['info_block_position'] ?? 'above',
-                self::ALLOWED_INFO_POSITIONS,
-                'above'
+                $row['info_block_position'] ?? 'above', self::ALLOWED_INFO_POSITIONS, 'above'
             ),
             showToc: !empty($row['show_toc']),
             sidebarPosition: self::allowedChoice(
-                $row['sidebar_position'] ?? 'default',
-                self::ALLOWED_SIDEBAR_POSITIONS,
-                'default'
+                $row['sidebar_position'] ?? 'default', self::ALLOWED_SIDEBAR_POSITIONS, 'default'
             ),
             imageAlt: self::nullableString($row['image_alt'] ?? null),
             metaRobots: self::nullableString($row['meta_robots'] ?? null) ?? 'index, follow',
@@ -170,6 +165,7 @@ final readonly class ShopPage implements PageNodeInterface
             displayOptionsJson: self::nullableString($row['display_options_json'] ?? null),
             allowedProfileIds: self::nullableString($row['allowed_profile_ids'] ?? null),
             allowedAccessIds: self::nullableString($row['allowed_access_ids'] ?? null),
+            formSchemaJson: self::nullableString($row['form_schema_json'] ?? null),
         );
     }
 
@@ -278,7 +274,7 @@ final readonly class ShopPage implements PageNodeInterface
         $row = $this->toArray();
         unset(
             $row['owner'], $row['co_owners'], $row['view_access'],
-            $row['allowed_profile_ids'], $row['allowed_access_ids']
+            $row['allowed_profile_ids'], $row['allowed_access_ids'], $row['form_schema_json']
         );
 
         return $row;
@@ -343,6 +339,7 @@ final readonly class ShopPage implements PageNodeInterface
             'schema_type'          => $this->schemaType,
             'layout_config_json'   => $this->layoutConfigJson,
             'display_options_json' => $this->displayOptionsJson,
+            'form_schema_json'     => $this->formSchemaJson,
             'tags'                 => $this->tags,
             'owner'                => $this->owner,
             'co_owners'            => $this->coOwners,

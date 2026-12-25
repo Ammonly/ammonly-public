@@ -42,7 +42,7 @@ final readonly class WorkflowGraphDefinitionGuard
         'action_assign_round_robin', 'assign_round_robin', 'action_send_newsletter',
         'action_newsletter_resolve_contact', 'action_newsletter_evaluate_campaign',
         'action_newsletter_link_campaign_mm', 'action_newsletter_finalize_status',
-        'action_convert_record',
+        'action_convert_record', 'action_materialize_form_submission',
     ];
 
     /** @var array<string, array{0: string, 1: string}> Node type -> [targetModule, requiredActionOrView]. */
@@ -58,7 +58,8 @@ final readonly class WorkflowGraphDefinitionGuard
         'action_newsletter_resolve_contact' => ['contacts', 'create'],
         'action_newsletter_evaluate_campaign' => ['campaigns', 'view'],
         'action_newsletter_link_campaign_mm' => ['campaigns', 'edit'],
-        'action_newsletter_finalize_status' => ['newsletter', 'edit'],
+        'action_newsletter_finalize_status' => ['forms', 'edit'],
+        'action_materialize_form_submission' => ['forms', 'view'],
     ];
 
     private WorkflowDagParser $parser;

@@ -18,8 +18,8 @@ use Yiisoft\Translator\TranslatorInterface;
  * Storefront Modal B2B Lead & Partner Inquiry Plugin Block (`{{ plugin:b2b_lead_modal }}` & `LayoutWidgets`).
  *
  * Renders an accessible Tabler/Bootstrap modal dialog triggered by any CTA pointing to `#lead-modal`
- * or `#lead-modal:<form_key>` (or `[data-lead-modal]`), submitting HTMX requests exclusively to
- * `Shop`'s standalone `shop_leads` module while `Panel` orchestrates CRM synchronization.
+ * or `#lead-modal:<form_key>` (or `[data-lead-modal]`), submitting HTMX requests to `Shop`'s unified
+ * `shop_forms` intake engine while `Panel` `#65 Workflows` orchestrates CRM synchronization.
  *
  * @package App\Modules\Shop\Presentation\Block
  */

@@ -194,6 +194,7 @@ final class BaselineThreePlaneMethodRegistrar
             ['shop.newsletter.confirm', 'POST', '/api/v1/shop/newsletter/confirm'],
             ['shop.newsletter.unsubscribe', 'POST', '/api/v1/shop/newsletter/unsubscribe'],
             ['shop.leads.submit', 'POST', '/api/v1/shop/lead-inquiry/submit'],
+            ['shop.forms.submit', 'POST', '/api/v1/shop/forms/{slug}/submit'],
         ];
         foreach ($shopGuest as [$code, $verb, $path]) {
             $catalog->register(new ApiMethodDefinition(
@@ -251,6 +252,7 @@ final class BaselineThreePlaneMethodRegistrar
             ['engine.module.save_column_filter', 'POST', '/api/v1/engine/{module}/filters/save-from-columns'],
             ['engine.module.registry_lookup', 'GET', '/api/v1/engine/{module}/registry-lookup'],
             ['engine.module.duplicates_preview', 'POST', '/api/v1/engine/{module}/duplicates-preview'],
+            ['engine.module.suspected_duplicates', 'GET', '/api/v1/engine/{module}/suspected-duplicates'],
             ['engine.module.process_analytics', 'GET', '/api/v1/engine/{module}/process-analytics'],
             ['engine.record.calendar_events', 'GET', '/api/v1/engine/{module}/{id}/calendar-events'],
             ['engine.record.work_time', 'GET', '/api/v1/engine/{module}/{id}/work-time-records'],

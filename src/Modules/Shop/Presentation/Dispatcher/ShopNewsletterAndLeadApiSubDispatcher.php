@@ -8,7 +8,8 @@ namespace App\Modules\Shop\Presentation\Dispatcher;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Modules\Shop\Leads\Presentation\Api\ShopLeadSubmissionApiController;
+use App\Modules\Shop\Forms\Presentation\Api\ShopB2bLeadModalApiController;
+use App\Modules\Shop\Forms\Presentation\Api\ShopCmsFormApiController;
 use App\Modules\Shop\Newsletter\Presentation\Api\ShopNewsletterApiController;
 use Closure;
 use Psr\Http\Message\ResponseInterface;
@@ -28,9 +29,10 @@ final readonly class ShopNewsletterAndLeadApiSubDispatcher
      */
     public function __construct(
         private ?ShopNewsletterApiController $newsletterApiController,
-        private ?ShopLeadSubmissionApiController $leadApiController,
+        private ?ShopB2bLeadModalApiController $leadApiController,
         private Closure $withCsrf,
         private Closure $withRateLimit,
+        private ?ShopCmsFormApiController $cmsFormApiController = null,
     ) {
     }
 
@@ -62,11 +64,9 @@ final readonly class ShopNewsletterAndLeadApiSubDispatcher
      */
     private function resolveRouteSpec(string $path): ?array
     {
-        if ($path === '/api/v1/shop/lead-inquiry/submit' && $this->leadApiController !== null) {
-            return ['shop_lead_sub', 15, $this->leadApiController->submit(...)];
-        }
-        if ($this->newsletterApiController === null) {
-            return null;
+        $formOrLead = $this->resolveFormOrLeadSpec($path);
+        if ($formOrLead !== null || $this->newsletterApiController === null) {
+            return $formOrLead;
         }
         $ctrl = $this->newsletterApiController;
 
@@ -76,5 +76,29 @@ final readonly class ShopNewsletterAndLeadApiSubDispatcher
             '/api/v1/shop/newsletter/unsubscribe' => ['shop_nl_unsub', 20, $ctrl->unsubscribe(...)],
             default                               => null,
         };
+    }
+
+    /**
+     * @return array{0: string, 1: int, 2: Closure(ServerRequestInterface): ResponseInterface}|null
+     */
+    private function resolveFormOrLeadSpec(string $path): ?array
+    {
+        if ($path === '/api/v1/shop/lead-inquiry/submit' && $this->leadApiController !== null) {
+            return ['shop_lead_sub', 15, $this->leadApiController->submit(...)];
+        }
+        if (
+            $this->cmsFormApiController === null
+            || preg_match('#^/api/v1/shop/forms/([a-zA-Z0-9_-]{1,128})/submit$#', $path, $m) !== 1
+        ) {
+            return null;
+        }
+        $slug = $m[1];
+        $formCtrl = $this->cmsFormApiController;
+
+        return [
+            'shop_cms_form_' . $slug,
+            15,
+            static fn(ServerRequestInterface $r): ResponseInterface => $formCtrl->submit($r, $slug),
+        ];
     }
 }

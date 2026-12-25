@@ -119,12 +119,8 @@ final class MarketingRecordPayloadNormalizer
     ): void {
         $data['event_uuid'] = trim((string) ($data['event_uuid'] ?? '')) ?: self::generateUuidV4();
         $data['occurred_at'] = trim((string) ($data['occurred_at'] ?? '')) ?: gmdate('Y-m-d H:i:s.u');
-        $status = strtolower(trim((string) ($data['newsletter_status'] ?? '')));
-        if (!in_array($status, ['subscribed', 'confirmed', 'unsubscribed', 'error'], true)) {
-            $status = 'subscribed';
-        }
-        $data['newsletter_status'] = $status;
-        $data['requested_action'] = self::resolveNewsletterRequestedAction($data, $input, $status);
+        $isUnifiedForms = ModuleMetadata::matchesBootstrapCapability($moduleName, 'unified_forms_ledger');
+        self::normalizeEventStatusAndAction($data, $input, $isUnifiedForms);
 
         if (trim((string) ($data['ip_address'] ?? '')) === '' && $context !== null && $context->actorIp !== '') {
             $data['ip_address'] = substr($context->actorIp, 0, 45);
@@ -135,6 +131,34 @@ final class MarketingRecordPayloadNormalizer
         }
         $data['language_code'] = trim((string) ($data['language_code'] ?? '')) ?: 'en';
         self::normalizeNewsletterIdentityFields($data, $isStorefront);
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $input
+     */
+    private static function normalizeEventStatusAndAction(array &$data, array $input, bool $isUnifiedForms): void
+    {
+        $rawType = strtolower(trim((string) ($data['form_type'] ?? '')));
+        $isNewsletterType = !$isUnifiedForms || $rawType === '' || $rawType === 'newsletter';
+        if ($isUnifiedForms) {
+            $data['form_type'] = $isNewsletterType ? 'newsletter' : $rawType;
+            $data['form_key'] = trim((string) ($data['form_key'] ?? '')) ?: $data['form_type'];
+        }
+        if (!$isNewsletterType) {
+            $data['submission_status'] = strtolower(trim((string) ($data['submission_status'] ?? ''))) ?: 'accepted';
+            $data['requested_action'] = trim((string) ($data['requested_action'] ?? '')) ?: 'submit';
+
+            return;
+        }
+        $rawSt = strtolower(trim((string) ($data['submission_status'] ?? ($data['newsletter_status'] ?? ''))));
+        $status = in_array($rawSt, ['subscribed', 'confirmed', 'unsubscribed', 'error'], true) ? $rawSt : 'subscribed';
+        $statusKey = $isUnifiedForms ? 'submission_status' : 'newsletter_status';
+        $data[$statusKey] = $status;
+        if ($isUnifiedForms) {
+            unset($data['newsletter_status']);
+        }
+        $data['requested_action'] = self::resolveNewsletterRequestedAction($data, $input, $status);
     }
 
     /**

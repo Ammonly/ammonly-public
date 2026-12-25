@@ -86,4 +86,11 @@ return [
     'toc_section_view' => 'Section view',
     'updated_on' => 'Updated',
     'views_count' => 'views',
+    'cms_form_section_label' => 'Interactive Form',
+    'cms_form_inactive_msg' => 'This form is currently closed and not accepting new submissions.',
+    'cms_form_select_placeholder' => '— Select —',
+    'cms_form_privacy_policy_link' => 'Privacy Policy',
+    'cms_form_submit_btn' => 'Submit',
+    'cms_form_submitted_heading' => 'Submission received',
+    'cms_form_continue_btn' => 'Continue',
 ];

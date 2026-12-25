@@ -27,16 +27,16 @@ final class SqlTierCmsDataRepository implements TierCmsDataProviderInterface
 {
     private const array CMS_MENU_TARGETS = [
         'single_article', 'cms_article', 'landing_page', 'category_blog', 'category_list', 'category_tree_hub',
-        'category_faq', 'featured_articles', 'tagged_items', 'archived_articles', 'contact_card',
+        'category_faq', 'featured_articles', 'tagged_items', 'archived_articles', 'contact_card', 'cms_form',
         'directory_cards', 'smart_search',
     ];
     private const array PAGE_COLS = [
         'id', 'title', 'subtitle', 'slug', 'category_id', 'tags', 'language_code', 'template_id', 'sidebar_position',
         'view_access', 'intro_display_mode', 'intro_tag', 'info_block_position', 'show_toc', 'image_url', 'image_alt',
         'icon_class', 'author_name', 'hits', 'is_featured', 'featured_order', 'featured_up', 'featured_down',
-        'publish_up', 'publish_down', 'schema_type', 'meta_robots', 'canonical_url', 'layout_config_json',
-        'display_options_json', 'content', 'excerpt', 'meta_title', 'meta_description', 'is_active', 'sort_order',
-        'special_access', 'created_at', 'updated_at', 'allowed_profile_ids', 'allowed_access_ids',
+        'publish_up', 'publish_down', 'schema_type', 'meta_robots', 'canonical_url', 'layout_config_json', 'content',
+        'display_options_json', 'form_schema_json', 'excerpt', 'meta_title', 'meta_description', 'is_active',
+        'sort_order', 'special_access', 'created_at', 'updated_at', 'allowed_profile_ids', 'allowed_access_ids',
     ];
     private const array CAT_COLS = [
         'id', 'category_name', 'slug', 'parent_id', 'lft', 'rgt', 'category_scope', 'default_sort_mode',

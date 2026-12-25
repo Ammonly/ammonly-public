@@ -132,6 +132,35 @@
         input.dispatchEvent(new Event('change', { bubbles: true }));
     }
 
+    function applyPolymorphicPayloadValue(targetForm, cleanKey, safeStrVal) {
+        const colonIdx = safeStrVal.indexOf(':');
+        if (colonIdx <= 0 || typeof targetForm.querySelector !== 'function') {
+            return false;
+        }
+        const escKey = globalThis.CSS?.escape ? globalThis.CSS.escape(cleanKey) : cleanKey;
+        const polyGroup = targetForm.querySelector(`.engine-polymorphic-group[data-field-key="${escKey}"]`);
+        const polyApi = globalThis.AmmonlyRelationPolymorphic;
+        if (!polyGroup || !polyApi) {
+            return false;
+        }
+        const polyMod = safeStrVal.slice(0, colonIdx).trim();
+        const polyId = safeStrVal.slice(colonIdx + 1).trim();
+        if (!polyMod) {
+            return false;
+        }
+        if (polyId && typeof polyApi.setPolymorphicGroupValue === 'function') {
+            polyApi.setPolymorphicGroupValue(polyGroup, polyMod, polyId, '');
+            return true;
+        }
+        const escMod = globalThis.CSS?.escape ? globalThis.CSS.escape(polyMod) : polyMod;
+        const modBtn = polyGroup.querySelector(`.engine-polymorphic-module-item[data-module-name="${escMod}"]`);
+        if (modBtn && typeof polyApi.handlePolymorphicModuleSelect === 'function') {
+            polyApi.handlePolymorphicModuleSelect(modBtn);
+            return true;
+        }
+        return false;
+    }
+
     /**
      * Applies a key-value data payload to form inputs.
      *
@@ -147,6 +176,10 @@
                 continue;
             }
             const cleanKey = key.replace(/\[\]$/, '');
+            const safeStrVal = formatSafeValueString(value);
+            if (applyPolymorphicPayloadValue(targetForm, cleanKey, safeStrVal)) {
+                continue;
+            }
             const input = targetForm.querySelector(
                 `[name="${cleanKey}"], [name="${cleanKey}[]"], #field-${cleanKey}, #quick-field-${cleanKey}`
             );

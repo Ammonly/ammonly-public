@@ -68,7 +68,7 @@
         try {
             if (typeof document === "undefined" || !("cookie" in document)) return;
             const accordion = document.getElementById("sidebar-menu-accordion");
-            const safeTier = String(resolveTier() || "panel").toLowerCase().replace(/[^a-z0-9_-]/g, "") || "panel";
+            const safeTier = String(resolveTier()).toLowerCase().replace(/[^a-z0-9_-]/g, "") || "panel";
             const rawScope = String(accordion?.dataset?.currentScope || "panel").toLowerCase();
             const safeScope = rawScope.replace(/[^a-z0-9_-]/g, "") || "panel";
             const compact = (Array.isArray(items) ? items : []).slice(0, 12).map((it) => ({

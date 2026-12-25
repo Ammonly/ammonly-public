@@ -87,10 +87,10 @@ final readonly class PanelNewsletterTierConnectionPool
      */
     public function findShopReconciliationIds(int $limit = 100): array
     {
-        $shopTable = AppTier::shop()->moduleTable('newsletter');
+        $shopTable = AppTier::shop()->moduleTable('form_submissions');
         $shopStmt = $this->shopPdo->prepare(
             "SELECT `id`, `event_uuid` FROM `{$shopTable}` "
-            . "WHERE `special_access` = 1 AND `newsletter_status` != 'error' "
+            . "WHERE `form_type` = 'newsletter' AND `special_access` = 1 AND `submission_status` != 'error' "
             . 'ORDER BY `id` DESC LIMIT :lim'
         );
         $shopStmt->bindValue(':lim', max(1, $limit), PDO::PARAM_INT);
@@ -102,7 +102,7 @@ final readonly class PanelNewsletterTierConnectionPool
 
         $crmByUuid = $this->indexAccessByEventUuids(
             $this->crmPdo,
-            AppTier::crm()->moduleTable('newsletter'),
+            AppTier::crm()->moduleTable('form_submissions'),
             array_column($shopRows, 'event_uuid')
         );
         $ids = [];
@@ -124,10 +124,11 @@ final readonly class PanelNewsletterTierConnectionPool
      */
     public function findCrmReconciliationIds(int $limit = 100): array
     {
-        $crmTable = AppTier::crm()->moduleTable('newsletter');
+        $crmTable = AppTier::crm()->moduleTable('form_submissions');
         $crmStmt = $this->crmPdo->prepare(
-            "SELECT `id`, `event_uuid`, `newsletter_status`, `special_access` FROM `{$crmTable}` "
-            . "WHERE `newsletter_status` != 'error' ORDER BY `id` DESC LIMIT :lim"
+            "SELECT `id`, `event_uuid`, `submission_status` AS `newsletter_status`, `special_access` "
+            . "FROM `{$crmTable}` WHERE `form_type` = 'newsletter' AND `submission_status` != 'error' "
+            . 'ORDER BY `id` DESC LIMIT :lim'
         );
         $crmStmt->bindValue(':lim', max(1, $limit), PDO::PARAM_INT);
         $crmStmt->execute();
@@ -138,7 +139,7 @@ final readonly class PanelNewsletterTierConnectionPool
 
         $shopAccessByUuid = $this->indexAccessByEventUuids(
             $this->shopPdo,
-            AppTier::shop()->moduleTable('newsletter'),
+            AppTier::shop()->moduleTable('form_submissions'),
             array_column($crmRows, 'event_uuid')
         );
         $ids = [];

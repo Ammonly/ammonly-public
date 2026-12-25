@@ -62,6 +62,7 @@ final readonly class CmsArticleNode implements PageNodeInterface
         public ?string $displayOptionsJson = null,
         public ?string $allowedProfileIds = null,
         public ?string $allowedAccessIds = null,
+        public ?string $formSchemaJson = null,
     ) {
         $this->content = $alreadySanitized ? $content : HtmlSanitizerService::sanitizeRichText($content);
         $this->introDisplayMode = self::choice($introDisplayMode, self::ALLOWED_INTRO_MODES, 'both');
@@ -113,6 +114,7 @@ final readonly class CmsArticleNode implements PageNodeInterface
             displayOptionsJson: self::nullStr($row['display_options_json'] ?? null),
             allowedProfileIds: self::nullStr($row['allowed_profile_ids'] ?? null),
             allowedAccessIds: self::nullStr($row['allowed_access_ids'] ?? null),
+            formSchemaJson: self::nullStr($row['form_schema_json'] ?? null),
         );
     }
 
@@ -125,7 +127,7 @@ final readonly class CmsArticleNode implements PageNodeInterface
             $this->imageAlt, $this->publishUp, $this->createdAt, $this->updatedAt, $this->sidebarPosition,
             $this->subtitle, $this->showToc, $this->isFeatured, $this->hits, $this->tags, $this->layoutConfigJson,
             true, $this->introDisplayMode, $this->introTag, $this->infoBlockPosition, $this->iconClass,
-            $this->displayOptionsJson, $this->allowedProfileIds, $this->allowedAccessIds
+            $this->displayOptionsJson, $this->allowedProfileIds, $this->allowedAccessIds, $this->formSchemaJson
         );
     }
 
@@ -206,6 +208,7 @@ final readonly class CmsArticleNode implements PageNodeInterface
             'icon_class'           => $this->iconClass,
             'layout_config_json'   => $this->layoutConfigJson,
             'display_options_json' => $this->displayOptionsJson,
+            'form_schema_json'     => $this->formSchemaJson,
         ];
     }
 

@@ -104,6 +104,13 @@ final readonly class EngineExtendedSubActionRouter
                     $this->factory,
                     $guard
                 )->actionPreviewDuplicates($req, $mod, $ctx, $prefix),
+            $action === 'suspected-duplicates' && $method === 'GET' =>
+                EngineSubControllerFactory::createRegistryDuplicateApi(
+                    $this->engineApi,
+                    $prefix,
+                    $this->factory,
+                    $guard
+                )->actionSuspectedDuplicates($req, $mod, $ctx, $prefix),
             $action === 'process-analytics' && $method === 'GET' =>
                 EngineSubControllerFactory::createProcessAnalyticsApi(
                     $this->engineApi,
@@ -157,7 +164,50 @@ final readonly class EngineExtendedSubActionRouter
                 => $this->dispatchContentVersions($req, $mod, $id, $ctx, $prefix, false),
             $action === 'content-versions-restore' && $method === 'POST'
                 => $this->dispatchContentVersions($req, $mod, $id, $ctx, $prefix, true),
+            $action === 'form-stats' && $method === 'GET'
+                => $this->dispatchFormStats($req, $mod, $id, $ctx, $prefix),
             default => null,
+        };
+    }
+
+    private function dispatchFormStats(
+        ServerRequestInterface $req,
+        string $mod,
+        int $id,
+        PermissionContext $ctx,
+        string $prefix,
+    ): ResponseInterface {
+        $pdo = $this->engineApi?->getPdo();
+        if ($pdo === null || $this->engineApi === null) {
+            return $this->factory->createResponse(404);
+        }
+        $effTier = $this->resolveEffectiveStatsTier($req, $ctx, $prefix);
+
+        return (new \App\Modules\Shop\Forms\Presentation\Api\CmsFormStatsApiController(
+            new \App\Core\Cms\Application\Service\CmsFormSubmissionIntakeService(
+                new \App\Core\Cms\Infrastructure\Repository\SqlCmsFormSubmissionRepository($pdo, $effTier),
+                tier: $effTier
+            ),
+            $this->engineApi->getCrudService(),
+            $this->factory,
+            $this->resolveGuard()
+        ))->actionStats($req, $mod, $id, $ctx);
+    }
+
+    private function resolveEffectiveStatsTier(
+        ServerRequestInterface $req,
+        PermissionContext $ctx,
+        string $prefix,
+    ): AppTier {
+        $rawTier = \App\Core\Engine\Application\Service\SystemLevelResolver::extractRequestTier($req) ?? '';
+        $tierParam = $ctx->actorTierId === 1 ? strtolower(trim($rawTier)) : '';
+
+        return match ($tierParam) {
+            'shop', 's'     => AppTier::shop(),
+            'crm', 'c'      => AppTier::crm(),
+            'helpdesk', 'h' => AppTier::helpdesk(),
+            'panel', 'p'    => AppTier::panel(),
+            default         => AppTier::fromPrefix($prefix),
         };
     }
 

@@ -40,7 +40,8 @@ final readonly class SqlShopPageRepository implements ShopPageRepositoryInterfac
     private const array EXTENDED_COLUMNS = [
         'subtitle', 'title_tag', 'intro_display_mode', 'intro_tag', 'info_block_position',
         'show_toc', 'sidebar_position', 'image_alt', 'icon_class', 'meta_robots', 'canonical_url',
-        'layout_config_json', 'display_options_json', 'tags', 'allowed_profile_ids', 'allowed_access_ids',
+        'layout_config_json', 'display_options_json', 'form_schema_json', 'tags',
+        'allowed_profile_ids', 'allowed_access_ids',
     ];
 
     private const string DATETIME_FORMAT = 'Y-m-d H:i:s';

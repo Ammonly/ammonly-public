@@ -71,7 +71,7 @@ final readonly class HostOnlySessionMiddleware implements MiddlewareInterface
         $path = is_string($params['path'] ?? null) && $params['path'] !== '' ? $params['path'] : '/';
         $sameSite = is_string($params['samesite'] ?? null) && $params['samesite'] !== ''
             ? $params['samesite']
-            : 'Strict';
+            : 'Lax';
         $httpOnly = ($params['httponly'] ?? true) !== false;
 
         $headerValue = HttpCookieBuilder::build(

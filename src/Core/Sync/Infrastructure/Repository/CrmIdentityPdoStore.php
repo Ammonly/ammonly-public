@@ -8,8 +8,11 @@ namespace App\Core\Sync\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\FieldMechanism\FuzzyEntityNameTokenizer;
 use App\Core\Sync\Application\Service\CrmIdentityResolverService;
+use App\Core\Sync\Application\Service\SyncDuplicateConflictResolverService;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Shared\Domain\Validation\PhoneNumberParserService;
 use PDO;
 use PDOException;
 
@@ -154,7 +157,9 @@ final class CrmIdentityPdoStore
     private function backfillExistingContactDetails(int $contactId, ?string $phone, array $cleanData): void
     {
         $crmPrefix = AppTier::crm()->prefix();
-        $ph = trim((string) ($phone ?? ''));
+        $region = PhoneNumberParserService::resolveRegion(null, $cleanData);
+        $rawPh = trim((string) ($phone ?? ''));
+        $ph = $rawPh !== '' ? PhoneNumberParserService::normalizeForStorage($rawPh, $region) : '';
         $str = trim((string) ($cleanData['street'] ?? ''));
         $cty = trim((string) ($cleanData['city'] ?? ''));
         if ($ph === '' && $str === '' && $cty === '') {
@@ -217,13 +222,24 @@ final class CrmIdentityPdoStore
         }
 
         $stmt = $this->pdo->prepare(
-            "SELECT `id` FROM `{$crmPrefix}mod_companies_records` WHERE LOWER(TRIM(`name`)) = :name"
-            . " AND (`tax_identifier` IS NULL OR TRIM(`tax_identifier`) = '') LIMIT 1"
+            "SELECT `id`, `name` FROM `{$crmPrefix}mod_companies_records`"
+            . " WHERE (`tax_identifier` IS NULL OR TRIM(`tax_identifier`) = '') LIMIT 250"
         );
-        $stmt->execute([':name' => CrmIdentityResolverService::normalizeCompanyName($name)]);
-        $id = $stmt->fetchColumn();
+        $stmt->execute();
+        $normTarget = CrmIdentityResolverService::normalizeCompanyName($name);
+        $matchedId = null;
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: [] as $cand) {
+            $candName = (string) ($cand['name'] ?? '');
+            if (
+                CrmIdentityResolverService::normalizeCompanyName($candName) === $normTarget
+                || FuzzyEntityNameTokenizer::evaluateSimilarity($name, $candName)['score'] >= 95
+            ) {
+                $matchedId = (int) $cand['id'];
+                break;
+            }
+        }
 
-        return ($id !== false && (int) $id > 0) ? (int) $id : null;
+        return $matchedId;
     }
 
     /** @param array<string, mixed> $cleanData */
@@ -241,9 +257,14 @@ final class CrmIdentityPdoStore
             . "`address_city`, `email`, `phone`, `created_by`, `owner`{$sharedCol}) VALUES ("
             . ":name, :tax, :status, :cc, :str, :bld, :apt, :post, :city, :email, :phone, :cb, :own{$sharedVal})"
         );
+        $region = PhoneNumberParserService::resolveRegion(null, $cleanData);
+        $rawPhone = trim((string) ($cleanData['phone'] ?? ''));
+        $normPhone = $rawPhone !== '' ? PhoneNumberParserService::normalizeForStorage($rawPhone, $region) : '';
+        $taxVal = trim($rawVat) !== '' ? trim($rawVat) : null;
+        $emailVal = strtolower(trim((string) ($cleanData['email'] ?? '')));
         $stmt->execute([
             ':name'   => $name,
-            ':tax'    => trim($rawVat) !== '' ? trim($rawVat) : null,
+            ':tax'    => $taxVal,
             ':status' => 'active',
             ':cc'     => (string) ($cleanData['company_country'] ?? $cleanData['country'] ?? ''),
             ':str'    => (string) ($cleanData['company_street'] ?? $cleanData['street'] ?? ''),
@@ -251,13 +272,20 @@ final class CrmIdentityPdoStore
             ':apt'    => (string) ($cleanData['company_apartment_number'] ?? ''),
             ':post'   => (string) ($cleanData['company_postal_code'] ?? $cleanData['postal_code'] ?? ''),
             ':city'   => (string) ($cleanData['company_city'] ?? $cleanData['city'] ?? ''),
-            ':email'  => (string) ($cleanData['email'] ?? ''),
-            ':phone'  => (string) ($cleanData['phone'] ?? ''),
+            ':email'  => $emailVal,
+            ':phone'  => $normPhone,
             ':cb'     => $ownerId,
             ':own'    => $ownerId,
         ]);
+        $newId = (int) $this->pdo->lastInsertId();
+        (new SyncDuplicateConflictResolverService($this->pdo))->syncDirectRecordFingerprints(
+            AppTier::crm(),
+            'companies',
+            $newId,
+            ['name' => $name, 'tax_identifier' => $taxVal, 'email' => $emailVal, 'phone' => $normPhone]
+        );
 
-        return (int) $this->pdo->lastInsertId();
+        return $newId;
     }
 
     private function findContact(string $normEmail): ?int
@@ -291,13 +319,16 @@ final class CrmIdentityPdoStore
             . "`address_postal_code`, `address_city`, `address_country`, `created_by`, `owner`{$sharedCol}) "
             . "VALUES (:fn, :ln, :fnm, :co, NULL, :email, :phone, :str, :bld, :post, :city, :cc, :cb, :own{$sharedVal})"
         );
+        $region = PhoneNumberParserService::resolveRegion(null, $cleanData);
+        $rawPhone = trim((string) ($phone ?? ''));
+        $normPhone = $rawPhone !== '' ? PhoneNumberParserService::normalizeForStorage($rawPhone, $region) : null;
         $stmt->execute([
             ':fn'    => trim($firstName),
             ':ln'    => trim($lastName),
             ':fnm'   => trim(trim($firstName) . ' ' . trim($lastName)),
             ':co'    => !empty($cleanData['company_name']) ? (string) $cleanData['company_name'] : null,
             ':email' => $normEmail,
-            ':phone' => $phone,
+            ':phone' => $normPhone,
             ':str'   => (string) ($cleanData['street'] ?? ''),
             ':bld'   => (string) ($cleanData['building_number'] ?? ''),
             ':post'  => (string) ($cleanData['postal_code'] ?? ''),
@@ -306,8 +337,15 @@ final class CrmIdentityPdoStore
             ':cb'    => $ownerId,
             ':own'   => $ownerId,
         ]);
+        $newId = (int) $this->pdo->lastInsertId();
+        (new SyncDuplicateConflictResolverService($this->pdo))->syncDirectRecordFingerprints(
+            AppTier::crm(),
+            'contacts',
+            $newId,
+            ['email' => $normEmail, 'phone' => $normPhone]
+        );
 
-        return (int) $this->pdo->lastInsertId();
+        return $newId;
     }
 
     private function tableExists(string $table): bool

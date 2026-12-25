@@ -52,13 +52,16 @@ final readonly class SqlCampaignNewsletterMmLinkRepository implements CampaignNe
         int $campaignId,
     ): string {
         $qNwl = SqlIdentifierValidator::quote($newsletterTable);
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $newsletterTable);
+        $statusCol = isset($cols['submission_status']) ? 'submission_status' : 'newsletter_status';
+        $typeFilter = isset($cols['form_type']) ? " AND `form_type` = 'newsletter'" : '';
         $stmt = $this->pdo->prepare(
-            "SELECT `newsletter_status`
+            "SELECT `{$statusCol}`
              FROM {$qNwl}
              WHERE `contact_id` = :cnt
-               AND `campaign_id` = :cmp
+               AND `campaign_id` = :cmp{$typeFilter}
                AND `special_access` = 1
-               AND `newsletter_status` != 'error'
+               AND `{$statusCol}` != 'error'
              ORDER BY `occurred_at` DESC, `id` DESC
              LIMIT 1"
         );
@@ -90,6 +93,10 @@ final readonly class SqlCampaignNewsletterMmLinkRepository implements CampaignNe
     {
         $qNwl = SqlIdentifierValidator::quote($newsletterTable);
         $nwlCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $newsletterTable);
+        $statusCol = isset($nwlCols['submission_status']) ? 'submission_status' : 'newsletter_status';
+        $hasFormCols = isset($nwlCols['form_key'], $nwlCols['form_type']);
+        $formColsSql = $hasFormCols ? '`form_key`, `form_type`, ' : '';
+        $formValsSql = $hasFormCols ? "'newsletter', 'newsletter', " : '';
         $hasIdentityCols = isset($nwlCols['email'], $nwlCols['first_name'], $nwlCols['last_name']);
         $identity = $hasIdentityCols
             ? $this->resolveSiblingContactIdentity($newsletterTable, (int) $event['contact_id'])
@@ -98,12 +105,12 @@ final readonly class SqlCampaignNewsletterMmLinkRepository implements CampaignNe
         if ($hasIdentityCols) {
             $stmt = $this->pdo->prepare(
                 "INSERT INTO {$qNwl}
-                 (`event_uuid`, `contact_id`, `campaign_id`, `campaign_public_name`,
-                  `email`, `first_name`, `last_name`, `newsletter_status`,
+                 (`event_uuid`, {$formColsSql}`contact_id`, `campaign_id`, `campaign_public_name`,
+                  `email`, `first_name`, `last_name`, `{$statusCol}`,
                   `requested_action`, `occurred_at`, `ip_address`, `source`, `language_code`,
                   `special_access`, `created_by`, `owner`)
                  VALUES
-                 (:uuid, :cnt, :cmp, :pub, :email, :first_name, :last_name, 'confirmed',
+                 (:uuid, {$formValsSql}:cnt, :cmp, :pub, :email, :first_name, :last_name, 'confirmed',
                   'confirm', :occ, :ip, 'crm_manual', :lang, 1, :created_by, :owner)"
             );
             $stmt->execute([
@@ -126,11 +133,11 @@ final readonly class SqlCampaignNewsletterMmLinkRepository implements CampaignNe
 
         $stmt = $this->pdo->prepare(
             "INSERT INTO {$qNwl}
-             (`event_uuid`, `contact_id`, `campaign_id`, `campaign_public_name`, `newsletter_status`,
+             (`event_uuid`, {$formColsSql}`contact_id`, `campaign_id`, `campaign_public_name`, `{$statusCol}`,
               `requested_action`, `occurred_at`, `ip_address`, `source`, `language_code`,
               `special_access`, `created_by`, `owner`)
              VALUES
-             (:uuid, :cnt, :cmp, :pub, 'confirmed',
+             (:uuid, {$formValsSql}:cnt, :cmp, :pub, 'confirmed',
               'confirm', :occ, :ip, 'crm_manual', :lang,
               1, :created_by, :owner)"
         );
@@ -150,9 +157,13 @@ final readonly class SqlCampaignNewsletterMmLinkRepository implements CampaignNe
     /** @return array{email: ?string, first_name: string, last_name: ?string}|null */
     private function resolveSiblingContactIdentity(string $newsletterTable, int $contactId): ?array
     {
-        $contactsTable = str_ends_with($newsletterTable, 'mod_newsletter_records')
-            ? substr($newsletterTable, 0, -strlen('mod_newsletter_records')) . 'mod_contacts_records'
-            : '';
+        $contactsTable = '';
+        foreach (['mod_form_submissions_records', 'mod_newsletter_records'] as $suffix) {
+            if (str_ends_with($newsletterTable, $suffix)) {
+                $contactsTable = substr($newsletterTable, 0, -strlen($suffix)) . 'mod_contacts_records';
+                break;
+            }
+        }
         if ($contactId <= 0 || $contactsTable === '' || !SqlIdentifierValidator::isValid($contactsTable)) {
             return null;
         }

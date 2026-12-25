@@ -74,28 +74,20 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
         );
     }
 
-    public function show(ServerRequestInterface $req, string $slug, ?int $tplId = null): ResponseInterface
-    {
+    public function show(ServerRequestInterface $req, string $slug, ?int $tplId = null): ResponseInterface {
         $initial = $this->pageService->getPageBySlug($slug);
         $redir = $initial !== null ? $this->tryArticleLangRedirect($req, $initial) : null;
-        if ($redir !== null) {
-            return $redir;
-        }
+        if ($redir !== null) { return $redir; }
         $page = $this->localizationService->resolveForSlugAction(
             $req, $slug, $this->resolveRequestLocale($req, '*'), $initial
         );
         return $page !== null ? $this->renderArticlePage($req, $page, $tplId) : $this->notFound($req);
     }
-
-    public function showById(ServerRequestInterface $req, int $pageId, ?int $tplId = null): ResponseInterface
-    {
+    public function showById(ServerRequestInterface $req, int $pageId, ?int $tplId = null): ResponseInterface {
         $initial = $this->pageService->getPageById($pageId);
         $redir = $initial !== null ? $this->tryArticleLangRedirect($req, $initial) : null;
-        if ($redir !== null) {
-            return $redir;
-        }
+        if ($redir !== null) { return $redir; }
         $page = $this->localizationService->resolveForIdAction($req, $pageId, $this->resolveRequestLocale($req, '*'));
-
         return $page !== null ? $this->renderArticlePage($req, $page, $tplId) : $this->notFound($req);
     }
 
@@ -153,6 +145,13 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
             $r, $rt ?? $this->extractMenuRoute($r), $tpl, $this->buildCommonContext($r), $this->resolveShopPrefix($r)
         );
     }
+    public function cmsForm(
+        ServerRequestInterface $r, ?MenuRouteNodeInterface $rt = null, ?int $tpl = null
+    ): ResponseInterface {
+        return $this->extendedRenderer->renderCmsForm(
+            $r, $rt ?? $this->extractMenuRoute($r), $tpl, $this->buildRenderCtx($r)
+        );
+    }
     public function downloadContactVcard(ServerRequestInterface $r, int $menuItemId): ResponseInterface
     {
         return $this->extendedRenderer->renderVcard($this->extractMenuRoute($r), $menuItemId) ?? $this->notFound($r);
@@ -168,8 +167,9 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
     }
     public function smartSearch(
         ServerRequestInterface $r, ?MenuRouteNodeInterface $rt = null, ?int $tpl = null
-    ): ResponseInterface {
-        return $this->search($r);
+    ): ResponseInterface { return $this->search($r); }
+    public function notFound(ServerRequestInterface $request): ResponseInterface {
+        return $this->extendedRenderer->renderNotFound($this->buildCommonContext($request));
     }
     public function featuredArticles(ServerRequestInterface $r, ?int $tplId = null): ResponseInterface
     {
@@ -196,10 +196,6 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
         $cid = $this->sessionManager?->getAuthenticatedCustomerId($req, $this->session);
         return $this->extendedRenderer->renderSearchSuggest($req, $this->searchFinder, $lang, $cid);
     }
-    public function notFound(ServerRequestInterface $request): ResponseInterface
-    {
-        return $this->extendedRenderer->renderNotFound($this->buildCommonContext($request));
-    }
 
     private function tryArticleLangRedirect(ServerRequestInterface $req, ShopPage $initial): ?ResponseInterface
     {
@@ -213,6 +209,11 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
     private function renderArticlePage(
         ServerRequestInterface $request, ShopPage $page, ?int $templateIdOverride
     ): ResponseInterface {
+        if ($this->isCmsFormPage($page, $templateIdOverride, $this->extractMenuRoute($request))) {
+            return $this->extendedRenderer->renderCmsForm(
+                $request, $this->extractMenuRoute($request), $templateIdOverride, $this->buildRenderCtx($request), $page
+            );
+        }
         $visitorCtx = $this->buildVisitorContext($request);
         $visCats = $this->localizationService->resolveVisibleCategories($visitorCtx);
         if (!$this->localizationService->isArticleAccessible($page, $visitorCtx, $visCats)) {
@@ -375,16 +376,20 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
         $attr = $r->getAttribute('resolved_menu_route');
         return $attr instanceof MenuRouteNodeInterface ? $attr : null;
     }
-    private function resolveShopPrefix(ServerRequestInterface $request): string
+    private function isCmsFormPage(ShopPage $page, ?int $tplOverride, ?MenuRouteNodeInterface $route): bool
     {
+        $hasSchema = $page->formSchemaJson !== null && trim($page->formSchemaJson) !== '';
+        if ($route?->targetType() === 'cms_form' || $hasSchema) { return true; }
+        $tid = $tplOverride ?? $route?->templateId() ?? $page->templateId;
+        return $tid !== null && ($this->templateResolver ?? new ViewTemplateResolverService())
+            ->resolveViewTemplate('cms_form', $tid)['template_id'] === $tid;
+    }
+    private function resolveShopPrefix(ServerRequestInterface $request): string {
         return StorefrontBaseUrlResolver::resolveShopPathPrefix($request);
     }
-    private function resolveSafeTwigPath(string $preferred, string $fallback): string
-    {
-        $loader = $this->twig->getLoader();
-        if ($loader->exists($preferred)) {
-            return $preferred;
-        }
-        return $loader->exists($fallback) ? $fallback : self::DEFAULT_PAGE_TWIG;
+    private function resolveSafeTwigPath(string $pref, string $fb): string {
+        $l = $this->twig->getLoader();
+        if ($l->exists($pref)) { return $pref; }
+        return $l->exists($fb) ? $fb : self::DEFAULT_PAGE_TWIG;
     }
 }

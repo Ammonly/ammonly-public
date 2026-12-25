@@ -94,7 +94,7 @@ final readonly class FieldMetadataHydrator
     {
         $mode = is_scalar($val) ? strtolower(trim((string) $val)) : 'none';
 
-        return in_array($mode, ['none', 'warn', 'block'], true) ? $mode : 'none';
+        return in_array($mode, ['none', 'warn', 'require_reason', 'block'], true) ? $mode : 'none';
     }
 
     /**

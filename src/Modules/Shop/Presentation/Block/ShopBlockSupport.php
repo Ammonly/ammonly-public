@@ -8,8 +8,11 @@ namespace App\Modules\Shop\Presentation\Block;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Presentation\Twig\TwigUiTypeExtension;
 use DateTimeImmutable;
+use LogicException;
 use Twig\Environment as TwigEnvironment;
+use Twig\TwigFunction;
 use Yiisoft\Translator\TranslatorInterface;
 
 /**
@@ -31,6 +34,19 @@ final readonly class ShopBlockSupport
     {
         if ($twig === null || !$twig->getLoader()->exists($template)) {
             return null;
+        }
+        if (
+            !$twig->hasExtension(SafeStorefrontUrlTwigExtension::class)
+            && !$twig->hasExtension(TwigUiTypeExtension::class)
+        ) {
+            try {
+                $twig->addFunction(new TwigFunction(
+                    'plugin_field_mechanism_spec',
+                    [SafeStorefrontUrlTwigExtension::class, 'resolvePluginFieldMechanismSpec']
+                ));
+            } catch (LogicException $e) {
+                error_log('[ShopBlockSupport::renderTwig] ' . $e->getMessage());
+            }
         }
 
         return $twig->render($template, $context);

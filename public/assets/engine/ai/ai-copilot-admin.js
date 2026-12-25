@@ -18,11 +18,6 @@
         return node;
     };
 
-    const csrfToken = () => {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        return meta ? (meta.getAttribute("content") || "") : "";
-    };
-
     const resolveManagedTier = () => {
         const search = globalThis.location?.search || "";
         const params = new URLSearchParams(search);

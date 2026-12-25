@@ -16,7 +16,8 @@ use App\Modules\Shop\Customer\Presentation\Api\{
     ShopCustomerAccountApiController, ShopCustomerAuthApiController,
     ShopCustomerTicketsApiController, ShopOrderPdfApiController
 };
-use App\Modules\Shop\Leads\Presentation\Api\ShopLeadSubmissionApiController;
+use App\Modules\Shop\Forms\Presentation\Api\ShopB2bLeadModalApiController;
+use App\Modules\Shop\Forms\Presentation\Api\ShopCmsFormApiController;
 use App\Modules\Shop\Newsletter\Presentation\Api\ShopNewsletterApiController;
 use App\Modules\Shop\Pages\Presentation\Api\ShopPagesApiController;
 use App\Modules\Shop\Tax\Presentation\Api\ShopTaxApiController;
@@ -37,7 +38,8 @@ final class ShopApiRouteDispatcher implements ResettableCacheInterface
     /** @var array<string, list<int>> */
     private static array $rateBuckets = [];
     private ?ShopNewsletterApiController $newsletterApiController = null;
-    private ?ShopLeadSubmissionApiController $leadApiController = null;
+    private ?ShopB2bLeadModalApiController $leadApiController = null;
+    private ?ShopCmsFormApiController $cmsFormApiController = null;
     private ?ShopCustomerTicketsApiController $ticketsApiController = null;
     private ?ShopWishlistApiController $wishlistApiController = null;
     private ?ShopCatalogTranslationApiController $catalogTranslationApiController = null;
@@ -68,10 +70,16 @@ final class ShopApiRouteDispatcher implements ResettableCacheInterface
         return $c;
     }
 
-    public function withLeadApiController(?ShopLeadSubmissionApiController $controller): self
+    public function withLeadApiController(?ShopB2bLeadModalApiController $controller): self
     {
         $c = clone $this;
         $c->leadApiController = $controller;
+        return $c;
+    }
+
+    public function withCmsFormApiController(?ShopCmsFormApiController $controller): self
+    {
+        $c = clone $this; $c->cmsFormApiController = $controller;
         return $c;
     }
 
@@ -113,7 +121,8 @@ final class ShopApiRouteDispatcher implements ResettableCacheInterface
             $this->guestCheckoutApiController, $this->withCsrf(...), $this->withRateLimit(...)
         );
         $nlSub = new ShopNewsletterAndLeadApiSubDispatcher(
-            $this->newsletterApiController, $this->leadApiController, $this->withCsrf(...), $this->withRateLimit(...)
+            $this->newsletterApiController, $this->leadApiController,
+            $this->withCsrf(...), $this->withRateLimit(...), $this->cmsFormApiController
         );
 
         return $transSub->dispatch($path, $method, $request)

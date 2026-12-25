@@ -71,7 +71,7 @@ Read the matching `SKILL.md` before executing any customization task:
 1. **`add-module`** (`.agents/skills/add-module/SKILL.md`) — Build a complete new `crud`, `dynamic`, or `log` module
    with SQL tables, forms, DataGrid/Kanban/Calendar views, menu entry, and permissions.
 2. **`customize-fields-and-picklists`** (`.agents/skills/customize-fields-and-picklists/SKILL.md`) — Add custom fields,
-   sections, dictionary picklists, filters, and relations using all 53 built-in `UITypes` (`1001..9001`).
+   sections, dictionary picklists, filters, and relations using all 54 built-in `UITypes` (`1001..9001`).
 3. **`configure-roles-and-permissions`** (`.agents/skills/configure-roles-and-permissions/SKILL.md`) — Provision
    company departments, roles, CBAC permission profiles, field visibility rules, and MFA policies.
 4. **`configure-cross-tier-sync`** (`.agents/skills/configure-cross-tier-sync/SKILL.md`) — Map and synchronize records

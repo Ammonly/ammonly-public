@@ -229,7 +229,7 @@ final readonly class SqlNewsletterSharedConfigRepository
         $this->pdo->prepare(
             "INSERT INTO `{$shopPk}` (`id`, `module_id`, `name`, `label`, `description`, `is_active`, "
             . "`is_system`, `status`, `special_access`, `created_by`, `owner`) "
-            . "VALUES (:id, 130, :nm, :lbl, :dsc, :act, 1, 'active', 1, 1, 1)"
+            . "VALUES (:id, 146, :nm, :lbl, :dsc, :act, 1, 'active', 1, 1, 1)"
         )->execute([
             ':id'  => self::CATEGORY_PICKLIST_ID,
             ':nm'  => (string) ($header['name'] ?? 'newsletter_category'),

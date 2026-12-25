@@ -120,12 +120,16 @@ final readonly class SchemaColumnAndIndexDriftComparator
     private function buildRedundantCoOwnerIndexDropDrifts(
         string $tableName, array $expectedIndexes, array $liveIndexes,
     ): array {
-        if (!str_ends_with($tableName, '_co_owners') || $expectedIndexes === []) {
+        $isCoOwners = str_ends_with($tableName, '_co_owners');
+        $isCoreEngineTable = preg_match('/^[a-z0-9]+_core_/', $tableName) === 1;
+        if ((!$isCoOwners && !$isCoreEngineTable) || $expectedIndexes === []) {
             return [];
         }
         $drops = [];
         foreach ($liveIndexes as $liveName => $liveIdx) {
-            if (!isset($expectedIndexes[$liveName]) && preg_match(self::AUTO_CO_OWNER_INDEX_REGEX, $liveName) === 1) {
+            $isRedundantCoOwner = $isCoOwners && preg_match(self::AUTO_CO_OWNER_INDEX_REGEX, $liveName) === 1;
+            $isObsoleteCoreUnique = $isCoreEngineTable && $liveName !== 'PRIMARY' && ($liveIdx['unique'] ?? false);
+            if (!isset($expectedIndexes[$liveName]) && ($isRedundantCoOwner || $isObsoleteCoreUnique)) {
                 $drops[] = new SchemaDriftItemDto(
                     SchemaDriftItemDto::OP_ADD_INDEX, $tableName, $liveName, '(absent)',
                     implode(',', $liveIdx['columns']),

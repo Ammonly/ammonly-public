@@ -6,7 +6,7 @@ SET NAMES utf8mb4;
 -- Profile Layout Widgets: Shop (Target Tier 4: Baseline Clean-Install Widgets)
 -- ============================================================================
 
-INSERT IGNORE INTO `s_core_layout_widgets` (
+INSERT INTO `s_core_layout_widgets` (
     `widget_key`, `owner_module_id`, `plugin_type`, `widget_type`, `title`, `show_title`, `heading_tag`,
     `position_code`, `theme_name`, `display_variant`, `chrome`, `block_class`,
     `params_json`, `language_code`, `view_access`, `menu_assignment`, `assigned_menu_ids`,
@@ -56,16 +56,18 @@ INSERT IGNORE INTO `s_core_layout_widgets` (
      'App\\Core\\Analytics\\Presentation\\Block\\GoogleTagPluginBlock',
      '{"tag_id":"","loader_mode":"auto","consent_mode":1,"render_noscript":1}',
      '*', 'guest', 'all', NULL, 1, 0, 1, 1, 1),
-    ('ui_shop_newsletter_widget', 130, 'commerce', 'newsletter', 'Storefront Newsletter Subscription', 0, 'h3',
+    ('ui_shop_newsletter_widget', 146, 'commerce', 'newsletter', 'Storefront Newsletter Subscription', 0, 'h3',
      'home-bottom', '*', 'inline', 'raw',
      'App\\Modules\\Shop\\Presentation\\Block\\NewsletterPluginBlock',
      '{"campaign_names":"Store News","form_fields":"","source":"shop_plugin"}',
      '*', 'guest', 'all', NULL, 10, 0, 1, 1, 1),
-    ('ui_shop_b2b_lead_modal', 144, 'commerce', 'b2b_lead_modal', 'B2B Lead & Partner Inquiry Modal', 0, 'h3',
+    ('ui_shop_b2b_lead_modal', 146, 'commerce', 'b2b_lead_modal', 'B2B Lead & Partner Inquiry Modal', 0, 'h3',
      'debug', '*', 'default', 'raw',
      'App\\Modules\\Shop\\Presentation\\Block\\B2bLeadModalPluginBlock',
      CONCAT(
          '{"form_key":"partner_application","lead_type":"partner",',
          '"campaign_public_name":"","show_message":1,"show_newsletter":0}'
      ),
-     '*', 'guest', 'all', NULL, 11, 0, 1, 1, 1);
+     '*', 'guest', 'all', NULL, 11, 0, 1, 1, 1)
+ON DUPLICATE KEY UPDATE
+    `owner_module_id` = VALUES(`owner_module_id`);

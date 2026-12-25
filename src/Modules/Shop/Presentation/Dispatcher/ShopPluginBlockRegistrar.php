@@ -31,6 +31,7 @@ use App\Modules\Shop\Presentation\Block\BreadcrumbsPluginBlock;
 use App\Modules\Shop\Presentation\Block\CartIndicatorPluginBlock;
 use App\Modules\Shop\Presentation\Block\CategoriesTreeWidgetBlock;
 use App\Modules\Shop\Presentation\Block\CheckoutTrustAndCrossSellPluginBlock;
+use App\Modules\Shop\Presentation\Block\CmsFormPluginBlock;
 use App\Modules\Shop\Presentation\Block\ContactFormPluginBlock;
 use App\Modules\Shop\Presentation\Block\CustomHtmlWidgetBlock;
 use App\Modules\Shop\Presentation\Block\FaqAccordionWidgetBlock;
@@ -117,6 +118,15 @@ final readonly class ShopPluginBlockRegistrar
         $productInquiry = new ProductInquiryPluginBlock($twig, $configService, $translator);
         $newsletter = new NewsletterPluginBlock($twig, $configService, $powChallengeService, $translator);
         $b2bLeadModal = new B2bLeadModalPluginBlock($twig, $configService, $powChallengeService, $translator);
+        $cmsFormIntake = $pdo !== null
+            ? new \App\Core\Cms\Application\Service\CmsFormSubmissionIntakeService(
+                new \App\Core\Cms\Infrastructure\Repository\SqlCmsFormSubmissionRepository($pdo)
+            )
+            : null;
+        $cmsFormBlock = new CmsFormPluginBlock(
+            $pageService, $twig, $configService, $powChallengeService,
+            $translator, $policy, $catalogService, $cmsFormIntake
+        );
         $categoriesTree = new CategoriesTreeWidgetBlock(
             $catalogService, $policy, $twig, $pageService, $hierarchyRouter
         );
@@ -138,75 +148,54 @@ final readonly class ShopPluginBlockRegistrar
         $notificationBanner = self::createNotificationBannerBlock($pdo, $twig, $translator);
 
         if ($twig->hasExtension(TwigPositionExtension::class)) {
-            $pm = $twig->getExtension(TwigPositionExtension::class)->getPositionManager();
-            // Core blocks (notification banner, AI copilot, Google tag) come from the core container, built for the
-            // active tier; registering them here would bind every tier to the storefront tables.
-            $blocks = [
-                AnnouncementBarWidgetBlock::class           => new AnnouncementBarWidgetBlock($twig, $translator),
-                HeroBannerWidgetBlock::class                => new HeroBannerWidgetBlock(
+            self::registerPositionBlocks($twig, [
+                AnnouncementBarWidgetBlock::class       => new AnnouncementBarWidgetBlock($twig, $translator),
+                HeroBannerWidgetBlock::class            => new HeroBannerWidgetBlock(
                     $catalogService, $policy, null, $twig, $translator
                 ),
-                FeaturePillarsWidgetBlock::class            => new FeaturePillarsWidgetBlock($twig),
-                PromoBannerWidgetBlock::class               => new PromoBannerWidgetBlock($twig),
-                UspBarWidgetBlock::class                    => $uspBar,
-                BrandMarqueeWidgetBlock::class              => $brandMarquee,
-                TestimonialsWidgetBlock::class              => $testimonials,
-                RecentlyViewedWidgetBlock::class            => $recentlyViewed,
-                FlashSaleCountdownWidgetBlock::class        => $flashSale,
-                FaqAccordionWidgetBlock::class              => $faqAccordion,
-                MediaTextSplitWidgetBlock::class            => $mediaTextSplit,
-                LookbookHotspotsWidgetBlock::class          => $lookbookHotspots,
-                HomeMerchandisingTabsWidgetBlock::class     => $homeMerchTabs,
-                CategoriesTreeWidgetBlock::class            => $categoriesTree,
-                PricingComparisonWidgetBlock::class         => new PricingComparisonWidgetBlock(
+                FeaturePillarsWidgetBlock::class        => new FeaturePillarsWidgetBlock($twig),
+                PromoBannerWidgetBlock::class           => new PromoBannerWidgetBlock($twig),
+                UspBarWidgetBlock::class                => $uspBar,
+                BrandMarqueeWidgetBlock::class          => $brandMarquee,
+                TestimonialsWidgetBlock::class          => $testimonials,
+                RecentlyViewedWidgetBlock::class        => $recentlyViewed,
+                FlashSaleCountdownWidgetBlock::class    => $flashSale,
+                FaqAccordionWidgetBlock::class          => $faqAccordion,
+                MediaTextSplitWidgetBlock::class        => $mediaTextSplit,
+                LookbookHotspotsWidgetBlock::class      => $lookbookHotspots,
+                HomeMerchandisingTabsWidgetBlock::class => $homeMerchTabs,
+                CategoriesTreeWidgetBlock::class        => $categoriesTree,
+                PricingComparisonWidgetBlock::class     => new PricingComparisonWidgetBlock(
                     new StorefrontCurrencyService($pdo, $configService), $twig, $translator
                 ),
-                LatestArticlesWidgetBlock::class            => $latestArticles,
-                ReleaseFeedWidgetBlock::class               => $releaseFeed,
-                FeaturedProductsWidgetBlock::class          => $featuredProducts,
-                LanguageSwitcherWidgetBlock::class          => new LanguageSwitcherWidgetBlock(),
-                CustomHtmlWidgetBlock::class                => $customHtml,
-                ContactFormPluginBlock::class               => $contactForm,
-                StoreIdentityWidgetBlock::class             => $storeIdentity,
-                StorefrontBrandPluginBlock::class           =>
+                LatestArticlesWidgetBlock::class        => $latestArticles,
+                ReleaseFeedWidgetBlock::class           => $releaseFeed,
+                FeaturedProductsWidgetBlock::class      => $featuredProducts,
+                LanguageSwitcherWidgetBlock::class      => new LanguageSwitcherWidgetBlock(),
+                CustomHtmlWidgetBlock::class            => $customHtml,
+                ContactFormPluginBlock::class           => $contactForm,
+                StoreIdentityWidgetBlock::class         => $storeIdentity,
+                StorefrontBrandPluginBlock::class       =>
                     new StorefrontBrandPluginBlock($configService, $twig, $translator),
-                StorefrontB2bControlsPluginBlock::class     => new StorefrontB2bControlsPluginBlock($twig, $translator),
-                StorefrontAccountMenuPluginBlock::class     => new StorefrontAccountMenuPluginBlock($twig, $translator),
-                ShippingPaymentMatrixPluginBlock::class     => $shippingMatrix,
-                PrivacyRetentionMatrixPluginBlock::class    => $privacyMatrix,
-                ProductInquiryPluginBlock::class            => $productInquiry,
-                NewsletterPluginBlock::class                => $newsletter,
-                B2bLeadModalPluginBlock::class              => $b2bLeadModal,
-                ArticleTocPluginBlock::class                => new ArticleTocPluginBlock($translator),
-                ArticlePrevNextPluginBlock::class           => new ArticlePrevNextPluginBlock($translator),
-                BreadcrumbsPluginBlock::class               => new BreadcrumbsPluginBlock(),
-                CartIndicatorPluginBlock::class             => new CartIndicatorPluginBlock($twig, $translator),
-                NavigationMenuPluginBlock::class            => new NavigationMenuPluginBlock(),
-                SearchBoxPluginBlock::class                 => new SearchBoxPluginBlock(),
+                StorefrontB2bControlsPluginBlock::class => new StorefrontB2bControlsPluginBlock($twig, $translator),
+                StorefrontAccountMenuPluginBlock::class => new StorefrontAccountMenuPluginBlock($twig, $translator),
+                ShippingPaymentMatrixPluginBlock::class => $shippingMatrix,
+                PrivacyRetentionMatrixPluginBlock::class => $privacyMatrix,
+                ProductInquiryPluginBlock::class        => $productInquiry,
+                NewsletterPluginBlock::class            => $newsletter,
+                B2bLeadModalPluginBlock::class          => $b2bLeadModal,
+                CmsFormPluginBlock::class               => $cmsFormBlock,
+                ArticleTocPluginBlock::class            => new ArticleTocPluginBlock($translator),
+                ArticlePrevNextPluginBlock::class       => new ArticlePrevNextPluginBlock($translator),
+                BreadcrumbsPluginBlock::class           => new BreadcrumbsPluginBlock(),
+                CartIndicatorPluginBlock::class         => new CartIndicatorPluginBlock($twig, $translator),
+                NavigationMenuPluginBlock::class        => new NavigationMenuPluginBlock(),
+                SearchBoxPluginBlock::class             => new SearchBoxPluginBlock(),
                 CheckoutTrustAndCrossSellPluginBlock::class =>
                     new CheckoutTrustAndCrossSellPluginBlock(
                         $configService, $translator, $twig, $catalogService, $policy
                     ),
-                \App\Core\Translation\Presentation\Block\LanguageSwitcherPluginBlock::class =>
-                    new \App\Core\Translation\Presentation\Block\LanguageSwitcherPluginBlock($twig, $translator),
-                \App\Modules\Admin\ViewTemplates\Presentation\Block\AccessibilityControlsPluginBlock::class =>
-                    new \App\Modules\Admin\ViewTemplates\Presentation\Block\AccessibilityControlsPluginBlock(
-                        $twig, $translator
-                    ),
-                \App\Modules\Admin\ViewTemplates\Presentation\Block\GuestTemplateSwitcherPluginBlock::class =>
-                    new \App\Modules\Admin\ViewTemplates\Presentation\Block\GuestTemplateSwitcherPluginBlock(
-                        $twig, $translator
-                    ),
-                \App\Modules\Admin\ViewTemplates\Presentation\Block\BrandIdentityPluginBlock::class =>
-                    new \App\Modules\Admin\ViewTemplates\Presentation\Block\BrandIdentityPluginBlock(
-                        $twig, $translator
-                    ),
-                \App\Core\Search\Presentation\Block\GlobalSearchPluginBlock::class =>
-                    new \App\Core\Search\Presentation\Block\GlobalSearchPluginBlock($twig, $translator),
-            ];
-            foreach ($blocks as $fqcn => $instance) {
-                $pm->registerBlockInstance($fqcn, $instance);
-            }
+            ], $twig, $translator);
         }
 
         return [
@@ -217,6 +206,7 @@ final readonly class ShopPluginBlockRegistrar
             'product_inquiry'          => $productInquiry,
             'newsletter'               => $newsletter,
             'b2b_lead_modal'           => $b2bLeadModal,
+            'cms_form'                 => $cmsFormBlock,
             'categories_tree'          => $categoriesTree,
             'latest_articles'          => $latestArticles,
             'release_feed'             => $releaseFeed,
@@ -233,6 +223,37 @@ final readonly class ShopPluginBlockRegistrar
             'lookbook_hotspots'        => $lookbookHotspots,
             'home_merchandising_tabs'  => $homeMerchTabs,
         ];
+    }
+
+    /** @param array<class-string<BlockInterface>, BlockInterface> $blocks */
+    private static function registerPositionBlocks(
+        TwigEnvironment $twig,
+        array $blocks,
+        TwigEnvironment $sharedTwig,
+        ?TranslatorInterface $translator,
+    ): void {
+        $pm = $twig->getExtension(TwigPositionExtension::class)->getPositionManager();
+        $shared = [
+            \App\Core\Translation\Presentation\Block\LanguageSwitcherPluginBlock::class =>
+                new \App\Core\Translation\Presentation\Block\LanguageSwitcherPluginBlock($sharedTwig, $translator),
+            \App\Modules\Admin\ViewTemplates\Presentation\Block\AccessibilityControlsPluginBlock::class =>
+                new \App\Modules\Admin\ViewTemplates\Presentation\Block\AccessibilityControlsPluginBlock(
+                    $sharedTwig, $translator
+                ),
+            \App\Modules\Admin\ViewTemplates\Presentation\Block\GuestTemplateSwitcherPluginBlock::class =>
+                new \App\Modules\Admin\ViewTemplates\Presentation\Block\GuestTemplateSwitcherPluginBlock(
+                    $sharedTwig, $translator
+                ),
+            \App\Modules\Admin\ViewTemplates\Presentation\Block\BrandIdentityPluginBlock::class =>
+                new \App\Modules\Admin\ViewTemplates\Presentation\Block\BrandIdentityPluginBlock(
+                    $sharedTwig, $translator
+                ),
+            \App\Core\Search\Presentation\Block\GlobalSearchPluginBlock::class =>
+                new \App\Core\Search\Presentation\Block\GlobalSearchPluginBlock($sharedTwig, $translator),
+        ];
+        foreach ($blocks + $shared as $fqcn => $instance) {
+            $pm->registerBlockInstance($fqcn, $instance);
+        }
     }
 
     private static function ensureStorefrontTwigExtension(

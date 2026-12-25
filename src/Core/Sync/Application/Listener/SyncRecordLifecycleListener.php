@@ -263,7 +263,7 @@ final readonly class SyncRecordLifecycleListener
             return true;
         }
 
-        if ($module === 'newsletter' && $this->newsletterSync !== null) {
+        if ($this->newsletterSync !== null && $this->isCrmNewsletterSyncEvent($module, $operation, $data)) {
             $this->newsletterSync->syncCrmRecordToShop($recordId, $operation);
 
             return true;
@@ -277,6 +277,13 @@ final readonly class SyncRecordLifecycleListener
         }
 
         return false;
+    }
+
+    /** @param array<string, mixed> $data */
+    private function isCrmNewsletterSyncEvent(string $module, string $operation, array $data): bool
+    {
+        return $module === 'newsletter'
+            || ($module === 'forms' && ($operation === 'delete' || ($data['form_type'] ?? '') === 'newsletter'));
     }
 
     /** @param array<string, mixed> $data */
@@ -308,13 +315,14 @@ final readonly class SyncRecordLifecycleListener
     ): void {
         if (
             $sourceTier !== 'crm'
-            || !in_array($module, ['newsletter', 'reviews'], true)
+            || !in_array($module, ['newsletter', 'forms', 'reviews'], true)
             || !$this->pdo instanceof PDO
             || $recordId <= 0
+            || ($module === 'forms' && $operation !== 'delete' && ($data['form_type'] ?? '') !== 'newsletter')
         ) {
             return;
         }
-        $probeSuffix = $module === 'reviews' ? 'mod_reviews_records' : 'mod_newsletter_records';
+        $probeSuffix = $module === 'reviews' ? 'mod_reviews_records' : 'mod_form_submissions_records';
         if (LocalHostingTierResolver::isLocallyHosted(AppTier::shop(), $this->pdo, $probeSuffix)) {
             return;
         }
@@ -324,8 +332,9 @@ final readonly class SyncRecordLifecycleListener
         }
         try {
             $op = $operation === 'delete' ? 'delete' : 'upsert';
+            $outboxMod = $module === 'forms' ? 'newsletter' : $module;
             (new SqlCoreSyncOutboxRepository($this->pdo, AppTier::crm()))
-                ->enqueue($module, $recordId, $op, $data);
+                ->enqueue($outboxMod, $recordId, $op, $data);
         } catch (Exception $e) {
             error_log('[SyncRecordLifecycleListener] CRM outbox enqueue skipped: ' . $e->getMessage());
         }

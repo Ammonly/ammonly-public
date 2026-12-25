@@ -133,6 +133,8 @@
     function syncColumnCheckboxLimit(modalEl) {
         const checks = Array.from(modalEl.querySelectorAll?.(".js-blk-col-check") || []);
         const checkedCount = checks.filter((c) => c.checked).length;
+        const counter = modalEl.querySelector?.(".js-blk-col-counter");
+        if (counter) counter.textContent = `${checkedCount} / 3`;
         checks.forEach((c) => { c.disabled = !c.checked && checkedCount >= 3; });
     }
 
@@ -153,15 +155,20 @@
 
     function buildColumnsChecklist(settings, activeColumns) {
         const wrap = mkEl("div");
-        wrap.appendChild(mkEl(
-            "div", "fs-xs fw-semibold text-body-secondary mb-0.5", __t("r360_block_columns_label")
+        const hdrRow = mkEl("div", "hstack justify-content-between align-items-center gap-2 mb-0.5");
+        hdrRow.appendChild(mkEl("div", "fs-xs fw-semibold text-body-secondary", __t("r360_block_columns_label")));
+        hdrRow.appendChild(mkEl(
+            "span", "badge bg-secondary-subtle text-secondary-emphasis fs-xs js-blk-col-counter", "0 / 3"
         ));
+        wrap.appendChild(hdrRow);
         wrap.appendChild(mkEl("div", "text-body-secondary fs-xs mb-1.5", __t("r360_block_columns_hint")));
         const grid = mkEl("div", "engine-fld-cust-grid");
         const activeSet = new Set(activeColumns || []);
         (settings.available_columns || []).forEach((col) => {
             const row = mkEl("label", "engine-fld-cust-item cursor-pointer m-0");
-            const left = mkEl("span", "fs-xs fw-medium text-body text-truncate", col.label || col.key);
+            const colText = __t(col.label || col.key);
+            const left = mkEl("span", "fs-xs fw-medium text-body text-truncate", colText);
+            left.title = colText;
             const chk = mkEl("input", "form-check-input m-0 flex-shrink-0 js-blk-col-check");
             chk.type = "checkbox";
             chk.value = col.key;
@@ -341,11 +348,9 @@
         const card = actionBtn.closest?.(".card, .grid-stack-item-content");
         if (!card) return;
         const body = card.querySelector?.(".card-body, .tab-content");
-        if (action === "hide" && body) {
-            body.classList.toggle("d-none");
-        } else if (action === "pin") {
-            card.classList.toggle("border-primary");
-        } else if (action === "auto-height") {
+        if (action === "hide" && body) body.classList.toggle("d-none");
+        else if (action === "pin") card.classList.toggle("border-primary");
+        else if (action === "auto-height") {
             (card.querySelectorAll?.(".widget-scroll-body") || []).forEach((el) => {
                 el.classList.toggle("overflow-visible");
             });
@@ -358,34 +363,18 @@
 
     function handleDocumentClick(e) {
         const settingsBtn = e.target?.closest?.(".js-r360-block-settings-btn");
-        if (settingsBtn) {
-            e.preventDefault?.();
-            e.stopPropagation?.();
-            openBlockSettingsModal(settingsBtn);
-            return;
-        }
+        if (settingsBtn) { e.preventDefault?.(); e.stopPropagation?.(); openBlockSettingsModal(settingsBtn); return; }
         const collapseBtn = e.target?.closest?.(".js-r360-collapse-btn, .js-r360-collapse-trigger");
         if (collapseBtn && !e.target?.closest?.("a, .js-r360-open-modal, .js-r360-block-settings-btn")) {
-            e.preventDefault?.();
-            toggleRelationBlockCollapse(collapseBtn);
-            return;
+            e.preventDefault?.(); toggleRelationBlockCollapse(collapseBtn); return;
         }
         const moreBtn = e.target?.closest?.(".js-r360-more-toggle");
-        if (moreBtn) {
-            e.preventDefault?.();
-            toggleMoreOverflowSection(moreBtn);
-            return;
-        }
+        if (moreBtn) { e.preventDefault?.(); toggleMoreOverflowSection(moreBtn); return; }
         const stdWidgetBtn = e.target?.closest?.(".js-widget-action");
-        if (stdWidgetBtn) {
-            e.preventDefault?.();
-            handleStandardWidgetMenuAction(stdWidgetBtn);
-        }
+        if (stdWidgetBtn) { e.preventDefault?.(); handleStandardWidgetMenuAction(stdWidgetBtn); }
     }
 
-    if (typeof document !== "undefined") {
-        document.addEventListener("click", handleDocumentClick);
-    }
+    if (typeof document !== "undefined") document.addEventListener("click", handleDocumentClick);
 
     root.AmmonlyRecordRelationBlockSettings = Object.freeze({
         toggleRelationBlockCollapse, toggleMoreOverflowSection, openBlockSettingsModal, collectExpandedBlockKeys,

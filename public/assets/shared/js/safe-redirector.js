@@ -60,6 +60,18 @@
         return baseOrigin;
     }
 
+    function encodeSafeRelativeTarget(relUrl) {
+        if (relUrl === "#") {
+            return "#";
+        }
+        const rawRest = relUrl.slice(1).replace(/%(?![0-9A-Fa-f]{2})/g, "%25");
+        try {
+            return "/" + encodeURI(decodeURI(rawRest)).replace(/%25([0-9A-Fa-f]{2})/g, "%$1");
+        } catch {
+            return "/";
+        }
+    }
+
     /**
      * Sanitizes a candidate redirect URL ensuring it points strictly to the same origin or a valid relative path.
      *
@@ -69,7 +81,7 @@
      */
     function sanitizeUrl(targetUrl, defaultFallback = "/") {
         const safeFallback = (defaultFallback === "#" || isSafeRelativePath(defaultFallback))
-            ? defaultFallback
+            ? encodeSafeRelativeTarget(defaultFallback)
             : "/";
         if (!targetUrl || typeof targetUrl !== "string" || CONTROL_OR_BACKSLASH_RE.test(targetUrl)) {
             return safeFallback;
@@ -92,7 +104,7 @@
             const isHttp = parsed.protocol === "http:" || parsed.protocol === "https:";
 
             if (isSameOrigin && isHttp && isSafeRelativePath(parsed.pathname)) {
-                return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+                return encodeSafeRelativeTarget(`${parsed.pathname}${parsed.search}${parsed.hash}`);
             }
         } catch (err) {
             globalThis.AmmonlyDebug?.(err);

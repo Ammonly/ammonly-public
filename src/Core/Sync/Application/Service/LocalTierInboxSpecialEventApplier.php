@@ -54,7 +54,7 @@ final readonly class LocalTierInboxSpecialEventApplier
     public static function isSpecialSyncableModule(AppTier $tier, string $moduleName): bool
     {
         return in_array($moduleName, ['newsletter', 'shop_newsletter'], true)
-            || ($moduleName === 'shop_leads' && $tier === AppTier::crm())
+            || (in_array($moduleName, ['shop_forms', 'forms'], true) && $tier === AppTier::crm())
             || ($moduleName === 'logs_ksef' && $tier->isControlPlane())
             || in_array($moduleName, self::VAULT_SPECIAL_MODULES, true);
     }

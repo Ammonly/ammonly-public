@@ -125,8 +125,37 @@
             && Boolean(form.hasAttribute?.("hx-post") || form.hasAttribute?.("data-hx-post"));
     }
 
+    function hydrateCmsUtmInputs(root = document) {
+        if (!root?.querySelectorAll || !globalThis.location?.search) return;
+        const params = new URLSearchParams(globalThis.location.search);
+        root.querySelectorAll("input[data-cms-utm-param]").forEach((el) => {
+            const key = el.dataset?.cmsUtmParam || "";
+            if (key && !el.value && params.has(key)) {
+                el.value = String(params.get(key) || "").slice(0, 191);
+            }
+        });
+    }
+
+    function bindCmsFormModalLinks() {
+        if (typeof document === "undefined" || document.body?.dataset?.cmsFormModalBound === "1") return;
+        if (document.body) document.body.dataset.cmsFormModalBound = "1";
+        document.addEventListener("click", (ev) => {
+            const trigger = ev.target?.closest?.('a[href^="#form-modal:"], [data-cms-form-trigger]');
+            if (!trigger) return;
+            const href = trigger.getAttribute?.("href") || "";
+            const slug = trigger.dataset?.cmsFormTrigger || (href.startsWith("#form-modal:") ? href.slice(12) : "");
+            if (!slug) return;
+            const modalEl = document.querySelector(`[data-cms-form-modal="${CSS.escape(slug)}"]`);
+            if (!modalEl || !globalThis.bootstrap?.Modal) return;
+            ev.preventDefault();
+            globalThis.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        });
+    }
+
     function bindForms(root = document) {
         if (!root?.querySelectorAll) return;
+        hydrateCmsUtmInputs(root);
+        bindCmsFormModalLinks();
         root.querySelectorAll("form[data-pow-challenge]").forEach((form) => {
             if (form.dataset.powBound === "1") return;
             form.dataset.powBound = "1";
@@ -154,7 +183,9 @@
         });
     }
 
-    globalThis.AmmonlyPowSolver = { countLeadingZeroBits, solveChallenge, hydrateFormPow, bindForms };
+    globalThis.AmmonlyPowSolver = {
+        countLeadingZeroBits, solveChallenge, hydrateFormPow, hydrateCmsUtmInputs, bindForms,
+    };
     if (typeof document !== "undefined") {
         if (document.readyState === "loading") {
             document.addEventListener("DOMContentLoaded", () => bindForms(document));

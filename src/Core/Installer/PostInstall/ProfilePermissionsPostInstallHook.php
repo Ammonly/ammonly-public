@@ -122,12 +122,14 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
         if ($stmt === false) {
             return;
         }
+        $defaultIdleTimeout = $isStorefront ? '1800' : '360';
         $defaults = [
             ['general', 'default_landing_route', '/dashboard', 'string', 'Default authenticated landing route'],
             ['appearance', 'default_theme_guest', $defaultTheme, 'string', 'Default guest shell theme'],
             ['appearance', 'default_theme_authenticated', $defaultTheme, 'string', 'Default authenticated shell theme'],
             ['general', 'timezone', 'UTC', 'string', 'Default tier timezone'],
-            ['security', 'session_idle_timeout', '900', 'integer', 'Session idle timeout in seconds'],
+            ['security', 'session_idle_timeout', $defaultIdleTimeout, 'integer', 'Session idle timeout in seconds'],
+            ['security', 'session_warning_lead_seconds', '60', 'integer', 'Seconds before idle logout to warn user'],
             ['security', 'session_lifetime_seconds', '28800', 'integer', 'Authenticated session lifetime in seconds'],
             ['ui', 'datagrid_default_limit', '25', 'integer', 'Default DataGrid page size'],
             ['general', 'record_360_timeline_default_limit', '10', 'integer', 'Default 360 timeline page size'],

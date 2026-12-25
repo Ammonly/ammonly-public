@@ -198,3 +198,23 @@ UPDATE `p_core_field_records`
 SET `is_global_search` = 1
 WHERE `module_id` = 39
   AND `field_key` IN ('name', 'tax_identifier', 'address_full', 'tags');
+
+UPDATE `p_core_field_records`
+SET `duplicate_matcher` = 'entity_name_fuzzy', `duplicate_mode` = 'warn'
+WHERE `module_id` = 39 AND `field_key` = 'name';
+
+UPDATE `p_core_field_records`
+SET `ui_widget` = 'masked_smart_input', `duplicate_matcher` = 'exact_normalized', `duplicate_mode` = 'warn'
+WHERE `module_id` = 39 AND `field_key` = 'tax_identifier';
+
+UPDATE `p_core_field_records`
+SET `duplicate_matcher` = 'phone_national_digits', `duplicate_mode` = 'warn'
+WHERE `module_id` = 39 AND `field_key` IN ('phone', 'secondary_phone');
+
+UPDATE `p_core_field_records`
+SET `duplicate_matcher` = 'email_canonical', `duplicate_mode` = 'warn'
+WHERE `module_id` = 39 AND `field_key` IN ('email', 'secondary_email');
+
+UPDATE `p_core_field_records`
+SET `duplicate_matcher` = 'url_domain_root', `duplicate_mode` = 'warn'
+WHERE `module_id` = 39 AND `field_key` = 'website';

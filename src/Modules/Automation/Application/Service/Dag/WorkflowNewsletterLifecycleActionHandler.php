@@ -44,7 +44,8 @@ final readonly class WorkflowNewsletterLifecycleActionHandler
         WorkflowExecutionContext $execContext,
         array $params = [],
     ): WorkflowExecutionContext {
-        if ($this->pdo === null) {
+        $rawType = strtolower(trim((string) ($execContext->currentData['form_type'] ?? '')));
+        if ($this->pdo === null || ($rawType !== '' && $rawType !== 'newsletter')) {
             return $execContext;
         }
         $nodeId = (string) ($params['_node_id'] ?? $nodeType);
@@ -276,6 +277,7 @@ final readonly class WorkflowNewsletterLifecycleActionHandler
             };
             $campaignId = (int) ($data['resolved_campaign_id'] ?? ($data['campaign_id'] ?? 0));
             $data['newsletter_status'] = $finalStatus;
+            $data['submission_status'] = $finalStatus;
             $data['error_reason'] = null;
             $data['campaign_id'] = $campaignId > 0 ? $campaignId : null;
             $this->repository->updateNewsletterColumns($recordId, [
@@ -288,6 +290,7 @@ final readonly class WorkflowNewsletterLifecycleActionHandler
             $reason = trim((string) ($data['error_reason'] ?? ''));
             $safeReason = $reason !== '' ? $reason : 'campaign_not_found';
             $data['newsletter_status'] = 'error';
+            $data['submission_status'] = 'error';
             $data['error_reason'] = $safeReason;
             $data['campaign_id'] = null;
             $this->repository->updateNewsletterColumns($recordId, [
@@ -347,7 +350,11 @@ final readonly class WorkflowNewsletterLifecycleActionHandler
             return $req;
         }
 
-        return match (strtolower(trim((string) ($data['newsletter_status'] ?? 'subscribed')))) {
+        $rawSt = strtolower(trim((string) (
+            $data['newsletter_status'] ?? ($data['submission_status'] ?? 'subscribed')
+        )));
+
+        return match ($rawSt) {
             'confirmed'    => 'confirm',
             'unsubscribed' => 'unsubscribe',
             default        => 'subscribe',

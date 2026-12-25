@@ -25,6 +25,22 @@ SET `has_nested_set` = 1,
 WHERE `name` IN ('shop_categories', 'categories');
 
 UPDATE `s_core_module_records`
+SET `assets_json` = CONCAT(
+    '{"detail_scripts":["/assets/engine/cms/cms-studio-snippets.js",',
+    '"/assets/engine/cms/cms-visual-studio.js",',
+    '"/assets/engine/cms/cms-form-studio.js",',
+    '"/assets/engine/cms/cms-seo-and-versions-studio.js"],',
+    '"create_scripts":["/assets/engine/cms/cms-studio-snippets.js",',
+    '"/assets/engine/cms/cms-visual-studio.js",',
+    '"/assets/engine/cms/cms-form-studio.js"],',
+    '"edit_scripts":["/assets/engine/cms/cms-studio-snippets.js",',
+    '"/assets/engine/cms/cms-visual-studio.js",',
+    '"/assets/engine/cms/cms-form-studio.js",',
+    '"/assets/engine/cms/cms-seo-and-versions-studio.js"]}'
+)
+WHERE `name` = 'shop_pages';
+
+UPDATE `s_core_module_records`
 SET `calendar_config_json` = '{"title_col":"order_number","start_col":"order_date","end_col":"due_date"}'
 WHERE `name` IN ('shop_orders', 'orders');
 

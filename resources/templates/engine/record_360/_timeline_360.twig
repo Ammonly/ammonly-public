@@ -309,22 +309,27 @@
     } only %}
 </article>
 {% if ws.hx_oob|default(false) %}
-    <div class="engine-r360-kpi-value fw-bold text-body"
-         id="r360-kpi-val-{{ record_id|e('html_attr') }}-activity"
-         hx-swap-oob="true">{{ counts.all|default(entries|length) }}</div>
-    {% if sup_note %}
+    {% set oob_is_ops_arch = (ws.layout_archetype|default('crm_three_column')) == 'ops_two_column' %}
+    {% set oob_has_ch_strip = (not oob_is_ops_arch)
+        and ('system:kpi_strip' not in (ws.hidden_blocks|default([]))) %}
+    {% if oob_is_ops_arch %}
+        <div class="engine-r360-kpi-value fw-bold text-body"
+             id="r360-kpi-val-{{ record_id|e('html_attr') }}-activity"
+             hx-swap-oob="true">{{ counts.all|default(entries|length) }}</div>
+    {% endif %}
+    {% if oob_has_ch_strip and sup_note and can_view('module', 'comments') %}
         <div class="engine-r360-kpi-value fw-bold text-body"
              id="r360-ch-cnt-{{ record_id|e('html_attr') }}-comment"
              data-r360-channel-count="comment"
              hx-swap-oob="true">{{ counts.comment|default(0) }}</div>
     {% endif %}
-    {% if sup_cal %}
+    {% if oob_has_ch_strip and sup_cal and can_view('module', 'calendar') %}
         <div class="engine-r360-kpi-value fw-bold text-body"
              id="r360-ch-cnt-{{ record_id|e('html_attr') }}-calendar"
              data-r360-channel-count="calendar"
              hx-swap-oob="true">{{ counts.calendar|default(0) }}</div>
     {% endif %}
-    {% if sup_mail %}
+    {% if oob_has_ch_strip and sup_mail and (can_view('module', 'emails') or can_view('module', 'webmail')) %}
         <div class="engine-r360-kpi-value fw-bold text-body"
              id="r360-ch-cnt-{{ record_id|e('html_attr') }}-email"
              data-r360-channel-count="email"

@@ -71,6 +71,73 @@
         </div>
     </div>
 
+    {% if duplicate_preview_rows is defined and duplicate_preview_rows is not empty %}
+        <div class="border border-warning-subtle bg-warning-subtle rounded-3 p-3 mb-3">
+            <div class="fw-semibold text-warning-emphasis small mb-2">
+                <i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i>
+                {{ 'import_detected_duplicates'|trans('app')|default('Detected Possible Duplicates in File') }}
+                ({{ duplicate_preview_rows|length }})
+            </div>
+            <div class="table-responsive bg-body rounded-2 border">
+                <table class="table table-sm align-middle mb-0 small"
+                       aria-label="{{ 'import_duplicate_decisions'|trans('app')|default('Row Duplicate Decisions') }}">
+                    <thead class="bg-body-tertiary">
+                        <tr>
+                            <th scope="col">{{ 'row'|trans('app')|default('Row') }}</th>
+                            <th scope="col">{{ 'matched_field'|trans('app')|default('Matched Field') }}</th>
+                            <th scope="col">{{ 'existing_record'|trans('app')|default('Existing Record / Owner') }}</th>
+                            <th scope="col">{{ 'action'|trans('app')|default('Decision') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for drow in duplicate_preview_rows %}
+                            <tr>
+                                <td class="fw-semibold">#{{ drow.row_number }}</td>
+                                <td>
+                                    <span class="text-body-secondary">{{ drow.field_label|e('html') }}:</span>
+                                    <code class="ms-1">{{ drow.incoming_value|e('html') }}</code>
+                                </td>
+                                <td>
+                                    {% if drow.existing_title %}
+                                        <span class="fw-medium">{{ drow.existing_title|e('html') }}</span>
+                                    {% else %}
+                                        <span class="text-body-secondary">
+                                            {{- 'matching_record_exists'|trans('app')
+                                                |default('Matching record exists') -}}
+                                        </span>
+                                    {% endif %}
+                                    {% if drow.owner_name %}
+                                        <span class="badge bg-secondary-subtle text-secondary-emphasis ms-1">
+                                            {{ 'owner'|trans('app')|default('Owner') }}: {{ drow.owner_name|e('html') }}
+                                        </span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <select class="form-select form-select-sm"
+                                            name="row_decisions[{{ drow.row_number }}]"
+                                            aria-label="Row {{ drow.row_number }} decision">
+                                        <option value="">
+                                            {{- 'use_global_strategy'|trans('app')|default('Follow global rule') -}}
+                                        </option>
+                                        <option value="skip">
+                                            {{- 'skip_row'|trans('app')|default('Skip row') -}}
+                                        </option>
+                                        <option value="update">
+                                            {{- 'update_existing'|trans('app')|default('Update existing') -}}
+                                        </option>
+                                        <option value="create">
+                                            {{- 'create_new'|trans('app')|default('Create new anyway') -}}
+                                        </option>
+                                    </select>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    {% endif %}
+
     {# Column Mapping Table #}
     <div class="table-responsive border rounded-3 mb-3 data-exchange-mapping-scroll">
         <table class="table table-sm table-hover align-middle mb-0"

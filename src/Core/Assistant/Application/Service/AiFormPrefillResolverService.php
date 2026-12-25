@@ -14,7 +14,8 @@ use App\Core\Tier\Domain\Model\AppTier;
 
 /**
  * Resolves human-friendly AI prefill values, field aliases/labels, picklist options,
- * BOLA-filtered relation IDs + display labels (`TomSelect`), and optional company registry fields.
+ * BOLA-filtered 1:M and polymorphic (`UIType 7008`) relation IDs + display labels (`TomSelect`),
+ * and optional company registry fields.
  *
  * @package App\Core\Assistant\Application\Service
  */
@@ -23,36 +24,56 @@ final readonly class AiFormPrefillResolverService
     private const array REGISTRY_CANDIDATE_MODULES = ['companies', 'contractors', 'vendors', 'customers'];
     private const array TAX_ID_KEYS = ['tax_identifier', 'nip', 'vat_id', 'tax_id'];
     private const array PICKLIST_UITYPES = [6001, 6002, 6010];
+    private const array PICKLIST_UITYPE_NAMES = [
+        'single_select', 'multi_select', 'picklist', 'special_access', 'badge_status',
+    ];
     private const array RELATION_UITYPES = [7001, 7004, 7005];
+    private const array RELATION_UITYPE_NAMES = [
+        'relation_1m', 'entity_reference', 'autocomplete', 'user_reference', 'multi_user_reference',
+    ];
+
+    private AiPolymorphicRelationResolver $polyResolver;
 
     public function __construct(
         private TierApiClientInterface $apiClient,
         private AiRelationAndAliasMatcher $matcher = new AiRelationAndAliasMatcher(),
+        ?AiPolymorphicRelationResolver $polyResolver = null,
     ) {
+        $this->polyResolver = $polyResolver ?? new AiPolymorphicRelationResolver($this->apiClient, $this->matcher);
     }
 
     /**
      * @param array<string, mixed> $rawPayload
+     * @param array<string, mixed> $pageContext
      * @return array{
      *     payload: array<string, mixed>,
-     *     relation_labels: array<string, array{id: int, label: string}>,
+     *     relation_labels: array<string, array{id: int, label: string, target_module?: string}>,
      *     warnings: list<string>
      * }
      */
-    public function resolvePrefill(AppTier $tier, string $moduleName, array $rawPayload): array
-    {
+    public function resolvePrefill(
+        AppTier $tier,
+        string $moduleName,
+        array $rawPayload,
+        array $pageContext = [],
+        string $userPrompt = '',
+    ): array {
         $payload = $this->enrichFromCompanyRegistryIfApplicable($tier, $moduleName, $rawPayload);
         $schemaFields = $this->fetchSchemaFieldsMap($tier, $moduleName);
         if ($schemaFields === []) {
             return ['payload' => $payload, 'relation_labels' => [], 'warnings' => []];
         }
-        $normalized = $this->matcher->normalizePayloadFieldKeys($payload, $schemaFields);
+        $normResult = $this->matcher->normalizePayloadWithModuleHints($payload, $schemaFields);
+        $moduleHints = $normResult['module_hints'];
+        $turnScope = ['module' => $moduleName, 'prompt' => $userPrompt, 'page' => $pageContext];
         $resolvedPayload = [];
         $relationLabels = [];
         $warnings = [];
 
-        foreach ($normalized as $key => $rawVal) {
-            $entry = $this->resolveSingleFieldPrefill($tier, $moduleName, $key, $rawVal, $schemaFields[$key] ?? null);
+        foreach ($normResult['payload'] as $key => $rawVal) {
+            $entry = $this->resolveSingleFieldPrefill(
+                $tier, $key, $rawVal, $schemaFields[$key] ?? null, $moduleHints[$key] ?? '', $turnScope
+            );
             $resolvedPayload[$key] = $entry['value'];
             if ($entry['label_entry'] !== null) {
                 $relationLabels[$key] = $entry['label_entry'];
@@ -61,6 +82,9 @@ final readonly class AiFormPrefillResolverService
                 $warnings[] = $entry['warning'];
             }
         }
+        $this->polyResolver->applyImplicitHints(
+            $tier, $schemaFields, $turnScope, $resolvedPayload, $relationLabels
+        );
         $this->populateDefaultCodeKeyPrefill($moduleName, $schemaFields, $resolvedPayload);
 
         return [
@@ -98,29 +122,57 @@ final readonly class AiFormPrefillResolverService
     }
 
     /**
-     * @param ?array<string, mixed> $fieldMeta
-     * @return array{value: mixed, label_entry: ?array{id: int, label: string}, warning: ?string}
+     * @param ?array<string, mixed>                                             $fieldMeta
+     * @param array{module: string, prompt: string, page: array<string, mixed>} $turnScope
+     * @return array{
+     *     value: mixed,
+     *     label_entry: ?array{id: int, label: string, target_module?: string},
+     *     warning: ?string
+     * }
      */
     private function resolveSingleFieldPrefill(
         AppTier $tier,
-        string $sourceModule,
         string $key,
         mixed $rawVal,
         ?array $fieldMeta,
+        string $keyHintMod,
+        array $turnScope,
     ): array {
-        $passthrough = ['value' => $rawVal, 'label_entry' => null, 'warning' => null];
-        if ($fieldMeta === null || !is_string($rawVal) || trim($rawVal) === '') {
-            return $passthrough;
+        $result = ['value' => $rawVal, 'label_entry' => null, 'warning' => null];
+        if ($fieldMeta === null || (!is_string($rawVal) && !is_int($rawVal))) {
+            return $result;
         }
-        $uiType = (int) ($fieldMeta['uitype_id'] ?? $fieldMeta['uitype'] ?? 1001);
-        if (in_array($uiType, self::RELATION_UITYPES, true) && !ctype_digit(trim($rawVal))) {
-            return $this->resolveRelationByName($tier, $sourceModule, $key, $fieldMeta, trim($rawVal));
+        $strVal = trim((string) $rawVal);
+        if ($this->matcher->isPolymorphicField($fieldMeta)) {
+            return $this->polyResolver->resolveField($tier, $key, $fieldMeta, $strVal, $keyHintMod, $turnScope);
         }
-        if (in_array($uiType, self::PICKLIST_UITYPES, true)) {
-            $passthrough['value'] = $this->matchPicklistOptionValue($fieldMeta, $rawVal);
+        if ($strVal !== '' && $this->isStandardRelationField($fieldMeta) && !ctype_digit($strVal)) {
+            $result = $this->resolveRelationByName($tier, $turnScope['module'], $key, $fieldMeta, $strVal);
+        } elseif ($strVal !== '' && $this->isPicklistField($fieldMeta)) {
+            $result['value'] = $this->matchPicklistOptionValue($fieldMeta, $strVal);
         }
 
-        return $passthrough;
+        return $result;
+    }
+
+    /** @param array<string, mixed> $fieldMeta */
+    private function isStandardRelationField(array $fieldMeta): bool
+    {
+        $uiId = (int) ($fieldMeta['uitype_id'] ?? 0);
+        $uiName = strtolower(trim((string) ($fieldMeta['uitype'] ?? '')));
+
+        return in_array($uiId, self::RELATION_UITYPES, true)
+            || in_array($uiName, self::RELATION_UITYPE_NAMES, true);
+    }
+
+    /** @param array<string, mixed> $fieldMeta */
+    private function isPicklistField(array $fieldMeta): bool
+    {
+        $uiId = (int) ($fieldMeta['uitype_id'] ?? 0);
+        $uiName = strtolower(trim((string) ($fieldMeta['uitype'] ?? '')));
+
+        return in_array($uiId, self::PICKLIST_UITYPES, true)
+            || in_array($uiName, self::PICKLIST_UITYPE_NAMES, true);
     }
 
     /**
@@ -132,21 +184,15 @@ final readonly class AiFormPrefillResolverService
         $identifier = in_array($moduleName, self::REGISTRY_CANDIDATE_MODULES, true)
             ? $this->extractTaxIdentifier($payload)
             : '';
-        if ($identifier === '') {
+        $resp = $identifier !== ''
+            ? $this->apiClient->get($tier, "/api/v1/engine/{$moduleName}/registry-lookup", [
+                'identifier' => $identifier,
+            ])
+            : null;
+        if ($resp === null || !$resp->isSuccessful()) {
             return $payload;
         }
-        $resp = $this->apiClient->get($tier, "/api/v1/engine/{$moduleName}/registry-lookup", [
-            'identifier' => $identifier,
-        ]);
-        if (!$resp->isSuccessful()) {
-            return $payload;
-        }
-        $mapped = [];
-        if (is_array($resp->data['mapped_fields'] ?? null)) {
-            $mapped = $resp->data['mapped_fields'];
-        } elseif (is_array($resp->data['company'] ?? null)) {
-            $mapped = $resp->data['company'];
-        }
+        $mapped = $this->extractRegistryMappedFields($resp->data);
         foreach ($mapped as $k => $v) {
             $fieldKey = trim((string) $k);
             $hasExplicit = isset($payload[$fieldKey]) && trim((string) $payload[$fieldKey]) !== '';
@@ -156,6 +202,19 @@ final readonly class AiFormPrefillResolverService
         }
 
         return $payload;
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    private function extractRegistryMappedFields(array $data): array
+    {
+        if (is_array($data['mapped_fields'] ?? null)) {
+            return $data['mapped_fields'];
+        }
+
+        return is_array($data['company'] ?? null) ? $data['company'] : [];
     }
 
     /** @param array<string, mixed> $payload */
@@ -175,23 +234,36 @@ final readonly class AiFormPrefillResolverService
     private function fetchSchemaFieldsMap(AppTier $tier, string $moduleName): array
     {
         $resp = $this->apiClient->get($tier, "/api/v1/engine/{$moduleName}/schema");
-        $rawFields = $resp->isSuccessful() ? ($resp->data['fields'] ?? $resp->data) : null;
-        if (!is_array($rawFields)) {
-            return [];
-        }
+        $rawFields = $resp->isSuccessful() ? $this->unwrapSchemaFieldRows($resp->data) : [];
         $map = [];
         foreach ($rawFields as $k => $item) {
             if (!is_array($item)) {
                 continue;
             }
             $fallback = is_string($k) ? $k : '';
-            $fieldKey = trim((string) ($item['field_key'] ?? $item['name'] ?? $fallback));
+            $fieldKey = trim((string) ($item['field_key'] ?? $item['key'] ?? $item['name'] ?? $fallback));
             if ($fieldKey !== '') {
                 $map[$fieldKey] = $item;
             }
         }
 
         return $map;
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @return array<int|string, mixed>
+     */
+    private function unwrapSchemaFieldRows(array $data): array
+    {
+        if (is_array($data['schema']['fields'] ?? null)) {
+            return $data['schema']['fields'];
+        }
+        if (is_array($data['schema'] ?? null)) {
+            return $data['schema'];
+        }
+
+        return is_array($data['fields'] ?? null) ? $data['fields'] : $data;
     }
 
     /** @param array<string, mixed> $fieldMeta */
@@ -224,21 +296,10 @@ final readonly class AiFormPrefillResolverService
         array $fieldMeta,
         string $searchTerm,
     ): array {
-        $uiType = (int) ($fieldMeta['uitype_id'] ?? $fieldMeta['uitype'] ?? 7001);
-        $targetMod = $this->inferTargetRelationModule($fieldKey, $fieldMeta, $uiType);
-        $matched = [];
-        if ($sourceModule !== '') {
-            $relResp = $this->apiClient->get($tier, "/api/v1/engine/{$sourceModule}/relation-options", [
-                'field_key' => $fieldKey, 'q' => $searchTerm, 'limit' => 10,
-            ]);
-            $matched = $this->matcher->filterMatchingRelationRows($this->extractApiRows($relResp->data), $searchTerm);
-        }
-        if ($matched === [] && $targetMod !== '') {
-            $resp = $this->apiClient->get($tier, "/api/v1/engine/{$targetMod}", [
-                'search' => $searchTerm, 'q' => $searchTerm, 'limit' => 10,
-            ]);
-            $matched = $this->matcher->filterMatchingRelationRows($this->extractApiRows($resp->data), $searchTerm);
-        }
+        $targetMod = $this->inferTargetRelationModule($fieldKey, $fieldMeta);
+        $matched = $this->polyResolver->queryRelationCandidates(
+            $tier, $sourceModule, $fieldKey, $targetMod, $searchTerm
+        );
         $modLabel = $targetMod !== '' ? $targetMod : $sourceModule;
         if ($matched === []) {
             return [
@@ -265,26 +326,21 @@ final readonly class AiFormPrefillResolverService
         ];
     }
 
-    /**
-     * @param array<string, mixed> $data
-     * @return list<mixed>
-     */
-    private function extractApiRows(array $data): array
-    {
-        if (is_array($data['items'] ?? null)) {
-            return array_values($data['items']);
-        }
-
-        return is_array($data['records'] ?? null) ? array_values($data['records']) : [];
-    }
-
     /** @param array<string, mixed> $fieldMeta */
-    private function inferTargetRelationModule(string $fieldKey, array $fieldMeta, int $uiType): string
+    private function inferTargetRelationModule(string $fieldKey, array $fieldMeta): string
     {
-        if (in_array($uiType, [7004, 7005], true)) {
+        $uiId = (int) ($fieldMeta['uitype_id'] ?? 0);
+        $uiName = strtolower(trim((string) ($fieldMeta['uitype'] ?? '')));
+        $isUserRef = in_array($uiId, [7004, 7005], true)
+            || in_array($uiName, ['user_reference', 'multi_user_reference'], true);
+        if ($isUserRef) {
             return 'users';
         }
-        $explicit = strtolower(trim((string) ($fieldMeta['target_module'] ?? $fieldMeta['related_module'] ?? '')));
+        $allowed = $this->matcher->parseAllowedTargetModules($fieldMeta);
+        $explicit = $allowed[0] ?? '';
+        if ($explicit === 'system_users') {
+            $explicit = 'users';
+        }
         if ($explicit !== '') {
             return $explicit;
         }
@@ -292,6 +348,7 @@ final readonly class AiFormPrefillResolverService
 
         return match ($base) {
             'company', 'parent_company'      => 'companies',
+            'partner'                        => 'partners',
             'contact'                        => 'contacts',
             'user', 'owner', 'assigned_user' => 'users',
             'opportunity', 'deal'            => 'opportunities',

@@ -22,7 +22,7 @@ return [
     'uitype_id_fallback_badges' => $badges['uitype_id_fallback_badges'],
     'synchronized_lifecycle_modules' => [
         'companies', 'contacts', 'tickets', 'comments', 'documents',
-        'work_time', 'emails', 'sold_items', 'knowledge_base', 'inquiries', 'carts', 'newsletter', 'reviews',
+        'work_time', 'emails', 'sold_items', 'knowledge_base', 'inquiries', 'carts', 'newsletter', 'reviews', 'forms',
     ],
     'audit_tab_modules' => [
         'tickets', 'companies', 'contacts', 'contracts',
@@ -329,13 +329,13 @@ return [
                     'picklist_maps' => [],
                 ],
                 'newsletter' => [
-                    'source_module' => 'newsletter',
-                    'target_module' => 'shop_newsletter',
+                    'source_module' => 'forms',
+                    'target_module' => 'shop_forms',
                     'direction'     => 'bidirectional',
                     'copy_fields'   => [
-                        'email', 'first_name', 'last_name', 'categories', 'newsletter_status',
-                        'source', 'language_code', 'consent_version', 'category_states_json',
-                        'subscribed_at', 'confirmed_at', 'unsubscribed_at', 'special_access',
+                        'event_uuid', 'form_key', 'form_type', 'campaign_public_name', 'email', 'first_name',
+                        'last_name', 'submission_status', 'requested_action', 'source', 'language_code',
+                        'consent_version', 'occurred_at', 'special_access',
                     ],
                     'picklist_maps' => [],
                 ],
@@ -346,6 +346,18 @@ return [
                     'copy_fields'   => [
                         'review_number', 'title', 'review_status', 'rating', 'author_name',
                         'content', 'pros', 'cons', 'seller_reply', 'seller_reply_at', 'special_access',
+                    ],
+                    'picklist_maps' => [],
+                ],
+                'forms' => [
+                    'source_module' => 'shop_forms',
+                    'target_module' => 'forms',
+                    'direction'     => 'shop_to_crm',
+                    'copy_fields'   => [
+                        'event_uuid', 'form_key', 'form_type', 'campaign_public_name', 'company_name',
+                        'first_name', 'last_name', 'email', 'phone', 'submission_status', 'requested_action',
+                        'occurred_at', 'ip_address', 'user_agent', 'source', 'source_url', 'language_code',
+                        'consent_version', 'consents_json', 'payload_json', 'context_json', 'special_access',
                     ],
                     'picklist_maps' => [],
                 ],

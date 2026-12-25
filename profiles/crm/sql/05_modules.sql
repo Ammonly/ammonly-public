@@ -93,10 +93,10 @@ VALUES
 (94,'crud','categories',           'Categories',      '/categories',
  '/api/v1/engine/categories/list',        'bi bi-diagram-3',       '1.0.0',1,1,1,'list', 3, 'crm',
  'Product and service taxonomy and categories catalog','c_mod_categories_records','cat','id','[]',1,1),
-(95,'crud','newsletter',           'Newsletter',      '/newsletter',
- '/api/v1/engine/newsletter/list',        'bi bi-envelope-paper',  '1.0.0',1,1,1,'list', 3, 'crm',
- 'CRM marketing newsletter event ledger linked to Contacts and Campaigns',
- 'c_mod_newsletter_records','nwl','id','[]',1,1),
+(145,'crud','forms',               'Forms',           '/forms',
+ '/api/v1/engine/forms/list',             'bi bi-ui-checks-grid',  '1.0.0',1,1,1,'list', 3, 'crm',
+ 'Unified immutable form submission, GDPR consent wording, campaign, and DOI event ledger',
+ 'c_mod_form_submissions_records','fsub','id','[]',1,1),
 (96,'crud','suppliers',            'Suppliers',       '/suppliers',
  '/api/v1/engine/suppliers/list',         'bi bi-truck',           '1.0.0',1,1,1,'list', 3, 'crm',
  'IT hardware and service suppliers, manufacturers, and brands catalog','c_mod_suppliers_records','sup','id','[]',1,1),
@@ -274,7 +274,7 @@ UPDATE `c_core_module_records`
 SET `assets_json` = JSON_COMPACT(
     JSON_MERGE_PATCH(COALESCE(NULLIF(`assets_json`, ''), '{}'), '{"disable_engine_edit":true}')
 )
-WHERE `name` = 'newsletter';
+WHERE `name` = 'forms';
 
 UPDATE `c_core_module_records`
 SET `is_configuration` = 1, `is_panel_managed` = 1
@@ -295,9 +295,5 @@ SET `system_key` = 'crm.campaigns'
 WHERE `id` = 105 AND `name` = 'campaigns' AND (`system_key` IS NULL OR `system_key` = '');
 
 UPDATE `c_core_module_records`
-SET `system_key` = 'crm.newsletter'
-WHERE `id` = 95 AND `name` = 'newsletter' AND (`system_key` IS NULL OR `system_key` = '');
-
-UPDATE `c_core_module_records`
 SET `system_key` = CONCAT('crm.', `name`)
-WHERE `id` IN (73, 74, 110) AND (`system_key` IS NULL OR `system_key` = '');
+WHERE `id` IN (73, 74, 110, 145) AND (`system_key` IS NULL OR `system_key` = '');

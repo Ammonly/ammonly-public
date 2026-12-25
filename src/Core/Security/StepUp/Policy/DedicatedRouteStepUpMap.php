@@ -325,7 +325,8 @@ final readonly class DedicatedRouteStepUpMap
         return preg_match(
             '#^/api/v1/shop/(?:(?:guest/)?cart/(?:items|checkout)|tax/calculate|vat/verify-vies|contact'
             . '|products/\d+/(?:inquiry|chat/(?:start|message))|webhooks/payment'
-            . '|newsletter/(?:subscribe|confirm|unsubscribe)|lead-inquiry/submit)$#',
+            . '|newsletter/(?:subscribe|confirm|unsubscribe)|lead-inquiry/submit'
+            . '|forms/[a-zA-Z0-9_-]{1,128}/submit)$#',
             $path
         ) === 1;
     }

@@ -13,6 +13,7 @@ use App\Core\Engine\Application\Service\AvatarCatalogService;
 use App\Core\Engine\Application\Service\AvatarUploadService;
 use App\Core\Engine\Application\Service\LiveDuplicateCheckService;
 use App\Core\Engine\Application\Service\RecordDuplicateDetectorService;
+use App\Core\Engine\Application\Service\SuspectedDuplicatesReportService;
 use App\Core\Engine\Application\Service\SharedEmailsAutocompleteService;
 use App\Core\Engine\Application\Service\UniversalRecordMergeService;
 use App\Core\Engine\Presentation\Api\AvatarApiController;
@@ -195,6 +196,8 @@ final readonly class EngineSubControllerFactory
     ): EntityRegistryAndDuplicateApiController {
         $pdo = self::extractPdo($engineApi);
 
+        $liveDup = new LiveDuplicateCheckService($pdo, $guard, $prefix);
+
         return new EntityRegistryAndDuplicateApiController(
             new EntityRegistryLookupService($pdo, null, null, null, $prefix),
             new RecordDuplicateDetectorService($pdo, $guard, $prefix),
@@ -202,7 +205,9 @@ final readonly class EngineSubControllerFactory
             $factory,
             $guard,
             null,
-            new LiveDuplicateCheckService($pdo, $guard, $prefix),
+            $liveDup,
+            60,
+            new SuspectedDuplicatesReportService($pdo, $guard, $prefix, $liveDup),
         );
     }
 

@@ -119,11 +119,11 @@ php bin/clear-cache
    (multiple extensions are aggregated automatically). Always preserve unidirectional `Panel -> Workload Tiers`
    orchestration (`panel` pulls outboxes or pushes downward via signed `/api/v1/{tier}/system/*` endpoints;
    workload tiers never query foreign prefixes directly).
-3. **Custom Field Archetypes (`UiTypeRegistry` & `UiTypeProviderManifestInterface`)**:
-   Register custom UiTypes using unique machine `name` identity (surrogate primary keys in
-   `*_core_uitype_records` are allocated at `>= 10,000` with `owner_module` ownership protection): declare
-   metadata in the module manifest (`UiTypeProviderManifestInterface::getUiTypes()`) and register the runtime
-   `UiTypeDefinitionInterface` under `'engine.uitype_definitions'` in `Config/di.php` (aggregated across
+3. **Custom Field Archetypes (`54` Built-In `UITypes`, `UiTypeRegistry` & `UiTypeProviderManifestInterface`)**:
+   Beyond the `54` built-in `UITypes` (`1001..9001`), register custom UiTypes using unique machine `name` identity
+   (surrogate primary keys in `*_core_uitype_records` are allocated at `>= 10,000` with `owner_module` ownership
+   protection): declare metadata in the module manifest (`UiTypeProviderManifestInterface::getUiTypes()`) and register
+   the runtime `UiTypeDefinitionInterface` under `'engine.uitype_definitions'` in `Config/di.php` (aggregated across
    extensions and built from the DI container). DB-only custom UiTypes without a registered validator fail closed
    at validation time. Form templates are resolved via `uitype_form_template(field)`; search template resolution
    (`uitype_search_template`) is currently exposed as a Twig helper only and is not yet wired into grid filters.

@@ -132,7 +132,10 @@ final readonly class SqlAiAtlasMetadataReader
         }
 
         $selectCols = ['`module_id`', '`field_key`', '`uitype_id`'];
-        foreach (['label', 'is_mandatory', 'is_system', 'is_readonly', 'default_value'] as $optCol) {
+        $optCandidates = [
+            'label', 'is_mandatory', 'is_system', 'is_readonly', 'default_value', 'relation_module', 'target_module',
+        ];
+        foreach ($optCandidates as $optCol) {
             if (isset($cols[$optCol])) {
                 $selectCols[] = SqlIdentifierValidator::quote($optCol);
             }

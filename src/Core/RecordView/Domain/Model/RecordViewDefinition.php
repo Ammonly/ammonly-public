@@ -213,13 +213,15 @@ final readonly class RecordViewDefinition
     public function toSwitcherItem(bool $isActive): array
     {
         return [
-            'id'         => $this->id,
-            'slug'       => $this->slug,
-            'label'      => $this->label,
-            'icon_class' => $this->iconClass,
-            'view_kind'  => $this->viewKind,
-            'is_default' => $this->isDefault,
-            'is_active'  => $isActive,
+            'id'           => $this->id,
+            'slug'         => $this->slug,
+            'label'        => $this->label,
+            'icon_class'   => $this->iconClass,
+            'view_kind'    => $this->viewKind,
+            'provider_key' => $this->providerKey,
+            'is_r360'      => $this->providerKey === 'record_360_workspace',
+            'is_default'   => $this->isDefault,
+            'is_active'    => $isActive,
         ];
     }
 

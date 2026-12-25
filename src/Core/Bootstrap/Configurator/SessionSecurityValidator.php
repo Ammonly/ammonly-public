@@ -15,6 +15,7 @@ use App\Core\Memory\Domain\Contract\RequestMemoryResettableInterface;
 use App\Core\Security\Csrf\YiiSessionCsrfTokenManager;
 use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Security\StepUp\ReAuthenticationService;
+use App\Core\Session\Application\Policy\PassiveSessionRequestMatcher;
 use App\Core\Session\Application\Service\SessionLifetimePolicyResolver;
 use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
@@ -84,7 +85,7 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
             return;
         }
         if ($this->session->has('shop_customer_id') || $this->session->has('shop_customer')) {
-            $this->validateShopCustomerIdleTimeout($this->resolveRequestTier($request));
+            $this->validateShopCustomerIdleTimeout($this->resolveRequestTier($request), $request);
             return;
         }
 
@@ -127,15 +128,13 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
         $sessionTierId = (int) $this->session->get('auth_tier_id', 0);
         $idleTimeout = SessionLifetimePolicyResolver::resolveIdleTimeout($this->pdo, $targetTier->prefix());
 
-        if (
-            ($now - $lastActivity > $idleTimeout)
-            || $sessionTierId !== $targetTier->tierId()
-        ) {
+        if (($now - $lastActivity > $idleTimeout) || $sessionTierId !== $targetTier->tierId()) {
             $this->clearUserSession();
             return;
         }
-
-        $this->session->set('last_activity', $now);
+        if (!PassiveSessionRequestMatcher::isPassiveRequest($request)) {
+            $this->session->set('last_activity', $now);
+        }
         if (!$this->checkImpersonationLifetime($now, $targetTier, $request)) {
             return;
         }
@@ -363,7 +362,7 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
         return $this->userRepository;
     }
 
-    private function validateShopCustomerIdleTimeout(AppTier $targetTier): void
+    private function validateShopCustomerIdleTimeout(AppTier $targetTier, ?ServerRequestInterface $req = null): void
     {
         $now = time();
         $lastActivity = (int) $this->session->get('last_activity', $now);
@@ -376,7 +375,9 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
             $this->regenerateActiveSessionId();
             return;
         }
-        $this->session->set('last_activity', $now);
+        if (!PassiveSessionRequestMatcher::isPassiveRequest($req)) {
+            $this->session->set('last_activity', $now);
+        }
     }
 
     private function resolveRequestTier(ServerRequestInterface $request): AppTier

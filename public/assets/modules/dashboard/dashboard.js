@@ -251,49 +251,6 @@
         return false;
     }
 
-    function buildDashboardModuleWrapper(safeMod) {
-        const wrapper = document.createElement('div');
-        wrapper.className = 'gridstack-module-wrapper';
-        wrapper.id = `gridstack-wrapper-${safeMod}`;
-
-        const gridEl = document.createElement('div');
-        gridEl.className = 'grid-stack grid-stack-12 gs-12';
-        gridEl.id = `gridstack-${safeMod}`;
-        gridEl.dataset.moduleName = safeMod;
-
-        const emptyBanner = document.createElement('div');
-        emptyBanner.className = 'gridstack-placeholder-banner my-4 text-center py-5 d-none';
-        emptyBanner.id = `gridstack-empty-${safeMod}`;
-
-        const iconEl = document.createElement('i');
-        iconEl.className = 'bi bi-grid-3x3-gap text-primary fs-1 mb-2 d-inline-block';
-
-        const headingEl = document.createElement('h3');
-        headingEl.className = 'h4 mb-1';
-        headingEl.textContent = 'Workspace (Layout 12/12)';
-
-        const descEl = document.createElement('p');
-        descEl.className = 'text-secondary small mb-3';
-        descEl.textContent = 'The 12-column grid is active. Add analytical charts or record summaries.';
-
-        const addWidgetBtn = document.createElement('button');
-        addWidgetBtn.type = 'button';
-        addWidgetBtn.className = 'btn btn-primary btn-sm btn-open-widget-builder';
-        addWidgetBtn.setAttribute('data-bs-toggle', 'modal');
-        addWidgetBtn.setAttribute('data-bs-target', '#modal-add-widget');
-        addWidgetBtn.dataset.module = safeMod;
-
-        const btnIcon = document.createElement('i');
-        btnIcon.className = 'bi bi-plus-lg me-1';
-        btnIcon.setAttribute('aria-hidden', 'true');
-        addWidgetBtn.append(btnIcon, document.createTextNode(' Add widget to grid'));
-
-        emptyBanner.append(iconEl, headingEl, descEl, addWidgetBtn);
-        gridEl.appendChild(emptyBanner);
-        wrapper.appendChild(gridEl);
-        return wrapper;
-    }
-
     function activateDashboardTab(targetTabSlug, url, shouldPushState = true) {
         if (!targetTabSlug) return;
 

@@ -45,10 +45,10 @@ final readonly class ReconcileShopNewsletterTask implements CronTaskInterface
         } else {
             $pdo = $this->resolvePanelPdo();
             $shopLocal = \App\Core\Tier\Application\Service\LocalHostingTierResolver::isLocallyHosted(
-                AppTier::from('shop'), $pdo, 'mod_newsletter_records'
+                AppTier::from('shop'), $pdo, 'mod_form_submissions_records'
             );
             $crmLocal = \App\Core\Tier\Application\Service\LocalHostingTierResolver::isLocallyHosted(
-                AppTier::from('crm'), $pdo, 'mod_newsletter_records'
+                AppTier::from('crm'), $pdo, 'mod_form_submissions_records'
             );
             if (!$shopLocal || !$crmLocal) {
                 $hub = \App\Core\Sync\Application\Service\OneWayPanelSyncHubService::fromPanelPdo($pdo);

@@ -42,9 +42,7 @@
         bindPaletteEvents();
         bindInspectorEvents();
         renderCanvas();
-        if (typeof renderInspector === "function") {
-            renderInspector();
-        }
+        renderInspector();
     }
 
     function loadInitialData() {

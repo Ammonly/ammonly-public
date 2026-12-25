@@ -140,11 +140,14 @@ UPDATE `p_core_module_records`
 SET `assets_json` = CONCAT(
     '{"detail_scripts":["/assets/engine/cms/cms-studio-snippets.js",',
     '"/assets/engine/cms/cms-visual-studio.js",',
+    '"/assets/engine/cms/cms-form-studio.js",',
     '"/assets/engine/cms/cms-seo-and-versions-studio.js"],',
     '"create_scripts":["/assets/engine/cms/cms-studio-snippets.js",',
-    '"/assets/engine/cms/cms-visual-studio.js"],',
+    '"/assets/engine/cms/cms-visual-studio.js",',
+    '"/assets/engine/cms/cms-form-studio.js"],',
     '"edit_scripts":["/assets/engine/cms/cms-studio-snippets.js",',
     '"/assets/engine/cms/cms-visual-studio.js",',
+    '"/assets/engine/cms/cms-form-studio.js",',
     '"/assets/engine/cms/cms-seo-and-versions-studio.js"]}'
 )
 WHERE `name` = 'shop_pages';
@@ -182,7 +185,7 @@ UPDATE `p_core_module_records`
 SET `assets_json` = JSON_COMPACT(
     JSON_MERGE_PATCH(COALESCE(NULLIF(`assets_json`, ''), '{}'), '{"disable_engine_edit":true}')
 )
-WHERE `name` = 'newsletter';
+WHERE `name` IN ('newsletter', 'forms');
 
 UPDATE `p_core_field_records`
 SET `is_title` = 1

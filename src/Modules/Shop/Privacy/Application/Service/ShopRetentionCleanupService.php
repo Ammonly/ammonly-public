@@ -74,16 +74,16 @@ final readonly class ShopRetentionCleanupService
                 self::MAX_BATCHES
             ),
             'mod_unverified_guests' => $this->pruneUnverifiedGuestAccounts($chatCutoff),
-            'mod_newsletter_tokens' => $this->privacyRepo->pruneByCutoff(
-                'mod_newsletter_tokens',
+            'mod_form_tokens' => $this->privacyRepo->pruneByCutoff(
+                'mod_form_tokens',
                 'WHERE `expires_at` < :cutoff OR `used_at` IS NOT NULL OR `revoked_at` IS NOT NULL',
                 [':cutoff' => $tokenCutoff],
                 self::BATCH_SIZE,
                 self::MAX_BATCHES
             ),
-            'mod_newsletter_records' => $this->privacyRepo->pruneByCutoff(
-                'mod_newsletter_records',
-                "WHERE `newsletter_status` = 'unsubscribed' AND `updated_at` < :cutoff",
+            'mod_form_submissions_records' => $this->privacyRepo->pruneByCutoff(
+                'mod_form_submissions_records',
+                "WHERE `form_type` = 'newsletter' AND `submission_status` = 'unsubscribed' AND `updated_at` < :cutoff",
                 [':cutoff' => $newsletterCutoff],
                 self::BATCH_SIZE,
                 self::MAX_BATCHES

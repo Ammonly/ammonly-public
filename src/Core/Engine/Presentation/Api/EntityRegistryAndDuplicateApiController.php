@@ -14,6 +14,7 @@ use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\LiveDuplicateCheckService;
 use App\Core\Engine\Application\Service\RecordDuplicateDetectorService;
+use App\Core\Engine\Application\Service\SuspectedDuplicatesReportService;
 use App\Core\Engine\Application\Service\UniversalRecordMergeService;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -56,6 +57,7 @@ final readonly class EntityRegistryAndDuplicateApiController
         ?RequestValidationService $validationService = null,
         private ?LiveDuplicateCheckService $liveDuplicateService = null,
         private int $previewRateLimitPerMinute = 60,
+        private ?SuspectedDuplicatesReportService $suspectedReportService = null,
     ) {
         $this->factory = $factory ?? new Psr17Factory();
         $this->validationService = $validationService ?? new RequestValidationService();
@@ -133,6 +135,36 @@ final readonly class EntityRegistryAndDuplicateApiController
         }
 
         return $this->executeLiveDuplicatePreview($module, $dto, $context, $tablePrefix);
+    }
+
+    /**
+     * `GET /api/v1/engine/{module}/suspected-duplicates`
+     */
+    public function actionSuspectedDuplicates(
+        ServerRequestInterface $request,
+        string $module,
+        PermissionContext $context,
+        ?string $tablePrefix = null,
+    ): ResponseInterface {
+        $denied = $this->guardModuleView($context, $module);
+        if ($denied !== null || $this->suspectedReportService === null) {
+            return $denied ?? $this->jsonSuccess($this->factory, [
+                'module_name' => $module, 'can_merge' => false, 'total_groups' => 0, 'groups' => [],
+            ]);
+        }
+        $limit = max(1, min(100, (int) ($request->getQueryParams()['limit'] ?? 25)));
+        try {
+            $report = $this->suspectedReportService->listSuspectedDuplicateGroups(
+                $module,
+                $context,
+                $tablePrefix,
+                $limit
+            );
+            return $this->jsonSuccess($this->factory, $report);
+        } catch (PermissionDeniedException $e) {
+            error_log('[EntityRegistryAndDuplicateApiController] Suspected report denied: ' . $e->getMessage());
+            return $this->jsonError($this->factory, self::ERR_FORBIDDEN, 403);
+        }
     }
 
     private function executeLiveDuplicatePreview(

@@ -256,10 +256,10 @@
             });
             const redirector = globalThis.AmmonlySafeRedirector || globalThis.top?.AmmonlySafeRedirector;
             const loginTarget = normalizeModalUrl('/login');
-            if (isAuthRedirect(res, '')) { redirector?.safeRedirect(loginTarget, loginTarget); return; }
+            if (isAuthRedirect(res, '')) { redirector?.safeRedirect(loginTarget, loginTarget); return false; }
             if (!res.ok) throw await extractModalErrorDetails(res);
             const html = await res.text();
-            if (isAuthRedirect(res, html)) { redirector?.safeRedirect(loginTarget, loginTarget); return; }
+            if (isAuthRedirect(res, html)) { redirector?.safeRedirect(loginTarget, loginTarget); return false; }
             if (!/id=["']engine-record-modal["']/.test(html) || /<!DOCTYPE\s+html|<html[\s>]/i.test(html)) {
                 clearDomNode(modalContainer);
                 throw new Error('Invalid modal fragment response.');
@@ -275,8 +275,10 @@
             }
             hydrateModalPrefill(modalEl, mode, prefillPayload);
             showModalInstance(modalEl, targetModule, onSaveCallback, layoutMode);
+            return true;
         } catch (err) {
             notifyModalLoadError(err);
+            return false;
         }
     }
 

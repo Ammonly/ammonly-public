@@ -8,6 +8,9 @@ namespace App\Modules\Shop\Newsletter\Application\DTO;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\Dto\DeclarativeFieldPayloadResult;
+use App\Core\Engine\Application\Service\DeclarativeFieldPayloadNormalizer;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Newsletter\Domain\Service\CampaignPublicNameListParser;
 use App\Modules\Shop\Newsletter\Domain\Service\NewsletterPluginFieldSpecParser;
 use Yiisoft\Hydrator\Attribute\Parameter\Data;
@@ -153,6 +156,30 @@ final class ShopNewsletterSubscribeDto
         return $this->contactPayload;
     }
 
+    /**
+     * Normalizes and validates `first_name` (`1001`), `last_name` (`1001`), and `email` (`1003`)
+     * against Shop-tier `shop_newsletter` metadata via the central `DeclarativeFieldPayloadNormalizer`.
+     */
+    public function validateViaFieldEngine(
+        ?DeclarativeFieldPayloadNormalizer $normalizer = null,
+    ): DeclarativeFieldPayloadResult {
+        $engine = $normalizer
+            ?? new DeclarativeFieldPayloadNormalizer(null, AppTier::shop()->prefix(), null, null, true);
+        $specs = NewsletterPluginFieldSpecParser::buildEngineFieldSpecs(['first_name', 'last_name', 'email']);
+        $res = $engine->normalizeAndValidate('shop_forms', [
+            'first_name' => $this->firstName,
+            'last_name'  => $this->lastName ?? '',
+            'email'      => $this->email,
+        ], $specs);
+        if ($res->isValid) {
+            $this->firstName = trim((string) ($res->data['first_name'] ?? $this->firstName));
+            $this->lastName = self::normalizeNullable((string) ($res->data['last_name'] ?? ($this->lastName ?? '')));
+            $this->email = strtolower(trim((string) ($res->data['email'] ?? $this->email)));
+        }
+
+        return $res;
+    }
+
     private function appendCampaigns(mixed $value): void
     {
         $parsed = CampaignPublicNameListParser::parse($value);
@@ -180,24 +207,50 @@ final class ShopNewsletterSubscribeDto
      */
     private static function sanitizeContactPayloadMap(array $raw): array
     {
-        $allowed = NewsletterPluginFieldSpecParser::ALLOWED_CONTACT_FIELDS;
+        $candidates = self::extractRawContactCandidates($raw);
+        if ($candidates === []) {
+            return [];
+        }
+
+        $specs = NewsletterPluginFieldSpecParser::buildEngineFieldSpecs(array_keys($candidates));
+        $normalized = (new DeclarativeFieldPayloadNormalizer(null, AppTier::shop()->prefix()))
+            ->normalizeAndValidate('shop_contacts', $candidates, $specs);
+
         $out = [];
-        foreach ($raw as $key => $val) {
-            if (!is_string($key) || !is_scalar($val)) {
-                continue;
+        foreach ($candidates as $k => $fallback) {
+            $val = isset($normalized->errors[$k]) ? null : ($normalized->data[$k] ?? $fallback);
+            if (is_scalar($val) && trim((string) $val) !== '') {
+                $out[$k] = trim((string) $val);
             }
-            $normKey = strtolower(trim($key));
-            if (in_array($normKey, ['first_name', 'last_name', 'email'], true) || !isset($allowed[$normKey])) {
-                continue;
-            }
-            $cleanVal = preg_replace('/[\x00-\x1F\x7F]/u', '', trim((string) $val)) ?? '';
-            if ($cleanVal === '') {
-                continue;
-            }
-            $out[$normKey] = mb_substr($cleanVal, 0, $allowed[$normKey]['max_length'], 'UTF-8');
         }
 
         return $out;
+    }
+
+    /**
+     * @param array<int|string, mixed> $raw
+     * @return array<string, string>
+     */
+    private static function extractRawContactCandidates(array $raw): array
+    {
+        $allowed = NewsletterPluginFieldSpecParser::ALLOWED_CONTACT_FIELDS;
+        $candidates = [];
+        foreach ($raw as $key => $val) {
+            $normKey = is_string($key) ? strtolower(trim($key)) : '';
+            if (
+                !is_scalar($val)
+                || in_array($normKey, ['', 'first_name', 'last_name', 'email'], true)
+                || !isset($allowed[$normKey])
+            ) {
+                continue;
+            }
+            $cleanVal = preg_replace('/[\x00-\x1F\x7F]/u', '', trim((string) $val)) ?? '';
+            if ($cleanVal !== '') {
+                $candidates[$normKey] = mb_substr($cleanVal, 0, $allowed[$normKey]['max_length'], 'UTF-8');
+            }
+        }
+
+        return $candidates;
     }
 
     private static function normalizeNullable(?string $val): ?string

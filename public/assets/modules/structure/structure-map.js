@@ -26,18 +26,6 @@
         employee: __t("Position"),
     };
 
-    /**
-     * Escapes HTML entities to prevent XSS.
-     *
-     * @param {string} str
-     * @returns {string}
-     */
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
-
     function ensureStructureMapInstance(canvas, tileUrl, showUnconfiguredMockup) {
         if (mapInstance) {
             return;

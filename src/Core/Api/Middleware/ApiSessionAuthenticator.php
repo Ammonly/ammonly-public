@@ -121,7 +121,13 @@ final readonly class ApiSessionAuthenticator
     private function isAllowedDuringMfaEnrollment(ServerRequestInterface $request): bool
     {
         $path = $this->normalizeApiEnrollmentPath($request->getUri()->getPath());
-        if (in_array($path, ['/api/v1/auth/logout', '/api/v1/auth/me'], true)) {
+        $allowedPaths = [
+            '/api/v1/auth/logout',
+            '/api/v1/auth/me',
+            '/api/v1/auth/session-status',
+            '/api/v1/auth/session-keepalive',
+        ];
+        if (in_array($path, $allowedPaths, true)) {
             return true;
         }
 

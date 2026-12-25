@@ -111,22 +111,39 @@
         }
     }
 
+    function decodeOnce(val) {
+        try { return decodeURI(val); } catch { return val; }
+    }
+
+    function sanitizeMediaUrl(rawUrl) {
+        const trimmed = String(rawUrl || "").trim();
+        if (trimmed === "" || /[\u0000-\u001F\u007F\\]/.test(trimmed)) return "";
+        if (trimmed.startsWith("/")) {
+            return !trimmed.startsWith("//") ? "/" + encodeURI(decodeOnce(trimmed.slice(1))) : "";
+        }
+        const lower = trimmed.toLowerCase();
+        for (const prefix of ["https://", "http://"]) {
+            if (lower.startsWith(prefix)) return prefix + encodeURI(decodeOnce(trimmed.slice(prefix.length)));
+        }
+        return "";
+    }
+
     function applyVariantMediaAndPrices(variant, input, els) {
         const curr = resolveCurrency(els.price);
         const gross = variant ? variant.price_gross : parseNumericAttr(input.dataset.variantPrice);
         const net = variant ? variant.price_net : parseNumericAttr(input.dataset.variantNetPrice);
         const sku = variant?.sku || input.dataset.variantSku || "";
-        const imgUrl = variant?.thumbnail_url || input.dataset.variantImage || "";
+        const safeImgUrl = sanitizeMediaUrl(variant?.thumbnail_url || input.dataset.variantImage || "");
 
         if (sku && els.sku) els.sku.textContent = sku;
         applyVariantCorePrices(gross, net, curr, els);
         applyVariantDiscountAndOmnibus(variant, gross, curr, els);
-        if (!imgUrl) return;
-        if (els.stickyThumb) els.stickyThumb.src = imgUrl;
+        if (!safeImgUrl) return;
+        if (els.stickyThumb) els.stickyThumb.src = safeImgUrl;
         if (typeof globalScope.AmmonlyShopPdpExtras?.syncVariantImage === "function") {
-            globalScope.AmmonlyShopPdpExtras.syncVariantImage(imgUrl);
+            globalScope.AmmonlyShopPdpExtras.syncVariantImage(safeImgUrl);
         } else if (els.mainImg) {
-            els.mainImg.src = imgUrl;
+            els.mainImg.src = safeImgUrl;
         }
     }
 

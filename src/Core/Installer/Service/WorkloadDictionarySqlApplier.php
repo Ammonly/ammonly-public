@@ -181,11 +181,16 @@ final readonly class WorkloadDictionarySqlApplier
             return null;
         }
         $table = strtolower($m[1]);
-        $preserveUpsert = $driver !== 'sqlite'
-            && str_ends_with($table, 'core_record_view_records')
-            && preg_match('/\s+ON\s+DUPLICATE\s+KEY\s+UPDATE\s+/is', $trimmed) === 1;
+        $hasOnDup = $driver !== 'sqlite' && preg_match('/\s+ON\s+DUPLICATE\s+KEY\s+UPDATE\s+/is', $trimmed) === 1;
+        $preserveUpsert = $hasOnDup && str_ends_with($table, 'core_record_view_records');
+        $syncPicklistOwner = $hasOnDup && str_ends_with($table, 'core_picklist_records')
+            && preg_match('/`?module_id`?\s*=\s*VALUES\s*\(\s*`?module_id`?\s*\)/i', $trimmed) === 1;
         if ($preserveUpsert) {
             $finalSql = $trimmed;
+        } elseif ($syncPicklistOwner) {
+            $body = (string) preg_replace('/\s+ON\s+DUPLICATE\s+KEY\s+UPDATE\s+.*$/is', '', $trimmed);
+            $sql = (string) preg_replace('/^INSERT\s+(?:IGNORE\s+)?INTO\s+/i', 'INSERT INTO ', $body);
+            $finalSql = $sql . ' ON DUPLICATE KEY UPDATE `module_id` = VALUES(`module_id`)';
         } else {
             $body = (string) preg_replace('/\s+ON\s+DUPLICATE\s+KEY\s+UPDATE\s+.*$/is', '', $trimmed);
             $verb = $driver === 'sqlite' ? 'INSERT OR IGNORE INTO ' : 'INSERT IGNORE INTO ';

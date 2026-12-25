@@ -4,9 +4,7 @@
 
 /**
  * @file public/assets/modules/menu/menu-target-picker.js
- * @description Universal 4-Tier Destination Quick-Picker (Article, Blog, Knowledge Base Hub/List/FAQ,
- *   Landing Page, Contact/Directory Cards, Presets, System Module, Custom Link), template auto-filtering,
- *   `params_json` presentation serializer, Menu Zone filter tabs, and Bootstrap Icons picker.
+ * @description Universal 4-Tier Destination Quick-Picker, template auto-filtering, and params_json serializer.
  */
 (function () {
     const FALLBACK_ICONS = [
@@ -15,7 +13,7 @@
         "bi bi-shield-check", "bi bi-truck", "bi bi-credit-card", "bi bi-question-circle", "bi bi-star",
         "bi bi-gear", "bi bi-people", "bi bi-building", "bi bi-plug", "bi bi-palette2",
     ];
-    const PAGE_TARGETS = new Set(["single_article", "landing_page", "contact_card"]);
+    const PAGE_TARGETS = new Set(["single_article", "landing_page", "contact_card", "cms_form"]);
     const CAT_TARGETS = new Set([
         "shop_category", "category_blog", "category_tree_hub", "category_list", "category_faq", "directory_cards",
     ]);
@@ -67,6 +65,7 @@
         if (!cleanSlug) return root;
         return ({
             single_article: isShop ? `/shop/${cleanSlug}` : `${root}/page/${cleanSlug}`,
+            cms_form: isShop ? `/shop/${cleanSlug}` : `${root}/page/${cleanSlug}`,
             category_blog: `${root}/blog/${cleanSlug}`, category_tree_hub: `${root}/kb/${cleanSlug}`,
             category_list: `${root}/docs/${cleanSlug}`, category_faq: `${root}/faq/${cleanSlug}`,
             directory_cards: `${root}/directory/${cleanSlug}`, shop_category: `/shop/category/${cleanSlug}`,
@@ -330,7 +329,7 @@
         const modeMap = {
             single_article: "page", category_blog: "blog", category_tree_hub: "kb", category_list: "kb",
             category_faq: "kb", landing_page: "landing", contact_card: "contact", directory_cards: "contact",
-            shop_category: "category", module_view: "module",
+            cms_form: "contact", shop_category: "category", module_view: "module",
         };
         if (modeMap[tt]) return setDestMode(modeMap[tt], item.target_entity_id || "", tt);
         if (tt.startsWith("shop_") || ["featured_articles", "tagged_items", "archived_articles",

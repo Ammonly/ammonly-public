@@ -86,4 +86,11 @@ return [
     'toc_section_view' => 'Widok sekcji',
     'updated_on' => 'Zaktualizowano',
     'views_count' => 'wyświetleń',
+    'cms_form_section_label' => 'Formularz interaktywny',
+    'cms_form_inactive_msg' => 'Ten formularz jest obecnie zamknięty i nie przyjmuje nowych zgłoszeń.',
+    'cms_form_select_placeholder' => '— Wybierz —',
+    'cms_form_privacy_policy_link' => 'Polityka prywatności',
+    'cms_form_submit_btn' => 'Wyślij',
+    'cms_form_submitted_heading' => 'Zgłoszenie zostało przyjęte',
+    'cms_form_continue_btn' => 'Dalej',
 ];

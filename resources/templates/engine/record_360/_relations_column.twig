@@ -27,7 +27,7 @@
     {% set list_href = t_mod == 'calendar'
         ? ctx.cal_deep_href
         : ((ctx.base and not (rel.list_url starts with ctx.base)) ? (ctx.base ~ rel.list_url) : rel.list_url) %}
-    {% set settings_json = (rel.settings_payload|default({
+    {% set raw_settings = rel.settings_payload|default({
         'target_module': t_mod,
         'label': rel_label,
         'status_field': '',
@@ -35,9 +35,13 @@
         'filters': [],
         'available_columns': [],
         'active_config': {'filter_id': 0, 'status': '', 'limit': rel_limit, 'columns': []}
-    }))|json_encode(15) %}
+    }) %}
+    {% set localized_cols = (raw_settings.available_columns|default([]))|map(c => c|merge({
+        'label': (c.label|default(c.key)|trans('field')|default(c.label|default(c.key)))
+    })) %}
+    {% set settings_json = (raw_settings|merge({'available_columns': localized_cols}))|json_encode(15) %}
 
-    <section class="card shadow-sm border-secondary-subtle engine-r360-rel-block{{
+    <section class="card shadow-sm engine-r360-rel-block{{
                  rel_count == 0 ? ' engine-r360-rel-block--empty' : '' }}{{
                  is_spotlight ? ' engine-r360-rel-block--spotlight' : '' }}"
              data-r360-relation-block="{{ t_mod|e('html_attr') }}"
@@ -177,8 +181,8 @@
                 <button type="button"
                         class="btn btn-xs {{ has_cfg
                             ? 'btn-ghost-primary text-primary fw-semibold'
-                            : 'btn-ghost-secondary' }} d-inline-flex align-items-center gap-1 py-0.5 px-1.5
-                            flex-shrink-0 js-r360-block-settings-btn"
+                            : 'btn-ghost-secondary' }} d-inline-flex align-items-center justify-content-center
+                            engine-r360-rel-footer-btn flex-shrink-0 js-r360-block-settings-btn"
                         data-target-module="{{ t_mod|e('html_attr') }}"
                         data-block-label="{{ rel_label|e('html_attr') }}"
                         data-block-settings="{{ settings_json|e('html_attr') }}"
@@ -264,13 +268,4 @@
             {% endfor %}
         </div>
     </div>
-{% endif %}
-
-{% if ws.hx_oob|default(false) %}
-    <div class="engine-r360-kpi-value fw-bold text-body"
-         id="r360-kpi-val-{{ record_id|e('html_attr') }}-actions"
-         hx-swap-oob="true">{{ ws.oob_open_actions_count|default(tasks_count) }}</div>
-    <div class="engine-r360-kpi-value fw-bold text-body"
-         id="r360-kpi-val-{{ record_id|e('html_attr') }}-linked"
-         hx-swap-oob="true">{{ ws.oob_linked_count|default(0) }}</div>
 {% endif %}

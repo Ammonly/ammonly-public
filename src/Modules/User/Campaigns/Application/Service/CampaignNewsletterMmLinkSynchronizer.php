@@ -160,14 +160,14 @@ final readonly class CampaignNewsletterMmLinkSynchronizer
     private function resolveNewsletterTableName(): ?string
     {
         try {
-            $mod = $this->metadata->findModule('newsletter');
+            $mod = $this->metadata->findModule('forms');
             if ($mod->tableName !== '' && SqlIdentifierValidator::isValid($mod->tableName)) {
                 return $mod->tableName;
             }
         } catch (Exception $e) {
-            error_log('Newsletter module lookup fallback: ' . $e->getMessage());
+            error_log('Forms module lookup fallback: ' . $e->getMessage());
         }
-        $fallback = AppTier::crm()->moduleTable('newsletter');
+        $fallback = AppTier::crm()->moduleTable('form_submissions');
 
         return SqlIdentifierValidator::isValid($fallback) ? $fallback : null;
     }

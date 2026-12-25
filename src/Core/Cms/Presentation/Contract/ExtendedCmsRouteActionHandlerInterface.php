@@ -51,6 +51,12 @@ interface ExtendedCmsRouteActionHandlerInterface extends CmsRouteActionHandlerIn
         ?int $tplId = null
     ): ResponseInterface;
 
+    public function cmsForm(
+        ServerRequestInterface $request,
+        ?MenuRouteNodeInterface $route = null,
+        ?int $tplId = null
+    ): ResponseInterface;
+
     public function downloadContactVcard(
         ServerRequestInterface $request,
         int $menuItemId

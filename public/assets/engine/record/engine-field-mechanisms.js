@@ -4,9 +4,7 @@
 
 /**
  * @file engine-field-mechanisms.js
- * @description 3-Axis client runtime for Module `#10 system_fields` input mechanisms:
- *              450 ms debounced idle evaluation, Axis-2 UI/UX widgets, Axis-3 Layer A live
- *              duplicate collision banner (`/duplicates-preview`), and `#10` token chip helper.
+ * @description 3-Axis client runtime: 450 ms idle evaluation, Axis-2 widgets, and live duplicate collision banner.
  * @module Engine/Record/FieldMechanisms
  */
 (function () {
@@ -14,14 +12,29 @@
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
         || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content") || "")
-            : "");
+        || (typeof document === "undefined"
+            ? "" : (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content") || ""));
     const prefixUrl = (p) => typeof globalThis.AmmonlyUtils?.prefixPath === "function"
         ? globalThis.AmmonlyUtils.prefixPath(p) : p;
-
     const customWidgets = new Map();
     const core = () => globalThis.AmmonlyFieldPatternCore;
+    const mkEl = (tag, cls = "", txt = "") => {
+        const el = document.createElement(tag);
+        if (cls) el.className = cls;
+        if (txt) el.textContent = txt;
+        return el;
+    };
+    const mkIcon = (cls) => { const ic = mkEl("i", cls); ic.setAttribute("aria-hidden", "true"); return ic; };
+
+    const REASON_LABELS = {
+        same_identifier: "Same identifier", same_phone: "Same phone number",
+        same_email: "Same email address", same_domain: "Same website domain",
+        normalized_legal_form: "Similar name (legal form)", typo_1_2_chars: "Similar name (typo)",
+    };
+    const MODE_HEADINGS = {
+        block: "Saving blocked: duplicate record exists in module",
+        require_reason: "Reason required to save duplicate record",
+    };
 
     function collectFormContext(formEl) {
         const ctx = {};
@@ -35,11 +48,8 @@
         if (!formEl || !fieldKey) return;
         if (!result.valid) {
             rowEl?.querySelector?.(".js-am-checksum-badge")?.classList.add("d-none");
-            if (globalThis.AmmonlyRecordFormValidation?.highlightInvalidField) {
-                globalThis.AmmonlyRecordFormValidation.highlightInvalidField(formEl, fieldKey, result.error);
-            } else {
-                rowEl?.classList.add("is-invalid");
-            }
+            const hl = globalThis.AmmonlyRecordFormValidation?.highlightInvalidField;
+            if (hl) hl(formEl, fieldKey, result.error); else rowEl?.classList.add("is-invalid");
             return;
         }
         globalThis.AmmonlyFormValidationCore?.clearFieldError?.(formEl, fieldKey);
@@ -47,65 +57,105 @@
         rowEl?.querySelector?.(".js-am-checksum-badge")?.classList.toggle("d-none", !result.verifiedChecksum);
     }
 
+    function resolveSafeRecordUrl(item, routeUrl) {
+        const rawUrl = item.url || (routeUrl && item.id ? `${routeUrl}/${item.id}` : "");
+        return (item.can_open && typeof rawUrl === "string" && rawUrl.startsWith("/") && !rawUrl.startsWith("//"))
+            ? rawUrl : "";
+    }
+
     function appendDuplicateLinkIfAllowed(banner, first, routeUrl) {
-        const fallbackUrl = routeUrl && first.id ? `${routeUrl}/${first.id}` : "";
-        const rawUrl = first.url || fallbackUrl;
-        const safePath = first.can_open
-            && typeof rawUrl === "string"
-            && rawUrl.startsWith("/")
-            && !rawUrl.startsWith("//");
-        if (!safePath) return;
+        const safeUrl = resolveSafeRecordUrl(first, routeUrl);
+        if (!safeUrl) return;
         banner.appendChild(document.createTextNode(" "));
-        const link = document.createElement("a");
-        link.href = rawUrl;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        link.className = "fw-semibold text-decoration-underline ms-1";
-        link.textContent = String(first.title || __t("Open existing record"));
+        const link = mkEl("a", "fw-semibold text-decoration-underline ms-1",
+            String(first.title || __t("Open existing record")));
+        Object.assign(link, { href: safeUrl, target: "_blank", rel: "noopener noreferrer" });
         banner.appendChild(link);
     }
 
-    function renderDuplicateBannerDom(banner, first, isBlock, mod, fieldKey, routeUrl) {
+    function mkDupBtn(cls, label, onClick) {
+        const btn = mkEl("button", `btn btn-sm py-0 px-2 ${cls}`, __t(label));
+        btn.type = "button";
+        btn.addEventListener("click", onClick);
+        return btn;
+    }
+
+    function handleUseRecordClick(first, safeUrl, ctx) {
+        const ev = typeof CustomEvent === "function" ? new CustomEvent("amm:duplicateRecordSelected", {
+            bubbles: true, cancelable: true, detail: { module: ctx.mod, record: first },
+        }) : null;
+        const allowNav = ev && ctx.formEl?.dispatchEvent ? ctx.formEl.dispatchEvent(ev) : true;
+        if (allowNav && safeUrl) globalThis.AmmonlySafeRedirector?.safeRedirect?.(safeUrl, safeUrl);
+    }
+
+    function appendReasonOverrideInput(banner, ctx) {
+        const inp = Object.assign(mkEl("input", "form-control form-control-sm mt-1 js-am-dup-reason-input"), {
+            type: "text", name: "_duplicate_override_reason",
+            placeholder: __t("Enter reason for creating a duplicate (min. 3 chars)..."),
+        });
+        inp.addEventListener("input", () => {
+            const ok = String(inp.value || "").trim().length >= 3;
+            setFieldValidationState(ctx.formEl, ctx.fieldKey, ctx.rowEl, {
+                valid: ok, error: ok ? "" : __t("Reason required to save duplicate record"),
+            });
+        });
+        banner.appendChild(inp);
+    }
+
+    function appendCollisionActions(banner, first, mode, ctx) {
+        const bar = mkEl("div", "d-flex flex-wrap align-items-center gap-1 mt-1 js-am-dup-actions");
+        const rKey = first.match_reason && REASON_LABELS[first.match_reason];
+        const taxTxt = first.tax_identifier ? `ID: ${first.tax_identifier}` : "";
+        const metaTxt = [rKey ? __t(rKey) : "", first.city, taxTxt, first.updated_at].filter(Boolean).join(" · ");
+        if (metaTxt) bar.appendChild(mkEl("span", "small opacity-75 me-1 js-am-dup-meta", metaTxt));
+        const safeUrl = resolveSafeRecordUrl(first, ctx.routeUrl);
+        if (first.can_open && first.id) {
+            bar.appendChild(mkDupBtn("btn-outline-primary js-am-dup-use", "Use this record", () =>
+                handleUseRecordClick(first, safeUrl, ctx)));
+        }
+        const curId = Number(ctx.formEl?.dataset?.id || 0);
+        if (first.can_merge && first.id && curId > 0) {
+            bar.appendChild(mkDupBtn("btn-outline-secondary js-am-dup-merge", "Merge", () =>
+                globalThis.AmmonlyBulkMerge?.openMergeModal?.(ctx.mod, [curId, Number(first.id)])));
+        }
+        if (mode === "warn") {
+            bar.appendChild(mkDupBtn("btn-ghost-secondary js-am-dup-ignore", "Ignore", () => banner.remove?.()));
+        }
+        const count = bar._children ? bar._children.length : (bar.childNodes?.length || 0);
+        if (count > 0) banner.appendChild(bar);
+        if (mode === "require_reason") appendReasonOverrideInput(banner, ctx);
+    }
+
+    function renderDuplicateBannerDom(banner, matches, mode, ctx) {
+        const first = matches[0];
+        const isBlock = mode === "block";
         banner.textContent = "";
         const addText = (txt) => banner.appendChild(document.createTextNode(String(txt)));
-        const addStrong = (txt) => {
-            const strong = document.createElement("strong");
-            strong.textContent = String(txt);
-            banner.appendChild(strong);
-        };
-        const icon = document.createElement("i");
-        icon.className = `bi ${isBlock ? "bi-octagon-fill" : "bi-exclamation-triangle-fill"} me-1`;
-        icon.setAttribute("aria-hidden", "true");
-        banner.appendChild(icon);
+        const addStrong = (txt) => banner.appendChild(mkEl("strong", "", String(txt)));
+        banner.appendChild(mkIcon(`bi ${isBlock ? "bi-octagon-fill" : "bi-exclamation-triangle-fill"} me-1`));
 
-        const headTxt = __t(
-            isBlock ? "Saving blocked: duplicate record exists in module" : "Matching record exists in module"
-        );
+        const headTxt = __t(MODE_HEADINGS[mode] || "Matching record exists in module");
         addText(`${headTxt} `);
-        addStrong(first.module_label || mod);
-        const fLabel = first.matched_field_label || first.field_label || fieldKey;
-        addText(` (${__t("Matched field")}: ${fLabel})`);
-        if (first.owner_name) {
-            addText(` · ${__t("Owner")}: `);
-            addStrong(first.owner_name);
-        }
-        appendDuplicateLinkIfAllowed(banner, first, routeUrl);
+        addStrong(first.module_label || ctx.mod);
+        const fLabel = first.matched_field_label || first.field_label || ctx.fieldKey;
+        const countSuffix = matches.length > 1 ? ` · ${matches.length}` : "";
+        addText(` (${__t("Matched field")}: ${fLabel}${countSuffix})`);
+        if (first.owner_name) { addText(` · ${__t("Owner")}: `); addStrong(first.owner_name); }
+        appendDuplicateLinkIfAllowed(banner, first, ctx.routeUrl);
+        appendCollisionActions(banner, first, mode, ctx);
         return headTxt;
     }
 
     async function fetchDuplicatePreview(mod, formEl, fieldKey, value) {
         const fetcher = globalThis.AmmonlyApiClient?.raw || globalThis.fetch?.bind(globalThis);
         if (!mod || !fetcher) return null;
+        const headers = {
+            "Content-Type": "application/json", "Accept": "application/json", "X-CSRF-Token": getCsrfToken(),
+        };
         const res = await fetcher(prefixUrl(`/api/v1/engine/${encodeURIComponent(mod)}/duplicates-preview`), {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "Accept": "application/json",
-                "X-CSRF-Token": getCsrfToken(),
-            },
+            method: "POST", headers,
             body: JSON.stringify({
-                field_key: fieldKey,
-                value,
+                field_key: fieldKey, value,
                 exclude_record_id: formEl.dataset?.id ? Number(formEl.dataset.id) : null,
                 context: collectFormContext(formEl),
             }),
@@ -118,39 +168,39 @@
         if (!mod || !spec?.dupMode || spec.dupMode === "none") return null;
         let banner = rowEl.nextElementSibling?.classList?.contains("js-am-dup-banner")
             ? rowEl.nextElementSibling : null;
-        if (!value) { banner?.remove(); return null; }
+        if (!value) { banner?.remove?.(); return null; }
 
         const json = await fetchDuplicatePreview(mod, formEl, fieldKey, value);
         const matches = Array.isArray(json?.data?.matches) ? json.data.matches : [];
-        if (matches.length === 0) { banner?.remove(); return null; }
+        if (matches.length === 0) { banner?.remove?.(); return null; }
         if (!banner) {
-            banner = document.createElement("div");
+            banner = mkEl("div");
             banner.setAttribute("role", "status");
             rowEl.after(banner);
         }
-        const isBlock = (json?.data?.duplicate_mode || json?.data?.mode || spec.dupMode) === "block";
-        banner.className = `js-am-dup-banner engine-dup-live-banner px-2 py-1 mt-1 mb-2 border ${
-            isBlock
-                ? "bg-danger-subtle text-danger-emphasis border-danger-subtle"
-                : "bg-warning-subtle text-warning-emphasis border-warning-subtle"
-        }`;
-        const headTxt = renderDuplicateBannerDom(banner, matches[0], isBlock, mod, fieldKey, formEl.dataset?.routeUrl);
-        if (isBlock) setFieldValidationState(formEl, fieldKey, rowEl, { valid: false, error: headTxt });
+        const mode = String(json?.data?.duplicate_mode || json?.data?.mode || spec.dupMode || "warn");
+        const isBlock = mode === "block";
+        const tone = isBlock
+            ? "bg-danger-subtle text-danger-emphasis border-danger-subtle"
+            : "bg-warning-subtle text-warning-emphasis border-warning-subtle";
+        banner.className = `js-am-dup-banner engine-dup-live-banner px-2 py-1 mt-1 mb-2 border ${tone}`;
+        const ctx = { mod, fieldKey, routeUrl: formEl.dataset?.routeUrl, formEl, rowEl };
+        const headTxt = renderDuplicateBannerDom(banner, matches, mode, ctx);
+        const curReason = String(formEl?.querySelector?.('[name="_duplicate_override_reason"]')?.value || "").trim();
+        if (isBlock || (mode === "require_reason" && curReason.length < 3)) {
+            setFieldValidationState(formEl, fieldKey, rowEl, { valid: false, error: headTxt });
+        }
         return matches;
     }
 
     function mountStepperButtons(rowEl, inputEl, spec) {
         if (rowEl.querySelector(".js-am-stepper-inc")) return;
         const step = Number(spec?.bounds?.step || inputEl.step || 1) || 1;
-        const mkBtn = (delta, cls, icon, label) => {
-            const btn = document.createElement("button");
+        const mkStep = (delta, cls, icon, label) => {
+            const btn = mkEl("button", `btn btn-sm btn-outline-secondary engine-num-stepper-btn ${cls}`);
             btn.type = "button";
-            btn.className = `btn btn-sm btn-outline-secondary engine-num-stepper-btn ${cls}`;
             btn.setAttribute("aria-label", __t(label));
-            const iconEl = document.createElement("i");
-            iconEl.className = `bi ${icon}`;
-            iconEl.setAttribute("aria-hidden", "true");
-            btn.appendChild(iconEl);
+            btn.appendChild(mkIcon(`bi ${icon}`));
             btn.addEventListener("click", () => {
                 let next = (Number.parseFloat(inputEl.value) || 0) + delta;
                 if (spec?.bounds?.allow_negative === false || Number(spec?.bounds?.min) >= 0) {
@@ -162,20 +212,17 @@
             return btn;
         };
         inputEl.after(
-            mkBtn(-step, "js-am-stepper-dec", "bi-dash", "Decrease value"),
-            mkBtn(step, "js-am-stepper-inc", "bi-plus", "Increase value")
+            mkStep(-step, "js-am-stepper-dec", "bi-dash", "Decrease value"),
+            mkStep(step, "js-am-stepper-inc", "bi-plus", "Increase value")
         );
     }
 
     function mountSegmentedPills(inputEl) {
         if (inputEl.tagName !== "SELECT" || (inputEl.options?.length ?? 99) > 7) return;
-        const grp = document.createElement("div");
-        grp.className = "btn-group btn-group-sm engine-seg-pills flex-wrap";
+        const grp = mkEl("div", "btn-group btn-group-sm engine-seg-pills flex-wrap");
         Array.from(inputEl.options).filter((o) => o.value !== "").forEach((opt) => {
-            const b = document.createElement("button");
+            const b = mkEl("button", `btn ${opt.selected ? "btn-primary" : "btn-outline-secondary"}`, opt.textContent);
             b.type = "button";
-            b.className = `btn ${opt.selected ? "btn-primary" : "btn-outline-secondary"}`;
-            b.textContent = opt.textContent;
             b.addEventListener("click", () => {
                 inputEl.value = opt.value;
                 grp.querySelectorAll(".btn").forEach((x) => {
@@ -191,13 +238,9 @@
 
     function mountMaskedBadge(rowEl, inputEl) {
         if (rowEl.querySelector(".js-am-checksum-badge")) return;
-        const b = document.createElement("span");
-        b.className = "input-group-text text-success d-none js-am-checksum-badge";
+        const b = mkEl("span", "input-group-text text-success d-none js-am-checksum-badge");
         b.title = __t("Checksum verified");
-        const iconEl = document.createElement("i");
-        iconEl.className = "bi bi-patch-check-fill";
-        iconEl.setAttribute("aria-hidden", "true");
-        b.appendChild(iconEl);
+        b.appendChild(mkIcon("bi bi-patch-check-fill"));
         inputEl.after(b);
     }
 
@@ -206,9 +249,8 @@
             inputEl.type = "text";
             inputEl.setAttribute("inputmode", "decimal");
         }
-        inputEl.addEventListener("wheel", (e) => {
-            if (document.activeElement === inputEl) e.preventDefault();
-        }, { passive: false });
+        inputEl.addEventListener("wheel", (e) => { if (document.activeElement === inputEl) e.preventDefault(); },
+            { passive: false });
     }
 
     function mountAutogrowTextarea(inputEl) {
@@ -221,21 +263,28 @@
         resize();
     }
 
+    function mountPhoneCountryPill(rowEl, inputEl) {
+        if (rowEl.querySelector?.(".js-am-phone-dial-pill")) return;
+        const pill = mkEl("span", "input-group-text font-monospace small js-am-phone-dial-pill");
+        const formEl = rowEl.closest?.("form") || null;
+        const syncDial = () => {
+            const dial = core()?.extractPhoneDialPrefix?.(inputEl.value, collectFormContext(formEl)) || "";
+            pill.textContent = dial ? `+${dial}` : "E.164";
+        };
+        inputEl.addEventListener("input", syncDial);
+        syncDial();
+        inputEl.after?.(pill);
+    }
+
     const WIDGET_MOUNTERS = {
         masked_smart_input: (rowEl, inputEl) => mountMaskedBadge(rowEl, inputEl),
+        phone_country_input: (rowEl, inputEl) => mountPhoneCountryPill(rowEl, inputEl),
         smart_numeric_input: (_rowEl, inputEl) => mountNumericInputEnhancements(inputEl, false),
         inline_calculator_input: (_rowEl, inputEl) => mountNumericInputEnhancements(inputEl, true),
         touch_stepper_input: (rowEl, inputEl, spec) => mountStepperButtons(rowEl, inputEl, spec),
         segmented_pills: (_rowEl, inputEl) => mountSegmentedPills(inputEl),
         autogrow_counter_input: (_rowEl, inputEl) => mountAutogrowTextarea(inputEl),
     };
-
-    function mountAxis2Widget(rowEl, inputEl, spec) {
-        const w = spec?.widget;
-        if (!w || inputEl.disabled || inputEl.readOnly) return;
-        const handler = customWidgets.get(w) || WIDGET_MOUNTERS[w];
-        handler?.(rowEl, inputEl, spec);
-    }
 
     function preprocessIdleInputValue(inputEl, spec) {
         const val = String(inputEl.value ?? "");
@@ -263,16 +312,17 @@
         if (!spec || !inputEl) return;
         if (rowEl.dataset) rowEl.dataset.amBound = "1";
         const fieldKey = rowEl.dataset?.fieldKey || "";
-        mountAxis2Widget(rowEl, inputEl, spec);
-
+        if (spec.widget && !inputEl.disabled && !inputEl.readOnly) {
+            (customWidgets.get(spec.widget) || WIDGET_MOUNTERS[spec.widget])?.(rowEl, inputEl, spec);
+        }
         let timer = null;
         const runIdlePipeline = (commitMask = true) => {
             if (timer) { clearTimeout(timer); timer = null; }
             const val = preprocessIdleInputValue(inputEl, spec);
             const res = core()?.evaluatePatternAndBounds(val, spec, collectFormContext(formEl))
                 || { valid: true, formatted: val, storage: val };
-            if (commitMask && res.valid && res.formatted && spec.widget === "masked_smart_input"
-                && res.formatted !== inputEl.value) {
+            const canAutoFormat = spec.widget === "masked_smart_input" || spec.widget === "phone_country_input";
+            if (commitMask && res.valid && res.formatted && canAutoFormat && res.formatted !== inputEl.value) {
                 inputEl.value = res.formatted;
             }
             setFieldValidationState(formEl, fieldKey, rowEl, res);
@@ -281,7 +331,6 @@
             }
             return res;
         };
-
         inputEl.addEventListener("input", () => {
             if (timer) clearTimeout(timer);
             timer = setTimeout(() => runIdlePipeline(true), IDLE_DELAY_MS);
@@ -300,15 +349,12 @@
         formEl.dataset.amCatalogBound = "1";
         const patInput = formEl.querySelector('[name="input_pattern"]');
         if (!patInput || formEl.querySelector(".js-am-pattern-chips")) return;
-        const bar = document.createElement("div");
-        bar.className = "d-flex flex-wrap gap-1 mt-1 mb-2 js-am-pattern-chips";
+        const bar = mkEl("div", "d-flex flex-wrap gap-1 mt-1 mb-2 js-am-pattern-chips");
         Object.keys(catalog.pattern_functions || {}).forEach((fnKey) => {
             const tok = fnKey === "iban" ? "<:iban(country_code):>" : `<:${fnKey}:>`;
-            const btn = document.createElement("button");
+            const btn = mkEl("button", "btn btn-sm btn-ghost-secondary py-0 px-1 font-monospace small", tok);
             btn.type = "button";
-            btn.className = "btn btn-sm btn-ghost-secondary py-0 px-1 font-monospace small";
             btn.title = `${__t("Insert validation token")}: ${tok}`;
-            btn.textContent = tok;
             btn.addEventListener("click", () => {
                 patInput.value = patInput.value ? `${patInput.value}${tok}` : `^${tok}$`;
                 patInput.dispatchEvent(new Event("input", { bubbles: true }));
@@ -338,12 +384,10 @@
     }
 
     globalThis.AmmonlyFieldMechanisms = {
-        IDLE_DELAY_MS,
-        init,
+        IDLE_DELAY_MS, init, checkLiveDuplicate,
         registerFunction: (name, handler) => core()?.registerFunction(name, handler),
         registerWidget: (name, mountFn) => customWidgets.set(String(name), mountFn),
         evaluateSafeFormula: (expr) => core()?.evaluateSafeFormula(expr) ?? null,
         evaluatePatternAndBounds: (v, s, c) => core()?.evaluatePatternAndBounds(v, s, c),
-        checkLiveDuplicate,
     };
 })();

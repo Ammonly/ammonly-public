@@ -8,16 +8,19 @@ namespace App\Core\DataExchange\Infrastructure\Persistence;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Application\Query\Clause\Filter\CoOwnerClauseBuilder;
 use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Tier\Application\Policy\TierAccessPolicy;
+
 use App\Core\DataExchange\Domain\Model\ImportMappingConfig;
+use App\Core\Engine\Application\Query\Clause\Filter\CoOwnerClauseBuilder;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Service\LiveDuplicateCheckService;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Infrastructure\Repository\SqlRecordDuplicateRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use PDO;
 
 /**
@@ -83,7 +86,78 @@ final readonly class SqlImportDeduplicationLookup
         }
         $stmt->closeCursor();
 
-        return $lookup;
+        return $lookup + $this->findFingerprintIdsForUnmatchedKeys(
+            $fullTable,
+            $field,
+            $uniqueValues,
+            $lookup,
+            $context,
+            $module
+        );
+    }
+
+    /**
+     * @param list<string>       $uniqueValues
+     * @param array<string, int> $alreadyMatched
+     * @return array<string, int>
+     */
+    private function findFingerprintIdsForUnmatchedKeys(
+        string $fullTable,
+        string $field,
+        array $uniqueValues,
+        array $alreadyMatched,
+        PermissionContext $context,
+        ?ModuleMetadata $module,
+    ): array {
+        $fpTable = $this->tablePrefix . 'core_duplicate_fingerprints';
+        $fieldMeta = (
+            $module !== null
+            && $module->id > 0
+            && SqlTableSchemaHelper::getTableColumns($this->pdo, $fpTable) !== []
+        )
+            ? (new SqlRecordDuplicateRepository($this->pdo, $this->tablePrefix))
+                ->loadFieldMetadata($this->tablePrefix, $module->id, $field)
+            : null;
+        if ($module === null || $fieldMeta === null) {
+            return [];
+        }
+
+        $live = new LiveDuplicateCheckService($this->pdo, $this->guard, $this->tablePrefix);
+        $hashToKey = [];
+        foreach ($uniqueValues as $uk) {
+            if (!isset($alreadyMatched[$uk])) {
+                [, $hashes] = $live->computeValueAndTokenHashes($fieldMeta, $uk, [], true);
+                foreach ($hashes as $h) {
+                    $hashToKey[$h][] = $uk;
+                }
+            }
+        }
+        if ($hashToKey === []) {
+            return [];
+        }
+
+        [$inHashes, $params] = $this->buildUniqueKeyPlaceholders(array_keys($hashToKey));
+        $params[':_fp_mid'] = $module->id;
+        $params[':_fp_fk'] = $field;
+        $quotedFp = SqlIdentifierValidator::quote($fpTable);
+        $quotedTbl = SqlIdentifierValidator::quote($fullTable);
+        $secClause = $this->buildSecurityScopeSql($fullTable, '`t`', $context, $module, $params);
+        $sql = "SELECT `fp`.`token_hash`, `t`.`id` FROM {$quotedFp} AS `fp` "
+            . "INNER JOIN {$quotedTbl} AS `t` ON `t`.`id` = `fp`.`record_id` "
+            . 'WHERE `fp`.`module_id` = :_fp_mid AND `fp`.`field_key` = :_fp_fk '
+            . "AND `fp`.`special_access` = 1 AND `fp`.`token_hash` IN ({$inHashes}){$secClause}";
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+        $extra = [];
+        while ($r = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            $th = (string) ($r['token_hash'] ?? '');
+            foreach ($hashToKey[$th] ?? [] as $origKey) {
+                $extra[$origKey] ??= (int) $r['id'];
+            }
+        }
+        $stmt->closeCursor();
+
+        return $extra;
     }
 
     /**
@@ -249,7 +323,9 @@ final readonly class SqlImportDeduplicationLookup
         ImportMappingConfig $config,
         array $normalizedUniqueKeys
     ): ?array {
-        if ($config->deduplicationStrategy === ImportMappingConfig::STRATEGY_INSERT_ALL
+        $hasRowUpdateOverride = in_array(ImportMappingConfig::DECISION_UPDATE, $config->rowDecisions, true);
+        if (
+            ($config->deduplicationStrategy === ImportMappingConfig::STRATEGY_INSERT_ALL && !$hasRowUpdateOverride)
             || $config->uniqueIdentifierField === null
             || $normalizedUniqueKeys === []
         ) {

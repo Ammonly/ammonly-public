@@ -1,0 +1,270 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/engine/partials/cms_form_studio_tab.twig
+  @description Declarative CMS Form Studio (`cms_form` view on `shop_pages`): UIType fields, frozen GDPR consents,
+               server-only fixed context, allowlisted UTM parameters, instant deactivation, and conversion telemetry.
+#}
+{% set can_edit_form = (view_mode|default('detail') in ['create', 'edit'])
+    or (module is defined and module.isWritable() and can_action('edit', module.name)) %}
+{% set active_tier_slug = current_level|default(active_tier|default('')) %}
+{% set rec_id = record_id|default(0) %}
+{% set raw_schema = record.form_schema_json|default('') %}
+
+<section class="p-3 overflow-auto h-100 js-cms-form-studio"
+         data-module="{{ module.name|default('shop_pages')|e('html_attr') }}"
+         data-record-id="{{ rec_id|e('html_attr') }}"
+         data-page-slug="{{ record.slug|default('contact-form')|e('html_attr') }}"
+         data-tier="{{ active_tier_slug|e('html_attr') }}"
+         data-base-path="{{ base_path|default('')|e('html_attr') }}"
+         data-can-edit="{{ can_edit_form ? '1' : '0' }}"
+         data-initial-schema="{{ raw_schema|e('html_attr') }}"
+         aria-label="{{ 'CMS Form Studio'|trans('app')|default('CMS Form Studio')|e('html_attr') }}">
+
+    <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+        <div>
+            <h3 class="h5 mb-0 fw-semibold">
+                <i class="bi bi-ui-checks-grid text-primary me-1" aria-hidden="true"></i>
+                {{ 'Declarative CMS Form Studio'|trans('app')|default('Declarative CMS Form Studio') }}
+            </h3>
+            <div class="extra-small text-body-secondary">
+                {{- 'cms_form_studio_subtitle'|trans('app')
+                    |default('Configure UIType fields, GDPR consent snapshots, and anti-bot guards in this tier.') -}}
+            </div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            {% if rec_id > 0 %}
+                <button type="button" class="btn btn-sm btn-outline-secondary js-form-studio-refresh-stats">
+                    <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>
+                    <span>{{ 'Refresh Stats'|trans('app')|default('Refresh Stats') }}</span>
+                </button>
+            {% endif %}
+            {% if can_edit_form and view_mode|default('detail') == 'detail' and rec_id > 0 %}
+                <button type="button" class="btn btn-sm btn-primary js-form-studio-save">
+                    <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>
+                    <span>{{ 'Save Form Schema'|trans('app')|default('Save Form Schema') }}</span>
+                </button>
+            {% endif %}
+        </div>
+    </div>
+
+    {# Conversion Telemetry Strip (Zero PII) #}
+    {% if rec_id > 0 %}
+        <div class="row g-2 mb-3 js-form-studio-stats-strip">
+            {% for metric in [
+                ['views', 'Form Views', 'text-body'],
+                ['accepted', 'Accepted', 'text-success-emphasis'],
+                ['conversion_rate', 'Conversion', 'text-primary-emphasis'],
+                ['materialized', 'Materialized (CRM)', 'text-info-emphasis'],
+                ['rejected_spam', 'Blocked Spam', 'text-danger-emphasis'],
+                ['rejected_validation', 'Validation Errors', 'text-warning-emphasis']
+            ] %}
+                <div class="col-6 col-md-4 col-xl-2">
+                    <div class="card border p-2 h-100 bg-body-tertiary">
+                        <div class="extra-small text-body-secondary text-truncate">
+                            {{ metric[1]|trans('app')|default(metric[1]) }}
+                        </div>
+                        <div class="fs-4 fw-bold tabular-nums {{ metric[2] }}"
+                             data-form-stat="{{ metric[0] }}">—</div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    {# Quick Starter Presets #}
+    {% if can_edit_form %}
+        <div class="d-flex flex-wrap align-items-center gap-1.5 mb-3 p-2 rounded border bg-body-tertiary">
+            <span class="extra-small fw-semibold text-body-secondary me-1">
+                {{ 'Quick Presets:'|trans('app')|default('Quick Presets:') }}
+            </span>
+            {% for preset in [
+                ['lead', 'bi bi-briefcase', 'B2B Lead / Demo'],
+                ['contact', 'bi bi-envelope', 'Contact Form'],
+                ['ticket', 'bi bi-life-preserver', 'Support Ticket (SLA)'],
+                ['newsletter', 'bi bi-envelope-paper-heart', 'Newsletter (DOI)']
+            ] %}
+                <button type="button" class="btn btn-xs btn-outline-primary js-form-studio-preset"
+                        data-preset="{{ preset[0] }}">
+                    <i class="{{ preset[1] }} me-1" aria-hidden="true"></i>
+                    {{ preset[2]|trans('app')|default(preset[2]) }}
+                </button>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    {# Core Form Settings #}
+    <div class="card border p-3 mb-3">
+        <div class="row g-3 align-items-end">
+            <div class="col-12 col-md-3">
+                <label class="form-label small fw-semibold" for="fs-form-key-{{ rec_id }}">
+                    {{ 'Form Key'|trans('field')|default('Form Key') }}
+                </label>
+                <input type="text" class="form-control form-control-sm font-monospace js-fs-meta"
+                       id="fs-form-key-{{ rec_id }}" data-fs-key="form_key" maxlength="96"
+                       {% if not can_edit_form %}disabled{% endif %}>
+            </div>
+            <div class="col-12 col-md-3">
+                <label class="form-label small fw-semibold" for="fs-form-type-{{ rec_id }}">
+                    {{ 'Form Purpose'|trans('field')|default('Form Purpose') }}
+                </label>
+                <select class="form-select form-select-sm js-fs-meta"
+                        id="fs-form-type-{{ rec_id }}" data-fs-key="form_type"
+                        {% if not can_edit_form %}disabled{% endif %}>
+                    <option value="lead">
+                        {{- 'Lead / B2B Qualification'|trans('picklist')|default('Lead / B2B Qualification') -}}
+                    </option>
+                    <option value="contact">
+                        {{- 'General Contact'|trans('picklist')|default('General Contact') -}}
+                    </option>
+                    <option value="ticket">{{ 'Support Ticket'|trans('picklist')|default('Support Ticket') }}</option>
+                    <option value="inquiry">{{ 'Sales Inquiry'|trans('picklist')|default('Sales Inquiry') }}</option>
+                    <option value="newsletter">
+                        {{- 'Newsletter (Double Opt-In)'|trans('picklist')|default('Newsletter (Double Opt-In)') -}}
+                    </option>
+                    <option value="custom">{{ 'Custom Form'|trans('picklist')|default('Custom Form') }}</option>
+                </select>
+            </div>
+            <div class="col-12 col-md-3">
+                <label class="form-label small fw-semibold" for="fs-campaign-{{ rec_id }}">
+                    {{ 'Campaign Name (#105)'|trans('app')|default('Campaign Name (#105)') }}
+                </label>
+                <input type="text" class="form-control form-control-sm js-fs-meta"
+                       id="fs-campaign-{{ rec_id }}" data-fs-key="campaign_public_name" maxlength="191"
+                       placeholder="e.g. Q4 Webinar"
+                       {% if not can_edit_form %}disabled{% endif %}>
+            </div>
+            <div class="col-12 col-md-3">
+                <label class="form-label small fw-semibold" for="fs-redirect-{{ rec_id }}">
+                    {{ 'Thank-You Redirect Path'|trans('app')|default('Thank-You Redirect Path') }}
+                </label>
+                <input type="text" class="form-control form-control-sm font-monospace js-fs-meta"
+                       id="fs-redirect-{{ rec_id }}" data-fs-key="redirect_url" maxlength="255"
+                       placeholder="/shop/thank-you"
+                       {% if not can_edit_form %}disabled{% endif %}>
+            </div>
+
+            <div class="col-12 col-md-4">
+                <label class="form-label small fw-semibold" for="fs-submit-en-{{ rec_id }}">
+                    {{ 'Submit Label (EN)'|trans('app')|default('Submit Label (EN)') }}
+                </label>
+                <input type="text" class="form-control form-control-sm js-fs-i18n"
+                       id="fs-submit-en-{{ rec_id }}" data-fs-map="submit_button_labels" data-lang="en"
+                       {% if not can_edit_form %}disabled{% endif %}>
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label small fw-semibold" for="fs-submit-pl-{{ rec_id }}">
+                    {{ 'Submit Label (PL)'|trans('app')|default('Submit Label (PL)') }}
+                </label>
+                <input type="text" class="form-control form-control-sm js-fs-i18n"
+                       id="fs-submit-pl-{{ rec_id }}" data-fs-map="submit_button_labels" data-lang="pl"
+                       {% if not can_edit_form %}disabled{% endif %}>
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label small fw-semibold" for="fs-utms-{{ rec_id }}">
+                    {{ 'Allowed URL Params (UTM)'|trans('app')|default('Allowed URL Params (UTM)') }}
+                </label>
+                <input type="text" class="form-control form-control-sm font-monospace js-fs-utms"
+                       id="fs-utms-{{ rec_id }}"
+                       placeholder="utm_source, utm_medium, utm_campaign"
+                       {% if not can_edit_form %}disabled{% endif %}>
+            </div>
+
+            <div class="col-12 col-md-6">
+                <label class="form-label small fw-semibold" for="fs-thanks-en-{{ rec_id }}">
+                    {{ 'Thank-You Message (EN)'|trans('app')|default('Thank-You Message (EN)') }}
+                </label>
+                <input type="text" class="form-control form-control-sm js-fs-i18n"
+                       id="fs-thanks-en-{{ rec_id }}" data-fs-map="thank_you_messages" data-lang="en"
+                       {% if not can_edit_form %}disabled{% endif %}>
+            </div>
+            <div class="col-12 col-md-6">
+                <label class="form-label small fw-semibold" for="fs-thanks-pl-{{ rec_id }}">
+                    {{ 'Thank-You Message (PL)'|trans('app')|default('Thank-You Message (PL)') }}
+                </label>
+                <input type="text" class="form-control form-control-sm js-fs-i18n"
+                       id="fs-thanks-pl-{{ rec_id }}" data-fs-map="thank_you_messages" data-lang="pl"
+                       {% if not can_edit_form %}disabled{% endif %}>
+            </div>
+
+            <div class="col-12 d-flex flex-wrap gap-4 pt-1">
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input js-fs-bool" type="checkbox" role="switch"
+                           id="fs-active-{{ rec_id }}" data-fs-key="is_active" checked
+                           {% if not can_edit_form %}disabled{% endif %}>
+                    <label class="form-check-label small fw-semibold" for="fs-active-{{ rec_id }}">
+                        {{ 'Accepting Submissions (Active)'|trans('app')|default('Accepting Submissions (Active)') }}
+                    </label>
+                </div>
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input js-fs-bool" type="checkbox" role="switch"
+                           id="fs-pow-{{ rec_id }}" data-fs-key="require_pow"
+                           {% if not can_edit_form %}disabled{% endif %}>
+                    <label class="form-check-label small fw-semibold" for="fs-pow-{{ rec_id }}">
+                        {{ 'Proof-of-Work Anti-Bot'|trans('app')|default('Proof-of-Work Anti-Bot') }}
+                    </label>
+                </div>
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input js-fs-bool" type="checkbox" role="switch"
+                           id="fs-disposable-{{ rec_id }}" data-fs-key="block_disposable_emails" checked
+                           {% if not can_edit_form %}disabled{% endif %}>
+                    <label class="form-check-label small fw-semibold" for="fs-disposable-{{ rec_id }}">
+                        {{ 'Block Disposable Email Domains'|trans('app')|default('Block Disposable Email Domains') }}
+                    </label>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# Declarative UIType Fields List #}
+    <div class="card border p-3 mb-3">
+        <div class="d-flex align-items-center justify-content-between mb-2">
+            <h4 class="h6 mb-0 fw-semibold">
+                {{ 'Form Fields (UIType Validation)'|trans('app')|default('Form Fields (UIType Validation)') }}
+            </h4>
+            {% if can_edit_form %}
+                <button type="button" class="btn btn-xs btn-outline-primary js-fs-add-field">
+                    <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>
+                    <span>{{ 'Add Field'|trans('app')|default('Add Field') }}</span>
+                </button>
+            {% endif %}
+        </div>
+        <div class="vstack gap-2 js-fs-fields-list"></div>
+    </div>
+
+    {# GDPR Consent Clauses List #}
+    <div class="card border p-3 mb-3">
+        <div class="d-flex align-items-center justify-content-between mb-2">
+            <div>
+                <h4 class="h6 mb-0 fw-semibold">
+                    {{ 'GDPR Consent Clauses (SHA-256 Frozen Wording)'|trans('app')
+                        |default('GDPR Consent Clauses (SHA-256 Frozen Wording)') }}
+                </h4>
+                <div class="extra-small text-body-secondary">
+                    {{- 'cms_form_consents_hint'|trans('app')
+                        |default('Exact clause text is snapshotted with SHA-256 version, timestamp, and IP.') -}}
+                </div>
+            </div>
+            {% if can_edit_form %}
+                <button type="button" class="btn btn-xs btn-outline-primary js-fs-add-consent">
+                    <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>
+                    <span>{{ 'Add Consent'|trans('app')|default('Add Consent') }}</span>
+                </button>
+            {% endif %}
+        </div>
+        <div class="vstack gap-2 js-fs-consents-list"></div>
+    </div>
+
+    {# Server-Only Fixed Context Parameters #}
+    <div class="card border p-3 mb-2">
+        <label class="form-label small fw-semibold mb-1" for="fs-fixed-ctx-{{ rec_id }}">
+            {{ 'Server-Only Fixed Context (key=value per line, never exposed in HTML)'|trans('app')
+                |default('Server-Only Fixed Context (key=value per line, never exposed in HTML)') }}
+        </label>
+        <textarea class="form-control form-control-sm font-monospace js-fs-fixed-ctx"
+                  id="fs-fixed-ctx-{{ rec_id }}" rows="2"
+                  placeholder="lead_source=website_demo&#10;department=sales"
+                  {% if not can_edit_form %}disabled{% endif %}></textarea>
+    </div>
+
+    <div class="extra-small text-body-secondary mt-2 js-form-studio-status" role="status" aria-live="polite"></div>
+</section>

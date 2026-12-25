@@ -12,6 +12,7 @@ use App\Core\Cms\Application\Service\BlogEditorialEnricher;
 use App\Core\Cms\Application\Service\CategoryHierarchyRouter;
 use App\Core\Cms\Application\Service\CategoryTreeWalker;
 use App\Core\Cms\Application\Service\CmsDisplayOptionsResolver;
+use App\Core\Cms\Application\Service\CmsFormSubmissionIntakeService;
 use App\Core\Cms\Application\Service\CmsRichMediaParser;
 use App\Core\Cms\Domain\Contract\CategoryNodeInterface;
 use App\Core\Cms\Domain\Contract\MenuRouteNodeInterface;
@@ -50,6 +51,7 @@ final readonly class TierCmsWebController implements ExtendedCmsRouteActionHandl
         ?KnowledgeGraphSchemaBuilder $schemaBuilder = null,
         private string $baseLayoutTwig = 'layouts/admin_main.twig',
         ?SiteIdentitySchemaBuilder $identitySchemaBuilder = null,
+        private ?CmsFormSubmissionIntakeService $formIntakeService = null,
     ) {
         $hier = $hierarchyRouter ?? new CategoryHierarchyRouter(
             $dataProvider, $dataProvider, '/' . $tier->folderName()
@@ -66,17 +68,12 @@ final readonly class TierCmsWebController implements ExtendedCmsRouteActionHandl
         $this->extendedAssembler = new CmsExtendedViewsAssembler($hier, $effSchema, $identitySchemaBuilder);
     }
 
-    public function show(ServerRequestInterface $req, string $slug, ?int $tplId = null): ResponseInterface
-    {
+    public function show(ServerRequestInterface $req, string $slug, ?int $tplId = null): ResponseInterface {
         $page = $this->dataProvider->findPageBySlug($slug, $this->resolveLocale($req));
-
         return $page !== null ? $this->renderArticle($req, $page, $tplId) : $this->notFound($req);
     }
-
-    public function showById(ServerRequestInterface $req, int $pageId, ?int $tplId = null): ResponseInterface
-    {
+    public function showById(ServerRequestInterface $req, int $pageId, ?int $tplId = null): ResponseInterface {
         $page = $this->dataProvider->findPageById($pageId);
-
         return $page !== null ? $this->renderArticle($req, $page, $tplId) : $this->notFound($req);
     }
 
@@ -108,13 +105,11 @@ final readonly class TierCmsWebController implements ExtendedCmsRouteActionHandl
     ): ResponseInterface {
         return $this->renderCategoryView($req, $slug, 'category_blog', 'cms/category_blog.twig', $tplId, $sort, $catId);
     }
-
     public function categoryList(
         ServerRequestInterface $req, string $slug, ?int $tplId = null, string $sort = 'title_asc', ?int $catId = null
     ): ResponseInterface {
         return $this->renderCategoryView($req, $slug, 'category_list', 'cms/category_list.twig', $tplId, $sort, $catId);
     }
-
     public function categoryTreeHub(
         ServerRequestInterface $req, string $slug, ?int $tplId = null, string $sort = 'publish_desc', ?int $catId = null
     ): ResponseInterface {
@@ -122,14 +117,10 @@ final readonly class TierCmsWebController implements ExtendedCmsRouteActionHandl
             $req, $slug, 'category_tree_hub', 'cms/category_tree_hub.twig', $tplId, $sort, $catId
         );
     }
-
     public function categoryFaq(
-        ServerRequestInterface $request, string $slug, ?int $tplId = null,
-        string $sort = 'manual_order', ?int $catId = null
+        ServerRequestInterface $req, string $slug, ?int $tplId = null, string $sort = 'manual_order', ?int $catId = null
     ): ResponseInterface {
-        return $this->renderCategoryView(
-            $request, $slug, 'category_faq', 'cms/category_faq.twig', $tplId, $sort, $catId
-        );
+        return $this->renderCategoryView($req, $slug, 'category_faq', 'cms/category_faq.twig', $tplId, $sort, $catId);
     }
 
     public function featuredArticles(ServerRequestInterface $request, ?int $tplId = null): ResponseInterface
@@ -154,24 +145,19 @@ final readonly class TierCmsWebController implements ExtendedCmsRouteActionHandl
     }
 
     public function taggedItems(
-        ServerRequestInterface $request, ?string $tagSlug = null, ?int $tplId = null
+        ServerRequestInterface $req, ?string $tagSlug = null, ?int $tplId = null
     ): ResponseInterface {
-        [$pool, $scope, $route] = $this->loadScopedPoolAndContext($request);
-        $ctx = $this->extendedAssembler->buildTaggedItemsContext($request, $pool, $tagSlug, $route, $scope);
-
-        return $this->renderView(
-            $request, 'tagged_items', 'cms/tagged_items.twig', $tplId ?? $route?->templateId(), $ctx
-        );
+        [$pool, $scope, $rt] = $this->loadScopedPoolAndContext($req);
+        $ctx = $this->extendedAssembler->buildTaggedItemsContext($req, $pool, $tagSlug, $rt, $scope);
+        return $this->renderView($req, 'tagged_items', 'cms/tagged_items.twig', $tplId ?? $rt?->templateId(), $ctx);
     }
-
     public function archivedArticles(
-        ServerRequestInterface $request, ?int $year = null, ?int $month = null, ?int $tplId = null
+        ServerRequestInterface $req, ?int $year = null, ?int $month = null, ?int $tplId = null
     ): ResponseInterface {
-        [$pool, $scope, $route] = $this->loadScopedPoolAndContext($request);
-        $ctx = $this->extendedAssembler->buildArchiveContext($request, $pool, $year, $month, $route, $scope);
-
+        [$pool, $scope, $rt] = $this->loadScopedPoolAndContext($req);
+        $ctx = $this->extendedAssembler->buildArchiveContext($req, $pool, $year, $month, $rt, $scope);
         return $this->renderView(
-            $request, 'archived_articles', 'cms/archived_articles.twig', $tplId ?? $route?->templateId(), $ctx
+            $req, 'archived_articles', 'cms/archived_articles.twig', $tplId ?? $rt?->templateId(), $ctx
         );
     }
 
@@ -188,12 +174,38 @@ final readonly class TierCmsWebController implements ExtendedCmsRouteActionHandl
         );
     }
 
-    public function downloadContactVcard(ServerRequestInterface $request, int $menuItemId): ResponseInterface
-    {
-        $route = $this->dataProvider->findMenuRouteById($menuItemId, $this->buildVisitorContext($request));
+    public function cmsForm(
+        ServerRequestInterface $req, ?MenuRouteNodeInterface $route = null, ?int $tplId = null
+    ): ResponseInterface {
+        $effRoute = $route ?? $this->extractMenuRoute($req);
+        $eid = $effRoute?->targetEntityId();
+        $page = ($eid !== null && $eid > 0) ? $this->dataProvider->findPageById($eid) : null;
+        $vCtx = $this->buildVisitorContext($req);
+        if ($page === null || !$this->dataProvider->canAccessRecord(
+            $page->pageViewAccess(), $vCtx, $page->toAccessRow()
+        )) {
+            return $this->notFound($req);
+        }
+        $this->dataProvider->recordPageView($page->pageId());
+        $ctx = $this->extendedAssembler->buildCmsFormContext(
+            $page, $effRoute, $this->resolveBasePrefix($req), $this->resolveLocale($req),
+            null, null, $this->tier->isStorefront()
+        );
+        $schema = $ctx['cms_form_schema'];
+        if ($schema instanceof \App\Core\Cms\Domain\Model\CmsFormSchemaDefinition) {
+            $this->formIntakeService?->recordFormView($schema->formKey, $page->pageId());
+        }
 
+        return $this->renderView(
+            $req, 'cms_form', 'cms/cms_form.twig',
+            $tplId ?? $effRoute?->templateId() ?? $page->pageTemplateId(), $ctx
+        );
+    }
+
+    public function downloadContactVcard(ServerRequestInterface $req, int $menuItemId): ResponseInterface {
+        $route = $this->dataProvider->findMenuRouteById($menuItemId, $this->buildVisitorContext($req));
         return $this->extendedAssembler->createVcardResponse($this->responseFactory, $route, $menuItemId)
-            ?? $this->notFound($request);
+            ?? $this->notFound($req);
     }
 
     public function directoryCards(
@@ -353,42 +365,29 @@ final readonly class TierCmsWebController implements ExtendedCmsRouteActionHandl
     }
 
     /** @param list<CategoryNodeInterface> $cats */
-    private function findCategory(array $cats, string $slug, ?int $id): ?CategoryNodeInterface
-    {
+    private function findCategory(array $cats, string $slug, ?int $id): ?CategoryNodeInterface {
         return CategoryTreeWalker::findBySlugOrId($cats, $slug, $id);
     }
-
     /** @return array<string, mixed> */
-    private function buildVisitorContext(ServerRequestInterface $req): array
-    {
+    private function buildVisitorContext(ServerRequestInterface $req): array {
         $raw = $req->getAttribute('visitor_context');
         $ctx = is_array($raw) ? $raw : ['is_authenticated' => !$this->tier->isStorefront(), 'user_id' => null];
         $perm = $req->getAttribute('permission_context');
         if ($perm instanceof \App\Core\Engine\Domain\Model\PermissionContext && !isset($ctx['permission_context'])) {
             $ctx['permission_context'] = $perm;
         }
-
         return $ctx;
     }
-
-    private function extractMenuRoute(ServerRequestInterface $req): ?MenuRouteNodeInterface
-    {
+    private function extractMenuRoute(ServerRequestInterface $req): ?MenuRouteNodeInterface {
         $attr = $req->getAttribute('resolved_menu_route');
-
         return $attr instanceof MenuRouteNodeInterface ? $attr : null;
     }
-
-    private function resolveLocale(ServerRequestInterface $req): string
-    {
+    private function resolveLocale(ServerRequestInterface $req): string {
         $attr = $req->getAttribute('active_locale') ?? $req->getAttribute('storefront_locale');
-
         return is_string($attr) && trim($attr) !== '' ? trim($attr) : '*';
     }
-
-    private function resolveBasePrefix(ServerRequestInterface $req): string
-    {
+    private function resolveBasePrefix(ServerRequestInterface $req): string {
         $base = $req->getAttribute('base_path');
-
         return is_string($base) && $base !== '' ? rtrim($base, '/') : '/' . $this->tier->folderName();
     }
 }

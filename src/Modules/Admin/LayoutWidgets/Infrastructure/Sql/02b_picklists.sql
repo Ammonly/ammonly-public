@@ -254,6 +254,8 @@ VALUES
  50, 'teal', 'bi bi-box-seam-fill', 0, 1, 1, 1, 1),
 (130651, 1306, 'compact_bar', 'CMP_BAR', 'Compact Release Summary Bar',
  51, 'blue', 'bi bi-distribute-horizontal', 0, 1, 1, 1, 1),
+(130652, 1306, 'modal', 'MODAL', 'Modal Dialog Trigger & Popup',
+ 52, 'purple', 'bi bi-window-stack', 0, 1, 1, 1, 1),
 
 -- Picklist 1307: layout_plugin_type (Plugin Category)
 (130701, 1307, 'layout_block', 'BLOCK', 'Layout Content Block', 1, 'green', 'bi bi-bricks', 1, 1, 1, 1, 1),
@@ -356,7 +358,9 @@ VALUES
 (130860, 1308, 'ai_copilot_launcher', 'AI_COPLT', 'AI Copilot Assistant Launcher',
  60, 'purple', 'bi bi-stars', 0, 1, 1, 1, 1),
 (130861, 1308, 'b2b_lead_modal', 'B2B_LEAD', 'B2B Lead & Partner Inquiry Modal',
- 61, 'indigo', 'bi bi-person-plus', 0, 1, 1, 1, 1)
+ 61, 'indigo', 'bi bi-person-plus', 0, 1, 1, 1, 1),
+(130862, 1308, 'cms_form', 'CMS_FORM', 'CMS Interactive Form',
+ 62, 'teal', 'bi bi-ui-checks-grid', 0, 1, 1, 1, 1)
 ON DUPLICATE KEY UPDATE
     `value`      = VALUES(`value`),
     `short_code` = VALUES(`short_code`),

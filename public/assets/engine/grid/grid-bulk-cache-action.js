@@ -13,23 +13,12 @@
     const askConfirm = (msg) => (globalThis.AmmonlyModal?.confirm
         ? globalThis.AmmonlyModal.confirm(msg)
         : Promise.resolve(typeof globalThis["confirm"] !== "function" || Boolean(globalThis["confirm"](msg))));
-    /**
-     * Resolves the current CSRF token from DOM meta tags.
-     *
-     * @returns {string} CSRF token value or empty string.
-     */
-    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
 
     /**
      * Displays a toast notification using global toast service.
      *
      * @param {'success'|'danger'|'info'|'warning'} type Visual style.
-     * @param {string} message Toast body text.
+     * @param {string} msg Toast body text.
      * @param {string} title Optional title text.
      * @returns {void}
      */
@@ -45,7 +34,7 @@
      * @returns {Promise<void>}
      */
     async function executeBulkClearCache(moduleName, button) {
-        const selectedIds = await (globalThis.AmmonlyGridSelection?.getSelectedIds(moduleName) || []);
+        const selectedIds = (await globalThis.AmmonlyGridSelection?.getSelectedIds(moduleName)) || [];
         if (selectedIds.length === 0) {
             showToast("warning", __t("Select at least one user."), __t("No selection"));
             return;

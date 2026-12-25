@@ -88,7 +88,14 @@ final class DataImportService implements DataImportServiceInterface
 
         $reader = $this->resolveReader($filePath, $moduleName);
         $fileHeaders = $reader->getHeaders($filePath);
-        $sampleRows = $reader->getSampleRows($filePath, 3);
+        $previewRows = [];
+        foreach ($reader->iterateRows($filePath) as $rowNum => $row) {
+            $previewRows[(int) $rowNum] = $row;
+            if (count($previewRows) >= 25) {
+                break;
+            }
+        }
+        $sampleRows = array_slice(array_values($previewRows), 0, 3);
 
         $importableFields = array_values(array_filter(
             $metaRepo->findFields($module->id),
@@ -96,23 +103,17 @@ final class DataImportService implements DataImportServiceInterface
                 && !$f->isReadonly
                 && $this->guard->canField($context, $moduleName, $f->fieldKey, 'write')
         ));
-
-        $fieldsPayload = array_map(
-            static fn(FieldMetadata $f): array => [
-                'key'          => $f->fieldKey,
-                'label'        => $f->label,
-                'uitype'       => $f->uitypeName,
-                'is_mandatory' => $f->isMandatory,
-                'is_unique'    => $f->isUnique,
-            ],
-            $importableFields
-        );
+        $suggested = $this->rowNormalizer->suggestMapping($fileHeaders, $importableFields);
+        $dupPreview = (new ImportDuplicatePreviewService($this->pdo, $this->guard))
+            ->previewRowCollisions($moduleName, $previewRows, $suggested, $importableFields, $context);
+        $fieldsPayload = array_map(static fn(FieldMetadata $f): array => [
+            'key' => $f->fieldKey, 'label' => $f->label, 'uitype' => $f->uitypeName,
+            'is_mandatory' => $f->isMandatory, 'is_unique' => $f->isUnique,
+        ], $importableFields);
 
         return [
-            'file_headers'      => $fileHeaders,
-            'sample_rows'       => $sampleRows,
-            'module_fields'     => $fieldsPayload,
-            'suggested_mapping' => $this->rowNormalizer->suggestMapping($fileHeaders, $importableFields),
+            'file_headers' => $fileHeaders, 'sample_rows' => $sampleRows, 'module_fields' => $fieldsPayload,
+            'suggested_mapping' => $suggested, 'duplicate_preview_rows' => $dupPreview,
         ];
     }
 
@@ -133,25 +134,14 @@ final class DataImportService implements DataImportServiceInterface
         return MultiDbRouter::withStatementTimeoutDisabled(
             $this->pdo,
             fn(): ImportResultDto => $this->streamAndFlushImportRows(
-                $moduleName,
-                $module,
-                $reader,
-                $filePath,
-                $config,
-                $context,
-                $onProgress
+                $moduleName, $module, $reader, $filePath, $config, $context, $onProgress
             )
         );
     }
 
     private function streamAndFlushImportRows(
-        string $moduleName,
-        ModuleMetadata $module,
-        TabularStreamReaderInterface $reader,
-        string $filePath,
-        ImportMappingConfig $config,
-        PermissionContext $context,
-        ?callable $onProgress,
+        string $moduleName, ModuleMetadata $module, TabularStreamReaderInterface $reader, string $filePath,
+        ImportMappingConfig $config, PermissionContext $context, ?callable $onProgress,
     ): ImportResultDto {
         $metaRepo = $this->crudService->getMetadataRepository();
         $fieldsByKey = $this->resolveWritableFieldsByKey($metaRepo->findFields($module->id), $moduleName, $context);
@@ -188,13 +178,8 @@ final class DataImportService implements DataImportServiceInterface
         }
 
         return new ImportResultDto(
-            true,
-            $counters['total'],
-            $counters['imported'],
-            $counters['updated'],
-            $counters['skipped'],
-            $counters['failed'],
-            $errors
+            true, $counters['total'], $counters['imported'], $counters['updated'],
+            $counters['skipped'], $counters['failed'], $errors
         );
     }
 
@@ -231,24 +216,15 @@ final class DataImportService implements DataImportServiceInterface
      * @param list<array{row: int, message: string}>                               $errors
      */
     private function flushImportChunk(
-        string $moduleName,
-        ModuleMetadata $module,
-        array $chunkBuffer,
-        ImportMappingConfig $config,
-        PermissionContext $context,
-        array &$counters,
-        array &$errors
+        string $moduleName, ModuleMetadata $module, array $chunkBuffer, ImportMappingConfig $config,
+        PermissionContext $context, array &$counters, array &$errors
     ): void {
         $chunkKeys = array_values(array_filter(
             array_map(static fn(array $item): string => $item['uniqueKey'], $chunkBuffer),
             static fn(string $k): bool => $k !== ''
         ));
         $existingLookup = $this->dedupLookup->findExistingIdsForChunk(
-            $module->tableName,
-            $config,
-            $chunkKeys,
-            $context,
-            $module
+            $module->tableName, $config, $chunkKeys, $context, $module
         );
         unset($chunkKeys);
 
@@ -288,7 +264,7 @@ final class DataImportService implements DataImportServiceInterface
     ): void {
         try {
             $runner = fn(): string => $this->applyDeduplication(
-                $moduleName, $item['data'], $item['uniqueKey'], $existingLookup, $config, $context
+                $moduleName, $item['data'], $item['uniqueKey'], $existingLookup, $config, $context, $item['row']
             );
             $outcome = $config->isDryRun ? $runner() : $txManager->transactional($runner);
             $state['counters'][$outcome]++;
@@ -313,6 +289,18 @@ final class DataImportService implements DataImportServiceInterface
         };
     }
 
+    private function resolveEffectiveRowStrategy(ImportMappingConfig $config, int $rowNumber): string
+    {
+        $rowOverride = $rowNumber > 0 ? ($config->rowDecisions[$rowNumber] ?? null) : null;
+
+        return match ($rowOverride) {
+            ImportMappingConfig::DECISION_SKIP   => ImportMappingConfig::STRATEGY_SKIP_DUPLICATES,
+            ImportMappingConfig::DECISION_UPDATE => ImportMappingConfig::STRATEGY_UPDATE_DUPLICATES,
+            ImportMappingConfig::DECISION_CREATE => ImportMappingConfig::STRATEGY_INSERT_ALL,
+            default                              => $config->deduplicationStrategy,
+        };
+    }
+
     /**
      * @param array<string, mixed> $recordData
      * @param array<string, int>   $existingLookup
@@ -324,34 +312,50 @@ final class DataImportService implements DataImportServiceInterface
         string $uniqueKey,
         array &$existingLookup,
         ImportMappingConfig $config,
-        PermissionContext $context
+        PermissionContext $context,
+        int $rowNumber = 0,
     ): string {
-        $existingId = ($uniqueKey !== '' && isset($existingLookup[$uniqueKey])) ? $existingLookup[$uniqueKey] : null;
-
-        if ($existingId !== null) {
-            if ($config->deduplicationStrategy === ImportMappingConfig::STRATEGY_SKIP_DUPLICATES) {
-                return 'skipped';
+        $rowOverride = $rowNumber > 0 ? ($config->rowDecisions[$rowNumber] ?? null) : null;
+        if ($rowOverride === ImportMappingConfig::DECISION_SKIP) {
+            return 'skipped';
+        }
+        $effectiveStrategy = $this->resolveEffectiveRowStrategy($config, $rowNumber);
+        $existingId = $uniqueKey !== '' ? ($existingLookup[$uniqueKey] ?? null) : null;
+        if ($existingId !== null && $effectiveStrategy !== ImportMappingConfig::STRATEGY_INSERT_ALL) {
+            if ($effectiveStrategy === ImportMappingConfig::STRATEGY_UPDATE_DUPLICATES && !$config->isDryRun) {
+                $this->crudService->update($moduleName, $existingId, $recordData, $context);
             }
 
-            if ($config->deduplicationStrategy === ImportMappingConfig::STRATEGY_UPDATE_DUPLICATES) {
-                if (!$config->isDryRun) {
-                    $this->crudService->update($moduleName, $existingId, $recordData, $context);
-                }
-
-                return 'updated';
-            }
+            return $effectiveStrategy === ImportMappingConfig::STRATEGY_SKIP_DUPLICATES ? 'skipped' : 'updated';
         }
 
+        $this->persistImportedRow($moduleName, $recordData, $uniqueKey, $existingLookup, $config, $context);
+
+        return 'imported';
+    }
+
+    /**
+     * @param array<string, mixed> $recordData
+     * @param array<string, int>   $existingLookup
+     */
+    private function persistImportedRow(
+        string $moduleName,
+        array $recordData,
+        string $uniqueKey,
+        array &$existingLookup,
+        ImportMappingConfig $config,
+        PermissionContext $context,
+    ): void {
         if (!$config->isDryRun) {
             $newId = $this->crudService->create($moduleName, $recordData, $context);
             if ($uniqueKey !== '') {
                 $existingLookup[$uniqueKey] = $newId;
             }
-        } elseif ($uniqueKey !== '' && $config->deduplicationStrategy !== ImportMappingConfig::STRATEGY_INSERT_ALL) {
+            return;
+        }
+        if ($uniqueKey !== '' && $config->deduplicationStrategy !== ImportMappingConfig::STRATEGY_INSERT_ALL) {
             $existingLookup[$uniqueKey] = -1;
         }
-
-        return 'imported';
     }
 
     private function assertImportMfaIfNeeded(

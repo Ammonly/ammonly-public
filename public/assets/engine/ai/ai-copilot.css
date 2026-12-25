@@ -9,6 +9,12 @@ body.ai-workspace-split .offcanvas-backdrop { opacity: 0; pointer-events: none; 
 @media (max-width: 1199.98px) {
     body.ai-workspace-split .modal-backdrop { z-index: 1070; }
     body.ai-workspace-split .modal { z-index: 1075; }
+    body.ai-workspace-split .modal-backdrop.engine-r360-stacked-backdrop { z-index: 1080; }
+    body.ai-workspace-split :is(
+        .modal.engine-entity-relation-picker-modal,
+        .modal.engine-r360-fields-customizer,
+        .modal.engine-r360-block-settings-modal
+    ) { z-index: 1085; }
 }
 
 @media (min-width: 1200px) {

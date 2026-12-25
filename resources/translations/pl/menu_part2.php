@@ -68,4 +68,6 @@ return [
     'campaigns' => 'Kampanie',
     'marketing' => 'Marketing',
     'menu_navigation_settings' => 'Nawigacja i menu',
+    'Forms' => 'Formularze',
+    'forms' => 'Formularze',
 ];

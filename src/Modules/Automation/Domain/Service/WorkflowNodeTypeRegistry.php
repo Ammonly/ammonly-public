@@ -55,7 +55,7 @@ final class WorkflowNodeTypeRegistry implements ResettableCacheInterface
         'action_recalculate_contract_budget', 'sync_account_lockout', 'action_sync_account_lockout',
         'apply_stage_completion_fields', 'action_apply_stage_completion_fields',
         'provision_sold_items', 'action_provision_sold_items', 'action_domain_lifecycle',
-        'action_convert_record',
+        'action_convert_record', 'action_materialize_form_submission',
     ];
 
     /** @var array<string, true> */

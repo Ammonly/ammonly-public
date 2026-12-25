@@ -39,13 +39,13 @@ final readonly class SqlDuplicateFingerprintRepository
     /**
      * Synchronizes SHA-256 duplicate token hashes for a persisted record across configured fields.
      *
-     * @param array<string, string> $fieldPrimaryTokenHash Map of `field_key => sha256_hex`.
+     * @param array<string, string|list<string>> $fieldTokenHashes Map of `field_key => sha256_hex|list<sha256_hex>`.
      */
     public function syncRecordFingerprints(
         ?string $prefix,
         int $moduleId,
         int $recordId,
-        array $fieldPrimaryTokenHash,
+        array $fieldTokenHashes,
         int $specialAccess = 1,
     ): void {
         $resolvedPrefix = $this->resolvePrefix($prefix);
@@ -68,7 +68,8 @@ final readonly class SqlDuplicateFingerprintRepository
                 $delStmt->execute([':mid' => $moduleId, ':rid' => $recordId]);
             }
 
-            if ($fieldPrimaryTokenHash === [] || $specialAccess === 3) {
+            $flatPairs = self::flattenFieldTokenPairs($fieldTokenHashes);
+            if ($flatPairs === [] || $specialAccess === 3) {
                 return;
             }
             $insStmt = $this->pdo->prepare(
@@ -78,20 +79,42 @@ final readonly class SqlDuplicateFingerprintRepository
             if ($insStmt === false) {
                 return;
             }
-            foreach ($fieldPrimaryTokenHash as $fieldKey => $hash) {
-                if ($fieldKey !== '' && strlen($hash) === 64) {
-                    $insStmt->execute([
-                        ':mid' => $moduleId,
-                        ':rid' => $recordId,
-                        ':fk'  => $fieldKey,
-                        ':th'  => $hash,
-                        ':sa'  => $specialAccess,
-                    ]);
-                }
+            foreach ($flatPairs as [$fieldKey, $hash]) {
+                $insStmt->execute([
+                    ':mid' => $moduleId,
+                    ':rid' => $recordId,
+                    ':fk'  => $fieldKey,
+                    ':th'  => $hash,
+                    ':sa'  => $specialAccess,
+                ]);
             }
         } catch (PDOException $e) {
             error_log('[SqlDuplicateFingerprintRepository::syncRecordFingerprints] ' . $e->getMessage());
         }
+    }
+
+    /**
+     * @param array<string, string|list<string>> $fieldTokenHashes
+     * @return list<array{0: string, 1: string}>
+     */
+    private static function flattenFieldTokenPairs(array $fieldTokenHashes): array
+    {
+        $pairs = [];
+        foreach ($fieldTokenHashes as $fieldKey => $rawHashes) {
+            if ($fieldKey === '') {
+                continue;
+            }
+            $list = is_array($rawHashes) ? $rawHashes : [$rawHashes];
+            $seen = [];
+            foreach ($list as $hash) {
+                if (is_string($hash) && strlen($hash) === 64 && !isset($seen[$hash])) {
+                    $seen[$hash] = true;
+                    $pairs[] = [$fieldKey, $hash];
+                }
+            }
+        }
+
+        return $pairs;
     }
 
     /**
@@ -307,7 +330,14 @@ final readonly class SqlDuplicateFingerprintRepository
             ? (new CoOwnerSnapshotColumn())->expressionForTable($this->pdo, $table, $safeTable)
             : null;
         $wanted = array_values(array_unique(array_filter([
-            'id', 'company_id', $titleCol, $fieldKey, ...RecordSecurityRowReader::SECURITY_COLUMNS,
+            'id',
+            'company_id',
+            'address_city',
+            'tax_identifier',
+            'updated_at',
+            $titleCol,
+            $fieldKey,
+            ...RecordSecurityRowReader::SECURITY_COLUMNS,
         ])));
         $exprs = [];
         foreach ($wanted as $c) {

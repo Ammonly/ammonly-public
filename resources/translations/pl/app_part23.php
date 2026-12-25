@@ -265,9 +265,9 @@ return [
     'r360_block_status_label' => 'Zawężenie po statusie',
     'r360_block_status_all' => 'Wszystkie statusy',
     'r360_block_limit_label' => 'Domyślna liczba rekordów',
-    'r360_block_columns_label' => 'Kolumny w jednym wierszu (maks. 3)',
+    'r360_block_columns_label' => 'Dodatkowe kolumny w wierszu (maks. 3)',
     'r360_block_columns_hint' =>
-        'Zaznacz do 3 pól wyświetlanych w jednym wierszu (lub pozostaw kolumny wybranego filtru).',
+        'Link główny jest zawsze w 1. kolumnie. Zaznacz do 3 dodatkowych kolumn (np. stanowisko, e-mail, telefon).',
     'r360_block_settings_saved' => 'Zapisano ustawienia bloku powiązanego.',
     'r360_block_settings_reset' => 'Przywrócono domyślne ustawienia bloku.',
     'r360_empty_filtered_block' => 'Brak rekordów spełniających kryteria filtru.',

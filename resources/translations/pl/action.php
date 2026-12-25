@@ -89,6 +89,7 @@ return [
     'remove' => 'Usuń',
     'remove_widget' => 'Usuń widżet',
     'reset' => 'Resetuj',
+    'Reset to default' => 'Przywróć domyślne',
     'reset_widget' => 'Resetuj widżet',
     'save' => 'Zapisz',
     'search' => 'Szukaj',

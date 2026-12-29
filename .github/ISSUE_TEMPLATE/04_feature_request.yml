@@ -8,12 +8,13 @@ body:
   - type: markdown
     attributes:
       value: |
-        Describe **one concrete business or operational problem** and the outcome you want. Short, clear descriptions are
-        welcome — you do not need finished code to propose an improvement.
+        Describe **one concrete business or operational problem** and the outcome you want. Short, clear descriptions
+        are welcome — you do not need finished code to propose an improvement.
 
-        Check the [contribution scope](https://github.com/Ammonly/ammonly-public/blob/main/CONTRIBUTING.md#contribution-scope)
-        first: universal capabilities belong in core (`1..9999`), whereas industry- or company-specific workflows can
-        often be built immediately using custom IDs `>= 10000` and `.agents/skills/*`.
+        Check [CONTRIBUTING.md](https://github.com/Ammonly/ammonly-public/blob/main/CONTRIBUTING.md#contribution-scope)
+        first: universal capabilities belong in core (`origin = 'core'`), whereas industry- or company-specific
+        workflows can often be built immediately inside `extensions/custom/` (`origin = 'custom'`) using
+        `.agents/skills/*`.
 
   - type: checkboxes
     id: before-submitting
@@ -22,7 +23,7 @@ body:
       options:
         - label: I searched open and closed issues and discussions for a related feature request.
           required: true
-        - label: I reviewed `CONTRIBUTING.md#contribution-scope` to check core vs. custom extension (`>= 10000`) fit.
+        - label: I reviewed `CONTRIBUTING.md#contribution-scope` to check clean core vs. custom extension fit.
           required: true
         - label: This request contains no credentials, private tokens, or confidential business data.
           required: true
@@ -32,12 +33,11 @@ body:
     attributes:
       label: Target tier or platform area
       options:
-        - Panel (/panel — Governance, No-Code Builders, Access, Logs)
-        - Helpdesk (/helpdesk — Client Portal, Tickets, SLA)
-        - CRM (/crm — Sales, Billing, Inventory, Projects, Groupware)
-        - Shop & CMS (/shop — B2B/B2C Storefront, Checkout, CMS, SEO)
+        - Panel (/panel — Governance, No-Code Builders, Access, Logs, t1_)
+        - Workspace (/workspace — CRM, Sales, Accounting, LineItems, Support, Projects, Webmail, t2_)
+        - CMS & E-Commerce (/cms — Public Website, Forms, B2B/B2C Online Store, Checkout, SEO, t3_)
         - Core Engine, UITypes (1001..9001), or Cross-Tier Sync
-        - Custom Tier Architecture (Tier 5..N)
+        - Custom Tier Architecture (config/tiers.php, INT UNSIGNED t{id}_)
         - Webmail, CalDAV/CardDAV, or PDF/Email Templates
         - Workflow Automation (DAG), REST API (/api/v1/*), or Integrations
         - Console Installer, Docker Stack, Cluster Pairing, or Signed Updater
@@ -54,7 +54,7 @@ body:
       options:
         - Core platform capability (universal across industries)
         - Built-in integration or webhook provider (configurable, disabled by default)
-        - AI Builder playbook or custom module blueprint (IDs >= 10000)
+        - AI Builder playbook or custom module blueprint (extensions/custom/)
         - Language pack or localization enhancement
         - Not sure yet
     validations:
@@ -82,14 +82,15 @@ body:
     attributes:
       label: Multi-tier, permission (CBAC), and data-isolation impact (optional)
       description: >-
-        If known, note which user profiles should control this feature (`PermissionGuard`), whether Helpdesk
-        `company_id` or Shop `is_for_sale = 1` isolation applies, and whether cross-tier sync is involved.
+        If known, note which user profiles should control this feature (`PermissionGuard`), whether capability
+        `company_isolation` or CMS `is_for_sale = 1` isolation applies, and whether cross-tier sync is involved.
 
   - type: textarea
     id: alternatives
     attributes:
       label: Existing workarounds or alternatives considered (optional)
-      description: Did you try building this via custom fields/modules (`>= 10000`), DAG workflows, or REST webhooks?
+      description: >-
+        Did you try building this via custom fields/modules (`extensions/custom/`), DAG workflows, or REST webhooks?
 
   - type: dropdown
     id: contribution

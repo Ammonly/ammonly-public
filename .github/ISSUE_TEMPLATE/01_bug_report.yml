@@ -32,12 +32,11 @@ body:
     attributes:
       label: Affected tier
       options:
-        - Panel (/panel — Control Plane & Builders)
-        - Helpdesk (/helpdesk — Client Support & SLA Portal)
-        - CRM (/crm — Sales, Billing, Projects & Groupware)
-        - Shop & CMS (/shop — B2B/B2C Storefront & Content)
-        - Cross-Tier Sync (p_ / h_ / c_ / s_)
-        - Custom Tier (profiles/<tier>/)
+        - Panel (/panel — Control Plane & Builders, t1_)
+        - Workspace (/workspace — CRM, Sales, Accounting, Support, Projects & Webmail, t2_)
+        - CMS & E-Commerce (/cms — Public Website, Forms & B2B/B2C Online Store, t3_)
+        - Cross-Tier Sync (t1_ / t2_ / t3_)
+        - Custom Tier (config/tiers.php or extensions/<slug>/tiers/<tier>/, t{id}_)
         - CLI, Installer, or Updater (no web tier)
         - Multiple tiers / Unknown
     validations:
@@ -52,11 +51,11 @@ body:
         - Two-Phase Signed Updater or Declarative Schema Sync
         - Core Engine, Metadata, or UITypes (1001..9001)
         - Authentication, CBAC Permissions, BOLA, or MFA
-        - CRM & Commercial Lifecycle (Companies, Contacts, Leads, Quotes, Orders, Invoices)
-        - Products, Services, Multi-Warehouse Inventory, or Suppliers
+        - Sales & Commercial Lifecycle (Companies, Contacts, Opportunities, Quotes, Orders, Invoices, LineItems)
+        - Catalog (Products, Services, Digitals, Categories) or Suppliers
         - Projects, Kanban, Calendar, or Work-Time Tracking
-        - Helpdesk Tickets, Service Contracts, or SLA Accounting
-        - Shop Storefront, Cart, Checkout, CMS Pages, or Layout Positions (?tp=1)
+        - Support Desk (Tickets, Service Contracts, SLA, Knowledge Base)
+        - CMS Website, Forms, Cart, Checkout, Pages, or Layout Positions (?tp=1)
         - Webmail (IMAP/SMTP, OAuth2, S/MIME, ManageSieve) or CalDAV/CardDAV
         - PDF Printouts (Gotenberg/Chromium) or Email Templates
         - Workflow Automation (DAG) or Scheduled CRON Jobs
@@ -64,6 +63,7 @@ body:
         - UI Layout, HTMX, Keyboard Shortcuts, or Themes (Light / Dark / WCAG)
         - Translations / Language Packs (i18n)
         - AI Builder Playbooks (AGENTS.md / .agents/skills/*)
+        - CI, Tests, Static Analysis, or Packaging
         - Other
     validations:
       required: true
@@ -84,7 +84,7 @@ body:
       label: Steps to reproduce
       description: >-
         Provide the shortest steps you actually executed on a clean unmodified instance, and state whether the issue
-        reproduces consistently or intermittently.
+        reproduces consistently or intermittently (or write "Source-only — N/A" and cite exact file:line).
       placeholder: |
         1. Deploy or open tier '...' as a user with profile '...'
         2. Navigate to '...' or execute CLI command '...'
@@ -108,7 +108,7 @@ body:
     attributes:
       label: Ammonly version
       description: Installed release version (shown in Panel -> Updates, footer, or `manifest.json`) or Git commit SHA.
-      placeholder: v0.0.1
+      placeholder: v0.1.1
     validations:
       required: true
 
@@ -138,18 +138,17 @@ body:
   - type: textarea
     id: evidence
     attributes:
-      label: Relevant logs, CLI output, or evidence
+      label: Relevant logs, CLI output, or evidence (optional)
       description: >-
         Paste the smallest useful log excerpt (`storage/logs/`), `php bin/install --status` output, cURL/HTTP response,
-        or stack trace. Redact all domains, IPs, credentials, and tokens.
+        or stack trace. Redact all domains, IPs, credentials, and tokens. Attach screenshots below in additional
+        context.
       render: shell
-    validations:
-      required: true
 
   - type: textarea
     id: additional-context
     attributes:
       label: Suspected cause or additional context (optional)
       description: >-
-        Optional screenshots, reduced SQL/JSON fixtures, suspected root cause, or note on whether custom modules
-        (`>= 10000`) are installed on the instance.
+        Optional screenshots, reduced SQL/JSON fixtures, suspected root cause, or note on whether custom extensions
+        (`extensions/<slug>/`, `origin = 'custom' | 'extension'`) are installed on the instance.

@@ -3,18 +3,18 @@ body:
   - type: markdown
     attributes:
       value: |
-        Built a custom module (`>= 10000`), an industry-specific tier (`Tier 5..N`), a B2B storefront theme, a PDF
-        printout template, a DAG workflow, or an AI-generated customization using Ammonly's `.agents/skills` playbooks?
-        Share it with the community!
+        Built a custom module (`extensions/custom/`), an industry-specific tier (`config/tiers.php`), a CMS &
+        E-Commerce theme, a PDF printout template, a DAG workflow, or an AI-generated customization using Ammonly's
+        `.agents/skills` playbooks? Share it with the community!
 
   - type: dropdown
     id: kind
     attributes:
       label: What did you build?
       options:
-        - Custom Business Module (IDs >= 10000)
-        - Custom Domain Tier (profiles/<tier>/)
-        - Shop Storefront Theme or CMS Layout
+        - Custom Business Module (extensions/custom/)
+        - Custom Domain Tier (config/tiers.php or extensions/<slug>/tiers/<tier>/)
+        - CMS & E-Commerce Theme or Layout
         - External ERP / Payment / Courier Integration
         - PDF Printout or Email Template Pack
         - Language Pack / Industry Terminology Pack

@@ -3,17 +3,16 @@ body:
   - type: markdown
     attributes:
       value: |
-        Propose new platform ideas, vertical industry blueprints, custom tier concepts (`Tier 5..N`), integrations, or
-        UX improvements for community feedback and upvoting!
+        Propose new platform ideas, vertical industry blueprints, declarative custom tier concepts (`config/tiers.php`),
+        integrations, or UX improvements for community feedback and upvoting!
 
   - type: dropdown
     id: category
     attributes:
       label: Primary area
       options:
-        - CRM, Sales, Billing & Inventory (/crm)
-        - Customer Helpdesk & SLA (/helpdesk)
-        - B2B/B2C Shop Storefront & CMS (/shop)
+        - Workspace — CRM, Sales, Accounting, LineItems & Support (/workspace)
+        - CMS Website, Forms & B2B/B2C Online Store (/cms)
         - Panel Studio, No-Code Builders & Access (/panel)
         - New Custom Domain Tier Blueprint (Vendor, Partner, WMS/MES, HR, Portal...)
         - Webmail, Groupware (CalDAV/CardDAV) & PDF Printouts
@@ -46,7 +45,7 @@ body:
     id: non-goals
     attributes:
       label: Non-goals (optional)
-      description: What should explicitly stay out of scope or live in custom `>= 10000` extensions?
+      description: What should explicitly stay out of scope or live in isolated `extensions/<slug>/` packages?
 
   - type: textarea
     id: proposal

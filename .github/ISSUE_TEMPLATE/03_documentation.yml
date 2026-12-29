@@ -26,7 +26,7 @@ body:
     attributes:
       label: Documentation location
       description: Specify the file, heading, CLI `--help` command, OpenAPI endpoint, or `.agents/skills` playbook.
-      placeholder: DEPLOYMENT.md#3-standalone-node-pairing or .agents/skills/add-module/SKILL.md
+      placeholder: DEPLOYMENT.md#3-standalone-node-pairing-diagnostics--two-way-unpairing
     validations:
       required: true
 

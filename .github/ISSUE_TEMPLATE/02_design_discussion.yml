@@ -12,8 +12,9 @@ body:
         authorization boundary decisions before writing large Pull Requests.
         A concise question and clear problem statement are enough to start — choose **Not sure yet** wherever needed.
 
-        Review the [contribution scope](https://github.com/Ammonly/ammonly-public/blob/main/CONTRIBUTING.md#contribution-scope)
-        for core (`1..9999`) vs. custom extension (`>= 10000`) and fail-closed security boundaries.
+        Review [CONTRIBUTING.md](https://github.com/Ammonly/ammonly-public/blob/main/CONTRIBUTING.md#contribution-scope)
+        for clean core (`origin = 'core'`) vs. isolated extension (`extensions/<slug>/`) and fail-closed security
+        boundaries.
 
   - type: checkboxes
     id: before-submitting
@@ -41,8 +42,8 @@ body:
     attributes:
       label: Context, motivation, and evidence
       description: >-
-        Explain the real-world operational scenario or limitation driving this question. Distinguish measured bottlenecks
-        and current code behavior from proposed behavior.
+        Explain the real-world scenario or limitation driving this question. Distinguish measured bottlenecks and
+        current code behavior from proposed behavior.
     validations:
       required: true
 
@@ -53,7 +54,7 @@ body:
       description: Select all platform surfaces touched by this decision (add "Not sure yet" if uncertain).
       multiple: true
       options:
-        - Multi-tier isolation (Panel p_ / Helpdesk h_ / CRM c_ / Shop s_ / Custom tier)
+        - Multi-tier isolation (Panel t1_ / Workspace t2_ / CMS t3_ / Custom tier t{id}_)
         - Cross-tier synchronization & SyncExecutionContext loop guard
         - Capability-Based Authorization (PermissionGuard CBAC, BOLA, Profile MFA)
         - Declarative MariaDB DDL & DeclarativeSchemaSynchronizer
@@ -61,7 +62,7 @@ body:
         - Versioned REST API (/api/v1/*) & OpenAPI 3.1 contract
         - Console installer, Docker topology, or AMMONLY-JOIN-v1 cluster pairing
         - Two-phase Ed25519 signed updater & atomic rollback
-        - SSR Twig, HTMX partial swaps, or WCAG 7:1 theme parity
+        - SSR Twig, HTMX partial swaps, or WCAG 2.2 AA/AAA theme parity
         - Not sure yet
     validations:
       required: true
@@ -71,8 +72,8 @@ body:
     attributes:
       label: Security, data-isolation, and backward-compatibility constraints (optional)
       description: >-
-        Note any BOLA, `company_id` isolation, `SsrfGuard`, schema upgrade (`0.0.1 -> 0.0.x`), or custom `>= 10000`
-        compatibility invariants that must be preserved.
+        Note any BOLA, `company_id` isolation, `SsrfGuard`, schema upgrade (`v0.1.0 -> v0.1.x`), or custom extension
+        (`origin = 'custom' | 'extension'`) compatibility invariants that must be preserved.
 
   - type: textarea
     id: options

@@ -4,8 +4,8 @@ body:
     attributes:
       value: |
         Need help deploying Ammonly, pairing a multi-server cluster, configuring TLS/Webmail/CalDAV, or building a
-        custom module (`>= 10000`)? Share the details below — **always redact passwords, `.secrets.env`, `app.key`, and
-        private domains/IPs**!
+        custom module (`extensions/custom/`)? Share the details below — **always redact passwords, `.secrets.env`,
+        `app.key`, and private domains/IPs**!
 
   - type: dropdown
     id: deployment-mode
@@ -28,11 +28,11 @@ body:
         - Installation, Docker, Nginx, or TLS certificates
         - Cluster pairing (AMMONLY-JOIN-v1) & multi-tier routing
         - Signed updates (Ed25519) & declarative schema sync
-        - Custom modules, UITypes, or AI Builder skills (>= 10000)
+        - Custom modules, UITypes, or AI Builder skills (extensions/custom/)
         - Roles, CBAC permissions, BOLA scopes, or MFA
-        - Cross-tier sync (CRM <-> Helpdesk <-> Shop)
+        - Cross-tier sync (Workspace t2_ <-> CMS t3_ via Panel t1_)
         - Webmail (IMAP/SMTP/S-MIME), CalDAV/CardDAV, or PDF (Gotenberg)
-        - Storefront customization, CMS pages, or B2B checkout
+        - CMS customization, pages, forms, or B2B/B2C checkout
         - Licensing & Production Use tier questions
         - Other
     validations:
@@ -54,8 +54,8 @@ body:
         Include OS, PHP/MariaDB version, Ammonly version, and relevant redacted output from `php bin/install --status`
         or `storage/logs/`.
       render: shell
-      validations:
-        required: false
+    validations:
+      required: false
 
   - type: textarea
     id: tried

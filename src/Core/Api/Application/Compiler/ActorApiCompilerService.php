@@ -19,7 +19,7 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\Path\SafeStoragePathResolver;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository;
+use App\Modules\Panel\Identity\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository;
 
 /**
  * Level-2 Per-Actor API Compiler (`ActorApiCompilerService`).

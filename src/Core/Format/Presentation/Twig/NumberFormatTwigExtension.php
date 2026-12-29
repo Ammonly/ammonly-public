@@ -34,7 +34,7 @@ final class NumberFormatTwigExtension extends AbstractAttributeTwigExtension
     #[AsTwigFilter('user_currency')]
     public function filterCurrency(
         float|int|string|null $value,
-        string $currency = 'PLN',
+        string $currency = '',
         ?int $decimals = null
     ): string {
         return $this->formatService->formatCurrency($value, $currency, $decimals);
@@ -100,7 +100,7 @@ final class NumberFormatTwigExtension extends AbstractAttributeTwigExtension
     #[AsTwigFunction('format_currency')]
     public function formatCurrencyFn(
         float|int|string|null $value,
-        string $currency = 'PLN',
+        string $currency = '',
         ?int $decimals = null
     ): string {
         return $this->filterCurrency($value, $currency, $decimals);

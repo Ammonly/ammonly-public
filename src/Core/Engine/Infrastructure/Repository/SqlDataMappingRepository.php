@@ -8,7 +8,7 @@ namespace App\Core\Engine\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Repository\TenantAwareRepositoryTrait;
+use App\Core\Database\Repository\CompanyScopedRepositoryTrait;
 use App\Core\Engine\Domain\Repository\DataMappingRepositoryInterface;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
@@ -18,7 +18,7 @@ use PDO;
 
 final readonly class SqlDataMappingRepository implements DataMappingRepositoryInterface
 {
-    use TenantAwareRepositoryTrait;
+    use CompanyScopedRepositoryTrait;
 
     private const string LEGACY_SELECT_COLS =
         '`id`, `source_module_id`, `target_module_id`, `mapping_name`, `mapping_rules`, '
@@ -152,14 +152,15 @@ final readonly class SqlDataMappingRepository implements DataMappingRepositoryIn
 
         $rawDefaults = $data['default_target_values'] ?? ($data['default_target_values_json'] ?? null);
         $rawPost = $data['source_post_update'] ?? ($data['source_post_update_json'] ?? null);
+        $rawCopy = $data['copy_line_items'] ?? ($data['copy_inventory_items'] ?? null);
+        $copyFlag = $rawCopy !== null ? (int) (bool) $rawCopy : null;
         $optional = [
             'source_module_name'         => $data['source_module_name'] ?? null,
             'target_module_name'         => $data['target_module_name'] ?? null,
             'action_code'                => $data['action_code'] ?? null,
             'duplicate_guard_field'      => $data['duplicate_guard_field'] ?? null,
-            'copy_inventory_items'       => isset($data['copy_inventory_items'])
-                ? (int) (bool) $data['copy_inventory_items']
-                : null,
+            'copy_line_items'            => $copyFlag,
+            'copy_inventory_items'       => $copyFlag,
             'default_target_values_json' => $this->encodeOptionalJson($rawDefaults),
             'source_post_update_json'    => $this->encodeOptionalJson($rawPost),
         ];

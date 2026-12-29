@@ -47,7 +47,7 @@ final readonly class ModuleMetadataHydrator
             : ModuleMetadata::DEFAULT_ICON;
         $name = (string) $row['name'];
         $type = (string) $row['type'];
-        $hasInventory = $this->resolveBool($row, 'has_inventory');
+        $hasLineItems = $this->resolveBool($row, 'has_line_items');
         $isPanelManaged = $this->resolveIsPanelManaged($row);
         $kanbanField = (string) ($row['kanban_field_name'] ?? '');
         $assets = $this->decodeJsonMap($row['assets_json'] ?? ($row['assets'] ?? null));
@@ -73,12 +73,12 @@ final readonly class ModuleMetadataHydrator
             hasKanban:              $this->resolveBool($row, 'has_kanban'),
             kanbanFieldName:        $kanbanField !== '' ? $kanbanField : null,
             hasGantt:               $this->resolveBool($row, 'has_gantt'),
-            hasInventory:           $hasInventory,
+            hasLineItems:           $hasLineItems,
             hasTree:                $this->resolveBool($row, 'has_tree'),
             defaultView:            (string) ($row['default_view'] ?? 'list'),
             defaultCreateMode:      (string) ($row['default_create_mode'] ?? 'standard'),
             createPresentationMode: (string) ($row['create_presentation_mode'] ?? 'page'),
-            extensionTabs:          $this->resolveExtensionTabs($name, $type, $hasInventory, $row),
+            extensionTabs:          $this->resolveExtensionTabs($name, $type, $hasLineItems, $row),
             allowedHosts:           $this->resolveAllowedHosts(
                 $row['allowed_hosts'] ?? null,
                 $row['tier_id'] ?? null
@@ -182,9 +182,9 @@ final readonly class ModuleMetadataHydrator
      * @param array<string, mixed> $row
      * @return array<int, array<string, mixed>>
      */
-    private function resolveExtensionTabs(string $name, string $type, bool $hasInventory, array $row): array
+    private function resolveExtensionTabs(string $name, string $type, bool $hasLineItems, array $row): array
     {
-        $defaults = $this->tabCatalog->resolveTabs($name, $type, $hasInventory);
+        $defaults = $this->tabCatalog->resolveTabs($name, $type, $hasLineItems);
         $rawCustom = $row['extension_tabs'] ?? $row['extension_tabs_json'] ?? null;
         $decoded = null;
         if (is_string($rawCustom) && trim($rawCustom) !== '') {

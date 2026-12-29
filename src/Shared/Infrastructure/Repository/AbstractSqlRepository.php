@@ -8,7 +8,7 @@ namespace App\Shared\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Repository\TenantAwareRepositoryTrait;
+use App\Core\Database\Repository\CompanyScopedRepositoryTrait;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
@@ -24,7 +24,7 @@ use PDO;
  */
 abstract readonly class AbstractSqlRepository
 {
-    use TenantAwareRepositoryTrait {
+    use CompanyScopedRepositoryTrait {
         getPdo as protected;
     }
 
@@ -37,7 +37,7 @@ abstract readonly class AbstractSqlRepository
      * AbstractSqlRepository constructor.
      *
      * @param PDO $pdo Active PDO connection.
-     * @param string|null $tablePrefix Optional explicit table prefix (e.g. 'p_', 'h_', 'c_', 's_').
+     * @param string|null $tablePrefix Optional explicit table prefix (e.g. 't1_', 't2_', 't3_').
      * @param InstanceContextManagerInterface|null $instanceManager Multi-instance context coordinator.
      * @param PDO|null $userPdo Dedicated tenant user database connection.
      */

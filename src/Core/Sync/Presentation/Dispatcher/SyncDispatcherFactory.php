@@ -13,9 +13,9 @@ use App\Core\Security\Cryptography\NonceCacheInterface;
 use App\Core\Sync\Infrastructure\Provider\SyncDispatcherServiceProvider;
 use App\Core\Sync\Presentation\Api\SyncApiController;
 use App\Core\Tier\Application\Service\ClusterPeerKeyStore;
-use App\Modules\Admin\SyncMonitor\Application\Service\SyncMonitorDashboardService;
-use App\Modules\Admin\SyncMonitor\Presentation\Web\SyncMonitorWebController;
-use App\Modules\Admin\SyncProfiles\Presentation\Htmx\SyncProfilesHtmxController;
+use App\Modules\Panel\Logs\SyncMonitor\Application\Service\SyncMonitorDashboardService;
+use App\Modules\Panel\Logs\SyncMonitor\Presentation\Web\SyncMonitorWebController;
+use App\Modules\Panel\Automation\SyncProfiles\Presentation\Htmx\SyncProfilesHtmxController;
 
 /**
  * Presentation facade assembling `SyncRouteDispatcher` from Infrastructure-provided services.
@@ -32,19 +32,26 @@ final readonly class SyncDispatcherFactory
         $services = SyncDispatcherServiceProvider::buildServices($d, $peerKeyStore);
         $permissionGuard = $d->resolvePermissionGuard();
 
-        $apiCtrl = new SyncApiController(
+        $executionService = new \App\Core\Sync\Application\Service\SyncApiExecutionService(
             $services['orchestrator'],
             $services['auditRepo'],
-            $d->psr17Factory,
-            null,
             $services['shopOrderSyncService'],
-            $permissionGuard,
-            $d->contextFactory,
             $services['newsletterSyncService'],
             $services['profileRepo'],
-            $services['handlerRegistry'],
+            $services['handlerRegistry']
+        );
+        $authorizer = new \App\Core\Sync\Presentation\Api\SyncApiRequestAuthorizer(
+            $d->psr17Factory,
+            $permissionGuard,
+            $d->contextFactory,
+            $services['profileRepo'],
             $services['peerKeyStore'],
             $nonceCache
+        );
+        $apiCtrl = new SyncApiController(
+            $executionService,
+            $d->psr17Factory,
+            authorizer: $authorizer
         );
         $webCtrl = $d->twig !== null
             ? new SyncMonitorWebController(

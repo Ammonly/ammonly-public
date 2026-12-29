@@ -149,15 +149,6 @@
         feedback.textContent = message;
     }
 
-    // Auto-initialize when modal opens
-    document.addEventListener("DOMContentLoaded", () => {
-        initSignaturePads();
-    });
-
-    document.body.addEventListener("htmx:afterSwap", () => {
-        initSignaturePads();
-    });
-
     function initSignaturePads() {
         const canvases = document.querySelectorAll("canvas[data-signature-pad]");
         canvases.forEach((canvas) => {
@@ -168,9 +159,9 @@
             canvas._signaturePadInstance = pad;
 
             const modal = canvas.closest(".modal") || canvas.parentElement;
-            const clearBtn = modal.querySelector("[data-action='clear-signature']");
-            const submitBtn = modal.querySelector("[data-action='save-signature']");
-            const hiddenInput = modal.querySelector("input[name='signature_data']");
+            const clearBtn = modal?.querySelector?.("[data-action='clear-signature']");
+            const submitBtn = modal?.querySelector?.("[data-action='save-signature']");
+            const hiddenInput = modal?.querySelector?.("input[name='signature_data']");
 
             if (clearBtn) {
                 clearBtn.addEventListener("click", () => {
@@ -194,4 +185,12 @@
             }
         });
     }
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", initSignaturePads);
+    } else {
+        initSignaturePads();
+    }
+    document.addEventListener?.("htmx:afterSwap", initSignaturePads);
+    document.body?.addEventListener?.("htmx:afterSwap", initSignaturePads);
 })();

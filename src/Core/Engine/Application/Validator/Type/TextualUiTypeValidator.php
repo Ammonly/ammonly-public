@@ -9,6 +9,7 @@ namespace App\Core\Engine\Application\Validator\Type;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Model\FieldMetadata;
+use App\Core\Engine\Domain\Model\UiTypeId;
 use Yiisoft\Validator\Rule\Email;
 use Yiisoft\Validator\Rule\Ip;
 use Yiisoft\Validator\Rule\Length;
@@ -49,15 +50,15 @@ final readonly class TextualUiTypeValidator
      */
     public function validate(FieldMetadata $field, mixed $value): ?string
     {
-        return match ($field->uitypeName) {
-            'string_input', 'string', 'text', 'string_text', '1001' => $this->validateStringInput($field, $value),
-            'text_area', 'textarea', 'textarea_editor', '1002'      => $this->validateTextArea($field, $value),
-            'email_input', 'email', '1003'                          => $this->validateEmail($field, $value),
-            'url_input', 'url', 'website', '1007'                   => $this->validateUrl($field, $value),
-            'ip_address', '1004'                                    => $this->validateIpAddress($field, $value),
-            'phone_input', 'phone', 'tel', '1006'                   => $this->validatePhone($field, $value),
-            'autonumber', 'prefix_number', '1005'                   => $this->validateAutonumber($field, $value),
-            'password_input', 'password', '1008'                    => $this->validatePassword($field, $value),
+        return match (UiTypeId::tryFromSlugOrCode($field->uitypeName)) {
+            UiTypeId::StringInput   => $this->validateStringInput($field, $value),
+            UiTypeId::TextArea      => $this->validateTextArea($field, $value),
+            UiTypeId::EmailInput    => $this->validateEmail($field, $value),
+            UiTypeId::UrlInput      => $this->validateUrl($field, $value),
+            UiTypeId::IpAddress     => $this->validateIpAddress($field, $value),
+            UiTypeId::PhoneInput    => $this->validatePhone($field, $value),
+            UiTypeId::Autonumber    => $this->validateAutonumber($field, $value),
+            UiTypeId::PasswordInput => $this->validatePassword($field, $value),
             default => null,
         };
     }

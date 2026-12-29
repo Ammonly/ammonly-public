@@ -12,10 +12,9 @@ use App\Core\Database\Transaction\SqlTransactionManager;
 use App\Core\Engine\Domain\Event\RecordCreatedEvent;
 use App\Core\Engine\Domain\Event\RecordDeletedEvent;
 use App\Core\Engine\Domain\Event\RecordUpdatedEvent;
-use App\Core\Sync\Application\Service\HelpdeskUserProvisioningService;
 use App\Core\Sync\Application\Service\PanelMailServerSyncService;
-use App\Core\Sync\Application\Service\ShopCustomerTicketCrmSyncService;
-use App\Core\Sync\Application\Service\ShopOrderCrmSyncService;
+use App\Core\Sync\Application\Service\CmsCustomerTicketWorkspaceSyncService;
+use App\Core\Sync\Application\Service\CmsOrderWorkspaceSyncService;
 use App\Core\Sync\Application\Service\SyncActorRegistryService;
 use App\Core\Sync\Application\Service\SyncExecutionContext;
 use App\Core\Sync\Application\Service\SyncHandlerRegistry;
@@ -25,7 +24,6 @@ use App\Core\Sync\Domain\Policy\SharedRecordPolicy;
 use App\Core\Sync\Infrastructure\Repository\SqlCoreSyncOutboxRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlDeclarativeSyncProfileReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\Tier\Application\Service\LocalHostingTierResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
@@ -41,9 +39,8 @@ final readonly class SyncRecordLifecycleListener
 {
     public function __construct(
         private ?SyncOrchestratorServiceInterface $orchestrator = null,
-        private ?HelpdeskUserProvisioningService $provisioningService = null,
         private ?SyncActorRegistryService $actorRegistry = null,
-        private ?ShopOrderCrmSyncService $shopOrderSync = null,
+        private ?CmsOrderWorkspaceSyncService $shopOrderSync = null,
         private ?WorkflowNewsletterSyncService $newsletterSync = null,
         private ?SyncHandlerRegistry $handlerRegistry = null,
         private ?PDO $pdo = null,
@@ -119,9 +116,13 @@ final readonly class SyncRecordLifecycleListener
             return;
         }
         $activeTier = $this->resolveSourceTier();
-        if ($activeTier === 'crm' && $this->pdo instanceof PDO && in_array($module, ['tickets', 'comments'], true)) {
-            ShopCustomerTicketCrmSyncService::createFromPdo($this->pdo)
-                ->projectCrmTicketsAndCommentsToShop(25, $module === 'tickets' ? $recordId : null);
+        if (
+            in_array($activeTier, ['workspace', 'crm'], true)
+            && $this->pdo instanceof PDO
+            && in_array($module, ['tickets', 'comments'], true)
+        ) {
+            CmsCustomerTicketWorkspaceSyncService::createFromPdo($this->pdo)
+                ->projectWorkspaceTicketsAndCommentsToCms(25, $module === 'tickets' ? $recordId : null);
         }
         if (
             $this->orchestrator !== null
@@ -144,7 +145,7 @@ final readonly class SyncRecordLifecycleListener
             return true;
         }
 
-        if ($sourceTier !== 'crm') {
+        if (!in_array($sourceTier, ['workspace', 'crm'], true)) {
             return false;
         }
 
@@ -209,14 +210,12 @@ final readonly class SyncRecordLifecycleListener
         }
 
         $dataWithId = array_merge(['id' => $recordId], $data);
-        if ($sourceTier === 'helpdesk') {
-            $this->actorRegistry->registerHelpdeskUser($dataWithId);
-
-            return;
-        }
-
-        if ($sourceTier === 'crm') {
-            $this->actorRegistry->registerCrmUser($dataWithId);
+        if (in_array($sourceTier, ['workspace', 'crm'], true)) {
+            $this->actorRegistry->registerWorkspaceUser($dataWithId);
+        } elseif (in_array($sourceTier, ['cms', 'shop'], true)) {
+            $this->actorRegistry->registerCmsUser($dataWithId);
+        } elseif ($sourceTier !== 'panel') {
+            $this->actorRegistry->registerTierUser($sourceTier, $dataWithId);
         }
     }
 
@@ -229,10 +228,6 @@ final readonly class SyncRecordLifecycleListener
         string $operation
     ): bool {
         $this->enqueueCrmNewsletterOutboxIfRemote($sourceTier, $module, $recordId, $operation, $data);
-        if ($sourceTier === 'crm' && $module === 'contacts' && $this->provisioningService !== null) {
-            $contactPayload = array_merge(['id' => $recordId], $data);
-            $this->provisioningService->syncContactAccount($contactPayload, $this->resolveContactCompanyId($data));
-        }
 
         if (
             $this->handlerRegistry !== null
@@ -243,7 +238,7 @@ final readonly class SyncRecordLifecycleListener
             return true;
         }
 
-        return $sourceTier === 'crm'
+        return in_array($sourceTier, ['workspace', 'crm'], true)
             && $this->handleCrmStorefrontSync($module, $recordId, $data, $operation);
     }
 
@@ -272,8 +267,8 @@ final readonly class SyncRecordLifecycleListener
         if ($this->pdo instanceof PDO && in_array($module, ['tickets', 'comments'], true)) {
             $commentTicketId = !empty($data['ticket_id']) ? (int) $data['ticket_id'] : null;
             $ticketId = $module === 'tickets' ? $recordId : $commentTicketId;
-            ShopCustomerTicketCrmSyncService::createFromPdo($this->pdo)
-                ->projectCrmTicketsAndCommentsToShop(25, $ticketId);
+            CmsCustomerTicketWorkspaceSyncService::createFromPdo($this->pdo)
+                ->projectWorkspaceTicketsAndCommentsToCms(25, $ticketId);
         }
 
         return false;
@@ -284,18 +279,6 @@ final readonly class SyncRecordLifecycleListener
     {
         return $module === 'newsletter'
             || ($module === 'forms' && ($operation === 'delete' || ($data['form_type'] ?? '') === 'newsletter'));
-    }
-
-    /** @param array<string, mixed> $data */
-    private function resolveContactCompanyId(array $data): ?int
-    {
-        if (isset($data['company_id']) && is_numeric($data['company_id'])) {
-            return (int) $data['company_id'];
-        }
-
-        return isset($data['parent_id']) && is_numeric($data['parent_id'])
-            ? (int) $data['parent_id']
-            : null;
     }
 
     private function resolveSourceTier(): string
@@ -314,7 +297,7 @@ final readonly class SyncRecordLifecycleListener
         array $data,
     ): void {
         if (
-            $sourceTier !== 'crm'
+            !in_array($sourceTier, ['workspace', 'crm'], true)
             || !in_array($module, ['newsletter', 'forms', 'reviews'], true)
             || !$this->pdo instanceof PDO
             || $recordId <= 0
@@ -322,18 +305,14 @@ final readonly class SyncRecordLifecycleListener
         ) {
             return;
         }
-        $probeSuffix = $module === 'reviews' ? 'mod_reviews_records' : 'mod_form_submissions_records';
-        if (LocalHostingTierResolver::isLocallyHosted(AppTier::shop(), $this->pdo, $probeSuffix)) {
-            return;
-        }
-        $outboxTable = AppTier::crm()->coreTable('sync_outbox');
+        $outboxTable = AppTier::workspace()->coreTable('sync_outbox');
         if (!SqlTableSchemaHelper::tableExists($this->pdo, $outboxTable)) {
             return;
         }
         try {
             $op = $operation === 'delete' ? 'delete' : 'upsert';
             $outboxMod = $module === 'forms' ? 'newsletter' : $module;
-            (new SqlCoreSyncOutboxRepository($this->pdo, AppTier::crm()))
+            (new SqlCoreSyncOutboxRepository($this->pdo, AppTier::workspace()))
                 ->enqueue($outboxMod, $recordId, $op, $data);
         } catch (Exception $e) {
             error_log('[SyncRecordLifecycleListener] CRM outbox enqueue skipped: ' . $e->getMessage());

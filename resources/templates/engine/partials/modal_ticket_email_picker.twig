@@ -43,10 +43,12 @@
                    aria-label="{{ 'ticket_emails.picker_search_aria'|trans('app')
                        |default('Search email messages') }}">
             {% if query is not empty %}
+                {% set clear_lbl = 'ticket_emails.clear_search'|trans('app')|default('Clear search filter') %}
                 <button type="button"
                         class="btn btn-outline-secondary btn-clear-email-picker-search"
                         id="btn-clear-email-picker-search"
-                        title="{{ 'ticket_emails.clear_search'|trans('app')|default('Clear search filter') }}">
+                        title="{{ clear_lbl }}"
+                        aria-label="{{ clear_lbl }}">
                     <i class="bi bi-x-lg" aria-hidden="true"></i>
                 </button>
             {% endif %}

@@ -12,7 +12,7 @@
         if (typeof globalThis.AmmonlyUtils?.getCsrfToken === "function") {
             return String(globalThis.AmmonlyUtils.getCsrfToken() || "");
         }
-        return document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+        return (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || "";
     }
 
     /** Checks whether WebAuthn PublicKeyCredential APIs are available in the current browser context. */

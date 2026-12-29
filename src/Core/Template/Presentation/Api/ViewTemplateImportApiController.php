@@ -12,10 +12,9 @@ use App\Core\Bootstrap\Configurator\TwigLoaderPathRegistrar;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\StepUp\Middleware\SudoModeMiddleware;
-use App\Core\Security\StepUp\Policy\HighRiskAdminSudoGate;
-use App\Core\Security\StepUp\ReAuthenticationService;
 use App\Core\Template\Application\Importer\ShellTemplatePackageImporter;
 use App\Core\Template\Application\Importer\TemplatePackageImportException;
+use App\Core\Template\Application\Security\TemplateImportMfaPolicyChecker;
 use App\Core\Template\Application\Service\ClusterTemplatePackageDispatcher;
 use App\Core\Template\Application\Service\ViewTemplateResolverService;
 use App\Core\Template\Presentation\Dto\ClusterImportTemplatePackageRequestDto;
@@ -24,7 +23,6 @@ use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
-use App\Modules\Profiles\Domain\Repository\ProfileMfaPermissionRepositoryInterface;
 use App\Shared\Infrastructure\Filesystem\SafeDirectory;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
@@ -48,26 +46,31 @@ final readonly class ViewTemplateImportApiController
     private const int MAX_UPLOAD_BYTES = 26_214_400;
 
     private RequestValidationService $validator;
+    private ?TemplateImportMfaPolicyChecker $mfaPolicyChecker;
     private ClusterTemplatePackageDispatcher $clusterDispatcher;
 
+    /**
+     * @param TemplateImportMfaPolicyChecker|object|null $profileMfaPolicy
+     */
     public function __construct(
         private ShellTemplatePackageImporter $importer,
         private PermissionGuard $permissionGuard,
         private ResponseFactoryInterface $responseFactory,
         private string $basePath,
         ?RequestValidationService $validator = null,
-        private ?ProfileMfaPermissionRepositoryInterface $profileMfaRepo = null,
+        ?object $profileMfaPolicy = null,
         private ?SudoModeMiddleware $sudoMiddleware = null,
         ?ClusterTemplatePackageDispatcher $clusterDispatcher = null,
     ) {
         $this->validator = $validator ?? new RequestValidationService();
+        $this->mfaPolicyChecker = TemplateImportMfaPolicyChecker::fromSource($profileMfaPolicy, $sudoMiddleware);
         $this->clusterDispatcher = $clusterDispatcher ?? new ClusterTemplatePackageDispatcher($this->basePath);
     }
 
     public function createCloneController(): ViewTemplateCloneApiController
     {
         return new ViewTemplateCloneApiController(
-            $this->importer->createStorefrontCloneService(),
+            $this->importer->createCmsCloneService(),
             $this->permissionGuard,
             $this->responseFactory,
             $this->validator,
@@ -225,35 +228,11 @@ final readonly class ViewTemplateImportApiController
         if ($request->getAttribute('auth_type') !== 'session' || $profileId === null || $profileId <= 0) {
             return null;
         }
-        if ($this->profileMfaRepo === null || $this->sudoMiddleware === null) {
+        if ($this->mfaPolicyChecker === null || !$this->mfaPolicyChecker->isReady()) {
             return $this->json(['success' => false, 'error' => 'MFA policy verification unavailable.'], 403);
         }
 
-        $result = null;
-        if ($this->profileMfaRepo->requiresMfaForModuleOperation($profileId, 'view_templates', 'create')) {
-            $session = $this->sudoMiddleware->resolveRequestSession($request);
-            $userId = $this->sudoMiddleware->resolveRequestUserId($request);
-            $reAuth = $this->sudoMiddleware->getReAuthService();
-            $result = ($session === null || $userId === null || !$reAuth instanceof ReAuthenticationService)
-                ? $this->sudoMiddleware->buildMfaDecisionResponse($request, false)
-                : $this->evaluateSessionMfaFreshness($request, $reAuth, $session, $userId);
-        }
-
-        return $result;
-    }
-
-    private function evaluateSessionMfaFreshness(
-        ServerRequestInterface $request,
-        ReAuthenticationService $reAuth,
-        \Yiisoft\Session\SessionInterface $session,
-        int $userId,
-    ): ?ResponseInterface {
-        $enrolled = $reAuth->hasActiveMfaForUser($userId);
-        $fresh = $enrolled && $reAuth->hasFreshMfa($session, HighRiskAdminSudoGate::MFA_STEP_UP_WINDOW_SECONDS);
-
-        return $fresh || $this->sudoMiddleware === null
-            ? null
-            : $this->sudoMiddleware->buildMfaDecisionResponse($request, $enrolled);
+        return $this->mfaPolicyChecker->verifySessionStepUp($request, $profileId);
     }
 
     private function extractUploadedZip(ServerRequestInterface $request): UploadedFileInterface|ResponseInterface

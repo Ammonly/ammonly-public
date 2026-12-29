@@ -102,7 +102,7 @@ final readonly class AlphabetFilterProvider
     public function getAlphabetForLocale(string $locale): array
     {
         $normalized = strtolower(trim($locale));
-        $langCode = explode('_', str_replace('-', '_', $normalized))[0] ?? 'pl';
+        $langCode = explode('_', str_replace('-', '_', $normalized))[0] ?? 'en';
 
         return self::ALPHABETS[$langCode] ?? self::ALPHABETS['en'];
     }

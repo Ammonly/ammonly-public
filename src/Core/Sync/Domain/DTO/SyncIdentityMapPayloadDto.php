@@ -32,7 +32,7 @@ final readonly class SyncIdentityMapPayloadDto
         public ?string $parentModule = null,
         public ?int $sourceParentRecordId = null,
         public ?int $targetParentRecordId = null,
-        public string $lastSyncDirection = 'crm_to_helpdesk',
+        public string $lastSyncDirection = 'workspace_to_cms',
         public ?string $lastSyncedFields = null
     ) {
     }

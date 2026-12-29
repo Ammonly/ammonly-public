@@ -117,13 +117,10 @@
         }
 
         if (submitBtn) {
-            submitBtn.disabled = true;
-            submitBtn.innerHTML =
-                '<output class="spinner-border spinner-border-sm me-1" aria-label="' +
-                t("loading") + '"></output> ' + t("saving");
+            globalThis.AmmonlyDom.setButtonBusy(submitBtn, t("saving"));
         }
 
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+        const csrfToken = (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || "";
 
         try {
             const response = await globalThis.AmmonlyApiClient.raw("/api/v1/user/change-password", {
@@ -167,9 +164,10 @@
             showAlert(alertBox, t("connectionError"), "danger");
         } finally {
             if (submitBtn) {
-                submitBtn.disabled = false;
-                submitBtn.innerHTML =
-                    '<i class="bi bi-key-fill me-1" aria-hidden="true"></i> ' + t("updatePassword");
+                globalThis.AmmonlyDom.restoreButton(submitBtn, [
+                    globalThis.AmmonlyDom.icon("bi bi-key-fill me-1"),
+                    " " + t("updatePassword"),
+                ]);
             }
         }
     }

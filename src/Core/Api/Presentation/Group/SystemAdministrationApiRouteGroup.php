@@ -17,8 +17,8 @@ use App\Core\Search\Presentation\Api\{GlobalSearchApiController, SearchSettingsA
 use App\Core\Sharing\Presentation\Api\SharingPolicyApiController;
 use App\Core\Template\Presentation\Api\ViewTemplateImportApiController;
 use App\Core\Tier\Presentation\Api\{ClusterNodeHandshakeApiController, ServerInstancesApiController};
-use App\Modules\Profiles\Presentation\Api\ProfilePermissionApiController;
-use App\Modules\Structure\Presentation\Api\StructureApiController;
+use App\Modules\Panel\Identity\Profiles\Presentation\Api\ProfilePermissionApiController;
+use App\Modules\Panel\Identity\Structure\Presentation\Api\StructureApiController;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 

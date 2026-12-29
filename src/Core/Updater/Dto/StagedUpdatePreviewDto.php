@@ -44,6 +44,7 @@ final readonly class StagedUpdatePreviewDto
         public int $expiresAt,
         public array $preservedModifiedFiles = [],
         public array $releaseOverlayFilesToClean = [],
+        public ?string $minUpgradeVersion = null,
     ) {
     }
 
@@ -75,6 +76,7 @@ final readonly class StagedUpdatePreviewDto
             'expires_at'                     => $this->expiresAt,
             'preserved_modified_files'       => $this->preservedModifiedFiles,
             'release_overlay_files_to_clean' => $this->releaseOverlayFilesToClean,
+            'min_upgrade_version'            => $this->minUpgradeVersion,
         ];
     }
 }

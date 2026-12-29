@@ -7,9 +7,7 @@ declare(strict_types=1);
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 /**
- * Declarative pre-DB / unit-test fallback catalog for `#34 system_prefixes` (`*_core_prefix_records`).
- *
- * Primary source of truth at runtime is `{prefix}core_prefix_records` joined with `{prefix}core_module_records`.
+ * Declarative pre-DB fallback catalog for `#34 system_prefixes` (`*_core_prefix_records`).
  *
  * @return array<string, array<string, mixed>>
  */
@@ -18,7 +16,7 @@ $stdPattern = '{PREFIX}{NUMBER}';
 return [
     'tickets' => [
         'module_id'          => 50,
-        'tier_module_ids'    => ['crm' => 50, 'helpdesk' => 2050],
+        'tier_module_ids'    => ['workspace' => 50],
         'label'              => 'Service Ticket',
         'prefix'             => 'T',
         'aliases'            => ['TICK', 'TCK'],
@@ -34,7 +32,7 @@ return [
     ],
     'contracts' => [
         'module_id'          => 51,
-        'tier_module_ids'    => ['crm' => 51, 'helpdesk' => 2051],
+        'tier_module_ids'    => ['workspace' => 51],
         'label'              => 'Contract',
         'prefix'             => 'K',
         'aliases'            => ['SLA', 'CTR'],
@@ -50,7 +48,7 @@ return [
     ],
     'quotes' => [
         'module_id'          => 66,
-        'tier_module_ids'    => ['crm' => 66],
+        'tier_module_ids'    => ['workspace' => 66],
         'label'              => 'Quote',
         'prefix'             => 'O',
         'aliases'            => ['QUO'],
@@ -66,7 +64,7 @@ return [
     ],
     'orders' => [
         'module_id'          => 69,
-        'tier_module_ids'    => ['crm' => 69, 'shop' => 123],
+        'tier_module_ids'    => ['workspace' => 69, 'cms' => 123],
         'label'              => 'Order',
         'prefix'             => 'Z',
         'aliases'            => ['ORD'],
@@ -82,7 +80,7 @@ return [
     ],
     'opportunities' => [
         'module_id'          => 86,
-        'tier_module_ids'    => ['crm' => 86],
+        'tier_module_ids'    => ['workspace' => 86],
         'label'              => 'Opportunity',
         'prefix'             => 'S',
         'aliases'            => ['SZ', 'OPP'],
@@ -98,7 +96,7 @@ return [
     ],
     'inquiries' => [
         'module_id'          => 102,
-        'tier_module_ids'    => ['crm' => 102, 'shop' => 129],
+        'tier_module_ids'    => ['workspace' => 102, 'cms' => 129],
         'label'              => 'Inquiry',
         'prefix'             => 'INQ',
         'aliases'            => [],
@@ -114,7 +112,7 @@ return [
     ],
     'reviews' => [
         'module_id'          => 104,
-        'tier_module_ids'    => ['crm' => 104, 'shop' => 131],
+        'tier_module_ids'    => ['workspace' => 104, 'cms' => 131],
         'label'              => 'Product Review',
         'prefix'             => 'REV',
         'aliases'            => [],
@@ -130,7 +128,7 @@ return [
     ],
     'carts' => [
         'module_id'          => 103,
-        'tier_module_ids'    => ['crm' => 103],
+        'tier_module_ids'    => ['workspace' => 103],
         'label'              => 'Cart',
         'prefix'             => 'CRT',
         'aliases'            => [],
@@ -144,16 +142,23 @@ return [
         'number_match_mode'  => 'exact',
         'parent_fk_fields'   => [],
     ],
-    'shop_carts' => [
+    'cms_cart' => [
+        'module_id' => 124, 'tier_module_ids' => ['cms' => 124, 'workspace' => 103],
+        'label' => 'CMS Cart', 'prefix' => 'CRT', 'aliases' => [], 'pattern' => '{PREFIX}-{NUMBER}',
+        'leading_zeros' => 5, 'field_key' => 'cart_number', 'route_url' => '/cms/cart',
+        'table_suffix' => 'mod_cart_records', 'entity_type' => 'cart', 'title_field' => 'cart_number',
+        'number_match_mode' => 'exact', 'parent_fk_fields' => [],
+    ],
+    'cms_carts' => [
         'module_id'          => 124,
-        'tier_module_ids'    => ['shop' => 124, 'crm' => 103],
-        'label'              => 'Shop Cart',
+        'tier_module_ids'    => ['cms' => 124, 'workspace' => 103],
+        'label'              => 'CMS Cart',
         'prefix'             => 'CRT',
         'aliases'            => [],
         'pattern'            => '{PREFIX}-{NUMBER}',
         'leading_zeros'      => 5,
         'field_key'          => 'cart_number',
-        'route_url'          => '/shop/carts',
+        'route_url'          => '/cms/carts',
         'table_suffix'       => 'mod_carts_records',
         'entity_type'        => 'cart',
         'title_field'        => 'cart_number',
@@ -162,7 +167,7 @@ return [
     ],
     'products' => [
         'module_id'          => 90,
-        'tier_module_ids'    => ['crm' => 90],
+        'tier_module_ids'    => ['workspace' => 90],
         'label'              => 'Product',
         'prefix'             => 'PR',
         'aliases'            => [],
@@ -178,7 +183,7 @@ return [
     ],
     'services' => [
         'module_id'          => 91,
-        'tier_module_ids'    => ['crm' => 91],
+        'tier_module_ids'    => ['workspace' => 91],
         'label'              => 'Service',
         'prefix'             => 'US',
         'aliases'            => ['SRV'],
@@ -194,7 +199,7 @@ return [
     ],
     'digitals' => [
         'module_id'          => 99,
-        'tier_module_ids'    => ['crm' => 99],
+        'tier_module_ids'    => ['workspace' => 99],
         'label'              => 'Digital',
         'prefix'             => 'CY',
         'aliases'            => ['DIG'],
@@ -210,7 +215,7 @@ return [
     ],
     'sold_items' => [
         'module_id'          => 92,
-        'tier_module_ids'    => ['crm' => 92, 'helpdesk' => 2092],
+        'tier_module_ids'    => ['workspace' => 92],
         'label'              => 'Sold Item',
         'prefix'             => 'SI',
         'aliases'            => ['SP'],
@@ -226,7 +231,7 @@ return [
     ],
     'projects' => [
         'module_id'          => 75,
-        'tier_module_ids'    => ['crm' => 75],
+        'tier_module_ids'    => ['workspace' => 75],
         'label'              => 'Project',
         'prefix'             => 'PJ',
         'aliases'            => ['PRJ'],
@@ -242,7 +247,7 @@ return [
     ],
     'project_stages' => [
         'module_id'          => 76,
-        'tier_module_ids'    => ['crm' => 76],
+        'tier_module_ids'    => ['workspace' => 76],
         'label'              => 'Project Stage',
         'prefix'             => 'ET',
         'aliases'            => ['STG'],
@@ -258,7 +263,7 @@ return [
     ],
     'project_tasks' => [
         'module_id'          => 77,
-        'tier_module_ids'    => ['crm' => 77],
+        'tier_module_ids'    => ['workspace' => 77],
         'label'              => 'Project Task',
         'prefix'             => 'ZD',
         'aliases'            => ['TSK'],
@@ -274,7 +279,7 @@ return [
     ],
     'documents' => [
         'module_id'          => 79,
-        'tier_module_ids'    => ['crm' => 79, 'helpdesk' => 2079],
+        'tier_module_ids'    => ['workspace' => 79],
         'label'              => 'Document',
         'prefix'             => 'D',
         'aliases'            => ['DOC'],
@@ -290,7 +295,7 @@ return [
     ],
     'companies' => [
         'module_id'          => 39,
-        'tier_module_ids'    => ['crm' => 39, 'helpdesk' => 2039, 'shop' => 126],
+        'tier_module_ids'    => ['workspace' => 39, 'cms' => 126],
         'label'              => 'Company',
         'prefix'             => 'F',
         'aliases'            => ['CMP'],
@@ -306,7 +311,7 @@ return [
     ],
     'contacts' => [
         'module_id'          => 38,
-        'tier_module_ids'    => ['crm' => 38, 'shop' => 127],
+        'tier_module_ids'    => ['workspace' => 38, 'cms' => 127],
         'label'              => 'Contact',
         'prefix'             => 'KT',
         'aliases'            => ['CNT'],
@@ -322,7 +327,7 @@ return [
     ],
     'partners' => [
         'module_id'          => 40,
-        'tier_module_ids'    => ['crm' => 40],
+        'tier_module_ids'    => ['workspace' => 40],
         'label'              => 'Partner',
         'prefix'             => 'PT',
         'aliases'            => ['PTN'],
@@ -338,7 +343,7 @@ return [
     ],
     'work_time' => [
         'module_id'          => 78,
-        'tier_module_ids'    => ['crm' => 78, 'helpdesk' => 2078],
+        'tier_module_ids'    => ['workspace' => 78],
         'label'              => 'Work Time',
         'prefix'             => 'WT',
         'aliases'            => [],
@@ -354,7 +359,7 @@ return [
     ],
     'knowledge_base' => [
         'module_id'          => 101,
-        'tier_module_ids'    => ['crm' => 101, 'helpdesk' => 2101],
+        'tier_module_ids'    => ['workspace' => 101],
         'label'              => 'Knowledge Base',
         'prefix'             => 'KB',
         'aliases'            => [],

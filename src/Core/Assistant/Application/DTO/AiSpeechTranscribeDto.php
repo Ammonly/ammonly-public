@@ -30,7 +30,7 @@ final readonly class AiSpeechTranscribeDto
         public string $mimeType = 'audio/webm',
         public ?int $aiUserId = null,
         #[Length(max: 16, skipOnEmpty: true)]
-        public string $locale = 'pl',
+        public string $locale = 'en',
     ) {
     }
 }

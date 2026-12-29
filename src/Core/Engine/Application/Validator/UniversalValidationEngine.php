@@ -9,7 +9,6 @@ namespace App\Core\Engine\Application\Validator;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Service\TierRegistry;
-use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\LiveDuplicateCheckService;
 use App\Core\Engine\Application\Transformer\TagsTransformer;
@@ -17,13 +16,14 @@ use App\Core\Engine\Domain\Contract\HierarchyCycleValidatorInterface;
 use App\Core\Engine\Domain\Exception\ValidationException;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineIdentityAndValidationRepository;
 use App\Core\Engine\Infrastructure\Validation\SqlHierarchyCycleValidator;
 use App\Core\Process\Application\Service\StageTransitionOrchestrator;
 use App\Core\Process\Infrastructure\Repository\SqlProcessMetadataRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Modules\Automation\Checklist\Application\Service\ChecklistDependencyGuard;
-use App\Modules\Automation\Checklist\Application\Service\ChecklistStageGuardService;
-use App\Modules\Automation\Checklist\Infrastructure\Repository\SqlChecklistRepository;
+use App\Modules\Panel\Automation\Checklist\Application\Service\ChecklistDependencyGuard;
+use App\Modules\Panel\Automation\Checklist\Application\Service\ChecklistStageGuardService;
+use App\Modules\Panel\Automation\Checklist\Infrastructure\Repository\SqlChecklistRepository;
 use PDO;
 
 /**
@@ -220,24 +220,12 @@ final readonly class UniversalValidationEngine
     {
         $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($table)))
             ?? (new TierPrefixResolver())->resolvePrefix();
-        $valTable = SqlIdentifierValidator::quote($prefix . 'core_tag_value_records');
-        $sql = "SELECT `label` FROM {$valTable} WHERE `module_id` = :mid AND `special_access` != 1 "
-            . 'AND (LOWER(`label`) = LOWER(:lbl) OR LOWER(`value`) = LOWER(:val)) LIMIT 1';
+        $blockedLabel = (new SqlEngineIdentityAndValidationRepository($this->pdo))
+            ->findFirstBlockedTagLabel($prefix . 'core_tag_value_records', $moduleId, $tags);
 
-        try {
-            $stmt = $this->pdo->prepare($sql);
-            foreach ($tags as $tagLabel) {
-                $stmt->execute([':mid' => $moduleId, ':lbl' => $tagLabel, ':val' => $tagLabel]);
-                $blockedLabel = $stmt->fetchColumn();
-                if (is_string($blockedLabel) && $blockedLabel !== '') {
-                    return sprintf('Tag "%s" is blocked and cannot be used.', $blockedLabel);
-                }
-            }
-        } catch (\PDOException $e) {
-            error_log('[UniversalValidationEngine] validateTagsValue DB check skipped: ' . $e->getMessage());
-        }
-
-        return null;
+        return $blockedLabel !== null
+            ? sprintf('Tag "%s" is blocked and cannot be used.', $blockedLabel)
+            : null;
     }
 
     /**
@@ -253,11 +241,8 @@ final readonly class UniversalValidationEngine
         string $table,
         ?int $recordId,
     ): array {
-        if (
-            $fields === []
-            || preg_match('/^([a-z][a-z0-9]{0,6}_)mod_([a-z0-9_]+)_records$/', $table, $m) !== 1
-            || !TierRegistry::isValidPrefix($m[1])
-        ) {
+        $parsed = $fields !== [] ? $this->parseTierModuleTable($table) : null;
+        if ($parsed === null) {
             return [];
         }
         $firstField = reset($fields);
@@ -265,8 +250,8 @@ final readonly class UniversalValidationEngine
 
         return \App\Core\Engine\Application\Service\Support\FieldDependencyEvaluator::validatePayload(
             $this->pdo,
-            $m[1],
-            ['id' => $moduleId, 'name' => $m[2], 'is_update' => $recordId !== null],
+            $parsed[0],
+            ['id' => $moduleId, 'name' => $parsed[1], 'is_update' => $recordId !== null],
             $fields,
             $payload,
             $data,
@@ -288,14 +273,13 @@ final readonly class UniversalValidationEngine
         ?int $recordId,
         array $contextData
     ): array {
-        if (
-            preg_match('/^([a-z][a-z0-9]{0,6}_)mod_([a-z0-9_]+)_records$/', $table, $m) !== 1
-            || !TierRegistry::isValidPrefix($m[1])
-        ) {
+        $parsed = $this->parseTierModuleTable($table);
+        if ($parsed === null) {
             return [];
         }
-        if ($m[2] === 'checklist') {
-            return $this->runChecklistDependencyValidation($payload, $recordId, $m[1]);
+        [$prefix, $moduleSlug] = $parsed;
+        if ($moduleSlug === 'checklist') {
+            return $this->runChecklistDependencyValidation($payload, $recordId, $prefix);
         }
 
         $shouldCheckStage = $recordId !== null
@@ -303,13 +287,25 @@ final readonly class UniversalValidationEngine
             && $this->hasChangedPicklistField($fields, $data, $contextData);
 
         $chkErrors = $shouldCheckStage
-            ? (new ChecklistStageGuardService(new SqlChecklistRepository($this->pdo, $m[1])))
-                ->validateStageAdvancement($m[2], $recordId, $data, $contextData, $m[1])
+            ? (new ChecklistStageGuardService(new SqlChecklistRepository($this->pdo, $prefix)))
+                ->validateStageAdvancement($moduleSlug, $recordId, $data, $contextData, $prefix)
             : [];
         return $chkErrors !== []
             ? $chkErrors
-            : (new StageTransitionOrchestrator(new SqlProcessMetadataRepository($this->pdo, $m[1])))
-                ->validateTransition($m[2], $data, $contextData, $m[1]);
+            : (new StageTransitionOrchestrator(new SqlProcessMetadataRepository($this->pdo, $prefix)))
+                ->validateTransition($moduleSlug, $data, $contextData, $prefix);
+    }
+
+    /** @return array{0: string, 1: string}|null */
+    private function parseTierModuleTable(string $table): ?array
+    {
+        $prefix = TierRegistry::extractTablePrefix($table);
+        if ($prefix === null) {
+            return null;
+        }
+        $rest = substr($table, strlen($prefix));
+
+        return preg_match('/^mod_([a-z0-9_]+)_records$/', $rest, $m) === 1 ? [$prefix, $m[1]] : null;
     }
 
     /**

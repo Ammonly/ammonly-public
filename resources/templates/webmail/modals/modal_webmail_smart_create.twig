@@ -1,12 +1,12 @@
 {# For full copyright and license information, please see the LICENSE.md file. #}
 {#
- # Webmail Smart Record Creation Modal Template
- #
- # @var int                       email_id
- # @var string                    target_module
- # @var array<string, mixed>      candidate
- # @var array<string, array>|null supported_modules
- #}
+  @file resources/templates/webmail/modals/modal_webmail_smart_create.twig
+  @description Webmail smart record creation modal template.
+  @var int                       email_id
+  @var string                    target_module
+  @var array<string, mixed>      candidate
+  @var array<string, array>|null supported_modules
+#}
 {% set cand = candidate|default({}) %}
 <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
     <div class="modal-content border">

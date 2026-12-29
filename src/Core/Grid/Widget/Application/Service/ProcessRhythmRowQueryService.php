@@ -8,16 +8,15 @@ namespace App\Core\Grid\Widget\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Application\Query\Clause\Filter\CoOwnerClauseBuilder;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Grid\Widget\Domain\Repository\WidgetMapQueryRepositoryInterface;
+use App\Core\Grid\Widget\Infrastructure\Repository\SqlWidgetMapQueryRepository;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use PDO;
-use PDOException;
 
 /**
  * Executes security-scoped row queries for ProcessRhythmWidgetRenderer, pushing `special_access = 1`,
@@ -30,8 +29,15 @@ final readonly class ProcessRhythmRowQueryService
     private const int ROW_LIMIT = 60;
     private const string TABLE_ALIAS = 't';
 
-    public function __construct(private PDO $pdo)
+    private ?PDO $pdo;
+    private WidgetMapQueryRepositoryInterface $mapRepository;
+
+    public function __construct(PDO|WidgetMapQueryRepositoryInterface $pdo)
     {
+        $this->pdo = $pdo instanceof PDO ? $pdo : null;
+        $this->mapRepository = $pdo instanceof WidgetMapQueryRepositoryInterface
+            ? $pdo
+            : new SqlWidgetMapQueryRepository($pdo);
     }
 
     /**
@@ -47,14 +53,13 @@ final readonly class ProcessRhythmRowQueryService
         array $cols,
         array $selectCols,
         PermissionContext $context,
-        PermissionGuard $guard
+        PermissionGuard $guard,
     ): array {
         $whereParts = [];
         $params = [];
         if (isset($cols['special_access'])) {
             $whereParts[] = '`t`.`special_access` = 1';
         }
-
         if (
             !$context->isAuthenticated()
             || !$this->appendHelpdeskCompanyPredicate($modName, $cols, $context, $guard, $whereParts, $params)
@@ -63,36 +68,9 @@ final readonly class ProcessRhythmRowQueryService
         }
 
         $this->appendOwnerSecurityPredicate($modName, $table, $cols, $context, $guard, $whereParts, $params);
-
-        $unique = array_values(array_unique($selectCols));
-        $coSelect = (new CoOwnerSnapshotColumn())->selectOrNull($this->pdo, $table, '`t`');
-        $selectExprs = [];
-        foreach ($unique as $c) {
-            $selectExprs[] = $c === CoOwnerSnapshotColumn::COLUMN
-                ? $coSelect
-                : '`t`.' . SqlIdentifierValidator::quote($c);
-        }
-        $colSql = implode(', ', $selectExprs);
         $whereSql = $whereParts !== [] ? (' WHERE ' . implode(' AND ', $whereParts)) : '';
-        $sql = sprintf(
-            'SELECT %s FROM %s AS `t`%s ORDER BY `t`.`id` DESC LIMIT %d',
-            $colSql,
-            SqlIdentifierValidator::quote($table),
-            $whereSql,
-            self::ROW_LIMIT
-        );
 
-        try {
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute($params);
-
-            /** @var list<array<string, mixed>> */
-            return $stmt->fetchAll(PDO::FETCH_ASSOC);
-        } catch (PDOException $e) {
-            error_log('[ProcessRhythmRowQueryService::queryScopedModuleRows] ' . $e->getMessage());
-
-            return [];
-        }
+        return $this->mapRepository->queryScopedModuleRows($table, $selectCols, $whereSql, $params, self::ROW_LIMIT);
     }
 
     /**
@@ -107,15 +85,14 @@ final readonly class ProcessRhythmRowQueryService
         PermissionContext $context,
         PermissionGuard $guard,
         array &$whereParts,
-        array &$params
+        array &$params,
     ): bool {
         if (
-            $context->actorTierId !== AppTier::from('helpdesk')->tierId()
+            !TierAccessPolicy::hasCompanyIsolationForContext($context)
             || $guard->canView($context, 'all_companies', $modName)
         ) {
             return true;
         }
-
         if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {
             return false;
         }
@@ -143,7 +120,7 @@ final readonly class ProcessRhythmRowQueryService
         PermissionContext $context,
         PermissionGuard $guard,
         array &$whereParts,
-        array &$params
+        array &$params,
     ): void {
         if (!isset($cols['owner'])) {
             return;
@@ -164,21 +141,17 @@ final readonly class ProcessRhythmRowQueryService
             tableAlias: self::TABLE_ALIAS,
             primaryKey: 'id'
         );
-
         if (!$guard->shouldApplyOwnerScope($moduleMeta, $context)) {
             return;
         }
 
-        $coOwnerBuilder = new CoOwnerClauseBuilder($this->pdo);
-        $driver = strtolower((string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
-        $userOwnersTable = $coOwnerBuilder->resolveUserOwnersTable($moduleMeta);
-        $coOwnersTable = $coOwnerBuilder->resolveTable($moduleMeta);
-
+        $coOwnerBuilder = $this->pdo !== null ? new CoOwnerClauseBuilder($this->pdo) : null;
         if (
-            $driver !== 'sqlite'
+            $coOwnerBuilder !== null
+            && !$this->mapRepository->isSqliteDriver()
             && isset($cols['special_access'])
-            && $this->tableExists($userOwnersTable)
-            && $this->tableExists($coOwnersTable)
+            && $this->mapRepository->isTableReadable($coOwnerBuilder->resolveUserOwnersTable($moduleMeta))
+            && $this->mapRepository->isTableReadable($coOwnerBuilder->resolveTable($moduleMeta))
         ) {
             $secBuilder = new SecurityFilterClauseBuilder($coOwnerBuilder, null, $this->pdo);
             $whereParts[] = '(' . $secBuilder->buildOwnerCondition($moduleMeta, $context, $params) . ')';
@@ -188,30 +161,16 @@ final readonly class ProcessRhythmRowQueryService
 
         $ownerOr = ['`t`.`owner` = :rhythm_owner_id'];
         $params[':rhythm_owner_id'] = $context->actorUserId;
-
-        $coOwnerPart = $coOwnerBuilder
-            ->buildTablePredicate($moduleMeta, self::TABLE_ALIAS, 'rhythm_co', $context->actorUserId, $params);
+        $coOwnerPart = $coOwnerBuilder?->buildTablePredicate(
+            $moduleMeta,
+            self::TABLE_ALIAS,
+            'rhythm_co',
+            $context->actorUserId,
+            $params
+        );
         if ($coOwnerPart !== null) {
             $ownerOr[] = $coOwnerPart;
         }
-
         $whereParts[] = '(' . implode(' OR ', $ownerOr) . ')';
-    }
-
-    private function tableExists(string $tableName): bool
-    {
-        if (!SqlIdentifierValidator::isValid($tableName)) {
-            return false;
-        }
-
-        try {
-            $quoted = SqlIdentifierValidator::quote($tableName);
-
-            return $this->pdo->query("SELECT 1 FROM {$quoted} LIMIT 0") !== false;
-        } catch (PDOException $e) {
-            error_log('[ProcessRhythmRowQueryService::tableExists] ' . $e->getMessage());
-
-            return false;
-        }
     }
 }

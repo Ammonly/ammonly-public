@@ -18,11 +18,7 @@
      * @returns {string} CSRF token.
      */
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     /**
      * Handles live search filtering on linked emails table rows.
@@ -139,11 +135,7 @@
     }
 
     function replaceLinkedEmailsPanelHtml(panel, html) {
-        panel.outerHTML = html;
-        const freshPanel = document.getElementById('ticket-linked-emails-panel');
-        if (freshPanel) {
-            globalThis.htmx?.process?.(freshPanel);
-        }
+        globalThis.AmmonlyDom.replaceServerFragment(panel, html, { dispatchAfterSwap: false });
     }
 
     function notifyUnlinkError(message, btn) {
@@ -187,7 +179,6 @@
                 method: 'POST',
                 headers: {
                     'X-CSRF-Token': getCsrfToken(),
-                    'X-Requested-With': 'XMLHttpRequest',
                 },
             });
 
@@ -228,7 +219,7 @@
     function updateRescannedPanel(html) {
         const activePanel = document.getElementById('ticket-linked-emails-panel');
         if (activePanel) {
-            activePanel.outerHTML = html;
+            globalThis.AmmonlyDom.replaceServerFragment(activePanel, html, { dispatchAfterSwap: false });
         }
     }
 
@@ -265,7 +256,6 @@
                 method: 'POST',
                 headers: {
                     'X-CSRF-Token': getCsrfToken(),
-                    'X-Requested-With': 'XMLHttpRequest',
                 },
             });
 

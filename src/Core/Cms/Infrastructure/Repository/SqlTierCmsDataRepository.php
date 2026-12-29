@@ -15,13 +15,13 @@ use App\Core\Cms\Domain\Model\{CmsArticleNode, CmsCategoryNode, CmsMenuRouteNode
 use App\Core\{
     Database\Security\SqlIdentifierValidator, Engine\Application\Security\PermissionGuard,
     Engine\Domain\Model\PermissionContext, Engine\Infrastructure\Schema\SqlTableSchemaHelper,
-    Security\Tier\Policy\StorefrontViewAccessPolicy, Tier\Domain\Model\AppTier,
+    Security\Tier\Policy\CmsViewAccessPolicy, Tier\Domain\Model\AppTier,
 };
 use DateTimeImmutable;
 use PDO;
 
 /**
- * Tier-isolated SQL repository (`p_`, `h_`, `c_`, `s_`) implementing `TierCmsDataProviderInterface`.
+ * Tier-isolated SQL repository (`t1_`, `t2_`, `t3_`) implementing `TierCmsDataProviderInterface`.
  */
 final class SqlTierCmsDataRepository implements TierCmsDataProviderInterface
 {
@@ -54,7 +54,7 @@ final class SqlTierCmsDataRepository implements TierCmsDataProviderInterface
 
     private readonly string $prefix;
     private readonly string $tierFolder;
-    private readonly StorefrontViewAccessPolicy $accessPolicy;
+    private readonly CmsViewAccessPolicy $accessPolicy;
     private readonly SqlTierDirectoryCardLoader $cardLoader;
 
     /** @var list<CategoryNodeInterface>|null */
@@ -67,12 +67,12 @@ final class SqlTierCmsDataRepository implements TierCmsDataProviderInterface
     public function __construct(
         private readonly PDO $pdo,
         AppTier $tier,
-        ?StorefrontViewAccessPolicy $accessPolicy = null,
+        ?CmsViewAccessPolicy $accessPolicy = null,
         ?PermissionGuard $permissionGuard = null,
     ) {
         $this->prefix = $tier->prefix();
         $this->tierFolder = '/' . $tier->folderName();
-        $this->accessPolicy = $accessPolicy ?? new StorefrontViewAccessPolicy();
+        $this->accessPolicy = $accessPolicy ?? new CmsViewAccessPolicy();
         $this->cardLoader = new SqlTierDirectoryCardLoader($pdo, $tier, $permissionGuard);
     }
 

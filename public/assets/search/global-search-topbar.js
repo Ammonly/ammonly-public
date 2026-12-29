@@ -52,14 +52,14 @@
         if (!ctx.topbarDropdown) {
             return;
         }
-        const esc = I18n()?.escapeHtml || ((s) => s);
         const t = I18n()?.t || ((k) => k);
         ctx.topbarDropdown.classList.remove("d-none");
-        ctx.topbarDropdown.innerHTML = `
-            <div class="p-3 text-center text-secondary small">
-                <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
-                <span>${esc(t("searching"))}</span>
-            </div>`;
+        globalThis.AmmonlyDom.emptyState(ctx.topbarDropdown, {
+            spinner: true,
+            spinnerClass: "spinner-border spinner-border-sm text-primary me-2",
+            className: "p-3 text-center text-secondary small",
+            message: t("searching"),
+        });
     }
 
     async function executeTopbarSearch(ctx, term) {
@@ -70,8 +70,7 @@
 
         try {
             const selectedModule = ctx.topbarModuleSelect?.value || "";
-            const apiBase = globalThis.AmmonlyUtils?.prefixPath?.("/api/v1/search")
-                || `${document.body?.dataset?.basePath || ""}/api/v1/search`;
+            const apiBase = globalThis.AmmonlyUtils?.prefixPath?.("/api/v1/search") || "/api/v1/search";
             let url = `${apiBase}?q=${encodeURIComponent(term)}&mode=${encodeURIComponent(ctx.activeMode)}`;
             if (selectedModule !== "") {
                 url += `&modules=${encodeURIComponent(selectedModule)}`;
@@ -87,12 +86,11 @@
                 return;
             }
             if (ctx.topbarDropdown) {
-                const esc = I18n()?.escapeHtml || ((s) => s);
                 const t = I18n()?.t || ((k) => k);
-                ctx.topbarDropdown.innerHTML = `
-                    <div class="p-3 text-center text-danger small">
-                        ${esc(t("searchError", { msg: err.message }))}
-                    </div>`;
+                globalThis.AmmonlyDom.emptyState(ctx.topbarDropdown, {
+                    className: "p-3 text-center text-danger small",
+                    message: t("searchError", { msg: err.message }),
+                });
             }
         }
     }
@@ -109,16 +107,16 @@
         const time = data.execution_time_ms || 0;
 
         if (groups.length === 0) {
-            ctx.topbarDropdown.innerHTML = `
+            globalThis.AmmonlyDom.setSanitizedHtml(ctx.topbarDropdown, `
                 <div class="p-4 text-center text-secondary">
-                    <i class="bi bi-search fs-2 opacity-25 d-block mb-1"></i>
+                    <i class="bi bi-search fs-2 opacity-25 d-block mb-1" aria-hidden="true"></i>
                     <div class="fw-medium text-body small">
                         ${esc(t("noResultsTitle", { term }))}
                     </div>
                     <div class="small text-secondary mt-1">
                         ${esc(t("noResultsHint"))}
                     </div>
-                </div>`;
+                </div>`);
             ctx.topbarItemsList = [];
             ctx.topbarActiveIndex = -1;
             return;
@@ -162,7 +160,7 @@
                 </button>
             </div>`;
 
-        ctx.topbarDropdown.innerHTML = html;
+        globalThis.AmmonlyDom.setSanitizedHtml(ctx.topbarDropdown, html);
         ctx.topbarItemsList = Array.from(
             ctx.topbarDropdown.querySelectorAll(".search-result-item:not(.is-restricted)")
         );

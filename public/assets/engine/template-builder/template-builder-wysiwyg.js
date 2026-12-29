@@ -16,11 +16,7 @@
     const SAFE_ALIGN = new Set(["start", "center", "end", "justify"]);
     const SAFE_WEIGHT = new Set(["light", "normal", "medium", "semibold", "bold"]);
 
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+    const escapeHtml = (val) => globalThis.AmmonlyUtils.escapeHtml(val);
 
     function sanitizeSafeColor(rawColor) {
         const trimmed = typeof rawColor === "string" ? rawColor.trim() : "";
@@ -113,10 +109,16 @@
         return null;
     }
 
+    function resolvePreviewCurrency(props) {
+        const fromDom = typeof document !== "undefined" ? (document.body?.dataset?.baseCurrency || "") : "";
+        const clean = escapeHtml(props.currency || fromDom).trim();
+        return clean ? ` ${clean}` : "";
+    }
+
     function renderWysiwygTables(type, props) {
         if (type === "data_table") {
             const title = escapeHtml(props.title || __t("Data Table"));
-            const cur = escapeHtml(props.currency || "PLN");
+            const curSuffix = resolvePreviewCurrency(props);
             return `<div class="p-2"><div class="fw-bold small mb-1.5">${title}</div>` +
                 `<table class="table table-sm table-bordered mb-0" style="font-size:0.75rem;">` +
                 `<thead class="table-light"><tr><th>#</th><th>${escapeHtml(__t("Item"))}</th>` +
@@ -124,9 +126,9 @@
                 `<th class="text-end">${escapeHtml(__t("Value"))}</th></tr></thead>` +
                 `<tbody><tr><td>1</td><td>${escapeHtml(__t("Implementation service"))}</td>` +
                 `<td>1</td><td class="text-end">1 500,00</td>` +
-                `<td class="text-end">1 500,00 ${cur}</td></tr>` +
+                `<td class="text-end">1 500,00${curSuffix}</td></tr>` +
                 `<tr><td>2</td><td>${escapeHtml(__t("Technical support"))}</td>` +
-                `<td>5</td><td class="text-end">200,00</td><td class="text-end">1 000,00 ${cur}</td></tr>` +
+                `<td>5</td><td class="text-end">200,00</td><td class="text-end">1 000,00${curSuffix}</td></tr>` +
                 `</tbody></table></div>`;
         }
         if (type === "line_items_table") {
@@ -139,13 +141,13 @@
     }
 
     function renderLineItemsTable(props) {
-        const cur = escapeHtml(props.currency || "PLN");
+        const curSuffix = resolvePreviewCurrency(props);
         const showTax = props.show_tax_breakdown !== false && props.show_tax_breakdown !== "0";
         const taxTh = showTax
             ? `<th class="text-end">VAT</th><th class="text-end">${escapeHtml(__t("Gross amount"))}</th>`
             : "";
-        const taxTd1 = showTax ? `<td class="text-end">23%</td><td class="text-end">2 460,00</td>` : "";
-        const taxTd2 = showTax ? `<td class="text-end">23%</td><td class="text-end">1 845,00</td>` : "";
+        const taxTd1 = showTax ? `<td class="text-end">20%</td><td class="text-end">2 400,00</td>` : "";
+        const taxTd2 = showTax ? `<td class="text-end">20%</td><td class="text-end">1 800,00</td>` : "";
 
         return `<div class="p-2"><div class="fw-bold small mb-1.5">` +
             `${escapeHtml(__t("Invoice / order line items"))}</div>` +
@@ -160,20 +162,20 @@
             `<tr><td>2</td><td>${escapeHtml(__t("Team training"))}</td><td>${escapeHtml(__t("1 srv."))}</td>` +
             `<td class="text-end">1 500,00</td><td class="text-end">1 500,00</td>${taxTd2}</tr>` +
             `</tbody></table><div class="d-flex justify-content-end mt-1 text-end small fw-bold">` +
-            `${escapeHtml(__t("Gross total: 4,305.00"))} ${cur}</div></div>`;
+            `${escapeHtml(__t("Gross total: 4,200.00"))}${curSuffix}</div></div>`;
     }
 
     function renderTableSummary(props) {
-        const cur = escapeHtml(props.currency || "PLN");
+        const curSuffix = resolvePreviewCurrency(props);
         return `<div class="p-2 border rounded bg-light" style="font-size:0.75rem;">` +
             `<div class="fw-bold mb-1">${escapeHtml(__t("Value summary"))}</div>` +
             `<div class="d-flex justify-content-between"><span>` +
-            `${escapeHtml(__t("Net total:"))}</span><span>3 500,00 ${cur}</span></div>` +
+            `${escapeHtml(__t("Net total:"))}</span><span>3 500,00${curSuffix}</span></div>` +
             `<div class="d-flex justify-content-between"><span>${escapeHtml(__t("VAT tax:"))}</span>` +
-            `<span>805,00 ${cur}</span></div>` +
+            `<span>700,00${curSuffix}</span></div>` +
             `<div class="d-flex justify-content-between border-top pt-1 fw-bold fs-7">` +
             `<span>${escapeHtml(__t("Gross total due:"))}</span>` +
-            `<span class="text-primary">4 305,00 ${cur}</span></div></div>`;
+            `<span class="text-primary">4 200,00${curSuffix}</span></div></div>`;
     }
 
     function renderWysiwygMedia(type, props) {

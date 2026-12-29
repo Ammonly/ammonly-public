@@ -9,27 +9,52 @@ namespace App\Core\Module\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Installer\Service\SqlPrefixTransformerService;
-use App\Core\Installer\Service\SqlStatementSplitter;
-use App\Core\Installer\Service\TierDmlPrefixGuard;
+use App\Core\Installer\Service\{SqlPrefixTransformerService, SqlStatementSplitter, TierDmlPrefixGuard};
+use App\Core\Memory\Domain\{Contract\ResettableCacheInterface, Support\RuntimeMemoryRegistry};
+use App\Core\Module\Domain\Repository\DeferredRelationsRepositoryInterface;
+use App\Core\Module\Infrastructure\Repository\SqlDeferredRelationsRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use PDO;
 use PDOException;
 
 /**
- * Manages deferred and asynchronous binding of cross-module relations.
- *
- * Ensures 1:M and M:M relations between modules are only deployed once both
- * source and target modules are registered and their schema tables exist.
+ * Manages deferred binding of cross-module relations (`1:M`, `M:M`, and `Grid`), skipping
+ * tuples referencing omitted optional module packs cleanly without failing tier installation.
  */
-final class DeferredRelationsManager
+final class DeferredRelationsManager implements ResettableCacheInterface
 {
+    private const string RELATION_INSERT_PATTERN =
+        '/^(INSERT\s+(?:(?:OR\s+REPLACE|IGNORE)\s+)?INTO\s+`?[a-z0-9_]+'
+        . '(core_relation_(?:1m|mm|grid)_records|core_grid_tab_records)`?\s*\(([^)]+)\)\s*VALUES)\s*'
+        . '([\s\S]*?)(\s*ON\s+DUPLICATE\s+KEY\s+UPDATE[\s\S]*|;)?$/i';
+
+    /** @var array<string, array{ids: array<int, true>, names: array<string, int>}> */
+    private static array $catalogCache = [];
     /** @var list<string> */
     private array $pendingSqlFiles = [];
 
-    /**
-     * Queues a module relations SQL file (e.g. 05_relations.sql) for deferred execution.
-     */
+    public function __construct(private readonly ?DeferredRelationsRepositoryInterface $repository = null) {}
+
+    public static function clearCache(): void { self::$catalogCache = []; }
+    public static function resetMemoryState(): void { self::clearCache(); }
+
+    public static function invalidateCatalog(
+        PDO|DeferredRelationsRepositoryInterface|null $pdo = null, ?string $tablePrefix = null,
+    ): void {
+        if ($pdo === null) {
+            self::$catalogCache = [];
+            return;
+        }
+        $pdoKey = spl_object_id($pdo) . ':';
+        foreach (array_keys(self::$catalogCache) as $k) {
+            if (($tablePrefix !== null && $k === $pdoKey . $tablePrefix)
+                || ($tablePrefix === null && str_starts_with($k, $pdoKey))
+            ) {
+                unset(self::$catalogCache[$k]);
+            }
+        }
+    }
+
     public function queueRelationSql(string $filePath): void
     {
         if (file_exists($filePath) && !in_array($filePath, $this->pendingSqlFiles, true)) {
@@ -37,163 +62,321 @@ final class DeferredRelationsManager
         }
     }
 
-    /**
-     * Returns all queued relation SQL files.
-     *
-     * @return list<string>
-     */
-    public function getPendingSqlFiles(): array
-    {
-        return $this->pendingSqlFiles;
-    }
+    /** @return list<string> */
+    public function getPendingSqlFiles(): array { return $this->pendingSqlFiles; }
+    public function clearQueue(): void { $this->pendingSqlFiles = []; }
 
-    /**
-     * Clears all pending relation SQL files.
-     */
-    public function clearQueue(): void
-    {
-        $this->pendingSqlFiles = [];
-    }
-
-    /**
-     * Executes all deferred relation SQL files once target module schemas are ready.
-     *
-     * @param PDO $pdo Active database connection.
-     * @param string|null $tablePrefix Optional target table prefix.
-     * @return int Count of successfully executed relation files.
-     */
-    public function applyPendingRelations(PDO $pdo, ?string $tablePrefix = null): int
-    {
+    public function applyPendingRelations(
+        PDO|DeferredRelationsRepositoryInterface $pdo, ?string $tablePrefix = null,
+    ): int {
         $prefix = SqlIdentifierValidator::assertIdentifier(
-            $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix(),
-            'table_prefix'
+            $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix(), 'table_prefix'
         );
-        $transformer = new SqlPrefixTransformerService();
+        $repo = $this->resolveRepository($pdo);
+        $tx = new SqlPrefixTransformerService();
+        $catalog = $this->loadInstalledModuleCatalog($pdo, $repo, $prefix, refreshCache: true);
         $executed = 0;
-
         foreach ($this->pendingSqlFiles as $file) {
-            $sql = file_get_contents($file);
-            if ($sql === false || trim($sql) === '') {
-                continue;
-            }
-            $cleanSql = SqlStatementSplitter::cleanComments($sql);
-            $statements = SqlStatementSplitter::split($cleanSql);
-            if ($statements === []) {
-                continue;
-            }
-            try {
-                foreach ($statements as $statement) {
-                    $transformed = $transformer->transform($statement, $prefix);
-                    TierDmlPrefixGuard::assertAllowed($transformed, $prefix, basename($file));
-                    $pdo->exec($transformed);
-                }
+            $stmts = $this->readRelationStatements($file);
+            if ($stmts !== [] && $this->executeFileStatements($repo, $tx, $stmts, $prefix, $file, $catalog)) {
                 $executed++;
-            } catch (PDOException $e) {
-                error_log(sprintf('[DeferredRelationsManager] Failed executing %s: %s', $file, $e->getMessage()));
             }
         }
-
         $this->pendingSqlFiles = [];
-
         return $executed;
     }
 
-    /**
-     * Checks if both source and target modules exist in core_module_records.
-     */
     public function isModulePairReady(
-        PDO $pdo,
+        PDO|DeferredRelationsRepositoryInterface $pdo,
         int|string $sourceModule,
         int|string $targetModule,
-        ?string $tablePrefix = null
+        ?string $tablePrefix = null,
     ): bool {
-        $sourceId = $this->resolveModuleId($pdo, $sourceModule, $tablePrefix);
-        $targetId = $this->resolveModuleId($pdo, $targetModule, $tablePrefix);
-
-        return $sourceId !== null && $targetId !== null;
+        return $this->resolveModuleId($pdo, $sourceModule, $tablePrefix) !== null
+            && $this->resolveModuleId($pdo, $targetModule, $tablePrefix) !== null;
     }
 
-    /**
-     * Resolves module ID by ID integer or module name string.
-     */
-    public function resolveModuleId(PDO $pdo, int|string $module, ?string $tablePrefix = null): ?int
-    {
+    public function resolveModuleId(
+        PDO|DeferredRelationsRepositoryInterface $pdo, int|string $module, ?string $tablePrefix = null,
+    ): ?int {
         $prefix = SqlIdentifierValidator::assertIdentifier(
-            $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix(),
-            'table_prefix'
+            $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix(), 'table_prefix'
         );
-        $table = SqlIdentifierValidator::quote($prefix . 'core_module_records');
-
-        if (is_int($module) && $module > 0) {
-            $stmt = $pdo->prepare("SELECT `id` FROM {$table} WHERE `id` = :id LIMIT 1");
-            $stmt->execute(['id' => $module]);
-            $val = $stmt->fetchColumn();
-
-            return $val !== false ? (int) $val : null;
+        $repo = $this->resolveRepository($pdo);
+        $catalog = $this->loadInstalledModuleCatalog($pdo, $repo, $prefix);
+        if ($catalog !== null) {
+            return self::lookupCatalogModuleId($catalog, $module);
         }
-
-        $stmt = $pdo->prepare("SELECT `id` FROM {$table} WHERE `name` = :name LIMIT 1");
-        $stmt->execute(['name' => (string) $module]);
-        $val = $stmt->fetchColumn();
-
-        return $val !== false ? (int) $val : null;
+        return $repo->findModuleId($prefix, $module);
     }
 
     /**
-     * Registers a single 1:M relation dynamically between two modules if both exist.
-     *
-     * @param PDO $pdo
-     * @param array{
-     *     name: string,
-     *     label: string,
-     *     source_module: int|string,
-     *     target_module: int|string,
-     *     target_field_key: string,
-     *     relation_type?: string,
-     *     allowed_actions?: string,
-     *     sort_order?: int
-     * } $data
-     * @param string|null $tablePrefix
-     * @return bool
+     * @param array{name: string, label: string, source_module: int|string, target_module: int|string,
+     *     target_field_key: string, relation_type?: string, allowed_actions?: string, sort_order?: int} $data
      */
-    public function registerRelation1M(PDO $pdo, array $data, ?string $tablePrefix = null): bool
-    {
+    public function registerRelation1M(
+        PDO|DeferredRelationsRepositoryInterface $pdo, array $data, ?string $tablePrefix = null,
+    ): bool {
         $prefix = SqlIdentifierValidator::assertIdentifier(
-            $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix(),
-            'table_prefix'
+            $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix(), 'table_prefix'
         );
         $sourceId = $this->resolveModuleId($pdo, $data['source_module'], $prefix);
-        if ($sourceId === null) {
+        $targetId = $sourceId !== null ? $this->resolveModuleId($pdo, $data['target_module'], $prefix) : null;
+        if ($sourceId === null || $targetId === null) {
             return false;
         }
+        return $this->resolveRepository($pdo)->upsertRelation1M($prefix, $sourceId, $targetId, $data);
+    }
 
-        $targetId = $this->resolveModuleId($pdo, $data['target_module'], $prefix);
-        if ($targetId === null) {
+    private function resolveRepository(
+        PDO|DeferredRelationsRepositoryInterface $pdo,
+    ): DeferredRelationsRepositoryInterface {
+        return $pdo instanceof DeferredRelationsRepositoryInterface
+            ? $pdo
+            : ($this->repository ?? new SqlDeferredRelationsRepository($pdo));
+    }
+
+    /** @param array{ids: array<int, true>, names: array<string, int>} $catalog */
+    private static function lookupCatalogModuleId(array $catalog, int|string $module): ?int
+    {
+        if (is_int($module)) {
+            return ($module > 0 && isset($catalog['ids'][$module])) ? $module : null;
+        }
+        $slug = strtolower(trim($module));
+        return $slug !== '' ? ($catalog['names'][$slug] ?? null) : null;
+    }
+
+    /** @return list<string> */
+    private function readRelationStatements(string $file): array
+    {
+        $sql = is_file($file) ? file_get_contents($file) : false;
+        return ($sql === false || trim($sql) === '')
+            ? [] : SqlStatementSplitter::split(SqlStatementSplitter::cleanComments($sql));
+    }
+
+    /** @param list<string> $statements @param array{ids: array<int, true>, names: array<string, int>}|null $catalog */
+    private function executeFileStatements(
+        DeferredRelationsRepositoryInterface $repo, SqlPrefixTransformerService $tx,
+        array $statements, string $prefix, string $file, ?array $catalog,
+    ): bool {
+        try {
+            foreach ($statements as $statement) {
+                $transformed = $tx->transform($statement, $prefix);
+                $filtered = $catalog !== null ? self::filterRelationStatement($transformed, $catalog) : $transformed;
+                if ($filtered !== null) {
+                    TierDmlPrefixGuard::assertAllowed($filtered, $prefix, basename($file));
+                    $repo->executeStatement($filtered);
+                }
+            }
+            return true;
+        } catch (PDOException $e) {
+            error_log(sprintf('[DeferredRelationsManager] Failed executing %s: %s', $file, $e->getMessage()));
             return false;
         }
+    }
 
-        $table = SqlIdentifierValidator::quote($prefix . 'core_relation_1m_records');
-        $isSqlite = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
-        $verb = $isSqlite ? 'INSERT OR REPLACE INTO' : 'INSERT INTO';
-        $dupClause = $isSqlite
-            ? ''
-            : ' ON DUPLICATE KEY UPDATE label = VALUES(label), allowed_actions = VALUES(allowed_actions)';
-        $sql = "{$verb} {$table} "
-            . '(name, label, source_module_id, target_module_id, target_field_key, relation_type, '
-            . 'allowed_actions, is_active, sort_order, created_by, owner) '
-            . "VALUES (:name, :label, :source, :target, :field, :type, :actions, 1, :sort, 1, 1){$dupClause}";
+    /** @return array{ids: array<int, true>, names: array<string, int>}|null */
+    private function loadInstalledModuleCatalog(
+        PDO|DeferredRelationsRepositoryInterface $keyOwner, DeferredRelationsRepositoryInterface $repo,
+        string $prefix, bool $refreshCache = false,
+    ): ?array {
+        $cacheKey = spl_object_id($keyOwner) . ':' . $prefix;
+        if (!$refreshCache && isset(self::$catalogCache[$cacheKey])) {
+            return self::$catalogCache[$cacheKey];
+        }
+        $rows = $repo->loadModuleCatalogRows($prefix);
+        if (is_array($rows)) {
+            RuntimeMemoryRegistry::register(self::class);
+            self::$catalogCache[$cacheKey] = self::indexCatalogRows($rows);
+        }
+        return is_array($rows) ? self::$catalogCache[$cacheKey] : null;
+    }
 
-        $stmt = $pdo->prepare($sql);
+    /** @param array<int, mixed> $rows @return array{ids: array<int, true>, names: array<string, int>} */
+    private static function indexCatalogRows(array $rows): array
+    {
+        [$ids, $names] = [[], []];
+        foreach ($rows as $row) {
+            $id = is_array($row) ? (int) ($row['id'] ?? 0) : 0;
+            $slug = is_array($row) ? strtolower(trim((string) ($row['name'] ?? ''))) : '';
+            if ($id > 0) {
+                $ids[$id] = true;
+                if ($slug !== '') {
+                    $names[$slug] = $id;
+                }
+            }
+        }
+        return ['ids' => $ids, 'names' => $names];
+    }
 
-        return $stmt->execute([
-            'name' => $data['name'],
-            'label' => $data['label'],
-            'source' => $sourceId,
-            'target' => $targetId,
-            'field' => $data['target_field_key'],
-            'type' => $data['relation_type'] ?? '1:M',
-            'actions' => $data['allowed_actions'] ?? '["create","refresh"]',
-            'sort' => $data['sort_order'] ?? 10,
-        ]);
+    /** @param array{ids: array<int, true>, names: array<string, int>} $catalog */
+    private static function filterRelationStatement(string $sql, array $catalog): ?string
+    {
+        if (preg_match(self::RELATION_INSERT_PATTERN, trim($sql), $m) !== 1) {
+            return $sql;
+        }
+        $kind = strtolower($m[2]);
+        $cols = array_map(static fn(string $c): string => strtolower(trim($c, " `\t\r\n")), explode(',', $m[3]));
+        if (!self::hasFilterableModuleColumns($kind, $cols)) {
+            return $sql;
+        }
+        $kept = array_values(array_filter(
+            self::extractValueTuples($m[4]),
+            static fn(string $t): bool =>
+                self::isRelationTupleInstalled($kind, $cols, self::splitTupleFields($t), $catalog)
+        ));
+        $tail = isset($m[5]) && trim($m[5]) !== ';' ? ' ' . trim($m[5]) : '';
+
+        return $kept === [] ? null : $m[1] . ' ' . implode(', ', $kept) . $tail;
+    }
+
+    /** @param list<string> $cols */
+    private static function hasFilterableModuleColumns(string $kind, array $cols): bool
+    {
+        return match ($kind) {
+            'core_relation_1m_records' =>
+                in_array('source_module_id', $cols, true) && in_array('target_module_id', $cols, true),
+            'core_relation_mm_records' =>
+                in_array('source_module_ids', $cols, true) && in_array('target_module_ids', $cols, true),
+            'core_relation_grid_records', 'core_grid_tab_records' => in_array('module_id', $cols, true),
+            default => false,
+        };
+    }
+
+    /**
+     * @param list<string> $cols @param list<string> $fields
+     * @param array{ids: array<int, true>, names: array<string, int>} $catalog
+     */
+    private static function isRelationTupleInstalled(string $kind, array $cols, array $fields, array $catalog): bool
+    {
+        $valAt = static function (string $col) use ($cols, $fields): ?string {
+            $idx = array_search($col, $cols, true);
+            return is_int($idx) ? ($fields[$idx] ?? '') : null;
+        };
+        if ($kind === 'core_relation_1m_records') {
+            $poly = $valAt('target_module_ids');
+            return self::isModuleIdTokenInstalled((string) $valAt('source_module_id'), $catalog['ids'], false)
+                && self::isModuleIdTokenInstalled((string) $valAt('target_module_id'), $catalog['ids'], false)
+                && ($poly === null || self::isModuleIdTokenInstalled($poly, $catalog['ids'], true));
+        }
+        if ($kind === 'core_relation_mm_records') {
+            return self::isModuleIdTokenInstalled((string) $valAt('source_module_ids'), $catalog['ids'], false)
+                && self::isModuleIdTokenInstalled((string) $valAt('target_module_ids'), $catalog['ids'], false);
+        }
+        $params = $valAt('widget_params');
+        return self::isModuleIdTokenInstalled((string) $valAt('module_id'), $catalog['ids'], false)
+            && ($params === null || self::areGridWidgetParamsInstalled($params, $catalog));
+    }
+
+    /** @param array<int, true> $installedIds */
+    private static function isModuleIdTokenInstalled(string $rawToken, array $installedIds, bool $allowNull): bool
+    {
+        $unquoted = self::unquoteSqlLiteral($rawToken);
+        if ($unquoted === null) {
+            return $allowNull;
+        }
+        if (ctype_digit($unquoted)) {
+            return isset($installedIds[(int) $unquoted]);
+        }
+        $decoded = json_decode($unquoted, true);
+        return is_array($decoded) && $decoded !== []
+            && array_all($decoded, static fn(mixed $v): bool => is_numeric($v) && isset($installedIds[(int) $v]));
+    }
+
+    /** @param array{ids: array<int, true>, names: array<string, int>} $catalog */
+    private static function areGridWidgetParamsInstalled(string $rawParams, array $catalog): bool
+    {
+        $unquoted = self::unquoteSqlLiteral($rawParams);
+        $decoded = ($unquoted !== null && $unquoted !== '') ? json_decode($unquoted, true) : null;
+        if (!is_array($decoded)) {
+            return true;
+        }
+        $checkSlug = static function (string $key) use ($decoded, $catalog): bool {
+            $slug = strtolower(trim((string) ($decoded[$key] ?? '')));
+            return $slug === '' || isset($catalog['names'][$slug]);
+        };
+        $checkId = static fn(string $key): bool =>
+            !isset($decoded[$key]) || !is_numeric($decoded[$key]) || isset($catalog['ids'][(int) $decoded[$key]]);
+        return array_all(['source_module', 'target_module'], $checkSlug)
+            && array_all(['source_module_id', 'target_module_id'], $checkId);
+    }
+
+    private static function unquoteSqlLiteral(string $rawToken): ?string
+    {
+        $trimmed = trim($rawToken);
+        if ($trimmed === '' || strcasecmp($trimmed, 'NULL') === 0) {
+            return null;
+        }
+        $isQuoted = str_starts_with($trimmed, "'") && str_ends_with($trimmed, "'") && strlen($trimmed) >= 2;
+        return $isQuoted
+            ? str_replace(["''", "\\'", '\\"', '\\\\'], ["'", "'", '"', '\\'], substr($trimmed, 1, -1))
+            : $trimmed;
+    }
+
+    /** @return list<string> */
+    private static function extractValueTuples(string $valuesSql): array
+    {
+        [$tuples, $inStr, $depth, $start, $i, $len] = [[], false, 0, -1, 0, strlen($valuesSql)];
+        while ($i < $len) {
+            $ch = $valuesSql[$i];
+            if ($inStr) {
+                [$inStr, $i] = self::advanceQuotedIndex($valuesSql, $i, $len);
+                $i++;
+                continue;
+            }
+            if ($ch === "'") {
+                $inStr = true;
+            } elseif ($ch === '(') {
+                $start = $depth === 0 ? $i : $start;
+                $depth++;
+            } elseif ($ch === ')') {
+                $depth--;
+                if ($depth === 0 && $start >= 0) {
+                    $tuples[] = substr($valuesSql, $start, $i - $start + 1);
+                    $start = -1;
+                }
+            }
+            $i++;
+        }
+
+        return $tuples;
+    }
+
+    /** @return list<string> */
+    private static function splitTupleFields(string $tuple): array
+    {
+        $inner = substr($tuple, 1, -1);
+        [$fields, $cur, $inStr, $depth, $i, $len] = [[], '', false, 0, 0, strlen($inner)];
+        while ($i < $len) {
+            $ch = $inner[$i];
+            if ($inStr) {
+                [$inStr, $nextIdx] = self::advanceQuotedIndex($inner, $i, $len);
+                $cur .= substr($inner, $i, $nextIdx - $i + 1);
+                $i = $nextIdx + 1;
+                continue;
+            }
+            if ($ch === ',' && $depth === 0) {
+                $fields[] = trim($cur);
+                $cur = '';
+                $i++;
+                continue;
+            }
+            $inStr = $ch === "'";
+            $depth += ($ch === '(' ? 1 : 0) - ($ch === ')' ? 1 : 0);
+            $cur .= $ch;
+            $i++;
+        }
+        $fields[] = trim($cur);
+
+        return $fields;
+    }
+
+    /** @return array{0: bool, 1: int} */
+    private static function advanceQuotedIndex(string $sql, int $idx, int $len): array
+    {
+        $ch = $sql[$idx];
+        $isEscaped = ($ch === '\\' && $idx + 1 < $len) || ($ch === "'" && ($sql[$idx + 1] ?? '') === "'");
+
+        return $isEscaped ? [true, $idx + 1] : [$ch !== "'", $idx];
     }
 }

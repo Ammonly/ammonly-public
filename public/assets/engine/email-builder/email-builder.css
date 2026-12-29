@@ -26,7 +26,7 @@
     min-height: 50px;
     border-bottom: 1px solid var(--tblr-border-color);
     background-color: var(--tblr-bg-surface);
-    z-index: 10;
+    z-index: var(--am-z-elevated, 10);
 }
 
 .email-builder__workspace {
@@ -179,7 +179,7 @@
     border-radius: 4px;
     padding: 2px 3px;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
-    z-index: 10;
+    z-index: var(--am-z-elevated, 10);
 }
 
 .email-canvas-block:hover .email-canvas-block__controls,

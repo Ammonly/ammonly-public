@@ -202,12 +202,6 @@ final readonly class CentralEngineApiController implements EngineCrudApiInterfac
         );
     }
 
-    public function syncCrmEmailToHelpdesk(int $emailId): void
-    {
-        EnginePresentationWiringFactory::createTicketEmailSyncBridge($this->connection, $this->crudService)
-            ?->syncCrmEmailToHelpdesk($emailId);
-    }
-
     public function fetchModuleContext(
         string $module, PermissionContext $ctx, bool $writable = false, ?string $level = null
     ): array {

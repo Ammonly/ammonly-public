@@ -252,16 +252,16 @@ final readonly class RemoteInstanceEngineGateway implements RemoteInstanceEngine
     /**
      * {@inheritdoc}
      */
-    public function fetchInventoryItems(UserInstance $instance, string $moduleName, int $recordId): array
+    public function fetchLineItems(UserInstance $instance, string $moduleName, int $recordId): array
     {
         $encoded = $this->encodeValidatedModule($moduleName);
-        return $this->apiClient->get($instance, sprintf('/inventory/%s/%d/items', $encoded, $recordId));
+        return $this->apiClient->get($instance, sprintf('/line-items/%s/%d/items', $encoded, $recordId));
     }
 
     /**
      * {@inheritdoc}
      */
-    public function saveInventoryItems(
+    public function saveLineItems(
         UserInstance $instance,
         string $moduleName,
         int $recordId,
@@ -270,7 +270,7 @@ final readonly class RemoteInstanceEngineGateway implements RemoteInstanceEngine
         $encoded = $this->encodeValidatedModule($moduleName);
         return $this->apiClient->post(
             $instance,
-            sprintf('/inventory/%s/%d/save-items', $encoded, $recordId),
+            sprintf('/line-items/%s/%d/save-items', $encoded, $recordId),
             ['items' => $items]
         );
     }
@@ -278,7 +278,7 @@ final readonly class RemoteInstanceEngineGateway implements RemoteInstanceEngine
     /**
      * {@inheritdoc}
      */
-    public function calculateInventoryItems(
+    public function calculateLineItems(
         UserInstance $instance,
         string $moduleName,
         int $recordId,
@@ -287,7 +287,7 @@ final readonly class RemoteInstanceEngineGateway implements RemoteInstanceEngine
         $encoded = $this->encodeValidatedModule($moduleName);
         return $this->apiClient->post(
             $instance,
-            sprintf('/inventory/%s/%d/calculate', $encoded, $recordId),
+            sprintf('/line-items/%s/%d/calculate', $encoded, $recordId),
             $payload
         );
     }

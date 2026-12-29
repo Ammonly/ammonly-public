@@ -1,0 +1,114 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * @file engine-forms-fields-customizer.css
+ * @description Section cards, whole-section visibility switches, and collapse headers inside
+ *              the Record Fields & Layout Personalization modal (`_modal_customize_fields.twig`).
+ * @module EngineStyles/Forms
+ */
+
+.engine-fld-cust-section {
+    border: 1px solid var(--tblr-border-color);
+    border-radius: 8px;
+    background-color: var(--tblr-bg-surface);
+    overflow: hidden;
+}
+
+.engine-fld-cust-section__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 5px 10px;
+    background-color: var(--tblr-bg-surface-secondary);
+    border-bottom: 1px solid var(--tblr-border-color-translucent);
+}
+
+.engine-fld-cust-section.is-collapsed .engine-fld-cust-section__header {
+    border-bottom-color: transparent;
+}
+
+.engine-fld-cust-section__collapse {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+    flex: 1 1 auto;
+    padding: 2px 4px;
+    margin: -2px -4px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.engine-fld-cust-section__collapse:hover {
+    color: var(--tblr-primary, #206bc4);
+}
+
+.engine-fld-cust-section__chevron {
+    font-size: 0.75rem;
+    line-height: 1;
+    color: var(--tblr-secondary);
+    transition: transform 0.18s ease;
+}
+
+.engine-fld-cust-section.is-collapsed .engine-fld-cust-section__chevron {
+    transform: rotate(-90deg);
+}
+
+.engine-fld-cust-section__body {
+    padding: 6px;
+    transition: opacity 0.15s ease;
+}
+
+.engine-fld-cust-section.is-section-off .engine-fld-cust-section__body {
+    opacity: 0.58;
+}
+
+:is([data-bs-theme="dark"], .theme-dark) .engine-fld-cust-section {
+    background-color: var(--tblr-body-bg);
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+:is([data-bs-theme="dark"], .theme-dark) .engine-fld-cust-section__header {
+    background-color: var(--tblr-bg-surface-secondary);
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+:is([data-bs-theme="dark"], .theme-dark) .engine-fld-cust-section__collapse:hover {
+    color: #93c5fd;
+}
+
+:is([data-bs-theme="dark"], .theme-dark) .engine-fld-cust-section__chevron {
+    color: #94a3b8;
+}
+
+:root[data-theme="wcag"] .engine-fld-cust-section {
+    background-color: #ffffff;
+    color: #000000;
+    border: 2px solid #000000;
+}
+
+:root[data-theme="wcag"] .engine-fld-cust-section__header {
+    background-color: #ffffff;
+    color: #000000;
+    border-bottom: 2px solid #000000;
+}
+
+:root[data-theme="wcag"] .engine-fld-cust-section.is-collapsed .engine-fld-cust-section__header {
+    border-bottom-color: transparent;
+}
+
+:root[data-theme="wcag"] .engine-fld-cust-section.is-section-off .engine-fld-cust-section__body {
+    opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .engine-fld-cust-section__chevron,
+    .engine-fld-cust-section__body {
+        transition: none;
+    }
+}

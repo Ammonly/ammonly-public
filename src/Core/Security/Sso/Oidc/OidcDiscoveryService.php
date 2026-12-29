@@ -12,7 +12,7 @@ use App\Core\Security\Http\SsrfGuard;
 use App\Core\Security\Sso\Domain\Model\SsoProviderConfig;
 use App\Core\Security\Sso\Domain\Repository\SsoProviderRepositoryInterface;
 use App\Core\Time\Domain\Contract\NtpTimeSyncServiceInterface;
-use App\Modules\Integrations\Infrastructure\Security\SsrfProtectionClientInterface;
+use App\Modules\Panel\Automation\Integrations\Infrastructure\Security\SsrfProtectionClientInterface;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;

@@ -9,6 +9,7 @@ namespace App\Core\Assistant\Application\Schema;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Assistant\Domain\Model\AiHardPolicy;
+use App\Core\Engine\Domain\Model\UiTypeId;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 
@@ -232,25 +233,28 @@ final readonly class DefaultAiSchemaFactory
     public static function uiTypeReferenceCatalog(): array
     {
         return [
-            1001 => 'Single-line Text (VARCHAR)',
-            1002 => 'Multi-line Textarea (TEXT)',
-            1003 => 'Email Address',
-            1006 => 'Phone Number',
-            1007 => 'URL / Link',
-            2001 => 'Integer Number',
-            2002 => 'Decimal Number',
-            3001 => 'Currency Monetary Value',
-            4001 => 'Date (YYYY-MM-DD)',
-            4002 => 'Date & Time (DATETIME)',
-            5001 => 'Boolean Switch (0/1)',
-            6001 => 'Picklist Dropdown (Single Select)',
-            6002 => 'Multi-Select Picklist',
-            6010 => 'Special Access Lifecycle (1=Available, 0=Blocked, 2=Archived, 3=Deleted)',
-            7001 => '1:M Module Record Relation',
-            7004 => 'User / Owner Relation',
-            7005 => 'Co-owners Multi-User Relation',
-            7008 => 'Polymorphic Multi-Target Relation ("<target_module>:<id_or_name>", e.g. "partners:Acme")',
-            8002 => 'Structured JSON Field',
+            UiTypeId::StringInput->value   => 'Single-line Text (VARCHAR)',
+            UiTypeId::TextArea->value      => 'Multi-line Textarea (TEXT)',
+            UiTypeId::EmailInput->value    => 'Email Address',
+            UiTypeId::PhoneInput->value    => 'Phone Number',
+            UiTypeId::UrlInput->value      => 'URL / Link',
+            UiTypeId::IntegerNumber->value => 'Integer Number',
+            UiTypeId::DecimalNumber->value => 'Decimal Number',
+            UiTypeId::CurrencyAmount->value => 'Currency Monetary Value',
+            UiTypeId::DatePicker->value    => 'Date (YYYY-MM-DD)',
+            UiTypeId::DateTimePicker->value => 'Date & Time (DATETIME)',
+            UiTypeId::BooleanToggle->value => 'Boolean Switch (0/1)',
+            UiTypeId::SingleSelect->value  => 'Picklist Dropdown (Single Select)',
+            UiTypeId::IconPicker->value    => 'Icon Class Selector',
+            UiTypeId::MultiSelect->value   => 'Multi-Select Picklist',
+            UiTypeId::SpecialAccess->value =>
+                'Special Access Lifecycle (1=Available, 0=Blocked, 2=Archived, 3=Deleted)',
+            UiTypeId::EntityReference->value => '1:M Module Record Relation',
+            UiTypeId::UserReference->value => 'User / Owner Relation',
+            UiTypeId::Relation1mPicklist->value => '1:M Picklist Relation',
+            UiTypeId::RelationPolymorphic->value =>
+                'Polymorphic Multi-Target Relation ("<target_module>:<id_or_name>", e.g. "partners:Acme")',
+            UiTypeId::JsonDisplay->value   => 'Structured JSON Field',
         ];
     }
 
@@ -323,6 +327,21 @@ final readonly class DefaultAiSchemaFactory
                 'limit'         => ['type' => ['integer', 'null']],
                 'fields'        => ['type' => ['string', 'null']],
             ],
+        ];
+    }
+
+    /**
+     * Formats a structured MCP tool result envelope with serialized JSON text content.
+     *
+     * @param array<string, mixed> $structured
+     * @return array<string, mixed>
+     */
+    public static function formatMcpToolResult(array $structured, bool $isError): array
+    {
+        return [
+            'content'           => [['type' => 'text', 'text' => (string) json_encode($structured)]],
+            'structuredContent' => $structured,
+            'isError'           => $isError,
         ];
     }
 }

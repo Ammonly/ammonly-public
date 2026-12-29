@@ -130,7 +130,10 @@
         clearDomNode(grid);
 
         if (filtered.length === 0) {
-            grid.innerHTML = '<div class="col-12 text-center text-secondary py-4">' + __t("No icons found.") + '</div>';
+            globalThis.AmmonlyDom.emptyState(grid, {
+                message: __t("No icons found."),
+                className: "col-12 text-center text-secondary py-4",
+            });
             return;
         }
 

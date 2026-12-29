@@ -12,10 +12,12 @@ use App\Core\Tier\Domain\Model\TierDescriptor;
 use DomainException;
 
 /**
- * Validates extension tier identity and ensures zero ID, name, alias, prefix, route, folder, or cookie collisions.
+ * Validates tier descriptor bounds (`id >= 1`, `VARCHAR(16)` prefix) and enforces collision-free registration.
  */
 final readonly class TierDescriptorValidator
 {
+    public const string PREFIX_REGEX = '/^[a-z][a-z0-9_]{0,14}_$/';
+
     /**
      * @param array<string, TierDescriptor> $baseline
      * @return list<string>
@@ -42,6 +44,12 @@ final readonly class TierDescriptorValidator
         array $loaded,
         array $coreReservedNames,
     ): void {
+        if (!isset($loaded['id']) || !is_numeric($loaded['id']) || $desc->id < 1) {
+            throw new DomainException(sprintf("Tier '%s' must declare unique integer id >= 1.", $desc->name));
+        }
+        if (preg_match(self::PREFIX_REGEX, $desc->prefix) !== 1) {
+            throw new DomainException(sprintf("Tier '%s' must declare a valid prefix.", $desc->name));
+        }
         if (!$desc->isExtensionTier) {
             return;
         }
@@ -58,13 +66,6 @@ final readonly class TierDescriptorValidator
                 ));
             }
         }
-        if (!isset($loaded['id']) || !is_numeric($loaded['id']) || $desc->id < 5) {
-            throw new DomainException(sprintf("Extension tier '%s' must declare unique integer id >= 5.", $desc->name));
-        }
-        $rawPrefix = isset($loaded['prefix']) && is_string($loaded['prefix']) ? trim($loaded['prefix']) : '';
-        if ($rawPrefix === '' || preg_match('/^[a-z][a-z0-9]{0,6}_$/', $desc->prefix) !== 1) {
-            throw new DomainException(sprintf("Extension tier '%s' must declare a valid prefix.", $desc->name));
-        }
     }
 
     /** @param array<string, TierDescriptor> $descriptors */
@@ -78,6 +79,12 @@ final readonly class TierDescriptorValidator
         $seenCookies = [];
 
         foreach ($descriptors as $desc) {
+            if ($desc->id < 1) {
+                throw new DomainException(sprintf("Tier '%s' must declare unique integer id >= 1.", $desc->name));
+            }
+            if (preg_match(self::PREFIX_REGEX, $desc->prefix) !== 1) {
+                throw new DomainException(sprintf("Tier '%s' must declare a valid prefix.", $desc->name));
+            }
             self::registerUniqueScalar($seenIds, (string) $desc->id, $desc->name, 'Tier ID');
             self::assertAndRegisterPrefix($seenPrefixes, $desc->prefix, $desc->name);
             self::assertAndRegisterNamesAndAliases($seenNames, $desc);

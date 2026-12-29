@@ -9,6 +9,7 @@ namespace App\Core\RecordWidget\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -159,7 +160,7 @@ final readonly class CalendarQuickRescheduleService
         }
         $table = $prefix . 'mod_' . $target['module'] . '_records';
         $row = (SqlIdentifierValidator::isValid($table) && SqlTableSchemaHelper::tableExists($this->pdo, $table))
-            ? SqlTableSchemaHelper::fetchRecordById($this->pdo, $table, $target['id'])
+            ? (new RecordSecurityRowReader())->fetch($this->pdo, $table, $target['id'])
             : null;
         if ($row === null || (int) ($row['special_access'] ?? 0) !== 1
             || !$guard->canRecord($context, $row + ['module_name' => $target['module']], 'read')) {

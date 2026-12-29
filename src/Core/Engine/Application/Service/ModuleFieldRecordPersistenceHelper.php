@@ -10,6 +10,10 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Model\UiTypeId;
+use App\Core\Engine\Domain\Repository\EngineFieldSchemaRepositoryInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineFieldSchemaRepository;
+use App\Shared\Utils\JsonArrayHelper;
 use PDO;
 
 /**
@@ -19,42 +23,28 @@ use PDO;
  */
 final readonly class ModuleFieldRecordPersistenceHelper
 {
-    private const string TABLE_FIELDS = 'core_field_records';
-    private const string TABLE_MODULES = 'core_module_records';
     private const string SQL_DATETIME_FORMAT = 'Y-m-d H:i:s';
 
-    private string $fieldsTable;
-    private string $modulesTable;
+    private EngineFieldSchemaRepositoryInterface $fieldRepo;
 
     public function __construct(
-        private PDO $pdo,
-        string $tablePrefix
+        PDO $pdo,
+        string $tablePrefix,
+        ?EngineFieldSchemaRepositoryInterface $fieldRepo = null,
     ) {
-        $this->fieldsTable = SqlIdentifierValidator::quote($tablePrefix . self::TABLE_FIELDS);
-        $this->modulesTable = SqlIdentifierValidator::quote($tablePrefix . self::TABLE_MODULES);
+        $this->fieldRepo = $fieldRepo ?? new SqlEngineFieldSchemaRepository($pdo, $tablePrefix);
     }
 
     /** Checks if a field key already exists within the target module. */
     public function fieldKeyExists(int $moduleId, string $fieldKey): bool
     {
-        $stmt = $this->pdo->prepare(
-            "SELECT `id` FROM {$this->fieldsTable} WHERE `module_id` = :module_id AND `field_key` = :field_key LIMIT 1"
-        );
-        $stmt->execute([':module_id' => $moduleId, ':field_key' => $fieldKey]);
-
-        return $stmt->fetchColumn() !== false;
+        return $this->fieldRepo->fieldKeyExists($moduleId, $fieldKey);
     }
 
     /** Deletes a newly inserted field metadata row when physical column synchronization fails. */
     public function deleteFieldRecord(int $moduleId, int $fieldId): void
     {
-        if ($fieldId <= 0) {
-            return;
-        }
-        $stmt = $this->pdo->prepare(
-            "DELETE FROM {$this->fieldsTable} WHERE `id` = :id AND `module_id` = :module_id"
-        );
-        $stmt->execute([':id' => $fieldId, ':module_id' => $moduleId]);
+        $this->fieldRepo->deleteFieldRecord($moduleId, $fieldId);
     }
 
     /**
@@ -70,13 +60,16 @@ final readonly class ModuleFieldRecordPersistenceHelper
         array $body,
         PermissionContext $context
     ): int {
-        $tableAlias = $this->resolveTargetModuleAlias($moduleId);
+        $isComposite = $uitypeId === UiTypeId::VirtualComposite->value || !empty($body['composite_fields']);
+        $compositeKeys = $isComposite ? $this->resolveCompositeKeys($body['composite_fields'] ?? []) : [];
+        $creationCtx = $this->fieldRepo->fetchFieldCreationContext($moduleId, $compositeKeys);
+        $tableAlias = $creationCtx['alias'];
         $columnExpression = $tableAlias . '.' . $fieldKey;
-        $sortOrder = $this->resolveNextSortOrder($moduleId);
         $validationRules = $this->resolveCompositeFieldConfig(
             $moduleId,
             $tableAlias,
-            $uitypeId,
+            $compositeKeys,
+            $creationCtx['expressions'],
             $body,
             $columnExpression
         );
@@ -88,13 +81,10 @@ final readonly class ModuleFieldRecordPersistenceHelper
             'uitype_id'         => $uitypeId,
             'column_expression' => $columnExpression,
             'validation_rules'  => $validationRules,
-            'sort_order'        => $sortOrder,
+            'sort_order'        => $creationCtx['sort_order'],
         ];
 
-        $stmt = $this->pdo->prepare($this->getFieldInsertSql());
-        $stmt->execute($this->buildFieldInsertParams($fieldMeta, $body, $context));
-
-        return (int) $this->pdo->lastInsertId();
+        return $this->fieldRepo->insertFieldRow($this->buildFieldInsertParams($fieldMeta, $body, $context));
     }
 
     /** @return array{0: string|null, 1: string|null} */
@@ -103,54 +93,39 @@ final readonly class ModuleFieldRecordPersistenceHelper
         if ($relationModule === null || $relationModule === '') {
             return [null, null];
         }
-        $stmt = $this->pdo->prepare(
-            "SELECT `table_name`, `primary_key` FROM {$this->modulesTable} WHERE `name` = :name LIMIT 1"
-        );
-        $stmt->execute([':name' => $relationModule]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (is_array($row)) {
-            $table = !empty($row['table_name']) ? (string) $row['table_name'] : null;
-            $key = !empty($row['primary_key']) ? (string) $row['primary_key'] : 'id';
 
-            return [$table, $key];
-        }
-
-        return [null, null];
+        return $this->fieldRepo->resolveRelationMetadata($relationModule);
     }
 
     /** @param array<int, string> $compositeKeys */
     public function hideSubfields(int $moduleId, array $compositeKeys): void
     {
-        if ($compositeKeys === []) {
-            return;
-        }
-        $inClause = implode(',', array_fill(0, count($compositeKeys), '?'));
-        $sql = "UPDATE {$this->fieldsTable} "
-            . "SET `hidden_views` = 'create,edit,detail,list', `updated_at` = ? "
-            . "WHERE `module_id` = ? AND `field_key` IN ({$inClause})";
-        $this->pdo->prepare($sql)->execute(
-            array_merge([date(self::SQL_DATETIME_FORMAT), $moduleId], $compositeKeys)
-        );
+        $this->fieldRepo->hideSubfields($moduleId, array_values($compositeKeys), date(self::SQL_DATETIME_FORMAT));
     }
 
-    /** @param array<string, mixed> $body */
+    /**
+     * @param list<string>          $compositeKeys
+     * @param array<string, string> $expressionsMap
+     * @param array<string, mixed>  $body
+     */
     private function resolveCompositeFieldConfig(
         int $moduleId,
         string $tableAlias,
-        int $uitypeId,
+        array $compositeKeys,
+        array $expressionsMap,
         array $body,
         string &$columnExpression
     ): ?string {
-        if ($uitypeId !== 1010 && empty($body['composite_fields'])) {
-            return null;
-        }
-
-        $compositeKeys = $this->resolveCompositeKeys($body['composite_fields'] ?? []);
         if ($compositeKeys === []) {
             return null;
         }
 
-        $columnExpression = $this->buildCompositeColumnExpression($moduleId, $tableAlias, $compositeKeys);
+        $expressions = [];
+        foreach ($compositeKeys as $key) {
+            $expr = $expressionsMap[$key] ?? ($tableAlias . '.' . $key);
+            $expressions[] = "NULLIF({$expr}, '')";
+        }
+        $columnExpression = "CONCAT_WS(' ', " . implode(', ', $expressions) . ')';
         if (!empty($body['hide_subfields'])) {
             $this->hideSubfields($moduleId, $compositeKeys);
         }
@@ -162,7 +137,7 @@ final readonly class ModuleFieldRecordPersistenceHelper
             $rules['format'] = 'address';
         }
 
-        return json_encode($rules, JSON_UNESCAPED_UNICODE) ?: null;
+        return JsonArrayHelper::encode($rules, '');
     }
 
     /**
@@ -231,39 +206,6 @@ final readonly class ModuleFieldRecordPersistenceHelper
         return $trimmed !== '' ? $trimmed : null;
     }
 
-    private function getFieldInsertSql(): string
-    {
-        return "INSERT INTO {$this->fieldsTable} ("
-            . 'module_id, field_key, column_expression, label, uitype_id, section_id, picklist_id, '
-            . 'relation_module, relation_table, relation_key, placeholder, default_value, hidden_views, '
-            . 'validation_rules, is_mandatory, is_unique, is_quick_create, is_global_search, '
-            . 'is_sortable, is_filterable, is_system, is_readonly, is_summary, '
-            . 'sort_order, created_by, owner, special_access, created_at, updated_at) VALUES ('
-            . ':module_id, :field_key, :column_expression, :label, :uitype_id, :section_id, :picklist_id, '
-            . ':relation_module, :relation_table, :relation_key, :placeholder, :default_value, :hidden_views, '
-            . ':validation_rules, :is_mandatory, :is_unique, :is_quick_create, :is_global_search, '
-            . '1, 1, 0, 0, 0, :sort_order, :created_by, :owner, 1, :created_at, :updated_at)';
-    }
-
-    private function resolveTargetModuleAlias(int $moduleId): string
-    {
-        $stmt = $this->pdo->prepare("SELECT `table_alias` FROM {$this->modulesTable} WHERE `id` = :id LIMIT 1");
-        $stmt->execute([':id' => $moduleId]);
-        $alias = $stmt->fetchColumn();
-
-        return ($alias !== false && $alias !== '') ? (string) $alias : 'c';
-    }
-
-    private function resolveNextSortOrder(int $moduleId): int
-    {
-        $stmt = $this->pdo->prepare(
-            "SELECT COALESCE(MAX(`sort_order`), 0) + 10 FROM {$this->fieldsTable} WHERE `module_id` = :module_id"
-        );
-        $stmt->execute([':module_id' => $moduleId]);
-
-        return (int) $stmt->fetchColumn();
-    }
-
     private function resolveHiddenViews(mixed $hiddenViews): ?string
     {
         if (is_array($hiddenViews)) {
@@ -275,7 +217,7 @@ final readonly class ModuleFieldRecordPersistenceHelper
         return (is_string($hiddenViews) && trim($hiddenViews) !== '') ? trim($hiddenViews) : null;
     }
 
-    /** @return array<int, string> */
+    /** @return list<string> */
     private function resolveCompositeKeys(mixed $compositeFields): array
     {
         if (!is_array($compositeFields)) {
@@ -287,26 +229,5 @@ final readonly class ModuleFieldRecordPersistenceHelper
         }
 
         return $keys;
-    }
-
-    /** @param array<int, string> $compositeKeys */
-    private function buildCompositeColumnExpression(int $moduleId, string $tableAlias, array $compositeKeys): string
-    {
-        $inClause = implode(',', array_fill(0, count($compositeKeys), '?'));
-        $stmt = $this->pdo->prepare(
-            "SELECT `field_key`, `column_expression` FROM {$this->fieldsTable} "
-            . "WHERE `module_id` = ? AND `field_key` IN ({$inClause})"
-        );
-        $stmt->execute(array_merge([$moduleId], $compositeKeys));
-        /** @var array<string, string> $rows */
-        $rows = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
-
-        $expressions = [];
-        foreach ($compositeKeys as $key) {
-            $expr = $rows[$key] ?? ($tableAlias . '.' . $key);
-            $expressions[] = "NULLIF({$expr}, '')";
-        }
-
-        return "CONCAT_WS(' ', " . implode(', ', $expressions) . ')';
     }
 }

@@ -15,11 +15,7 @@
     let returnUrl = '';
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     function getModuleId() {
         if (moduleId) {

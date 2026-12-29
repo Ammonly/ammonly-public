@@ -45,7 +45,6 @@
         try {
             const response = await globalThis.AmmonlyApiClient.raw(url, {
                 headers: {
-                    'X-Requested-With': 'XMLHttpRequest',
                     'HX-Request': 'true',
                 },
             });
@@ -57,16 +56,12 @@
 
             const html = await response.text();
             const container = getModalContainer();
-            container.innerHTML = html;
+            globalThis.AmmonlyDom.swapServerFragment(container, html, { dispatchAfterSwap: false });
 
             const modalEl = container.querySelector('.modal');
             if (modalEl && typeof globalThis.bootstrap?.Modal === 'function') {
                 const bsModal = new globalThis.bootstrap.Modal(modalEl);
                 bsModal.show();
-
-                if (typeof globalThis.htmx?.process === 'function') {
-                    globalThis.htmx.process(modalEl);
-                }
             }
         } catch (error) {
             showToast('danger', error instanceof Error ? error.message : 'Unknown error', 'Error');

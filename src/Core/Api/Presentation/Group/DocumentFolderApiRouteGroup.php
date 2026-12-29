@@ -9,7 +9,7 @@ namespace App\Core\Api\Presentation\Group;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Modules\Documents\Presentation\Api\DocumentFolderApiController;
+use App\Modules\Workspace\Desk\Documents\Presentation\Api\DocumentFolderApiController;
 use App\Shared\Infrastructure\Http\ApiJsonResponder;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseFactoryInterface;

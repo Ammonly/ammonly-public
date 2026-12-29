@@ -8,12 +8,12 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Domain\Repository\EnginePicklistSchemaRepositoryInterface;
+use App\Core\Engine\Domain\Service\InlinePicklistCreationServiceInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlEnginePicklistSchemaRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use InvalidArgumentException;
 use PDO;
-
-use App\Core\Engine\Domain\Service\InlinePicklistCreationServiceInterface;
 
 /**
  * Service for creating new dictionary picklists and their values on the fly during field creation.
@@ -23,6 +23,7 @@ use App\Core\Engine\Domain\Service\InlinePicklistCreationServiceInterface;
 final readonly class InlinePicklistCreationService implements InlinePicklistCreationServiceInterface
 {
     private string $tablePrefix;
+    private EnginePicklistSchemaRepositoryInterface $picklistRepo;
 
     /**
      * InlinePicklistCreationService constructor.
@@ -32,9 +33,11 @@ final readonly class InlinePicklistCreationService implements InlinePicklistCrea
      */
     public function __construct(
         private PDO $pdo,
-        ?string $tablePrefix = null
+        ?string $tablePrefix = null,
+        ?EnginePicklistSchemaRepositoryInterface $picklistRepo = null,
     ) {
         $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
+        $this->picklistRepo = $picklistRepo ?? new SqlEnginePicklistSchemaRepository($this->pdo, $this->tablePrefix);
     }
 
     /**
@@ -227,20 +230,7 @@ final readonly class InlinePicklistCreationService implements InlinePicklistCrea
      */
     private function resolveUniquePicklistName(int $moduleId, string $baseName): string
     {
-        $table = SqlIdentifierValidator::quote($this->tablePrefix . 'core_picklist_records');
-        $stmt = $this->pdo->prepare("SELECT id FROM {$table} WHERE module_id = :mod AND name = :name LIMIT 1");
-
-        $candidate = $baseName;
-        $counter = 1;
-
-        while (true) {
-            $stmt->execute([':mod' => $moduleId, ':name' => $candidate]);
-            if ($stmt->fetchColumn() === false) {
-                return $candidate;
-            }
-            $counter++;
-            $candidate = "{$baseName}_{$counter}";
-        }
+        return $this->picklistRepo->resolveUniquePicklistName($moduleId, $baseName);
     }
 
     /**
@@ -252,24 +242,7 @@ final readonly class InlinePicklistCreationService implements InlinePicklistCrea
         string $label,
         int $actorUserId
     ): int {
-        $table = SqlIdentifierValidator::quote($this->tablePrefix . 'core_picklist_records');
-        $sql = "INSERT INTO {$table} (
-            module_id, name, label, description, is_active, is_system, special_access, created_by, owner
-        ) VALUES (
-            :module_id, :name, :label, :description, 1, 0, 1, :created_by, :owner
-        )";
-
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([
-            ':module_id'   => $moduleId,
-            ':name'        => $name,
-            ':label'       => $label,
-            ':description' => "Auto-created dictionary for field {$label}",
-            ':created_by'  => $actorUserId > 0 ? $actorUserId : 1,
-            ':owner'       => $actorUserId > 0 ? $actorUserId : 1,
-        ]);
-
-        return (int) $this->pdo->lastInsertId();
+        return $this->picklistRepo->insertInlinePicklistHeader($moduleId, $name, $label, $actorUserId);
     }
 
     /**
@@ -281,39 +254,26 @@ final readonly class InlinePicklistCreationService implements InlinePicklistCrea
      */
     private function insertPicklistValues(int $picklistId, array $items, int $actorUserId): void
     {
-        $table = SqlIdentifierValidator::quote($this->tablePrefix . 'core_picklist_value_records');
-        $sql = "INSERT INTO {$table} (
-            picklist_id, value, label, color, icon_class, sort_order, is_default, is_editable, is_active,
-            created_by, owner
-        ) VALUES (
-            :picklist_id, :value, :label, :color, :icon_class, :sort_order, :is_default, 1, 1,
-            :created_by, :owner
-        )";
-
-        $stmt = $this->pdo->prepare($sql);
         $sortOrder = 10;
         $usedCodes = [];
         $hasExplicitDefault = array_any($items, static fn(array $it): bool => !empty($it['is_default']));
-        $effectiveOwner = $actorUserId > 0 ? $actorUserId : 1;
+        $prepared = [];
 
         foreach ($items as $idx => $item) {
             $code = $this->resolveUniqueValueCode($item, $usedCodes);
             $fallbackDefault = (!$hasExplicitDefault && $idx === 0) ? 1 : 0;
-
-            $stmt->execute([
-                ':picklist_id' => $picklistId,
-                ':value'       => $code,
-                ':label'       => $item['label'],
-                ':color'       => $item['color'] ?? null,
-                ':icon_class'  => $item['icon_class'] ?? null,
-                ':sort_order'  => $sortOrder,
-                ':is_default'  => $item['is_default'] ?? $fallbackDefault,
-                ':created_by'  => $effectiveOwner,
-                ':owner'       => $effectiveOwner,
-            ]);
-
+            $prepared[] = [
+                'code'       => $code,
+                'label'      => $item['label'],
+                'color'      => $item['color'] ?? null,
+                'icon_class' => $item['icon_class'] ?? null,
+                'sort_order' => $sortOrder,
+                'is_default' => (int) ($item['is_default'] ?? $fallbackDefault),
+            ];
             $sortOrder += 10;
         }
+
+        $this->picklistRepo->insertInlinePicklistValues($picklistId, $prepared, $actorUserId);
     }
 
     /**

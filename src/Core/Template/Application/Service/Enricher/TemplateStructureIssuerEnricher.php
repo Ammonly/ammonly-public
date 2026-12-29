@@ -9,11 +9,10 @@ namespace App\Core\Template\Application\Service\Enricher;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Template\Domain\Repository\TemplateEnrichmentReadRepositoryInterface;
+use App\Core\Template\Infrastructure\Repository\SqlTemplateContextReadRepository;
 use App\Core\Tier\Application\Service\AppUrlResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use Exception;
 use PDO;
 
 /**
@@ -53,12 +52,20 @@ final class TemplateStructureIssuerEnricher
         'bank_account', 'bank_name', 'invoice_bank_accounts_json',
     ];
 
+    private readonly ?TemplateEnrichmentReadRepositoryInterface $repository;
     private string $tablePrefix;
     /** @var array<string, mixed>|null */
     private ?array $cachedIssuer = null;
 
-    public function __construct(private readonly ?PDO $pdo = null, ?string $tablePrefix = null)
-    {
+    public function __construct(
+        PDO|TemplateEnrichmentReadRepositoryInterface|null $repositoryOrPdo = null,
+        ?string $tablePrefix = null,
+    ) {
+        $this->repository = match (true) {
+            $repositoryOrPdo instanceof TemplateEnrichmentReadRepositoryInterface => $repositoryOrPdo,
+            $repositoryOrPdo instanceof PDO => new SqlTemplateContextReadRepository($repositoryOrPdo),
+            default => null,
+        };
         $resolved = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->tablePrefix = SqlIdentifierValidator::assertIdentifier($resolved);
     }
@@ -73,7 +80,7 @@ final class TemplateStructureIssuerEnricher
         if ($this->cachedIssuer !== null) {
             return $this->cachedIssuer;
         }
-        $row = $this->queryPrimaryStructureRow();
+        $row = $this->repository?->fetchPrimaryStructureIssuerRow($this->tablePrefix, self::STRUCTURE_SELECT_COLUMNS);
         if ($row !== null && !empty($row['name'])) {
             return $this->cachedIssuer = $this->formatIssuerRow($row);
         }
@@ -87,65 +94,19 @@ final class TemplateStructureIssuerEnricher
         return $this->cachedIssuer = $fallback;
     }
 
-    /** @return array<string, mixed>|null */
-    private function queryPrimaryStructureRow(): ?array
-    {
-        if ($this->pdo === null) {
-            return null;
-        }
-
-        $result = null;
-        try {
-            $rawTable = $this->tablePrefix . 'mod_structure_records';
-            $table = SqlIdentifierValidator::quote($rawTable);
-            $selectCols = $this->resolveSelectableStructureColumns($rawTable);
-            if ($selectCols !== []) {
-                $colSql = implode(', ', array_map(SqlIdentifierValidator::quote(...), $selectCols));
-                $sql = "SELECT {$colSql} FROM {$table} "
-                    . 'WHERE `special_access` = 1 AND `status` = \'active\' '
-                    . 'ORDER BY CASE WHEN `structure_type` IN (\'headquarters\', \'company\') THEN 0 ELSE 1 END, '
-                    . '`sort_order` ASC, `id` ASC LIMIT 1';
-                $stmt = $this->pdo->query($sql);
-                $row = ($stmt !== false) ? $stmt->fetch(PDO::FETCH_ASSOC) : null;
-                $result = is_array($row) ? $row : null;
-            }
-        } catch (Exception $e) {
-            error_log('[TemplateStructureIssuerEnricher] Query error: ' . $e->getMessage());
-        }
-
-        return $result;
-    }
-
-    /** @return list<string> */
-    private function resolveSelectableStructureColumns(string $rawTable): array
-    {
-        if ($this->pdo === null || !SqlModuleCatalogReader::isRealDriver($this->pdo)) {
-            return self::STRUCTURE_SELECT_COLUMNS;
-        }
-        $existing = SqlTableSchemaHelper::getTableColumns($this->pdo, $rawTable);
-        if ($existing === []) {
-            return [];
-        }
-
-        return array_values(array_filter(
-            self::STRUCTURE_SELECT_COLUMNS,
-            static fn(string $col): bool => isset($existing[$col])
-        ));
-    }
-
     /**
      * @param array<string, mixed> $row
      * @return array<string, mixed>
      */
     private function formatIssuerRow(array $row): array
     {
-        $taxId = trim((string)($row['tax_identifier'] ?? ''));
-        $street = trim((string)($row['address_street'] ?? ''));
-        $bld = trim((string)($row['address_building_number'] ?? ''));
-        $apt = trim((string)($row['address_apartment_number'] ?? ''));
-        $post = trim((string)($row['address_postal_code'] ?? ''));
-        $city = trim((string)($row['address_city'] ?? ''));
-        $country = trim((string)($row['address_country'] ?? ''));
+        $taxId = trim((string) ($row['tax_identifier'] ?? ''));
+        $street = trim((string) ($row['address_street'] ?? ''));
+        $bld = trim((string) ($row['address_building_number'] ?? ''));
+        $apt = trim((string) ($row['address_apartment_number'] ?? ''));
+        $post = trim((string) ($row['address_postal_code'] ?? ''));
+        $city = trim((string) ($row['address_city'] ?? ''));
+        $country = trim((string) ($row['address_country'] ?? ''));
 
         $bldApt = $bld;
         if ($apt !== '') {
@@ -162,18 +123,18 @@ final class TemplateStructureIssuerEnricher
         [$bankName, $bankAccount] = $this->resolveBankDetails($row);
 
         return [
-            'id'                       => (int)($row['id'] ?? 0),
-            'name'                     => trim((string)($row['name'] ?? '')),
-            'code'                     => trim((string)($row['code'] ?? '')),
-            'structure_type'           => trim((string)($row['structure_type'] ?? '')),
+            'id'                       => (int) ($row['id'] ?? 0),
+            'name'                     => trim((string) ($row['name'] ?? '')),
+            'code'                     => trim((string) ($row['code'] ?? '')),
+            'structure_type'           => trim((string) ($row['structure_type'] ?? '')),
             'tax_identifier'           => $taxId,
             'nip'                      => $taxId,
-            'email'                    => trim((string)($row['email'] ?? '')),
-            'phone'                    => trim((string)($row['phone'] ?? '')),
-            'website'                  => trim((string)($row['website'] ?? '')),
+            'email'                    => trim((string) ($row['email'] ?? '')),
+            'phone'                    => trim((string) ($row['phone'] ?? '')),
+            'website'                  => trim((string) ($row['website'] ?? '')),
             'bank_name'                => $bankName,
             'bank_account'             => $bankAccount,
-            'logo'                     => trim((string)($row['logo'] ?? '')),
+            'logo'                     => trim((string) ($row['logo'] ?? '')),
             'address_street'           => $street,
             'address_building_number'  => $bld,
             'address_apartment_number' => $apt,
@@ -190,8 +151,8 @@ final class TemplateStructureIssuerEnricher
      */
     private function resolveBankDetails(array $row): array
     {
-        $bankName = trim((string)($row['bank_name'] ?? ''));
-        $bankAccount = trim((string)($row['bank_account'] ?? ''));
+        $bankName = trim((string) ($row['bank_name'] ?? ''));
+        $bankAccount = trim((string) ($row['bank_account'] ?? ''));
         if ($bankAccount !== '' && $bankName !== '') {
             return [$bankName, $bankAccount];
         }
@@ -224,8 +185,8 @@ final class TemplateStructureIssuerEnricher
             if (!is_array($entry)) {
                 continue;
             }
-            $iban = trim((string)($entry['iban'] ?? $entry['bank_account'] ?? $entry['account_number'] ?? ''));
-            $name = trim((string)($entry['bank_name'] ?? $entry['name'] ?? ''));
+            $iban = trim((string) ($entry['iban'] ?? $entry['bank_account'] ?? $entry['account_number'] ?? ''));
+            $name = trim((string) ($entry['bank_name'] ?? $entry['name'] ?? ''));
             if ($iban === '' && $name === '') {
                 continue;
             }

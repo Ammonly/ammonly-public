@@ -1,0 +1,24 @@
+-- For full copyright and license information, please see the LICENSE.md file.
+
+-- ============================================================================
+-- Module Partners (#40): Filters
+-- ============================================================================
+
+INSERT INTO `t1_core_filter_records`
+(`module_id`, `name`, `label`, `icon_class`, `visible_fields`, `default_sort`, `default_order`, `per_page`,
+ `is_default`, `is_system`, `scope`, `conditions`, `created_by`, `owner`)
+VALUES
+(40, 'all', 'All', 'bi bi-briefcase',
+ '["name","tax_identifier","status","email","phone","address_full","special_access"]', 'name', 'ASC', 15, 1, 1,
+ 'public', NULL, 1, 1),
+(40, 'active', 'Active', 'bi bi-briefcase-fill',
+ '["name","tax_identifier","status","email","phone","address_full","special_access"]', 'name', 'ASC', 15, 0, 1,
+ 'public', '[{"field":"status","operator":"equals","value":"active"}]', 1, 1),
+(40, 'favorites', 'My Favorites', 'bi bi-star-fill text-warning',
+ '["is_favorite","name","tax_identifier","status","email","phone","address_full","special_access"]', 'name', 'ASC', 15,
+ 0, 1, 'public', '[{"field":"is_favorite","operator":"equals","value":"1"}]', 1, 1),
+(40, 'pinned', 'Pinned', 'bi bi-pin-angle-fill text-primary',
+ '["is_pinned","name","tax_identifier","status","email","phone","address_full","special_access"]', 'name', 'ASC', 15,
+ 0, 1, 'public', '[{"field":"is_pinned","operator":"equals","value":"1"}]', 1, 1)
+ON DUPLICATE KEY UPDATE
+ `label` = VALUES(`label`), `visible_fields` = VALUES(`visible_fields`);

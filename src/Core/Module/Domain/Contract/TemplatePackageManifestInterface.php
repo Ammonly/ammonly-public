@@ -14,7 +14,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 interface TemplatePackageManifestInterface extends ExtensionManifestInterface
 {
     /**
-     * Internal theme identifier (e.g. 'tabler', 'storefront_pro').
+     * Internal theme identifier (e.g. 'tabler', 'cms_pro').
      */
     public function getThemeName(): string;
 

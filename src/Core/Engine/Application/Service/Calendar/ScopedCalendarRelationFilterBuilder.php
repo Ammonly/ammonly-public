@@ -111,9 +111,8 @@ final readonly class ScopedCalendarRelationFilterBuilder
         array &$where,
         array &$params,
     ): void {
-        $helpdeskPrefix = AppTier::helpdesk()->prefix();
         $table = $modMeta['table'];
-        $isIsolated = str_starts_with($table, $helpdeskPrefix)
+        $isIsolated = TierAccessPolicy::hasCompanyIsolationForTable($table)
             || TierAccessPolicy::hasCompanyIsolationForContext($ctx);
         if ($isIsolated && isset($cols['company_id'])) {
             if ($ctx->actorCompanyId !== null && $ctx->actorCompanyId > 0) {

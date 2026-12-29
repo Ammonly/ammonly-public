@@ -11,17 +11,17 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\UniversalCrudService;
-use App\Modules\Comments\Application\Service\CommentAttachmentService;
-use App\Modules\Comments\Application\Service\CommentHierarchyRollupService;
-use App\Modules\Comments\Application\Service\CommentMentionParserService;
-use App\Modules\Comments\Application\Service\CommentMentionsQueryService;
-use App\Modules\Comments\Application\Service\CommentService;
-use App\Modules\Comments\Infrastructure\Repository\SqlCommentRepository;
-use App\Modules\Comments\Presentation\Api\CommentsApiController;
-use App\Modules\Comments\Presentation\Htmx\CommentsHtmxController;
-use App\Modules\Comments\Presentation\Htmx\MentionsHtmxController;
-use App\Modules\Comments\Presentation\Web\CommentAttachmentDownloadWebController;
-use App\Modules\Comments\Presentation\Web\MentionsWebController;
+use App\Modules\Workspace\Start\Comments\Application\Service\CommentAttachmentService;
+use App\Modules\Workspace\Start\Comments\Application\Service\CommentHierarchyRollupService;
+use App\Modules\Workspace\Start\Comments\Application\Service\CommentMentionParserService;
+use App\Modules\Workspace\Start\Comments\Application\Service\CommentMentionsQueryService;
+use App\Modules\Workspace\Start\Comments\Application\Service\CommentService;
+use App\Modules\Workspace\Start\Comments\Infrastructure\Repository\SqlCommentRepository;
+use App\Modules\Workspace\Start\Comments\Presentation\Api\CommentsApiController;
+use App\Modules\Workspace\Start\Comments\Presentation\Htmx\CommentsHtmxController;
+use App\Modules\Workspace\Start\Comments\Presentation\Htmx\MentionsHtmxController;
+use App\Modules\Workspace\Start\Comments\Presentation\Web\CommentAttachmentDownloadWebController;
+use App\Modules\Workspace\Start\Comments\Presentation\Web\MentionsWebController;
 
 /**
  * Factory for configuring and instantiating the Comments and Mentions subsystem.

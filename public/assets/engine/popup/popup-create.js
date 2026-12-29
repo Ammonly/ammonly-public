@@ -126,11 +126,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     const handleFormSubmit = async function () {
         clearValidationErrors();

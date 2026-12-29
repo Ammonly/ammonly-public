@@ -1,0 +1,130 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/cms/plugins/categories_tree.twig
+  @description Multi-level Categories & Knowledge Base tree widget supporting `tiles`, `default`,
+               `compact`, and `kb_sidebar` variants with recursive subcategories and optional child articles.
+  @var string title Section title.
+  @var string variant Display variant (`default`|`tiles`|`compact`|`kb_sidebar`).
+  @var string base_prefix Fallback category URL prefix.
+  @var list<array<string, mixed>> categories Normalized recursive category tree items.
+  @var bool wrapped_by_chrome True if PositionManager wraps in chrome.
+#}
+{% import 'cms/macros/ui.twig' as ui %}
+{% import _self as tree_macros %}
+{% set var_cls = variant|default('default') %}
+
+{% macro render_nodes(nodes, base_prefix, is_kb_tree) %}
+    {% import _self as self_m %}
+    {% for cat in nodes %}
+        {% set cat_href = cat.url|default(base_prefix ~ (cat.slug|e('url'))) %}
+        {% set is_act = cat.is_active|default(false) %}
+        {% set show_cnt = cat.show_count is defined ? cat.show_count : true %}
+        {% set raw_icon = cat.icon_class|default('') %}
+        {% set eff_icon = raw_icon != '' ? raw_icon : (is_kb_tree ? 'bi bi-folder2-open' : '') %}
+        {% set has_nested = (cat.children|default([]) is not empty) or (cat.articles|default([]) is not empty) %}
+        <li class="shop-cat-tree__item {{ is_act ? 'is-active' : '' }}">
+            {% if has_nested %}
+                <details class="shop-cat-tree__details" {{ cat.is_open|default(false) ? 'open' : '' }}>
+                    <summary class="shop-cat-tree__summary">
+                        <a href="{{ cat_href|e('html_attr') }}"
+                           class="shop-cat-tree__link {{ is_act ? 'is-active fw-semibold' : '' }}"
+                           {% if is_act %}aria-current="page"{% endif %}>
+                            <span class="d-inline-flex align-items-center gap-1.5">
+                                {% if eff_icon != '' %}
+                                    <i class="{{ eff_icon|e('html_attr') }} small opacity-75" aria-hidden="true"></i>
+                                {% endif %}
+                                <span>{{ cat.name }}</span>
+                            </span>
+                            {% if show_cnt %}
+                                <span class="shop-badge shop-badge--neutral tabular-nums">{{ cat.count }}</span>
+                            {% endif %}
+                        </a>
+                    </summary>
+                    <ul class="shop-cat-tree__children">
+                        {% if cat.children|default([]) is not empty %}
+                            {{ self_m.render_nodes(cat.children, base_prefix, is_kb_tree) }}
+                        {% endif %}
+                        {% for art in cat.articles|default([]) %}
+                            {% set art_act = art.is_active|default(false) %}
+                            <li class="shop-cat-tree__article-item">
+                                <a href="{{ art.url|e('html_attr') }}"
+                                   class="shop-cat-tree__link shop-cat-tree__link--child
+                                          shop-cat-tree__link--article {{ art_act ? 'is-active fw-semibold' : '' }}"
+                                   {% if art_act %}aria-current="page"{% endif %}>
+                                    <span class="d-inline-flex align-items-center gap-1.5">
+                                        <i class="bi bi-file-earmark-text small opacity-75" aria-hidden="true"></i>
+                                        <span>{{ art.title }}</span>
+                                    </span>
+                                </a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </details>
+            {% else %}
+                <a href="{{ cat_href|e('html_attr') }}"
+                   class="shop-cat-tree__link {{ is_act ? 'is-active fw-semibold' : '' }}"
+                   {% if is_act %}aria-current="page"{% endif %}>
+                    <span class="d-inline-flex align-items-center gap-1.5">
+                        {% if eff_icon != '' %}
+                            <i class="{{ eff_icon|e('html_attr') }} small opacity-75" aria-hidden="true"></i>
+                        {% endif %}
+                        <span>{{ cat.name }}</span>
+                    </span>
+                    {% if show_cnt %}
+                        <span class="shop-badge shop-badge--neutral tabular-nums">{{ cat.count }}</span>
+                    {% endif %}
+                </a>
+            {% endif %}
+        </li>
+    {% endfor %}
+{% endmacro %}
+
+{% if var_cls == 'tiles' %}
+    <section class="shop-cat-tiles">
+        {% if not wrapped_by_chrome|default(false) and title|default('') != '' %}
+            {{ ui.section_head({'title': title, 'level': 3}) }}
+        {% endif %}
+        <div class="shop-cat-tiles__grid">
+            {% for cat in categories %}
+                {% set cat_href = cat.url|default(base_prefix ~ (cat.slug|e('url'))) %}
+                <a href="{{ cat_href|e('html_attr') }}"
+                   class="shop-card shop-cat-tile">
+                    {% set cat_img = cat.image_url|default('/assets/images/cms/category-fallback.webp') %}
+                    <div class="shop-cat-tile__media">
+                        <img src="{{ cat_img|e('html_attr') }}"
+                             alt="{{ cat.name|e('html_attr') }}"
+                             width="320" height="200"
+                             loading="lazy" decoding="async"
+                             class="shop-cat-tile__img">
+                    </div>
+                    <div class="shop-cat-tile__body">
+                        <strong class="shop-cat-tile__name">{{ cat.name }}</strong>
+                        {% if cat.show_count is not defined or cat.show_count %}
+                            <span class="shop-badge shop-badge--neutral tabular-nums">{{ cat.count }}</span>
+                        {% endif %}
+                    </div>
+                </a>
+            {% endfor %}
+        </div>
+    </section>
+{% else %}
+    {% set is_kb_tree = var_cls in ['kb_sidebar', 'docs_sidebar'] %}
+    {% set list_content %}
+        <nav aria-label="{{ title|default('Category navigation')|e('html_attr') }}">
+            <ul class="shop-cat-tree shop-cat-tree--{{ var_cls|e('html_attr') }}">
+                {{ tree_macros.render_nodes(categories, base_prefix, is_kb_tree) }}
+            </ul>
+        </nav>
+    {% endset %}
+
+    {% if wrapped_by_chrome|default(false) %}
+        {{ list_content }}
+    {% else %}
+        <section class="shop-card shop-cat-tree-card">
+            {% if title|default('') != '' %}
+                <h3 class="shop-widget-title">{{ title }}</h3>
+            {% endif %}
+            {{ list_content }}
+        </section>
+    {% endif %}
+{% endif %}

@@ -13,10 +13,11 @@
   @var ?string form_heading
   @var ?string form_subtitle
 #}
+{% set fm_base = base_path ?? shop_base ?? '/cms' %}
 {% set fpub = cms_form_public|default({}) %}
 {% set fkey = fpub.form_key|default('cms_form') %}
 {% set box_id = form_box_id|default('cms-form-box-' ~ fkey) %}
-{% set action_url = form_submit_url|default('/shop/forms/' ~ fkey ~ '/submit') %}
+{% set action_url = form_submit_url|default(fm_base ~ '/forms/' ~ fkey ~ '/submit') %}
 {% set loc = current_locale|default('en') %}
 {% set utm_map = query_utm|default({}) %}
 {% set allowed_utms = fpub.allowed_url_params|default([]) %}

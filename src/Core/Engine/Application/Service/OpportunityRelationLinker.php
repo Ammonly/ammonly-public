@@ -24,7 +24,7 @@ final readonly class OpportunityRelationLinker
         ?string $tablePrefix = null,
         ?SqlOpportunityRelationRepository $repository = null,
     ) {
-        $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix('crm');
+        $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix('workspace');
         $this->repository = $repository ?? new SqlOpportunityRelationRepository();
     }
 
@@ -38,7 +38,7 @@ final readonly class OpportunityRelationLinker
     }
 
     /** @param array<int, array<string, mixed>> $items */
-    public function linkInventoryItems(
+    public function linkLineItems(
         ?PDO $pdo,
         int $opportunityId,
         array $items,

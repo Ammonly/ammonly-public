@@ -14,10 +14,10 @@ use App\Core\Api\Presentation\Controller\GuestPreAuthPreferencesApiController;
 use App\Core\Security\Middleware\CsrfMiddleware;
 use App\Core\Security\Middleware\RateLimiterMiddleware;
 use App\Core\Tier\Presentation\Api\ClusterNodeHandshakeApiController;
-use App\Modules\User\Presentation\Api\AuthApiController;
-use App\Modules\User\Presentation\Api\LocaleApiController;
-use App\Modules\User\Presentation\Api\SsoPublicApiController;
-use App\Modules\User\Presentation\Api\WebAuthnApiController;
+use App\Modules\Workspace\Start\Users\Presentation\Api\AuthApiController;
+use App\Modules\Workspace\Start\Users\Presentation\Api\LocaleApiController;
+use App\Modules\Workspace\Start\Users\Presentation\Api\SsoPublicApiController;
+use App\Modules\Workspace\Start\Users\Presentation\Api\WebAuthnApiController;
 use Closure;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -212,7 +212,10 @@ final readonly class ApiPublicRouteResolver
      */
     public function normalizeApiPath(string $path): string
     {
-        $subNamespaces = ['panel/', 'crm/', 'shop/', 'platform/', 'helpdesk/', 'tenant/', 'client/', 'admin/'];
+        $subNamespaces = array_map(
+            static fn(string $n): string => $n . '/',
+            \App\Core\Tier\Domain\Service\TierRegistry::names()
+        );
 
         foreach ($subNamespaces as $sub) {
             $prefix = self::API_V1_PREFIX . $sub;

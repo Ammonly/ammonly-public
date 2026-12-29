@@ -11,11 +11,7 @@
 (function () {
     const t = (key, fallback) => String((globalThis.AmmonlyUtils?.t || globalThis.t)?.(key) ?? fallback);
 
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+    const escapeHtml = (val) => globalThis.AmmonlyUtils.escapeHtml(val);
 
     function buildConfigurationUrl(routeBase, recordId, state) {
         const cleanId = encodeURIComponent(String(recordId ?? "").replace(/\s+/g, ""));
@@ -110,10 +106,12 @@
         const rawDefault = record.is_default_badge?.raw ?? record.is_default;
 
         if ((cleanMod === "view_templates" || cleanMod === "system_view_templates")
-            && rawViewType === "storefront_theme"
+            && rawViewType === "cms_theme"
             && typeof record.code === "string" && /^[a-z0-9_.-]{2,80}$/i.test(record.code.trim())
         ) {
-            const previewHref = `/shop?shop_theme=${encodeURIComponent(record.code.trim())}`;
+            const cmsRoot = globalThis.AmmonlyUtils?.resolveTierBasePath?.("cms", "/cms");
+            const cmsHome = (typeof cmsRoot === "string" ? cmsRoot : "/cms") || "/";
+            const previewHref = `${cmsHome}?shop_theme=${encodeURIComponent(record.code.trim())}`;
             const previewLbl = escapeHtml(t("Preview storefront", "Preview storefront"));
             quickBtns += `<a class="btn btn-icon btn-ghost-azure btn-sm p-1 rounded" href="${escapeHtml(previewHref)}"`
                 + ` target="_blank" rel="noopener noreferrer" title="${previewLbl}"`
@@ -200,7 +198,8 @@
         const detailHref = escapeHtml(buildRecordUrl(routeBase, recordId, state));
         return `${defaultControls.quickBtns}${quickConfigBtn}` +
             '<button type="button" class="btn btn-icon btn-ghost-secondary btn-sm p-1 rounded" ' +
-            `data-bs-toggle="dropdown" aria-expanded="false" title="${actionsLbl}" ` +
+            'data-bs-toggle="dropdown" data-bs-boundary="viewport" ' +
+            `data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="${actionsLbl}" ` +
             `aria-label="${actionsLbl} #${safeId}"><i class="bi bi-three-dots-vertical fs-5"></i></button>` +
             `<ul class="dropdown-menu dropdown-menu-start shadow-sm border-secondary-subtle p-1">${configMenuItem}` +
             `${defaultControls.menuItem}` +

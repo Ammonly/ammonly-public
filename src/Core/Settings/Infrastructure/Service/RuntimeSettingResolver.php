@@ -16,6 +16,7 @@ use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 use PDOException;
 
@@ -226,9 +227,10 @@ final class RuntimeSettingResolver implements ResettableCacheInterface
             return BoundedLruMap::get(self::$rawCache, $cacheKey);
         }
 
+        $controlPlane = AppTier::controlPlane();
         $raw = self::querySettingValue($effectivePdo, $effectivePrefix . self::SETTINGS_TABLE_SUFFIX, $key);
-        if ($raw === null && $effectivePrefix !== AppTier::panel()->prefix()) {
-            $raw = self::querySettingValue($effectivePdo, AppTier::panel()->coreTable('settings_records'), $key);
+        if ($raw === null && $effectivePrefix !== $controlPlane->prefix()) {
+            $raw = self::querySettingValue($effectivePdo, $controlPlane->coreTable('settings_records'), $key);
         }
         BoundedLruMap::put(self::$rawCache, $cacheKey, $raw, self::MAX_CACHE_ENTRIES, self::class);
 
@@ -266,9 +268,12 @@ final class RuntimeSettingResolver implements ResettableCacheInterface
             return (new TierPrefixResolver())->resolvePrefix();
         }
 
-        $candidate = rtrim($trimmed, '_') . '_';
+        $candidate = strtolower(rtrim($trimmed, '_')) . '_';
 
-        return preg_match('/^[a-z]+_$/', $candidate) === 1 ? $candidate : AppTier::panel()->prefix();
+        return (TierRegistry::isValidPrefix($candidate)
+            || SqlIdentifierValidator::isValid($candidate . self::SETTINGS_TABLE_SUFFIX))
+            ? $candidate
+            : AppTier::controlPlane()->prefix();
     }
 
     private static function querySettingValue(PDO $pdo, string $table, string $key): ?string

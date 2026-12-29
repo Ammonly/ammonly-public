@@ -154,8 +154,10 @@ final readonly class DuplicateCollisionCardFormatter
      */
     private function resolveVisibilityPolicy(string $prefix, PermissionContext $context): array
     {
-        $isShopTier = $prefix === AppTier::shop()->prefix()
-            || $context->actorTierId === AppTier::shop()->tierId();
+        $prefixTier = AppTier::tryFromPrefix($prefix);
+        $actorTier = AppTier::tryFromTierId($context->actorTierId);
+        $isShopTier = ($prefixTier !== null && $prefixTier->hasCapability('cms'))
+            || ($actorTier !== null && $actorTier->hasCapability('cms'));
         $defaultShowOwner = !$isShopTier;
         $defaultTitleVis = $isShopTier ? self::VISIBILITY_NEVER : self::VISIBILITY_AUTHORIZED_ONLY;
 
@@ -296,7 +298,7 @@ final readonly class DuplicateCollisionCardFormatter
     /** @param array<string, mixed> $row */
     private function passesHelpdeskIsolation(string $mod, array $row, PermissionContext $context): bool
     {
-        $bypass = $context->actorTierId !== AppTier::from('helpdesk')->tierId()
+        $bypass = !\App\Core\Tier\Application\Policy\TierAccessPolicy::hasCompanyIsolationForContext($context)
             || ($this->guard?->canView($context, 'all_companies', $mod) ?? false)
             || !array_key_exists('company_id', $row);
 

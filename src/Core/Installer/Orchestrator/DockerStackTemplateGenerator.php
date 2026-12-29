@@ -107,8 +107,11 @@ final readonly class DockerStackTemplateGenerator
 
     private function isForwardedDockerEnvKey(string $key): bool
     {
+        $extra = [
+            'AMMONLY_TRUSTED_PROXIES', 'AMMONLY_TRUST_X_REAL_IP', 'AMMONLY_TIER_KEYS_JSON', 'AMMONLY_TIER_URLS_JSON',
+        ];
         return preg_match('/\AAMMONLY_(?:INGRESS_|PANEL_|EXT_)[A-Z0-9_]{1,48}\z/', $key) === 1
-            || $key === 'AMMONLY_TRUSTED_PROXIES' || $key === 'AMMONLY_TRUST_X_REAL_IP';
+            || in_array($key, $extra, true);
     }
 
     /** @param array<string, string> $vars */
@@ -211,9 +214,9 @@ final readonly class DockerStackTemplateGenerator
             self::YAML_RESTART_UNLESS_STOPPED,
             "    security_opt:\n      - no-new-privileges:true",
             "    command:\n      - --character-set-server=utf8mb4\n      - --collation-server=utf8mb4_unicode_ci\n"
-                . "      - --innodb-snapshot-isolation=OFF\n      - --default-time-zone=Europe/Warsaw",
+                . "      - --innodb-snapshot-isolation=OFF\n      - --default-time-zone=+00:00",
             "    environment:\n      MARIADB_AUTO_UPGRADE: \"1\"\n"
-                . "      MYSQL_ROOT_PASSWORD: \${MYSQL_ROOT_PASSWORD}\n      TZ: Europe/Warsaw",
+                . "      MYSQL_ROOT_PASSWORD: \${MYSQL_ROOT_PASSWORD}\n      TZ: UTC",
             "    healthcheck:\n      test: [\"CMD-SHELL\", "
                 . "\"MYSQL_PWD=\$\$MYSQL_ROOT_PASSWORD mariadb-admin ping -h 127.0.0.1 -uroot --silent\"]\n"
                 . "      interval: 3s\n      timeout: 3s\n      retries: 20",
@@ -242,7 +245,7 @@ final readonly class DockerStackTemplateGenerator
             '    environment:',
             '      AMMONLY_APP_PROFILE: ' . $this->yamlQuote($safeTier),
             '      APP_URL: ' . $this->yamlQuote($appUrl),
-            '      TZ: Europe/Warsaw', '      DB_HOST: db_mysql',
+            '      TZ: UTC', '      DB_HOST: db_mysql',
             '      DB_NAME: ' . $this->yamlQuote($blueprint->dbName),
             '      DB_USER: ' . $this->yamlQuote('usr_' . $safeTier),
             "      DB_PASS: \${{$passVar}}", "      {$passVar}: \${{$passVar}}",
@@ -278,9 +281,7 @@ final readonly class DockerStackTemplateGenerator
 
     /** @param array<string, string> $envVars @return list<string> */
     private function buildAppTierVolumes(
-        DockerTierDescriptor $desc,
-        array $envVars,
-        bool $panelWritableCode,
+        DockerTierDescriptor $desc, array $envVars, bool $panelWritableCode,
     ): array {
         $tier = $desc->name;
         $lockSuffix = $desc->isPanel ? '' : ':ro';
@@ -289,7 +290,7 @@ final readonly class DockerStackTemplateGenerator
             "      - vol_{$tier}_storage:/var/www/html/storage",
             "      - vol_maintenance_lock:/var/www/html/storage/maintenance-lock{$lockSuffix}",
             "      - vol_{$tier}_cluster:/var/www/html/storage/cluster",
-            ...$this->renderSharedCodeMounts($tier, $panelWritableCode),
+            ...$this->renderSharedCodeMounts($desc->isPanel, $panelWritableCode),
             "      - vol_{$tier}_settings:/var/www/html/config/settings:ro",
             '      - ./storage/topology.php:/var/www/html/storage/topology.php:ro',
         ];
@@ -310,23 +311,16 @@ final readonly class DockerStackTemplateGenerator
         if ($desc->mountsExtensions && trim($envVars['AMMONLY_EXT_RO_MOUNT'] ?? '') !== '') {
             $lines[] = '      - ${AMMONLY_EXT_RO_MOUNT}';
         }
-
         return $lines;
     }
 
-    /**
-     * @param list<string> $allEnabledTiers @param array<string, string> $envVars @return list<string>
-     */
+    /** @param list<string> $allEnabledTiers @param array<string, string> $envVars @return list<string> */
     private function buildAppTierExtraEnvLines(
-        DockerTierDescriptor $desc,
-        array $allEnabledTiers,
-        array $envVars,
+        DockerTierDescriptor $desc, array $allEnabledTiers, array $envVars,
     ): array {
         $lines = $this->buildSchemaAndExtensionEnvLines($desc, $envVars);
-        $panelEnabled = false;
         foreach ($allEnabledTiers as $peerTier) {
             $peerDesc = $this->tierResolver->resolveOrFallback($peerTier);
-            $panelEnabled = $panelEnabled || $peerDesc->isPanel;
             if ($desc->isPanel || $peerDesc->name === $desc->name || $peerDesc->isPanel) {
                 $keyName = $peerDesc->tierKeyEnvKey();
                 $lines[] = "      {$keyName}: \${{$keyName}:-}";
@@ -336,10 +330,6 @@ final readonly class DockerStackTemplateGenerator
                 $lines[] = "      {$urlVar}: \${{$urlVar}:-https://ingress/{$peerDesc->routeSegment}}";
             }
         }
-        if (!$desc->isPanel && $panelEnabled) {
-            $lines[] = '      AMMONLY_PANEL_URL: ${AMMONLY_PANEL_URL:-https://ingress/panel}';
-        }
-
         return $lines;
     }
 
@@ -350,23 +340,20 @@ final readonly class DockerStackTemplateGenerator
             '      SQL_PASS_SCHEMA_ADMIN: ${SQL_PASS_SCHEMA_ADMIN}',
             '      AMMONLY_DB_SCHEMA_PASS: ${SQL_PASS_SCHEMA_ADMIN}',
         ] : [];
-        if (!$desc->mountsExtensions) {
-            return $lines;
-        }
-        foreach (array_keys($envVars) as $key) {
-            if (str_starts_with($key, 'AMMONLY_EXT_')) {
-                $lines[] = "      {$key}: \${{$key}}";
+        if ($desc->mountsExtensions) {
+            foreach (array_keys($envVars) as $key) {
+                if (str_starts_with($key, 'AMMONLY_EXT_')) {
+                    $lines[] = "      {$key}: \${{$key}}";
+                }
             }
         }
-
         return $lines;
     }
 
     /** @return list<string> */
-    private function renderSharedCodeMounts(string $tier, bool $panelWritableCode): array
+    private function renderSharedCodeMounts(bool $isPanel, bool $panelWritableCode): array
     {
-        $suffix = ($tier === 'panel' && $panelWritableCode) ? '' : ':ro';
-
+        $suffix = ($isPanel && $panelWritableCode) ? '' : ':ro';
         return array_map(
             static fn(string $dir): string => "      - ./{$dir}:/var/www/html/{$dir}{$suffix}",
             self::SHARED_CODE_DIRS
@@ -392,8 +379,6 @@ final readonly class DockerStackTemplateGenerator
 
     private function yamlQuote(string $value): string
     {
-        $sanitized = str_replace(["\r", "\n", "\0"], '', $value);
-
-        return "'" . str_replace("'", "''", $sanitized) . "'";
+        return "'" . str_replace("'", "''", str_replace(["\r", "\n", "\0"], '', $value)) . "'";
     }
 }

@@ -14,10 +14,14 @@ use App\Core\Memory\Domain\Support\BoundedLruMap;
 use PDO;
 
 /**
- *Bounded cached schema introspection with strict SQL identifier validation.
+ * Bounded cached schema introspection with strict SQL identifier validation.
  *
  * @phpstan-type IndexDef array{unique: bool, type: string, columns: list<string>, sub_part?: bool}
  * @phpstan-type ColDef array{name: string, type: string, is_nullable: bool, default: mixed}
+ * @phpstan-type FullColDef array{
+ *     name: string, type: string, is_nullable: bool, default: mixed,
+ *     has_default: bool, extra: string, comment: string, collation: string, hidden: int
+ * }
  */
 final class SqlTableSchemaHelper implements ResettableCacheInterface
 {
@@ -145,66 +149,58 @@ final class SqlTableSchemaHelper implements ResettableCacheInterface
     }
 
     /**
-     * Every index of the current schema in one statement, for maintenance code that inspects many tables.
-     * Not cached: the callers change indexes and need the state of the database, not of a previous request.
+     * Lists table/view names in the active or named schema (uncached maintenance/DDL pass).
      *
-     * @return array<string, array<string, list<string>>> Index columns in index order, by table and index name.
+     * @return list<string>
      */
-    public static function getSchemaIndexes(PDO $pdo): array
-    {
-        if ((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') {
-            return [];
-        }
-        $stmt = $pdo->query(
-            'SELECT `TABLE_NAME` AS `t`, `INDEX_NAME` AS `i`, `COLUMN_NAME` AS `c` FROM `information_schema`.'
-            . '`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() ORDER BY `TABLE_NAME`, `INDEX_NAME`, `SEQ_IN_INDEX`'
-        );
-        $indexes = [];
-        foreach ($stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [] as $row) {
-            if (is_array($row) && isset($row['t'], $row['i'], $row['c'])) {
-                $indexes[(string) $row['t']][(string) $row['i']][] = (string) $row['c'];
-            }
-        }
-
-        return $indexes;
+    public static function listTables(
+        PDO $pdo,
+        ?string $tableType = null,
+        ?string $databaseName = null,
+        bool $rethrow = false,
+        ?string $driverOverride = null,
+    ): array {
+        return SqlSchemaMaintenanceIntrospector::listTables($pdo, $tableType, $databaseName, $rethrow, $driverOverride);
     }
 
     /**
-     * Every index of the current schema with uniqueness and index type, for maintenance passes.
+     * Introspects full uncached column metadata (`extra`, `comment`, `collation`, SQLite `hidden`).
      *
+     * @return list<FullColDef>
+     */
+    public static function getFullTableColumns(
+        PDO $pdo,
+        string $tableName,
+        bool $rethrow = false,
+        ?string $driverOverride = null,
+    ): array {
+        return SqlSchemaMaintenanceIntrospector::getFullTableColumns($pdo, $tableName, $rethrow, $driverOverride);
+    }
+
+    /**
+     * Preloads all non-generated columns and defaults across every table in the current schema.
+     *
+     * @return array<string, array{columns: list<string>, defaults: array<string, ?string>}>
+     */
+    public static function preloadAllNonGeneratedColumns(PDO $pdo): array
+    {
+        return SqlSchemaMaintenanceIntrospector::preloadAllNonGeneratedColumns($pdo);
+    }
+
+    /**
+     * @return array<string, array<string, list<string>>>
+     */
+    public static function getSchemaIndexes(PDO $pdo): array
+    {
+        return SqlSchemaMaintenanceIntrospector::getSchemaIndexes($pdo);
+    }
+
+    /**
      * @return array<string, array<string, IndexDef>>
      */
     public static function getSchemaIndexDefinitions(PDO $pdo): array
     {
-        if ((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') {
-            return [];
-        }
-        $stmt = $pdo->query(
-            'SELECT `TABLE_NAME` AS `t`, `INDEX_NAME` AS `i`, `NON_UNIQUE` AS `nu`, `INDEX_TYPE` AS `it`, '
-            . '`COLUMN_NAME` AS `c`, `SUB_PART` AS `sp` FROM `information_schema`.`STATISTICS` '
-            . 'WHERE `TABLE_SCHEMA` = DATABASE() ORDER BY `TABLE_NAME`, `INDEX_NAME`, `SEQ_IN_INDEX`'
-        );
-        /** @var array<string, array<string, IndexDef>> $defs */
-        $defs = [];
-        foreach ($stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [] as $row) {
-            if (!is_array($row) || !isset($row['t'], $row['i'], $row['c'])) {
-                continue;
-            }
-            $tbl = (string) $row['t'];
-            $idx = (string) $row['i'];
-            $defs[$tbl][$idx] ??= [
-                'unique'   => ((int) ($row['nu'] ?? 1)) === 0,
-                'type'     => strtoupper((string) ($row['it'] ?? 'BTREE')),
-                'columns'  => [],
-                'sub_part' => false,
-            ];
-            $defs[$tbl][$idx]['columns'][] = (string) $row['c'];
-            if (($row['sp'] ?? null) !== null) {
-                $defs[$tbl][$idx]['sub_part'] = true;
-            }
-        }
-
-        return $defs;
+        return SqlSchemaMaintenanceIntrospector::getSchemaIndexDefinitions($pdo);
     }
 
     /**
@@ -265,22 +261,6 @@ final class SqlTableSchemaHelper implements ResettableCacheInterface
         }
 
         return implode(', ', array_map(static fn(string $c): string => SqlIdentifierValidator::quote($c), $cols));
-    }
-
-    /** @return array<string, mixed>|null */
-    public static function fetchRecordById(PDO $pdo, string $tableName, int $id): ?array
-    {
-        $safeTable = SqlIdentifierValidator::quote($tableName);
-        $cols = array_keys(self::getTableColumns($pdo, $tableName));
-        if ($cols === []) {
-            return null;
-        }
-        $colSql = implode(', ', array_map(static fn(string $c): string => SqlIdentifierValidator::quote($c), $cols));
-        $stmt = $pdo->prepare("SELECT {$colSql} FROM {$safeTable} WHERE `id` = :id LIMIT 1");
-        $stmt->execute([':id' => $id]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        return is_array($row) ? $row : null;
     }
 
     /** @return array<string, ColDef> */
@@ -351,41 +331,11 @@ final class SqlTableSchemaHelper implements ResettableCacheInterface
     /** @param list<string> $columns @return list<string> */
     public static function filterNonBinaryColumns(PDO $pdo, string $tableName, array $columns): array
     {
-        if ($columns === [] || (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') {
-            return $columns;
-        }
-        $stmt = $pdo->query('SHOW FULL COLUMNS FROM ' . SqlIdentifierValidator::quote($tableName));
-        if ($stmt === false) {
-            return $columns;
-        }
-        $bin = [];
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
-            if (is_string($r['Field'] ?? null) && str_ends_with(strtolower((string) ($r['Collation'] ?? '')), '_bin')) {
-                $bin[$r['Field']] = true;
-            }
-        }
-
-        return array_values(array_filter($columns, static fn(string $c): bool => !isset($bin[$c])));
+        return SqlSchemaMaintenanceIntrospector::filterNonBinaryColumns($pdo, $tableName, $columns);
     }
 
     public static function readTableAutoIncrement(PDO $pdo, string $tableName): ?int
     {
-        try {
-            $stmt = $pdo->prepare(
-                'SELECT `AUTO_INCREMENT` FROM `information_schema`.`TABLES` '
-                . 'WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = :tbl LIMIT 1'
-            );
-            if ($stmt === false) {
-                return null;
-            }
-            $stmt->execute([':tbl' => $tableName]);
-            $val = $stmt->fetchColumn();
-
-            return is_numeric($val) ? (int) $val : null;
-        } catch (\Exception $e) {
-            error_log('[SqlTableSchemaHelper] readTableAutoIncrement failed: ' . $e->getMessage());
-
-            return null;
-        }
+        return SqlSchemaMaintenanceIntrospector::readTableAutoIncrement($pdo, $tableName);
     }
 }

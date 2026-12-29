@@ -59,8 +59,9 @@
 <div class="engine-r360-single-row-item{{ has_rel_cols ? ' engine-r360-single-row-item--cols' : '' }}{{
     is_hidden_page ? ' d-none' : '' }}"
      data-r360-paged-row="1"
+     data-sort-primary="{{ primary_txt|e('html_attr') }}"
      {% if track_task %}data-r360-task-row="{{ item.id|default(0)|e('html_attr') }}"{% endif %}>
-    <div class="d-flex align-items-center gap-1.5 min-w-0 {{
+    <div class="d-flex align-items-center gap-2 min-w-0 {{
         has_rel_cols ? 'engine-r360-col-primary' : 'flex-grow-1' }}">
         {% if kind == 'stakeholder' %}
             <span class="engine-r360-row-leading-icon text-primary flex-shrink-0" aria-hidden="true">
@@ -111,6 +112,8 @@
                     : (cell_lbl != '' ? (cell_lbl ~ ': ' ~ cell_txt) : cell_txt) %}
                 <div class="engine-r360-col-cell{{
                     cell.is_numeric|default(false) ? ' engine-r360-col-cell--num' : '' }}"
+                     {% if cell.key|default('') != '' %}data-col-key="{{ cell.key|e('html_attr') }}"{% endif %}
+                     data-sort-val="{{ (is_empty_cell ? '' : cell_txt)|e('html_attr') }}"
                      {% if cell_tip != '' %}title="{{ cell_tip|e('html_attr') }}"{% endif %}>
                     {% if is_status_cell and not is_empty_cell %}
                         <span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle
@@ -148,7 +151,7 @@
                             {% if has_complete %}
                                 <li>
                                     <button type="button"
-                                            class="dropdown-item d-flex align-items-center gap-2 py-1 px-2.5 small"
+                                            class="dropdown-item d-flex align-items-center gap-2 py-1 px-3 small"
                                             data-r360-complete-event="{{ item.id|e('html_attr') }}">
                                         <i class="bi bi-check2-circle text-success" aria-hidden="true"></i>
                                         <span>{{ lbl_done }}</span>
@@ -158,7 +161,7 @@
                             {% if has_email %}
                                 <li>
                                     <button type="button"
-                                            class="dropdown-item d-flex align-items-center gap-2 py-1 px-2.5 small"
+                                            class="dropdown-item d-flex align-items-center gap-2 py-1 px-3 small"
                                             data-r360-action="compose-email"
                                             data-presentation="modal"
                                             data-email-to="{{ email_val|e('html_attr') }}"
@@ -172,7 +175,7 @@
                             {% if has_phone %}
                                 <li>
                                     <a href="tel:{{ phone_val|e('html_attr') }}"
-                                       class="dropdown-item d-flex align-items-center gap-2 py-1 px-2.5 small">
+                                       class="dropdown-item d-flex align-items-center gap-2 py-1 px-3 small">
                                         <i class="bi bi-telephone text-success" aria-hidden="true"></i>
                                         <span class="text-truncate">{{ lbl_call }} ({{ phone_val }})</span>
                                     </a>
@@ -181,7 +184,7 @@
                             {% if has_edit %}
                                 <li>
                                     <a href="{{ edit_url|e('html_attr') }}"
-                                       class="dropdown-item d-flex align-items-center gap-2 py-1 px-2.5 small">
+                                       class="dropdown-item d-flex align-items-center gap-2 py-1 px-3 small">
                                         <i class="bi bi-pencil text-primary" aria-hidden="true"></i>
                                         <span>{{ lbl_edit }}</span>
                                     </a>
@@ -190,7 +193,7 @@
                             {% if has_open %}
                                 <li>
                                     <a href="{{ item_url|e('html_attr') }}"
-                                       class="dropdown-item d-flex align-items-center gap-2 py-1 px-2.5 small">
+                                       class="dropdown-item d-flex align-items-center gap-2 py-1 px-3 small">
                                         <i class="bi bi-box-arrow-up-right text-body-secondary" aria-hidden="true"></i>
                                         <span>{{ lbl_open }}</span>
                                     </a>

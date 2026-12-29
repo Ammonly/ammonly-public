@@ -72,8 +72,8 @@ final class BaselineSsoAndWebAuthnMethodRegistrar
             accessLevel: ApiAccessLevel::Public, allowedTiers: $allTiers
         ));
         $catalog->register(new ApiMethodDefinition(
-            'shop.auth.mfa_verify', 'POST', '/api/v1/shop/auth/mfa-verify', 'Shop',
-            accessLevel: ApiAccessLevel::Public, allowedTiers: [AppTier::from('shop')]
+            'cms.auth.mfa_verify', 'POST', '/api/v1/cms/auth/mfa-verify', 'CMS',
+            accessLevel: ApiAccessLevel::Public, allowedTiers: [AppTier::from('cms')]
         ));
     }
 

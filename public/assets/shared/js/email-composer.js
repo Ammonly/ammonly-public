@@ -94,12 +94,6 @@
         return container;
     }
 
-    function prefixUrl(path) {
-        return typeof root.AmmonlyUtils?.prefixPath === "function"
-            ? root.AmmonlyUtils.prefixPath(path)
-            : path;
-    }
-
     /**
      * Opens the Compose Drawer and loads composition template for recipient.
      *
@@ -111,19 +105,18 @@
         const win = root.AmmonlyEmailComposerWindow;
         const container = win ? win.resolveComposeContainer() : resolveFallbackComposeContainer();
         const params = buildComposeParams(normalizeComposeOptions(opts));
+        const composeUrl = (root.AmmonlyUtils?.prefixPath?.("/htmx/mail/compose") || "/htmx/mail/compose")
+            + "?" + params.toString();
 
         try {
-            const res = await globalThis.AmmonlyApiClient.raw(prefixUrl("/htmx/mail/compose?" + params.toString()), {
-                headers: { "X-Requested-With": "XMLHttpRequest" },
-            });
+            const res = await globalThis.AmmonlyApiClient.raw(composeUrl, { headers: {} });
             const ct = (res.headers?.get?.("content-type") || "").toLowerCase();
             if (!res.ok || (ct && !ct.includes("text/html"))) {
                 root.showToast?.(__t("Failed to load mail compose modal."), "danger");
                 return;
             }
 
-            container.innerHTML = await res.text();
-            root.htmx?.process(container);
+            globalThis.AmmonlyDom.swapServerFragment(container, await res.text(), { dispatchAfterSwap: false });
 
             root.AmmonlyEmailComposerForm?.initComposerControls(container);
             root.AmmonlyEmailComposerForm?.focusFirstComposerField(container);
@@ -199,7 +192,7 @@
         if (!panel) {
             return;
         }
-        panel.outerHTML = html;
+        globalThis.AmmonlyDom.replaceServerFragment(panel, html, { dispatchAfterSwap: false });
         const updated = document.getElementById("ticket-linked-emails-panel");
         if (updated) {
             root.htmx?.process(updated);
@@ -210,9 +203,9 @@
         if (ticketId <= 0 || !document.getElementById("ticket-linked-emails-panel")) {
             return;
         }
-        globalThis.AmmonlyApiClient.raw(prefixUrl("/htmx/engine/tickets/" + ticketId + "/emails"), {
-            headers: { "X-Requested-With": "XMLHttpRequest" },
-        })
+        const rawEndpoint = "/htmx/engine/tickets/" + ticketId + "/emails";
+        const endpoint = root.AmmonlyUtils?.prefixPath?.(rawEndpoint) || rawEndpoint;
+        globalThis.AmmonlyApiClient.raw(endpoint, { headers: {} })
             .then(function (res) {
                 const ct = (res.headers?.get?.("content-type") || "").toLowerCase();
                 if (!res.ok || (ct && !ct.includes("text/html"))) {

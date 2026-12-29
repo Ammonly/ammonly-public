@@ -25,11 +25,12 @@
         status: ''
     };
 
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+    const escapeHtml = (val) => {
+        if (globalThis.AmmonlyUtils?.escapeHtml) return globalThis.AmmonlyUtils.escapeHtml(val);
+        const box = { innerHTML: "" };
+        globalThis.AmmonlyDom.setChildren(box, [String(val ?? "")]);
+        return box.innerHTML;
+    };
 
     function bindColumnFilters(onFilterApply) {
         const filterInputs = document.querySelectorAll('.picklist-col-filter');
@@ -121,8 +122,12 @@
         clearDomNode(tbody);
 
         if (values.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-secondary">' +
-                '<i class="bi bi-inbox fs-2 d-block mb-1"></i>No picklist values defined.</td></tr>';
+            globalThis.AmmonlyDom.emptyState(tbody, {
+                colSpan: 6,
+                icon: 'bi bi-inbox fs-2 d-block mb-1',
+                message: 'No picklist values defined.',
+                className: 'text-center py-4 text-secondary',
+            });
             return;
         }
 
@@ -201,7 +206,7 @@
                 + `<i class="bi bi-lock-fill me-1"></i>${escapeHtml(__t("Locks Record"))}</span>`;
         }
 
-        tr.innerHTML = `
+        globalThis.AmmonlyDom.setSanitizedHtml(tr, `
             ${handleHtml}
             <td class="fw-semibold py-2">
                 <div class="d-flex align-items-center gap-2">
@@ -220,7 +225,7 @@
             <td class="text-center py-2">${defaultHtml}</td>
             <td class="text-center py-2">${statusHtml}</td>
             ${renderActionsColumn(item, isSystem)}
-        `;
+        `);
 
         return tr;
     }

@@ -52,7 +52,7 @@ final class SystemHotfixConsoleCommand extends Command
                 'profile',
                 'p',
                 InputOption::VALUE_REQUIRED,
-                'Target tier (panel, helpdesk, crm, shop)',
+                'Target tier (panel, workspace, cms)',
                 'panel'
             )
             ->addOption('sha256', null, InputOption::VALUE_REQUIRED, 'Optional expected SHA-256 for URL fetch', '')

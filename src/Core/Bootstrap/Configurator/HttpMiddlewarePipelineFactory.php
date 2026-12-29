@@ -84,9 +84,9 @@ final readonly class HttpMiddlewarePipelineFactory
         $middlewareFactory = new MiddlewareFactory($container);
         $tier = $this->activeTier ?? (new TierPrefixResolver())->resolveTier();
         $defaultScope = match ($tier->value) {
-            ScopeResolverMiddleware::SCOPE_PANEL => ScopeResolverMiddleware::SCOPE_PANEL,
-            ScopeResolverMiddleware::SCOPE_CRM   => ScopeResolverMiddleware::SCOPE_CRM,
-            default                              => $tier->value,
+            ScopeResolverMiddleware::SCOPE_PANEL     => ScopeResolverMiddleware::SCOPE_PANEL,
+            ScopeResolverMiddleware::SCOPE_WORKSPACE => ScopeResolverMiddleware::SCOPE_WORKSPACE,
+            default                                  => $tier->value,
         };
         $scopeMiddleware = new ScopeResolverMiddleware($defaultScope);
         $trustedProxyMiddleware = TrustedProxyMiddleware::fromEnvironment();

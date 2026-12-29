@@ -25,9 +25,8 @@ final readonly class SqlOnDemandInboxProjectionRepository
 
     /** @var list<string> Natural unique/correlation columns checked to avoid duplicate inserts on On-Demand tiers. */
     private const array CORRELATION_COLUMNS = [
-        'crm_order_id', 'order_number', 'crm_quote_id', 'quote_number', 'crm_invoice_id', 'invoice_number',
-        'crm_contract_id', 'crm_project_id', 'crm_ticket_id', 'crm_inquiry_id', 'inquiry_number',
-        'crm_delivery_id', 'crm_sold_item_id', 'crm_contact_id', 'crm_company_id', 'event_uuid',
+        'order_number', 'quote_number', 'invoice_number', 'contract_no', 'ticket_no',
+        'complaint_number', 'return_number', 'inquiry_number', 'sold_item_no', 'event_uuid',
     ];
 
     public function __construct(private PDO $pdo, private ?string $storageRoot = null)
@@ -131,7 +130,7 @@ final readonly class SqlOnDemandInboxProjectionRepository
         $rowValues = [
             'resource_uuid' => $resourceUuid, 'grant_selector' => $grantSelector,
             'grant_kind' => trim((string) ($payload['grant_kind'] ?? 'document_access')),
-            'source_tier' => trim((string) ($payload['source_tier'] ?? 'crm')),
+            'source_tier' => trim((string) ($payload['source_tier'] ?? 'workspace')),
             'source_module' => trim((string) ($payload['source_module'] ?? 'documents')),
             'source_record_id' => max(0, (int) ($payload['source_record_id'] ?? 0)),
             'title' => mb_substr(trim((string) ($payload['title'] ?? 'Shared Resource')), 0, 255),
@@ -194,12 +193,12 @@ final readonly class SqlOnDemandInboxProjectionRepository
         } else {
             unset($record['thread_token']);
         }
-        $crmProdId = (int) ($record['_crm_product_id'] ?? 0);
+        $sku = trim((string) ($record['_product_sku'] ?? ''));
         $prodTbl = $tier->moduleTable('products');
-        if ($crmProdId > 0 && SqlTableSchemaHelper::hasColumn($this->pdo, $prodTbl, 'crm_product_id')) {
+        if ($sku !== '' && SqlTableSchemaHelper::hasColumn($this->pdo, $prodTbl, 'sku')) {
             $qProd = SqlIdentifierValidator::quote($prodTbl);
-            $stmt = $this->pdo->prepare("SELECT `id` FROM {$qProd} WHERE `crm_product_id` = :cpid LIMIT 1");
-            $stmt->execute([':cpid' => $crmProdId]);
+            $stmt = $this->pdo->prepare("SELECT `id` FROM {$qProd} WHERE `sku` = :sku LIMIT 1");
+            $stmt->execute([':sku' => $sku]);
             $pid = (int) $stmt->fetchColumn();
             $stmt->closeCursor();
             if ($pid > 0) {
@@ -219,15 +218,14 @@ final readonly class SqlOnDemandInboxProjectionRepository
         $qMsg = SqlIdentifierValidator::quote($msgTbl);
         $this->pdo->prepare("DELETE FROM {$qMsg} WHERE `chat_id` = :cid")->execute([':cid' => $chatId]);
         $ins = $this->pdo->prepare(
-            "INSERT INTO {$qMsg} (`chat_id`, `sender_type`, `sender_name`, `message`, `crm_message_id`, `created_at`) "
-            . 'VALUES (:cid, :st, :sn, :msg, :cmid, :cat)'
+            "INSERT INTO {$qMsg} (`chat_id`, `sender_type`, `sender_name`, `message`, `created_at`) "
+            . 'VALUES (:cid, :st, :sn, :msg, :cat)'
         );
         foreach ($messages as $m) {
             $ins->execute([
                 ':cid' => $chatId, ':st' => ($m['sender_type'] ?? '') === 'agent' ? 'agent' : 'customer',
                 ':sn' => mb_substr(trim((string) ($m['sender_name'] ?? 'Customer')), 0, 128) ?: 'Customer',
                 ':msg' => (string) ($m['message'] ?? ''),
-                ':cmid' => isset($m['id']) && (int) $m['id'] > 0 ? (int) $m['id'] : null,
                 ':cat' => trim((string) ($m['created_at'] ?? '')) ?: gmdate(self::TS_MICRO),
             ]);
         }

@@ -16,8 +16,8 @@
   @var array|null cron_job          CRON background task metadata.
 #}
 {% set cur_step = active_step|default(2) %}
-{% set src_tier = (selected_module.source_tier|default(source_tier|default(profile.sourceTier|default('crm')))) %}
-{% set dst_tier = (selected_module.target_tier|default(target_tier|default(profile.targetTier|default('helpdesk')))) %}
+{% set src_tier = (selected_module.source_tier|default(source_tier|default(profile.sourceTier|default('workspace')))) %}
+{% set dst_tier = (selected_module.target_tier|default(target_tier|default(profile.targetTier|default('cms')))) %}
 <div class="d-flex flex-column h-100 bg-body text-body overflow-hidden">
     {# 1. Top Header & Profile Status #}
     <header class="p-3 border-bottom bg-body-tertiary

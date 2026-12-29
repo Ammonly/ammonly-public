@@ -106,7 +106,7 @@ final readonly class SystemTokenAndSettingsInitializer
             ':k' => SystemSerialNumberGenerator::SETTING_KEY,
             ':v' => $serial,
             ':d' => 'Unique immutable system installation serial number',
-            ':u' => 'App\\Modules\\Admin\\Updates\\Application\\Service\\SystemUpdatesApplicationService',
+            ':u' => 'App\\Modules\\Panel\\Server\\Updates\\Application\\Service\\SystemUpdatesApplicationService',
         ]);
 
         return $this->readExistingSerialNumber($pdo, $quotedTable) ?? $serial;
@@ -207,14 +207,15 @@ final readonly class SystemTokenAndSettingsInitializer
         $quotedTable = SqlIdentifierValidator::quote($prefix . 'core_settings_records');
         $mapUrl = (string) ($config['maps']['api_url'] ?? '');
         $mapKey = (string) ($config['maps']['api_key'] ?? '');
+        $mapClient = 'App\\Modules\\Workspace\\Desk\\Maps\\Infrastructure\\Client\\AmmonlyMapApiClient';
 
         $sql = $driver === 'sqlite'
             ? "INSERT OR REPLACE INTO {$quotedTable} "
                 . self::SETTINGS_COLS_BASE
-                . "VALUES (:k, :v, :d, 'maps', 'App\\Modules\\Map\\Infrastructure\\Client\\AmmonlyMapApiClient', 1, 1)"
+                . "VALUES (:k, :v, :d, 'maps', '{$mapClient}', 1, 1)"
             : "INSERT INTO {$quotedTable} "
                 . self::SETTINGS_COLS_BASE
-                . "VALUES (:k, :v, :d, 'maps', 'App\\Modules\\Map\\Infrastructure\\Client\\AmmonlyMapApiClient', 1, 1) "
+                . "VALUES (:k, :v, :d, 'maps', '{$mapClient}', 1, 1) "
                 . 'ON DUPLICATE KEY UPDATE `setting_value` = VALUES(`setting_value`)';
 
         $mapStmt = $pdo->prepare($sql);

@@ -145,6 +145,8 @@ final readonly class Relation360RowProjector
 
         $modLabel = trim((string) ($def['target_module_label'] ?? ''));
 
+        $maxItems = max(5, (int) ($def['_max_items'] ?? 100));
+
         return [
             'name'             => (string) ($def['name'] ?? $targetMod),
             'label'            => $modLabel !== '' ? $modLabel : (string) ($def['label'] ?? ucfirst($targetMod)),
@@ -158,7 +160,7 @@ final readonly class Relation360RowProjector
             'total_amount'     => $hasAmount ? round($totalAmount, 2) : null,
             'total_hours'      => $hasHours ? round($totalHours, 2) : null,
             'items'            => array_slice($authorized, 0, 5),
-            'all_items'        => array_slice($authorized, 0, 100),
+            'all_items'        => array_slice($authorized, 0, $maxItems),
         ];
     }
 

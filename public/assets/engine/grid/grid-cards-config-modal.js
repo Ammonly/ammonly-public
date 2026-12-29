@@ -13,17 +13,9 @@
     const SENTINEL_NONE = "none";
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
-    function prefixUrl(rawPath) {
-        return typeof globalThis.AmmonlyUtils?.prefixPath === "function"
-            ? globalThis.AmmonlyUtils.prefixPath(rawPath)
-            : rawPath;
-    }
+    const prefixPath = (rawPath) => globalThis.AmmonlyUtils.prefixPath(rawPath);
 
     const showToast = (type, msg = "", title = "") =>
         (globalThis.AmmonlyUtils?.showToast || globalThis.showToast
@@ -129,7 +121,7 @@
     }
 
     async function postCardConfig(url, bodyObj) {
-        const res = await globalThis.AmmonlyApiClient.raw(prefixUrl(url), {
+        const res = await globalThis.AmmonlyApiClient.raw(prefixPath(url), {
             method: "POST",
             credentials: "same-origin",
             headers: {
@@ -264,9 +256,9 @@
         }
         try {
             const res = await globalThis.AmmonlyApiClient.raw(
-                prefixUrl(`/api/v1/engine/${moduleName}/filters/${filterId}/cards-modal`), {
+                prefixPath(`/api/v1/engine/${moduleName}/filters/${filterId}/cards-modal`), {
                 credentials: "same-origin",
-                headers: { "Accept": "text/html", "X-Requested-With": "XMLHttpRequest" },
+                headers: { "Accept": "text/html" },
             });
             if (!res.ok) {
                 throw new Error(`HTTP ${res.status}`);
@@ -277,9 +269,7 @@
             if (prevEl && ModalApi) {
                 ModalApi.getInstance(prevEl)?.dispose();
             }
-            container.innerHTML = globalThis.trustedTypes?.defaultPolicy
-                ? globalThis.trustedTypes.defaultPolicy.createHTML(html)
-                : html;
+            globalThis.AmmonlyDom.swapServerFragment(container, html, { dispatchAfterSwap: false });
             const modalEl = document.getElementById("modal-customize-cards");
             if (!modalEl || !ModalApi) {
                 return;

@@ -93,9 +93,8 @@ final readonly class TierScopedSuperuserGuard
         $clean = strtolower(trim($module));
         $coreTiers = [
             AppTier::from('panel')->value,
-            AppTier::from('helpdesk')->value,
-            AppTier::from('crm')->value,
-            AppTier::from('shop')->value,
+            AppTier::from('workspace')->value,
+            AppTier::from('cms')->value,
         ];
         if (
             $clean === ''
@@ -174,8 +173,9 @@ final readonly class TierScopedSuperuserGuard
         if ($context->actorTierId === AppTier::from('panel')->tierId()) {
             return true;
         }
+        $actorTier = AppTier::tryFromTierId($context->actorTierId);
         $allowedNonPanelView = !in_array($view, self::RESTRICTED_VIEWS, true)
-            || ($view === 'all_companies' && $context->actorTierId === AppTier::from('helpdesk')->tierId());
+            || ($view === 'all_companies' && $actorTier !== null && $actorTier->hasCapability('company_isolation'));
         $targetModule = ($module !== null && $module !== '') ? $module : $view;
 
         return $allowedNonPanelView && $this->isModuleInActorTier($targetModule, $context);

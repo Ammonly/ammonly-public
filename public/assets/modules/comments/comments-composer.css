@@ -110,7 +110,7 @@
 }
 
 .comments-emoji-palette {
-    z-index: 1060;
+    z-index: var(--am-z-popover);
     min-width: auto;
     padding: 6px;
     background-color: var(--tblr-bg-surface, var(--tblr-card-bg, #ffffff));

@@ -63,7 +63,7 @@ final readonly class SystemClusterAndInstancesRouteGroup
         }
         if ($path === self::PATH_TEMPLATE_CLONE && $this->viewTemplateCloneApi !== null) {
             return $req->getMethod() === 'POST'
-                ? $this->viewTemplateCloneApi->cloneStorefrontTheme($req, $ctx)
+                ? $this->viewTemplateCloneApi->cloneCmsTheme($req, $ctx)
                 : $this->factory->createResponse(405);
         }
 

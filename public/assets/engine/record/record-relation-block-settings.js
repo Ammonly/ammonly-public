@@ -13,45 +13,34 @@
     function notify(msg, type = "success") {
         (globalThis.AmmonlyUtils?.showToast || globalThis.showToast)?.(type, msg);
     }
-
     const csrfHeader = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
-
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
     function prefixPath(rawPath, el) {
-        if (globalThis.AmmonlyUtils?.prefixPath) return globalThis.AmmonlyUtils.prefixPath(rawPath);
-        const base = el?.dataset?.basePath || document.body?.dataset?.basePath || "";
-        return base && !rawPath.startsWith(`${base}/`) ? `${base}${rawPath}` : rawPath;
+        let scoped = String(el?.dataset?.basePath || "").trim();
+        while (scoped.endsWith("/")) scoped = scoped.slice(0, -1);
+        const globalBase = globalThis.AmmonlyUtils.resolveBasePath();
+        if (scoped && scoped !== globalBase) {
+            return rawPath.startsWith(`${scoped}/`) || rawPath === scoped ? rawPath : `${scoped}${rawPath}`;
+        }
+        return globalThis.AmmonlyUtils.prefixPath(rawPath);
     }
-
     function refreshSurface() {
         const nav = globalThis.AmmonlySurfaceNavigator;
         const curUrl = (globalThis.location?.pathname || "/") + (globalThis.location?.search || "");
         if (document.getElementById?.("ammonly-workspace-outlet") && typeof nav?.navigateWorkspace === "function") {
             nav.navigateWorkspace(curUrl, { pushHistory: false, skipDirtyCheck: true });
-        } else {
-            globalThis.location?.reload?.();
-        }
+        } else globalThis.location?.reload?.();
     }
-
     function mkEl(tag, cls = "", text = null) {
-        const el = document.createElement(tag);
-        if (cls) el.className = cls;
+        const el = Object.assign(document.createElement(tag), cls ? { className: cls } : {});
         if (text !== null) el.textContent = text;
         return el;
     }
 
     function collectExpandedBlockKeys(workspaceEl) {
-        const keys = [];
-        (workspaceEl?.querySelectorAll?.(".js-r360-collapse-btn[data-block-key]") || []).forEach((btn) => {
-            if (btn.getAttribute("aria-expanded") === "true" && btn.dataset.blockKey) {
-                keys.push(btn.dataset.blockKey);
-            }
-        });
-        return keys;
+        return Array.from(workspaceEl?.querySelectorAll?.(".js-r360-collapse-btn[data-block-key]") || [])
+            .filter((btn) => btn.getAttribute("aria-expanded") === "true" && btn.dataset.blockKey)
+            .map((btn) => btn.dataset.blockKey);
     }
 
     function persistExpandedBlocks(workspaceEl) {
@@ -96,22 +85,18 @@
     }
 
     function toggleMoreOverflowSection(btn) {
-        const wrap = btn?.closest?.(".engine-r360-more-section");
-        const container = wrap?.querySelector?.(".js-r360-more-container");
+        const container = btn?.closest?.(".engine-r360-more-section")?.querySelector?.(".js-r360-more-container");
         if (!container) return;
         const nextOpen = container.classList.contains("d-none");
         container.classList.toggle("d-none", !nextOpen);
         btn.setAttribute("aria-expanded", nextOpen ? "true" : "false");
         const icon = btn.querySelector?.(".js-r360-more-icon");
-        if (icon) {
-            icon.className = nextOpen ? "bi bi-chevron-up js-r360-more-icon" : "bi bi-chevron-down js-r360-more-icon";
-        }
+        if (icon) icon.className = `bi ${nextOpen ? "bi-chevron-up" : "bi-chevron-down"} js-r360-more-icon`;
         const labelEl = btn.querySelector?.(".js-r360-more-text");
         if (labelEl) {
-            const count = btn.dataset.moreCount || "0";
             labelEl.textContent = nextOpen
                 ? (btn.dataset.labelLess || __t("r360_show_less_relations"))
-                : `${btn.dataset.labelMore || __t("r360_more_relations")} (${count})`;
+                : `${btn.dataset.labelMore || __t("r360_more_relations")} (${btn.dataset.moreCount || "0"})`;
         }
     }
 
@@ -155,13 +140,13 @@
 
     function buildColumnsChecklist(settings, activeColumns) {
         const wrap = mkEl("div");
-        const hdrRow = mkEl("div", "hstack justify-content-between align-items-center gap-2 mb-0.5");
+        const hdrRow = mkEl("div", "hstack justify-content-between align-items-center gap-2 mb-1");
         hdrRow.appendChild(mkEl("div", "fs-xs fw-semibold text-body-secondary", __t("r360_block_columns_label")));
         hdrRow.appendChild(mkEl(
             "span", "badge bg-secondary-subtle text-secondary-emphasis fs-xs js-blk-col-counter", "0 / 3"
         ));
         wrap.appendChild(hdrRow);
-        wrap.appendChild(mkEl("div", "text-body-secondary fs-xs mb-1.5", __t("r360_block_columns_hint")));
+        wrap.appendChild(mkEl("div", "text-body-secondary fs-xs mb-2", __t("r360_block_columns_hint")));
         const grid = mkEl("div", "engine-fld-cust-grid");
         const activeSet = new Set(activeColumns || []);
         (settings.available_columns || []).forEach((col) => {
@@ -201,7 +186,7 @@
         header.appendChild(titleWrap);
         header.appendChild(closeX);
 
-        const body = mkEl("div", "modal-body p-3 vstack gap-2.5");
+        const body = mkEl("div", "modal-body p-3 vstack gap-2");
         const filterOpts = [
             { value: "0", label: __t("r360_block_filter_all") },
             ...(settings.filters || []).map((f) => ({ value: String(f.id), label: f.label })),
@@ -237,6 +222,14 @@
             colsWrap.addEventListener("change", () => syncColumnCheckboxLimit(modalEl));
             body.appendChild(colsWrap);
         }
+        const ctrlSwitch = mkEl("label", "form-check form-switch d-flex align-items-center gap-2 m-0 pt-1");
+        const ctrlChk = Object.assign(mkEl("input", "form-check-input m-0"), {
+            type: "checkbox", checked: Boolean(activeCfg.show_controls),
+        });
+        ctrlChk.dataset.blkRole = "show-controls";
+        ctrlSwitch.appendChild(ctrlChk);
+        ctrlSwitch.appendChild(mkEl("span", "fs-xs text-body", __t("r360_block_show_controls_label")));
+        body.appendChild(ctrlSwitch);
 
         const footer = mkEl("div", "modal-footer border-top py-2 px-3 bg-body-tertiary justify-content-between");
         const resetBtn = mkEl("button", "btn btn-sm btn-ghost-danger", __t("Reset to default"));
@@ -306,12 +299,19 @@
             const allConfigs = collectAllBlockConfigsFromDom(workspaceEl);
             const selectedCols = Array.from(modalEl.querySelectorAll?.(".js-blk-col-check:checked") || [])
                 .map((c) => c.value).slice(0, 3);
-            allConfigs[targetMod] = {
+            const prevCfg = allConfigs[targetMod] || activeCfg || {};
+            const nextEntry = {
                 filter_id: Number.parseInt(filterSelect.value || "0", 10) || 0,
                 status: modalEl.querySelector?.('[data-blk-role="status"]')?.value || "",
                 limit: Number.parseInt(modalEl.querySelector?.('[data-blk-role="limit"]')?.value || "5", 10) || 5,
                 columns: selectedCols,
             };
+            if (modalEl.querySelector?.('[data-blk-role="show-controls"]')?.checked) nextEntry.show_controls = true;
+            if (prevCfg.sort_by) {
+                nextEntry.sort_by = prevCfg.sort_by;
+                nextEntry.sort_dir = prevCfg.sort_dir || "asc";
+            }
+            allConfigs[targetMod] = nextEntry;
             const res = await globalThis.AmmonlyApiClient.raw(endpoint, {
                 method: "PUT",
                 headers: {

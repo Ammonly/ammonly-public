@@ -15,7 +15,7 @@ use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
-use App\Modules\Automation\Queue\Domain\Repository\QueueRepositoryInterface;
+use App\Modules\Panel\Automation\Queue\Domain\Repository\QueueRepositoryInterface;
 
 /**
  * Coordinates metadata lookups, readable field filtering, and background import job queueing for DataExchange UI.

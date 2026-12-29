@@ -8,6 +8,8 @@ namespace App\Core\ModuleBuilder\Domain\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Domain\Model\UiTypeId;
+
 /**
  * Raw metadata catalog definitions for all 54 canonical system UiTypes (`1001..9001`).
  *
@@ -54,7 +56,7 @@ final class UiTypeCatalogDefinitions
     }
 
     /**
-     * @param array{id: int, cat: string, icon: string, sql: string} $meta
+     * @param array{id: int, cat: string, icon: string, sql?: string} $meta
      * @return array<string, mixed>
      */
     private static function entry(
@@ -64,14 +66,16 @@ final class UiTypeCatalogDefinitions
         string $desc,
         ?string $placeholder = null
     ): array {
+        $uiType = UiTypeId::from($meta['id']);
+
         return [
-            'id'                   => $meta['id'],
+            'id'                   => $uiType->value,
             'category'             => $meta['cat'],
             'category_label'       => self::CATEGORY_LABELS[$meta['cat']] ?? $meta['cat'],
             'name'                 => $name,
             'label'                => $label,
             'icon'                 => $meta['icon'],
-            'sql_type'             => $meta['sql'],
+            'sql_type'             => $meta['sql'] ?? $uiType->defaultSqlType(),
             'description'          => $desc,
             'default_placeholder'  => $placeholder,
             'supports_placeholder' => $placeholder !== null,

@@ -14,6 +14,7 @@ use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Module\Domain\Contract\CrudModuleManifestInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierManifestModuleDiscoverer;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 
@@ -25,7 +26,7 @@ final readonly class TierAccessPolicy
 {
     /** @var array<string, string> Canonical module slug aliases shared across tiers. */
     private const array GLOBAL_MODULE_ALIASES = [
-        'system_users' => 'users', 'structure' => 'system_structure', 'pages' => 'shop_pages',
+        'system_users' => 'users', 'structure' => 'system_structure', 'pages' => 'cms_pages',
         'menu' => 'system_menu', 'modules' => 'system_modules', 'fields' => 'system_fields',
         'sections' => 'system_sections', 'filters' => 'system_filters', 'picklists' => 'system_picklists',
         'tags' => 'system_tags', 'uitypes' => 'system_uitypes', 'prefixes' => 'system_prefixes',
@@ -41,12 +42,12 @@ final readonly class TierAccessPolicy
         'usermailboxes' => 'user_mailboxes', 'mail' => 'webmail', 'accounts' => 'companies',
     ];
 
-    /** @var array<string, string> Storefront-specific aliases mapped on `storefront` tiers. */
-    private const array STOREFRONT_MODULE_ALIASES = [
-        'orders' => 'shop_orders', 'order' => 'shop_orders', 'cart' => 'shop_cart',
-        'checkout' => 'shop_checkout', 'products' => 'shop_products', 'services' => 'shop_services',
-        'shop' => 'shop_catalog', 'store' => 'shop_catalog', 'product_variants' => 'shop_products',
-        'product_attributes' => 'shop_products', 'product_media' => 'shop_products',
+    /** @var array<string, string> CMS/E-Commerce module aliases mapped on `cms` capability tiers. */
+    private const array CMS_MODULE_ALIASES = [
+        'orders' => 'cms_orders', 'order' => 'cms_orders', 'cart' => 'cms_cart',
+        'checkout' => 'cms_checkout', 'products' => 'cms_products', 'services' => 'cms_services',
+        'shop' => 'cms_catalog', 'store' => 'cms_catalog', 'product_variants' => 'cms_products',
+        'product_attributes' => 'cms_products', 'product_media' => 'cms_products',
     ];
 
     /** @var list<string> API path prefixes restricted strictly to `control_plane` tiers. */
@@ -60,34 +61,26 @@ final readonly class TierAccessPolicy
 
     /** @var list<string> API path prefixes restricted to `control_plane` or `commerce_catalog` tiers. */
     private const array COMMERCE_API_PREFIXES = [
-        '/api/v1/tax', '/api/v1/currencies', '/api/v1/inventory', '/api/v1/discounts',
+        '/api/v1/tax', '/api/v1/currencies', '/api/v1/line-items', '/api/v1/discounts',
         '/api/v1/quotes', '/api/v1/inquiries', '/api/v1/carts',
     ];
 
     /** @var list<string> Exact sales/pricing conversion endpoints restricted to `sales_conversions`. */
     private const array SALES_CONVERSION_EXACT_ROUTES = [
         '/api/v1/quotes/convert-to-order',
-        '/api/v1/inventory/calculate',
+        '/api/v1/line-items/calculate',
     ];
 
     public static function hasCapability(AppTier $tier, string $capability): bool
     {
         $desc = TierRegistry::descriptor($tier->value);
-        $direct = $desc !== null ? $desc->hasCapability($capability) : match ($capability) {
-            'control_plane', 'admin' => $tier->value === 'panel',
-            'storefront', 'shop' => $tier->value === 'shop',
-            'helpdesk', 'support', 'tickets' => $tier->value === 'helpdesk',
-            'company_isolation' => true,
-            'crm', 'sales', 'commerce_catalog', 'sales_conversions', 'dav' => $tier->value === 'crm',
-            default => false,
-        };
-        if ($direct) {
-            return true;
-        }
+        $direct = $desc !== null ? $desc->hasCapability($capability) : ($capability === 'company_isolation');
 
-        return ($capability === 'commerce_catalog' || $capability === 'sales_conversions')
+        return $direct || (
+            ($capability === 'commerce_catalog' || $capability === 'sales_conversions')
             && $desc !== null
-            && $desc->hasCapability('sales');
+            && $desc->hasCapability('sales')
+        );
     }
 
     public static function hasCompanyIsolationForContext(PermissionContext $ctx): bool
@@ -109,16 +102,27 @@ final readonly class TierAccessPolicy
     /** Fails closed (`true`) when a table prefix has no registered tier descriptor. */
     public static function hasCompanyIsolationForPrefix(string $prefix): bool
     {
+        if (trim($prefix) === '') {
+            return false;
+        }
         $tier = AppTier::tryFromPrefix($prefix);
 
         return $tier === null || self::hasCapability($tier, 'company_isolation');
+    }
+
+    /** Evaluates `company_isolation` capability from a physical SQL table name's registered tier prefix. */
+    public static function hasCompanyIsolationForTable(string $tableName): bool
+    {
+        $prefix = TierRegistry::extractTablePrefix($tableName);
+
+        return $prefix !== null && self::hasCompanyIsolationForPrefix($prefix);
     }
 
     public static function allowsModule(AppTier $tier, string $moduleSlug, ?string $projectRoot = null): bool
     {
         $desc = TierRegistry::descriptor($tier->value, $projectRoot);
 
-        return TierDescriptorCompatHelper::allowsModule($desc, $moduleSlug, $projectRoot);
+        return $desc !== null && $desc->allowsOperationalModule($moduleSlug);
     }
 
     public static function canManageSystemMetadata(AppTier $tier): bool
@@ -128,26 +132,21 @@ final readonly class TierAccessPolicy
 
     public static function isControlPlaneApiEndpoint(string $normalizedPath): bool
     {
-        return array_any(
-            self::CONTROL_PLANE_API_PREFIXES,
-            static fn(string $p): bool => str_starts_with($normalizedPath, $p)
-        );
+        $fn = static fn(string $p): bool => str_starts_with($normalizedPath, $p);
+
+        return array_any(self::CONTROL_PLANE_API_PREFIXES, $fn);
     }
 
     public static function isApiEndpointAllowedForTier(AppTier $tier, string $normalizedPath): bool
     {
         $salesConversionRx = '#^/api/v1/(?:inquiries/\d+/convert-to-opportunity'
             . '|carts/\d+/convert/|orders/\d+/generate-invoice)#';
-        if (
-            in_array($normalizedPath, self::SALES_CONVERSION_EXACT_ROUTES, true)
+        if (in_array($normalizedPath, self::SALES_CONVERSION_EXACT_ROUTES, true)
             || preg_match($salesConversionRx, $normalizedPath) === 1
         ) {
             return self::hasCapability($tier, 'sales_conversions');
         }
-        if (self::canManageSystemMetadata($tier)) {
-            return true;
-        }
-
+        if (self::canManageSystemMetadata($tier)) { return true; }
         $invoiceMutationRx = '#^/api/v1/invoices/\d+/(?!visualization$)#';
         $isCommerce = preg_match($invoiceMutationRx, $normalizedPath) === 1 || array_any(
             self::COMMERCE_API_PREFIXES,
@@ -164,25 +163,17 @@ final readonly class TierAccessPolicy
         if (str_contains($slug, '.')) {
             $slug = substr($slug, (int) strpos($slug, '.') + 1);
         }
-        $isStorefront = self::hasCapability($tier, 'storefront');
-        if ($isStorefront && isset(self::STOREFRONT_MODULE_ALIASES[$slug])) {
-            return self::STOREFRONT_MODULE_ALIASES[$slug];
-        }
-        if (!$isStorefront && $slug === 'order') {
-            return 'orders';
+        $isCmsTier = self::hasCapability($tier, 'cms');
+        if ($isCmsTier && isset(self::CMS_MODULE_ALIASES[$slug])) {
+            return self::CMS_MODULE_ALIASES[$slug];
         }
 
-        return self::GLOBAL_MODULE_ALIASES[$slug] ?? $slug;
+        return (!$isCmsTier && $slug === 'order') ? 'orders' : (self::GLOBAL_MODULE_ALIASES[$slug] ?? $slug);
     }
 
-    /**
-     * Evaluates whether `$moduleName` is operationally active on `$tier` (including `Panel`).
-     */
+    /** Evaluates whether `$moduleName` is operationally active on `$tier` (including `Panel`). */
     public static function isModuleOperationalOnTier(
-        AppTier $tier,
-        string $moduleName,
-        ?PDO $pdo = null,
-        ?AppTier $issuerTier = null,
+        AppTier $tier, string $moduleName, ?PDO $pdo = null, ?AppTier $issuerTier = null,
     ): bool {
         $raw = strtolower(trim($moduleName));
         if ($raw === '' || str_contains($raw, '/') || self::violatesExplicitTierPrefix($tier, $raw)) {
@@ -242,11 +233,7 @@ final readonly class TierAccessPolicy
     }
 
     private static function evaluateWithDatabase(
-        AppTier $tier,
-        string $raw,
-        string $canonical,
-        bool $isControlPlane,
-        PDO $pdo,
+        AppTier $tier, string $raw, string $canonical, bool $isControlPlane, PDO $pdo,
     ): bool {
         $prefix = (new TierPrefixResolver(pdo: $pdo))->resolvePrefix();
         $querySlug = str_contains($raw, '.') ? substr($raw, (int) strpos($raw, '.') + 1) : $raw;
@@ -267,15 +254,12 @@ final readonly class TierAccessPolicy
     }
 
     private static function matchesDeclarativeAllowance(
-        AppTier $tier,
-        string $raw,
-        string $canonical,
-        bool $isControlPlane,
-        ?PDO $pdo,
+        AppTier $tier, string $raw, string $canonical, bool $isControlPlane, ?PDO $pdo,
     ): bool {
         return self::allowsModule($tier, $canonical)
             || self::allowsModule($tier, $raw)
-            || TierDescriptorCompatHelper::ownsTierModule($tier->value, $canonical)
+            || self::isDeclaredForTier($tier, $raw, $canonical)
+            || TierRegistry::ownsTierModule($tier->value, $canonical)
             || ($isControlPlane && self::isRestrictedToControlPlane($raw, $canonical, $pdo));
     }
 
@@ -286,14 +270,16 @@ final readonly class TierAccessPolicy
         $modSlug = self::resolveCanonicalModuleSlug($targetTier, $manifest->getName());
         $sysList = BootstrapModuleCatalogConfig::getStringList('workload_system_modules');
         $isOwnTierUsers = $modSlug === 'users' && AppTier::tryFromProfile($manifest->getTier()) === $targetTier;
-        $isWorkloadSys = in_array($targetTier->value, ['helpdesk', 'crm', 'shop'], true)
-            && (in_array($modSlug, $sysList, true) || $isOwnTierUsers);
+        $isWorkloadSys = $targetTier->isWorkloadTier() && (in_array($modSlug, $sysList, true) || $isOwnTierUsers);
         if (!self::canManageSystemMetadata($targetTier) && $manifest->isConfiguration() && !$isWorkloadSys) {
             return false;
         }
         $normRoot = rtrim(str_replace('\\', '/', $projectRoot), '/');
         $normDir = str_replace('\\', '/', $moduleDir);
         $rel = ltrim(str_starts_with($normDir, $normRoot) ? substr($normDir, strlen($normRoot)) : $normDir, '/');
+        if (!self::isCoreThreeLevelTierAllowed($manifest, $rel, $targetTier, $projectRoot, $isWorkloadSys)) {
+            return false;
+        }
 
         return match (true) {
             preg_match('#^(?:extensions/[^/]+/tiers|profiles)/([^/]+)/Modules/#i', $rel, $tm) === 1 =>
@@ -304,20 +290,40 @@ final readonly class TierAccessPolicy
                 self::isSyntheticManifestCompatible($manifest, $rel, $targetTier, $modSlug),
             self::canManageSystemMetadata($targetTier) =>
                 $manifest->isConfiguration()
-                || self::allowsModule($targetTier, $modSlug)
+                || self::allowsModule($targetTier, $modSlug, $projectRoot)
                 || ProfileAllowListMatcher::isAllowed($manifest->getAllowedProfiles(), $targetTier->value, false),
             default => $isWorkloadSys || self::isCoreWorkloadManifestCompatible($manifest, $rel, $targetTier, $modSlug),
         };
     }
 
-    private static function isExtensionOverlayCompatible(
-        CrudModuleManifestInterface $manifest,
-        string $rel,
-        AppTier $targetTier,
-        string $modSlug,
+    private static function isCoreThreeLevelTierAllowed(
+        CrudModuleManifestInterface $manifest, string $rel, AppTier $targetTier, string $projectRoot, bool $isSys,
     ): bool {
-        $allowed = $manifest->getAllowedProfiles();
-        $explicit = self::filterNonWildcardProfiles($allowed);
+        $folderDesc = (!$isSys && preg_match('#^src/Modules/([^/]+)/[^/]+/[^/]+#', $rel, $m) === 1)
+            ? TierRegistry::descriptor(strtolower($m[1]), $projectRoot)
+            : null;
+        if ($folderDesc === null || $folderDesc->name === $targetTier->value) {
+            return true;
+        }
+        $explicit = self::filterNonWildcardProfiles($manifest->getAllowedProfiles());
+        $explicitlyAllowed = $explicit !== []
+            && ProfileAllowListMatcher::isAllowed($explicit, $targetTier->value, false);
+        $rawSlug = strtolower(trim($manifest->getName()));
+        $hasOwn = $projectRoot !== ''
+            && TierManifestModuleDiscoverer::tierHasOwnCoreManifest($projectRoot, $targetTier->value, $rawSlug);
+
+        return $hasOwn
+            ? ($targetTier->isControlPlane() && $explicitlyAllowed)
+            : ($targetTier->isControlPlane()
+                || $explicitlyAllowed
+                || ($folderDesc->hasCapability('control_plane')
+                    && self::allowsModule($targetTier, $rawSlug, $projectRoot)));
+    }
+
+    private static function isExtensionOverlayCompatible(
+        CrudModuleManifestInterface $manifest, string $rel, AppTier $targetTier, string $modSlug,
+    ): bool {
+        $explicit = self::filterNonWildcardProfiles($manifest->getAllowedProfiles());
         if ($explicit !== []) {
             return ProfileAllowListMatcher::isAllowed($explicit, $targetTier->value, false);
         }
@@ -326,58 +332,47 @@ final readonly class TierAccessPolicy
         }
 
         return match (true) {
-            str_contains($rel, '/Modules/Admin/'), str_contains($rel, '/Modules/Platform/') =>
-                self::canManageSystemMetadata($targetTier),
-            str_contains($rel, '/Modules/Helpdesk/') => $targetTier->hasCapability('helpdesk'),
-            str_contains($rel, '/Modules/Shop/') => self::hasCapability($targetTier, 'storefront'),
-            str_contains($rel, '/Modules/User/') => $targetTier->hasCapability('crm'),
+            str_contains($rel, '/Modules/Panel/'),
+            str_contains($rel, '/Modules/Admin/'),
+            str_contains($rel, '/Modules/Platform/') => self::canManageSystemMetadata($targetTier),
+            str_contains($rel, '/Modules/Cms/') => self::hasCapability($targetTier, 'cms'),
+            str_contains($rel, '/Modules/User/'),
+            str_contains($rel, '/Modules/Workspace/') => $targetTier->hasCapability('workspace'),
             default => self::canManageSystemMetadata($targetTier),
         };
     }
 
     private static function isSyntheticManifestCompatible(
-        CrudModuleManifestInterface $manifest,
-        string $rel,
-        AppTier $targetTier,
-        string $modSlug,
+        CrudModuleManifestInterface $manifest, string $rel, AppTier $targetTier, string $modSlug,
     ): bool {
-        $allowed = $manifest->getAllowedProfiles();
-        $explicit = self::filterNonWildcardProfiles($allowed);
+        $explicit = self::filterNonWildcardProfiles($manifest->getAllowedProfiles());
         if ($explicit !== []) {
             return ProfileAllowListMatcher::isAllowed($explicit, $targetTier->value, false);
         }
-        if (
-            self::allowsModule($targetTier, $modSlug)
-            || (self::canManageSystemMetadata($targetTier) && $manifest->isConfiguration())
-        ) {
-            return true;
-        }
 
-        return !str_contains($rel, '/Modules/Admin/') || self::canManageSystemMetadata($targetTier);
+        return self::allowsModule($targetTier, $modSlug)
+            || (self::canManageSystemMetadata($targetTier) && $manifest->isConfiguration())
+            || (!str_contains($rel, '/Modules/Panel/') && !str_contains($rel, '/Modules/Admin/'))
+            || self::canManageSystemMetadata($targetTier);
     }
 
     private static function isCoreWorkloadManifestCompatible(
-        CrudModuleManifestInterface $manifest,
-        string $rel,
-        AppTier $targetTier,
-        string $modSlug,
+        CrudModuleManifestInterface $manifest, string $rel, AppTier $targetTier, string $modSlug,
     ): bool {
         if (!self::allowsModule($targetTier, $modSlug)) {
             return false;
         }
         $manifestTier = AppTier::tryFromProfile($manifest->getTier());
-        if ($manifestTier !== null && $manifestTier->hasCapability('helpdesk')) {
-            return $targetTier->hasCapability('helpdesk');
+        if ($manifestTier !== null && $manifestTier->hasCapability('company_isolation')) {
+            return $targetTier->hasCapability('company_isolation');
         }
 
-        return !($targetTier->hasCapability('helpdesk') && str_contains($rel, '/Modules/User/'))
+        return !($targetTier->hasCapability('company_isolation')
+                && (str_contains($rel, '/Modules/Workspace/') || str_contains($rel, '/Modules/User/')))
             || ProfileAllowListMatcher::isAllowed($manifest->getAllowedProfiles(), $targetTier->value, false);
     }
 
-    /**
-     * @param list<string> $allowed
-     * @return list<string>
-     */
+    /** @param list<string> $allowed @return list<string> */
     private static function filterNonWildcardProfiles(array $allowed): array
     {
         return array_values(array_filter(

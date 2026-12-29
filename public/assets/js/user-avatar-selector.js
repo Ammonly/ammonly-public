@@ -121,8 +121,7 @@
         }
 
         const alertBox = document.getElementById("avatar-picker-alert");
-        const metaTag = document.querySelector('meta[name="csrf-token"]');
-        const csrfToken = metaTag?.getAttribute("content") || "";
+        const csrfToken = globalThis.AmmonlyApiClient?.getCsrfToken?.() || "";
 
         try {
             const response = await globalThis.AmmonlyApiClient.raw("/api/v1/user/avatar", {

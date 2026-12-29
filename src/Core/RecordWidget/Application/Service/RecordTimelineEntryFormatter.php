@@ -92,10 +92,13 @@ final readonly class RecordTimelineEntryFormatter
             $badgeColor = 'danger';
         }
 
+        $isCall = in_array(strtolower($eventType), ['call', 'phone'], true);
+
         return [
             'id'                   => 'calendar:' . $id,
             'raw_id'               => $id,
             'type'                 => 'calendar',
+            'sub_type'             => $isCall ? 'call' : '',
             'icon'                 => $this->resolveCalendarIcon($eventType, $done),
             'badge_color'          => $badgeColor,
             'title'                => trim((string) ($row['subject'] ?? '')) ?: 'Activity',

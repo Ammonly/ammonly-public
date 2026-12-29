@@ -20,8 +20,8 @@ use App\Core\Security\Http\SafeRedirectPathNormalizer;
 final readonly class LanguageSwitcherPluginBlock extends AbstractConfigurablePluginBlock
 {
     private const array DEFAULT_LANGUAGES = [
-        ['code' => 'pl', 'name' => 'Polish', 'native_name' => 'Polski'],
         ['code' => 'en', 'name' => 'English', 'native_name' => 'English'],
+        ['code' => 'pl', 'name' => 'Polish', 'native_name' => 'Polski'],
     ];
 
     /** {@inheritdoc} */
@@ -45,9 +45,9 @@ final readonly class LanguageSwitcherPluginBlock extends AbstractConfigurablePlu
             return '';
         }
 
-        $currentLocale = strtolower(trim((string) ($options['current_locale'] ?? $options['language_code'] ?? 'pl')));
+        $currentLocale = strtolower(trim((string) ($options['current_locale'] ?? $options['language_code'] ?? 'en')));
         if ($currentLocale === '' || $currentLocale === '*') {
-            $currentLocale = 'pl';
+            $currentLocale = 'en';
         }
         $variant = $this->resolveVariant($options, 'auto');
         $isWcag = $this->isWcag($options) || $variant === 'wcag';
@@ -161,16 +161,16 @@ final readonly class LanguageSwitcherPluginBlock extends AbstractConfigurablePlu
             ? $normalized
             : [
                 [
-                    'code'   => 'pl',
-                    'label'  => 'Polski',
-                    'active' => $currentLocale === 'pl',
-                    'href'   => $urlOverrides['pl'] ?? '?lang=pl',
-                ],
-                [
                     'code'   => 'en',
                     'label'  => 'English',
                     'active' => $currentLocale === 'en',
                     'href'   => $urlOverrides['en'] ?? '?lang=en',
+                ],
+                [
+                    'code'   => 'pl',
+                    'label'  => 'Polski',
+                    'active' => $currentLocale === 'pl',
+                    'href'   => $urlOverrides['pl'] ?? '?lang=pl',
                 ],
             ];
     }

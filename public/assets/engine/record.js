@@ -103,7 +103,7 @@
 
     async function executePendingDelete(pendingDetailDelete, confirmDeleteBtn) {
         const { recordId, moduleName, redirectUrl } = pendingDetailDelete;
-        const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        const token = (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || '';
         confirmDeleteBtn.disabled = true;
         try {
             const deleteRaw = `/htmx/engine/${moduleName}/${recordId}`;
@@ -245,7 +245,7 @@
     }
 
     async function persistRecordFlagToggle(endpoint) {
-        const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        const token = (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || '';
         const res = await globalThis.AmmonlyApiClient.raw(endpoint, {
             method: 'POST',
             headers: { 'Accept': 'application/json', 'X-CSRF-Token': token },

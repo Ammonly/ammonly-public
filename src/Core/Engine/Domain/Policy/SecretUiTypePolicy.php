@@ -9,15 +9,20 @@ namespace App\Core\Engine\Domain\Policy;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Model\FieldMetadata;
+use App\Core\Engine\Domain\Model\UiTypeId;
 
 /**
- * Central policy identifying secret, password, and encrypted UITypes (`1008`, `1030`, `isEncrypted`)
- * that must never participate in SQL filtering, sorting, faceted aggregation, or Kanban grouping.
+ * Central policy identifying secret, password, and encrypted UITypes (`UiTypeId::PasswordInput`,
+ * `UiTypeId::EncryptedString`, `isEncrypted`) that must never participate in SQL filtering,
+ * sorting, faceted aggregation, or Kanban grouping.
  */
 final class SecretUiTypePolicy
 {
     /** @var list<int> */
-    public const array SECRET_UITYPE_IDS = [1008, 1030];
+    public const array SECRET_UITYPE_IDS = [
+        UiTypeId::PasswordInput->value,
+        UiTypeId::EncryptedString->value,
+    ];
 
     /** @var list<string> */
     public const array SECRET_UITYPE_NAMES = [
@@ -30,7 +35,7 @@ final class SecretUiTypePolicy
 
     public static function isSecretUiTypeId(?int $uitypeId): bool
     {
-        return $uitypeId !== null && in_array($uitypeId, self::SECRET_UITYPE_IDS, true);
+        return $uitypeId !== null && (UiTypeId::tryFrom($uitypeId)?->isSecret() ?? false);
     }
 
     public static function isSecretUiTypeName(?string $uitypeName): bool

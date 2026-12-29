@@ -121,7 +121,7 @@ final readonly class ApiTokenScopeAuthorizer
         if (isset($segments[0])) {
             $targets[] = $segments[0];
         }
-        $subModuleContainers = ['engine', 'records', 'modules', 'inventory', 'comments'];
+        $subModuleContainers = ['engine', 'records', 'modules', 'line-items', 'line_items', 'comments'];
         if (isset($segments[1]) && in_array($segments[0] ?? '', $subModuleContainers, true)) {
             $targets[] = $segments[1];
         }

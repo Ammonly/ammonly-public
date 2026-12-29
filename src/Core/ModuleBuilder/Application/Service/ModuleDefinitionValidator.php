@@ -8,12 +8,14 @@ namespace App\Core\ModuleBuilder\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\ModuleBuilder\Domain\Exception\ModuleBuilderException;
 use App\Core\ModuleBuilder\Domain\Model\ModuleBasicInfoDto;
 use App\Core\ModuleBuilder\Domain\Model\ModuleDefinitionDto;
+use App\Core\ModuleBuilder\Domain\Repository\ModuleBuilderCatalogRepositoryInterface;
+use App\Core\ModuleBuilder\Infrastructure\Repository\SqlModuleBuilderCatalogRepository;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use InvalidArgumentException;
 use PDO;
 
@@ -24,11 +26,16 @@ use PDO;
  */
 final readonly class ModuleDefinitionValidator
 {
+    private ModuleBuilderCatalogRepositoryInterface $repository;
+
     public function __construct(
-        private PDO $pdo,
+        PDO|ModuleBuilderCatalogRepositoryInterface $pdo,
         private string $tablePrefix,
         private PhysicalTableManager $tableManager,
     ) {
+        $this->repository = $pdo instanceof ModuleBuilderCatalogRepositoryInterface
+            ? $pdo
+            : new SqlModuleBuilderCatalogRepository($pdo, $this->tablePrefix);
     }
 
     /**
@@ -68,13 +75,8 @@ final readonly class ModuleDefinitionValidator
         int $moduleId,
         ModuleDefinitionDto $definition,
     ): ModuleDefinitionDto {
-        $chk = $this->pdo->prepare(
-            "SELECT id, name, table_name FROM {$this->tablePrefix}core_module_records WHERE id = :id LIMIT 1"
-        );
-        $chk->execute([':id' => $moduleId]);
-        $existing = $chk->fetch(PDO::FETCH_ASSOC);
-        $chk->closeCursor();
-        if ($existing === false) {
+        $existing = $this->repository->findModuleCatalogRow($moduleId);
+        if ($existing === null) {
             throw new ModuleBuilderException("Module ID {$moduleId} does not exist.");
         }
 
@@ -113,14 +115,8 @@ final readonly class ModuleDefinitionValidator
      */
     public function loadValidatedModuleForDelete(int $moduleId): array
     {
-        $chk = $this->pdo->prepare(
-            "SELECT id, type, name, table_name, route_url, tier "
-            . "FROM {$this->tablePrefix}core_module_records WHERE id = :id LIMIT 1"
-        );
-        $chk->execute([':id' => $moduleId]);
-        $mod = $chk->fetch(PDO::FETCH_ASSOC);
-        $chk->closeCursor();
-        if ($mod === false) {
+        $mod = $this->repository->findModuleCatalogRow($moduleId);
+        if ($mod === null) {
             throw new ModuleBuilderException("Module ID {$moduleId} does not exist.");
         }
 
@@ -145,14 +141,7 @@ final readonly class ModuleDefinitionValidator
      */
     public function isTableReferencedByAnotherModule(string $tableName, int $deletedModuleId): bool
     {
-        $stmt = $this->pdo->prepare(
-            "SELECT COUNT(*) FROM {$this->tablePrefix}core_module_records WHERE table_name = :tbl AND id != :id"
-        );
-        $stmt->execute([':tbl' => $tableName, ':id' => $deletedModuleId]);
-        $count = (int) $stmt->fetchColumn();
-        $stmt->closeCursor();
-
-        return $count > 0;
+        return $this->repository->isTableReferencedByAnotherModule($tableName, $deletedModuleId);
     }
 
     /**
@@ -175,7 +164,7 @@ final readonly class ModuleDefinitionValidator
 
         return AppTier::tryFromPrefix(strtolower($this->tablePrefix))
             ?? AppTier::tryFromProfile($cleanDeclared)
-            ?? AppTier::from('crm');
+            ?? AppTier::controlPlane();
     }
 
     private function tryTierFromTableName(string $tableName): ?AppTier
@@ -187,8 +176,21 @@ final readonly class ModuleDefinitionValidator
 
     private function isProtectedCoreModule(string $name, string $tableName): bool
     {
-        return str_starts_with($name, 'system_')
-            || ($tableName !== '' && preg_match('/^(?:[a-z]+_core_|system_)/i', $tableName) === 1);
+        return str_starts_with($name, 'system_') || $this->isProtectedSystemOrCoreTable($tableName);
+    }
+
+    private function isProtectedSystemOrCoreTable(string $tableName): bool
+    {
+        if ($tableName === '') {
+            return false;
+        }
+        $lower = strtolower($tableName);
+        $prefix = TierRegistry::extractTablePrefix($lower);
+        $afterPrefix = $prefix !== null ? substr($lower, strlen($prefix)) : $lower;
+
+        return str_starts_with($lower, 'system_')
+            || str_starts_with($afterPrefix, 'core_')
+            || str_contains($lower, '_core_');
     }
 
     private function resolveAndValidateCreateTableName(ModuleBasicInfoDto $basic, string $safeSlug): string
@@ -205,13 +207,9 @@ final readonly class ModuleDefinitionValidator
     private function assertValidCreateTableConstraints(
         ModuleBasicInfoDto $basic,
         string $tableName,
-        string $canonical
+        string $canonical,
     ): void {
-        if (
-            !SqlIdentifierValidator::isValid($tableName)
-            || preg_match('/^(?:[a-z]+_core_|system_)/i', $tableName) === 1
-            || str_contains(strtolower($tableName), '_core_')
-        ) {
+        if (!SqlIdentifierValidator::isValid($tableName) || $this->isProtectedSystemOrCoreTable($tableName)) {
             throw new ModuleBuilderException("Forbidden or invalid module table_name: {$tableName}");
         }
         if (strlen($tableName) > PhysicalTableDdlBuilder::MAX_BASE_TABLE_NAME_LENGTH) {
@@ -221,8 +219,7 @@ final readonly class ModuleDefinitionValidator
                 PhysicalTableDdlBuilder::MAX_BASE_TABLE_NAME_LENGTH
             ));
         }
-        $detectedPrefix = TierRegistry::extractTablePrefix($tableName)
-            ?? (preg_match('/^(a_)/i', $tableName) === 1 ? 'a_' : null);
+        $detectedPrefix = TierRegistry::extractTablePrefix($tableName);
         if ($detectedPrefix !== null && $detectedPrefix !== strtolower($this->tablePrefix)) {
             throw new ModuleBuilderException("Cross-tier table_name '{$tableName}' is forbidden.");
         }
@@ -236,12 +233,7 @@ final readonly class ModuleDefinitionValidator
 
     private function assertModuleAndTableDoNotExist(string $moduleName, string $tableName): void
     {
-        $stmt = $this->pdo->prepare(
-            "SELECT COUNT(*) FROM {$this->tablePrefix}core_module_records WHERE name = :name OR table_name = :tbl"
-        );
-        $stmt->execute([':name' => $moduleName, ':tbl' => $tableName]);
-        $existsInCatalog = (int) $stmt->fetchColumn() > 0;
-        $stmt->closeCursor();
+        $existsInCatalog = $this->repository->existsModuleByNameOrTable($moduleName, $tableName);
         if ($existsInCatalog || $this->tableManager->getExistingColumnNames($tableName) !== []) {
             throw new ModuleBuilderException("Module '{$moduleName}' or table '{$tableName}' already exists.");
         }

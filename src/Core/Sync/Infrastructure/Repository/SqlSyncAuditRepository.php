@@ -51,9 +51,9 @@ final readonly class SqlSyncAuditRepository implements SyncAuditRepositoryInterf
             $stmt->execute([
                 ':tid'  => $entry['trace_id'] ?? bin2hex(random_bytes(16)),
                 ':pid'  => $entry['profile_id'] ?? null,
-                ':dir'  => $entry['direction'] ?? 'crm_to_helpdesk',
-                ':st'   => $entry['source_tier'] ?? 'crm',
-                ':tt'   => $entry['target_tier'] ?? 'helpdesk',
+                ':dir'  => $entry['direction'] ?? 'workspace_to_cms',
+                ':st'   => $entry['source_tier'] ?? 'workspace',
+                ':tt'   => $entry['target_tier'] ?? 'cms',
                 ':mod'  => $entry['module_name'] ?? 'tickets',
                 ':srid' => (int) ($entry['source_record_id'] ?? 0),
                 ':trid' => isset($entry['target_record_id']) ? (int) $entry['target_record_id'] : null,

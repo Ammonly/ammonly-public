@@ -22,8 +22,8 @@ use App\Core\Tier\Domain\Model\AppTier;
 final readonly class HttpWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyncRepositoryInterface
 {
     private const string ENDPOINT_SYSTEM_SYNC = NewsletterPeerHttpGateway::CANONICAL_SYNC_ENDPOINT;
-    private const string ENDPOINT_CRM_ENGINE = '/api/v1/crm/engine/forms';
-    private const string ENDPOINT_SHOP_ENGINE = '/api/v1/shop/engine/shop_forms';
+    private const string ENDPOINT_CRM_ENGINE = '/api/v1/workspace/engine/forms';
+    private const string ENDPOINT_SHOP_ENGINE = '/api/v1/cms/engine/cms_forms';
 
     private ?NewsletterPeerHttpGateway $crmGateway;
     private ?NewsletterPeerHttpGateway $shopGateway;
@@ -39,7 +39,7 @@ final readonly class HttpWorkflowNewsletterSyncRepository implements WorkflowNew
                 $crmApiClient,
                 self::ENDPOINT_SYSTEM_SYNC,
                 self::ENDPOINT_CRM_ENGINE,
-                AppTier::crm()
+                AppTier::workspace()
             )
             : null;
         $this->shopGateway = $shopApiClient !== null
@@ -47,7 +47,7 @@ final readonly class HttpWorkflowNewsletterSyncRepository implements WorkflowNew
                 $shopApiClient,
                 self::ENDPOINT_SYSTEM_SYNC,
                 self::ENDPOINT_SHOP_ENGINE,
-                AppTier::shop()
+                AppTier::cms()
             )
             : null;
     }
@@ -71,9 +71,9 @@ final readonly class HttpWorkflowNewsletterSyncRepository implements WorkflowNew
         }
 
         return match ($tier) {
-            'crm'   => $this->crmGateway !== null,
-            'shop'  => $this->shopGateway !== null,
-            default => false,
+            'workspace', 'crm' => $this->crmGateway !== null,
+            'cms', 'shop'      => $this->shopGateway !== null,
+            default            => false,
         };
     }
 
@@ -84,14 +84,14 @@ final readonly class HttpWorkflowNewsletterSyncRepository implements WorkflowNew
         $storefrontUrl = $config?->resolvePanelStorefrontBaseUrl() ?? '';
         $this->syncSharedConfigToLocalTiers($secret, $storefrontUrl);
 
-        if (!$this->localRepository->canAccessTier('crm') && $this->crmGateway !== null && $secret !== '') {
+        if (!$this->localRepository->canAccessTier('workspace') && $this->crmGateway !== null && $secret !== '') {
             $this->crmGateway->pushConfig([
                 'shared_signing_secret' => $secret,
                 'storefront_base_url'   => $storefrontUrl,
             ]);
         }
 
-        if ($this->localRepository->canAccessTier('shop') || $this->shopGateway === null) {
+        if ($this->localRepository->canAccessTier('cms') || $this->shopGateway === null) {
             return $this->localRepository->replicateCategoryPicklistToShop();
         }
 
@@ -115,7 +115,7 @@ final readonly class HttpWorkflowNewsletterSyncRepository implements WorkflowNew
             return null;
         }
 
-        return ($this->localRepository->canAccessTier('shop') || $this->shopGateway === null)
+        return ($this->localRepository->canAccessTier('cms') || $this->shopGateway === null)
             ? $this->localRepository->findShopEventById($shopEventId)
             : $this->shopGateway->fetchById($shopEventId);
     }
@@ -127,7 +127,7 @@ final readonly class HttpWorkflowNewsletterSyncRepository implements WorkflowNew
             return null;
         }
 
-        return ($this->localRepository->canAccessTier('shop') || $this->shopGateway === null)
+        return ($this->localRepository->canAccessTier('cms') || $this->shopGateway === null)
             ? $this->localRepository->findShopEventByUuid($clean)
             : $this->shopGateway->fetchByEventUuid($clean);
     }
@@ -138,7 +138,7 @@ final readonly class HttpWorkflowNewsletterSyncRepository implements WorkflowNew
             return null;
         }
 
-        return ($this->localRepository->canAccessTier('crm') || $this->crmGateway === null)
+        return ($this->localRepository->canAccessTier('workspace') || $this->crmGateway === null)
             ? $this->localRepository->findCrmEventById($crmEventId)
             : $this->crmGateway->fetchById($crmEventId);
     }
@@ -150,31 +150,31 @@ final readonly class HttpWorkflowNewsletterSyncRepository implements WorkflowNew
             return null;
         }
 
-        return ($this->localRepository->canAccessTier('crm') || $this->crmGateway === null)
+        return ($this->localRepository->canAccessTier('workspace') || $this->crmGateway === null)
             ? $this->localRepository->findCrmEventByUuid($clean)
             : $this->crmGateway->fetchByEventUuid($clean);
     }
 
     public function upsertCrmEvent(array $payload, ?int $existingCrmId = null): int
     {
-        return ($this->localRepository->canAccessTier('crm') || $this->crmGateway === null)
+        return ($this->localRepository->canAccessTier('workspace') || $this->crmGateway === null)
             ? $this->localRepository->upsertCrmEvent($payload, $existingCrmId)
             : $this->crmGateway->upsertRecord($payload, $existingCrmId);
     }
 
     public function upsertShopEvent(array $payload, ?int $existingShopId = null): int
     {
-        return ($this->localRepository->canAccessTier('shop') || $this->shopGateway === null)
+        return ($this->localRepository->canAccessTier('cms') || $this->shopGateway === null)
             ? $this->localRepository->upsertShopEvent($payload, $existingShopId)
             : $this->shopGateway->upsertRecord($payload, $existingShopId);
     }
 
     public function findShopSubscriptionIdsForReconciliation(int $limit = 100): array
     {
-        if ($this->localRepository->canAccessTier('shop') && $this->localRepository->canAccessTier('crm')) {
+        if ($this->localRepository->canAccessTier('cms') && $this->localRepository->canAccessTier('workspace')) {
             return $this->localRepository->findShopSubscriptionIdsForReconciliation($limit);
         }
-        if (!$this->canAccessTier('shop') || !$this->canAccessTier('crm')) {
+        if (!$this->canAccessTier('cms') || !$this->canAccessTier('workspace')) {
             return [];
         }
 
@@ -195,10 +195,10 @@ final readonly class HttpWorkflowNewsletterSyncRepository implements WorkflowNew
 
     public function findCrmNewsletterIdsForReconciliation(int $limit = 100): array
     {
-        if ($this->localRepository->canAccessTier('shop') && $this->localRepository->canAccessTier('crm')) {
+        if ($this->localRepository->canAccessTier('cms') && $this->localRepository->canAccessTier('workspace')) {
             return $this->localRepository->findCrmNewsletterIdsForReconciliation($limit);
         }
-        if (!$this->canAccessTier('shop') || !$this->canAccessTier('crm')) {
+        if (!$this->canAccessTier('cms') || !$this->canAccessTier('workspace')) {
             return [];
         }
 
@@ -272,7 +272,7 @@ final readonly class HttpWorkflowNewsletterSyncRepository implements WorkflowNew
         if ($config === null) {
             return;
         }
-        foreach ([AppTier::crm(), AppTier::shop()] as $tier) {
+        foreach ([AppTier::workspace(), AppTier::cms()] as $tier) {
             if (!$this->localRepository->canAccessTier($tier->value)) {
                 continue;
             }
@@ -299,8 +299,8 @@ final readonly class HttpWorkflowNewsletterSyncRepository implements WorkflowNew
     private function loadReconciliationSnapshots(int $limit): array
     {
         $safeLimit = max(1, min(250, $limit));
-        $shopRows = $this->fetchTierBatch('shop', $safeLimit);
-        $crmRows = $this->fetchTierBatch('crm', $safeLimit);
+        $shopRows = $this->fetchTierBatch('cms', $safeLimit);
+        $crmRows = $this->fetchTierBatch('workspace', $safeLimit);
         $crmByUuid = [];
         foreach ($crmRows as $row) {
             $uuid = trim((string) ($row['event_uuid'] ?? ''));
@@ -315,14 +315,14 @@ final readonly class HttpWorkflowNewsletterSyncRepository implements WorkflowNew
     /** @return list<array<string, mixed>> */
     private function fetchTierBatch(string $tier, int $limit): array
     {
-        if ($tier === 'shop') {
-            return ($this->localRepository->canAccessTier('shop') && $this->systemSyncRepo !== null)
-                ? $this->systemSyncRepo->listRecentTierSubscriptions(AppTier::shop(), $limit)
+        if ($tier === 'cms') {
+            return ($this->localRepository->canAccessTier('cms') && $this->systemSyncRepo !== null)
+                ? $this->systemSyncRepo->listRecentTierSubscriptions(AppTier::cms(), $limit)
                 : ($this->shopGateway?->fetchRecentBatch($limit) ?? []);
         }
 
-        return ($this->localRepository->canAccessTier('crm') && $this->systemSyncRepo !== null)
-            ? $this->systemSyncRepo->listRecentTierSubscriptions(AppTier::crm(), $limit)
+        return ($this->localRepository->canAccessTier('workspace') && $this->systemSyncRepo !== null)
+            ? $this->systemSyncRepo->listRecentTierSubscriptions(AppTier::workspace(), $limit)
             : ($this->crmGateway?->fetchRecentBatch($limit) ?? []);
     }
 }

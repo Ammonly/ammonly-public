@@ -9,9 +9,7 @@ namespace App\Core\Sync\Domain\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 /**
- * Persistence contract for cross-tier CRM <-> Helpdesk ownership and contact-to-user mapping.
- *
- * @package App\Core\Sync\Domain\Repository
+ * Persistence contract for cross-tier Workspace <-> Target Workload ownership and contact-to-user mapping.
  */
 interface SyncIdentityOwnershipRepositoryInterface
 {
@@ -21,60 +19,60 @@ interface SyncIdentityOwnershipRepositoryInterface
     public function findSystemUserIdByUsername(string $username): ?int;
 
     /**
-     * Fetches CRM contact IDs linked to a CRM ticket.
+     * Fetches Workspace contact IDs linked to a Workspace ticket.
      *
      * @return list<int>
      */
-    public function fetchCrmTicketContactIds(int $crmTicketId): array;
+    public function fetchWorkspaceTicketContactIds(int $workspaceTicketId): array;
 
     /**
-     * Updates Helpdesk ticket owner/co_owners JSON and replaces user co-owner relation rows.
+     * Updates target workload ticket owner and replaces user co-owner relation rows in a single batch.
      *
-     * @param list<int> $helpdeskUserIds
+     * @param list<int> $targetUserIds
      */
-    public function replaceHelpdeskTicketOwnerAndCoOwners(
-        int $helpdeskTicketId,
+    public function replaceTargetTicketOwnerAndCoOwners(
+        int $targetTicketId,
         int $ownerId,
         string $coOwnersJson,
-        array $helpdeskUserIds
+        array $targetUserIds,
     ): void;
 
     /**
-     * Fetches Helpdesk user co-owner IDs assigned to a Helpdesk ticket.
+     * Fetches target tier user co-owner IDs assigned to a synchronized ticket.
      *
      * @return list<int>
      */
-    public function fetchHelpdeskTicketCoOwnerUserIds(int $helpdeskTicketId): array;
+    public function fetchTargetTicketCoOwnerUserIds(int $targetTicketId): array;
 
     /**
-     * Links a CRM contact to a CRM ticket with the specified role (`requester` or `participant`).
+     * Links a Workspace contact to a Workspace ticket with the specified role (`requester` or `participant`).
      */
-    public function linkCrmTicketContact(int $crmTicketId, int $contactId, string $role): void;
+    public function linkWorkspaceTicketContact(int $workspaceTicketId, int $contactId, string $role): void;
 
     /**
-     * Resolves Helpdesk actor entity_id from `p_core_sync_actors` by related CRM contact ID.
+     * Resolves target tier actor `entity_id` from `t1_core_sync_actors` by related Workspace contact ID.
      */
-    public function findHelpdeskActorEntityIdByContact(int $contactId): ?int;
+    public function findTargetActorEntityIdByContact(int $contactId): ?int;
 
     /**
-     * Fetches a CRM contact row with explicit schema columns by ID.
+     * Fetches a Workspace contact row with explicit schema columns by ID.
      *
      * @return array<string, mixed>|null
      */
-    public function findCrmContactRow(int $contactId): ?array;
+    public function findWorkspaceContactRow(int $contactId): ?array;
 
     /**
-     * Resolves a Helpdesk user ID by direct `contact_id` reference or matching email address.
+     * Resolves a target tier user ID by direct `contact_id` reference or matching email address.
      */
-    public function findHelpdeskUserIdByContactOrEmail(int $contactId, string $email): ?int;
+    public function findTargetUserIdByContactOrEmail(int $contactId, string $email): ?int;
 
     /**
-     * Resolves a CRM contact ID for a given Helpdesk user ID via sync actors, `contact_id`, or email.
+     * Resolves a Workspace contact ID for a given target tier user ID via sync actors, `contact_id`, or email.
      */
-    public function findCrmContactIdForHelpdeskUser(int $helpdeskUserId): ?int;
+    public function findWorkspaceContactIdForTargetUser(int $targetUserId): ?int;
 
     /**
-     * Resolves full display name for a user across CRM/Helpdesk/Panel user tables.
+     * Resolves full display name for a user across user tables.
      */
     public function resolveUserFullName(int $userId, string $fallback): string;
 }

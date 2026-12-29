@@ -24,7 +24,7 @@
 {% set eff_address = (pres and pres.contactAddress) ? pres.contactAddress : sf_addr %}
 {% set eff_hours = (pres and pres.openingHours) ? pres.openingHours : '' %}
 {% set eff_tax_id = (pres and pres.companyTaxId) ? pres.companyTaxId : (sf.company_nip|default('')|trim) %}
-{% set rootPath = base_path|default('/shop') %}
+{% set rootPath = base_path ?? shop_base ?? '/cms' %}
 {% set isStorefront = is_storefront_tier
     |default('storefront' in (active_tier_capabilities|default(['storefront']))) %}
 {% set menuId = menu_route ? menu_route.menuItemId() : 0 %}
@@ -133,7 +133,7 @@
 
         {% if (pres is null or pres.showContactForm) and isStorefront %}
             <div class="col-12 col-lg-6">
-                {% include 'shop/partials/contact_form.twig' %}
+                {% include 'cms/partials/contact_form.twig' %}
             </div>
         {% endif %}
     </div>

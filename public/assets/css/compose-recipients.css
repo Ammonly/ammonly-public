@@ -15,22 +15,16 @@
     top: calc(100% + 2px);
     left: 0;
     right: 0;
-    z-index: 1070;
+    z-index: var(--am-z-floating);
     max-height: 280px;
     overflow-y: auto;
-    background-color: var(--tblr-card-bg, #ffffff);
-    border: 1px solid var(--tblr-border-color, rgba(0, 0, 0, 0.15));
+    background-color: var(--tblr-card-bg);
+    border: 1px solid var(--tblr-border-color);
     border-radius: var(--tblr-border-radius, 6px);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
 }
-
-.webmail-autocomplete-dropdown.show {
-    display: block;
-}
-
-.webmail-autocomplete-dropdown.d-none {
-    display: none;
-}
+.webmail-autocomplete-dropdown.show { display: block; }
+.webmail-autocomplete-dropdown.d-none { display: none; }
 
 .webmail-autocomplete-item {
     display: flex;
@@ -84,27 +78,12 @@
     font-weight: 500;
 }
 
-.webmail-address-book-modal {
-    z-index: 1090;
-}
-
+.webmail-address-book-modal { z-index: var(--am-z-fullscreen); }
 .webmail-address-book-modal.show ~ .modal-backdrop,
-body:has(.webmail-address-book-modal.show) .modal-backdrop {
-    z-index: 1080;
-}
-
-.webmail-ab-table-container {
-    max-height: 380px;
-    overflow-y: auto;
-}
-
-.webmail-ab-col-select {
-    width: 44px;
-}
-
-.webmail-ab-col-action {
-    width: 95px;
-}
+body:has(.webmail-address-book-modal.show) .modal-backdrop { z-index: var(--am-z-toast); }
+.webmail-ab-table-container { max-height: 380px; overflow-y: auto; }
+.webmail-ab-col-select { width: 44px; }
+.webmail-ab-col-action { width: 95px; }
 
 .webmail-ab-row {
     cursor: pointer;

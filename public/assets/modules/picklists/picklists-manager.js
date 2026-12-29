@@ -21,11 +21,7 @@
     let isInitialized = false;
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     function resolveInitialPicklistId() {
         const params = new URLSearchParams(globalThis.location?.search || "");
@@ -86,14 +82,17 @@
         if (!tbody || currentPicklistId <= 0) {
             return;
         }
-        tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-secondary">`
-            + `<span class="spinner-border spinner-border-sm me-2"></span>`
-            + `${__t("Loading values...")}</td></tr>`;
+        globalThis.AmmonlyDom.emptyState(tbody, {
+            colSpan: 7,
+            spinner: true,
+            className: "text-center py-4 text-secondary",
+            message: __t("Loading values..."),
+        });
 
         try {
             const resp = await globalThis.AmmonlyApiClient.raw(
                 `/api/v1/engine/system_picklists/${currentPicklistId}/values`, {
-                headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
+                headers: { Accept: "application/json" },
                 credentials: "same-origin",
             });
             const json = await resp.json();
@@ -143,7 +142,7 @@
         }
         try {
             const res = await globalThis.AmmonlyApiClient.raw("/api/v1/engine/system_picklists?limit=200", {
-                headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
+                headers: { Accept: "application/json" },
             });
             const json = await res.json();
             cachedPicklists = extractRecords(json);

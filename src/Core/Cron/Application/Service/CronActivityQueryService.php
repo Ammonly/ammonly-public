@@ -9,9 +9,10 @@ namespace App\Core\Cron\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Cron\Application\Contract\CronActivityQueryServiceInterface;
+use App\Core\Cron\Domain\Repository\CronActivityQueryRepositoryInterface;
+use App\Core\Cron\Infrastructure\Repository\SqlCronActivityQueryRepository;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use Exception;
 use PDO;
 
 /**
@@ -24,14 +25,17 @@ final readonly class CronActivityQueryService implements CronActivityQueryServic
     private const string DATE_FORMAT = 'Y-m-d H:i:s';
     private const string COLOR_DURATION = '#206bc4';
 
-    private string $tablePrefix;
+    private ?CronActivityQueryRepositoryInterface $repository;
 
     public function __construct(
-        private ?PDO $pdo = null,
+        PDO|CronActivityQueryRepositoryInterface|null $pdo = null,
         ?string $tablePrefix = null
     ) {
         $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
-        $this->tablePrefix = SqlIdentifierValidator::assertIdentifier($resolvedPrefix, 'table_prefix');
+        $validatedPrefix = SqlIdentifierValidator::assertIdentifier($resolvedPrefix, 'table_prefix');
+        $this->repository = $pdo instanceof PDO
+            ? new SqlCronActivityQueryRepository($pdo, $validatedPrefix)
+            : $pdo;
     }
 
     /** {@inheritdoc} */
@@ -85,25 +89,7 @@ final readonly class CronActivityQueryService implements CronActivityQueryServic
     /** @return array<string, mixed> */
     private function fetchTaskMetadata(int $jobId): array
     {
-        if ($this->pdo === null) {
-            return [];
-        }
-
-        $table = SqlIdentifierValidator::quote($this->tablePrefix . 'mod_cron_records');
-        $sql = "SELECT `id`, `name`, `label`, `expression`, `is_active`, `last_run_at`, `next_run_at` "
-            . "FROM {$table} WHERE `id` = :id LIMIT 1";
-
-        try {
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute([':id' => $jobId]);
-            $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-            return is_array($row) ? $row : [];
-        } catch (Exception $e) {
-            error_log('[CronActivityQueryService] fetchTaskMetadata failed: ' . $e->getMessage());
-
-            return [];
-        }
+        return $this->repository !== null ? $this->repository->fetchTaskMetadata($jobId) : [];
     }
 
     /**
@@ -119,7 +105,7 @@ final readonly class CronActivityQueryService implements CronActivityQueryServic
      */
     private function fetchSummary(int $jobId, ?string $cutoff): array
     {
-        if ($this->pdo === null) {
+        if ($this->repository === null) {
             return [
                 'total_runs'           => 0,
                 'success_runs'         => 0,
@@ -131,29 +117,7 @@ final readonly class CronActivityQueryService implements CronActivityQueryServic
             ];
         }
 
-        $table = SqlIdentifierValidator::quote($this->tablePrefix . 'logs_cron_records');
-        $sql = 'SELECT COUNT(*) AS total_runs, '
-            . 'SUM(CASE WHEN `status` = 1 THEN 1 ELSE 0 END) AS success_runs, '
-            . 'SUM(CASE WHEN `status` = 0 THEN 1 ELSE 0 END) AS fail_runs, '
-            . 'COALESCE(AVG(`duration_ms`), 0) AS avg_duration_ms, '
-            . 'COALESCE(MIN(`duration_ms`), 0) AS min_duration_ms, '
-            . 'COALESCE(MAX(`duration_ms`), 0) AS max_duration_ms '
-            . "FROM {$table} WHERE `job_id` = :job_id";
-        $bindings = [':job_id' => $jobId];
-        if ($cutoff !== null) {
-            $sql .= ' AND `created_at` >= :cutoff';
-            $bindings[':cutoff'] = $cutoff;
-        }
-
-        try {
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute($bindings);
-            $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
-        } catch (Exception $e) {
-            error_log('[CronActivityQueryService] fetchSummary failed: ' . $e->getMessage());
-            $row = [];
-        }
-
+        $row = $this->repository->fetchSummaryRow($jobId, $cutoff);
         $total = (int) ($row['total_runs'] ?? 0);
         $success = (int) ($row['success_runs'] ?? 0);
 
@@ -298,74 +262,21 @@ final readonly class CronActivityQueryService implements CronActivityQueryServic
     /** @return array<string, array{success_count: int, fail_count: int, avg_duration: float}> */
     private function querySlotAggregations(int $jobId, ?string $cutoff, string $range): array
     {
-        if ($this->pdo === null) {
+        if ($this->repository === null) {
             return [];
         }
-
-        $table = SqlIdentifierValidator::quote($this->tablePrefix . 'logs_cron_records');
         $format = match (true) {
             in_array($range, ['7d', '30d', 'all'], true) => '%Y-%m-%d',
             $range === '1h'                              => '%Y-%m-%d %H:%i',
             default                                      => '%Y-%m-%d %H:00',
         };
-        $sql = "SELECT DATE_FORMAT(`created_at`, '{$format}') AS slot_key, "
-            . 'SUM(CASE WHEN `status` = 1 THEN 1 ELSE 0 END) AS success_count, '
-            . 'SUM(CASE WHEN `status` = 0 THEN 1 ELSE 0 END) AS fail_count, '
-            . 'COALESCE(AVG(`duration_ms`), 0) AS avg_duration '
-            . "FROM {$table} WHERE `job_id` = :job_id";
-        $bindings = [':job_id' => $jobId];
-        if ($cutoff !== null) {
-            $sql .= ' AND `created_at` >= :cutoff';
-            $bindings[':cutoff'] = $cutoff;
-        }
-        $sql .= ' GROUP BY slot_key ORDER BY slot_key ASC';
 
-        try {
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute($bindings);
-            /** @var list<array<string, mixed>> $rows */
-            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
-        } catch (Exception $e) {
-            error_log('[CronActivityQueryService] querySlotAggregations failed: ' . $e->getMessage());
-
-            return [];
-        }
-
-        $result = [];
-        foreach ($rows as $row) {
-            $key = (string) ($row['slot_key'] ?? '');
-            $result[$key] = [
-                'success_count' => (int) ($row['success_count'] ?? 0),
-                'fail_count'    => (int) ($row['fail_count'] ?? 0),
-                'avg_duration'  => (float) ($row['avg_duration'] ?? 0),
-            ];
-        }
-
-        return $result;
+        return $this->repository->fetchSlotAggregations($jobId, $cutoff, $format);
     }
 
     /** @return list<array<string, mixed>> */
     private function fetchRecentLogs(int $jobId, int $limit = 10): array
     {
-        if ($this->pdo === null) {
-            return [];
-        }
-
-        $table = SqlIdentifierValidator::quote($this->tablePrefix . 'logs_cron_records');
-        $sql = 'SELECT `id`, `status`, `duration_ms`, `memory_peak_bytes`, `created_at`, `error_message` '
-            . "FROM {$table} WHERE `job_id` = :job_id ORDER BY `id` DESC LIMIT :limit";
-
-        try {
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->bindValue(':job_id', $jobId, PDO::PARAM_INT);
-            $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
-            $stmt->execute();
-            /** @var list<array<string, mixed>> */
-            return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
-        } catch (Exception $e) {
-            error_log('[CronActivityQueryService] fetchRecentLogs failed: ' . $e->getMessage());
-
-            return [];
-        }
+        return $this->repository !== null ? $this->repository->fetchRecentLogs($jobId, $limit) : [];
     }
 }

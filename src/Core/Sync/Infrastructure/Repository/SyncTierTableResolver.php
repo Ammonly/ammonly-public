@@ -101,7 +101,7 @@ final class SyncTierTableResolver implements ResettableCacheInterface
             }
         }
 
-        $tables = self::queryTableNames($pdo, $driver);
+        $tables = self::queryTableNames($pdo);
         if ($driver !== 'sqlite' && $tables !== []) {
             $cache = self::$visibleTablesCache ??= new WeakMap();
             $cache[$pdo] = $tables;
@@ -113,23 +113,13 @@ final class SyncTierTableResolver implements ResettableCacheInterface
     /**
      * @return array<string, string>
      */
-    private static function queryTableNames(PDO $pdo, string $driver): array
+    private static function queryTableNames(PDO $pdo): array
     {
-        $sql = $driver === 'sqlite'
-            ? "SELECT name FROM sqlite_master WHERE type = 'table'"
-            : 'SHOW TABLES';
         $tables = [];
-
-        try {
-            $stmt = $pdo->query($sql);
-            $names = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_COLUMN) : [];
-            foreach ($names as $name) {
-                if (is_string($name) && $name !== '') {
-                    $tables[strtolower($name)] = $name;
-                }
+        foreach (\App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::listTables($pdo) as $name) {
+            if ($name !== '') {
+                $tables[strtolower($name)] = $name;
             }
-        } catch (PDOException $e) {
-            error_log('[SyncTierTableResolver] Table probe failed: ' . $e->getMessage());
         }
 
         return $tables;

@@ -48,8 +48,8 @@ final readonly class DeclarativeTierMappingRule
 
     /**
      * Parses a declarative expression such as:
-     * `crm.tickets.subject <-> helpdesk.tickets.subject | @direct`
-     * or `crm.companies > helpdesk.companies : tax_identifier > tax_identifier`.
+     * `workspace.tickets.subject <-> cms.tickets.subject | @direct`
+     * or `workspace.companies > cms.companies : tax_identifier > tax_identifier`.
      *
      * @param array<string, string> $valueMap
      */
@@ -57,8 +57,8 @@ final readonly class DeclarativeTierMappingRule
         string $expression,
         string $description = '',
         array $valueMap = [],
-        string $defaultSourceTier = 'crm',
-        string $defaultTargetTier = 'helpdesk',
+        string $defaultSourceTier = 'workspace',
+        string $defaultTargetTier = 'cms',
         string $defaultModule = 'records'
     ): self {
         $trimmed = trim($expression);

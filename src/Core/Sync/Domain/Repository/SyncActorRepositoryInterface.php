@@ -46,7 +46,7 @@ interface SyncActorRepositoryInterface
      * Resolves actor display name by entity ID from an opposite tier.
      *
      * @param int    $entityId   Owner or user ID.
-     * @param string $sourceTier Source tier ('crm' or 'helpdesk').
+     * @param string $sourceTier Source tier ('workspace' or 'helpdesk').
      * @return string|null Full display name or null.
      */
     public function resolveActorName(int $entityId, string $sourceTier): ?string;
@@ -54,8 +54,8 @@ interface SyncActorRepositoryInterface
     /**
      * Returns a map of actor options for a target tier.
      *
-     * @param string $targetTier Target tier requesting options ('helpdesk' or 'crm').
-     * @return list<array{id: int, label: string, is_active: int, group: string}>
+     * @param string $targetTier Target tier requesting options.
+     * @return list<array{id: int, label: string, special_access: int, group: string}>
      */
     public function findActorOptionsForTier(string $targetTier): array;
 

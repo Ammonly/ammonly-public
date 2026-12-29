@@ -6,10 +6,7 @@
     const RECENT_KEY = "ammonly_recent_searches";
     const MAX_RECENT = 6;
     const I18n = () => globalThis.AmmonlySearchI18n;
-    const localEsc = (val) => String(val ?? "")
-        .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;").replaceAll("'", "&#039;");
-    const escapeHtmlSafe = (val) => (globalThis.AmmonlyUtils?.escapeHtml || I18n()?.escapeHtml || localEsc)(val);
+    const escapeHtmlSafe = (val) => (globalThis.AmmonlyUtils?.escapeHtml || I18n()?.escapeHtml || String)(val ?? "");
     const sanitizeSearchHref = (rawHref) => {
         if (typeof globalThis.AmmonlySafeRedirector?.sanitizeUrl === "function") {
             return globalThis.AmmonlySafeRedirector.sanitizeUrl(rawHref, "#");
@@ -163,8 +160,7 @@
         if (ctx.metricsBadge) ctx.metricsBadge.textContent = I18n()?.t?.("searching") || "Searching...";
         try {
             const selectedModule = ctx.modalScopeModule || ctx.topbarModuleSelect?.value || "";
-            const apiBase = globalThis.AmmonlyUtils?.prefixPath?.("/api/v1/search")
-                || `${document.body?.dataset?.basePath || ""}/api/v1/search`;
+            const apiBase = globalThis.AmmonlyUtils?.prefixPath?.("/api/v1/search") || "/api/v1/search";
             let url = `${apiBase}?q=${encodeURIComponent(term)}&mode=${encodeURIComponent(ctx.activeMode)}`;
             if (selectedModule !== "") url += `&modules=${encodeURIComponent(selectedModule)}`;
             const json = await globalThis.AmmonlyApiClient.get(
@@ -218,10 +214,7 @@
                 + `<span class="badge bg-secondary-subtle text-secondary border small">`
                 + `<i class="bi bi-shield-lock me-1" aria-hidden="true"></i>${esc(t("noAccess"))}</span></div></div>`;
         }
-        const base = document.body?.dataset?.basePath || "";
-        const rawHref = globalThis.AmmonlyUtils?.prefixPath?.(item.url)
-            || (base && String(item.url).startsWith("/") && !String(item.url).startsWith(`${base}/`)
-                ? `${base}${item.url}` : String(item.url || ""));
+        const rawHref = globalThis.AmmonlyUtils?.prefixPath?.(item.url) || String(item.url || "");
         const itemHref = sanitizeSearchHref(rawHref);
         return `<a href="${esc(itemHref)}" class="search-result-item" role="option">`
             + `<div class="overflow-hidden me-2"><div class="search-result-title text-truncate">`
@@ -272,10 +265,13 @@
                 ? `<div class="mt-3"><button type="button" class="btn btn-sm btn-outline-primary rounded-pill `
                     + `js-search-ask-ai-inline"><i class="bi bi-stars me-1" aria-hidden="true"></i>`
                     + `${esc(t("askAiWithQuery", { term }))}</button></div>` : "";
-            ctx.results.innerHTML = `<div class="text-center py-5 text-secondary">`
+            globalThis.AmmonlyDom.setSanitizedHtml(
+                ctx.results,
+                `<div class="text-center py-5 text-secondary">`
                 + `<i class="bi bi-search-heart fs-1 opacity-25 d-block mb-2"></i>`
                 + `<div class="fw-medium text-body">${esc(t("noResultsTitle", { term }))}</div>`
-                + `<div class="small text-secondary mt-1">${esc(t("noResultsHint"))}</div>${aiBtnHtml}</div>`;
+                + `<div class="small text-secondary mt-1">${esc(t("noResultsHint"))}</div>${aiBtnHtml}</div>`
+            );
             ctx.results.querySelector(".js-search-ask-ai-inline")
                 ?.addEventListener("click", () => handoffToAiAssistant(ctx, term));
             ctx.itemsList = [];
@@ -283,7 +279,7 @@
             return;
         }
         const sanitizeIconCls = (raw) => /^[a-zA-Z0-9_\s-]+$/.test(String(raw || "")) ? String(raw) : "bi bi-box";
-        ctx.results.innerHTML = groups.map((group) => {
+        globalThis.AmmonlyDom.setSanitizedHtml(ctx.results, groups.map((group) => {
             const label = getLabel(group.module_name, group.module_label);
             const safeGroupIcon = esc(sanitizeIconCls(group.icon_class));
             return `<div class="search-module-group"><div class="search-group-header d-flex align-items-center `
@@ -291,7 +287,7 @@
                 + `<i class="${safeGroupIcon}" aria-hidden="true"></i>${esc(label)}</span>`
                 + `<span class="badge bg-secondary-subtle text-secondary">${Number(group.count || 0)}</span></div>`
                 + `<div class="search-group-items">${renderGroupItems(group.results, term)}</div></div>`;
-        }).join("");
+        }).join(""));
         ctx.itemsList = Array.from(ctx.results.querySelectorAll(".search-result-item:not(.is-restricted)"));
         ctx.activeIndex = ctx.itemsList.length > 0 ? 0 : -1;
         updateActiveItem(ctx);
@@ -381,9 +377,12 @@
     function renderError(ctx, msg) {
         if (!ctx.results) return;
         const t = I18n()?.t || ((k) => k);
-        ctx.results.innerHTML = `<div class="text-center py-5 text-danger">`
+        globalThis.AmmonlyDom.setSanitizedHtml(
+            ctx.results,
+            `<div class="text-center py-5 text-danger">`
             + `<i class="bi bi-exclamation-triangle fs-1 d-block mb-2"></i>`
-            + `<div class="fw-medium">${escapeHtmlSafe(t("searchError", { msg }))}</div></div>`;
+            + `<div class="fw-medium">${escapeHtmlSafe(t("searchError", { msg }))}</div></div>`
+        );
     }
 
     globalThis.AmmonlySearchModal = {

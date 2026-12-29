@@ -101,8 +101,8 @@
     function renderFormattedValueNode(record, key, meta, moduleName) {
         const renderers = globalThis.AmmonlyGridCellRenderers?.UiTypeCellRenderers || {};
         const uitype = meta?.uitype || "string_input";
-        const fn = renderers[uitype]
-            || ((uitype === "tags" || uitype === "6013") ? globalThis.AmmonlyTagsInput?.renderTagsGridCell : null);
+        const isTags = globalThis.AmmonlyUiTypes?.isTags?.(uitype) || uitype === "tags";
+        const fn = renderers[uitype] || (isTags ? globalThis.AmmonlyTagsInput?.renderTagsGridCell : null);
         if (typeof fn === "function") {
             const node = fn(
                 record?.[key], key, record, meta?.relationModule || "", moduleName, Boolean(meta?.canViewRelation)
@@ -139,9 +139,7 @@
             const menuWrap = Object.assign(document.createElement("div"), {
                 className: "engine-row-actions dropdown d-inline-flex align-items-center",
             });
-            menuWrap.innerHTML = globalThis.trustedTypes?.defaultPolicy
-                ? globalThis.trustedTypes.defaultPolicy.createHTML(actionsHtml)
-                : actionsHtml;
+            globalThis.AmmonlyDom.setSanitizedHtml(menuWrap, actionsHtml);
             controls.appendChild(menuWrap);
         }
         return controls;

@@ -50,13 +50,8 @@
     }
 
     function setButtonIcon(btn, iconClass) {
-        if (typeof document.createElement === "function" && typeof btn.replaceChildren === "function") {
-            const icon = Object.assign(document.createElement("i"), { className: iconClass });
-            icon.setAttribute("aria-hidden", "true");
-            btn.replaceChildren(icon);
-            return;
-        }
-        btn.innerHTML = '<i class="' + iconClass + '" aria-hidden="true"></i>';
+        if (!btn) return;
+        globalThis.AmmonlyDom.setChildren(btn, [globalThis.AmmonlyDom.icon(iconClass)]);
     }
 
     function renderEmptyPreviewPlaceholder() {

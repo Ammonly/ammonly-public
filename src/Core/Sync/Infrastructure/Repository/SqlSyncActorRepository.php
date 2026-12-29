@@ -155,23 +155,19 @@ final readonly class SqlSyncActorRepository implements SyncActorRepositoryInterf
             return [];
         }
 
-        // For Helpdesk, we want engineers from CRM
-        // For CRM, we want contacts from Helpdesk
-        $sourceTier = ($targetTier === 'helpdesk') ? 'crm' : 'helpdesk';
-        $sql = 'SELECT `entity_id` AS `id`, `full_name` AS `label`, 1 AS `is_active`, ' .
-            ':group_name AS `group` ' .
-            "FROM `{$table}` " .
-            'WHERE `tier` = :source_tier ORDER BY `full_name` ASC';
-
-        $groupName = ($targetTier === 'helpdesk') ? 'Ticket Agents (CRM)' : 'Customers (Helpdesk)';
+        $normalizedTarget = strtolower(trim($targetTier));
+        $isInternalTarget = in_array($normalizedTarget, ['workspace', 'crm'], true);
+        $whereSql = $isInternalTarget
+            ? "WHERE `tier` NOT IN ('panel', 'workspace', 'crm')"
+            : "WHERE `tier` IN ('workspace', 'crm')";
+        $groupName = $isInternalTarget ? 'External Tier Users' : 'Workspace Agents';
+        $sql = 'SELECT `entity_id` AS `id`, `full_name` AS `label`, 1 AS `special_access`, '
+            . ":group_name AS `group` FROM `{$table}` {$whereSql} ORDER BY `full_name` ASC";
 
         try {
             $stmt = $this->pdo->prepare($sql);
-            $stmt->execute([
-                ':source_tier' => $sourceTier,
-                ':group_name'  => $groupName,
-            ]);
-            /** @var list<array{id: int, label: string, is_active: int, group: string}> $rows */
+            $stmt->execute([':group_name' => $groupName]);
+            /** @var list<array{id: int, label: string, special_access: int, group: string}> $rows */
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
             return is_array($rows) ? $rows : [];
@@ -184,10 +180,7 @@ final readonly class SqlSyncActorRepository implements SyncActorRepositoryInterf
     /** {@inheritdoc} */
     public function fetchSeedRowsIfTableExists(string $table, array $columns): array
     {
-        $crmUsersTable = AppTier::crm()->moduleTable('users');
-        $helpdeskUsersTable = AppTier::helpdesk()->moduleTable('users');
-        $shopUsersTable = AppTier::shop()->moduleTable('users');
-        if (!in_array($table, [$crmUsersTable, $helpdeskUsersTable, $shopUsersTable], true)) {
+        if (!in_array($table, AppTier::allUsersTables(), true)) {
             throw new InvalidArgumentException(sprintf('Unsupported actor seed table: %s', $table));
         }
 

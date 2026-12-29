@@ -10,8 +10,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Modules\Comments\Presentation\Htmx\CommentsHtmxController;
-use App\Modules\Comments\Presentation\Htmx\MentionsHtmxController;
+use App\Modules\Workspace\Start\Comments\Presentation\Htmx\CommentsHtmxController;
+use App\Modules\Workspace\Start\Comments\Presentation\Htmx\MentionsHtmxController;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;

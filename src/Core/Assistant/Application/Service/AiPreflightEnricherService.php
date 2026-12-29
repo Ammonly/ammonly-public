@@ -13,8 +13,9 @@ use App\Core\Api\Client\TierApiResponse;
 use App\Core\Assistant\Application\Schema\DefaultAiSchemaFactory;
 use App\Core\Assistant\Domain\Exception\AiCopilotException;
 use App\Core\Assistant\Domain\Model\AiHardPolicy;
-use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Assistant\Domain\Repository\AssistantWorkspaceRepositoryInterface;
+use App\Core\Assistant\Infrastructure\Repository\SqlAssistantWorkspaceRepository;
+use App\Core\Engine\Domain\Model\UiTypeId;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
@@ -26,10 +27,13 @@ use PDO;
  */
 final readonly class AiPreflightEnricherService
 {
+    private AssistantWorkspaceRepositoryInterface $repository;
+
     public function __construct(
-        private PDO $pdo,
+        PDO|AssistantWorkspaceRepositoryInterface $pdo,
         private TierApiClientInterface $apiClient,
     ) {
+        $this->repository = $pdo instanceof PDO ? new SqlAssistantWorkspaceRepository($pdo) : $pdo;
     }
 
     /**
@@ -185,7 +189,7 @@ final readonly class AiPreflightEnricherService
         $uiTypeInfo = null;
 
         if ($module === 'system_fields' && $method === 'POST') {
-            $uiId = (int) ($payload['uitype_id'] ?? $mutation['suggested_uitype_id'] ?? 1001);
+            $uiId = (int) ($payload['uitype_id'] ?? $mutation['suggested_uitype_id'] ?? UiTypeId::StringInput->value);
             $catalog = DefaultAiSchemaFactory::uiTypeReferenceCatalog();
             $uiLabel = $catalog[$uiId] ?? 'Custom UIType';
             $uiTypeInfo = sprintf('UIType %d — %s', $uiId, $uiLabel);
@@ -236,7 +240,7 @@ final readonly class AiPreflightEnricherService
         $module = strtolower(trim((string) ($querySpec['module'] ?? '')));
         $recordId = isset($querySpec['record_id']) ? (int) $querySpec['record_id'] : 0;
         $eligible = $policy->enableProactivePostRead
-            && !$targetTier->isStorefront()
+            && !$targetTier->hasCapability('cms')
             && $recordId > 0
             && $observation !== []
             && in_array($module, ['companies', 'contacts', 'opportunities'], true);
@@ -287,24 +291,12 @@ final readonly class AiPreflightEnricherService
         $candKey = strtolower(trim((string) ($payload['field_key'] ?? '')));
         $candLabel = strtolower(trim((string) ($payload['label'] ?? '')));
         $modId = (int) ($payload['module_id'] ?? 0);
-        $fldTable = $targetTier->prefix() . 'core_field_records';
-        $hasFieldCol = SqlTableSchemaHelper::hasColumn($this->pdo, $fldTable, 'field_key');
-        if (($candKey === '' && $candLabel === '') || !$hasFieldCol) {
+        if ($candKey === '' && $candLabel === '') {
             return [];
         }
 
-        $quoted = SqlIdentifierValidator::quote($fldTable);
-        $sql = $modId > 0
-            ? "SELECT `field_key`, `label`, `uitype_id` FROM {$quoted} WHERE `module_id` = :mid LIMIT 150"
-            : "SELECT `field_key`, `label`, `uitype_id` FROM {$quoted} LIMIT 150";
-        $stmt = $this->pdo->prepare($sql);
-        if ($modId > 0) {
-            $stmt->bindValue(':mid', $modId, PDO::PARAM_INT);
-        }
-        $stmt->execute();
-
         $similar = [];
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        foreach ($this->repository->listModuleFieldsForSimilarity($targetTier->prefix(), $modId, 150) as $row) {
             $existingKey = strtolower((string) ($row['field_key'] ?? ''));
             $existingLabel = strtolower((string) ($row['label'] ?? ''));
             if (
@@ -315,7 +307,7 @@ final readonly class AiPreflightEnricherService
                     'Similar field already exists: "%s" (%s, UIType %d).',
                     (string) $row['field_key'],
                     (string) $row['label'],
-                    (int) ($row['uitype_id'] ?? 1001)
+                    (int) ($row['uitype_id'] ?? UiTypeId::StringInput->value)
                 );
             }
         }

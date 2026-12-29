@@ -17,8 +17,8 @@ use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
-use App\Modules\Automation\Checklist\Domain\Repository\ChecklistRepositoryInterface;
-use App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
+use App\Modules\Panel\Automation\Checklist\Domain\Repository\ChecklistRepositoryInterface;
+use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
 use PDOException;
 
 /**
@@ -48,7 +48,7 @@ final readonly class RecordModuleContextBuilder
         bool $requireWritable = false,
         ?string $level = null
     ): array {
-        $panelPrefix = AppTier::panel()->prefix();
+        $panelPrefix = AppTier::controlPlane()->prefix();
         CrossTierBoundaryGuard::assertModuleTierBoundary($moduleName, $context);
         $safeLevel = \App\Core\Engine\Presentation\Api\Support\RemoteCrudAccessGuard::normalizeEffectiveModuleLevel(
             $moduleName,
@@ -75,10 +75,10 @@ final readonly class RecordModuleContextBuilder
             $rawFields = $levelResolver->adaptFieldsForLevel($rawFields, $effectiveLevel);
         }
 
-        $tablePrefix = TierRegistry::extractTablePrefix($module->tableName)
-            ?? (preg_match('/^([ptcshau]_)/', $module->tableName, $matches) === 1 ? $matches[1] : $panelPrefix);
+        $tablePrefix = TierRegistry::extractTablePrefix($module->tableName) ?? $panelPrefix;
         if ($module->workspacePartial === 'engine/partials/storefront_theme_studio_board.twig') {
-            $module = $tablePrefix === AppTier::shop()->prefix()
+            $targetTier = AppTier::tryFromPrefix($tablePrefix);
+            $module = ($targetTier !== null && $targetTier->descriptor()->exposesGuestPlane())
                 ? $module->withTreeViewState(true, 'tree')
                 : $module->withTreeViewState(false, 'list');
         }
@@ -340,9 +340,9 @@ final readonly class RecordModuleContextBuilder
         $canManage = $guard->canAction($context, 'manage_permissions', 'users');
         $defs = [
             ['id' => 'access_matrix', 'label' => 'Access Permission Matrix', 'icon' => 'bi bi-shield-check',
-             'partial' => '@User/partials/user_access_matrix_tab.twig', 'mod' => 'system_access'],
+             'partial' => '@Users/partials/user_access_matrix_tab.twig', 'mod' => 'system_access'],
             ['id' => 'profile_matrix', 'label' => 'Profile Permission Matrix', 'icon' => 'bi bi-shield-lock',
-             'partial' => '@User/partials/user_profile_matrix_tab.twig', 'mod' => 'system_profiles'],
+             'partial' => '@Users/partials/user_profile_matrix_tab.twig', 'mod' => 'system_profiles'],
         ];
         $tabs = [];
         foreach ($defs as $d) {

@@ -239,4 +239,6 @@ return [
     'Duplicating template style...' => 'Duplicating template style...',
     'Duplicated new template style.' => 'Duplicated new template style.',
     'Live preview stage' => 'Live preview stage',
+    'Invalid URL. Use https:// or a relative /path...' => 'Invalid URL. Use https:// or a relative /path...',
+    'Error loading picklists.' => 'Error loading picklists.',
 ];

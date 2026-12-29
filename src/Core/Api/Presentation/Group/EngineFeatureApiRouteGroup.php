@@ -10,12 +10,12 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Presentation\Api\InventoryFieldsApiController;
+use App\Core\Engine\Presentation\Api\LineItemFieldsApiController;
 use App\Core\Engine\Presentation\Api\KanbanApiController;
 use App\Core\Engine\Presentation\Api\TagValuesApiController;
-use App\Modules\Documents\Presentation\Api\DocumentApiController;
-use App\Modules\Inventory\Presentation\Api\InventoryItemsApiController;
-use App\Modules\Projects\Presentation\Api\ProjectGanttApiController;
+use App\Modules\Workspace\Desk\Documents\Presentation\Api\DocumentApiController;
+use App\Modules\Workspace\Start\LineItems\Presentation\Api\LineItemsApiController;
+use App\Modules\Workspace\Projects\Projects\Presentation\Api\ProjectGanttApiController;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -34,20 +34,20 @@ final readonly class EngineFeatureApiRouteGroup
     private const string ERR_FORBIDDEN = 'Access denied: insufficient permissions.';
 
     private ResponseFactoryInterface $factory;
-    private EngineInventoryApiRouteGroup $inventoryGroup;
+    private EngineLineItemsApiRouteGroup $inventoryGroup;
 
     public function __construct(
         private ?KanbanApiController $kanbanApi = null,
         private ?ProjectGanttApiController $ganttApi = null,
         private ?DocumentApiController $documentApi = null,
-        ?InventoryFieldsApiController $inventoryFieldsApi = null,
-        ?InventoryItemsApiController $inventoryItemsApi = null,
+        ?LineItemFieldsApiController $inventoryFieldsApi = null,
+        ?LineItemsApiController $inventoryItemsApi = null,
         ?ResponseFactoryInterface $factory = null,
         private ?TagValuesApiController $tagValuesApi = null,
         private ?PermissionGuard $permissionGuard = null,
     ) {
         $this->factory = $factory ?? new Psr17Factory();
-        $this->inventoryGroup = new EngineInventoryApiRouteGroup(
+        $this->inventoryGroup = new EngineLineItemsApiRouteGroup(
             $inventoryFieldsApi,
             $inventoryItemsApi,
             $this->factory,

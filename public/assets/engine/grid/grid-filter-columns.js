@@ -16,14 +16,8 @@
     const Table = () => globalThis.AmmonlyGridTableRender;
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document === "undefined" ? "" : (
-            document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-            || document.querySelector?.('meta[name="csrf-token"]')?.content || ""
-        ));
-    const prefixUrl = (rawPath) => typeof globalThis.AmmonlyUtils?.prefixPath === 'function'
-        ? globalThis.AmmonlyUtils.prefixPath(rawPath)
-        : rawPath;
+        || globalThis.AmmonlyUtils?.getCsrfToken?.() || "";
+    const prefixPath = (rawPath) => globalThis.AmmonlyUtils.prefixPath(rawPath);
     const resolveModalApi = () =>
         globalThis.bootstrap?.Modal || globalThis.tabler?.bootstrap?.Modal || globalThis.tabler?.Modal || null;
 
@@ -103,7 +97,7 @@
         const payload = letterField ? { columns, letter_field: letterField } : { columns };
         try {
             await globalThis.AmmonlyApiClient.raw(
-                prefixUrl(`/api/v1/engine/${moduleName}/filters/${filterId}/columns`), {
+                prefixPath(`/api/v1/engine/${moduleName}/filters/${filterId}/columns`), {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: {
@@ -124,9 +118,9 @@
         }
         try {
             const res = await globalThis.AmmonlyApiClient.raw(
-                prefixUrl(`/api/v1/engine/${moduleName}/filters/${filterId}/columns-modal`), {
+                prefixPath(`/api/v1/engine/${moduleName}/filters/${filterId}/columns-modal`), {
                 credentials: 'same-origin',
-                headers: { 'Accept': 'text/html', 'X-Requested-With': 'XMLHttpRequest' },
+                headers: { 'Accept': 'text/html' },
             });
             if (!res.ok) {
                 throw new Error(`HTTP ${res.status}`);
@@ -137,9 +131,7 @@
             if (prevModalEl && ModalApi) {
                 ModalApi.getInstance(prevModalEl)?.dispose();
             }
-            container.innerHTML = globalThis.trustedTypes?.defaultPolicy
-                ? globalThis.trustedTypes.defaultPolicy.createHTML(modalHtml)
-                : modalHtml;
+            globalThis.AmmonlyDom.swapServerFragment(container, modalHtml, { dispatchAfterSwap: false });
             const modalEl = document.getElementById('modal-customize-columns');
             if (!modalEl || !ModalApi) return;
             const domFilterId = Number.parseInt(modalEl.dataset?.filterId ?? '', 10);
@@ -297,7 +289,7 @@
         const showToast = globalThis.AmmonlyUtils?.showToast || globalThis.showToast;
         try {
             const res = await globalThis.AmmonlyApiClient.raw(
-                prefixUrl(`/api/v1/engine/${moduleName}/filters/${filterId}/columns`), {
+                prefixPath(`/api/v1/engine/${moduleName}/filters/${filterId}/columns`), {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: {
@@ -322,7 +314,7 @@
         const showToast = globalThis.AmmonlyUtils?.showToast || globalThis.showToast;
         try {
             const res = await globalThis.AmmonlyApiClient.raw(
-                prefixUrl(`/api/v1/engine/${moduleName}/filters/${filterId}/columns/reset`), {
+                prefixPath(`/api/v1/engine/${moduleName}/filters/${filterId}/columns/reset`), {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: { 'Accept': 'application/json', 'X-CSRF-Token': getCsrfToken() },

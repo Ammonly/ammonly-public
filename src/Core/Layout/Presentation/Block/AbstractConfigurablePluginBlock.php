@@ -92,7 +92,7 @@ abstract readonly class AbstractConfigurablePluginBlock implements ConfigurableB
         $tierSlug = strtolower(trim((string) ($options['active_tier'] ?? $options['app_profile'] ?? '')));
         $tier = $tierSlug !== '' ? \App\Core\Tier\Domain\Model\AppTier::tryFromProfile($tierSlug) : null;
         if ($tier !== null) {
-            return $tier->isStorefront();
+            return $tier->hasCapability('cms');
         }
 
         return strtolower(trim((string) ($options['theme_name'] ?? ''))) === 'shop';

@@ -17,7 +17,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 /**
  * Console Command for triggering manual programmatic entity synchronization.
  *
- * Usage: php bin/console sync:record --tier=crm --module=tickets --id=123 [--profile=1] [--operation=update]
+ * Usage: php bin/console sync:record --tier=workspace --module=tickets --id=123 [--profile=2] [--operation=update]
  *
  * @package App\Core\Sync\Presentation\Cli
  */
@@ -33,8 +33,8 @@ final class SyncRecordConsoleCommand extends Command
     protected function configure(): void
     {
         $this
-            ->setDescription('Triggers REST API record synchronization between CRM and Helpdesk.')
-            ->addOption('tier', 't', InputOption::VALUE_OPTIONAL, 'Source tier (crm or helpdesk)', 'crm')
+            ->setDescription('Triggers REST API record synchronization across registered workload tiers.')
+            ->addOption('tier', 't', InputOption::VALUE_OPTIONAL, 'Source tier slug', 'workspace')
             ->addOption('module', 'm', InputOption::VALUE_OPTIONAL, 'Module name', 'tickets')
             ->addOption('id', null, InputOption::VALUE_REQUIRED, 'Source Record ID')
             ->addOption('profile', 'p', InputOption::VALUE_OPTIONAL, 'Sync Profile ID', null)

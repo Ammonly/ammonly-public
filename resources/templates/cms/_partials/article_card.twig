@@ -6,7 +6,7 @@
 {% set eff = (pres is defined and pres is not null and article.pageId is defined)
     ? pres.forArticle(article)
     : (pres|default(null)) %}
-{% set rootPath = base_path|default('/shop') %}
+{% set rootPath = base_path ?? shop_base ?? '/cms' %}
 {% set artHref = article_url|default(rootPath ~ '/page/' ~ (article.slug|e('url'))) %}
 {% set leadMode = is_lead|default(false) %}
 {% set styleMode = eff ? eff.cardStyle : (card_style|default('editorial')) %}

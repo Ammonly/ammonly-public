@@ -21,7 +21,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\Http\WebRouteRateLimiter;
 use App\Core\Security\StepUp\Exception\MfaStepUpRequiredException;
 use App\Core\Security\StepUp\Http\MfaStepUpResponseBuilder;
-use App\Modules\Integrations\Application\Service\EntityRegistryLookupService;
+use App\Modules\Panel\Automation\Integrations\Application\Service\EntityRegistryLookupService;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use InvalidArgumentException;

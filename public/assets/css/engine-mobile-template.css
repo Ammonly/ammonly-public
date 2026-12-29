@@ -246,21 +246,16 @@
   background-color: rgba(var(--tblr-body-bg-rgb, 255, 255, 255), 0.95);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border-top: 1px solid var(--tblr-border-color, #e2e8f0);
+  border-top: 1px solid var(--tblr-border-color);
   padding: 10px 16px;
-  z-index: 1010;
+  z-index: calc(var(--am-z-dropdown, 1000) + 10);
   display: flex;
   gap: 8px;
 }
 
 /* Dark Theme Adjustments for Contrast Compliance (WCAG 2.2 AA) */
-[data-bs-theme="dark"] .mobile-app-shell {
-  background-color: var(--tblr-bg-surface-dark, #151f2c);
-}
-
-[data-bs-theme="dark"] .mobile-app-header,
-[data-bs-theme="dark"] .mobile-bottom-nav,
-[data-bs-theme="dark"] .mobile-form-actions-sticky {
+[data-bs-theme="dark"] .mobile-app-shell { background-color: var(--tblr-bg-surface-dark, #151f2c); }
+[data-bs-theme="dark"] :is(.mobile-app-header, .mobile-bottom-nav, .mobile-form-actions-sticky) {
   background-color: rgba(21, 31, 44, 0.92);
   border-color: rgba(255, 255, 255, 0.08);
 }

@@ -103,7 +103,7 @@ final readonly class TierCmsRouteDispatcher implements ModuleRouteDispatcherInte
     {
         $method = strtoupper($request->getMethod());
         $activeTier = ActiveTierRequestResolver::resolve($request, $this->appProfile);
-        if (($method !== 'GET' && $method !== 'HEAD') || $activeTier->isStorefront()) {
+        if (($method !== 'GET' && $method !== 'HEAD') || $activeTier->hasCapability('cms')) {
             return null;
         }
 
@@ -165,7 +165,7 @@ final readonly class TierCmsRouteDispatcher implements ModuleRouteDispatcherInte
                     if (
                         $modToCheck !== null
                         && $modToCheck !== ''
-                        && !in_array($modToCheck, ['shop_pages', 'pages'], true)
+                        && !in_array($modToCheck, ['cms_pages', 'pages'], true)
                         && !$this->guard->canView($ctx, $modToCheck)
                     ) {
                         return $this->psr17->createResponse(403);

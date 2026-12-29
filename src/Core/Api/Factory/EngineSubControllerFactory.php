@@ -35,7 +35,7 @@ use App\Core\RecordWidget\Application\Service\GtdFollowupCadenceService;
 use App\Core\RecordWidget\Application\Service\RecordHealthScoreCalculator;
 use App\Core\RecordWidget\Application\Service\RecordMentionNoteService;
 use App\Core\RecordWidget\Application\Service\RecordTimelineAggregatorService;
-use App\Modules\Integrations\Application\Service\EntityRegistryLookupService;
+use App\Modules\Panel\Automation\Integrations\Application\Service\EntityRegistryLookupService;
 use Exception;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PDO;

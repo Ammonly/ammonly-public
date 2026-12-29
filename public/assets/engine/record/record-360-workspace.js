@@ -14,10 +14,8 @@
         if (el.dataset) el.dataset.r360Bound = "1";
         return true;
     }
-
-    function notifyToast(message, type = "success") {
-        (globalThis.AmmonlyUtils?.showToast || globalThis.showToast)?.(type, message);
-    }
+    const notifyToast = (msg, type = "success") =>
+        (globalThis.AmmonlyUtils?.showToast || globalThis.showToast)?.(type, msg);
     function refreshWorkspaceView() {
         const nav = globalThis.AmmonlySurfaceNavigator;
         const curUrl = (globalThis.location?.pathname || "/") + (globalThis.location?.search || "");
@@ -25,15 +23,15 @@
             nav.navigateWorkspace(curUrl, { pushHistory: false, skipDirtyCheck: true });
         } else globalThis.location?.reload?.();
     }
-    const csrfHeader = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "") : "");
+    const csrfHeader = () => globalThis.AmmonlyApiClient?.getCsrfToken?.() || globalThis.AmmonlyUtils?.getCsrfToken?.();
     function prefixPath(rawPath, workspaceEl) {
-        if (globalThis.AmmonlyUtils?.prefixPath) return globalThis.AmmonlyUtils.prefixPath(rawPath);
-        const base = workspaceEl?.dataset?.basePath || "";
-        return base && !rawPath.startsWith(`${base}/`) ? `${base}${rawPath}` : rawPath;
+        let scoped = String(workspaceEl?.dataset?.basePath || "").trim();
+        while (scoped.endsWith("/")) scoped = scoped.slice(0, -1);
+        const globalBase = globalThis.AmmonlyUtils.resolveBasePath();
+        if (scoped && scoped !== globalBase) {
+            return rawPath.startsWith(`${scoped}/`) || rawPath === scoped ? rawPath : `${scoped}${rawPath}`;
+        }
+        return globalThis.AmmonlyUtils.prefixPath(rawPath);
     }
     const jsonHeaders = () => ({
         "Content-Type": "application/json", Accept: "application/json", "X-CSRF-Token": csrfHeader(),
@@ -41,13 +39,11 @@
     function switchMobileColumn(workspaceEl, colName) {
         (workspaceEl.querySelectorAll?.("[data-r360-mobile-col]") || []).forEach((t) => {
             const active = t.dataset.r360MobileCol === colName;
-            t.classList.toggle("active", active);
-            t.setAttribute("aria-selected", active ? "true" : "false");
+            t.classList.toggle("active", active); t.setAttribute("aria-selected", active ? "true" : "false");
         });
         (workspaceEl.querySelectorAll?.("[data-r360-col-pane]") || []).forEach((p) => {
             const active = p.dataset.r360ColPane === colName;
-            p.classList.toggle("d-none", !active);
-            p.classList.toggle("d-flex", active);
+            p.classList.toggle("d-none", !active); p.classList.toggle("d-flex", active);
         });
     }
     function bindMobileColumnSwitcher(workspaceEl) {
@@ -107,12 +103,13 @@
     function bindPortfolioTabs(workspaceEl) {
         (workspaceEl.querySelectorAll?.(".engine-r360-portfolio-card") || []).forEach((card) => {
             if (!markBound(card)) return;
-            const btns = card.querySelectorAll?.("[data-r360-tab-target]") || [];
-            const panes = card.querySelectorAll?.(".engine-r360-tab-pane") || [];
+            const [btns, panes] = [
+                card.querySelectorAll?.("[data-r360-tab-target]") || [],
+                card.querySelectorAll?.(".engine-r360-tab-pane") || [],
+            ];
             btns.forEach((btn) => btn.addEventListener("click", () => {
                 btns.forEach((b) => {
-                    b.classList.toggle("active", b === btn);
-                    b.setAttribute("aria-selected", b === btn ? "true" : "false");
+                    b.classList.toggle("active", b === btn); b.setAttribute("aria-selected", String(b === btn));
                 });
                 panes.forEach((p) => p.classList.toggle("d-none", p.id !== btn.dataset.r360TabTarget));
             }));
@@ -129,7 +126,7 @@
                     ? { [btn.dataset.prefillField]: btn.dataset.prefillValue } : null;
                 if (globalThis.AmmonlyGridModals?.openCreateModal) {
                     globalThis.AmmonlyGridModals.openCreateModal(
-                        url, btn.dataset.targetModule || "", () => refreshWorkspaceView(), "create", payload
+                        url, btn.dataset.targetModule || "", refreshWorkspaceView, "create", payload
                     );
                 } else {
                     const cleanUrl = url.replace("?modal=1&", "?").replace("?modal=1", "");
@@ -138,14 +135,12 @@
             });
         });
     }
-
     const mkEl = (tag, cls, txt = null) => {
-        const el = document.createElement(tag);
-        if (cls) el.className = cls;
+        const el = Object.assign(document.createElement(tag), cls ? { className: cls } : {});
         if (txt !== null) el.textContent = txt;
         return el;
     };
-    const ALLOWED_TL_TYPES = new Set(["email", "calendar", "comment", "document", "checklist", "audit"]);
+    const ALLOWED_TL_TYPES = new Set(["email", "calendar", "call", "comment", "document", "checklist", "audit"]);
     function createNoteTimelineNode(content, meta = {}) {
         const row = mkEl("div", "engine-r360-timeline-item engine-r360-timeline-item--comment");
         Object.assign(row.dataset, { r360TimelineType: "comment", r360Unread: "0" });
@@ -165,9 +160,8 @@
             titleWrap.appendChild(mkEl("span", "badge bg-purple-lt text-purple fs-xs", meta.docRefLabel));
         }
         const rightWrap = mkEl("div", "engine-r360-tl-date-wrap d-flex align-items-center gap-1 flex-shrink-0");
-        rightWrap.appendChild(
-            mkEl("span", "engine-r360-tl-date text-body-secondary fs-xs engine-r360-tabular text-nowrap", stamp)
-        );
+        const dateCls = "engine-r360-tl-date text-body-secondary fs-xs engine-r360-tabular text-nowrap";
+        rightWrap.appendChild(mkEl("span", dateCls, stamp));
         header.appendChild(titleWrap); header.appendChild(rightWrap);
         const footer = mkEl("div", "engine-r360-tl-footer d-flex align-items-end justify-content-between gap-2 mt-1");
         const snippet = mkEl("div", "engine-r360-tl-body-line flex-grow-1 min-w-0 text-body text-break", content);
@@ -188,9 +182,11 @@
         || document.getElementById?.(`r360-tl-preview-modal-${tc.dataset?.recordId || "0"}`);
     function applyPreviewModalHeader(modalEl, ds) {
         const type = ALLOWED_TL_TYPES.has(ds.previewType || "comment") ? (ds.previewType || "comment") : "comment";
-        const iconWrap = modalEl.querySelector?.('[data-r360-preview-role="icon-wrap"]');
+        const [iconWrap, iconEl] = [
+            modalEl.querySelector?.('[data-r360-preview-role="icon-wrap"]'),
+            modalEl.querySelector?.('[data-r360-preview-role="icon"]'),
+        ];
         if (iconWrap) iconWrap.className = `engine-r360-tl-icon engine-r360-tl-icon--${type} flex-shrink-0`;
-        const iconEl = modalEl.querySelector?.('[data-r360-preview-role="icon"]');
         const rawIcon = ds.previewIcon || "";
         if (iconEl) iconEl.className = /^bi bi-[a-z0-9-]+$/.test(rawIcon) ? rawIcon : "bi bi-chat-left-text-fill";
         return type;
@@ -207,8 +203,7 @@
         const ds = btn.dataset || {}, type = applyPreviewModalHeader(modalEl, ds);
         const setTxt = (role, val) => {
             const el = modalEl.querySelector?.(`[data-r360-preview-role="${role}"]`);
-            if (el) el.textContent = val;
-            return el;
+            if (el) el.textContent = val; return el;
         };
         setTxt("type-badge", ds.previewTypeLabel || type); setTxt("when", ds.previewWhen || "");
         setTxt("title", ds.previewTitle || ""); setTxt("author", ds.previewAuthor || "—");
@@ -223,9 +218,10 @@
     }
 
     function syncTimelineContextualActions(timelineCard, filterType) {
+        const actTarget = filterType === "call" ? "calendar" : filterType;
         (timelineCard.querySelectorAll?.("[data-r360-activity-btn]") || []).forEach((btn) => {
             const highlight = filterType !== "all" && filterType !== "audit"
-                && (btn.dataset.r360ActivityBtn || "") === filterType;
+                && (btn.dataset.r360ActivityBtn || "") === actTarget;
             btn.classList.toggle("btn-primary", highlight); btn.classList.toggle("btn-ghost-primary", !highlight);
         });
     }
@@ -246,14 +242,14 @@
         const noteCnt = workspaceEl?.querySelector?.('[data-r360-channel-count="comment"]');
         if (noteCnt) noteCnt.textContent = String((Number.parseInt(noteCnt.textContent || "0", 10) || 0) + 1);
     }
-
     function selectTimelineFilterByType(workspaceEl, filterType) {
         const timelineCard = workspaceEl.querySelector?.('[data-r360-timeline="1"]');
         if (!timelineCard) return;
-        const filterBtns = timelineCard.querySelectorAll?.("[data-r360-timeline-filter]") || [];
-        const feedEl = timelineCard.querySelector?.('[data-r360-role="timeline-feed"]');
-        const countBadge = timelineCard.querySelector?.('[data-r360-role="timeline-count"]');
-        filterBtns.forEach((b) => {
+        const [feedEl, countBadge] = [
+            timelineCard.querySelector?.('[data-r360-role="timeline-feed"]'),
+            timelineCard.querySelector?.('[data-r360-role="timeline-count"]'),
+        ];
+        (timelineCard.querySelectorAll?.("[data-r360-timeline-filter]") || []).forEach((b) => {
             const isMatch = (b.dataset.r360TimelineFilter || "all") === filterType;
             b.classList.toggle("active", isMatch);
             b.setAttribute("aria-pressed", isMatch ? "true" : "false");
@@ -264,17 +260,23 @@
             c.setAttribute("aria-pressed", isActive ? "true" : "false");
         });
         syncTimelineContextualActions(timelineCard, filterType);
-        const pagerApi = globalThis.AmmonlyRecord360Pagination;
-        if (pagerApi?.applyTimelineFilterAndPaginate) {
-            pagerApi.applyTimelineFilterAndPaginate(timelineCard, filterType);
+        if (globalThis.AmmonlyRecord360Pagination?.applyTimelineFilterAndPaginate) {
+            globalThis.AmmonlyRecord360Pagination.applyTimelineFilterAndPaginate(timelineCard, filterType);
             return;
         }
         let visible = 0;
-        (feedEl?.querySelectorAll?.("[data-r360-timeline-type]") || []).forEach((item) => {
-            const matches = filterType === "all" || item.dataset.r360TimelineType === filterType;
+        const items = feedEl?.querySelectorAll?.("[data-r360-timeline-type]") || [];
+        items.forEach((item) => {
+            const ds = item.dataset || {}, ev = String(ds.r360EventType || "").toLowerCase();
+            const isCall = ds.r360TimelineSubtype === "call"
+                || (ds.r360TimelineType === "calendar" && (ev === "call" || ev === "phone"));
+            const matches = filterType === "all"
+                || (filterType === "call" ? isCall : ds.r360TimelineType === filterType);
             item.classList.toggle("d-none", !matches);
             if (matches) visible += 1;
         });
+        feedEl?.querySelector?.('[data-r360-role="timeline-filter-empty"]')
+            ?.classList?.toggle?.("d-none", !(items.length > 0 && visible === 0));
         if (countBadge) countBadge.textContent = String(visible);
     }
 
@@ -349,18 +351,16 @@
                 const res = await globalThis.AmmonlyApiClient.raw(prefixPath(path, workspaceEl), {
                     method: "POST", headers: jsonHeaders(), body: JSON.stringify({ status: "completed" }),
                 });
-                if (res.ok) {
-                    const row = workspaceEl.querySelector?.(`[data-r360-task-row="${eventId}"]`);
-                    const scope = row?.closest?.('[data-r360-paged-scope="1"]');
-                    row?.remove?.();
-                    if (scope) globalThis.AmmonlyRecord360Pagination?.syncMiniPagerScope?.(scope);
-                }
+                if (!res.ok) return;
+                const row = workspaceEl.querySelector?.(`[data-r360-task-row="${eventId}"]`);
+                const scope = row?.closest?.('[data-r360-paged-scope="1"]');
+                row?.remove?.();
+                if (scope) globalThis.AmmonlyRecord360Pagination?.syncMiniPagerScope?.(scope);
             });
         });
     }
     function bindCustomizerDelegates(workspaceEl) {
-        const chkEl = workspaceEl.querySelector?.("#ammonly-checklist-widget");
-        globalThis.AmmonlyChecklistWidget?.mountWidget?.(chkEl);
+        globalThis.AmmonlyChecklistWidget?.mountWidget?.(workspaceEl.querySelector?.("#ammonly-checklist-widget"));
         const custApi = globalThis.AmmonlyRecordFieldsCustomizer;
         if (!custApi) return;
         const relDrawer = workspaceEl.querySelector?.('[data-r360-customizer="1"]');
@@ -370,12 +370,11 @@
     }
     const mountWorkspace = (el) => {
         if (!el) return;
-        [
-            bindMobileColumnSwitcher, bindNoteFocusShortcuts, bindCommunicationAndCopyShortcuts,
+        [bindMobileColumnSwitcher, bindNoteFocusShortcuts, bindCommunicationAndCopyShortcuts,
             bindPortfolioTabs, bindQuickCreateModals, bindChannelStripAndTimeline,
-            bindTaskCompletion, bindCustomizerDelegates,
-        ].forEach((fn) => fn(el));
+            bindTaskCompletion, bindCustomizerDelegates].forEach((fn) => fn(el));
         globalThis.AmmonlyRecord360Pagination?.mountWorkspacePagination?.(el);
+        globalThis.AmmonlyRecord360RelationModal?.mountRelationControls?.(el);
     };
     const init = (scope = document) =>
         (scope?.querySelectorAll?.('[data-r360-workspace="1"]') || []).forEach(mountWorkspace);

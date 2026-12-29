@@ -14,7 +14,9 @@ use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Engine\Domain\Repository\EngineTagCatalogRepositoryInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineTagCatalogRepository;
+use App\Core\Tier\{Application\Policy\TierAccessPolicy, Domain\Model\AppTier};
 use InvalidArgumentException;
 use PDO;
 use PDOException;
@@ -35,17 +37,25 @@ final readonly class TagCatalogServiceAccessPolicy
         return TierRegistry::prefixes();
     }
 
+    private ?PDO $pdo;
+    private EngineTagCatalogRepositoryInterface $catalogRepository;
     private string $tablePrefix;
 
     public function __construct(
-        private PDO $pdo,
+        PDO|EngineTagCatalogRepositoryInterface $pdo,
         string $tablePrefix,
         private ?PermissionGuard $permissionGuard = null,
+        ?EngineTagCatalogRepositoryInterface $catalogRepository = null,
     ) {
-        if (!TierRegistry::isValidPrefix((string) ($tablePrefix))) {
+        if (!TierRegistry::isValidPrefix($tablePrefix)) {
             throw new InvalidArgumentException('Invalid table prefix for tag catalog service.');
         }
         $this->tablePrefix = $tablePrefix;
+        $this->pdo = $pdo instanceof PDO ? $pdo : null;
+        $this->catalogRepository = $catalogRepository
+            ?? ($pdo instanceof EngineTagCatalogRepositoryInterface
+                ? $pdo
+                : new SqlEngineTagCatalogRepository($pdo, $tablePrefix));
     }
 
     /**
@@ -136,7 +146,7 @@ final readonly class TagCatalogServiceAccessPolicy
     /** @return array{name: string, label: string, table_name: string}|null */
     public function resolveModuleMetadata(int $moduleId): ?array
     {
-        $row = $moduleId > 0 ? $this->fetchModuleMetadataRow($moduleId) : null;
+        $row = $moduleId > 0 ? $this->catalogRepository->findModuleMetadataRow($moduleId) : null;
         if ($row === null) {
             return null;
         }
@@ -152,41 +162,12 @@ final readonly class TagCatalogServiceAccessPolicy
         ];
     }
 
-    /** @return array<string, mixed>|null */
-    private function fetchModuleMetadataRow(int $moduleId): ?array
-    {
-        $modTable = SqlIdentifierValidator::quote($this->tablePrefix . 'core_module_records');
-        try {
-            $stmt = $this->pdo->prepare(
-                "SELECT `name`, `label`, `table_name` FROM {$modTable} WHERE `id` = :id LIMIT 1"
-            );
-            $stmt->execute([':id' => $moduleId]);
-            $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-            return is_array($row) ? $row : null;
-        } catch (PDOException $e) {
-            error_log('[TagCatalogServiceAccessPolicy] resolveModuleMetadata failed: ' . $e->getMessage());
-
-            return null;
-        }
-    }
-
     public function resolveGroupModuleName(int $groupId): ?string
     {
         if ($groupId <= 0) {
             return null;
         }
-
-        $grpTable = SqlIdentifierValidator::quote($this->tablePrefix . 'core_tag_records');
-        try {
-            $stmt = $this->pdo->prepare("SELECT `module_id` FROM {$grpTable} WHERE `id` = :gid LIMIT 1");
-            $stmt->execute([':gid' => $groupId]);
-            $moduleId = (int) ($stmt->fetchColumn() ?: 0);
-        } catch (PDOException $e) {
-            error_log('[TagCatalogServiceAccessPolicy] resolveGroupModuleName failed: ' . $e->getMessage());
-
-            return null;
-        }
+        $moduleId = $this->catalogRepository->findTagGroupModuleId($groupId);
 
         return $moduleId > 0 ? ($this->resolveModuleMetadata($moduleId)['name'] ?? null) : null;
     }
@@ -201,6 +182,9 @@ final readonly class TagCatalogServiceAccessPolicy
     /** @return array<string, mixed>|null */
     private function fetchTargetRecordSecurityRow(string $tableName, int $recordId): ?array
     {
+        if ($this->pdo === null) {
+            return null;
+        }
         try {
             return (new RecordSecurityRowReader())->fetch($this->pdo, $tableName, $recordId);
         } catch (PDOException $e) {
@@ -225,7 +209,7 @@ final readonly class TagCatalogServiceAccessPolicy
         }
 
         if (
-            $context->actorTierId !== AppTier::from('helpdesk')->tierId()
+            !TierAccessPolicy::hasCompanyIsolationForContext($context)
             || ($this->permissionGuard?->canView($context, 'all_companies', $modName) ?? false)
         ) {
             return;

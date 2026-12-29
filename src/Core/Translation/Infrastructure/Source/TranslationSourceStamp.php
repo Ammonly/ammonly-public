@@ -185,13 +185,23 @@ final class TranslationSourceStamp
             return $patterns;
         }
         $tail = '/Resources/translations/*/*.php';
-        array_push($patterns, $this->modulesBasePath . '/*/*' . $tail, $this->modulesBasePath . '/*' . $tail);
+        array_push(
+            $patterns,
+            $this->modulesBasePath . '/*/*/*' . $tail,
+            $this->modulesBasePath . '/*/*' . $tail,
+            $this->modulesBasePath . '/*' . $tail
+        );
         $projectRoot = dirname($this->modulesBasePath, 2);
         foreach (ExtensionClassOverlayAutoloader::mergeOrderedExtensionDirs($projectRoot) as $ext) {
             $patterns[] = $ext . '/resources/translations/*/*.php';
             $patterns[] = $ext . '/overlay/resources/translations/*/*.php';
             foreach (['/src/Modules', '/overlay/Modules', '/Modules'] as $modules) {
-                array_push($patterns, $ext . $modules . '/*/*' . $tail, $ext . $modules . '/*' . $tail);
+                array_push(
+                $patterns,
+                $ext . $modules . '/*/*/*' . $tail,
+                $ext . $modules . '/*/*' . $tail,
+                $ext . $modules . '/*' . $tail
+            );
             }
         }
 

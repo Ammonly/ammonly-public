@@ -18,41 +18,41 @@ use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Infrastructure\Repository\SqlPrefixRepository;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Integrations\Infrastructure\Currency\TierExchangeRatesProviderResolver;
-use App\Modules\User\InvoicePayments\Application\Service\InvoicePaymentSettlementService;
-use App\Modules\User\Invoices\Application\Service\AccountingDocumentVisualizationService;
-use App\Modules\User\Invoices\Application\Service\DocumentCounterpartySnapshotService;
-use App\Modules\User\Invoices\Application\Service\FiscalExchangeRateResolver;
-use App\Modules\User\Invoices\Application\Service\InvoiceApprovalAndIssuanceService;
-use App\Modules\User\Invoices\Application\Service\InvoiceCorrectionCreatorService;
-use App\Modules\User\Invoices\Application\Service\InvoicePartySnapshotResolver;
-use App\Modules\User\Invoices\Application\Service\InvoiceVisualizationService;
-use App\Modules\User\Invoices\Application\Service\KsefModuleReadinessInspector;
-use App\Modules\User\Invoices\Application\Service\KsefQrInvoiceLookupService;
-use App\Modules\User\Invoices\Application\Service\OrderToInvoiceConversionService;
-use App\Modules\User\Invoices\Domain\Service\InvoiceTaxSummaryCalculator;
-use App\Modules\User\Invoices\Infrastructure\Ksef\Logging\KsefSyncProgressLogger;
-use App\Modules\User\Invoices\Infrastructure\Ksef\Service\KsefV2SynchronizationOrchestrator;
-use App\Modules\User\Invoices\Infrastructure\Ksef\Transport\RoutingKsefTransport;
-use App\Modules\User\Invoices\Infrastructure\Repository\SqlInvoicePersistenceRepository;
-use App\Modules\User\Invoices\Infrastructure\Repository\SqlKsefIntegrationConfigReader;
-use App\Modules\User\Invoices\Presentation\Api\AccountingKsefApiController;
-use App\Modules\User\Invoices\Presentation\Api\InvoicesApiController;
-use App\Modules\User\Invoices\Presentation\Htmx\KsefModalsHtmxController;
-use App\Modules\User\ProformaInvoices\Application\Service\ProformaToInvoiceConversionService;
+use App\Modules\Panel\Automation\Integrations\Infrastructure\Currency\TierExchangeRatesProviderResolver;
+use App\Modules\Workspace\Accounting\InvoicePayments\Application\Service\InvoicePaymentSettlementService;
+use App\Modules\Workspace\Accounting\Invoices\Application\Service\AccountingDocumentVisualizationService;
+use App\Modules\Workspace\Accounting\Invoices\Application\Service\DocumentCounterpartySnapshotService;
+use App\Modules\Workspace\Accounting\Invoices\Application\Service\FiscalExchangeRateResolver;
+use App\Modules\Workspace\Accounting\Invoices\Application\Service\InvoiceApprovalAndIssuanceService;
+use App\Modules\Workspace\Accounting\Invoices\Application\Service\InvoiceCorrectionCreatorService;
+use App\Modules\Workspace\Accounting\Invoices\Application\Service\InvoicePartySnapshotResolver;
+use App\Modules\Workspace\Accounting\Invoices\Application\Service\InvoiceVisualizationService;
+use App\Modules\Workspace\Accounting\Invoices\Application\Service\KsefModuleReadinessInspector;
+use App\Modules\Workspace\Accounting\Invoices\Application\Service\KsefQrInvoiceLookupService;
+use App\Modules\Workspace\Accounting\Invoices\Application\Service\OrderToInvoiceConversionService;
+use App\Modules\Workspace\Accounting\Invoices\Domain\Service\InvoiceTaxSummaryCalculator;
+use App\Modules\Workspace\Accounting\Invoices\Infrastructure\Ksef\Logging\KsefSyncProgressLogger;
+use App\Modules\Workspace\Accounting\Invoices\Infrastructure\Ksef\Service\KsefV2SynchronizationOrchestrator;
+use App\Modules\Workspace\Accounting\Invoices\Infrastructure\Ksef\Transport\RoutingKsefTransport;
+use App\Modules\Workspace\Accounting\Invoices\Infrastructure\Repository\SqlInvoicePersistenceRepository;
+use App\Modules\Workspace\Accounting\Invoices\Infrastructure\Repository\SqlKsefIntegrationConfigReader;
+use App\Modules\Workspace\Accounting\Invoices\Presentation\Api\AccountingKsefApiController;
+use App\Modules\Workspace\Accounting\Invoices\Presentation\Api\InvoicesApiController;
+use App\Modules\Workspace\Accounting\Invoices\Presentation\Htmx\KsefModalsHtmxController;
+use App\Modules\Workspace\Accounting\ProformaInvoices\Application\Service\ProformaToInvoiceConversionService;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PDO;
 use Twig\Environment as TwigEnvironment;
 
 /**
- * Assembles CRM Accounting Suite (`#70`, `#72`, `#73`, `#74`, `#110`) REST API and HTMX controllers.
+ * Assembles Workspace Accounting Suite (`#70`, `#72`, `#73`, `#74`, `#110`) REST API and HTMX controllers.
  */
 final readonly class AccountingServicesBootstrapFactory
 {
     public static function createInvoicesApiController(
         PDO $pdo,
-        string $crmPrefix,
+        string $workspacePrefix,
         ?PermissionContextFactory $contextFactory,
         PermissionGuard $permissionGuard,
         MetadataRepositoryInterface $metadataRepo,
@@ -64,22 +64,22 @@ final readonly class AccountingServicesBootstrapFactory
         $eventDispatcher = $crudService instanceof UniversalCrudService
             ? $crudService->getEventDispatcher()
             : null;
-        $invRepo = new SqlInvoicePersistenceRepository($pdo, $crmPrefix);
+        $invRepo = new SqlInvoicePersistenceRepository($pdo, $workspacePrefix);
         $lockService = strtolower((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) === 'mysql'
             ? DistributedLockService::createMysql($pdo)
             : null;
-        $prefixGen = new PrefixGeneratorService(new SqlPrefixRepository($pdo, $crmPrefix), $lockService);
+        $prefixGen = new PrefixGeneratorService(new SqlPrefixRepository($pdo, $workspacePrefix), $lockService);
         $calc = new InvoiceTaxSummaryCalculator();
         $transport = new RoutingKsefTransport($pdo);
-        $logger = new KsefSyncProgressLogger($pdo, activeTier: AppTier::crm());
+        $logger = new KsefSyncProgressLogger($pdo, activeTier: AppTier::workspace());
         $ksef = new KsefV2SynchronizationOrchestrator($invRepo, $transport, $logger, pdo: $pdo);
-        $paymentSettlement = new InvoicePaymentSettlementService($pdo, $permissionGuard, $crmPrefix);
+        $paymentSettlement = new InvoicePaymentSettlementService($pdo, $permissionGuard, $workspacePrefix);
         $visSvc = new InvoiceVisualizationService(repository: $invRepo, permissionGuard: $permissionGuard);
-        $cfgReader = new SqlKsefIntegrationConfigReader($pdo, AppTier::crm(), $crmPrefix);
-        $fxProvider = new TierExchangeRatesProviderResolver($pdo, $crmPrefix);
+        $cfgReader = new SqlKsefIntegrationConfigReader($pdo, AppTier::workspace(), $workspacePrefix);
+        $fxProvider = new TierExchangeRatesProviderResolver($pdo, $workspacePrefix);
         $partyResolver = new InvoicePartySnapshotResolver(
             $invRepo,
-            new FiscalExchangeRateResolver($pdo, $crmPrefix)
+            new FiscalExchangeRateResolver($pdo, $workspacePrefix)
         );
         $partyRolesSvc = new DocumentCounterpartySnapshotService($invRepo, $partyResolver, $permissionGuard);
 
@@ -90,16 +90,17 @@ final readonly class AccountingServicesBootstrapFactory
                 $calc,
                 $permissionGuard,
                 $partyResolver,
-                prefix: $crmPrefix,
+                prefix: $workspacePrefix,
                 exchangeRatesProvider: $fxProvider
             ),
             paymentSettlementService: $paymentSettlement,
             docVisualizationService: new AccountingDocumentVisualizationService(
-                $pdo, $invRepo, $visSvc, $cfgReader, $permissionGuard, partyResolver: $partyResolver, prefix: $crmPrefix
+                $pdo, $invRepo, $visSvc, $cfgReader, $permissionGuard,
+                partyResolver: $partyResolver, prefix: $workspacePrefix
             ),
             readinessInspector: new KsefModuleReadinessInspector($cfgReader),
             qrLookupService: new KsefQrInvoiceLookupService(
-                $pdo, $transport, $logger, $permissionGuard, prefix: $crmPrefix
+                $pdo, $transport, $logger, $permissionGuard, prefix: $workspacePrefix
             ),
             ksefConfigReader: $cfgReader,
             ksefOrchestrator: $ksef,
@@ -126,7 +127,7 @@ final readonly class AccountingServicesBootstrapFactory
                 metadataRepository: $metadataRepo,
                 eventDispatcher: $eventDispatcher,
                 paymentSettlementService: $paymentSettlement,
-                stateLockGuard: new BusinessRecordStateLockGuard($pdo, $crmPrefix),
+                stateLockGuard: new BusinessRecordStateLockGuard($pdo, $workspacePrefix),
             ),
             correctionService: new InvoiceCorrectionCreatorService($invRepo, $calc, $permissionGuard),
             visualizationService: $visSvc,
@@ -141,13 +142,13 @@ final readonly class AccountingServicesBootstrapFactory
 
     public static function createKsefModalsHtmxController(
         PDO $pdo,
-        string $crmPrefix,
+        string $workspacePrefix,
         TwigEnvironment $twig,
         Psr17Factory $psr17Factory,
         PermissionContextFactory $contextFactory,
         PermissionGuard $permissionGuard,
     ): KsefModalsHtmxController {
-        $cfgReader = new SqlKsefIntegrationConfigReader($pdo, AppTier::crm(), $crmPrefix);
+        $cfgReader = new SqlKsefIntegrationConfigReader($pdo, AppTier::workspace(), $workspacePrefix);
 
         return new KsefModalsHtmxController(
             new KsefModuleReadinessInspector($cfgReader),

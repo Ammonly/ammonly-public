@@ -144,12 +144,15 @@
             return;
         }
         if (!Array.isArray(logs) || logs.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="5" class="text-center py-4 text-secondary">`
-                + `<i class="bi bi-inbox fs-3 d-block mb-1 opacity-50"></i>`
-                + `${escapeHtml(__t("No execution logs recorded in the selected range."))}</td></tr>`;
+            globalThis.AmmonlyDom.emptyState(tbody, {
+                colSpan: 5,
+                className: "text-center py-4 text-secondary",
+                icon: "bi bi-inbox fs-3 d-block mb-1 opacity-50",
+                message: __t("No execution logs recorded in the selected range."),
+            });
             return;
         }
-        tbody.innerHTML = logs.map((row) => {
+        const rowsHtml = logs.map((row) => {
             const status = String(row.status || "success").toLowerCase();
             const isOk = status === "success" || status === "ok" || status === "completed";
             const badgeCls = isOk
@@ -169,6 +172,7 @@
                 <td class="pe-3 py-2 small text-secondary text-break">${message}</td>
             </tr>`;
         }).join("");
+        globalThis.AmmonlyDom.setSanitizedHtml(tbody, rowsHtml);
     }
 
     async function fetchActivityTelemetry() {
@@ -184,7 +188,7 @@
             const url = `/api/v1/cron/${currentJobId}/activity?range=${encodeURIComponent(range)}`
                 + `&chart_type=${encodeURIComponent(chartType)}`;
             const res = await globalThis.AmmonlyApiClient.raw(url, {
-                headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
+                headers: { Accept: "application/json" },
             });
             const json = await res.json();
             const payload = json?.data || {};
@@ -226,7 +230,7 @@
         try {
             const res = await globalThis.AmmonlyApiClient.raw(
                 `/api/v1/engine/${encodeURIComponent(modName)}?limit=200`, {
-                headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
+                headers: { Accept: "application/json" },
             });
             const json = await res.json();
             cachedJobs = extractRecords(json);

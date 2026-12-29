@@ -17,10 +17,10 @@ use App\Core\Settings\Presentation\Api\SettingsApiController;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Presentation\Api\AdminTierContextApiController;
 use App\Core\Translation\Presentation\Api\TranslationApiController;
-use App\Modules\About\Presentation\Api\AboutLicensesApiController;
-use App\Modules\About\Presentation\Api\AboutRequirementsApiController;
-use App\Modules\Menu\Presentation\Api\MenuApiController;
-use App\Modules\User\Presentation\Api\AuthApiController;
+use App\Modules\Panel\Server\About\Presentation\Api\AboutLicensesApiController;
+use App\Modules\Panel\Server\About\Presentation\Api\AboutRequirementsApiController;
+use App\Modules\Panel\System\Menu\Presentation\Api\MenuApiController;
+use App\Modules\Workspace\Start\Users\Presentation\Api\AuthApiController;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -80,7 +80,9 @@ final readonly class SystemApiRouteGroup
             $extraApis['davDeviceApi'] ?? null,
             $extraApis['mfaApi'] ?? null,
             $extraApis['browserExtensionApi'] ?? null,
-            $this->factory
+            $this->factory,
+            $extraApis['userTasksApi'] ?? null,
+            $extraApis['userNotificationsApi'] ?? null
         );
         $this->administrationGroup = new SystemAdministrationApiRouteGroup(
             $extraApis['structureApi'] ?? null,

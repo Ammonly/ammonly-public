@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Sync\Infrastructure\Repository\SqlSyncIdentityMapRepository;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
@@ -19,8 +20,6 @@ use PDO;
  * Extracts public `is_public_faq = 1` Q&A items from a `Persistent` tier (`inquiries`) stripping
  * 100% of customer email, phone, and full name, and upserts them into an `On-Demand` tier's
  * `{prefix}mod_public_product_faq_records` table via `Control Plane -> On-Demand Tier` inbox sync.
- *
- * @package App\Core\Sync\Vault\Infrastructure\Repository
  */
 final readonly class SqlPublicProductFaqProjectorRepository
 {
@@ -61,8 +60,10 @@ final readonly class SqlPublicProductFaqProjectorRepository
             . "ORDER BY `id` DESC LIMIT {$safeLimit}"
         );
         $stmt->execute();
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $productMeta = $this->preloadPersistentProductsMeta($persistentTier, array_column($rows, 'product_id'));
 
-        return $this->sanitizeExtractedRows($stmt->fetchAll(PDO::FETCH_ASSOC));
+        return $this->sanitizeExtractedRows($rows, $productMeta);
     }
 
     /**
@@ -76,25 +77,24 @@ final readonly class SqlPublicProductFaqProjectorRepository
         if (!SqlTableSchemaHelper::tableExists($this->pdo, $faqTable)) {
             return null;
         }
-        $crmInquiryId = max(0, (int) ($payload['crm_inquiry_id'] ?? 0));
-        $crmProductId = max(0, (int) ($payload['crm_product_id'] ?? 0));
+        $sourceProductId = max(0, (int) ($payload['source_product_id'] ?? 0));
         $localProductId = $this->resolveLocalProductId(
             $onDemandTier,
-            $crmProductId,
-            (int) ($payload['product_id'] ?? 0)
+            $sourceProductId,
+            (int) ($payload['product_id'] ?? 0),
+            trim((string) ($payload['product_sku'] ?? '')),
+            trim((string) ($payload['product_name'] ?? ''))
         );
         $question = trim((string) ($payload['question'] ?? ''));
         $answer = trim((string) ($payload['answer'] ?? ''));
-        if ($crmInquiryId <= 0 || $localProductId <= 0 || $question === '' || $answer === '') {
+        if ($localProductId <= 0 || $question === '' || $answer === '') {
             return null;
         }
 
         $quotedFaq = SqlIdentifierValidator::quote($faqTable);
-        $existingId = $this->findExistingFaqId($quotedFaq, $crmInquiryId);
+        $existingId = $this->findExistingFaqId($quotedFaq, $localProductId, $question);
         $params = [
-            ':cinq' => $crmInquiryId,
             ':pid'  => $localProductId,
-            ':cpid' => $crmProductId > 0 ? $crmProductId : null,
             ':q'    => $question,
             ':a'    => $answer,
             ':init' => mb_substr(trim((string) ($payload['author_initials'] ?? '')), 0, 16),
@@ -107,58 +107,110 @@ final readonly class SqlPublicProductFaqProjectorRepository
     }
 
     /**
-     * @param list<array<string, mixed>> $rows
+     * @param list<int|string> $productIds
+     * @return array<int, array{sku: string, name: string}>
+     */
+    private function preloadPersistentProductsMeta(AppTier $persistentTier, array $productIds): array
+    {
+        $prodTbl = $persistentTier->moduleTable('products');
+        $ids = array_values(array_unique(array_filter(array_map('intval', $productIds))));
+        if ($ids === [] || !SqlTableSchemaHelper::tableExists($this->pdo, $prodTbl)) {
+            return [];
+        }
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $prodTbl);
+        $skuSel = isset($cols['sku']) ? '`sku`' : "'' AS `sku`";
+        $nmSel = isset($cols['product_name']) ? '`product_name`' : "'' AS `product_name`";
+        $ph = implode(', ', array_fill(0, count($ids), '?'));
+        $quoted = SqlIdentifierValidator::quote($prodTbl);
+        $stmt = $this->pdo->prepare("SELECT `id`, {$skuSel}, {$nmSel} FROM {$quoted} WHERE `id` IN ({$ph})");
+        $stmt->execute($ids);
+        $meta = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $meta[(int) $r['id']] = [
+                'sku'  => trim((string) ($r['sku'] ?? '')),
+                'name' => trim((string) ($r['product_name'] ?? '')),
+            ];
+        }
+
+        return $meta;
+    }
+
+    /**
+     * @param list<array<string, mixed>>                   $rows
+     * @param array<int, array{sku: string, name: string}> $productMeta
      * @return list<array<string, mixed>>
      */
-    private function sanitizeExtractedRows(array $rows): array
+    private function sanitizeExtractedRows(array $rows, array $productMeta): array
     {
         $out = [];
         foreach ($rows as $row) {
             $question = trim((string) ($row['question_body'] ?? ''));
             $answer = trim((string) ($row['public_answer'] ?? ''));
-            $crmProductId = (int) ($row['product_id'] ?? 0);
-            if ($question === '' || $answer === '' || $crmProductId <= 0) {
+            $sourceProductId = (int) ($row['product_id'] ?? 0);
+            if ($question === '' || $answer === '' || $sourceProductId <= 0) {
                 continue;
             }
             $answeredAt = (string) (($row['resolved_at'] ?? '') ?: ($row['updated_at'] ?? gmdate('Y-m-d H:i:s')));
+            $meta = $productMeta[$sourceProductId] ?? ['sku' => '', 'name' => ''];
             $out[] = [
-                'crm_inquiry_id'  => (int) $row['id'],
-                'crm_product_id'  => $crmProductId,
-                'question'        => $question,
-                'answer'          => $answer,
-                'author_initials' => self::computeInitials((string) ($row['requester_name'] ?? '')),
-                'language_code'   => '*',
-                'answered_at'     => $answeredAt,
-                'special_access'  => 1,
+                'source_inquiry_id' => (int) $row['id'],
+                'source_product_id' => $sourceProductId,
+                'product_sku'       => $meta['sku'],
+                'product_name'      => $meta['name'],
+                'question'          => $question,
+                'answer'            => $answer,
+                'author_initials'   => self::computeInitials((string) ($row['requester_name'] ?? '')),
+                'language_code'     => '*',
+                'answered_at'       => $answeredAt,
+                'special_access'    => 1,
             ];
         }
 
         return $out;
     }
 
-    private function resolveLocalProductId(AppTier $tier, int $crmProductId, int $explicitProductId): int
-    {
-        if ($explicitProductId > 0) {
-            return $explicitProductId;
+    private function resolveLocalProductId(
+        AppTier $tier, int $sourceProductId, int $explicitProductId, string $sku, string $name
+    ): int {
+        $resolved = $explicitProductId > 0 ? $explicitProductId : 0;
+        if ($resolved <= 0 && $sourceProductId > 0) {
+            $idMap = new SqlSyncIdentityMapRepository($this->pdo);
+            $mapped = $idMap->resolveTargetId('workspace', 'products', $sourceProductId, $tier->value, 'cms_products')
+                ?? $idMap->resolveTargetId('workspace', 'products', $sourceProductId, $tier->value, 'products');
+            $resolved = ($mapped !== null && $mapped > 0) ? $mapped : 0;
+        }
+        if ($resolved > 0) {
+            return $resolved;
         }
         $productsTable = $tier->moduleTable('products');
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $productsTable);
-        if ($crmProductId <= 0 || !isset($cols['crm_product_id'])) {
-            return 0;
-        }
         $quotedProd = SqlIdentifierValidator::quote($productsTable);
-        $stmt = $this->pdo->prepare("SELECT `id` FROM {$quotedProd} WHERE `crm_product_id` = :cpid LIMIT 1");
-        $stmt->execute([':cpid' => $crmProductId]);
+        if ($sku !== '' && isset($cols['sku'])) {
+            $resolved = $this->findProductIdByColumn($quotedProd, '`sku`', $sku);
+        }
+        if ($resolved <= 0 && $name !== '' && isset($cols['product_name'])) {
+            $resolved = $this->findProductIdByColumn($quotedProd, '`product_name`', $name);
+        }
+
+        return $resolved;
+    }
+
+    private function findProductIdByColumn(string $quotedProd, string $quotedCol, string $value): int
+    {
+        $stmt = $this->pdo->prepare("SELECT `id` FROM {$quotedProd} WHERE {$quotedCol} = :val LIMIT 1");
+        $stmt->execute([':val' => $value]);
         $val = $stmt->fetchColumn();
         $stmt->closeCursor();
 
         return $val !== false ? (int) $val : 0;
     }
 
-    private function findExistingFaqId(string $quotedFaq, int $crmInquiryId): ?int
+    private function findExistingFaqId(string $quotedFaq, int $localProductId, string $question): ?int
     {
-        $stmt = $this->pdo->prepare("SELECT `id` FROM {$quotedFaq} WHERE `crm_inquiry_id` = :cinq LIMIT 1");
-        $stmt->execute([':cinq' => $crmInquiryId]);
+        $stmt = $this->pdo->prepare(
+            "SELECT `id` FROM {$quotedFaq} WHERE `product_id` = :pid AND `question` = :q LIMIT 1"
+        );
+        $stmt->execute([':pid' => $localProductId, ':q' => $question]);
         $val = $stmt->fetchColumn();
         $stmt->closeCursor();
 
@@ -170,19 +222,19 @@ final readonly class SqlPublicProductFaqProjectorRepository
     {
         if ($existingId !== null && $existingId > 0) {
             $stmt = $this->pdo->prepare(
-                "UPDATE {$quotedFaq} SET `product_id` = :pid, `crm_product_id` = :cpid, `question` = :q, "
-                . '`answer` = :a, `author_initials` = :init, `language_code` = :lang, '
-                . '`answered_at` = :ans, `special_access` = :sa WHERE `crm_inquiry_id` = :cinq'
+                "UPDATE {$quotedFaq} SET `product_id` = :pid, `question` = :q, `answer` = :a, "
+                . '`author_initials` = :init, `language_code` = :lang, '
+                . '`answered_at` = :ans, `special_access` = :sa WHERE `id` = :id'
             );
-            $stmt->execute($params);
+            $stmt->execute($params + [':id' => $existingId]);
 
             return $existingId;
         }
 
         $stmt = $this->pdo->prepare(
-            "INSERT INTO {$quotedFaq} (`crm_inquiry_id`, `product_id`, `crm_product_id`, `question`, `answer`, "
+            "INSERT INTO {$quotedFaq} (`product_id`, `question`, `answer`, "
             . '`author_initials`, `language_code`, `answered_at`, `special_access`) '
-            . 'VALUES (:cinq, :pid, :cpid, :q, :a, :init, :lang, :ans, :sa)'
+            . 'VALUES (:pid, :q, :a, :init, :lang, :ans, :sa)'
         );
         $stmt->execute($params);
 

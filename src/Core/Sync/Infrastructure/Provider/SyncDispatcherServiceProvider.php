@@ -9,15 +9,15 @@ namespace App\Core\Sync\Infrastructure\Provider;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Bootstrap\Configurator\BootstrapRouteDispatcher;
-use App\Core\Sync\Application\Handler\ShopCartSyncTargetHandler;
-use App\Core\Sync\Application\Handler\ShopErpMirrorSyncTargetHandler;
-use App\Core\Sync\Application\Handler\ShopInquirySyncTargetHandler;
-use App\Core\Sync\Application\Handler\ShopReviewSyncTargetHandler;
-use App\Core\Sync\Application\Service\ShopCartCrmSyncService;
-use App\Core\Sync\Application\Service\ShopErpMirrorSyncService;
-use App\Core\Sync\Application\Service\ShopInquiryCrmSyncService;
-use App\Core\Sync\Application\Service\ShopOrderCrmSyncService;
-use App\Core\Sync\Application\Service\ShopReviewCrmSyncService;
+use App\Core\Sync\Application\Handler\CmsCartSyncTargetHandler;
+use App\Core\Sync\Application\Handler\CmsErpMirrorSyncTargetHandler;
+use App\Core\Sync\Application\Handler\CmsInquirySyncTargetHandler;
+use App\Core\Sync\Application\Handler\CmsReviewSyncTargetHandler;
+use App\Core\Sync\Application\Service\CmsCartWorkspaceSyncService;
+use App\Core\Sync\Application\Service\CmsErpMirrorSyncService;
+use App\Core\Sync\Application\Service\CmsInquiryWorkspaceSyncService;
+use App\Core\Sync\Application\Service\CmsOrderWorkspaceSyncService;
+use App\Core\Sync\Application\Service\CmsReviewWorkspaceSyncService;
 use App\Core\Sync\Application\Service\SyncEligibilityGuard;
 use App\Core\Sync\Application\Service\SyncHandlerRegistry;
 use App\Core\Sync\Application\Service\SyncIdentityOwnershipBridgeService;
@@ -32,7 +32,7 @@ use App\Core\Sync\Infrastructure\Repository\SqlSyncIdentityMapRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlSyncProfileRepository;
 use App\Core\Tier\Application\Service\ClusterPeerKeyStore;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Admin\SyncProfiles\Application\Service\SyncProfileStudioService;
+use App\Modules\Panel\Automation\SyncProfiles\Application\Service\SyncProfileStudioService;
 
 /**
  * Infrastructure service provider assembling the cross-tier synchronization dependency graph.
@@ -50,7 +50,7 @@ final readonly class SyncDispatcherServiceProvider
      *     orchestrator: SyncOrchestratorService,
      *     auditRepo: SqlSyncAuditRepository,
      *     profileRepo: SqlSyncProfileRepository,
-     *     shopOrderSyncService: ShopOrderCrmSyncService,
+     *     shopOrderSyncService: CmsOrderWorkspaceSyncService,
      *     newsletterSyncService: WorkflowNewsletterSyncService,
      *     handlerRegistry: SyncHandlerRegistry,
      *     peerKeyStore: ClusterPeerKeyStore,
@@ -70,10 +70,13 @@ final readonly class SyncDispatcherServiceProvider
 
         $resolvedKeyStore = $peerKeyStore ?? new ClusterPeerKeyStore();
         $peerClientFactory = new ClusterSyncPeerClientFactory($resolvedKeyStore);
-        $crmClient = $peerClientFactory->createForTier(AppTier::from('crm'), allowLocalSystemFallback: false);
-        $hdClient = $peerClientFactory->createForTier(AppTier::from('helpdesk'), allowLocalSystemFallback: false);
+        $workspaceClient = $peerClientFactory->createForTier(
+            AppTier::from('workspace'),
+            allowLocalSystemFallback: false
+        );
+        $cmsClient = $peerClientFactory->createOptionalForTier(AppTier::from('cms'));
 
-        $eligibility = new SyncEligibilityGuard($crmClient);
+        $eligibility = new SyncEligibilityGuard($workspaceClient);
         $transformer = new SyncPayloadTransformer($identityMap, $actorRepo);
         $ownershipBridge = new SyncIdentityOwnershipBridgeService($pdo);
         $idMapper = new SyncRecordIdMapperService($identityMap, $pdo);
@@ -84,18 +87,21 @@ final readonly class SyncDispatcherServiceProvider
             $auditRepo,
             $eligibility,
             $transformer,
-            $crmClient,
-            $hdClient,
+            $workspaceClient,
             $ownershipBridge,
-            $idMapper
+            $idMapper,
+            $cmsClient,
+            null,
+            null,
+            $peerClientFactory
         );
 
         $handlerRegistry = new SyncHandlerRegistry(
             [
-                new ShopInquirySyncTargetHandler(ShopInquiryCrmSyncService::createFromPdo($pdo)),
-                new ShopCartSyncTargetHandler(ShopCartCrmSyncService::createFromPdo($pdo)),
-                new ShopReviewSyncTargetHandler(ShopReviewCrmSyncService::createFromPdo($pdo)),
-                new ShopErpMirrorSyncTargetHandler(ShopErpMirrorSyncService::createFromPdo($pdo)),
+                new CmsInquirySyncTargetHandler(CmsInquiryWorkspaceSyncService::createFromPdo($pdo)),
+                new CmsCartSyncTargetHandler(CmsCartWorkspaceSyncService::createFromPdo($pdo)),
+                new CmsReviewSyncTargetHandler(CmsReviewWorkspaceSyncService::createFromPdo($pdo)),
+                new CmsErpMirrorSyncTargetHandler(CmsErpMirrorSyncService::createFromPdo($pdo)),
             ],
             $orchestrator
         );
@@ -104,7 +110,7 @@ final readonly class SyncDispatcherServiceProvider
             'orchestrator' => $orchestrator,
             'auditRepo' => $auditRepo,
             'profileRepo' => $profileRepo,
-            'shopOrderSyncService' => ShopOrderCrmSyncService::createFromPdo($pdo),
+            'shopOrderSyncService' => CmsOrderWorkspaceSyncService::createFromPdo($pdo),
             'newsletterSyncService' => WorkflowNewsletterSyncService::createFromPdo($pdo),
             'handlerRegistry' => $handlerRegistry,
             'peerKeyStore' => $resolvedKeyStore,

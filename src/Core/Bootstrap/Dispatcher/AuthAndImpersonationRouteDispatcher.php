@@ -11,18 +11,19 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Security\Middleware\CsrfMiddleware;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\User\Infrastructure\Repository\SqlUserRepository;
-use App\Modules\User\Presentation\Middleware\AuthenticatedOnlyMiddleware;
-use App\Modules\User\Presentation\Middleware\GuestOnlyMiddleware;
-use App\Modules\User\Presentation\Web\AuthController;
-use App\Modules\User\Presentation\Web\Identity;
-use App\Modules\User\Presentation\Web\ImpersonationWebController;
+use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserRepository;
+use App\Modules\Workspace\Start\Users\Presentation\Middleware\AuthenticatedOnlyMiddleware;
+use App\Modules\Workspace\Start\Users\Presentation\Middleware\GuestOnlyMiddleware;
+use App\Modules\Workspace\Start\Users\Presentation\Web\AuthController;
+use App\Modules\Workspace\Start\Users\Presentation\Web\Identity;
+use App\Modules\Workspace\Start\Users\Presentation\Web\ImpersonationWebController;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Yiisoft\Session\SessionInterface;
 use Yiisoft\User\CurrentUser;
+use App\Modules\Workspace\Start\Users\Presentation\Web\UiModeWebController;
 
 /**
  * Route dispatcher for Authentication, Passwords, MFA and Impersonation.
@@ -65,7 +66,7 @@ final readonly class AuthAndImpersonationRouteDispatcher implements ModuleRouteD
     {
         return match (true) {
             (bool) preg_match(
-                '#^/assets/theme-tokens/((?:([a-z]+)-)?(\d+)(?:-([a-f0-9]{6,32}))?)\.css$#',
+                '#^/assets/theme-tokens/((?:([a-z][a-z0-9]{0,6})-)?(\d+)(?:-([a-f0-9]{6,32}))?)\.css$#',
                 $path,
                 $tm
             ) => (
@@ -99,7 +100,7 @@ final readonly class AuthAndImpersonationRouteDispatcher implements ModuleRouteD
                 : $this->processCsrf(
                     $request,
                     fn(ServerRequestInterface $req): ResponseInterface => (
-                        new \App\Modules\User\Presentation\Web\UiModeWebController($this->psr17Factory, $this->session)
+                        new UiModeWebController($this->psr17Factory, $this->session)
                     )->switchMode($req)
                 ),
             $path === '/switch-theme' => strtoupper($request->getMethod()) !== 'POST'

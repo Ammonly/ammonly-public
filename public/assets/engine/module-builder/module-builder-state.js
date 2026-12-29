@@ -69,17 +69,12 @@
     let isLabelManuallyEdited = false;
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     async function apiRequest(url, method = "GET", body = null) {
         const headers = {
             "Content-Type": "application/json",
-            "X-CSRF-Token": getCsrfToken(),
-            "X-Requested-With": "XMLHttpRequest"
+            "X-CSRF-Token": getCsrfToken()
         };
         const options = {
             method,
@@ -124,11 +119,12 @@
         return trimUnderscores(normalized);
     }
 
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+    const escapeHtml = (val) => {
+        if (globalThis.AmmonlyUtils?.escapeHtml) return globalThis.AmmonlyUtils.escapeHtml(val);
+        const box = { innerHTML: "" };
+        globalThis.AmmonlyDom.setChildren(box, [String(val ?? "")]);
+        return box.innerHTML;
+    };
 
     function seedDefaultFields() {
         STATE.fields = [

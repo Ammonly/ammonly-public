@@ -17,7 +17,7 @@ use App\Core\Engine\Application\Query\Clause\Filter\LetterFilterClauseBuilder;
 use App\Core\Engine\Application\Query\Clause\Filter\RelationalFilterClauseBuilder;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy;
+use App\Core\Engine\Application\Security\Support\CompanyIsolationKeyPolicy;
 use App\Core\Engine\Application\Security\Support\KnowledgeBaseVisibilityPolicy;
 use App\Core\Engine\Domain\Model\{FieldMetadata, FilterMetadata, ModuleMetadata, PermissionContext, SpecialAccess};
 use App\Core\Grid\GridRequest;
@@ -257,7 +257,7 @@ final readonly class UniversalFilterClauseBuilder implements UniversalFilterClau
             $conditions[] = '1 = 0';
             return;
         }
-        $tenantColumn = HelpdeskTenantKeyPolicy::tenantColumn($module->name, $this->hasCompanyIdField($fields));
+        $tenantColumn = CompanyIsolationKeyPolicy::tenantColumn($module->name, $this->hasCompanyIdField($fields));
         if ($tenantColumn !== null) {
             $safeAlias = SqlIdentifierValidator::assertIdentifier($module->tableAlias);
             $conditions[] = sprintf('`%s`.`%s` = %s', $safeAlias, $tenantColumn, $paramName);

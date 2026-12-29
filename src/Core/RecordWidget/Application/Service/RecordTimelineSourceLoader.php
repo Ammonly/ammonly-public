@@ -14,8 +14,9 @@ use App\Core\Engine\Application\Service\RecordEmailAccessPolicy;
 use App\Core\Engine\{
     Application\Security\PermissionGuard, Domain\Model\PermissionContext, Infrastructure\Schema\SqlTableSchemaHelper
 };
+use App\Core\RecordWidget\Domain\Repository\RecordTimelineQueryRepositoryInterface;
+use App\Core\RecordWidget\Infrastructure\Repository\SqlRecordTimelineQueryRepository;
 use PDO;
-use PDOException;
 
 /** Loads security-scoped timeline entries strictly within the active tier with SQL-level CBAC enforcement. */
 final readonly class RecordTimelineSourceLoader
@@ -26,20 +27,31 @@ final readonly class RecordTimelineSourceLoader
     private const string MOD_CHECKLIST = 'checklist';
     private const string MOD_EMAILS = 'emails';
     private const string MOD_DOCUMENTS = 'documents';
+    private ?PDO $pdo;
+    private ?RecordTimelineQueryRepositoryInterface $queryRepository;
     private RecordTimelineSecurityFilter $securityFilter;
     private RecordTimelineEntryFormatter $formatter;
     private RecordTimelineAuditLoader $auditLoader;
 
     public function __construct(
-        private ?PDO $pdo = null,
+        PDO|RecordTimelineQueryRepositoryInterface|null $pdo = null,
         ?RecordTimelineSecurityFilter $securityFilter = null,
         ?RecordTimelineEntryFormatter $formatter = null,
         ?RecordTimelineAuditLoader $auditLoader = null,
+        ?RecordTimelineQueryRepositoryInterface $queryRepository = null,
     ) {
+        $this->pdo = $pdo instanceof PDO ? $pdo : null;
+        $this->queryRepository = $queryRepository ?? (
+            $pdo instanceof PDO ? new SqlRecordTimelineQueryRepository($pdo) : $pdo
+        );
         $this->securityFilter = $securityFilter ?? new RecordTimelineSecurityFilter();
         $this->formatter = $formatter ?? new RecordTimelineEntryFormatter();
-        $this->auditLoader = $auditLoader
-            ?? new RecordTimelineAuditLoader($pdo, $this->securityFilter, $this->formatter);
+        $this->auditLoader = $auditLoader ?? new RecordTimelineAuditLoader(
+            $this->pdo,
+            $this->securityFilter,
+            $this->formatter,
+            queryRepository: $this->queryRepository
+        );
     }
 
     /** @return list<array<string, mixed>> */
@@ -264,12 +276,9 @@ final readonly class RecordTimelineSourceLoader
         }
         $relTable = $this->findTierTable($table . '_relations');
         $modTable = $this->findTierTable($prefix . 'core_module_records');
-        if ($relTable !== null && $modTable !== null) {
-            $modRows = $this->safeFetchAll(
-                'SELECT `id` FROM ' . SqlIdentifierValidator::quote($modTable) . ' WHERE `name` = :m LIMIT 1',
-                [':m' => $mod]
-            );
-            if (($modId = (int) ($modRows[0]['id'] ?? 0)) > 0) {
+        if ($relTable !== null && $modTable !== null && $this->queryRepository !== null) {
+            $modId = $this->queryRepository->findModuleIdByName($modTable, $mod);
+            if ($modId > 0) {
                 $qRel = SqlIdentifierValidator::quote($relTable);
                 $qTbl = SqlIdentifierValidator::quote($table);
                 $clauses[] = "EXISTS (SELECT 1 FROM {$qRel} rel WHERE rel.`record_id` = {$qTbl}.`id`"
@@ -338,13 +347,10 @@ final readonly class RecordTimelineSourceLoader
     /** @param array<int|string, mixed> $params @return list<array<string, mixed>> */
     private function safeFetchAll(string $sql, array $params): array
     {
-        try {
-            $stmt = $this->pdo?->prepare($sql);
-            $stmt?->execute($params);
-            return $stmt !== null ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
-        } catch (PDOException $e) {
-            error_log('[RecordTimelineSourceLoader] ' . $e->getMessage());
+        if ($this->queryRepository === null || trim($sql) === '') {
             return [];
         }
+
+        return $this->queryRepository->fetchTimelineRows($sql, $params);
     }
 }

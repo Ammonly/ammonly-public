@@ -19,7 +19,7 @@ use App\Core\Engine\Presentation\Api\PicklistValuesApiController;
 use App\Core\Engine\Presentation\Api\RelationMmApiController;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Translation\Presentation\Api\LanguageTranslationsApiController;
-use App\Modules\User\Presentation\Middleware\AuthenticatedOnlyMiddleware;
+use App\Modules\Workspace\Start\Users\Presentation\Middleware\AuthenticatedOnlyMiddleware;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;

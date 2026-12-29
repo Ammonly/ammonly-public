@@ -156,9 +156,9 @@ final readonly class TierMetadataSnapshotLoader
     ): void {
         $name = strtolower(trim((string) ($row['name'] ?? '')));
         $category = strtolower(trim((string) ($row['category'] ?? '')));
-        $isStorefront = \App\Core\Tier\Application\Policy\TierAccessPolicy::hasCapability($tier, 'storefront');
+        $isStorefront = \App\Core\Tier\Application\Policy\TierAccessPolicy::hasCapability($tier, 'cms');
         $isForeignShopAction = !$isStorefront
-            && ($category === 'storefront' || str_starts_with($name, 'shop.'));
+            && ($category === 'cms' || str_starts_with($name, 'cms.'));
         if ($name === '' || $isForeignShopAction) {
             return;
         }

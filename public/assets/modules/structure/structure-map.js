@@ -70,7 +70,7 @@
         const fetchUrl = "/api/v1/structure/map-points" + (recordId > 0 ? "/" + recordId : "");
 
         globalThis.AmmonlyApiClient.raw(fetchUrl, {
-            headers: { "Accept": "application/json", "X-Requested-With": "XMLHttpRequest" },
+            headers: { "Accept": "application/json" },
         })
             .then(function (res) {
                 if (!res.ok) throw new Error("Network response was not ok");
@@ -160,20 +160,16 @@
         const legend = globalThis.L.control({ position: "bottomleft" });
         legend.onAdd = function () {
             const div = globalThis.L.DomUtil.create("div", "structure-map-legend");
-            div.innerHTML =
-                '<div class="structure-legend-title">' + __t("Legend") + '</div>' +
-                '<div class="structure-legend-item">' +
-                '  <span class="structure-legend-dot structure-legend-dot--current"></span>' +
-                '  <span>' + __t("Current unit") + '</span>' +
-                '</div>' +
-                '<div class="structure-legend-item">' +
-                '  <span class="structure-legend-dot structure-legend-dot--related"></span>' +
-                '  <span>' + __t("Related units") + '</span>' +
-                '</div>' +
-                '<div class="structure-legend-item">' +
-                '  <span class="structure-legend-dot structure-legend-dot--standard"></span>' +
-                '  <span>' + __t("Other units") + '</span>' +
-                '</div>';
+            const makeLegendItem = (mod, label) => globalThis.AmmonlyDom.el("div", "structure-legend-item", [
+                globalThis.AmmonlyDom.el("span", `structure-legend-dot structure-legend-dot--${mod}`),
+                globalThis.AmmonlyDom.el("span", "", [label]),
+            ]);
+            globalThis.AmmonlyDom.setChildren(div, [
+                globalThis.AmmonlyDom.el("div", "structure-legend-title", [__t("Legend")]),
+                makeLegendItem("current", __t("Current unit")),
+                makeLegendItem("related", __t("Related units")),
+                makeLegendItem("standard", __t("Other units")),
+            ]);
             return div;
         };
         legend.addTo(mapInstance);

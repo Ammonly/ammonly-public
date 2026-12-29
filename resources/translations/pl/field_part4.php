@@ -59,7 +59,7 @@ return [
     'Storefront Cart ID' => 'ID koszyka w sklepie',
     'Storefront Inquiry ID' => 'ID pytania w sklepie',
     'Storefront Master Theme Override' => 'Nadpisanie szablonu głównego sklepu',
-    'storefront_theme_id' => 'Nadpisanie szablonu głównego sklepu',
+    'cms_theme_id' => 'Nadpisanie szablonu głównego sklepu',
     'stratum' => 'Stratum',
     'Stratum' => 'Warstwa (Stratum)',
     'Street' => 'Ulica',

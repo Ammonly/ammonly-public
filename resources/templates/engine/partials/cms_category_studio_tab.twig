@@ -1,11 +1,13 @@
 {# For full copyright and license information, please see the LICENSE.md file. #}
 {#
   @file resources/templates/engine/partials/cms_category_studio_tab.twig
-  @description 8/12 Visual Category Studio for Categories (`categories` / `shop_categories`):
+  @description 8/12 Visual Category Studio for Categories (`categories` / `cms_categories`):
                rich HTML description editor + quick layout position & grid columns strip.
 #}
 {% set cat_slug = record.slug|default('')|trim %}
-{% set live_cat_url = cat_slug != '' ? ('/shop/category/' ~ cat_slug) : '' %}
+{% set cms_tier = (admin_all_tiers()|filter(t => t.slug() == 'cms')|first) %}
+{% set pub_base = public_cms_base ?? (cms_tier ? cms_tier.basePath() : '/cms') %}
+{% set live_cat_url = cat_slug != '' ? (pub_base ~ '/category/' ~ cat_slug) : '' %}
 {% set active_tier_slug = current_level|default(active_tier|default('')) %}
 <div class="d-flex flex-column h-100">
     <div class="px-3 py-2 border-bottom bg-body d-flex align-items-center justify-content-between flex-wrap gap-2">

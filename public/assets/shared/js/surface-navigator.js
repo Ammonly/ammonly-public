@@ -188,7 +188,6 @@
         host.appendChild(drawer);
         return drawer;
     }
-
     function closeSurfaceDrawer() {
         const drawer = root.document?.getElementById?.("global-record-surface-drawer");
         if (!drawer) return;
@@ -204,12 +203,11 @@
     async function fetchSurfacePayload(safeUrl, surfaceMode, returnUrl) {
         if (activeAbortController) activeAbortController.abort();
         activeAbortController = typeof AbortController === "function" ? new AbortController() : null;
-        if (typeof root.fetch !== "function") return null;
-        const headers = { [HDR_REQ]: surfaceMode, "X-Requested-With": "XMLHttpRequest" };
+        if (!root.AmmonlyApiClient?.raw) return null;
+        const headers = { [HDR_REQ]: surfaceMode };
         if (returnUrl && isSafeInternalUrl(returnUrl)) headers[HDR_RETURN] = returnUrl;
-
-        const res = await root.fetch(safeUrl, {
-            method: "GET", credentials: "same-origin", headers, signal: activeAbortController?.signal,
+        const res = await root.AmmonlyApiClient.raw(safeUrl, {
+            method: "GET", headers, signal: activeAbortController?.signal,
         });
         if (!res?.ok || (res.headers?.get?.(HDR_RES) || "") !== surfaceMode) return null;
         return {
@@ -262,19 +260,13 @@
         setSurfaceBusy(doc, outlet, true);
         try {
             const payload = await fetchSurfacePayload(safeUrl, "workspace", options.returnUrl || curUrl);
-            if (!payload) {
-                root.AmmonlySafeRedirector?.safeRedirect(safeUrl, "/");
-                return false;
-            }
+            if (!payload) { root.AmmonlySafeRedirector?.safeRedirect(safeUrl, "/"); return false; }
             return await applyWorkspacePayload(doc, outlet, safeUrl, payload, options);
         } catch (err) {
             if (err?.name !== "AbortError") root.AmmonlySafeRedirector?.safeRedirect(safeUrl, "/");
             return false;
-        } finally {
-            setSurfaceBusy(doc, outlet, false);
-        }
+        } finally { setSurfaceBusy(doc, outlet, false); }
     }
-
     async function openDrawer(targetUrl, options = {}) {
         const safeUrl = normalizeInternalUrl(targetUrl, "");
         if (!safeUrl) return false;
@@ -293,19 +285,14 @@
             drawer.dataset.ammCurrentUrl = payload.finalUrl;
             const bsOffcanvas = root.bootstrap?.Offcanvas;
             if (bsOffcanvas) bsOffcanvas.getOrCreateInstance(drawer).show();
-            else {
-                drawer.classList?.add("show");
-                drawer.setAttribute?.("aria-modal", "true");
-            }
+            else { drawer.classList?.add("show"); drawer.setAttribute?.("aria-modal", "true"); }
             root.document?.dispatchEvent?.(new CustomEvent("amm:surfaceSwapped", {
                 detail: { surface: "drawer", url: payload.finalUrl },
             }));
             return true;
         } catch (err) {
             return err?.name === "AbortError" ? false : navigateWorkspace(safeUrl, options);
-        } finally {
-            setSurfaceBusy(root.document, drawer, false);
-        }
+        } finally { setSurfaceBusy(root.document, drawer, false); }
     }
 
     function promoteDrawerToWorkspace() {
@@ -361,14 +348,10 @@
             return;
         }
         const backTrigger = event.target?.closest?.("[data-amm-back]");
-        if (backTrigger) {
-            handleBackTrigger(event, backTrigger);
-            return;
-        }
+        if (backTrigger) { handleBackTrigger(event, backTrigger); return; }
         const navTrigger = event.target?.closest?.("[data-amm-nav]");
         if (navTrigger) handleNavTrigger(event, navTrigger);
     }
-
     function init() {
         const doc = root.document;
         if (!doc || typeof doc.addEventListener !== "function") return;
@@ -387,7 +370,6 @@
         root.addEventListener?.("popstate", refreshCurrentOutlet);
         doc.addEventListener("amm:recordMutated", () => { closeSurfaceDrawer(); refreshCurrentOutlet(); });
     }
-
     init();
     root.AmmonlySurfaceNavigator = Object.freeze({
         isSafeInternalUrl, normalizeInternalUrl, pushReturnContext, peekReturnContext, popReturnContext,

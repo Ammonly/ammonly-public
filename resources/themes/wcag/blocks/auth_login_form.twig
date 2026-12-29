@@ -5,16 +5,12 @@
   @description Architectural WCAG 2.2 AAA override for `AuthLoginFormPluginBlock` (`login` position).
 #}
 {% set tier_caps = active_tier_capabilities|default([]) %}
-{% set is_storefront = is_storefront_tier|default('storefront' in tier_caps) %}
+{% set is_storefront = is_storefront_tier|default('cms' in tier_caps) %}
 {% set is_control_plane = is_control_plane_tier|default('control_plane' in tier_caps) %}
 {% set tier_slug = active_tier|default(app_profile|default('')) %}
 {% set tier_name = active_tier_display_name|default('Workspace') %}
 {% if is_storefront %}
     {% set login_heading = 'sign_in'|trans('auth')|default('Customer Sign In') %}
-{% elseif 'sales' in tier_caps %}
-    {% set login_heading = 'login_to_crm'|trans('auth')|default('Sign in to CRM') %}
-{% elseif 'support' in tier_caps %}
-    {% set login_heading = 'login_to_helpdesk'|trans('auth')|default('Sign in to Helpdesk') %}
 {% elseif not is_control_plane and tier_slug != '' %}
     {% set login_heading = app_name|default('Sign in to ' ~ tier_name) %}
 {% else %}
@@ -68,7 +64,7 @@
         <input type="hidden" name="theme_mode" id="input-theme-mode"
                value="{{ active_theme_mode|default('light')|e('html_attr') }}">
         <input type="hidden" name="locale" id="input-locale"
-               value="{{ current_locale|default('pl')|e('html_attr') }}">
+               value="{{ current_locale|default('en')|e('html_attr') }}">
         <input type="hidden" name="font_size" id="input-font-size"
                value="{{ active_font_size|default('normal')|e('html_attr') }}">
 

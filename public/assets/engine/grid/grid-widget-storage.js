@@ -29,11 +29,7 @@
      * @returns {string} CSRF token.
      */
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     /**
      * Displays a notification toast message.
@@ -170,8 +166,7 @@
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
-                        'X-CSRF-Token': getCsrfToken(),
-                        'X-Requested-With': 'XMLHttpRequest'
+                        'X-CSRF-Token': getCsrfToken()
                     },
                     credentials: 'same-origin',
                     body: JSON.stringify({ items, device_class: deviceClass })
@@ -203,8 +198,7 @@
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
-                        'X-CSRF-Token': getCsrfToken(),
-                        'X-Requested-With': 'XMLHttpRequest'
+                        'X-CSRF-Token': getCsrfToken()
                     },
                     credentials: 'same-origin',
                     body: JSON.stringify({ widget_params: params, device_class: deviceClass })
@@ -248,8 +242,7 @@
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json',
-                            'X-CSRF-Token': getCsrfToken(),
-                            'X-Requested-With': 'XMLHttpRequest'
+                            'X-CSRF-Token': getCsrfToken()
                         },
                         credentials: 'same-origin',
                         body: JSON.stringify({ device_class: deviceClass, all_devices: allDevices })
@@ -294,8 +287,7 @@
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
-                        'X-CSRF-Token': getCsrfToken(),
-                        'X-Requested-With': 'XMLHttpRequest'
+                        'X-CSRF-Token': getCsrfToken()
                     },
                     credentials: 'same-origin',
                     body: JSON.stringify({ device_class: deviceClass, all_devices: true })
@@ -328,8 +320,7 @@
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
-                        'X-CSRF-Token': getCsrfToken(),
-                        'X-Requested-With': 'XMLHttpRequest'
+                        'X-CSRF-Token': getCsrfToken()
                     },
                     credentials: 'same-origin'
                 });

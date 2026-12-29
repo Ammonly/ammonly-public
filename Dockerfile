@@ -56,7 +56,7 @@ RUN php -r 'if (PHP_VERSION_ID < 80600) { \
     && apk del .build-deps \
     && rm -rf /tmp/pear /var/cache/apk/*
 
-ENV TZ=Europe/Warsaw \
+ENV TZ=UTC \
     PHP_CLI_MEMORY_LIMIT=512M \
     PHP_OPCACHE_MEMORY=256 \
     PHP_JIT_BUFFER=24M \
@@ -131,7 +131,7 @@ CMD ["php-fpm"]
 # 4. Target: Generic Workload Tier (Parameterized via AMMONLY_APP_PROFILE)
 # ------------------------------------------------------------------------------
 FROM core-base AS workload-tier
-ARG AMMONLY_APP_PROFILE=crm
+ARG AMMONLY_APP_PROFILE=workspace
 USER root
 RUN mkdir -p /var/www/html/extensions \
     && printf '%s' "${AMMONLY_APP_PROFILE}" | grep -Eq '^[a-z][a-z0-9_-]{0,31}$' \
@@ -151,25 +151,19 @@ FROM core-base AS panel
 ENV AMMONLY_APP_PROFILE=panel
 
 # ------------------------------------------------------------------------------
-# 6. Target: Helpdesk Tier (Customer Service & Ticket Handling)
+# 6. Target: Workspace Tier (SaaS Workspace Business Operations)
 # ------------------------------------------------------------------------------
-FROM core-base AS helpdesk
-ENV AMMONLY_APP_PROFILE=helpdesk
+FROM core-base AS workspace
+ENV AMMONLY_APP_PROFILE=workspace
 
 # ------------------------------------------------------------------------------
-# 7. Target: CRM Tier (SaaS CRM Business Operations)
+# 7. Target: CMS Tier (CMS, Storefront & eCommerce)
 # ------------------------------------------------------------------------------
-FROM core-base AS crm
-ENV AMMONLY_APP_PROFILE=crm
+FROM core-base AS cms
+ENV AMMONLY_APP_PROFILE=cms
 
 # ------------------------------------------------------------------------------
-# 8. Target: Shop Tier (Storefront & eCommerce)
-# ------------------------------------------------------------------------------
-FROM core-base AS shop
-ENV AMMONLY_APP_PROFILE=shop
-
-# ------------------------------------------------------------------------------
-# 9. Target: Installer Bootstrap CLI (Panel Runtime + Docker CLI & Compose v2)
+# 8. Target: Installer Bootstrap CLI (Panel Runtime + Docker CLI & Compose v2)
 # ------------------------------------------------------------------------------
 FROM panel AS installer
 USER root

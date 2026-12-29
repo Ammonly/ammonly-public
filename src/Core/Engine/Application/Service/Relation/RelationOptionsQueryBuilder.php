@@ -13,6 +13,7 @@ use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Security\Support\CompanyIsolationKeyPolicy;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -254,7 +255,7 @@ final readonly class RelationOptionsQueryBuilder
 
         $hasCompanyField = array_any($fields, static fn(FieldMetadata $f): bool => $f->fieldKey === 'company_id')
             || SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, 'company_id');
-        $tenantCol = \App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy::tenantColumn(
+        $tenantCol = CompanyIsolationKeyPolicy::tenantColumn(
             $module->name,
             $hasCompanyField
         );

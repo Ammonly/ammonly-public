@@ -51,7 +51,7 @@ final class SqlTierGoogleTagSettingsProvider implements GoogleTagSettingsProvide
             [
                 $this->tierSlug . '.google_tag_script_base_url',
                 'google_tag_script_base_url',
-                'shop.google_tag_script_base_url',
+                'cms.google_tag_script_base_url',
             ],
             'AMMONLY_GOOGLE_TAG_SCRIPT_BASE_URL'
         );
@@ -63,7 +63,7 @@ final class SqlTierGoogleTagSettingsProvider implements GoogleTagSettingsProvide
             [
                 $this->tierSlug . '.google_tag_connect_origins',
                 'google_tag_connect_origins',
-                'shop.google_tag_connect_origins',
+                'cms.google_tag_connect_origins',
             ],
             'AMMONLY_GOOGLE_TAG_CONNECT_ORIGINS'
         );
@@ -103,8 +103,8 @@ final class SqlTierGoogleTagSettingsProvider implements GoogleTagSettingsProvide
         $safeTable = SqlIdentifierValidator::quote($table);
         $whereAccess = isset($cols['special_access']) ? '`special_access` = 1 AND ' : '';
         $sql = "SELECT `setting_key`, `setting_value` FROM {$safeTable} WHERE {$whereAccess}"
-            . "`setting_key` IN (:k1, 'google_tag_script_base_url', 'shop.google_tag_script_base_url', "
-            . ":k2, 'google_tag_connect_origins', 'shop.google_tag_connect_origins')";
+            . "`setting_key` IN (:k1, 'google_tag_script_base_url', 'cms.google_tag_script_base_url', "
+            . ":k2, 'google_tag_connect_origins', 'cms.google_tag_connect_origins')";
 
         $dbMap = [];
         try {

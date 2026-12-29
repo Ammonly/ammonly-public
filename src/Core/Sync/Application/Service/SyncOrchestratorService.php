@@ -20,37 +20,55 @@ use App\Core\Sync\Infrastructure\Client\TierRestApiClientInterface;
 use App\Core\Tier\Domain\Model\AppTier;
 use DomainException;
 
-/**
- * Synchronization Orchestrator Service.
- *
- * Coordinates full lifecycle REST API synchronization across isolated tiers,
- * including per-module/per-record ID correlation and tier-scoped ownership bridging.
- *
- * @package App\Core\Sync\Application\Service
- */
+/** Coordinates full lifecycle REST API synchronization across isolated tiers. */
 final readonly class SyncOrchestratorService implements SyncOrchestratorServiceInterface
 {
     private SyncTargetMutationExecutor $mutationExecutor;
+    /** @var array<string, TierRestApiClientInterface> */
+    private array $tierClients;
 
+    /** @param TierRestApiClientInterface|array<string, ?TierRestApiClientInterface> $tierClients */
     public function __construct(
         private SyncProfileRepositoryInterface $profileRepo,
         private SyncIdentityMapRepositoryInterface $identityMap,
         private SyncAuditRepositoryInterface $auditRepo,
         private SyncEligibilityGuard $eligibilityGuard,
         private SyncPayloadTransformer $transformer,
-        private TierRestApiClientInterface $crmClient,
-        private TierRestApiClientInterface $helpdeskClient,
+        TierRestApiClientInterface|array $tierClients = [],
         private ?SyncIdentityOwnershipBridgeService $ownershipBridge = null,
         private ?SyncRecordIdMapperService $idMapper = null,
-        private ?TierRestApiClientInterface $shopClient = null,
-        private ?TierRestApiClientInterface $panelClient = null,
+        ?TierRestApiClientInterface $secondaryTierClient = null,
+        ?TierRestApiClientInterface $controlPlaneClient = null,
         ?SyncTargetMutationExecutor $mutationExecutor = null,
         private ?ClusterSyncPeerClientFactory $peerClientFactory = null,
     ) {
-        $this->mutationExecutor = $mutationExecutor ?? new SyncTargetMutationExecutor(
-            $this->identityMap,
-            $this->auditRepo
-        );
+        $this->tierClients = self::normalizeTierClients($tierClients, $secondaryTierClient, $controlPlaneClient);
+        $this->mutationExecutor = $mutationExecutor ?? new SyncTargetMutationExecutor($identityMap, $auditRepo);
+    }
+
+    /**
+     * @param TierRestApiClientInterface|array<string, ?TierRestApiClientInterface> $primaryOrMap
+     * @return array<string, TierRestApiClientInterface>
+     */
+    private static function normalizeTierClients(
+        TierRestApiClientInterface|array $primaryOrMap,
+        ?TierRestApiClientInterface $secondary,
+        ?TierRestApiClientInterface $controlPlane,
+    ): array {
+        $clients = $primaryOrMap instanceof TierRestApiClientInterface
+            ? [AppTier::workspace()->value => $primaryOrMap] : [];
+        if (is_array($primaryOrMap)) {
+            foreach ($primaryOrMap as $slug => $client) {
+                if (is_string($slug) && $client instanceof TierRestApiClientInterface) {
+                    $clients[AppTier::tryFromProfile($slug)->value ?? strtolower(trim($slug))] = $client;
+                }
+            }
+        }
+        if ($secondary instanceof TierRestApiClientInterface) { $clients[AppTier::cms()->value] ??= $secondary; }
+        if ($controlPlane instanceof TierRestApiClientInterface) {
+            $clients[AppTier::controlPlane()->value] ??= $controlPlane;
+        }
+        return $clients;
     }
 
     public function syncRecord(
@@ -164,25 +182,16 @@ final readonly class SyncOrchestratorService implements SyncOrchestratorServiceI
     {
         $sourceHash = hash('sha256', (string) json_encode($sourceData, JSON_UNESCAPED_SLASHES));
         $mapping = $this->identityMap->findMapping(
-            $ctx->sourceTier,
-            $ctx->sourceModule,
-            $ctx->recordId,
-            $ctx->targetTier,
-            $ctx->targetModule
+            $ctx->sourceTier, $ctx->sourceModule, $ctx->recordId, $ctx->targetTier, $ctx->targetModule
         );
         $existingTargetId = $mapping !== null && isset($mapping['target_record_id'])
-            ? (int) $mapping['target_record_id']
-            : $this->resolveTargetRecordId($ctx);
+            ? (int) $mapping['target_record_id'] : $this->resolveTargetRecordId($ctx);
 
-        if (
-            $operation === 'update'
-            && $existingTargetId !== null
-            && $existingTargetId > 0
+        if ($operation === 'update' && $existingTargetId !== null && $existingTargetId > 0
             && ($mapping['source_version_hash'] ?? '') === $sourceHash
         ) {
             return [
-                'status'           => 'skipped',
-                'reason'           => 'Identical version hash: no changes detected',
+                'status' => 'skipped', 'reason' => 'Identical version hash: no changes detected',
                 'target_record_id' => $existingTargetId,
             ];
         }
@@ -191,33 +200,17 @@ final readonly class SyncOrchestratorService implements SyncOrchestratorServiceI
 
         try {
             $transformed = $this->transformer->transform(
-                $ctx->sourceModule,
-                $ctx->targetModule,
-                $ctx->sourceTier,
-                $ctx->targetTier,
-                $sourceData,
-                $ctx->profile
+                $ctx->sourceModule, $ctx->targetModule, $ctx->sourceTier, $ctx->targetTier, $sourceData, $ctx->profile
             );
         } catch (DomainException $e) {
             $auditId = $this->mutationExecutor->logAudit(
-                $ctx,
-                'TRANSFORM',
-                "/api/v1/engine/{$ctx->targetModule}",
-                'failed',
-                [
-                    'http_status'  => 422,
-                    'diff_summary' => ['error' => $e->getMessage()],
-                ]
+                $ctx, 'TRANSFORM', "/api/v1/engine/{$ctx->targetModule}", 'failed',
+                ['http_status' => 422, 'diff_summary' => ['error' => $e->getMessage()]]
             );
-
             return ['status' => 'failed', 'audit_id' => $auditId, 'error' => $e->getMessage()];
         }
 
-        if (
-            $ctx->sourceModule === 'comments'
-            && $this->ownershipBridge !== null
-            && $this->isCrmHelpdeskPair($ctx->sourceTier, $ctx->targetTier)
-        ) {
+        if ($ctx->sourceModule === 'comments' && $this->ownershipBridge !== null) {
             $this->ownershipBridge->enrichCommentAuthorship($transformed, $sourceData, $ctx->sourceTier);
         }
 
@@ -305,20 +298,6 @@ final readonly class SyncOrchestratorService implements SyncOrchestratorServiceI
         } else {
             $this->identityMap->recordMapping($baseMapping);
         }
-
-        if ($ctx->sourceModule === 'tickets' && $this->ownershipBridge !== null) {
-            if ($ctx->sourceTier === 'crm' && $ctx->targetTier === 'helpdesk') {
-                $this->ownershipBridge->syncCrmTicketContactsToHelpdeskCoOwners($ctx->recordId, $targetId);
-            } elseif ($ctx->sourceTier === 'helpdesk' && $ctx->targetTier === 'crm') {
-                $this->ownershipBridge->syncHelpdeskUsersToCrmTicketContacts($ctx->recordId, $targetId, $sourceData);
-            }
-        }
-    }
-
-    private function isCrmHelpdeskPair(string $sourceTier, string $targetTier): bool
-    {
-        return ($sourceTier === 'crm' && $targetTier === 'helpdesk')
-            || ($sourceTier === 'helpdesk' && $targetTier === 'crm');
     }
 
     private function resolveTargetRecordId(SyncInvocationContext $ctx): ?int
@@ -368,20 +347,17 @@ final readonly class SyncOrchestratorService implements SyncOrchestratorServiceI
 
     private function clientForTier(string $tier): TierRestApiClientInterface
     {
-        $normalized = strtolower(trim($tier));
+        $normalized = AppTier::tryFromProfile($tier)->value ?? strtolower(trim($tier));
+        if (isset($this->tierClients[$normalized])) {
+            return $this->tierClients[$normalized];
+        }
 
-        return match ($normalized) {
-            'crm'      => $this->crmClient,
-            'helpdesk' => $this->helpdeskClient,
-            'shop'     => $this->shopClient ?? throw new DomainException('Shop peer API client is not configured.'),
-            'panel'    => $this->panelClient ?? throw new DomainException('Panel peer API client is not configured.'),
-            default    => $this->resolveCustomExtensionTierClient($normalized),
-        };
+        return $this->resolveCustomExtensionTierClient($normalized);
     }
 
     private function resolveCustomExtensionTierClient(string $normalizedTier): TierRestApiClientInterface
     {
-        $appTier = AppTier::tryFrom($normalizedTier);
+        $appTier = AppTier::tryFromProfile($normalizedTier);
         $client = ($appTier !== null && $this->peerClientFactory !== null)
             ? $this->peerClientFactory->createOptionalForTier($appTier)
             : null;
@@ -389,6 +365,6 @@ final readonly class SyncOrchestratorService implements SyncOrchestratorServiceI
             return $client;
         }
 
-        throw new DomainException(sprintf('Unsupported sync tier: %s', $normalizedTier));
+        throw new DomainException(sprintf('Peer API client is not configured for sync tier: %s', $normalizedTier));
     }
 }

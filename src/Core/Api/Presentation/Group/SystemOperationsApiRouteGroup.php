@@ -10,11 +10,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Modules\Automation\Presentation\Api\WorkflowApiController;
-use App\Modules\Comments\Presentation\Api\CommentsApiController;
-use App\Modules\Dashboard\Presentation\Api\DashboardApiControllerInterface;
-use App\Modules\Map\Presentation\Api\MapApiController;
-use App\Modules\Pdf\Presentation\Api\PdfApiController;
+use App\Modules\Panel\Automation\Workflows\Presentation\Api\WorkflowApiController;
+use App\Modules\Workspace\Start\Comments\Presentation\Api\CommentsApiController;
+use App\Core\Dashboard\Presentation\Api\DashboardApiControllerInterface;
+use App\Modules\Workspace\Desk\Maps\Presentation\Api\MapApiController;
+use App\Modules\Panel\System\Pdf\Presentation\Api\PdfApiController;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;

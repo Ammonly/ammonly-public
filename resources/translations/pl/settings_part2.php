@@ -11,7 +11,7 @@ return [
     'key_desc_app_name_panel' => 'Nazwa wyświetlana w obrębie warstwy administracyjnej Panel.',
     'key_desc_app_name_helpdesk' => 'Nazwa wyświetlana w portalu obsługi zgłoszeń Helpdesk.',
     'key_desc_app_name_crm' => 'Nazwa wyświetlana w operacyjnym systemie CRM.',
-    'key_desc_app_name_shop' => 'Nazwa wyświetlana w warstwie sprzedażowej Sklepu.',
+    'key_desc_app_name_shop' => 'Nazwa wyświetlana w warstwie CMS i eCommerce.',
     'key_desc_system_serial_number' =>
         'Unikalny, niezmienny numer seryjny wygenerowany podczas instalacji tej warstwy (tylko do odczytu).',
     'key_desc_app_profile_helpdesk' => 'Niemodyfikowalny identyfikator profilu warstwy Helpdesk.',

@@ -46,7 +46,7 @@
     };
 
     const DYNAMIC_PARAM_LABELS = {
-        menu_location: { label: "Menu Location", type: "text", placeholder: "storefront_header / storefront_footer" },
+        menu_location: { label: "Menu Location", type: "text", placeholder: "cms_header / cms_footer" },
         limit: { label: "Items Limit", type: "number", placeholder: "4" },
         columns: { label: "Grid Columns", type: "number", placeholder: "4" },
         mode: { label: "Display Mode (shop / blog / knowledge_base)", type: "text", placeholder: "knowledge_base" },
@@ -82,11 +82,7 @@
     };
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     function parseJsonObj(raw) {
         try {
@@ -98,8 +94,11 @@
     function buildApiUrl(root) {
         const mod = root.dataset.module || "layout_widgets";
         const id = Number.parseInt(root.dataset.recordId || "0", 10);
-        const basePath = root.dataset.basePath || "";
-        return `${basePath}/api/v1/engine/${encodeURIComponent(mod)}/${id}`;
+        const rawPath = `/api/v1/engine/${encodeURIComponent(mod)}/${id}`;
+        let b = String(root.dataset.basePath || "");
+        while (b.endsWith("/")) b = b.slice(0, -1);
+        if (b) return rawPath.startsWith(`${b}/`) ? rawPath : `${b}${rawPath}`;
+        return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawPath) : rawPath;
     }
 
     async function putRecord(root, payload) {
@@ -108,7 +107,7 @@
             method: "PUT",
             headers: {
                 "Content-Type": "application/json", "Accept": "application/json",
-                "X-CSRF-Token": getCsrfToken(), "X-Requested-With": "XMLHttpRequest",
+                "X-CSRF-Token": getCsrfToken(),
                 ...(tier ? { "X-Admin-Tier": tier } : {}),
             },
             body: JSON.stringify(payload),
@@ -237,20 +236,18 @@
         };
 
         if (canEdit) {
-            const addBtn = document.createElement("button");
-            addBtn.type = "button";
-            addBtn.className = "btn btn-xs btn-outline-primary";
-            addBtn.textContent = `+ ${t("Add card", "Add card")}`;
+            const addBtn = Object.assign(document.createElement("button"), {
+                type: "button", className: "btn btn-xs btn-outline-primary",
+                textContent: `+ ${t("Add card", "Add card")}`,
+            });
             addBtn.addEventListener("click", () => {
                 if (!Array.isArray(state.pillars)) state.pillars = [];
                 state.pillars.push({ icon: "bi bi-check2-circle", title: "New Feature", description: "" });
-                rebuild();
-                onChange();
+                rebuild(); onChange();
             });
             header.appendChild(addBtn);
         }
-        parent.append(header, listWrap);
-        rebuild();
+        parent.append(header, listWrap); rebuild();
     }
 
     function initStructuredBlockStudio(root) {
@@ -307,9 +304,7 @@
                 globalThis.AmmonlyUtils?.showToast?.("success", t("Plugin block saved.", "Plugin block saved."));
             } catch (err) {
                 if (statusEl) statusEl.textContent = `${t("Save failed", "Save failed")}: ${err.message}`;
-            } finally {
-                saveBtn.disabled = false;
-            }
+            } finally { saveBtn.disabled = false; }
         });
     }
 
@@ -373,9 +368,7 @@
                 globalThis.AmmonlyUtils?.showToast?.("success", t("Plugin settings saved.", "Plugin settings saved."));
             } catch (err) {
                 if (statusEl) statusEl.textContent = `${t("Save failed", "Save failed")}: ${err.message}`;
-            } finally {
-                saveBtn.disabled = false;
-            }
+            } finally { saveBtn.disabled = false; }
         });
     }
 

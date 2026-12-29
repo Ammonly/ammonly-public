@@ -276,7 +276,7 @@
             removeBtn.style.lineHeight = "1";
             removeBtn.setAttribute("aria-label", "Delete photo");
             removeBtn.title = "Delete";
-            removeBtn.innerHTML = '<i class="bi bi-x fs-6"></i>';
+            removeBtn.appendChild(globalThis.AmmonlyDom.icon("bi bi-x fs-6"));
 
             removeBtn.addEventListener("click", function (e) {
                 e.stopPropagation();
@@ -310,15 +310,7 @@
     }
 
     function resolveCsrfToken() {
-        const meta = /** @type {HTMLMetaElement|null} */ (document.querySelector('meta[name="csrf-token"]'));
-        if (meta?.content) {
-            return meta.content;
-        }
-        const input = /** @type {HTMLInputElement|null} */ (document.querySelector('input[name="_csrf"]'));
-        if (input?.value) {
-            return input.value;
-        }
-        return "";
+        return globalThis.AmmonlyApiClient?.getCsrfToken?.() || "";
     }
 
     function openImagePreview(src, title) {
@@ -330,7 +322,8 @@
             modal.className = "modal fade";
             modal.tabIndex = -1;
             modal.setAttribute("aria-hidden", "true");
-            modal.innerHTML =
+            globalThis.AmmonlyDom.setSanitizedHtml(
+                modal,
                 '<div class="modal-dialog modal-dialog-centered modal-xl">' +
                 '  <div class="modal-content bg-dark border-0">' +
                 '    <div class="modal-header border-0 py-2">' +
@@ -343,7 +336,8 @@
                 '           style="max-height: 85vh; object-fit: contain;">' +
                 '    </div>' +
                 '  </div>' +
-                '</div>';
+                '</div>'
+            );
             const closeBtn = modal.querySelector?.(".btn-close");
             closeBtn?.setAttribute("aria-label", closeLabel);
             closeBtn?.setAttribute("title", closeLabel);

@@ -13,23 +13,12 @@
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const mountedWidgets = new WeakSet();
 
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+    const escapeHtml = (val) => globalThis.AmmonlyUtils.escapeHtml(val);
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
-    function prefixUrl(path) {
-        const prefix = globalThis.AmmonlyUtils?.resolveBasePath?.() || document.body?.dataset?.basePath || "";
-        return prefix && !path.startsWith(prefix + "/") ? `${prefix}${path}` : path;
-    }
+    const prefixPath = (path) => globalThis.AmmonlyUtils.prefixPath(path);
 
     function renderEntryHtml(item) {
         const color = escapeHtml(item.badge_color || "secondary");
@@ -55,13 +44,17 @@
         const id = encodeURIComponent(widgetEl.dataset?.recordId || "");
         const feedEl = widgetEl.querySelector?.('[data-timeline-role="feed"]');
         if (!mod || !id || !feedEl) { return; }
-        const url = prefixUrl(`/api/v1/engine/${mod}/${id}/activity-stream?type=${encodeURIComponent(typeFilter)}`);
+        const url = prefixPath(`/api/v1/engine/${mod}/${id}/activity-stream?type=${encodeURIComponent(typeFilter)}`);
         const res = await globalThis.AmmonlyApiClient.raw(url, { headers: { "Accept": "application/json" } });
         const json = await res.json().catch(() => ({}));
         const entries = Array.isArray(json?.data?.entries) ? json.data.entries : [];
-        feedEl.innerHTML = entries.length > 0
-            ? entries.map(renderEntryHtml).join("")
-            : `<div class="text-secondary small text-center py-3">${escapeHtml(__t("No activity logged yet."))}</div>`;
+        const emptyMsg = escapeHtml(__t("No activity logged yet."));
+        globalThis.AmmonlyDom.setSanitizedHtml(
+            feedEl,
+            entries.length > 0
+                ? entries.map(renderEntryHtml).join("")
+                : `<div class="text-secondary small text-center py-3">${emptyMsg}</div>`
+        );
     }
 
     async function postQuickNote(widgetEl) {
@@ -71,7 +64,7 @@
         const id = encodeURIComponent(widgetEl.dataset?.recordId || "");
         if (!content || !mod || !id) { return false; }
 
-        const res = await globalThis.AmmonlyApiClient.raw(prefixUrl(`/api/v1/engine/${mod}/${id}/quick-note`), {
+        const res = await globalThis.AmmonlyApiClient.raw(prefixPath(`/api/v1/engine/${mod}/${id}/quick-note`), {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
@@ -97,7 +90,7 @@
         }
         const mod = encodeURIComponent(widgetEl.dataset?.module || "");
         const id = encodeURIComponent(widgetEl.dataset?.recordId || "1");
-        const url = prefixUrl(
+        const url = prefixPath(
             `/api/v1/engine/${mod}/${id}/activity-stream?autocomplete_mention=${encodeURIComponent(match[1])}`
         );
         const res = await globalThis.AmmonlyApiClient.raw(url, { headers: { "Accept": "application/json" } });
@@ -108,11 +101,14 @@
             return;
         }
         dropdown.classList.remove("d-none");
-        dropdown.innerHTML = users.map((u) =>
-            `<button type="button" class="list-group-item list-group-item-action py-1 px-2 small js-mention-pick" `
-            + `data-username="${escapeHtml(u.username)}">`
-            + `<strong>@${escapeHtml(u.username)}</strong> · ${escapeHtml(u.display_name)}</button>`
-        ).join("");
+        globalThis.AmmonlyDom.setSanitizedHtml(
+            dropdown,
+            users.map((u) =>
+                `<button type="button" class="list-group-item list-group-item-action py-1 px-2 small js-mention-pick" `
+                + `data-username="${escapeHtml(u.username)}">`
+                + `<strong>@${escapeHtml(u.username)}</strong> · ${escapeHtml(u.display_name)}</button>`
+            ).join("")
+        );
         dropdown.querySelectorAll?.(".js-mention-pick").forEach((btn) => {
             btn.addEventListener("click", () => {
                 inputEl.value = String(inputEl.value).replace(/@([a-zA-Z0-9._-]{1,32})$/, `@${btn.dataset.username} `);
@@ -123,7 +119,7 @@
     }
 
     async function completeCalendarAndScheduleFollowup(eventId, options = {}) {
-        const url = prefixUrl(`/api/v1/engine/calendar/${encodeURIComponent(eventId)}/complete-and-followup`);
+        const url = prefixPath(`/api/v1/engine/calendar/${encodeURIComponent(eventId)}/complete-and-followup`);
         const res = await globalThis.AmmonlyApiClient.raw(url, {
             method: "POST",
             headers: {

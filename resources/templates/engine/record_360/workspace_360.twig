@@ -3,12 +3,12 @@
 {#
   @file resources/templates/engine/record_360/workspace_360.twig
   @description Dynamically self-adapting 360° Record Workspace (`record_360_workspace`) supporting:
-               - `crm_three_column` (auto-adapting 3/12+6/12+3/12, 4/12+8/12, or 12/12 without empty columns)
+               - `workspace_three_column` (auto-adapting 3/12+6/12+3/12, 4/12+8/12, or 12/12 without empty columns)
                - `ops_two_column`   (12/12 Hero Ribbon + 8/12 Main Portfolio & Stream | 4/12 Right Rail)
                with `< 992px` responsive mobile column switcher, read-only line-items card, and customizer modal.
 #}
 {% set ws = workspace_360|default({}) %}
-{% set archetype = ws.layout_archetype|default('crm_three_column') %}
+{% set archetype = ws.layout_archetype|default('workspace_three_column') %}
 {% set hidden_blocks = ws.hidden_blocks|default([]) %}
 {% set caps = ws.capabilities|default({}) %}
 {% set current_base = base_path|default('') %}
@@ -44,7 +44,7 @@
     {% endif %}
 {% endfor %}
 
-{% set inv_summary = ws.inventory_summary|default(null) %}
+{% set inv_summary = ws.line_items_summary|default(null) %}
 {% set show_inv_card = inv_summary is not null and ('system:inventory_items' not in hidden_blocks) %}
 {% set show_cron_card = (has_cron_activity|default(false)
         or (cron_activity_data is defined and cron_activity_data is not null))
@@ -71,7 +71,7 @@
      data-view-slug="{{ (ws.view_slug|default(active_record_view_slug|default('summary_360')))|e('html_attr') }}"
      data-base-path="{{ current_base|e('html_attr') }}">
 
-    {% if archetype == 'crm_three_column' %}
+    {% if archetype == 'workspace_three_column' %}
         {# Mobile/Tablet (< 992px) Sticky Column Switcher (Shown Only When >= 2 Columns Exist) #}
         {% if show_center_col or show_right_col %}
             <div class="engine-r360-mobile-nav d-flex d-lg-none mb-3" role="tablist"
@@ -138,7 +138,7 @@
                 <div class="{{ center_col_cls }} d-none d-lg-flex flex-column gap-3"
                      data-r360-col-pane="stream">
                     {% if show_inv_card %}
-                        {% include 'engine/record_360/_inventory_items_readonly_card.twig' with {
+                        {% include 'engine/record_360/_line_items_readonly_card.twig' with {
                             'inv': inv_summary,
                             'module': module,
                             'record': record,
@@ -283,7 +283,7 @@
         <div class="row g-3 mt-0 align-items-start">
             <div class="col-12 col-xl-8 d-flex flex-column gap-3">
                 {% if show_inv_card %}
-                    {% include 'engine/record_360/_inventory_items_readonly_card.twig' with {
+                    {% include 'engine/record_360/_line_items_readonly_card.twig' with {
                         'inv': inv_summary,
                         'module': module,
                         'record': record,

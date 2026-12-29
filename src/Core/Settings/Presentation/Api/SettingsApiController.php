@@ -8,18 +8,15 @@ namespace App\Core\Settings\Presentation\Api;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Service\SystemLevelResolver;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Settings\Application\Dto\UpdateSettingDto;
+use App\Core\Settings\Application\Service\SettingsApiFacadeService;
 use App\Core\Settings\Application\Service\SettingsCatalogApplicationService;
 use App\Core\Settings\Domain\Contract\SettingsSourceProviderInterface;
-use App\Core\Settings\Domain\Repository\SettingsCatalogRepositoryInterface;
-use App\Core\Settings\Domain\Repository\SettingsRepositoryInterface;
-use App\Core\Settings\Domain\Service\SettingsSecretMasker;
-use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
@@ -32,6 +29,7 @@ use Psr\Http\Message\ServerRequestInterface;
  * REST API Controller for Global System Settings & Category Configuration View.
  *
  * Exposes /api/v1/settings, /api/v1/settings/catalog, and /api/v1/settings/{key} endpoints.
+ * Holds zero persistence or SQL service dependencies inside Presentation.
  *
  * @package App\Core\Settings\Presentation\Api
  */
@@ -45,24 +43,28 @@ final readonly class SettingsApiController implements SettingsSourceProviderInte
     private const string MSG_EDIT_ACCESS_DENIED = 'Access denied: insufficient permissions to edit settings.';
 
     private RequestValidationService $validationService;
-    private SettingsCatalogApplicationService $catalogService;
+    private SettingsApiFacadeService $facadeService;
 
+    /**
+     * @param SettingsApiFacadeService|object $repository        Settings facade or compatible backing source.
+     * @param object|null                     $catalogRepository Optional catalog backing source.
+     */
     public function __construct(
-        private ResponseFactoryInterface     $responseFactory,
-        private SettingsRepositoryInterface  $repository,
-        ?string                              $tablePrefix = null,
-        ?RequestValidationService            $validationService = null,
-        private ?PermissionGuard             $permissionGuard = null,
-        private ?PermissionContextFactory    $contextFactory = null,
-        ?SettingsCatalogRepositoryInterface  $catalogRepository = null,
-        ?SettingsCatalogApplicationService   $catalogService = null,
+        private ResponseFactoryInterface $responseFactory,
+        object $repository,
+        ?string $tablePrefix = null,
+        ?RequestValidationService $validationService = null,
+        private ?PermissionGuard $permissionGuard = null,
+        private ?PermissionContextFactory $contextFactory = null,
+        ?object $catalogRepository = null,
+        ?SettingsCatalogApplicationService $catalogService = null,
     ) {
-        $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->validationService = $validationService ?? new RequestValidationService();
-        $this->catalogService = $catalogService ?? new SettingsCatalogApplicationService(
-            $resolvedPrefix,
-            $this->repository,
-            $catalogRepository
+        $this->facadeService = SettingsApiFacadeService::fromSource(
+            $repository,
+            $tablePrefix,
+            $catalogRepository,
+            $catalogService
         );
     }
 
@@ -72,33 +74,20 @@ final readonly class SettingsApiController implements SettingsSourceProviderInte
     public function list(
         ?ServerRequestInterface $request = null,
         ?PermissionContext $context = null,
-        ?PermissionGuard $guard = null
+        ?PermissionGuard $guard = null,
     ): ResponseInterface {
         $ctx = $this->resolveContext($request, $context);
         if ($ctx === null || !$this->canViewSettings($ctx, $guard)) {
             return $this->forbiddenResponse(self::MSG_VIEW_ACCESS_DENIED);
         }
 
-        $rawAll = $this->repository->all();
-        $maskedData = [];
-        $meta = [];
-        foreach ($rawAll as $settingKey => $rawValue) {
-            if (in_array(strtolower(trim((string) $settingKey)), ['system_api_token', 'system_api_token_hash'], true)) {
-                continue;
-            }
-            $isSecret = SettingsSecretMasker::isSecret($settingKey);
-            $maskedData[$settingKey] = $isSecret ? SettingsSecretMasker::MASK_PLACEHOLDER : $rawValue;
-            $meta[$settingKey] = [
-                'is_secret' => $isSecret,
-                'has_value' => $rawValue !== '',
-            ];
-        }
+        $masked = $this->facadeService->listMaskedSettings();
 
         return $this->buildJsonResponse($this->responseFactory, [
             'success' => true,
             'status'  => true,
-            'data'    => $maskedData,
-            'meta'    => $meta,
+            'data'    => $masked['data'],
+            'meta'    => $masked['meta'],
         ]);
     }
 
@@ -108,20 +97,17 @@ final readonly class SettingsApiController implements SettingsSourceProviderInte
     public function catalog(
         ?ServerRequestInterface $request = null,
         ?PermissionContext $context = null,
-        ?PermissionGuard $guard = null
+        ?PermissionGuard $guard = null,
     ): ResponseInterface {
         $ctx = $this->resolveContext($request, $context);
         if ($ctx === null || !$this->canViewSettings($ctx, $guard)) {
             return $this->forbiddenResponse(self::MSG_VIEW_ACCESS_DENIED);
         }
 
-        $rawTier = \App\Core\Engine\Application\Service\SystemLevelResolver::extractRequestTier($request);
+        $rawTier = SystemLevelResolver::extractRequestTier($request);
         try {
-            $safeTier = CrossTierBoundaryGuard::assertAndResolveLevel($rawTier, $ctx);
-            [$tierCode, $targetPrefix] = $this->catalogService->resolveTargetTier($safeTier);
             $canEdit = $this->canEditSettings($ctx, $guard);
-            $payload = $this->catalogService->buildCatalog($tierCode, $targetPrefix, $canEdit, $ctx);
-            $payload['success'] = (bool) ($payload['status'] ?? true);
+            $payload = $this->facadeService->buildTierCatalog($rawTier, $canEdit, $ctx);
             $response = $this->buildJsonResponse($this->responseFactory, $payload);
         } catch (PermissionDeniedException) {
             $response = $this->forbiddenResponse(self::MSG_VIEW_ACCESS_DENIED);
@@ -144,20 +130,15 @@ final readonly class SettingsApiController implements SettingsSourceProviderInte
         string $key,
         ?ServerRequestInterface $request = null,
         ?PermissionContext $context = null,
-        ?PermissionGuard $guard = null
+        ?PermissionGuard $guard = null,
     ): ResponseInterface {
         $ctx = $this->resolveContext($request, $context);
         if ($ctx === null || !$this->canViewSettings($ctx, $guard)) {
             return $this->forbiddenResponse(self::MSG_VIEW_ACCESS_DENIED);
         }
 
-        $isHiddenSecurityKey = in_array(
-            strtolower(trim($key)),
-            ['system_api_token', 'system_api_token_hash'],
-            true
-        );
-        $rawValue = $isHiddenSecurityKey ? null : $this->getSettingFromDb($key);
-        if ($rawValue === null) {
+        $entry = $this->facadeService->findMaskedSetting($key);
+        if ($entry === null) {
             return $this->buildJsonResponse($this->responseFactory, [
                 'success' => false,
                 'status'  => false,
@@ -165,15 +146,13 @@ final readonly class SettingsApiController implements SettingsSourceProviderInte
             ], 404);
         }
 
-        $isSecret = SettingsSecretMasker::isSecret($key);
-
         return $this->buildJsonResponse($this->responseFactory, [
             'success'   => true,
             'status'    => true,
-            'key'       => $key,
-            'value'     => $isSecret ? SettingsSecretMasker::MASK_PLACEHOLDER : $rawValue,
-            'is_secret' => $isSecret,
-            'has_value' => $rawValue !== '',
+            'key'       => $entry['key'],
+            'value'     => $entry['value'],
+            'is_secret' => $entry['is_secret'],
+            'has_value' => $entry['has_value'],
         ]);
     }
 
@@ -184,7 +163,7 @@ final readonly class SettingsApiController implements SettingsSourceProviderInte
         ServerRequestInterface $request,
         string $key,
         ?PermissionContext $context = null,
-        ?PermissionGuard $guard = null
+        ?PermissionGuard $guard = null,
     ): ResponseInterface {
         $ctx = $this->resolveContext($request, $context);
         if ($ctx === null || !$this->canEditSettings($ctx, $guard)) {
@@ -208,41 +187,31 @@ final readonly class SettingsApiController implements SettingsSourceProviderInte
     }
 
     /**
-     * Fetches raw setting value directly from underlying repository for internal services.
+     * Fetches raw setting value for internal source consumers.
      */
     public function getSettingFromDb(string $key): ?string
     {
-        $all = $this->repository->all();
+        if ($key === '') {
+            return null;
+        }
 
-        return $all[$key] ?? null;
+        return $this->facadeService->getRawSetting($key);
     }
 
     private function executeCatalogUpdate(
         ServerRequestInterface $request,
         string $key,
         UpdateSettingDto $dto,
-        PermissionContext $ctx
+        PermissionContext $ctx,
     ): ResponseInterface {
-        $rawTier = $dto->tier
-            ?? \App\Core\Engine\Application\Service\SystemLevelResolver::extractRequestTier($request);
-        try {
-            $safeTier = CrossTierBoundaryGuard::assertAndResolveLevel($rawTier, $ctx);
-        } catch (PermissionDeniedException) {
-            return $this->forbiddenResponse(self::MSG_EDIT_ACCESS_DENIED);
-        }
-        [$tierCode, $targetPrefix] = $this->catalogService->resolveTargetTier($safeTier);
+        $rawTier = $dto->tier ?? SystemLevelResolver::extractRequestTier($request);
 
         try {
-            $res = $this->catalogService->updateSetting(
-                $key,
-                $dto->normalizedRawValue(),
-                $tierCode,
-                $targetPrefix,
-                $ctx
-            );
-            $res['body']['success'] = (bool) ($res['body']['status'] ?? ($res['http_status'] < 400));
+            $res = $this->facadeService->updateTierSetting($key, $dto->normalizedRawValue(), $rawTier, $ctx);
 
             return $this->buildJsonResponse($this->responseFactory, $res['body'], $res['http_status']);
+        } catch (PermissionDeniedException) {
+            return $this->forbiddenResponse(self::MSG_EDIT_ACCESS_DENIED);
         } catch (Exception $e) {
             error_log('[SettingsApiController] Failed to update setting: ' . $e->getMessage());
 
@@ -256,7 +225,7 @@ final readonly class SettingsApiController implements SettingsSourceProviderInte
 
     private function resolveContext(
         ?ServerRequestInterface $request = null,
-        ?PermissionContext $context = null
+        ?PermissionContext $context = null,
     ): ?PermissionContext {
         if ($context !== null) {
             return $context;

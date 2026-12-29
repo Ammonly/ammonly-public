@@ -11,14 +11,15 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Domain\Repository\EngineKanbanSignalsRepositoryInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineKanbanSignalsRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Process\Application\Service\StageTransitionOrchestrator;
 use App\Core\Process\Infrastructure\Repository\SqlProcessMetadataRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Modules\Automation\Checklist\Application\Service\ChecklistStageGuardService;
-use App\Modules\Automation\Checklist\Infrastructure\Repository\SqlChecklistRepository;
+use App\Modules\Panel\Automation\Checklist\Application\Service\ChecklistStageGuardService;
+use App\Modules\Panel\Automation\Checklist\Infrastructure\Repository\SqlChecklistRepository;
 use PDO;
-use PDOException;
 
 /**
  * Evaluates Checklist stage gates, required transition reasons, and enriched process metrics
@@ -28,16 +29,24 @@ use PDOException;
  */
 final readonly class KanbanProcessMoveService
 {
+    private ?PDO $pdo;
+    private EngineKanbanSignalsRepositoryInterface $repository;
     private string $tablePrefix;
 
     public function __construct(
-        private PDO $pdo,
+        PDO|EngineKanbanSignalsRepositoryInterface $pdo,
         ?string $tablePrefix = null,
+        ?EngineKanbanSignalsRepositoryInterface $repository = null,
     ) {
-        $resolved = $tablePrefix !== null && TierRegistry::isValidPrefix((string) (trim($tablePrefix)))
+        $this->pdo = $pdo instanceof PDO ? $pdo : null;
+        $this->repository = $repository
+            ?? ($pdo instanceof EngineKanbanSignalsRepositoryInterface
+                ? $pdo
+                : new SqlEngineKanbanSignalsRepository($pdo));
+        $resolved = $tablePrefix !== null && TierRegistry::isValidPrefix(trim($tablePrefix))
             ? trim($tablePrefix)
             : trim((new TierPrefixResolver())->resolvePrefix());
-        $this->tablePrefix = TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : AppTier::panel()->prefix();
+        $this->tablePrefix = TierRegistry::isValidPrefix($resolved) ? $resolved : AppTier::panel()->prefix();
     }
 
     /**
@@ -55,25 +64,45 @@ final readonly class KanbanProcessMoveService
         ?string $transitionReason,
         array $snapshot,
     ): ?array {
+        if ($this->pdo === null) {
+            return null;
+        }
         $table = (string) ($config['table'] ?? '');
         $statusCol = (string) ($config['status_col'] ?? '');
-        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($table))) ?? $this->tablePrefix;
+        $prefix = TierRegistry::extractTablePrefix(strtolower($table)) ?? $this->tablePrefix;
         $candidateData = [$statusCol => $newStatus];
 
-        if (SqlTableSchemaHelper::getTableColumns($this->pdo, $prefix . 'mod_checklist_records') !== []) {
-            $chkGuard = new ChecklistStageGuardService(new SqlChecklistRepository($this->pdo, $prefix));
-            $chkEval = $chkGuard->evaluateTransition($module, $recordId, $candidateData, $snapshot, $prefix);
-            if ($chkEval['blocked_items'] !== []) {
-                return [
-                    'code'               => 'CHECKLIST_HARD_BLOCK',
-                    'requires_checklist' => true,
-                    'blocked_items'      => $chkEval['blocked_items'],
-                    'message'            => 'Complete required checklist steps before advancing to this stage.',
-                ];
-            }
+        $checklistBlock = $this->evaluateChecklistHardBlock($prefix, $module, $recordId, $candidateData, $snapshot);
+        if ($checklistBlock !== null) {
+            return $checklistBlock;
         }
 
-        $procRepo = new SqlProcessMetadataRepository($this->pdo, $prefix);
+        return $this->evaluateReasonGate(
+            $this->pdo,
+            $prefix,
+            $module,
+            $newStatus,
+            $transitionReason,
+            $candidateData,
+            $snapshot
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $candidateData
+     * @param array<string, mixed> $snapshot
+     * @return array<string, mixed>|null
+     */
+    private function evaluateReasonGate(
+        PDO $pdo,
+        string $prefix,
+        string $module,
+        string $newStatus,
+        ?string $transitionReason,
+        array $candidateData,
+        array $snapshot,
+    ): ?array {
+        $procRepo = new SqlProcessMetadataRepository($pdo, $prefix);
         $orchestrator = new StageTransitionOrchestrator($procRepo);
         $procCfg = $procRepo->findModuleProcessConfig($module, $prefix);
         if ($procCfg !== null && $procCfg->transitionReasonField !== null && $transitionReason !== null) {
@@ -81,20 +110,46 @@ final readonly class KanbanProcessMoveService
         }
 
         $reasonErrors = $orchestrator->validateTransition($module, $candidateData, $snapshot, $prefix);
-        if ($reasonErrors !== []) {
-            $requirements = $orchestrator->describeStageRequirements($module, $newStatus, $prefix);
-
-            return [
-                'code'            => 'TRANSITION_REASON_REQUIRED',
-                'requires_reason' => true,
-                'reason_field'    => $requirements['reason_field'] ?? 'status_reason',
-                'reason_options'  => $requirements['reason_options'] ?? [],
-                'stage'           => $requirements['stage'] ?? null,
-                'message'         => reset($reasonErrors) ?: 'Transition reason is required.',
-            ];
+        if ($reasonErrors === []) {
+            return null;
         }
+        $requirements = $orchestrator->describeStageRequirements($module, $newStatus, $prefix);
 
-        return null;
+        return [
+            'code'            => 'TRANSITION_REASON_REQUIRED',
+            'requires_reason' => true,
+            'reason_field'    => $requirements['reason_field'] ?? 'status_reason',
+            'reason_options'  => $requirements['reason_options'] ?? [],
+            'stage'           => $requirements['stage'] ?? null,
+            'message'         => reset($reasonErrors) ?: 'Transition reason is required.',
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $candidateData
+     * @param array<string, mixed> $snapshot
+     * @return array<string, mixed>|null
+     */
+    private function evaluateChecklistHardBlock(
+        string $prefix,
+        string $module,
+        int $recordId,
+        array $candidateData,
+        array $snapshot,
+    ): ?array {
+        $chkTable = $prefix . 'mod_checklist_records';
+        if ($this->pdo === null || SqlTableSchemaHelper::getTableColumns($this->pdo, $chkTable) === []) {
+            return null;
+        }
+        $chkGuard = new ChecklistStageGuardService(new SqlChecklistRepository($this->pdo, $prefix));
+        $chkEval = $chkGuard->evaluateTransition($module, $recordId, $candidateData, $snapshot, $prefix);
+
+        return $chkEval['blocked_items'] !== [] ? [
+            'code'               => 'CHECKLIST_HARD_BLOCK',
+            'requires_checklist' => true,
+            'blocked_items'      => $chkEval['blocked_items'],
+            'message'            => 'Complete required checklist steps before advancing to this stage.',
+        ] : null;
     }
 
     /**
@@ -114,11 +169,14 @@ final readonly class KanbanProcessMoveService
         array $snapshot,
     ): array {
         $table = (string) ($config['table'] ?? '');
+        if ($this->pdo === null || !SqlIdentifierValidator::isValid($table)) {
+            return [];
+        }
         $statusCol = (string) ($config['status_col'] ?? '');
-        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($table))) ?? $this->tablePrefix;
+        $prefix = TierRegistry::extractTablePrefix(strtolower($table)) ?? $this->tablePrefix;
         $procRepo = new SqlProcessMetadataRepository($this->pdo, $prefix);
         $procCfg = $procRepo->findModuleProcessConfig($module, $prefix);
-        if ($procCfg === null || !SqlIdentifierValidator::isValid($table)) {
+        if ($procCfg === null) {
             return [];
         }
 
@@ -129,29 +187,7 @@ final readonly class KanbanProcessMoveService
         }
         $orchestrator->enrichWritePayload($module, $recordId, $data, $snapshot, $prefix);
         unset($data[$statusCol]);
-
-        $tableCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
-        $setClauses = [];
-        $params = [':id' => $recordId];
-        foreach ($data as $col => $val) {
-            if (!isset($tableCols[$col]) || !SqlIdentifierValidator::isValid($col)) {
-                continue;
-            }
-            $pKey = ':p_' . $col;
-            $setClauses[] = SqlIdentifierValidator::quote($col) . ' = ' . $pKey;
-            $params[$pKey] = $val;
-        }
-
-        if ($setClauses !== []) {
-            $sql = 'UPDATE ' . SqlIdentifierValidator::quote($table)
-                 . ' SET ' . implode(', ', $setClauses) . ' WHERE `id` = :id';
-            try {
-                $stmt = $this->pdo->prepare($sql);
-                $stmt->execute($params);
-            } catch (PDOException $e) {
-                error_log('[KanbanProcessMoveService::persistEnrichedStageState] ' . $e->getMessage());
-            }
-        }
+        $this->repository->updateEnrichedStageColumns($table, $recordId, $data);
 
         $requirements = $orchestrator->describeStageRequirements($module, $newStatus, $prefix);
 

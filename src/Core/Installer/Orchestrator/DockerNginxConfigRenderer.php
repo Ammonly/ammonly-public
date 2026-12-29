@@ -47,8 +47,8 @@ final readonly class DockerNginxConfigRenderer
             $tier = $desc->name;
             $upstreams[] = "    upstream php_{$tier} {\n        server app_{$tier}:9000;\n        keepalive 16;\n    }";
             $uriMaps[] = $this->renderTierUriMapLine($tier, $desc->routeSegment);
-            $prefixLetter = rtrim($desc->prefix, '_') ?: substr($tier, 0, 1);
-            $uriMaps[] = "        ~^/assets/theme-tokens/{$prefixLetter}-\\d+- php_{$tier};";
+            $prefixToken = rtrim($desc->prefix, '_') ?: ('t' . $desc->id);
+            $uriMaps[] = "        ~^/assets/theme-tokens/{$prefixToken}-\\d+- php_{$tier};";
         }
 
         $httpRedirects = $this->renderPort80RedirectBlocks($blueprint, $acme);
@@ -104,10 +104,7 @@ final readonly class DockerNginxConfigRenderer
 
     private function renderCompressionDirectives(): string
     {
-        return "    gzip on;\n"
-            . "    gzip_vary on;\n"
-            . "    gzip_proxied any;\n"
-            . "    gzip_comp_level 6;\n"
+        return "    gzip on;\n    gzip_vary on;\n    gzip_proxied any;\n    gzip_comp_level 6;\n"
             . "    gzip_min_length 256;\n"
             . "    gzip_types text/plain text/css text/xml application/json application/javascript\n"
             . "               application/xml application/xml+rss application/atom+xml image/svg+xml font/woff2;\n";
@@ -115,12 +112,7 @@ final readonly class DockerNginxConfigRenderer
 
     private function renderTierUriMapLine(string $tier, string $routeSegment): string
     {
-        $patterns = array_values(array_unique([
-            $routeSegment,
-            $tier,
-            'api/v1/' . $routeSegment,
-            'api/v1/' . $tier,
-        ]));
+        $patterns = array_values(array_unique([$routeSegment, $tier, 'api/v1/' . $routeSegment, 'api/v1/' . $tier]));
 
         return '        ~^/(' . implode('|', $patterns) . ")(/|\\?|$) php_{$tier};";
     }
@@ -132,7 +124,11 @@ final readonly class DockerNginxConfigRenderer
             static fn(string $raw): string => DockerTierManifestResolver::assertSafeTierIdentifier($raw),
             $tiers
         )));
-        $allKnown = array_values(array_unique([...$enabled, 'panel', 'crm', 'helpdesk', 'shop']));
+        $allKnown = array_values(array_unique([
+            ...$enabled,
+            ...array_keys($this->tierResolver->discoverAll()),
+            ...TierRegistry::names(),
+        ]));
         $maps = '';
         $forwardEntries = '';
 
@@ -292,45 +288,35 @@ final readonly class DockerNginxConfigRenderer
         return $this->rateLimits->renderFrontControllerLocations($segments, '/index.php?$query_string');
     }
 
-    /**
-     * User uploads are served as inert files: sandboxed, never framed, never sniffed.
-     */
+    /** User uploads are served as inert files: sandboxed, never framed, never sniffed. */
     private function renderUploadsLocation(): string
     {
         $csp = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:;";
 
-        return "        location ^~ /uploads/ {\n"
-            . "            location ~ /\\. { deny all; return 404; }\n"
+        return "        location ^~ /uploads/ {\n            location ~ /\\. { deny all; return 404; }\n"
             . "            add_header Content-Security-Policy \"{$csp}\" always;\n"
             . "            add_header Strict-Transport-Security \"max-age=31536000; includeSubDomains\" always;\n"
             . "            add_header X-Content-Type-Options \"nosniff\" always;\n"
             . "            add_header X-Frame-Options \"DENY\" always;\n"
             . "            add_header Referrer-Policy \"no-referrer\" always;\n"
-            . "            try_files \$uri /index.php?\$query_string;\n"
-            . "        }\n";
+            . "            try_files \$uri /index.php?\$query_string;\n        }\n";
     }
 
     private function renderThemeTokensLocation(): string
     {
-        return "        location ^~ /assets/theme-tokens/ {\n"
-            . "            location ~ /\\. { deny all; return 404; }\n"
+        return "        location ^~ /assets/theme-tokens/ {\n            location ~ /\\. { deny all; return 404; }\n"
             . "            expires 365d;\n"
             . "            add_header Cache-Control \"public, max-age=31536000, no-transform, immutable\" always;\n"
             . $this->renderSecurityHeaderDirectives('            ')
-            . "            access_log off;\n"
-            . "            try_files \$uri /index.php?\$query_string;\n"
-            . "        }\n";
+            . "            access_log off;\n            try_files \$uri /index.php?\$query_string;\n        }\n";
     }
 
     private function renderStaticAssetsLocation(): string
     {
-        return "        location /assets/ {\n"
-            . "            expires 365d;\n"
+        return "        location /assets/ {\n            expires 365d;\n"
             . "            add_header Cache-Control \"public, max-age=31536000, no-transform, immutable\" always;\n"
             . $this->renderSecurityHeaderDirectives('            ')
-            . "            access_log off;\n"
-            . "            try_files \$uri =404;\n"
-            . "        }\n";
+            . "            access_log off;\n            try_files \$uri =404;\n        }\n";
     }
 
     private function renderFastCgiLocations(string $upstream, string $extraParam, bool $trustForwarded = false): string

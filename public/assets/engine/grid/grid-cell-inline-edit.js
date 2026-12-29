@@ -96,10 +96,10 @@
      */
     async function saveInlineFieldValue(moduleName, recordId, fieldKey, parsedVal) {
         const payload = { [fieldKey]: parsedVal };
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+        const csrfToken = (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || "";
         const stateLevel = globalThis.AmmonlyGridCore?.getCurrentState?.()?.level || "";
         const rawUrl = `/htmx/engine/${encodeURIComponent(moduleName)}/${encodeURIComponent(recordId)}`;
-        const url = globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawUrl) : rawUrl;
+        const url = globalThis.AmmonlyUtils.prefixPath(rawUrl);
 
         const res = await globalThis.AmmonlyApiClient.raw(url, {
             method: "PUT",
@@ -107,7 +107,6 @@
                 "Content-Type": "application/json",
                 "Accept": "application/json",
                 "X-CSRF-Token": csrfToken,
-                "X-Requested-With": "XMLHttpRequest",
                 ...(stateLevel ? { "X-Admin-Tier": stateLevel } : {}),
             },
             body: JSON.stringify(payload)
@@ -146,10 +145,9 @@
         }
     }
 
-    function finalizeCellInlineSuccess(cell, parsedVal) {
+    function finalizeCellInlineSuccess(cell, parsedVal, savedNodes) {
         cell.classList.remove("engine-cell-inline-editing");
-        cell.innerHTML = cell.dataset.originalHtml || "";
-        delete cell.dataset.originalHtml;
+        globalThis.AmmonlyDom.setChildren(cell, savedNodes);
 
         const valBox = cell.querySelector(".engine-cell-value-container");
         if (valBox) {
@@ -179,27 +177,30 @@
         const recordData = findRecordData(moduleName, recordId) || {};
         const rawVal = recordData[fieldKey] !== undefined ? recordData[fieldKey] : "";
 
+        const dom = globalThis.AmmonlyDom;
+        const savedNodes = Array.from(cell.childNodes || []).map(
+            (n) => (typeof n.cloneNode === "function" ? n.cloneNode(true) : n)
+        );
         cell.classList.add("engine-cell-inline-editing");
-        cell.dataset.originalHtml = cell.innerHTML;
 
         const wrapper = document.createElement("div");
         wrapper.className = "engine-inline-edit-wrapper";
 
         const inputEl = createInlineInputElement(uitype, rawVal);
 
-        const saveBtn = document.createElement("button");
-        saveBtn.type = "button";
-        saveBtn.className = "btn btn-sm btn-icon btn-success engine-inline-save-btn";
-        saveBtn.title = "Save (Enter)";
-        saveBtn.setAttribute("aria-label", "Save");
-        saveBtn.innerHTML = '<i class="bi bi-check2 fs-5" aria-hidden="true"></i>';
+        const saveBtn = dom.el("button", {
+            type: "button",
+            className: "btn btn-sm btn-icon btn-success engine-inline-save-btn",
+            title: "Save (Enter)",
+            "aria-label": "Save",
+        }, [dom.icon("bi bi-check2 fs-5")]);
 
-        const cancelBtn = document.createElement("button");
-        cancelBtn.type = "button";
-        cancelBtn.className = "btn btn-sm btn-icon btn-ghost-secondary engine-inline-cancel-btn";
-        cancelBtn.title = "Cancel (Esc)";
-        cancelBtn.setAttribute("aria-label", "Cancel");
-        cancelBtn.innerHTML = '<i class="bi bi-x-lg fs-6" aria-hidden="true"></i>';
+        const cancelBtn = dom.el("button", {
+            type: "button",
+            className: "btn btn-sm btn-icon btn-ghost-secondary engine-inline-cancel-btn",
+            title: "Cancel (Esc)",
+            "aria-label": "Cancel",
+        }, [dom.icon("bi bi-x-lg fs-6")]);
 
         wrapper.appendChild(inputEl);
         wrapper.appendChild(saveBtn);
@@ -215,27 +216,24 @@
 
         const cancelEdit = () => {
             cell.classList.remove("engine-cell-inline-editing");
-            cell.innerHTML = cell.dataset.originalHtml || "";
-            delete cell.dataset.originalHtml;
+            dom.setChildren(cell, savedNodes);
         };
 
         const saveEdit = async () => {
             const parsedVal = readInlineInputValue(inputEl);
-            saveBtn.disabled = true;
-            saveBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status"></span>';
+            dom.setButtonBusy(saveBtn);
 
             try {
                 await saveInlineFieldValue(moduleName, recordId, fieldKey, parsedVal);
                 notify("success", "Field updated successfully.");
                 syncInlineRecordMemory(recordData, recordId, fieldKey, parsedVal);
-                finalizeCellInlineSuccess(cell, parsedVal);
+                finalizeCellInlineSuccess(cell, parsedVal, savedNodes);
                 if (fieldKey === "is_default" || uitype === "boolean" || uitype === "boolean_toggle") {
                     globalThis.AmmonlyGridCore?.refreshCurrentGrid?.();
                 }
             } catch (err) {
                 notify("danger", err instanceof Error ? err.message : "Network error.");
-                saveBtn.disabled = false;
-                saveBtn.innerHTML = '<i class="bi bi-check2 fs-5"></i>';
+                dom.restoreButton(saveBtn);
             }
         };
 

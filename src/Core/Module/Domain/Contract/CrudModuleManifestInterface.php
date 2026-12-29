@@ -139,6 +139,11 @@ interface CrudModuleManifestInterface extends ExtensionManifestInterface
     public function getTier(): string;
 
     /**
+     * Domain module pack folder (e.g. 'Start', 'Sales', 'Ecommerce').
+     */
+    public function getPack(): ?string;
+
+    /**
      * Optional detailed module description.
      */
     public function getDescription(): ?string;

@@ -28,7 +28,7 @@ final readonly class ThemeTokensStaticFilePersister
             $templateId <= 0
             || $expectedHash === ''
             || $expectedHash === '__missing__'
-            || preg_match('/^[a-z]{1,4}$/', $tierPrefixLetter) !== 1
+            || preg_match('/^[a-z][a-z0-9_]{0,14}$/', $tierPrefixLetter) !== 1
             || preg_match('/^[a-f0-9]{6,64}$/', $expectedHash) !== 1
         ) {
             return null;

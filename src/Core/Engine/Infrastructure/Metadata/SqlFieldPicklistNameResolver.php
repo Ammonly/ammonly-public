@@ -119,15 +119,8 @@ final class SqlFieldPicklistNameResolver
     {
         $trimmed = trim((string) ($prefixOverride ?? ''));
         $candidate = $trimmed !== '' ? rtrim($trimmed, '_') . '_' : '';
-        $initial = preg_match('/^[a-z]+_$/', $candidate) === 1 ? [$candidate] : [];
-        $defaults = [
-            AppTier::panel()->prefix(),
-            AppTier::crm()->prefix(),
-            AppTier::helpdesk()->prefix(),
-            AppTier::shop()->prefix(),
-            ...TierRegistry::prefixes(),
-        ];
+        $initial = ($candidate !== '' && TierRegistry::isValidPrefix($candidate)) ? [$candidate] : [];
 
-        return array_values(array_unique([...$initial, ...$defaults]));
+        return array_values(array_unique([...$initial, ...TierRegistry::prefixes()]));
     }
 }

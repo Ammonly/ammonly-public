@@ -66,10 +66,16 @@
 
         const recordId = selectTpl.dataset.recordId || "";
         const moduleName = selectTpl.dataset.module || "tickets";
-        let basePath = selectTpl.dataset.basePath || modalRoot?.dataset.basePath || "";
-        while (basePath.endsWith("/")) {
-            basePath = basePath.slice(0, -1);
+        let scopedBase = String(selectTpl.dataset.basePath || modalRoot?.dataset.basePath || "");
+        while (scopedBase.endsWith("/")) {
+            scopedBase = scopedBase.slice(0, -1);
         }
+        const prefixPdfPath = (rawPath) => {
+            if (scopedBase) {
+                return rawPath.startsWith(`${scopedBase}/`) ? rawPath : `${scopedBase}${rawPath}`;
+            }
+            return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawPath) : rawPath;
+        };
 
         const updateDownloadUrl = () => {
             const templateId = selectTpl.value;
@@ -77,8 +83,10 @@
                 return;
             }
             const filename = normalizePdfFilename(filenameInput);
-            let downloadUrl = basePath + "/pdf/download/" + encodeURIComponent(templateId)
-                + "/" + encodeURIComponent(recordId) + "?module=" + encodeURIComponent(moduleName);
+            let downloadUrl = prefixPdfPath(
+                `/pdf/download/${encodeURIComponent(templateId)}/${encodeURIComponent(recordId)}`
+                + `?module=${encodeURIComponent(moduleName)}`
+            );
             if (filename !== "") {
                 downloadUrl += "&filename=" + encodeURIComponent(filename);
                 downloadBtn.setAttribute("download", filename);
@@ -91,8 +99,10 @@
             if (!templateId) {
                 return;
             }
-            iframe.src = basePath + "/htmx/pdf/preview/" + encodeURIComponent(templateId)
-                + "/" + encodeURIComponent(recordId) + "?module=" + encodeURIComponent(moduleName);
+            iframe.src = prefixPdfPath(
+                `/htmx/pdf/preview/${encodeURIComponent(templateId)}/${encodeURIComponent(recordId)}`
+                + `?module=${encodeURIComponent(moduleName)}`
+            );
             updateDownloadUrl();
         };
 

@@ -149,16 +149,32 @@ final readonly class FinancialCalculationService
      *
      * @param string|float|int $total Total amount to distribute.
      * @param int              $shares Number of split targets.
-     * @param string           $currency ISO-4217 currency code (e.g. 'PLN').
+     * @param string           $currency Optional ISO-4217 currency code (uses standard 2-decimal split when empty).
      * @return list<string> List of allocated share amounts.
      */
-    public static function split(string|float|int $total, int $shares, string $currency = 'PLN'): array
+    public static function split(string|float|int $total, int $shares, string $currency = ''): array
     {
         if ($shares <= 0) {
             return [];
         }
+        $cleanCurrency = strtoupper(trim($currency));
+        if ($cleanCurrency === '') {
+            $scaledTotal = BigDecimal::of((string) $total)->toScale(self::STANDARD_SCALE, RoundingMode::HalfUp);
+            $minorTotal = $scaledTotal->getUnscaledValue()->toInt();
+            $sign = $minorTotal < 0 ? -1 : 1;
+            $absMinor = abs($minorTotal);
+            $baseMinor = intdiv($absMinor, $shares);
+            $rem = $absMinor % $shares;
+            $results = [];
+            for ($i = 0; $i < $shares; $i++) {
+                $shareMinor = $sign * ($baseMinor + ($i < $rem ? 1 : 0));
+                $results[] = (string) BigDecimal::ofUnscaledValue($shareMinor, self::STANDARD_SCALE);
+            }
 
-        $money = Money::of((string) $total, $currency, new DefaultContext(), RoundingMode::HalfUp);
+            return $results;
+        }
+
+        $money = Money::of((string) $total, $cleanCurrency, new DefaultContext(), RoundingMode::HalfUp);
         $allocated = $money->split($shares, SplitMode::ToFirst);
 
         $results = [];

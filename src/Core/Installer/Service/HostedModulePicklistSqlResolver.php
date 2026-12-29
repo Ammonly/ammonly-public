@@ -16,14 +16,7 @@ use Exception;
 
 /**
  * Resolves canonical Panel dictionary SQL (Panel profile picklists plus metadata SQL of Panel-owned modules whose
- * records table is also hosted on the tier) that a workload tier needs to converge without reading `p_*`. Only the
- * dictionary `INSERT` statements of these files are executed (see `WorkloadDictionarySqlApplier`).
- *
- * Panel-managed modules such as `layout_widgets` are restricted to the `panel` profile, yet every workload tier hosts
- * their records (`{prefix}core_layout_widgets`) and validates them against `{prefix}core_picklist_value_records`.
- * Fresh installs copy every Panel dictionary from `p_*`, but isolated workload nodes (own database or least-privilege
- * account) cannot read `p_*`, so options shipped by an update never reached the tier. `WorkloadDictionarySqlApplier`
- * applies the returned files with the tier prefix in missing-only mode, leaving operator edits untouched.
+ * records table is also hosted on the tier) that a workload tier needs to converge without reading `t1_*`.
  */
 final readonly class HostedModulePicklistSqlResolver
 {
@@ -61,7 +54,13 @@ final readonly class HostedModulePicklistSqlResolver
             natsort($moduleFiles);
             array_push($candidates, ...array_filter($moduleFiles, self::isMetadataSqlFile(...)));
         }
-        foreach (['/src/Modules/User/*', '/src/Modules/Shop/*'] as $domainGlob) {
+        $domainGlobs = [
+            '/src/Modules/Workspace/*/*',
+            '/src/Modules/Cms/*/*',
+            '/src/Modules/User/*',
+            '/src/Modules/Shop/*',
+        ];
+        foreach ($domainGlobs as $domainGlob) {
             $domainMetaFiles = glob($root . $domainGlob . self::MODULE_SQL_GLOB) ?: [];
             natsort($domainMetaFiles);
             array_push($candidates, ...array_filter($domainMetaFiles, self::isMetadataSqlFile(...)));
@@ -87,7 +86,7 @@ final readonly class HostedModulePicklistSqlResolver
     }
 
     /**
-     * Lists Panel-owned modules (`p_*` records table) whose tier-prefixed records table exists on the workload tier.
+     * Lists Panel-owned modules (`t1_*` records table) whose tier-prefixed records table exists on the workload tier.
      *
      * @param array<string, bool> $existingTables Lower-cased live tables visible to the active connection.
      * @return list<array{id: int, dir: string, table: string}>
@@ -105,8 +104,11 @@ final readonly class HostedModulePicklistSqlResolver
             $owner = TierRegistry::extractTablePrefix($table, $this->projectRoot);
             $tierTable = TierRegistry::replaceTablePrefix($table, $prefix, $this->projectRoot);
             if ($manifest !== null && $owner === $panelPrefix && isset($existingTables[$tierTable])) {
-                $modules[] = ['id' => (int) $manifest->getId(), 'dir' => dirname($manifestFile, 2),
-                    'table' => $tierTable];
+                $modules[] = [
+                    'id' => (int) $manifest->getId(),
+                    'dir' => dirname($manifestFile, 2),
+                    'table' => $tierTable,
+                ];
             }
         }
 
@@ -134,124 +136,197 @@ final readonly class HostedModulePicklistSqlResolver
     /** @return list<string> */
     public static function resolveWorkloadModuleFieldFiles(string $projectRoot, string $profile): array
     {
-        $tier = \App\Core\Tier\Domain\Model\AppTier::tryFromProfile($profile);
+        $tier = AppTier::tryFromProfile($profile);
         if ($tier === null) {
             return [];
         }
         $root = rtrim(self::normalizePath($projectRoot), '/');
         if ($tier->isControlPlane()) {
-            $candidates = [
-                $root . '/src/Modules/Admin/Fields/Infrastructure/Sql/02_picklists.sql',
-                $root . '/src/Modules/Admin/LogsKsef/Infrastructure/Sql/02_sections.sql',
-                $root . '/src/Modules/Admin/LogsKsef/Infrastructure/Sql/03_fields.sql',
-                $root . '/src/Modules/Admin/LogsKsef/Infrastructure/Sql/04_filters.sql',
-                $root . '/src/Modules/Integrations/Infrastructure/Sql/05_ksef_metadata.sql',
-                $root . '/src/Modules/Shop/Catalog/Infrastructure/Sql/04_sections.sql',
-                $root . '/src/Modules/Shop/Catalog/Infrastructure/Sql/05_fields.sql',
-                $root . '/src/Modules/Shop/Forms/Infrastructure/Sql/02_sections.sql',
-                $root . '/src/Modules/Shop/Forms/Infrastructure/Sql/03_fields.sql',
-                $root . '/src/Modules/Shop/Forms/Infrastructure/Sql/06_filters.sql',
-                $root . '/src/Modules/User/Inquiries/Infrastructure/Sql/04_picklists.sql',
-                $root . '/src/Modules/User/Inquiries/Infrastructure/Sql/03_fields.sql',
-                $root . '/src/Modules/User/Companies/Infrastructure/Sql/03_fields.sql',
-                $root . '/src/Modules/User/Partners/Infrastructure/Sql/03_fields.sql',
-                $root . '/src/Modules/User/Partners/Infrastructure/Sql/05_relations.sql',
-                $root . '/src/Modules/Helpdesk/Companies/Infrastructure/Sql/03_fields.sql',
-                $root . '/src/Modules/User/BankAccounts/Infrastructure/Sql/02_metadata.sql',
-                $root . '/src/Modules/User/Calendar/Infrastructure/Sql/03_fields.sql',
-                $root . '/src/Modules/User/Contacts/Infrastructure/Sql/03_fields.sql',
-                $root . '/src/Modules/User/Contacts/Infrastructure/Sql/05_relations.sql',
-                $root . '/src/Modules/User/Contacts/Infrastructure/Sql/06_filters.sql',
-                $root . '/src/Modules/User/Contracts/Infrastructure/Sql/03_fields.sql',
-                $root . '/src/Modules/User/Contracts/Infrastructure/Sql/05_relations.sql',
-                $root . '/src/Modules/User/Documents/Infrastructure/Sql/04_picklists.sql',
-                $root . '/src/Modules/User/Documents/Infrastructure/Sql/02_sections.sql',
-                $root . '/src/Modules/User/Documents/Infrastructure/Sql/03_fields.sql',
-                $root . '/src/Modules/User/Documents/Infrastructure/Sql/06_filters.sql',
-                $root . '/src/Modules/User/InvoicePayments/Infrastructure/Sql/02_metadata.sql',
-                $root . '/src/Modules/User/Invoices/Infrastructure/Sql/04_picklists.sql',
-                $root . '/src/Modules/User/Invoices/Infrastructure/Sql/02_sections.sql',
-                $root . '/src/Modules/User/Invoices/Infrastructure/Sql/03a_fields_invoices.sql',
-                $root . '/src/Modules/User/Invoices/Infrastructure/Sql/03b_fields_portal_and_cost.sql',
-                $root . '/src/Modules/User/Invoices/Infrastructure/Sql/03c_fields_related_modules.sql',
-                $root . '/src/Modules/User/Invoices/Infrastructure/Sql/05_relations.sql',
-                $root . '/src/Modules/User/Invoices/Infrastructure/Sql/06_filters.sql',
-                $root . '/src/Modules/User/ProformaInvoices/Infrastructure/Sql/02_metadata.sql',
-                $root . '/src/Modules/User/Quotes/Infrastructure/Sql/03_fields.sql',
-                $root . '/src/Modules/User/Mail/Infrastructure/Sql/02_sections.sql',
-                $root . '/src/Modules/User/Mail/Infrastructure/Sql/03_fields_mailboxes.sql',
-                $root . '/src/Modules/User/Mail/Infrastructure/Sql/03_fields.sql',
-                $root . '/src/Modules/User/Forms/Infrastructure/Sql/04_picklists.sql',
-                $root . '/src/Modules/User/Forms/Infrastructure/Sql/02_sections.sql',
-                $root . '/src/Modules/User/Forms/Infrastructure/Sql/03_fields.sql',
-                $root . '/src/Modules/User/Forms/Infrastructure/Sql/05_relations.sql',
-                $root . '/src/Modules/User/Forms/Infrastructure/Sql/06_filters.sql',
-                $root . '/src/Modules/User/Campaigns/Infrastructure/Sql/04_picklists.sql',
-                $root . '/src/Modules/User/Campaigns/Infrastructure/Sql/02_sections.sql',
-                $root . '/src/Modules/User/Campaigns/Infrastructure/Sql/03_fields.sql',
-                $root . '/src/Modules/User/Campaigns/Infrastructure/Sql/05_relations.sql',
-                $root . '/src/Modules/User/Campaigns/Infrastructure/Sql/06_filters.sql',
-                $root . '/src/Modules/User/Reviews/Infrastructure/Sql/04_picklists.sql',
-                $root . '/src/Modules/User/Reviews/Infrastructure/Sql/02_sections.sql',
-                $root . '/src/Modules/User/Reviews/Infrastructure/Sql/03_fields.sql',
-                $root . '/src/Modules/User/Reviews/Infrastructure/Sql/05_relations.sql',
-                $root . '/src/Modules/User/Reviews/Infrastructure/Sql/06_filters.sql',
-            ];
-        } else {
-            $candidates = [
-                $root . '/src/Modules/Menu/Infrastructure/Sql/02_fields.sql',
-                $root . '/src/Modules/User/Categories/Infrastructure/Sql/02_sections.sql',
-                $root . '/src/Modules/User/Categories/Infrastructure/Sql/03_fields.sql',
-                $root . '/src/Modules/User/Invoices/Infrastructure/Sql/02_sections.sql',
-                $root . '/src/Modules/User/Invoices/Infrastructure/Sql/03b_fields_portal_and_cost.sql',
-                $root . '/src/Modules/User/Invoices/Infrastructure/Sql/06_filters.sql',
-                $root . '/src/Modules/Admin/Logs/Infrastructure/Sql/02_metadata.sql',
-                $root . '/src/Modules/Admin/Logs/Infrastructure/Sql/03_filters.sql',
-                $root . '/src/Modules/Admin/MailServers/Infrastructure/Sql/06_filters.sql',
-                $root . '/src/Modules/Admin/MailReputation/Infrastructure/Sql/04_picklists.sql',
-                $root . '/src/Modules/Admin/MailReputation/Infrastructure/Sql/02_sections.sql',
-                $root . '/src/Modules/Admin/MailReputation/Infrastructure/Sql/03_fields.sql',
-                $root . '/src/Modules/Admin/MailReputation/Infrastructure/Sql/06_filters.sql',
-                $root . '/src/Modules/Admin/Notifications/Infrastructure/Sql/02b_picklists.sql',
-                $root . '/src/Modules/Admin/Notifications/Infrastructure/Sql/02_sections.sql',
-                $root . '/src/Modules/Admin/Notifications/Infrastructure/Sql/03_fields.sql',
-                $root . '/src/Modules/Admin/Notifications/Infrastructure/Sql/04_filters.sql',
-                $root . '/src/Modules/Automation/Infrastructure/Sql/02_metadata.sql',
-                $root . '/src/Modules/Automation/Infrastructure/Sql/02_metadata_cron_queue.sql',
-                $root . '/src/Modules/Automation/Infrastructure/Sql/03_filters.sql',
-                $root . '/src/Modules/Security/Infrastructure/Sql/02_metadata.sql',
-                $root . '/src/Modules/Security/Infrastructure/Sql/03_filters.sql',
-                $root . '/src/Modules/Security/Infrastructure/Sql/07_lockouts_metadata_panel.sql',
-            ];
-            $desc = \App\Core\Tier\Domain\Service\TierRegistry::descriptor($tier->value);
-            if ($desc === null || !$desc->exposesGuestPlane()) {
-                $candidates[] = $root . '/src/Modules/User/Mail/Infrastructure/Sql/03_fields.sql';
-            }
-            if ($desc !== null && $desc->exposesGuestPlane()) {
-                array_push(
-                    $candidates,
-                    $root . '/src/Modules/Shop/Customer/Infrastructure/Sql/02_sections.sql',
-                    $root . '/src/Modules/Shop/Customer/Infrastructure/Sql/03_fields.sql',
-                    $root . '/src/Modules/Shop/Catalog/Infrastructure/Sql/04_sections.sql',
-                    $root . '/src/Modules/Shop/Catalog/Infrastructure/Sql/05_fields.sql',
-                    $root . '/src/Modules/Shop/Catalog/Infrastructure/Sql/06_view_templates.sql',
-                    $root . '/src/Modules/Shop/Categories/Infrastructure/Sql/02_sections.sql',
-                    $root . '/src/Modules/Shop/Categories/Infrastructure/Sql/03_fields.sql',
-                    $root . '/src/Modules/Shop/Pages/Infrastructure/Sql/02_sections.sql',
-                    $root . '/src/Modules/Shop/Pages/Infrastructure/Sql/03_fields.sql',
-                    $root . '/src/Modules/Shop/PaymentMethods/Infrastructure/Sql/02_sections.sql',
-                    $root . '/src/Modules/Shop/PaymentMethods/Infrastructure/Sql/03_fields.sql',
-                    $root . '/src/Modules/Shop/PaymentMethods/Infrastructure/Sql/04_filters.sql',
-                    $root . '/src/Modules/Shop/ShippingMethods/Infrastructure/Sql/02_sections.sql',
-                    $root . '/src/Modules/Shop/ShippingMethods/Infrastructure/Sql/03_fields.sql',
-                    $root . '/src/Modules/Shop/ShippingMethods/Infrastructure/Sql/04_filters.sql',
-                    $root . '/src/Modules/Shop/Forms/Infrastructure/Sql/02_sections.sql',
-                    $root . '/src/Modules/Shop/Forms/Infrastructure/Sql/03_fields.sql',
-                    $root . '/src/Modules/Shop/Forms/Infrastructure/Sql/06_filters.sql'
-                );
-            }
+            return array_values(array_filter(self::controlPlaneFieldCandidates($root), 'is_file'));
+        }
+
+        $candidates = self::workloadSharedFieldCandidates($root);
+        $desc = TierRegistry::descriptor($tier->value, $projectRoot);
+        if ($desc === null || !$desc->exposesGuestPlane()) {
+            array_push(
+                $candidates,
+                $root . '/src/Modules/Workspace/Desk/Emails/Infrastructure/Sql/03_fields.sql',
+                $root . '/src/Modules/User/Mail/Infrastructure/Sql/03_fields.sql'
+            );
+        }
+        if ($desc !== null && $desc->exposesGuestPlane()) {
+            array_push($candidates, ...self::cmsGuestPlaneFieldCandidates($root));
         }
 
         return array_values(array_filter($candidates, 'is_file'));
+    }
+
+    /** @return list<string> */
+    private static function controlPlaneFieldCandidates(string $root): array
+    {
+        $rels = [
+            '/src/Modules/Panel/System/Fields/Infrastructure/Sql/02_picklists.sql',
+            '/src/Modules/Panel/Logs/LogsKsef/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Panel/Logs/LogsKsef/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Panel/Logs/LogsKsef/Infrastructure/Sql/04_filters.sql',
+            '/src/Modules/Panel/Automation/Integrations/Infrastructure/Sql/05_ksef_metadata.sql',
+            '/src/Modules/Panel/Identity/Structure/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Cms/Ecommerce/Products/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Cms/Ecommerce/Products/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Cms/Ecommerce/Services/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Cms/Ecommerce/Services/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Cms/Start/Forms/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Cms/Start/Forms/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Cms/Start/Forms/Infrastructure/Sql/06_filters.sql',
+            '/src/Modules/Cms/Ecommerce/Invoices/Infrastructure/Sql/04_picklists.sql',
+            '/src/Modules/Cms/Ecommerce/Invoices/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Cms/Ecommerce/Invoices/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Cms/Ecommerce/Invoices/Infrastructure/Sql/05_relations.sql',
+            '/src/Modules/Cms/Ecommerce/Invoices/Infrastructure/Sql/06_filters.sql',
+            '/src/Modules/Workspace/Marketing/Inquiries/Infrastructure/Sql/04_picklists.sql',
+            '/src/Modules/Workspace/Marketing/Inquiries/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Workspace/Directory/Companies/Infrastructure/Sql/04_picklists.sql',
+            '/src/Modules/Workspace/Directory/Companies/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Workspace/Directory/Suppliers/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Workspace/Directory/Partners/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Workspace/Directory/Partners/Infrastructure/Sql/05_relations.sql',
+            '/src/Modules/Workspace/Accounting/BankAccounts/Infrastructure/Sql/02_metadata.sql',
+            '/src/Modules/Workspace/Desk/Calendar/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Workspace/Directory/Contacts/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Workspace/Directory/Contacts/Infrastructure/Sql/05_relations.sql',
+            '/src/Modules/Workspace/Directory/Contacts/Infrastructure/Sql/06_filters.sql',
+            '/src/Modules/Workspace/Support/Contracts/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Workspace/Support/Contracts/Infrastructure/Sql/05_relations.sql',
+            '/src/Modules/Workspace/Desk/Documents/Infrastructure/Sql/04_picklists.sql',
+            '/src/Modules/Workspace/Desk/Documents/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Workspace/Desk/Documents/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Workspace/Desk/Documents/Infrastructure/Sql/06_filters.sql',
+            '/src/Modules/Workspace/Accounting/InvoicePayments/Infrastructure/Sql/02_metadata.sql',
+            '/src/Modules/Workspace/Accounting/Invoices/Infrastructure/Sql/04_picklists.sql',
+            '/src/Modules/Workspace/Accounting/Invoices/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Workspace/Accounting/Invoices/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Workspace/Accounting/Invoices/Infrastructure/Sql/05_relations.sql',
+            '/src/Modules/Workspace/Accounting/Invoices/Infrastructure/Sql/06_filters.sql',
+            '/src/Modules/Workspace/Accounting/CostInvoices/Infrastructure/Sql/04_picklists.sql',
+            '/src/Modules/Workspace/Accounting/CostInvoices/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Workspace/Accounting/CostInvoices/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Workspace/Accounting/CostInvoices/Infrastructure/Sql/05_relations.sql',
+            '/src/Modules/Workspace/Accounting/CostInvoices/Infrastructure/Sql/06_filters.sql',
+            '/src/Modules/Workspace/Accounting/ProformaInvoices/Infrastructure/Sql/02_metadata.sql',
+            '/src/Modules/Workspace/Sales/Quotes/Infrastructure/Sql/04_picklists.sql',
+            '/src/Modules/Workspace/Sales/Quotes/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Workspace/Sales/Orders/Infrastructure/Sql/04_picklists.sql',
+            '/src/Modules/Workspace/Sales/Orders/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Workspace/Desk/Mailboxes/Infrastructure/Sql/04_picklists.sql',
+            '/src/Modules/Workspace/Desk/Mailboxes/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Workspace/Desk/Mailboxes/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Workspace/Desk/Emails/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Workspace/Desk/Emails/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Workspace/Desk/Forms/Infrastructure/Sql/04_picklists.sql',
+            '/src/Modules/Workspace/Desk/Forms/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Workspace/Desk/Forms/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Workspace/Desk/Forms/Infrastructure/Sql/05_relations.sql',
+            '/src/Modules/Workspace/Desk/Forms/Infrastructure/Sql/06_filters.sql',
+            '/src/Modules/Workspace/Marketing/Campaigns/Infrastructure/Sql/04_picklists.sql',
+            '/src/Modules/Workspace/Marketing/Campaigns/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Workspace/Marketing/Campaigns/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Workspace/Marketing/Campaigns/Infrastructure/Sql/05_relations.sql',
+            '/src/Modules/Workspace/Marketing/Campaigns/Infrastructure/Sql/06_filters.sql',
+            '/src/Modules/Workspace/Marketing/Reviews/Infrastructure/Sql/04_picklists.sql',
+            '/src/Modules/Workspace/Marketing/Reviews/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Workspace/Marketing/Reviews/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Workspace/Marketing/Reviews/Infrastructure/Sql/05_relations.sql',
+            '/src/Modules/Workspace/Marketing/Reviews/Infrastructure/Sql/06_filters.sql',
+            // Pre-M4 fallback paths during staged verification
+            '/src/Modules/User/Contracts/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/User/Documents/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/User/Reviews/Infrastructure/Sql/03_fields.sql',
+        ];
+
+        return array_map(static fn(string $rel): string => $root . $rel, $rels);
+    }
+
+    /** @return list<string> */
+    private static function workloadSharedFieldCandidates(string $root): array
+    {
+        $rels = [
+            '/src/Modules/Panel/System/Menu/Infrastructure/Sql/02_fields.sql',
+            '/src/Modules/Panel/System/Categories/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Panel/System/Categories/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Workspace/Catalog/Categories/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Workspace/Catalog/Categories/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Workspace/Accounting/CostInvoices/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Workspace/Accounting/CostInvoices/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Workspace/Accounting/CostInvoices/Infrastructure/Sql/06_filters.sql',
+            '/src/Modules/Cms/Ecommerce/Invoices/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Cms/Ecommerce/Invoices/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Cms/Ecommerce/Invoices/Infrastructure/Sql/06_filters.sql',
+            '/src/Modules/Panel/Logs/LogsApi/Infrastructure/Sql/02_metadata.sql',
+            '/src/Modules/Panel/Logs/LogsApi/Infrastructure/Sql/03_filters.sql',
+            '/src/Modules/Panel/Logs/LogsAuth/Infrastructure/Sql/02_metadata.sql',
+            '/src/Modules/Panel/Logs/LogsAuth/Infrastructure/Sql/03_filters.sql',
+            '/src/Modules/Panel/Logs/LogsSessions/Infrastructure/Sql/02_metadata.sql',
+            '/src/Modules/Panel/Logs/LogsSessions/Infrastructure/Sql/03_filters.sql',
+            '/src/Modules/Panel/Logs/LogsCron/Infrastructure/Sql/02_metadata.sql',
+            '/src/Modules/Panel/Logs/LogsCron/Infrastructure/Sql/03_filters.sql',
+            '/src/Modules/Panel/Logs/LogsAuditCreate/Infrastructure/Sql/02_metadata.sql',
+            '/src/Modules/Panel/Logs/LogsAuditCreate/Infrastructure/Sql/03_filters.sql',
+            '/src/Modules/Panel/Logs/LogsAuditGuest/Infrastructure/Sql/02_metadata.sql',
+            '/src/Modules/Panel/Logs/LogsAuditGuest/Infrastructure/Sql/03_filters.sql',
+            '/src/Modules/Panel/Mail/MailServers/Infrastructure/Sql/06_filters.sql',
+            '/src/Modules/Panel/Mail/MailReputation/Infrastructure/Sql/04_picklists.sql',
+            '/src/Modules/Panel/Mail/MailReputation/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Panel/Mail/MailReputation/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Panel/Mail/MailReputation/Infrastructure/Sql/06_filters.sql',
+            '/src/Modules/Panel/Logs/MailReputationEvents/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Panel/Logs/MailReputationEvents/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Panel/Logs/MailReputationEvents/Infrastructure/Sql/06_filters.sql',
+            '/src/Modules/Panel/Start/Notifications/Infrastructure/Sql/02b_picklists.sql',
+            '/src/Modules/Panel/Start/Notifications/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Panel/Start/Notifications/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Panel/Start/Notifications/Infrastructure/Sql/04_filters.sql',
+            '/src/Modules/Panel/Automation/Cron/Infrastructure/Sql/02_metadata.sql',
+            '/src/Modules/Panel/Automation/Cron/Infrastructure/Sql/03_filters.sql',
+            '/src/Modules/Panel/Automation/Queue/Infrastructure/Sql/02_metadata.sql',
+            '/src/Modules/Panel/Automation/Queue/Infrastructure/Sql/03_filters.sql',
+            '/src/Modules/Panel/Automation/Workflows/Infrastructure/Sql/02_metadata.sql',
+            '/src/Modules/Panel/Automation/Workflows/Infrastructure/Sql/03_filters.sql',
+            '/src/Modules/Panel/Identity/Access/Infrastructure/Sql/02_metadata.sql',
+            '/src/Modules/Panel/Security/PasswordReset/Infrastructure/Sql/02_metadata.sql',
+            '/src/Modules/Panel/Security/PasswordReset/Infrastructure/Sql/03_filters.sql',
+            '/src/Modules/Panel/Security/AccountLockouts/Infrastructure/Sql/02_metadata_panel.sql',
+            '/src/Modules/Menu/Infrastructure/Sql/02_fields.sql',
+        ];
+
+        return array_map(static fn(string $rel): string => $root . $rel, $rels);
+    }
+
+    /** @return list<string> */
+    private static function cmsGuestPlaneFieldCandidates(string $root): array
+    {
+        $rels = [
+            '/src/Modules/Cms/Ecommerce/Customer/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Cms/Ecommerce/Customer/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Cms/Ecommerce/Products/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Cms/Ecommerce/Products/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Cms/Ecommerce/Services/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Cms/Ecommerce/Services/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Cms/Ecommerce/Catalog/Infrastructure/Sql/06_view_templates.sql',
+            '/src/Modules/Cms/Ecommerce/Categories/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Cms/Ecommerce/Categories/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Cms/Start/Pages/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Cms/Start/Pages/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Cms/Ecommerce/PaymentMethods/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Cms/Ecommerce/PaymentMethods/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Cms/Ecommerce/PaymentMethods/Infrastructure/Sql/04_filters.sql',
+            '/src/Modules/Cms/Ecommerce/ShippingMethods/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Cms/Ecommerce/ShippingMethods/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Cms/Ecommerce/ShippingMethods/Infrastructure/Sql/04_filters.sql',
+            '/src/Modules/Cms/Start/Forms/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Cms/Start/Forms/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Cms/Start/Forms/Infrastructure/Sql/06_filters.sql',
+        ];
+
+        return array_map(static fn(string $rel): string => $root . $rel, $rels);
     }
 }

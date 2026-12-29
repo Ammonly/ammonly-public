@@ -21,7 +21,7 @@
                     {{ render_plugin(
                         'ui_brand_identity',
                         {},
-                        'App\\Modules\\Admin\\ViewTemplates\\Presentation\\Block\\BrandIdentityPluginBlock'
+                        'App\\Modules\\Panel\\System\\ViewTemplates\\Presentation\\Block\\BrandIdentityPluginBlock'
                     ) }}
                 {% endif %}
 
@@ -58,7 +58,8 @@
                     {{ render_plugin(
                         'ui_sidebar_collapse_toggle',
                         {},
-                        'App\\Modules\\Admin\\ViewTemplates\\Presentation\\Block\\SidebarCollapseTogglePluginBlock'
+                        'App\\Modules\\Panel\\System\\ViewTemplates\\Presentation\\'
+                            ~ 'Block\\SidebarCollapseTogglePluginBlock'
                     ) }}
                 </div>
             {% endif %}

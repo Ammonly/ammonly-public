@@ -49,17 +49,18 @@ use App\Core\Preference\Domain\Repository\UserPreferenceRepositoryInterface;
 use App\Core\RecordView\Application\Service\RecordViewDetailStateResolver;
 use App\Core\Security\Password\CompromisedPasswordValidatorInterface;
 use App\Core\Security\Password\HibpCompromisedPasswordValidator;
-use App\Core\Sync\Application\Service\TicketEmailSyncBridgeService;
-use App\Modules\Automation\Checklist\Application\Service\ChecklistDetailViewResolver;
-use App\Modules\Automation\Checklist\Domain\Repository\ChecklistRepositoryInterface;
-use App\Modules\Automation\Checklist\Infrastructure\Repository\SqlChecklistRepository;
-use App\Modules\Automation\Queue\Domain\Repository\QueueRepositoryInterface;
-use App\Modules\Automation\Queue\Infrastructure\Repository\SqlQueueRepository;
-use App\Modules\User\Domain\Repository\UserPasswordTargetInspectorInterface;
-use App\Modules\User\Infrastructure\Repository\SqlUserPasswordTargetInspector;
+use App\Modules\Panel\Automation\Checklist\Application\Service\ChecklistDetailViewResolver;
+use App\Modules\Panel\Automation\Checklist\Domain\Repository\ChecklistRepositoryInterface;
+use App\Modules\Panel\Automation\Checklist\Infrastructure\Repository\SqlChecklistRepository;
+use App\Modules\Panel\Automation\Queue\Domain\Repository\QueueRepositoryInterface;
+use App\Modules\Panel\Automation\Queue\Infrastructure\Repository\SqlQueueRepository;
+use App\Modules\Workspace\Start\Users\Domain\Repository\UserPasswordTargetInspectorInterface;
+use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserPasswordTargetInspector;
 use InvalidArgumentException;
 use PDO;
 use Yiisoft\Session\SessionInterface;
+use App\Modules\Panel\Security\AccountLockouts\Application\Service\AccountLockoutManager;
+use App\Modules\Panel\Security\AccountLockouts\Infrastructure\Repository\SqlAccountLockoutRepository;
 
 /**
  * Infrastructure Wiring Factory isolating legacy PDO / concrete SQL repository instantiation
@@ -283,15 +284,6 @@ final readonly class EnginePresentationWiringFactory
         return new EngineModuleTierGuard(self::extractPdoOrNull($connection, $crudService));
     }
 
-    public static function createTicketEmailSyncBridge(
-        ?object $connection,
-        UniversalCrudService $crudService
-    ): ?TicketEmailSyncBridgeService {
-        $pdo = self::extractPdoOrNull($connection, $crudService);
-
-        return $pdo !== null ? new TicketEmailSyncBridgeService($pdo) : null;
-    }
-
     public static function createTagCatalogServiceFromConnection(
         ?object $connection,
         string $tablePrefix
@@ -349,8 +341,8 @@ final readonly class EnginePresentationWiringFactory
 
     public static function resolveAccountLockoutManager(
         ?object $repoOrPdo
-    ): ?\App\Modules\Security\Application\Service\AccountLockoutManager {
-        if ($repoOrPdo instanceof \App\Modules\Security\Application\Service\AccountLockoutManager) {
+    ): ?\App\Modules\Panel\Security\AccountLockouts\Application\Service\AccountLockoutManager {
+        if ($repoOrPdo instanceof AccountLockoutManager) {
             return $repoOrPdo;
         }
         $prefix = (new \App\Core\Tier\Application\Service\TierPrefixResolver())->resolvePrefix();
@@ -364,9 +356,9 @@ final readonly class EnginePresentationWiringFactory
             return null;
         }
 
-        return new \App\Modules\Security\Application\Service\AccountLockoutManager(
-            new \App\Modules\Security\Infrastructure\Repository\SqlAccountLockoutRepository($repoOrPdo, $prefix),
-            new \App\Modules\User\Infrastructure\Repository\SqlUserRepository($repoOrPdo, $prefix),
+        return new \App\Modules\Panel\Security\AccountLockouts\Application\Service\AccountLockoutManager(
+            new SqlAccountLockoutRepository($repoOrPdo, $prefix),
+            new \App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserRepository($repoOrPdo, $prefix),
             new \App\Core\Settings\Infrastructure\Repository\SqlSettingsRepository($repoOrPdo, $prefix)
         );
     }

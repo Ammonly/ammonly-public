@@ -185,43 +185,37 @@ final class ManifestValidator
 
     /** @return list<string> */
     private function validateVersionProgression(
-        UpdateManifestDto $manifest,
-        ?string $currentSystemVersion,
-        bool $allowUnsupportedJump = false,
+        UpdateManifestDto $manifest, ?string $currentSystemVersion, bool $allowUnsupportedJump = false,
     ): array {
-        $errors = [];
         $curr = $currentSystemVersion !== null ? trim($currentSystemVersion) : '';
-
-        if ($curr !== '' && version_compare($manifest->version, $curr, '<')) {
-            $errors[] = sprintf(
-                'Target release version %s cannot be lower than installed system version %s.',
-                $manifest->version,
-                $curr
-            );
-            return $errors;
-        }
-
+        $normCurr = ltrim($curr, 'vV');
+        $normTarget = ltrim(trim($manifest->version), 'vV');
+        $minUpgrade = ltrim(trim((string) $manifest->minUpgradeVersion), 'vV');
         $from = $manifest->fromVersion !== null ? trim($manifest->fromVersion) : '';
-        $matchesBaselineOrReapply = $from === '' || $curr === ''
-            || $curr === $from || $curr === trim($manifest->version);
-        if (!$matchesBaselineOrReapply && !$allowUnsupportedJump) {
-            $errors[] = version_compare($curr, $from, '<')
-                ? sprintf(
-                    'Installed system version %s is lower than required upgrade baseline %s. '
-                    . 'Upgrade sequentially version-by-version to %s first.',
-                    $curr,
-                    $from,
-                    $from
-                )
-                : sprintf(
-                    'Installed system version %s does not match required upgrade baseline %s. '
-                    . 'Sequential version-by-version upgrade is required.',
-                    $curr,
-                    $from
-                );
-        }
+        $matchesBaseline = $from === '' || $curr === '' || $curr === $from || $curr === trim($manifest->version);
 
-        return $errors;
+        $error = match (true) {
+            $normCurr !== '' && version_compare($normTarget, $normCurr, '<') => sprintf(
+                'Target release version %s cannot be lower than installed system version %s.',
+                $manifest->version, $curr
+            ),
+            $minUpgrade !== '' && $normCurr !== '' && version_compare($normCurr, $minUpgrade, '<') => sprintf(
+                'In-place upgrade from version %s to %s is not supported (minimum upgrade baseline is %s; '
+                . '0.0.x instances cannot be migrated). Perform a clean fresh installation of %s.',
+                $curr, $manifest->version, $minUpgrade, $manifest->version
+            ),
+            !$matchesBaseline && !$allowUnsupportedJump && version_compare($curr, $from, '<') => sprintf(
+                'Installed system version %s is lower than required upgrade baseline %s. '
+                . 'Upgrade sequentially version-by-version to %s first.', $curr, $from, $from
+            ),
+            !$matchesBaseline && !$allowUnsupportedJump => sprintf(
+                'Installed system version %s does not match required upgrade baseline %s. '
+                . 'Sequential version-by-version upgrade is required.', $curr, $from
+            ),
+            default => null,
+        };
+
+        return $error !== null ? [$error] : [];
     }
 
     /** @return list<string> */

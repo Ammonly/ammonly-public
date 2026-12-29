@@ -13,6 +13,7 @@ use App\Core\Assistant\Application\Schema\TierAiAtlasCompiler;
 use App\Core\Assistant\Presentation\Dto\McpJsonRpcRequestDto;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Model\UiTypeId;
 use App\Core\Search\Application\Service\GlobalSearchServiceInterface;
 use App\Core\Search\Domain\Model\SearchMode;
 use App\Core\Search\Domain\Model\SearchQuery;
@@ -168,7 +169,7 @@ final readonly class McpDiscoveryAndRpcController
         }
         $payload = ['tier' => $tier->value, 'count' => count($modules), 'modules' => $modules];
 
-        return $this->formatToolResult($payload, false);
+        return DefaultAiSchemaFactory::formatMcpToolResult($payload, false);
     }
 
     /**
@@ -179,7 +180,10 @@ final readonly class McpDiscoveryAndRpcController
     {
         $target = strtolower(trim((string) ($args['module'] ?? '')));
         if ($target === '' || !$this->permissionGuard->canView($ctx, 'module', $target)) {
-            return $this->formatToolResult(['error' => 'Module is not accessible on active tier.'], true);
+            return DefaultAiSchemaFactory::formatMcpToolResult(
+                ['error' => 'Module is not accessible on active tier.'],
+                true
+            );
         }
         $matched = null;
         foreach ($this->atlasCompiler->collectPermittedModules($tier, $ctx) as $item) {
@@ -189,7 +193,10 @@ final readonly class McpDiscoveryAndRpcController
             }
         }
         if ($matched === null) {
-            return $this->formatToolResult(['error' => 'Module was not found on active tier.'], true);
+            return DefaultAiSchemaFactory::formatMcpToolResult(
+                ['error' => 'Module was not found on active tier.'],
+                true
+            );
         }
 
         $uiCatalog = DefaultAiSchemaFactory::uiTypeReferenceCatalog();
@@ -199,7 +206,7 @@ final readonly class McpDiscoveryAndRpcController
             if ($key === '' || !$this->permissionGuard->canField($ctx, $target, $key, 'read')) {
                 continue;
             }
-            $uiId = (int) ($f['uitype_id'] ?? 1001);
+            $uiId = (int) ($f['uitype_id'] ?? UiTypeId::StringInput->value);
             $fields[] = [
                 'field_key'    => $key,
                 'label'        => trim((string) ($f['label'] ?? $key)),
@@ -212,7 +219,7 @@ final readonly class McpDiscoveryAndRpcController
         $row = $matched['row'];
         $rawRoute = trim((string) ($row['route_url'] ?? ''));
 
-        return $this->formatToolResult([
+        return DefaultAiSchemaFactory::formatMcpToolResult([
             'tier'         => $tier->value,
             'name'         => $target,
             'label'        => (string) ($row['label'] ?? $target),
@@ -232,7 +239,10 @@ final readonly class McpDiscoveryAndRpcController
     {
         $rawQuery = trim((string) ($args['query'] ?? $args['q'] ?? ''));
         if ($rawQuery === '') {
-            return $this->formatToolResult(['error' => 'Non-empty search query is required.'], true);
+            return DefaultAiSchemaFactory::formatMcpToolResult(
+                ['error' => 'Non-empty search query is required.'],
+                true
+            );
         }
         $mode = SearchMode::fromInput(is_string($args['mode'] ?? null) ? $args['mode'] : null);
         $rawMods = is_array($args['modules'] ?? null) ? $args['modules'] : [];
@@ -266,7 +276,7 @@ final readonly class McpDiscoveryAndRpcController
             }
         }
 
-        return $this->formatToolResult([
+        return DefaultAiSchemaFactory::formatMcpToolResult([
             'query'         => $resultSet->query,
             'mode'          => $resultSet->mode,
             'total_results' => $totalAccessible,
@@ -321,31 +331,19 @@ final readonly class McpDiscoveryAndRpcController
         $hdr = trim($request->getHeaderLine('X-App-Tier'));
         if ($hdr !== '') {
             $parsed = AppTier::tryFromProfile($hdr);
-            if ($parsed !== null && ($parsed->tierId() === $ctx->actorTierId || $ctx->actorTierId === 1)) {
+            $isControlActor = AppTier::tryFromTierId($ctx->actorTierId)?->isControlPlane() === true;
+            if ($parsed !== null && ($parsed->tierId() === $ctx->actorTierId || $isControlActor)) {
                 return $parsed;
             }
         }
 
-        return AppTier::tryFromTierId($ctx->actorTierId) ?? AppTier::panel();
+        return AppTier::tryFromTierId($ctx->actorTierId) ?? AppTier::controlPlane();
     }
 
     /** @return array{name: string, version: string, tier: string} */
     private function buildServerInfo(AppTier $tier): array
     {
         return ['name' => 'ammonly-' . $tier->value . '-mcp', 'version' => '1.0.0', 'tier' => $tier->value];
-    }
-
-    /**
-     * @param array<string, mixed> $structured
-     * @return array<string, mixed>
-     */
-    private function formatToolResult(array $structured, bool $isError): array
-    {
-        return [
-            'content'           => [['type' => 'text', 'text' => (string) json_encode($structured)]],
-            'structuredContent' => $structured,
-            'isError'           => $isError,
-        ];
     }
 
     /** @return list<array<string, mixed>> */

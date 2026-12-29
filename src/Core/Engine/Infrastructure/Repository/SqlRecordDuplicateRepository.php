@@ -13,6 +13,7 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Domain\Model\FieldMetadata;
+use App\Core\Engine\Domain\Model\UiTypeId;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use PDO;
@@ -83,8 +84,9 @@ final readonly class SqlRecordDuplicateRepository
         }
         $keys = [];
 
+        $uniqueUiTypes = UiTypeId::EmailInput->value . ', ' . UiTypeId::IpAddress->value;
         $sql = 'SELECT `field_key` FROM ' . SqlIdentifierValidator::quote($fldTable)
-            . ' WHERE `module_id` = :mid AND (`is_unique` = 1 OR `uitype_id` IN (1003, 1004)';
+            . " WHERE `module_id` = :mid AND (`is_unique` = 1 OR `uitype_id` IN ({$uniqueUiTypes})";
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $fldTable);
         $sql .= isset($cols['duplicate_mode']) ? " OR `duplicate_mode` NOT IN ('', 'none'))" : ')';
 

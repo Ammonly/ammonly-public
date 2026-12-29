@@ -1,31 +1,36 @@
 # Ammonly Multi-Tier Deployment & Cluster Operations Guide
 
 This guide covers installation, topology modes, TLS certificate strategies, database isolation, Proxmox-style remote
-node pairing, diagnostics, and cryptographically signed updates for the **Ammonly** platform (`panel`, `helpdesk`,
-`crm`, `shop`).
+node pairing, diagnostics, and cryptographically signed updates for the **Ammonly** platform (`panel`, `workspace`,
+`cms`, plus custom tiers).
 
 > [!WARNING]
-> **Early Public Preview (`v0.0.24`) — Sandbox & Testing Environments Only (NOT for Production):**
-> This public preview is published to gather community feedback and invite early **security and architectural review** of
-> our deployment topologies, cluster pairing, and tier isolation. **Do not deploy it for live production workloads** —
-> several UX surfaces are still under active development, and **live KSeF e-Invoicing communication is intentionally
+> **Early Public Preview (`v0.1.0`) — Sandbox & Testing Environments Only (NOT for Production):**
+> This public preview is published to gather community feedback and invite early **security and architectural review**
+> of our deployment topologies, cluster pairing, and tier isolation. **Do not deploy it for live production workloads**
+> — several UX surfaces are still under active development, and **live KSeF e-Invoicing communication is intentionally
 > hard-blocked in code** (`KsefEnvironmentSafetyGuard` allows `mock`/`test`/`demo` sandboxes only; current FA(3) and
-> storefront tax mechanisms are strictly an early architectural draft/skeleton pending a dedicated KSeF compliance
+> CMS e-commerce tax mechanisms are strictly an early architectural draft/skeleton pending a dedicated KSeF compliance
 > milestone).
+>
+> **Clean Install Cutover (`v0.1.0`) — No Upgrade from `0.0.x` (`<= v0.0.24`):**
+> `v0.1.0` establishes a new 3-tier `t1_`/`t2_`/`t3_` schema and module-pack baseline. Automated in-place upgrades from
+> `0.0.x` preview builds are intentionally unsupported and rejected by `ManifestValidator` and
+> `PostUpdateFinalizerService` (`min_upgrade_version: "0.1.0"`). Provision `v0.1.0` as a fresh installation.
 
 ---
 
 ## 1. Deployment Topologies & Selective Tiers
 
 Ammonly is deployed exclusively through a single unified console installer (`./install.sh` -> `php bin/install`).
-Operators can install the full multi-tier suite or any selected subset (for example, `panel` + `crm` without `helpdesk`
-and `shop`), and expand the cluster with additional tiers at any time:
+Operators can install the full 3-tier suite or any selected subset (for example, `panel` + `workspace` without `cms`),
+and expand the cluster with additional built-in or custom tiers at any time:
 
 | Mode (`topology.mode`) | Architecture | Database Isolation |
 | :--- | :--- | :--- |
-| **`single-server`** | Selected tiers run on 1 server (`paths` or `subdomains`). | Shared MariaDB 12.3 LTS (`ammonly_dev`) isolated by prefixes (`p_`, `h_`, `c_`, `s_`) and `usr_*` accounts strictly for enabled tiers. |
-| **`distributed-ssh`** | Orchestrated from Server A over SSH/SCP (`tier -> IP + subdomain`). | Dedicated physical MariaDB 12.3 LTS container per server (only that tier's tables); zero-leak local SAN leaf signing + auto-pairing. |
-| **`standalone-node`** | Independent `.zip` install of 1 tier per server. | Dedicated physical MariaDB 12.3 LTS container per server + single-use **`AMMONLY-JOIN-v1:...`** pairing in `/panel/server/instances`. |
+| **`single-server`** | 1 server (`paths` / `subdomains`). | Shared MariaDB (`t1_..t3_`, per-tier `usr_*`). |
+| **`distributed-ssh`** | SSH/SCP (`tier -> IP + domain`). | Dedicated MariaDB/host + local SAN leaf auto-pair. |
+| **`standalone-node`** | 1 tier `.zip` install per host. | Dedicated MariaDB/host + `AMMONLY-JOIN-v1` pair. |
 
 ---
 
@@ -63,11 +68,11 @@ sudo php bin/post-install-cleanup.php
 
 ## 3. Standalone Node Pairing, Diagnostics & Two-Way Unpairing
 
-1. **Issue a single-use Join Token** on the remote tier server (`crm`, `helpdesk`, or `shop`):
+1. **Issue a single-use Join Token** on the remote tier server (`workspace`, `cms`, or custom tier):
    ```bash
-   sudo ./install.sh --join-token --tier=crm --url=https://crm.company.local
+   sudo ./install.sh --join-token --tier=workspace --url=https://workspace.company.local
    # or via Yii3 CLI (available even after bin/post-install-cleanup.php):
-   php bin/yii cluster:join-token --tier=crm --url=https://crm.company.local
+   php bin/yii cluster:join-token --tier=workspace --url=https://workspace.company.local
    ```
 2. **Pair in Panel**: open **`/panel/server/instances`**, click **Pair Remote Tier**, paste `AMMONLY-JOIN-v1:...`,
    verify the `SHA256:...` fingerprint, and confirm (or run
@@ -77,16 +82,16 @@ sudo php bin/post-install-cleanup.php
    sudo ./install.sh --status
    php bin/yii cluster:status --json
    ```
-4. **Two-Way Unpair**: unpairing a node in `/panel/server/instances` dispatches a signed `POST /api/v1/{tier}/cluster/unpair`
-   revocation to the remote node before purging local peer keys.
+4. **Two-Way Unpair**: unpairing a node in `/panel/server/instances` dispatches a signed
+   `POST /api/v1/{tier}/cluster/unpair` revocation to the remote node before purging local peer keys.
 
 ---
 
 ## 4. Scheduled Tasks (CRON), Backups & Signed Updates
 
 ### A. Per-Tier CRON Execution
-In **Docker** mode, each enabled tier runs in an isolated container (`ammonly_panel`, `ammonly_helpdesk`, `ammonly_crm`,
-`ammonly_shop`) with its own `vol_<tier>_storage` volume and `usr_<tier>` database user, paired with a dedicated
+In **Docker** mode, each enabled tier runs in an isolated container (`ammonly_panel`, `ammonly_workspace`,
+`ammonly_cms`) with its own `vol_<tier>_storage` volume and `usr_<tier>` database user, paired with a dedicated
 `cron_<tier>` sidecar container executing `php bin/cron --tier=<tier>` every 60 seconds (no duplicate host `crontab`
 entries are registered for Docker stacks).
 In **native** mode (`"runtime": "native"`), run a single `php /opt/ammonly/bin/cron --all` entry (for all enabled tiers)
@@ -103,10 +108,10 @@ php bin/yii system:update --fix-schema
 php bin/yii system:update --sync-metadata
 php bin/clear-cache
 
-# Apply an Ed25519-signed universal release archive sequentially version-by-version
-# (via ./install.sh, `php bin/yii system:update` after `post-install-cleanup.php`, or /panel/system/updates):
-sudo ./install.sh ammonly-v0.0.24.zip --secrets=.secrets.env --force
-AMMONLY_DB_ADMIN_PASS="YourSchemaAdminPass!" php bin/yii system:update ammonly-v0.0.24.zip --force
+# Apply an Ed25519-signed universal release archive sequentially version-by-version starting from 0.1.0+
+# (0.0.x previews cannot be upgraded in place; install v0.1.0 cleanly first):
+sudo ./install.sh ammonly-v0.1.0.zip --secrets=.secrets.env --force
+AMMONLY_DB_ADMIN_PASS="YourSchemaAdminPass!" php bin/yii system:update ammonly-v0.1.0.zip --force
 
 # When a v{A} -> v{B} step ships a source-version transition hotfix attached to v{A}, apply it before v{B}:
 php bin/yii system:update ammonly-hotfix-v{A}-<slug>.zip --force

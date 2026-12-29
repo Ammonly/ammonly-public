@@ -12,17 +12,17 @@ use App\Core\Api\Domain\Model\{ApiAccessLevel, ApiMethodDefinition, ApiPlane};
 use App\Core\Tier\{Application\Policy\TierAccessPolicy, Domain\Model\AppTier};
 
 /**
- * Registers 3-Plane (`system`, `user`, `guest`), Shop Storefront, Engine Sub-Resource,
+ * Registers 3-Plane (`system`, `user`, `guest`), CMS, Engine Sub-Resource,
  * Domain Action, CRON, Sudo, and OpenAPI contract endpoints into `ApiMethodCatalog`.
  */
 final class BaselineThreePlaneMethodRegistrar
 {
-    private const string ROUTE_SHOP_ORDER_BY_NO = '/api/v1/shop/orders/{orderNumber}';
-    private const string ROUTE_SHOP_PROD_TRANS_LANG = '/api/v1/shop/products/{id}/translations/{lang}';
-    private const string ROUTE_SHOP_SERV_TRANS_LANG = '/api/v1/shop/services/{id}/translations/{lang}';
+    private const string ROUTE_CMS_ORDER_BY_NO = '/api/v1/cms/orders/{orderNumber}';
+    private const string ROUTE_CMS_PROD_TRANS_LANG = '/api/v1/cms/products/{id}/translations/{lang}';
+    private const string ROUTE_CMS_SERV_TRANS_LANG = '/api/v1/cms/services/{id}/translations/{lang}';
     private const string ROUTE_SYS_LANG_TRANS = '/api/v1/system/languages/{id}/translations';
     private const string ROUTE_SYS_LANG_TRANS_ID = '/api/v1/system/languages/{id}/translations/{translationId}';
-    private const string ROUTE_MOD_INV_FIELDS_ID = '/api/v1/modules/inventory-fields/{id}';
+    private const string ROUTE_MOD_LINE_ITEM_FIELDS_ID = '/api/v1/modules/line-item-fields/{id}';
     private const string ROUTE_UPDATES_INTEGRITY = '/api/v1/system/updates/verify-integrity';
     private const string ROUTE_UPDATES_INSPECT_URL = '/api/v1/system/updates/inspect-url';
     private const string ROUTE_HOTFIX_URL = '/api/v1/system/updates/hotfixes/inspect-url';
@@ -37,7 +37,7 @@ final class BaselineThreePlaneMethodRegistrar
     {
         self::registerSystemPlaneMethods($catalog, $allTiers);
         SystemVaultMethodRegistrar::register($catalog, $allTiers);
-        self::registerGuestAndShopMethods($catalog, $allTiers);
+        self::registerGuestAndCmsMethods($catalog, $allTiers);
         self::registerEngineExtendedAndConfigMethods($catalog, $allTiers);
         self::registerUserAndPlatformMethods($catalog, $allTiers);
     }
@@ -46,8 +46,8 @@ final class BaselineThreePlaneMethodRegistrar
     private static function registerSystemPlaneMethods(ApiMethodCatalog $catalog, array $allTiers): void
     {
         $panel = [AppTier::from('panel')];
-        $mailTiers = [AppTier::from('crm'), AppTier::from('helpdesk')];
-        $newsTiers = [AppTier::from('crm'), AppTier::from('shop')];
+        $mailTiers = [AppTier::from('workspace')];
+        $newsTiers = [AppTier::from('workspace'), AppTier::from('cms')];
         $sysSpecs = [
             ['system.plane.health', 'GET', '/api/v1/system/health', $allTiers, false, null],
             ['system.cache.purge', 'POST', '/api/v1/system/cache/purge', $allTiers, false, 'system'],
@@ -141,7 +141,7 @@ final class BaselineThreePlaneMethodRegistrar
     }
 
     /** @param list<AppTier> $allTiers */
-    private static function registerGuestAndShopMethods(ApiMethodCatalog $catalog, array $allTiers): void
+    private static function registerGuestAndCmsMethods(ApiMethodCatalog $catalog, array $allTiers): void
     {
         $guestSpecs = [
             ['guest.plane.health', 'GET', '/api/v1/guest/health', $allTiers],
@@ -159,77 +159,77 @@ final class BaselineThreePlaneMethodRegistrar
             ));
         }
 
-        $shopTiers = array_values(array_filter(
+        $cmsTiers = array_values(array_filter(
             $allTiers,
-            static fn(AppTier $t): bool => TierAccessPolicy::hasCapability($t, 'storefront')
+            static fn(AppTier $t): bool => TierAccessPolicy::hasCapability($t, 'cms')
                 || TierAccessPolicy::canManageSystemMetadata($t)
         ));
-        $shopGuest = [
-            ['shop.products.list', 'GET', '/api/v1/shop/products'],
-            ['shop.products.slug', 'GET', '/api/v1/shop/products/{slug}'],
-            ['shop.services.slug', 'GET', '/api/v1/shop/services/{slug}'],
-            ['shop.categories.list', 'GET', '/api/v1/shop/categories'],
-            ['shop.cart.items.get', 'GET', '/api/v1/shop/cart/items'],
-            ['shop.cart.items.add', 'POST', '/api/v1/shop/cart/items'],
-            ['shop.cart.checkout', 'POST', '/api/v1/shop/cart/checkout'],
-            ['shop.guest.cart.items.get', 'GET', '/api/v1/shop/guest/cart/items'],
-            ['shop.guest.cart.items.add', 'POST', '/api/v1/shop/guest/cart/items'],
-            ['shop.guest.cart.checkout', 'POST', '/api/v1/shop/guest/cart/checkout'],
-            ['shop.guest.orders.track', 'GET', '/api/v1/shop/guest/orders/{orderNumber}'],
-            ['shop.pages.list', 'GET', '/api/v1/shop/pages'],
-            ['shop.pages.slug', 'GET', '/api/v1/shop/pages/{slug}'],
-            ['shop.tax.calculate', 'POST', '/api/v1/shop/tax/calculate'],
-            ['shop.vat.verify_vies', 'POST', '/api/v1/shop/vat/verify-vies'],
-            ['shop.auth.register', 'POST', '/api/v1/shop/auth/register'],
-            ['shop.auth.login', 'POST', '/api/v1/shop/auth/login'],
-            ['shop.auth.logout', 'POST', '/api/v1/shop/auth/logout'],
-            ['shop.contact.submit', 'POST', '/api/v1/shop/contact'],
-            ['shop.products.inquiry', 'POST', '/api/v1/shop/products/{id}/inquiry'],
-            ['shop.products.chat.start', 'POST', '/api/v1/shop/products/{id}/chat/start'],
-            ['shop.products.chat.msg', 'POST', '/api/v1/shop/products/{id}/chat/message'],
-            ['shop.products.chat.list', 'GET', '/api/v1/shop/products/{id}/chat/messages'],
-            ['shop.products.faq', 'GET', '/api/v1/shop/products/{id}/faq'],
-            ['shop.webhooks.payment', 'POST', '/api/v1/shop/webhooks/payment'],
-            ['shop.newsletter.subscribe', 'POST', '/api/v1/shop/newsletter/subscribe'],
-            ['shop.newsletter.confirm', 'POST', '/api/v1/shop/newsletter/confirm'],
-            ['shop.newsletter.unsubscribe', 'POST', '/api/v1/shop/newsletter/unsubscribe'],
-            ['shop.leads.submit', 'POST', '/api/v1/shop/lead-inquiry/submit'],
-            ['shop.forms.submit', 'POST', '/api/v1/shop/forms/{slug}/submit'],
+        $cmsGuest = [
+            ['cms.products.list', 'GET', '/api/v1/cms/products'],
+            ['cms.products.slug', 'GET', '/api/v1/cms/products/{slug}'],
+            ['cms.services.slug', 'GET', '/api/v1/cms/services/{slug}'],
+            ['cms.categories.list', 'GET', '/api/v1/cms/categories'],
+            ['cms.cart.items.get', 'GET', '/api/v1/cms/cart/items'],
+            ['cms.cart.items.add', 'POST', '/api/v1/cms/cart/items'],
+            ['cms.cart.checkout', 'POST', '/api/v1/cms/cart/checkout'],
+            ['cms.guest.cart.items.get', 'GET', '/api/v1/cms/guest/cart/items'],
+            ['cms.guest.cart.items.add', 'POST', '/api/v1/cms/guest/cart/items'],
+            ['cms.guest.cart.checkout', 'POST', '/api/v1/cms/guest/cart/checkout'],
+            ['cms.guest.orders.track', 'GET', '/api/v1/cms/guest/orders/{orderNumber}'],
+            ['cms.pages.list', 'GET', '/api/v1/cms/pages'],
+            ['cms.pages.slug', 'GET', '/api/v1/cms/pages/{slug}'],
+            ['cms.tax.calculate', 'POST', '/api/v1/cms/tax/calculate'],
+            ['cms.vat.verify_vies', 'POST', '/api/v1/cms/vat/verify-vies'],
+            ['cms.auth.register', 'POST', '/api/v1/cms/auth/register'],
+            ['cms.auth.login', 'POST', '/api/v1/cms/auth/login'],
+            ['cms.auth.logout', 'POST', '/api/v1/cms/auth/logout'],
+            ['cms.contact.submit', 'POST', '/api/v1/cms/contact'],
+            ['cms.products.inquiry', 'POST', '/api/v1/cms/products/{id}/inquiry'],
+            ['cms.products.chat.start', 'POST', '/api/v1/cms/products/{id}/chat/start'],
+            ['cms.products.chat.msg', 'POST', '/api/v1/cms/products/{id}/chat/message'],
+            ['cms.products.chat.list', 'GET', '/api/v1/cms/products/{id}/chat/messages'],
+            ['cms.products.faq', 'GET', '/api/v1/cms/products/{id}/faq'],
+            ['cms.webhooks.payment', 'POST', '/api/v1/cms/webhooks/payment'],
+            ['cms.newsletter.subscribe', 'POST', '/api/v1/cms/newsletter/subscribe'],
+            ['cms.newsletter.confirm', 'POST', '/api/v1/cms/newsletter/confirm'],
+            ['cms.newsletter.unsubscribe', 'POST', '/api/v1/cms/newsletter/unsubscribe'],
+            ['cms.leads.submit', 'POST', '/api/v1/cms/lead-inquiry/submit'],
+            ['cms.forms.submit', 'POST', '/api/v1/cms/forms/{slug}/submit'],
         ];
-        foreach ($shopGuest as [$code, $verb, $path]) {
+        foreach ($cmsGuest as [$code, $verb, $path]) {
             $catalog->register(new ApiMethodDefinition(
-                $code, $verb, $path, 'Shop', accessLevel: ApiAccessLevel::Public,
-                allowedTiers: $shopTiers, apiPlane: ApiPlane::Guest
+                $code, $verb, $path, 'Cms', accessLevel: ApiAccessLevel::Public,
+                allowedTiers: $cmsTiers, apiPlane: ApiPlane::Guest
             ));
         }
 
         foreach ([
-            ['shop.account.profile.get', 'GET', '/api/v1/shop/account/profile'],
-            ['shop.account.profile.put', 'PUT', '/api/v1/shop/account/profile'],
-            ['shop.account.orders.list', 'GET', '/api/v1/shop/account/orders'],
-            ['shop.account.orders.detail', 'GET', '/api/v1/shop/account/orders/{id}'],
-            ['shop.account.orders.pdf', 'GET', '/api/v1/shop/account/orders/{id}/pdf'],
-            ['shop.orders.track', 'GET', self::ROUTE_SHOP_ORDER_BY_NO],
-            ['shop.orders.update', 'PUT', self::ROUTE_SHOP_ORDER_BY_NO],
-            ['shop.orders.delete', 'DELETE', self::ROUTE_SHOP_ORDER_BY_NO],
-            ['shop.account.tickets.list', 'GET', '/api/v1/shop/account/tickets'],
-            ['shop.account.tickets.create', 'POST', '/api/v1/shop/account/tickets'],
-            ['shop.account.tickets.detail', 'GET', '/api/v1/shop/account/tickets/{id}'],
-            ['shop.account.tickets.comments.create', 'POST', '/api/v1/shop/account/tickets/{id}/comments'],
-            ['shop.account.wishlist.list', 'GET', '/api/v1/shop/account/wishlist'],
-            ['shop.account.wishlist.toggle', 'POST', '/api/v1/shop/account/wishlist'],
-            ['shop.account.wishlist.merge', 'POST', '/api/v1/shop/account/wishlist/merge'],
-            ['shop.account.wishlist.delete', 'DELETE', '/api/v1/shop/account/wishlist/{productId}'],
-            ['shop.products.trans.list', 'GET', '/api/v1/shop/products/{id}/translations'],
-            ['shop.products.trans.put', 'PUT', self::ROUTE_SHOP_PROD_TRANS_LANG],
-            ['shop.products.trans.delete', 'DELETE', self::ROUTE_SHOP_PROD_TRANS_LANG],
-            ['shop.services.trans.list', 'GET', '/api/v1/shop/services/{id}/translations'],
-            ['shop.services.trans.put', 'PUT', self::ROUTE_SHOP_SERV_TRANS_LANG],
-            ['shop.services.trans.delete', 'DELETE', self::ROUTE_SHOP_SERV_TRANS_LANG],
+            ['cms.account.profile.get', 'GET', '/api/v1/cms/account/profile'],
+            ['cms.account.profile.put', 'PUT', '/api/v1/cms/account/profile'],
+            ['cms.account.orders.list', 'GET', '/api/v1/cms/account/orders'],
+            ['cms.account.orders.detail', 'GET', '/api/v1/cms/account/orders/{id}'],
+            ['cms.account.orders.pdf', 'GET', '/api/v1/cms/account/orders/{id}/pdf'],
+            ['cms.orders.track', 'GET', self::ROUTE_CMS_ORDER_BY_NO],
+            ['cms.orders.update', 'PUT', self::ROUTE_CMS_ORDER_BY_NO],
+            ['cms.orders.delete', 'DELETE', self::ROUTE_CMS_ORDER_BY_NO],
+            ['cms.account.tickets.list', 'GET', '/api/v1/cms/account/tickets'],
+            ['cms.account.tickets.create', 'POST', '/api/v1/cms/account/tickets'],
+            ['cms.account.tickets.detail', 'GET', '/api/v1/cms/account/tickets/{id}'],
+            ['cms.account.tickets.comments.create', 'POST', '/api/v1/cms/account/tickets/{id}/comments'],
+            ['cms.account.wishlist.list', 'GET', '/api/v1/cms/account/wishlist'],
+            ['cms.account.wishlist.toggle', 'POST', '/api/v1/cms/account/wishlist'],
+            ['cms.account.wishlist.merge', 'POST', '/api/v1/cms/account/wishlist/merge'],
+            ['cms.account.wishlist.delete', 'DELETE', '/api/v1/cms/account/wishlist/{productId}'],
+            ['cms.products.trans.list', 'GET', '/api/v1/cms/products/{id}/translations'],
+            ['cms.products.trans.put', 'PUT', self::ROUTE_CMS_PROD_TRANS_LANG],
+            ['cms.products.trans.delete', 'DELETE', self::ROUTE_CMS_PROD_TRANS_LANG],
+            ['cms.services.trans.list', 'GET', '/api/v1/cms/services/{id}/translations'],
+            ['cms.services.trans.put', 'PUT', self::ROUTE_CMS_SERV_TRANS_LANG],
+            ['cms.services.trans.delete', 'DELETE', self::ROUTE_CMS_SERV_TRANS_LANG],
         ] as [$code, $verb, $path]) {
             $catalog->register(new ApiMethodDefinition(
-                $code, $verb, $path, 'Shop', accessLevel: ApiAccessLevel::Authenticated,
-                allowedTiers: $shopTiers, apiPlane: ApiPlane::User
+                $code, $verb, $path, 'Cms', accessLevel: ApiAccessLevel::Authenticated,
+                allowedTiers: $cmsTiers, apiPlane: ApiPlane::User
             ));
         }
     }
@@ -305,7 +305,7 @@ final class BaselineThreePlaneMethodRegistrar
             ['commerce.carts.list', 'GET', '/api/v1/carts'],
             ['commerce.carts.create', 'POST', '/api/v1/carts'],
             ['commerce.quotes.root', 'GET', '/api/v1/quotes'],
-            ['commerce.inventory.root', 'GET', '/api/v1/inventory'],
+            ['commerce.line_items.root', 'GET', '/api/v1/line-items'],
             ['commerce.tax.root', 'GET', '/api/v1/tax'],
             ['engine.record.status_alias', 'POST', '/api/v1/{module}/{id}/status'],
             ['pdf.generate.record', 'POST', '/api/v1/pdf/generate/{module}/{id}'],
@@ -316,15 +316,15 @@ final class BaselineThreePlaneMethodRegistrar
             ['documents.versions.list', 'GET', '/api/v1/documents/{id}/versions'],
             ['documents.versions.create', 'POST', '/api/v1/documents/{id}/versions'],
             ['documents.versions.rollback', 'POST', '/api/v1/documents/{id}/versions/{versionId}/rollback'],
-            ['inventory.mod.calculate', 'POST', '/api/v1/inventory/{module}/{id}/calculate'],
-            ['inventory.mod.items.list', 'GET', '/api/v1/inventory/{module}/{id}/items'],
-            ['inventory.mod.items.delete', 'DELETE', '/api/v1/inventory/{module}/{id}/items/{itemId}'],
-            ['inventory.mod.items.save', 'POST', '/api/v1/inventory/{module}/{id}/save-items'],
-            ['modules.inv_fields.list', 'GET', '/api/v1/modules/{id}/inventory-fields'],
-            ['modules.inv_fields.create', 'POST', '/api/v1/modules/{id}/inventory-fields'],
-            ['modules.inv_fields.put', 'PUT', self::ROUTE_MOD_INV_FIELDS_ID],
-            ['modules.inv_fields.patch', 'PATCH', self::ROUTE_MOD_INV_FIELDS_ID],
-            ['modules.inv_fields.delete', 'DELETE', self::ROUTE_MOD_INV_FIELDS_ID],
+            ['line_items.mod.calculate', 'POST', '/api/v1/line-items/{module}/{id}/calculate'],
+            ['line_items.mod.items.list', 'GET', '/api/v1/line-items/{module}/{id}/items'],
+            ['line_items.mod.items.delete', 'DELETE', '/api/v1/line-items/{module}/{id}/items/{itemId}'],
+            ['line_items.mod.items.save', 'POST', '/api/v1/line-items/{module}/{id}/save-items'],
+            ['modules.line_item_fields.list', 'GET', '/api/v1/modules/{id}/line-item-fields'],
+            ['modules.line_item_fields.create', 'POST', '/api/v1/modules/{id}/line-item-fields'],
+            ['modules.line_item_fields.put', 'PUT', self::ROUTE_MOD_LINE_ITEM_FIELDS_ID],
+            ['modules.line_item_fields.patch', 'PATCH', self::ROUTE_MOD_LINE_ITEM_FIELDS_ID],
+            ['modules.line_item_fields.delete', 'DELETE', self::ROUTE_MOD_LINE_ITEM_FIELDS_ID],
             ['dashboard.widgets.list', 'GET', '/api/v1/dashboard/widgets'],
             ['projects.gantt.read', 'GET', '/api/v1/projects/gantt'],
             ['projects.record.gantt', 'GET', '/api/v1/projects/{id}/gantt'],
@@ -336,6 +336,7 @@ final class BaselineThreePlaneMethodRegistrar
             ['mail.webmail.message_uid', 'GET', '/api/v1/mail/webmail/mailboxes/{id}/messages/{uid}'],
             ['mail.webmail.message_part', 'GET', '/api/v1/mail/webmail/mailboxes/{id}/messages/{uid}/parts/{partId}'],
             ['mail.webmail.reauth', 'POST', '/api/v1/mail/webmail/mailboxes/{id}/reauth'],
+            ['mail.webmail.password', 'POST', '/api/v1/mail/webmail/mailboxes/{id}/password'],
             ['mail.webmail.send', 'POST', '/api/v1/mail/webmail/mailboxes/{id}/send'],
             ['cron.root.list', 'GET', '/api/v1/cron'],
             ['cron.tasks.list', 'GET', '/api/v1/cron/tasks'],

@@ -19,11 +19,7 @@
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     function notify(type, message) {
         if (typeof root.showToast === "function") {
@@ -87,7 +83,6 @@
                     "Content-Type": "application/json",
                     "Accept": "application/json",
                     "X-CSRF-Token": getCsrfToken(),
-                    "X-Requested-With": "XMLHttpRequest",
                 },
                 credentials: "same-origin",
                 body: JSON.stringify({
@@ -229,8 +224,10 @@
     }
 
     if (root.AmmonlyGridCellRenderers?.UiTypeeCellRenderers) {
-        root.AmmonlyGridCellRenderers.UiTypeeCellRenderers.tags = renderTagsGridCell;
-        root.AmmonlyGridCellRenderers.UiTypeeCellRenderers["6013"] = renderTagsGridCell;
+        const renderers = root.AmmonlyGridCellRenderers.UiTypeeCellRenderers;
+        renderers.tags = renderTagsGridCell;
+        const tagsId = root.AmmonlyUiTypes?.ID?.TAGS;
+        if (tagsId) renderers[String(tagsId)] = renderTagsGridCell;
     }
 
     root.AmmonlyTagsInput = Object.freeze({

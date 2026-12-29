@@ -10,7 +10,7 @@
 {% set containerCls = _rawCont in ['standard', 'wide', 'full', ''] ? 'container-xl' : _rawCont %}
 {% set pubDate = page.publishUp|default(page.createdAt|default(null)) %}
 {% set tagsList = page.pageTags()|default([]) %}
-{% set rootPath = base_path is defined and base_path is not null ? base_path : '/shop' %}
+{% set rootPath = base_path is defined and base_path is not null ? base_path : '/cms' %}
 {% set homeHref = rootPath != '' ? rootPath : '/' %}
 {% set rawBackHref = (breadcrumbs|default([])|length) >= 2
     ? (breadcrumbs[(breadcrumbs|length) - 2].url|default(homeHref))

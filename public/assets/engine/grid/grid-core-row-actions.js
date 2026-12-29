@@ -10,7 +10,6 @@
 
 (function () {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    let pendingDeleteContext = null;
 
     function notifyToast(type, message) {
         if (globalThis.AmmonlyUtils?.showToast) {
@@ -76,7 +75,7 @@
         updateFavoriteButtonState(btn, !wasFavorite);
 
         try {
-            const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            const token = (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || '';
             const res = await globalThis.AmmonlyApiClient.raw(`/api/v1/engine/${targetModule}/${recordId}/favorite`, {
                 method: 'POST',
                 headers: {
@@ -114,7 +113,7 @@
         updatePinButtonState(btn, !wasPinned);
 
         try {
-            const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            const token = (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || '';
             const res = await globalThis.AmmonlyApiClient.raw(`/api/v1/engine/${targetModule}/${recordId}/pin`, {
                 method: 'POST',
                 headers: {
@@ -225,77 +224,21 @@
             return;
         }
         event.preventDefault();
-        const recordId = btn.dataset.recordId;
-        const targetModule = btn.dataset.module || moduleName;
-        const recordTitle = btn.dataset.recordTitle || `#${recordId}`;
-        const isPermanent = btn.dataset.isPermanent === '1';
-
-        pendingDeleteContext = { recordId, module: targetModule, isPermanent };
-
-        const modalEl = document.getElementById('confirm-delete-record-modal');
-        if (!modalEl) {
-            return;
-        }
-
-        const promptText = modalEl.querySelector('#confirm-delete-record-modal-text');
-        if (promptText) {
-            promptText.textContent = isPermanent
-                ? __t("Are you sure you want to permanently delete this record? This operation cannot be undone.")
-                : __t("Are you sure you want to move this record to the trash?");
-        }
-
-        const summaryEl = modalEl.querySelector('#confirm-delete-record-summary');
-        if (summaryEl) {
-            summaryEl.classList.remove('d-none');
-            summaryEl.textContent = `Record: ${recordTitle} (ID: #${recordId})`;
-        }
-
-        if (globalThis.bootstrap?.Modal) {
-            globalThis.bootstrap.Modal.getOrCreateInstance(modalEl).show();
-        }
+        globalThis.AmmonlyRecordDeleteModal?.openFromTrigger(btn, moduleName);
     }
 
     async function handleConfirmDeleteSubmit(event, fetchDate) {
         const btn = event.target.closest('#btn-confirm-delete-record-submit');
-        if (!btn || !pendingDeleteContext) {
+        if (!btn) {
             return;
         }
         event.preventDefault();
-        const { recordId, module: targetModule } = pendingDeleteContext;
-        const modalEl = document.getElementById('confirm-delete-record-modal');
-
-        btn.disabled = true;
-        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Deletion...';
-
-        try {
-            const tierParam = resolveActiveTier(null);
-            const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-            const res = await globalThis.AmmonlyApiClient.raw(`/htmx/engine/${targetModule}/${recordId}`, {
-                method: 'DELETE',
-                headers: {
-                    'Accept': 'application/json',
-                    'X-CSRF-Token': token,
-                    ...(tierParam ? { 'X-Admin-Tier': tierParam } : {}),
-                },
-            });
-
-            if (modalEl && globalThis.bootstrap?.Modal) {
-                globalThis.bootstrap.Modal.getInstance(modalEl)?.hide();
-            }
-
-            if (res.ok) {
-                pendingDeleteContext = null;
-                fetchDate();
-            } else {
-                const json = await res.json();
-                notifyToast('danger', json.error || __t("Failed to delete record"));
-            }
-        } catch {
-            notifyToast('danger', __t("Network error while deleting"));
-        } finally {
-            btn.disabled = false;
-            btn.innerHTML = '<i class="bi bi-trash-fill me-1"></i> Delete record';
-        }
+        await globalThis.AmmonlyRecordDeleteModal?.submitPendingDelete(
+            btn,
+            fetchDate,
+            resolveActiveTier,
+            notifyToast
+        );
     }
 
     async function handleStatusChangeClick(event, moduleName, fetchDate) {
@@ -310,7 +253,7 @@
 
         try {
             const tierParam = resolveActiveTier(null);
-            const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            const token = (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || '';
             const res = await globalThis.AmmonlyApiClient.raw(
                 `/htmx/engine/${targetModule}/${recordId}/status/${targetStatus}`,
                 {
@@ -350,14 +293,13 @@
             const tierParam = resolveActiveTier(state);
             const rawUrl = `/htmx/engine/${encodeURIComponent(targetModule)}/${encodeURIComponent(recordId)}`;
             const url = globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawUrl) : rawUrl;
-            const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            const token = (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || '';
             const res = await globalThis.AmmonlyApiClient.raw(url, {
                 method: 'PUT',
                 headers: {
                     'Content-Type': 'application/json',
                     'Accept': 'application/json',
                     'X-CSRF-Token': token,
-                    'X-Requested-With': 'XMLHttpRequest',
                     ...(tierParam ? { 'X-Admin-Tier': tierParam } : {}),
                 },
                 body: JSON.stringify({ is_default: 1 }),

@@ -96,9 +96,9 @@
             {% set is_doc_module = module.supportsDocumentActions() %}
             {% if record_id and (is_doc_module or has_pdf_templates|default(false)) %}
                 <div class="d-flex align-items-center gap-1 record-header-doc-actions">
-                    {% if is_doc_module or module.hasInventory|default(false) %}
+                    {% if is_doc_module or module.hasLineItems|default(false) %}
                     <button type="button"
-                            class="btn btn-icon btn-sm btn-ghost-secondary btn-inventory-toggle-fullscreen"
+                            class="btn btn-icon btn-sm btn-ghost-secondary btn-line-items-toggle-fullscreen"
                             id="btn-header-fullscreen-record-{{ record_id }}"
                             data-record-id="{{ record_id }}"
                             data-bs-toggle="tooltip"
@@ -115,7 +115,8 @@
                             hx-target="#modal-print-record-container"
                             hx-swap="innerHTML"
                             data-bs-toggle="tooltip"
-                            title="{{ 'Print'|trans }}">
+                            title="{{ 'Print'|trans }}"
+                            aria-label="{{ 'Print'|trans }}">
                         <i class="bi bi-printer fs-4" aria-hidden="true"></i>
                     </button>
                     <button type="button"
@@ -126,7 +127,8 @@
                             hx-target="#modal-print-record-container"
                             hx-swap="innerHTML"
                             data-bs-toggle="tooltip"
-                            title="{{ 'Download PDF'|trans }}">
+                            title="{{ 'Download PDF'|trans }}"
+                            aria-label="{{ 'Download PDF'|trans }}">
                         <i class="bi bi-file-earmark-pdf fs-4" aria-hidden="true"></i>
                     </button>
                     {% if can_view('webmail') %}
@@ -138,7 +140,8 @@
                             hx-target="#global-mail-compose-container"
                             hx-swap="innerHTML"
                             data-bs-toggle="tooltip"
-                            title="{{ 'Send email'|trans }}">
+                            title="{{ 'Send email'|trans }}"
+                            aria-label="{{ 'Send email'|trans }}">
                         <i class="bi bi-envelope fs-4" aria-hidden="true"></i>
                     </button>
                     {% endif %}

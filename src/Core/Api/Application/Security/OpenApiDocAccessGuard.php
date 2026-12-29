@@ -190,7 +190,7 @@ final readonly class OpenApiDocAccessGuard
             return $requestedTier->value;
         }
 
-        return $isAllTiers ? '' : AppTier::from('panel')->value;
+        return $isAllTiers ? '' : AppTier::controlPlane()->value;
     }
 
     private static function resolveCrossTierDenial(AppTier $actorTier, ?string $requestedTier): ?string
@@ -224,7 +224,7 @@ final readonly class OpenApiDocAccessGuard
 
         if (in_array($path, ['/api/v1/openapi.json', '/docs/openapi.json', '/api', '/docs'], true)) {
             $attrTier = $request->getAttribute('tierName');
-            $target = is_string($attrTier) && $attrTier !== '' ? $attrTier : 'panel';
+            $target = is_string($attrTier) && $attrTier !== '' ? $attrTier : AppTier::controlPlane()->value;
 
             return $isGlobalScope || $scope === $target;
         }
@@ -246,10 +246,12 @@ final readonly class OpenApiDocAccessGuard
             return !self::isSalesConversionOnlyPath($path);
         }
 
-        $isStorefront = $desc !== null ? $desc->hasCapability('storefront') : $tier->isStorefront();
+        $isStorefront = $desc !== null
+            ? ($desc->hasCapability('cms') || $desc->hasCapability('storefront'))
+            : $tier->hasCapability('cms');
 
         return $isStorefront
-            ? (str_starts_with($path, '/api/v1/' . $tier->value) || str_starts_with($path, '/api/v1/shop'))
+            ? (str_starts_with($path, '/api/v1/' . $tier->value) || str_starts_with($path, '/api/v1/cms'))
             : self::isWorkloadPathPermitted($path, $tier, $desc, $compiled);
     }
 
@@ -283,8 +285,8 @@ final readonly class OpenApiDocAccessGuard
         if (self::isAdminOnlyPath($path)) {
             return false;
         }
-        $hasCommerce = $desc !== null ? $desc->hasCapability('commerce_catalog') : ($tier->value === 'crm');
-        $hasSalesConv = $desc !== null ? $desc->hasCapability('sales_conversions') : ($tier->value === 'crm');
+        $hasCommerce = $desc !== null ? $desc->hasCapability('commerce_catalog') : ($tier->value === 'workspace');
+        $hasSalesConv = $desc !== null ? $desc->hasCapability('sales_conversions') : ($tier->value === 'workspace');
         $hasDav = $desc !== null ? $desc->hasCapability('dav') : true;
 
         return ($hasCommerce || !self::isCrmCommerceOnlyPath($path))
@@ -298,9 +300,10 @@ final readonly class OpenApiDocAccessGuard
         ?TierDescriptor $desc,
         ?TierCompiledManifest $compiled
     ): bool {
+        $descModules = $desc !== null ? $desc->modules : [];
         $active = $compiled !== null && $compiled->activeModules !== []
             ? $compiled->activeModules
-            : \App\Core\Tier\Application\Policy\TierDescriptorCompatHelper::modules($desc);
+            : $descModules;
         if ($desc === null || !$desc->isExtensionTier || $active === []) {
             return true;
         }
@@ -332,7 +335,7 @@ final readonly class OpenApiDocAccessGuard
 
     private static function isCrmCommerceOnlyPath(string $path): bool
     {
-        $prefixes = ['/api/v1/tax', '/api/v1/currencies', '/api/v1/inventory', '/api/v1/discounts', '/api/v1/quotes'];
+        $prefixes = ['/api/v1/tax', '/api/v1/currencies', '/api/v1/line-items', '/api/v1/discounts', '/api/v1/quotes'];
 
         return array_any($prefixes, static fn(string $p): bool => str_starts_with($path, $p));
     }
@@ -340,7 +343,7 @@ final readonly class OpenApiDocAccessGuard
     private static function isSalesConversionOnlyPath(string $path): bool
     {
         return str_starts_with($path, '/api/v1/quotes/convert-to-order')
-            || str_starts_with($path, '/api/v1/inventory/calculate')
+            || str_starts_with($path, '/api/v1/line-items/calculate')
             || (bool) preg_match('#^/api/v1/inquiries/[^/]+/convert-to-opportunity$#', $path)
             || (bool) preg_match('#^/api/v1/carts/[^/]+/convert/#', $path);
     }

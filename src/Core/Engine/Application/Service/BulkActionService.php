@@ -19,9 +19,8 @@ use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Domain\Service\WorkflowEngineInterface;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\{Application\Service\TierPrefixResolver, Domain\Model\AppTier};
-use App\Modules\Automation\Queue\{
-    Application\Handler\BulkActionJobHandler, Domain\Repository\QueueRepositoryInterface,
-};
+use App\Modules\Panel\Automation\Queue\Application\Handler\BulkActionJobHandler;
+use App\Modules\Panel\Automation\Queue\Domain\Repository\QueueRepositoryInterface;
 use InvalidArgumentException;
 use PDO;
 use Psr\EventDispatcher\EventDispatcherInterface;

@@ -1,0 +1,2 @@
+-- For full copyright and license information, please see the LICENSE.md file.
+-- Module 1:M and M:M relation seeds for Digitals.

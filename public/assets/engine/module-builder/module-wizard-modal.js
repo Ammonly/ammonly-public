@@ -32,14 +32,13 @@
 
     function updateTableAndRouteAuto() {
         const slug = document.getElementById('mw-name')?.value.trim() || '';
-        const tier = document.getElementById('mw-tier')?.value || 'crm';
-        const prefix = Catalog ? Catalog.resolveTierPrefix(tier) : 'c_';
+        const tier = document.getElementById('mw-tier')?.value || 'workspace';
+        const fallbackPrefix = globalThis.AmmonlyUtils?.resolveTierPrefix?.(tier, '') || '';
+        const prefix = Catalog ? Catalog.resolveTierPrefix(tier) : fallbackPrefix;
         const routeEl = document.getElementById('mw-route-url');
         const tableEl = document.getElementById('mw-table-name');
 
-        if (routeEl && !routeManuallyEdited && wizardMode === 'create') {
-            routeEl.value = slug ? `/${slug}` : '';
-        }
+        if (routeEl && !routeManuallyEdited && wizardMode === 'create') routeEl.value = slug ? `/${slug}` : '';
         if (tableEl && !tableManuallyEdited && wizardMode === 'create') {
             tableEl.value = slug ? `${prefix}mod_${slug}_records` : '';
         }
@@ -49,14 +48,9 @@
     function updateStepBadges() {
         const tierEl = document.getElementById('mw-tier');
         const b1 = document.getElementById('mw-step1-summary-badge');
-        if (b1) {
-            b1.textContent = `${selectedType.toUpperCase()} / ${(tierEl?.value || 'crm').toUpperCase()}`;
-        }
+        if (b1) b1.textContent = `${selectedType.toUpperCase()} / ${(tierEl?.value || 'workspace').toUpperCase()}`;
         const b3 = document.getElementById('mw-step2-summary-badge');
-        const nameVal = document.getElementById('mw-name')?.value.trim();
-        if (b3) {
-            b3.textContent = nameVal || __t('Name, route & table');
-        }
+        if (b3) b3.textContent = document.getElementById('mw-name')?.value.trim() || __t('Name, route & table');
         const b4 = document.getElementById('mw-step4-summary-badge');
         if (b4 && Structure) {
             const sLen = Structure.getSections().length, fLen = Structure.getFields().length;
@@ -275,7 +269,7 @@
 
     function resolveWizardCsrfToken() {
         return document.querySelector('#form-module-builder-wizard input[name="_csrf"]')?.value
-            || document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            || globalThis.AmmonlyApiClient?.getCsrfToken?.() || "";
     }
 
     function reloadAfterWizardSave() {
@@ -375,17 +369,12 @@
             '#btn-module-builder-system_modules, .btn-trigger-module-builder, .btn-trigger-module-wizard'
         );
         if (createTrigger) {
-            e.preventDefault();
-            e.stopPropagation();
-            initModuleWizardEvents();
-            openCreate();
+            e.preventDefault(); e.stopPropagation(); initModuleWizardEvents(); openCreate();
             return;
         }
         const editTrigger = e.target.closest('.btn-edit-module-wizard');
         if (editTrigger) {
-            e.preventDefault();
-            e.stopPropagation();
-            initModuleWizardEvents();
+            e.preventDefault(); e.stopPropagation(); initModuleWizardEvents();
             openEdit(editTrigger.getAttribute('data-record-id'));
         }
     });

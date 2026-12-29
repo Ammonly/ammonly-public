@@ -9,8 +9,8 @@ namespace App\Core\Template\Presentation\Web;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Bootstrap\Dispatcher\ActiveTierRequestResolver;
-use App\Core\Template\Application\Service\StorefrontColorTokenResolver;
-use App\Core\Template\Application\Service\StorefrontPreviewTokenService;
+use App\Core\Template\Application\Service\CmsColorTokenResolver;
+use App\Core\Template\Application\Service\CmsPreviewTokenService;
 use App\Core\Template\Application\Service\ThemeTokensStaticFilePersister;
 use App\Core\Template\Application\Service\TierShellTemplateResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -33,9 +33,9 @@ final readonly class TierThemeTokensCssController
     private const string DEFAULT_CACHE = 'public, max-age=3600, stale-while-revalidate=86400';
     private const string NO_STORE_CACHE = 'private, no-store';
     private const string TOKEN_ROUTE_REGEX
-        = '#^/assets/theme-tokens/((?:([a-z]+)-)?(\d+)(?:-([a-f0-9]{6,32}))?)\.css$#';
+        = '#^/assets/theme-tokens/((?:([a-z][a-z0-9_]{0,14})-)?(\d+)(?:-([a-f0-9]{6,32}))?)\.css$#';
 
-    private StorefrontPreviewTokenService $previewTokenService;
+    private CmsPreviewTokenService $previewTokenService;
 
     /**
      * Lightweight front-controller fast-path serving `/assets/theme-tokens/*.css` without booting the full container.
@@ -48,7 +48,7 @@ final readonly class TierThemeTokensCssController
     ): ?ResponseInterface {
         $tier = self::resolveRequestTierStatic($request);
         if ($request->getMethod() !== 'GET'
-            || $tier->isStorefront()
+            || $tier->descriptor()->exposesGuestPlane()
             || preg_match(self::TOKEN_ROUTE_REGEX, $request->getUri()->getPath(), $m) !== 1
             || (new MaintenanceModeLockService($rootDir))->isActive()
         ) {
@@ -82,10 +82,10 @@ final readonly class TierThemeTokensCssController
     public function __construct(
         private ResponseFactoryInterface $responseFactory,
         private ?TierShellTemplateResolver $shellResolver = null,
-        ?StorefrontPreviewTokenService $previewTokenService = null,
+        ?CmsPreviewTokenService $previewTokenService = null,
         private ?string $publicCacheDir = null,
     ) {
-        $this->previewTokenService = $previewTokenService ?? new StorefrontPreviewTokenService();
+        $this->previewTokenService = $previewTokenService ?? new CmsPreviewTokenService();
     }
 
     public function themeTokensCss(
@@ -104,7 +104,7 @@ final readonly class TierThemeTokensCssController
             ? $this->shellResolver->resolveShellVersionHash($templateId, $hasValidPreview)
             : '';
         $tier = $this->shellResolver?->getTier() ?? $this->resolveFallbackTier($request);
-        $tierSeg = rtrim($tier->prefix(), '_') ?: 'p';
+        $tierSeg = rtrim($tier->prefix(), '_') ?: ('t' . $tier->tierId());
         $mismatched = !$hasValidPreview && ThemeTokensStaticFilePersister::isMismatchedVersionSlug(
             $versionSlug, $tierSeg, $templateId, $expectedHash
         );
@@ -112,7 +112,7 @@ final readonly class TierThemeTokensCssController
             return $this->buildCanonicalRedirectOrNotFound($request, $tierSeg, $templateId, $expectedHash);
         }
 
-        $css = StorefrontColorTokenResolver::buildTierShellTokensCss($templateId, $styleConfig);
+        $css = CmsColorTokenResolver::buildTierShellTokensCss($templateId, $styleConfig);
         $isPinnedVersion = !$hasValidPreview && ThemeTokensStaticFilePersister::hasMatchingPinnedVersion(
             $query, $versionSlug, $tierSeg, $templateId, $expectedHash
         );

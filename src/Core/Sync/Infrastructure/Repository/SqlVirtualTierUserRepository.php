@@ -86,7 +86,7 @@ final readonly class SqlVirtualTierUserRepository implements VirtualTierUserRepo
     public function insertUser(string $table, array $insertCols): int
     {
         $this->assertAllowedTable($table);
-        $prefix = TierRegistry::extractTablePrefix($table) ?? AppTier::shop()->prefix();
+        $prefix = TierRegistry::extractTablePrefix($table) ?? AppTier::cms()->prefix();
         $tableCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
         $defaults = DefaultUserRoleAssignmentResolver::resolve($this->pdo, $prefix);
         foreach (['profile_id', 'access_id', 'structure_id'] as $roleCol) {
@@ -117,7 +117,16 @@ final readonly class SqlVirtualTierUserRepository implements VirtualTierUserRepo
 
     private function assertAllowedTable(string $table): void
     {
-        $allowed = [AppTier::shop()->usersTable(), AppTier::helpdesk()->usersTable()];
+        $allowed = [];
+        foreach (AppTier::cases() as $tier) {
+            if (
+                $tier->hasCapability('cms')
+                || $tier->descriptor()->exposesGuestPlane()
+                || $tier->hasCapability('company_isolation')
+            ) {
+                $allowed[] = $tier->usersTable();
+            }
+        }
         if (!in_array($table, $allowed, true)) {
             throw new InvalidArgumentException(sprintf('Unsupported virtual user table "%s".', $table));
         }

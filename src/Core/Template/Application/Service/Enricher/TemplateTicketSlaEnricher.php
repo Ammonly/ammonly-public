@@ -65,8 +65,7 @@ final readonly class TemplateTicketSlaEnricher
             'support_hours'        => (string) ($contract['support_hours'] ?? 'business_8_16'),
         ];
 
-        $portalUrl = $ticketId > 0 ? "{$baseUrl}/helpdesk/tickets/{$ticketId}" : "{$baseUrl}/helpdesk/tickets";
-        $crmUrl = $ticketId > 0 ? "{$baseUrl}/crm/tickets/{$ticketId}" : "{$baseUrl}/crm/tickets";
+        $workspaceUrl = $ticketId > 0 ? "{$baseUrl}/workspace/tickets/{$ticketId}" : "{$baseUrl}/workspace/tickets";
 
         $recordData['sla'] = $sla;
         $recordData['contract'] = $contract;
@@ -76,8 +75,9 @@ final readonly class TemplateTicketSlaEnricher
             'comment' => (string) ($recordData['csat_comment'] ?? ''),
             'links'   => $csatLinks,
         ];
-        $recordData['portal_ticket_url'] = $portalUrl;
-        $recordData['crm_ticket_url'] = $crmUrl;
+        $recordData['portal_ticket_url'] = $workspaceUrl;
+        $recordData['crm_ticket_url'] = $workspaceUrl;
+        $recordData['workspace_ticket_url'] = $workspaceUrl;
         $recordData['sla_first_response_due'] = $sla['first_response_due'];
         $recordData['sla_resolution_due'] = $sla['resolution_due'];
         $recordData['csat_url_1'] = $csatLinks[1];
@@ -136,7 +136,7 @@ final readonly class TemplateTicketSlaEnricher
         $tokenPart = $csatToken !== '' ? rawurlencode($csatToken) : 'preview';
         $links = [];
         for ($star = 1; $star <= 5; $star++) {
-            $links[$star] = "{$baseUrl}/helpdesk/csat/{$tokenPart}?rating={$star}";
+            $links[$star] = "{$baseUrl}/workspace/csat/{$tokenPart}?rating={$star}";
         }
 
         return $links;

@@ -8,14 +8,14 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Model\AppTier;
-use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Modules\User\Infrastructure\Repository\SqlUserRepository;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineSystemPolicyRepository;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserRepository;
 use DateTimeImmutable;
 use PDO;
-use PDOException;
 
 /**
  * Domain-aware CRUD lifecycle handler for Module #270 (`account_lockouts`).
@@ -158,42 +158,31 @@ final readonly class AccountLockoutLifecycleHandler
         $usersTable = $prefix . 'mod_users_records';
         $subjectId = isset($data['subject_id']) ? (int) $data['subject_id'] : 0;
         $identifier = trim((string) ($data['login_identifier'] ?? ''));
+        $repo = new SqlEngineSystemPolicyRepository($this->pdo);
 
-        try {
-            if ($subjectId > 0 && $identifier === '') {
-                $stmt = $this->pdo->prepare(
-                    "SELECT `username`, `email` FROM `{$usersTable}` WHERE `id` = :id LIMIT 1"
-                );
-                $stmt->execute([':id' => $subjectId]);
-                $row = $stmt->fetch(PDO::FETCH_ASSOC);
-                if (is_array($row)) {
-                    $data['login_identifier'] = (string) ($row['username'] ?: ($row['email'] ?? ''));
-                }
-            } elseif ($subjectId <= 0 && $identifier !== '') {
-                $stmt = $this->pdo->prepare(
-                    "SELECT `id` FROM `{$usersTable}` WHERE `username` = :u OR `email` = :e LIMIT 1"
-                );
-                $stmt->execute([':u' => $identifier, ':e' => $identifier]);
-                $resolvedId = $stmt->fetchColumn();
-                $data['subject_id'] = ($resolvedId !== false && (int) $resolvedId > 0) ? (int) $resolvedId : null;
+        if ($subjectId > 0 && $identifier === '') {
+            $resolvedLogin = $repo->findUserLoginIdentifierById($usersTable, $subjectId);
+            if ($resolvedLogin !== null) {
+                $data['login_identifier'] = $resolvedLogin;
             }
-        } catch (PDOException $e) {
-            error_log('[AccountLockoutLifecycleHandler] User lookup skipped: ' . $e->getMessage());
+        } elseif ($subjectId <= 0 && $identifier !== '') {
+            $data['subject_id'] = $repo->findUserIdByLoginIdentifier($usersTable, $identifier);
         }
     }
 
     private function extractPrefix(string $tableName): string
     {
-        return TierRegistry::extractTablePrefix(strtolower((string) ($tableName))) ?? AppTier::panel()->prefix();
+        return TierRegistry::extractTablePrefix(strtolower($tableName)) ?? AppTier::controlPlane()->prefix();
     }
 
     private function defaultSubjectTypeForPrefix(string $prefix): string
     {
-        return match ($prefix) {
-            AppTier::panel()->prefix()    => 'admin',
-            AppTier::shop()->prefix()    => 'customer',
-            default => 'user',
-        };
+        $tier = AppTier::tryFromPrefix($prefix);
+        if ($tier !== null && $tier->isControlPlane()) {
+            return 'admin';
+        }
+
+        return ($tier !== null && $tier->hasCapability('cms')) ? 'customer' : 'user';
     }
 
     private function nonEmptyString(mixed $value, string $fallback): string

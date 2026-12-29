@@ -49,7 +49,7 @@
         btn.setAttribute("data-bs-target", `#calendar-settings-offcanvas-${moduleName}`);
         btn.title = __t("View settings and user filters");
         btn.setAttribute("aria-label", __t("View settings and user filters"));
-        btn.innerHTML = '<i class="bi bi-sliders"></i>';
+        globalThis.AmmonlyDom.setChildren(btn, [globalThis.AmmonlyDom.icon("bi bi-sliders")]);
         endGroup.appendChild(btn);
     }
 
@@ -133,7 +133,7 @@
                     q.set("filter_id", filterId);
                 }
                 const rawUrl = `/api/v1/engine/${encodeURIComponent(moduleName)}/calendar-users?${q.toString()}`;
-                const url = globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawUrl) : rawUrl;
+                const url = globalThis.AmmonlyUtils.prefixPath(rawUrl);
                 const res = await globalThis.AmmonlyApiClient.raw(url, { headers: { Accept: "application/json" } });
                 if (!res.ok) {
                     return;

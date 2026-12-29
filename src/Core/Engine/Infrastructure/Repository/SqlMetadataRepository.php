@@ -27,7 +27,7 @@ final readonly class SqlMetadataRepository implements
 {
     private const string SELECT_MODULE_FIELDS = 'SELECT `id`, `type`, `name`, `label`, `route_url`, '
         . '`api_endpoint`, `icon_class`, `version`, `is_active`, `has_list`, `has_grid`, `has_calendar`, '
-        . '`has_kanban`, `kanban_field_name`, `has_gantt`, `has_inventory`, `has_tree`, `default_view`, '
+        . '`has_kanban`, `kanban_field_name`, `has_gantt`, `has_line_items`, `has_tree`, `default_view`, '
         . '`default_create_mode`, `create_presentation_mode`, `description`, `table_name`, `table_alias`, '
         . '`primary_key`, `allowed_hosts`, `tier`, `tier_id`, `system_key`, `is_panel_managed`';
     private const string SELECT_WIDGET_FIELDS = 'SELECT `id`, `name`, `label`, `category`, `handler_class`, '

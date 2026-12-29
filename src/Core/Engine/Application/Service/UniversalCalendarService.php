@@ -20,10 +20,11 @@ use App\Core\Engine\Application\Service\Calendar\CalendarFilterQueryService;
 use App\Core\Engine\Application\Service\Calendar\CalendarUsersDirectoryService;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Repository\EngineCalendarQueryRepositoryInterface;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineCalendarQueryRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
-use Exception;
 use PDO;
 
 /** Handles calendar event listing, user scoping, related calendar records, and work time summaries. */
@@ -41,15 +42,17 @@ final readonly class UniversalCalendarService
         private UniversalPersistenceManager $persistence,
         ?CalendarEventFormatter $eventFormatter = null,
         ?RelatedWorkTimeService $workTimeService = null,
+        private ?EngineCalendarQueryRepositoryInterface $calendarRepository = null,
     ) {
         $this->eventFormatter = $eventFormatter ?? new CalendarEventFormatter();
         $this->workTimeService = $workTimeService ?? new RelatedWorkTimeService();
         $this->scopeGuard = new CalendarAccessScopeGuard($this->metadata, $this->guard);
-        $this->usersDirectory = new CalendarUsersDirectoryService();
+        $this->usersDirectory = new CalendarUsersDirectoryService($this->calendarRepository);
         $this->filterQuery = new CalendarFilterQueryService(
             $this->scopeGuard,
             $this->workTimeService,
-            $this->eventFormatter
+            $this->eventFormatter,
+            $this->calendarRepository
         );
     }
 
@@ -132,13 +135,15 @@ final readonly class UniversalCalendarService
             $scopedModule->tableName
         );
         $limit = max(1, min(5000, RuntimeSettingResolver::getInt('calendar_event_limit', $pdo, $prefix, 5000)));
-        $sql = "SELECT {$selectCols} FROM {$safeTable} {$safeAlias} "
-            . "WHERE {$where} ORDER BY {$safeAlias}.{$startColSql} ASC LIMIT {$limit}";
-
-        $stmt = $pdo->prepare($sql);
-        $stmt->execute($params);
-        /** @var list<array<string, mixed>> $records */
-        $records = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $records = $this->resolveRepository($pdo)->queryModuleCalendarEventRows(
+            $tableName,
+            $tableAlias,
+            $selectCols,
+            $where,
+            $params,
+            $calCols['start_col'],
+            $limit
+        );
 
         $events = [];
         foreach ($records as $rec) {
@@ -235,15 +240,14 @@ final readonly class UniversalCalendarService
         }
 
         $limit = max(1, min(5000, RuntimeSettingResolver::getInt('related_calendar_limit', $pdo, $prefix, 1000)));
-        $safeCalTable = SqlIdentifierValidator::quote($calTable);
-        $safeUsersTable = SqlIdentifierValidator::quote($usersTable);
-        $sql = 'SELECT `cal`.`id`, `cal`.`subject`, `cal`.`start_date`, `cal`.`end_date`, '
-            . '`cal`.`is_all_day`, `cal`.`status`, `cal`.`event_type`, `cal`.`priority`, '
-            . '`cal`.`color`, `cal`.`location`, `cal`.`meeting_url`, `u`.`username` AS `owner_name` '
-            . "FROM {$safeCalTable} `cal` LEFT JOIN {$safeUsersTable} `u` ON `u`.`id` = `cal`.`owner` "
-            . "WHERE {$whereClause} ORDER BY `cal`.`start_date` DESC LIMIT {$limit}";
 
-        return $this->fetchRowsSafely($pdo, $sql, $params, 'Failed to fetch related calendar events: ');
+        return $this->resolveRepository($pdo)->queryRelatedCalendarEventRows(
+            $calTable,
+            $usersTable,
+            $whereClause,
+            $params,
+            $limit
+        );
     }
 
     /**
@@ -319,16 +323,12 @@ final readonly class UniversalCalendarService
         $table = ($tableName !== null && $tableName !== '') ? $tableName : "{$prefix}mod_calendar_records";
         SqlIdentifierValidator::assertIdentifier($table);
         $pdo = $this->persistence->getPdo();
-        $safeTable = SqlIdentifierValidator::quote($table);
+        $repo = $this->resolveRepository($pdo);
         $cols = array_keys(SqlTableSchemaHelper::getTableColumns($pdo, $table));
-        $saClause = ($cols === [] || in_array('special_access', $cols, true)) ? ' AND `special_access` = 1' : '';
 
         if ($cols !== []) {
-            $colSql = implode(', ', array_map(SqlIdentifierValidator::quote(...), $cols));
-            $fetchStmt = $pdo->prepare("SELECT {$colSql} FROM {$safeTable} WHERE `id` = :id{$saClause} LIMIT 1");
-            $fetchStmt->execute([':id' => $parentId]);
-            $parentRow = $fetchStmt->fetch(PDO::FETCH_ASSOC);
-            if (!is_array($parentRow)) {
+            $parentRow = $repo->findActiveCalendarEventById($table, $cols, $parentId);
+            if ($parentRow === null) {
                 return;
             }
             if ((int) ($parentRow['is_locked'] ?? 0) === 1) {
@@ -342,22 +342,11 @@ final readonly class UniversalCalendarService
             throw PermissionDeniedException::superuserRequired('calendar');
         }
 
-        $stmt = $pdo->prepare("UPDATE {$safeTable} SET `status` = :status WHERE `id` = :id{$saClause}");
-        $stmt->execute([':status' => 'postponed', ':id' => $parentId]);
+        $repo->updateCalendarEventStatus($table, $cols, $parentId, 'postponed');
     }
 
-    /** @param array<string, mixed> $params @return list<array<string, mixed>> */
-    private function fetchRowsSafely(PDO $pdo, string $sql, array $params, string $logPrefix): array
+    private function resolveRepository(PDO $pdo): EngineCalendarQueryRepositoryInterface
     {
-        try {
-            $stmt = $pdo->prepare($sql);
-            $stmt->execute($params);
-            /** @var list<array<string, mixed>> */
-            return $stmt->fetchAll(PDO::FETCH_ASSOC);
-        } catch (Exception $e) {
-            error_log($logPrefix . $e->getMessage());
-
-            return [];
-        }
+        return $this->calendarRepository ?? new SqlEngineCalendarQueryRepository($pdo);
     }
 }

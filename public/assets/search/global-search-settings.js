@@ -133,21 +133,21 @@
                 </div>`;
         }
 
-        ctx.settingsModulesContainer.innerHTML = html;
+        globalThis.AmmonlyDom.setSanitizedHtml(ctx.settingsModulesContainer, html);
     }
 
     async function loadSettings(ctx) {
         if (!ctx.settingsModulesContainer) {
             return;
         }
-        const esc = I18n()?.escapeHtml || ((s) => s);
         const t = I18n()?.t || ((k) => k);
 
-        ctx.settingsModulesContainer.innerHTML = `
-            <div class="text-center py-4 text-secondary">
-                <div class="spinner-border spinner-border-sm text-primary me-2"></div>
-                ${esc(t("loadingModules"))}
-            </div>`;
+        globalThis.AmmonlyDom.emptyState(ctx.settingsModulesContainer, {
+            spinner: true,
+            spinnerClass: "spinner-border spinner-border-sm text-primary me-2",
+            className: "text-center py-4 text-secondary",
+            message: t("loadingModules"),
+        });
 
         try {
             const json = await globalThis.AmmonlyApiClient.get(getSettingsUrl(), { Accept: "application/json" });
@@ -164,10 +164,10 @@
 
             renderSettingsModules(ctx, modules, settings);
         } catch (err) {
-            ctx.settingsModulesContainer.innerHTML = `
-                <div class="text-danger py-3 text-center">
-                    ${esc(t("loadingSettingsError", { msg: err.message }))}
-                </div>`;
+            globalThis.AmmonlyDom.emptyState(ctx.settingsModulesContainer, {
+                className: "text-danger py-3 text-center",
+                message: t("loadingSettingsError", { msg: err.message }),
+            });
         }
     }
 

@@ -16,12 +16,12 @@ use App\Core\Security\Cryptography\TierCryptographicSigner;
 use App\Core\Security\Cryptography\TierSignaturePayload;
 use App\Core\Security\Cryptography\TierSignatureValidator;
 use App\Core\Security\Tier\Contract\TierAuthenticationPolicyInterface;
+use App\Core\Security\Tier\Policy\CmsAuthenticationPolicy;
 use App\Core\Security\Tier\Policy\ConfiguredPublicApiRouteMatcher;
 use App\Core\Security\Tier\Policy\PublicSsoAndWebAuthnRouteMatcher;
 use App\Core\Security\Tier\Policy\PublicTokenPageRouteMatcher;
 use App\Core\Security\Tier\Policy\PublicWebManifestRouteMatcher;
 use App\Core\Security\Tier\Policy\RoutePathNormalizer;
-use App\Core\Security\Tier\Policy\ShopAuthenticationPolicy;
 use App\Core\Security\Tier\Service\TierAuthenticationPolicyRegistry;
 use App\Core\Tier\Application\Service\RequestTierResolver;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -188,9 +188,9 @@ final readonly class GlobalAuthenticationMiddleware implements MiddlewareInterfa
 
         $isSessionAuthenticated = (!$this->currentUser->isGuest() && $this->currentUser->getId() !== null)
             || (
-                $policy instanceof ShopAuthenticationPolicy
+                $policy instanceof CmsAuthenticationPolicy
                 && $policy->isCustomerRoute($request->getUri()->getPath())
-                && $this->isShopCustomerAuthenticated($request)
+                && $this->isCmsCustomerAuthenticated($request)
             );
 
         return $isSessionAuthenticated
@@ -300,16 +300,16 @@ final readonly class GlobalAuthenticationMiddleware implements MiddlewareInterfa
         return $this->apiKeyValidator->isPermitted($apiKey, $request);
     }
 
-    private function isShopCustomerAuthenticated(ServerRequestInterface $request): bool
+    private function isCmsCustomerAuthenticated(ServerRequestInterface $request): bool
     {
-        $attrCustomerId = $request->getAttribute('shop_customer_id');
+        $attrCustomerId = $request->getAttribute('cms_customer_id');
         if ($attrCustomerId !== null && (int) $attrCustomerId > 0) {
             return true;
         }
 
         $session = $this->session ?? SecurityAndTemplateConfigurator::getActiveSession();
-        if ($session !== null && $session->has('shop_customer_id')) {
-            return (int) $session->get('shop_customer_id', 0) > 0;
+        if ($session !== null && $session->has('cms_customer_id')) {
+            return (int) $session->get('cms_customer_id', 0) > 0;
         }
 
         return false;

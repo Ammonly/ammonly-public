@@ -11,7 +11,6 @@
     const STORAGE_KEY_PREFIX = "ammonly_pinned_menu_";
     const SAFE_ICON_RE = /^[a-z0-9 -]+$/i;
 
-    /** Resolves active tier identifier dynamically via AmmonlyUtils or URL path. */
     function resolveTier() {
         const accordion = document.getElementById("sidebar-menu-accordion");
         const fromDom = accordion?.dataset?.appTier || document.body?.dataset?.appTier;
@@ -21,32 +20,25 @@
         const path = globalThis.location?.pathname || "";
         const apiMatch = /^\/api\/v1\/([a-z][a-z0-9_-]{1,31})(?:\/|$)/.exec(path);
         const seg = apiMatch ? apiMatch[1] : (path.replace(/^\/+/, "").split("/")[0]?.toLowerCase() || "");
-        if (seg && globalThis.AmmonlyUtils?.isValidTierSlug?.(seg)) return seg;
-        if (seg === "helpdesk" || seg === "crm") return seg;
+        if (seg && (globalThis.AmmonlyUtils?.isValidTierSlug?.(seg) || /^[a-z][a-z0-9_-]{1,31}$/.test(seg))) {
+            return seg;
+        }
         return "panel";
     }
 
-    /** Resolves active storage key according to tier, scope, and optional user ID. */
     function resolveStorageKey() {
         const accordion = document.getElementById("sidebar-menu-accordion");
-        const tier = resolveTier();
         const scope = accordion?.dataset?.currentScope || "admin";
         const userId = document.body?.dataset?.userId || "";
-        const userSuffix = userId ? "_" + userId : "";
-        return `${STORAGE_KEY_PREFIX}${tier}_${scope}${userSuffix}`;
+        return `${STORAGE_KEY_PREFIX}${resolveTier()}_${scope}${userId ? "_" + userId : ""}`;
     }
 
-    /** Safely reads pinned items list from localStorage. */
     function getPinnedItems() {
         try {
             const raw = globalThis.localStorage?.getItem(resolveStorageKey());
-            if (raw) {
-                const parsed = JSON.parse(raw);
-                if (Array.isArray(parsed)) return parsed;
-            }
-        } catch (e) {
-            globalThis.AmmonlyDebug?.(e);
-        }
+            const parsed = raw ? JSON.parse(raw) : null;
+            if (Array.isArray(parsed)) return parsed;
+        } catch (e) { globalThis.AmmonlyDebug?.(e); }
         return getDefaultPinnedItems();
     }
 
@@ -55,9 +47,9 @@
         const dCb = document.querySelector(
             '.pinned-menu-checkbox[data-url$="/dashboard"], .pinned-menu-checkbox[value$="/dashboard"]'
         );
-        const basePath = document.body?.dataset?.basePath || "";
+        const dashUrl = globalThis.AmmonlyUtils?.prefixPath?.("/dashboard") || "/dashboard";
         return [{
-            url: dCb?.getAttribute("data-url") || (basePath ? `${basePath}/dashboard` : "/dashboard"),
+            url: dCb?.getAttribute("data-url") || dashUrl,
             title: dCb?.getAttribute("data-title") || "Dashboard",
             icon: dCb?.getAttribute("data-icon") || "bi bi-speedometer2",
         }];
@@ -360,9 +352,10 @@
 
             document.getElementById("sidebar-pinned-category-item")?.classList.toggle("d-none", isHidden);
             try {
-                const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
-                const basePath = document.body?.dataset?.basePath || "";
-                await globalThis.AmmonlyApiClient.raw(`${basePath}/api/v1/user/pinned-menu`, {
+                const csrfToken = (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || "";
+                const apiUrl = globalThis.AmmonlyUtils?.prefixPath?.("/api/v1/user/pinned-menu")
+                    || "/api/v1/user/pinned-menu";
+                await globalThis.AmmonlyApiClient.raw(apiUrl, {
                     method: "POST",
                     headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
                     body: JSON.stringify({ hide_pinned_menu: isHidden }),

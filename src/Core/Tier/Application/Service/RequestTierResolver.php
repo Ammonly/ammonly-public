@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use Psr\Http\Message\ServerRequestInterface;
 
 /**
@@ -60,9 +61,11 @@ class RequestTierResolver
         }
 
         if ($effectiveTier === null) {
+            $known = implode('|', TierRegistry::names());
+
             return TierResolutionResult::error(
                 'TIER_REQUIRED',
-                'Explicit tier identifier (/api/v1/{panel|helpdesk|crm}/*) is required for REST API calls.'
+                sprintf('Explicit tier identifier (/api/v1/{%s}/*) is required for REST API calls.', $known)
             );
         }
 
@@ -72,7 +75,7 @@ class RequestTierResolver
     }
 
     /**
-     * Resolves tier directly from URL path segment (e.g. /api/v1/crm/* -> AppTier::crm()).
+     * Resolves tier directly from URL path segment (e.g. /api/v1/crm/* -> AppTier::workspace()).
      */
     public function resolveTierFromPath(string $path): ?AppTier
     {
@@ -171,8 +174,7 @@ class RequestTierResolver
         $clean = strtolower(trim(explode(':', $host)[0]));
 
         if ($clean === '' || $clean === 'localhost' || $clean === '127.0.0.1') {
-            return (defined('AMMONLY_APP_PROFILE') ? AppTier::tryFromProfile(AMMONLY_APP_PROFILE) : null)
-                ?? AppTier::from('panel');
+            return AppTier::tryFromConfiguredProfile() ?? AppTier::controlPlane();
         }
 
         return null;

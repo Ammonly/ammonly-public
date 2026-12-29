@@ -17,7 +17,7 @@ use App\Core\Sync\Domain\Repository\SyncIdentityMapRepositoryInterface;
 use App\Core\Tier\Domain\Model\AppTier;
 
 /**
- * Coordinates Panel-driven `shop_forms` (`Shop -> CRM`) System-API inbox delivery,
+ * Coordinates Panel-driven `cms_forms` (`Shop -> CRM`) System-API inbox delivery,
  * identity-map correlation (`p_core_sync_identity_map`), and Sync Monitor audit logging
  * (`p_mod_sync_monitor_records`).
  *
@@ -25,7 +25,7 @@ use App\Core\Tier\Domain\Model\AppTier;
  */
 final readonly class FormSubmissionSyncCorrelationRecorder
 {
-    public const string SOURCE_MODULE = 'shop_forms';
+    public const string SOURCE_MODULE = 'cms_forms';
     public const string TARGET_MODULE = 'forms';
     private const string DIRECTION = 'shop_to_crm';
     private const string ENDPOINT_SYNC_INBOX = '/sync/inbox';
@@ -98,7 +98,7 @@ final readonly class FormSubmissionSyncCorrelationRecorder
     public function resolveExistingFormSubmissionId(
         string $sourceTier,
         int $sourceRecordId,
-        string $targetTier = 'crm',
+        string $targetTier = 'workspace',
     ): ?int {
         return $this->identityMap->resolveTargetId(
             $sourceTier,
@@ -122,8 +122,8 @@ final readonly class FormSubmissionSyncCorrelationRecorder
         array $correlated,
         array $auditMeta = [],
     ): void {
-        $sourceTier = (string) ($auditMeta['source_tier'] ?? 'shop');
-        $targetTier = (string) ($auditMeta['target_tier'] ?? 'crm');
+        $sourceTier = (string) ($auditMeta['source_tier'] ?? 'cms');
+        $targetTier = (string) ($auditMeta['target_tier'] ?? 'workspace');
         $hash = hash('sha256', (string) json_encode($formPayload, JSON_UNESCAPED_SLASHES));
 
         $mappings = [
@@ -161,7 +161,7 @@ final readonly class FormSubmissionSyncCorrelationRecorder
             'source_record_id' => $sourceRecordId,
             'target_record_id' => $formSubmissionId > 0 ? $formSubmissionId : null,
             'http_method'      => 'POST',
-            'endpoint_url'     => (string) ($auditMeta['endpoint_url'] ?? '/api/v1/crm/system/sync/inbox'),
+            'endpoint_url'     => (string) ($auditMeta['endpoint_url'] ?? '/api/v1/workspace/system/sync/inbox'),
             'http_status'      => (int) ($auditMeta['http_status'] ?? 200),
             'duration_ms'      => (int) ($auditMeta['duration_ms'] ?? 0),
             'request_payload'  => [
@@ -189,13 +189,13 @@ final readonly class FormSubmissionSyncCorrelationRecorder
         $this->auditRepo?->log([
             'profile_id'       => $profileId,
             'direction'        => self::DIRECTION,
-            'source_tier'      => (string) ($auditMeta['source_tier'] ?? 'shop'),
-            'target_tier'      => (string) ($auditMeta['target_tier'] ?? 'crm'),
+            'source_tier'      => (string) ($auditMeta['source_tier'] ?? 'cms'),
+            'target_tier'      => (string) ($auditMeta['target_tier'] ?? 'workspace'),
             'module_name'      => self::SOURCE_MODULE,
             'source_record_id' => $sourceRecordId,
             'target_record_id' => $existingFormId,
             'http_method'      => 'POST',
-            'endpoint_url'     => (string) ($auditMeta['endpoint_url'] ?? '/api/v1/crm/system/sync/inbox'),
+            'endpoint_url'     => (string) ($auditMeta['endpoint_url'] ?? '/api/v1/workspace/system/sync/inbox'),
             'http_status'      => (int) ($auditMeta['http_status'] ?? 500),
             'duration_ms'      => (int) ($auditMeta['duration_ms'] ?? 0),
             'request_payload'  => [

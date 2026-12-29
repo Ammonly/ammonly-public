@@ -129,10 +129,11 @@
         </div>
 
         <div class="engine-descriptive-field-body">
+            {% set UiType = enum('App\\Core\\Engine\\Domain\\Model\\UiTypeId') %}
             {% set desc_uitype_tpl = uitype_form_template(field) %}
             {% if desc_uitype_tpl is not null %}
                 {% include desc_uitype_tpl %}
-            {% elseif field.uitypeName in ['counterparty_roles', '7012'] %}
+            {% elseif field.uitypeName in ['counterparty_roles', UiType.CounterpartyRoles.value ~ ''] %}
                 {% include 'uitypes/form/counterparty_roles.twig' %}
             {% else %}
                 {% include 'engine/partials/form_field_input.twig' %}

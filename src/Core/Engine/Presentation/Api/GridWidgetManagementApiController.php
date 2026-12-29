@@ -9,12 +9,12 @@ namespace App\Core\Engine\Presentation\Api;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Service\GridWidgetRuntimeOrchestrator;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\{ModuleMetadata, PermissionContext};
-use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Presentation\Api\Dto\{CreateGridWidgetRequestDto, GridWidgetPreviewRequestDto};
 use App\Core\Grid\Widget\Application\Service\{
-    GridTabsManagementService, WidgetCatalogDiscoveryService, WidgetDataQueryService,
+    WidgetCatalogDiscoveryService, WidgetDataQueryService,
     WidgetPlacementManagementService, WidgetTierContextResolver
 };
 use App\Core\Grid\Widget\Application\{
@@ -23,12 +23,10 @@ use App\Core\Grid\Widget\Application\{
 use App\Core\Grid\Widget\Domain\Model\WidgetTierScope;
 use App\Core\Grid\Widget\WidgetRegistry;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
-use App\Core\Preference\Domain\Repository\UserPreferenceRepositoryInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Shared\Infrastructure\Http\{ApiJsonResponder, ApiResponseTrait};
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use DomainException;
-use PDO;
 use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 use Twig\Environment as TwigEnvironment;
 use Yiisoft\Translator\TranslatorInterface;
@@ -48,6 +46,7 @@ final readonly class GridWidgetManagementApiController
     /** @var list<string> Operational end-user user SaaS modules. */
     public const array USER_MODULES = WidgetCatalogDiscoveryService::USER_MODULES;
 
+    private GridWidgetRuntimeOrchestrator $orchestrator;
     private WidgetCatalogDiscoveryService $catalogDiscoveryService;
     private WidgetDataQueryService $dataQueryService;
     private WidgetPlacementManagementService $placementService;
@@ -56,42 +55,54 @@ final readonly class GridWidgetManagementApiController
     private RequestValidationService $validationService;
 
     public function __construct(
-        private MetadataRepositoryInterface           $metadataRepository,
+        private object                           $metadataRepository,
         private WidgetAggregationDataServiceInterface $aggregationService,
-        private WidgetListQueryServiceInterface       $listQueryService,
-        private WidgetRegistry                        $widgetRegistry,
-        private ResponseFactoryInterface              $responseFactory,
-        private object                                $pdo,
-        private string                                $appProfile = 'admin',
-        private ?InstanceContextManagerInterface      $instanceContextManager = null,
-        private ?TranslatorInterface                  $translator = null,
-        private ?WidgetMapDataServiceInterface        $mapDataService = null,
-        private ?PermissionGuard                      $guard = null,
-        ?WidgetCatalogDiscoveryService                $catalogDiscoveryService = null,
-        ?WidgetDataQueryService                       $dataQueryService = null,
-        ?WidgetPlacementManagementService             $placementService = null,
-        ?string                                       $tablePrefix = null,
-        private ?TwigEnvironment                      $twig = null,
-        private ?UserPreferenceRepositoryInterface    $userPreferencesRepo = null,
-        ?WidgetTierContextResolver                    $tierResolver = null,
-        ?RequestValidationService                     $validationService = null,
+        private WidgetListQueryServiceInterface  $listQueryService,
+        private WidgetRegistry                   $widgetRegistry,
+        private ResponseFactoryInterface         $responseFactory,
+        private object                           $pdo,
+        private string                           $appProfile = 'admin',
+        private ?InstanceContextManagerInterface $instanceContextManager = null,
+        private ?TranslatorInterface             $translator = null,
+        private ?WidgetMapDataServiceInterface   $mapDataService = null,
+        private ?PermissionGuard                 $guard = null,
+        ?WidgetCatalogDiscoveryService           $catalogDiscoveryService = null,
+        ?WidgetDataQueryService                  $dataQueryService = null,
+        ?WidgetPlacementManagementService        $placementService = null,
+        ?string                                  $tablePrefix = null,
+        private ?TwigEnvironment                 $twig = null,
+        private ?object                          $userPreferencesRepo = null,
+        ?WidgetTierContextResolver               $tierResolver = null,
+        ?RequestValidationService                $validationService = null,
     ) {
         $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix($this->appProfile);
         $this->tablePrefix = $resolvedPrefix;
         $this->tierResolver = $tierResolver ?? new WidgetTierContextResolver();
         $this->validationService = $validationService ?? new RequestValidationService();
-
-        $this->catalogDiscoveryService = $catalogDiscoveryService ?? new WidgetCatalogDiscoveryService(
-            $this->metadataRepository, $pdo, $this->appProfile, $this->instanceContextManager,
-            $this->translator, $this->mapDataService, $this->guard, tablePrefix: $resolvedPrefix
+        $this->orchestrator = new GridWidgetRuntimeOrchestrator(
+            $this->metadataRepository,
+            $this->widgetRegistry,
+            $this->pdo,
+            $resolvedPrefix,
+            $this->userPreferencesRepo,
+            $this->guard,
+            $this->twig,
+            $this->translator,
+            $this->tierResolver
         );
-        $this->dataQueryService = $dataQueryService ?? new WidgetDataQueryService(
-            $this->metadataRepository, $this->aggregationService, $this->listQueryService,
-            $pdo, $this->mapDataService, $this->guard, tablePrefix: $resolvedPrefix
+        $this->catalogDiscoveryService = $this->orchestrator->createCatalogDiscoveryService(
+            $this->appProfile,
+            $this->instanceContextManager,
+            $this->mapDataService,
+            $catalogDiscoveryService
         );
-        $this->placementService = $placementService ?? new WidgetPlacementManagementService(
-            $this->metadataRepository, $this->widgetRegistry, $pdo, $this->guard, tablePrefix: $resolvedPrefix
+        $this->dataQueryService = $this->orchestrator->createDataQueryService(
+            $this->aggregationService,
+            $this->listQueryService,
+            $this->mapDataService,
+            $dataQueryService
         );
+        $this->placementService = $this->orchestrator->createPlacementManagementService($placementService);
     }
 
     /** Checks whether the specified module is an operational user SaaS module. */
@@ -103,16 +114,12 @@ final readonly class GridWidgetManagementApiController
     /** Creates the tier-aware GridTabsApiController sharing this controller's dependencies. */
     public function getGridTabsController(): ?GridTabsApiController
     {
-        if (!$this->pdo instanceof PDO) {
+        $tabsManagement = $this->orchestrator->createTabsManagementService();
+        if ($tabsManagement === null) {
             return null;
         }
 
-        return new GridTabsApiController(
-            new GridTabsManagementService($this->metadataRepository, $this->pdo, $this->guard, $this->tablePrefix),
-            $this->responseFactory,
-            null,
-            $this->tierResolver
-        );
+        return new GridTabsApiController($tabsManagement, $this->responseFactory, null, $this->tierResolver);
     }
 
     /** Resolves localized display label for a module. */
@@ -344,16 +351,13 @@ final readonly class GridWidgetManagementApiController
         ?ServerRequestInterface $request, PermissionContext $context, array $body = []
     ): array {
         $scope = $this->tierResolver->resolveScope($request, $context, $this->tablePrefix, $body);
-        if (!$scope->isCrossTier || !$this->pdo instanceof PDO) {
-            return [
-                'scope' => $scope, 'catalog' => $this->catalogDiscoveryService,
-                'data' => $this->dataQueryService, 'placement' => $this->placementService,
-            ];
-        }
-        $s = $this->tierResolver->createScopedRuntime(
-            $this->pdo, $scope, $this->guard, $this->twig, $this->userPreferencesRepo, $this->translator
+
+        return $this->orchestrator->resolveManagementRuntime(
+            $scope,
+            $this->catalogDiscoveryService,
+            $this->dataQueryService,
+            $this->placementService
         );
-        return ['scope' => $scope, 'catalog' => $s['catalog'], 'data' => $s['data'], 'placement' => $s['placement']];
     }
 
     /** @param array<string, mixed> $payload */

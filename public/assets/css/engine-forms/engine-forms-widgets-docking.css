@@ -29,7 +29,7 @@
 .engine-poly-module-btn {
     font-size: 0.78125rem;
     font-weight: 500;
-    color: var(--tblr-secondary-color, #64748b);
+    color: var(--tblr-secondary-color);
     line-height: 1.2;
     text-decoration: none;
     box-shadow: none;
@@ -40,7 +40,7 @@
 
 .engine-poly-module-btn:hover,
 .engine-poly-module-btn:focus {
-    color: var(--tblr-body-color, #1e293b);
+    color: var(--tblr-body-color);
     background-color: transparent;
 }
 
@@ -165,8 +165,8 @@
 }
 
 [data-bs-theme="dark"] .engine-hero-title-input {
-    color: #f8fafc;
-    border-bottom-color: var(--tblr-primary, #206bc4);
+    color: var(--tblr-body-color);
+    border-bottom-color: var(--tblr-primary);
 }
 
 [data-bs-theme="dark"] .engine-hero-title-input.is-invalid {
@@ -232,19 +232,19 @@
 }
 
 .engine-layout-mode-group .js-btn-layout-mode:hover:not(:disabled):not(.active) {
-    color: var(--tblr-body-color, #1e293b);
+    color: var(--tblr-body-color);
     background-color: rgba(0, 0, 0, 0.06);
 }
 
 [data-bs-theme="dark"] .engine-layout-mode-group .js-btn-layout-mode:hover:not(:disabled):not(.active) {
-    color: #f8fafc;
+    color: var(--tblr-body-color);
     background-color: #334155;
 }
 
 .engine-layout-mode-group .js-btn-layout-mode.active,
 .engine-layout-mode-group .js-btn-layout-mode:disabled {
-    color: var(--tblr-primary, #206bc4);
-    background-color: var(--tblr-bg-surface, #ffffff);
+    color: var(--tblr-primary);
+    background-color: var(--tblr-bg-surface);
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
     cursor: default;
     pointer-events: none;
@@ -254,7 +254,7 @@
 [data-bs-theme="dark"] .engine-layout-mode-group .js-btn-layout-mode.active,
 [data-bs-theme="dark"] .engine-layout-mode-group .js-btn-layout-mode:disabled {
     color: #ffffff;
-    background-color: #1e293b;
+    background-color: var(--tblr-bg-surface-secondary);
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
 }
 

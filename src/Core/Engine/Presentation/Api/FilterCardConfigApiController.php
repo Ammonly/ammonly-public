@@ -9,9 +9,8 @@ namespace App\Core\Engine\Presentation\Api;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\{FieldVisibilityPolicyInterface, PermissionGuard};
-use App\Core\Engine\Application\Service\CardViewConfigResolver;
+use App\Core\Engine\Application\Service\{CardViewConfigResolver, FilterViewCustomizationService};
 use App\Core\Engine\Domain\Model\{CardViewConfig, FieldMetadata, FilterMetadata, ModuleMetadata, PermissionContext};
-use App\Core\Engine\Domain\Repository\{FilterUserColumnsRepositoryInterface, MetadataRepositoryInterface};
 use App\Core\Engine\Presentation\Api\Dto\SaveFilterCardConfigRequestDto;
 use App\Core\Engine\Presentation\Api\Support\FilterCustomizationGuard;
 use App\Core\Grid\AlphabetFilterProvider;
@@ -33,23 +32,29 @@ final readonly class FilterCardConfigApiController
 
     private const string ERROR_AUTH_REQUIRED = 'Authentication required.';
 
+    private FilterViewCustomizationService $customizationService;
     private FilterCustomizationGuard $accessGuard;
     private CardViewConfigResolver $cardResolver;
     private AlphabetFilterProvider $alphabetProvider;
     private RequestValidationService $validationService;
 
     public function __construct(
-        private MetadataRepositoryInterface $metadataRepo,
-        private FilterUserColumnsRepositoryInterface $userColumnsRepo,
+        object $metadataRepo,
+        ?object $userColumnsRepo,
         private Psr17Factory $psr17,
         private TwigEnvironment $twig,
         ?PermissionGuard $guard = null,
-        private ?FieldVisibilityPolicyInterface $securityPolicy = null,
+        ?FieldVisibilityPolicyInterface $securityPolicy = null,
         ?AlphabetFilterProvider $alphabetProvider = null,
         ?RequestValidationService $validationService = null,
         ?CardViewConfigResolver $cardResolver = null,
     ) {
-        $this->accessGuard = new FilterCustomizationGuard($this->metadataRepo, $this->psr17, $guard);
+        $this->customizationService = FilterViewCustomizationService::fromSources(
+            $metadataRepo,
+            $userColumnsRepo,
+            $securityPolicy
+        );
+        $this->accessGuard = new FilterCustomizationGuard($this->customizationService, $this->psr17, $guard);
         $this->alphabetProvider = $alphabetProvider ?? new AlphabetFilterProvider();
         $this->validationService = $validationService ?? new RequestValidationService();
         $this->cardResolver = $cardResolver ?? new CardViewConfigResolver();
@@ -132,7 +137,7 @@ final readonly class FilterCardConfigApiController
         PermissionContext $ctx,
     ): ResponseInterface {
         $eligibleFields = $this->resolveEligibleFields($module, $moduleName, $ctx);
-        $filter = $this->metadataRepo->findFilter($module->id, $filterId, $ctx->actorUserId);
+        $filter = $this->customizationService->findFilter($module->id, $filterId, $ctx->actorUserId);
         $cardConfig = $this->cardResolver->resolve($module, $filter, $eligibleFields);
         $activeLetter = $this->alphabetProvider->resolveActiveLetterField($filter, $eligibleFields);
         $letterKey = $activeLetter !== null
@@ -185,12 +190,13 @@ final readonly class FilterCardConfigApiController
     ): ResponseInterface {
         $cardConfig = $validated['card_config'];
         $letterField = $validated['letter_field'];
-        $patch = ['card_config' => $cardConfig->toArray()];
-        if ($letterField !== null) {
-            $patch['letter_field'] = $letterField;
-        }
-        $this->userColumnsRepo->saveUserFilterState($filterId, $ctx->actorUserId, $patch);
-        $this->accessGuard->invalidateFilterMetadata($module->id, $filterId, $ctx->actorUserId);
+        $this->customizationService->saveCardConfig(
+            $module->id,
+            $filterId,
+            $ctx->actorUserId,
+            $cardConfig,
+            $letterField
+        );
 
         return $this->jsonSuccess($this->psr17, [
             'filter_id'    => $filterId,
@@ -206,10 +212,8 @@ final readonly class FilterCardConfigApiController
         int $filterId,
         PermissionContext $ctx,
     ): ResponseInterface {
-        $this->userColumnsRepo->saveUserFilterState($filterId, $ctx->actorUserId, ['card_config' => null]);
-        $this->accessGuard->invalidateFilterMetadata($module->id, $filterId, $ctx->actorUserId);
+        $freshFilter = $this->customizationService->resetCardConfig($module->id, $filterId, $ctx->actorUserId);
         $eligibleFields = $this->resolveEligibleFields($module, $moduleName, $ctx);
-        $freshFilter = $this->metadataRepo->findFilter($module->id, $filterId, $ctx->actorUserId);
         $defaultConfig = $this->cardResolver->resolve($module, $freshFilter, $eligibleFields);
 
         return $this->jsonSuccess($this->psr17, [
@@ -272,10 +276,7 @@ final readonly class FilterCardConfigApiController
         string $moduleName,
         PermissionContext $ctx,
     ): array {
-        $allFields = $this->metadataRepo->findFields($module->id);
-        $permitted = $this->securityPolicy !== null
-            ? $this->securityPolicy->filterVisibleFieldsByProfile($moduleName, $allFields, $ctx)
-            : $allFields;
+        $permitted = $this->customizationService->findPermittedFields($module->id, $moduleName, $ctx);
 
         return $this->cardResolver->filterEligibleCardFields($permitted);
     }

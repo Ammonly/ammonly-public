@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Model\UiTypeId;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\RecordView\Application\Service\Relation360RowProjector;
@@ -29,22 +30,22 @@ final class SqlRelation360BlockMetadataRepository implements ResettableCacheInte
     private const array SKIPPED_COLUMN_KEYS = [
         'id', 'c_uid', 'c_name', 'c_etag', 'sequence', 'special_access', 'password', 'password_hash',
         'api_key', 'secret', 'token', 'raw_mime', 'body_html', 'html_body', 'formatted_name',
-        'is_favorite', 'is_pinned', 'helpdesk_user_id',
+        'is_favorite', 'is_pinned',
         'seller_snapshot_json', 'buyer_snapshot_json',
         'address_building_number', 'address_apartment_number',
     ];
 
     private const array NON_SCALAR_COLUMN_UITYPES = [
-        1002, 1010, 5002, 5003, 7005, 7008, 7009, 7010, 7011, 7012, 8002,
+        UiTypeId::TextArea->value, UiTypeId::VirtualComposite->value, UiTypeId::Favorite->value,
+        UiTypeId::Pin->value, UiTypeId::Relation1mPicklist->value, UiTypeId::RelationPolymorphic->value,
+        UiTypeId::SharedEmails->value, UiTypeId::RelationMmBadges->value, UiTypeId::VirtualRelationOmnibox->value,
+        UiTypeId::CounterpartyRoles->value, UiTypeId::JsonDisplay->value,
     ];
 
     /** @var WeakMap<PDO, array<string, array<string, mixed>>>|null */
     private static ?WeakMap $cache = null;
 
-    public static function resetMemoryState(): void
-    {
-        self::$cache = null;
-    }
+    public static function resetMemoryState(): void { self::$cache = null; }
 
     /**
      * @return array{
@@ -58,6 +59,7 @@ final class SqlRelation360BlockMetadataRepository implements ResettableCacheInte
      *         conditions: list<array<string, mixed>>
      *     }>,
      *     columns: list<array{key: string, label: string, uitype_id: int}>,
+     *     primary_label: string,
      *     status_field: string,
      *     statuses: list<array{value: string, label: string}>
      * }
@@ -69,12 +71,14 @@ final class SqlRelation360BlockMetadataRepository implements ResettableCacheInte
         PermissionContext $context,
         PermissionGuard $guard,
     ): array {
-        $empty = ['filters' => [], 'columns' => [], 'status_field' => '', 'statuses' => []];
+        $empty = [
+            'filters' => [], 'columns' => [], 'primary_label' => 'Name', 'status_field' => '', 'statuses' => [],
+        ];
         $safeMod = strtolower(trim($targetModule));
         if ($safeMod === '' || !$context->isAuthenticated() || !$guard->canView($context, 'module', $safeMod)) {
             return $empty;
         }
-        $safePrefix = TierRegistry::isValidPrefix(trim($prefix)) ? trim($prefix) : AppTier::crm()->prefix();
+        $safePrefix = TierRegistry::isValidPrefix(trim($prefix)) ? trim($prefix) : AppTier::controlPlane()->prefix();
         self::$cache ??= new WeakMap();
         $cacheKey = $safePrefix . ':' . $safeMod . ':' . $context->actorUserId;
         $byPdo = self::$cache[$pdo] ?? [];
@@ -84,14 +88,15 @@ final class SqlRelation360BlockMetadataRepository implements ResettableCacheInte
 
         $moduleId = $this->resolveModuleId($pdo, $safePrefix, $safeMod);
         if ($moduleId > 0) {
-            [$columns, $statusField, $statusPicklistId] = $this->loadReadableColumnsAndStatusField(
+            [$columns, $statusField, $statusPicklistId, $primaryLabel] = $this->loadReadableColumnsAndStatusField(
                 $pdo, $safePrefix, $moduleId, $safeMod, $context, $guard
             );
             $empty = [
-                'filters'      => $this->loadAuthorizedFilters($pdo, $safePrefix, $moduleId, $context->actorUserId),
-                'columns'      => $columns,
-                'status_field' => $statusField,
-                'statuses'     => $statusPicklistId > 0
+                'filters'       => $this->loadAuthorizedFilters($pdo, $safePrefix, $moduleId, $context->actorUserId),
+                'columns'       => $columns,
+                'primary_label' => $primaryLabel,
+                'status_field'  => $statusField,
+                'statuses'      => $statusPicklistId > 0
                     ? $this->loadPicklistOptions($pdo, $safePrefix, $statusPicklistId)
                     : [],
             ];
@@ -118,13 +123,7 @@ final class SqlRelation360BlockMetadataRepository implements ResettableCacheInte
         return (int) ($rows[0]['id'] ?? 0);
     }
 
-    /**
-     * @return array{
-     *     0: list<array{key: string, label: string, uitype_id: int}>,
-     *     1: string,
-     *     2: int
-     * }
-     */
+    /** @return array{0: list<array{key: string, label: string, uitype_id: int}>, 1: string, 2: int, 3: string} */
     private function loadReadableColumnsAndStatusField(
         PDO $pdo,
         string $prefix,
@@ -136,7 +135,7 @@ final class SqlRelation360BlockMetadataRepository implements ResettableCacheInte
         $fieldTable = $prefix . 'core_field_records';
         $tableCols = SqlTableSchemaHelper::getTableColumns($pdo, $fieldTable);
         if ($tableCols === []) {
-            return [[], '', 0];
+            return [[], '', 0, 'Name'];
         }
         $selPicklist = isset($tableCols['picklist_id']) ? ', `picklist_id`' : '';
         $selSystem = isset($tableCols['is_system']) ? ', `is_system`' : '';
@@ -151,12 +150,13 @@ final class SqlRelation360BlockMetadataRepository implements ResettableCacheInte
         );
 
         $hasPersonNamePair = $this->rowsContainPersonNamePair($rows);
+        $primaryLabel = $this->resolvePrimaryFieldLabel($rows, $hasPersonNamePair);
         $columns = [];
         $statusField = '';
         $statusPicklistId = 0;
         foreach ($rows as $r) {
             $key = strtolower(trim((string) ($r['field_key'] ?? '')));
-            $uitypeId = (int) ($r['uitype_id'] ?? 1001);
+            $uitypeId = (int) ($r['uitype_id'] ?? UiTypeId::StringInput->value);
             if ($this->shouldSkipSelectableColumn(
                 $r, $key, $uitypeId, $hasPersonNamePair, $targetMod, $context, $guard
             )) {
@@ -174,7 +174,24 @@ final class SqlRelation360BlockMetadataRepository implements ResettableCacheInte
             }
         }
 
-        return [$columns, $statusField, $statusPicklistId];
+        return [$columns, $statusField, $statusPicklistId, $primaryLabel];
+    }
+
+    /** @param list<array<string, mixed>> $rows */
+    private function resolvePrimaryFieldLabel(array $rows, bool $hasPersonNamePair): string
+    {
+        if ($hasPersonNamePair) {
+            return 'Full Name';
+        }
+        foreach ($rows as $r) {
+            $k = strtolower(trim((string) ($r['field_key'] ?? '')));
+            if (in_array($k, Relation360RowProjector::TITLE_CANDIDATES, true)) {
+                $lbl = trim((string) ($r['label'] ?? ''));
+                return $lbl !== '' ? $lbl : ucfirst(str_replace('_', ' ', $k));
+            }
+        }
+
+        return 'Name';
     }
 
     /** @param list<array<string, mixed>> $rows */

@@ -81,7 +81,7 @@ final readonly class PersistentShareGrantService
             ':rpw'  => $requiresPw ? 1 : 0,
             ':pwh'  => $pwHash,
             ':gk'   => $kind,
-            ':tt'   => trim((string) ($spec['target_tier'] ?? AppTier::shop()->value)),
+            ':tt'   => trim((string) ($spec['target_tier'] ?? AppTier::cms()->value)),
             ':tm'   => strtolower(trim((string) ($spec['target_module'] ?? $kind))),
             ':trid' => max(0, (int) ($spec['target_record_id'] ?? 0)),
             ':rpj'  => $resPayloadJson,

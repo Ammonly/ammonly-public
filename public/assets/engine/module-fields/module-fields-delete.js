@@ -51,8 +51,7 @@
         try {
             const csrfToken = getCsrfTokenFn ? getCsrfTokenFn() : '';
             const headers = {
-                'Accept': 'application/json',
-                'X-Requested-With': 'XMLHttpRequest'
+                'Accept': 'application/json'
             };
             if (csrfToken) {
                 headers['X-CSRF-Token'] = csrfToken;

@@ -31,7 +31,7 @@
     align-items: center;
     justify-content: center;
     background: rgba(255, 255, 255, 0.75);
-    z-index: 20;
+    z-index: var(--am-z-sticky, 20);
     backdrop-filter: blur(2px);
 }
 
@@ -58,7 +58,7 @@
 .ammonly-kanban-column__header {
     position: sticky;
     top: 0;
-    z-index: 5;
+    z-index: var(--am-z-raised, 5);
     padding: 0.65rem 0.85rem;
     border-bottom: 1px solid var(--tblr-border-color, #e6e7e9);
     background: var(--tblr-bg-surface-secondary, #f8f9fa);
@@ -167,7 +167,7 @@
     box-shadow: 0 16px 32px rgba(0, 0, 0, 0.16);
     transform: scale(1.025) rotate(0.8deg);
     border-color: var(--tblr-primary, #206bc4);
-    z-index: 50;
+    z-index: var(--am-z-toolbar, 50);
 }
 
 .ammonly-kanban-card.sortable-drag {

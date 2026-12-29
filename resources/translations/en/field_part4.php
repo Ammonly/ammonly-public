@@ -58,7 +58,7 @@ return [
     'Storefront Cart ID' => 'Storefront Cart ID',
     'Storefront Inquiry ID' => 'Storefront Inquiry ID',
     'Storefront Master Theme Override' => 'Storefront Master Theme Override',
-    'storefront_theme_id' => 'Storefront Master Theme Override',
+    'cms_theme_id' => 'Storefront Master Theme Override',
     'stratum' => 'Stratum',
     'Stratum' => 'Stratum',
     'Street' => 'Street',

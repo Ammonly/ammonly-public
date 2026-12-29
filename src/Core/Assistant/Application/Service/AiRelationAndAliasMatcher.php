@@ -8,6 +8,8 @@ namespace App\Core\Assistant\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Domain\Model\UiTypeId;
+
 /**
  * Normalizes AI field aliases/labels against module schema metadata, maps polymorphic (`UIType 7008`)
  * target-module hints (e.g. `partner` -> `organizations` with target `partners`), and verifies
@@ -124,7 +126,7 @@ final readonly class AiRelationAndAliasMatcher
         $uiId = (int) ($fieldMeta['uitype_id'] ?? 0);
         $uiName = strtolower(trim((string) ($fieldMeta['uitype'] ?? '')));
 
-        return $uiId === 7008 || $uiName === 'relation_polymorphic';
+        return $uiId === UiTypeId::RelationPolymorphic->value || $uiName === 'relation_polymorphic';
     }
 
     /**

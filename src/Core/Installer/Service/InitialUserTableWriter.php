@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Repository\CoOwnerTableWriter;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
@@ -31,6 +32,7 @@ class InitialUserTableWriter implements ResettableCacheInterface
     {
         self::$tableColumnsCache = [];
         self::$resolvedUserTables = [];
+        SqlTableSchemaHelper::resetMemoryState();
     }
 
     /**
@@ -251,28 +253,8 @@ class InitialUserTableWriter implements ResettableCacheInterface
             return self::$tableColumnsCache[$connId][$safeTable];
         }
 
-        $driver = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-        if ($driver === 'sqlite') {
-            $stmt = $pdo->query("PRAGMA table_info('{$safeTable}')");
-            $rows = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
-            if ($stmt !== false) {
-                $stmt->closeCursor();
-            }
-            return self::$tableColumnsCache[$connId][$safeTable] = array_map(
-                static fn(array $r): string => (string) $r['name'],
-                $rows
-            );
-        }
-
-        $quotedTable = SqlIdentifierValidator::quote($safeTable);
-        $stmt = $pdo->query("SHOW COLUMNS FROM {$quotedTable}");
-        $rows = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
-        if ($stmt !== false) {
-            $stmt->closeCursor();
-        }
-        return self::$tableColumnsCache[$connId][$safeTable] = array_map(
-            static fn(array $r): string => (string) $r['Field'],
-            $rows
+        return self::$tableColumnsCache[$connId][$safeTable] = array_keys(
+            SqlTableSchemaHelper::getTableColumns($pdo, $safeTable)
         );
     }
 
@@ -285,22 +267,6 @@ class InitialUserTableWriter implements ResettableCacheInterface
      */
     public function tableExists(PDO $pdo, string $tableName): bool
     {
-        $driver = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-        if ($driver === 'sqlite') {
-            $stmt = $pdo->prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = :tbl");
-            $stmt->execute([':tbl' => $tableName]);
-            $exists = (bool) $stmt->fetchColumn();
-            $stmt->closeCursor();
-            return $exists;
-        }
-
-        $stmt = $pdo->prepare(
-            'SELECT 1 FROM information_schema.TABLES ' .
-            "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE' AND TABLE_NAME = :tbl"
-        );
-        $stmt->execute([':tbl' => $tableName]);
-        $exists = (bool) $stmt->fetchColumn();
-        $stmt->closeCursor();
-        return $exists;
+        return SqlIdentifierValidator::isValid($tableName) && SqlTableSchemaHelper::tableExists($pdo, $tableName);
     }
 }

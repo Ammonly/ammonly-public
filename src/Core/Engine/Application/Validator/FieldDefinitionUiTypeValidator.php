@@ -8,13 +8,15 @@ namespace App\Core\Engine\Application\Validator;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\FieldMechanism\SmartPatternEngine;
 use App\Core\Engine\Application\Registry\FieldMechanismRegistry;
 use App\Core\Engine\Application\Registry\FieldMechanismRegistryFactory;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Model\UiTypeId;
+use App\Core\Engine\Domain\Repository\EngineIdentityAndValidationRepositoryInterface;
 use App\Core\Engine\Domain\Service\FieldDefinitionUiTypeValidatorInterface;
 use App\Core\Engine\Domain\Service\InlinePicklistCreationServiceInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineIdentityAndValidationRepository;
 use App\Core\Engine\Infrastructure\Repository\SqlRecordDuplicateRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use PDO;
@@ -30,6 +32,7 @@ final readonly class FieldDefinitionUiTypeValidator implements FieldDefinitionUi
     private FieldMechanismRegistry $mechanismRegistry;
     private SmartPatternEngine $patternEngine;
     private SqlRecordDuplicateRepository $metadataLookupRepo;
+    private EngineIdentityAndValidationRepositoryInterface $validationRepo;
 
     /**
      * FieldDefinitionUiTypeValidator constructor.
@@ -44,11 +47,13 @@ final readonly class FieldDefinitionUiTypeValidator implements FieldDefinitionUi
         private InlinePicklistCreationServiceInterface $inlinePicklistService,
         ?string $tablePrefix = null,
         ?FieldMechanismRegistry $mechanismRegistry = null,
+        ?EngineIdentityAndValidationRepositoryInterface $validationRepo = null,
     ) {
         $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->mechanismRegistry = $mechanismRegistry ?? FieldMechanismRegistryFactory::createDefault();
         $this->patternEngine = new SmartPatternEngine($this->mechanismRegistry);
         $this->metadataLookupRepo = new SqlRecordDuplicateRepository($this->pdo, $this->tablePrefix);
+        $this->validationRepo = $validationRepo ?? new SqlEngineIdentityAndValidationRepository($this->pdo);
     }
 
     /**
@@ -142,7 +147,7 @@ final readonly class FieldDefinitionUiTypeValidator implements FieldDefinitionUi
     {
         return $this->isPicklistUiType($uitypeId)
             || $this->isRelationalUiType($uitypeId)
-            || $uitypeId === 1010;
+            || $uitypeId === UiTypeId::VirtualComposite->value;
     }
 
     /**
@@ -159,7 +164,7 @@ final readonly class FieldDefinitionUiTypeValidator implements FieldDefinitionUi
         return match (true) {
             $this->isPicklistUiType($uitypeId) => $this->validateAndEnrichPicklistField($data, $input, $context),
             $this->isRelationalUiType($uitypeId) => $this->validateAndEnrichRelationalField($data, $input),
-            $uitypeId === 1010 => $this->validateCompositeField($data, $input),
+            $uitypeId === UiTypeId::VirtualComposite->value => $this->validateCompositeField($data, $input),
             default => null,
         };
     }
@@ -169,7 +174,11 @@ final readonly class FieldDefinitionUiTypeValidator implements FieldDefinitionUi
      */
     public function isPicklistUiType(int $uitypeId): bool
     {
-        return in_array($uitypeId, [6001, 7005, 6009], true);
+        return in_array($uitypeId, [
+            UiTypeId::SingleSelect->value,
+            UiTypeId::Relation1mPicklist->value,
+            UiTypeId::TreeSelect->value,
+        ], true);
     }
 
     /**
@@ -177,7 +186,14 @@ final readonly class FieldDefinitionUiTypeValidator implements FieldDefinitionUi
      */
     public function isRelationalUiType(int $uitypeId): bool
     {
-        return in_array($uitypeId, [7001, 7002, 7003, 7004, 7007, 7008], true);
+        return in_array($uitypeId, [
+            UiTypeId::EntityReference->value,
+            UiTypeId::Autocomplete->value,
+            UiTypeId::ModuleReference->value,
+            UiTypeId::UserReference->value,
+            UiTypeId::Relation1m->value,
+            UiTypeId::RelationPolymorphic->value,
+        ], true);
     }
 
     /**
@@ -273,18 +289,14 @@ final readonly class FieldDefinitionUiTypeValidator implements FieldDefinitionUi
             return 'Target related module (relation_module) is required for relational field.';
         }
 
-        $table = SqlIdentifierValidator::quote($this->tablePrefix . 'core_module_records');
-        $stmt = $this->pdo->prepare("SELECT id, table_name, primary_key FROM {$table} WHERE name = :name LIMIT 1");
-        $stmt->execute([':name' => $relModule]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        if (!is_array($row)) {
+        $row = $this->validationRepo->findModuleTableMetadata($this->tablePrefix . 'core_module_records', $relModule);
+        if ($row === null) {
             return sprintf('Target relation module "%s" does not exist.', $relModule);
         }
 
         $data['relation_module'] = $relModule;
-        $data['relation_table'] = !empty($row['table_name']) ? (string) $row['table_name'] : null;
-        $data['relation_key'] = !empty($row['primary_key']) ? (string) $row['primary_key'] : 'id';
+        $data['relation_table'] = $row['table_name'];
+        $data['relation_key'] = $row['primary_key'];
         $data['picklist_id'] = null;
 
         return null;
@@ -327,10 +339,6 @@ final readonly class FieldDefinitionUiTypeValidator implements FieldDefinitionUi
      */
     public function picklistExists(int $picklistId): bool
     {
-        $table = SqlIdentifierValidator::quote($this->tablePrefix . 'core_picklist_records');
-        $stmt = $this->pdo->prepare("SELECT id FROM {$table} WHERE id = :id LIMIT 1");
-        $stmt->execute([':id' => $picklistId]);
-
-        return $stmt->fetchColumn() !== false;
+        return $this->validationRepo->picklistExists($this->tablePrefix . 'core_picklist_records', $picklistId);
     }
 }

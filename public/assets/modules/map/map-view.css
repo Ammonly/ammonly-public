@@ -41,7 +41,7 @@
     height: 100%;
     background-color: var(--tblr-bg-surface, #ffffff);
     border-right: 1px solid var(--tblr-border-color, #e6e7e9);
-    z-index: 10;
+    z-index: var(--am-z-elevated, 10);
     transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1),
                 min-width 0.25s cubic-bezier(0.4, 0, 0.2, 1),
                 max-width 0.25s cubic-bezier(0.4, 0, 0.2, 1),
@@ -149,7 +149,7 @@
     position: absolute;
     top: 1rem;
     right: 1rem;
-    z-index: 1060;
+    z-index: var(--am-z-popover, 1060);
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
@@ -348,7 +348,7 @@
 .ammonly-map-empty-state {
     position: absolute;
     inset: 0;
-    z-index: 1050;
+    z-index: var(--am-z-modal-backdrop, 1050);
     display: flex;
     align-items: center;
     justify-content: center;

@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Model\UiTypeId;
 use App\Core\Security\Encryption\FieldEncryptionService;
 use App\Core\Security\Sanitizer\HtmlSanitizerService;
 use Exception;
@@ -44,19 +45,17 @@ final readonly class SecurityUiTypeValidator
         ?int $recordId = null,
         ?PermissionContext $context = null
     ): ?string {
-        if (
-            in_array($field->uitypeName, ['superuser_toggle', '5004'], true)
-            || $field->fieldKey === 'is_superuser'
-        ) {
+        $uiType = UiTypeId::tryFromSlugOrCode($field->uitypeName);
+        if ($uiType === UiTypeId::SuperuserToggle || $field->fieldKey === 'is_superuser') {
             return $this->validateSuperuser($field, $value, $recordId, $context);
         }
 
-        return match ($field->uitypeName) {
-            'encrypted_string', 'encrypted', '1030'             => $this->validateEncrypted($field, $value),
-            'qrcode', 'qr_code', '1020'                         => $this->validateQrCode($field, $value),
-            'editor_fullscreen', 'zen_editor', 'wysiwyg', '1019' => $this->validateEditor($field, $value),
-            'virtual_composite', '1010',
-            'virtual_relation_omnibox', '7011'                  => $this->validateVirtualComposite($field),
+        return match ($uiType) {
+            UiTypeId::EncryptedString => $this->validateEncrypted($field, $value),
+            UiTypeId::QrCode          => $this->validateQrCode($field, $value),
+            UiTypeId::EditorFullscreen => $this->validateEditor($field, $value),
+            UiTypeId::VirtualComposite, UiTypeId::VirtualRelationOmnibox
+                => $this->validateVirtualComposite($field),
             default => null,
         };
     }

@@ -9,6 +9,7 @@ namespace App\Core\Engine\Application\Validator\Type;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Model\FieldMetadata;
+use App\Core\Engine\Domain\Model\UiTypeId;
 use DateTimeImmutable;
 
 /**
@@ -38,9 +39,9 @@ final readonly class DateTimeUiTypeValidator
      */
     public function validate(FieldMetadata $field, mixed $value): ?string
     {
-        return match ($field->uitypeName) {
-            'date_picker', 'date', '4001'         => $this->validateDate($field, $value),
-            'datetime_picker', 'datetime', '4002' => $this->validateDateTime($field, $value),
+        return match (UiTypeId::tryFromSlugOrCode($field->uitypeName)) {
+            UiTypeId::DatePicker     => $this->validateDate($field, $value),
+            UiTypeId::DateTimePicker => $this->validateDateTime($field, $value),
             default => null,
         };
     }

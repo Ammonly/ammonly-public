@@ -8,8 +8,10 @@
   @var FilterMetadata filter       Active filter metadata.
   @var array<string, mixed> card_config Resolved card view configuration.
 #}
+{% set UiType = enum('App\\Core\\Engine\\Domain\\Model\\UiTypeId') %}
+{% set pwd_uitypes = ['password_input', UiType.PasswordInput.value ~ '', 'password'] %}
 {% set visible_card_fields = (fields|default([]))|filter(
-    field => not (field.uitypeName in ['password_input', '1008', 'password'])
+    field => not (field.uitypeName in pwd_uitypes)
         and field.fieldKey != 'password_hash'
         and field.isVisibleInList()
 )|values %}
@@ -61,7 +63,7 @@
                     {% set active_sort = filter.defaultSort|default('id') %}
                     {% for field in fields|default([]) %}
                         {% if field.isSortable
-                            and not (field.uitypeName in ['password_input', '1008', 'password'])
+                            and not (field.uitypeName in pwd_uitypes)
                             and field.fieldKey != 'password_hash' %}
                             <option value="{{ field.fieldKey|e('html_attr') }}"
                                     {{ active_sort == field.fieldKey ? 'selected' : '' }}>

@@ -8,6 +8,8 @@ namespace App\Core\Template\Application\Service\BlockCompiler;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Settings\Application\Service\DefaultCurrencyResolver;
+
 /**
  * Centralized security sanitizer for document template block compilers.
  *
@@ -47,11 +49,17 @@ final readonly class TemplateBlockSanitizer
         return preg_match(self::DOTTED_IDENTIFIER_RX, $trimmed) === 1 ? $trimmed : $fallback;
     }
 
-    public static function sanitizeCurrency(string $raw, string $fallback = 'PLN'): string
+    public static function sanitizeCurrency(string $raw, string $fallback = ''): string
     {
         $trimmed = trim($raw);
+        if ($trimmed !== '' && preg_match(self::CURRENCY_RX, $trimmed) === 1) {
+            return $trimmed;
+        }
+        $candidate = trim($fallback) !== ''
+            ? trim($fallback)
+            : DefaultCurrencyResolver::resolveBootstrapDefault('');
 
-        return preg_match(self::CURRENCY_RX, $trimmed) === 1 ? $trimmed : $fallback;
+        return ($candidate !== '' && preg_match(self::CURRENCY_RX, $candidate) === 1) ? $candidate : '';
     }
 
     public static function sanitizeSparklineType(string $raw, string $fallback = 'bar'): string

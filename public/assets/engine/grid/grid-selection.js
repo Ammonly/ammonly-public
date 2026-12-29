@@ -174,7 +174,7 @@
             const { params: queryParams, level } = buildActiveListQueryParams(moduleName, count);
             const resp = await globalThis.AmmonlyApiClient.raw(`${api}?${queryParams.toString()}`, {
                 ...(level ? { tier: level } : {}),
-                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                headers: { 'Accept': 'application/json' },
             });
             if (resp.ok) {
                 const json = await resp.json();
@@ -215,7 +215,7 @@
                 const { params: queryParams, level } = buildActiveListQueryParams(moduleName, 10000);
                 const resp = await globalThis.AmmonlyApiClient.raw(`${api}?${queryParams.toString()}`, {
                     ...(level ? { tier: level } : {}),
-                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    headers: { 'Accept': 'application/json' },
                 });
                 if (resp.ok) {
                     const json = await resp.json();

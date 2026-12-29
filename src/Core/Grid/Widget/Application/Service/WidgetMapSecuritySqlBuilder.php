@@ -15,10 +15,10 @@ use App\Core\Engine\Application\Query\Clause\Filter\OwnerScopeClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Grid\Widget\Domain\Repository\WidgetMapQueryRepositoryInterface;
+use App\Core\Grid\Widget\Infrastructure\Repository\SqlWidgetMapQueryRepository;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use PDO;
-use PDOException;
 
 /**
  * Builds CBAC-filtered map address SQL projections and base/relational security WHERE clauses
@@ -44,8 +44,15 @@ final readonly class WidgetMapSecuritySqlBuilder
         'address_country'         => 'country',
     ];
 
-    public function __construct(private PDO $pdo)
+    private ?PDO $pdo;
+    private WidgetMapQueryRepositoryInterface $mapRepository;
+
+    public function __construct(PDO|WidgetMapQueryRepositoryInterface $pdo)
     {
+        $this->pdo = $pdo instanceof PDO ? $pdo : null;
+        $this->mapRepository = $pdo instanceof WidgetMapQueryRepositoryInterface
+            ? $pdo
+            : new SqlWidgetMapQueryRepository($pdo);
     }
 
     /**
@@ -101,7 +108,7 @@ final readonly class WidgetMapSecuritySqlBuilder
         array &$bindings
     ): string {
         $sql = '';
-        if (SqlTableSchemaHelper::hasColumn($this->pdo, $module->tableName, self::COL_SPECIAL_ACCESS)) {
+        if ($this->mapRepository->hasTableColumn($module->tableName, self::COL_SPECIAL_ACCESS)) {
             $sql .= " AND {$safeAlias}.`special_access` = 1";
         }
 
@@ -168,7 +175,7 @@ final readonly class WidgetMapSecuritySqlBuilder
     ): string {
         $safeAlias = SqlIdentifierValidator::quote('rel');
         $sql = '';
-        if (SqlTableSchemaHelper::hasColumn($this->pdo, $relTable, self::COL_SPECIAL_ACCESS)) {
+        if ($this->mapRepository->hasTableColumn($relTable, self::COL_SPECIAL_ACCESS)) {
             $sql .= " AND {$safeAlias}.`special_access` = 1";
         }
 
@@ -216,7 +223,7 @@ final readonly class WidgetMapSecuritySqlBuilder
         array &$bindings
     ): string {
         if (
-            $context->actorTierId !== AppTier::from('helpdesk')->tierId()
+            !TierAccessPolicy::hasCompanyIsolationForContext($context)
             || $guard->canView($context, 'all_companies', $moduleName)
         ) {
             return '';
@@ -227,9 +234,9 @@ final readonly class WidgetMapSecuritySqlBuilder
         }
 
         $col = match (true) {
-            $moduleName === 'companies'                                         => '`id`',
-            SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, self::COL_COMPANY_ID) => '`company_id`',
-            default                                                             => '',
+            $moduleName === 'companies' => '`id`',
+            $this->mapRepository->hasTableColumn($tableName, self::COL_COMPANY_ID) => '`company_id`',
+            default => '',
         };
         if ($col !== '') {
             $bindings[$paramName] = $context->actorCompanyId;
@@ -254,57 +261,38 @@ final readonly class WidgetMapSecuritySqlBuilder
             return self::SQL_DENY_ALL;
         }
 
-        $coOwnerBuilder = new CoOwnerClauseBuilder($this->pdo);
-        $driver = strtolower((string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
-        $userOwnersTable = $coOwnerBuilder->resolveUserOwnersTable($module);
-        $coOwnersTable = $coOwnerBuilder->resolveTable($module);
+        if ($this->pdo !== null && !$this->mapRepository->isSqliteDriver()) {
+            $coOwnerBuilder = new CoOwnerClauseBuilder($this->pdo);
+            $userOwnersTable = $coOwnerBuilder->resolveUserOwnersTable($module);
+            $coOwnersTable = $coOwnerBuilder->resolveTable($module);
+            if (
+                $this->mapRepository->hasTableColumn($tableName, self::COL_SPECIAL_ACCESS)
+                && $this->mapRepository->isTableReadable($userOwnersTable)
+                && $this->mapRepository->isTableReadable($coOwnersTable)
+            ) {
+                $ownerClause = (new OwnerScopeClauseBuilder($coOwnerBuilder))->buildCondition(
+                    $module,
+                    $context,
+                    $bindings,
+                    new OwnerScopeAliases(
+                        $aliasPrefix,
+                        $aliasPrefix . '_s',
+                        '_co_' . $aliasPrefix,
+                        '_acc_' . $aliasPrefix,
+                        self::COL_SPECIAL_ACCESS
+                    )
+                );
 
-        if (
-            $driver !== 'sqlite'
-            && SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, self::COL_SPECIAL_ACCESS)
-            && $this->tableExists($userOwnersTable)
-            && $this->tableExists($coOwnersTable)
-        ) {
-            $ownerClause = (new OwnerScopeClauseBuilder($coOwnerBuilder))->buildCondition(
-                $module,
-                $context,
-                $bindings,
-                new OwnerScopeAliases(
-                    $aliasPrefix,
-                    $aliasPrefix . '_s',
-                    '_co_' . $aliasPrefix,
-                    '_acc_' . $aliasPrefix,
-                    self::COL_SPECIAL_ACCESS
-                )
-            );
-
-            return ' AND (' . $ownerClause . ')';
+                return ' AND (' . $ownerClause . ')';
+            }
         }
 
         $ownerSql = '';
-        if (SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, self::COL_OWNER)) {
+        if ($this->mapRepository->hasTableColumn($tableName, self::COL_OWNER)) {
             $bindings[$fallbackParam] = $context->actorUserId;
             $ownerSql = " AND {$safeAlias}.`owner` = {$fallbackParam}";
         }
 
         return $ownerSql;
-    }
-
-    private function tableExists(string $tableName): bool
-    {
-        if (!SqlIdentifierValidator::isValid($tableName)) {
-            return false;
-        }
-
-        try {
-            $quoted = SqlIdentifierValidator::quote($tableName);
-            $stmt = $this->pdo->query("SELECT 1 FROM {$quoted} LIMIT 0");
-
-            return $stmt !== false;
-        } catch (PDOException $e) {
-            error_log('[WidgetMapSecuritySqlBuilder::tableExists] ' . $e->getMessage());
-
-            return false;
-        }
     }
 }

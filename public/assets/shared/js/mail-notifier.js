@@ -34,15 +34,9 @@
         return Math.max(60, Number.isNaN(seconds) ? 180 : seconds) * 1000;
     }
 
-    /** Extracts CSRF token from document meta tag or body hx-headers. */
+    /** Extracts CSRF token via centralized AmmonlyApiClient. */
     function resolveCsrfToken() {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        if (meta?.content) return meta.content;
-        const hxHeaders = document.body?.getAttribute("hx-headers");
-        if (hxHeaders) {
-            try { return JSON.parse(hxHeaders)["X-CSRF-Token"] || ""; } catch { return ""; }
-        }
-        return "";
+        return globalThis.AmmonlyApiClient?.getCsrfToken?.() || "";
     }
 
     /** Resolves the badge display label and total count. */
@@ -79,6 +73,11 @@
             localStorage.setItem("ammonly_mail_last_unseen", displayInfo.label);
             if (Array.isArray(mailboxCounts)) {
                 localStorage.setItem("ammonly_mail_mailbox_counts", JSON.stringify(mailboxCounts));
+                mailboxCounts.forEach(function (entry) {
+                    if (entry && entry.mailbox_id && typeof entry.unseen === "number") {
+                        globalThis.AmmonlyWebmailCache?.setFolderUnreadCount?.(entry.mailbox_id, "INBOX", entry.unseen);
+                    }
+                });
             }
         } catch (err) {
             globalThis.AmmonlyDebug?.(err);
@@ -92,9 +91,12 @@
     /** Refreshes active webmail view if currently rendered in document. */
     function refreshWebmailIfPresent() {
         if (!document.getElementById("webmail-messages-container")) return;
-        const target = document.querySelector(".webmail-folder-item.active")
-            || document.getElementById("btn-webmail-fetch-mail");
-        if (target && globalThis.htmx) globalThis.htmx.trigger(target, "click");
+        const activeLink = document.querySelector(
+            ".webmail-folder-link.active, .webmail-folder-row.active .webmail-folder-link"
+        );
+        if (activeLink && globalThis.htmx) {
+            globalThis.htmx.trigger(activeLink, "click");
+        }
     }
 
     function shouldThrottleSync(isManual, forceCheck, now) {

@@ -9,13 +9,12 @@
     'use strict';
 
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    const BASELINE_TIERS = Object.freeze(['panel', 'helpdesk', 'crm', 'shop']);
     const ALLOWED_FONTS = Object.freeze(['small', 'normal', 'large']);
     const ALLOWED_MODES = Object.freeze(['light', 'dark']);
 
     function isAcceptedTier(slug) {
         if (!/^[a-z][a-z0-9_-]{1,31}$/.test(slug)) return false;
-        if (BASELINE_TIERS.includes(slug)) return true;
+        if (globalThis.AmmonlyUtils?.isValidTierSlug?.(slug)) return true;
         const rootEl = document.documentElement;
         const isRegistered = rootEl?.dataset?.registeredTier === '1'
             || rootEl?.getAttribute?.('data-registered-tier') === '1';

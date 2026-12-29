@@ -24,7 +24,7 @@ final class TimezoneTransformer extends AbstractStringTransformer
     private const array SUPPORTED = ['timezone'];
 
     /** Default fallback timezone. */
-    public const string DEFAULT_TIMEZONE = 'Europe/Warsaw';
+    public const string DEFAULT_TIMEZONE = 'UTC';
 
     /** {@inheritdoc} */
     public function supports(string $uitypeName): bool

@@ -25,7 +25,7 @@ interface ExternalIdMapRepositoryInterface
         string $sourceSystem,
         string $sourceEntity,
         string $sourceId,
-        string $targetTier = 'crm',
+        string $targetTier = 'workspace',
     ): ?int;
 
     /**
@@ -36,7 +36,7 @@ interface ExternalIdMapRepositoryInterface
     public function fetchEntityMap(
         string $sourceSystem,
         string $sourceEntity,
-        string $targetTier = 'crm',
+        string $targetTier = 'workspace',
     ): array;
 
     /**
@@ -70,7 +70,7 @@ interface ExternalIdMapRepositoryInterface
     public function countMappings(
         string $sourceSystem,
         ?string $sourceEntity = null,
-        string $targetTier = 'crm',
+        string $targetTier = 'workspace',
     ): int;
 
     /**

@@ -226,15 +226,15 @@ class SqlSessionHandler implements SessionHandlerInterface, SessionIdInterface, 
     private function buildWriteParameters(string $id, string $data, int $lastActivity): ?array
     {
         $coreUserId = !empty($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null;
-        $shopCustomerId = !empty($_SESSION['shop_customer_id']) ? (int) $_SESSION['shop_customer_id'] : null;
-        $userId = $coreUserId ?? $shopCustomerId;
+        $cmsCustomerId = !empty($_SESSION['cms_customer_id']) ? (int) $_SESSION['cms_customer_id'] : null;
+        $userId = $coreUserId ?? $cmsCustomerId;
         if ($userId === null && trim($data) === '' && !isset($this->readSnapshots[$id])) {
             return null;
         }
         $defaultType = match (true) {
-            $coreUserId !== null     => 'administrator',
-            $shopCustomerId !== null => 'customer',
-            default                  => 'guest',
+            $coreUserId !== null    => 'administrator',
+            $cmsCustomerId !== null => 'customer',
+            default                 => 'guest',
         };
         $rawUa = isset($_SERVER['HTTP_USER_AGENT']) ? (string) $_SERVER['HTTP_USER_AGENT'] : null;
 

@@ -140,7 +140,7 @@
         modalDiv.tabIndex = -1;
         modalDiv.setAttribute("aria-hidden", "true");
 
-        modalDiv.innerHTML = `
+        globalThis.AmmonlyDom.setSanitizedHtml(modalDiv, `
             <div class="modal-dialog modal-dialog-centered ammonly-gps-picker-dialog">
                 <div class="modal-content">
                     <div class="modal-header">
@@ -183,7 +183,7 @@
                     </div>
                 </div>
             </div>
-        `;
+        `);
 
         document.body.appendChild(modalDiv);
         pickerModal = modalDiv;

@@ -12,14 +12,16 @@ use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\RecordWidget\Domain\Repository\RecordWidgetQueryRepositoryInterface;
+use App\Core\RecordWidget\Infrastructure\Repository\SqlRecordWidgetQueryRepository;
 use App\Core\Security\Http\SafeRedirectPathNormalizer;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use PDO;
-use PDOException;
 
 /**
  * Handles quick timeline note creation, `@username` mention extraction, autocomplete,
@@ -33,21 +35,32 @@ final readonly class RecordMentionNoteService
     private const string COL_COMPANY_ID = 'company_id';
 
     private string $defaultPrefix;
+    private ?PDO $pdo;
+    private ?RecordWidgetQueryRepositoryInterface $queryRepository;
     private RecordMentionUserScopeQuery $userScopeQuery;
 
     public function __construct(
-        private ?PDO $pdo = null,
+        PDO|RecordWidgetQueryRepositoryInterface|null $pdo = null,
         ?string $defaultPrefix = null,
         private ?PermissionGuard $guard = null,
         ?SecurityFilterClauseBuilder $securityFilterBuilder = null,
+        ?RecordWidgetQueryRepositoryInterface $queryRepository = null,
     ) {
+        $this->pdo = $pdo instanceof PDO ? $pdo : null;
+        $this->queryRepository = $queryRepository ?? (
+            $pdo instanceof PDO ? new SqlRecordWidgetQueryRepository($pdo) : $pdo
+        );
         $this->defaultPrefix = TierPrefixResolver::explicitOrActive($defaultPrefix);
-        $this->userScopeQuery = new RecordMentionUserScopeQuery($pdo, $securityFilterBuilder);
+        $this->userScopeQuery = new RecordMentionUserScopeQuery(
+            $this->pdo,
+            $securityFilterBuilder,
+            $this->queryRepository
+        );
     }
 
     public function withGuard(PermissionGuard $guard): self
     {
-        return new self($this->pdo, $this->defaultPrefix, $guard);
+        return new self($this->pdo, $this->defaultPrefix, $guard, queryRepository: $this->queryRepository);
     }
 
     /**
@@ -183,9 +196,9 @@ final readonly class RecordMentionNoteService
         $actorCompany = ($context->actorCompanyId !== null && $context->actorCompanyId > 0)
             ? $context->actorCompanyId
             : null;
-        $isHelpdesk = $prefix === AppTier::helpdesk()->prefix()
+        $isCompanyIsolated = TierAccessPolicy::hasCompanyIsolationForPrefix($prefix)
             || TierAccessPolicy::hasCompanyIsolationForContext($context);
-        if (!$isHelpdesk || $actorCompany !== null) {
+        if (!$isCompanyIsolated || $actorCompany !== null) {
             return $actorCompany;
         }
         if ($this->guard === null || !$this->guard->canView($context, 'all_companies', $mod)) {
@@ -205,7 +218,7 @@ final readonly class RecordMentionNoteService
         if (!isset($cols[self::COL_COMPANY_ID])) {
             return null;
         }
-        $row = SqlTableSchemaHelper::fetchRecordById($this->pdo, $table, $recordId);
+        $row = (new RecordSecurityRowReader())->fetch($this->pdo, $table, $recordId);
         $cid = is_array($row) ? (int) ($row[self::COL_COMPANY_ID] ?? 0) : 0;
 
         return $cid > 0 ? $cid : null;
@@ -226,7 +239,6 @@ final readonly class RecordMentionNoteService
         }
 
         $now = gmdate('Y-m-d H:i:s');
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $cmmTable);
         $data = [
             'content'            => $content,
             'is_pinned'          => $isPinned ? 1 : 0,
@@ -240,7 +252,7 @@ final readonly class RecordMentionNoteService
             'special_access'     => 1,
         ];
 
-        return $this->insertSchemaAwareRow($cmmTable, $cols, $data, 'insertCommentRow');
+        return $this->queryRepository?->insertSchemaAwareRow($cmmTable, $data, 'insertCommentRow') ?? 0;
     }
 
     /**
@@ -264,7 +276,6 @@ final readonly class RecordMentionNoteService
         $actorUserId = $context->getAuditActorUserId() > 0 ? $context->getAuditActorUserId() : $context->actorUserId;
         $url = $this->sanitizeTargetUrl($targetUrl, "/{$mod}/{$recordId}");
         $now = gmdate('Y-m-d H:i:s');
-        $ntfCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $ntfTable);
         $userIds = $this->userScopeQuery->findMentionableUserIds($prefix, $usernames, $context, $this->guard);
         $notified = [];
 
@@ -275,53 +286,27 @@ final readonly class RecordMentionNoteService
             $row = [
                 'title'              => sprintf('Mention in %s #%d', $mod, $recordId),
                 'type'               => 'mention',
+                'display_mode'       => 'bell',
+                'pill_text'          => 'Mention',
                 'message'            => mb_substr($content, 0, 240),
+                'cta_label'          => 'Open',
                 'target_url'         => $url,
+                'language_code'      => '*',
+                'view_access'        => 'private',
                 'is_read'            => 0,
+                'status'             => 'active',
                 self::COL_COMPANY_ID => $context->actorCompanyId,
                 'owner'              => $uid,
                 'created_by'         => $actorUserId,
                 'created_at'         => $now,
+                'updated_at'         => $now,
                 'special_access'     => 1,
             ];
-            $this->insertSchemaAwareRow($ntfTable, $ntfCols, $row, 'dispatchMentionNotifications');
+            $this->queryRepository?->insertSchemaAwareRow($ntfTable, $row, 'dispatchMentionNotifications');
             $notified[] = $uid;
         }
 
         return $notified;
-    }
-
-    /**
-     * @param array<string, mixed> $cols
-     * @param array<string, mixed> $data
-     */
-    private function insertSchemaAwareRow(string $table, array $cols, array $data, string $context): int
-    {
-        $insertCols = array_values(array_filter(array_keys($data), static fn(string $c): bool => isset($cols[$c])));
-        if ($insertCols === [] || $this->pdo === null) {
-            return 0;
-        }
-        $colSql = implode(
-            ', ',
-            array_map(static fn(string $c): string => SqlIdentifierValidator::quote($c), $insertCols)
-        );
-        $phSql = implode(', ', array_map(static fn(string $c): string => ':' . $c, $insertCols));
-        $params = [];
-        foreach ($insertCols as $c) {
-            $params[':' . $c] = $data[$c];
-        }
-
-        try {
-            $insSql = 'INSERT INTO ' . SqlIdentifierValidator::quote($table) . " ({$colSql}) VALUES ({$phSql})";
-            $stmt = $this->pdo->prepare($insSql);
-            $stmt->execute($params);
-
-            return (int) $this->pdo->lastInsertId();
-        } catch (PDOException $e) {
-            error_log("[RecordMentionNoteService::{$context}] " . $e->getMessage());
-
-            return 0;
-        }
     }
 
     private function sanitizeTargetUrl(?string $targetUrl, string $fallbackUrl): string

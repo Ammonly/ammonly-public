@@ -39,9 +39,12 @@
     let wizardBound = false;
 
     const resolveBasePath = () => byId('view-tree-container-workflows')?.dataset.basePath
-        || document.body?.dataset?.basePath || '';
-    const resolveManagerUrl = (wfId) => `${byId('view-tree-container-workflows')?.dataset.routeUrl
-        || `${resolveBasePath()}/automation/workflows`}?view_mode=tree&workflow_id=${encodeURIComponent(String(wfId))}`;
+        || globalThis.AmmonlyUtils.resolveBasePath();
+    const resolveManagerUrl = (wfId) => {
+        const routeUrl = byId('view-tree-container-workflows')?.dataset.routeUrl;
+        const base = routeUrl || `${resolveBasePath()}/automation/workflows`;
+        return `${base}?view_mode=tree&workflow_id=${encodeURIComponent(String(wfId))}`;
+    };
 
     async function postJson(url, payload) {
         return (await globalThis.AmmonlyApiClient.raw(url, { method: 'POST', body: payload || {} })).json();
@@ -53,10 +56,10 @@
         document.querySelectorAll('.js-wf-wiz-mech-cb').forEach((cb) => { mechs[cb.dataset.mechKey] = cb.checked; });
         return {
             name: valOf('wf-wiz-name', 'Cross-Tier Synchronization'),
-            source_tier: valOf('wf-wiz-source-tier', 'crm'),
-            target_tier: valOf('wf-wiz-target-tier', 'helpdesk'),
+            source_tier: valOf('wf-wiz-source-tier', 'workspace'),
+            target_tier: valOf('wf-wiz-target-tier', 'cms'),
             direction: valOf('wf-wiz-direction', 'bidirectional'),
-            conflict_resolution: valOf('wf-wiz-conflict', 'crm_wins'),
+            conflict_resolution: valOf('wf-wiz-conflict', 'source_wins'),
             scripts, special_mechanisms: mechs,
             filter_conditions: { logic: 'AND', rules: [{
                 field: valOf('wf-wiz-cond-field', 'special_access'),

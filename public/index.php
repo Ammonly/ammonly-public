@@ -11,7 +11,6 @@ use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Shared\Http\Psr7HostHeaderNormalizer;
 use App\Shared\Infrastructure\Config\InstanceConfigPaths;
-use App\Shared\Infrastructure\Security\TrustedDomainService;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Nyholm\Psr7Server\ServerRequestCreator;
 use Yiisoft\PsrEmitter\SapiEmitter;
@@ -20,7 +19,6 @@ require_once __DIR__ . '/../vendor/autoload.php';
 \App\Core\Bootstrap\Configurator\ExtensionClassOverlayAutoloader::register(dirname(__DIR__));
 
 const ROUTE_DASHBOARD = '/dashboard';
-const ROUTE_PANEL = '/panel';
 const CONTENT_TYPE_TEXT_PLAIN = 'text/plain; charset=UTF-8';
 const CONTENT_TYPE_JSON = 'application/json';
 const BODY_CROSS_TIER_API_MISMATCH = '{"status":"error","message":"Cross-tier API path mismatch."}';
@@ -68,11 +66,7 @@ if (!$isInstalled && !$isAssetsPath) {
     $response->getBody()->write('400 Bad Request');
 } else {
     $query = str_replace(["\0", "\r", "\n"], '', $request->getUri()->getQuery());
-    $querySuffix = '';
-    if ($query !== '') {
-        $querySuffix = '?' . $query;
-    }
-    $shopSlashPrefix = '/shop/';
+    $querySuffix = $query !== '' ? ('?' . $query) : '';
     $reqHost = strtolower($request->getUri()->getHost());
 
     $topologyManifest = null;
@@ -85,29 +79,33 @@ if (!$isInstalled && !$isAssetsPath) {
     $routingMode = is_array($topologyManifest) ? (string) ($topologyManifest['routing'] ?? 'paths') : 'paths';
     $configuredDomains = is_array($topologyManifest['domains'] ?? null) ? $topologyManifest['domains'] : [];
 
-    // 1. Redirect legacy subdomains only when running in single-domain path routing mode on trusted hosts
-    if ($routingMode === 'paths' && preg_match('/^(platform|user|helpdesk|tenant)\.([a-z0-9.-]+)$/i', $reqHost, $hm)) {
-        $sub = strtolower($hm[1]);
-        $baseHost = strtolower($hm[2]);
-        $manifestBase = strtolower((string) ($topologyManifest['base_domain'] ?? ''));
-        $isTrustedBase = ($manifestBase !== '' && $baseHost === $manifestBase)
-            || in_array($baseHost, array_map('strtolower', array_map('strval', $configuredDomains)), true)
-            || (new TrustedDomainService())->isHostTrusted($baseHost);
-        if ($isTrustedBase) {
-            $targetFolder = match ($sub) {
-                'platform'           => 'panel',
-                'user'               => 'crm',
-                'helpdesk', 'tenant' => 'helpdesk',
-                default              => 'panel',
-            };
-            $newPath = '/' . $targetFolder . ($safeRelPath === '/' ? ROUTE_DASHBOARD : $safeRelPath) . $querySuffix;
-            $scheme = strtolower($request->getUri()->getScheme()) === 'http' ? 'http' : 'https';
-            $response = $psr17Factory->createResponse(301)
-                ->withHeader('Location', $scheme . '://' . $baseHost . $newPath);
-        }
+    $registryTiers = TierRegistry::all($rootDir);
+    if ($registryTiers === []) {
+        $registryTiers = TierRegistry::all();
     }
 
-    // 2. Canonical SEO & Root Artifacts Handling
+    $allFolderTierMap = [];
+    $guestPlaneFolders = [];
+    $primaryFeedFolder = null;
+    $fallbackFeedFolder = null;
+    foreach ($registryTiers as $tierSlug => $tierDesc) {
+        $exposesGuest = $tierDesc->exposesGuestPlane();
+        $allFolderTierMap[$tierDesc->folderName] = [
+            'profile'      => $tierSlug,
+            'descriptor'   => $tierDesc,
+            'exposesGuest' => $exposesGuest,
+        ];
+        if ($exposesGuest) {
+            $guestPlaneFolders[] = $tierDesc->folderName;
+            if ($primaryFeedFolder === null && $tierDesc->hasCapability('cms')) {
+                $primaryFeedFolder = $tierDesc->folderName;
+            }
+            $fallbackFeedFolder ??= $tierDesc->folderName;
+        }
+    }
+    $primaryFeedFolder ??= $fallbackFeedFolder;
+
+    // 1. Canonical SEO & Root Artifacts Handling
     if (!isset($response)) {
         if ($uriPath === '/robots.txt' && file_exists($rootDir . '/public/robots.txt')) {
             $response = $psr17Factory->createResponse(200)
@@ -117,48 +115,34 @@ if (!$isInstalled && !$isAssetsPath) {
             $response = $psr17Factory->createResponse(200)
                 ->withHeader('Content-Type', 'application/xml; charset=utf-8');
             $response->getBody()->write((string) file_get_contents($rootDir . '/public/sitemap.xml'));
-        } elseif ($uriPath === '/feed.xml' || $uriPath === '/google-shopping.xml') {
-            $response = $psr17Factory->createResponse(301)
-                ->withHeader('Location', '/shop/feed.xml' . $querySuffix);
-        } elseif ($safeRelPath === $shopSlashPrefix || $uriPath === $shopSlashPrefix) {
-            $target = '/shop' . $querySuffix;
-            $response = $psr17Factory->createResponse(301)->withHeader('Location', $target);
         } elseif (
-            str_starts_with($safeRelPath, $shopSlashPrefix)
-            && str_ends_with($uriPath, '/')
-            && strlen($safeRelPath) > 6
+            ($uriPath === '/feed.xml' || $uriPath === '/google-shopping.xml')
+            && $routingMode !== 'subdomains'
+            && $primaryFeedFolder !== null
         ) {
-            $target = rtrim($safeRelPath, '/') . $querySuffix;
-            $response = $psr17Factory->createResponse(301)->withHeader('Location', $target);
-        }
-    }
-
-    // 3. Redirect legacy path prefixes (/platform -> /panel, /user -> /crm, /tenant -> /helpdesk)
-    if (!isset($response)) {
-        $legacyFolderMap = [
-            '/platform' => ROUTE_PANEL,
-            '/admin'    => ROUTE_PANEL,
-            '/user'     => '/crm',
-            '/client'   => '/crm',
-            '/tenant'   => '/helpdesk',
-        ];
-        foreach ($legacyFolderMap as $oldPfx => $newPfx) {
-            if ($safeRelPath === $oldPfx || str_starts_with($safeRelPath, $oldPfx . '/')) {
-                $rest = substr($safeRelPath, strlen($oldPfx));
-                $target = $newPfx . ($rest === '' || $rest === '/' ? ROUTE_DASHBOARD : $rest) . $querySuffix;
-                $response = $psr17Factory->createResponse(301)->withHeader('Location', $target);
-                break;
+            $response = $psr17Factory->createResponse(301)
+                ->withHeader('Location', '/' . $primaryFeedFolder . '/feed.xml' . $querySuffix);
+        } else {
+            foreach ($guestPlaneFolders as $guestFolder) {
+                $slashPrefix = '/' . $guestFolder . '/';
+                if ($safeRelPath === $slashPrefix || $uriPath === $slashPrefix) {
+                    $response = $psr17Factory->createResponse(301)
+                        ->withHeader('Location', '/' . $guestFolder . $querySuffix);
+                    break;
+                }
+                if (
+                    str_starts_with($safeRelPath, $slashPrefix)
+                    && str_ends_with($uriPath, '/')
+                    && strlen($safeRelPath) > strlen($slashPrefix)
+                ) {
+                    $response = $psr17Factory->createResponse(301)
+                        ->withHeader('Location', rtrim($safeRelPath, '/') . $querySuffix);
+                    break;
+                }
             }
         }
     }
 
-    $allFolderTierMap = [];
-    foreach (TierRegistry::all($rootDir) as $tierSlug => $tierDesc) {
-        $allFolderTierMap[$tierDesc->folderName] = [
-            'profile' => $tierSlug,
-            'tier'    => AppTier::from($tierSlug),
-        ];
-    }
     $tierFolderAlternation = implode(
         '|',
         array_map(static fn(string $f): string => preg_quote($f, '#'), array_keys($allFolderTierMap))
@@ -179,7 +163,6 @@ if (!$isInstalled && !$isAssetsPath) {
             }
         }
 
-        // Return 404 immediately if request targets an uninstalled tier folder or API prefix
         foreach (array_keys($allFolderTierMap) as $candidateFolder) {
             $pfx = '/' . $candidateFolder;
             $targetsCandidate = $safeRelPath === $pfx
@@ -204,14 +187,10 @@ if (!$isInstalled && !$isAssetsPath) {
                 if ($cleanHost !== '' && $cleanHost === $reqHost && isset($folderTierMap[$tierKey])) {
                     $matchedTier = true;
                     $info = $folderTierMap[$tierKey];
-                    $defaultSub = $info['tier']->isStorefront() ? '/' : ROUTE_DASHBOARD;
+                    $defaultSub = $info['exposesGuest'] ? '/' : ROUTE_DASHBOARD;
                     $subPath = $safeRelPath === '/' ? $defaultSub : $safeRelPath;
-                    if (
-                        preg_match($tierApiPrefixRegex, $subPath, $apiMatch)
-                        && $apiMatch[1] !== $tierKey
-                    ) {
-                        $response = $psr17Factory->createResponse(403)
-                            ->withHeader('Content-Type', CONTENT_TYPE_JSON);
+                    if (preg_match($tierApiPrefixRegex, $subPath, $apiMatch) && $apiMatch[1] !== $tierKey) {
+                        $response = $psr17Factory->createResponse(403)->withHeader('Content-Type', CONTENT_TYPE_JSON);
                         $response->getBody()->write(BODY_CROSS_TIER_API_MISMATCH);
                         break;
                     }
@@ -220,7 +199,7 @@ if (!$isInstalled && !$isAssetsPath) {
                     }
                     $request = $request->withUri($request->getUri()->withPath($subPath))
                         ->withAttribute('base_path', '')
-                        ->withAttribute('tier', $info['tier']->value);
+                        ->withAttribute('tier', $info['profile']);
                     break;
                 }
             }
@@ -233,14 +212,10 @@ if (!$isInstalled && !$isAssetsPath) {
                 if ($safeRelPath === $prefix || str_starts_with($safeRelPath, $prefix . '/')) {
                     $matchedTier = true;
                     $trimmed = substr($safeRelPath, strlen($prefix));
-                    $defaultSubPath = $info['tier']->isStorefront() ? '/' : ROUTE_DASHBOARD;
+                    $defaultSubPath = $info['exposesGuest'] ? '/' : ROUTE_DASHBOARD;
                     $subPath = ($trimmed === '' || $trimmed === '/') ? $defaultSubPath : $trimmed;
-                    if (
-                        preg_match($tierApiPrefixRegex, $subPath, $apiMatch)
-                        && $apiMatch[1] !== $folder
-                    ) {
-                        $response = $psr17Factory->createResponse(403)
-                            ->withHeader('Content-Type', CONTENT_TYPE_JSON);
+                    if (preg_match($tierApiPrefixRegex, $subPath, $apiMatch) && $apiMatch[1] !== $folder) {
+                        $response = $psr17Factory->createResponse(403)->withHeader('Content-Type', CONTENT_TYPE_JSON);
                         $response->getBody()->write(BODY_CROSS_TIER_API_MISMATCH);
                         break;
                     }
@@ -249,7 +224,7 @@ if (!$isInstalled && !$isAssetsPath) {
                     }
                     $request = $request->withUri($request->getUri()->withPath($subPath))
                         ->withAttribute('base_path', $prefix)
-                        ->withAttribute('tier', $info['tier']->value);
+                        ->withAttribute('tier', $info['profile']);
                     break;
                 }
             }
@@ -261,7 +236,7 @@ if (!$isInstalled && !$isAssetsPath) {
                 ?? $_ENV['AMMONLY_APP_PROFILE']
                 ?? (getenv('AMMONLY_APP_PROFILE') ?: '')
             )));
-            $inferredTier = isset($folderTierMap[$envProfile]) ? $folderTierMap[$envProfile] : null;
+            $inferredTier = $folderTierMap[$envProfile] ?? null;
             if (
                 $inferredTier === null
                 && preg_match($tierApiPrefixRegex, $safeRelPath, $m)
@@ -275,11 +250,10 @@ if (!$isInstalled && !$isAssetsPath) {
                 && preg_match($tierApiPrefixRegex, $safeRelPath, $apiMatch)
                 && $apiMatch[1] !== $inferredTier['profile']
             ) {
-                $response = $psr17Factory->createResponse(403)
-                    ->withHeader('Content-Type', CONTENT_TYPE_JSON);
+                $response = $psr17Factory->createResponse(403)->withHeader('Content-Type', CONTENT_TYPE_JSON);
                 $response->getBody()->write(BODY_CROSS_TIER_API_MISMATCH);
             } elseif ($inferredTier !== null) {
-                $request = $request->withAttribute('tier', $inferredTier['tier']->value);
+                $request = $request->withAttribute('tier', $inferredTier['profile']);
             }
 
             $isAsyncOrModal = $safeRelPath === '/htmx'
@@ -297,17 +271,16 @@ if (!$isInstalled && !$isAssetsPath) {
                 }
                 $baseAttr = $routingMode === 'subdomains' ? '' : ('/' . $inferredTier['profile']);
                 $request = $request->withAttribute('base_path', $baseAttr)
-                    ->withAttribute('tier', $inferredTier['tier']->value);
+                    ->withAttribute('tier', $inferredTier['profile']);
             }
         }
 
         if (!$matchedTier && !isset($response)) {
             if ($safeRelPath === '/install' || str_starts_with($safeRelPath, '/install/')) {
-                $response = $psr17Factory->createResponse(404)
-                    ->withHeader('Content-Type', CONTENT_TYPE_TEXT_PLAIN);
+                $response = $psr17Factory->createResponse(404)->withHeader('Content-Type', CONTENT_TYPE_TEXT_PLAIN);
                 $response->getBody()->write('404 Not Found');
             } else {
-                $firstEnabled = array_key_first($folderTierMap) ?? 'panel';
+                $firstEnabled = array_key_first($folderTierMap) ?? AppTier::controlPlane()->folderName();
                 $targetPrefix = $inferredTier !== null ? ('/' . $inferredTier['profile']) : ('/' . $firstEnabled);
                 $isApiPath = $safeRelPath === '/api' || str_starts_with($safeRelPath, '/api/');
                 if ($safeRelPath === '/' || $safeRelPath === ROUTE_DASHBOARD) {

@@ -176,7 +176,7 @@ final readonly class SyncSharedWithBuilder
         array $targetEntityContext,
     ): array {
         $out = $this->collectPrimaryContact($sourceTier, $targetTier, $sourceRecord, $targetEntityContext);
-        if (strtolower($sourceTier) === 'crm' && $sourceModule === 'tickets' && !empty($sourceRecord['id'])) {
+        if (strtolower($sourceTier) === 'workspace' && $sourceModule === 'tickets' && !empty($sourceRecord['id'])) {
             $out = array_merge($out, $this->lookup->fetchCrmTicketLinkedContacts((int) $sourceRecord['id']));
         }
 

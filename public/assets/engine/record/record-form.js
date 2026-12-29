@@ -10,21 +10,12 @@
 (function (root) {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "") : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     function setSubmitButtonLoading(submitBtn, isLoading) {
         if (!submitBtn) return;
-        submitBtn.disabled = isLoading;
-        if (isLoading) {
-            submitBtn.dataset.originalHtml = submitBtn.innerHTML;
-            submitBtn.innerHTML = `<span class="spinner-border spinner-border-sm me-1" role="status"></span> `
-                + `${__t("Saving...")}`;
-        } else if (submitBtn.dataset.originalHtml) {
-            submitBtn.innerHTML = submitBtn.dataset.originalHtml;
-        }
+        if (isLoading) globalThis.AmmonlyDom.setButtonBusy(submitBtn, __t("Saving..."));
+        else globalThis.AmmonlyDom.restoreButton(submitBtn);
     }
 
     /**
@@ -221,26 +212,17 @@
     function markFormDirty(form) {
         if (!isFormDirty) {
             isFormDirty = true;
-            const badge = form.querySelector('.engine-dirty-badge');
-            if (badge) {
-                badge.classList.remove('d-none');
-            }
+            form.querySelector(".engine-dirty-badge")?.classList.remove("d-none");
         }
     }
 
     function clearFormDirty(form) {
         isFormDirty = false;
-        const badge = form?.querySelector?.('.engine-dirty-badge');
-        if (badge) {
-            badge.classList.add('d-none');
-        }
+        form?.querySelector?.(".engine-dirty-badge")?.classList.add("d-none");
     }
 
     globalThis.addEventListener("beforeunload", (e) => {
-        if (isFormDirty) {
-            e.preventDefault();
-            e.returnValue = "";
-        }
+        if (isFormDirty) { e.preventDefault(); e.returnValue = ""; }
     });
 
     /**

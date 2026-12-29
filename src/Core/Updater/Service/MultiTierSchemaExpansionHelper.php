@@ -34,7 +34,7 @@ final class MultiTierSchemaExpansionHelper
         'mod_tax_rates_records', 'mod_tax_groups_records', 'mod_tax_group_items', 'mod_tax_rules_records',
         'mod_pdf_template_records', 'mod_pdf_template_versions_records', 'mod_pdf_queue_records',
         'mod_pdf_verification_records', 'mod_workflows_records', 'mod_workflow_runs_records',
-        'mod_checklist_records', 'rel_checklist_records', 'core_inventory_field_records',
+        'mod_checklist_records', 'rel_checklist_records', 'core_line_item_field_records',
         'core_record_co_owners', 'core_record_shared_emails', 'core_sharing_field_policies',
         'core_record_reads', 'core_grid_tab_records', 'core_external_id_map',
     ];
@@ -47,11 +47,11 @@ final class MultiTierSchemaExpansionHelper
             'mod_document_files_records',
             'mod_document_versions_records',
         ],
-        'quotes' => ['mod_quotes_inventory'],
-        'orders' => ['mod_orders_inventory'],
-        'carts' => ['mod_carts_inventory'],
-        'invoices' => ['mod_invoices_inventory'],
-        'cost_invoices' => ['mod_cost_invoices_inventory'],
+        'quotes' => ['mod_quotes_line_items'],
+        'orders' => ['mod_orders_line_items'],
+        'carts' => ['mod_carts_line_items'],
+        'invoices' => ['mod_invoices_line_items'],
+        'cost_invoices' => ['mod_cost_invoices_line_items'],
     ];
 
     /**
@@ -69,7 +69,7 @@ final class MultiTierSchemaExpansionHelper
         $allowedSet = array_fill_keys($targetPrefixes, true);
         $prefixGroup = implode('|', array_map(static fn(string $p): string => preg_quote($p, '/'), $allTierPrefixes));
         $prefixRegex = '/^(' . $prefixGroup . ')(.+)$/';
-        $sharedSet = self::detectSharedMultiTierSuffixes($tables, $prefixRegex);
+        $sharedSet = self::detectSharedMultiTierSuffixes($tables, $prefixRegex, count($allTierPrefixes));
         $moduleSuffixTargets = self::resolveModuleScopedSuffixTargets($targetPrefixes, $projectRoot);
 
         foreach (array_keys($tables) as $tableName) {
@@ -129,16 +129,8 @@ final class MultiTierSchemaExpansionHelper
                 continue;
             }
             foreach (self::MODULE_SCOPED_MULTI_TIER_SUFFIXES as $modName => $suffixes) {
-                $owns = \App\Core\Tier\Application\Policy\TierDescriptorCompatHelper::ownsTierModule(
-                    $desc->name,
-                    $modName,
-                    $projectRoot
-                );
-                $allows = \App\Core\Tier\Application\Policy\TierDescriptorCompatHelper::allowsModule(
-                    $desc,
-                    $modName,
-                    $projectRoot
-                );
+                $owns = TierRegistry::ownsTierModule($desc->name, $modName, $projectRoot);
+                $allows = $desc->allowsOperationalModule($modName);
                 if ($allows || $owns) {
                     foreach ($suffixes as $sfx) {
                         $map[$sfx][] = $desc->prefix;
@@ -204,13 +196,15 @@ final class MultiTierSchemaExpansionHelper
         string $tierTable,
     ): string {
         $rewritten = str_replace('`' . $sourceTable . '`', '`' . $tierTable . '`', $createSql);
+        $srcParsed = TierRegistry::parseTableName($sourceTable);
+        $dstParsed = TierRegistry::parseTableName($tierTable);
         $srcSep = strpos($sourceTable, '_');
         $dstSep = strpos($tierTable, '_');
-        if ($srcSep === false || $dstSep === false) {
+        $srcPrefix = $srcParsed['prefix'] ?? ($srcSep !== false ? substr($sourceTable, 0, $srcSep + 1) : '');
+        $dstPrefix = $dstParsed['prefix'] ?? ($dstSep !== false ? substr($tierTable, 0, $dstSep + 1) : '');
+        if ($srcPrefix === '' || $dstPrefix === '') {
             return $rewritten;
         }
-        $srcPrefix = substr($sourceTable, 0, $srcSep + 1);
-        $dstPrefix = substr($tierTable, 0, $dstSep + 1);
         $rewritten = str_replace(
             [self::FK_CONSTRAINT_PREFIX . $srcPrefix, 'REFERENCES `' . $srcPrefix],
             [self::FK_CONSTRAINT_PREFIX . $dstPrefix, 'REFERENCES `' . $dstPrefix],
@@ -233,9 +227,13 @@ final class MultiTierSchemaExpansionHelper
      * @param array<string, ParsedTable> $tables
      * @return array<string, bool>
      */
-    private static function detectSharedMultiTierSuffixes(array $tables, string $prefixRegex): array
-    {
+    private static function detectSharedMultiTierSuffixes(
+        array $tables,
+        string $prefixRegex,
+        int $registeredTierCount = 3,
+    ): array {
         $sharedSet = array_fill_keys(self::SHARED_MULTI_TIER_SUFFIXES, true);
+        $threshold = min(3, max(2, $registeredTierCount));
         $coreCounts = [];
         foreach (array_keys($tables) as $tableName) {
             if (preg_match($prefixRegex, $tableName, $m) === 1) {
@@ -243,7 +241,7 @@ final class MultiTierSchemaExpansionHelper
             }
         }
         foreach ($coreCounts as $suffix => $seenPrefixes) {
-            if (count($seenPrefixes) >= 4) {
+            if (count($seenPrefixes) >= $threshold) {
                 $sharedSet[$suffix] = true;
             }
         }

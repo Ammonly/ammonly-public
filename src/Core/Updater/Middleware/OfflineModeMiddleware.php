@@ -93,7 +93,7 @@ final readonly class OfflineModeMiddleware implements MiddlewareInterface
 
     private function hasPositiveStaffBypassCapability(ServerRequestInterface $request): bool
     {
-        if ($this->activeTier->isStorefront() || $this->permissionGuard === null) {
+        if ($this->activeTier->descriptor()->exposesGuestPlane() || $this->permissionGuard === null) {
             return false;
         }
 
@@ -141,7 +141,7 @@ final readonly class OfflineModeMiddleware implements MiddlewareInterface
         if (preg_match('#^/api/v1/(?:[a-z0-9_-]+/)?cluster/#', $path . '/') === 1) {
             return true;
         }
-        if ($this->activeTier->isStorefront()) {
+        if ($this->activeTier->descriptor()->exposesGuestPlane()) {
             return false;
         }
 

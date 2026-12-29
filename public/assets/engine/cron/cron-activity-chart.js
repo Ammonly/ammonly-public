@@ -58,7 +58,26 @@
                 instance?.resize();
             });
             ro.observe(canvas);
+            canvas._ammonlyResizeObserver = ro;
         }
+    }
+
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+        document.addEventListener("htmx:beforeCleanupElement", (event) => {
+            const target = event?.detail?.elt || event?.target;
+            if (!target) return;
+            const nodes = [
+                ...(target.dataset?.resizeObserved ? [target] : []),
+                ...(typeof target.querySelectorAll === "function"
+                    ? target.querySelectorAll("[data-resize-observed]")
+                    : []),
+            ];
+            for (const node of nodes) {
+                node._ammonlyResizeObserver?.disconnect();
+                delete node._ammonlyResizeObserver;
+                delete node.dataset.resizeObserved;
+            }
+        });
     }
 
     /**
@@ -190,7 +209,11 @@
 
         const avgEl = card.querySelector(".js-kpi-avg-duration");
         if (avgEl) {
-            avgEl.innerHTML = `${Number(summary.avg_duration_ms ?? 0)} <small class="fs-xs fw-normal">ms</small>`;
+            const dom = globalThis.AmmonlyDom;
+            dom.setChildren(avgEl, [
+                `${Number(summary.avg_duration_ms ?? 0)} `,
+                dom.el("small", "fs-xs fw-normal", ["ms"]),
+            ]);
         }
     }
 

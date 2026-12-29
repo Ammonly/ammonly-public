@@ -41,7 +41,7 @@
     line-height: 1.25;
     border-radius: 20px;
     box-shadow: 0 4px 14px rgba(214, 57, 57, 0.45);
-    z-index: 100;
+    z-index: var(--am-z-panel);
     pointer-events: none;
     white-space: nowrap;
     animation: engine-pointer-nudge 1.8s ease-in-out infinite;
@@ -194,7 +194,7 @@
 .engine-form-spotlight-active .engine-hero-title-group.is-invalid,
 .engine-form-spotlight-active .engine-hero-title-group:has(.is-invalid) {
     position: relative;
-    z-index: 10;
+    z-index: var(--am-z-elevated);
     opacity: 1;
     filter: none;
     box-shadow: 0 0 0 3px rgba(214, 57, 57, 0.35), 0 8px 24px rgba(214, 57, 57, 0.15);

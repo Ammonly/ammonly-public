@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Security\Http\SsrfGuard;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Shared\Http\SafeUriParser;
 use InvalidArgumentException;
 use PDO;
@@ -27,7 +28,26 @@ use PDO;
 final readonly class ClusterPeerTransportPolicy
 {
     public const string DEFAULT_ALLOWED_HTTP_HOSTS =
-        'localhost,127.0.0.1,::1,app_panel,app_helpdesk,app_crm,app_shop,ingress';
+        'localhost,127.0.0.1,::1,app_panel,app_workspace,app_cms,ingress';
+
+    public static function defaultAllowedHttpHostsCsv(): string
+    {
+        $tierHosts = [];
+        foreach (TierRegistry::names() as $name) {
+            $slug = strtolower(trim($name));
+            if ($slug !== '') {
+                $tierHosts[] = 'app_' . $slug;
+            }
+        }
+
+        return implode(',', array_values(array_unique([
+            'localhost',
+            '127.0.0.1',
+            '::1',
+            ...$tierHosts,
+            'ingress',
+        ])));
+    }
 
     public static function assertValidPeerBaseUrl(string $baseUrl, ?PDO $pdo = null): void
     {
@@ -65,7 +85,7 @@ final readonly class ClusterPeerTransportPolicy
         $raw = RuntimeSettingResolver::getString(
             'security.cluster_require_https_peers',
             $pdo,
-            AppTier::panel()->prefix(),
+            AppTier::controlPlane()->prefix(),
             '1'
         );
 
@@ -81,8 +101,8 @@ final readonly class ClusterPeerTransportPolicy
         $rawList = RuntimeSettingResolver::getString(
             'security.cluster_allowed_http_hosts',
             $pdo,
-            AppTier::panel()->prefix(),
-            self::DEFAULT_ALLOWED_HTTP_HOSTS
+            AppTier::controlPlane()->prefix(),
+            self::defaultAllowedHttpHostsCsv()
         );
         $allowed = [];
         foreach (explode(',', $rawList) as $entry) {

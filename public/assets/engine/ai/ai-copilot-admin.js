@@ -29,10 +29,14 @@
     };
 
     const apiCall = async (path, method = "GET", body = null) => {
-        const base = (document.body?.dataset.basePath || "").replace(/\/$/, "");
-        const appTier = document.body?.dataset.appTier || "panel";
+        const rawEndpoint = `/api/v1${path}`;
+        const url = globalThis.AmmonlyUtils?.prefixPath
+            ? globalThis.AmmonlyUtils.prefixPath(rawEndpoint)
+            : `${(document.body?.dataset?.basePath || "").replace(/\/$/, "")}${rawEndpoint}`;
+        const resolvedTier = globalThis.AmmonlyUtils?.resolveActiveTierSlug?.();
+        const appTier = resolvedTier || document.body?.dataset?.appTier || "panel";
         const headers = { "X-App-Tier": appTier, "X-Target-Tier": resolveManagedTier() };
-        const res = await globalThis.AmmonlyApiClient.raw(`${base}/api/v1${path}`, { method, headers, body });
+        const res = await globalThis.AmmonlyApiClient.raw(url, { method, headers, body });
         const json = await res.json().catch(() => ({ success: false }));
         return { ok: res.ok && json.success !== false, json };
     };

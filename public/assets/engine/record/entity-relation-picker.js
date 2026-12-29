@@ -98,7 +98,7 @@
                     const fetchUrl = `${urlToUse}${separator}q=${encodeURIComponent(query)}&limit=20`;
 
                     globalThis.AmmonlyApiClient.raw(fetchUrl, {
-                        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                        headers: { 'Accept': 'application/json' }
                     })
                         .then(res => res.json())
                         .then(result => {

@@ -78,7 +78,7 @@ final readonly class TierAiContextCompiler
         array $priorTurns = [],
         array $pageContext = [],
         ?array $fetchedApiObservation = null,
-        string $locale = 'pl',
+        string $locale = 'en',
     ): LlmCompletionRequest {
         $tier = $config->tier;
         $schema = $this->resolveEffectiveSchema($config);
@@ -107,7 +107,7 @@ final readonly class TierAiContextCompiler
             '{{ current_tier_label }}' => $tier->label(),
             '{{ current_module }}'     => $curModule !== '' ? $curModule : 'none',
             '{{ current_record_id }}'  => $curRecId,
-            '{{ user_locale }}'        => $locale !== '' ? $locale : 'pl',
+            '{{ user_locale }}'        => $locale !== '' ? $locale : 'en',
         ]);
 
         $atlas = $this->atlasCompiler->compileAtlas($tier, $humanContext, $policy, $curModule);

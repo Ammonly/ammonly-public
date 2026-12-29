@@ -9,11 +9,13 @@ namespace App\Core\ModuleBuilder\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Domain\Model\UiTypeId;
 use App\Core\Engine\Infrastructure\Schema\RecordScopeIndex;
 use App\Core\ModuleBuilder\Domain\Exception\ModuleBuilderException;
 use App\Core\ModuleBuilder\Domain\Model\ModuleDefinitionDto;
 use App\Core\ModuleBuilder\Domain\Model\ModuleFieldDto;
 use App\Core\Sync\Domain\Policy\SharedRecordPolicy;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 
 /**
@@ -38,17 +40,12 @@ final readonly class PhysicalTableDdlBuilder
         'id', 'created_at', 'updated_at', 'created_by', 'owner', 'co_owners', 'is_shared', 'special_access',
     ];
 
-    private const array NON_PHYSICAL_UITYPES = [
-        'virtual_composite', 'composite_field', '1010',
-        'relation_mm_badges', '7010',
-        'virtual_relation_omnibox', '7011',
-        'favorite', '5002',
-    ];
-
     public function isNonPhysicalField(ModuleFieldDto $field): bool
     {
-        return in_array(strtolower($field->uitypeName), self::NON_PHYSICAL_UITYPES, true)
-            || in_array((int) ($field->uitypeId ?? 0), [1010, 5002, 7010, 7011], true);
+        $byId = UiTypeId::tryFrom((int) ($field->uitypeId ?? 0));
+        $resolved = $byId ?? UiTypeId::tryFromSlugOrCode($field->uitypeName);
+
+        return $resolved !== null && !$resolved->isPhysicalColumn();
     }
 
     private const string SQL_TYPE_PATTERN =
@@ -73,8 +70,11 @@ final readonly class PhysicalTableDdlBuilder
     }
 
     /** Builds the CREATE TABLE DDL statement for a module base table. */
-    public function buildCreateTableDdl(ModuleDefinitionDto $definition, bool $isSqlite, PDO $pdo): string
-    {
+    public function buildCreateTableDdl(
+        ModuleDefinitionDto $definition,
+        bool $isSqlite,
+        PDO|\Closure|null $pdo = null,
+    ): string {
         $tableName = $definition->basicInfo->tableName;
         $this->assertValidBaseTableName($tableName);
 
@@ -262,11 +262,17 @@ final readonly class PhysicalTableDdlBuilder
     public function buildCoOwnerConstraintToken(string $tableName): string
     {
         $lower = strtolower($tableName);
-        $tierCode = preg_match('/^([a-z]+)_/', $lower, $m) === 1 ? substr($m[1], 0, 2) : 'g';
-        $stripped = preg_replace('/^[a-z]+_(?:mod_)?/', '', $lower) ?? $lower;
-        $stripped = preg_replace('/_records$/', '', $stripped) ?? $stripped;
-        $slug = trim(substr(preg_replace('/[^a-z0-9_]/', '', $stripped) ?? '', 0, 10), '_');
+        $parsed = TierRegistry::parseTableName($lower);
+        $prefix = $parsed !== null ? $parsed['prefix'] : TierRegistry::extractTablePrefix($lower);
+        $tierCode = $prefix !== null ? rtrim($prefix, '_') : 'g';
+        $rest = $prefix !== null ? substr($lower, strlen($prefix)) : $lower;
+        if (str_starts_with($rest, 'mod_')) {
+            $rest = substr($rest, 4);
+        }
+        $stripped = preg_replace('/_records$/', '', $rest) ?? $rest;
         $hash = substr(hash('sha256', $lower), 0, 8);
+        $maxSlugLen = min(10, max(1, 23 - strlen($tierCode) - strlen($hash) - 2));
+        $slug = trim(substr(preg_replace('/[^a-z0-9_]/', '', $stripped) ?? '', 0, $maxSlugLen), '_');
 
         return $slug !== '' ? "{$tierCode}_{$slug}_{$hash}" : "{$tierCode}_{$hash}";
     }
@@ -274,8 +280,11 @@ final readonly class PhysicalTableDdlBuilder
     /**
      * Formats physical column definition string with strict identifier and SQL type validation.
      */
-    public function buildColumnDefinition(ModuleFieldDto $field, bool $isSqlite, PDO $pdo): string
-    {
+    public function buildColumnDefinition(
+        ModuleFieldDto $field,
+        bool $isSqlite,
+        PDO|\Closure|null $pdo = null,
+    ): string {
         $name = $field->fieldKey;
         if (!SqlIdentifierValidator::isValid($name)) {
             throw new ModuleBuilderException("Invalid column identifier: {$name}");
@@ -284,7 +293,12 @@ final readonly class PhysicalTableDdlBuilder
 
         $defaultClause = '';
         if ($field->defaultValue !== null && $field->defaultValue !== '') {
-            $defaultClause = ' DEFAULT ' . $pdo->quote($field->defaultValue);
+            $quoted = match (true) {
+                $pdo instanceof PDO => (string) $pdo->quote($field->defaultValue),
+                $pdo instanceof \Closure => (string) $pdo($field->defaultValue),
+                default => "'" . str_replace("'", "''", $field->defaultValue) . "'",
+            };
+            $defaultClause = ' DEFAULT ' . $quoted;
         }
 
         return sprintf($isSqlite ? '"%s" %s NULL%s' : '`%s` %s NULL%s', $name, $sqlType, $defaultClause);

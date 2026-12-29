@@ -55,17 +55,17 @@ final readonly class SqlPersistentTierVaultQueryRepository
 
         $projections = [];
         $specs = [
-            ['orders', 'crm_order_id', ['contact_email', 'email']],
-            ['quotes', 'crm_quote_id', ['contact_email', 'email']],
-            ['invoices', 'crm_invoice_id', ['buyer_email', 'contact_email', 'email']],
-            ['contracts', 'crm_contract_id', ['contact_email', 'email']],
-            ['projects', 'crm_project_id', ['contact_email', 'email']],
-            ['tickets', 'crm_ticket_id', ['requester_email', 'contact_email', 'email']],
-            ['inquiries', 'crm_inquiry_id', ['requester_email', 'email']],
-            ['newsletter', null, ['email']],
+            ['orders', ['contact_email', 'email']],
+            ['quotes', ['contact_email', 'email']],
+            ['invoices', ['buyer_email', 'contact_email', 'email']],
+            ['contracts', ['contact_email', 'email']],
+            ['projects', ['contact_email', 'email']],
+            ['tickets', ['requester_email', 'contact_email', 'email']],
+            ['inquiries', ['requester_email', 'email']],
+            ['newsletter', ['email']],
         ];
-        foreach ($specs as [$mod, $corrCol, $emailCols]) {
-            if ($filter !== null && !isset($filter[$mod]) && !isset($filter['shop_' . $mod])) {
+        foreach ($specs as [$mod, $emailCols]) {
+            if ($filter !== null && !isset($filter[$mod]) && !isset($filter['cms_' . $mod])) {
                 continue;
             }
             $rows = $this->fetchScopedModuleRows($persistentTier, $mod, $cleanEmail, $identity, $emailCols, $cap);
@@ -82,7 +82,6 @@ final readonly class SqlPersistentTierVaultQueryRepository
                         $persistentTier,
                         $mod,
                         $row,
-                        $corrCol,
                         $sourceActorId,
                         $cleanEmail
                     ),
@@ -239,12 +238,11 @@ final readonly class SqlPersistentTierVaultQueryRepository
         AppTier $persistentTier,
         string $module,
         array $row,
-        ?string $correlationCol,
         int $sourceActorId,
         string $email,
     ): array {
         $srcId = (int) ($row['id'] ?? 0);
-        $crmProdId = isset($row['product_id']) ? (int) $row['product_id'] : 0;
+        $sourceProdId = isset($row['product_id']) ? (int) $row['product_id'] : 0;
         unset(
             $row['id'],
             $row['contact_id'],
@@ -253,9 +251,6 @@ final readonly class SqlPersistentTierVaultQueryRepository
             $row['api_key_hash'],
             $row['mfa_secret']
         );
-        if ($correlationCol !== null && $srcId > 0) {
-            $row[$correlationCol] = $srcId;
-        }
         if (isset($row['currency']) && trim((string) $row['currency']) === '') {
             unset($row['currency']);
         }
@@ -263,7 +258,7 @@ final readonly class SqlPersistentTierVaultQueryRepository
             $row = $this->normalizeProjectedOrderFields($row);
         } elseif ($module === 'inquiries') {
             $row = $this->normalizeProjectedInquiryFields(
-                $persistentTier, $row, $srcId, $crmProdId, $sourceActorId, $email
+                $persistentTier, $row, $srcId, $sourceProdId, $sourceActorId, $email
             );
         } elseif ($module === 'newsletter') {
             $row['form_key'] ??= 'newsletter';
@@ -272,7 +267,6 @@ final readonly class SqlPersistentTierVaultQueryRepository
             $row['newsletter_status'] ??= $row['submission_status'];
         }
         $row['user_id'] = $sourceActorId;
-        $row['shop_user_id'] = $sourceActorId;
         $row['customer_user_id'] = $sourceActorId;
         $row['contact_email'] ??= $email;
         $row['owner'] = $sourceActorId > 1 ? $sourceActorId : 1;
@@ -289,7 +283,7 @@ final readonly class SqlPersistentTierVaultQueryRepository
         AppTier $persistentTier,
         array $row,
         int $srcId,
-        int $crmProductId,
+        int $sourceProductId,
         int $sourceActorId,
         string $email,
     ): array {
@@ -310,10 +304,10 @@ final readonly class SqlPersistentTierVaultQueryRepository
         $row['customer_last_name'] = $ln !== '' ? $ln : null;
         $row['customer_name'] = $fullName !== '' ? $fullName : $email;
         $row['customer_phone'] = $row['requester_phone'] ?? null;
-        $row['source'] = trim((string) ($row['inquiry_source'] ?? 'shop_pdp')) ?: 'shop_pdp';
+        $row['source'] = trim((string) ($row['inquiry_source'] ?? 'cms_pdp')) ?: 'cms_pdp';
         $row['status'] = $mappedSt;
         $row['last_message_at'] = substr((string) ($row['updated_at'] ?? gmdate('Y-m-d H:i:s')), 0, 19);
-        $row['_crm_product_id'] = $crmProductId > 0 ? $crmProductId : null;
+        $row['_product_sku'] = $this->resolvePersistentProductSku($persistentTier, $sourceProductId);
         $messages = (new SqlPersistentShareGrantRepository($this->pdo))
             ->fetchPublicInquiryMessages($persistentTier, $srcId);
         if ($messages === [] && trim((string) ($row['question_body'] ?? '')) !== '') {
@@ -356,5 +350,20 @@ final readonly class SqlPersistentTierVaultQueryRepository
         $row['shipping_address'] ??= $row['recipient_snapshot_json'] ?? '{}';
 
         return $row;
+    }
+
+    private function resolvePersistentProductSku(AppTier $persistentTier, int $productId): ?string
+    {
+        $prodTbl = $persistentTier->moduleTable('products');
+        if ($productId <= 0 || !SqlTableSchemaHelper::hasColumn($this->pdo, $prodTbl, 'sku')) {
+            return null;
+        }
+        $quoted = SqlIdentifierValidator::quote($prodTbl);
+        $stmt = $this->pdo->prepare("SELECT `sku` FROM {$quoted} WHERE `id` = :id LIMIT 1");
+        $stmt->execute([':id' => $productId]);
+        $sku = trim((string) ($stmt->fetchColumn() ?: ''));
+        $stmt->closeCursor();
+
+        return $sku !== '' ? $sku : null;
     }
 }

@@ -35,14 +35,14 @@ interface NumberFormatterInterface
      * Formats a monetary amount according to regional placement, symbol/code and separators.
      *
      * @param float|int|string|null $value Raw monetary amount.
-     * @param string $currency Currency ISO code (e.g. 'PLN', 'EUR', 'USD').
+     * @param string $currency Currency ISO code (empty string formats amount without currency label).
      * @param int|null $decimals Optional precision override.
      * @param UserNumberFormatSettings|null $settings Optional explicit formatting settings.
      * @return string Formatted currency string.
      */
     public function formatCurrency(
         float|int|string|null $value,
-        string $currency = 'PLN',
+        string $currency = '',
         ?int $decimals = null,
         ?UserNumberFormatSettings $settings = null
     ): string;

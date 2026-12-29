@@ -35,10 +35,10 @@ return [
             'mapping_name'          => 'Inquiry to Opportunity',
             'action_code'           => 'convert_inquiry_to_opportunity',
             'duplicate_guard_field' => 'opportunity_id',
-            'copy_inventory_items'  => false,
+            'copy_line_items'       => false,
             'redirect_base'         => $routeOpportunities,
             'mapping_rules'         => [
-                'copy_inventory_items' => false,
+                'copy_line_items' => false,
                 'fields' => [
                     ['source_field' => 'subject', 'target_field' => 'subject', 'type' => 'copy'],
                     ['source_field' => 'company_id', 'target_field' => 'company_id', 'type' => 'copy'],
@@ -58,10 +58,10 @@ return [
             'mapping_name'          => 'Cart to Opportunity',
             'action_code'           => 'convert_cart_to_opportunity',
             'duplicate_guard_field' => 'opportunity_id',
-            'copy_inventory_items'  => true,
+            'copy_line_items'       => true,
             'redirect_base'         => $routeOpportunities,
             'mapping_rules'         => [
-                'copy_inventory_items' => true,
+                'copy_line_items' => true,
                 'fields' => [
                     ['source_field' => 'subject', 'target_field' => 'subject', 'type' => 'copy'],
                     ['source_field' => 'company_id', 'target_field' => 'company_id', 'type' => 'copy'],
@@ -84,10 +84,10 @@ return [
             'mapping_name'          => 'Cart to Quote',
             'action_code'           => 'convert_cart_to_quote',
             'duplicate_guard_field' => 'quote_id',
-            'copy_inventory_items'  => true,
+            'copy_line_items'       => true,
             'redirect_base'         => '/quotes',
             'mapping_rules'         => [
-                'copy_inventory_items' => true,
+                'copy_line_items' => true,
                 'fields' => [
                     ['source_field' => 'subject', 'target_field' => 'subject', 'type' => 'copy'],
                     ['source_field' => 'company_id', 'target_field' => 'company_id', 'type' => 'copy'],
@@ -113,10 +113,10 @@ return [
             'mapping_name'          => 'Cart to Order',
             'action_code'           => 'convert_cart_to_order',
             'duplicate_guard_field' => 'order_id',
-            'copy_inventory_items'  => true,
+            'copy_line_items'       => true,
             'redirect_base'         => '/orders',
             'mapping_rules'         => [
-                'copy_inventory_items' => true,
+                'copy_line_items' => true,
                 'fields' => [
                     ['source_field' => 'subject', 'target_field' => 'subject', 'type' => 'copy'],
                     ['source_field' => 'company_id', 'target_field' => 'company_id', 'type' => 'copy'],
@@ -145,10 +145,10 @@ return [
             'mapping_name'          => 'Quote to Order',
             'action_code'           => 'convert_to_order',
             'duplicate_guard_field' => null,
-            'copy_inventory_items'  => true,
+            'copy_line_items'       => true,
             'redirect_base'         => '/orders',
             'mapping_rules'         => [
-                'copy_inventory_items' => true,
+                'copy_line_items' => true,
                 'fields' => [
                     ['source_field' => 'subject', 'target_field' => 'subject', 'type' => 'copy'],
                     ['source_field' => 'opportunity_id', 'target_field' => 'opportunity_id', 'type' => 'copy'],
@@ -180,10 +180,10 @@ return [
             'mapping_name'          => 'Opportunity to Quote',
             'action_code'           => 'convert_opportunity_to_quote',
             'duplicate_guard_field' => null,
-            'copy_inventory_items'  => true,
+            'copy_line_items'       => true,
             'redirect_base'         => '/quotes',
             'mapping_rules'         => [
-                'copy_inventory_items' => true,
+                'copy_line_items' => true,
                 'fields' => [
                     ['source_field' => 'subject', 'target_field' => 'subject', 'type' => 'copy'],
                     ['source_field' => 'company_id', 'target_field' => 'company_id', 'type' => 'copy'],
@@ -204,10 +204,10 @@ return [
             'mapping_name'          => 'Ticket to Knowledge Base Article',
             'action_code'           => 'kb_publish_from_ticket',
             'duplicate_guard_field' => null,
-            'copy_inventory_items'  => false,
+            'copy_line_items'       => false,
             'redirect_base'         => '/knowledge-base',
             'mapping_rules'         => [
-                'copy_inventory_items' => false,
+                'copy_line_items' => false,
                 'fields' => [
                     ['source_field' => 'subject', 'target_field' => 'title', 'type' => 'copy'],
                     ['source_field' => 'description', 'target_field' => 'symptom_description', 'type' => 'copy'],
@@ -231,7 +231,7 @@ return [
             'mapping_name'          => 'Email to Service Ticket',
             'action_code'           => 'webmail_create_record',
             'duplicate_guard_field' => 'ticket_id',
-            'copy_inventory_items'  => false,
+            'copy_line_items'       => false,
             'redirect_base'         => '/tickets',
             'mapping_rules'         => [
                 'prefix_field'      => 'ticket_no',
@@ -261,7 +261,7 @@ return [
             'mapping_name'          => 'Email to Contact',
             'action_code'           => 'webmail_create_record',
             'duplicate_guard_field' => 'contact_id',
-            'copy_inventory_items'  => false,
+            'copy_line_items'       => false,
             'redirect_base'         => '/contacts',
             'mapping_rules'         => [
                 'prefix_field'     => 'contact_no',
@@ -285,7 +285,7 @@ return [
             'mapping_name'          => 'Email to Company',
             'action_code'           => 'webmail_create_record',
             'duplicate_guard_field' => 'company_id',
-            'copy_inventory_items'  => false,
+            'copy_line_items'       => false,
             'redirect_base'         => '/companies',
             'mapping_rules'         => [
                 'prefix_field'     => 'company_no',
@@ -307,7 +307,7 @@ return [
             'mapping_name'          => 'Email to Opportunity',
             'action_code'           => 'webmail_create_record',
             'duplicate_guard_field' => 'opportunity_id',
-            'copy_inventory_items'  => false,
+            'copy_line_items'       => false,
             'redirect_base'         => $routeOpportunities,
             'mapping_rules'         => [
                 'prefix_field'     => 'opportunity_number',
@@ -333,7 +333,7 @@ return [
             'mapping_name'          => 'Email to Project Task',
             'action_code'           => 'webmail_create_record',
             'duplicate_guard_field' => 'task_id',
-            'copy_inventory_items'  => false,
+            'copy_line_items'       => false,
             'redirect_base'         => '/project-tasks',
             'mapping_rules'         => [
                 'prefix_field'     => 'internal_number',
@@ -352,13 +352,13 @@ return [
             'target_module_id'      => 70,
             'source_module_name'    => 'orders',
             'target_module_name'    => 'invoices',
-            'mapping_name'          => 'Order to Sales Invoice (CRM)',
+            'mapping_name'          => 'Order to Sales Invoice (Workspace)',
             'action_code'           => 'generate_invoice_from_order',
             'duplicate_guard_field' => null,
-            'copy_inventory_items'  => true,
+            'copy_line_items'       => true,
             'redirect_base'         => '/invoices',
             'mapping_rules'         => [
-                'copy_inventory_items'          => true,
+                'copy_line_items'               => true,
                 'polymorphic_source_link_field' => 'sales_document_ref',
                 'fields' => [
                     ['source_field' => 'id', 'target_field' => 'order_id', 'type' => 'copy'],

@@ -165,14 +165,15 @@ final class GoogleTagPluginBlock implements BlockInterface, RequestMemoryResetta
         }
         $globals = $this->twig !== null ? $this->twig->getGlobals() : [];
         $tier = strtolower(trim((string) ($options['active_tier'] ?? $globals['active_tier'] ?? '')));
-        if ($tier === AppTier::shop()->value) {
+        $tierObj = $tier !== '' ? AppTier::tryFromProfile($tier) : null;
+        if ($tierObj !== null && $tierObj->hasCapability('cms')) {
             return true;
         }
         $profile = defined('AMMONLY_APP_PROFILE')
             ? (string) constant('AMMONLY_APP_PROFILE')
             : (string) ($_SERVER['AMMONLY_APP_PROFILE'] ?? ($_ENV['AMMONLY_APP_PROFILE'] ?? ''));
 
-        return strtolower(trim($profile)) === AppTier::shop()->value;
+        return AppTier::tryFromProfile(strtolower(trim($profile)))?->hasCapability('cms') === true;
     }
 
     /**
@@ -213,10 +214,10 @@ final class GoogleTagPluginBlock implements BlockInterface, RequestMemoryResetta
      */
     private function extractConsentState(array $options): array
     {
-        $privacy = is_array($options['shop_privacy'] ?? null) ? $options['shop_privacy'] : [];
+        $privacy = is_array($options['cms_privacy'] ?? null) ? $options['cms_privacy'] : [];
         if ($privacy === [] && $this->twig !== null) {
             $globals = $this->twig->getGlobals();
-            $privacy = is_array($globals['shop_privacy'] ?? null) ? $globals['shop_privacy'] : [];
+            $privacy = is_array($globals['cms_privacy'] ?? null) ? $globals['cms_privacy'] : [];
         }
 
         return is_array($privacy['consent'] ?? null) ? $privacy['consent'] : [];

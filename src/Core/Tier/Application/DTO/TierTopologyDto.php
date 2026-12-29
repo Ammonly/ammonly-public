@@ -48,11 +48,10 @@ final readonly class TierTopologyDto
     {
         $tierDesc = \App\Core\Tier\Domain\Service\TierRegistry::descriptor($tier->value);
         $desc = match ($tier->value) {
-            'panel'    => 'Global Panel Management Console: administration, identity, and topology',
-            'helpdesk' => 'Customer Service & Helpdesk Portal: ticketing, communication, and support',
-            'crm'      => 'End-User SaaS CRM Business Application: sales, operations, and inventory',
-            'shop'     => 'Online E-commerce Storefront: catalog, cart, checkout, B2B/B2C purchasing',
-            default    => $tierDesc !== null ? $tierDesc->description : '',
+            'panel'     => 'Global Panel Control Plane: administration, identity, and topology',
+            'workspace' => 'Operational Workspace Business Application: sales, projects, support, and accounting',
+            'cms'       => 'Public CMS & E-Commerce Application: pages, catalog, cart, and customer orders',
+            default     => $tierDesc !== null ? $tierDesc->description : '',
         };
 
         $base = AppUrlResolver::resolveBaseUrl(null, false);
@@ -82,9 +81,8 @@ final readonly class TierTopologyDto
     {
         $id = (int) ($row['id'] ?? $row['tier_id'] ?? 1);
         $def = self::fromTier(AppTier::fromTierId($id));
-        $isActive = (bool) ($row['is_active'] ?? true);
-        $specialAccess = self::resolveSpecialAccess($row, $isActive);
-        $effectiveActive = $isActive && $specialAccess === 1;
+        $specialAccess = isset($row['special_access']) ? (int) $row['special_access'] : 1;
+        $effectiveActive = $specialAccess === 1;
 
         return new self(
             id: $id,
@@ -111,16 +109,6 @@ final readonly class TierTopologyDto
             isSearchIndexable: !empty($row['is_search_indexable']),
             residencyMode: self::nonEmptyString($row, 'residency_mode') ?? $def->residencyMode,
         );
-    }
-
-    /** @param array<string, mixed> $row */
-    private static function resolveSpecialAccess(array $row, bool $isActive): int
-    {
-        if (isset($row['special_access'])) {
-            return (int) $row['special_access'];
-        }
-
-        return $isActive ? 1 : 0;
     }
 
     /** @param array<string, mixed> $row */

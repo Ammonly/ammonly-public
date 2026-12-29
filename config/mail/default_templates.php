@@ -8,7 +8,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 /**
  * Declarative pre-DB / unit-test fallback catalog for `#22 mail_templates`
- * (`*_mod_mail_template_records` across Panel, CRM, Helpdesk, and Shop).
+ * (`*_mod_mail_template_records` across Panel, Workspace, and CMS).
  *
  * Runtime source of truth is always the database; this file provides deterministic defaults
  * before DB hydration or in minimal unit-test schemas without `mod_mail_template_records`.
@@ -16,11 +16,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
  * @return array<string, array<string, array{subject: string, body_html: string, body_text: string}>>
  */
 $calendarTemplates = require __DIR__ . '/calendar_templates.php';
-$shopTemplates = require __DIR__ . '/shop_templates.php';
+$cmsTemplates = require __DIR__ . '/cms_templates.php';
 $docShareSubject = '{{ doc_label }}{% if company_name %} - {{ company_name }}{% endif %}';
 $docShareSuffix = '{% if company_name %}: <strong>{{ doc_label }}</strong>{% endif %}.<br><br>';
 
-return array_merge($calendarTemplates, $shopTemplates, [
+return array_merge($calendarTemplates, $cmsTemplates, [
     'PASSWORD_RESET' => [
         'en' => [
             'subject'   => 'Password Reset Request for {{ app_name }}',
@@ -138,7 +138,7 @@ return array_merge($calendarTemplates, $shopTemplates, [
             'body_html' => '<p>Hello {{ contact_name }},</p>'
                 . '<p>We confirm that <strong>{{ email }}</strong> has been unsubscribed from the '
                 . '<strong>{{ app_name }}</strong> newsletter.</p>'
-                . '<p>You can subscribe again at any time on our storefront.</p>',
+                . '<p>You can subscribe again at any time on our website.</p>',
             'body_text' => "Hello {{ contact_name }},\n\nWe confirm that {{ email }} has been unsubscribed "
                 . 'from the {{ app_name }} newsletter.',
         ],

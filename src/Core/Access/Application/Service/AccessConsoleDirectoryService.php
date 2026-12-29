@@ -9,9 +9,9 @@ namespace App\Core\Access\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Structure\Domain\Model\StructureNode;
-use App\Modules\Structure\Domain\Repository\StructureRepositoryInterface;
-use App\Modules\User\Domain\Repository\UserRepositoryInterface;
+use App\Modules\Panel\Identity\Structure\Domain\Model\StructureNode;
+use App\Modules\Panel\Identity\Structure\Domain\Repository\StructureRepositoryInterface;
+use App\Modules\Workspace\Start\Users\Domain\Repository\UserRepositoryInterface;
 use Exception;
 
 /**

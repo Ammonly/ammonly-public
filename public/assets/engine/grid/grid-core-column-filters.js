@@ -316,7 +316,7 @@
         }
         clearTimeout(state._persistTimer);
         state._persistTimer = setTimeout(async () => {
-            const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            const csrf = (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || '';
             const rawUrl = `/api/v1/engine/${moduleName}/filters/${filterId}/columns`;
             const targetUrl = typeof globalThis.AmmonlyUtils?.prefixPath === 'function'
                 ? globalThis.AmmonlyUtils.prefixPath(rawUrl)

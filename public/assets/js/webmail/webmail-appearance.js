@@ -233,104 +233,107 @@
         });
     }
 
-    function hydrateSettingsSignatureEditor() {
-        const visual = document.getElementById("settings-signature-visual-editor");
-        const source = /** @type {HTMLTextAreaElement|null} */ (document.getElementById("settings-signature-html"));
-        if (!visual || !source || visual.dataset?.hydrated === "1") return;
-        if (visual.dataset) visual.dataset.hydrated = "1";
+    function applySanitizedVisualHtml(visual, rawHtml) {
+        if (!visual) return;
         if (root.AmmonlyWebmailCompose?.setSanitizedHtml) {
-            root.AmmonlyWebmailCompose.setSanitizedHtml(visual, source.value || "");
+            root.AmmonlyWebmailCompose.setSanitizedHtml(visual, rawHtml || "");
         } else {
-            visual.textContent = source.value || "";
+            visual.textContent = rawHtml || "";
         }
     }
 
-    function syncSettingsSignatureInputs() {
-        const visual = document.getElementById("settings-signature-visual-editor");
-        const source = /** @type {HTMLTextAreaElement|null} */ (document.getElementById("settings-signature-html"));
+    function syncRichEditor(richWrap) {
+        const visual = richWrap?.querySelector?.("[data-rich-visual]");
+        const source = /** @type {HTMLTextAreaElement|null} */ (richWrap?.querySelector?.("[data-rich-source]"));
+        const plain = /** @type {HTMLInputElement|null} */ (richWrap?.querySelector?.("[data-rich-plain]"));
         if (!visual || !source) return;
-        if (!visual.classList.contains("d-none")) {
+        if (visual.classList?.contains?.("d-none")) {
+            applySanitizedVisualHtml(visual, source.value || "");
+        } else {
             source.value = visual.innerHTML || "";
         }
+        if (plain) {
+            plain.value = (visual.innerText || visual.textContent || "").trim();
+        }
     }
 
-    function toggleSignatureSourceMode(btn) {
-        const visual = document.getElementById("settings-signature-visual-editor");
-        const source = /** @type {HTMLTextAreaElement|null} */ (document.getElementById("settings-signature-html"));
+    function hydrateSettingsRichEditors() {
+        const tzInput = /** @type {HTMLInputElement|null} */ (document.getElementById("sieve-vacation-timezone"));
+        if (tzInput && !tzInput.value) {
+            try {
+                tzInput.value = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+            } catch (err) {
+                root.AmmonlyDebug?.(err);
+            }
+        }
+        document.querySelectorAll?.(".js-webmail-rich-editor").forEach(function (richWrap) {
+            const visual = richWrap.querySelector?.("[data-rich-visual]");
+            const source = /** @type {HTMLTextAreaElement|null} */ (richWrap.querySelector?.("[data-rich-source]"));
+            if (!visual || !source || visual.dataset?.hydrated === "1") return;
+            if (visual.dataset) visual.dataset.hydrated = "1";
+            applySanitizedVisualHtml(visual, source.value || "");
+            const plain = /** @type {HTMLInputElement|null} */ (richWrap.querySelector?.("[data-rich-plain]"));
+            if (plain && !plain.value) {
+                plain.value = (visual.innerText || visual.textContent || "").trim();
+            }
+        });
+    }
+
+    function syncAllSettingsRichEditors() {
+        document.querySelectorAll?.(".js-webmail-rich-editor").forEach(syncRichEditor);
+    }
+
+    function toggleRichSourceMode(btn) {
+        const richWrap = btn?.closest?.(".js-webmail-rich-editor");
+        const visual = richWrap?.querySelector?.("[data-rich-visual]");
+        const source = /** @type {HTMLTextAreaElement|null} */ (richWrap?.querySelector?.("[data-rich-source]"));
         if (!visual || !source) return;
-        const showVisual = visual.classList.contains("d-none");
+        const showVisual = Boolean(visual.classList?.contains?.("d-none"));
         if (showVisual) {
-            root.AmmonlyWebmailCompose?.setSanitizedHtml?.(visual, source.value || "");
+            applySanitizedVisualHtml(visual, source.value || "");
         } else {
             source.value = visual.innerHTML || "";
         }
-        visual.classList.toggle("d-none", !showVisual);
-        source.classList.toggle("d-none", showVisual);
-        btn?.classList.toggle("btn-primary", !showVisual);
-        btn?.classList.toggle("btn-ghost-secondary", showVisual);
+        visual.classList?.toggle?.("d-none", !showVisual);
+        source.classList?.toggle?.("d-none", showVisual);
+        btn.classList?.toggle?.("btn-primary", !showVisual);
+        btn.classList?.toggle?.("btn-ghost-secondary", showVisual);
+        syncRichEditor(richWrap);
         (showVisual ? visual : source).focus?.();
     }
 
-    function handleSignatureLinkClick(e) {
-        e.preventDefault();
-        const raw = typeof root.prompt === "function" ? root.prompt("https://") : "";
-        const safe = root.AmmonlyWebmailCompose?.sanitizeLinkUrl?.(raw || "") || "";
-        const visual = document.getElementById("settings-signature-visual-editor");
-        if (safe && visual && !visual.classList.contains("d-none")) {
-            visual.focus?.();
-            document.execCommand("createLink", false, safe);
-            syncSettingsSignatureInputs();
-        }
-    }
-
-    function handleSignatureToolbarClick(e) {
-        const target = e.target instanceof Element ? e.target : null;
-        if (!target) return;
-        const sigCmdBtn = target.closest("[data-sig-cmd]");
-        if (sigCmdBtn) {
-            e.preventDefault();
-            const visual = document.getElementById("settings-signature-visual-editor");
-            if (visual && !visual.classList.contains("d-none")) {
-                visual.focus?.();
-                document.execCommand(sigCmdBtn.getAttribute("data-sig-cmd") || "", false);
-                syncSettingsSignatureInputs();
+    function initSettingsRichEditors() {
+        const syncBeforeHtmx = function (e) {
+            const elt = e.detail?.elt;
+            if (!elt) return;
+            if (elt.id === "webmail-settings-form" || elt.closest?.("#webmail-settings-modal")) {
+                syncAllSettingsRichEditors();
             }
-            return;
-        }
-        const srcToggle = target.closest("[data-action='toggle-signature-source']");
-        if (srcToggle) {
-            e.preventDefault();
-            toggleSignatureSourceMode(srcToggle);
-            return;
-        }
-        if (target.closest("[data-action='sig-insert-link']")) {
-            handleSignatureLinkClick(e);
-        }
-    }
-
-    function initSettingsSignatureEditor() {
+        };
         document.body?.addEventListener("htmx:afterSwap", function (e) {
-            if (e.detail?.target?.id === "webmail-settings-modal-container") hydrateSettingsSignatureEditor();
+            if (e.detail?.target?.id === "webmail-settings-modal-container") hydrateSettingsRichEditors();
         });
-        document.body?.addEventListener("htmx:beforeRequest", function (e) {
-            if (e.detail?.elt?.id === "webmail-settings-form") syncSettingsSignatureInputs();
-        });
+        document.body?.addEventListener("htmx:configRequest", syncBeforeHtmx);
+        document.body?.addEventListener("htmx:beforeRequest", syncBeforeHtmx);
         document.addEventListener("input", function (e) {
             const target = e.target instanceof Element ? e.target : null;
-            if (!target) return;
-            if (target.id === "settings-signature-visual-editor") {
-                syncSettingsSignatureInputs();
-                return;
-            }
-            const colorIn = target.closest("[data-sig-color]");
-            const visual = colorIn ? document.getElementById("settings-signature-visual-editor") : null;
-            if (colorIn && visual && !visual.classList.contains("d-none")) {
-                visual.focus?.();
-                document.execCommand("foreColor", false, /** @type {HTMLInputElement} */ (colorIn).value);
-                syncSettingsSignatureInputs();
+            const richWrap = target?.closest?.(".js-webmail-rich-editor");
+            const isRichField = target?.hasAttribute?.("data-rich-visual")
+                || target?.hasAttribute?.("data-rich-source");
+            if (richWrap && isRichField) {
+                syncRichEditor(richWrap);
             }
         });
-        document.addEventListener("click", handleSignatureToolbarClick);
+        document.addEventListener("click", function (e) {
+            const target = e.target instanceof Element ? e.target : null;
+            const srcToggle = target?.closest?.(
+                "[data-action='toggle-rich-source'], [data-action='toggle-signature-source']"
+            );
+            if (srcToggle) {
+                e.preventDefault();
+                toggleRichSourceMode(srcToggle);
+            }
+        });
     }
 
     root.AmmonlyWebmailAppearance = {
@@ -338,12 +341,15 @@
         setSkin: setSkin,
         setDensity: setDensity,
         restorePreferences: restorePreferences,
-        hydrateSettingsSignatureEditor: hydrateSettingsSignatureEditor,
+        hydrateSettingsSignatureEditor: hydrateSettingsRichEditors,
+        hydrateSettingsRichEditors: hydrateSettingsRichEditors,
+        syncRichEditor: syncRichEditor,
+        syncAllSettingsRichEditors: syncAllSettingsRichEditors,
         init: function () {
             restorePreferences();
             initVerticalSplitResizer();
             bindDelegatedControls();
-            initSettingsSignatureEditor();
+            initSettingsRichEditors();
         }
     };
 })(globalThis);

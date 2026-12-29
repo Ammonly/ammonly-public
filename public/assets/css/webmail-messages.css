@@ -11,6 +11,7 @@
 .webmail-preview-toolbar {
     position: relative;
     z-index: 25;
+    z-index: calc(var(--am-z-sticky, 20) + 5);
     min-height: 48px;
     white-space: nowrap;
     overflow-x: clip;
@@ -18,11 +19,12 @@
 
 .webmail-preview-toolbar:has(.dropdown-menu.show) {
     z-index: 1065;
+    z-index: calc(var(--am-z-popover, 1060) + 5);
     overflow-x: visible;
 }
 
 .webmail-preview-toolbar .dropdown-menu {
-    z-index: 1065;
+    z-index: calc(var(--am-z-popover, 1060) + 5);
     max-height: min(72dvh, 420px);
     overflow-y: auto;
 }
@@ -362,4 +364,21 @@
 
 .webmail-account-settings-btn:hover {
     opacity: 1;
+}
+
+.webmail-context-mailbox {
+    max-width: 120px;
+    font-weight: 500;
+}
+
+#webmail-messages-container.is-loading-folder .webmail-messages-scroll {
+    opacity: 0.48;
+    pointer-events: none;
+    transition: opacity 0.14s ease-out;
+}
+
+#btn-webmail-refresh-messages.is-revalidating i,
+.webmail-folder-icon.is-revalidating {
+    animation: webmail-spin 0.8s linear infinite;
+    display: inline-block;
 }

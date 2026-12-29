@@ -9,7 +9,7 @@ namespace App\Core\Diagnostics;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Admin\Debugging\Domain\Service\Contract\TierDebugConfigurationServiceInterface;
+use App\Modules\Panel\Server\Debugging\Domain\Service\Contract\TierDebugConfigurationServiceInterface;
 use PDO;
 use PDOException;
 use Psr\Http\Message\ResponseInterface;

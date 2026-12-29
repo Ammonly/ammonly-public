@@ -9,6 +9,7 @@ namespace App\Core\Engine\Application\Persistence;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineRecordSecurityAndDefaultRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use PDO;
 
@@ -62,16 +63,8 @@ final class RecordSecurityRowReader
         if ($select === []) {
             return null;
         }
-        $stmt = $pdo->prepare(
-            'SELECT ' . implode(', ', $select) . ' FROM ' . SqlIdentifierValidator::quote($tableName) . ' AS '
-            . self::ROW_ALIAS . ' WHERE ' . self::ROW_ALIAS . '.' . SqlIdentifierValidator::quote($primaryKey)
-            . ' = :security_row_id LIMIT 1'
-        );
-        $stmt->bindValue(':security_row_id', $recordId, PDO::PARAM_INT);
-        $stmt->execute();
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        return is_array($row) ? $row : null;
+        return (new SqlEngineRecordSecurityAndDefaultRepository($pdo))
+            ->fetchSecurityRow($tableName, $primaryKey, $select, $recordId);
     }
 
     /**
@@ -104,32 +97,8 @@ final class RecordSecurityRowReader
             return [];
         }
 
-        $safeTable = SqlIdentifierValidator::quote($tableName);
-        $safePk = SqlIdentifierValidator::quote($primaryKey);
-        $selectSql = implode(', ', $select);
-        $rowsById = [];
-        foreach (array_chunk($cleanIds, self::BATCH_CHUNK_SIZE) as $chunk) {
-            $placeholders = [];
-            foreach ($chunk as $idx => $id) {
-                $placeholders[':sec_id_' . $idx] = $id;
-            }
-            $inSql = implode(', ', array_keys($placeholders));
-            $stmt = $pdo->prepare(
-                'SELECT ' . $selectSql . ' FROM ' . $safeTable . ' AS ' . self::ROW_ALIAS
-                . ' WHERE ' . self::ROW_ALIAS . '.' . $safePk . ' IN (' . $inSql . ')'
-            );
-            foreach ($placeholders as $ph => $val) {
-                $stmt->bindValue($ph, $val, PDO::PARAM_INT);
-            }
-            $stmt->execute();
-            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-                if (is_array($row) && isset($row[$primaryKey])) {
-                    $rowsById[(int) $row[$primaryKey]] = $row;
-                }
-            }
-        }
-
-        return $rowsById;
+        return (new SqlEngineRecordSecurityAndDefaultRepository($pdo))
+            ->fetchSecurityRowBatch($tableName, $primaryKey, $select, $cleanIds, self::BATCH_CHUNK_SIZE);
     }
 
     /**

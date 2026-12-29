@@ -9,6 +9,7 @@ namespace App\Core\Engine\Application\Service\Support;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Model\FieldMetadata;
+use App\Core\Engine\Domain\Model\UiTypeId;
 use App\Core\Engine\Domain\Policy\SecretUiTypePolicy;
 
 /**
@@ -43,31 +44,6 @@ final class CanonicalApiValueSerializer
         }
     }
 
-    private const array INT_UITYPES = [
-        'integer_number', 'int', '2001', 'bigint_number', 'bigint', '2003',
-        'special_access', 'record_status', '6010', 'star_rating', 'rating', '9001',
-    ];
-    private const array RELATION_UITYPES = [
-        'entity_reference', 'autocomplete', 'module_reference', 'user_reference',
-        'relation_1m_picklist', 'relation_1m', '7001', '7002', '7003', '7004', '7005', '7007',
-    ];
-    private const array FLOAT_UITYPES = [
-        'decimal_number', 'decimal', '2002', 'percentage', 'percent', '2004',
-        'currency_amount', 'currency', '3001', '3002', '3003',
-    ];
-    private const array BOOL_UITYPES = [
-        'boolean_toggle', 'boolean', 'toggle', 'favorite', 'pin', 'pinned', 'superuser_toggle',
-        '5001', '5002', '5003', '5004',
-    ];
-    private const array DATE_UITYPES = ['date_picker', 'date', '4001'];
-    private const array DATETIME_UITYPES = ['datetime_picker', 'datetime', '4002', 'sla_countdown_badge', '8004'];
-    private const array STRUCTURED_UITYPES = [
-        'fields_selector', 'reminder_builder', 'tree_select', 'tree_categories', 'hierarchical_tree',
-        'multi_select', 'event_attendees', 'shared_emails', 'json_display', 'json',
-        'multi_image', 'images_gallery',
-        '6003', '6007', '6009', '6015', '7006', '7009', '8002', '8003',
-    ];
-
     public static function maskSecretValue(mixed $value, ?string $candidateDisplay = null): ?string
     {
         if ($value === null) {
@@ -88,15 +64,20 @@ final class CanonicalApiValueSerializer
             return self::maskSecretValue($value, $maskedDisplay);
         }
 
-        $type = strtolower(trim($field->uitypeName));
-        $isStructured = in_array($type, self::STRUCTURED_UITYPES, true);
-        $isInt = !$isStructured && in_array($type, self::INT_UITYPES, true);
+        $uiType = UiTypeId::tryFromSlugOrCode($field->uitypeName);
+        $isStructured = $uiType !== null && $uiType->isStructuredJson();
+        $isInt = in_array($uiType, [
+            UiTypeId::IntegerNumber,
+            UiTypeId::BigIntNumber,
+            UiTypeId::SpecialAccess,
+            UiTypeId::StarRating,
+        ], true);
         $isRelation = !$isStructured && !$isInt
-            && ($field->hasRelation() || in_array($type, self::RELATION_UITYPES, true));
-        $isFloat = in_array($type, self::FLOAT_UITYPES, true);
-        $isBool = in_array($type, self::BOOL_UITYPES, true);
-        $isDate = in_array($type, self::DATE_UITYPES, true);
-        $isDateTime = in_array($type, self::DATETIME_UITYPES, true);
+            && ($field->hasRelation() || ($uiType !== null && $uiType->isForeignKeyRelation()));
+        $isFloat = $uiType === UiTypeId::DecimalNumber || $uiType === UiTypeId::CurrencyAmount;
+        $isBool = $uiType !== null && $uiType->isBoolean();
+        $isDate = $uiType === UiTypeId::DatePicker;
+        $isDateTime = $uiType === UiTypeId::DateTimePicker || $uiType === UiTypeId::SlaCountdownBadge;
         $isTyped = $isStructured || $isInt || $isRelation || $isFloat || $isBool || $isDate || $isDateTime;
 
         if ($value === null || ($isTyped && is_string($value) && trim($value) === '')) {

@@ -7,7 +7,6 @@ declare(strict_types=1);
 namespace App\Core\Bootstrap\Configurator;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
-
 use App\Core\{
     Access\Presentation\Web\AccessWebController, Api\Application\Routing\ResolvedApiRouteContextResolver,
     Api\Domain\Model\ResolvedApiRouteContext, Api\Presentation\ApiDispatcher,
@@ -30,38 +29,41 @@ use App\Core\Bootstrap\Dispatcher\{
     CentralEngineRouteMatcher, DataExchangeRouteDispatcher, DomainDispatcherRegistry,
     ModuleRouteDispatcherInterface, StaticAndFastRouteDispatcher, TierRestrictedRouteDispatcherInterface,
 };
-use App\Modules\{
-    About\Presentation\Web\AboutRequirementsWebController as AboutReqWeb,
-    Calendar\Presentation\Web\CalendarRsvpWebController as CalRsvpWeb,
-    Comments\Presentation\Htmx\CommentsHtmxController as CommentsHtmx,
-    Comments\Presentation\Htmx\MentionsHtmxController as MentionsHtmx,
-    Comments\Presentation\Web\CommentAttachmentDownloadWebController as CommentDlWeb,
-    Comments\Presentation\Web\MentionsWebController as MentionsWeb,
-    Currencies\Presentation\Web\CurrenciesWebController as CurrenciesWeb,
-    Dashboard\Presentation\Api\DashboardApiController, Dashboard\Presentation\Htmx\DashboardHtmxController as DashHtmx,
-    Dashboard\Presentation\Web\DashboardWebController as DashWeb,
-    DataMapping\Presentation\Htmx\DataMappingHtmxController as DataMapHtmx,
-    DataMapping\Presentation\Web\DataMappingWebController as DataMapWeb,
-    Dav\Presentation\Web\DavSetupWebController as DavWeb, Discount\Presentation\Htmx\DiscountHtmxController as DiscHtmx,
-    Discount\Presentation\Web\DiscountSettingsWebController as DiscWeb,
-    Documents\Presentation\Web\DocumentDownloadWebController as DocDlWeb,
-    Inventory\Presentation\Htmx\InventoryItemsHtmxController as InvItemsHtmx,
-    Inventory\Presentation\Htmx\InventorySettingsHtmxController as InvSetHtmx,
-    Inventory\Presentation\Web\InventorySettingsWebController as InvSetWeb,
-    Logs\Presentation\Api\JsErrorLogApiController, Mail\Presentation\Htmx\WebmailHtmxController as WebmailHtmx,
-    Mail\Presentation\Web\MailTemplateWebController as MailTplWeb,
-    Mail\Presentation\Web\WebmailWebController as MailWeb,
-    Map\Presentation\Htmx\MapHtmxController as MapHtmx, Map\Presentation\Web\MapWebController as MapWeb,
-    Pdf\Presentation\Htmx\PdfHtmxController as PdfHtmx, Pdf\Presentation\Htmx\PdfQueueHtmxController as PdfQueueHtmx,
-    Pdf\Presentation\Htmx\PdfSignatureHtmxController as PdfSigHtmx,
-    Pdf\Presentation\Web\DocumentVerificationWebController as DocVerifyWeb,
-    Pdf\Presentation\Web\PdfWebController as PdfWeb,
-    Quotes\Presentation\Web\QuoteConversionWebController as QuoteConvWeb,
-    Tax\Presentation\Htmx\TaxHtmxController as TaxHtmx, Tax\Presentation\Web\TaxSettingsWebController as TaxWeb,
-    User\Infrastructure\Repository\SqlUserRepository, User\Presentation\Middleware\AuthenticatedOnlyMiddleware,
-    User\Presentation\Middleware\GuestOnlyMiddleware, User\Presentation\Web\AuthController,
-    User\Presentation\Web\ImpersonationWebController as ImpersonationWeb,
-};
+use App\Modules\Panel\Server\About\Presentation\Web\AboutRequirementsWebController as AboutReqWeb;
+use App\Modules\Workspace\Desk\Calendar\Presentation\Web\CalendarRsvpWebController as CalRsvpWeb;
+use App\Modules\Workspace\Start\Comments\Presentation\Htmx\CommentsHtmxController as CommentsHtmx;
+use App\Modules\Workspace\Start\Comments\Presentation\Htmx\MentionsHtmxController as MentionsHtmx;
+use App\Modules\Workspace\Start\Comments\Presentation\Web\CommentAttachmentDownloadWebController as CommentDlWeb;
+use App\Modules\Workspace\Start\Comments\Presentation\Web\MentionsWebController as MentionsWeb;
+use App\Modules\Panel\Finance\Currencies\Presentation\Web\CurrenciesWebController as CurrenciesWeb;
+use App\Core\Dashboard\Presentation\Api\DashboardApiController;
+use App\Core\Dashboard\Presentation\Htmx\DashboardHtmxController as DashHtmx;
+use App\Core\Dashboard\Presentation\Web\DashboardWebController as DashWeb;
+use App\Modules\Panel\System\DataMapping\Presentation\Htmx\DataMappingHtmxController as DataMapHtmx;
+use App\Modules\Panel\System\DataMapping\Presentation\Web\DataMappingWebController as DataMapWeb;
+use App\Modules\Workspace\Desk\Dav\Presentation\Web\DavSetupWebController as DavWeb;
+use App\Modules\Panel\Finance\Discounts\Presentation\Htmx\DiscountHtmxController as DiscHtmx;
+use App\Modules\Panel\Finance\Discounts\Presentation\Web\DiscountSettingsWebController as DiscWeb;
+use App\Modules\Workspace\Desk\Documents\Presentation\Web\DocumentDownloadWebController as DocDlWeb;
+use App\Modules\Workspace\Start\LineItems\Presentation\Htmx\LineItemsHtmxController as InvItemsHtmx;
+use App\Modules\Workspace\Start\LineItems\Presentation\Htmx\LineItemsSettingsHtmxController as InvSetHtmx;
+use App\Modules\Workspace\Start\LineItems\Presentation\Web\LineItemsSettingsWebController as InvSetWeb;
+use App\Modules\Panel\Logs\LogsApi\Presentation\Api\JsErrorLogApiController;
+use App\Modules\Workspace\Desk\Emails\Presentation\Htmx\WebmailHtmxController as WebmailHtmx;
+use App\Modules\Workspace\Desk\Emails\Presentation\Web\MailTemplateWebController as MailTplWeb;
+use App\Modules\Workspace\Desk\Emails\Presentation\Web\WebmailWebController as MailWeb;
+use App\Modules\Workspace\Desk\Maps\Presentation\{Htmx\MapHtmxController as MapHtmx, Web\MapWebController as MapWeb};
+use App\Modules\Panel\System\Pdf\Presentation\Htmx\PdfHtmxController as PdfHtmx;
+use App\Modules\Panel\System\Pdf\Presentation\Htmx\PdfQueueHtmxController as PdfQueueHtmx;
+use App\Modules\Panel\System\Pdf\Presentation\Htmx\PdfSignatureHtmxController as PdfSigHtmx;
+use App\Modules\Panel\System\Pdf\Presentation\Web\DocumentVerificationWebController as DocVerifyWeb;
+use App\Modules\Panel\System\Pdf\Presentation\Web\PdfWebController as PdfWeb;
+use App\Modules\Workspace\Sales\Quotes\Presentation\Web\QuoteConversionWebController as QuoteConvWeb;
+use App\Modules\Panel\Finance\Taxes\Presentation\Htmx\TaxHtmxController as TaxHtmx;
+use App\Modules\Panel\Finance\Taxes\Presentation\Web\TaxSettingsWebController as TaxWeb;
+use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserRepository;
+use App\Modules\Workspace\Start\Users\Presentation\Middleware\{AuthenticatedOnlyMiddleware, GuestOnlyMiddleware};
+use App\Modules\Workspace\Start\Users\Presentation\Web\{AuthController, ImpersonationWebController as ImpersonationWeb};
 use App\Shared\Http\SafeUriParser;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Container\ContainerInterface;
@@ -249,7 +251,7 @@ final class BootstrapRouteDispatcher
         $sub = substr($path, strlen($prefix));
         $isMeta = $sub === '/api' || str_starts_with($sub, '/api/')
             || $sub === '/docs' || str_starts_with($sub, '/docs/') || $sub === '/.well-known/mcp.json';
-        if ($tier->isStorefront() && !$isMeta) { return [null, $request]; }
+        if ($tier->hasCapability('cms') && !$isMeta) { return [null, $request]; }
         $norm = ($sub === '' || $sub === '/') ? '/' : $sub;
         $nextReq = str_starts_with($norm, '/api/v' . '1/')
             ? $request->withUri($request->getUri()->withPath($norm)) : $request;

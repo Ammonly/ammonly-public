@@ -12,9 +12,7 @@
 
     function updateTopbarMailBadge(unreadRaw) {
         const badge = document.getElementById("topbar-mail-badge");
-        if (!badge) {
-            return;
-        }
+        if (!badge) return;
         const count = Number.parseInt(unreadRaw, 10) || 0;
         badge.textContent = count > 99 ? "99+" : String(count);
         badge.classList.toggle("d-none", count <= 0);
@@ -81,15 +79,11 @@
     }
 
     function toggleAccountCollapse(targetEl) {
-        if (!targetEl) {
-            return;
-        }
+        if (!targetEl) return;
         const willBeShown = !targetEl.classList.contains("show");
         const header = document.querySelector('.webmail-account-header[data-bs-target="#' + targetEl.id + '"]');
         applyAccountExpandedDom(targetEl, header, willBeShown);
-        if (willBeShown) {
-            triggerLazyFolderFetch(targetEl);
-        }
+        if (willBeShown) triggerLazyFolderFetch(targetEl);
         const mboxId = header?.getAttribute("data-mailbox-id");
         if (mboxId && "sessionStorage" in root) {
             root.sessionStorage.setItem("webmail_expanded_" + mboxId, willBeShown ? "1" : "0");
@@ -382,7 +376,9 @@
         saveAllExpandedMailboxStates: saveAllExpandedMailboxStates,
         updateActiveAccountHeader: updateActiveAccountHeader,
         init: function () {
-            initSseListener();
+            if (document.body?.dataset?.mailSseEnabled === "1") {
+                initSseListener();
+            }
             initFolderTreeToggle();
             initFolderSelection();
             syncInitialActiveSelectionFromDom();

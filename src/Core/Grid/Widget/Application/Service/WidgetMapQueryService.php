@@ -18,6 +18,8 @@ use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Grid\GridRequest;
+use App\Core\Grid\Widget\Domain\Repository\WidgetMapQueryRepositoryInterface;
+use App\Core\Grid\Widget\Infrastructure\Repository\SqlWidgetMapQueryRepository;
 use Exception;
 use PDO;
 
@@ -33,19 +35,27 @@ final readonly class WidgetMapQueryService
     private const int DEFAULT_LIMIT = 250;
     private const int MAX_LIMIT = 1000;
 
+    private WidgetMapQueryRepositoryInterface $mapRepository;
     private WidgetMapSecuritySqlBuilder $securitySqlBuilder;
     private WidgetMapIpGeoQueryHelper $ipGeoHelper;
 
     public function __construct(
-        private PDO                          $pdo,
+        PDO|WidgetMapQueryRepositoryInterface $pdo,
         private MetadataRepositoryInterface  $metadataRepository,
         private UniversalFilterClauseBuilder $filterBuilder,
         private WidgetMapPointFormatter      $formatter,
         private ?PermissionGuard             $guard = null,
         ?WidgetMapSecuritySqlBuilder         $securitySqlBuilder = null,
     ) {
-        $this->securitySqlBuilder = $securitySqlBuilder ?? new WidgetMapSecuritySqlBuilder($this->pdo);
-        $this->ipGeoHelper = new WidgetMapIpGeoQueryHelper($this->pdo, $this->formatter, $this->securitySqlBuilder);
+        $this->mapRepository = $pdo instanceof WidgetMapQueryRepositoryInterface
+            ? $pdo
+            : new SqlWidgetMapQueryRepository($pdo);
+        $this->securitySqlBuilder = $securitySqlBuilder ?? new WidgetMapSecuritySqlBuilder($pdo);
+        $this->ipGeoHelper = new WidgetMapIpGeoQueryHelper(
+            $this->mapRepository,
+            $this->formatter,
+            $this->securitySqlBuilder
+        );
     }
 
     /**
@@ -335,15 +345,7 @@ final readonly class WidgetMapQueryService
         string $routeUrl,
         array $params
     ): array {
-        $stmt = $this->pdo->prepare($sql);
-        foreach ($bindings as $key => $val) {
-            $stmt->bindValue($key, $val);
-        }
-        $stmt->bindValue(':query_limit', $limit, PDO::PARAM_INT);
-        $stmt->execute();
-
-        /** @var list<array<string, mixed>> $rows */
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        $rows = $this->mapRepository->executeMapPointQuery($sql, $bindings, $limit);
 
         return $this->formatter->formatMapPoints($rows, $moduleName, $routeUrl, $params);
     }

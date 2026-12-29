@@ -7,6 +7,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.1.0] - 2026-12-27 (Early Public Preview — Clean-Install 3-Tier Baseline, Not for Production)
+
+> [!WARNING]
+> **Breaking Clean-Install Cutover (`v0.1.0`) — No Migration from `0.0.x` (`<= v0.0.24`):**
+> Release `v0.1.0` completes the architectural consolidation onto three built-in tiers (`panel` `t1_`, `workspace`
+> `t2_`, `cms` `t3_`), declarative custom tiers (`config/tiers.php`), unified `LineItems`, and 3-level PSR-4 module
+> packs. **In-place upgrades from `0.0.x` preview builds are unsupported and cryptographically blocked across Web UI and
+> CLI (`min_upgrade_version: "0.1.0"`, non-bypassable even with `--allow-unsupported-jump`).** Existing `0.0.x` sandbox
+> installations must perform a fresh installation using `ammonly-v0.1.0.zip`.
+
+### Changed
+
+- **Unified 3-Tier `t1_..t3_` Schema, Declarative `config/tiers.php` & 3-Level Module Packs**: Consolidated all core
+  workloads onto `panel` (`t1_`), `workspace` (`t2_`), and `cms` (`t3_`) with capability-driven tier descriptors,
+  isolated `cms_*` view template packages, unified document `LineItems`, and 3-level `App\Modules\<Tier>\<Pack>\<Mod>`
+  namespaces.
+- **Cryptographically Signed `min_upgrade_version` Floor (`0.1.0`)**: Added signed `min_upgrade_version` enforcement in
+  `UpdateManifestDto`, `ManifestValidator`, `PostUpdateFinalizerService`, and `build_release.js` (`release_crypto.js`)
+  so incompatible `0.0.x -> 0.1.x+` upgrades fail closed prior to mutation while preserving fresh installs and
+  post-`0.1.0` sequential upgrades.
+
+### Added
+
+- **Unified Yii3 Mutex/Event Task Queue, Interactive Notification Bell Drawer & Webmail Enhancements**: Unified async
+  task execution with user task queue visibility, added an interactive notification bell drawer, introduced
+  dual-envelope mailbox password rotation with single-MFA unlock, split Webmail filters and scheduled vacation
+  auto-reply tabs with full WYSIWYG editing, and added section-grouped Record 360 field customization.
+
+---
+
 ## [0.0.24] - 2026-12-25 (Early Public Preview — Testing Only, Not for Production)
 
 > [!WARNING]

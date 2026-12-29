@@ -17,20 +17,23 @@
         const doc = globalThis.document || (typeof document === "undefined" ? null : document);
         const meta = doc?.querySelector?.('meta[name="csrf-token"]');
         const metaToken = meta?.getAttribute?.("content") || meta?.content || "";
-        if (metaToken) {
-            return metaToken;
-        }
+        if (metaToken) return metaToken;
+        const inputToken = doc?.querySelector?.('input[name="_csrf"], input[name="csrf_token"]')?.value
+            || doc?.querySelector?.('input[name="_csrf"]')?.value
+            || doc?.querySelector?.('input[name="csrf_token"]')?.value || "";
+        if (inputToken) return String(inputToken);
         const bodyHeader = doc?.body?.getAttribute?.("hx-headers");
-        if (!bodyHeader) {
-            return "";
+        if (bodyHeader) {
+            try {
+                const parsed = JSON.parse(bodyHeader);
+                if (parsed["X-CSRF-Token"]) return parsed["X-CSRF-Token"];
+            } catch (err) {
+                globalThis.AmmonlyDebug?.(err);
+            }
         }
-        try {
-            const parsed = JSON.parse(bodyHeader);
-            return parsed["X-CSRF-Token"] || "";
-        } catch (err) {
-            globalThis.AmmonlyDebug?.(err);
-            return "";
-        }
+        return typeof globalThis.AmmonlyUtils?.getCsrfToken === "function"
+            ? (globalThis.AmmonlyUtils.getCsrfToken() || "")
+            : "";
     }
 
     function readManagedTier() {

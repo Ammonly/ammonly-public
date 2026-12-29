@@ -1,11 +1,13 @@
 {# For full copyright and license information, please see the LICENSE.md file. #}
 {#
   @file resources/templates/engine/partials/cms_page_studio_tab.twig
-  @description 8/12 Visual Page Studio for CMS Pages (`shop_pages`), providing instant rich HTML editing,
+  @description 8/12 Visual Page Studio for CMS Pages (`cms_pages`), providing instant rich HTML editing,
                shortcode insertion (`{{ plugin:... }}`, `{{ store.* }}`), and live storefront preview.
 #}
 {% set page_slug = record.slug|default('')|trim %}
-{% set live_page_url = page_slug != '' ? ('/shop/' ~ page_slug) : '' %}
+{% set cms_tier = (admin_all_tiers()|filter(t => t.slug() == 'cms')|first) %}
+{% set pub_base = public_cms_base ?? (cms_tier ? cms_tier.basePath() : '/cms') %}
+{% set live_page_url = page_slug != '' ? (pub_base ~ '/' ~ page_slug) : '' %}
 {% include 'engine/partials/cms_html_studio_core.twig' with {
     'module': module,
     'record': record|default({}),

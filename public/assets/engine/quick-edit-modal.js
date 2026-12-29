@@ -13,20 +13,19 @@
     let activeModalInstance = null;
     let activeContext = null;
 
+    const dom = globalThis.AmmonlyDom;
+
     /** Retrieves CSRF token from document meta tag. */
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     /** Escapes unsafe HTML characters including quotes for attribute safety. */
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+    const escapeHtml = (val) => {
+        if (globalThis.AmmonlyUtils?.escapeHtml) return globalThis.AmmonlyUtils.escapeHtml(val);
+        const box = { innerHTML: "" };
+        dom.setChildren(box, [String(val ?? "")]);
+        return box.innerHTML;
+    };
 
     /** Dispatches notification toast. */
     function notify(type, message, title = "") {
@@ -46,7 +45,7 @@
 
         const container = document.createElement("div");
         container.id = `${MODAL_ID}-container`;
-        container.innerHTML = `
+        dom.setSanitizedHtml(container, `
             <div class="modal fade engine-quick-edit-modal" id="${escapeHtml(MODAL_ID)}" tabindex="-1"
                  aria-labelledby="${escapeHtml(MODAL_ID)}-title" aria-hidden="true" data-bs-backdrop="static">
                 <div class="modal-dialog modal-dialog-centered">
@@ -83,7 +82,7 @@
                         </form>
                     </div>
                 </div>
-            </div>`;
+            </div>`);
         document.body.appendChild(container);
         modalEl = document.getElementById(MODAL_ID);
 
@@ -172,28 +171,28 @@
         const safeName = escapeHtml(ctx.fieldKey);
 
         if (isBooleanUitype(uitype)) {
-            wrapper.innerHTML = renderBooleanSwitchHtml(ctx.fieldLabel, safeName, val);
+            dom.setSanitizedHtml(wrapper, renderBooleanSwitchHtml(ctx.fieldLabel, safeName, val));
         } else if (isNumericUitype(uitype)) {
-            wrapper.innerHTML = renderNumericControlHtml(ctx.fieldLabel, safeName, uitype, val);
+            dom.setSanitizedHtml(wrapper, renderNumericControlHtml(ctx.fieldLabel, safeName, uitype, val));
         } else if (uitype === "date" || uitype === "date_picker") {
             const dateStr = typeof val === "string" ? val.slice(0, 10) : "";
             const inp = `<input type="date" class="form-control" id="quick-edit-input"
-                name="${safeName}" value="${escapeHtml(dateStr)}" required autofocus>`;
-            wrapper.innerHTML = renderInputGroupField(ctx.fieldLabel, "bi bi-calendar3", inp);
+                name="${safeName}" value="${escapeHtml(dateStr)}" required>`;
+            dom.setSanitizedHtml(wrapper, renderInputGroupField(ctx.fieldLabel, "bi bi-calendar3", inp));
         } else if (uitype === "text_area" || uitype === "textarea") {
-            wrapper.innerHTML = `
+            dom.setSanitizedHtml(wrapper, `
                 <label for="quick-edit-input" class="form-label fw-medium mb-1 small text-secondary">
                     ${escapeHtml(ctx.fieldLabel)}
                 </label>
                 <textarea class="form-control" id="quick-edit-input" name="${safeName}"
-                          rows="4" autofocus>${escapeHtml(val)}</textarea>`;
+                          rows="4">${escapeHtml(val)}</textarea>`);
         } else if (uitype.includes("relation") || uitype.includes("reference")) {
-            wrapper.innerHTML = renderRelationControlHtml(ctx, val);
+            dom.setSanitizedHtml(wrapper, renderRelationControlHtml(ctx, val));
             setupRelationPickerListeners(wrapper, ctx);
         } else {
             const inp = `<input type="text" class="form-control" id="quick-edit-input"
-                name="${safeName}" value="${escapeHtml(val)}" required autofocus>`;
-            wrapper.innerHTML = renderInputGroupField(ctx.fieldLabel, "bi bi-type", inp);
+                name="${safeName}" value="${escapeHtml(val)}" required>`;
+            dom.setSanitizedHtml(wrapper, renderInputGroupField(ctx.fieldLabel, "bi bi-type", inp));
         }
 
         return wrapper;
@@ -257,12 +256,11 @@
         if (!submitBtn) {
             return;
         }
-        submitBtn.disabled = isBusy;
-        submitBtn.innerHTML = isBusy
-            ? `<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
-               <span>Saving...</span>`
-            : `<i class="bi bi-check2 fs-5" aria-hidden="true"></i>
-               <span>Save Changes</span>`;
+        if (isBusy) {
+            dom.setButtonBusy(submitBtn, "Saving...");
+        } else {
+            dom.restoreButton(submitBtn, [dom.icon("bi bi-check2 fs-5"), dom.el("span", "", ["Save Changes"])]);
+        }
     }
 
     /** Handles modal form submission and API partial update. */
@@ -295,8 +293,7 @@
                 headers: {
                     "Content-Type": "application/json",
                     "Accept": "application/json",
-                    "X-CSRF-Token": getCsrfToken(),
-                    "X-Requested-With": "XMLHttpRequest"
+                    "X-CSRF-Token": getCsrfToken()
                 },
                 body: JSON.stringify(payload)
             });

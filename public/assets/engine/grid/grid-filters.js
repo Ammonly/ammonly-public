@@ -10,7 +10,7 @@
 
 (function () {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    const prefixPath = (u) => (globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(u) : u);
+    const prefixPath = (u) => globalThis.AmmonlyUtils.prefixPath(u);
     /**
      * Creates a change handler callback for TomSelect elements in grid column filters.
      *
@@ -77,7 +77,7 @@
         try {
             const res = await globalThis.AmmonlyApiClient.raw(
                 `${autocompleteUrl}?q=${encodeURIComponent(query || '')}&limit=20`,
-                { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } }
+                { headers: { 'Accept': 'application/json' } }
             );
             const json = await res.json();
             callback(json?.status && Array.isArray(json?.data) ? json.data : []);

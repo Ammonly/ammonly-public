@@ -9,6 +9,7 @@ namespace App\Core\Updater\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -292,12 +293,8 @@ final class SqlSystemPatchRepository implements SystemPatchRepositoryInterface, 
      */
     private function buildInsertCandidateMap(string $targetPrefix, array $entry): array
     {
-        $defaultProfile = match ($targetPrefix) {
-            AppTier::helpdesk()->prefix() => 'helpdesk',
-            AppTier::crm()->prefix() => 'crm',
-            AppTier::shop()->prefix() => 'shop',
-            default => 'panel',
-        };
+        $resolvedTier = AppTier::tryFromPrefix($targetPrefix);
+        $defaultProfile = $resolvedTier !== null ? $resolvedTier->value : 'panel';
         $touched = $entry['touched_files'] ?? ($entry['touched_files_json'] ?? []);
         $touchedJson = $this->encodeJsonField(is_array($touched) ? array_values($touched) : $touched) ?? '[]';
         $logJson = $this->encodeJsonField($entry['execution_log'] ?? ($entry['execution_log_json'] ?? null));
@@ -337,29 +334,14 @@ final class SqlSystemPatchRepository implements SystemPatchRepositoryInterface, 
             return $perPdo[$table];
         }
 
-        $found = [];
-        try {
-            $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-            $quoted = SqlIdentifierValidator::quote($table);
-            $stmt = $driver === 'sqlite'
-                ? $this->pdo->query("PRAGMA table_info({$quoted})")
-                : $this->pdo->query("SHOW COLUMNS FROM {$quoted}");
-            if ($stmt !== false) {
-                foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-                    if (!is_array($row)) {
-                        continue;
-                    }
-                    $name = (string) ($row['name'] ?? ($row['Field'] ?? ''));
-                    if ($name !== '' && in_array($name, self::ALL_COLUMNS, true)) {
-                        $found[] = $name;
-                    }
-                }
-            }
-        } catch (PDOException $e) {
-            error_log('[SqlSystemPatchRepository] Column discovery notice: ' . $e->getMessage());
-
-            return [];
-        }
+        $colNames = array_map(
+            static fn(array $col): string => $col['name'],
+            SqlTableSchemaHelper::getFullTableColumns($this->pdo, $table)
+        );
+        $found = array_values(array_filter(
+            $colNames,
+            static fn(string $name): bool => in_array($name, self::ALL_COLUMNS, true)
+        ));
 
         if ($found !== []) {
             RuntimeMemoryRegistry::register(self::class);

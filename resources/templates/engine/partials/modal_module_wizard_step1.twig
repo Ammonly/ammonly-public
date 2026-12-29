@@ -17,20 +17,19 @@
                         <span class="text-danger">*</span>
                     </label>
                     <select class="form-select" id="mw-tier" name="tier" required>
-                        {% set wizard_tier_labels = {
-                            'crm': 'CRM (c_ prefix — Operational Business Portal)',
-                            'helpdesk': 'Helpdesk (h_ prefix — Customer Support & Tickets)',
-                            'shop': 'Shop (s_ prefix — eCommerce & Storefront)',
-                            'panel': 'Panel (p_ prefix — Control Plane & System Governance)'
-                        } %}
-                        {% set selected_mw_tier = admin_active_tier().value|default('crm') %}
-                        {% if selected_mw_tier == 'panel' %}{% set selected_mw_tier = 'crm' %}{% endif %}
-                        {% for t in admin_all_tiers() %}
-                            {% set default_lbl = t.displayName() ~ ' (' ~ t.prefix() ~ ' prefix — '
+                        {% set all_mw_tiers = admin_all_tiers() %}
+                        {% set first_workload = (all_mw_tiers|filter(t => not t.isControlPlane())|values)[0]
+                            |default(all_mw_tiers[0]|default(null)) %}
+                        {% set selected_mw_tier = admin_active_tier().value|default(first_workload.value|default('')) %}
+                        {% if admin_active_tier().isControlPlane() and first_workload %}
+                            {% set selected_mw_tier = first_workload.value %}
+                        {% endif %}
+                        {% for t in all_mw_tiers %}
+                            {% set raw_lbl = t.displayName() ~ ' (' ~ t.prefix() ~ ' prefix — '
                                 ~ t.description() ~ ')' %}
-                            {% set raw_lbl = wizard_tier_labels[t.value]|default(default_lbl) %}
                             <option value="{{ t.value|e('html_attr') }}"
                                     data-prefix="{{ t.prefix()|e('html_attr') }}"
+                                    data-tier-id="{{ t.tierId()|e('html_attr') }}"
                                     {% if t.value == selected_mw_tier %}selected{% endif %}>
                                 {{ raw_lbl|trans('module')|default(raw_lbl) }}
                             </option>

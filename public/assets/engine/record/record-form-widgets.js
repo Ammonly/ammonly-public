@@ -14,46 +14,28 @@
 
 (function (root) {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const mkStatus = (badgeClass, iconClass, label, value) => ({ badgeClass, iconClass, label: __t(label), value });
     const CALENDAR_STATUS_MAP = Object.freeze({
-        completed: {
-            badgeClass: "bg-success-lt text-success",
-            iconClass: "bi bi-check2-circle text-success me-1",
-            label: __t("Completed"),
-            value: "completed",
-        },
-        cancelled: {
-            badgeClass: "bg-secondary-lt text-secondary",
-            iconClass: "bi bi-x-circle text-secondary me-1",
-            label: __t("Cancelled"),
-            value: "cancelled",
-        },
-        in_progress: {
-            badgeClass: "bg-warning-lt text-warning",
-            iconClass: "bi bi-play-circle text-warning me-1",
-            label: __t("In progress"),
-            value: "in_progress",
-        },
-        planned: {
-            badgeClass: "bg-info-lt text-info",
-            iconClass: "bi bi-calendar-event text-info me-1",
-            label: __t("Planned"),
-            value: "planned",
-        },
+        completed: mkStatus("bg-success-lt text-success", "bi bi-check2-circle text-success me-1",
+            "Completed", "completed"),
+        cancelled: mkStatus("bg-secondary-lt text-secondary", "bi bi-x-circle text-secondary me-1",
+            "Cancelled", "cancelled"),
+        in_progress: mkStatus("bg-warning-lt text-warning", "bi bi-play-circle text-warning me-1",
+            "In progress", "in_progress"),
+        planned: mkStatus("bg-info-lt text-info", "bi bi-calendar-event text-info me-1",
+            "Planned", "planned"),
     });
 
     function handleColorSwatchClick(e) {
         const swatch = e.target.closest(".engine-color-swatch-inline, .engine-color-swatch");
-        if (!swatch) {
-            return;
-        }
+        if (!swatch) return;
         const colorVal = swatch.dataset.colorValue;
         const colorLabel = swatch.dataset.colorLabel || colorVal;
         const fieldKey = swatch.dataset.fieldKey;
         const targetInputId = swatch.dataset.targetInput;
         let input = null;
-        if (targetInputId) {
-            input = document.getElementById(targetInputId);
-        } else if (fieldKey) {
+        if (targetInputId) input = document.getElementById(targetInputId);
+        else if (fieldKey) {
             input = document.querySelector(`input[name="${fieldKey}"]`) || document.getElementById(`field-${fieldKey}`);
         }
         if (input) {
@@ -151,9 +133,7 @@
 
         const utils = root.AmmonlyCalendarUtils;
         const csrf = utils?.getCsrfToken?.()
-            || globalThis.AmmonlyUtils?.getCsrfToken?.()
-            || document.querySelector('meta[name="csrf-token"]')?.getAttribute("content")
-            || "";
+            || globalThis.AmmonlyApiClient?.getCsrfToken?.() || globalThis.AmmonlyUtils?.getCsrfToken?.();
         const notify = (type, msg) => (
             utils?.showNotification?.(type, msg)
             ?? globalThis.AmmonlyUtils?.showToast?.(type === "error" ? "danger" : type, msg)
@@ -225,9 +205,7 @@
     function applyFieldsDisplayMode(scope, targetMode) {
         const rootEl = scope || document;
         const container = rootEl.querySelector(".engine-fields-mode-container");
-        if (!container) {
-            return;
-        }
+        if (!container) return;
         const mode = normalizeFieldsMode(targetMode);
         container.dataset.fieldsMode = mode;
 
@@ -237,16 +215,6 @@
         const allRows = Array.from(container.querySelectorAll(".js-engine-field-row"));
         const hasAnySummary = allRows.some((r) => r.dataset.summaryField === "1");
 
-        if (tabsHeader) {
-            tabsHeader.classList.toggle("d-none", mode !== "tabs" || panes.length <= 1);
-        }
-        if (panesWrapper) {
-            panesWrapper.classList.toggle("d-flex", mode === "accordion");
-            panesWrapper.classList.toggle("flex-column", mode === "accordion");
-            panesWrapper.classList.toggle("gap-2", mode === "accordion");
-            panesWrapper.classList.toggle("w-100", mode === "accordion");
-        }
-
         allRows.forEach((row) => {
             const hideInSummary = mode === "summary" && hasAnySummary && row.dataset.summaryField !== "1";
             const hideByRule = row.dataset.prefHidden === "1" || row.dataset.depHidden === "1";
@@ -254,10 +222,41 @@
             row.classList.toggle("d-none", hideInSummary || hideByRule);
         });
 
-        const activeBtn = tabsHeader?.querySelector(".engine-section-tab-btn.active");
-        const activeTargetId = activeBtn?.getAttribute("data-bs-target")?.replace(/^#/, "") || "";
+        const paneVis = panes.map((pane) => {
+            const rows = Array.from(pane.querySelectorAll(".js-engine-field-row"));
+            return rows.length === 0 || rows.some((r) => !r.classList.contains("d-none"));
+        });
+        const visPaneCount = paneVis.filter(Boolean).length;
+        const tabBtns = Array.from(tabsHeader?.querySelectorAll(".engine-section-tab-btn") || []);
+        const btnTarget = (b) => (b.getAttribute?.("data-bs-target") || b.dataset?.bsTarget || "").replace(/^#/, "");
+        let activeTargetId = "";
+        const curActiveBtn = tabsHeader?.querySelector(".engine-section-tab-btn.active");
+        if (curActiveBtn) activeTargetId = btnTarget(curActiveBtn);
+        const activeIdx = panes.findIndex((p, i) => paneVis[i] && p.id && p.id === activeTargetId);
+        const resolvedIdx = activeIdx >= 0 ? activeIdx : paneVis.findIndex(Boolean);
+
+        tabBtns.forEach((b) => {
+            const tgt = btnTarget(b);
+            const pIdx = panes.findIndex((p) => p.id === tgt);
+            const showTab = pIdx < 0 || paneVis[pIdx];
+            (b.closest?.(".nav-item") || b).classList.toggle("d-none", !showTab);
+            if (mode === "tabs" && pIdx >= 0) {
+                const isAct = pIdx === resolvedIdx;
+                b.classList.toggle("active", isAct);
+                b.setAttribute?.("aria-selected", isAct ? "true" : "false");
+            }
+        });
+        if (tabsHeader) tabsHeader.classList.toggle("d-none", mode !== "tabs" || visPaneCount <= 1);
+        if (panesWrapper) {
+            const isAcc = mode === "accordion" && visPaneCount > 0;
+            panesWrapper.classList.toggle("d-flex", isAcc);
+            panesWrapper.classList.toggle("flex-column", isAcc);
+            panesWrapper.classList.toggle("gap-2", isAcc);
+            panesWrapper.classList.toggle("w-100", isAcc);
+        }
 
         panes.forEach((pane, idx) => {
+            const hasVis = paneVis[idx];
             const hdr = pane.querySelector(".js-section-collapse-header");
             const body = pane.querySelector(".js-section-collapse-body");
             const inner = pane.querySelector(".js-section-collapse-inner");
@@ -265,11 +264,17 @@
             hdr?.classList.remove("collapsed");
             hdr?.setAttribute("aria-expanded", "true");
 
-            if (mode === "tabs") {
+            if (!hasVis) {
+                hdr?.classList.add("d-none");
+                inner?.classList.remove("engine-section-accordion__body");
+                pane.classList.remove("show", "active", "d-block", "opacity-100",
+                    "engine-section-accordion__item", "mb-1");
+                pane.classList.add("d-none");
+            } else if (mode === "tabs") {
                 hdr?.classList.add("d-none");
                 inner?.classList.remove("engine-section-accordion__body");
                 pane.classList.remove("d-block", "opacity-100", "engine-section-accordion__item", "mb-1", "d-none");
-                const isActive = activeTargetId ? pane.id === activeTargetId : idx === 0;
+                const isActive = idx === resolvedIdx;
                 pane.classList.toggle("show", isActive);
                 pane.classList.toggle("active", isActive);
             } else if (mode === "accordion") {
@@ -280,14 +285,8 @@
             } else {
                 hdr?.classList.add("d-none");
                 inner?.classList.remove("engine-section-accordion__body");
-                pane.classList.remove("engine-section-accordion__item");
-                const hasVis = pane.querySelector(".js-engine-field-row:not(.d-none)") !== null;
-                pane.classList.toggle("d-none", !hasVis);
-                pane.classList.toggle("show", hasVis);
-                pane.classList.toggle("active", hasVis);
-                pane.classList.toggle("d-block", hasVis);
-                pane.classList.toggle("opacity-100", hasVis);
-                pane.classList.toggle("mb-1", hasVis);
+                pane.classList.remove("engine-section-accordion__item", "d-none");
+                pane.classList.add("show", "active", "d-block", "opacity-100", "mb-1");
             }
         });
 
@@ -298,9 +297,7 @@
             b.title = titleText;
             b.setAttribute("aria-label", titleText);
             const icon = b.querySelector("i");
-            if (icon) {
-                icon.className = meta.icon;
-            }
+            if (icon) icon.className = meta.icon;
         });
     }
 
@@ -335,35 +332,19 @@
 
     function applySessionPrefill(formEl) {
         const form = formEl || document.getElementById("record-form");
-        if (!form) {
-            return;
-        }
-
-        const moduleName = form.dataset.module;
-        if (!moduleName) {
-            return;
-        }
-
+        const moduleName = form?.dataset?.module;
+        if (!form || !moduleName) return;
         const storageKey = `ammonly_prefill_${moduleName}`;
         try {
             const raw = sessionStorage.getItem(storageKey);
-            if (!raw) {
-                return;
-            }
+            if (!raw) return;
             sessionStorage.removeItem(storageKey);
             const data = JSON.parse(raw);
-            if (!data || typeof data !== "object") {
-                return;
-            }
-
+            if (!data || typeof data !== "object") return;
             Object.entries(data).forEach(([key, val]) => {
-                const inputs = form.querySelectorAll(`[name="${key}"], [name="${key}[]"], #field-${key}`);
-                inputs.forEach((input) => {
-                    if (input.type === "checkbox") {
-                        input.checked = Boolean(val);
-                    } else {
-                        input.value = val;
-                    }
+                form.querySelectorAll(`[name="${key}"], [name="${key}[]"], #field-${key}`).forEach((input) => {
+                    if (input.type === "checkbox") input.checked = Boolean(val);
+                    else input.value = val;
                     input.dispatchEvent(new Event("change", { bubbles: true }));
                 });
             });
@@ -373,13 +354,8 @@
     }
 
     root.AmmonlyRecordFormWidgets = Object.freeze({
-        handleColorSwatchClick,
-        handleIconChoiceClick,
-        handlePriorityAndStatusOptions,
-        handleCalendarActionClicks,
-        applyFieldsDisplayMode,
-        cycleFieldsDisplayMode,
-        initUnifiedFormContainers,
-        applySessionPrefill,
+        handleColorSwatchClick, handleIconChoiceClick, handlePriorityAndStatusOptions,
+        handleCalendarActionClicks, applyFieldsDisplayMode, cycleFieldsDisplayMode,
+        initUnifiedFormContainers, applySessionPrefill,
     });
 })(globalThis);

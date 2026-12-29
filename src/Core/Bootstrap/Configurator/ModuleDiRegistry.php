@@ -32,22 +32,14 @@ final class ModuleDiRegistry implements ResettableCacheInterface
 
     public static function clearCache(): void
     {
-        self::$memoryCache = [];
-        self::$providerMemoryCache = [];
-        self::$extensionMemoryCache = [];
-        self::$manifestCache = [];
+        [self::$memoryCache, self::$providerMemoryCache, self::$extensionMemoryCache, self::$manifestCache] = [
+            [], [], [], [],
+        ];
     }
 
-    public static function resetMemoryState(): void
-    {
-        self::clearCache();
-    }
+    public static function resetMemoryState(): void { self::clearCache(); }
 
-    /**
-     * Loads extension-layer DI definitions ordered so `release` < `<slug>` < `custom` override core services.
-     *
-     * @return array<string, mixed>
-     */
+    /** Loads extension-layer DI definitions (`release` < `<slug>` < `custom`). @return array<string, mixed> */
     public static function loadExtensionOverrideDefinitions(string $basePath, ?string $activeProfile = null): array
     {
         $effectiveProfile = self::resolveActiveProfile($activeProfile);
@@ -91,11 +83,7 @@ final class ModuleDiRegistry implements ResettableCacheInterface
         return $compiled['definitions'];
     }
 
-    /**
-     * Resolves all core and extension `ServiceProviderInterface` classes compatible with `$activeProfile`.
-     *
-     * @return list<class-string<ServiceProviderInterface>>
-     */
+    /** @return list<class-string<ServiceProviderInterface>> */
     public static function loadModuleProviders(string $basePath, ?string $activeProfile = null): array
     {
         [$memoryKey, $effectiveProfile, $profileSuffix] = self::resolveCacheIdentifiers($basePath, $activeProfile);
@@ -230,13 +218,19 @@ final class ModuleDiRegistry implements ResettableCacheInterface
     {
         $tier = AppTier::tryFromProfile($activeProfile);
         $norm = str_replace('\\', '/', $configDir);
-        $isCrm = $tier !== null ? $tier->hasCapability('crm') : $activeProfile === 'user';
-        $isPanel = $tier !== null ? $tier->isControlPlane() : $activeProfile === 'admin';
-        $isShop = $tier !== null ? $tier->isStorefront() : $activeProfile === 'shop';
+        $isWorkspace = $tier !== null
+            ? ($tier->hasCapability('workspace') || $tier->value === 'workspace')
+            : ($activeProfile === 'workspace' || $activeProfile === 'user');
+        $isPanel = $tier !== null
+            ? $tier->isControlPlane()
+            : ($activeProfile === 'panel' || $activeProfile === 'admin');
+        $isCms = $tier !== null
+            ? ($tier->hasCapability('cms') || $tier->hasCapability('storefront'))
+            : $activeProfile === 'cms';
 
-        return !(str_contains($norm, '/Modules/User/') && !$isCrm)
-            && !(str_contains($norm, '/Modules/Admin/') && !$isPanel)
-            && !(str_contains($norm, '/Modules/Shop/') && !$isShop);
+        return !((str_contains($norm, '/Modules/Workspace/') || str_contains($norm, '/Modules/User/')) && !$isWorkspace)
+            && !((str_contains($norm, '/Modules/Panel/') || str_contains($norm, '/Modules/Admin/')) && !$isPanel)
+            && !(str_contains($norm, '/Modules/Cms/') && !$isCms);
     }
 
     private static function isExtensionConfigPath(string $configDir): bool
@@ -267,13 +261,13 @@ final class ModuleDiRegistry implements ResettableCacheInterface
 
     private static function resolveProfileManifestPath(string $configDir): ?string
     {
-        $candidates = [$configDir . '/module.php', $configDir . '/extension.php'];
+        $cands = [$configDir . '/module.php', $configDir . '/extension.php'];
         if (strtolower(basename($configDir)) === 'config') {
-            $candidates[] = dirname($configDir) . '/extension.php';
+            $cands[] = dirname($configDir) . '/extension.php';
         }
-        foreach ($candidates as $candidate) {
-            if (!is_link($candidate) && is_file($candidate)) {
-                return $candidate;
+        foreach ($cands as $cand) {
+            if (!is_link($cand) && is_file($cand)) {
+                return $cand;
             }
         }
         return null;
@@ -286,11 +280,9 @@ final class ModuleDiRegistry implements ResettableCacheInterface
         self::discoverCoreDiFiles($basePath, $effectiveProfile, $definitions, $validDiFiles);
         self::discoverCoreProviderFiles($basePath, $effectiveProfile, $definitions, $validProviders);
         RuntimeMemoryRegistry::register(self::class);
-
         return [
-            'definitions' => $definitions,
-            'di_files'    => array_values($validDiFiles),
-            'providers'   => array_values($validProviders),
+            'definitions' => $definitions, 'di_files' => array_values($validDiFiles),
+            'providers' => array_values($validProviders),
         ];
     }
 
@@ -299,6 +291,7 @@ final class ModuleDiRegistry implements ResettableCacheInterface
         string $basePath, ?string $effectiveProfile, array &$definitions, array &$validDiFiles,
     ): void {
         $diFiles = array_unique([
+            ...(glob($basePath . '/src/Modules/*/*/*/Config/di.php') ?: []),
             ...(glob($basePath . '/src/Modules/*/*/Config/di.php') ?: []),
             ...(glob($basePath . '/src/Modules/*/Config/di.php') ?: []),
         ]);
@@ -337,6 +330,7 @@ final class ModuleDiRegistry implements ResettableCacheInterface
         string $basePath, ?string $effectiveProfile, array &$definitions, array &$validProviders,
     ): void {
         $providerFiles = array_unique([
+            ...(glob($basePath . '/src/Modules/*/*/*/Config/*ServiceProvider.php') ?: []),
             ...(glob($basePath . '/src/Modules/*/*/Config/*ServiceProvider.php') ?: []),
             ...(glob($basePath . '/src/Modules/*/Config/*ServiceProvider.php') ?: []),
         ]);

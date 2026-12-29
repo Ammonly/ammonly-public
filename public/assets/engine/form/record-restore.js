@@ -9,11 +9,6 @@
  */
 
 (function () {
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const cssEscape = (val) => (globalThis.CSS && typeof globalThis.CSS.escape === "function"
         ? globalThis.CSS.escape(String(val))
@@ -225,37 +220,43 @@
         const dateStr = meta.date || "";
         const actorStr = meta.actor || "System";
 
+        const dom = globalThis.AmmonlyDom;
         const banner = document.createElement("div");
         banner.id = bannerId;
         banner.className = "alert alert-info alert-dismissible fade show border-info-subtle shadow-sm mb-3";
         banner.setAttribute("role", "alert");
-        const datePartHtml = dateStr ? ` ${__t("from")} ${escapeHtml(dateStr)}` : "";
-        banner.innerHTML = `
-            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
-                <div class="d-flex align-items-center gap-2">
-                    <i class="bi bi-arrow-counterclockwise fs-3 text-info"></i>
-                    <div>
-                        <div class="fw-semibold text-body">
-                            ${__t("Loaded version")} #${escapeHtml(String(versionNum))}${datePartHtml}
-                            (${escapeHtml(actorStr)})
-                        </div>
-                        <div class="text-secondary small">
-                            ${__t("Form fields have been populated with historical values.")}
-                            ${__t("Review their contents and click \"Save\" to confirm restoration.")}
-                        </div>
-                    </div>
-                </div>
-                <div class="d-flex align-items-center gap-2">
-                    <button type="button" class="btn btn-sm btn-outline-secondary js-btn-discard-restore">
-                        <i class="bi bi-x-circle me-1"></i> ${__t("Discard restore")}
-                    </button>
-                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                </div>
-            </div>
-        `;
+        const datePartText = dateStr ? ` ${__t("from")} ${String(dateStr)}` : "";
+        const titleLine = `${__t("Loaded version")} #${String(versionNum)}${datePartText} (${String(actorStr)})`;
+        const descLine = `${__t("Form fields have been populated with historical values.")} `
+            + __t("Review their contents and click \"Save\" to confirm restoration.");
+        const discardBtn = dom.el("button", {
+            type: "button",
+            className: "btn btn-sm btn-outline-secondary js-btn-discard-restore",
+            onClick: () => discardRestore(),
+        }, [dom.icon("bi bi-x-circle me-1"), ` ${__t("Discard restore")}`]);
+
+        dom.setChildren(banner, [
+            dom.el("div", "d-flex align-items-center justify-content-between flex-wrap gap-2", [
+                dom.el("div", "d-flex align-items-center gap-2", [
+                    dom.icon("bi bi-arrow-counterclockwise fs-3 text-info"),
+                    dom.el("div", "", [
+                        dom.el("div", "fw-semibold text-body", [titleLine]),
+                        dom.el("div", "text-secondary small", [descLine]),
+                    ]),
+                ]),
+                dom.el("div", "d-flex align-items-center gap-2", [
+                    discardBtn,
+                    dom.el("button", {
+                        type: "button",
+                        className: "btn-close",
+                        "data-bs-dismiss": "alert",
+                        "aria-label": "Close",
+                    }),
+                ]),
+            ]),
+        ]);
 
         container.prepend(banner);
-
         banner.querySelector(".js-btn-discard-restore")?.addEventListener("click", () => {
             discardRestore();
         });

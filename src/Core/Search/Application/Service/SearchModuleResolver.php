@@ -15,13 +15,15 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
 use App\Core\Search\Domain\Model\SearchQuery;
 use App\Core\Search\Domain\Model\SearchSettings;
+use App\Core\Search\Domain\Repository\SearchIndexRepositoryInterface;
+use App\Core\Search\Infrastructure\Repository\SqlSearchIndexRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
-use App\Modules\Menu\Domain\Model\MenuItem;
-use App\Modules\Menu\Domain\Repository\MenuRepositoryInterface;
-use App\Modules\Menu\Infrastructure\Repository\SqlMenuRepository;
-use App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
+use App\Modules\Panel\System\Menu\Domain\Model\MenuItem;
+use App\Modules\Panel\System\Menu\Domain\Repository\MenuRepositoryInterface;
+use App\Modules\Panel\System\Menu\Infrastructure\Repository\SqlMenuRepository;
+use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
 use PDO;
 
 /**
@@ -34,6 +36,7 @@ final readonly class SearchModuleResolver
     private string $tablePrefix;
     private string $appProfile;
     private ?PermissionGuard $guard;
+    private ?SearchIndexRepositoryInterface $searchIndexRepo;
 
     /**
      * SearchModuleResolver constructor.
@@ -46,6 +49,7 @@ final readonly class SearchModuleResolver
      * @param string|null $appProfile Application profile.
      * @param InstanceContextManagerInterface|null $instanceContextManager Context manager.
      * @param PermissionGuard|null $guard Permission guard for authorization.
+     * @param SearchIndexRepositoryInterface|null $searchIndexRepo Optional search index/settings repository.
      */
     public function __construct(
         ?ProfilePermissionRepositoryInterface $profileRepo = null,
@@ -55,13 +59,15 @@ final readonly class SearchModuleResolver
         private ?MenuRepositoryInterface $menuRepo = null,
         ?string $appProfile = null,
         private ?InstanceContextManagerInterface $instanceContextManager = null,
-        ?PermissionGuard $guard = null
+        ?PermissionGuard $guard = null,
+        ?SearchIndexRepositoryInterface $searchIndexRepo = null,
     ) {
         $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->appProfile = $appProfile ?? (new TierPrefixResolver())->resolveTier()->profileName();
         $this->guard = $guard ?? (($accessRepo !== null || $profileRepo !== null)
             ? new PermissionGuard($accessRepo, $profileRepo)
             : null);
+        $this->searchIndexRepo = $searchIndexRepo ?? ($pdo !== null ? new SqlSearchIndexRepository($pdo) : null);
     }
 
     /**
@@ -137,7 +143,7 @@ final readonly class SearchModuleResolver
     public function resolveActiveHostId(?PermissionContext $context = null): int
     {
         if ($this->instanceContextManager !== null && $this->instanceContextManager->isRemote()) {
-            return AppTier::crm()->tierId();
+            return AppTier::workspace()->tierId();
         }
         $explicitTier = AppTier::tryFromProfile($this->appProfile);
         if ($explicitTier !== null) {
@@ -221,7 +227,7 @@ final readonly class SearchModuleResolver
         }
 
         $effectiveProfile = ($this->instanceContextManager !== null && $this->instanceContextManager->isRemote())
-            ? AppTier::crm()->profileName()
+            ? AppTier::workspace()->profileName()
             : (AppTier::tryFromProfile($this->appProfile)?->profileName() ?? $this->appProfile);
 
         $menuTree = $repo->getActiveMenuTree($effectiveProfile);
@@ -321,28 +327,17 @@ final readonly class SearchModuleResolver
     }
 
     /**
-     * Resolves configured default search limit from p_core_settings_records table.
+     * Resolves configured default search limit from `{prefix}core_settings_records`.
      *
      * @return int|null Configured limit or null.
      */
     public function resolveConfiguredLimit(): ?int
     {
-        if ($this->pdo === null) {
+        if ($this->searchIndexRepo === null) {
             return null;
         }
 
-        try {
-            $table = $this->tablePrefix . 'core_settings_records';
-            $sql = sprintf('SELECT `setting_value` FROM `%s` WHERE `setting_key` = :k LIMIT 1', $table);
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute([':k' => 'global_search_limit']);
-            $val = $stmt->fetchColumn();
-
-            return ($val !== false && is_numeric($val) && (int) $val > 0) ? (int) $val : null;
-        } catch (\PDOException $e) {
-            error_log('Failed to resolve configured search limit: ' . $e->getMessage());
-            return null;
-        }
+        return $this->searchIndexRepo->findConfiguredSearchLimit($this->tablePrefix);
     }
 
     /**

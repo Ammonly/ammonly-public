@@ -26,9 +26,9 @@ return [
         'password' => '',
         // Connection character set; must remain 'utf8mb4' (collation: utf8mb4_unicode_ci).
         'charset' => 'utf8mb4',
-        // Default table prefix for this instance ('p_', 'h_', 'c_', or 's_'; env: TABLE_PREFIX).
-        'table_prefix' => 'p_',
-        // Optional per-tier least-privilege SQL accounts ('panel', 'helpdesk', 'crm', 'shop')
+        // Default table prefix for this instance ('t1_', 't2_', or 't3_'; env: TABLE_PREFIX).
+        'table_prefix' => 't1_',
+        // Optional per-tier least-privilege SQL accounts ('panel', 'workspace', 'cms')
         // used when multiple tiers share one installation directory on a single server.
         'tiers' => [],
     ],

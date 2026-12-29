@@ -23,7 +23,7 @@ final readonly class PublicTokenPageRouteMatcher
     ];
 
     private const array PATTERNS = [
-        '#^/helpdesk/csat/[a-z0-9]+$#',
+        '#^/workspace/csat/[a-z0-9]+$#',
         '#^/verify/[a-z0-9]+$#',
         '#^/dav/setup/[a-z0-9_-]+$#',
         '#^/dav/profile/[a-z0-9_-]+\.mobileconfig$#',
@@ -31,7 +31,7 @@ final readonly class PublicTokenPageRouteMatcher
 
     /**
      * @param string $cleanPath Lower-cased path from RoutePathNormalizer::normalizeForPolicy().
-     * @param string $tierSlug  Tier folder name used as the path-routing prefix (for example `crm`).
+     * @param string $tierSlug  Tier folder name used as the path-routing prefix (for example `workspace`).
      */
     public static function matches(string $cleanPath, string $tierSlug): bool
     {

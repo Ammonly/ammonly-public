@@ -78,14 +78,14 @@
         });
     }
 
-    function setButtonFeedback(btn, originalHtml, statusHtml, timeoutMs) {
+    function setButtonFeedback(btn, iconClass, labelText, timeoutMs) {
         if (!btn) {
             return;
         }
-        btn.innerHTML = statusHtml;
+        const dom = globalThis.AmmonlyDom;
+        dom.setChildren(btn, [dom.icon(iconClass), dom.el("span", "", [labelText])]);
         globalThis.setTimeout(() => {
-            btn.disabled = false;
-            btn.innerHTML = originalHtml;
+            dom.restoreButton(btn);
         }, timeoutMs);
     }
 
@@ -95,14 +95,13 @@
         if (!moduleName || !recordId || !fieldKey) {
             return false;
         }
-        const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+        const token = (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || "";
         const response = await globalThis.AmmonlyApiClient.raw(`/htmx/engine/${moduleName}/${recordId}`, {
             method: "PUT",
             headers: {
                 "Content-Type": "application/json",
                 "Accept": "application/json",
                 "X-CSRF-Token": token,
-                "X-Requested-With": "XMLHttpRequest",
             },
             body: JSON.stringify({ [fieldKey]: content }),
         });
@@ -150,11 +149,8 @@
         if (btn?.disabled) {
             return;
         }
-        const originalHtml = btn ? btn.innerHTML : "";
         if (btn) {
-            btn.disabled = true;
-            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status"></span>' +
-                '<span>Saving...</span>';
+            globalThis.AmmonlyDom.setButtonBusy(btn, "Saving...");
         }
 
         try {
@@ -165,14 +161,15 @@
 
             const content = surface ? surface.innerHTML : "";
             const directSuccess = await submitZenDirectUpdate(container, fieldKey, content);
-            const statusHtml = directSuccess
-                ? '<i class="bi bi-check2 me-1"></i><span>Saved!</span>'
-                : '<i class="bi bi-exclamation-triangle me-1"></i><span>Save error</span>';
-            setButtonFeedback(btn, originalHtml, statusHtml, directSuccess ? 1500 : 2000);
+            setButtonFeedback(
+                btn,
+                directSuccess ? "bi bi-check2 me-1" : "bi bi-exclamation-triangle me-1",
+                directSuccess ? "Saved!" : "Save error",
+                directSuccess ? 1500 : 2000
+            );
         } catch (err) {
             console.error("Zen save error:", err);
-            const errHtml = '<i class="bi bi-exclamation-triangle me-1"></i><span>Save error</span>';
-            setButtonFeedback(btn, originalHtml, errHtml, 2000);
+            setButtonFeedback(btn, "bi bi-exclamation-triangle me-1", "Save error", 2000);
         }
     }
 

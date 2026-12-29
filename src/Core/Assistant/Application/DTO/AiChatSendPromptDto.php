@@ -47,7 +47,7 @@ final readonly class AiChatSendPromptDto
         #[Callback(method: 'validateAttachmentsShape', skipOnEmpty: true)]
         public ?array $attachments = null,
         #[Length(max: 12, skipOnEmpty: true)]
-        public string $locale = 'pl',
+        public string $locale = 'en',
     ) {
     }
 

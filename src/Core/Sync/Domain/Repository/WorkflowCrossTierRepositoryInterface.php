@@ -50,14 +50,7 @@ interface WorkflowCrossTierRepositoryInterface
     ): array;
 
     /**
-     * Fetches active CRM companies eligible for Helpdesk synchronization.
-     *
-     * @return list<array<string, mixed>>
-     */
-    public function fetchEligibleCrmCompanies(bool $checkHelpdeskFlag, int $afterId = 0, int $limit = 0): array;
-
-    /**
-     * Fetches active public (non-internal) CRM comments eligible for Helpdesk synchronization.
+     * Fetches active public (non-internal) Workspace comments eligible for synchronization.
      *
      * @return list<array<string, mixed>>
      */
@@ -80,8 +73,6 @@ interface WorkflowCrossTierRepositoryInterface
      * @param array<string, mixed> $payload
      */
     public function upsertRecord(string $table, array $tableColumns, array $payload, ?int $existingId): int;
-
-    public function markCompanyHelpdeskSyncedAt(int $crmCompanyId, string $timestamp): void;
 
     public function persistSyncCorrelation(
         SyncIdentityMapPayloadDto $correlation,

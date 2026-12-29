@@ -8,6 +8,8 @@
 #}
 {% set current_base = base_path|default('') %}
 {% set active_tier_slug = current_level|default(active_tier|default('')) %}
+{% set cms_tier = (admin_all_tiers()|filter(t => t.slug() == 'cms')|first) %}
+{% set cms_home = (cms_tier ? cms_tier.basePath() : '/cms') ?: '/' %}
 {% set loading_lbl = 'Loading storefront themes...'|trans('app')|default('Loading storefront themes...') %}
 <article id="view-tree-container-{{ module.name|e('html_attr') }}"
          class="card shadow-sm border border-secondary-subtle engine-view-tree-card mb-3
@@ -59,7 +61,7 @@
                 </button>
             </div>
 
-            <a href="/shop" target="_blank" rel="noopener noreferrer"
+            <a href="{{ cms_home|e('html_attr') }}" target="_blank" rel="noopener noreferrer"
                id="sf-studio-open-tab"
                class="btn btn-sm btn-outline-primary">
                 <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>
@@ -100,7 +102,7 @@
                                     text-truncate flex-grow-1"
                              id="sf-studio-preview-url"
                              title="{{ 'Live preview stage'|trans('app')|default('Live preview stage') }}">
-                            /shop
+                            {{ cms_home|e('html') }}
                         </div>
                         <span class="badge bg-secondary-lt text-secondary font-monospace flex-shrink-0"
                               id="sf-studio-viewport-badge">100%</span>
@@ -119,6 +121,6 @@
     </div>
 </article>
 <script {{ csp_script_attr() }}
-        src="{{ asset('/assets/modules/templates/storefront-theme-studio-controls.js') }}" defer></script>
+        src="{{ asset('/assets/modules/templates/cms-theme-studio-controls.js') }}" defer></script>
 <script {{ csp_script_attr() }}
-        src="{{ asset('/assets/modules/templates/storefront-theme-studio-thumb.js') }}" defer></script>
+        src="{{ asset('/assets/modules/templates/cms-theme-studio-thumb.js') }}" defer></script>

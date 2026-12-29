@@ -47,7 +47,7 @@
     align-items: center;
     position: sticky;
     top: 0;
-    z-index: 1025;
+    z-index: calc(var(--am-z-sticky-nav, 1020) + 5);
     background-color: var(--tblr-body-bg, #ffffff);
     border-bottom: 1px solid var(--tblr-border-color, #e2e8f0);
   }
@@ -78,7 +78,7 @@
     display: flex;
     justify-content: space-around;
     align-items: center;
-    z-index: 1030;
+    z-index: var(--am-z-fixed, 1030);
     padding-inline: 0.5rem;
   }
 

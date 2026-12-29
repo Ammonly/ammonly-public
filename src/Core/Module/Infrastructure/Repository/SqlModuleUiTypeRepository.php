@@ -9,6 +9,7 @@ namespace App\Core\Module\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use DomainException;
 use PDO;
 
@@ -19,8 +20,6 @@ use PDO;
  */
 final readonly class SqlModuleUiTypeRepository
 {
-    private const int SURROGATE_ID_FLOOR = 10_000;
-
     public function __construct(
         private PDO $pdo,
         private string $tablePrefix,
@@ -47,19 +46,17 @@ final readonly class SqlModuleUiTypeRepository
     public function upsert(string $ownerModule, string $name, array $data, int $userId): void
     {
         $table = SqlIdentifierValidator::quote($this->tablePrefix . 'core_uitype_records');
-        $existingId = $this->resolveExistingUiTypeId($table, $name);
+        $existing = $this->findExistingUiType($table, $name);
 
-        if ($existingId !== null) {
-            $ownerStmt = $this->pdo->prepare("SELECT `owner_module` FROM {$table} WHERE `id` = :id LIMIT 1");
-            $ownerStmt->execute([':id' => $existingId]);
-            $existingOwner = $ownerStmt->fetchColumn();
+        if ($existing !== null) {
+            $existingOwner = $existing['owner_module'];
             if ($existingOwner !== $ownerModule) {
-                $ownerLabel = ($existingOwner === false || $existingOwner === null || $existingOwner === '')
+                $ownerLabel = ($existingOwner === null || $existingOwner === '')
                     ? 'core'
-                    : (string) $existingOwner;
+                    : $existingOwner;
                 throw new DomainException("UiType name collision: '{$name}' is already owned by '{$ownerLabel}'.");
             }
-            $this->updateRow($table, $existingId, $data);
+            $this->updateRow($table, $existing['id'], $data);
 
             return;
         }
@@ -68,7 +65,7 @@ final readonly class SqlModuleUiTypeRepository
     }
 
     /**
-     * Removes module-owned UiTypes that are not referenced by any field; disables referenced ones.
+     * Removes module-owned UiTypes that are not referenced by any field; disables referenced ones in batched DML.
      */
     public function unregisterUnused(string $ownerModule): int
     {
@@ -76,24 +73,40 @@ final readonly class SqlModuleUiTypeRepository
         $fieldsTable = SqlIdentifierValidator::quote($this->tablePrefix . 'core_field_records');
         $stmt = $this->pdo->prepare("SELECT `id` FROM {$uitypesTable} WHERE `owner_module` = :owner");
         $stmt->execute([':owner' => $ownerModule]);
-        $ids = $stmt->fetchAll(PDO::FETCH_COLUMN);
-
-        $removed = 0;
-        foreach ($ids as $rawId) {
-            $id = (int) $rawId;
-            $refStmt = $this->pdo->prepare("SELECT COUNT(*) FROM {$fieldsTable} WHERE `uitype_id` = :id");
-            $refStmt->execute([':id' => $id]);
-            if ((int) $refStmt->fetchColumn() > 0) {
-                $this->pdo->prepare("UPDATE {$uitypesTable} SET `special_access` = 0 WHERE `id` = :id")
-                    ->execute([':id' => $id]);
-                continue;
-            }
-            $this->pdo->prepare("DELETE FROM {$uitypesTable} WHERE `id` = :id AND `owner_module` = :owner")
-                ->execute([':id' => $id, ':owner' => $ownerModule]);
-            $removed++;
+        $ids = array_values(array_unique(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN))));
+        if ($ids === []) {
+            return 0;
         }
 
-        return $removed;
+        $idPlaceholders = implode(',', array_fill(0, count($ids), '?'));
+        $refStmt = $this->pdo->prepare(
+            "SELECT DISTINCT `uitype_id` FROM {$fieldsTable} WHERE `uitype_id` IN ({$idPlaceholders})"
+        );
+        $refStmt->execute($ids);
+        $referencedSet = array_fill_keys(array_map('intval', $refStmt->fetchAll(PDO::FETCH_COLUMN)), true);
+
+        $toDisable = [];
+        $toDelete = [];
+        foreach ($ids as $id) {
+            if (isset($referencedSet[$id])) {
+                $toDisable[] = $id;
+            } else {
+                $toDelete[] = $id;
+            }
+        }
+        if ($toDisable !== []) {
+            $disablePh = implode(',', array_fill(0, count($toDisable), '?'));
+            $this->pdo->prepare("UPDATE {$uitypesTable} SET `special_access` = 0 WHERE `id` IN ({$disablePh})")
+                ->execute($toDisable);
+        }
+        if ($toDelete !== []) {
+            $deletePh = implode(',', array_fill(0, count($toDelete), '?'));
+            $this->pdo->prepare(
+                "DELETE FROM {$uitypesTable} WHERE `owner_module` = ? AND `id` IN ({$deletePh})"
+            )->execute([$ownerModule, ...$toDelete]);
+        }
+
+        return count($toDelete);
     }
 
     /** @param array<string, mixed> $data */
@@ -120,13 +133,16 @@ final readonly class SqlModuleUiTypeRepository
         $lockSuffix = $isMysqlTx ? ' FOR UPDATE' : '';
         $maxStmt = $this->pdo->query("SELECT COALESCE(MAX(`id`), 0) FROM {$table}{$lockSuffix}");
         $currentMax = $maxStmt !== false ? (int) $maxStmt->fetchColumn() : 0;
-        $nextId = max(self::SURROGATE_ID_FLOOR, $currentMax + 1);
+        $nextId = max(1, $currentMax + 1);
+        $hasOrigin = SqlTableSchemaHelper::hasColumn($this->pdo, $this->tablePrefix . 'core_uitype_records', 'origin');
+        $originCol = $hasOrigin ? '`origin`, ' : '';
+        $originVal = $hasOrigin ? "'extension', " : '';
         $ins = $this->pdo->prepare(
-            "INSERT INTO {$table} (`id`, `category`, `name`, `label`, `form_render_path`, "
-            . "`search_render_path`, `db_type`, `example`, `description`, `icon_class`, "
-            . "`is_searchable_type`, `supports_placeholder`, `owner_module`, `created_by`, `owner`) "
-            . "VALUES (:id, :cat, :name, :lbl, :form, :search, :db, :ex, :desc, :icon, "
-            . ":srch, :ph, :owner_mod, :uid, :owner)"
+            "INSERT INTO {$table} (`id`, {$originCol}`category`, `name`, `label`, `form_render_path`, "
+            . '`search_render_path`, `db_type`, `example`, `description`, `icon_class`, '
+            . '`is_searchable_type`, `supports_placeholder`, `owner_module`, `created_by`, `owner`) '
+            . "VALUES (:id, {$originVal}:cat, :name, :lbl, :form, :search, :db, :ex, :desc, :icon, "
+            . ':srch, :ph, :owner_mod, :uid, :owner)'
         );
         $ins->execute([
             ':id' => $nextId, ':cat' => $data['category'], ':name' => $name, ':lbl' => $data['label'],
@@ -138,16 +154,24 @@ final readonly class SqlModuleUiTypeRepository
         ]);
     }
 
-    private function resolveExistingUiTypeId(string $quotedTable, string $name): ?int
+    /** @return array{id: int, owner_module: ?string}|null */
+    private function findExistingUiType(string $quotedTable, string $name): ?array
     {
         $trimmed = trim($name);
         if ($trimmed === '') {
             return null;
         }
-        $stmt = $this->pdo->prepare("SELECT `id` FROM {$quotedTable} WHERE `name` = :name LIMIT 1");
+        $stmt = $this->pdo->prepare("SELECT `id`, `owner_module` FROM {$quotedTable} WHERE `name` = :name LIMIT 1");
         $stmt->execute([':name' => $trimmed]);
-        $val = $stmt->fetchColumn();
+        /** @var array<string, mixed>|false $row */
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
+            return null;
+        }
 
-        return $val !== false ? (int) $val : null;
+        return [
+            'id' => (int) ($row['id'] ?? 0),
+            'owner_module' => isset($row['owner_module']) ? (string) $row['owner_module'] : null,
+        ];
     }
 }

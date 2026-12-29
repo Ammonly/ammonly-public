@@ -22,11 +22,12 @@
     flex-shrink: 0;
     position: relative;
     z-index: 16;
+    z-index: calc(var(--am-z-sticky-cell, 15) + 1);
     box-shadow: 0 -3px 12px rgba(15, 23, 42, 0.05);
 }
 
 .webmail-bottom-dock:has(.webmail-rel-results-dropdown:not(:empty), .dropdown-menu.show) {
-    z-index: 1064;
+    z-index: calc(var(--am-z-popover, 1060) + 4);
 }
 
 [data-bs-theme="dark"] .webmail-bottom-dock,
@@ -278,7 +279,7 @@
     left: 0;
     min-width: min(440px, 88vw);
     max-height: 260px;
-    z-index: 1065;
+    z-index: calc(var(--am-z-popover, 1060) + 5);
     overflow-y: auto;
     background-color: var(--tblr-bg-surface, #ffffff);
     box-shadow: 0 -10px 25px -5px rgba(0, 0, 0, 0.18), 0 -4px 10px -4px rgba(0, 0, 0, 0.08);

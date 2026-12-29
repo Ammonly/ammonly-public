@@ -272,8 +272,10 @@ final class SqlConversionMappingRepository implements ResettableCacheInterface
         if (isset($dbRow['duplicate_guard_field'])) {
             $base['duplicate_guard_field'] = (string) $dbRow['duplicate_guard_field'];
         }
-        if (array_key_exists('copy_inventory_items', $dbRow)) {
-            $base['copy_inventory_items'] = ((int) $dbRow['copy_inventory_items']) === 1
+        if (array_key_exists('copy_line_items', $dbRow) || array_key_exists('copy_inventory_items', $dbRow)) {
+            $flag = (int) ($dbRow['copy_line_items'] ?? ($dbRow['copy_inventory_items'] ?? 0));
+            $base['copy_line_items'] = $flag === 1
+                || !empty($rules['copy_line_items'])
                 || !empty($rules['copy_inventory_items']);
         }
         $base['mapping_rules'] = $rules !== [] ? $rules : ($base['mapping_rules'] ?? []);
@@ -311,7 +313,8 @@ final class SqlConversionMappingRepository implements ResettableCacheInterface
             'duplicateGuardField' => isset($spec['duplicate_guard_field']) && $spec['duplicate_guard_field'] !== ''
                 ? (string) $spec['duplicate_guard_field']
                 : null,
-            'copyInventoryItems'  => !empty($spec['copy_inventory_items']),
+            'copyLineItems'       => !empty($spec['copy_line_items']) || !empty($spec['copy_inventory_items']),
+            'copyInventoryItems'  => !empty($spec['copy_line_items']) || !empty($spec['copy_inventory_items']),
             'loadedFromDb'        => !empty($spec['_loaded_from_db']),
             'mappingRules'        => is_array($spec['mapping_rules'] ?? null) ? $spec['mapping_rules'] : [],
             'defaultTargetValues' => is_array($spec['default_target_values'] ?? null)
@@ -335,8 +338,10 @@ final class SqlConversionMappingRepository implements ResettableCacheInterface
     private static function normalizePrefix(?string $prefix): string
     {
         $trimmed = trim((string) ($prefix ?? ''));
-        $candidate = $trimmed !== '' ? rtrim($trimmed, '_') . '_' : (new TierPrefixResolver())->resolvePrefix('crm');
+        $candidate = $trimmed !== ''
+            ? rtrim($trimmed, '_') . '_'
+            : (new TierPrefixResolver())->resolvePrefix('workspace');
 
-        return TierRegistry::isValidPrefix((string) ($candidate)) ? $candidate : AppTier::crm()->prefix();
+        return TierRegistry::isValidPrefix((string) ($candidate)) ? $candidate : AppTier::workspace()->prefix();
     }
 }

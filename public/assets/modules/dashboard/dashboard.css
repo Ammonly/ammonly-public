@@ -43,7 +43,7 @@
 .widget-map-card .card-header, .ammonly-bento-item .card-header {
     min-height: 38px; height: 38px; max-height: 38px;
     padding: 0.25rem 0.65rem; box-sizing: border-box;
-    position: relative; z-index: 30;
+    position: relative; z-index: var(--am-z-sticky-header, 30);
 }
 
 .grid-stack-item .card-header .widget-title, .grid-stack-item .card-header .widget-range-badge,
@@ -67,7 +67,7 @@
 .grid-stack-item:has(.dropdown-menu.show),
 .grid-stack-item.widget-dropdown-open,
 .grid-stack-item:focus-within {
-    z-index: 100;
+    z-index: var(--am-z-panel, 100);
 }
 
 .grid-stack > .grid-stack-item:has(.dropdown-menu.show) > .grid-stack-item-content,
@@ -296,7 +296,10 @@
     position: relative; display: flex; flex-direction: column; min-width: 0;
     grid-column: span 6; transition: transform 0.16s ease, box-shadow 0.16s ease;
 }
-.ammonly-bento-item:has(.dropdown-menu.show), .ammonly-bento-item:focus-within { z-index: 100; }
+.ammonly-bento-item:has(.dropdown-menu.show),
+.ammonly-bento-item:focus-within {
+    z-index: var(--am-z-panel, 100);
+}
 .ammonly-bento-item.bento-span-3 { grid-column: span 3; }
 .ammonly-bento-item.bento-span-4 { grid-column: span 4; }
 .ammonly-bento-item.bento-span-6 { grid-column: span 6; }
@@ -307,7 +310,7 @@
 .ammonly-bento-item.bento-height-lg { min-height: 360px; }
 .ammonly-bento-item__content { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
 .ammonly-bento-controls {
-    position: absolute; right: 0.5rem; bottom: 0.45rem; z-index: 45;
+    position: absolute; right: 0.5rem; bottom: 0.45rem; z-index: calc(var(--am-z-toolbar, 50) - 5);
     display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px; border-radius: 999px;
     background: color-mix(in oklab, var(--tblr-card-bg, #ffffff) 92%, transparent);
     border: 1px solid var(--tblr-border-color, #cbd5e1);

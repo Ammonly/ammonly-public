@@ -17,19 +17,15 @@
         if (globalThis.AmmonlyUtils?.resolveTierId) {
             return Number.parseInt(globalThis.AmmonlyUtils.resolveTierId(r, "1"), 10) || 1;
         }
-        if (/^\d+$/.test(r)) return Number.parseInt(r, 10) || 1;
-        if (r === "shop" || r === "s") return 4;
-        if (r === "crm" || r === "user" || r === "c") return 3;
-        if (r === "helpdesk" || r === "tenant" || r === "h") return 2;
-        return 1;
+        return /^[1-9]\d*$/.test(r) ? (Number.parseInt(r, 10) || 1) : 1;
     }
 
     let currentTierId = resolveInitialTierId();
     let cachedData = null;
     let sortableInstances = [];
 
-    const getCsrfToken = () => globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.() || "";
     const tr = (key, params = null) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(key, params) ?? key;
     const askConfirm = (msg) => (globalThis.AmmonlyModal?.confirm
         ? globalThis.AmmonlyModal.confirm(msg)
@@ -336,10 +332,10 @@
             if (editBtn) return openEditModal(Number.parseInt(editBtn.dataset.id, 10));
             const moveBtn = e.target.closest(".btn-move-item");
             if (moveBtn) {
+                const moveBody = JSON.stringify({ direction: moveBtn.dataset.dir, target_tier_id: currentTierId });
                 try {
                     await apiFetch(`/api/v1/menu/items/${Number.parseInt(moveBtn.dataset.id, 10)}/move`, {
-                        method: "POST",
-                        body: JSON.stringify({ direction: moveBtn.dataset.dir, target_tier_id: currentTierId }),
+                        method: "POST", body: moveBody,
                     });
                     loadTree(currentTierId);
                     globalThis.AmmonlyMenuRenderers?.notifyToast("success", tr("Order updated."));
@@ -363,30 +359,25 @@
                 }
             }
         });
-
         workspace.addEventListener("change", async (e) => {
             const sw = e.target.closest(".item-status-switch");
             if (!sw) return;
-            const id = Number.parseInt(sw.dataset.id, 10);
             const isActive = sw.checked ? 1 : 0;
             sw.closest(".menu-item-row")?.classList.toggle("is-disabled", !sw.checked);
             try {
-                await apiFetch(`/api/v1/menu/items/${id}`, {
+                await apiFetch(`/api/v1/menu/items/${Number.parseInt(sw.dataset.id, 10)}`, {
                     method: "PUT", body: JSON.stringify({ is_active: isActive, target_tier_id: currentTierId }),
                 });
-                globalThis.AmmonlyMenuRenderers?.notifyToast(
-                    "success", isActive ? tr("Menu item enabled.") : tr("Menu item disabled.")
-                );
+                const msg = isActive ? tr("Menu item enabled.") : tr("Menu item disabled.");
+                globalThis.AmmonlyMenuRenderers?.notifyToast("success", msg);
             } catch (err) {
                 sw.checked = !sw.checked;
                 globalThis.AmmonlyMenuRenderers?.notifyToast("danger", `${tr("Update error")}: ${err.message}`);
             }
         });
     }
-
     function init(modName) {
-        const sel = `#view-tree-container-${modName}, .engine-view-tree-card`;
-        const workspace = document.querySelector(sel);
+        const workspace = document.querySelector(`#view-tree-container-${modName}, .engine-view-tree-card`);
         if (!workspace) return;
         bindToolbarAndFilters(workspace);
         bindFormsAndActions(workspace);

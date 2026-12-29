@@ -8,8 +8,8 @@ namespace App\Core\Engine\Application\Persistence;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineRecordSecurityAndDefaultRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Template\Application\Service\ViewTemplateResolverService;
 use Exception;
@@ -19,7 +19,7 @@ use PDOException;
 /**
  * Enforces exclusive default flag invariants on CRUD modules declaring
  * `exclusive_default_by_type` (`view_templates`), `exclusive_default_global` (`system_languages`),
- * or `exclusive_storefront_default` (`system_structure`, allowing zero marked rows)
+ * or `exclusive_cms_default` (`system_structure`, allowing zero marked rows)
  * using row-level `FOR UPDATE` locking within the active tier's isolated physical table.
  *
  * @package App\Core\Engine\Application\Persistence
@@ -28,12 +28,12 @@ final readonly class ExclusiveDefaultRecordSynchronizer
 {
     private const string CAP_BY_TYPE = 'exclusive_default_by_type';
     private const string CAP_GLOBAL = 'exclusive_default_global';
-    private const string CAP_STOREFRONT = 'exclusive_storefront_default';
+    private const string CAP_CMS = 'exclusive_cms_default';
     private const string COL_IS_DEFAULT = 'is_default';
-    private const string COL_STOREFRONT_DEFAULT = 'is_storefront_default';
+    private const string COL_CMS_DEFAULT = 'is_storefront_default';
 
     /** @var list<string> Master shell `view_type` values sharing a single exclusive `is_default = 1` per tier. */
-    public const array MASTER_SHELL_TYPES = ['tier_shell', 'storefront_theme'];
+    public const array MASTER_SHELL_TYPES = ['tier_shell', 'cms_theme'];
 
     /**
      * Checks whether a no-op update payload still requires exclusive-default reconciliation.
@@ -44,17 +44,17 @@ final readonly class ExclusiveDefaultRecordSynchronizer
     {
         $isDefaultSet = array_key_exists(self::COL_IS_DEFAULT, $data)
             && ((int) $data[self::COL_IS_DEFAULT]) === 1;
-        $isStorefrontSet = $module->hasModuleCapability(self::CAP_STOREFRONT)
-            && array_key_exists(self::COL_STOREFRONT_DEFAULT, $data)
-            && ((int) $data[self::COL_STOREFRONT_DEFAULT]) === 1;
+        $isCmsSet = $module->hasModuleCapability(self::CAP_CMS)
+            && array_key_exists(self::COL_CMS_DEFAULT, $data)
+            && ((int) $data[self::COL_CMS_DEFAULT]) === 1;
 
-        return $isDefaultSet || $isStorefrontSet;
+        return $isDefaultSet || $isCmsSet;
     }
 
     /**
      * Prevents unsetting `is_default = 0` or `is_active = 0` on the sole active default record.
      *
-     * Modules with `exclusive_storefront_default` intentionally allow zero marked rows.
+     * Modules with `exclusive_cms_default` intentionally allow zero marked rows.
      *
      * @param array<string, mixed> $snapshot
      * @param array<string, mixed> $data
@@ -115,8 +115,8 @@ final readonly class ExclusiveDefaultRecordSynchronizer
         if ($recordId <= 0 || $module->tableName === '') {
             return;
         }
-        if ($module->hasModuleCapability(self::CAP_STOREFRONT)) {
-            $this->synchronizeStorefrontDefault($pdo, $module, $recordId, $data);
+        if ($module->hasModuleCapability(self::CAP_CMS)) {
+            $this->synchronizeCmsDefault($pdo, $module, $recordId, $data);
             return;
         }
         if ($module->hasModuleCapability(self::CAP_GLOBAL)) {
@@ -154,15 +154,15 @@ final readonly class ExclusiveDefaultRecordSynchronizer
     }
 
     /** @param array<string, mixed> $data */
-    private function synchronizeStorefrontDefault(
+    private function synchronizeCmsDefault(
         PDO $pdo,
         ModuleMetadata $module,
         int $recordId,
         array $data,
     ): void {
         if (
-            !array_key_exists(self::COL_STOREFRONT_DEFAULT, $data)
-            || ((int) $data[self::COL_STOREFRONT_DEFAULT]) !== 1
+            !array_key_exists(self::COL_CMS_DEFAULT, $data)
+            || ((int) $data[self::COL_CMS_DEFAULT]) !== 1
         ) {
             return;
         }
@@ -173,7 +173,7 @@ final readonly class ExclusiveDefaultRecordSynchronizer
                 $module->tableName,
                 $module->primaryKey,
                 $recordId,
-                self::COL_STOREFRONT_DEFAULT,
+                self::COL_CMS_DEFAULT,
                 null
             )
         );
@@ -238,19 +238,17 @@ final readonly class ExclusiveDefaultRecordSynchronizer
         if ($viewType !== null && $viewType === '') {
             return 1;
         }
-        $table = SqlIdentifierValidator::quote($module->tableName);
-        $pk = SqlIdentifierValidator::quote($module->primaryKey);
         $activeClause = $this->buildActiveFilterClause($pdo, $module->tableName);
-        $lock = $this->resolveForUpdateSuffix($pdo);
         [$typeCondition, $typeParams] = $this->buildViewTypeCondition($viewType);
-        $sql = $typeCondition !== ''
-            ? "SELECT COUNT(*) FROM {$table} WHERE {$typeCondition} "
-                . "AND `is_default` = 1{$activeClause} AND {$pk} != :id{$lock}"
-            : "SELECT COUNT(*) FROM {$table} WHERE `is_default` = 1{$activeClause} AND {$pk} != :id{$lock}";
-        $stmt = $pdo->prepare($sql);
-        $stmt->execute($typeParams + [':id' => $id]);
 
-        return (int) $stmt->fetchColumn();
+        return (new SqlEngineRecordSecurityAndDefaultRepository($pdo))->countOtherDefaults(
+            $module->tableName,
+            $module->primaryKey,
+            $id,
+            $activeClause,
+            $typeCondition,
+            $typeParams
+        );
     }
 
     private function buildActiveFilterClause(PDO $pdo, string $rawTable): string
@@ -275,21 +273,15 @@ final readonly class ExclusiveDefaultRecordSynchronizer
         string $rawFlagColumn,
         ?string $viewType,
     ): void {
-        $table = SqlIdentifierValidator::quote($rawTable);
-        $pk = SqlIdentifierValidator::quote($rawPk);
-        $flagCol = SqlIdentifierValidator::quote($rawFlagColumn);
-        $lock = $this->resolveForUpdateSuffix($pdo);
         [$typeCondition, $typeParams] = $this->buildViewTypeCondition($viewType);
-        if ($lock !== '') {
-            $lockSql = $typeCondition !== ''
-                ? "SELECT {$pk} FROM {$table} WHERE {$typeCondition}{$lock}"
-                : "SELECT {$pk} FROM {$table}{$lock}";
-            $pdo->prepare($lockSql)->execute($typeParams);
-        }
-        $sql = $typeCondition !== ''
-            ? "UPDATE {$table} SET {$flagCol} = 0 WHERE {$typeCondition} AND {$pk} != :id AND {$flagCol} != 0"
-            : "UPDATE {$table} SET {$flagCol} = 0 WHERE {$pk} != :id AND {$flagCol} != 0";
-        $pdo->prepare($sql)->execute($typeParams + [':id' => $keepId]);
+        (new SqlEngineRecordSecurityAndDefaultRepository($pdo))->clearOtherFlagValues(
+            $rawTable,
+            $rawPk,
+            $keepId,
+            $rawFlagColumn,
+            $typeCondition,
+            $typeParams
+        );
     }
 
     private function promoteReplacementDefault(PDO $pdo, string $rawTable, string $rawPk, ?string $viewType): void
@@ -297,32 +289,15 @@ final readonly class ExclusiveDefaultRecordSynchronizer
         if ($viewType !== null && $viewType === '') {
             return;
         }
-        $table = SqlIdentifierValidator::quote($rawTable);
-        $pk = SqlIdentifierValidator::quote($rawPk);
         $activeClause = $this->buildActiveFilterClause($pdo, $rawTable);
         [$typeCondition, $params] = $this->buildViewTypeCondition($viewType);
-        $where = $typeCondition !== '' ? 'WHERE ' . $typeCondition : 'WHERE 1 = 1';
-        $lock = $this->resolveForUpdateSuffix($pdo);
 
         try {
-            $this->runInTransaction($pdo, function () use ($pdo, $table, $pk, $where, $activeClause, $params, $lock) {
-                $stmt = $pdo->prepare(
-                    "SELECT {$pk} AS `cid`, `is_default` FROM {$table} {$where}{$activeClause} "
-                    . "ORDER BY `is_default` DESC, {$pk} ASC LIMIT 1{$lock}"
-                );
-                $stmt->execute($params);
-                /** @var array<string, mixed>|false $candidate */
-                $candidate = $stmt->fetch(PDO::FETCH_ASSOC);
-                $stmt->closeCursor();
-                if (!is_array($candidate) || (int) ($candidate['is_default'] ?? 0) === 1) {
-                    return;
-                }
-                $nextId = (int) ($candidate['cid'] ?? 0);
-                if ($nextId > 0) {
-                    $pdo->prepare("UPDATE {$table} SET `is_default` = 1 WHERE {$pk} = :id")
-                        ->execute([':id' => $nextId]);
-                }
-            });
+            $this->runInTransaction(
+                $pdo,
+                static fn() => (new SqlEngineRecordSecurityAndDefaultRepository($pdo))
+                    ->promoteReplacementDefaultCandidate($rawTable, $rawPk, $activeClause, $typeCondition, $params)
+            );
         } catch (PDOException $e) {
             error_log('[ExclusiveDefaultRecordSynchronizer] promote error: ' . $e->getMessage());
         }
@@ -337,7 +312,7 @@ final readonly class ExclusiveDefaultRecordSynchronizer
             return ['', []];
         }
         if (in_array($viewType, self::MASTER_SHELL_TYPES, true)) {
-            return ["`view_type` IN ('tier_shell', 'storefront_theme')", []];
+            return ["`view_type` IN ('tier_shell', 'cms_theme')", []];
         }
 
         return ['`view_type` = :vt', [':vt' => $viewType]];
@@ -359,15 +334,6 @@ final readonly class ExclusiveDefaultRecordSynchronizer
                 $pdo->rollBack();
             }
             throw $e;
-        }
-    }
-
-    private function resolveForUpdateSuffix(PDO $pdo): string
-    {
-        try {
-            return $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
-        } catch (PDOException) {
-            return '';
         }
     }
 }

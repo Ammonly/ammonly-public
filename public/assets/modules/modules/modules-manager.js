@@ -49,7 +49,9 @@
 
             if (select && Array.isArray(data.modules)) {
                 const currentVal = select.value;
-                select.innerHTML = '<option value="">' + __t("✨ + New module (Wizard)") + '</option>';
+                globalThis.AmmonlyDom.setChildren(select, [
+                    globalThis.AmmonlyDom.el("option", { value: "", textContent: __t("✨ + New module (Wizard)") }),
+                ]);
                 data.modules.forEach((mod) => {
                     const opt = document.createElement("option");
                     opt.value = String(mod.id);
@@ -62,7 +64,9 @@
             }
 
             if (cloneSelect && Array.isArray(data.modules)) {
-                cloneSelect.innerHTML = '<option value="">' + __t("-- Select module to clone --") + '</option>';
+                globalThis.AmmonlyDom.setChildren(cloneSelect, [
+                    globalThis.AmmonlyDom.el("option", { value: "", textContent: __t("-- Select module to clone --") }),
+                ]);
                 data.modules.forEach((mod) => {
                     const opt = document.createElement("option");
                     opt.value = String(mod.id);

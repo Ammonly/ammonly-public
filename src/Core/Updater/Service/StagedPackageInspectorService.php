@@ -174,6 +174,7 @@ final readonly class StagedPackageInspectorService
             expiresAt: $staged['expires_at'],
             preservedModifiedFiles: $preservedModified,
             releaseOverlayFilesToClean: $releaseOverlayFiles,
+            minUpgradeVersion: $manifest->minUpgradeVersion,
         );
     }
 

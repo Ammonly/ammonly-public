@@ -32,6 +32,7 @@ final class ViewAssetCapabilities
         '/assets/engine/record/entity-relation-polymorphic.js',
         '/assets/engine/record/entity-relation-picker.js',
         '/assets/engine/record/entity-relation-omnibox.js',
+        '/assets/engine/record/record-relations-customizer.js',
         '/assets/engine/record/record-fields-customizer.js',
         '/assets/engine/record/record-relation-block-settings.js',
         '/assets/engine/calendar/calendar-create-split-preview.js',
@@ -114,14 +115,14 @@ final class ViewAssetCapabilities
     ];
 
     private const array INVENTORY_SCRIPTS = [
-        '/assets/modules/inventory/inventory-sortable.js',
-        '/assets/modules/inventory/inventory-fullscreen.js',
-        '/assets/modules/inventory/inventory-currency.js',
-        '/assets/modules/inventory/inventory-formatting.js',
-        '/assets/modules/inventory/inventory-catalog-apply.js',
-        '/assets/modules/inventory/inventory-catalog-modal.js',
-        '/assets/modules/inventory/inventory-catalog-suggest.js',
-        '/assets/modules/inventory/inventory-items.js',
+        '/assets/modules/line-items/line-items-sortable.js',
+        '/assets/modules/line-items/line-items-fullscreen.js',
+        '/assets/modules/line-items/line-items-currency.js',
+        '/assets/modules/line-items/line-items-formatting.js',
+        '/assets/modules/line-items/line-items-catalog-apply.js',
+        '/assets/modules/line-items/line-items-catalog-modal.js',
+        '/assets/modules/line-items/line-items-catalog-suggest.js',
+        '/assets/modules/line-items/line-items-items.js',
     ];
 
     private const array GRID_AND_AI_SCRIPTS = [
@@ -204,7 +205,7 @@ final class ViewAssetCapabilities
         return $appProfile !== ''
             && $appProfile !== 'admin'
             && !$tier->hasCapability('control_plane')
-            && !$tier->isStorefront();
+            && !$tier->hasCapability('cms');
     }
 
     /** @param list<string> $scripts */
@@ -273,7 +274,7 @@ final class ViewAssetCapabilities
     private function supportsCmsOrTemplateAuthoring(AppTier $tier): bool
     {
         return $tier->hasCapability('control_plane')
-            || $tier->allowsOperationalModule('shop_pages')
+            || $tier->allowsOperationalModule('cms_pages')
             || $tier->allowsOperationalModule('view_templates')
             || $tier->allowsOperationalModule('layout_widgets');
     }
@@ -288,13 +289,13 @@ final class ViewAssetCapabilities
     private function supportsCmsReaderEnhancements(AppTier $tier): bool
     {
         return $tier->allowsOperationalModule('knowledge_base')
-            || $tier->allowsOperationalModule('shop_pages')
+            || $tier->allowsOperationalModule('cms_pages')
             || $tier->hasCapability('control_plane');
     }
 
     private function supportsInventoryLineItems(AppTier $tier): bool
     {
-        return $tier->allowsOperationalModule('inventory')
+        return $tier->allowsOperationalModule('line_items')
             || $tier->allowsOperationalModule('invoices')
             || $tier->hasCapability('sales');
     }

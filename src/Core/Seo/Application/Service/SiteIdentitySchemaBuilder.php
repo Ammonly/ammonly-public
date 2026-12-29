@@ -87,7 +87,7 @@ final readonly class SiteIdentitySchemaBuilder
         $brandShort = trim(explode(' - ', $appName, 2)[0]);
         $effApp = $appName !== '' ? $appName : $fallbackBrand;
         $effLang = ($locale !== '' && $locale !== '*') ? $locale : 'en';
-        $explicitBrand = trim((string) ($config['brand_name'] ?? ($config['shop.brand_name'] ?? '')));
+        $explicitBrand = trim((string) ($config['brand_name'] ?? ($config['cms.brand_name'] ?? '')));
 
         return new self(
             schemaContextUrl: $ctxUrl,

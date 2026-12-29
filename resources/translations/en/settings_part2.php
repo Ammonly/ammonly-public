@@ -11,7 +11,7 @@ return [
     'key_desc_app_name_panel' => 'System display name shown inside the Panel control plane.',
     'key_desc_app_name_helpdesk' => 'System display name shown inside the customer Helpdesk portal.',
     'key_desc_app_name_crm' => 'System display name shown inside the operational CRM workspace.',
-    'key_desc_app_name_shop' => 'System display name shown inside the Storefront eCommerce tier.',
+    'key_desc_app_name_shop' => 'System display name shown inside the CMS & eCommerce tier.',
     'key_desc_system_serial_number' =>
         'Unique immutable serial number generated during installation of this tier (read-only).',
     'key_desc_app_profile_helpdesk' => 'Immutable profile identifier of the Helpdesk tier.',
@@ -82,7 +82,7 @@ return [
     'key_desc_shop.returns_page_slug' => 'URL slug of the CMS page describing returns and RMA complaints.',
     'key_desc_shop.shipping_page_slug' => 'URL slug of the CMS page listing delivery and payment methods.',
     'key_desc_shop.contact_page_slug' => 'URL slug of the CMS page with merchant contact details.',
-    'key_desc_shop.cookie_banner_enabled' => 'Show GDPR / ePrivacy cookie consent banner on Storefront pages.',
+    'key_desc_shop.cookie_banner_enabled' => 'Show GDPR / ePrivacy cookie consent banner on CMS pages.',
     'key_desc_shop.wishlist_enabled' =>
         'Show wishlist navigation links and product heart toggles across the Storefront.',
     'key_desc_shop.newsletter_doi_ttl_hours' =>

@@ -30,7 +30,7 @@ final readonly class SqlOpportunityRelationRepository
                     "INSERT INTO {$table} (`opportunity_id`, `contact_id`, `role`) VALUES (:opp, :cnt, :role)"
                 );
                 if ($stmt !== false) {
-                    $stmt->execute([':opp' => $opportunityId, ':cnt' => $contactId, ':role' => 'Shop Customer']);
+                    $stmt->execute([':opp' => $opportunityId, ':cnt' => $contactId, ':role' => 'CMS Customer']);
                 }
             }
         } catch (Exception $e) {

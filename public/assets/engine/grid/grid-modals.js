@@ -47,13 +47,12 @@
         submitBtns.forEach(btn => { btn.disabled = true; btn.classList.add('disabled'); });
         try {
             const payload = FormSync()?.extractModalFormData ? FormSync().extractModalFormData(form) : {};
-            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            const csrfToken = (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || '';
             const actionUrl = form.getAttribute('action') || `/htmx/engine/${targetModule}`;
             const res = await globalThis.AmmonlyApiClient.raw(actionUrl, {
                 method: 'POST', credentials: 'same-origin',
                 headers: {
-                    'Content-Type': 'application/json', 'Accept': 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrfToken,
+                    'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': csrfToken,
                 },
                 body: JSON.stringify(payload),
             });
@@ -181,31 +180,8 @@
         globalThis.AmmonlyEditorFullscreen?.syncAll?.();
     }
 
-    function detectModalBasePath() {
-        if (typeof globalThis.AmmonlyUtils?.resolveBasePath === 'function') {
-            return globalThis.AmmonlyUtils.resolveBasePath();
-        }
-        const ds = typeof document !== 'undefined' ? document.body?.dataset : null;
-        if (ds?.basePath !== undefined) {
-            const clean = String(ds.basePath || '').trim();
-            return /^[a-z]+_$/i.test(clean) ? '' : clean;
-        }
-        const locMatch = /^\/(panel|crm|helpdesk|shop)(\/|$)/i.exec(String(globalThis.location?.pathname || ''));
-        return locMatch ? `/${locMatch[1].toLowerCase()}` : '';
-    }
-
-    function isKnownTierSegment(seg) {
-        return Boolean(seg) && (Boolean(globalThis.AmmonlyUtils?.isValidTierSlug?.(seg))
-            || ['panel', 'crm', 'helpdesk', 'shop'].includes(seg.toLowerCase()));
-    }
-
     function normalizeModalUrl(url) {
-        if (typeof url !== 'string' || !url.startsWith('/')) return url;
-        if (globalThis.AmmonlyUtils?.prefixPath) return globalThis.AmmonlyUtils.prefixPath(url);
-        const base = detectModalBasePath();
-        if (!base || url === base || url.startsWith(`${base}/`) || /^\/(htmx|api)(\/|$)/.test(url)) return url;
-        const seg = /^\/([a-z0-9_-]+)(\/|$)/.exec(url)?.[1] || '';
-        return isKnownTierSegment(seg) ? url : `${base}${url}`;
+        return typeof url === 'string' && url.startsWith('/') ? globalThis.AmmonlyUtils.prefixPath(url) : url;
     }
 
     function hydrateModalPrefill(modalEl, mode, prefillPayload) {
@@ -252,7 +228,7 @@
         try {
             const res = await globalThis.AmmonlyApiClient.raw(resolvedUrl, {
                 credentials: 'same-origin',
-                headers: { 'Accept': 'text/html', 'X-Requested-With': 'XMLHttpRequest' }
+                headers: { 'Accept': 'text/html' }
             });
             const redirector = globalThis.AmmonlySafeRedirector || globalThis.top?.AmmonlySafeRedirector;
             const loginTarget = normalizeModalUrl('/login');
@@ -265,9 +241,7 @@
                 throw new Error('Invalid modal fragment response.');
             }
             disposeExistingModal(modalContainer);
-            if (typeof globalThis.AmmonlyDom?.swapServerFragment === 'function') {
-                globalThis.AmmonlyDom.swapServerFragment(modalContainer, html);
-            } else { modalContainer.innerHTML = html; }
+            globalThis.AmmonlyDom.swapServerFragment(modalContainer, html);
             const modalEl = document.getElementById('engine-record-modal');
             if (!modalEl || !modalEl.querySelector('.modal-content')) {
                 clearDomNode(modalContainer);
@@ -378,11 +352,8 @@
         extractModalFormData: (...args) => FormSync()?.extractModalFormData?.(...args),
         applyPayloadToForm: (...args) => FormSync()?.applyPayloadToForm?.(...args),
         clearModalErrors: (...args) => Validation()?.clearModalErrors?.(...args),
-        hideModal,
         renderModalSubmitError: (...args) => Validation()?.renderModalSubmitError?.(...args),
         checkModalLinkRequirement: (...args) => Validation()?.checkModalLinkRequirement?.(...args),
-        handleModalFormSubmit,
-        openCreateModal,
-        applyModalLayoutMode,
+        hideModal, handleModalFormSubmit, openCreateModal, applyModalLayoutMode,
     };
 })();

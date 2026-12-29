@@ -10,23 +10,14 @@
 
 (function () {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    const escapeHtml = (v) => String(v ?? '')
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;')
-        .replaceAll("'", '&#39;');
+    const escapeHtml = (v) => globalThis.AmmonlyUtils.escapeHtml(v);
     /**
      * Resolves the active CSRF token from HTML meta headers.
      *
      * @returns {string} CSRF token string or empty.
      */
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     /**
      * Generates a modern Bootstrap 5 skeleton placeholder card for an unrendered widget tile.
@@ -78,23 +69,23 @@
      * @param {number} relationId Relation primary key.
      */
     function renderErrorState(contentEl, moduleName, relationId) {
-        contentEl.innerHTML = `
+        globalThis.AmmonlyDom.setSanitizedHtml(contentEl, `
             <div class="card h-100 border-danger-subtle shadow-sm p-3 d-flex flex-column
                         align-items-center justify-content-center text-center">
                 <i class="bi bi-exclamation-triangle text-danger fs-2 mb-2" aria-hidden="true"></i>
-                <div class="small fw-semibold text-danger mb-2">${__t("Error loading widget")}</div>
+                <div class="small fw-semibold text-danger mb-2">${escapeHtml(__t("Error loading widget"))}</div>
                 <button type="button" class="btn btn-sm btn-outline-secondary btn-retry-tile"
                         data-relation-id="${escapeHtml(relationId)}" data-module="${escapeHtml(moduleName)}">
-                    <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i> ${__t("Retry")}
+                    <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i> ${escapeHtml(__t("Retry"))}
                 </button>
             </div>
-        `;
+        `);
 
         const retryBtn = contentEl.querySelector('.btn-retry-tile');
         if (retryBtn) {
             retryBtn.addEventListener('click', (e) => {
                 e.preventDefault();
-                contentEl.innerHTML = renderSkeleton();
+                globalThis.AmmonlyDom.setSanitizedHtml(contentEl, renderSkeleton());
                 fetchTile(moduleName, relationId, contentEl);
             }, { once: true });
         }
@@ -138,7 +129,7 @@
     function buildWidgetRenderUrl(moduleName, relationId) {
         const rawUrl = `/api/v1/engine/${encodeURIComponent(moduleName)}/widget/` +
             `${encodeURIComponent(relationId)}/render`;
-        return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawUrl) : rawUrl;
+        return globalThis.AmmonlyUtils.prefixPath(rawUrl);
     }
 
     function buildTileFetchOptions(signal) {
@@ -147,7 +138,6 @@
         )?.dataset?.tier?.trim() || '';
         const headers = {
             'Accept': 'text/html',
-            'X-Requested-With': 'XMLHttpRequest',
             'X-CSRF-Token': getCsrfToken(),
         };
         if (domTier) {
@@ -186,7 +176,7 @@
             if (signal?.aborted || !contentEl.isConnected) {
                 return false;
             }
-            contentEl.innerHTML = html;
+            globalThis.AmmonlyDom.swapServerFragment(contentEl, html, { dispatchAfterSwap: false });
             initTileEngines(contentEl);
             notifyWidgetRendered(moduleName, relationId, contentEl);
             return true;

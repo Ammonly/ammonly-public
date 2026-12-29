@@ -18,10 +18,7 @@
     }
 
     function prefixPath(path) {
-        if (typeof globalThis.prefixTierPath === "function") {
-            return globalThis.prefixTierPath(path);
-        }
-        return path;
+        return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(path) : path;
     }
 
     function toast(type, msg) {
@@ -209,7 +206,6 @@
                         Accept: "application/json",
                         "Content-Type": "application/json",
                         "X-CSRF-Token": resolveCsrfHeader(),
-                        "X-Requested-With": "XMLHttpRequest",
                     },
                     body: JSON.stringify({ allocations }),
                 }
@@ -311,7 +307,7 @@
                 prefixPath(`/api/v1/invoice-payments/${encodeURIComponent(paymentId)}/settleable-documents`),
                 {
                     method: "GET",
-                    headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
+                    headers: { Accept: "application/json" },
                 }
             );
             const json = await resp.json().catch(() => null);

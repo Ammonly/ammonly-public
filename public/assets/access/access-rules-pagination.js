@@ -60,7 +60,7 @@
             </button>
         </li>`;
 
-        paginationNav.innerHTML = html;
+        globalThis.AmmonlyDom.setSanitizedHtml(paginationNav, html);
 
         paginationNav.onclick = (e) => {
             const btn = e.target.closest("button.page-link");

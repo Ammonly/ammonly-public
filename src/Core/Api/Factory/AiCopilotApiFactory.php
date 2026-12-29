@@ -41,7 +41,7 @@ use App\Core\Security\StepUp\Middleware\SudoModeMiddleware;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Application\Service\TierTopologyService;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Profiles\Domain\Repository\ProfileMfaPermissionRepositoryInterface;
+use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfileMfaPermissionRepositoryInterface;
 use Exception;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseFactoryInterface;

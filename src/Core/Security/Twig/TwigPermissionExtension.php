@@ -163,7 +163,7 @@ final class TwigPermissionExtension extends AbstractAttributeTwigExtension imple
         }
 
         return $this->resolveOperatorSessionContext()
-            ?? $this->resolveShopCustomerSessionContext()
+            ?? $this->resolveCmsCustomerSessionContext()
             ?? PermissionContext::anonymous(self::LOOPBACK_IP);
     }
 
@@ -194,13 +194,13 @@ final class TwigPermissionExtension extends AbstractAttributeTwigExtension imple
         );
     }
 
-    private function resolveShopCustomerSessionContext(): ?PermissionContext
+    private function resolveCmsCustomerSessionContext(): ?PermissionContext
     {
         if ($this->session === null) {
             return null;
         }
-        $cust = $this->session->get('shop_customer');
-        $fallbackId = (int) ($this->session->get('shop_customer_id') ?? 0);
+        $cust = $this->session->get('cms_customer');
+        $fallbackId = (int) ($this->session->get('cms_customer_id') ?? 0);
         $custId = is_array($cust) && !empty($cust['id']) ? (int) $cust['id'] : $fallbackId;
         if ($custId <= 0) {
             return null;
@@ -216,14 +216,15 @@ final class TwigPermissionExtension extends AbstractAttributeTwigExtension imple
             is_object($cust) && isset($cust->accessId) && (int) $cust->accessId > 0 => (int) $cust->accessId,
             default => 0,
         };
+        $cmsTierId = \App\Core\Tier\Domain\Model\AppTier::cms()->tierId();
 
         return PermissionContext::fromSession([
             'id'           => $custId,
             'is_superuser' => false,
             'profile_id'   => $profileId,
             'access_id'    => $accessId,
-            'tier_id'      => 4,
-        ], self::LOOPBACK_IP, true, null, [], null, 4);
+            'tier_id'      => $cmsTierId,
+        ], self::LOOPBACK_IP, true, null, [], null, $cmsTierId);
     }
 
     /**

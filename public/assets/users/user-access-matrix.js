@@ -112,9 +112,12 @@
                 this.render();
             } catch (err) {
                 if (this.tbody) {
-                    this.tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-danger">
-                        <i class="bi bi-exclamation-triangle me-1"></i>Loading error: ${escapeHtml(err.message)}
-                    </td></tr>`;
+                    globalThis.AmmonlyDom.emptyState(this.tbody, {
+                        colSpan: 7,
+                        className: "text-center py-4 text-danger",
+                        icon: "bi bi-exclamation-triangle me-1",
+                        message: `Loading error: ${err.message}`,
+                    });
                 }
             }
         }
@@ -153,13 +156,18 @@
             }
 
             if (this.modules.length === 0) {
-                this.tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-secondary">
-                    No active modules found in system.
-                </td></tr>`;
+                globalThis.AmmonlyDom.emptyState(this.tbody, {
+                    colSpan: 7,
+                    className: "text-center py-4 text-secondary",
+                    message: "No active modules found in system.",
+                });
                 return;
             }
 
-            this.tbody.innerHTML = this.modules.map((mod) => this.renderModuleRow(mod)).join("");
+            globalThis.AmmonlyDom.setSanitizedHtml(
+                this.tbody,
+                this.modules.map((mod) => this.renderModuleRow(mod)).join("")
+            );
         }
 
         /**
@@ -236,6 +244,7 @@
     } else {
         initUserAccessMatrix();
     }
+    document.addEventListener?.("htmx:afterSwap", initUserAccessMatrix);
 
     globalThis.addEventListener("shown.bs.tab", (e) => {
         const targetSelector = e.target?.dataset?.bsTarget || e.target?.getAttribute("href");

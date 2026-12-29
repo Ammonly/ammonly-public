@@ -29,7 +29,7 @@ final readonly class SqlTierApiMetadataCatalogRepository implements TierApiMetad
     private const array MODULE_SELECT_COLUMNS = [
         'id', 'name', 'type', 'tier_id', 'tier', 'is_panel_managed', 'is_control_plane_only', 'is_configuration',
         'route_url', 'api_endpoint', 'has_list', 'has_grid', 'has_tree', 'has_kanban',
-        'has_calendar', 'has_gantt', 'has_inventory', 'has_nested_set', 'is_active', 'special_access',
+        'has_calendar', 'has_gantt', 'has_line_items', 'has_nested_set', 'is_active', 'special_access',
     ];
 
     public function __construct(private PDO $pdo)

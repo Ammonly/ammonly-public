@@ -16,6 +16,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use DomainException;
 use App\Core\Sync\Application\DTO\MailServerSystemSyncDto;
 use App\Core\Sync\Application\DTO\NewsletterSystemSyncDto;
+use App\Core\Sync\Application\DTO\SyncHubBatchPayloadDto;
 use App\Core\Sync\Application\DTO\SyncHubPayloadDto;
 use App\Core\Sync\Application\DTO\SyncOutboxAckDto;
 use App\Core\Sync\Application\Service\LocalTierSyncOutboxInboxService;
@@ -71,15 +72,29 @@ final readonly class SystemSyncOutboxInboxApiController extends AbstractTierApiC
     public function pushInbox(ServerRequestInterface $request): ResponseInterface
     {
         $denied = $this->authorizeAndResolveTier($request, $tier);
-        if ($denied !== null || $tier === null) {
-            return $denied ?? $this->jsonError($this->responseFactory, self::ERR_MISSING_TIER, 403);
+        $idempotencyKey = trim($request->getHeaderLine('Idempotency-Key'));
+        if ($denied !== null || $tier === null || $idempotencyKey === '') {
+            return $denied
+                ?? ($tier === null
+                    ? $this->jsonError($this->responseFactory, self::ERR_MISSING_TIER, 403)
+                    : $this->jsonError($this->responseFactory, 'Idempotency-Key header is required.', 428));
+        }
+        if (str_starts_with($idempotencyKey, SyncHubBatchPayloadDto::BATCH_KEY_PREFIX)) {
+            return $this->handleBatchedPushInbox($request, $tier, $idempotencyKey);
         }
 
-        [$dto, $errorResponse] = $this->resolveValidatedPushInboxDto($request);
+        return $this->handleSinglePushInbox($request, $tier, $idempotencyKey);
+    }
+
+    private function handleSinglePushInbox(
+        ServerRequestInterface $request,
+        AppTier $tier,
+        string $idempotencyKey,
+    ): ResponseInterface {
+        [$dto, $errorResponse] = $this->resolveValidatedPushInboxDto($request, $idempotencyKey);
         if ($errorResponse !== null || $dto === null) {
             return $errorResponse ?? $this->jsonError($this->responseFactory, 'Invalid sync payload.', 422);
         }
-
         try {
             $result = $this->syncService->applyInboxEvent(
                 $tier,
@@ -94,6 +109,33 @@ final readonly class SystemSyncOutboxInboxApiController extends AbstractTierApiC
         }
 
         return $response;
+    }
+
+    private function handleBatchedPushInbox(
+        ServerRequestInterface $request,
+        AppTier $tier,
+        string $idempotencyKey,
+    ): ResponseInterface {
+        $val = $this->validateDto($request, SyncHubBatchPayloadDto::class);
+        if (!$val->isValid || !$val->dto instanceof SyncHubBatchPayloadDto) {
+            return $this->jsonValidation($this->responseFactory, $val->errors);
+        }
+        $eventDtos = $val->dto->validatedEventDtos();
+        $uuids = $eventDtos !== null
+            ? array_map(static fn(SyncHubPayloadDto $d): string => $d->eventUuid, $eventDtos)
+            : [];
+        $expectedBatchKey = SyncHubBatchPayloadDto::computeBatchIdempotencyKey($uuids);
+        if ($eventDtos === null || !hash_equals($expectedBatchKey, $idempotencyKey)) {
+            $msg = $eventDtos === null
+                ? 'Invalid batched sync event entries.'
+                : 'Batch Idempotency-Key header mismatch.';
+
+            return $this->jsonError($this->responseFactory, $msg, 422);
+        }
+
+        return $this->jsonSuccess($this->responseFactory, [
+            'results' => $this->syncService->applyInboxBatch($tier, $eventDtos),
+        ]);
     }
 
     public function acknowledgeOutbox(ServerRequestInterface $request): ResponseInterface
@@ -171,7 +213,11 @@ final readonly class SystemSyncOutboxInboxApiController extends AbstractTierApiC
         if ($denied !== null || $tier === null) {
             return $denied ?? $this->jsonError($this->responseFactory, self::ERR_MISSING_TIER, 403);
         }
-        if ($tier !== AppTier::crm() && !$tier->isStorefront()) {
+        if (
+            !$tier->hasCapability('workspace')
+            && !$tier->hasCapability('cms')
+            && !$tier->descriptor()->exposesGuestPlane()
+        ) {
             return $this->jsonError($this->responseFactory, 'Forbidden: Invalid target tier for newsletter.', 403);
         }
 
@@ -208,7 +254,11 @@ final readonly class SystemSyncOutboxInboxApiController extends AbstractTierApiC
         if ($denied !== null || $tier === null) {
             return $denied ?? $this->jsonError($this->responseFactory, self::ERR_MISSING_TIER, 403);
         }
-        if (!$tier->isWorkloadTier() || $tier->isStorefront()) {
+        if (
+            !$tier->isWorkloadTier()
+            || $tier->hasCapability('cms')
+            || $tier->descriptor()->exposesGuestPlane()
+        ) {
             return $this->jsonError($this->responseFactory, 'Forbidden: Invalid target tier for mail_servers.', 403);
         }
 
@@ -218,13 +268,10 @@ final readonly class SystemSyncOutboxInboxApiController extends AbstractTierApiC
     }
 
     /** @return array{0: ?SyncHubPayloadDto, 1: ?ResponseInterface} */
-    private function resolveValidatedPushInboxDto(ServerRequestInterface $request): array
-    {
-        $idempotencyKey = trim($request->getHeaderLine('Idempotency-Key'));
-        if ($idempotencyKey === '') {
-            return [null, $this->jsonError($this->responseFactory, 'Idempotency-Key header is required.', 428)];
-        }
-
+    private function resolveValidatedPushInboxDto(
+        ServerRequestInterface $request,
+        string $idempotencyKey,
+    ): array {
         $val = $this->validateDto($request, SyncHubPayloadDto::class);
         if (!$val->isValid || !$val->dto instanceof SyncHubPayloadDto) {
             return [null, $this->jsonValidation($this->responseFactory, $val->errors)];

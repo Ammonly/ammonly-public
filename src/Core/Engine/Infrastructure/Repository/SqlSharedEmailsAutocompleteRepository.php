@@ -61,7 +61,7 @@ final readonly class SqlSharedEmailsAutocompleteRepository implements SharedEmai
 
         $prefix = $this->resolveEffectivePrefix($context);
         $tier = TierRegistry::isValidPrefix((string) $prefix) ? AppTier::tryFromPrefix((string) $prefix) : null;
-        if ($tier === null || $tier->hasCapability('storefront')) {
+        if ($tier === null || $tier->hasCapability('cms')) {
             return [];
         }
 
@@ -172,7 +172,7 @@ final readonly class SqlSharedEmailsAutocompleteRepository implements SharedEmai
         $isOwnerScopedContact = $source === 'contact'
             && $context->ownerScopeEnabled
             && !$hasGlobalScope
-            && $context->actorTierId !== AppTier::from('panel')->tierId();
+            && $context->actorTierId !== AppTier::controlPlane()->tierId();
         $ownerSql = ' AND `owner` = :crmActorId';
 
         return match (true) {

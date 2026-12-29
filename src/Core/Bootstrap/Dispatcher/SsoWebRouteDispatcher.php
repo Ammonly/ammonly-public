@@ -9,7 +9,7 @@ namespace App\Core\Bootstrap\Dispatcher;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Service\TierRegistry;
-use App\Modules\User\Presentation\Web\SsoWebController;
+use App\Modules\Workspace\Start\Users\Presentation\Web\SsoWebController;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;

@@ -54,7 +54,7 @@
         triggerBtn.classList.add('disabled');
 
         try {
-            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            const csrfToken = (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || '';
             const rawTier = document.documentElement?.getAttribute('data-tier') || '';
             const tierSeg = /^[a-z][a-z0-9_-]{1,23}$/.test(rawTier) ? ('/' + rawTier) : '';
             const pathname = globalThis.location?.pathname || '';

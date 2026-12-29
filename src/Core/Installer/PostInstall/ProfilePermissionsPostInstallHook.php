@@ -9,17 +9,16 @@ namespace App\Core\Installer\PostInstall;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Installer\Contract\PostInstallHookInterface;
+use App\Core\Installer\Service\TierCatalogTableSyncHelper;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
 
 /**
  * Automatically provisions initial role permissions, access levels, and profile fields for installed tier.
- *
- * Replaces monolithic 99_profile.sql scripts with unified, idempotent PostInstall provisioning.
- *
- * @package App\Core\Installer\PostInstall
  */
 final class ProfilePermissionsPostInstallHook implements PostInstallHookInterface
 {
@@ -27,9 +26,9 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
     private const string SQL_INSERT = 'INSERT INTO';
     private const string DRIVER_SQLITE = 'sqlite';
     private const string TABLE_MODULES = 'core_module_records';
-    private const string SHOP_CUSTOMER_MODULES_SQL = "('shop_orders', 'shop_cart', 'shop_checkout', "
-        . "'shop_inquiries', 'shop_newsletter', 'shop_product_chats', 'shop_tickets', "
-        . "'shop_returns', 'shop_complaints')";
+    private const string CMS_CUSTOMER_MODULES_SQL = "('cms_orders', 'cms_cart', 'cms_checkout', "
+        . "'cms_inquiries', 'cms_newsletter', 'cms_product_chats', 'cms_tickets', "
+        . "'cms_returns', 'cms_complaints')";
     private const string SQL_SETTINGS_COLS = '(`category`, `setting_key`, `setting_value`, '
         . '`value_type`, `description`, `is_system`, `created_by`, `owner`) VALUES ';
 
@@ -104,25 +103,20 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
     }
 
     private function seedFallbackRuntimeSettingsIfAbsent(
-        PDO $pdo,
-        string $settingsTable,
-        bool $isSqlite,
-        string $profileName,
+        PDO $pdo, string $settingsTable, bool $isSqlite, string $profileName,
     ): void {
         $tier = AppTier::tryFromProfile($profileName);
-        $isStorefront = $tier !== null
-            ? \App\Core\Tier\Application\Policy\TierAccessPolicy::hasCapability($tier, 'storefront')
-            : ($profileName === 'shop');
-        $defaultTheme = $isStorefront ? 'storefront_pro' : 'tabler';
+        $isCms = $tier !== null
+            ? (TierAccessPolicy::hasCapability($tier, 'cms') || $tier->descriptor()->exposesGuestPlane())
+            : ($profileName === 'cms');
+        $defaultTheme = $isCms ? 'cms_pro' : 'tabler';
         $ignoreVerb = $isSqlite ? 'INSERT OR IGNORE INTO' : 'INSERT IGNORE INTO';
         $stmt = $pdo->prepare(
             "{$ignoreVerb} {$settingsTable} " . self::SQL_SETTINGS_COLS
             . '(:cat, :skey, :sval, :vtype, :descr, 1, 1, 1)'
         );
-        if ($stmt === false) {
-            return;
-        }
-        $defaultIdleTimeout = $isStorefront ? '1800' : '360';
+        if ($stmt === false) { return; }
+        $defaultIdleTimeout = $isCms ? '1800' : '360';
         $defaults = [
             ['general', 'default_landing_route', '/dashboard', 'string', 'Default authenticated landing route'],
             ['appearance', 'default_theme_guest', $defaultTheme, 'string', 'Default guest shell theme'],
@@ -144,29 +138,21 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
     {
         $modulesTable = $this->resolveTable($pdo, $prefix, self::TABLE_MODULES);
         $accessTable = $this->resolveTable($pdo, $prefix, 'core_access_modules');
-        if ($modulesTable === null || $accessTable === null) {
-            return;
-        }
+        if ($modulesTable === null || $accessTable === null) { return; }
 
         $isSqlite = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === self::DRIVER_SQLITE;
         $verb = $isSqlite ? self::SQL_INSERT_REPLACE : self::SQL_INSERT;
         $dupClause = $isSqlite
-            ? ''
-            : ' ON DUPLICATE KEY UPDATE `access_level` = VALUES(`access_level`), `tier_id` = VALUES(`tier_id`)';
-        $hasAccessId = \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::hasColumn(
-            $pdo,
-            $prefix . 'core_access_modules',
-            'access_id'
-        );
-        if ($hasAccessId) {
+            ? '' : ' ON DUPLICATE KEY UPDATE `access_level` = VALUES(`access_level`), `tier_id` = VALUES(`tier_id`)';
+        $activePred = self::resolveActiveModulePredicate($pdo, $prefix . self::TABLE_MODULES);
+        if (SqlTableSchemaHelper::hasColumn($pdo, $prefix . 'core_access_modules', 'access_id')) {
             $fullAccessId = self::resolveDictionaryIdByCode($pdo, $prefix . 'mod_access_records', 'admin_full') ?? 1;
             $sql = "{$verb} {$accessTable} (`access_id`, `module_id`, `module_name`, `tier_id`, `access_level`) "
                 . "SELECT {$fullAccessId}, `id`, `name`, {$tierId}, 'public_read' FROM {$modulesTable} "
-                . "WHERE `is_active` = 1{$dupClause}";
+                . "WHERE {$activePred}{$dupClause}";
         } else {
             $sql = "{$verb} {$accessTable} (`module_id`, `module_name`, `tier_id`, `access_level`) "
-                . "SELECT `id`, `name`, {$tierId}, 'public_read' FROM {$modulesTable} "
-                . "WHERE `is_active` = 1{$dupClause}";
+                . "SELECT `id`, `name`, {$tierId}, 'public_read' FROM {$modulesTable} WHERE {$activePred}{$dupClause}";
         }
         $pdo->exec($sql);
     }
@@ -175,48 +161,34 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
     {
         $modulesTable = $this->resolveTable($pdo, $prefix, self::TABLE_MODULES);
         $profileModulesTable = $this->resolveTable($pdo, $prefix, 'core_profile_modules');
-        if ($modulesTable === null || $profileModulesTable === null) {
-            return;
-        }
+        if ($modulesTable === null || $profileModulesTable === null) { return; }
 
         $isSqlite = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === self::DRIVER_SQLITE;
         $verb = $isSqlite ? self::SQL_INSERT_REPLACE : self::SQL_INSERT;
-        $dupAdmin = $isSqlite
-            ? ''
-            : ' ON DUPLICATE KEY UPDATE `can_view` = 1, `can_create` = 1, `can_edit` = 1, `can_delete` = 1, ' .
-              '`module_id` = VALUES(`module_id`), `tier_id` = VALUES(`tier_id`), `module_name` = VALUES(`module_name`)';
-        $dupRead = $isSqlite
-            ? ''
-            : ' ON DUPLICATE KEY UPDATE `can_view` = 1, `can_create` = 0, `can_edit` = 0, `can_delete` = 0, ' .
-              '`module_id` = VALUES(`module_id`), `tier_id` = VALUES(`tier_id`), `module_name` = VALUES(`module_name`)';
+        $activePred = self::resolveActiveModulePredicate($pdo, $prefix . self::TABLE_MODULES);
+        $dupTail = '`module_id` = VALUES(`module_id`), `tier_id` = VALUES(`tier_id`), '
+            . '`module_name` = VALUES(`module_name`)';
+        $dupAdmin = $isSqlite ? '' : ' ON DUPLICATE KEY UPDATE `can_view` = 1, `can_create` = 1, `can_edit` = 1, '
+            . "`can_delete` = 1, {$dupTail}";
+        $dupRead = $isSqlite ? '' : ' ON DUPLICATE KEY UPDATE `can_view` = 1, `can_create` = 0, `can_edit` = 0, '
+            . "`can_delete` = 0, {$dupTail}";
+        $cols = '(`profile_id`, `module_id`, `module_name`, `tier_id`, `can_view`, `can_create`, `can_edit`, '
+            . '`can_delete`)';
 
-        // Profile 1: Full Access (Administrator)
-        $adminSql = "{$verb} {$profileModulesTable} " .
-            '(`profile_id`, `module_id`, `module_name`, `tier_id`, `can_view`, `can_create`, ' .
-            '`can_edit`, `can_delete`) ' .
-            "SELECT 1, `id`, `name`, {$tierId}, 1, 1, 1, 1 FROM {$modulesTable} WHERE `is_active` = 1{$dupAdmin}";
-        $pdo->exec($adminSql);
+        // Profile 1: Full Access (Administrator) & Profile 2: View Only (ReadOnly / CMS Guest)
+        $pdo->exec("{$verb} {$profileModulesTable} {$cols} "
+            . "SELECT 1, `id`, `name`, {$tierId}, 1, 1, 1, 1 FROM {$modulesTable} WHERE {$activePred}{$dupAdmin}");
+        $pdo->exec("{$verb} {$profileModulesTable} {$cols} "
+            . "SELECT 2, `id`, `name`, {$tierId}, 1, 0, 0, 0 FROM {$modulesTable} WHERE {$activePred}{$dupRead}");
 
-        // Profile 2: View Only (ReadOnly / Storefront Guest)
-        $readSql = "{$verb} {$profileModulesTable} " .
-            '(`profile_id`, `module_id`, `module_name`, `tier_id`, `can_view`, `can_create`, ' .
-            '`can_edit`, `can_delete`) ' .
-            "SELECT 2, `id`, `name`, {$tierId}, 1, 0, 0, 0 FROM {$modulesTable} WHERE `is_active` = 1{$dupRead}";
-        $pdo->exec($readSql);
-
-        if ($prefix === AppTier::shop()->prefix() || $tierId === AppTier::shop()->tierId()) {
-            $dupCust = $isSqlite
-                ? ''
-                : ' ON DUPLICATE KEY UPDATE `can_view` = 1, `can_create` = 1, `can_edit` = VALUES(`can_edit`), '
-                    . '`can_delete` = 0, `module_id` = VALUES(`module_id`), `tier_id` = VALUES(`tier_id`)';
-            $pdo->exec(
-                "{$verb} {$profileModulesTable} (`profile_id`, `module_id`, `module_name`, `tier_id`, "
-                . '`can_view`, `can_create`, `can_edit`, `can_delete`) '
-                . "SELECT 3, `id`, `name`, {$tierId}, 1, 1, "
-                . "CASE WHEN `name` IN ('shop_orders', 'shop_cart') THEN 1 ELSE 0 END, 0 "
-                . "FROM {$modulesTable} WHERE `is_active` = 1 AND `name` IN " . self::SHOP_CUSTOMER_MODULES_SQL
-                . $dupCust
-            );
+        if ($prefix === AppTier::cms()->prefix() || $tierId === AppTier::cms()->tierId()) {
+            $dupCust = $isSqlite ? '' : ' ON DUPLICATE KEY UPDATE `can_view` = 1, `can_create` = 1, '
+                . '`can_edit` = VALUES(`can_edit`), `can_delete` = 0, `module_id` = VALUES(`module_id`), '
+                . '`tier_id` = VALUES(`tier_id`)';
+            $pdo->exec("{$verb} {$profileModulesTable} {$cols} SELECT 3, `id`, `name`, {$tierId}, 1, 1, "
+                . "CASE WHEN `name` IN ('cms_orders', 'cms_cart') THEN 1 ELSE 0 END, 0 "
+                . "FROM {$modulesTable} WHERE {$activePred} AND `name` IN " . self::CMS_CUSTOMER_MODULES_SQL
+                . $dupCust);
         }
     }
 
@@ -225,9 +197,7 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
         $modulesTable = $this->resolveTable($pdo, $prefix, self::TABLE_MODULES);
         $fieldsTable = $this->resolveTable($pdo, $prefix, 'core_field_records');
         $profileFieldsTable = $this->resolveTable($pdo, $prefix, 'core_profile_fields');
-        if ($modulesTable === null || $fieldsTable === null || $profileFieldsTable === null) {
-            return;
-        }
+        if ($modulesTable === null || $fieldsTable === null || $profileFieldsTable === null) { return; }
 
         $isSqlite = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === self::DRIVER_SQLITE;
         $verb = $isSqlite ? self::SQL_INSERT_REPLACE : self::SQL_INSERT;
@@ -235,18 +205,13 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
             . '`module_id` = VALUES(`module_id`), `tier_id` = VALUES(`tier_id`)';
         $dupView = $isSqlite ? '' : " ON DUPLICATE KEY UPDATE `permission` = 'view', "
             . '`module_id` = VALUES(`module_id`), `tier_id` = VALUES(`tier_id`)';
-
-        // Profile 1 & 2: Edit / View permissions on all active fields
+        $activePred = self::resolveActiveModulePredicate($pdo, $prefix . self::TABLE_MODULES, 'm');
         $cols = '(`profile_id`, `module_id`, `module_name`, `tier_id`, `field_key`, `permission`)';
-        $from = "FROM {$fieldsTable} f JOIN {$modulesTable} m ON m.`id` = f.`module_id` WHERE m.`is_active` = 1";
-        $pdo->exec(
-            "{$verb} {$profileFieldsTable} {$cols} SELECT 1, m.`id`, m.`name`, {$tierId}, f.`field_key`, "
-            . "'edit' {$from}{$dupEdit}"
-        );
-        $pdo->exec(
-            "{$verb} {$profileFieldsTable} {$cols} SELECT 2, m.`id`, m.`name`, {$tierId}, f.`field_key`, "
-            . "'view' {$from}{$dupView}"
-        );
+        $from = "FROM {$fieldsTable} f JOIN {$modulesTable} m ON m.`id` = f.`module_id` WHERE {$activePred}";
+        $pdo->exec("{$verb} {$profileFieldsTable} {$cols} SELECT 1, m.`id`, m.`name`, {$tierId}, f.`field_key`, "
+            . "'edit' {$from}{$dupEdit}");
+        $pdo->exec("{$verb} {$profileFieldsTable} {$cols} SELECT 2, m.`id`, m.`name`, {$tierId}, f.`field_key`, "
+            . "'view' {$from}{$dupView}");
     }
 
     private function provisionProfileActions(PDO $pdo, string $prefix, int $tierId = 1): void
@@ -307,10 +272,8 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
     /** Backfills baseline module, field, and standard tool permissions across a tier's catalog tables. */
     public static function backfillCatalogPermissions(PDO $pdo, string $prefix, ?int $tierId = null): void
     {
-        $modTable = $prefix . 'core_module_records';
-        if (!\App\Core\Installer\Service\TierCatalogTableSyncHelper::isBaseTable($pdo, $modTable)) {
-            return;
-        }
+        $modTable = $prefix . self::TABLE_MODULES;
+        if (!TierCatalogTableSyncHelper::isBaseTable($pdo, $modTable)) { return; }
         [$tierExpr, $mTierExpr] = [$tierId !== null ? (string) $tierId : '`tier_id`', $tierId ?? 'm.`tier_id`'];
         $verb = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === self::DRIVER_SQLITE
             ? 'INSERT OR IGNORE INTO' : 'INSERT IGNORE INTO';
@@ -318,62 +281,80 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
             $prefix . 'core_access_modules', $prefix . 'core_profile_modules',
             $prefix . 'core_field_records', $prefix . 'core_profile_fields', $prefix . 'core_profile_actions',
         ];
-        if (\App\Core\Installer\Service\TierCatalogTableSyncHelper::isBaseTable($pdo, $acc)) {
-            $hasAid = \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::hasColumn($pdo, $acc, 'access_id');
+        $activePred = self::resolveActiveModulePredicate($pdo, $modTable);
+        if (TierCatalogTableSyncHelper::isBaseTable($pdo, $acc)) {
+            $hasAid = SqlTableSchemaHelper::hasColumn($pdo, $acc, 'access_id');
             $fullAid = self::resolveDictionaryIdByCode($pdo, $prefix . 'mod_access_records', 'admin_full') ?? 1;
             $accSql = $hasAid
                 ? "{$verb} `{$acc}` (`access_id`, `module_id`, `module_name`, `tier_id`, `access_level`) "
                     . "SELECT {$fullAid}, `id`, `name`, {$tierExpr}, 'public_read' FROM `{$modTable}` "
-                    . 'WHERE `is_active` = 1'
+                    . "WHERE {$activePred}"
                 : "{$verb} `{$acc}` (`module_id`, `module_name`, `tier_id`, `access_level`) "
-                    . "SELECT `id`, `name`, {$tierExpr}, 'public_read' FROM `{$modTable}` WHERE `is_active` = 1";
-            \App\Core\Installer\Service\TierCatalogTableSyncHelper::execSafe($pdo, $accSql);
+                    . "SELECT `id`, `name`, {$tierExpr}, 'public_read' FROM `{$modTable}` WHERE {$activePred}";
+            TierCatalogTableSyncHelper::execSafe($pdo, $accSql);
         }
-        if (\App\Core\Installer\Service\TierCatalogTableSyncHelper::isBaseTable($pdo, $pMod)) {
+        if (TierCatalogTableSyncHelper::isBaseTable($pdo, $pMod)) {
             $cols = '(`profile_id`, `module_id`, `module_name`, `tier_id`, '
                 . '`can_view`, `can_create`, `can_edit`, `can_delete`)';
-            $mFrom = "FROM `{$modTable}` WHERE `is_active` = 1";
+            $mFrom = "FROM `{$modTable}` WHERE {$activePred}";
             $batch = [
                 "{$verb} `{$pMod}` {$cols} SELECT 1, `id`, `name`, {$tierExpr}, 1, 1, 1, 1 {$mFrom}",
                 "{$verb} `{$pMod}` {$cols} SELECT 2, `id`, `name`, {$tierExpr}, 1, 0, 0, 0 {$mFrom}",
             ];
-            if ($prefix === AppTier::shop()->prefix() || $tierId === AppTier::shop()->tierId()) {
-                $editExpr = "CASE WHEN `name` IN ('shop_orders', 'shop_cart') THEN 1 ELSE 0 END";
+            if (self::isCmsCatalogTarget($prefix, $tierId)) {
+                $editExpr = "CASE WHEN `name` IN ('cms_orders', 'cms_cart') THEN 1 ELSE 0 END";
                 $batch[] = "{$verb} `{$pMod}` {$cols} SELECT 3, `id`, `name`, {$tierExpr}, 1, 1, {$editExpr}, 0 "
-                    . "{$mFrom} AND `name` IN " . self::SHOP_CUSTOMER_MODULES_SQL;
+                    . "{$mFrom} AND `name` IN " . self::CMS_CUSTOMER_MODULES_SQL;
             }
-            \App\Core\Installer\Service\TierCatalogTableSyncHelper::execBatch($pdo, $batch);
+            TierCatalogTableSyncHelper::execBatch($pdo, $batch);
         }
-        if (\App\Core\Installer\Service\TierCatalogTableSyncHelper::isBaseTable($pdo, $fld)
-            && \App\Core\Installer\Service\TierCatalogTableSyncHelper::isBaseTable($pdo, $pFld)
+        if (TierCatalogTableSyncHelper::isBaseTable($pdo, $fld)
+            && TierCatalogTableSyncHelper::isBaseTable($pdo, $pFld)
         ) {
+            $mActivePred = self::resolveActiveModulePredicate($pdo, $modTable, 'm');
             $fCols = '(`profile_id`, `module_id`, `module_name`, `tier_id`, `field_key`, `permission`)';
-            $from = "FROM `{$fld}` f INNER JOIN `{$modTable}` m ON m.`id` = f.`module_id` WHERE m.`is_active` = 1";
-            \App\Core\Installer\Service\TierCatalogTableSyncHelper::execBatch($pdo, [
+            $from = "FROM `{$fld}` f INNER JOIN `{$modTable}` m ON m.`id` = f.`module_id` WHERE {$mActivePred}";
+            TierCatalogTableSyncHelper::execBatch($pdo, [
                 "{$verb} `{$pFld}` {$fCols} SELECT 1, m.`id`, m.`name`, {$mTierExpr}, f.`field_key`, 'edit' {$from}",
                 "{$verb} `{$pFld}` {$fCols} SELECT 2, m.`id`, m.`name`, {$mTierExpr}, f.`field_key`, 'view' {$from}",
             ]);
         }
-        if (\App\Core\Installer\Service\TierCatalogTableSyncHelper::isBaseTable($pdo, $pAct)) {
-            $actCols = \App\Core\Installer\Service\TierCatalogTableSyncHelper::resolveColumnList($pdo, $pAct);
-            $tid = $tierId ?? 1;
-            $sql = str_contains($actCols, '`tier_id`')
-                ? "{$verb} `{$pAct}` (`profile_id`, `tier_id`, `module_name`, `action_name`, `is_permitted`) VALUES "
-                    . "(1, {$tid}, '', 'api_documentation', 1), (1, {$tid}, '', 'ai_chat', 1), "
-                    . "(1, {$tid}, '', 'add_widget', 1), (1, {$tid}, 'workflows', 'manage', 1), "
-                    . "(2, {$tid}, '', 'api_documentation', 1), (2, {$tid}, '', 'ai_chat', 1)"
-                : "{$verb} `{$pAct}` (`profile_id`, `action_name`, `is_permitted`) VALUES "
-                    . "(1, 'api_documentation', 1), (1, 'ai_chat', 1), (1, 'add_widget', 1), "
-                    . "(2, 'api_documentation', 1), (2, 'ai_chat', 1)";
-            \App\Core\Installer\Service\TierCatalogTableSyncHelper::execSafe($pdo, $sql);
-        }
+        self::backfillProfileActions($pdo, $pAct, $verb, $tierId ?? 1);
+    }
+
+    private static function resolveActiveModulePredicate(PDO $pdo, string $rawModulesTable, string $alias = ''): string
+    {
+        $cols = SqlTableSchemaHelper::getTableColumns($pdo, $rawModulesTable);
+        $col = (!isset($cols['special_access']) && isset($cols['is_active'])) ? 'is_active' : 'special_access';
+        $pfx = $alias !== '' ? $alias . '.' : '';
+
+        return "{$pfx}`{$col}` = 1";
+    }
+
+    private static function isCmsCatalogTarget(string $prefix, ?int $tierId): bool
+    {
+        $t = ($tierId !== null ? AppTier::tryFromTierId($tierId) : null) ?? AppTier::tryFromPrefix($prefix);
+        return $t !== null && ($t->hasCapability('cms') || $t->descriptor()->exposesGuestPlane());
+    }
+
+    private static function backfillProfileActions(PDO $pdo, string $pAct, string $verb, int $tid): void
+    {
+        if (!TierCatalogTableSyncHelper::isBaseTable($pdo, $pAct)) { return; }
+        $actCols = TierCatalogTableSyncHelper::resolveColumnList($pdo, $pAct);
+        $sql = str_contains($actCols, '`tier_id`')
+            ? "{$verb} `{$pAct}` (`profile_id`, `tier_id`, `module_name`, `action_name`, `is_permitted`) VALUES "
+                . "(1, {$tid}, '', 'api_documentation', 1), (1, {$tid}, '', 'ai_chat', 1), "
+                . "(1, {$tid}, '', 'add_widget', 1), (1, {$tid}, 'workflows', 'manage', 1), "
+                . "(2, {$tid}, '', 'api_documentation', 1), (2, {$tid}, '', 'ai_chat', 1)"
+            : "{$verb} `{$pAct}` (`profile_id`, `action_name`, `is_permitted`) VALUES "
+                . "(1, 'api_documentation', 1), (1, 'ai_chat', 1), (1, 'add_widget', 1), "
+                . "(2, 'api_documentation', 1), (2, 'ai_chat', 1)";
+        TierCatalogTableSyncHelper::execSafe($pdo, $sql);
     }
 
     private static function resolveDictionaryIdByCode(PDO $pdo, string $tableName, string $code): ?int
     {
-        if (!\App\Core\Installer\Service\TierCatalogTableSyncHelper::isBaseTable($pdo, $tableName)) {
-            return null;
-        }
+        if (!TierCatalogTableSyncHelper::isBaseTable($pdo, $tableName)) { return null; }
         $resolved = null;
         try {
             $quoted = SqlIdentifierValidator::quote($tableName);

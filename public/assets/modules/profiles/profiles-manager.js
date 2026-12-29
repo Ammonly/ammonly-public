@@ -13,9 +13,8 @@
     function resolveInitialTierId() {
         const p = new URLSearchParams(globalThis.location.search);
         const raw = (p.get("tier") || p.get("tier_id") || document.body?.dataset?.activeTierId || "").toLowerCase();
-        if (globalThis.AmmonlyUtils?.resolveTierId) { return globalThis.AmmonlyUtils.resolveTierId(raw, "1"); }
-        if (/^\d+$/.test(raw)) { return raw; }
-        return ({ shop: "4", crm: "3", user: "3", helpdesk: "2", tenant: "2" })[raw] || "1";
+        if (globalThis.AmmonlyUtils?.resolveTierId) return globalThis.AmmonlyUtils.resolveTierId(raw, "1");
+        return /^[1-9]\d*$/.test(raw) ? raw : "1";
     }
 
     let currentProfileId = 1;
@@ -24,11 +23,7 @@
     let isInitialized = false;
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     function notifyToast(type, message) {
         if (globalThis.AmmonlyProfilesRenderers?.notifyToast) {
@@ -68,12 +63,14 @@
             });
             const json = await res.json();
             if (!json.success || !Array.isArray(json.data) || json.data.length === 0) {
-                select.innerHTML = '<option value="1">Administrator</option>';
+                globalThis.AmmonlyDom.setChildren(select, [
+                    globalThis.AmmonlyDom.el("option", { value: "1", textContent: "Administrator" }),
+                ]);
                 currentProfileId = 1;
                 updateHeaderRecordLink();
                 return;
             }
-            select.innerHTML = "";
+            globalThis.AmmonlyDom.clear(select);
             json.data.forEach((p) => {
                 const opt = document.createElement("option");
                 opt.value = String(p.id);
@@ -86,7 +83,9 @@
             }
             currentProfileId = Number.parseInt(select.value, 10) || 1;
         } catch {
-            select.innerHTML = '<option value="1">Administrator</option>';
+            globalThis.AmmonlyDom.setChildren(select, [
+                globalThis.AmmonlyDom.el("option", { value: "1", textContent: "Administrator" }),
+            ]);
             currentProfileId = 1;
         }
         updateHeaderRecordLink();
@@ -123,7 +122,7 @@
         const tbody = document.getElementById("profiles-matrix-tbody");
         const emptyState = document.getElementById("profiles-empty-state");
         if (!tbody) { return; }
-        tbody.innerHTML = "";
+        globalThis.AmmonlyDom.clear(tbody);
 
         const searchInput = document.getElementById("profiles-manager-search");
         const query = (searchInput instanceof HTMLInputElement ? searchInput.value : "").toLowerCase().trim();
@@ -351,21 +350,17 @@
         });
 
         container.addEventListener("click", async (e) => {
-            if (await handleMfaButtonClick(e)) { return; }
+            if (await handleMfaButtonClick(e)) return;
             const target = e.target;
             const toggleBtn = target instanceof Element
-                ? target.closest(".btn-toggle-fields, .btn-toggle-actions")
-                : null;
+                ? target.closest(".btn-toggle-fields, .btn-toggle-actions") : null;
             if (toggleBtn instanceof HTMLElement) {
-                const targetId = toggleBtn.dataset.target;
-                const subRow = targetId ? document.getElementById(targetId) : null;
+                const subRow = toggleBtn.dataset.target ? document.getElementById(toggleBtn.dataset.target) : null;
                 if (subRow) {
                     subRow.classList.toggle("d-none");
                     const icon = toggleBtn.querySelector("i.bi-chevron-down, i.bi-chevron-up");
-                    if (icon) {
-                        icon.classList.toggle("bi-chevron-down", subRow.classList.contains("d-none"));
-                        icon.classList.toggle("bi-chevron-up", !subRow.classList.contains("d-none"));
-                    }
+                    icon?.classList.toggle("bi-chevron-down", subRow.classList.contains("d-none"));
+                    icon?.classList.toggle("bi-chevron-up", !subRow.classList.contains("d-none"));
                 }
                 return;
             }
@@ -373,9 +368,7 @@
         });
 
         container.addEventListener("change", (e) => {
-            handleModuleSwitchChange(e);
-            handleFieldRadioChange(e);
-            handleActionSwitchChange(e);
+            handleModuleSwitchChange(e); handleFieldRadioChange(e); handleActionSwitchChange(e);
         });
     }
 
@@ -386,14 +379,9 @@
     }
 
     globalThis.AmmonlyProfilesManager = { init };
-
     if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", () => {
-            if (document.getElementById("view-tree-container-system_profiles")) {
-                init();
-            }
+            if (document.getElementById("view-tree-container-system_profiles")) init();
         });
-    } else if (document.getElementById("view-tree-container-system_profiles")) {
-        init();
-    }
+    } else if (document.getElementById("view-tree-container-system_profiles")) init();
 })();

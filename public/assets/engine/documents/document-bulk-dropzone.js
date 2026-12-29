@@ -10,11 +10,7 @@
 (() => {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     const showToast = (msg, type = "info") => (globalThis.AmmonlyUtils?.showToast
         ? globalThis.AmmonlyUtils.showToast(type, msg)
@@ -27,25 +23,27 @@
         if (overlay) {
             return overlay;
         }
-        overlay = document.createElement("div");
-        overlay.id = "document-bulk-dropzone-overlay";
-        overlay.className = "document-bulk-dropzone-overlay";
-        overlay.innerHTML = `
-                <div class="document-bulk-dropzone-card">
-                    <i class="bi bi-cloud-arrow-up-fill document-dropzone-icon d-block mb-3"></i>
-                    <h3 class="fw-bold mb-2">Drop files here</h3>
-                    <p class="text-muted mb-0">
-                        Files will be automatically added as new documents.<br>
-                        You do not need to fill out the form manually.
-                    </p>
-                    <div class="js-bulk-progress d-none mt-4">
-                        <div class="progress progress-sm">
-                            <div class="progress-bar progress-bar-striped progress-bar-animated bg-primary w-100"></div>
-                        </div>
-                        <div class="small text-muted mt-2 js-bulk-status">Uploading files...</div>
-                    </div>
-                </div>
-            `;
+        const dom = globalThis.AmmonlyDom;
+        overlay = dom.el("div", {
+            id: "document-bulk-dropzone-overlay",
+            className: "document-bulk-dropzone-overlay",
+        }, [
+            dom.el("div", "document-bulk-dropzone-card", [
+                dom.icon("bi bi-cloud-arrow-up-fill document-dropzone-icon d-block mb-3"),
+                dom.el("h3", "fw-bold mb-2", ["Drop files here"]),
+                dom.el("p", "text-muted mb-0", [
+                    "Files will be automatically added as new documents.",
+                    dom.el("br"),
+                    "You do not need to fill out the form manually.",
+                ]),
+                dom.el("div", "js-bulk-progress d-none mt-4", [
+                    dom.el("div", "progress progress-sm", [
+                        dom.el("div", "progress-bar progress-bar-striped progress-bar-animated bg-primary w-100"),
+                    ]),
+                    dom.el("div", "small text-muted mt-2 js-bulk-status", ["Uploading files..."]),
+                ]),
+            ]),
+        ]);
         document.body.appendChild(overlay);
         return overlay;
     }
@@ -81,8 +79,11 @@
     function setupBulkListDropzone() {
         const pathname = globalThis.location?.pathname || "";
         const base = globalThis.AmmonlyUtils?.resolveBasePath?.() || "";
-        const isDocumentsRoute = (base !== "" && new RegExp(`^${base}\\/documents(?:\\/|$)`).test(pathname))
-            || /^(\/(?:crm|helpdesk|shop|panel))?\/documents(\/|$)/.test(pathname);
+        const pathTier = globalThis.AmmonlyUtils?.extractTierFromPath?.(pathname) || "";
+        const tierPfx = base || (pathTier ? `/${pathTier}` : "");
+        const expectedPrefix = `${tierPfx}/documents`;
+        const isDocumentsRoute = pathname === "/documents" || pathname.startsWith("/documents/")
+            || pathname === expectedPrefix || pathname.startsWith(`${expectedPrefix}/`);
         const isDetailOrEdit = /\/documents\/\d+/.test(pathname);
 
         if (!isDocumentsRoute || isDetailOrEdit) {
@@ -169,12 +170,15 @@
         hiddenInput.className = "d-none";
         hiddenInput.id = "input-bulk-upload-files";
 
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.id = "btn-bulk-upload-documents";
-        btn.className = "btn btn-outline-primary d-inline-flex align-items-center gap-1.5";
-        btn.innerHTML = `<i class="bi bi-cloud-arrow-up fs-4" aria-hidden="true"></i><span>${
-            __t("Upload files")}</span>`;
+        const dom = globalThis.AmmonlyDom;
+        const btn = dom.el("button", {
+            type: "button",
+            id: "btn-bulk-upload-documents",
+            className: "btn btn-outline-primary d-inline-flex align-items-center gap-1.5",
+        }, [
+            dom.icon("bi bi-cloud-arrow-up fs-4"),
+            dom.el("span", "", [__t("Upload files")]),
+        ]);
 
         btn.addEventListener("click", () => hiddenInput.click());
         hiddenInput.addEventListener("change", () => {

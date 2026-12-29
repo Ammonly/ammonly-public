@@ -113,14 +113,13 @@
             el.appendChild(badge);
         }
 
-        const safeHint = hint ? hint.replaceAll("<", "&lt;") : "";
-        const hintHtml = safeHint ? `<span class="gridstack-resize-badge__hint">${safeHint}</span>` : "";
+        const dom = globalThis.AmmonlyDom;
         badge.classList.remove("gridstack-resize-badge--fade");
-        badge.innerHTML = `
-            <i class="bi bi-aspect-ratio text-info" aria-hidden="true"></i>
-            <span class="gridstack-resize-badge__dim">${Number(w)} × ${Number(h)}</span>
-            ${hintHtml}
-        `;
+        dom.setChildren(badge, [
+            dom.icon("bi bi-aspect-ratio text-info"),
+            dom.el("span", "gridstack-resize-badge__dim", [`${Number(w)} × ${Number(h)}`]),
+            hint ? dom.el("span", "gridstack-resize-badge__hint", [hint]) : null,
+        ]);
     }
 
     /**

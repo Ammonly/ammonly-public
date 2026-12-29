@@ -13,18 +13,19 @@
     };
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     function buildRecordApiBase(root) {
         const mod = root.dataset.module || "";
         const id = Number.parseInt(root.dataset.recordId || "0", 10);
-        const basePath = root.dataset.basePath || "";
+        const rawPath = `/api/v1/engine/${encodeURIComponent(mod)}/${id}`;
+        let b = String(root.dataset.basePath || "");
+        while (b.endsWith("/")) b = b.slice(0, -1);
+        let base = rawPath;
+        if (b) base = rawPath.startsWith(`${b}/`) ? rawPath : `${b}${rawPath}`;
+        else if (globalThis.AmmonlyUtils?.prefixPath) base = globalThis.AmmonlyUtils.prefixPath(rawPath);
         const tier = (root.dataset.tier || "").trim();
-        return { base: `${basePath}/api/v1/engine/${encodeURIComponent(mod)}/${id}`, tier, id };
+        return { base, tier, id };
     }
 
     function updateCounter(badge, len, optMin, optMax) {
@@ -57,9 +58,12 @@
             const mt = (titleIn?.value || "").trim();
             const md = (descIn?.value || "").trim();
             const slug = (slugIn?.value || "").trim();
+            const cmsBase = root.dataset.publicBasePath
+                ?? globalThis.AmmonlyUtils?.resolveTierBasePath?.("cms", "/cms")
+                ?? "/cms";
             if (serpTitle) serpTitle.textContent = (mt || fbTitle).slice(0, 65);
             if (serpDesc) serpDesc.textContent = (md || fbDesc).slice(0, 165);
-            if (serpUrl) serpUrl.textContent = `/shop/${slug || "example-slug"}`;
+            if (serpUrl) serpUrl.textContent = `${cmsBase}/${slug || "example-slug"}`;
             updateCounter(titleBadge, mt.length, 45, 60);
             updateCounter(descBadge, md.length, 115, 160);
         };
@@ -84,7 +88,6 @@
                         "Content-Type": "application/json",
                         "Accept": "application/json",
                         "X-CSRF-Token": getCsrfToken(),
-                        "X-Requested-With": "XMLHttpRequest",
                         ...(tier ? { "X-Admin-Tier": tier } : {}),
                     },
                     body: JSON.stringify(payload),
@@ -176,7 +179,6 @@
                         "Content-Type": "application/json",
                         "Accept": "application/json",
                         "X-CSRF-Token": getCsrfToken(),
-                        "X-Requested-With": "XMLHttpRequest",
                         ...(tier ? { "X-Admin-Tier": tier } : {}),
                     },
                     body: JSON.stringify({ version_id: versionId, version_note: `Restored from v${verNum}` }),

@@ -21,7 +21,7 @@ use App\Core\Api\Middleware\ApiTokenMiddleware;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Presentation\Api\CentralEngineApiController;
 use App\Core\Security\StepUp\Middleware\SudoModeMiddleware;
-use App\Modules\Admin\Updates\Presentation\Api\SystemUpdatesApiController;
+use App\Modules\Panel\Server\Updates\Presentation\Api\SystemUpdatesApiController;
 use App\Core\Api\Factory\BrowserExtensionApiFactory;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Yiisoft\Session\SessionInterface;
@@ -133,6 +133,15 @@ final readonly class ApiDispatcherGroupAssembler
         );
         $session = $rawSession instanceof SessionInterface ? $rawSession : null;
 
+        $rawCurrentUser = $deps['currentUser'] ?? null;
+        $currentUser = $rawCurrentUser instanceof \Yiisoft\User\CurrentUser ? $rawCurrentUser : null;
+        $defaultTasksApi = ApiControlPlaneServiceFactory::createUserTasksApi($engineApi, $factory, $currentUser);
+        $defaultNotifApi = ApiControlPlaneServiceFactory::createUserNotificationsApi(
+            $engineApi,
+            $factory,
+            $currentUser
+        );
+
         return new SystemApiRouteGroup(
             authApi: $deps['authApi'] ?? null,
             menuApi: $deps['menuApi'] ?? null,
@@ -150,6 +159,8 @@ final readonly class ApiDispatcherGroupAssembler
                 ?? new \App\Core\Tier\Presentation\Api\AdminTierContextApiController($factory, session: $session),
             preferencesApi: $deps['preferencesApi'] ?? null,
             userProfileApi: $deps['userProfileApi'] ?? null,
+            userTasksApi: $deps['userTasksApi'] ?? $defaultTasksApi,
+            userNotificationsApi: $deps['userNotificationsApi'] ?? $defaultNotifApi,
             davDeviceApi: $deps['davDeviceApi'] ?? null,
             browserExtensionApi: $deps['browserExtensionApi']
                 ?? BrowserExtensionApiFactory::createApiController($engineApi, $factory, $guard, $session),

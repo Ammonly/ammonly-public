@@ -36,13 +36,14 @@ final readonly class UpdateManifestDto
      * @param list<ManifestSignatureDto> $signatures Collection of digital signatures for quorum validation.
      * @param string|null $packageSha256 Optional outer archive SHA-256 bound to channel manifests.
      * @param int|null $packageSize Optional outer archive byte size bound to channel manifests.
-     * @param string|null $targetTier Optional target installation tier ('panel', 'helpdesk', 'crm', 'shop', or 'all').
+     * @param string|null $targetTier Optional target installation tier ('panel', 'workspace', 'cms', or 'all').
      * @param string $packageType Package classification ('release' or 'hotfix').
      * @param string|null $patchId Unique identifier for manual hotfix packages (e.g. 'GH-142').
      * @param string|null $title Optional human-readable summary for manual hotfix packages.
      * @param bool $requiresSchemaSync Whether post-apply declarative SQL sync is needed.
      * @param bool $hasExplicitVersion Whether `version` was explicitly declared in manifest JSON.
      * @param list<string> $requiredHotfixes Mandatory active `patch_id` list on `from_version` prior to upgrading.
+     * @param string|null $minUpgradeVersion Hard non-bypassable minimum installed version required for upgrade.
      */
     public function __construct(
         public string $version,
@@ -67,6 +68,7 @@ final readonly class UpdateManifestDto
         public bool $requiresSchemaSync = true,
         public bool $hasExplicitVersion = true,
         public array $requiredHotfixes = [],
+        public ?string $minUpgradeVersion = null,
     ) {
     }
 
@@ -122,6 +124,7 @@ final readonly class UpdateManifestDto
             requiresSchemaSync: $requiresSchemaSync,
             hasExplicitVersion: $hasExplicitVersion,
             requiredHotfixes: self::parseRequiredHotfixes($data, $requirements),
+            minUpgradeVersion: self::optionalTrimmedString($data, 'min_upgrade_version'),
         );
     }
 
@@ -192,6 +195,9 @@ final readonly class UpdateManifestDto
         }
         if ($this->requiredHotfixes !== []) {
             $payload['required_hotfixes'] = $this->requiredHotfixes;
+        }
+        if ($this->minUpgradeVersion !== null && trim($this->minUpgradeVersion) !== '') {
+            $payload['min_upgrade_version'] = trim($this->minUpgradeVersion);
         }
         if ($this->isHotfix()) {
             $payload['package_type'] = $this->packageType;

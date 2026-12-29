@@ -73,7 +73,7 @@ final readonly class SqlNewsletterSharedConfigRepository
         $resolved = '';
         try {
             $stmt = $this->pdo->prepare("SELECT `web_url` FROM `{$tiersTable}` WHERE `id` = :tid LIMIT 1");
-            $stmt->execute([':tid' => AppTier::shop()->tierId()]);
+            $stmt->execute([':tid' => AppTier::cms()->tierId()]);
             $url = trim((string) ($stmt->fetchColumn() ?: ''));
             $resolved = $url !== '' ? rtrim($url, '/') : '';
         } catch (PDOException) {
@@ -193,7 +193,7 @@ final readonly class SqlNewsletterSharedConfigRepository
      */
     public function applyShopPicklistSync(?array $header, array $values): int
     {
-        $shop = AppTier::shop();
+        $shop = AppTier::cms();
         $pkTable = $shop->coreTable('picklist_records');
         $valTable = $shop->coreTable('picklist_value_records');
         if (!$this->hasTable($pkTable) || !$this->hasTable($valTable)) {

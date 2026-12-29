@@ -23,12 +23,8 @@
         }
         const switcherOpt = Array.from(document.getElementById("sidebar-tier-switcher")?.options || [])
             .find((o) => o.value === raw || o.dataset?.tierId === raw);
-        if (switcherOpt?.dataset?.tierId) { return switcherOpt.dataset.tierId; }
-        if (/^\d+$/.test(raw) && Number.parseInt(raw, 10) >= 1) { return raw; }
-        if (raw === "shop") { return "4"; }
-        if (raw === "crm" || raw === "user") { return "3"; }
-        if (raw === "helpdesk" || raw === "tenant") { return "2"; }
-        return "1";
+        if (switcherOpt?.dataset?.tierId) return switcherOpt.dataset.tierId;
+        return /^[1-9]\d*$/.test(raw) ? raw : "1";
     }
 
     function resolveTierCode(tierId) {
@@ -37,8 +33,7 @@
         }
         const switcherOpt = Array.from(document.getElementById("sidebar-tier-switcher")?.options || [])
             .find((o) => o.dataset?.tierId === String(tierId));
-        if (switcherOpt?.value) { return switcherOpt.value; }
-        return { "4": "shop", "3": "crm", "2": "helpdesk" }[String(tierId)] || "panel";
+        return switcherOpt?.value || "panel";
     }
 
     let currentAccessId = 1;
@@ -48,11 +43,7 @@
     let isInitialized = false;
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     function notifyToast(type, message) {
         if (typeof globalThis.showToast === "function") {
@@ -252,7 +243,9 @@
                     mod.access_level = accessLevel;
                     const rowEl = document.getElementById(`row-access-module-${moduleName}`);
                     const rulesCell = rowEl?.querySelector(".rules-cell");
-                    if (rulesCell) { rulesCell.innerHTML = renderers.renderRulesCellContent(mod); }
+                    if (rulesCell) {
+                        globalThis.AmmonlyDom.setSanitizedHtml(rulesCell, renderers.renderRulesCellContent(mod));
+                    }
                 }
                 notifyToast("success", `${__t("Updated access level for module:")} ${moduleName}.`);
             } else {

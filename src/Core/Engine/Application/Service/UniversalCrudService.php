@@ -24,8 +24,8 @@ use App\Core\Engine\Domain\Service\WorkflowEngineInterface;
 use App\Core\Grid\{GridRequest, GridResult};
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
-use App\Modules\Profiles\Application\Service\ProfilePermissionService;
-use App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
+use App\Modules\Panel\Identity\Profiles\Application\Service\ProfilePermissionService;
+use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use UnexpectedValueException;
 
@@ -102,10 +102,11 @@ final readonly class UniversalCrudService implements UniversalCrudServiceInterfa
             $module = $module->withTableName($resolvedTable);
             $allFields = $this->components->systemLevelResolver->adaptFieldsForLevel($allFields, $safeLevel ?? '');
             $fields = $this->components->systemLevelResolver->adaptFieldsForLevel($fields, $safeLevel ?? '');
-            if ($module->isModuleCatalog() && $resolvedTable === AppTier::panel()->coreTable('module_records')
+            $cpTier = AppTier::controlPlane();
+            if ($module->isModuleCatalog() && $resolvedTable === $cpTier->coreTable('module_records')
                 && !isset($request->filters['tier'])
             ) {
-                $request = $request->withFilter('tier', 'panel');
+                $request = $request->withFilter('tier', $cpTier->value);
             }
         }
         $result = $this->queryBuilder->buildAndExecute(
@@ -339,7 +340,7 @@ final readonly class UniversalCrudService implements UniversalCrudServiceInterfa
         if (isset($safeInput['items']) && is_array($safeInput['items'])
             && $this->guard->canField($ctx, $m->name, 'items', 'write')
         ) {
-            $this->components->lifecycleEnricher->saveInventoryItemsIfApplicable(
+            $this->components->lifecycleEnricher->saveLineItemsIfApplicable(
                 $m, $id, $safeInput['items'], $ctx->actorUserId
             );
         }
@@ -354,8 +355,7 @@ final readonly class UniversalCrudService implements UniversalCrudServiceInterfa
         if (!$module->isIdentityModule() || (!isset($safeInput['structures']) && !isset($data['structures']))
             || !$this->guard->canField($context, $module->name, 'structures', 'write')
         ) { return; }
-        $tblPrefix = TierRegistry::extractTablePrefix($module->tableName)
-            ?? (preg_match('/^([ptcshau]_)/', $module->tableName, $m) === 1 ? $m[1] : null);
+        $tblPrefix = TierRegistry::extractTablePrefix($module->tableName);
         $this->components->structureService->syncUserStructures(
             $id, $safeInput['structures'] ?? $data['structures'], $tblPrefix
         );

@@ -18,7 +18,7 @@ return [
     'label' => 'WCAG 2.2 AAA High-Contrast Shell',
     'theme_name' => 'wcag',
     'version' => '2.0.0',
-    'allowed_profiles' => ['@non_storefront'],
+    'allowed_profiles' => ['@non_cms'],
     'assets' => [
         'css' => ['tabler.min.css', 'ammonly.min.css'],
         'js' => ['tabler.min.js', 'ammonly-core.min.js'],
@@ -76,7 +76,7 @@ return [
             'description' => 'WCAG 2.2 AAA high-contrast accessible shell sharing canonical layout positions '
                 . 'with distraction-free centered guest authentication.',
             'is_default' => 0,
-            'is_active' => 1,
+            'special_access' => 1,
         ],
     ],
 ];

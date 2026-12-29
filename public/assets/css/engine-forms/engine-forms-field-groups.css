@@ -21,7 +21,7 @@
     flex: 1 1 0%; width: 1%; min-width: 0; height: 28px; min-height: 28px;
     padding: 0.15rem 0.5rem; border-top-left-radius: 0; border-bottom-left-radius: 0;
     border-top-right-radius: 6px; border-bottom-right-radius: 6px;
-    border-color: var(--tblr-border-color, #e2e8f0); background-color: var(--tblr-card-bg, #ffffff);
+    border-color: var(--tblr-border-color); background-color: var(--tblr-card-bg);
 }
 
 .engine-form-field-group .form-control.flex-wrap,
@@ -36,7 +36,7 @@
 .engine-form-field-group .form-control[readonly],
 .engine-form-field-group .form-select:disabled,
 .engine-form-field-group .ts-wrapper.disabled .ts-control {
-    background-color: var(--tblr-card-bg, #ffffff);
+    background-color: var(--tblr-card-bg);
     color: #334155; -webkit-text-fill-color: #334155; opacity: 1; cursor: default;
 }
 
@@ -57,10 +57,10 @@
 .engine-form-field-group .ts-wrapper .ts-control {
     width: 100%; max-width: 100%; height: 28px; min-height: 28px;
     max-height: 28px; line-height: 26px; margin: 0; padding: 0 8px;
-    padding-right: 22px; border: 1px solid var(--tblr-border-color, #e2e8f0);
+    padding-right: 22px; border: 1px solid var(--tblr-border-color);
     border-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0;
     border-top-right-radius: 6px; border-bottom-right-radius: 6px;
-    background-color: var(--tblr-card-bg, #ffffff); color: #334155;
+    background-color: var(--tblr-card-bg); color: #334155;
     box-sizing: border-box; overflow: hidden; display: flex;
     align-items: center;
 }
@@ -94,7 +94,7 @@
 .engine-form-field-group:has(.btn-relation-actions-dropdown) .ts-control,
 .engine-form-field-group:has(.btn-relation-actions-dropdown) .form-control {
     border-top-right-radius: 0; border-bottom-right-radius: 0;
-    border-right: 1px solid var(--tblr-border-color, #e2e8f0);
+    border-right: 1px solid var(--tblr-border-color);
 }
 
 [data-bs-theme="dark"] .engine-form-field-group .ts-wrapper:not(:last-child) .ts-control,
@@ -117,9 +117,9 @@
     display: inline-flex; align-items: center; justify-content: center;
     border-top-left-radius: 0; border-bottom-left-radius: 0;
     border-top-right-radius: 6px; border-bottom-right-radius: 6px;
-    border: 1px solid var(--tblr-border-color, #e2e8f0); border-left: 0;
-    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
-    color: var(--tblr-secondary-color, #64748b); box-sizing: border-box;
+    border: 1px solid var(--tblr-border-color); border-left: 0;
+    background-color: var(--tblr-bg-surface-secondary);
+    color: var(--tblr-secondary-color); box-sizing: border-box;
 }
 
 [data-bs-theme="dark"] .engine-form-field-group
@@ -135,7 +135,7 @@
 [data-bs-theme="dark"] .engine-field-label-addon {
     background-color: #1a2234;
     border-color: rgba(255, 255, 255, 0.16);
-    color: #cbd5e1;
+    color: var(--tblr-secondary-color);
 }
 
 [data-bs-theme="dark"] .engine-form-field-group .form-control,
@@ -145,8 +145,8 @@
 [data-bs-theme="dark"] .engine-form-field-group .ts-wrapper .ts-control {
     background-color: #111827;
     border-color: rgba(255, 255, 255, 0.16);
-    color: #f8fafc;
-    -webkit-text-fill-color: #f8fafc;
+    color: var(--tblr-body-color);
+    -webkit-text-fill-color: var(--tblr-body-color);
     opacity: 1;
 }
 
@@ -181,8 +181,8 @@
 [data-bs-theme="dark"] .engine-form-field-group .form-check-input:disabled { opacity: 0.75; }
 [data-bs-theme="dark"] .engine-form-field-group .form-control *,
 [data-bs-theme="dark"] .engine-form-field-group .form-control span {
-    color: #f8fafc;
-    -webkit-text-fill-color: #f8fafc;
+    color: var(--tblr-body-color);
+    -webkit-text-fill-color: var(--tblr-body-color);
 }
 [data-bs-theme="dark"] .engine-form-field-group .form-control a.engine-relation-link {
     color: #60a5fa;
@@ -196,7 +196,7 @@
 .btn-relation-actions-dropdown {
     display: inline-flex; align-items: center; justify-content: center;
     width: 32px; height: 100%; min-height: 28px; padding: 0;
-    margin: 0; color: var(--tblr-secondary-color, #64748b);
+    margin: 0; color: var(--tblr-secondary-color);
     transition: color 0.15s ease, background-color 0.15s ease;
 }
 .btn-relation-actions-dropdown::after { display: none; content: none; }
@@ -214,25 +214,26 @@
 
 .relation-actions-dropdown-menu {
     min-width: 175px; font-size: 0.8125rem; padding: 0.25rem; border-radius: 6px;
-    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1); z-index: 1065;
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
+    z-index: calc(var(--am-z-popover) + 5);
 }
 .relation-actions-dropdown-menu .dropdown-item { border-radius: 4px; padding: 0.35rem 0.6rem; font-weight: 500; }
 
 /* Engine Descriptive Field Cards (Header on Top + Full-Width Textarea Below) */
 .engine-descriptive-field-card {
     width: 100%; display: flex; flex-direction: column;
-    border: 1px solid var(--tblr-border-color, #e2e8f0); border-radius: 6px;
+    border: 1px solid var(--tblr-border-color); border-radius: 6px;
     overflow: hidden; transition: border-color 0.15s ease, box-shadow 0.15s ease;
-    background-color: var(--tblr-card-bg, #ffffff);
+    background-color: var(--tblr-card-bg);
 }
 .engine-descriptive-field-card:focus-within {
     border-color: var(--tblr-primary); box-shadow: 0 0 0 3px rgba(var(--tblr-primary-rgb), 0.15);
 }
 .engine-descriptive-field-header {
     display: flex; align-items: center; gap: 0.35rem; padding: 0.25rem 0.5rem;
-    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
-    border-bottom: 1px solid var(--tblr-border-color, #e2e8f0);
-    color: var(--tblr-secondary-color, #64748b); font-size: 0.78125rem; font-weight: 500; user-select: none;
+    background-color: var(--tblr-bg-surface-secondary);
+    border-bottom: 1px solid var(--tblr-border-color);
+    color: var(--tblr-secondary-color); font-size: 0.78125rem; font-weight: 500; user-select: none;
 }
 .engine-descriptive-field-header i {
     background: transparent; border: none; box-shadow: none; font-size: 0.875rem;
@@ -256,7 +257,7 @@
 
 .engine-descriptive-field-body textarea.form-control:disabled,
 .engine-descriptive-field-body textarea.form-control[readonly] {
-    background-color: var(--tblr-card-bg, #ffffff);
+    background-color: var(--tblr-card-bg);
     color: #334155;
     -webkit-text-fill-color: #334155;
     opacity: 1;
@@ -273,11 +274,6 @@
     background-color: #1a2234;
     border-bottom-color: rgba(255, 255, 255, 0.12);
     color: #94a3b8;
-}
-
-[data-bs-theme="dark"] .engine-descriptive-field-body textarea.form-control {
-    color: #f8fafc;
-    -webkit-text-fill-color: #f8fafc;
 }
 
 /* Seamless end-of-field icon wrapper (removes outer button borders and paddings) */
@@ -307,7 +303,7 @@
     right: 8px;
     top: 50%;
     transform: translateY(-50%);
-    z-index: 4;
+    z-index: calc(var(--am-z-raised) - 1);
     width: 20px;
     height: 20px;
     min-height: 20px;
@@ -324,16 +320,16 @@
 .engine-composite-segmented-container {
     display: flex; flex-direction: column; gap: 4px;
     flex: 1 1 auto; width: auto; min-width: 140px; min-height: 28px; height: auto;
-    padding: 4px 6px; border: 1px solid var(--tblr-border-color, #e2e8f0); border-left: 0;
+    padding: 4px 6px; border: 1px solid var(--tblr-border-color); border-left: 0;
     border-top-right-radius: 6px; border-bottom-right-radius: 6px;
-    background-color: var(--tblr-card-bg, #ffffff);
+    background-color: var(--tblr-card-bg);
 }
 [data-bs-theme="dark"] .engine-composite-segmented-container {
     background-color: #111827; border-color: rgba(255, 255, 255, 0.16);
 }
 .engine-composite-row { display: flex; align-items: center; gap: 4px; width: 100%; }
 .engine-composite-sep {
-    color: var(--tblr-secondary-color, #64748b); font-size: 0.78125rem;
+    color: var(--tblr-secondary-color); font-size: 0.78125rem;
     font-weight: 600; user-select: none; padding: 0 1px; flex-shrink: 0;
 }
 .engine-composite-segment-item { display: flex; align-items: center; }
@@ -359,6 +355,6 @@
 .engine-logo-preview-addon {
     display: inline-flex; align-items: center; justify-content: center;
     height: 28px; min-height: 28px; max-height: 28px;
-    padding: 2px 6px; background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+    padding: 2px 6px; background-color: var(--tblr-bg-surface-secondary);
 }
 .engine-field-logo-control { height: 28px; min-height: 28px; max-height: 28px; line-height: 1; }

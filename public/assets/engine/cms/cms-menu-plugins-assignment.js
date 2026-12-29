@@ -15,11 +15,14 @@
     };
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
+
+    function prefixScopedPath(rawPath, scopedBase) {
+        let b = String(scopedBase || "");
+        while (b.endsWith("/")) b = b.slice(0, -1);
+        if (b) return rawPath.startsWith(`${b}/`) ? rawPath : `${b}${rawPath}`;
+        return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawPath) : rawPath;
+    }
 
     function parseIds(raw) {
         const out = new Set();
@@ -88,8 +91,8 @@
     async function fetchAllTierPlugins(basePath, targetTier) {
         const all = [];
         for (let page = 1; page <= 10; page += 1) {
-            const qs = `page=${page}&limit=100`;
-            const resp = await globalThis.AmmonlyApiClient.raw(`${basePath}/api/v1/engine/layout_widgets?${qs}`, {
+            const url = prefixScopedPath(`/api/v1/engine/layout_widgets?page=${page}&limit=100`, basePath);
+            const resp = await globalThis.AmmonlyApiClient.raw(url, {
                 headers: {
                     "Accept": "application/json",
                     ...(targetTier ? { "X-Admin-Tier": targetTier } : {}),
@@ -136,7 +139,10 @@
         titleWrap.className = "d-flex align-items-center gap-2";
         const titleLink = document.createElement("a");
         titleLink.className = "fw-semibold text-reset text-decoration-none";
-        titleLink.href = `${state.basePath}/system/widgets-layout/${encodeURIComponent(String(plugin.id))}`;
+        titleLink.href = prefixScopedPath(
+            `/system/widgets-layout/${encodeURIComponent(String(plugin.id))}`,
+            state.basePath
+        );
         titleLink.textContent = String(plugin.title || plugin.name || `#${plugin.id}`);
         titleWrap.appendChild(titleLink);
         if (plugin.is_active !== undefined && !Number(plugin.is_active)) {
@@ -252,7 +258,10 @@
         const handleToggle = async (plugin, wantVisible, btn) => {
             if (!state.canEdit || state.menuId <= 0) return;
             const next = computeNextAssignment(plugin, state.menuId, wantVisible);
-            const url = `${state.basePath}/api/v1/engine/layout_widgets/${encodeURIComponent(String(plugin.id))}`;
+            const url = prefixScopedPath(
+                `/api/v1/engine/layout_widgets/${encodeURIComponent(String(plugin.id))}`,
+                state.basePath
+            );
             btn.disabled = true;
             if (statusEl) statusEl.textContent = t("Updating plugin assignment...", "Updating plugin assignment...");
             try {
@@ -260,7 +269,7 @@
                     method: "PUT",
                     headers: {
                         "Content-Type": "application/json", "Accept": "application/json",
-                        "X-CSRF-Token": getCsrfToken(), "X-Requested-With": "XMLHttpRequest",
+                        "X-CSRF-Token": getCsrfToken(),
                         ...(state.targetTier ? { "X-Admin-Tier": state.targetTier } : {}),
                     },
                     body: JSON.stringify(next),

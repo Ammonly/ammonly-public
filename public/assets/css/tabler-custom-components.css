@@ -359,34 +359,3 @@ code.text-primary,
     background-color: var(--tblr-bg-surface-secondary, #1b2838);
 }
 
-/* ==========================================================================
-   Universal Form Validation Icon Immunity (Eliminate Non-Functional Red "X")
-   ========================================================================== */
-.form-control.is-invalid,
-.was-validated .form-control:invalid,
-.form-control.is-valid,
-.was-validated .form-control:valid,
-input.form-control.is-invalid,
-textarea.form-control.is-invalid {
-    background-image: none;
-    padding-right: var(--density-input-padding-x, 0.75rem);
-}
-
-.form-select.is-invalid,
-.was-validated .form-select:invalid {
-    background-image: var(--tblr-form-select-bg-img);
-    background-position: right 0.75rem center;
-    background-size: 16px 12px;
-    padding-right: 2.25rem;
-}
-
-.ts-wrapper.is-invalid,
-.ts-wrapper.is-invalid:not(.single),
-.ts-wrapper.is-invalid.single,
-.was-validated .invalid,
-.was-validated :invalid + .ts-wrapper,
-.was-validated :invalid + .ts-wrapper.single,
-.ts-wrapper.is-invalid .ts-control {
-    background-image: none;
-}
-

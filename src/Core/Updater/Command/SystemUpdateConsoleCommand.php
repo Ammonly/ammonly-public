@@ -44,7 +44,7 @@ final class SystemUpdateConsoleCommand extends Command
         $this
             ->setDescription('Applies platform updates and audits/heals declarative database schema drift.')
             ->addArgument('package', InputArgument::OPTIONAL, 'Path to the update ZIP package', '')
-            ->addOption('profile', 'p', InputOption::VALUE_REQUIRED, 'Target profile (panel, crm, etc.)', 'panel')
+            ->addOption('profile', 'p', InputOption::VALUE_REQUIRED, 'Target profile (panel, workspace, cms)', 'panel')
             ->addOption('force', 'f', InputOption::VALUE_NONE, 'Execute update without interactive confirmation')
             ->addOption('check-schema', null, InputOption::VALUE_NONE, 'Audit live DB schema against base SQL files')
             ->addOption('fix-schema', null, InputOption::VALUE_NONE, 'Apply missing DDL from base SQL files to DB')

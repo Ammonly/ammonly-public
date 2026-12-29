@@ -9,15 +9,12 @@ namespace App\Core\Assistant\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Assistant\Domain\Exception\AiCopilotException;
-use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Security\Password\PasswordTimingEqualizer;
+use App\Core\Assistant\Domain\Repository\AssistantWorkspaceRepositoryInterface;
+use App\Core\Assistant\Infrastructure\Repository\SqlAssistantWorkspaceRepository;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Profiles\Infrastructure\Repository\SqlProfileActionPermissionRepository;
-use App\Modules\User\Infrastructure\Repository\SqlUserRepository;
 use Exception;
 use PDO;
 
@@ -30,10 +27,13 @@ final readonly class TierAiUserProvisioner
 {
     public const string AI_EMAIL_DOMAIN = 'ai.internal.invalid';
 
+    private AssistantWorkspaceRepositoryInterface $repository;
+
     public function __construct(
-        private PDO $pdo,
+        PDO|AssistantWorkspaceRepositoryInterface $pdo,
         private ?PermissionGuard $permissionGuard = null,
     ) {
+        $this->repository = $pdo instanceof PDO ? new SqlAssistantWorkspaceRepository($pdo) : $pdo;
     }
 
     /**
@@ -47,11 +47,7 @@ final readonly class TierAiUserProvisioner
         int $actorUserId,
         ?PermissionContext $actorContext = null,
     ): array {
-        $quotedInteg = SqlIdentifierValidator::quote($currentTier->prefix() . 'mod_integrations_records');
-        $usersTable = $currentTier->usersTable();
-        $quotedUsers = SqlIdentifierValidator::quote($usersTable);
-
-        $integRow = $this->fetchAiIntegrationRow($quotedInteg, $integrationId);
+        $integRow = $this->repository->findAiLlmIntegration($currentTier, $integrationId);
         if ($integRow === null) {
             throw new AiCopilotException('Target AI LLM integration was not found on this tier.', 'ai_not_found', 404);
         }
@@ -61,35 +57,25 @@ final readonly class TierAiUserProvisioner
         $visibility = $this->resolveVisibilityScope($currentTier, $spec);
         $email = sprintf('%s.t%d.i%d@%s', $username, $currentTier->tierId(), $integrationId, self::AI_EMAIL_DOMAIN);
         $normalized = $this->buildNormalizedUserFields($spec, $integRow, $username, $email, $profileId, $visibility);
+        $enableChat = !empty($spec['enable_chat_on_profile']);
         $this->assertActorPrivilegeCeiling(
             $currentTier,
             $actorContext,
             $profileId,
             (int) $normalized['access_id'],
-            !empty($spec['enable_chat_on_profile'])
+            $enableChat
         );
-
-        $ownTx = !$this->pdo->inTransaction();
-        if ($ownTx) {
-            $this->pdo->beginTransaction();
-        }
 
         try {
             $existingUserId = isset($integRow['ai_user_id']) ? (int) $integRow['ai_user_id'] : 0;
-            $aiUserId = $existingUserId > 0
-                ? $this->updateExistingAiUser($usersTable, $quotedUsers, $existingUserId, $integrationId, $normalized)
-                : $this->insertNewAiUser($usersTable, $quotedUsers, $integrationId, $actorUserId, $normalized);
-
-            $this->pdo->prepare("UPDATE {$quotedInteg} SET `ai_user_id` = :uid WHERE `id` = :id")
-                ->execute([':uid' => $aiUserId, ':id' => $integrationId]);
-
-            if (!empty($spec['enable_chat_on_profile'])) {
-                $this->grantAiChatOnProfile($currentTier, $profileId);
-            }
-            if ($ownTx && $this->pdo->inTransaction()) {
-                $this->pdo->commit();
-            }
-            SqlUserRepository::clearCache();
+            $aiUserId = $this->repository->provisionAndLinkAiUser(
+                $currentTier,
+                $integrationId,
+                $existingUserId,
+                $actorUserId,
+                $normalized,
+                $enableChat
+            );
 
             return [
                 'ai_user_id'       => $aiUserId,
@@ -97,13 +83,9 @@ final readonly class TierAiUserProvisioner
                 'email'            => $email,
                 'visibility_scope' => $visibility,
             ];
+        } catch (AiCopilotException $e) {
+            throw $e;
         } catch (Exception $e) {
-            if ($ownTx && $this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-            if ($e instanceof AiCopilotException) {
-                throw $e;
-            }
             throw new AiCopilotException(
                 'Failed to provision AI system user: ' . $e->getMessage(),
                 'ai_user_error',
@@ -120,7 +102,7 @@ final readonly class TierAiUserProvisioner
             return $raw;
         }
 
-        return $currentTier->isStorefront() ? 'tier_authenticated' : 'follow_acl';
+        return $currentTier->hasCapability('cms') ? 'tier_authenticated' : 'follow_acl';
     }
 
     /**
@@ -155,118 +137,6 @@ final readonly class TierAiUserProvisioner
     private static function positiveIntOrNull(mixed $val): ?int
     {
         return is_numeric($val) && (int) $val > 0 ? (int) $val : null;
-    }
-
-    /** @return array<string, mixed>|null */
-    private function fetchAiIntegrationRow(string $quotedInteg, int $integrationId): ?array
-    {
-        $stmt = $this->pdo->prepare(
-            "SELECT `id`, `name`, `category`, `ai_user_id` FROM {$quotedInteg} "
-            . 'WHERE `id` = :id AND `special_access` != 3 LIMIT 1'
-        );
-        $stmt->execute([':id' => $integrationId]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        return (is_array($row) && (string) ($row['category'] ?? '') === 'ai_llm') ? $row : null;
-    }
-
-    /** @param array<string, mixed> $fields */
-    private function insertNewAiUser(
-        string $usersTable,
-        string $quotedUsers,
-        int $integrationId,
-        int $actorUserId,
-        array $fields,
-    ): int {
-        $available = SqlTableSchemaHelper::getTableColumns($this->pdo, $usersTable);
-        $candidates = [
-            'username'            => $fields['username'],
-            'email'               => $fields['email'],
-            'password_hash'       => PasswordTimingEqualizer::hashRandomUnusable(),
-            'first_name'          => $fields['first_name'],
-            'last_name'           => $fields['last_name'],
-            'status'              => 'active',
-            'is_active'           => 1,
-            'special_access'      => 1,
-            'profile_id'          => $fields['profile_id'],
-            'access_id'           => $fields['access_id'],
-            'structure_id'        => $fields['structure'],
-            'company_id'          => $fields['company_id'],
-            'is_superuser'        => 0,
-            'auth_mode'           => 'local_only',
-            'is_ai_agent'         => 1,
-            'ai_integration_id'   => $integrationId,
-            'ai_visibility_scope' => $fields['visibility'],
-            'created_by'          => max(1, $actorUserId),
-            'owner'               => max(1, $actorUserId),
-        ];
-
-        $cols = [];
-        $placeholders = [];
-        $params = [];
-        foreach ($candidates as $col => $val) {
-            if (($val === null && in_array($col, ['structure_id', 'company_id'], true)) || !isset($available[$col])) {
-                continue;
-            }
-            $cols[] = SqlIdentifierValidator::quote($col);
-            $placeholders[] = ':' . $col;
-            $params[':' . $col] = $val;
-        }
-
-        $sql = sprintf(
-            'INSERT INTO %s (%s) VALUES (%s)',
-            $quotedUsers,
-            implode(', ', $cols),
-            implode(', ', $placeholders)
-        );
-        $this->pdo->prepare($sql)->execute($params);
-
-        return (int) $this->pdo->lastInsertId();
-    }
-
-    /** @param array<string, mixed> $fields */
-    private function updateExistingAiUser(
-        string $usersTable,
-        string $quotedUsers,
-        int $userId,
-        int $integrationId,
-        array $fields,
-    ): int {
-        $available = SqlTableSchemaHelper::getTableColumns($this->pdo, $usersTable);
-        $updates = [
-            'username'            => $fields['username'],
-            'first_name'          => $fields['first_name'],
-            'last_name'           => $fields['last_name'],
-            'profile_id'          => $fields['profile_id'],
-            'access_id'           => $fields['access_id'],
-            'structure_id'        => $fields['structure'],
-            'company_id'          => $fields['company_id'],
-            'is_superuser'        => 0,
-            'status'              => 'active',
-            'special_access'      => 1,
-            'is_ai_agent'         => 1,
-            'ai_integration_id'   => $integrationId,
-            'ai_visibility_scope' => $fields['visibility'],
-        ];
-
-        $sets = [];
-        $params = [':id' => $userId];
-        foreach ($updates as $col => $val) {
-            if (isset($available[$col])) {
-                $sets[] = SqlIdentifierValidator::quote($col) . ' = :' . $col;
-                $params[':' . $col] = $val;
-            }
-        }
-        $this->pdo->prepare("UPDATE {$quotedUsers} SET " . implode(', ', $sets) . ' WHERE `id` = :id')
-            ->execute($params);
-
-        return $userId;
-    }
-
-    private function grantAiChatOnProfile(AppTier $currentTier, int $profileId): void
-    {
-        (new SqlProfileActionPermissionRepository($this->pdo, $currentTier->prefix()))
-            ->setActionPermission($profileId, 'ai_chat', null, true);
     }
 
     private function assertActorPrivilegeCeiling(

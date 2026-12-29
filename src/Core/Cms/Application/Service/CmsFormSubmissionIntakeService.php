@@ -12,9 +12,12 @@ use App\Core\Cms\Application\DTO\CmsFormSubmitRequestDto;
 use App\Core\Cms\Domain\Contract\CmsFormSubmissionRepositoryInterface;
 use App\Core\Cms\Domain\Model\CmsFormSchemaDefinition;
 use App\Core\Engine\Application\Service\DeclarativeFieldPayloadNormalizer;
+use App\Core\Engine\Domain\Model\UiTypeId;
 use App\Core\Security\Captcha\PowChallengeService;
 use App\Core\Security\Http\SafeRedirectPathNormalizer;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use Closure;
 
 /**
@@ -40,56 +43,39 @@ final readonly class CmsFormSubmissionIntakeService
         private ?Closure $doubleOptInCallback = null,
         ?AppTier $tier = null,
     ) {
-        $effTier = $tier ?? AppTier::shop();
+        $effTier = $tier ?? self::resolveDefaultCmsTier();
         $this->fieldNormalizer = $fieldNormalizer
             ?? new DeclarativeFieldPayloadNormalizer(null, $effTier->prefix(), null, null, true);
     }
 
     public function recordFormView(string $formKey, ?int $pageId = null, ?string $statDate = null): void
-    {
-        $this->repository->recordFormView($formKey, $pageId, $statDate);
-    }
+    { $this->repository->recordFormView($formKey, $pageId, $statDate); }
 
     /** @return array<string, mixed> */
     public function fetchFormStatistics(string $formKey, ?string $fromDate = null, ?string $toDate = null): array
-    {
-        return $this->repository->fetchFormStatistics($formKey, $fromDate, $toDate);
-    }
+    { return $this->repository->fetchFormStatistics($formKey, $fromDate, $toDate); }
 
-    /**
-     * @param array<string, mixed> $meta
-     * @return array<string, mixed>
-     */
-    public function submit(
-        CmsFormSchemaDefinition $schema,
-        CmsFormSubmitRequestDto $dto,
-        array $meta = [],
-    ): array {
+    /** @param array<string, mixed> $meta @return array<string, mixed> */
+    public function submit(CmsFormSchemaDefinition $schema, CmsFormSubmitRequestDto $dto, array $meta = []): array
+    {
         $ctx = $this->normalizeMetaContext($dto, $meta);
         $earlyOutcome = $this->evaluateInactiveOrHoneypot($schema, $dto, $ctx)
             ?? $this->evaluateSpamAndFieldGuards($schema, $dto, $ctx);
         if ($earlyOutcome !== null) {
             return $earlyOutcome;
         }
-
         $validated = $this->extractValidatedPayloadAndConsents($schema, $dto, $ctx['locale']);
         if ($validated['consent_errors'] !== []) {
             $this->recordRejection($schema, $ctx, self::STATUS_REJECTED_VALIDATION, 'validation_failed');
-
             return self::failureOutcome(
-                422,
-                'Required consent acknowledgement is missing.',
-                $validated['consent_errors']
+                422, 'Required consent acknowledgement is missing.', $validated['consent_errors']
             );
         }
 
         return $this->persistAndTriggerOptionalDoi($schema, $dto, $validated, $ctx);
     }
 
-    /**
-     * @param array<string, mixed> $meta
-     * @return array<string, mixed>
-     */
+    /** @param array<string, mixed> $meta @return array<string, mixed> */
     private function normalizeMetaContext(CmsFormSubmitRequestDto $dto, array $meta): array
     {
         $rawLocale = (string) ($meta['locale'] ?? ($dto->languageCode ?: 'en'));
@@ -110,14 +96,9 @@ final readonly class CmsFormSubmissionIntakeService
         ];
     }
 
-    /**
-     * @param array{locale: string, page_id: ?int, ip: string, page_active: bool} $ctx
-     * @return array<string, mixed>|null
-     */
+    /** @param array{locale: string, page_id: ?int, ip: string, page_active: bool} $ctx @return ?array<string, mixed> */
     private function evaluateInactiveOrHoneypot(
-        CmsFormSchemaDefinition $schema,
-        CmsFormSubmitRequestDto $dto,
-        array $ctx,
+        CmsFormSchemaDefinition $schema, CmsFormSubmitRequestDto $dto, array $ctx,
     ): ?array {
         if (!$ctx['page_active'] || !$schema->isActive) {
             $this->recordRejection($schema, $ctx, self::STATUS_REJECTED_VALIDATION, 'form_inactive');
@@ -137,14 +118,9 @@ final readonly class CmsFormSubmissionIntakeService
         ];
     }
 
-    /**
-     * @param array{locale: string, page_id: ?int, ip: string} $ctx
-     * @return array<string, mixed>|null
-     */
+    /** @param array{locale: string, page_id: ?int, ip: string} $ctx @return ?array<string, mixed> */
     private function evaluateSpamAndFieldGuards(
-        CmsFormSchemaDefinition $schema,
-        CmsFormSubmitRequestDto $dto,
-        array $ctx,
+        CmsFormSchemaDefinition $schema, CmsFormSubmitRequestDto $dto, array $ctx,
     ): ?array {
         if (!$this->isPowValid($schema, $dto)) {
             $this->recordRejection($schema, $ctx, self::STATUS_REJECTED_SPAM, 'spam_pow_failed');
@@ -156,17 +132,12 @@ final readonly class CmsFormSubmissionIntakeService
         return $this->evaluateFieldAndDomainRules($schema, $dto, $ctx);
     }
 
-    /**
-     * @param array{locale: string, page_id: ?int, ip: string} $ctx
-     * @return array<string, mixed>|null
-     */
+    /** @param array{locale: string, page_id: ?int, ip: string} $ctx @return ?array<string, mixed> */
     private function evaluateFieldAndDomainRules(
-        CmsFormSchemaDefinition $schema,
-        CmsFormSubmitRequestDto $dto,
-        array $ctx,
+        CmsFormSchemaDefinition $schema, CmsFormSubmitRequestDto $dto, array $ctx,
     ): ?array {
         $engineSpecs = $schema->buildEngineFieldSpecs($ctx['locale']);
-        $fieldResult = $this->fieldNormalizer->normalizeAndValidate('shop_forms', $dto->fields, $engineSpecs);
+        $fieldResult = $this->fieldNormalizer->normalizeAndValidate('cms_forms', $dto->fields, $engineSpecs);
         $optionErrors = $this->validateAllowedSelectOptions($schema, $fieldResult->data);
         $mergedErrors = array_merge($fieldResult->errors, $optionErrors);
         if ($mergedErrors !== []) {
@@ -225,7 +196,11 @@ final readonly class CmsFormSubmissionIntakeService
         $errors = [];
         foreach ($schema->fields as $field) {
             $val = $normalizedData[$field->fieldKey] ?? null;
-            $isSelect = in_array($field->uitypeId, [6001, 6015], true) && $field->options !== [];
+            $isSelect = in_array(
+                $field->uitypeId,
+                [UiTypeId::SingleSelect->value, UiTypeId::MultiSelect->value],
+                true
+            ) && $field->options !== [];
             if (!$isSelect || $val === null || $val === '') {
                 continue;
             }
@@ -250,7 +225,7 @@ final readonly class CmsFormSubmissionIntakeService
         string $locale,
     ): array {
         $engineSpecs = $schema->buildEngineFieldSpecs($locale);
-        $normalized = $this->fieldNormalizer->normalizeAndValidate('shop_forms', $dto->fields, $engineSpecs)->data;
+        $normalized = $this->fieldNormalizer->normalizeAndValidate('cms_forms', $dto->fields, $engineSpecs)->data;
         $nowUtc = gmdate(self::TS_MICRO);
         [$frozenConsents, $consentErrors, $doiClauses, $versions] = [[], [], [], []];
         foreach ($schema->consents as $clause) {
@@ -376,6 +351,17 @@ final readonly class CmsFormSubmissionIntakeService
         $second = isset($parts[1]) ? mb_substr(trim($parts[1]), 0, 64, 'UTF-8') : '';
 
         return [mb_substr($parts[0], 0, 64, 'UTF-8'), $second];
+    }
+
+    private static function resolveDefaultCmsTier(): AppTier
+    {
+        foreach (TierRegistry::all() as $desc) {
+            if ($desc->hasCapability('cms')) {
+                return AppTier::from($desc->name);
+            }
+        }
+
+        return (new TierPrefixResolver())->resolveTier();
     }
 
     /** @param array<string, string> $errors @return array<string, mixed> */

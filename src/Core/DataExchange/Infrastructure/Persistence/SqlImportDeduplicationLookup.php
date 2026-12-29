@@ -14,6 +14,7 @@ use App\Core\DataExchange\Domain\Model\ImportMappingConfig;
 use App\Core\Engine\Application\Query\Clause\Filter\CoOwnerClauseBuilder;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Security\Support\CompanyIsolationKeyPolicy;
 use App\Core\Engine\Application\Service\LiveDuplicateCheckService;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
@@ -255,7 +256,7 @@ final readonly class SqlImportDeduplicationLookup
         if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {
             return self::SQL_DENY;
         }
-        $tenantCol = \App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy::tenantColumn(
+        $tenantCol = CompanyIsolationKeyPolicy::tenantColumn(
             $modName,
             $cols === [] || isset($cols['company_id'])
         );

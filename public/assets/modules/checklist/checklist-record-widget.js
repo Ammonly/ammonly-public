@@ -8,11 +8,6 @@
  */
 (function () {
     const t = (key, fallback) => String((globalThis.AmmonlyUtils?.t || globalThis.t)?.(key) ?? (fallback ?? key));
-    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "") : "");
 
     function extractApiErrorMessage(json) {
         if (json?.errors && typeof json.errors === "object") {
@@ -27,9 +22,7 @@
 
     async function sendJsonRequest(url, method, payload) {
         const resolvedUrl = globalThis.AmmonlyUtils?.prefixPath?.(url) || url;
-        const headers = {
-            "Accept": "application/json", "Content-Type": "application/json", "X-CSRF-Token": getCsrfToken(),
-        };
+        const headers = { "Accept": "application/json", "Content-Type": "application/json" };
         const appTier = globalThis.document?.body?.dataset?.appTier || "";
         if (appTier) headers["X-App-Tier"] = appTier;
         const res = await globalThis.AmmonlyApiClient.raw(resolvedUrl, {
@@ -43,12 +36,7 @@
         if (!rawJson) return null;
         try { return JSON.parse(rawJson); } catch { return null; }
     }
-
-    function toggleSetEntry(setObj, key) {
-        if (setObj.has(key)) setObj.delete(key);
-        else setObj.add(key);
-    }
-
+    const toggleSetEntry = (setObj, key) => (setObj.has(key) ? setObj.delete(key) : setObj.add(key));
     function announceStatus(root, text) {
         const srEl = root?.querySelector("[data-chk-sr-status]");
         if (srEl) srEl.textContent = text;
@@ -87,17 +75,21 @@
         setTxt('[data-chk-rel-count="revoked"]', relations.length - completedCnt);
         const tbody = relRoot.querySelector("[data-chk-rel-tbody]");
         if (tbody && globalThis.AmmonlyChecklistRecordRenderers) {
-            tbody.innerHTML = globalThis.AmmonlyChecklistRecordRenderers.renderRelationsTableRows(
+            const rowsHtml = globalThis.AmmonlyChecklistRecordRenderers.renderRelationsTableRows(
                 relations, uiState.relFilter, uiState.relSearch
             );
+            globalThis.AmmonlyDom.setSanitizedHtml(tbody, rowsHtml);
         }
     }
 
     function renderAlert(alertWrap, type, message, confirmStageValue) {
         if (!alertWrap) return;
         alertWrap.classList.toggle("d-none", !message);
-        alertWrap.innerHTML = message
-            ? globalThis.AmmonlyChecklistRecordRenderers.renderAlertBannerHtml(type, message, confirmStageValue) : "";
+        if (!message) { globalThis.AmmonlyDom.clear(alertWrap); return; }
+        const alertHtml = globalThis.AmmonlyChecklistRecordRenderers.renderAlertBannerHtml(
+            type, message, confirmStageValue
+        );
+        globalThis.AmmonlyDom.setSanitizedHtml(alertWrap, alertHtml);
     }
 
     function renderProgressHeader(root, prog) {
@@ -129,7 +121,7 @@
 
         const stepperEl = root.querySelector("[data-chk-stepper]");
         if (stepperEl && R.renderStageStepper) {
-            stepperEl.innerHTML = R.renderStageStepper(state.stages || [], cur.value);
+            globalThis.AmmonlyDom.setSanitizedHtml(stepperEl, R.renderStageStepper(state.stages || [], cur.value));
         }
 
         const nextBtn = root.querySelector('[data-chk-action="advance-next-stage"]');
@@ -142,7 +134,10 @@
         }
 
         const menuEl = root.querySelector("[data-chk-stage-menu]");
-        if (menuEl) menuEl.innerHTML = R.renderStageMenuOptions(state.stage_options || [], cur.value);
+        if (menuEl) {
+            const menuHtml = R.renderStageMenuOptions(state.stage_options || [], cur.value);
+            globalThis.AmmonlyDom.setSanitizedHtml(menuEl, menuHtml);
+        }
     }
 
     function renderStagesBodyHtml(stages, curVal, uiState, canUpdate, isCurrentStageOnly, R) {
@@ -175,7 +170,8 @@
 
         const stagesList = root.querySelector("[data-chk-stages-list]");
         if (stagesList) {
-            stagesList.innerHTML = renderStagesBodyHtml(stages, curVal, uiState, canUpdate, isCurrentOnly, R);
+            const bodyHtml = renderStagesBodyHtml(stages, curVal, uiState, canUpdate, isCurrentOnly, R);
+            globalThis.AmmonlyDom.setSanitizedHtml(stagesList, bodyHtml);
         }
         syncRelatedTab(state, uiState);
     }

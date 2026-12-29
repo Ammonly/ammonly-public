@@ -3,7 +3,7 @@
 {# 
   @file Sidebar Menu Dynamic Block Template
   @description Renders dynamic menu items from database with independent collapsible groups and active state SSR.
-  @var array<int, App\Modules\Menu\Domain\Model\MenuItem> menuTree
+  @var array<int, App\Modules\Panel\System\Menu\Domain\Model\MenuItem> menuTree
   @var string currentPath
 #}
 {%- macro render_group_item(item, group_id, active_path, target_scope, base_path, best_matched_url, nav_source) -%}
@@ -296,7 +296,7 @@
             <!-- Category / Section Header (Menu) -->
             {%- set cat_tier_code = item.tierCode|default(item.tier_code|default(item_cat_type)) -%}
             {%- set is_admin_root = cat_tier_code == 'panel' or item.label == 'Panel' -%}
-            {%- set is_tenant_root = cat_tier_code == 'helpdesk' or item.label == 'Helpdesk' -%}
+            {%- set is_tenant_root = cat_tier_code == 'cms' -%}
             {%- set category_collapse_id = 'sidebar-category-' ~ loop.index -%}
             {%- set is_category_active = menuTree|length == 1
                 or (cat_tier_code != '' and (

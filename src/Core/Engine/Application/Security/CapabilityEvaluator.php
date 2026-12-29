@@ -14,7 +14,7 @@ use App\Core\Engine\Application\Security\Support\TierScopedSuperuserGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Sharing\Application\Service\SharingFieldPolicyService;
-use App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
+use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
 
 /**
  * Capability Evaluator answering the 5 binary authorization questions (view, tool, field, action, record)

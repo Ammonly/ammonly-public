@@ -26,14 +26,14 @@ use App\Core\Sync\Vault\Application\Service\PersistentTierVaultQueryService;
 use App\Core\Sync\Vault\Presentation\Api\SystemVaultApiController;
 use App\Core\Template\Application\Importer\ShellTemplatePackageImporter;
 use App\Core\Template\Presentation\Api\ViewTemplateImportApiController;
-use App\Modules\Admin\SystemApi\Presentation\Api\SystemApiAuditAndRollbackController;
-use App\Modules\Admin\Updates\Application\Service\SystemUpdatesApplicationService;
-use App\Modules\Admin\Updates\Presentation\Api\SystemOfflineModeApiController;
-use App\Modules\Admin\Updates\Presentation\Api\SystemUpdatesApiController;
+use App\Modules\Panel\Identity\SystemApi\Presentation\Api\SystemApiAuditAndRollbackController;
+use App\Modules\Panel\Server\Updates\Application\Service\SystemUpdatesApplicationService;
+use App\Modules\Panel\Server\Updates\Presentation\Api\SystemOfflineModeApiController;
+use App\Modules\Panel\Server\Updates\Presentation\Api\SystemUpdatesApiController;
 use App\Core\Updater\Service\OfflineModeService;
-use App\Modules\Integrations\Application\Service\IntegrationConnectionTestService;
-use App\Modules\Integrations\Presentation\Api\IntegrationsDiagnosticApiController;
-use App\Modules\Profiles\Domain\Repository\ProfileMfaPermissionRepositoryInterface;
+use App\Modules\Panel\Automation\Integrations\Application\Service\IntegrationConnectionTestService;
+use App\Modules\Panel\Automation\Integrations\Presentation\Api\IntegrationsDiagnosticApiController;
+use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfileMfaPermissionRepositoryInterface;
 use Exception;
 use PDO;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -295,6 +295,47 @@ final readonly class ApiControlPlaneServiceFactory
             new IntegrationConnectionTestService($pdo),
             $factory,
             $guard
+        );
+    }
+
+    public static function createUserTasksApi(
+        ?CentralEngineApiController $engineApi,
+        ResponseFactoryInterface $factory,
+        ?\Yiisoft\User\CurrentUser $currentUser = null,
+    ): \App\Modules\Panel\Automation\Queue\Presentation\Api\UserTasksApiController {
+        $pdo = self::extractPdo($engineApi) ?? FallbackPdoResolver::resolveDefaultConnection();
+
+        return new \App\Modules\Panel\Automation\Queue\Presentation\Api\UserTasksApiController(
+            $factory,
+            $currentUser,
+            new \App\Modules\Panel\Automation\Queue\Application\Service\UserBackgroundTaskFeedService($pdo)
+        );
+    }
+
+    public static function createUserNotificationsApi(
+        ?CentralEngineApiController $engineApi,
+        ResponseFactoryInterface $factory,
+        ?\Yiisoft\User\CurrentUser $currentUser = null,
+    ): \App\Modules\Panel\Start\Notifications\Presentation\Api\UserNotificationsApiController {
+        $pdo = self::extractPdo($engineApi) ?? FallbackPdoResolver::resolveDefaultConnection();
+        $prefix = (new \App\Core\Tier\Application\Service\TierPrefixResolver(pdo: $pdo))->resolvePrefix();
+        $repo = $pdo !== null
+            ? new \App\Modules\Panel\Start\Notifications\Infrastructure\Repository\SqlNotificationFeedRepository(
+                $pdo,
+                $prefix
+            )
+            : new class implements
+                \App\Modules\Panel\Start\Notifications\Domain\Repository\NotificationFeedRepositoryInterface {
+                public function fetchActiveRows(string $languageCode = '*'): array
+                {
+                    return [];
+                }
+            };
+
+        return new \App\Modules\Panel\Start\Notifications\Presentation\Api\UserNotificationsApiController(
+            $factory,
+            $currentUser,
+            new \App\Modules\Panel\Start\Notifications\Application\Service\ActiveNotificationFeedService($repo)
         );
     }
 

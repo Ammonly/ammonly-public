@@ -1,0 +1,140 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/rich_editor_widget.twig
+  @description Reusable Compose-grade Rich WYSIWYG + HTML Source editor widget for Mailbox Settings
+               (Signature & Out-of-Office Auto-Reply).
+#}
+{% set prefix = editor_prefix|default('settings-rich') %}
+<div class="border rounded-2 overflow-hidden bg-body js-webmail-rich-editor"
+     data-editor-prefix="{{ prefix|e('html_attr') }}">
+    <div class="webmail-editor-toolbar btn-toolbar gap-1 p-1.5 bg-body-tertiary border-bottom flex-wrap"
+         id="{{ prefix|e('html_attr') }}-toolbar"
+         role="toolbar"
+         aria-label="{{ toolbar_label|default('Message formatting toolbar'|trans)|e('html_attr') }}">
+        {% include '@app/mail/webmail/partials/compose_editor_toolbar.twig' with {
+            'toolbar_id_prefix': prefix
+        } %}
+
+        {# Inserts: Link, Unlink, Horizontal Rule, Table, Emoji #}
+        <div class="btn-group btn-group-sm">
+            <button type="button"
+                    class="btn btn-ghost-secondary btn-sm"
+                    data-action="rich-insert-link"
+                    title="{{ 'Insert link'|trans }}"
+                    aria-label="{{ 'Insert link'|trans }}">
+                <i class="bi bi-link-45deg" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-ghost-secondary btn-sm"
+                    data-command="unlink"
+                    title="{{ 'Remove link'|trans }}"
+                    aria-label="{{ 'Remove link'|trans }}">
+                <i class="bi bi-link text-danger" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-ghost-secondary btn-sm d-none d-sm-inline-block"
+                    data-command="insertHorizontalRule"
+                    title="{{ 'Insert horizontal rule'|trans }}"
+                    aria-label="{{ 'Insert horizontal rule'|trans }}">
+                <i class="bi bi-hr" aria-hidden="true"></i>
+            </button>
+
+            <div class="dropdown d-inline-block">
+                <button type="button"
+                        class="btn btn-ghost-secondary btn-sm dropdown-toggle dropdown-toggle-no-caret"
+                        data-bs-toggle="dropdown"
+                        title="{{ 'Insert table'|trans }}"
+                        aria-label="{{ 'Insert table'|trans }}">
+                    <i class="bi bi-table" aria-hidden="true"></i>
+                </button>
+                <div class="dropdown-menu p-2 shadow-sm">
+                    <div class="small fw-semibold text-body-secondary mb-1">{{ 'Insert table'|trans }}</div>
+                    <button type="button" class="dropdown-item py-1"
+                            data-action="insert-table" data-rows="2" data-cols="2">
+                        <i class="bi bi-grid-fill me-2" aria-hidden="true"></i>{{ 'Table 2 x 2'|trans }}
+                    </button>
+                    <button type="button" class="dropdown-item py-1"
+                            data-action="insert-table" data-rows="3" data-cols="3">
+                        <i class="bi bi-grid-3x3-gap-fill me-2" aria-hidden="true"></i>{{ 'Table 3 x 3'|trans }}
+                    </button>
+                    <button type="button" class="dropdown-item py-1"
+                            data-action="insert-table" data-rows="4" data-cols="3">
+                        <i class="bi bi-table me-2" aria-hidden="true"></i>{{ 'Table 4 x 3'|trans }}
+                    </button>
+                </div>
+            </div>
+
+            <div class="dropdown d-inline-block">
+                <button type="button"
+                        class="btn btn-ghost-secondary btn-sm dropdown-toggle dropdown-toggle-no-caret"
+                        data-bs-toggle="dropdown"
+                        title="{{ 'Insert emoji'|trans }}"
+                        aria-label="{{ 'Insert emoji'|trans }}">
+                    <i class="bi bi-emoji-smile" aria-hidden="true"></i>
+                </button>
+                <div class="dropdown-menu p-2 shadow-sm webmail-emoji-grid engine-w-210">
+                    <div class="d-flex flex-wrap gap-1">
+                        {% for em in [
+                            '👍', '🤝', '👌', '✉️', '📎', '⚠️', '❗', '✅',
+                            '❌', '📅', '⏰', '💡', '💼', '🚀', '⭐', '🎉'
+                        ] %}
+                            <button type="button"
+                                    class="btn btn-sm btn-ghost-secondary p-1 fs-5"
+                                    data-action="insert-emoji"
+                                    data-emoji="{{ em }}"
+                                    title="{{ em }}"
+                                    aria-label="{{ em }}">{{ em }}</button>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="vr my-1"></div>
+
+        {# Clear Formatting & HTML Source Code Toggle #}
+        <div class="btn-group btn-group-sm ms-auto">
+            <button type="button"
+                    class="btn btn-ghost-secondary btn-sm"
+                    data-command="removeFormat"
+                    title="{{ 'Clear formatting'|trans }}"
+                    aria-label="{{ 'Clear formatting'|trans }}">
+                <i class="bi bi-eraser" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-ghost-secondary btn-sm"
+                    data-action="toggle-rich-source"
+                    title="{{ 'Toggle HTML source code'|trans }}"
+                    aria-label="{{ 'Toggle HTML source code'|trans }}">
+                <i class="bi bi-code-slash me-1" aria-hidden="true"></i>
+                <span class="extra-small fw-semibold">HTML</span>
+            </button>
+        </div>
+    </div>
+
+    <div id="{{ visual_id|e('html_attr') }}"
+         class="webmail-editable-content webmail-settings-rich-editor p-3 border-0 rounded-0"
+         data-rich-visual="1"
+         contenteditable="true"
+         spellcheck="true"
+         role="textbox"
+         aria-multiline="true"
+         aria-label="{{ editor_label|e('html_attr') }}"></div>
+
+    <textarea id="{{ textarea_id|e('html_attr') }}"
+              class="form-control font-monospace small border-0 rounded-0 d-none"
+              data-rich-source="1"
+              name="{{ field_name|e('html_attr') }}"
+              rows="7"
+              placeholder="{{ placeholder_text|default('')|e('html_attr') }}">{{
+        initial_html|default('')|e('html')
+    }}</textarea>
+
+    {% if plain_field_name is defined and plain_field_name != '' %}
+        <input type="hidden"
+               name="{{ plain_field_name|e('html_attr') }}"
+               data-rich-plain="1"
+               value="{{ initial_plain|default('')|e('html_attr') }}">
+    {% endif %}
+</div>

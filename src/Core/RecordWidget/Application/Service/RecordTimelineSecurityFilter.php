@@ -75,9 +75,9 @@ final readonly class RecordTimelineSecurityFilter
         PermissionGuard $guard,
         array &$params,
     ): ?string {
-        $isHelpdesk = $prefix === AppTier::helpdesk()->prefix()
+        $isCompanyIsolated = TierAccessPolicy::hasCompanyIsolationForPrefix($prefix)
             || TierAccessPolicy::hasCompanyIsolationForContext($context);
-        if (!$isHelpdesk || $guard->canView($context, 'all_companies', $moduleName)) {
+        if (!$isCompanyIsolated || $guard->canView($context, 'all_companies', $moduleName)) {
             return '';
         }
         if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {

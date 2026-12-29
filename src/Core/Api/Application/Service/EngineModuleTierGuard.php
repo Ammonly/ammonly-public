@@ -105,8 +105,8 @@ class EngineModuleTierGuard implements ResettableCacheInterface
             '#^/api/v1/(workflows)(?:/|$)#',
             '#^/api/v1/(?:records|modules|engine)/([a-zA-Z0-9_-]+)#',
             '#^/api/v1/comments/(?!mentions(?:/|$))([a-zA-Z][a-zA-Z0-9_-]*)/\d+#',
-            '#^/api/v1/inventory/fields/([a-zA-Z0-9_-]+)#',
-            '#^/api/v1/inventory/(?!calculate(?:/|$)|fields(?:/|$)|items(?:/|$))([a-zA-Z0-9_-]+)/\d+#',
+            '#^/api/v1/line-items/fields/([a-zA-Z0-9_-]+)#',
+            '#^/api/v1/line-items/(?!calculate(?:/|$)|fields(?:/|$)|items(?:/|$))([a-zA-Z0-9_-]+)/\d+#',
             '#^/api/v1/([a-zA-Z0-9_-]+)/kanban(?:/|$)#',
         ];
         foreach ($patterns as $pattern) {

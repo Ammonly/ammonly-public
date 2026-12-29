@@ -11,11 +11,19 @@
 (() => {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
 
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+    const escapeHtml = (val) => {
+        if (globalThis.AmmonlyUtils?.escapeHtml) return globalThis.AmmonlyUtils.escapeHtml(val);
+        const box = { innerHTML: "" };
+        globalThis.AmmonlyDom.setChildren(box, [String(val ?? "")]);
+        return box.innerHTML;
+    };
+
+    function prefixPath(rawPath) {
+        if (globalThis.AmmonlyUtils?.prefixPath) return globalThis.AmmonlyUtils.prefixPath(rawPath);
+        let base = String(document.body?.dataset?.basePath || "");
+        while (base.endsWith("/")) base = base.slice(0, -1);
+        return base && !rawPath.startsWith(`${base}/`) ? `${base}${rawPath}` : rawPath;
+    }
 
     function resolvePriorityBadge(priority, color) {
         if (color) {
@@ -139,8 +147,7 @@
         const prioBadgeCls = resolvePriorityBadge(item.priority, item.priority_color);
         const prioLabel = item.priority_label || item.priority || "Normal";
         const rawDetail = `/${encodeURIComponent(moduleName.replaceAll("_", "-"))}/${encodeURIComponent(item.id)}`;
-        const safeDetailUrl = globalThis.AmmonlyUtils?.prefixPath?.(rawDetail)
-            || `${document.body?.dataset?.basePath || ""}${rawDetail}`;
+        const safeDetailUrl = prefixPath(rawDetail);
         const displayTitle = item.name || item.title || `#${item.id}`;
         const numberLabel = item.number || `#${item.id}`;
 
@@ -151,7 +158,7 @@
                 + `aria-valuemin="0" aria-valuemax="100"></div></div>`
             : "";
 
-        card.innerHTML = `
+        globalThis.AmmonlyDom.setSanitizedHtml(card, `
             <div class="ammonly-kanban-card__header">
                 <span class="ammonly-kanban-card__number">${escapeHtml(numberLabel)}</span>
                 <div class="d-inline-flex align-items-center gap-1">
@@ -161,16 +168,15 @@
                     <button type="button"
                             class="btn btn-icon btn-sm btn-ghost-secondary p-0 js-kanban-quick-peek"
                             data-record-id="${escapeHtml(item.id)}"
-                            data-detail-url="${safeDetailUrl}"
+                            data-detail-url="${escapeHtml(safeDetailUrl)}"
                             title="${escapeHtml(__t("Quick preview"))}"
                             aria-label="${escapeHtml(__t("Quick preview"))}">
                         <i class="bi bi-layout-sidebar-reverse small" aria-hidden="true"></i>
                     </button>
                 </div>
             </div>
-            <a href="${safeDetailUrl}" class="ammonly-kanban-card__title" title="${escapeHtml(displayTitle)}">
-                ${escapeHtml(displayTitle)}
-            </a>
+            <a href="${escapeHtml(safeDetailUrl)}" class="ammonly-kanban-card__title"
+               title="${escapeHtml(displayTitle)}">${escapeHtml(displayTitle)}</a>
             ${renderProcessMomentumRow(item)}
             ${renderSummaryBadges(item.summary_badges || [])}
             ${progressHtml}
@@ -181,7 +187,7 @@
                 </div>
                 <div>${renderDueBadge(item)}</div>
             </div>
-        `;
+        `);
         return card;
     }
 

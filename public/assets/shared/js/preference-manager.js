@@ -72,11 +72,7 @@
      * @returns {string} Versioned preferences endpoint.
      */
     function resolveApiEndpoint() {
-        if (typeof globalThis.AmmonlyUtils?.prefixPath === "function") {
-            return globalThis.AmmonlyUtils.prefixPath(API_ENDPOINT);
-        }
-        const basePath = document.body?.dataset.basePath || "";
-        return `${basePath}${API_ENDPOINT}`;
+        return globalThis.AmmonlyUtils?.prefixPath?.(API_ENDPOINT) || API_ENDPOINT;
     }
 
     /**
@@ -148,7 +144,7 @@
         }
 
         try {
-            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+            const csrfToken = (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || "";
             const response = await globalThis.AmmonlyApiClient.raw(resolveApiEndpoint(), {
                 method: "POST",
                 headers: {
@@ -188,7 +184,7 @@
         }
 
         try {
-            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+            const csrfToken = (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || "";
             const params = new URLSearchParams();
             if (moduleName) {
                 params.append("module", moduleName);
@@ -217,7 +213,7 @@
      * @returns {Promise<boolean>} Success status.
      */
     async function clearMyCache() {
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+        const csrfToken = (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || "";
         try {
             const response = await globalThis.AmmonlyApiClient.raw(`${resolveApiEndpoint()}/clear-my-cache`, {
                 method: "POST",

@@ -68,7 +68,7 @@ final readonly class DockerComposeStackReconciler
                 . "      - \"--chromium-host-resolver-rules=MAP * ~NOTFOUND\"\n"
                 . '      - "' . self::GOTENBERG_ALLOW_LIST_FLAG . "\"\n"
                 . '      - "' . self::GOTENBERG_DENY_LIST_FLAG . '"',
-            "    environment:\n      TZ: Europe/Warsaw",
+            "    environment:\n      TZ: UTC",
             "    healthcheck:\n      test: [\"CMD-SHELL\", "
                 . "\"curl -fsS http://127.0.0.1:3000/health >/dev/null || exit 1\"]\n"
                 . "      interval: 15s\n      timeout: 5s\n      retries: 5",

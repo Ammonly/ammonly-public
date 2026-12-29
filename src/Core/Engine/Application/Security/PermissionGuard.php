@@ -17,7 +17,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Model\RecordStatus;
 use App\Core\Security\StepUp\Policy\ProfileMfaStepUpEnforcer;
 use App\Core\Sharing\Application\Service\SharingFieldPolicyService;
-use App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
+use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
 
 /** Central access control point for all multi-tier engine operations and explicit sharing rules. */
 readonly class PermissionGuard

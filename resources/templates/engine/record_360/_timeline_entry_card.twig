@@ -68,6 +68,12 @@
         : (item.title|default('Activity')) %}
     <div class="engine-r360-timeline-item engine-r360-timeline-item--{{ item_type|e('html_attr') }}{{ hidden_cls }}"
          data-r360-timeline-type="{{ item_type|e('html_attr') }}"
+         {% if item.sub_type|default('') != '' %}
+             data-r360-timeline-subtype="{{ item.sub_type|e('html_attr') }}"
+         {% endif %}
+         {% if item.event_type|default('') != '' %}
+             data-r360-event-type="{{ item.event_type|e('html_attr') }}"
+         {% endif %}
          data-r360-entry-id="{{ raw_id }}"
          data-r360-unread="{{ is_unread ? '1' : '0' }}">
         <div class="engine-r360-tl-card engine-r360-tl-card--{{ item_type|e('html_attr') }} {{ read_cls }}">

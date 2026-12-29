@@ -8,16 +8,17 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Model\AppTier;
-use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Exception\RecordConversionException;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineBulkAndConversionRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Settings\Application\Service\DefaultCurrencyResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use InvalidArgumentException;
 use PDO;
-use PDOException;
 
 /**
  * Recalculates cart line item prices and taxes against the live catalog on conversion,
@@ -35,14 +36,14 @@ final readonly class CartConversionCatalogPricer
         'digitals' => 'mod_digitals_records',
     ];
 
-    private InventoryCalculationService $calculator;
+    private LineItemsCalculationService $calculator;
     private string $tablePrefix;
 
     public function __construct(
-        ?InventoryCalculationService $calculator = null,
+        ?LineItemsCalculationService $calculator = null,
         ?string $tablePrefix = null,
     ) {
-        $this->calculator = $calculator ?? new InventoryCalculationService();
+        $this->calculator = $calculator ?? new LineItemsCalculationService();
         $this->tablePrefix = $this->resolveValidatedPrefix($tablePrefix);
     }
 
@@ -72,9 +73,13 @@ final readonly class CartConversionCatalogPricer
             $normalized[] = $item;
         }
 
+        $resolvedCurrency = $currencyCode !== ''
+            ? $currencyCode
+            : DefaultCurrencyResolver::resolve($pdo, $this->tablePrefix, '');
+
         return $this->calculator->calculateItemsSummary(
             $normalized,
-            $currencyCode !== '' ? $currencyCode : 'PLN',
+            $resolvedCurrency,
             $exchangeRate > 0.0 ? $exchangeRate : 1.0,
             true,
             true,
@@ -189,7 +194,8 @@ final readonly class CartConversionCatalogPricer
         $taxTableName = $this->tablePrefix . 'mod_tax_rates_records';
         $taxCols = SqlTableSchemaHelper::getTableColumns($pdo, $taxTableName);
         $hasTaxJoin = isset($taxCols['id'], $taxCols['rate_percent'], $taxCols['code']);
-        $requireForSale = isset($tableCols['is_for_sale']) || $this->tablePrefix === AppTier::shop()->prefix();
+        $tier = AppTier::tryFromPrefix($this->tablePrefix);
+        $requireForSale = isset($tableCols['is_for_sale']) || ($tier !== null && $tier->hasCapability('cms'));
 
         $selectSql = $this->buildCatalogSelectHead($quotedTable, $taxTableName, $hasTaxJoin, $taxCols);
         $filterSql = ' AND e.`special_access` = 1' . ($requireForSale ? ' AND e.`is_for_sale` = 1' : '');
@@ -229,29 +235,8 @@ final readonly class CartConversionCatalogPricer
         string $filterSql,
         array $entityIds,
     ): array {
-        $rowsById = [];
-        try {
-            foreach (array_chunk($entityIds, self::MAX_IDS_PER_CHUNK) as $chunk) {
-                $placeholders = implode(', ', array_fill(0, count($chunk), '?'));
-                $stmt = $pdo->prepare($selectSql . "({$placeholders})" . $filterSql);
-                if ($stmt === false) {
-                    continue;
-                }
-                $stmt->execute($chunk);
-                foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-                    $id = (int) ($row['id'] ?? 0);
-                    if ($id > 0) {
-                        $rowsById[$id] = $row;
-                    }
-                }
-                $stmt->closeCursor();
-            }
-        } catch (PDOException $e) {
-            error_log('[CartConversionCatalogPricer] catalog batch lookup failed: ' . $e->getMessage());
-            throw new RecordConversionException('Failed to verify catalog pricing.', 0, $e);
-        }
-
-        return $rowsById;
+        return (new SqlEngineBulkAndConversionRepository($pdo))
+            ->fetchCatalogPricingBatch($selectSql, $filterSql, $entityIds, self::MAX_IDS_PER_CHUNK);
     }
 
     private function resolveValidatedPrefix(?string $tablePrefix): string
@@ -264,8 +249,8 @@ final readonly class CartConversionCatalogPricer
 
             return $candidate;
         }
-        $resolved = trim((new TierPrefixResolver())->resolvePrefix('crm'));
+        $resolved = trim((new TierPrefixResolver())->resolvePrefix('workspace'));
 
-        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : AppTier::crm()->prefix();
+        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : AppTier::workspace()->prefix();
     }
 }

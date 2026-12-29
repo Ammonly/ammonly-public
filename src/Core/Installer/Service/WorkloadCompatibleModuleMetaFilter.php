@@ -56,15 +56,15 @@ final readonly class WorkloadCompatibleModuleMetaFilter
             "UPDATE {$qTbl} SET `target_type` = `type`, `template_id` = NULL "
                 . "WHERE `type` IN ('header', 'group', 'divider')",
             "UPDATE {$qTbl} SET `target_type` = 'module_view', `template_id` = COALESCE(`template_id`, 5) "
-                . "WHERE `type` = 'view' AND {$unassigned} AND `module_name` IN ('dashboard', 'shop_catalog')",
+                . "WHERE `type` = 'view' AND {$unassigned} AND `module_name` IN ('dashboard', 'cms_catalog')",
             "UPDATE {$qTbl} SET `target_type` = 'module_view', `template_id` = COALESCE(`template_id`, 4) "
                 . "WHERE `type` = 'view' AND {$unassigned} AND `module_name` IN ({$modViews4})",
             "UPDATE {$qTbl} SET `target_type` = 'category_view', `template_id` = COALESCE(`template_id`, 6) "
                 . "WHERE `type` = 'view' AND {$unassigned} AND `module_name` = 'categories'",
-            "UPDATE {$qTbl} SET `target_type` = 'shop_categories' "
-                . "WHERE `type` = 'view' AND {$unassigned} AND `module_name` = 'shop_categories'",
+            "UPDATE {$qTbl} SET `target_type` = 'cms_categories' "
+                . "WHERE `type` = 'view' AND {$unassigned} AND `module_name` = 'cms_categories'",
             "UPDATE {$qTbl} SET `target_type` = 'page_view', `template_id` = COALESCE(`template_id`, 7) "
-                . "WHERE `type` = 'view' AND {$unassigned} AND `module_name` IN ('shop_pages', 'pages')",
+                . "WHERE `type` = 'view' AND {$unassigned} AND `module_name` IN ('cms_pages', 'pages')",
             "UPDATE {$qTbl} SET `target_type` = 'custom_url', `template_id` = COALESCE(`template_id`, 7) "
                 . "WHERE `type` = 'link'",
             "UPDATE {$qTbl} SET `target_type` = COALESCE(NULLIF(`target_type`, ''), 'module_view'), "

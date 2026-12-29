@@ -9,9 +9,10 @@ namespace App\Core\Installer\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Security\Encryption\AesGcmEncryptionService;
 use App\Core\Security\Encryption\EncryptionException;
-use App\Modules\Mail\Application\Service\Security\MailboxSecretCipher;
+use App\Modules\Workspace\Desk\Emails\Application\Service\Security\MailboxSecretCipher;
 use PDO;
 
 /**
@@ -182,18 +183,7 @@ class InstallerCredentialEncryptor
     private function tableExists(PDO $pdo, string $tableName): bool
     {
         SqlIdentifierValidator::assertIdentifier($tableName, 'table');
-        $driver = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-        $sql = $driver === 'sqlite'
-            ? "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = :t"
-            : 'SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t LIMIT 1';
-        $stmt = $pdo->prepare($sql);
-        if ($stmt === false) {
-            return false;
-        }
-        $stmt->execute([':t' => $tableName]);
-        $exists = $stmt->fetchColumn() !== false;
-        $stmt->closeCursor();
 
-        return $exists;
+        return SqlTableSchemaHelper::tableExists($pdo, $tableName);
     }
 }

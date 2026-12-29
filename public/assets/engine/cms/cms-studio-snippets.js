@@ -59,10 +59,14 @@
             icon: "bi bi-megaphone",
             label: "Call-to-Action Card",
             desc: "Highlighted card with heading, summary, and action button",
-            html: '<section class="card p-4 my-3 bg-body-tertiary border">'
-                + '<h3 class="h4 mb-2">Need a custom B2B quote?</h3>'
-                + '<p class="text-secondary mb-3">Contact our specialists for volume pricing and SLA options.</p>'
-                + '<a href="/shop/kontakt" class="btn btn-primary">Contact Sales</a></section>',
+            get html() {
+                const cmsBase = globalThis.AmmonlyUtils?.resolveTierBasePath?.("cms", "") || "";
+                const href = `${cmsBase}/contact`;
+                return '<section class="card p-4 my-3 bg-body-tertiary border">'
+                    + '<h3 class="h4 mb-2">Need a custom B2B quote?</h3>'
+                    + '<p class="text-secondary mb-3">Contact our specialists for volume pricing and SLA options.</p>'
+                    + `<a href="${href}" class="btn btn-primary">Contact Sales</a></section>`;
+            },
         },
         {
             id: "faq_item",

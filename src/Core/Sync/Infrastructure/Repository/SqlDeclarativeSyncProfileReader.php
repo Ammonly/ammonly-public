@@ -12,10 +12,10 @@ use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Metadata\SqlNumberingPrefixRepository;
 use App\Core\Engine\Infrastructure\Repository\SqlConversionMappingRepository;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
-use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\Domain\Repository\DeclarativeSyncCatalogReaderInterface;
 use App\Core\Sync\Domain\Support\BootstrapSyncCatalogDefaults;
+use App\Core\Sync\Infrastructure\Cache\SyncProfileApcuEpochCache;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
@@ -26,11 +26,8 @@ use PDO;
  */
 final class SqlDeclarativeSyncProfileReader implements ResettableCacheInterface, DeclarativeSyncCatalogReaderInterface
 {
-    private const int MAX_CACHE_ENTRIES = 128;
+    public const string APCU_EPOCH_KEY = SyncProfileApcuEpochCache::APCU_EPOCH_KEY;
     private const string DIR_SOURCE_TO_TARGET = SqlSyncProfileQueryHelper::DIR_SOURCE_TO_TARGET;
-
-    /** @var array<string, mixed> */
-    private static array $queryCache = [];
 
     public function __construct(
         private readonly ?PDO $pdo = null,
@@ -40,7 +37,13 @@ final class SqlDeclarativeSyncProfileReader implements ResettableCacheInterface,
     public static function resetMemoryState(): void
     {
         BootstrapSyncCatalogDefaults::resetCache();
-        self::$queryCache = [];
+        SyncProfileApcuEpochCache::resetMemoryState();
+    }
+
+    public static function bumpApcuEpoch(): void
+    {
+        BootstrapSyncCatalogDefaults::resetCache();
+        SyncProfileApcuEpochCache::bumpEpoch();
     }
 
     /** {@inheritdoc} */
@@ -87,7 +90,7 @@ final class SqlDeclarativeSyncProfileReader implements ResettableCacheInterface,
 
     public function formatInquiryFallbackNumber(int $sequence): string
     {
-        $crmPrefix = AppTier::crm()->prefix();
+        $crmPrefix = AppTier::workspace()->prefix();
         $pfxMeta = SqlNumberingPrefixRepository::findModulePrefixMetadata('inquiries', $this->pdo, $crmPrefix);
 
         return SqlSyncProfileQueryHelper::formatFromPrefixMetadata($pfxMeta, 'INQ', '{PREFIX}-{NUMBER}', $sequence);
@@ -95,9 +98,9 @@ final class SqlDeclarativeSyncProfileReader implements ResettableCacheInterface,
 
     public function formatCartFallbackNumber(int $sequence): string
     {
-        $shopPrefix = AppTier::shop()->prefix();
-        $crmPrefix = AppTier::crm()->prefix();
-        $pfxMeta = SqlNumberingPrefixRepository::findModulePrefixMetadata('shop_carts', $this->pdo, $shopPrefix);
+        $shopPrefix = AppTier::cms()->prefix();
+        $crmPrefix = AppTier::workspace()->prefix();
+        $pfxMeta = SqlNumberingPrefixRepository::findModulePrefixMetadata('cms_carts', $this->pdo, $shopPrefix);
         if ($this->pdo !== null && (string) ($pfxMeta['prefix'] ?? 'CRT') === 'CRT') {
             $crmMeta = SqlNumberingPrefixRepository::findModulePrefixMetadata('carts', $this->pdo, $crmPrefix);
             if ((string) ($crmMeta['prefix'] ?? 'CRT') !== 'CRT') {
@@ -110,13 +113,13 @@ final class SqlDeclarativeSyncProfileReader implements ResettableCacheInterface,
 
     public function resolveBaseCurrency(): string
     {
-        $crmPrefix = AppTier::crm()->prefix();
+        $crmPrefix = AppTier::workspace()->prefix();
         $settingCode = trim(RuntimeSettingResolver::getString('base_currency', $this->pdo, $crmPrefix, ''));
         if ($settingCode !== '') {
             return strtoupper($settingCode);
         }
 
-        return SqlConversionMappingRepository::resolveBaseCurrency($this->pdo, AppTier::crm()->prefix());
+        return SqlConversionMappingRepository::resolveBaseCurrency($this->pdo, AppTier::workspace()->prefix());
     }
 
     /** @return list<string> */
@@ -129,16 +132,16 @@ final class SqlDeclarativeSyncProfileReader implements ResettableCacheInterface,
         if ($pdo === null || !SqlModuleCatalogReader::isRealDriver($pdo)) {
             return $fallback;
         }
-        $cacheKey = 'sync_mods:' . spl_object_id($pdo) . ':' . (string) $tier;
-        $cached = BoundedLruMap::get(self::$queryCache, $cacheKey);
-        if (is_array($cached)) {
-            return $cached;
-        }
-        $dbModules = SqlSyncProfileQueryHelper::queryActiveModuleNames($pdo, $tier);
-        $resolved = $dbModules !== [] ? $dbModules : $fallback;
-        BoundedLruMap::put(self::$queryCache, $cacheKey, $resolved, self::MAX_CACHE_ENTRIES, self::class);
 
-        return $resolved;
+        return SyncProfileApcuEpochCache::remember(
+            $pdo,
+            'active_mods:' . (string) $tier,
+            static function () use ($pdo, $tier, $fallback): array {
+                $dbModules = SqlSyncProfileQueryHelper::queryActiveModuleNames($pdo, $tier);
+
+                return $dbModules !== [] ? $dbModules : $fallback;
+            }
+        );
     }
 
     /** @return list<string> */

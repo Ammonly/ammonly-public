@@ -9,7 +9,7 @@
 {% extends 'layouts/admin_main.twig' %}
 
 {% block styles %}
-    <link rel="stylesheet" href="/assets/vendor/leaflet/leaflet.css">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/leaflet/leaflet.css') }}">
     <link rel="stylesheet" href="{{ asset('/assets/modules/map/map-view.css') }}">
     <link rel="stylesheet" href="{{ asset('/assets/modules/map/map-view-pins.css') }}">
 {% endblock %}
@@ -121,7 +121,7 @@
             {{ render_plugin(
                 'ui_maps_tools_sidebar',
                 {'current_module': 'maps', 'position_code': 'sidebar-right'},
-                'App\\Modules\\Map\\Presentation\\Block\\MapToolsSidebarPluginBlock'
+                'App\\Modules\\Workspace\\Desk\\Maps\\Presentation\\Block\\MapToolsSidebarPluginBlock'
             ) }}
         {% endif %}
     </article>

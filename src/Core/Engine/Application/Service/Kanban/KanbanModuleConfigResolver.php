@@ -11,13 +11,13 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
-use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Model\Support\FieldUiConfiguration;
+use App\Core\Engine\Domain\Repository\EngineKanbanBoardRepositoryInterface;
 use App\Core\Engine\Infrastructure\Metadata\BootstrapModuleCatalogConfig;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineKanbanBoardRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use PDO;
-use PDOException;
 
 /**
  * Resolves module configuration, physical table names, and status column keys for Kanban
@@ -28,12 +28,20 @@ use PDOException;
 final readonly class KanbanModuleConfigResolver
 {
 
+    private ?PDO $pdo;
+    private EngineKanbanBoardRepositoryInterface $repository;
     private string $tablePrefix;
 
     public function __construct(
-        private PDO $pdo,
+        PDO|EngineKanbanBoardRepositoryInterface $pdo,
         ?string $tablePrefix = null,
+        ?EngineKanbanBoardRepositoryInterface $repository = null,
     ) {
+        $this->pdo = $pdo instanceof PDO ? $pdo : null;
+        $this->repository = $repository
+            ?? ($pdo instanceof EngineKanbanBoardRepositoryInterface
+                ? $pdo
+                : new SqlEngineKanbanBoardRepository($pdo));
         $resolved = $tablePrefix !== null && TierRegistry::isValidPrefix(trim($tablePrefix))
             ? trim($tablePrefix)
             : trim((new TierPrefixResolver())->resolvePrefix());
@@ -48,31 +56,14 @@ final readonly class KanbanModuleConfigResolver
      */
     public function resolveModuleConfig(string $module): ?array
     {
-        $table = $this->resolveTable('core_module_records');
-        try {
-            $cols = SqlModuleCatalogReader::isRealDriver($this->pdo)
-                ? SqlTableSchemaHelper::getTableColumns($this->pdo, $table)
-                : [];
-            $select = '`id`, `name`, `table_name`, `kanban_field_name`, `has_kanban`';
-            if (isset($cols['kanban_config_json'])) {
-                $select .= ', `kanban_config_json`';
+        $modRow = $this->repository->findActiveModuleKanbanRow($this->tablePrefix, $module);
+        if (is_array($modRow)) {
+            $hasKanban = isset($modRow['has_kanban']) ? (int) $modRow['has_kanban'] : 1;
+            if ($hasKanban === 0) {
+                return null;
             }
-            $safeTable = SqlIdentifierValidator::quote($table);
-            $sql = "SELECT {$select} FROM {$safeTable} WHERE `name` = :mod AND `is_active` = 1 LIMIT 1";
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute([':mod' => $module]);
-            $modRow = $stmt->fetch(PDO::FETCH_ASSOC);
 
-            if (is_array($modRow)) {
-                $hasKanban = isset($modRow['has_kanban']) ? (int) $modRow['has_kanban'] : 1;
-                if ($hasKanban === 0) {
-                    return null;
-                }
-
-                return $this->buildConfigFromModuleRow($modRow, $module);
-            }
-        } catch (PDOException $e) {
-            error_log($e->getMessage());
+            return $this->buildConfigFromModuleRow($modRow, $module);
         }
 
         return $this->resolveDefaultModuleConfig($module);
@@ -137,12 +128,14 @@ final readonly class KanbanModuleConfigResolver
      */
     private function resolvePicklistId(int $moduleId, string $statusCol, array $kanbanCfg, ?array $default): int
     {
-        $picklistId = SqlModuleCatalogReader::queryFieldPicklistId(
-            $this->pdo,
-            $this->resolveTable('core_field_records'),
-            $moduleId,
-            $statusCol
-        );
+        $picklistId = $this->pdo !== null
+            ? SqlModuleCatalogReader::queryFieldPicklistId(
+                $this->pdo,
+                $this->resolveTable('core_field_records'),
+                $moduleId,
+                $statusCol
+            )
+            : $this->repository->resolveFieldPicklistId($this->tablePrefix, $moduleId, $statusCol);
         if ($picklistId === 0 && is_numeric($kanbanCfg['picklist_id'] ?? null)) {
             $picklistId = (int) $kanbanCfg['picklist_id'];
         }
@@ -153,6 +146,10 @@ final readonly class KanbanModuleConfigResolver
     /** Detects primary title field key for a module in the active tier. */
     public function detectNameColumn(int $moduleId): string
     {
+        if ($this->pdo === null) {
+            return 'name';
+        }
+
         return SqlModuleCatalogReader::detectModuleNameColumn(
             $this->pdo,
             $this->resolveTable('core_field_records'),
@@ -206,7 +203,7 @@ final readonly class KanbanModuleConfigResolver
         }
 
         $tierTable = TierRegistry::replaceTablePrefix($default['table'], $this->tablePrefix);
-        if (SqlTableSchemaHelper::getTableColumns($this->pdo, $tierTable) === []) {
+        if ($this->pdo === null || SqlTableSchemaHelper::getTableColumns($this->pdo, $tierTable) === []) {
             return null;
         }
         $default['table'] = $tierTable;

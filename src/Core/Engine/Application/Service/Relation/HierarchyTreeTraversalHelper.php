@@ -9,10 +9,13 @@ namespace App\Core\Engine\Application\Service\Relation;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Repository\EngineRelationQueryRepositoryInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineRelationQueryRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use PDO;
 
@@ -29,10 +32,19 @@ final readonly class HierarchyTreeTraversalHelper
 {
     public const int MAX_TREE_DEPTH = 5;
 
+    private ?PDO $pdo;
+    private EngineRelationQueryRepositoryInterface $repository;
+
     public function __construct(
-        private PDO $pdo,
+        PDO|EngineRelationQueryRepositoryInterface $pdo,
         private ?PermissionGuard $guard = null,
+        ?EngineRelationQueryRepositoryInterface $repository = null,
     ) {
+        $this->pdo = $pdo instanceof PDO ? $pdo : null;
+        $this->repository = $repository
+            ?? ($pdo instanceof EngineRelationQueryRepositoryInterface
+                ? $pdo
+                : new SqlEngineRelationQueryRepository($pdo));
     }
 
     public function isSafeIdentifier(string $identifier): bool
@@ -42,7 +54,7 @@ final readonly class HierarchyTreeTraversalHelper
 
     public function hasColumn(string $tableName, string $column): bool
     {
-        return SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, $column);
+        return $this->pdo !== null && SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, $column);
     }
 
     /** @return array<string, mixed>|null */
@@ -51,37 +63,41 @@ final readonly class HierarchyTreeTraversalHelper
         if (!$this->isSafeIdentifier($tableName) || !$this->isSafeIdentifier($primaryKey) || $recordId <= 0) {
             return null;
         }
-
         $colList = $this->buildTableColumnList($tableName, $primaryKey);
-        $sql = sprintf(
-            'SELECT %s FROM %s WHERE %s = :id LIMIT 1',
-            $colList,
-            SqlIdentifierValidator::quote($tableName),
-            SqlIdentifierValidator::quote($primaryKey)
-        );
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([':id' => $recordId]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        return is_array($row) ? $row : null;
+        return $this->repository->findHierarchyRecord($tableName, $primaryKey, $colList, $recordId);
     }
 
     public function buildTableColumnList(string $tableName, string $fallbackKey = 'id'): string
     {
-        $cols = array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, $tableName));
+        $cols = $this->pdo !== null ? array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, $tableName)) : [];
         $validCols = array_values(array_filter(
             $cols,
             fn(string $col): bool => $this->isSafeIdentifier($col)
         ));
 
-        if ($validCols === []) {
+        if ($validCols === [] || $this->pdo === null) {
             return SqlIdentifierValidator::quote($fallbackKey);
         }
 
-        return implode(
-            ', ',
-            array_map(static fn(string $col): string => SqlIdentifierValidator::quote($col), $validCols)
+        $coExpr = (new CoOwnerSnapshotColumn())->expressionForTable(
+            $this->pdo,
+            $tableName,
+            SqlIdentifierValidator::quote($tableName),
+            $fallbackKey
         );
+        $parts = [];
+        foreach ($validCols as $col) {
+            if ($col === CoOwnerSnapshotColumn::COLUMN && $coExpr !== null) {
+                continue;
+            }
+            $parts[] = SqlIdentifierValidator::quote($col);
+        }
+        if ($coExpr !== null) {
+            $parts[] = $coExpr;
+        }
+
+        return implode(', ', $parts);
     }
 
     /** @param array<string, mixed> $row */
@@ -145,17 +161,10 @@ final readonly class HierarchyTreeTraversalHelper
     ): int {
         $currentId = $recordId;
         $visited = [$recordId => true];
-        $quotedTable = SqlIdentifierValidator::quote($tableName);
-        $stmt = $this->pdo->prepare("SELECT `parent_id` FROM {$quotedTable} WHERE `id` = :id LIMIT 1");
 
         for ($depth = 0; $depth < self::MAX_TREE_DEPTH; $depth++) {
-            $stmt->execute([':id' => $currentId]);
-            $rawParent = $stmt->fetchColumn();
-            if ($rawParent === false || $rawParent === null || (int) $rawParent <= 0) {
-                break;
-            }
-            $parentId = (int) $rawParent;
-            if (isset($visited[$parentId])) {
+            $parentId = $this->repository->findParentRecordId($tableName, $currentId);
+            if ($parentId === null || isset($visited[$parentId])) {
                 break;
             }
             $parentRow = $this->findRecord($tableName, 'id', $parentId);
@@ -178,22 +187,15 @@ final readonly class HierarchyTreeTraversalHelper
         ?ModuleMetadata $mod,
     ): array {
         $colList = $this->buildTableColumnList($tableName);
-        $quotedTable = SqlIdentifierValidator::quote($tableName);
         $accessFilter = $this->resolveActiveAccessSqlFilter($tableName);
         $childrenMap = [];
         $visited = [$rootId => true];
         $frontier = [$rootId];
 
         for ($depth = 0; $depth < self::MAX_TREE_DEPTH && $frontier !== []; $depth++) {
-            $placeholders = implode(', ', array_fill(0, count($frontier), '?'));
-            $stmt = $this->pdo->prepare(
-                "SELECT {$colList} FROM {$quotedTable} WHERE `parent_id` IN ({$placeholders}){$accessFilter}"
-                . ' ORDER BY `id` ASC'
-            );
-            $stmt->execute($frontier);
-
+            $rows = $this->repository->fetchHierarchyChildrenRows($tableName, $colList, $frontier, $accessFilter, true);
             $nextFrontier = [];
-            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            foreach ($rows as $row) {
                 $cid = (int) ($row['id'] ?? 0);
                 $pid = (int) ($row['parent_id'] ?? 0);
                 if ($cid <= 0 || isset($visited[$cid]) || !$this->isLoadedRowPermitted($row, $ctx, $modName, $mod)) {
@@ -216,26 +218,26 @@ final readonly class HierarchyTreeTraversalHelper
      */
     public function collectPermittedNodeIds(
         string $tableName,
-        int $rootId,
+        int $recordId,
         PermissionContext $ctx,
         string $modName,
         ?ModuleMetadata $mod,
     ): array {
         $colList = $this->buildTableColumnList($tableName);
-        $quotedTable = SqlIdentifierValidator::quote($tableName);
         $accessFilter = $this->resolveActiveAccessSqlFilter($tableName);
-        $visited = [$rootId => true];
-        $frontier = [$rootId];
+        $visited = [$recordId => true];
+        $frontier = [$recordId];
 
         for ($depth = 0; $depth < self::MAX_TREE_DEPTH && $frontier !== []; $depth++) {
-            $placeholders = implode(', ', array_fill(0, count($frontier), '?'));
-            $stmt = $this->pdo->prepare(
-                "SELECT {$colList} FROM {$quotedTable} WHERE `parent_id` IN ({$placeholders}){$accessFilter}"
+            $rows = $this->repository->fetchHierarchyChildrenRows(
+                $tableName,
+                $colList,
+                $frontier,
+                $accessFilter,
+                false
             );
-            $stmt->execute($frontier);
-
             $nextFrontier = [];
-            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            foreach ($rows as $row) {
                 $cid = (int) ($row['id'] ?? 0);
                 if ($cid <= 0 || isset($visited[$cid]) || !$this->isLoadedRowPermitted($row, $ctx, $modName, $mod)) {
                     continue;
@@ -256,21 +258,14 @@ final readonly class HierarchyTreeTraversalHelper
      */
     public function collectDescendantIds(string $tableName, int $recordId): array
     {
-        $quotedTable = SqlIdentifierValidator::quote($tableName);
         $accessFilter = $this->resolveActiveAccessSqlFilter($tableName);
         $visited = [$recordId => true];
         $frontier = [$recordId];
 
         for ($depth = 0; $depth < self::MAX_TREE_DEPTH && $frontier !== []; $depth++) {
-            $placeholders = implode(', ', array_fill(0, count($frontier), '?'));
-            $stmt = $this->pdo->prepare(
-                "SELECT `id` FROM {$quotedTable} WHERE `parent_id` IN ({$placeholders}){$accessFilter}"
-            );
-            $stmt->execute($frontier);
-
+            $childIds = $this->repository->fetchHierarchyChildrenIds($tableName, $frontier, $accessFilter);
             $nextFrontier = [];
-            foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $rawId) {
-                $cid = (int) $rawId;
+            foreach ($childIds as $cid) {
                 if ($cid > 0 && !isset($visited[$cid])) {
                     $visited[$cid] = true;
                     $nextFrontier[] = $cid;

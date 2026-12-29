@@ -6,8 +6,8 @@ description: >-
 
 # Customize Fields, Picklists & Relations (`customize-fields-and-picklists`)
 
-Use this playbook to add or modify fields on existing modules (e.g., Companies, Contacts, Leads, Products, Tickets,
-Orders), create dropdown dictionaries (`Picklists`), or link two modules together.
+Use this playbook to add or modify fields on existing modules (e.g., Companies, Contacts, Opportunities, Products,
+Tickets, Orders), create dropdown dictionaries (`Picklists`), or link two modules together.
 
 ---
 
@@ -15,16 +15,16 @@ Orders), create dropdown dictionaries (`Picklists`), or link two modules togethe
 
 1. **Locate the Target Module**:
    Find its `module_id` and `table_name` in `profiles/panel/sql/05_a_modules_core.sql`,
-   `profiles/panel/sql/05_b_modules_domain.sql`, or `src/Modules/*/*/Config/module.php` (e.g., CRM `companies` uses
-   `c_mod_companies_records`).
+   `profiles/panel/sql/05_b_modules_domain.sql`, or `src/Modules/*/*/*/Config/module.php` (e.g., Workspace `companies`
+   uses `t2_mod_companies_records`).
 2. **Add the Physical SQL Column**:
-   Add the column definition to the module's `01_schema.sql` matching the `db_type` from the UIType catalog below, and
-   add an index if users will filter or sort by this column frequently.
-3. **Register Field Metadata (`p_core_field_records`)**:
-   Use a custom field `id >= 10000`. Specify `module_id`, `section_id`, `field_key`, `column_name`, `label`,
-   `uitype_id`, `is_mandatory` (`0`/`1`), `is_readonly` (`0`/`1`), `is_sortable` (`0`/`1`), `is_searchable` (`0`/`1`),
-   `sort_order`, and optional `picklist_id` or `relation_table` / `column_expression`.
-4. **Add to Default Filter (`p_core_filter_records`)** *(optional)*:
+   Add the additive column DDL to `extensions/custom/overlay/sql/<tier>/01_custom_fields.sql` matching the `db_type`
+   from the UIType catalog below, and add an index if users will filter or sort by this column frequently.
+3. **Register Field Metadata (`t1_core_field_records`)**:
+   Set `origin = 'custom'` and let `AUTO_INCREMENT` allocate `id`. Specify `module_id`, `section_id`, `field_key`,
+   `column_name`, `label`, `uitype_id`, `is_mandatory` (`0`/`1`), `is_readonly` (`0`/`1`), `is_sortable` (`0`/`1`),
+   `is_searchable` (`0`/`1`), `sort_order`, and optional `picklist_id` or `relation_table` / `column_expression`.
+4. **Add to Default Filter (`t1_core_filter_records`)** *(optional)*:
    Append the new `field_key` to `columns_json` if it should appear by default in the DataGrid table.
 5. **Apply Without Data Loss**:
    ```bash
@@ -37,41 +37,43 @@ Orders), create dropdown dictionaries (`Picklists`), or link two modules togethe
 
 ## 2. Creating a Custom Dictionary Picklist (`6001` / `6015`)
 
-Dropdowns (`6001` Single Select, `6015` Multi-Select, `8001` Status Badge) read options from `p_core_picklist_records`
-and `p_core_picklist_value_records` (use IDs `>= 10000`):
+Dropdowns (`6001` Single Select, `6015` Multi-Select, `8001` Status Badge) read options from `t1_core_picklist_records`
+and `t1_core_picklist_value_records` (using standard `AUTO_INCREMENT` IDs and `origin = 'custom'`):
 
 ```sql
-INSERT INTO `p_core_picklist_records` (`id`, `name`, `label`, `is_system`, `special_access`, `created_by`, `owner`)
-VALUES (10050, 'vehicle_fuel_type', 'Vehicle Fuel Type', 0, 1, 1, 1)
+INSERT INTO `t1_core_picklist_records` (`name`, `label`, `origin`, `is_system`, `special_access`, `created_by`, `owner`)
+VALUES ('vehicle_fuel_type', 'Vehicle Fuel Type', 'custom', 0, 1, 1, 1)
 ON DUPLICATE KEY UPDATE `label` = VALUES(`label`);
 
-INSERT INTO `p_core_picklist_value_records`
-(`id`, `picklist_id`, `value_key`, `label`, `color`, `sort_order`, `is_default`, `special_access`,
+SET @fuel_picklist_id := (SELECT `id` FROM `t1_core_picklist_records` WHERE `name` = 'vehicle_fuel_type' LIMIT 1);
+
+INSERT INTO `t1_core_picklist_value_records`
+(`picklist_id`, `value_key`, `label`, `color`, `origin`, `sort_order`, `is_default`, `special_access`,
  `created_by`, `owner`)
 VALUES
-(10501, 10050, 'diesel',   'Diesel',   'secondary', 10, 1, 1, 1, 1),
-(10502, 10050, 'electric', 'Electric', 'green',     20, 0, 1, 1, 1),
-(10503, 10050, 'hybrid',   'Hybrid',   'azure',     30, 0, 1, 1, 1)
+(@fuel_picklist_id, 'diesel',   'Diesel',   'secondary', 'custom', 10, 1, 1, 1, 1),
+(@fuel_picklist_id, 'electric', 'Electric', 'green',     'custom', 20, 0, 1, 1, 1),
+(@fuel_picklist_id, 'hybrid',   'Hybrid',   'azure',     'custom', 30, 0, 1, 1, 1)
 ON DUPLICATE KEY UPDATE `label` = VALUES(`label`), `color` = VALUES(`color`);
 ```
-Then set `picklist_id = 10050` on the field row in `p_core_field_records`.
+Then set `picklist_id = @fuel_picklist_id` on the field row in `t1_core_field_records`.
 
 ---
 
 ## 3. Creating Entity Relations (`1:M` & `M:M` Related Tabs)
 
 - **Lookup Field on Child Record**: Use UIType `7002` (`autocomplete`) or `7007` (`relation_1m`) with `INT UNSIGNED`,
-  setting `relation_table = 'c_mod_companies_records'` and `column_expression = 'name'` on `p_core_field_records`.
-- **Related Records Tab on Parent Detail View (`p_core_relation_grid_records`)**:
-  Insert a row into `p_core_relation_grid_records` (`id >= 10000`, `module_id = <parent_module_id>`,
+  setting `relation_table = 't2_mod_companies_records'` and `column_expression = 'name'` on `t1_core_field_records`.
+- **Related Records Tab on Parent Detail View (`t1_core_relation_grid_records`)**:
+  Insert a row into `t1_core_relation_grid_records` (`origin = 'custom'`, `module_id = <parent_module_id>`,
   `related_module_id = <child_module_id>`, `foreign_key_column = 'company_id'`, `label = 'Fleet Vehicles'`) to display a
   live related sub-grid inside the parent record's detail view.
-- **Many-to-Many (`M:M`)**: Create an intermediate join table `c_rel_<modA>_<modB>` and register it in
-  `p_core_relation_mm_records`.
+- **Many-to-Many (`M:M`)**: Create an intermediate join table `t2_rel_<modA>_<modB>` and register it in
+  `t1_core_relation_mm_records` (conditional cross-pack relations bind cleanly via `DeferredRelationsManager`).
 
 ---
 
-## 4. Complete Reference of Built-in UITypes (`p_core_uitype_records`)
+## 4. Complete Reference of Built-in UITypes (`t1_core_uitype_records`)
 
 | UIType ID | Name | MariaDB Column Type | Purpose & Notes |
 | :---: | :--- | :--- | :--- |
@@ -102,7 +104,7 @@ Then set `picklist_id = 10050` on the field row in `p_core_field_records`.
 | `6003` | `fields_selector` | `JSON` | Drag-and-drop module column list selector. |
 | `6004` | `field_sort_selector` | `VARCHAR(64)` | Module sort column selector. |
 | `6005` | `color_picker` | `VARCHAR(32)` | Theme color token swatch picker (`primary`, `green`, etc.). |
-| `6006` | `timezone` | `VARCHAR(64)` | IANA timezone selector (`Europe/Warsaw`, `UTC`, etc.). |
+| `6006` | `timezone` | `VARCHAR(64)` | IANA timezone selector (`UTC`, `America/New_York`, etc.). |
 | `6007` | `reminder_builder` | `JSON` | Multi-rule notification and email reminder builder. |
 | `6008` | `event_recurrence` | `VARCHAR(255)` | RFC 5545 `RRULE` calendar recurrence builder. |
 | `6009` | `tree_select` | `JSON` | Hierarchical category/folder tree multi-select. |
@@ -114,7 +116,7 @@ Then set `picklist_id = 10050` on the field row in `p_core_field_records`.
 | `6015` | `multi_select` | `JSON` | Multi-choice dropdown bound to `picklist_id`. |
 | `7001` | `entity_reference` | `INT UNSIGNED` | Standard foreign-key dropdown (`LEFT JOIN` lookup). |
 | `7002` | `autocomplete` | `INT UNSIGNED` | Async live-search foreign key for large tables. |
-| `7003` | `module_reference` | `INT UNSIGNED` | Reference to a system module (`p_core_module_records`). |
+| `7003` | `module_reference` | `INT UNSIGNED` | Reference to a system module (`t1_core_module_records`). |
 | `7004` | `user_reference` | `INT UNSIGNED` | Reference to a tier user (`owner` / `created_by` / assignee). |
 | `7005` | `relation_1m_picklist` | `INT UNSIGNED` | Dictionary lookup with modal search picker. |
 | `7006` | `event_attendees` | `JSON` | Calendar event participants & guest invitations widget. |

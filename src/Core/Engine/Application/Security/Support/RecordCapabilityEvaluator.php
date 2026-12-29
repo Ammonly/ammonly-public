@@ -287,7 +287,7 @@ final readonly class RecordCapabilityEvaluator
             return false;
         }
 
-        return HelpdeskTenantKeyPolicy::recordBelongsToCompany($module, $data, $context->actorCompanyId);
+        return CompanyIsolationKeyPolicy::recordBelongsToCompany($module, $data, $context->actorCompanyId);
     }
 
     /** @param array<string, mixed> $data */

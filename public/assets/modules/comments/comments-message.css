@@ -56,7 +56,7 @@
     position: absolute;
     top: -12px;
     right: 16px;
-    z-index: 20;
+    z-index: var(--am-z-sticky);
     background-color: var(--tblr-bg-surface, #ffffff);
     border: 1px solid var(--tblr-border-color, rgba(0, 0, 0, 0.12));
     border-radius: 8px;

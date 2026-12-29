@@ -16,7 +16,7 @@
     border-bottom: none;
     gap: 4px;
     position: relative;
-    z-index: 10;
+    z-index: var(--am-z-elevated, 10);
     display: flex;
     align-items: center;
 }
@@ -128,7 +128,7 @@
     background-color: var(--tblr-primary, #206bc4);
     border-radius: 2px;
     box-shadow: 0 0 5px rgba(32, 107, 196, 0.7);
-    z-index: 10;
+    z-index: var(--am-z-elevated, 10);
     pointer-events: none;
 }
 
@@ -142,7 +142,7 @@
     background-color: var(--tblr-primary, #206bc4);
     border-radius: 2px;
     box-shadow: 0 0 5px rgba(32, 107, 196, 0.7);
-    z-index: 10;
+    z-index: var(--am-z-elevated, 10);
     pointer-events: none;
 }
 
@@ -150,7 +150,7 @@
     position: fixed;
     top: -1000px;
     left: -1000px;
-    z-index: 99999;
+    z-index: var(--am-z-studio-top, 1120);
     padding: 6px 12px;
     background: var(--tblr-primary, #206bc4);
     color: #ffffff;
@@ -199,7 +199,7 @@
         top: 0;
         bottom: 0;
         inset-inline-start: 0;
-        z-index: 35;
+        z-index: calc(var(--am-z-sticky-header, 30) + 5);
         width: 264px;
         min-width: 264px;
         max-width: 82%;
@@ -216,7 +216,7 @@
         position: absolute;
         inset: 0;
         background-color: rgba(0, 0, 0, 0.35);
-        z-index: 30;
+        z-index: var(--am-z-sticky-header, 30);
         pointer-events: auto;
     }
     .webmail-list-pane {
@@ -253,7 +253,7 @@
         top: 0;
         inset-inline-start: 0;
         bottom: 0;
-        z-index: 1055;
+        z-index: var(--am-z-modal, 1055);
         width: 280px;
         min-width: 280px;
         max-width: 85vw;
@@ -278,7 +278,7 @@
         right: 0;
         bottom: 0;
         background-color: rgba(0, 0, 0, 0.5);
-        z-index: 1050;
+        z-index: var(--am-z-modal-backdrop, 1050);
         pointer-events: auto;
     }
 
@@ -301,24 +301,19 @@
         bottom: 0;
         width: 100%;
         min-width: 100%;
-        z-index: 20;
+        z-index: var(--am-z-sticky, 20);
         display: none;
         background-color: var(--tblr-bg-surface, #ffffff);
     }
 
-    .webmail-workspace.is-viewing-message .webmail-list-pane {
-        display: none;
-    }
-
-    .webmail-workspace.is-viewing-message .webmail-preview-pane {
-        display: flex;
-    }
+    .webmail-workspace.is-viewing-message .webmail-list-pane { display: none; }
+    .webmail-workspace.is-viewing-message .webmail-preview-pane { display: flex; }
 
     /* Mobile Preview Toolbar: sticky at top with horizontal scroll */
     .webmail-preview-toolbar {
         position: sticky;
         top: 0;
-        z-index: 15;
+        z-index: var(--am-z-sticky-cell, 15);
         height: auto;
         min-height: 48px;
         padding: 0.35rem 0.5rem;
@@ -362,7 +357,7 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        z-index: 1040;
+        z-index: var(--am-z-offcanvas-backdrop, 1040);
         box-shadow: 0 4px 16px rgba(32, 107, 196, 0.45);
         transition: transform 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
     }

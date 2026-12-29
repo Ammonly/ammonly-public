@@ -106,11 +106,7 @@
         },
     };
 
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+    const escapeHtml = (val) => globalThis.AmmonlyUtils.escapeHtml(val);
 
     function isTruthy(val) {
         return val === 1 || val === '1' || val === true || val === 'on' || (val === "Yes" || val === __t("Yes"))
@@ -169,9 +165,10 @@
     function renderSpecialAccessDom(val) {
         const sa = parseSpecialAccessId(val);
         const conf = SPECIAL_ACCESS_MAP[sa] || SPECIAL_ACCESS_MAP[1];
+        const dom = globalThis.AmmonlyDom;
         const span = document.createElement('span');
         span.className = `badge ${conf.cls}`;
-        span.innerHTML = `<i class="bi ${escapeHtml(conf.icon)} me-1"></i>${escapeHtml(conf.label)}`;
+        dom.setChildren(span, [dom.icon(`bi ${conf.icon} me-1`), conf.label]);
         return span;
     }
 
@@ -212,9 +209,10 @@
 
     function renderToggleDom(val, fieldKey) {
         const meta = resolveToggleBadgeMeta(isTruthy(val), fieldKey);
+        const dom = globalThis.AmmonlyDom;
         const span = document.createElement('span');
         span.className = meta.cls;
-        span.innerHTML = `<i class="bi ${escapeHtml(meta.icon)} me-1"></i>${escapeHtml(meta.label)}`;
+        dom.setChildren(span, [dom.icon(`bi ${meta.icon} me-1`), meta.label]);
         return span;
     }
 

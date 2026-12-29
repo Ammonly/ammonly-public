@@ -34,11 +34,7 @@ final class ModuleManifestLoader implements ResettableCacheInterface
         self::$fileCache = [];
     }
 
-    /**
-     * Loads a module manifest from a PHP configuration file.
-     *
-     * @throws InvalidManifestException When file does not exist or structure is invalid.
-     */
+    /** @throws InvalidManifestException When file does not exist or structure is invalid. */
     public function loadFromFile(string $filePath): ExtensionManifestInterface
     {
         if (!file_exists($filePath) || !is_readable($filePath)) {
@@ -56,6 +52,10 @@ final class ModuleManifestLoader implements ResettableCacheInterface
 
         if (!is_array($data)) {
             throw new InvalidManifestException($filePath, 'Manifest must return a PHP array.');
+        }
+
+        if (!is_string($data['pack'] ?? null) || trim($data['pack']) === '') {
+            $data['pack'] = self::inferPackFromSource($normalizedPath) ?? ($data['pack'] ?? null);
         }
 
         return $this->loadFromArray($data, $filePath);
@@ -94,12 +94,7 @@ final class ModuleManifestLoader implements ResettableCacheInterface
         return $this->buildCrudManifest($name, $label, $data);
     }
 
-    /**
-     * Discovers all module manifests present in modules root directory.
-     *
-     * @param string $modulesRoot Directory containing module packages (e.g. src/Modules).
-     * @return array<string, ExtensionManifestInterface> Manifests keyed by module name.
-     */
+    /** @return array<string, ExtensionManifestInterface> */
     public function discoverManifests(string $modulesRoot): array
     {
         if (!is_dir($modulesRoot)) {
@@ -107,6 +102,7 @@ final class ModuleManifestLoader implements ResettableCacheInterface
         }
 
         $manifestFiles = array_unique([
+            ...(glob($modulesRoot . '/*/*/*/Config/module.php') ?: []),
             ...(glob($modulesRoot . '/*/*/Config/module.php') ?: []),
             ...(glob($modulesRoot . '/*/Config/module.php') ?: []),
         ]);
@@ -175,7 +171,8 @@ final class ModuleManifestLoader implements ResettableCacheInterface
             requirements: self::optArray($data['requirements'] ?? null),
             isConfiguration: self::optBool($data['is_configuration'] ?? null, false),
             assets: self::optAssocArray($data['assets'] ?? ($data['assets_json'] ?? null)),
-            uitypes: self::resolveUiTypes($data['uitypes'] ?? null)
+            uitypes: self::resolveUiTypes($data['uitypes'] ?? null),
+            pack: self::optString($data['pack'] ?? null)
         );
     }
 
@@ -191,6 +188,13 @@ final class ModuleManifestLoader implements ResettableCacheInterface
         $menuIcon = is_string($menu['icon'] ?? null) ? $menu['icon'] : self::DEFAULT_ICON;
 
         return [$menu, $menuRoute, $menuIcon];
+    }
+
+    private static function inferPackFromSource(string $path): ?string
+    {
+        $norm = str_replace('\\', '/', $path);
+
+        return preg_match('#/Modules/[^/]+/([^/]+)/[^/]+/Config/module\.php$#', $norm, $m) === 1 ? $m[1] : null;
     }
 
     private static function optString(mixed $val, ?string $default = null): ?string
@@ -298,7 +302,8 @@ final class ModuleManifestLoader implements ResettableCacheInterface
             requirements: self::optArray($data['requirements'] ?? null),
             isConfiguration: self::optBool($data['is_configuration'] ?? null, false),
             assets: self::optAssocArray($data['assets'] ?? ($data['assets_json'] ?? null)),
-            uitypes: self::resolveUiTypes($data['uitypes'] ?? null)
+            uitypes: self::resolveUiTypes($data['uitypes'] ?? null),
+            pack: self::optString($data['pack'] ?? null)
         );
     }
 
@@ -352,14 +357,14 @@ final class ModuleManifestLoader implements ResettableCacheInterface
         }
         $table = (string) $tableName;
         if ($table !== '') {
-            foreach (TierRegistry::all() as $desc) {
-                if (str_starts_with($table, $desc->prefix)) {
-                    return $desc->name;
-                }
+            $prefix = TierRegistry::extractTablePrefix($table);
+            $desc = $prefix !== null ? TierRegistry::findByPrefix($prefix) : null;
+            if ($desc !== null) {
+                return $desc->name;
             }
         }
 
-        return 'crm';
+        return 'workspace';
     }
 
     private function resolveDefaultView(mixed $rawView, mixed $type): string
@@ -371,17 +376,13 @@ final class ModuleManifestLoader implements ResettableCacheInterface
         return $type === 'dynamic' ? 'grid' : 'list';
     }
 
-    /**
-     * @return list<string>
-     */
+    /** @return list<string> */
     private function resolveLayoutVariants(mixed $rawVariants): array
     {
         return isset($rawVariants) && is_array($rawVariants) ? array_values($rawVariants) : ['default'];
     }
 
-    /**
-     * @return array{mode: string, ttl: int, tags: list<string>}
-     */
+    /** @return array{mode: string, ttl: int, tags: list<string>} */
     private function resolveCachePolicy(mixed $rawCache): array
     {
         $default = ['mode' => 'none', 'ttl' => 0, 'tags' => []];

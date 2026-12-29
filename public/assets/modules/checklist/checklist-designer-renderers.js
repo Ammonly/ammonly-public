@@ -170,13 +170,16 @@
 
     function populateRelationSelect(selectEl, items, currentItemId, selectedValue, noneLabel) {
         if (!selectEl) return;
-        let html = `<option value="">${escapeHtml(noneLabel)}</option>`;
+        const opts = [globalThis.AmmonlyDom.el("option", { value: "", textContent: noneLabel })];
         (items || []).forEach((it) => {
             if (Number(it.id) === Number(currentItemId)) return;
-            const sel = Number(it.id) === Number(selectedValue) ? "selected" : "";
-            html += `<option value="${Number(it.id)}" ${sel}>#${Number(it.id)} · ${escapeHtml(it.name)}</option>`;
+            opts.push(globalThis.AmmonlyDom.el("option", {
+                value: String(Number(it.id)),
+                selected: Number(it.id) === Number(selectedValue),
+                textContent: `#${Number(it.id)} · ${it.name || ""}`,
+            }));
         });
-        selectEl.innerHTML = html;
+        globalThis.AmmonlyDom.setChildren(selectEl, opts);
     }
 
     function hydrateInspectorFields(board, state, item) {
@@ -197,10 +200,11 @@
 
         const stageSel = board.querySelector("#chk-insp-stage");
         if (stageSel) {
-            stageSel.innerHTML = state.stages.map((s) => {
-                const sel = String(s.value) === String(item.stage_value) ? "selected" : "";
-                return `<option value="${escapeHtml(s.value)}" ${sel}>${escapeHtml(s.label)}</option>`;
-            }).join("");
+            globalThis.AmmonlyDom.setChildren(stageSel, state.stages.map((s) => globalThis.AmmonlyDom.el("option", {
+                value: String(s.value ?? ""),
+                selected: String(s.value) === String(item.stage_value),
+                textContent: String(s.label ?? ""),
+            })));
         }
 
         populateRelationSelect(
@@ -234,18 +238,24 @@
     function populateToolbarSelects(tierSelect, modSelect, fldSelect, state) {
         if (tierSelect && state.tier) tierSelect.value = state.tier;
         if (modSelect) {
-            modSelect.innerHTML = state.modules.map((m) => {
-                const sel = m.name === state.selectedModule ? "selected" : "";
+            globalThis.AmmonlyDom.setChildren(modSelect, state.modules.map((m) => {
                 const cnt = m.checklist_count > 0 ? ` (${m.checklist_count})` : "";
-                return `<option value="${escapeHtml(m.name)}" ${sel}>${escapeHtml(m.label)}${cnt}</option>`;
-            }).join("");
+                return globalThis.AmmonlyDom.el("option", {
+                    value: String(m.name ?? ""),
+                    selected: m.name === state.selectedModule,
+                    textContent: `${m.label ?? ""}${cnt}`,
+                });
+            }));
         }
         if (fldSelect) {
-            fldSelect.innerHTML = state.picklistFields.map((f) => {
-                const sel = f.field_key === state.selectedStageField ? "selected" : "";
-                return `<option value="${escapeHtml(f.field_key)}" ${sel}>` +
-                    `${escapeHtml(f.label)} (${escapeHtml(f.field_key)})</option>`;
-            }).join("");
+            globalThis.AmmonlyDom.setChildren(fldSelect, state.picklistFields.map((f) => globalThis.AmmonlyDom.el(
+                "option",
+                {
+                    value: String(f.field_key ?? ""),
+                    selected: f.field_key === state.selectedStageField,
+                    textContent: `${f.label ?? ""} (${f.field_key ?? ""})`,
+                }
+            )));
         }
     }
 

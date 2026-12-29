@@ -5,6 +5,7 @@
   @description Universal single field row renderer for detail, edit, and create forms.
                Combines icon, label, and input control into a unified Bootstrap Input Group.
 #}
+{% set UiType = enum('App\\Core\\Engine\\Domain\\Model\\UiTypeId') %}
 {% set is_field_visible = (view_mode is defined and view_mode == 'detail')
     ? field.isVisibleInDetail()
     : ((view_mode is defined and view_mode == 'edit')
@@ -79,7 +80,7 @@
             or field.uitypeName in ['text_area', 'textarea', 'json_display', 'json', 'wysiwyg',
                                     'code', 'editor_fullscreen', 'reminder_builder', 'event_attendees',
                                     'event_recurrence', 'multi_image', 'images_gallery',
-                                    'counterparty_roles', '7012']
+                                    'counterparty_roles', UiType.CounterpartyRoles.value ~ '']
             or field.fieldKey in ['description', 'lead_in', 'notes', 'comment', 'content',
                                   'sql_query', 'custom_css', 'custom_js', 'output_log', 'reminders',
                                   'attendees', 'images', 'photos', 'gallery'])) %}
@@ -250,13 +251,17 @@
                 {% include registered_uitype_tpl %}
             {% elseif field.uitypeName in ['color_picker', 'color'] %}
                 {% include 'engine/partials/form_field_color_picker.twig' %}
-            {% elseif field.uitypeName in ['virtual_composite', 'composite_field'] or field.uitypeId == 1010 %}
+            {% elseif field.uitypeName in ['virtual_composite', 'composite_field']
+                or field.uitypeId == UiType.VirtualComposite.value %}
                 {% include 'uitypes/form/virtual_composite.twig' %}
-            {% elseif field.uitypeName in ['virtual_relation_omnibox', '7011'] or field.uitypeId == 7011 %}
+            {% elseif field.uitypeName in ['virtual_relation_omnibox', UiType.VirtualRelationOmnibox.value ~ '']
+                or field.uitypeId == UiType.VirtualRelationOmnibox.value %}
                 {% include 'uitypes/form/virtual_relation_omnibox.twig' %}
-            {% elseif field.uitypeName in ['relation_mm_badges', '7010'] or field.uitypeId == 7010 %}
+            {% elseif field.uitypeName in ['relation_mm_badges', UiType.RelationMmBadges.value ~ '']
+                or field.uitypeId == UiType.RelationMmBadges.value %}
                 {% include 'uitypes/form/relation_mm_badges.twig' %}
-            {% elseif field.uitypeName in ['special_access', '6010'] or field.fieldKey == 'special_access' %}
+            {% elseif field.uitypeName in ['special_access', UiType.SpecialAccess.value ~ '']
+                or field.fieldKey == 'special_access' %}
                 {% include 'uitypes/form/special_access.twig' %}
             {% elseif field.uitypeName in [
                 'boolean', 'toggle', 'boolean_toggle', 'superuser_toggle',
@@ -266,7 +271,7 @@
                 'fields_selector', 'field_sort_selector', 'relation_polymorphic',
                 'single_select', 'multi_select', 'picklist', 'tags',
                 'multi_domain', 'domains_input', 'badge_status', 'shared_emails'
-            ] or field.uitypeId in [6013, 7009] or field.hasRelation()
+            ] or field.uitypeId in [UiType.Tags.value, UiType.SharedEmails.value] or field.hasRelation()
               or (field.picklistId is defined and field.picklistId > 0)
               or (field.filterOptions is defined and field.filterOptions is not empty)
               or field.fieldKey in ['source_module_ids', 'target_module_ids', 'picklist_id',

@@ -19,6 +19,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Repository\SqlConversionMappingRepository;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineBulkAndConversionRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -45,7 +46,7 @@ final readonly class RecordConversionPipelineService implements RecordConversion
 
     public function __construct(
         private UniversalCrudServiceInterface $crudService,
-        private InventoryApplicationService $inventoryService,
+        private LineItemsApplicationService $inventoryService,
         private MetadataRepositoryInterface $metadataRepo,
         private ?DataMappingApplicationService $dataMappingService = null,
         ?CartConversionCatalogPricer $catalogPricer = null,
@@ -61,11 +62,12 @@ final readonly class RecordConversionPipelineService implements RecordConversion
     ) {
         $panelPrefix = AppTier::panel()->prefix();
         $activePrefix = (new TierPrefixResolver(pdo: $this->pdo))->resolvePrefix();
-        $this->tablePrefix = $tablePrefix
-            ?? ($activePrefix !== $panelPrefix ? $activePrefix : (new TierPrefixResolver())->resolvePrefix('crm'));
+        $this->tablePrefix = $tablePrefix ?? ($activePrefix !== $panelPrefix
+            ? $activePrefix
+            : (new TierPrefixResolver())->resolvePrefix('workspace'));
         $this->executor = $executor ?? new SalesConversionExecutor(
             crudService: $this->crudService,
-            inventoryService: $this->inventoryService,
+            lineItemsService: $this->inventoryService,
             metadataRepo: $this->metadataRepo,
             catalogPricer: $catalogPricer ?? new CartConversionCatalogPricer(tablePrefix: $this->tablePrefix),
             soldItemsProvisioner: $soldItemsProvisioner ?? new SoldItemsProvisioner($this->tablePrefix),
@@ -196,11 +198,8 @@ final readonly class RecordConversionPipelineService implements RecordConversion
         [$tableName, $pk, $tableCols] = $target;
 
         $lockCols = $this->resolveLockSelectColumns($pk, $tableCols, $spec);
-        $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-        $stmt = $this->pdo->prepare(self::buildSourceLockSql($driver, $tableName, $pk, $lockCols));
-        $stmt->execute([':id' => $sourceRecordId]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        $stmt->closeCursor();
+        $row = (new SqlEngineBulkAndConversionRepository($this->pdo))
+            ->fetchLockedConversionSourceRow($tableName, $pk, $lockCols, $sourceRecordId);
 
         if (!is_array($row)) {
             throw new RecordConversionException("Source {$sourceModule} record #{$sourceRecordId} was not found.");

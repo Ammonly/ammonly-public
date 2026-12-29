@@ -18,7 +18,7 @@ use App\Core\Tier\Domain\Model\AppTier;
  * Module Metadata Value Object.
  *
  * Immutable value object representing a system module catalog record
- * from p_core_module_records. Drives the central engine logic.
+ * from `{prefix}core_module_records`. Drives the central engine logic.
  *
  * @package App\Core\Engine\Domain\Model
  */
@@ -66,7 +66,7 @@ final readonly class ModuleMetadata implements ResettableCacheInterface
         public readonly bool    $hasKanban = false,
         public readonly ?string $kanbanFieldName = null,
         public readonly bool    $hasGantt = false,
-        public readonly bool    $hasInventory = false,
+        public readonly bool    $hasLineItems = false,
         public readonly bool    $hasTree = false,
         public readonly string  $defaultView = 'list',
         public readonly string  $defaultCreateMode = 'standard',
@@ -122,21 +122,27 @@ final readonly class ModuleMetadata implements ResettableCacheInterface
 
         return AppTier::tryFromProfile($this->tier)
             ?? AppTier::tryFromPrefix($this->tableName)
-            ?? AppTier::from('panel');
+            ?? AppTier::controlPlane();
     }
 
     public function isUserModule(): bool
     {
-        return $this->getTier()->hasCapability('crm') || str_starts_with($this->tableName, AppTier::PREFIX_CRM);
+        return $this->getTier()->hasCapability('workspace')
+            || str_starts_with($this->tableName, AppTier::PREFIX_WORKSPACE);
     }
 
     public function isControlPlane(): bool { return $this->getTier()->isControlPlane(); }
 
     public function isPanel(): bool { return $this->isControlPlane(); }
 
-    public function isHelpdesk(): bool { return $this->getTier()->hasCapability('helpdesk'); }
+    public function isWorkspace(): bool { return $this->getTier()->hasCapability('workspace'); }
 
-    public function isCrm(): bool { return $this->getTier()->hasCapability('crm'); }
+    public function isCms(): bool
+    {
+        $tier = $this->getTier();
+
+        return $tier->hasCapability('cms') || $tier->descriptor()->exposesGuestPlane();
+    }
 
     public function isPanelManaged(): bool { return $this->isPanelManaged; }
 
@@ -147,7 +153,8 @@ final readonly class ModuleMetadata implements ResettableCacheInterface
         }
 
         return $this->hasEmailThread
-            || $this->getTier()->hasCapability('helpdesk')
+            || $this->getTier()->hasCapability('company_isolation')
+            || $this->getTier()->hasCapability('workspace')
             || TierRegistry::extractTablePrefix($this->tableName) === null;
     }
 
@@ -282,13 +289,15 @@ final readonly class ModuleMetadata implements ResettableCacheInterface
         if (array_key_exists('has_cards', $this->assets) && !$this->assets['has_cards']) {
             return false;
         }
+        $prefix = TierRegistry::extractTablePrefix($this->tableName);
+        $afterPrefix = $prefix !== null ? substr($this->tableName, strlen($prefix)) : '';
 
-        return $this->type === 'crud'
+        return $prefix !== null
+            && $this->type === 'crud'
             && $this->hasList
             && !$this->isConfiguration
             && !$this->hasTree
-            && TierRegistry::extractTablePrefix($this->tableName) !== null
-            && preg_match('/^[a-z]+_(?:core|sys|log|logs)_/', $this->tableName) !== 1;
+            && preg_match('/^(?:core|sys|log|logs)_/', $afterPrefix) !== 1;
     }
 
     /** @return array<int, array{id: string, label: string, icon: string}> */

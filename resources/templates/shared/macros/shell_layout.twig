@@ -2,9 +2,38 @@
 
 {#
   @file resources/templates/shared/macros/shell_layout.twig
-  @description Shared runtime `<body>` data attributes and HTMX CSRF/Tier header macro keeping
+  @description Shared runtime `<html>` / `<body>` data attributes and SSR TierRegistry contract macro keeping
                `tabler/layouts/admin_main.twig` and `wcag/layouts/admin_main.twig` 100% synchronized.
 #}
+
+{% macro tier_runtime_attr(active_slug = '', base_path = null) %}
+    {%- set all_tiers = (admin_all_tiers() ?? [])|map(t => {
+        'slug': t.value,
+        'id': t.tierId(),
+        'prefix': t.prefix(),
+        'basePath': t.route(),
+        'folder': t.folderName(),
+        'label': t.displayName(),
+        'icon': t.iconClass(),
+        'capabilities': t.capabilities()
+    })|index_by('slug') -%}
+    {%- set first_tier = (all_tiers|values)[0]|default({}) -%}
+    {%- set eff_slug = active_slug != '' ? active_slug : (first_tier.slug|default('')) -%}
+    {%- set base_meta = all_tiers[eff_slug]|default({
+        'slug': eff_slug,
+        'id': 0,
+        'prefix': '',
+        'basePath': base_path ?? '',
+        'folder': eff_slug,
+        'label': eff_slug|capitalize,
+        'icon': 'bi bi-layers',
+        'capabilities': []
+    }) -%}
+    {%- set active_meta = base_meta|merge({
+        'basePath': base_path is not null ? base_path : (base_meta.basePath|default(''))
+    }) -%}
+    data-ammonly-tiers='{{ {'active': active_meta, 'tiers': all_tiers}|json_encode(15)|e("html_attr") }}'
+{% endmacro %}
 
 {% macro body_runtime_attrs(
     base_path,
@@ -13,10 +42,12 @@
     fallback_user_id = '',
     app_env_val = 'prod',
     app_debug_val = false,
-    mail_sync = 120
+    mail_sync = 120,
+    active_slug = ''
 ) %}
     {% set uid = user_obj.id|default(fallback_user_id|default('')) %}
-    data-base-path="{{ base_path|default('')|e('html_attr') }}"
+    {{ _self.tier_runtime_attr(active_slug, base_path) }}
+    data-base-path="{{ (base_path ?? '')|e('html_attr') }}"
     data-ui-mode="{{ ui_mode|default('desktop')|e('html_attr') }}"
     data-user-id="{{ uid|e('html_attr') }}"
     data-app-env="{{ app_env_val|default('prod')|e('html_attr') }}"

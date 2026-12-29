@@ -14,12 +14,12 @@ use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\AvatarCatalogServiceInterface;
 use App\Core\Engine\Application\Service\AvatarUploadServiceInterface;
+use App\Core\Engine\Application\Service\EngineModuleCatalogLookupService;
 use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Core\Engine\Domain\Exception\ModuleNotFoundException;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Exception\RecordNotFoundException;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Presentation\Api\Dto\GenerateAvatarRequestDto;
 use App\Core\Engine\Presentation\Api\Dto\UploadAvatarRequestDto;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
@@ -45,10 +45,11 @@ final readonly class AvatarApiController
     private const string ERR_AUTH_REQUIRED = 'Authentication required.';
     private const string ERR_ACCESS_DENIED = 'Access denied.';
     private const array USER_SELF_MODULES = [
-        'users', 'system_users', 'panel.users', 'helpdesk.users', 'crm.users', 'shop.users',
+        'users', 'system_users', 'panel.users', 'workspace.users', 'cms.users',
     ];
 
     private RequestValidationService $validationService;
+    private EngineModuleCatalogLookupService $moduleLookup;
 
     public function __construct(
         private AvatarCatalogServiceInterface $catalogService,
@@ -57,10 +58,11 @@ final readonly class AvatarApiController
         private ?PermissionGuard $guard = null,
         private ?PermissionContextFactory $contextFactory = null,
         ?RequestValidationService $validationService = null,
-        private ?MetadataRepositoryInterface $metadataRepo = null,
+        ?object $metadataRepo = null,
         private ?UniversalCrudServiceInterface $crudService = null,
     ) {
         $this->validationService = $validationService ?? new RequestValidationService();
+        $this->moduleLookup = EngineModuleCatalogLookupService::fromSource($metadataRepo);
     }
 
     /** Alias for getCatalog() supporting listCatalog callers. */
@@ -291,20 +293,7 @@ final readonly class AvatarApiController
 
     private function resolveTargetModuleName(?string $moduleName, ?int $moduleId): ?string
     {
-        if ($moduleName !== null && $moduleName !== '') {
-            return $moduleName;
-        }
-        if ($moduleId === null || $this->metadataRepo === null) {
-            return 'users';
-        }
-        $resolved = null;
-        try {
-            $resolved = $this->metadataRepo->findModuleById($moduleId)->name;
-        } catch (ModuleNotFoundException) {
-            $resolved = null;
-        }
-
-        return $resolved;
+        return $this->moduleLookup->resolveModuleName($moduleName, $moduleId, 'users');
     }
 
     private function canViewCatalog(

@@ -56,7 +56,7 @@ final readonly class RecordSectionBlockRegistry
     /** @param array<string, mixed> $viewConfig @param array<string, mixed> $userPrefs @return array<string, mixed> */
     public function resolveEffectiveConfig(
         array $viewConfig, array $userPrefs = [],
-        RecordLayoutArchetype $defaultArchetype = RecordLayoutArchetype::CrmThreeColumn,
+        RecordLayoutArchetype $defaultArchetype = RecordLayoutArchetype::WorkspaceThreeColumn,
     ): array {
         return $this->sanitizer->sanitizeEffectiveConfig($viewConfig, $userPrefs, $defaultArchetype);
     }
@@ -137,7 +137,7 @@ final readonly class RecordSectionBlockRegistry
     private function buildSectionBlocks(
         PDO $pdo, string $prefix, int $moduleId, RecordLayoutArchetype $arch, array $zones, array $hidden,
     ): array {
-        $defSecZone = $arch === RecordLayoutArchetype::CrmThreeColumn ? 'left_profile' : 'main_col';
+        $defSecZone = $arch === RecordLayoutArchetype::WorkspaceThreeColumn ? 'left_profile' : 'main_col';
         $out = [];
         foreach ($this->loadModuleSections($pdo, $prefix, $moduleId) as $sIdx => $sec) {
             $sName = strtolower(trim((string) ($sec['name'] ?? '')));
@@ -175,7 +175,7 @@ final readonly class RecordSectionBlockRegistry
     private function buildSystemBlocks(
         string $moduleName, RecordLayoutArchetype $arch, array $hidden, array $zones,
     ): array {
-        $leftZone = $arch === RecordLayoutArchetype::CrmThreeColumn ? 'left_profile' : 'main_col';
+        $leftZone = $arch === RecordLayoutArchetype::WorkspaceThreeColumn ? 'left_profile' : 'main_col';
         $streamZone = $arch->defaultStreamZone();
         $relZone = $arch->defaultRelationsZone();
         $defs = [
@@ -184,7 +184,7 @@ final readonly class RecordSectionBlockRegistry
             ['system:timeline_360', 'Communication & Timeline', 'bi bi-chat-left-dots', $streamZone, 20],
             ['system:process_checklist', 'Process Checklist', 'bi bi-ui-checks', $relZone, 10],
         ];
-        if ($arch !== RecordLayoutArchetype::CrmThreeColumn) {
+        if ($arch !== RecordLayoutArchetype::WorkspaceThreeColumn) {
             $defs[] = ['system:upcoming_tasks', 'Calendar', 'bi bi-calendar2-check', $relZone, 20];
         }
         if (in_array(strtolower($moduleName), ['automation_cron', 'cron'], true)) {

@@ -110,7 +110,8 @@ final readonly class SqlWorkflowCrossTierAuditWriter
 
     public function resolveActiveSyncWorkflowId(int $defaultId, bool $allowManualMode = false): ?int
     {
-        foreach ([AppTier::panel()->moduleTable('workflows'), AppTier::crm()->moduleTable('workflows')] as $table) {
+        foreach ([AppTier::panel()->moduleTable('workflows'), AppTier::workspace()->moduleTable(
+            'workflows')] as $table) {
             if (!$this->schema->tableExists($table)) {
                 continue;
             }
@@ -180,7 +181,7 @@ final readonly class SqlWorkflowCrossTierAuditWriter
             'executed_at'       => $now,
         ]);
 
-        foreach ([AppTier::panel()->prefix(), AppTier::crm()->prefix()] as $prefix) {
+        foreach ([AppTier::panel()->prefix(), AppTier::workspace()->prefix()] as $prefix) {
             $wfTable = $prefix . 'mod_workflows_records';
             $runsTable = $prefix . 'mod_workflow_runs_records';
 

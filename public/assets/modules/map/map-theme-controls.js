@@ -134,6 +134,7 @@
             });
         }
 
+        state._themeObserver?.disconnect();
         const observer = new MutationObserver((mutations) => {
             mutations.forEach((m) => {
                 if (m.type === "attributes" && m.attributeName === "data-bs-theme") {
@@ -146,6 +147,13 @@
             });
         });
         observer.observe(document.documentElement, { attributes: true });
+        state._themeObserver = observer;
+        document.addEventListener?.("htmx:beforeCleanupElement", (event) => {
+            const elt = event?.detail?.elt || event?.target;
+            if (elt && (elt.classList?.contains("ammonly-map-layout") || elt.querySelector?.(".ammonly-map-layout"))) {
+                observer.disconnect();
+            }
+        }, { once: true });
     }
 
     /**

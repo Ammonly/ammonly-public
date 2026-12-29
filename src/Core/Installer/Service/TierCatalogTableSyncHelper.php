@@ -61,25 +61,19 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
         self::syncCacheScope($pdo);
         self::$columnCache = [];
         self::$columnDefaultCache = [];
-        try {
-            $stmt = $pdo->query('SELECT TABLE_NAME, COLUMN_NAME, EXTRA, COLUMN_DEFAULT FROM information_schema.COLUMNS '
-                . 'WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME, ORDINAL_POSITION');
-            foreach ($stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [] as $row) {
-                if (!is_array($row) || stripos((string) ($row['EXTRA'] ?? ''), 'GENERATED') !== false) {
-                    continue;
-                }
-                [$tbl, $col] = [(string) ($row['TABLE_NAME'] ?? ''), (string) ($row['COLUMN_NAME'] ?? '')];
-                if ($tbl !== '' && $col !== '') {
-                    self::$columnCache[$tbl][] = $col;
-                    $def = $row['COLUMN_DEFAULT'] ?? null;
-                    self::$columnDefaultCache[$tbl][strtolower($col)] = $def !== null ? (string) $def : null;
-                }
-            }
-            self::$allMysqlColumnsPreloaded = true;
-        } catch (PDOException $e) {
-            error_log('TierPhysicalTableSynchronizer preload columns error: ' . $e->getMessage());
-            [self::$columnCache, self::$columnDefaultCache, self::$allMysqlColumnsPreloaded] = [[], [], false];
+        $preloaded = \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::preloadAllNonGeneratedColumns($pdo);
+        if ($preloaded === []) {
+            self::$allMysqlColumnsPreloaded = false;
+
+            return;
         }
+        foreach ($preloaded as $tbl => $meta) {
+            self::$columnCache[$tbl] = $meta['columns'];
+            foreach ($meta['defaults'] as $col => $def) {
+                self::$columnDefaultCache[$tbl][strtolower($col)] = $def;
+            }
+        }
+        self::$allMysqlColumnsPreloaded = true;
     }
 
     public static function upsertCatalogTable(PDO $pdo, string $source, string $target): void
@@ -98,7 +92,8 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
         [$qSrc, $qDst] = [SqlIdentifierValidator::quote($safeSource), SqlIdentifierValidator::quote($safeTarget)];
         $cols = implode(', ', array_map(static fn(string $c): string => SqlIdentifierValidator::quote($c), $names));
         $preserved = (str_ends_with($safeSource, 'core_view_template_records')
-            || str_ends_with($safeSource, 'core_language_records')) ? ['id', 'is_default', 'is_active'] : ['id'];
+            || str_ends_with($safeSource, 'core_language_records'))
+            ? ['id', 'is_default', 'special_access', 'is_active'] : ['id'];
         $updateCols = array_values(array_filter($names, static fn(string $c): bool => !in_array($c, $preserved, true)));
         if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
             self::upsertCatalogTableSqlite($pdo, $qSrc, $qDst, $names, $cols, $updateCols);
@@ -275,34 +270,15 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
     /** @return list<string> */
     private static function fetchNonGeneratedColumns(PDO $pdo, string $tableName): array
     {
-        $quotedTable = SqlIdentifierValidator::quote($tableName);
-        try {
-            if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
-                $stmt = $pdo->query("PRAGMA table_info({$quotedTable})");
-                $rows = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
-
-                return array_values(array_filter(array_map(
-                    static fn(array $r): string => (string) ($r['name'] ?? ''),
-                    $rows
-                )));
+        $cols = \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::getFullTableColumns($pdo, $tableName);
+        $names = [];
+        foreach ($cols as $col) {
+            if (stripos($col['extra'], 'GENERATED') === false && $col['name'] !== '') {
+                $names[] = $col['name'];
             }
-            $stmt = $pdo->query("SHOW COLUMNS FROM {$quotedTable}");
-            $names = [];
-            foreach ($stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [] as $row) {
-                if (is_array($row) && stripos((string) ($row['Extra'] ?? ''), 'GENERATED') === false) {
-                    $field = (string) ($row['Field'] ?? ($row[0] ?? ''));
-                    if ($field !== '') {
-                        $names[] = $field;
-                    }
-                }
-            }
-
-            return $names;
-        } catch (PDOException $e) {
-            error_log('TierPhysicalTableSynchronizer column resolve error: ' . $e->getMessage());
-
-            return [];
         }
+
+        return $names;
     }
 
     /** Returns an optional SQL WHERE filter restricting catalog replication to the target tier. */
@@ -326,9 +302,9 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
         }
         $isCustom = $isWorkload && ($desc !== null
             ? $desc->isExtensionTier
-            : !in_array($tierName, ['panel', 'helpdesk', 'crm', 'shop'], true));
+            : !in_array($tierName, ['panel', 'workspace', 'cms'], true));
         if ($isCustom) {
-            $clauses[] = "`target_tiers` = 'panel,helpdesk,crm,shop'";
+            $clauses[] = "`target_tiers` = 'panel,workspace,cms'";
             if (str_contains($cols, '`category`')) {
                 $clauses[] = "(`category` = 'ai_llm' AND `target_tiers` != 'panel')";
             }
@@ -377,17 +353,8 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
     /** @return array<string, bool> */
     private static function loadBaseTableSet(PDO $pdo): array
     {
-        try {
-            $query = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
-                ? "SELECT name FROM sqlite_master WHERE type = 'table'"
-                : "SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'";
-            $stmt = $pdo->query($query);
+        $names = \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::listTables($pdo, 'BASE TABLE');
 
-            return array_fill_keys($stmt !== false ? $stmt->fetchAll(PDO::FETCH_COLUMN, 0) : [], true);
-        } catch (PDOException $e) {
-            error_log('TierPhysicalTableSynchronizer table check error: ' . $e->getMessage());
-
-            return [];
-        }
+        return array_fill_keys($names, true);
     }
 }

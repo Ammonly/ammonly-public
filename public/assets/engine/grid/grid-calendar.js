@@ -167,7 +167,7 @@
             },
             hiddenDays: utils?.getHiddenDaysForMode(savedDaysMode) || [],
             firstDay: 1,
-            timeZone: utils?.resolveCalendarTimeZone?.(workspace) || "Europe/Warsaw",
+            timeZone: utils?.resolveCalendarTimeZone?.(workspace) || "UTC",
             slotMinTime: "07:00:00",
             slotMaxTime: "21:00:00",
             scrollTime: utils?.resolveUserScrollTime?.() || "08:00:00",
@@ -178,7 +178,7 @@
             editable: true,
             selectable: true,
             nowIndicator: true,
-            locale: (document.documentElement?.lang || "pl").slice(0, 2).toLowerCase(),
+            locale: (document.documentElement?.lang || "en").slice(0, 2).toLowerCase(),
             buttonText: {
                 today: __t("Today"),
                 month: __t("Month"),

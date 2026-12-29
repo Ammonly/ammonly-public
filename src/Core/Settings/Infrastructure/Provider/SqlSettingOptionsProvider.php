@@ -15,6 +15,7 @@ use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Settings\Domain\Contract\SettingOptionsProviderInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 use PDOException;
 
@@ -32,14 +33,16 @@ final readonly class SqlSettingOptionsProvider implements SettingOptionsProvider
     ) {
         $trimmed = trim((string) ($tablePrefix ?? ''));
         $candidate = $trimmed !== '' ? rtrim($trimmed, '_') . '_' : (new TierPrefixResolver())->resolvePrefix();
-        $this->tablePrefix = preg_match('/^[a-z]+_$/', $candidate) === 1 ? $candidate : AppTier::panel()->prefix();
+        $this->tablePrefix = TierRegistry::isValidPrefix($candidate)
+            ? $candidate
+            : AppTier::controlPlane()->prefix();
     }
 
     /** {@inheritdoc} */
     public function getCurrencyOptions(): array
     {
         if ($this->pdo !== null && SqlModuleCatalogReader::isRealDriver($this->pdo)) {
-            foreach (array_unique([$this->tablePrefix, AppTier::crm()->prefix(), AppTier::panel()->prefix()]) as $pfx) {
+            foreach (array_unique([$this->tablePrefix, ...TierRegistry::prefixes()]) as $pfx) {
                 $rows = $this->queryActiveCurrencies($this->pdo, $pfx . 'mod_currencies_records');
                 if ($rows !== []) {
                     return $rows;
@@ -56,7 +59,7 @@ final readonly class SqlSettingOptionsProvider implements SettingOptionsProvider
     public function getLanguageOptions(): array
     {
         if ($this->pdo !== null && SqlModuleCatalogReader::isRealDriver($this->pdo)) {
-            foreach (array_unique([AppTier::panel()->prefix(), $this->tablePrefix]) as $pfx) {
+            foreach (array_unique([AppTier::controlPlane()->prefix(), $this->tablePrefix]) as $pfx) {
                 $rows = $this->queryActiveLanguages($this->pdo, $pfx . 'core_language_records');
                 if ($rows !== []) {
                     return $rows;
@@ -86,7 +89,7 @@ final readonly class SqlSettingOptionsProvider implements SettingOptionsProvider
 
     public function hasActiveModules(array $moduleNames, string $tierCode, string $targetPrefix = ''): bool
     {
-        $defaultActive = in_array(strtolower(trim($tierCode)), ['panel', 'crm', 'shop'], true);
+        $defaultActive = in_array(strtolower(trim($tierCode)), TierRegistry::names(), true);
         if ($this->pdo === null || $moduleNames === []) {
             return $defaultActive;
         }

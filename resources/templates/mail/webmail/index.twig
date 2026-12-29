@@ -21,6 +21,13 @@
                 {% include 'mail/webmail/partials/login_modal.twig' %}
             </div>
         </div>
+    {% elseif view_mode == 'mfa_locked' %}
+        {# Mailbox requires session 2FA verification (Single-MFA Pass-Through not satisfied yet) #}
+        <div class="webmail-login-wrapper d-flex align-items-center justify-content-center flex-grow-1 p-3 p-md-4">
+            <div class="container container-tight my-auto">
+                {% include 'mail/webmail/partials/mfa_locked_card.twig' %}
+            </div>
+        </div>
     {% elseif view_mode == 'account_hub' %}
         {# User has mailboxes in CRUD: show Account Hub with autologin indicators and login forms #}
         <div class="webmail-login-wrapper d-flex align-items-center justify-content-center flex-grow-1 p-3 p-md-4">

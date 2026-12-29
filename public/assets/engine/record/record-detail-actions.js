@@ -19,11 +19,7 @@
      * @returns {string} CSRF token value or empty string.
      */
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     /**
      * Dispatches toast notification using global helper.
@@ -43,7 +39,6 @@
     }
 
     async function handleClearCache(recordId, button) {
-        const originalText = button.innerHTML;
         button.disabled = true;
         try {
             const response = await globalThis.AmmonlyApiClient.raw(
@@ -52,7 +47,6 @@
                 headers: {
                     "Content-Type": "application/json",
                     "X-CSRF-Token": getCsrfToken(),
-                    "X-Requested-With": "XMLHttpRequest",
                 },
             });
             const result = await response.json();
@@ -62,7 +56,6 @@
             notify("danger", __t("An error occurred while communicating with the server."));
         } finally {
             button.disabled = false;
-            button.innerHTML = originalText;
         }
     }
 
@@ -72,7 +65,6 @@
     }
 
     async function handleUnlockLockout(recordId, button) {
-        const originalHtml = button.innerHTML;
         button.disabled = true;
         try {
             const tier = resolveActiveTier(button);
@@ -82,7 +74,7 @@
                     method: "POST",
                     headers: {
                         "Content-Type": "application/json", "Accept": "application/json",
-                        "X-CSRF-Token": getCsrfToken(), "X-Requested-With": "XMLHttpRequest",
+                        "X-CSRF-Token": getCsrfToken(),
                         ...(tier ? { "X-Admin-Tier": tier } : {}),
                     },
                     body: JSON.stringify({ tier: tier || undefined }),
@@ -99,7 +91,6 @@
             notify("danger", __t("An error occurred while communicating with the server."));
         } finally {
             button.disabled = false;
-            button.innerHTML = originalHtml;
         }
     }
 
@@ -110,7 +101,6 @@
         const statusValue = button.dataset.statusValue ?? "";
         if (!moduleName || recordId <= 0 || !fieldKey || button.dataset.isCurrent === "1") return;
 
-        const originalHtml = button.innerHTML;
         button.disabled = true;
         try {
             const tier = resolveActiveTier(button);
@@ -121,7 +111,7 @@
                 method: "PUT",
                 headers: {
                     "Content-Type": "application/json", "Accept": "application/json",
-                    "X-CSRF-Token": getCsrfToken(), "X-Requested-With": "XMLHttpRequest",
+                    "X-CSRF-Token": getCsrfToken(),
                     ...(tier ? { "X-Admin-Tier": tier } : {}),
                 },
                 body: JSON.stringify({ [fieldKey]: statusValue }),
@@ -137,7 +127,6 @@
             notify("danger", __t("An error occurred while communicating with the server."));
         } finally {
             button.disabled = false;
-            button.innerHTML = originalHtml;
         }
     }
 
@@ -146,7 +135,6 @@
         const recordId = Number.parseInt(button.dataset.recordId || "0", 10);
         if (workflowId <= 0 || recordId <= 0) return;
 
-        const originalHtml = button.innerHTML;
         button.disabled = true;
         try {
             const url = prefixTierPath(`/api/v1/workflows/${encodeURIComponent(workflowId)}/execute-manual`);
@@ -154,7 +142,7 @@
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json", "Accept": "application/json",
-                    "X-CSRF-Token": getCsrfToken(), "X-Requested-With": "XMLHttpRequest",
+                    "X-CSRF-Token": getCsrfToken(),
                 },
                 body: JSON.stringify({ record_id: recordId }),
             });
@@ -169,7 +157,6 @@
             notify("danger", __t("An error occurred while communicating with the server."));
         } finally {
             button.disabled = false;
-            button.innerHTML = originalHtml;
         }
     }
 
@@ -179,13 +166,7 @@
      * @param {HTMLButtonElement} button Clicked action element.
      * @returns {Promise<void>}
      */
-    const prefixTierPath = (rawPath) => {
-        if (globalThis.AmmonlyUtils?.prefixPath) {
-            return globalThis.AmmonlyUtils.prefixPath(rawPath);
-        }
-        const base = document.body?.dataset?.basePath || "";
-        return base && !rawPath.startsWith(`${base}/`) ? `${base}${rawPath}` : rawPath;
-    };
+    const prefixTierPath = (rawPath) => globalThis.AmmonlyUtils.prefixPath(rawPath);
 
     const SALES_CONVERSION_ROUTES = {
         "inquiry-convert-to-opportunity": (id) => prefixTierPath(`/inquiries/${id}/convert-to-opportunity`),
@@ -202,7 +183,6 @@
      * @returns {Promise<void>}
      */
     async function handleSalesConversion(endpoint, button) {
-        const originalHtml = button.innerHTML;
         button.disabled = true;
 
         try {
@@ -212,7 +192,6 @@
                     Accept: "application/json",
                     "Content-Type": "application/json",
                     "X-CSRF-Token": getCsrfToken(),
-                    "X-Requested-With": "XMLHttpRequest",
                 },
                 body: JSON.stringify({}),
             });
@@ -232,7 +211,6 @@
             notify("danger", __t("An error occurred while communicating with the server."));
         } finally {
             button.disabled = false;
-            button.innerHTML = originalHtml;
         }
     }
 

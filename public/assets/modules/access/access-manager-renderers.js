@@ -83,7 +83,7 @@
         const privHtml = renderRadioCell(m.name, "private", m.access_level, true);
         const rulesHtml = renderRulesCellContent(m);
 
-        tr.innerHTML = `
+        globalThis.AmmonlyDom.setSanitizedHtml(tr, `
             <td class="text-start ps-3">
                 <div class="d-flex align-items-center gap-2">
                     <span class="avatar avatar-xs bg-primary-subtle text-primary rounded">
@@ -101,7 +101,7 @@
             <td class="text-center">${pubDelHtml}</td>
             <td class="text-center">${privHtml}</td>
             <td class="text-center pe-3 rules-cell" data-module="${safeName}">${rulesHtml}</td>
-        `;
+        `);
         return tr;
     }
 

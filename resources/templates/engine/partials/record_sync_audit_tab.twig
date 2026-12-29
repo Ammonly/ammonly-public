@@ -1,9 +1,9 @@
 {# For full copyright and license information, please see the LICENSE.md file. #}
 {#
   @file resources/templates/engine/partials/record_sync_audit_tab.twig
-  @description Live Synchronization Audit & Sub-Entity Gate Control Tab for CRM and Helpdesk records.
-  @var string tier            Active tier ('crm' or 'helpdesk').
-  @var string opposite_tier   Counterpart tier ('helpdesk' or 'crm').
+  @description Live Synchronization Audit & Sub-Entity Gate Control Tab across registered workload tiers.
+  @var string tier            Active tier slug.
+  @var string opposite_tier   Counterpart tier slug.
   @var string module_name     Active module machine name (e.g. 'tickets').
   @var int    record_id       Primary key ID of the record.
   @var bool   is_sync_enabled Whether synchronization is enabled on this master record.
@@ -98,9 +98,7 @@
                     {{ 'Sub-Entity Synchronization Control (Comments, Documents, Linked Emails)'|trans }}
                 </span>
                 <span class="badge bg-blue-lt text-blue">
-                    {{ tier == 'helpdesk'
-                        ? 'Default: Enabled (Helpdesk -> CRM)'|trans
-                        : 'Default: Manual selection in CRM'|trans }}
+                    {{ ('Synchronization: ' ~ (tier|upper) ~ ' ⮂ ' ~ (opposite_tier|upper)) }}
                 </span>
             </div>
             <div class="card-body p-0">

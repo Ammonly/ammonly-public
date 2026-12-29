@@ -9,10 +9,12 @@ namespace App\Core\Engine\Infrastructure\Metadata;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Domain\Model\UiTypeId;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 use PDOException;
 
@@ -119,9 +121,10 @@ final class SqlRelationCatalogReader implements ResettableCacheInterface
         }
         $valid = [];
         try {
+            $polyId = UiTypeId::RelationPolymorphic->value;
             $stmt = $pdo->prepare(
                 'SELECT `field_key` FROM ' . SqlIdentifierValidator::quote($fTable)
-                . ' WHERE `module_id` = :m AND `uitype_id` = 7008 ORDER BY `sort_order` ASC, `id` ASC'
+                . " WHERE `module_id` = :m AND `uitype_id` = {$polyId} ORDER BY `sort_order` ASC, `id` ASC"
             );
             $stmt->execute([':m' => $moduleId]);
             foreach (($stmt->fetchAll(PDO::FETCH_COLUMN) ?: []) as $raw) {
@@ -244,8 +247,9 @@ final class SqlRelationCatalogReader implements ResettableCacheInterface
     private static function normalizePrefix(string $prefix): string
     {
         $trimmed = trim($prefix);
-        $candidate = $trimmed !== '' ? rtrim($trimmed, '_') . '_' : AppTier::panel()->prefix();
+        $fallback = AppTier::controlPlane()->prefix();
+        $candidate = $trimmed !== '' ? rtrim($trimmed, '_') . '_' : $fallback;
 
-        return preg_match('/^[a-z]+_$/', $candidate) === 1 ? $candidate : AppTier::panel()->prefix();
+        return TierRegistry::isValidPrefix($candidate) ? $candidate : $fallback;
     }
 }

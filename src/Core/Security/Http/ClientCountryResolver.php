@@ -9,8 +9,8 @@ namespace App\Core\Security\Http;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Modules\Map\Application\Service\IpGeolocationService;
-use App\Modules\Map\Infrastructure\GeoIp\MaxMindMmdbReader;
+use App\Modules\Workspace\Desk\Maps\Application\Service\IpGeolocationService;
+use App\Modules\Workspace\Desk\Maps\Infrastructure\GeoIp\MaxMindMmdbReader;
 use PDO;
 use Psr\Http\Message\ServerRequestInterface;
 

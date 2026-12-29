@@ -53,16 +53,16 @@
     <div class="sf-studio-field">
         <div class="form-label small fw-semibold mb-1 d-flex align-items-center gap-1.5">
             <i class="bi bi-list-ol text-primary" aria-hidden="true"></i>
-            <span>{{ 'sf_studio_home_order_label'|trans('shop')
+            <span>{{ 'sf_studio_home_order_label'|trans('cms')
                 |default('Homepage Section Order & Visibility') }}</span>
         </div>
         <div class="form-text extra-small text-secondary mb-2">
-            {{ 'sf_studio_home_order_hint'|trans('shop')
+            {{ 'sf_studio_home_order_hint'|trans('cms')
                 |default('Reorder homepage blocks with Move Up / Move Down or toggle visibility.') }}
         </div>
         <div id="sf-cust-home-sections" class="sf-studio-sections-list d-flex flex-column gap-1.5"
              role="list"
-             aria-label="{{ 'sf_studio_home_order_label'|trans('shop')
+             aria-label="{{ 'sf_studio_home_order_label'|trans('cms')
                  |default('Homepage Section Order & Visibility')|e('html_attr') }}">
         </div>
     </div>
@@ -72,10 +72,10 @@
             <i class="bi bi-building-check text-primary fs-4 mt-0.5 flex-shrink-0" aria-hidden="true"></i>
             <div class="min-w-0">
                 <div class="small fw-semibold text-body">
-                    {{ 'sf_studio_identity_title'|trans('shop')|default('Storefront Identity & Logo') }}
+                    {{ 'sf_studio_identity_title'|trans('cms')|default('Storefront Identity & Logo') }}
                 </div>
                 <p class="extra-small text-secondary mb-2 mt-1">
-                    {{ 'sf_studio_identity_desc'|trans('shop')
+                    {{ 'sf_studio_identity_desc'|trans('cms')
                         |default('Storefront Logo, Company Name, Address, and Registration Data '
                             ~ '(NIP / KRS / REGON / IBAN) are loaded dynamically from the Structure record '
                             ~ 'marked is_storefront_default = 1, or the top root node in Shop Structure.') }}
@@ -83,7 +83,7 @@
                 <a href="{{ structure_url|e('html_attr') }}"
                    class="btn btn-sm btn-outline-primary py-1 px-2 extra-small">
                     <i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>
-                    <span>{{ 'sf_studio_identity_link'|trans('shop')
+                    <span>{{ 'sf_studio_identity_link'|trans('cms')
                         |default('Manage in Organization Structure') }}</span>
                 </a>
             </div>
@@ -94,13 +94,13 @@
         <label class="form-label small fw-semibold mb-1 d-flex align-items-center gap-1.5"
                for="sf-cust-favicon">
             <i class="bi bi-app-indicator text-primary" aria-hidden="true"></i>
-            <span>{{ 'sf_studio_favicon_label'|trans('shop')|default('Local Favicon Path') }}</span>
+            <span>{{ 'sf_studio_favicon_label'|trans('cms')|default('Local Favicon Path') }}</span>
         </label>
         <input type="text" id="sf-cust-favicon" class="form-control form-control-sm font-monospace"
                maxlength="255" placeholder="/assets/images/brand/favicon.ico"
                aria-describedby="sf-cust-favicon-hint sf-cust-favicon-error">
         <div id="sf-cust-favicon-hint" class="form-text extra-small text-secondary mt-1">
-            {{ 'sf_studio_favicon_hint'|trans('shop')
+            {{ 'sf_studio_favicon_hint'|trans('cms')
                 |default('Relative local path only (e.g. /assets/images/brand/favicon.ico). External URLs blocked.') }}
         </div>
         <div id="sf-cust-favicon-error" class="invalid-feedback extra-small" role="alert"></div>

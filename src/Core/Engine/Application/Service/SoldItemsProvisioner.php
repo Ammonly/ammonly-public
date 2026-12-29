@@ -29,7 +29,7 @@ final readonly class SoldItemsProvisioner
         ?string $tablePrefix = null,
         ?SqlSoldItemsProvisioningRepository $repository = null,
     ) {
-        $this->tablePrefix = $tablePrefix ?? AppTier::crm()->prefix();
+        $this->tablePrefix = $tablePrefix ?? AppTier::workspace()->prefix();
         $this->repository = $repository ?? new SqlSoldItemsProvisioningRepository();
     }
 

@@ -8,8 +8,6 @@ namespace App\Core\Engine\Domain\Model;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Domain\Model\RecordStatus;
-
 /**
  * Filter Metadata Value Object.
  *

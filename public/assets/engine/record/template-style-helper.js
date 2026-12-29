@@ -40,17 +40,17 @@
         ]}
     ];
 
-    const VIEW_TYPE_PREVIEW_URLS = {
-        'shop_cart': '/shop/cart?tp=1',
-        'shop_checkout': '/shop/checkout?tp=1',
-        'shop_order_confirmation': '/shop/checkout?tp=1',
-        'shop_product': '/shop/products?tp=1',
-        'shop_category': '/shop/categories?tp=1',
-        'shop_catalog': '/shop/products?tp=1',
-        'single_article': '/shop/pages?tp=1',
-        'category_blog': '/shop/pages?tp=1',
-        'category_list': '/shop/pages?tp=1',
-        'featured_articles': '/shop/featured?tp=1'
+    const resolveCmsBase = () => {
+        const b = globalThis.AmmonlyUtils?.resolveTierBasePath?.('cms', '/cms');
+        return typeof b === 'string' ? b : '/cms';
+    };
+    const resolveCmsHome = () => resolveCmsBase() || '/';
+    const VIEW_TYPE_PREVIEW_SUFFIXES = {
+        'cms_cart': '/cart?tp=1', 'cms_checkout': '/checkout?tp=1',
+        'cms_order_confirmation': '/checkout?tp=1', 'cms_product': '/products?tp=1',
+        'cms_category': '/categories?tp=1', 'cms_catalog': '/products?tp=1',
+        'single_article': '/pages?tp=1', 'category_blog': '/pages?tp=1',
+        'category_list': '/pages?tp=1', 'featured_articles': '/featured?tp=1'
     };
 
     function t(key, fallback) {
@@ -94,41 +94,33 @@
     function parseSchemaArray(raw) {
         const trimmed = String(raw || '').trim();
         if (trimmed === '') return [];
-        try {
-            const parsed = JSON.parse(trimmed);
-            return Array.isArray(parsed) ? parsed : [];
-        } catch {
-            return [];
-        }
+        try { const parsed = JSON.parse(trimmed); return Array.isArray(parsed) ? parsed : []; } catch { return []; }
     }
-
     function buildBooleanSchemaCol(def, cfg, onChange) {
-        const col = document.createElement('div');
-        col.className = 'col-sm-6 col-md-4';
-        const label = document.createElement('label');
-        label.className = 'form-check form-switch mb-0 small mt-2';
-        const cb = document.createElement('input');
-        cb.type = 'checkbox';
-        cb.className = 'form-check-input';
-        cb.checked = cfg[def.name] === undefined ? Boolean(def.default) : Boolean(cfg[def.name]);
+        const col = Object.assign(document.createElement('div'), { className: 'col-sm-6 col-md-4' });
+        const label = Object.assign(document.createElement('label'), {
+            className: 'form-check form-switch mb-0 small mt-2',
+        });
+        const cb = Object.assign(document.createElement('input'), {
+            type: 'checkbox', className: 'form-check-input',
+            checked: cfg[def.name] === undefined ? Boolean(def.default) : Boolean(cfg[def.name]),
+        });
         cb.addEventListener('change', onChange);
-        const span = document.createElement('span');
-        span.className = 'form-check-label';
-        span.textContent = String(def.label || def.name);
+        const span = Object.assign(document.createElement('span'), {
+            className: 'form-check-label', textContent: String(def.label || def.name),
+        });
         label.append(cb, span);
         col.appendChild(label);
         return { col, meta: { type: 'boolean', el: cb } };
     }
-
     function buildSelectInput(options) {
-        const sel = document.createElement('select');
-        sel.className = 'form-select form-select-sm';
+        const sel = Object.assign(document.createElement('select'), { className: 'form-select form-select-sm' });
         for (const optDef of (Array.isArray(options) ? options : [])) {
-            const opt = document.createElement('option');
             const isTuple = Array.isArray(optDef);
-            opt.value = String(isTuple ? optDef[0] : (optDef?.value ?? ''));
-            opt.textContent = String(isTuple ? optDef[1] : (optDef?.label ?? opt.value));
-            sel.appendChild(opt);
+            const val = String(isTuple ? optDef[0] : (optDef?.value ?? ''));
+            sel.appendChild(Object.assign(document.createElement('option'), {
+                value: val, textContent: String(isTuple ? optDef[1] : (optDef?.label ?? val)),
+            }));
         }
         return sel;
     }
@@ -173,22 +165,17 @@
     }
 
     function createActionLink(label, tooltip, cls) {
-        const link = document.createElement('a');
-        link.className = cls;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        link.textContent = label;
+        const link = Object.assign(document.createElement('a'), {
+            className: cls, target: '_blank', rel: 'noopener noreferrer', textContent: label,
+        });
         link.setAttribute('aria-label', tooltip);
         link.setAttribute('title', tooltip);
         return link;
     }
 
     function initTemplateStyleCustomizer(root) {
-        const jsonInput = findInput(root, 'style_config_json');
-        const viewTypeInput = findInput(root, 'view_type');
-        if (!jsonInput || !viewTypeInput || jsonInput.dataset.tplStyleBound === '1') {
-            return;
-        }
+        const [jsonInput, viewTypeInput] = [findInput(root, 'style_config_json'), findInput(root, 'view_type')];
+        if (!jsonInput || !viewTypeInput || jsonInput.dataset.tplStyleBound === '1') return;
         jsonInput.dataset.tplStyleBound = '1';
 
         const wrapper = jsonInput.closest('[data-field-wrapper], .col-md-6, .col-12, .mb-3');
@@ -215,37 +202,30 @@
         const themePreviewLbl = t('tpl.live_storefront_preview', 'Preview Storefront Theme');
         const themePreviewBtn = createActionLink(themePreviewLbl, themePreviewLbl, 'btn btn-sm btn-primary d-none');
 
-        const inlineIframeBtn = document.createElement('button');
-        inlineIframeBtn.type = 'button';
-        inlineIframeBtn.className = 'btn btn-sm btn-outline-secondary d-none';
-        inlineIframeBtn.textContent = t('tpl.toggle_inline_preview', 'Inline Live Preview');
-
-        const rawJsonBtn = document.createElement('button');
-        rawJsonBtn.type = 'button';
-        rawJsonBtn.className = 'btn btn-sm btn-ghost-secondary';
-        rawJsonBtn.textContent = t('tpl.toggle_raw_json', 'Advanced JSON');
+        const inlineIframeBtn = Object.assign(document.createElement('button'), {
+            type: 'button', className: 'btn btn-sm btn-outline-secondary d-none',
+            textContent: t('tpl.toggle_inline_preview', 'Inline Live Preview'),
+        });
+        const rawJsonBtn = Object.assign(document.createElement('button'), {
+            type: 'button', className: 'btn btn-sm btn-ghost-secondary',
+            textContent: t('tpl.toggle_raw_json', 'Advanced JSON'),
+        });
 
         btnGroup.append(previewBtn, themePreviewBtn, inlineIframeBtn, rawJsonBtn);
         headerRow.append(title, btnGroup);
         panel.appendChild(headerRow);
 
-        const selectsRow = document.createElement('div');
-        selectsRow.className = 'row g-2 mb-2.5';
+        const selectsRow = Object.assign(document.createElement('div'), { className: 'row g-2 mb-2.5' });
         const selects = {};
         for (const sf of SELECT_FIELDS) {
-            const col = document.createElement('div');
-            col.className = 'col-sm-6 col-md-4';
-            const lbl = document.createElement('label');
-            lbl.className = 'form-label extra-small fw-semibold mb-1';
-            lbl.textContent = sf.label;
-            const sel = document.createElement('select');
-            sel.className = 'form-select form-select-sm';
+            const col = Object.assign(document.createElement('div'), { className: 'col-sm-6 col-md-4' });
+            const lbl = Object.assign(document.createElement('label'), {
+                className: 'form-label extra-small fw-semibold mb-1', textContent: sf.label,
+            });
+            const sel = Object.assign(document.createElement('select'), { className: 'form-select form-select-sm' });
             sel.dataset.styleSelectKey = sf.key;
             for (const [val, text] of sf.options) {
-                const opt = document.createElement('option');
-                opt.value = val;
-                opt.textContent = text;
-                sel.appendChild(opt);
+                sel.appendChild(Object.assign(document.createElement('option'), { value: val, textContent: text }));
             }
             col.append(lbl, sel);
             selectsRow.appendChild(col);
@@ -300,7 +280,7 @@
         inlineIframeBtn.addEventListener('click', function () {
             iframeWrap.classList.toggle('d-none');
             if (!iframeWrap.classList.contains('d-none')) {
-                iframe.src = themePreviewBtn.href || '/shop';
+                iframe.src = themePreviewBtn.href || resolveCmsHome();
             }
         });
 
@@ -319,26 +299,30 @@
             const isTierShell = viewType === 'tier_shell';
             const isValidCode = /^[a-z0-9_.-]{2,80}$/i.test(cleanCode);
             selectsRow.classList.toggle('d-none', !isSfTheme);
+            const cmsBase = resolveCmsBase();
+            const cmsHome = resolveCmsHome();
             if (isSfTheme && isValidCode) {
                 const qs = buildStorefrontPreviewQs(cleanCode);
-                previewBtn.href = `/shop?${qs}&tp=1`;
-                themePreviewBtn.href = `/shop?${qs}`;
+                previewBtn.href = `${cmsHome}?${qs}&tp=1`;
+                themePreviewBtn.href = `${cmsHome}?${qs}`;
                 themePreviewBtn.className = 'btn btn-sm btn-primary';
                 inlineIframeBtn.className = 'btn btn-sm btn-outline-secondary';
-                if (!iframeWrap.classList.contains('d-none')) iframe.src = `/shop?${qs}`;
+                if (!iframeWrap.classList.contains('d-none')) iframe.src = `${cmsHome}?${qs}`;
                 return;
             }
             if (isTierShell && isValidCode) {
-                const basePath = document.body?.dataset?.basePath || '';
-                const dashUrl = `${basePath}/dashboard?theme=${encodeURIComponent(cleanCode)}`;
+                const dashUrl = globalThis.AmmonlyUtils.prefixPath(
+                    `/dashboard?theme=${encodeURIComponent(cleanCode)}`
+                );
                 previewBtn.href = `${dashUrl}&tp=1`;
                 themePreviewBtn.href = dashUrl;
                 themePreviewBtn.className = 'btn btn-sm btn-primary';
                 inlineIframeBtn.className = 'btn btn-sm btn-outline-secondary';
                 return;
             }
-            previewBtn.href = VIEW_TYPE_PREVIEW_URLS[viewType] || '/shop?tp=1';
-            themePreviewBtn.href = '/shop';
+            const suffix = VIEW_TYPE_PREVIEW_SUFFIXES[viewType];
+            previewBtn.href = suffix ? `${cmsBase}${suffix}` : `${cmsHome}?tp=1`;
+            themePreviewBtn.href = cmsHome;
             themePreviewBtn.className = 'btn btn-sm btn-primary d-none';
             inlineIframeBtn.className = 'btn btn-sm btn-outline-secondary d-none';
         };
@@ -348,7 +332,7 @@
         const syncToJson = function () {
             const cfg = parseStyleJson(jsonInput.value);
             for (const item of TOGGLE_FIELDS) cfg[item.key] = checkboxes[item.key].checked;
-            if ((viewTypeInput.value || '') === 'storefront_theme') {
+            if ((viewTypeInput.value || '') === 'cms_theme') {
                 for (const sf of SELECT_FIELDS) {
                     if (selects[sf.key].value !== '') cfg[sf.key] = selects[sf.key].value;
                 }
@@ -378,7 +362,7 @@
                 else meta.el.value = String(cfg[paramKey]);
             }
             const viewType = viewTypeInput.value || 'single_article';
-            updatePreviewUrls(viewType, String(codeInput?.value || '').trim(), viewType === 'storefront_theme');
+            updatePreviewUrls(viewType, String(codeInput?.value || '').trim(), viewType === 'cms_theme');
         };
 
         Object.values(checkboxes).forEach((el) => el.addEventListener('change', syncToJson));

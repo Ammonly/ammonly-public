@@ -23,7 +23,7 @@ use PDO;
 use PDOException;
 
 /**
- * SQL repository managing `p_core_tiers` topology state and `<prefix>core_api_key_records` cluster tokens.
+ * SQL repository managing control-plane `core_tiers` topology state and `<prefix>core_api_key_records` cluster tokens.
  *
  * @package App\Core\Tier\Infrastructure\Repository
  */
@@ -31,10 +31,8 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
 {
     private const string WHERE_ID_CLAUSE = 'WHERE `id` = :id';
 
-    public function __construct(
-        private ?PDO $pdo = null,
-        private ?string $rootDir = null,
-    ) {
+    public function __construct(private ?PDO $pdo = null, private ?string $rootDir = null)
+    {
     }
 
     private static function updateTiersPrefix(): string
@@ -42,9 +40,7 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
         return 'UPDATE ' . SqlIdentifierValidator::quote(AppTier::controlPlaneTiersTable()) . ' ';
     }
 
-    /**
-     * Resolves a tier-scoped repository using `InstallerConfigLoader` when local installation markers exist.
-     */
+    /** Resolves a tier-scoped repository using `InstallerConfigLoader` when local installation markers exist. */
     public static function createDefault(?string $basePath = null, ?AppTier $defaultTier = null): self
     {
         $tier = $defaultTier ?? AppTier::from('panel');
@@ -54,16 +50,13 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
             || is_file($root . '/storage/installed.lock')
             || is_file($root . '/storage/installer.local.php')
             || is_file($root . '/storage/installer.local.' . $tier->value . '.php');
-
         if (!$isInstalled) {
             return new self(null);
         }
 
         try {
             $dbParams = InstallerConfigLoader::resolveTierDbConfig($tier);
-            $pdo = (new MultiDbRouter(['default' => $dbParams]))->getConnection('default');
-
-            return new self($pdo, $root);
+            return new self((new MultiDbRouter(['default' => $dbParams]))->getConnection('default'), $root);
         } catch (Exception) {
             return new self(null, $root);
         }
@@ -74,14 +67,12 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
         if (!$this->pdo instanceof PDO) {
             return [];
         }
-
         $controlTable = AppTier::controlPlaneTiersTable();
         $defaultTables = array_values(array_unique([
             $controlTable,
             ...array_map(static fn(string $pfx): string => $pfx . 'core_tiers', TierRegistry::prefixes($this->rootDir)),
         ]));
         $tables = $targetTier !== null ? [$targetTier->coreTable('tiers'), $controlTable] : $defaultTables;
-
         foreach ($tables as $table) {
             $rows = $this->trySelectFromTable($table);
             if ($rows !== []) {
@@ -102,37 +93,45 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
         $rawTable = $storageTier->prefix() . 'core_api_key_records';
         $table = SqlIdentifierValidator::quote($rawTable);
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $rawTable);
-        $hasSysCols = isset($cols['api_plane'], $cols['ownership_mode'], $cols['is_system_account']);
-        $startedTx = !$this->pdo->inTransaction();
-        if ($startedTx) {
-            $this->pdo->beginTransaction();
-        }
+        $startedTx = !$this->pdo->inTransaction() && $this->pdo->beginTransaction();
         try {
             $this->pdo->prepare("DELETE FROM {$table} WHERE `name` = :name")->execute([':name' => $keyName]);
             $safeOwner = ($ownerId !== null && $ownerId > 0) ? $ownerId : null;
-            $sysCols = $hasSysCols ? '`api_plane`, `ownership_mode`, `is_system_account`, ' : '';
-            $sysVals = $hasSysCols ? "'system', 'user', 1, " : '';
-            $insStmt = $this->pdo->prepare(
-                "INSERT INTO {$table} (`name`, {$sysCols}`key_prefix`, `key_hash`, `scopes`, `rate_limit`, "
-                . '`is_active`, `tier_id`, `created_by`, `owner`) '
-                . "VALUES (:name, {$sysVals}:prefix, :hash, :scopes, 1000, 1, :tier_id, :created_by, :owner)"
-            );
+            $insStmt = $this->pdo->prepare(self::buildClusterApiKeyInsertSql($table, $cols));
             $insStmt->execute([
                 ':name' => $keyName, ':prefix' => substr($rawBearerToken, 0, 12),
                 ':hash' => hash('sha256', $rawBearerToken),
-                ':scopes' => json_encode($scopes !== [] ? array_values($scopes) : ['*'], JSON_THROW_ON_ERROR),
+                ':scopes' => json_encode(self::normalizeScopes($scopes), JSON_THROW_ON_ERROR),
                 ':tier_id' => $actorTierId ?? $storageTier->tierId(),
                 ':created_by' => $safeOwner, ':owner' => $safeOwner,
             ]);
-            if ($startedTx) {
-                $this->pdo->commit();
-            }
+            if ($startedTx) { $this->pdo->commit(); }
         } catch (PDOException $e) {
-            if ($startedTx && $this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
+            if ($startedTx && $this->pdo->inTransaction()) { $this->pdo->rollBack(); }
             throw $e;
         }
+    }
+
+    /** @param list<string> $scopes @return list<string> */
+    private static function normalizeScopes(array $scopes): array
+    {
+        return $scopes !== [] ? array_values($scopes) : ['*'];
+    }
+
+    /** @param array<string, mixed> $cols */
+    private static function buildClusterApiKeyInsertSql(string $table, array $cols): string
+    {
+        $hasSys = isset($cols['api_plane'], $cols['ownership_mode'], $cols['is_system_account']);
+        $sysCols = $hasSys ? '`api_plane`, `ownership_mode`, `is_system_account`, ' : '';
+        $sysVals = $hasSys ? "'system', 'user', 1, " : '';
+        $actCol = ($cols === [] || isset($cols['is_active'])) ? '`is_active`, ' : '';
+        $actVal = $actCol !== '' ? '1, ' : '';
+        $saCol = isset($cols['special_access']) ? '`special_access`, ' : '';
+        $saVal = $saCol !== '' ? '1, ' : '';
+
+        return "INSERT INTO {$table} (`name`, {$sysCols}`key_prefix`, `key_hash`, `scopes`, `rate_limit`, "
+            . "{$actCol}{$saCol}`tier_id`, `created_by`, `owner`) "
+            . "VALUES (:name, {$sysVals}:prefix, :hash, :scopes, 1000, {$actVal}{$saVal}:tier_id, :created_by, :owner)";
     }
 
     public function revokeClusterApiKey(string $keyName, AppTier $storageTier): void
@@ -140,10 +139,8 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
         if (!$this->pdo instanceof PDO || trim($keyName) === '') {
             return;
         }
-
         $table = SqlIdentifierValidator::quote($storageTier->prefix() . 'core_api_key_records');
-        $del = $this->pdo->prepare("DELETE FROM {$table} WHERE `name` = :name");
-        $del->execute([':name' => $keyName]);
+        $this->pdo->prepare("DELETE FROM {$table} WHERE `name` = :name")->execute([':name' => $keyName]);
     }
 
     public function savePairedRemoteTier(AppTier $tier, array $attributes): void
@@ -160,7 +157,7 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
             . '`web_url` = :web, `api_base_url` = :api, `api_doc_url` = :doc, '
             . '`node_uuid` = :uuid, `node_fingerprint` = :fp, `node_public_key` = :pub, '
             . '`tls_cert_fingerprint` = :tls, `paired_at` = :paired, `last_heartbeat_at` = :hb, '
-            . '`is_active` = 1, `special_access` = 1 ' . self::WHERE_ID_CLAUSE
+            . '`special_access` = 1 ' . self::WHERE_ID_CLAUSE
         );
         $params = [
             ':env' => (string) ($attributes['environment'] ?? 'production'), ':mode' => 'remote',
@@ -187,14 +184,12 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
         if (!$this->pdo instanceof PDO) {
             return;
         }
-
         if ($heartbeatAt !== null) {
             $stmt = $this->pdo->prepare(
                 self::updateTiersPrefix()
                 . 'SET `pairing_status` = :status, `last_heartbeat_at` = :hb ' . self::WHERE_ID_CLAUSE
             );
             $stmt->execute([':status' => $pairingStatus, ':hb' => $heartbeatAt, ':id' => $tier->tierId()]);
-
             return;
         }
         $stmt = $this->pdo->prepare(
@@ -210,20 +205,17 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
         }
         $stmt = $this->pdo->prepare(
             self::updateTiersPrefix()
-            . "SET `topology_mode` = 'local', `pairing_status` = 'uninstalled', `is_active` = 0, `special_access` = 0, "
+            . "SET `topology_mode` = 'local', `pairing_status` = 'uninstalled', `special_access` = 0, "
             . '`node_uuid` = NULL, `node_fingerprint` = NULL, `node_public_key` = NULL, '
             . '`tls_cert_fingerprint` = NULL, `paired_at` = NULL, `last_heartbeat_at` = NULL '
             . self::WHERE_ID_CLAUSE
         );
         $stmt->execute([':id' => $tier->tierId()]);
-
         $this->revokeClusterApiKey('cluster_peer_' . $tier->value, AppTier::from('panel'));
     }
 
     public function syncInstalledTiersTopology(
-        array $enabledTiers,
-        array $tierUrls = [],
-        string $environment = 'production',
+        array $enabledTiers, array $tierUrls = [], string $environment = 'production',
     ): void {
         if (!$this->pdo instanceof PDO) {
             return;
@@ -244,24 +236,7 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
 
     public function updateTierSearchIndexing(AppTier $tier, bool $isSearchIndexable): void
     {
-        if (!$this->pdo instanceof PDO) {
-            return;
-        }
-        $flag = $isSearchIndexable ? 1 : 0;
-        $tables = array_values(array_unique([AppTier::controlPlaneTiersTable(), $tier->coreTable('tiers')]));
-        foreach ($tables as $table) {
-            $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
-            if ($cols === [] || !isset($cols['is_search_indexable'])) {
-                continue;
-            }
-            $quoted = SqlIdentifierValidator::quote($table);
-            $stmt = $this->pdo->prepare(
-                "UPDATE {$quoted} SET `is_search_indexable` = :flag " . self::WHERE_ID_CLAUSE
-            );
-            if ($stmt !== false) {
-                $stmt->execute([':flag' => $flag, ':id' => $tier->tierId()]);
-            }
-        }
+        (new SqlTierSearchPolicyRepository($this->pdo))->writeTierSearchIndexingFlag($tier, $isSearchIndexable);
     }
 
     /** @param array<string, string> $urls */
@@ -294,25 +269,21 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
             self::updateTiersPrefix()
             . 'SET `environment` = :env, `topology_mode` = :mode, `pairing_status` = :status, '
             . '`web_url` = :web, `api_base_url` = :api, `api_doc_url` = :doc, '
-            . '`is_active` = :active, `special_access` = :sa ' . self::WHERE_ID_CLAUSE
+            . '`special_access` = :sa ' . self::WHERE_ID_CLAUSE
         );
         if ($stmt !== false) {
             $stmt->execute([
                 ':env' => $environment, ':mode' => 'local',
                 ':status' => $isEnabled ? 'local_active' : 'uninstalled',
                 ':web' => $urls['web_url'], ':api' => $urls['api_base_url'], ':doc' => $urls['api_doc_url'],
-                ':active' => $isEnabled ? 1 : 0, ':sa' => $isEnabled ? 1 : 0, ':id' => $desc->id,
+                ':sa' => $isEnabled ? 1 : 0, ':id' => $desc->id,
             ]);
         }
     }
 
     /** @param array<string, string> $urls */
     private function insertNewTierTopologyRow(
-        PDO $pdo,
-        TierDescriptor $desc,
-        bool $isEnabled,
-        array $urls,
-        string $environment,
+        PDO $pdo, TierDescriptor $desc, bool $isEnabled, array $urls, string $environment,
     ): void {
         $controlTable = AppTier::controlPlaneTiersTable();
         $liveCols = SqlTableSchemaHelper::getTableColumns($pdo, $controlTable);
@@ -322,9 +293,8 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
             'subdomain_prefix' => $desc->folderName, 'environment' => $environment, 'topology_mode' => 'local',
             'pairing_status' => $isEnabled ? 'local_active' : 'uninstalled',
             'web_url' => $urls['web_url'], 'api_base_url' => $urls['api_base_url'],
-            'api_doc_url' => $urls['api_doc_url'],
-            'description' => $desc->description, 'sort_order' => $desc->id * 10,
-            'is_active' => $flag, 'special_access' => $flag, 'created_by' => 1, 'owner' => 1,
+            'api_doc_url' => $urls['api_doc_url'], 'description' => $desc->description,
+            'sort_order' => $desc->id * 10, 'special_access' => $flag, 'created_by' => 1, 'owner' => 1,
         ];
         [$cols, $placeholders, $params] = [[], [], []];
         foreach ($candidates as $col => $val) {
@@ -343,15 +313,12 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
         }
     }
 
-    /**
-     * @return list<array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     private function trySelectFromTable(string $table): array
     {
         if (!$this->pdo instanceof PDO) {
             return [];
         }
-
         $quotedTable = SqlIdentifierValidator::quote($table);
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
         $indexCol = isset($cols['is_search_indexable']) ? '`is_search_indexable`, ' : '';
@@ -359,22 +326,18 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
         $extendedSql = 'SELECT `id`, `code`, `name`, `prefix`, `subdomain_prefix`, `environment`, '
             . "`topology_mode`, `pairing_status`, {$resCol}`web_url`, `api_base_url`, `api_doc_url`, "
             . '`node_uuid`, `node_fingerprint`, `tls_cert_fingerprint`, `paired_at`, `last_heartbeat_at`, '
-            . "`description`, `sort_order`, {$indexCol}`is_active`, `special_access` "
+            . "`description`, `sort_order`, {$indexCol}`special_access` "
+            . "FROM {$quotedTable} ORDER BY `sort_order` ASC, `id` ASC";
+        $minSql = 'SELECT `id`, `code`, `name`, `prefix`, `subdomain_prefix`, `environment`, '
+            . '`web_url`, `api_base_url`, `api_doc_url`, `description`, `sort_order`, `special_access` '
             . "FROM {$quotedTable} ORDER BY `sort_order` ASC, `id` ASC";
 
-        $legacySql = 'SELECT `id`, `code`, `name`, `prefix`, `subdomain_prefix`, `environment`, '
-            . '`web_url`, `api_base_url`, `api_doc_url`, `description`, `sort_order`, `is_active` '
-            . "FROM {$quotedTable} ORDER BY `sort_order` ASC, `id` ASC";
-
-        foreach ([$extendedSql, $legacySql] as $sql) {
+        foreach ([$extendedSql, $minSql] as $sql) {
             try {
                 $stmt = $this->pdo->query($sql);
-                if ($stmt === false) {
-                    continue;
-                }
-                /** @var list<array<string, mixed>> $rows */
-                $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-                if ($rows !== []) {
+                /** @var list<array<string, mixed>>|false $rows */
+                $rows = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : false;
+                if (is_array($rows) && $rows !== []) {
                     return $rows;
                 }
             } catch (Exception) {

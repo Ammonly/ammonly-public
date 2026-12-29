@@ -17,11 +17,11 @@ use App\Core\Engine\Application\{
 };
 use App\Core\Engine\Domain\{
     Exception\PermissionDeniedException, Exception\ValidationException, Model\FieldMetadata,
-    Model\ModuleMetadata, Model\PermissionContext, Repository\InventoryRecordRepositoryInterface,
+    Model\ModuleMetadata, Model\PermissionContext, Repository\LineItemRecordRepositoryInterface,
     Service\WorkflowEngineInterface
 };
 use App\Core\Engine\Infrastructure\{
-    Repository\SqlInventoryRecordRepository, Repository\SqlMetadataRepository,
+    Repository\SqlLineItemRecordRepository, Repository\SqlMetadataRepository,
     Repository\SqlNestedSetTreeRepository, Schema\SqlTableSchemaHelper
 };
 use App\Core\Process\{
@@ -30,12 +30,12 @@ use App\Core\Process\{
 use App\Core\Search\Application\Service\SearchIndexOptimizer;
 use App\Core\Security\Password\PasswordTimingEqualizer;
 use App\Core\Settings\Domain\Service\SettingsSecretMasker;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\{Application\Service\SyncExecutionContext, Domain\Policy\SharedRecordPolicy};
 use App\Core\Tier\Domain\Service\TierRegistry;
-use App\Modules\Map\Application\Service\MapGeocodingService;
-use App\Modules\Profiles\{
-    Application\Service\ProfilePermissionService, Domain\Repository\ProfilePermissionRepositoryInterface
-};
+use App\Modules\Workspace\Desk\Maps\Application\Service\MapGeocodingService;
+use App\Modules\Panel\Identity\Profiles\Application\Service\ProfilePermissionService;
+use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
 use Exception;
 
 /** Handles record lifecycle enrichment, integration configurations, geocoding, and post-create side effects. */
@@ -53,7 +53,7 @@ final readonly class UniversalRecordLifecycleEnricher
         private ?PrefixGeneratorService $prefixGenerator = null,
         private ?MapGeocodingService $geocodingService = null,
         private ?ProfilePermissionRepositoryInterface $profileRepo = null,
-        private ?InventoryRecordRepositoryInterface $inventoryRecordRepository = null,
+        private ?LineItemRecordRepositoryInterface $lineItemRecordRepository = null,
         ?UserDefaultAvatarGenerator $avatarGenerator = null, ?SystemFieldsLifecycleHandler $fieldsHandler = null,
         ?SystemModulesLifecycleHandler $modulesHandler = null, ?PermissionGuard $permissionGuard = null
     ) {
@@ -98,11 +98,9 @@ final readonly class UniversalRecordLifecycleEnricher
         return $data;
     }
 
-    /** @param array<int, FieldMetadata> $fields @return list<string> */
     public function getAutoPrefixTargetFieldKeys(ModuleMetadata $module, array $fields): array
     {
-        return $this->prefixGenerator !== null
-            ? $this->prefixGenerator->resolveAutoTargetFieldKeys($module, $fields) : [];
+        return $this->prefixGenerator?->resolveAutoTargetFieldKeys($module, $fields) ?? [];
     }
 
     private function applyDomainModuleCreateRules(
@@ -141,7 +139,7 @@ final readonly class UniversalRecordLifecycleEnricher
         if (isset($input['items']) && is_array($input['items'])
             && $this->guard->canField($context, $module->name, 'items', 'write')
         ) {
-            $this->saveInventoryItemsIfApplicable($module, $newId, $input['items'], $context->actorUserId);
+            $this->saveLineItemsIfApplicable($module, $newId, $input['items'], $context->actorUserId);
         }
         if ($module->isContactModule() && array_key_exists('organizations', $data)) {
             $this->syncContactOrganizationRelations($newId, $data['organizations']);
@@ -155,8 +153,7 @@ final readonly class UniversalRecordLifecycleEnricher
         if (!$module->isIdentityModule() || (!isset($input['structures']) && !isset($data['structures']))
             || !$this->guard->canField($context, $module->name, 'structures', 'write')
         ) { return; }
-        $tblPrefix = TierRegistry::extractTablePrefix($module->tableName)
-            ?? (preg_match('/^([ptcshau]_)/', $module->tableName, $m) === 1 ? $m[1] : null);
+        $tblPrefix = TierRegistry::extractTablePrefix($module->tableName);
         $this->structureService->syncUserStructures($newId, $input['structures'] ?? $data['structures'], $tblPrefix);
     }
 
@@ -198,18 +195,16 @@ final readonly class UniversalRecordLifecycleEnricher
                 ->enrichUpdate($data, $input, $snapshot, $context);
         }
         MarketingRecordPayloadNormalizer::normalizeForUpdate($module, $data);
-        $tblName = $module instanceof ModuleMetadata ? $module->tableName : '';
-        $this->applyProcessEnrichment(
-            $moduleName, $tblName, isset($snapshot['id']) ? (int) $snapshot['id'] : null, $data, $snapshot
-        );
+        $tbl = $module instanceof ModuleMetadata ? $module->tableName : '';
+        $recId = isset($snapshot['id']) ? (int) $snapshot['id'] : null;
+        $this->applyProcessEnrichment($moduleName, $tbl, $recId, $data, $snapshot);
         $this->removeUnchangedPasswordFields($data, $input);
     }
 
-    /** @param array<string, mixed> $data @param array<string, mixed> $snapshot */
     private function applyProcessEnrichment(
         string $mod, string $table, ?int $recId, array &$data, array $snapshot
     ): void {
-        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($table)));
+        $prefix = TierRegistry::extractTablePrefix(strtolower($table));
         $repo = new SqlProcessMetadataRepository($this->persistence->getPdo(), $prefix);
         (new StageTransitionOrchestrator($repo))->enrichWritePayload($mod, $recId, $data, $snapshot, $prefix);
     }
@@ -267,17 +262,16 @@ final readonly class UniversalRecordLifecycleEnricher
         if (ModuleMetadata::matchesBootstrapCapability($module->name, 'widget_key_from_title')
             && trim((string) ($data['widget_key'] ?? '')) === '' && trim((string) ($data['title'] ?? '')) !== ''
         ) {
-            $data['widget_key'] = $repo->resolveUniqueCodeSlug(
-                $module->tableName, 'widget_key', (string) $data['title']
-            );
+            $title = (string) $data['title'];
+            $data['widget_key'] = $repo->resolveUniqueCodeSlug($module->tableName, 'widget_key', $title);
         }
     }
 
-    /** @param array<int, FieldMetadata> $fields @param list<string> $skipAutonumberKeys */
     private function populateAutonumberAndSharedFields(
         ModuleMetadata $module, array $fields, array &$data, array $skipAutonumberKeys = []
     ): void {
-        $prefix = strtoupper(substr($module->tableAlias !== '' ? $module->tableAlias : $module->name, 0, 3));
+        $rawSeed = $module->tableAlias !== '' ? $module->tableAlias : $module->name;
+        $prefix = strtoupper((string) preg_replace('/^([a-z0-9]{1,3}).*$/i', '$1', $rawSeed));
         foreach ($fields as $f) {
             if ($f->uitypeName === 'autonumber' && empty($data[$f->fieldKey])
                 && !in_array($f->fieldKey, $skipAutonumberKeys, true)
@@ -300,14 +294,12 @@ final readonly class UniversalRecordLifecycleEnricher
         }
     }
 
-    /** @param array<string, mixed> $data @param array<string, mixed>|null $snapshot @throws ValidationException */
     public function processIntegrationLifecycle(
         array &$data, ?array $snapshot = null, ?string $tableName = null
     ): void {
         (new IntegrationLifecyclePolicyGuard($this->persistence->getPdo()))->enforce($data, $snapshot, $tableName);
     }
 
-    /** @param array<string, mixed> $data */
     public function autoGeocodeRecordData(array &$data, ?array $snapshot = null): void
     {
         if (!empty($data['address_latitude']) && !empty($data['address_longitude'])) { return; }
@@ -324,25 +316,19 @@ final readonly class UniversalRecordLifecycleEnricher
         try {
             $points = $this->geocodingService?->searchAddress(trim(implode(' ', array_filter($parts))), 1);
             if (!empty($points[0])) {
-                $data['address_latitude'] = $points[0]->latitude;
-                $data['address_longitude'] = $points[0]->longitude;
+                [$data['address_latitude'], $data['address_longitude']] = [$points[0]->latitude, $points[0]->longitude];
             }
-        } catch (Exception $e) {
-            error_log($e->getMessage());
-        }
+        } catch (Exception $e) { error_log($e->getMessage()); }
     }
 
-    public function saveInventoryItemsIfApplicable(
+    public function saveLineItemsIfApplicable(
         ModuleMetadata $module, int $recordId, array $items, int $owner
     ): void {
         if ($module->tableName === '' || !str_ends_with($module->tableName, '_records')) { return; }
-        $invTable = (string) preg_replace('/_records$/', '_inventory', $module->tableName);
-        $invRepo = $this->inventoryRecordRepository ?? new SqlInventoryRecordRepository($this->persistence->getPdo());
-        try {
-            $invRepo->saveItems($invTable, $recordId, $items, $owner);
-        } catch (Exception $e) {
-            error_log($e->getMessage());
-        }
+        $lineTable = (string) preg_replace('/_records$/', '_line_items', $module->tableName);
+        $lineRepo = $this->lineItemRecordRepository ?? new SqlLineItemRecordRepository($this->persistence->getPdo());
+        try { $lineRepo->saveItems($lineTable, $recordId, $items, $owner); }
+        catch (Exception $e) { error_log($e->getMessage()); }
     }
 
     /** @return list<array<string, mixed>>|null */
@@ -368,11 +354,15 @@ final readonly class UniversalRecordLifecycleEnricher
             $data['password_hash'] = is_string($rawPass) && $rawPass !== ''
                 ? PasswordTimingEqualizer::hash($rawPass) : PasswordTimingEqualizer::hashRandomUnusable();
         }
-        $data['locale'] = empty($data['locale']) ? 'pl' : (string) $data['locale'];
-        $data['timezone'] = empty($data['timezone']) ? 'Europe/Warsaw' : (string) $data['timezone'];
-        $data['status'] = empty($data['status']) ? 'active' : (string) $data['status'];
         $pdo = $this->persistence->getPdo();
         $prefix = TierRegistry::extractTablePrefix(strtolower($tableName));
+        $data['locale'] = empty($data['locale'])
+            ? RuntimeSettingResolver::getString('default_locale', $pdo, $prefix, 'en')
+            : (string) $data['locale'];
+        $data['timezone'] = empty($data['timezone'])
+            ? RuntimeSettingResolver::getString('default_timezone', $pdo, $prefix, 'UTC')
+            : (string) $data['timezone'];
+        $data['status'] = empty($data['status']) ? 'active' : (string) $data['status'];
         if ($prefix === null) { return $data; }
         $cols = $tableName !== '' ? SqlTableSchemaHelper::getTableColumns($pdo, $tableName) : [];
         $defaults = DefaultUserRoleAssignmentResolver::resolve($pdo, $prefix);

@@ -20,8 +20,6 @@ use PDO;
  */
 final readonly class CanonicalCoreCatalogDiscovery
 {
-    private const int CORE_ID_CEILING = 10000;
-
     public function __construct(
         private string $projectRoot,
     ) {
@@ -54,8 +52,8 @@ final readonly class CanonicalCoreCatalogDiscovery
     }
 
     /**
-     * @param list<array{id: int, name: string, table_name: string}> $liveModules
-     * @param array<string, true>                                    $canonicalModules
+     * @param list<array{id: int, name: string, table_name: string, origin?: string}> $liveModules
+     * @param array<string, true>                                                     $canonicalModules
      * @return array<string, true>
      */
     public function collectProtectedPhysicalTables(
@@ -66,7 +64,9 @@ final readonly class CanonicalCoreCatalogDiscovery
         $protected = $this->collectExpectedDdlTables($pdo);
         $prefixes = TierRegistry::prefixes($this->projectRoot);
         foreach ($liveModules as $mod) {
-            $isActiveOrCustom = $mod['id'] >= self::CORE_ID_CEILING || isset($canonicalModules[$mod['name']]);
+            $origin = strtolower(trim((string) ($mod['origin'] ?? 'core')));
+            $isActiveOrCustom = in_array($origin, ['custom', 'extension'], true)
+                || isset($canonicalModules[$mod['name']]);
             if (!$isActiveOrCustom || $mod['table_name'] === '') {
                 continue;
             }
@@ -106,10 +106,9 @@ final readonly class CanonicalCoreCatalogDiscovery
     {
         $names = [];
         foreach (ModuleAutoRegistrar::collectModuleManifestPaths($this->projectRoot) as $mf) {
-            $raw = is_file($mf) ? (static fn(string $f): mixed => include $f)($mf) : null;
-            $name = is_array($raw) && is_string($raw['name'] ?? null) ? strtolower(trim($raw['name'])) : '';
-            if ($name !== '') {
-                $names[$name] = true;
+            $src = is_file($mf) ? (string) file_get_contents($mf) : '';
+            if (preg_match("/'name'\\s*=>\\s*'([a-z0-9_]+)'/i", $src, $m) === 1) {
+                $names[strtolower($m[1])] = true;
             }
         }
 
@@ -130,7 +129,7 @@ final readonly class CanonicalCoreCatalogDiscovery
     /** @return list<string> */
     private function extractSqlModuleNames(string $rawSql): array
     {
-        if (preg_match_all("/\(\s*\d{1,4}\s*,\s*'[a-z_]+'\s*,\s*'([a-z0-9_]+)'/i", $rawSql, $m) < 1) {
+        if (preg_match_all("/\(\s*\d+\s*,\s*'[a-z_]+'\s*,\s*'([a-z0-9_]+)'/i", $rawSql, $m) < 1) {
             return [];
         }
 
@@ -149,7 +148,9 @@ final readonly class CanonicalCoreCatalogDiscovery
             ...(glob($root . '/src/Modules/*/*/Infrastructure/Sql/*.sql') ?: []),
             ...(glob($root . '/src/Modules/*/*/*/Infrastructure/Sql/*.sql') ?: []),
             ...(glob($root . '/extensions/*/*/sql/*/*.sql') ?: []),
+            ...(glob($root . '/extensions/*/src/Modules/*/*/*/Infrastructure/Sql/*.sql') ?: []),
             ...(glob($root . '/extensions/*/src/Modules/*/*/Infrastructure/Sql/*.sql') ?: []),
+            ...(glob($root . '/extensions/*/overlay/Modules/*/*/*/Infrastructure/Sql/*.sql') ?: []),
         ], 'is_file'));
     }
 
@@ -163,7 +164,7 @@ final readonly class CanonicalCoreCatalogDiscovery
         $ids = [];
         foreach (SqlStatementSplitter::split(SqlStatementSplitter::cleanComments($raw)) as $st) {
             $isInsert = preg_match('/^\s*INSERT\s+(?:IGNORE\s+)?INTO\s+`?\w+_core_picklist_records`?/i', $st) === 1;
-            if ($isInsert && preg_match_all('/\(\s*(\d{1,4})\s*,/', $st, $pm) > 0) {
+            if ($isInsert && preg_match_all('/\(\s*(\d+)\s*,/', $st, $pm) > 0) {
                 array_push($ids, ...array_map('intval', $pm[1]));
             }
         }

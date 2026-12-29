@@ -1,0 +1,40 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/mfa_locked_card.twig
+  @description Centered 2FA verification card shown when a mailbox has Single-MFA Vault Lock enabled
+               and the current session was not established with second-factor authentication.
+#}
+<div class="card shadow-sm border">
+    <div class="card-body p-4 text-center">
+        <div class="mb-3">
+            <span class="avatar avatar-lg bg-primary-subtle text-primary rounded-circle">
+                <i class="bi bi-shield-lock-fill fs-2" aria-hidden="true"></i>
+            </span>
+        </div>
+        <h4 class="card-title mb-2">{{ 'Mailbox protected by 2FA'|trans }}</h4>
+        <p class="text-body-secondary small mb-3">
+            {{ 'Access to mailbox'|trans }}
+            <strong>{{ active_mailbox ? active_mailbox.email : '' }}</strong>
+            {{ 'webmail_pwd.mfa_locked_session_desc'|trans }}
+        </p>
+
+        <div id="webmail-mfa-unlock-status" class="mb-3"></div>
+
+        {% if active_mailbox %}
+            <form method="post"
+                  action="{{ (base_path|default('')) ~ '/htmx/mail/mfa-unlock' }}"
+                  hx-post="{{ (base_path|default('')) ~ '/htmx/mail/mfa-unlock' }}"
+                  hx-target="#webmail-mfa-unlock-status"
+                  hx-swap="innerHTML">
+                {{ csrf_field() }}
+                <input type="hidden" name="mailbox_id" value="{{ active_mailbox.id }}">
+                <button type="submit"
+                        class="btn btn-primary w-100 d-inline-flex align-items-center justify-content-center gap-2">
+                    <i class="bi bi-key-fill" aria-hidden="true"></i>
+                    <span>{{ 'Verify 2FA & unlock mailbox'|trans }}</span>
+                </button>
+            </form>
+        {% endif %}
+    </div>
+</div>

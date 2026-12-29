@@ -260,7 +260,7 @@ final readonly class SuspectedDuplicatesReportService
             throw PermissionDeniedException::superuserRequired($mod);
         }
         if (
-            $context->actorTierId === AppTier::from('helpdesk')->tierId()
+            \App\Core\Tier\Application\Policy\TierAccessPolicy::hasCompanyIsolationForContext($context)
             && !$this->guard->canView($context, 'all_companies', $mod)
             && ($context->actorCompanyId === null || $context->actorCompanyId <= 0)
         ) {

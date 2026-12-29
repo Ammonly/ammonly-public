@@ -1,0 +1,51 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/cms/account/privacy.twig
+  @description Authenticated Customer ("Klient") privacy, session audit, cookie consent & data clearing tab.
+  @var \App\Modules\Cms\Ecommerce\Customer\Domain\Model\ShopCustomer customer Authenticated customer entity.
+  @var array<string, mixed> privacy Customer privacy & telemetry snapshot.
+#}
+{% extends 'cms/layout.twig' %}
+
+{% block title %}
+    {{- 'privacy_customer_title'|trans('cms')|default('Customer Privacy & Data Management') -}}
+{% endblock %}
+
+{% block content %}
+{% set acc_base = base_path ?? shop_base ?? '/cms' %}
+{% set home_href = acc_base != '' ? acc_base : '/' %}
+<div class="container-xl py-4 py-md-5">
+    <div class="mb-4">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb mb-2">
+                <li class="breadcrumb-item">
+                    <a href="{{ home_href|e('html_attr') }}">{{ 'breadcrumb_store'|trans('cms')|default('Store') }}</a>
+                </li>
+                <li class="breadcrumb-item">
+                    <a href="{{ (acc_base ~ '/account')|e('html_attr') }}">
+                        {{- 'account_breadcrumb'|trans('cms')|default('Account') -}}
+                    </a>
+                </li>
+                <li class="breadcrumb-item active" aria-current="page">
+                    {{ 'account_privacy_breadcrumb'|trans('cms')|default('Privacy & Data') }}
+                </li>
+            </ol>
+        </nav>
+        <h1 class="h2 fw-extrabold shop-text-heading mb-0">
+            {{ 'privacy_customer_title'|trans('cms')|default('Customer Privacy & Data Management') }}
+        </h1>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-12 col-lg-3">
+            {% include 'cms/account/_sidebar.twig' with {
+                'active_nav': active_tab|default('privacy'),
+                'customer': customer
+            } %}
+        </div>
+        <div class="col-12 col-lg-9">
+            {% include 'cms/privacy/_privacy_panel.twig' with {'privacy': privacy, 'customer': customer} %}
+        </div>
+    </div>
+</div>
+{% endblock %}

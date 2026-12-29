@@ -157,7 +157,7 @@
                                         title="{{ 'Light blue'|trans }}" aria-label="{{ 'Light blue'|trans }}"></button>
                             </div>
                             <input type="color"
-                                   id="compose-color-input"
+                                   id="{{ (toolbar_id_prefix|default('compose')) ~ '-color-input' }}"
                                    aria-label="{{ 'Choose custom text color'|trans }}"
                                    class="form-control form-control-color w-100 p-0 border-0"
                                    data-color-command="foreColor"

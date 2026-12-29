@@ -9,6 +9,7 @@ namespace App\Core\Updater\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
@@ -16,6 +17,7 @@ use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Domain\Model\SystemVersionRecordDto;
 use App\Core\Updater\Domain\Repository\SystemVersionRepositoryInterface;
 use App\Core\Updater\Exception\UpdaterException;
+use App\Core\Updater\Infrastructure\Cache\SystemVersionApcuEpochCache;
 use PDO;
 use PDOException;
 
@@ -29,6 +31,7 @@ final class SqlSystemVersionRepository implements SystemVersionRepositoryInterfa
     private const string COL_SPECIAL_ACCESS = 'special_access';
     private const string COL_STATUS = 'status';
     private const string COL_EPOCH = 'epoch';
+    public const string APCU_EPOCH_KEY = SystemVersionApcuEpochCache::APCU_EPOCH_KEY;
 
     /** @var list<string> */
     private const array ALL_COLUMNS = [
@@ -40,9 +43,6 @@ final class SqlSystemVersionRepository implements SystemVersionRepositoryInterfa
 
     /** @var array<string, list<string>> */
     private static array $columnCache = [];
-
-    /** @var array<string, ?SystemVersionRecordDto> */
-    private static array $latestCache = [];
 
     private readonly string $prefix;
 
@@ -56,7 +56,13 @@ final class SqlSystemVersionRepository implements SystemVersionRepositoryInterfa
     public static function resetMemoryState(): void
     {
         self::$columnCache = [];
-        self::$latestCache = [];
+        SystemVersionApcuEpochCache::resetMemoryState();
+    }
+
+    public static function bumpApcuEpoch(): void
+    {
+        self::$columnCache = [];
+        SystemVersionApcuEpochCache::bumpEpoch();
     }
 
     public function findCurrentVersion(): ?string
@@ -102,18 +108,18 @@ final class SqlSystemVersionRepository implements SystemVersionRepositoryInterfa
 
     public function findLatestInstalled(): ?SystemVersionRecordDto
     {
-        $cacheKey = $this->buildInstanceCacheKey($this->prefix);
-        if (array_key_exists($cacheKey, self::$latestCache)) {
-            return self::$latestCache[$cacheKey];
+        [$hit, $cached] = SystemVersionApcuEpochCache::readLatest($this->pdo, $this->prefix);
+        if ($hit) {
+            return $cached;
         }
         $table = $this->resolveSafeTable($this->prefix);
         $cols = $table !== null ? $this->discoverAvailableColumns($table) : [];
         if ($table === null || $cols === []) {
             return null;
         }
-        $record = $this->queryLatestInstalledRecord($table, $cols);
-        RuntimeMemoryRegistry::register(self::class);
-        BoundedLruMap::put(self::$latestCache, $cacheKey, $record, 16, self::class);
+        $row = $this->queryLatestInstalledRow($table, $cols);
+        $record = $row !== null ? SystemVersionRecordDto::fromRow($row) : null;
+        SystemVersionApcuEpochCache::storeLatest($this->pdo, $this->prefix, $row, $record);
 
         return $record;
     }
@@ -159,6 +165,7 @@ final class SqlSystemVersionRepository implements SystemVersionRepositoryInterfa
     public function recordEntry(array $entry, array $mirrorPrefixes = []): int
     {
         self::resetMemoryState();
+        self::bumpApcuEpoch();
         $primaryId = $this->insertIntoPrefixedTable($this->prefix, $entry);
         foreach (array_unique($mirrorPrefixes) as $extraPrefix) {
             if ($extraPrefix !== '' && $extraPrefix !== $this->prefix) {
@@ -166,12 +173,16 @@ final class SqlSystemVersionRepository implements SystemVersionRepositoryInterfa
             }
         }
         self::resetMemoryState();
+        self::bumpApcuEpoch();
 
         return $primaryId;
     }
 
-    /** @param list<string> $cols */
-    private function queryLatestInstalledRecord(string $table, array $cols): ?SystemVersionRecordDto
+    /**
+     * @param list<string> $cols
+     * @return array<string, mixed>|null
+     */
+    private function queryLatestInstalledRow(string $table, array $cols): ?array
     {
         $quotedTable = SqlIdentifierValidator::quote($table);
         $selectList = $this->formatColumnSelectList($cols);
@@ -191,7 +202,7 @@ final class SqlSystemVersionRepository implements SystemVersionRepositoryInterfa
             $stmt->execute($params);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
-            return is_array($row) ? SystemVersionRecordDto::fromRow($row) : null;
+            return is_array($row) ? $row : null;
         } catch (PDOException $e) {
             error_log('[SqlSystemVersionRepository] Latest version query failed: ' . $e->getMessage());
 
@@ -317,41 +328,20 @@ final class SqlSystemVersionRepository implements SystemVersionRepositoryInterfa
         if (isset(self::$columnCache[$cacheKey])) {
             return self::$columnCache[$cacheKey];
         }
-        $found = [];
-        try {
-            $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-            $quoted = SqlIdentifierValidator::quote($table);
-            $stmt = $driver === 'sqlite'
-                ? $this->pdo->query("PRAGMA table_info({$quoted})")
-                : $this->pdo->query("SHOW COLUMNS FROM {$quoted}");
-            foreach ($stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [] as $row) {
-                $name = is_array($row) ? (string) ($row['name'] ?? ($row['Field'] ?? '')) : '';
-                if ($name !== '' && in_array($name, self::ALL_COLUMNS, true)) {
-                    $found[] = $name;
-                }
-            }
-        } catch (PDOException $e) {
-            if (!$this->isMissingTableException($e)) {
-                error_log('[SqlSystemVersionRepository] Schema column discovery notice: ' . $e->getMessage());
-            }
-
-            return [];
-        }
+        $colNames = array_map(
+            static fn(array $col): string => $col['name'],
+            SqlTableSchemaHelper::getFullTableColumns($this->pdo, $table)
+        );
+        $found = array_values(array_filter(
+            $colNames,
+            static fn(string $name): bool => in_array($name, self::ALL_COLUMNS, true)
+        ));
         if ($found !== []) {
             RuntimeMemoryRegistry::register(self::class);
             BoundedLruMap::put(self::$columnCache, $cacheKey, $found, 32, self::class);
         }
 
         return $found;
-    }
-
-    private function isMissingTableException(PDOException $e): bool
-    {
-        $msg = strtolower($e->getMessage());
-
-        return (string) $e->getCode() === '42S02'
-            || str_contains($msg, 'no such table')
-            || str_contains($msg, "doesn't exist");
     }
 
     private function resolveSafeTable(string $targetPrefix): ?string

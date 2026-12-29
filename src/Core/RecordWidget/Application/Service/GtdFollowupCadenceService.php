@@ -10,10 +10,13 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\RecordWidget\Domain\Repository\RecordWidgetQueryRepositoryInterface;
+use App\Core\RecordWidget\Infrastructure\Repository\SqlRecordWidgetQueryRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -39,15 +42,27 @@ final readonly class GtdFollowupCadenceService
 
     private string $defaultPrefix;
     private RecordMentionNoteService $noteService;
+    private ?PDO $pdo;
+    private ?RecordWidgetQueryRepositoryInterface $queryRepository;
 
     public function __construct(
-        private ?PDO $pdo = null,
+        PDO|RecordWidgetQueryRepositoryInterface|null $pdo = null,
         ?string $defaultPrefix = null,
         ?RecordMentionNoteService $noteService = null,
         private ?PermissionGuard $guard = null,
+        ?RecordWidgetQueryRepositoryInterface $queryRepository = null,
     ) {
+        $this->pdo = $pdo instanceof PDO ? $pdo : null;
+        $this->queryRepository = $queryRepository ?? (
+            $pdo instanceof PDO ? new SqlRecordWidgetQueryRepository($pdo) : $pdo
+        );
         $this->defaultPrefix = TierPrefixResolver::explicitOrActive($defaultPrefix);
-        $this->noteService = $noteService ?? new RecordMentionNoteService($pdo, $this->defaultPrefix, $guard);
+        $this->noteService = $noteService ?? new RecordMentionNoteService(
+            $this->pdo,
+            $this->defaultPrefix,
+            $guard,
+            queryRepository: $this->queryRepository
+        );
     }
 
     /**
@@ -64,17 +79,12 @@ final readonly class GtdFollowupCadenceService
         }
 
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $calTable);
-        $colSql = SqlTableSchemaHelper::buildSelectColumnsSql($this->pdo, $calTable);
-        $saClause = isset($cols[self::COL_SPECIAL_ACCESS]) ? ' AND `special_access` = 1' : '';
         try {
-            $stmt = $this->pdo->prepare(
-                "SELECT {$colSql} FROM " . SqlIdentifierValidator::quote($calTable)
-                . " WHERE `id` = :id{$saClause} LIMIT 1"
-            );
-            $stmt->execute([':id' => $eventId]);
-            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            $row = (new RecordSecurityRowReader())->fetch($this->pdo, $calTable, $eventId, array_keys($cols));
+            $isActive = !isset($cols[self::COL_SPECIAL_ACCESS])
+                || (int) ($row[self::COL_SPECIAL_ACCESS] ?? 0) === 1;
 
-            return is_array($row) ? $row : null;
+            return ($row !== null && $isActive) ? $row : null;
         } catch (PDOException $e) {
             error_log('[GtdFollowupCadenceService::findCalendarEvent] ' . $e->getMessage());
 
@@ -131,7 +141,7 @@ final readonly class GtdFollowupCadenceService
         $this->assertCanMutateEvent($current, $eventId, $payload, $context, $activeGuard);
         $effectiveActorId = $context->getAuditActorUserId() > 0 ? $context->getAuditActorUserId() : $actorUserId;
         $nextEventId = $this->createFollowupIfRequested($calTable, $current, $payload, $effectiveActorId, $context);
-        $this->markCompleted($calTable, $eventId);
+        $this->queryRepository?->markCalendarEventCompleted($calTable, $eventId, gmdate(self::DT_FMT));
         $outcomeNote = trim((string) ($payload['outcome_note'] ?? ''));
         $commentId = $outcomeNote !== ''
             ? $this->appendOutcomeNoteToLinkedRecord($current, $outcomeNote, $prefix, $context, $activeGuard)
@@ -168,31 +178,6 @@ final readonly class GtdFollowupCadenceService
             || trim((string) ($payload['followup_start_date'] ?? '')) !== '';
         if ($requestsFollowup && !$guard->canAction($context, 'create', self::MOD_CALENDAR)) {
             throw PermissionDeniedException::superuserRequired(self::MOD_CALENDAR);
-        }
-    }
-
-    private function markCompleted(string $calTable, int $eventId): void
-    {
-        if ($this->pdo === null) {
-            return;
-        }
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $calTable);
-        $sets = ['`status` = :status'];
-        $params = [':status' => 'completed', ':id' => $eventId];
-        if (isset($cols['updated_at'])) {
-            $sets[] = '`updated_at` = :now';
-            $params[':now'] = gmdate(self::DT_FMT);
-        }
-        $saClause = isset($cols[self::COL_SPECIAL_ACCESS]) ? ' AND `special_access` = 1' : '';
-
-        try {
-            $stmt = $this->pdo->prepare(
-                'UPDATE ' . SqlIdentifierValidator::quote($calTable)
-                . ' SET ' . implode(', ', $sets) . " WHERE `id` = :id{$saClause}"
-            );
-            $stmt->execute($params);
-        } catch (PDOException $e) {
-            error_log('[GtdFollowupCadenceService::markCompleted] ' . $e->getMessage());
         }
     }
 
@@ -241,7 +226,7 @@ final readonly class GtdFollowupCadenceService
         ) {
             return false;
         }
-        $row = SqlTableSchemaHelper::fetchRecordById($this->pdo, $table, $recordId);
+        $row = (new RecordSecurityRowReader())->fetch($this->pdo, $table, $recordId);
         if ($row === null || (int) ($row[self::COL_SPECIAL_ACCESS] ?? 0) !== 1) {
             return false;
         }
@@ -283,7 +268,6 @@ final readonly class GtdFollowupCadenceService
             ? (int) $current[self::COL_COMPANY_ID]
             : $context->actorCompanyId;
 
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $calTable);
         $row = [
             'subject'              => mb_substr($baseSubject, 0, 255),
             'status'               => 'planned',
@@ -299,41 +283,9 @@ final readonly class GtdFollowupCadenceService
             'created_at'           => $now->format(self::DT_FMT),
             self::COL_SPECIAL_ACCESS => 1,
         ];
+        $insertedId = $this->queryRepository?->insertSchemaAwareRow($calTable, $row, 'createFollowupIfRequested') ?? 0;
 
-        return $this->insertCalendarRow($calTable, $cols, $row);
-    }
-
-    /**
-     * @param array<string, mixed> $cols
-     * @param array<string, mixed> $row
-     */
-    private function insertCalendarRow(string $calTable, array $cols, array $row): ?int
-    {
-        $insertCols = array_values(array_filter(array_keys($row), static fn(string $c): bool => isset($cols[$c])));
-        if ($insertCols === [] || $this->pdo === null) {
-            return null;
-        }
-        $colSql = implode(
-            ', ',
-            array_map(static fn(string $c): string => SqlIdentifierValidator::quote($c), $insertCols)
-        );
-        $phSql = implode(', ', array_map(static fn(string $c): string => ':' . $c, $insertCols));
-        $params = [];
-        foreach ($insertCols as $c) {
-            $params[':' . $c] = $row[$c];
-        }
-
-        try {
-            $insSql = 'INSERT INTO ' . SqlIdentifierValidator::quote($calTable) . " ({$colSql}) VALUES ({$phSql})";
-            $stmt = $this->pdo->prepare($insSql);
-            $stmt->execute($params);
-
-            return (int) $this->pdo->lastInsertId();
-        } catch (PDOException $e) {
-            error_log('[GtdFollowupCadenceService::createFollowupIfRequested] ' . $e->getMessage());
-
-            return null;
-        }
+        return $insertedId > 0 ? $insertedId : null;
     }
 
     private function parseExplicitDateTime(string $explicitDate, DateTimeZone $utc): DateTimeImmutable

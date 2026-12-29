@@ -181,11 +181,13 @@
                                |default('Search company or tax ID...')|e('html_attr') }}"
                            {% if is_readonly_mode %}disabled readonly{% endif %}>
                     {% if not is_readonly_mode %}
+                        {% set edit_copy_lbl = ('Edit copied document data'|trans('field')
+                            |default('Edit copied document data'))|e('html_attr') %}
                         <button type="button"
                                 class="btn btn-outline-secondary js-cp-edit-copy-btn"
                                 data-role="buyer"
-                                title="{{ 'Edit copied document data'|trans('field')
-                                    |default('Edit copied document data')|e('html_attr') }}">
+                                title="{{ edit_copy_lbl }}"
+                                aria-label="{{ edit_copy_lbl }}">
                             <i class="bi bi-pencil-square" aria-hidden="true"></i>
                         </button>
                     {% endif %}
@@ -279,11 +281,13 @@
                                    |default('Search company or tax ID...')|e('html_attr') }}"
                                {% if is_readonly_mode %}disabled readonly{% endif %}>
                         {% if not is_readonly_mode %}
+                            {% set role_copy_lbl = ('Edit copied document data'|trans('field')
+                                |default('Edit copied document data'))|e('html_attr') %}
                             <button type="button"
                                     class="btn btn-outline-secondary js-cp-edit-copy-btn"
                                     data-role="{{ opt_role.code|e('html_attr') }}"
-                                    title="{{ 'Edit copied document data'|trans('field')
-                                        |default('Edit copied document data')|e('html_attr') }}">
+                                    title="{{ role_copy_lbl }}"
+                                    aria-label="{{ role_copy_lbl }}">
                                 <i class="bi bi-pencil-square" aria-hidden="true"></i>
                             </button>
                         {% endif %}

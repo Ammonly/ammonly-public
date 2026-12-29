@@ -22,10 +22,10 @@ use App\Core\Security\Sso\Saml\SamlMetadataBuilder;
 use App\Core\Security\Sso\Saml\SamlSingleLogoutService;
 use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\User\Domain\Model\AuthAttemptLog;
-use App\Modules\User\Domain\Model\AuthFailureReason;
-use App\Modules\User\Domain\Model\User;
-use App\Modules\User\Domain\Repository\UserRepositoryInterface;
+use App\Modules\Workspace\Start\Users\Domain\Model\AuthAttemptLog;
+use App\Modules\Workspace\Start\Users\Domain\Model\AuthFailureReason;
+use App\Modules\Workspace\Start\Users\Domain\Model\User;
+use App\Modules\Workspace\Start\Users\Domain\Repository\UserRepositoryInterface;
 use UnexpectedValueException;
 
 /**
@@ -314,6 +314,7 @@ final readonly class SsoAuthenticationOrchestrator
                 'locale'                  => $user->getLocale(),
                 'auth_log_id'             => $authLogId,
                 'auth_method'             => $authMethod,
+                'is_mfa_verified'         => $claims->hasIdpMfaAssertion(),
                 'mfa_enrollment_required' => $requireEnrollment,
             ],
         ];
@@ -327,12 +328,11 @@ final readonly class SsoAuthenticationOrchestrator
         ?string $userAgent,
         string $authMethod = SessionAuthMethod::SsoOidc->value,
     ): int {
-        $userType = match ($tier) {
-            AppTier::from('panel')    => 'administrator',
-            AppTier::from('helpdesk') => 'customer',
-            AppTier::from('crm')      => 'user',
-            AppTier::from('shop')     => 'shop_customer',
-            default             => 'user',
+        $userType = match (true) {
+            $tier === AppTier::from('panel')          => 'administrator',
+            $tier->hasCapability('company_isolation') => 'customer',
+            $tier === AppTier::from('cms')            => 'cms_customer',
+            default                                   => 'user',
         };
 
         return $this->userRepository->logAuthAttempt(new AuthAttemptLog(

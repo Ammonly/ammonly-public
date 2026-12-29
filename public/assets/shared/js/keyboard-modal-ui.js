@@ -10,6 +10,9 @@
 
 (function (root, factory) {
     if (typeof module === "object" && module.exports) {
+        if (!globalThis.AmmonlyUtils) require("./AmmonlyUtils.js");
+        if (!globalThis.AmmonlyHtmlSanitizer) require("./safe-html-sanitizer.js");
+        if (!globalThis.AmmonlyDom) require("./AmmonlyDom.js");
         module.exports = factory(require("./keyboard-validator.js"), require("./keyboard-manager.js"));
     } else {
         root.AmmonlyKeyboardModalUI = factory(root.AmmonlyKeyboardValidator, root.AmmonlyKeyboardManager);
@@ -17,9 +20,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function (Validator, Manager) {
     "use strict";
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    const escapeHtml = (s) => globalThis.AmmonlyUtils?.escapeHtml?.(s) ?? String(s ?? "")
-        .replaceAll("&", "&amp;").replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+    const escapeHtml = (s) => globalThis.AmmonlyUtils.escapeHtml(s);
 
     function handleModalRecordingKey(ui, event) {
         event.preventDefault();
@@ -57,27 +58,32 @@
             ? validation.chord.split("+").map((k) => `<kbd class="shortcut-kbd">${escapeHtml(k)}</kbd>`).join(" + ")
             : escapeHtml(__t("None"));
 
-        preview.innerHTML = `<span class="me-2 text-secondary small">${__t("Detected:")}</span>${kbdHtml}`;
+        globalThis.AmmonlyDom.setSanitizedHtml(
+            preview,
+            `<span class="me-2 text-secondary small">${escapeHtml(__t("Detected:"))}</span>${kbdHtml}`
+        );
 
+        let feedbackHtml;
         if (!validation.valid) {
-            feedback.innerHTML = `
+            feedbackHtml = `
                 <div class="alert alert-danger py-1 px-2 small mb-0 d-flex align-items-center gap-2">
                     <i class="bi bi-exclamation-triangle-fill fs-5" aria-hidden="true"></i>
                     <span>${escapeHtml(validation.error)}</span>
                 </div>`;
         } else if (validation.warning) {
-            feedback.innerHTML = `
+            feedbackHtml = `
                 <div class="alert alert-warning py-1 px-2 small mb-0 d-flex align-items-center gap-2">
                     <i class="bi bi-info-circle-fill fs-5" aria-hidden="true"></i>
                     <span>${escapeHtml(validation.warning)}</span>
                 </div>`;
         } else {
-            feedback.innerHTML = `
+            feedbackHtml = `
                 <div class="alert alert-success py-1 px-2 small mb-0 d-flex align-items-center gap-2">
                     <i class="bi bi-check-circle-fill fs-5" aria-hidden="true"></i>
-                    <span>${__t("Combination is valid and unique. Click \"Save shortcut\".")}</span>
+                    <span>${escapeHtml(__t('Combination is valid and unique. Click "Save shortcut".'))}</span>
                 </div>`;
         }
+        globalThis.AmmonlyDom.setSanitizedHtml(feedback, feedbackHtml);
     }
 
     function actionMatchesFilter(action, q) {
@@ -104,7 +110,7 @@
             rows.push(ui.buildRowHtml(action, activeChord, isCustom, isRecording));
         }
 
-        tbody.innerHTML = rows.join("");
+        globalThis.AmmonlyDom.setSanitizedHtml(tbody, rows.join(""));
         ui.bindRowEvents();
     }
 

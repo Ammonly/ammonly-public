@@ -12,7 +12,7 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
-use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\{Application\Policy\TierAccessPolicy, Domain\Model\AppTier};
 use Exception;
 use PDO;
 
@@ -235,13 +235,13 @@ final class AuditLogRecordEnricher
         if ($context === null) {
             return true;
         }
-        $isHelpdesk = $context->actorTierId === AppTier::from('helpdesk')->tierId();
-        $hasAllCompanies = $isHelpdesk
+        $isIsolated = TierAccessPolicy::hasCompanyIsolationForContext($context);
+        $hasAllCompanies = $isIsolated
             && $this->guard !== null
             && $this->guard->canView($context, self::VIEW_ALL_COMPANIES, $moduleName);
 
         return $context->isAuthenticated() && (
-            !$isHelpdesk
+            !$isIsolated
             || $hasAllCompanies
             || $this->matchesHelpdeskCompanySnapshot($decoded, $moduleName, $recordId, $context->actorCompanyId)
         );

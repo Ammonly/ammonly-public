@@ -10,9 +10,9 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\DatabaseErrorSanitizer;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Service\GridWidgetRuntimeOrchestrator;
 use App\Core\Engine\Domain\Exception\{ModuleNotFoundException, PermissionDeniedException};
 use App\Core\Engine\Domain\Model\{PermissionContext, RelationGridMetadata};
-use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Presentation\Api\Dto\{
     ResetGridLayoutRequestDto, SaveGridPositionsRequestDto, SaveGridWidgetParamsRequestDto
 };
@@ -22,12 +22,10 @@ use App\Core\Grid\Widget\Application\Service\{
 };
 use App\Core\Grid\Widget\Domain\Model\{GridTabDto, WidgetTierScope};
 use App\Core\Grid\Widget\WidgetRegistry;
-use App\Core\Preference\Domain\Repository\UserPreferenceRepositoryInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Shared\Infrastructure\Http\{ApiJsonResponder, ApiResponseTrait};
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Exception;
-use PDO;
 use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 use Twig\Environment as TwigEnvironment;
 use Yiisoft\Translator\TranslatorInterface;
@@ -40,23 +38,23 @@ final readonly class GridWidgetApiController
     public const string PREF_KEY_GRID_LAYOUT = 'grid_widgets_layout';
     private const string ERR_UNAUTHORIZED = 'Unauthorized.';
 
+    private GridWidgetRuntimeOrchestrator $orchestrator;
     private GridWidgetLayoutManager $layoutManager;
     private GridTabsQueryServiceInterface $gridTabsQueryService;
-    private ?PermissionGuard $guard;
     private GridWidgetAccessGuard $accessGuard;
     private string $tablePrefix;
     private WidgetTierContextResolver $tierResolver;
     private RequestValidationService $validationService;
 
     public function __construct(
-        private MetadataRepositoryInterface $metadataRepository,
+        private object $metadataRepository,
         private WidgetRegistry $widgetRegistry,
         private ResponseFactoryInterface $responseFactory,
         private object $pdo,
-        private ?UserPreferenceRepositoryInterface $userPreferencesRepo = null,
+        private ?object $userPreferencesRepo = null,
         ?GridWidgetLayoutManager $layoutManager = null,
         ?GridTabsQueryServiceInterface $gridTabsQueryService = null,
-        ?PermissionGuard $guard = null,
+        private ?PermissionGuard $guard = null,
         ?string $tablePrefix = null,
         private ?TwigEnvironment $twig = null,
         private ?TranslatorInterface $translator = null,
@@ -64,13 +62,21 @@ final readonly class GridWidgetApiController
         ?RequestValidationService $validationService = null,
     ) {
         $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
-        $this->layoutManager = $layoutManager
-            ?? new GridWidgetLayoutManager($this->widgetRegistry, $pdo, $this->userPreferencesRepo, $this->tablePrefix);
-        $this->guard = $guard;
-        $this->gridTabsQueryService = $gridTabsQueryService
-            ?? new GridTabsQueryService($this->metadataRepository, $pdo, $this->tablePrefix, $this->guard);
-        $this->accessGuard = new GridWidgetAccessGuard($this->guard);
         $this->tierResolver = $tierResolver ?? new WidgetTierContextResolver();
+        $this->orchestrator = new GridWidgetRuntimeOrchestrator(
+            $this->metadataRepository,
+            $this->widgetRegistry,
+            $this->pdo,
+            $this->tablePrefix,
+            $this->userPreferencesRepo,
+            $this->guard,
+            $this->twig,
+            $this->translator,
+            $this->tierResolver
+        );
+        $this->layoutManager = $this->orchestrator->createLayoutManager($layoutManager);
+        $this->gridTabsQueryService = $this->orchestrator->createTabsQueryService($gridTabsQueryService);
+        $this->accessGuard = new GridWidgetAccessGuard($this->guard);
         $this->validationService = $validationService ?? new RequestValidationService();
     }
 
@@ -140,10 +146,7 @@ final readonly class GridWidgetApiController
         }
     }
 
-    /**
-     * @param array{metadata: MetadataRepositoryInterface, tabs: GridTabsQueryServiceInterface,
-     *     layout: GridWidgetLayoutManager, registry: WidgetRegistry} $rt
-     */
+    /** @param array<string, mixed> $rt */
     private function resolveRenderableRelation(
         ServerRequestInterface $request, string $moduleName, int $relationId,
         PermissionContext $context, WidgetTierScope $scope, array $rt
@@ -197,7 +200,7 @@ final readonly class GridWidgetApiController
             $rt = $scope !== null ? $this->resolveRuntime($scope) : $this->defaultRuntime();
             $deviceClass = $rt['layout']->extractDeviceClass($request, $ctxData);
             $userId = $context !== null ? $context->actorUserId : 0;
-            if ($this->userPreferencesRepo !== null && $userId > 0 && $moduleName !== '') {
+            if ($this->orchestrator->hasUserPreferencesRepository() && $userId > 0 && $moduleName !== '') {
                 $this->accessGuard->authorizeModulePreferenceAccess($moduleName, $context);
                 $prefKey = $scope !== null ? $scope->preferenceModuleKey($moduleName) : $moduleName;
                 $rt['layout']->saveUserPositions($userId, $prefKey, $dto->items, $deviceClass);
@@ -258,11 +261,13 @@ final readonly class GridWidgetApiController
             return $this->errorResponse($e->getMessage(), 403);
         }
     }
+
     public function actionResetLayout(
         ServerRequestInterface $request, string $moduleName, PermissionContext $context
     ): ResponseInterface {
         return $this->executeReset($request, $moduleName, $context, null);
     }
+
     public function actionResetSingleWidget(
         ServerRequestInterface $request, string $moduleName, int $relationId, PermissionContext $context
     ): ResponseInterface {
@@ -326,30 +331,20 @@ final readonly class GridWidgetApiController
         }
     }
 
-    /**
-     * @return array{metadata: MetadataRepositoryInterface, tabs: GridTabsQueryServiceInterface,
-     *     layout: GridWidgetLayoutManager, registry: WidgetRegistry}
-     */
+    /** @return array<string, mixed> */
     private function resolveRuntime(WidgetTierScope $scope): array
     {
-        if (!$scope->isCrossTier || !$this->pdo instanceof PDO) {
-            return $this->defaultRuntime();
-        }
-        $s = $this->tierResolver->createScopedRuntime(
-            $this->pdo, $scope, $this->guard, $this->twig, $this->userPreferencesRepo, $this->translator
-        );
-        return [
-            'metadata' => $s['metadata'], 'tabs' => $s['tabs'],
-            'layout' => $s['layout'], 'registry' => $s['registry'],
-        ];
+        return $this->orchestrator->resolveLayoutRuntime($scope, $this->gridTabsQueryService, $this->layoutManager);
     }
 
     /** @return array<string, mixed> */
     private function defaultRuntime(): array
     {
         return [
-            'metadata' => $this->metadataRepository, 'tabs' => $this->gridTabsQueryService,
-            'layout' => $this->layoutManager, 'registry' => $this->widgetRegistry,
+            'metadata' => $this->orchestrator->metadataRepository,
+            'tabs'     => $this->gridTabsQueryService,
+            'layout'   => $this->layoutManager,
+            'registry' => $this->widgetRegistry,
         ];
     }
 
@@ -370,6 +365,7 @@ final readonly class GridWidgetApiController
             ? $tabs->getGridTabs($mod, $ctx, 'grid', $tabId)
             : $tabs->getGridTabs($mod, $ctx, 'grid');
     }
+
     /** @return list<RelationGridMetadata> @param list<RelationGridMetadata> $relations */
     private function filterRelationsByTab(array $relations, ?int $tabId): array
     {
@@ -377,12 +373,14 @@ final readonly class GridWidgetApiController
             ? $r->tabId === $tabId : ($r->tabId ?? 0) === 0;
         return array_values(array_filter($relations, $match));
     }
+
     /** @param array<string, mixed> $payload */
     private function jsonResponse(array $payload, int $status = 200): ResponseInterface
     {
         $payload['success'] ??= (bool) ($payload['status'] ?? ($status < 400));
         return (new ApiJsonResponder($this->responseFactory))->payload($payload, $status);
     }
+
     private function errorResponse(string $message, int $status = 400): ResponseInterface
     {
         return (new ApiJsonResponder($this->responseFactory))->error($message, $status, []);

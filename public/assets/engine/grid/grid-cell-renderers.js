@@ -9,8 +9,12 @@
  */
 (function () {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    const escapeHtml = (s) => globalThis.AmmonlyUtils?.escapeHtml?.(s) ?? String(s ?? "")
-        .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+    const escapeHtml = (s) => globalThis.AmmonlyUtils.escapeHtml(s);
+    function setIconText(targetEl, iconCls, labelText, sep = "") {
+        const dom = globalThis.AmmonlyDom;
+        dom.setChildren(targetEl, [dom.icon(iconCls), `${sep}${labelText}`]);
+        return targetEl;
+    }
     function formatValue(val) {
         if (val === null || val === undefined) return "";
         if (typeof val === "string") return val;
@@ -40,8 +44,7 @@
             : "badge bg-warning-subtle text-warning border border-warning-subtle";
         const iconCls = isConfigured ? "bi-check2-circle" : "bi-wrench-adjustable";
         const label = isConfigured ? "Configured" : __t("Requires configuration");
-        span.innerHTML = `<i class="bi ${iconCls} me-1"></i>${escapeHtml(label)}`;
-        return span;
+        return setIconText(span, `bi ${iconCls} me-1`, label);
     }
     const DEFAULT_STATUS_MAP = {
         active: { label: "Active", cls: "bg-success-subtle text-success", icon: "bi-check-circle" },
@@ -78,29 +81,27 @@
         const span = document.createElement("span");
         if (conf) {
             span.className = `badge ${conf.cls} border`;
-            span.innerHTML = `<i class="bi ${escapeHtml(conf.icon)} me-1"></i>${escapeHtml(__t(conf.label))}`;
-            return span;
+            return setIconText(span, `bi ${conf.icon} me-1`, __t(conf.label));
         }
         const formattedLabel = str.charAt(0).toUpperCase() + str.slice(1).replaceAll("_", " ");
         span.className = "badge bg-secondary-subtle text-secondary border border-secondary-subtle";
-        span.innerHTML = `<i class="bi bi-tag me-1"></i>${escapeHtml(formattedLabel)}`;
-        return span;
+        return setIconText(span, "bi bi-tag me-1", formattedLabel);
     }
     function renderLastTestStatusBadge(str, record) {
         const span = document.createElement("span");
         if (str === "success" || (str === "No errors" || str === __t("No errors")) || str === "Success") {
             span.className = "badge bg-success-subtle text-success border border-success-subtle";
-            span.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i>' + __t("No errors");
+            setIconText(span, "bi bi-check-circle-fill me-1", __t("No errors"));
         } else if (str === "failure" || (str === "Errors occurred" || str ===
             __t("Errors occurred")) || (str === "Connection error" || str === __t("Connection error"))) {
             span.className = "badge bg-danger-subtle text-danger border border-danger-subtle";
-            span.innerHTML = '<i class="bi bi-x-circle-fill me-1"></i>' + __t("Errors occurred");
+            setIconText(span, "bi bi-x-circle-fill me-1", __t("Errors occurred"));
             if (record?.last_test_response) {
                 span.title = String(record.last_test_response);
             }
         } else {
             span.className = "badge bg-secondary-subtle text-secondary border border-secondary-subtle";
-            span.innerHTML = '<i class="bi bi-clock me-1"></i>' + __t("Pending test");
+            setIconText(span, "bi bi-clock me-1", __t("Pending test"));
         }
         return span;
     }
@@ -171,8 +172,7 @@
             }
             const span = document.createElement("span");
             span.className = "text-nowrap d-inline-flex align-items-center gap-1 font-monospace fs-7";
-            span.innerHTML = `<i class="bi bi-calendar3 text-secondary small"></i> ${escapeHtml(cleanDate)}`;
-            return span;
+            return setIconText(span, "bi bi-calendar3 text-secondary small", cleanDate, " ");
         },
 
         boolean_toggle: function (val, key, record) {
@@ -185,16 +185,13 @@
                 const tone = isTrue ? "warning" : "secondary";
                 span.className = `badge bg-${tone}-subtle text-${tone} border border-${tone}-subtle`;
                 const starIcon = isTrue ? "bi-star-fill" : "bi-star";
-                const starTxt = escapeHtml(__t(isTrue ? "Default" : "Optional"));
-                span.innerHTML = `<i class="bi ${starIcon} me-1"></i> ${starTxt}`;
-                return span;
+                return setIconText(span, `bi ${starIcon} me-1`, __t(isTrue ? "Default" : "Optional"), " ");
             }
             const tone = isTrue ? "success" : "secondary";
             span.className = `badge bg-${tone}-subtle text-${tone} border border-${tone}-subtle`;
             const label = resolveToggleFallbackLabel(isTrue, key, record);
             const icon = isTrue ? "bi-check2" : "bi-x";
-            span.innerHTML = `<i class="bi ${icon} me-1"></i> ${escapeHtml(label)}`;
-            return span;
+            return setIconText(span, `bi ${icon} me-1`, label, " ");
         },
         superuser_toggle: (val, key, rec) => UiTypeeCellRenderers["boolean_toggle"](val, key || "is_superuser", rec),
         boolean: (val, key, rec) => UiTypeeCellRenderers["boolean_toggle"](val, key, rec),
@@ -208,16 +205,16 @@
             const span = document.createElement("span");
             if (sa === 1 || (val === "Visible" || val === __t("Visible")) || val === "visible") {
                 span.className = "badge bg-success-subtle text-success border border-success-subtle";
-                span.innerHTML = '<i class="bi bi-eye me-1"></i>' + __t("Visible");
+                setIconText(span, "bi bi-eye me-1", __t("Visible"));
             } else if (sa === 2 || (val === "Archived" || val === __t("Archived"))) {
                 span.className = "badge bg-warning-subtle text-warning border border-warning-subtle";
-                span.innerHTML = '<i class="bi bi-archive me-1"></i>' + __t("Archived");
+                setIconText(span, "bi bi-archive me-1", __t("Archived"));
             } else if (sa === 3 || (val === "Deleted" || val === __t("Deleted"))) {
                 span.className = "badge bg-danger-subtle text-danger border border-danger-subtle";
-                span.innerHTML = '<i class="bi bi-trash me-1"></i>' + __t("Deleted");
+                setIconText(span, "bi bi-trash me-1", __t("Deleted"));
             } else {
                 span.className = "badge bg-secondary-subtle text-secondary border border-secondary-subtle";
-                span.innerHTML = '<i class="bi bi-eye-slash me-1"></i>' + __t("Hidden");
+                setIconText(span, "bi bi-eye-slash me-1", __t("Hidden"));
             }
             return span;
         },
@@ -245,10 +242,10 @@
             if (!conf) {
                 return document.createTextNode(__t(formatValue(dispVal)));
             }
-            return Object.assign(document.createElement("span"), {
+            const evSpan = Object.assign(document.createElement("span"), {
                 className: `badge ${conf.cls} border`,
-                innerHTML: `<i class="bi ${escapeHtml(conf.icon)} me-1"></i>${escapeHtml(__t(conf.label))}`,
             });
+            return setIconText(evSpan, `bi ${conf.icon} me-1`, __t(conf.label));
         },
         entity_reference: function (val, key, record, relationModule, _moduleName, canViewRel) {
             const disp = record?.[key + "_display"] ?? record?.[key + "_label"];
@@ -263,7 +260,7 @@
             const targetId = record?.[key + "_id"] || (isIntVal ? val : null);
             if (!targetModule || !targetId) return document.createTextNode(text);
             const rawHref = `/${targetModule}/${targetId}`;
-            const href = globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawHref) : rawHref;
+            const href = globalThis.AmmonlyUtils.prefixPath(rawHref);
             const a = Object.assign(document.createElement("a"), {
                 href, title: text, textContent: text,
                 className: "engine-relation-link text-decoration-none fw-medium " +
@@ -279,10 +276,10 @@
         module_reference: function (val, key, record) {
             const str = formatValue(pickDisplay(val, key, record));
             if (str === "") return document.createTextNode("-");
-            return Object.assign(document.createElement("span"), {
+            const modSpan = Object.assign(document.createElement("span"), {
                 className: "badge bg-blue-lt d-inline-flex align-items-center gap-1",
-                innerHTML: `<i class="bi bi-box"></i> ${escapeHtml(str)}`,
             });
+            return setIconText(modSpan, "bi bi-box", str, " ");
         },
         user_reference: function (val, key, record) {
             const str = formatValue(pickDisplay(val, key, record));
@@ -315,7 +312,7 @@
             const displayStr = __t(str);
             if ((lower === "failed" || lower === "execution error") && record?.error_message) {
                 span.title = String(record.error_message);
-                span.innerHTML = `<i class="bi bi-exclamation-circle-fill me-1"></i>${escapeHtml(displayStr)}`;
+                setIconText(span, "bi bi-exclamation-circle-fill me-1", displayStr);
             } else {
                 span.textContent = displayStr;
             }
@@ -325,43 +322,33 @@
         default: (val, key, record) => document.createTextNode(formatValue(pickDisplay(val, key, record))),
     };
 
-    Object.assign(UiTypeeCellRenderers, {
-        "6010": UiTypeeCellRenderers["special_access"],
-        record_status: UiTypeeCellRenderers["special_access"],
-        "2001": UiTypeeCellRenderers["integer_number"],
-        "2002": UiTypeeCellRenderers["decimal_number"],
-        "2003": UiTypeeCellRenderers["bigint_number"],
-        "2004": UiTypeeCellRenderers["decimal_number"],
-        percentage: UiTypeeCellRenderers["decimal_number"],
-        percent: UiTypeeCellRenderers["decimal_number"],
-        "3001": UiTypeeCellRenderers["currency_amount"],
-        "4001": UiTypeeCellRenderers["date_picker"],
-        "5001": UiTypeeCellRenderers["boolean_toggle"],
-        "5004": UiTypeeCellRenderers["superuser_toggle"],
-        "6001": UiTypeeCellRenderers["single_select"],
-        "7001": UiTypeeCellRenderers["entity_reference"],
-        "7002": UiTypeeCellRenderers["autocomplete"],
-        "7003": UiTypeeCellRenderers["module_reference"],
-        "7004": UiTypeeCellRenderers["user_reference"],
-        "7005": UiTypeeCellRenderers["entity_reference"],
-        relation_1m_picklist: UiTypeeCellRenderers["entity_reference"],
-        "7007": UiTypeeCellRenderers["relation_1m"],
-        "8001": UiTypeeCellRenderers["badge_status"],
-    });
     UiTypeeCellRenderers["password_input"] = () => Object.assign(document.createElement("span"), {
         className: "text-secondary font-monospace", textContent: "••••••••••",
     });
-    UiTypeeCellRenderers["1008"] = UiTypeeCellRenderers["password_input"];
-    UiTypeeCellRenderers["encrypted_string"] = () => Object.assign(document.createElement("span"), {
-        className: "text-secondary font-monospace d-inline-flex align-items-center gap-1",
-        innerHTML: '<i class="bi bi-shield-lock opacity-75 small"></i>••••••••',
+    UiTypeeCellRenderers["encrypted_string"] = () => {
+        const encSpan = Object.assign(document.createElement("span"), {
+            className: "text-secondary font-monospace d-inline-flex align-items-center gap-1",
+        });
+        return setIconText(encSpan, "bi bi-shield-lock opacity-75 small", "••••••••");
+    };
+    Object.assign(UiTypeeCellRenderers, {
+        record_status: UiTypeeCellRenderers["special_access"],
+        percentage: UiTypeeCellRenderers["decimal_number"],
+        percent: UiTypeeCellRenderers["decimal_number"],
+        relation_1m_picklist: UiTypeeCellRenderers["entity_reference"],
+        encrypted: UiTypeeCellRenderers["encrypted_string"],
     });
-    UiTypeeCellRenderers["1030"] = UiTypeeCellRenderers["encrypted_string"];
-    UiTypeeCellRenderers["encrypted"] = UiTypeeCellRenderers["encrypted_string"];
-
     // Merge specialized renderers (email, datetime, phone, url, ratings, stars, etc.)
     if (globalThis.AmmonlyGridSpecializedRenderers?.renderers) {
         Object.assign(UiTypeeCellRenderers, globalThis.AmmonlyGridSpecializedRenderers.renderers);
+    }
+    const slugMap = globalThis.AmmonlyUiTypes?.SLUG_BY_ID;
+    if (slugMap && typeof slugMap === "object") {
+        for (const [idStr, slug] of Object.entries(slugMap)) {
+            if (!UiTypeeCellRenderers[idStr] && UiTypeeCellRenderers[slug]) {
+                UiTypeeCellRenderers[idStr] = UiTypeeCellRenderers[slug];
+            }
+        }
     }
 
     globalThis.AmmonlyGridCellRenderers = {

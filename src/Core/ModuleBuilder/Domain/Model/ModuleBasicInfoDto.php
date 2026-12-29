@@ -50,7 +50,7 @@ final readonly class ModuleBasicInfoDto
         public string $defaultCreateMode = 'standard',
         public string $createPresentationMode = 'page',
         public int $specialAccess = 1,
-        public string $tier = 'crm'
+        public string $tier = 'workspace'
     ) {
     }
 
@@ -90,7 +90,7 @@ final readonly class ModuleBasicInfoDto
             defaultCreateMode: (string) ($data['default_create_mode'] ?? 'standard'),
             createPresentationMode: (string) ($data['create_presentation_mode'] ?? 'page'),
             specialAccess: isset($data['special_access']) ? (int) $data['special_access'] : 1,
-            tier: (string) ($data['tier'] ?? 'crm')
+            tier: (string) ($data['tier'] ?? 'workspace')
         );
     }
 
@@ -153,7 +153,7 @@ final readonly class ModuleBasicInfoDto
             $candidate = str_ends_with($explicitPrefix, '_mod_')
                 ? substr($explicitPrefix, 0, -4)
                 : rtrim($explicitPrefix, '_') . '_';
-            if (TierRegistry::isValidPrefix($candidate) || $candidate === 'a_') {
+            if (TierRegistry::isValidPrefix($candidate)) {
                 return $candidate;
             }
         }
@@ -163,7 +163,7 @@ final readonly class ModuleBasicInfoDto
             $tier = AppTier::tryFromProfile((string) AMMONLY_APP_PROFILE);
         }
 
-        return ($tier ?? AppTier::from('panel'))->prefix();
+        return ($tier ?? AppTier::controlPlane())->prefix();
     }
 
     private static function resolveTableAlias(string $rawAlias, string $name): string

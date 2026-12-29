@@ -136,7 +136,11 @@
             })
             .catch(() => {
                 loader?.classList.add("d-none");
-                container.innerHTML = `<div class="alert alert-danger m-3">${__t("Error loading Gantt data.")}</div>`;
+                globalThis.AmmonlyDom.emptyState(container, {
+                    variant: "danger",
+                    message: __t("Error loading Gantt data."),
+                    className: "m-3",
+                });
             });
     }
 

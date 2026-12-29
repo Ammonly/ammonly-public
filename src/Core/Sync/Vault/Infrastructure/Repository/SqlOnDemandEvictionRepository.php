@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Sync\Vault\Application\Policy\TierResidencyPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
@@ -205,7 +206,7 @@ final readonly class SqlOnDemandEvictionRepository
             return false;
         }
 
-        $aliases = array_values(array_unique([$normMod, 'shop_' . ltrim($normMod, 'shop_')]));
+        $aliases = TierResidencyPolicy::moduleLeaseAliases($normMod);
         $ph = implode(', ', array_fill(0, count($aliases), '?'));
         $quotedLeases = SqlIdentifierValidator::quote($leasesTable);
         $quotedRecs = SqlIdentifierValidator::quote($recsTable);
@@ -230,7 +231,10 @@ final readonly class SqlOnDemandEvictionRepository
             return false;
         }
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $outboxTable);
-        $aliases = array_values(array_unique([$normMod, 'shop_' . ltrim($normMod, 'shop_'), rtrim($normMod, 's')]));
+        $aliases = array_values(array_unique([
+            ...TierResidencyPolicy::moduleLeaseAliases($normMod),
+            rtrim($normMod, 's'),
+        ]));
         $ph = implode(', ', array_fill(0, count($aliases), '?'));
 
         $matchClauses = [];

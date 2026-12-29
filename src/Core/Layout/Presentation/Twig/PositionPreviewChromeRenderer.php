@@ -28,13 +28,13 @@ final readonly class PositionPreviewChromeRenderer
         string $themeName,
         string $html,
         array $plugins = [],
-        string $tierSlug = 'shop',
+        string $tierSlug = 'cms',
     ): string {
         $posEsc = htmlspecialchars($positionCode, ENT_QUOTES, 'UTF-8');
         $themeEsc = htmlspecialchars($themeName, ENT_QUOTES, 'UTF-8');
         $statusBadge = trim($html) !== '' ? 'Active' : 'Empty Slot';
         $resolvedTier = AppTier::tryFromProfile($tierSlug);
-        $safeTier = $resolvedTier !== null ? $resolvedTier->value : 'shop';
+        $safeTier = $resolvedTier !== null ? $resolvedTier->value : 'cms';
         $addUrl = sprintf(
             '/panel/system/widgets-layout/create?tier=%s&position_code=%s&widget_type=custom_html',
             rawurlencode($safeTier),

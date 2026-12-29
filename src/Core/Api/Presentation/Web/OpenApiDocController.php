@@ -149,7 +149,7 @@ final readonly class OpenApiDocController
         $html = $this->twig->render('api/swagger.twig', [
             'specUrl'         => $activeSpecUrl,
             'definitions'     => $definitions,
-            'definitionsJson' => json_encode($definitions, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            'definitionsJson' => OpenApiCatalogSpecBuilder::encodeTierDefinitions($definitions),
             'activeTier'      => $activeTierCode,
             'activeTierName'  => $activeTierLabel,
             'docQuerySuffix'  => $docQuerySuffix,
@@ -185,19 +185,13 @@ final readonly class OpenApiDocController
             $serverUrl = AppUrlResolver::resolveTierUrl($actorManifest->tier, $request, true);
             $payload = (new OpenApiSpecFilterService())->buildForActor($actorManifest, 'Active Actor', $serverUrl);
         } elseif ($tierArg === 'all') {
-            $payload = json_encode(
-                OpenApiCatalogSpecBuilder::buildUnifiedSpec(),
-                JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES
-            );
+            $payload = OpenApiCatalogSpecBuilder::buildUnifiedSpecJson();
         } else {
             $tier = $this->resolveTier($tierArg) ?? AppTier::panel();
             $folder = $tier->folderName();
             $serverUrl = AppUrlResolver::resolveTierUrl($tier, $request, true) ?? "/{$folder}";
             $compiled = $this->tierCompiler?->loadOrCompile($tier);
-            $payload = json_encode(
-                OpenApiCatalogSpecBuilder::buildTierSpec($tier, $compiled, $serverUrl),
-                JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES
-            );
+            $payload = OpenApiCatalogSpecBuilder::buildTierSpecJson($tier, $compiled, $serverUrl);
         }
 
         $response = $this->responseFactory->createResponse(200);

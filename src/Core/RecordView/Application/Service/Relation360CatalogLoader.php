@@ -8,12 +8,13 @@ namespace App\Core\RecordView\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
-use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
+use App\Core\RecordView\Domain\Repository\Relation360CatalogRepositoryInterface;
+use App\Core\RecordView\Infrastructure\Repository\SqlRelation360CatalogRepository;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
-use PDOException;
 use WeakMap;
 
 /**
@@ -29,6 +30,15 @@ final class Relation360CatalogLoader implements ResettableCacheInterface
 
     /** @var WeakMap<PDO, array<string, list<array<string, mixed>>>>|null */
     private static ?WeakMap $rel1mRows = null;
+
+    private readonly ?Relation360CatalogRepositoryInterface $repository;
+
+    public function __construct(PDO|Relation360CatalogRepositoryInterface|null $repository = null)
+    {
+        $this->repository = $repository instanceof PDO
+            ? new SqlRelation360CatalogRepository($repository)
+            : $repository;
+    }
 
     public static function resetMemoryState(): void
     {
@@ -86,41 +96,11 @@ final class Relation360CatalogLoader implements ResettableCacheInterface
         self::$moduleRows ??= new WeakMap();
         $byPrefix = self::$moduleRows[$pdo] ?? [];
         if (!isset($byPrefix[$prefix])) {
-            $byPrefix[$prefix] = $this->queryActiveModuleRows($pdo, $prefix . 'core_module_records');
+            $byPrefix[$prefix] = $this->resolveRepository($pdo)->queryActiveModuleRows($prefix);
             self::$moduleRows[$pdo] = $byPrefix;
         }
 
         return $byPrefix[$prefix];
-    }
-
-    /** @return list<array<string, mixed>> */
-    private function queryActiveModuleRows(PDO $pdo, string $modTable): array
-    {
-        $cols = SqlTableSchemaHelper::getTableColumns($pdo, $modTable);
-        if ($cols === []) {
-            return [];
-        }
-        $sel = ['`id`', '`name`'];
-        foreach (['label', 'table_name', 'route_url', 'icon_class', 'type', 'has_inventory'] as $optCol) {
-            if (isset($cols[$optCol])) {
-                $sel[] = SqlIdentifierValidator::quote($optCol);
-            }
-        }
-        $whereParts = [];
-        if (isset($cols['is_active'])) {
-            $whereParts[] = '`is_active` = 1';
-        }
-        if (isset($cols['special_access'])) {
-            $whereParts[] = '`special_access` = 1';
-        }
-        $where = $whereParts !== [] ? ' WHERE ' . implode(' AND ', $whereParts) : '';
-
-        return $this->safeFetch(
-            $pdo,
-            'SELECT ' . implode(', ', $sel) . ' FROM '
-            . SqlIdentifierValidator::quote($modTable) . $where . ' ORDER BY `id` ASC',
-            []
-        );
     }
 
     /** @param array<string, mixed>|null $modRow */
@@ -147,25 +127,10 @@ final class Relation360CatalogLoader implements ResettableCacheInterface
         self::$rel1mRows ??= new WeakMap();
         $cacheKey = $prefix . ':' . $srcModuleId;
         $byKey = self::$rel1mRows[$pdo] ?? [];
-        if (isset($byKey[$cacheKey])) {
-            return $byKey[$cacheKey];
-        }
-        $relTable = $prefix . 'core_relation_1m_records';
-        $modTable = $prefix . 'core_module_records';
-        if (SqlTableSchemaHelper::getTableColumns($pdo, $relTable) === []) {
-            $byKey[$cacheKey] = [];
+        if (!isset($byKey[$cacheKey])) {
+            $byKey[$cacheKey] = $this->resolveRepository($pdo)->query1mDefinitions($prefix, $srcModuleId);
             self::$rel1mRows[$pdo] = $byKey;
-            return [];
         }
-        $sql = 'SELECT r.`name`, r.`label`, r.`target_field_key`, r.`allowed_actions`, '
-            . 'm.`name` AS `target_name`, m.`label` AS `target_module_label`, m.`table_name` AS `target_table`, '
-            . 'm.`route_url` AS `target_route_url`, m.`icon_class` AS `target_icon` '
-            . 'FROM ' . SqlIdentifierValidator::quote($relTable) . ' r '
-            . 'INNER JOIN ' . SqlIdentifierValidator::quote($modTable) . ' m ON m.`id` = r.`target_module_id` '
-            . 'WHERE r.`source_module_id` = :sid AND r.`is_active` = 1 AND m.`is_active` = 1 '
-            . 'ORDER BY r.`sort_order` ASC, r.`id` ASC';
-        $byKey[$cacheKey] = $this->safeFetch($pdo, $sql, [':sid' => $srcModuleId]);
-        self::$rel1mRows[$pdo] = $byKey;
 
         return $byKey[$cacheKey];
     }
@@ -200,17 +165,7 @@ final class Relation360CatalogLoader implements ResettableCacheInterface
         self::$mmRelationRows ??= new WeakMap();
         $byPrefix = self::$mmRelationRows[$pdo] ?? [];
         if (!isset($byPrefix[$prefix])) {
-            $mmTable = $prefix . 'core_relation_mm_records';
-            $byPrefix[$prefix] = SqlTableSchemaHelper::getTableColumns($pdo, $mmTable) === []
-                ? []
-                : $this->safeFetch(
-                    $pdo,
-                    'SELECT `name`, `label`, `source_module_ids`, `target_module_ids`, '
-                    . '`intermediate_table`, `allowed_actions` '
-                    . 'FROM ' . SqlIdentifierValidator::quote($mmTable)
-                    . ' WHERE `is_active` = 1 ORDER BY `sort_order` ASC, `id` ASC',
-                    []
-                );
+            $byPrefix[$prefix] = $this->resolveRepository($pdo)->queryActiveMmRelationRows($prefix);
             self::$mmRelationRows[$pdo] = $byPrefix;
         }
 
@@ -223,15 +178,15 @@ final class Relation360CatalogLoader implements ResettableCacheInterface
      */
     public function safeFetch(PDO $pdo, string $sql, array $params): array
     {
-        try {
-            $stmt = $pdo->prepare($sql);
-            $stmt->execute($params);
-            /** @var list<array<string, mixed>> */
-            return $stmt->fetchAll(PDO::FETCH_ASSOC);
-        } catch (PDOException $e) {
-            error_log('[Relation360CatalogLoader] ' . $e->getMessage());
-
+        if (trim($sql) === '') {
             return [];
         }
+
+        return $this->resolveRepository($pdo)->fetchRows($sql, $params);
+    }
+
+    private function resolveRepository(PDO $pdo): Relation360CatalogRepositoryInterface
+    {
+        return $this->repository ?? new SqlRelation360CatalogRepository($pdo);
     }
 }

@@ -14,6 +14,7 @@ use App\Core\Settings\Domain\Repository\SettingsCatalogRepositoryInterface;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
+use App\Modules\Panel\Finance\Currencies\Infrastructure\Repository\SqlCurrencyRepository;
 
 /**
  * SQL implementation of SettingsCatalogRepositoryInterface using prepared statements and explicit columns.
@@ -103,7 +104,7 @@ final readonly class SqlSettingsCatalogRepository implements SettingsCatalogRepo
             ':key' => $key,
         ]);
         if ($ok && $key === 'default_currency') {
-            (new \App\Modules\Currencies\Infrastructure\Repository\SqlCurrencyRepository($conn, $tablePrefix))
+            (new SqlCurrencyRepository($conn, $tablePrefix))
                 ->setBaseCurrency($value);
         }
 

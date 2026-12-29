@@ -21,14 +21,14 @@ use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\User\Application\Service\ImpersonationSessionManager;
-use App\Modules\User\Domain\Model\AuthAttemptLog;
-use App\Modules\User\Domain\Model\AuthFailureReason;
-use App\Modules\User\Domain\Model\User;
-use App\Modules\User\Domain\Repository\UserRepositoryInterface;
-use App\Modules\User\Infrastructure\Repository\SqlSessionSubjectReader;
-use App\Modules\User\Infrastructure\Repository\SqlUserRepository;
-use App\Modules\User\Presentation\Web\Identity;
+use App\Modules\Workspace\Start\Users\Application\Service\ImpersonationSessionManager;
+use App\Modules\Workspace\Start\Users\Domain\Model\AuthAttemptLog;
+use App\Modules\Workspace\Start\Users\Domain\Model\AuthFailureReason;
+use App\Modules\Workspace\Start\Users\Domain\Model\User;
+use App\Modules\Workspace\Start\Users\Domain\Repository\UserRepositoryInterface;
+use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlSessionSubjectReader;
+use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserRepository;
+use App\Modules\Workspace\Start\Users\Presentation\Web\Identity;
 use PDO;
 use PDOException;
 use Psr\Http\Message\ServerRequestInterface;
@@ -49,9 +49,9 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
         'admin_active_tier', YiiSessionCsrfTokenManager::SESSION_CSRF_KEY, '_csrf_token', 'csrf_token',
     ];
 
-    /** @var list<string> Shop customer session keys purged on storefront idle timeout or tier mismatch. */
-    private const array CLEARED_SHOP_CUSTOMER_KEYS = [
-        'shop_customer', 'shop_customer_id', 'shop_customer_email', 'shop_customer_name',
+    /** @var list<string> CMS customer session keys purged on idle timeout or tier mismatch. */
+    private const array CLEARED_CMS_CUSTOMER_KEYS = [
+        'cms_customer', 'cms_customer_id', 'cms_customer_email', 'cms_customer_name',
         'auth_tier_id', 'user_type', 'auth_log_id', 'auth_method', 'last_activity',
     ];
 
@@ -84,8 +84,8 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
             }
             return;
         }
-        if ($this->session->has('shop_customer_id') || $this->session->has('shop_customer')) {
-            $this->validateShopCustomerIdleTimeout($this->resolveRequestTier($request), $request);
+        if ($this->session->has('cms_customer_id') || $this->session->has('cms_customer')) {
+            $this->validateCmsCustomerIdleTimeout($this->resolveRequestTier($request), $request);
             return;
         }
 
@@ -310,7 +310,7 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
             $impersonator['user_tier'] ?? $impersonator['auth_tier_name'] ?? $this->session->get('auth_tier_name') ?? ''
         );
         $impTier = AppTier::tryFromProfile($rawImpTier)
-            ?? ((bool) ($impersonator['is_user_user'] ?? false) ? AppTier::from('crm') : $targetTier);
+            ?? ((bool) ($impersonator['is_user_user'] ?? false) ? AppTier::from('workspace') : $targetTier);
         $sid = $this->session->getId() ?? '';
         $ip = $request !== null ? ClientIpResolver::fromEnvironment()->resolve($request) : '127.0.0.1';
         $rawUa = $request !== null ? $request->getHeaderLine('User-Agent') : '';
@@ -362,14 +362,14 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
         return $this->userRepository;
     }
 
-    private function validateShopCustomerIdleTimeout(AppTier $targetTier, ?ServerRequestInterface $req = null): void
+    private function validateCmsCustomerIdleTimeout(AppTier $targetTier, ?ServerRequestInterface $req = null): void
     {
         $now = time();
         $lastActivity = (int) $this->session->get('last_activity', $now);
         $sessionTierId = (int) $this->session->get('auth_tier_id', 0);
         $idleTimeout = SessionLifetimePolicyResolver::resolveIdleTimeout($this->pdo, $targetTier->prefix());
         if ($sessionTierId !== $targetTier->tierId() || ($idleTimeout > 0 && ($now - $lastActivity) > $idleTimeout)) {
-            foreach (self::CLEARED_SHOP_CUSTOMER_KEYS as $key) {
+            foreach (self::CLEARED_CMS_CUSTOMER_KEYS as $key) {
                 $this->session->remove($key);
             }
             $this->regenerateActiveSessionId();

@@ -10,10 +10,12 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Preference\Presentation\Api\UserPreferencesApiController;
-use App\Modules\Dav\Presentation\Api\DavDeviceApiController;
-use App\Modules\User\BrowserExtension\Presentation\Api\BrowserExtensionApiController;
-use App\Modules\User\Presentation\Api\MfaApiController;
-use App\Modules\User\Presentation\Api\UserProfileApiController;
+use App\Modules\Panel\Start\Notifications\Presentation\Api\UserNotificationsApiController;
+use App\Modules\Panel\Automation\Queue\Presentation\Api\UserTasksApiController;
+use App\Modules\Workspace\Desk\Dav\Presentation\Api\DavDeviceApiController;
+use App\Modules\Workspace\Directory\BrowserExtension\Presentation\Api\BrowserExtensionApiController;
+use App\Modules\Workspace\Start\Users\Presentation\Api\MfaApiController;
+use App\Modules\Workspace\Start\Users\Presentation\Api\UserProfileApiController;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -36,6 +38,8 @@ final readonly class UserAccountApiRouteGroup
         private ?MfaApiController $mfaApi = null,
         private ?BrowserExtensionApiController $browserExtensionApi = null,
         ?ResponseFactoryInterface $factory = null,
+        private ?UserTasksApiController $userTasksApi = null,
+        private ?UserNotificationsApiController $userNotificationsApi = null,
     ) {
         $this->factory = $factory ?? new Psr17Factory();
     }
@@ -75,6 +79,14 @@ final readonly class UserAccountApiRouteGroup
                 => $this->userProfileApi?->updateAvatar($req),
             $path === '/api/v1/user/pinned-menu' && $req->getMethod() === 'POST'
                 => $this->userProfileApi?->updatePinnedMenu($req),
+            $path === '/api/v1/user/tasks' && $req->getMethod() === 'GET'
+                => $this->userTasksApi?->listTasks($req),
+            $path === '/api/v1/user/notifications' && $req->getMethod() === 'GET'
+                => $this->userNotificationsApi?->listNotifications($req),
+            $path === '/api/v1/user/notifications/read' && $req->getMethod() === 'POST'
+                => $this->userNotificationsApi?->markReadApi($req),
+            $path === '/api/v1/user/notifications/read-all' && $req->getMethod() === 'POST'
+                => $this->userNotificationsApi?->markAllReadApi($req),
             default => null,
         };
     }

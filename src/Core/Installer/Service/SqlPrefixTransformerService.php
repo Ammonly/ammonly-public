@@ -20,14 +20,11 @@ use App\Core\Tier\Domain\Service\TierRegistry;
  */
 final class SqlPrefixTransformerService
 {
-    /** @var list<string> Legacy prefix tokens recognized alongside registered tier prefixes. */
-    private const array LEGACY_SQL_PREFIXES = ['t_', 'u_', 'a_'];
-
     /**
      * Transforms SQL text by substituting table and index prefixes with target prefix.
      *
      * @param string $sql Raw SQL string to transform.
-     * @param string $targetPrefix Target prefix with or without trailing underscore (e.g. 'p_', 'h_', 'c_').
+     * @param string $targetPrefix Target prefix with or without trailing underscore (e.g. 't1_', 't2_', 't3_').
      * @return string Transformed SQL script.
      */
     public function transform(string $sql, string $targetPrefix): string
@@ -37,9 +34,9 @@ final class SqlPrefixTransformerService
             return $sql;
         }
 
-        $prefixes = array_values(array_unique([...TierRegistry::prefixes(), ...self::LEGACY_SQL_PREFIXES]));
+        $prefixes = array_values(array_unique(TierRegistry::prefixes()));
         $prefixGroup = implode('|', array_map(static fn(string $p): string => preg_quote($p, '/'), $prefixes));
-        $pattern = '/(?<!\w)(idx_|uk_|fk_)?(' . $prefixGroup . ')(core|mod|rel|sys|logs|demo)_(\w+)/';
+        $pattern = '/(?<!\w)(idx_|uk_|fk_)?(' . $prefixGroup . ')(core|mod|rel|sys|logs|security|demo)_(\w+)/';
 
         $replaced = preg_replace_callback(
             $pattern,

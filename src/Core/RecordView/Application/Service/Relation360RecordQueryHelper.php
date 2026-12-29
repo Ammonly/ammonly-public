@@ -10,7 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
-use App\Core\Engine\Application\Security\{PermissionGuard, Support\HelpdeskTenantKeyPolicy};
+use App\Core\Engine\Application\Security\{PermissionGuard, Support\CompanyIsolationKeyPolicy};
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Policy\TierAccessPolicy;
@@ -50,10 +50,29 @@ final readonly class Relation360RecordQueryHelper
         PDO $pdo, string $prefix, string $moduleName, int $recordId,
         PermissionContext $context, PermissionGuard $guard, ?array $onlyTargetModules = null,
     ): array {
+        return $this->fetchAuthorizedRelationsWithLimit(
+            $pdo, $prefix,
+            ['module_name' => $moduleName, 'record_id' => $recordId, 'limit' => 100],
+            $context, $guard, $onlyTargetModules
+        );
+    }
+
+    /**
+     * @param array{module_name: string, record_id: int, limit?: int} $reqScope
+     * @param list<string>|null                                       $onlyTargetModules
+     * @return list<array<string, mixed>>
+     */
+    public function fetchAuthorizedRelationsWithLimit(
+        PDO $pdo, string $prefix, array $reqScope,
+        PermissionContext $context, PermissionGuard $guard, ?array $onlyTargetModules = null,
+    ): array {
+        $moduleName = $reqScope['module_name'];
+        $recordId = $reqScope['record_id'];
         $srcModule = $this->catalog->findActiveModuleRow($pdo, $prefix, $moduleName);
         if ($srcModule === null) {
             return [];
         }
+        $safeLimit = max(10, min(2000, (int) ($reqScope['limit'] ?? 100)));
         $srcId = (int) ($srcModule['id'] ?? 0);
         $srcType = strtolower(trim((string) ($srcModule['type'] ?? 'crud')));
         $scope = [
@@ -61,6 +80,7 @@ final readonly class Relation360RecordQueryHelper
             'module_id'   => $srcId,
             'record_id'   => $recordId,
             'module_type' => $srcType,
+            'query_limit' => $safeLimit,
         ];
         $seenTargets = [];
         $relations = $this->hydrateAll1mRelations(
@@ -99,7 +119,8 @@ final readonly class Relation360RecordQueryHelper
                 continue;
             }
             $hydrated = $this->hydrate1mRelation(
-                $pdo, $prefix, $scope['module_name'], $scope['record_id'], $def, $ctx, $guard
+                $pdo, $prefix, $scope['module_name'], $scope['record_id'],
+                $def + ['_query_limit' => $scope['query_limit'] ?? 100], $ctx, $guard
             );
             if ($hydrated !== null) {
                 $seenTargets[$hydrated['target_module'] . ':1m:' . $hydrated['target_field_key']] = true;
@@ -261,13 +282,14 @@ final readonly class Relation360RecordQueryHelper
         }
         $where .= $hdFragment[0];
 
+        $qLim = max(10, min(2000, (int) ($def['_query_limit'] ?? 100)));
         $orderCol = in_array('start_date', $cols, true) ? 'start_date' : 'id';
         $sel = $this->projector->buildSafeSelectColumns($cols, '', $pdo, $table);
         $sql = "SELECT {$sel} FROM " . SqlIdentifierValidator::quote($table)
-            . " WHERE {$where} ORDER BY `{$orderCol}` DESC LIMIT 100";
+            . " WHERE {$where} ORDER BY `{$orderCol}` DESC LIMIT {$qLim}";
 
         return $this->projector->packageHydratedRelation(
-            $def + ['_parent_module' => $parentModule, '_parent_id' => $recordId],
+            $def + ['_parent_module' => $parentModule, '_parent_id' => $recordId, '_max_items' => $qLim],
             $targetMod, $fkKey, '1:M', $this->catalog->safeFetch($pdo, $sql, $params), $context, $guard
         );
     }
@@ -322,7 +344,7 @@ final readonly class Relation360RecordQueryHelper
         if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {
             return null;
         }
-        $tCol = HelpdeskTenantKeyPolicy::tenantColumn($targetMod, in_array('company_id', $cols, true));
+        $tCol = CompanyIsolationKeyPolicy::tenantColumn($targetMod, in_array('company_id', $cols, true));
         return $tCol !== null
             ? [" AND {$aliasPrefix}" . SqlIdentifierValidator::quote($tCol) . ' = :_r360_hd_cid',
                [':_r360_hd_cid' => $context->actorCompanyId]]
@@ -341,6 +363,6 @@ final readonly class Relation360RecordQueryHelper
 
         return $context->actorCompanyId !== null
             && $context->actorCompanyId > 0
-            && HelpdeskTenantKeyPolicy::recordBelongsToCompany($mod, $row, $context->actorCompanyId);
+            && CompanyIsolationKeyPolicy::recordBelongsToCompany($mod, $row, $context->actorCompanyId);
     }
 }

@@ -157,52 +157,44 @@
             return;
         }
 
+        const dom = globalThis.AmmonlyDom;
         clearDomNode(tbody);
         const customFields = s.fields.filter((f) => !f.isCoreField);
 
         if (customFields.length === 0) {
-            tbody.innerHTML = `
-                <tr>
-                    <td colspan="6" class="text-center text-secondary py-3 small">
-                        ${__t("No additional fields. Use the quick bar or the form on the left to add fields.")}
-                    </td>
-                </tr>
-            `;
+            dom.emptyState(tbody, {
+                colSpan: 6,
+                message: __t("No additional fields. Use the quick bar or the form on the left to add fields."),
+                className: "text-center text-secondary py-3 small",
+            });
             return;
         }
 
-        const escapeHtml = (v) => (sm?.escapeHtml || globalThis.AmmonlyUtils?.escapeHtml)?.(v)
-            ?? String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;")
-                .replaceAll(">", "&gt;").replaceAll('"', "&quot;");
         customFields.forEach((fld, idx) => {
             const tr = document.createElement("tr");
-            const mandBadgeHtml = fld.isMandatory
-                ? '<span class="badge bg-danger-subtle text-danger">' + __t("Yes") + '</span>'
-                : '<span class="text-muted">' + __t("No") + '</span>';
+            const mandNode = fld.isMandatory
+                ? dom.el("span", "badge bg-danger-subtle text-danger", [__t("Yes")])
+                : dom.el("span", "text-muted", [__t("No")]);
+            const delBtn = dom.el("button", {
+                type: "button",
+                className: "btn btn-sm btn-outline-danger btn-icon btn-del-fld",
+                dataset: { name: String(fld.name ?? "") },
+                "aria-label": __t("Delete field"),
+                title: __t("Delete field"),
+                onClick: () => removeFieldByName(String(fld.name ?? "")),
+            }, [dom.icon("bi bi-trash")]);
 
-            tr.innerHTML = `
-                <td class="py-2 text-center text-secondary">${Number(idx + 1)}</td>
-                <td class="py-2 fw-semibold text-body">${escapeHtml(fld.label)}</td>
-                <td class="py-2 font-monospace text-secondary small">${escapeHtml(fld.name)}</td>
-                <td class="py-2">
-                    <span class="badge bg-primary-subtle text-primary">${escapeHtml(fld.uitype)}</span>
-                </td>
-                <td class="py-2 text-center">${mandBadgeHtml}</td>
-                <td class="py-2 text-end">
-                    <button type="button" class="btn btn-sm btn-outline-danger btn-icon btn-del-fld"
-                            data-name="${escapeHtml(fld.name)}"
-                            aria-label="${__t("Delete field")}" title="${__t("Delete field")}">
-                        <i class="bi bi-trash" aria-hidden="true"></i>
-                    </button>
-                </td>
-            `;
+            dom.setChildren(tr, [
+                dom.el("td", "py-2 text-center text-secondary", [String(Number(idx + 1))]),
+                dom.el("td", "py-2 fw-semibold text-body", [String(fld.label ?? "")]),
+                dom.el("td", "py-2 font-monospace text-secondary small", [String(fld.name ?? "")]),
+                dom.el("td", "py-2", [
+                    dom.el("span", "badge bg-primary-subtle text-primary", [String(fld.uitype ?? "")]),
+                ]),
+                dom.el("td", "py-2 text-center", [mandNode]),
+                dom.el("td", "py-2 text-end", [delBtn]),
+            ]);
             tbody.appendChild(tr);
-        });
-
-        tbody.querySelectorAll(".btn-del-fld").forEach((btn) => {
-            btn.addEventListener("click", () => {
-                removeFieldByName(btn.dataset.name);
-            });
         });
     }
 

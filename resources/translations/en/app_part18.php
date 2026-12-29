@@ -196,4 +196,61 @@ return [
     'wf_inspector.value_or_message' => 'Value / Message',
     'wf_inspector.value_ph' => 'Expected value or error message',
     'wf_inspector.ports_hint' => 'Nodes with 2 ports (green/red) route the workflow for True or False conditions.',
+    'Task queue' => 'Task queue',
+    'Select the task queue icon to load your background tasks.' =>
+        'Select the task queue icon to load your background tasks.',
+    'Tasks in progress:' => 'Tasks in progress:',
+    'All queued tasks are up to date' => 'All queued tasks are up to date',
+    'Refresh task queue' => 'Refresh task queue',
+    'No background tasks yet' => 'No background tasks yet',
+    'Queued password changes, data imports, reports, and bulk operations will appear here.' =>
+        'Queued password changes, data imports, reports, and bulk operations will appear here.',
+    'Password & 2FA' => 'Password & 2FA',
+    'Protect mailbox access with 2FA (Single-MFA)' => 'Protect mailbox access with 2FA (Single-MFA)',
+    'webmail_pwd.mfa_lock_desc' => 'When you sign in to Ammonly using 2FA (TOTP, Passkey, or SAML MFA), '
+        . 'this mailbox unlocks automatically without prompting again. '
+        . 'Blocks access from single-factor or impersonated sessions.',
+    'webmail_pwd.oauth2_managed_note' => 'This mailbox uses OAuth 2.0 (XOAUTH2) token authentication. '
+        . 'Password and second-factor policies are managed by your identity provider.',
+    'Change password on mail server (queued task)' => 'Change password on mail server (queued task)',
+    'webmail_pwd.remote_change_desc' => 'Changes the password directly on the mail server and updates '
+        . 'Webmail autologin automatically upon completion.',
+    'Auto-rotate strong 32-char password' => 'Auto-rotate strong 32-char password',
+    'webmail_pwd.async_queue_notice' => 'Server password changes are processed asynchronously via the '
+        . 'system Task Queue. Your mailbox remains active during processing, and you will receive '
+        . 'a system notification once completed.',
+    'Password change queued' => 'Password change queued',
+    'View in Task Queue' => 'View in Task Queue',
+    'Current mailbox password' => 'Current mailbox password',
+    'Current password...' => 'Current password...',
+    'New server password' => 'New server password',
+    'Minimum 8 characters...' => 'Minimum 8 characters...',
+    'Confirm new password' => 'Confirm new password',
+    'Repeat new password...' => 'Repeat new password...',
+    'Update saved Webmail autologin credentials upon completion' =>
+        'Update saved Webmail autologin credentials upon completion',
+    'Queue server password change' => 'Queue server password change',
+    'Update saved IMAP/SMTP password in Ammonly' => 'Update saved IMAP/SMTP password in Ammonly',
+    'webmail_pwd.local_reauth_desc' => 'Use this option if you have already changed your password '
+        . 'directly at your email provider and only need to update Webmail autologin.',
+    'Current IMAP/SMTP password' => 'Current IMAP/SMTP password',
+    'Enter active mailbox password...' => 'Enter active mailbox password...',
+    'Verify & save locally' => 'Verify & save locally',
+    'Mailbox protected by 2FA' => 'Mailbox protected by 2FA',
+    'Access to mailbox' => 'Access to mailbox',
+    'webmail_pwd.mfa_locked_session_desc' => 'requires second-factor verification (TOTP or Passkey) '
+        . 'in this session. Signing in to Ammonly with 2FA unlocks it automatically.',
+    'Verify 2FA & unlock mailbox' => 'Verify 2FA & unlock mailbox',
+    'Select the notifications bell to load your recent alerts.' =>
+        'Select the notifications bell to load your recent alerts.',
+    'Unread notifications:' => 'Unread notifications:',
+    'All notifications read' => 'All notifications read',
+    'Mark all read' => 'Mark all read',
+    'No notifications yet' => 'No notifications yet',
+    'Mentions, completed background tasks, and workflow alerts will appear here.' =>
+        'Mentions, completed background tasks, and workflow alerts will appear here.',
+    'View all notifications' => 'View all notifications',
+    'Task Completed' => 'Task Completed',
+    'Task Failed' => 'Task Failed',
+    'Mention' => 'Mention',
 ];

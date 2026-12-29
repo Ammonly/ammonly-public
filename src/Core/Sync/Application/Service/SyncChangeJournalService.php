@@ -121,8 +121,8 @@ final readonly class SyncChangeJournalService
         array $currentPayload,
         ?array $previousSnapshot = null
     ): array {
-        $sourceTier = (string) ($event['source_tier'] ?? 'crm');
-        $targetTier = (string) ($event['target_tier'] ?? 'helpdesk');
+        $sourceTier = (string) ($event['source_tier'] ?? 'workspace');
+        $targetTier = (string) ($event['target_tier'] ?? 'cms');
         $moduleName = (string) ($event['module_name'] ?? 'tickets');
         $sourceRecordId = (int) ($event['source_record_id'] ?? ($currentPayload['id'] ?? 0));
         $profileId = isset($event['profile_id']) ? (int) $event['profile_id'] : null;
@@ -257,10 +257,10 @@ final readonly class SyncChangeJournalService
                 }
                 $hash = $payloadHash ?? (string) ($job['payload_hash'] ?? '');
                 $this->identityMapRepo->recordMapping(new SyncIdentityMapPayloadDto(
-                    sourceTier: (string) ($job['source_tier'] ?? 'crm'),
+                    sourceTier: (string) ($job['source_tier'] ?? 'workspace'),
                     sourceModule: (string) ($job['module_name'] ?? 'tickets'),
                     sourceRecordId: (int) ($job['source_record_id'] ?? 0),
-                    targetTier: (string) ($job['target_tier'] ?? 'helpdesk'),
+                    targetTier: (string) ($job['target_tier'] ?? 'cms'),
                     targetModule: (string) ($job['module_name'] ?? 'tickets'),
                     targetRecordId: $targetRecordId,
                     profileId: isset($job['profile_id']) ? (int) $job['profile_id'] : null,

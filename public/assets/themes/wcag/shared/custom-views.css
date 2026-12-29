@@ -183,47 +183,47 @@ html body#wcag-app .uitype-card__name { color: var(--w-text); font-weight: 700; 
 html body#wcag-app .uitype-card__category { color: var(--w-label); }
 
 /* 5. Inventory & Orders / Quotes (Line Items Table & Summary Cards) ------------------------------ */
-html body#wcag-app .inventory-table-compact {
+html body#wcag-app .line-items-table-compact {
   border-collapse: collapse; border-color: var(--w-line);
 }
-html body#wcag-app .inventory-table-compact th {
+html body#wcag-app .line-items-table-compact th {
   color: var(--w-label); border-bottom: 2px solid var(--w-line); font-weight: 700;
 }
-html body#wcag-app .inventory-table-compact td {
+html body#wcag-app .line-items-table-compact td {
   border-color: var(--w-line);
 }
-html body#wcag-app .inventory-table-compact :is(.form-control-sm, .form-select-sm,
+html body#wcag-app .line-items-table-compact :is(.form-control-sm, .form-select-sm,
   .input-group-sm > .form-control, .input-group-sm > .form-select) {
   background-color: var(--w-bg); color: var(--w-text); border: 1px solid var(--w-field-line);
   min-height: 32px; border-radius: 4px;
 }
-html body#wcag-app .inventory-table-compact :is(.form-control-sm, .form-select-sm):focus {
+html body#wcag-app .line-items-table-compact :is(.form-control-sm, .form-select-sm):focus {
   border-color: var(--w-focus); outline: 2px solid var(--w-focus); outline-offset: 1px;
 }
-html body#wcag-app .inventory-row-actions {
+html body#wcag-app .line-items-row-actions {
   opacity: 1; visibility: visible;
 }
-html body#wcag-app .inventory-table-compact :is(.btn-row-actions, .btn-icon-compact) {
+html body#wcag-app .line-items-table-compact :is(.btn-row-actions, .btn-icon-compact) {
   color: var(--w-accent); min-width: 32px; min-height: 32px; display: inline-flex;
   align-items: center; justify-content: center;
 }
-html body#wcag-app .inventory-table-compact :is(.btn-row-actions, .btn-icon-compact):hover {
+html body#wcag-app .line-items-table-compact :is(.btn-row-actions, .btn-icon-compact):hover {
   color: var(--w-accent-fg); background-color: var(--w-accent); border-radius: 4px;
 }
-html body#wcag-app .inventory-table-compact :is(.btn-row-actions, .btn-icon-compact):hover * {
+html body#wcag-app .line-items-table-compact :is(.btn-row-actions, .btn-icon-compact):hover * {
   color: var(--w-accent-fg);
 }
-html body#wcag-app .inventory-group-header-row {
+html body#wcag-app .line-items-group-header-row {
   background-color: var(--w-row-hover); color: var(--w-text); border-top: 2px solid var(--w-line);
   font-weight: 700;
 }
-html body#wcag-app :is(.inventory-summary-card, .inventory-editor-wrapper .card) {
+html body#wcag-app :is(.line-items-summary-card, .line-items-editor-wrapper .card) {
   background-color: var(--w-bg); color: var(--w-text); border: 1px dashed var(--w-line);
 }
-html body#wcag-app :is(.inventory-summary-card, .inventory-editor-wrapper .card) .card-header {
+html body#wcag-app :is(.line-items-summary-card, .line-items-editor-wrapper .card) .card-header {
   background-color: transparent; border-bottom: 1px dashed var(--w-line);
 }
-html body#wcag-app .inventory-summary-total {
+html body#wcag-app .line-items-summary-total {
   color: var(--w-accent); font-weight: 700;
 }
 

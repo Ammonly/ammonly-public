@@ -21,7 +21,7 @@ return [
     // while new writes re-encrypt under 'app_key' (env override: comma-separated APP_PREVIOUS_KEYS).
     'previous_keys' => [],
 
-    // Optional explicit HMAC-SHA256 inter-tier signing secrets keyed by tier ('panel', 'helpdesk',
-    // 'crm', 'shop'). When empty, isolated subkeys are derived via HKDF-SHA256 (env: AMMONLY_TIER_KEY_*).
+    // Optional explicit HMAC-SHA256 inter-tier signing secrets keyed by tier ('panel', 'workspace',
+    // 'cms'). When empty, isolated subkeys are derived via HKDF-SHA256 (env: AMMONLY_TIER_KEY_*).
     'tier_keys' => [],
 ];

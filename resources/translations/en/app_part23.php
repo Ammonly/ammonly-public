@@ -224,8 +224,11 @@ return [
     'r360_mode_flat' => 'All fields flat (no sections)',
     'r360_mode_highlights_only' => 'Highlighted fields only',
     'r360_hide_empty_fields' => 'Hide empty fields on record card',
-    'r360_search_fields_placeholder' => 'Filter fields...',
-    'r360_fields_order_hint' => 'Drag or use arrows to reorder, toggle visibility, or star fields to highlight above.',
+    'r360_search_fields_placeholder' => 'Filter fields or sections...',
+    'r360_fields_order_hint' =>
+        'Drag or use arrows to reorder, toggle visibility, star fields above, or switch whole sections on/off.',
+    'r360_toggle_section_visibility' => 'Toggle entire section',
+    'r360_toggle_section_collapse' => 'Collapse / expand section',
     'r360_highlight_field' => 'Highlight above fields',
     'r360_highlight_relation' => 'Highlight module block',
     'r360_virtual_field_badge' => 'Virtual',

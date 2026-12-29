@@ -148,25 +148,25 @@ interface RemoteInstanceEngineGatewayInterface
     public function fetchRemoteUsers(UserInstance $instance): array;
 
     /**
-     * Fetches inventory line items for a document record from remote instance.
+     * Fetches line items for a document record from remote instance.
      *
      * @param UserInstance $instance   Target user instance.
-     * @param string         $moduleName Module machine name.
-     * @param int            $recordId   Document record identifier.
-     * @return array<string, mixed> Inventory items response array.
+     * @param string       $moduleName Module machine name.
+     * @param int          $recordId   Document record identifier.
+     * @return array<string, mixed> Line items response array.
      */
-    public function fetchInventoryItems(UserInstance $instance, string $moduleName, int $recordId): array;
+    public function fetchLineItems(UserInstance $instance, string $moduleName, int $recordId): array;
 
     /**
-     * Saves inventory line items for a document record on remote instance.
+     * Saves line items for a document record on remote instance.
      *
-     * @param UserInstance                   $instance   Target user instance.
+     * @param UserInstance                     $instance   Target user instance.
      * @param string                           $moduleName Module machine name.
      * @param int                              $recordId   Document record identifier.
      * @param array<int, array<string, mixed>> $items      Line items array.
      * @return array<string, mixed> Save result response array.
      */
-    public function saveInventoryItems(
+    public function saveLineItems(
         UserInstance $instance,
         string $moduleName,
         int $recordId,
@@ -174,15 +174,15 @@ interface RemoteInstanceEngineGatewayInterface
     ): array;
 
     /**
-     * Recalculates inventory line items, taxes, discounts, and currency conversion on remote instance.
+     * Recalculates line items, taxes, discounts, and currency conversion on remote instance.
      *
-     * @param UserInstance       $instance   Target user instance.
+     * @param UserInstance         $instance   Target user instance.
      * @param string               $moduleName Module machine name.
      * @param int                  $recordId   Document record identifier.
      * @param array<string, mixed> $payload    Calculation payload with raw items and currency.
      * @return array<string, mixed> Calculation result with updated items and summary.
      */
-    public function calculateInventoryItems(
+    public function calculateLineItems(
         UserInstance $instance,
         string $moduleName,
         int $recordId,

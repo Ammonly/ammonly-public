@@ -8,12 +8,13 @@ namespace App\Core\Access\Infrastructure\Compiler;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Access\Domain\Model\AccessRule;
 use App\Core\Access\Infrastructure\Repository\AccessRuleEntityHydrator;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use Exception;
 use Generator;
 use InvalidArgumentException;
@@ -189,8 +190,11 @@ final readonly class AccessRuleCompiler
     /** @return list<string> */
     private function fetchActiveModuleNames(): array
     {
-        $quotedTable = SqlIdentifierValidator::quote($this->resolveTable('core_module_records'));
-        $stmt = $this->pdo->query("SELECT `name` FROM {$quotedTable} WHERE `is_active` = 1");
+        $rawTable = $this->resolveTable('core_module_records');
+        $quotedTable = SqlIdentifierValidator::quote($rawTable);
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $rawTable);
+        $activeCol = (!isset($cols['special_access']) && isset($cols['is_active'])) ? 'is_active' : 'special_access';
+        $stmt = $this->pdo->query("SELECT `name` FROM {$quotedTable} WHERE `{$activeCol}` = 1");
         if ($stmt === false) {
             return [];
         }

@@ -11,11 +11,15 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Bootstrap\Configurator\ModuleDiKeyAggregator;
 use App\Core\Bootstrap\Configurator\ModuleDiRegistry;
 use App\Core\Database\MultiDbRouter;
+use App\Core\Event\SystemEventDispatcherFactory;
+use App\Core\Security\Encryption\AesGcmEncryptionService;
+use App\Core\Security\Encryption\EncryptionServiceInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
 use PDO;
 use Psr\Container\ContainerInterface;
+use Psr\EventDispatcher\EventDispatcherInterface;
 use Yiisoft\Di\Container;
 use Yiisoft\Di\ContainerConfig;
 use Yiisoft\Di\ServiceProviderInterface;
@@ -39,8 +43,17 @@ final class CliTierContainerFactory
             ModuleDiRegistry::loadModuleDefinitions($basePath, $tier->value),
             ModuleDiRegistry::loadExtensionOverrideDefinitions($basePath, $tier->value),
             [
-                PDO::class     => $pdo,
-                AppTier::class => $tier,
+                PDO::class                        => $pdo,
+                AppTier::class                    => $tier,
+                EncryptionServiceInterface::class => static fn(): EncryptionServiceInterface => (
+                    new AesGcmEncryptionService()
+                ),
+                AesGcmEncryptionService::class    => static fn(): AesGcmEncryptionService => (
+                    new AesGcmEncryptionService()
+                ),
+                EventDispatcherInterface::class   => static fn(): EventDispatcherInterface => (
+                    SystemEventDispatcherFactory::createForPdo($pdo, $tier->prefix())
+                ),
             ]
         );
         $extensionProviders = [];

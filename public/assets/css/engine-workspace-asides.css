@@ -52,7 +52,7 @@
     height: 100dvh;
     width: 100vw;
     padding: 0.75rem;
-    background-color: var(--tblr-bg-surface, #ffffff);
+    background-color: var(--tblr-bg-surface);
     align-items: stretch;
     overflow: hidden;
 }
@@ -91,8 +91,8 @@
         width: min(320px, 90vw);
         max-width: min(320px, 90vw);
         padding: 0;
-        z-index: 1065;
-        background-color: var(--tblr-bg-surface, #ffffff);
+        z-index: calc(var(--am-z-popover) + 5);
+        background-color: var(--tblr-bg-surface);
         box-shadow: 0 12px 32px rgba(15, 23, 42, 0.25);
     }
 

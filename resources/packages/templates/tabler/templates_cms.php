@@ -23,7 +23,7 @@ return [
         'layout_json' => '{"zones":["breadcrumbs","article_header","article_content","related_posts"]}',
         'description' => 'Tier-agnostic article and editorial blog post view rendered inside the active tier shell.',
         'is_default' => 1,
-        'is_active' => 1,
+        'special_access' => 1,
     ],
     [
         'id' => 111,
@@ -39,7 +39,7 @@ return [
         'layout_json' => '{"zones":["main-top","content-main","main-bottom"]}',
         'description' => 'Tier-agnostic portal home and announcement canvas with featured cards and widget zones.',
         'is_default' => 1,
-        'is_active' => 1,
+        'special_access' => 1,
     ],
     [
         'id' => 112,
@@ -55,7 +55,7 @@ return [
         'layout_json' => '{"zones":["breadcrumbs","category_header","blog_grid","pagination"]}',
         'description' => 'Tier-agnostic Category Blog with leading posts, card grid, tags, and pagination.',
         'is_default' => 1,
-        'is_active' => 1,
+        'special_access' => 1,
     ],
     [
         'id' => 113,
@@ -71,7 +71,7 @@ return [
         'layout_json' => '{"zones":["breadcrumbs","kb_search","category_tree_cards"]}',
         'description' => 'Tier-agnostic Knowledge Base hub displaying nested category directories and top guides.',
         'is_default' => 1,
-        'is_active' => 1,
+        'special_access' => 1,
     ],
     [
         'id' => 114,
@@ -87,7 +87,7 @@ return [
         'layout_json' => '{"zones":["breadcrumbs","category_header","articles_table"]}',
         'description' => 'Compact tabular list of category documents with instant filter, author, date, and hits.',
         'is_default' => 1,
-        'is_active' => 1,
+        'special_access' => 1,
     ],
     [
         'id' => 115,
@@ -103,7 +103,7 @@ return [
         'layout_json' => '{"zones":["breadcrumbs","faq_header","faq_accordion"]}',
         'description' => 'Tier-agnostic collapsible FAQ accordion with live keyword search.',
         'is_default' => 1,
-        'is_active' => 1,
+        'special_access' => 1,
     ],
     [
         'id' => 116,
@@ -119,7 +119,7 @@ return [
         'layout_json' => '{"zones":["featured_hero","featured_grid"]}',
         'description' => 'Cross-category showcase of featured articles and announcements.',
         'is_default' => 1,
-        'is_active' => 1,
+        'special_access' => 1,
     ],
     [
         'id' => 117,
@@ -135,7 +135,7 @@ return [
         'layout_json' => '{"zones":["breadcrumbs","tag_cloud","tagged_grid"]}',
         'description' => 'Displays items matching a selected tag or an overview index of all active tags.',
         'is_default' => 1,
-        'is_active' => 1,
+        'special_access' => 1,
     ],
     [
         'id' => 118,
@@ -151,7 +151,7 @@ return [
         'layout_json' => '{"zones":["breadcrumbs","archive_filter","archive_timeline"]}',
         'description' => 'Chronological year/month archive and release notes timeline.',
         'is_default' => 1,
-        'is_active' => 1,
+        'special_access' => 1,
     ],
     [
         'id' => 119,
@@ -167,7 +167,7 @@ return [
         'layout_json' => '{"zones":["breadcrumbs","contact_vcard","contact_form"]}',
         'description' => 'Business card view with contact details, opening hours, vCard download, and inquiry form.',
         'is_default' => 1,
-        'is_active' => 1,
+        'special_access' => 1,
     ],
     [
         'id' => 120,
@@ -183,7 +183,7 @@ return [
         'layout_json' => '{"zones":["breadcrumbs","directory_filter","directory_grid"]}',
         'description' => 'Directory grid of team members, support departments, regional branches, or partners.',
         'is_default' => 1,
-        'is_active' => 1,
+        'special_access' => 1,
     ],
     [
         'id' => 121,
@@ -199,6 +199,6 @@ return [
         'layout_json' => '{"zones":["breadcrumbs","cms_form_header","cms_form_fields"]}',
         'description' => 'Interactive CMS form view rendering declarative UIType fields and consent clauses.',
         'is_default' => 1,
-        'is_active' => 1,
+        'special_access' => 1,
     ],
 ];

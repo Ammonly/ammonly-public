@@ -8,6 +8,7 @@ namespace App\Core\RecordWidget\Application\Listener;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Domain\Event\RecordCreatedEvent;
 use App\Core\Engine\Domain\Event\RecordUpdatedEvent;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -125,8 +126,11 @@ final readonly class RecordTimelineReadStampListener
         if ($table === null) {
             return [];
         }
+        $cols = array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, $table));
 
-        return SqlTableSchemaHelper::fetchRecordById($this->pdo, $table, $recordId) ?? [];
+        return $cols !== []
+            ? ((new RecordSecurityRowReader())->fetch($this->pdo, $table, $recordId, $cols) ?? [])
+            : [];
     }
 
     /**

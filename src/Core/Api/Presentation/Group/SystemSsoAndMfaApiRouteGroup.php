@@ -10,9 +10,9 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\StepUp\Presentation\Api\SudoApiController;
-use App\Modules\Security\Presentation\Api\SsoProviderManagementApiController;
-use App\Modules\User\Presentation\Api\MfaApiController;
-use App\Modules\User\Presentation\Api\WebAuthnApiController;
+use App\Modules\Panel\Security\SsoProviders\Presentation\Api\SsoProviderManagementApiController;
+use App\Modules\Workspace\Start\Users\Presentation\Api\MfaApiController;
+use App\Modules\Workspace\Start\Users\Presentation\Api\WebAuthnApiController;
 use App\Shared\Infrastructure\Http\ApiJsonResponder;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;

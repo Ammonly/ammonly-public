@@ -24,27 +24,25 @@
         return active.length === 0 ? "__none__" : active.join(",");
     }
 
-    function escapeText(value) {
-        return String(value ?? "")
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
-
     function buildUsersUrl(sidebarEl, moduleName) {
-        const prefix = sidebarEl.dataset.basePath
-            || globalThis.AmmonlyUtils?.resolveBasePath?.()
-            || document.body?.dataset?.basePath
-            || "";
         const filterId = root.AmmonlyCalendarUtils?.getActiveFilterId(moduleName) || "";
         const q = new URLSearchParams();
         if (filterId) {
             q.set("filter_id", filterId);
         }
         const suffix = q.toString() ? `?${q.toString()}` : "";
-        return `${prefix}/api/v1/engine/${encodeURIComponent(moduleName)}/calendar-users${suffix}`;
+        const rawPath = `/api/v1/engine/${encodeURIComponent(moduleName)}/calendar-users${suffix}`;
+        let scoped = String(sidebarEl.dataset.basePath || "");
+        while (scoped.endsWith("/")) scoped = scoped.slice(0, -1);
+        if (scoped) {
+            return rawPath.startsWith(`${scoped}/`) ? rawPath : `${scoped}${rawPath}`;
+        }
+        if (globalThis.AmmonlyUtils?.prefixPath) {
+            return globalThis.AmmonlyUtils.prefixPath(rawPath);
+        }
+        let fb = String(document.body?.dataset?.basePath || "");
+        while (fb.endsWith("/")) fb = fb.slice(0, -1);
+        return fb ? `${fb}${rawPath}` : rawPath;
     }
 
     function extractUsersPayload(json) {
@@ -155,40 +153,48 @@
             return hay.includes(needle);
         });
 
+        const dom = globalThis.AmmonlyDom;
         if (filtered.length === 0) {
-            listEl.innerHTML = `<div class="text-secondary small py-2 text-center">`
-                + `${escapeText(__t("No matching users."))}</div>`;
+            dom.emptyState(listEl, {
+                message: __t("No matching users."),
+                className: "text-secondary small py-2 text-center",
+            });
             return;
         }
 
-        listEl.innerHTML = filtered.map((u) => {
+        const rows = filtered.map((u) => {
             const uid = Number(u.id);
-            const checked = selectedSet.has(uid) ? "checked" : "";
-            const initials = escapeText(String(u.username || "?").slice(0, 2).toUpperCase());
-            const name = escapeText(u.username || `#${uid}`);
-            const youBadge = u.is_current
-                ? `<span class="badge bg-primary-lt text-primary ms-1">${escapeText(__t("You"))}</span>`
-                : "";
-            const count = u.events_count !== undefined
-                ? `<span class="badge bg-secondary-subtle text-secondary tabular-nums ms-auto">`
-                    + `${escapeText(u.events_count)}</span>`
-                : "";
-            return `<label class="ammonly-cal-user-row d-flex align-items-center gap-2 py-1.5 px-2 rounded">`
-                + `<input type="checkbox" class="form-check-input m-0 js-cal-user-check" `
-                + `value="${uid}" ${checked}>`
-                + `<span class="avatar avatar-xs rounded-circle bg-primary-lt text-primary">${initials}</span>`
-                + `<span class="small fw-medium text-truncate">${name}${youBadge}</span>`
-                + `${count}</label>`;
-        }).join("");
-
-        listEl.querySelectorAll(".js-cal-user-check").forEach((chk) => {
-            chk.addEventListener("change", () => {
-                const uid = Number.parseInt(chk.value, 10);
-                if (!Number.isNaN(uid)) {
-                    onToggle(uid, chk.checked);
-                }
+            const isChecked = selectedSet.has(uid);
+            const initials = String(u.username || "?").slice(0, 2).toUpperCase();
+            const name = String(u.username || `#${uid}`);
+            const chk = dom.el("input", {
+                type: "checkbox",
+                className: "form-check-input m-0 js-cal-user-check",
+                value: String(uid),
+                checked: isChecked,
+                onChange: () => {
+                    const parsed = Number.parseInt(chk.value, 10);
+                    if (!Number.isNaN(parsed)) {
+                        onToggle(parsed, chk.checked);
+                    }
+                },
             });
+            const youBadge = u.is_current
+                ? dom.el("span", "badge bg-primary-lt text-primary ms-1", [__t("You")])
+                : null;
+            const countEl = u.events_count !== undefined
+                ? dom.el("span", "badge bg-secondary-subtle text-secondary tabular-nums ms-auto", [
+                    String(u.events_count),
+                ])
+                : null;
+            return dom.el("label", "ammonly-cal-user-row d-flex align-items-center gap-2 py-1.5 px-2 rounded", [
+                chk,
+                dom.el("span", "avatar avatar-xs rounded-circle bg-primary-lt text-primary", [initials]),
+                dom.el("span", "small fw-medium text-truncate", [name, youBadge]),
+                countEl,
+            ]);
         });
+        dom.setChildren(listEl, rows);
     }
 
     function initUsersSection(sidebarEl, moduleName) {

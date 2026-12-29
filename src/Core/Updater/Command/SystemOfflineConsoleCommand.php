@@ -46,7 +46,7 @@ final class SystemOfflineConsoleCommand extends Command
                 'profile',
                 'p',
                 InputOption::VALUE_REQUIRED,
-                'Target tier (panel, helpdesk, crm, shop, or all)',
+                'Target tier (panel, workspace, cms, or all)',
                 'all'
             )
             ->addOption('ttl', null, InputOption::VALUE_REQUIRED, 'Optional auto-expire TTL in seconds (e.g. 600)')
@@ -68,7 +68,7 @@ final class SystemOfflineConsoleCommand extends Command
 
         $tiers = $this->resolveTargetTiers((string) $input->getOption('profile'));
         if ($tiers === []) {
-            $output->writeln('[OFFLINE ERROR] Invalid --profile value. Use panel, helpdesk, crm, shop, or all.');
+            $output->writeln('[OFFLINE ERROR] Invalid --profile value. Use panel, workspace, cms, or all.');
 
             return Command::FAILURE;
         }

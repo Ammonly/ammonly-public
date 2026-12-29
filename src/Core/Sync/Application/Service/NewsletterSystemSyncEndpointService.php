@@ -62,7 +62,8 @@ final readonly class NewsletterSystemSyncEndpointService
      */
     public function handleInboundMutation(AppTier $tier, NewsletterSystemSyncDto $dto): array
     {
-        $moduleName = $tier->isStorefront() ? 'shop_newsletter' : 'newsletter';
+        $isCms = $tier->hasCapability('cms') || $tier->descriptor()->exposesGuestPlane();
+        $moduleName = $isCms ? 'cms_newsletter' : 'newsletter';
         $scopeId = $dto->recordId ?? 0;
 
         SyncExecutionContext::enter($moduleName, $scopeId);
@@ -91,7 +92,7 @@ final readonly class NewsletterSystemSyncEndpointService
     {
         $config = $this->repository->config();
         $picklistCount = 0;
-        if ($tier->isStorefront() && $dto->picklistValues !== []) {
+        if (($tier->hasCapability('cms') || $tier->descriptor()->exposesGuestPlane()) && $dto->picklistValues !== []) {
             $picklistCount = $config->applyShopPicklistSync($dto->picklistHeader, $dto->picklistValues);
         }
         if ($dto->sharedSigningSecret !== '') {

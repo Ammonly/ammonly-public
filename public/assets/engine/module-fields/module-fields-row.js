@@ -9,11 +9,12 @@
  */
 (() => {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+    const escapeHtml = (val) => {
+        if (globalThis.AmmonlyUtils?.escapeHtml) return globalThis.AmmonlyUtils.escapeHtml(val);
+        const box = { innerHTML: "" };
+        globalThis.AmmonlyDom.setChildren(box, [String(val ?? "")]);
+        return box.innerHTML;
+    };
 
     function toBool(val) {
         return val === 1 || val === "1" || val === true;
@@ -156,7 +157,7 @@
         const disabledAttr = isReadonly ? 'disabled="disabled"' : "";
         const cursorClass = isReadonly ? "" : "cursor-pointer";
 
-        tr.innerHTML = `
+        globalThis.AmmonlyDom.setSanitizedHtml(tr, `
             <td class="text-center py-2 px-1 engine-action-col position-relative" style="width: 70px;">
                 <div class="d-inline-flex align-items-center gap-1">
                     ${dragHandleHtml}
@@ -164,6 +165,8 @@
                         <button type="button"
                                 class="btn btn-icon btn-ghost-secondary btn-sm p-1 rounded"
                                 data-bs-toggle="dropdown"
+                                data-bs-boundary="viewport"
+                                data-bs-popper-config='{"strategy":"fixed"}'
                                 aria-expanded="false"
                                 title="Actions"
                                 aria-label="${__t("Actions for field")} ${escapeHtml(item.label)}">
@@ -234,7 +237,7 @@
             <td class="py-2 text-center" style="width: 100px;">
                 ${systemBadgeHtml}
             </td>
-        `;
+        `);
 
         return tr;
     }
@@ -253,15 +256,14 @@
 
                 target.disabled = true;
                 try {
-                    const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+                    const token = (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || "";
                     const url = `/htmx/engine/system_modules/${moduleId}/fields/${fieldId}/display-mode`;
                     const response = await globalThis.AmmonlyApiClient.raw(url, {
                         method: "POST",
                         headers: {
                             "Accept": "application/json",
                             "Content-Type": "application/json",
-                            "X-CSRF-Token": token,
-                            "X-Requested-With": "XMLHttpRequest"
+                            "X-CSRF-Token": token
                         },
                         body: JSON.stringify({ display_mode: target.value })
                     });
@@ -295,14 +297,13 @@
 
                 target.disabled = true;
                 try {
-                    const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+                    const token = (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || "";
                     const url = `/htmx/engine/system_modules/${moduleId}/fields/${fieldId}/toggle-global-search`;
                     const response = await globalThis.AmmonlyApiClient.raw(url, {
                         method: "POST",
                         headers: {
                             "Accept": "application/json",
-                            "X-CSRF-Token": token,
-                            "X-Requested-With": "XMLHttpRequest"
+                            "X-CSRF-Token": token
                         }
                     });
                     const json = await response.json();
@@ -330,14 +331,13 @@
 
                 target.disabled = true;
                 try {
-                    const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+                    const token = (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || "";
                     const url = `/htmx/engine/system_modules/${moduleId}/fields/${fieldId}/toggle-quick-create`;
                     const response = await globalThis.AmmonlyApiClient.raw(url, {
                         method: "POST",
                         headers: {
                             "Accept": "application/json",
-                            "X-CSRF-Token": token,
-                            "X-Requested-With": "XMLHttpRequest"
+                            "X-CSRF-Token": token
                         }
                     });
                     const json = await response.json();

@@ -54,6 +54,41 @@ final readonly class OpenApiCatalogSpecBuilder
     }
 
     /**
+     * Encodes the unified global OpenAPI 3.1 specification as pretty-printed JSON.
+     */
+    public static function buildUnifiedSpecJson(?ApiMethodCatalog $catalog = null): string
+    {
+        return json_encode(
+            self::buildUnifiedSpec($catalog),
+            JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES
+        );
+    }
+
+    /**
+     * Encodes a tier-scoped OpenAPI 3.1 specification as pretty-printed JSON.
+     */
+    public static function buildTierSpecJson(
+        AppTier $tier,
+        ?TierCompiledManifest $compiled = null,
+        ?string $serverUrl = null,
+    ): string {
+        return json_encode(
+            self::buildTierSpec($tier, $compiled, $serverUrl),
+            JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES
+        );
+    }
+
+    /**
+     * Encodes Swagger UI tier selector definitions into an inline JSON array string.
+     *
+     * @param list<array{url: string, name: string, code: string, description: string}> $definitions
+     */
+    public static function encodeTierDefinitions(array $definitions): string
+    {
+        return (string) json_encode($definitions, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
      * Builds a tier-scoped OpenAPI 3.1 specification, overlaying compiled DB module & field schemas.
      *
      * @param array<string, array<string, int>> $fieldUiTypesByModule Optional `{module => {field_key => uitype_id}}`.
@@ -296,23 +331,19 @@ final readonly class OpenApiCatalogSpecBuilder
     private static function resolveTierSpecInfo(AppTier $tier): array
     {
         return match ($tier->value) {
-            'panel'    => [
+            'panel'     => [
                 'Ammonly Panel & Platform API v1',
                 'Administrative control plane, identity, access control, audit and dictionaries.',
             ],
-            'helpdesk' => [
-                'Ammonly Helpdesk API v1',
-                'Customer ticketing, support service, email communication and knowledge base.',
+            'workspace' => [
+                'Ammonly Workspace API v1',
+                'Operational SaaS workspace, CRM, quotations, sales pipeline, tickets and invoicing.',
             ],
-            'crm'      => [
-                'Ammonly CRM API v1',
-                'Operational SaaS CRM, quotations, sales pipeline, inventory and invoicing.',
+            'cms'       => [
+                'Ammonly CMS & Storefront API v1',
+                'Public CMS content, storefront catalog, shopping cart, checkout and customer orders.',
             ],
-            'shop'     => [
-                'Ammonly Storefront & E-commerce API v1',
-                'Public storefront catalog, shopping cart, checkout and customer orders.',
-            ],
-            default    => ['Ammonly ' . $tier->displayName() . ' API v1', $tier->description()],
+            default     => ['Ammonly ' . $tier->displayName() . ' API v1', $tier->description()],
         };
     }
 }

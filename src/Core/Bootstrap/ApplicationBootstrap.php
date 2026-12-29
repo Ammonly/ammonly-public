@@ -15,8 +15,8 @@ use App\Core\Bootstrap\Configurator\{
     RouteDispatcherOptionsBuilder, SecuritySubsystemInitializer, SessionSecurityValidator,
 };
 use App\Core\Bootstrap\Provider\{
-    CommerceBootstrapProvider, DashboardBootstrapProvider, EngineComponentsBootstrapProvider,
-    ImpersonationBootstrapProvider, PlatformFeaturesBootstrapProvider, PlatformServicesBootstrapProvider,
+    CommerceBootstrapProvider, CoreFeaturesBootstrapProvider, CoreServicesBootstrapProvider,
+    DashboardBootstrapProvider, EngineComponentsBootstrapProvider, ImpersonationBootstrapProvider,
 };
 use App\Core\Diagnostics\ServerTimingMiddleware;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
@@ -34,8 +34,8 @@ use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Translation\Middleware\LocaleDetectionMiddleware;
 use App\Core\Updater\Middleware\MaintenanceModeMiddleware;
 use App\Core\Updater\Service\MaintenanceModeLockService;
-use App\Modules\Admin\Debugging\Domain\Service\Contract\TierDebugConfigurationServiceInterface;
-use App\Modules\User\Infrastructure\Repository\SqlUserRepository;
+use App\Modules\Panel\Server\Debugging\Domain\Service\Contract\TierDebugConfigurationServiceInterface;
+use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserRepository;
 use App\Shared\Http\ActiveHttpRequestContext;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PDO;
@@ -191,13 +191,13 @@ final class ApplicationBootstrap
                 'remoteGateway'          => $c['remoteEngineGateway'],
             ]
         );
-        $platformFeaturesProvider = new PlatformFeaturesBootstrapProvider(
+        $coreFeaturesProvider = new CoreFeaturesBootstrapProvider(
             $this->psr17Factory, $this->currentUser, $this->session, $this->userRepository
         );
-        $platformServicesProvider = new PlatformServicesBootstrapProvider(
-            $this->psr17Factory, $this->currentUser, $this->session, $this->userRepository, $platformFeaturesProvider
+        $coreServicesProvider = new CoreServicesBootstrapProvider(
+            $this->psr17Factory, $this->currentUser, $this->session, $this->userRepository, $coreFeaturesProvider
         );
-        $featureSetup = $platformServicesProvider->registerAll(
+        $featureSetup = $coreServicesProvider->registerAll(
             $c['pdo'],
             $c['prefix'],
             $c['sec'],

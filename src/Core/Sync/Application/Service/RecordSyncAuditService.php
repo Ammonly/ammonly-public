@@ -12,6 +12,7 @@ use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Sync\Domain\Repository\RecordSyncAuditRepositoryInterface;
 use App\Core\Sync\Infrastructure\Repository\SqlRecordSyncAuditRepository;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 
 /**
@@ -26,20 +27,17 @@ use PDO;
 final readonly class RecordSyncAuditService
 {
     private RecordSyncAuditRepositoryInterface $auditRepo;
-    private DirectTierRecordReplicator $directReplicator;
     private ?PDO $rawPdo;
 
     public function __construct(
         RecordSyncAuditRepositoryInterface|PDO $pdo,
         private SyncRecordIdMapperService $idMapper,
         private ?SyncOrchestratorServiceInterface $orchestrator = null,
-        private ?TicketEmailSyncBridgeService $emailBridge = null
     ) {
         $this->rawPdo = $pdo instanceof PDO ? $pdo : null;
         $this->auditRepo = $pdo instanceof RecordSyncAuditRepositoryInterface
             ? $pdo
             : new SqlRecordSyncAuditRepository($pdo);
-        $this->directReplicator = new DirectTierRecordReplicator($this->auditRepo, $this->idMapper);
     }
 
     /**
@@ -49,32 +47,42 @@ final readonly class RecordSyncAuditService
      */
     public function buildSyncAuditViewModel(string $tier, string $moduleName, int $recordId): array
     {
-        $oppositeTier = $tier === 'crm' ? 'helpdesk' : 'crm';
-        $srcMeta = $this->idMapper->resolveModuleMetadata($tier, $moduleName);
+        $resolvedTier = AppTier::tryFromProfile($tier);
+        $workloads = TierRegistry::workloadNames();
+        $defaultWorkload = $workloads[0] ?? 'workspace';
+        $normalizedTier = $resolvedTier !== null ? $resolvedTier->value : $defaultWorkload;
+        $oppositeTier = array_find($workloads, static fn(string $w): bool => $w !== $normalizedTier)
+            ?? $defaultWorkload;
+        $srcMeta = $this->idMapper->resolveModuleMetadata($normalizedTier, $moduleName);
         $dstMeta = $this->idMapper->resolveModuleMetadata($oppositeTier, $moduleName);
-        $topology = $this->idMapper->getRecordSyncTopology($tier, $moduleName, $recordId);
+        $topology = $this->idMapper->getRecordSyncTopology($normalizedTier, $moduleName, $recordId, $oppositeTier);
+        $isExternalDefault = $resolvedTier !== null && (
+            $resolvedTier->hasCapability('cms')
+            || $resolvedTier->descriptor()->exposesGuestPlane()
+            || $resolvedTier->hasCapability('company_isolation')
+        );
 
         $isSyncEnabled = $this->auditRepo->fetchRecordSyncEnabledFlag(
             $srcMeta['table_name'],
             $recordId,
-            $tier === 'helpdesk'
+            $isExternalDefault
         );
         $supportsSubEntitySync = ModuleMetadata::matchesBootstrapCapability($moduleName, 'cross_tier_email_sync');
         $subEntities = $supportsSubEntitySync
-            ? $this->fetchTicketSubEntitiesWithMappings($tier, $recordId, $topology['children'])
+            ? $this->fetchTicketSubEntitiesWithMappings($normalizedTier, $recordId, $topology['children'])
             : [];
 
         $targetId = 0;
         if (is_array($topology['master'])) {
             $m = $topology['master'];
-            $targetId = ((string) ($m['source_tier'] ?? '') === $tier)
+            $targetId = ((string) ($m['source_tier'] ?? '') === $normalizedTier)
                 ? (int) ($m['target_record_id'] ?? 0)
                 : (int) ($m['source_record_id'] ?? 0);
         }
         $auditLogs = $this->auditRepo->fetchChronologicalAuditTrail($moduleName, $recordId, $targetId);
 
         return [
-            'tier'                     => $tier,
+            'tier'                     => $normalizedTier,
             'opposite_tier'            => $oppositeTier,
             'module_name'              => $moduleName,
             'record_id'                => $recordId,
@@ -96,30 +104,34 @@ final readonly class RecordSyncAuditService
      */
     public function toggleSyncFlag(string $tier, string $moduleName, int $recordId, ?bool $enable = null): array
     {
-        $meta = $this->idMapper->resolveModuleMetadata($tier, $moduleName);
+        $resolvedTier = AppTier::tryFromProfile($tier);
+        $defaultWorkload = TierRegistry::workloadNames()[0] ?? 'workspace';
+        $normalizedTier = $resolvedTier !== null ? $resolvedTier->value : $defaultWorkload;
+        $meta = $this->idMapper->resolveModuleMetadata($normalizedTier, $moduleName);
         $table = $meta['table_name'];
-        $current = $this->auditRepo->fetchRecordSyncEnabledFlag($table, $recordId, $tier === 'helpdesk');
+        $isExternalDefault = $resolvedTier !== null && (
+            $resolvedTier->hasCapability('cms')
+            || $resolvedTier->descriptor()->exposesGuestPlane()
+            || $resolvedTier->hasCapability('company_isolation')
+        );
+        $current = $this->auditRepo->fetchRecordSyncEnabledFlag($table, $recordId, $isExternalDefault);
         $newState = $enable ?? !$current;
 
         $this->auditRepo->updateRecordSyncEnabledFlag($table, $recordId, $newState);
-        if ($tier === 'crm' && $this->rawPdo instanceof PDO && in_array($moduleName, ['tickets', 'comments'], true)) {
-            ShopCustomerTicketCrmSyncService::createFromPdo($this->rawPdo)
-                ->projectCrmTicketsAndCommentsToShop(25, $moduleName === 'tickets' ? $recordId : null);
+        if (
+            ($resolvedTier === null || $resolvedTier->hasCapability('workspace'))
+            && $this->rawPdo instanceof PDO
+            && in_array($moduleName, ['tickets', 'comments'], true)
+        ) {
+            CmsCustomerTicketWorkspaceSyncService::createFromPdo($this->rawPdo)
+                ->projectWorkspaceTicketsAndCommentsToCms(25, $moduleName === 'tickets' ? $recordId : null);
         }
 
         $syncResult = null;
         if ($newState) {
-            if ($moduleName === 'emails' && $tier === 'crm' && $this->emailBridge !== null) {
-                $targetEmailId = $this->emailBridge->syncCrmEmailToHelpdesk($recordId);
-                $syncResult = [
-                    'status'    => $targetEmailId !== null ? 'success' : 'skipped',
-                    'target_id' => $targetEmailId,
-                ];
-            } elseif ($this->orchestrator !== null) {
-                $syncResult = $this->orchestrator->syncRecord($tier, $moduleName, $recordId, null, 'update');
-            } else {
-                $syncResult = $this->replicateDirectlyBetweenTiers($tier, $moduleName, $recordId);
-            }
+            $syncResult = $this->orchestrator !== null
+                ? $this->orchestrator->syncRecord($normalizedTier, $moduleName, $recordId, null, 'update')
+                : ['status' => 'queued', 'target_id' => null];
         }
 
         return [
@@ -129,22 +141,12 @@ final readonly class RecordSyncAuditService
     }
 
     /**
-     * Performs safe direct replication with strict FK identity-map translation and privacy blocking.
-     *
-     * @return array<string, mixed>
-     */
-    private function replicateDirectlyBetweenTiers(string $srcTier, string $moduleName, int $srcId): array
-    {
-        return $this->directReplicator->replicate($srcTier, $moduleName, $srcId);
-    }
-
-    /**
      * @param list<array<string,mixed>> $childMappings
      * @return array<string, list<array<string, mixed>>>
      */
     private function fetchTicketSubEntitiesWithMappings(string $tier, int $ticketId, array $childMappings): array
     {
-        $prefix = AppTier::tryFromProfile($tier)?->prefix() ?? AppTier::crm()->prefix();
+        $prefix = AppTier::tryFromProfile($tier)?->prefix() ?? AppTier::workspace()->prefix();
         $mapLookup = [];
         foreach ($childMappings as $cm) {
             $mod = (string) ($cm['source_module'] ?? '');
@@ -153,7 +155,12 @@ final readonly class RecordSyncAuditService
                 : (int) ($cm['target_record_id'] ?? 0);
             $mapLookup["{$mod}:{$id}"] = $cm;
         }
-        $def = $tier === 'helpdesk';
+        $tierObj = AppTier::tryFromProfile($tier);
+        $def = $tierObj !== null && (
+            $tierObj->hasCapability('cms')
+            || $tierObj->descriptor()->exposesGuestPlane()
+            || $tierObj->hasCapability('company_isolation')
+        );
 
         return [
             'comments'  => $this->auditRepo->fetchSubModuleRows(

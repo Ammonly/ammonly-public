@@ -86,7 +86,7 @@ final class BootstrapSyncCatalogDefaults implements DeclarativeSyncCatalogReader
     public function formatCartFallbackNumber(int $sequence): string
     {
         $prefixes = self::loadPrefixConfig();
-        $meta = $prefixes['shop_carts'] ?? ($prefixes['carts'] ?? []);
+        $meta = $prefixes['cms_cart'] ?? ($prefixes['cms_carts'] ?? ($prefixes['carts'] ?? []));
 
         return self::formatPrefixNumber($meta, 'CRT', '{PREFIX}-{NUMBER}', $sequence);
     }
@@ -96,7 +96,7 @@ final class BootstrapSyncCatalogDefaults implements DeclarativeSyncCatalogReader
         $cfg = self::loadLimitsConfig();
         $code = trim((string) ($cfg['base_currency'] ?? ($cfg['default_currency'] ?? '')));
 
-        return $code !== '' ? strtoupper($code) : 'EUR';
+        return $code !== '' ? strtoupper($code) : '';
     }
 
     /** @param array<string, mixed> $meta */
@@ -149,13 +149,20 @@ final class BootstrapSyncCatalogDefaults implements DeclarativeSyncCatalogReader
     /** @return array<string, mixed>|null */
     public static function findProfile(string $srcTier, string $tgtTier): ?array
     {
+        $norm = static fn(string $t): string => match (strtolower(trim($t))) {
+            'crm'  => 'workspace',
+            'shop' => 'cms',
+            default => strtolower(trim($t)),
+        };
+        $sNorm = $norm($srcTier);
+        $tNorm = $norm($tgtTier);
         foreach ((array) (self::loadSyncConfig()['profiles'] ?? []) as $profile) {
             if (!is_array($profile)) {
                 continue;
             }
-            $st = (string) ($profile['source_tier'] ?? '');
-            $tt = (string) ($profile['target_tier'] ?? '');
-            if (($st === $srcTier && $tt === $tgtTier) || ($st === $tgtTier && $tt === $srcTier)) {
+            $st = $norm((string) ($profile['source_tier'] ?? ''));
+            $tt = $norm((string) ($profile['target_tier'] ?? ''));
+            if (($st === $sNorm && $tt === $tNorm) || ($st === $tNorm && $tt === $sNorm)) {
                 return $profile;
             }
         }

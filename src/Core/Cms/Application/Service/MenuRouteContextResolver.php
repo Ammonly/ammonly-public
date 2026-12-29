@@ -14,7 +14,7 @@ use App\Core\Cms\Domain\Model\CmsMenuRouteNode;
 use App\Core\Cms\Infrastructure\Repository\SqlMenuRouteContextRepository;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
-use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
+use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Security\Tier\Policy\VisibilityAccessEvaluator;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
@@ -25,6 +25,8 @@ final class MenuRouteContextResolver implements ResettableCacheInterface
 {
     public const string REQUEST_ATTRIBUTE = 'resolved_menu_route';
     private const string DEFAULT_HOME_PATH = '/dashboard';
+    private const string APCU_EPOCH_KEY = 'ammonly_menu_route_ctx_epoch';
+    private const int MAX_CACHE_ENTRIES = 128;
 
     /** @var array<string, list<array<string, mixed>>> */
     private static array $rowsCache = [];
@@ -41,6 +43,16 @@ final class MenuRouteContextResolver implements ResettableCacheInterface
     public static function resetMemoryState(): void
     {
         self::$rowsCache = [];
+        if (self::isApcuAvailable() && function_exists('apcu_store')) {
+            $raw = function_exists('apcu_fetch') ? apcu_fetch(self::APCU_EPOCH_KEY) : false;
+            $current = is_numeric($raw) && (int) $raw > 0 ? (int) $raw : 1;
+            apcu_store(self::APCU_EPOCH_KEY, $current + 1, 86400);
+        }
+    }
+
+    private static function isApcuAvailable(): bool
+    {
+        return PHP_SAPI !== 'cli' && function_exists('apcu_enabled') && apcu_enabled();
     }
 
     /** @return array{0: string, 1: ServerRequestInterface} */
@@ -50,7 +62,7 @@ final class MenuRouteContextResolver implements ResettableCacheInterface
         $isBypass = str_starts_with($path, '/api/') || str_starts_with($path, '/htmx/')
             || str_starts_with($path, '/assets/') || str_starts_with($path, '/docs');
         $tier = $isBypass ? null : ActiveTierRequestResolver::resolve($request, $appProfile);
-        if ($tier === null || $tier->isStorefront()) {
+        if ($tier === null || $tier->hasCapability('cms')) {
             return [$path, $request];
         }
         $resolver = new self($pdo, $tier);
@@ -331,12 +343,44 @@ final class MenuRouteContextResolver implements ResettableCacheInterface
             return [];
         }
         $cacheKey = spl_object_id($this->pdo) . ':' . $this->tier->prefix() . ':' . $this->tier->tierId();
-        if (isset(self::$rowsCache[$cacheKey])) {
-            return self::$rowsCache[$cacheKey];
+        $apcuKey = $this->resolveApcuCacheKey();
+        $cached = BoundedLruMap::get(self::$rowsCache, $cacheKey) ?? $this->readApcuMenuRows($apcuKey, $cacheKey);
+        if (is_array($cached)) {
+            return $cached;
         }
-        RuntimeMemoryRegistry::register(self::class);
 
-        return self::$rowsCache[$cacheKey] = (new SqlMenuRouteContextRepository($this->pdo, $this->tier))
-            ->fetchActiveTierMenuRows();
+        $rows = (new SqlMenuRouteContextRepository($this->pdo, $this->tier))->fetchActiveTierMenuRows();
+        if ($apcuKey !== null && function_exists('apcu_store')) {
+            apcu_store($apcuKey, $rows, 300);
+        }
+        BoundedLruMap::put(self::$rowsCache, $cacheKey, $rows, self::MAX_CACHE_ENTRIES, self::class);
+
+        return $rows;
+    }
+
+    /** @return list<array<string, mixed>>|null */
+    private function readApcuMenuRows(?string $apcuKey, string $cacheKey): ?array
+    {
+        $hit = false;
+        $apcuRows = ($apcuKey !== null && function_exists('apcu_fetch')) ? apcu_fetch($apcuKey, $hit) : null;
+        if (!$hit || !is_array($apcuRows)) {
+            return null;
+        }
+        /** @var list<array<string, mixed>> $validRows */
+        $validRows = array_values($apcuRows);
+        BoundedLruMap::put(self::$rowsCache, $cacheKey, $validRows, self::MAX_CACHE_ENTRIES, self::class);
+
+        return $validRows;
+    }
+
+    private function resolveApcuCacheKey(): ?string
+    {
+        if (!self::isApcuAvailable()) {
+            return null;
+        }
+        $raw = function_exists('apcu_fetch') ? apcu_fetch(self::APCU_EPOCH_KEY) : false;
+        $epoch = is_numeric($raw) && (int) $raw > 0 ? (int) $raw : 1;
+
+        return sprintf('ammonly_menu_route_ctx_v1:%d:%s:%d', $epoch, $this->tier->prefix(), $this->tier->tierId());
     }
 }

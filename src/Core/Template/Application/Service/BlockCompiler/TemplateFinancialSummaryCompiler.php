@@ -20,7 +20,7 @@ final class TemplateFinancialSummaryCompiler
     /** Compiles Financial Summary block with safe single-quoted Twig currency literals. */
     public function compileFinancialSummary(TemplateBlock $block): string
     {
-        $currency = TemplateBlockSanitizer::sanitizeCurrency((string)($block->props['currency'] ?? 'PLN'));
+        $currency = TemplateBlockSanitizer::sanitizeCurrency((string)($block->props['currency'] ?? ''));
         $width = TemplateBlockSanitizer::sanitizeCssLength((string)($block->props['width'] ?? '280px'), '280px', false);
         $currLit = TemplateBlockSanitizer::twigStringLiteral($currency);
 
@@ -45,7 +45,7 @@ final class TemplateFinancialSummaryCompiler
     /** Compiles VAT Tax Summary breakdown block. */
     public function compileTaxSummaryBox(TemplateBlock $block): string
     {
-        $rate = TemplateBlockSanitizer::escapeStaticText((string)($block->props['rate'] ?? '23%'));
+        $rate = TemplateBlockSanitizer::escapeStaticText((string)($block->props['rate'] ?? '0%'));
 
         return '{% if record.tax_mode|default("") != "disabled" %}'
             . '<div style="margin:16px 0;width:100%;page-break-inside:avoid;">'

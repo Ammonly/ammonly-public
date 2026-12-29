@@ -16,26 +16,12 @@
 (() => {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
 
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+    const escapeHtml = (val) => globalThis.AmmonlyUtils.escapeHtml(val);
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
-    function prefixUrl(path) {
-        if (typeof globalThis.AmmonlyUtils?.prefixPath === "function") {
-            return globalThis.AmmonlyUtils.prefixPath(path);
-        }
-        const prefix = globalThis.AmmonlyUtils?.resolveBasePath?.() || document.body?.dataset?.basePath || "";
-        return prefix && !path.startsWith(prefix + "/") ? `${prefix}${path}` : path;
-    }
+    const prefixPath = (path) => globalThis.AmmonlyUtils.prefixPath(path);
 
     function applyMappedFieldsToForm(formEl, mappedFields) {
         if (!mappedFields || typeof mappedFields !== "object") { return 0; }
@@ -59,7 +45,7 @@
         const rawId = (input?.value || "").trim();
         if (!rawId) { return null; }
 
-        const url = prefixUrl(
+        const url = prefixPath(
             `/api/v1/engine/${encodeURIComponent(moduleName)}/registry-lookup?identifier=${encodeURIComponent(rawId)}`
         );
         const res = await globalThis.AmmonlyApiClient.raw(url, { headers: { "Accept": "application/json" } });
@@ -80,7 +66,7 @@
             formEl.dataset.registryChecked = mod;
         }
         const res = await globalThis.AmmonlyApiClient.raw(
-            prefixUrl(`/api/v1/engine/${encodeURIComponent(mod)}/registry-lookup?describe=1`),
+            prefixPath(`/api/v1/engine/${encodeURIComponent(mod)}/registry-lookup?describe=1`),
             { headers: { "Accept": "application/json" } }
         );
         const json = await res.json().catch(() => ({}));
@@ -97,14 +83,17 @@
         btn.setAttribute("aria-label", __t("Fetch from Registry"));
         btn.title = __t("Fetch from Registry");
         const btnLabelHtml = escapeHtml(__t("Fetch from Registry"));
-        btn.innerHTML = `<i class="bi bi-building-check me-1" aria-hidden="true"></i>${btnLabelHtml}`;
+        globalThis.AmmonlyDom.setSanitizedHtml(
+            btn,
+            `<i class="bi bi-building-check me-1" aria-hidden="true"></i>${btnLabelHtml}`
+        );
         btn.addEventListener("click", () => executeRegistryLookup(formEl, mod, safeKey));
         input.parentElement?.appendChild?.(btn);
         return true;
     }
 
     async function mergeDuplicateIntoMaster(moduleName, masterId, duplicateId) {
-        const url = prefixUrl(
+        const url = prefixPath(
             `/api/v1/engine/${encodeURIComponent(moduleName)}/${encodeURIComponent(masterId)}/merge`
         );
         const res = await globalThis.AmmonlyApiClient.raw(url, {
@@ -132,7 +121,7 @@
             outlet.dataset.duplicatesChecked = checkKey;
         }
 
-        const url = prefixUrl(`/api/v1/engine/${encodeURIComponent(mod)}/${encodeURIComponent(recId)}/duplicates`);
+        const url = prefixPath(`/api/v1/engine/${encodeURIComponent(mod)}/${encodeURIComponent(recId)}/duplicates`);
         const res = await globalThis.AmmonlyApiClient.raw(url, { headers: { "Accept": "application/json" } });
         const json = await res.json().catch(() => ({}));
         const dups = Array.isArray(json?.data?.duplicates) ? json.data.duplicates : [];
@@ -147,9 +136,12 @@
             ? `<button type="button" class="btn btn-sm btn-warning js-merge-duplicate-btn" `
                 + `data-dup-id="${Number(first.id || 0)}">${escapeHtml(__t("Merge Duplicate"))}</button>`
             : "";
-        banner.innerHTML = `<span class="small"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>`
-            + `${escapeHtml(__t("Potential duplicate"))}: <strong>${escapeHtml(first.title)}</strong> `
-            + `(${escapeHtml(first.matched_field)})</span>${mergeBtnHtml}`;
+        globalThis.AmmonlyDom.setSanitizedHtml(
+            banner,
+            `<span class="small"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>`
+                + `${escapeHtml(__t("Potential duplicate"))}: <strong>${escapeHtml(first.title)}</strong> `
+                + `(${escapeHtml(first.matched_field)})</span>${mergeBtnHtml}`
+        );
         banner.querySelector?.(".js-merge-duplicate-btn")?.addEventListener("click", async () => {
             const merged = await mergeDuplicateIntoMaster(mod, recId, first.id);
             if (merged?.success) { banner.classList.add("d-none"); }

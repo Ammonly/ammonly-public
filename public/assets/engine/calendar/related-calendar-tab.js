@@ -40,19 +40,13 @@
         });
     }
 
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
-
     function sanitizeCalendarColor(rawColor) {
         const trimmed = typeof rawColor === "string" ? rawColor.trim() : "";
         if (/^#[0-9a-fA-F]{3,8}$/.test(trimmed)) {
-            return { isHex: true, value: escapeHtml(trimmed) };
+            return { isHex: true, value: trimmed };
         }
         if (/^[a-z0-9-]+$/i.test(trimmed)) {
-            return { isHex: false, value: escapeHtml(trimmed) };
+            return { isHex: false, value: trimmed };
         }
         return { isHex: false, value: "primary" };
     }
@@ -103,8 +97,7 @@
                 );
                 const res = await globalThis.AmmonlyApiClient.raw(apiUrl, {
                     headers: {
-                        "Accept": "application/json",
-                        "X-Requested-With": "XMLHttpRequest"
+                        "Accept": "application/json"
                     }
                 });
                 const json = await res.json();
@@ -122,50 +115,52 @@
         }
 
         function renderEventItems(items) {
-            let html = '<div class="list-group list-group-flush">';
-            items.forEach((evt) => {
+            const dom = globalThis.AmmonlyDom;
+            const rows = items.map((evt) => {
                 const safeId = encodeURIComponent(String(evt.id ?? ""));
-                const detailHref = escapeHtml(prefixInternalPath(`/calendar/${safeId}`));
+                const detailHref = prefixInternalPath(`/calendar/${safeId}`);
                 const colorInfo = sanitizeCalendarColor(evt.color);
-                const statusLabel = escapeHtml(evt.status || "confirmed");
-                const dateStr = evt.start_date ? escapeHtml(String(evt.start_date).substring(0, 16)) : "";
-                const subjectLabel = escapeHtml(evt.subject || "#" + String(evt.id ?? ""));
-                const locationStr = evt.location
-                    ? ` &bull; <i class="bi bi-geo-alt"></i> ${escapeHtml(evt.location)}`
-                    : "";
-                const badgeHtml = colorInfo.isHex
-                    ? `<span class="badge border rounded-circle p-1" `
-                        + `style="background-color:${colorInfo.value}20;color:${colorInfo.value};">`
-                        + `<i class="bi bi-calendar-event"></i></span>`
-                    : `<span class="badge bg-${colorInfo.value}-subtle text-${colorInfo.value} `
-                        + `border rounded-circle p-1"><i class="bi bi-calendar-event"></i></span>`;
-                html += `
-                    <div class="list-group-item py-2 px-1 border-bottom d-flex align-items-center
-                                justify-content-between">
-                        <div class="d-flex align-items-center gap-2">
-                            ${badgeHtml}
-                            <div>
-                                <a href="${detailHref}" class="fw-semibold text-decoration-none text-body">
-                                    ${subjectLabel}
-                                </a>
-                                <div class="small text-secondary">
-                                    <i class="bi bi-clock"></i> ${dateStr}${locationStr}
-                                </div>
-                            </div>
-                        </div>
-                        <div class="d-flex align-items-center gap-2">
-                            <span class="badge bg-secondary-lt text-uppercase fs-7">${statusLabel}</span>
-                            <a href="${detailHref}"
-                               class="btn btn-sm btn-icon btn-ghost-secondary"
-                               title="Details"
-                               aria-label="Details">
-                                <i class="bi bi-chevron-right"></i>
-                            </a>
-                        </div>
-                    </div>`;
+                const statusLabel = String(evt.status || "confirmed");
+                const dateStr = evt.start_date ? String(evt.start_date).substring(0, 16) : "";
+                const subjectLabel = String(evt.subject || "#" + String(evt.id ?? ""));
+                const badgeProps = colorInfo.isHex
+                    ? {
+                        className: "badge border rounded-circle p-1",
+                        style: `background-color:${colorInfo.value}20;color:${colorInfo.value};`,
+                    }
+                    : {
+                        className: `badge bg-${colorInfo.value}-subtle text-${colorInfo.value} `
+                            + "border rounded-circle p-1",
+                    };
+                const metaParts = [dom.icon("bi bi-clock"), ` ${dateStr}`];
+                if (evt.location) {
+                    metaParts.push(" • ", dom.icon("bi bi-geo-alt"), ` ${String(evt.location)}`);
+                }
+                const rowCls = "list-group-item py-2 px-1 border-bottom d-flex align-items-center "
+                    + "justify-content-between";
+                return dom.el("div", rowCls, [
+                    dom.el("div", "d-flex align-items-center gap-2", [
+                        dom.el("span", badgeProps, [dom.icon("bi bi-calendar-event")]),
+                        dom.el("div", "", [
+                            dom.el("a", {
+                                href: detailHref,
+                                className: "fw-semibold text-decoration-none text-body",
+                            }, [subjectLabel]),
+                            dom.el("div", "small text-secondary", metaParts),
+                        ]),
+                    ]),
+                    dom.el("div", "d-flex align-items-center gap-2", [
+                        dom.el("span", "badge bg-secondary-lt text-uppercase fs-7", [statusLabel]),
+                        dom.el("a", {
+                            href: detailHref,
+                            className: "btn btn-sm btn-icon btn-ghost-secondary",
+                            title: "Details",
+                            "aria-label": "Details",
+                        }, [dom.icon("bi bi-chevron-right")]),
+                    ]),
+                ]);
             });
-            html += "</div>";
-            listEl.innerHTML = html;
+            dom.setChildren(listEl, [dom.el("div", "list-group list-group-flush", rows)]);
         }
 
         if (refreshBtn) {

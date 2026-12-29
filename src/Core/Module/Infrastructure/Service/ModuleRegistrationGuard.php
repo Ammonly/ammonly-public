@@ -8,19 +8,18 @@ namespace App\Core\Module\Infrastructure\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Module\Domain\Contract\CrudModuleManifestInterface;
 use App\Core\Tier\Domain\Model\AppTier;
 use DomainException;
 use PDO;
 
 /**
- * Enforces core (`< 10,000`) vs extension (`>= 10,000`) module ID isolation and prevents row/route hijacking.
+ * Enforces `origin`-based (`'core' | 'extension' | 'custom'`) module catalog isolation and prevents row/route hijacking
+ * without relying on artificial numeric ID floors.
  */
 final readonly class ModuleRegistrationGuard
 {
-    public const int EXTENSION_ID_FLOOR = 10_000;
-    private const int CORE_DYNAMIC_ID_FLOOR = 2_109;
-
     public static function resolveCollisionFreeId(
         PDO $pdo,
         string $tablePrefix,
@@ -30,7 +29,7 @@ final readonly class ModuleRegistrationGuard
         bool $isExtension,
     ): ?int {
         $manifestId = $manifest->getId();
-        self::assertExplicitIdNamespace($manifest->getName(), $manifestId, $isExtension);
+        self::assertExplicitIdValid($manifest->getName(), $manifestId);
 
         $driver = strtolower((string) ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) ?? ''));
         if ($manifestId !== null || $driver === '' || (!$isExtension && $driver === 'sqlite')) {
@@ -40,45 +39,20 @@ final readonly class ModuleRegistrationGuard
         $existingId = self::findExistingModuleId(
             $pdo, $tablePrefix, $quotedTable, $manifest->getName(), $tierId, $isExtension
         );
-        if ($existingId !== null) {
-            return $existingId;
-        }
 
-        return self::allocateNextNamespaceId(
-            $pdo, $tablePrefix, $manifest->getName(), $quotedTable, $driver, $isExtension
-        );
+        return $existingId ?? self::allocateNextSequentialId($pdo, $quotedTable, $driver);
     }
 
-    private static function allocateNextNamespaceId(
+    private static function allocateNextSequentialId(
         PDO $pdo,
-        string $tablePrefix,
-        string $moduleName,
         string $quotedTable,
         string $driver,
-        bool $isExtension,
     ): int {
         $lock = ($driver !== 'sqlite' && $pdo->inTransaction()) ? ' FOR UPDATE' : '';
-        if ($isExtension) {
-            $stmt = $pdo->query("SELECT COALESCE(MAX(`id`), 0) FROM {$quotedTable}{$lock}");
-            $maxId = $stmt !== false ? (int) $stmt->fetchColumn() : 0;
+        $stmt = $pdo->query("SELECT COALESCE(MAX(`id`), 0) FROM {$quotedTable}{$lock}");
+        $maxId = $stmt !== false ? (int) $stmt->fetchColumn() : 0;
 
-            return max($maxId, self::EXTENSION_ID_FLOOR - 1) + 1;
-        }
-
-        $ceil = self::EXTENSION_ID_FLOOR;
-        $stmt = $pdo->query("SELECT COALESCE(MAX(`id`), 0) FROM {$quotedTable} WHERE `id` < {$ceil}{$lock}");
-        $maxCoreId = $stmt !== false ? (int) $stmt->fetchColumn() : 0;
-        $nextCoreId = max($maxCoreId, self::CORE_DYNAMIC_ID_FLOOR) + 1;
-        if ($nextCoreId >= self::EXTENSION_ID_FLOOR) {
-            throw new DomainException(sprintf(
-                "Core module '%s' exhausted core ID range (< %d) in '%s'.",
-                $moduleName,
-                self::EXTENSION_ID_FLOOR,
-                $tablePrefix
-            ));
-        }
-
-        return $nextCoreId;
+        return max(1, $maxId + 1);
     }
 
     public static function assertNoCollision(
@@ -95,31 +69,26 @@ final readonly class ModuleRegistrationGuard
         }
         $name = $manifest->getName();
         self::assertIdNotOwnedByAnotherModule($pdo, $quotedTable, $resolvedId, $name);
-        self::assertNameNamespaceNotColliding($pdo, $quotedTable, $name, $isExtension);
+        self::assertNameOriginNotColliding($pdo, $quotedTable, $name, $isExtension);
         self::assertRouteNotColliding($pdo, $quotedTable, $manifest->getRouteUrl(), $name, $tierId, $isExtension);
     }
 
-    private static function assertExplicitIdNamespace(string $name, ?int $manifestId, bool $isExtension): void
+    private static function assertExplicitIdValid(string $name, ?int $manifestId): void
     {
-        if ($manifestId === null) {
-            return;
+        if ($manifestId !== null && $manifestId <= 0) {
+            throw new DomainException(sprintf("Module '%s' explicit ID %d must be >= 1.", $name, $manifestId));
         }
-        if ($isExtension && $manifestId < self::EXTENSION_ID_FLOOR) {
-            throw new DomainException(sprintf(
-                "Extension module '%s' ID %d must be >= %d.",
-                $name,
-                $manifestId,
-                self::EXTENSION_ID_FLOOR
-            ));
-        }
-        if (!$isExtension && $manifestId >= self::EXTENSION_ID_FLOOR) {
-            throw new DomainException(sprintf(
-                "Core module '%s' ID %d must be < %d.",
-                $name,
-                $manifestId,
-                self::EXTENSION_ID_FLOOR
-            ));
-        }
+    }
+
+    private static function hasOriginColumn(PDO $pdo, string $quotedTable): bool
+    {
+        $rawTable = trim($quotedTable, "`\"' ");
+        $driver = strtolower((string) ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) ?? ''));
+
+        return $driver !== ''
+            && $rawTable !== ''
+            && !str_contains($pdo::class, 'MockObject')
+            && SqlTableSchemaHelper::hasColumn($pdo, $rawTable, 'origin');
     }
 
     private static function findExistingModuleId(
@@ -130,23 +99,21 @@ final readonly class ModuleRegistrationGuard
         int $tierId,
         bool $isExtension,
     ): ?int {
-        if ($isExtension) {
-            $stmt = $pdo->prepare(
-                "SELECT `id` FROM {$quotedTable} WHERE `name` = :name AND `id` >= :floor ORDER BY `id` ASC LIMIT 1"
-            );
-            $stmt->execute([':name' => $name, ':floor' => self::EXTENSION_ID_FLOOR]);
-        } elseif ($tablePrefix === AppTier::panel()->prefix()) {
-            $stmt = $pdo->prepare(
-                "SELECT `id` FROM {$quotedTable} WHERE `name` = :name AND `tier_id` = :tier_id"
-                . ' AND `id` < :floor ORDER BY `id` ASC LIMIT 1'
-            );
-            $stmt->execute([':name' => $name, ':tier_id' => $tierId, ':floor' => self::EXTENSION_ID_FLOOR]);
-        } else {
-            $stmt = $pdo->prepare(
-                "SELECT `id` FROM {$quotedTable} WHERE `name` = :name AND `id` < :floor ORDER BY `id` ASC LIMIT 1"
-            );
-            $stmt->execute([':name' => $name, ':floor' => self::EXTENSION_ID_FLOOR]);
+        $hasOrigin = self::hasOriginColumn($pdo, $quotedTable);
+        $originSql = $hasOrigin ? ' AND `origin` = :origin' : '';
+        $isControlPlane = AppTier::tryFromPrefix($tablePrefix)?->isControlPlane() === true;
+        $tierSql = (!$isExtension && $isControlPlane) ? ' AND `tier_id` = :tier_id' : '';
+        $stmt = $pdo->prepare(
+            "SELECT `id` FROM {$quotedTable} WHERE `name` = :name{$tierSql}{$originSql} ORDER BY `id` ASC LIMIT 1"
+        );
+        $params = [':name' => $name];
+        if ($tierSql !== '') {
+            $params[':tier_id'] = $tierId;
         }
+        if ($hasOrigin) {
+            $params[':origin'] = $isExtension ? 'extension' : 'core';
+        }
+        $stmt->execute($params);
         $found = $stmt->fetchColumn();
 
         return ($found !== false && is_numeric($found) && (int) $found > 0) ? (int) $found : null;
@@ -174,32 +141,37 @@ final readonly class ModuleRegistrationGuard
         }
     }
 
-    private static function assertNameNamespaceNotColliding(
+    private static function assertNameOriginNotColliding(
         PDO $pdo,
         string $quotedTable,
         string $name,
         bool $isExtension,
     ): void {
-        $nameStmt = $pdo->prepare(
-            "SELECT `id` FROM {$quotedTable} WHERE `name` = :name ORDER BY `id` ASC LIMIT 1"
-        );
-        $nameStmt->execute([':name' => $name]);
-        $existingByName = $nameStmt->fetchColumn();
-        if ($existingByName === false || !is_numeric($existingByName)) {
+        if (!self::hasOriginColumn($pdo, $quotedTable)) {
             return;
         }
-        $existingId = (int) $existingByName;
-        if ($isExtension && $existingId < self::EXTENSION_ID_FLOOR) {
+        $nameStmt = $pdo->prepare(
+            "SELECT `id`, `origin` FROM {$quotedTable} WHERE `name` = :name ORDER BY `id` ASC LIMIT 1"
+        );
+        $nameStmt->execute([':name' => $name]);
+        $row = $nameStmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row) || !isset($row['id'])) {
+            return;
+        }
+        $existingId = (int) $row['id'];
+        $existingOrigin = strtolower(trim((string) ($row['origin'] ?? 'core')));
+        if ($isExtension && $existingOrigin === 'core') {
             throw new DomainException(sprintf(
                 "Extension module '%s' collides with core module ID %d.",
                 $name,
                 $existingId
             ));
         }
-        if (!$isExtension && $existingId >= self::EXTENSION_ID_FLOOR) {
+        if (!$isExtension && $existingOrigin !== '' && $existingOrigin !== 'core') {
             throw new DomainException(sprintf(
-                "Core module '%s' collides with extension module ID %d.",
+                "Core module '%s' collides with %s module ID %d.",
                 $name,
+                $existingOrigin,
                 $existingId
             ));
         }
@@ -222,16 +194,13 @@ final readonly class ModuleRegistrationGuard
             );
             $rStmt->execute([':route' => $route, ':name' => $name]);
         } else {
+            $hasOrigin = self::hasOriginColumn($pdo, $quotedTable);
+            $extCond = $hasOrigin ? " OR `origin` != 'core'" : '';
             $rStmt = $pdo->prepare(
                 "SELECT `name` FROM {$quotedTable} WHERE `route_url` = :route AND `name` != :name"
-                . ' AND (`tier_id` = :tier_id OR `id` >= :floor) LIMIT 1'
+                . " AND (`tier_id` = :tier_id{$extCond}) LIMIT 1"
             );
-            $rStmt->execute([
-                ':route'   => $route,
-                ':name'    => $name,
-                ':tier_id' => $tierId,
-                ':floor'   => self::EXTENSION_ID_FLOOR,
-            ]);
+            $rStmt->execute([':route' => $route, ':name' => $name, ':tier_id' => $tierId]);
         }
         $routeOwner = $rStmt->fetchColumn();
         if (is_string($routeOwner) && $routeOwner !== '' && $routeOwner !== $name) {

@@ -8,11 +8,14 @@
 {% set active_tier_slug = current_level|default(active_tier|default('')) %}
 {% set fallback_title = record.title|default(record.category_name|default('')) %}
 {% set fallback_desc = record.excerpt|default('')|striptags|slice(0, 160) %}
+{% set cms_tier = (admin_all_tiers()|filter(t => t.slug() == 'cms')|first) %}
+{% set pub_base = public_cms_base ?? (cms_tier ? cms_tier.basePath() : '/cms') %}
 <section class="p-3 overflow-auto h-100 js-cms-seo-studio"
          data-module="{{ module.name|e('html_attr') }}"
          data-record-id="{{ record_id|default(0)|e('html_attr') }}"
          data-tier="{{ active_tier_slug|e('html_attr') }}"
          data-base-path="{{ base_path|default('')|e('html_attr') }}"
+         data-public-base-path="{{ pub_base|e('html_attr') }}"
          data-can-edit="{{ can_edit_seo ? '1' : '0' }}"
          data-fallback-title="{{ fallback_title|e('html_attr') }}"
          data-fallback-desc="{{ fallback_desc|e('html_attr') }}"
@@ -44,7 +47,7 @@
             {{ 'Google Search Result Preview'|trans('app')|default('Google Search Result Preview') }}
         </div>
         <div class="small text-success text-truncate mb-0.5 js-seo-serp-url">
-            /shop/{{ record.slug|default('example-slug')|e('html') }}
+            {{ pub_base|e('html') }}/{{ record.slug|default('example-slug')|e('html') }}
         </div>
         <div class="fs-4 fw-semibold text-primary text-truncate js-seo-serp-title">
             {{ record.meta_title|default(fallback_title|default('Page Title'))|e('html') }}

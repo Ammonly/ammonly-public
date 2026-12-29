@@ -4,8 +4,8 @@
 
 /**
  * @file public/assets/engine/cms/cms-visual-studio.js
- * @description 8/12 Visual HTML Studio controller for Plugins (`layout_widgets`), CMS Pages (`shop_pages`),
- *   and Categories (`categories` / `shop_categories`). Handles WYSIWYG formatting, safe HTML sanitization,
+ * @description 8/12 Visual HTML Studio controller for Plugins (`layout_widgets`), CMS Pages (`cms_pages`),
+ *   and Categories (`categories` / `cms_categories`). Handles WYSIWYG formatting, safe HTML sanitization,
  *   snippet & token insertion, responsive live preview, form sync (create/edit), and direct API save (detail).
  */
 (function () {
@@ -16,8 +16,8 @@
         const out = globalThis.AmmonlyUtils?.t?.(key, fb);
         return typeof out === "string" && out !== "" ? out : fb;
     };
-    const getCsrfToken = () => globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.() || "";
     function isSafeUrl(raw) {
         const val = String(raw || "").trim();
         if (val === "" || val.startsWith("//") || val.startsWith("\\")) return false;
@@ -37,8 +37,11 @@
     function buildApiUrl(root) {
         const mod = root.dataset.module || "";
         const id = Number.parseInt(root.dataset.recordId || "0", 10);
-        const basePath = root.dataset.basePath || "";
-        return `${basePath}/api/v1/engine/${encodeURIComponent(mod)}/${id}`;
+        const rawPath = `/api/v1/engine/${encodeURIComponent(mod)}/${id}`;
+        let b = String(root.dataset.basePath || "");
+        while (b.endsWith("/")) b = b.slice(0, -1);
+        if (b) return rawPath.startsWith(`${b}/`) ? rawPath : `${b}${rawPath}`;
+        return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawPath) : rawPath;
     }
 
     function mergeParamsJsonWithHtml(rawJson, html) {
@@ -106,7 +109,7 @@
             { title: t("Insert Link", "Insert Link"), label: t("Target URL", "Target URL") },
             (url, showError) => {
                 if (!isSafeUrl(url)) {
-                    showError(t("Invalid URL. Use https:// or /shop/...", "Invalid URL."));
+                    showError(t("Invalid URL. Use https:// or a relative /path...", "Invalid URL."));
                     return false;
                 }
                 if (typeof document.execCommand === "function") {
@@ -127,7 +130,10 @@
                     showError(t("Invalid image URL.", "Invalid image URL."));
                     return false;
                 }
-                const safeSrc = src.trim().replaceAll('"', "&quot;");
+                const cleanSrc = src.trim();
+                const safeSrc = globalThis.AmmonlyUtils?.escapeHtml
+                    ? globalThis.AmmonlyUtils.escapeHtml(cleanSrc)
+                    : encodeURI(cleanSrc);
                 insertHtmlAtCaret(surface, `<img src="${safeSrc}" alt="" class="img-fluid rounded my-2">`);
                 onMutate();
                 return true;
@@ -226,7 +232,6 @@
                     "Content-Type": "application/json",
                     "Accept": "application/json",
                     "X-CSRF-Token": getCsrfToken(),
-                    "X-Requested-With": "XMLHttpRequest",
                 },
                 body: JSON.stringify(buildDirectSavePayload(root, html)),
             });

@@ -20,12 +20,7 @@
         if (typeof globalThis.AmmonlySystemUpdates?.resolveCsrfToken === "function") {
             return globalThis.AmmonlySystemUpdates.resolveCsrfToken(doc);
         }
-        const meta = doc?.querySelector?.('meta[name="csrf-token"]');
-        if (meta && typeof meta.getAttribute === "function") {
-            return String(meta.getAttribute("content") || "").trim();
-        }
-        const input = doc?.querySelector?.('input[name="_csrf"]');
-        return input?.value ? String(input.value).trim() : "";
+        return String(globalThis.AmmonlyApiClient?.getCsrfToken?.() || "").trim();
     }
 
     function showBanner(bannerEl, variant, message) {
@@ -111,7 +106,9 @@
     }
 
     function presentPreview(ctx, data) {
-        if (ctx.previewDetails) ctx.previewDetails.innerHTML = renderHotfixPreviewHtml(data);
+        if (ctx.previewDetails) {
+            globalThis.AmmonlyDom.setSanitizedHtml(ctx.previewDetails, renderHotfixPreviewHtml(data));
+        }
         if (ctx.previewPanel) ctx.previewPanel.classList.remove("d-none");
 
         const writable = Boolean(data.writable_in_place);
@@ -302,7 +299,7 @@
             resetPreview: () => {
                 stagingToken = "";
                 if (ctx.previewPanel) ctx.previewPanel.classList.add("d-none");
-                if (ctx.previewDetails) ctx.previewDetails.innerHTML = "";
+                if (ctx.previewDetails) globalThis.AmmonlyDom.clear(ctx.previewDetails);
                 if (ctx.confirmCheckbox) ctx.confirmCheckbox.checked = false;
                 if (ctx.applyBtn) ctx.applyBtn.disabled = true;
             },

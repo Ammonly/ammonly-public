@@ -225,7 +225,7 @@ final readonly class InternalSubRequestApiClient implements TierApiClientInterfa
         if (
             $tierAlt !== ''
             && preg_match('#^/api/v1/(?:' . $tierAlt . ')(/.*)$#', $clean, $m) === 1
-            && !str_starts_with($clean, '/api/v1/shop/')
+            && !str_starts_with($clean, '/api/v1/cms/')
         ) {
             $clean = '/api/v1' . $m[1];
         }

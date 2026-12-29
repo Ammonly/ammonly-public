@@ -9,10 +9,8 @@
 
 (function (root) {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    function withTierParam(url) {
-        return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(url) : url;
-    }
-    const getCsrfToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+    const withTierParam = (url) => globalThis.AmmonlyUtils.prefixPath(url);
+    const getCsrfToken = () => (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || "";
 
     function getPageModuleName() {
         const modal = document.getElementById("modal-add-widget");
@@ -66,7 +64,7 @@
         if (relationId) {
             contentEl.id = `widget-tile-content-${relationId}`;
         }
-        contentEl.innerHTML = tileHtml.trim();
+        globalThis.AmmonlyDom.swapServerFragment(contentEl, tileHtml.trim(), { dispatchAfterSwap: false });
         widgetEl.appendChild(contentEl);
 
         const gs = root.AmmonlyWidgetManager?.getGridStack(targetMod) || gridContainer.gridstack;
@@ -147,14 +145,13 @@
 
     function setWidgetSaveButtonBusy(saveBtn, isBusy) {
         if (!saveBtn) return;
-        saveBtn.disabled = isBusy;
+        const dom = globalThis.AmmonlyDom;
         if (!isBusy) {
-            saveBtn.innerHTML = '<i class="bi bi-plus-lg me-1"></i> ' + __t("Add widget to grid");
+            dom.restoreButton(saveBtn, [dom.icon("bi bi-plus-lg me-1"), ` ${__t("Add widget to grid")}`]);
             return;
         }
         const savingLabel = globalThis.__t ? globalThis.__t("common.saving", "Saving...") : "Saving...";
-        saveBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> ';
-        saveBtn.appendChild(document.createTextNode(savingLabel));
+        dom.setButtonBusy(saveBtn, savingLabel);
     }
 
     /** Submits the widget creation request to the API and adds tile to Gridstack. */

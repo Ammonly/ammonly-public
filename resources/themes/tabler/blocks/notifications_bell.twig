@@ -7,8 +7,17 @@
 <a href="{{ href|e('html_attr') }}"
    class="btn btn-icon btn-ghost-secondary rounded-circle position-relative ammonly-plugin-notifications-bell"
    id="btn-topbar-notifications"
+   {% if is_authenticated|default(false) and drawer_url|default('') != '' %}
+   data-bs-toggle="offcanvas"
+   data-bs-target="#user-notifications-drawer"
+   aria-controls="user-notifications-drawer"
+   hx-get="{{ drawer_url|e('html_attr') }}"
+   hx-target="#user-notifications-drawer-body"
+   hx-swap="innerHTML"
+   {% else %}
    data-bs-toggle="tooltip"
    data-bs-placement="bottom"
+   {% endif %}
    title="{{ label|e('html_attr') }}"
    aria-label="{{ label|e('html_attr') }}">
     <i class="bi bi-bell fs-3 text-body" aria-hidden="true"></i>

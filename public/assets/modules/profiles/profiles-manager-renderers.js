@@ -10,9 +10,7 @@
 
 (() => {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    const escapeHtml = (s) => globalThis.AmmonlyUtils?.escapeHtml?.(s) ?? String(s ?? "")
-        .replaceAll("&", "&amp;").replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+    const escapeHtml = (s) => globalThis.AmmonlyUtils.escapeHtml(s);
 
     function notifyToast(type, message) {
         if (typeof globalThis.showToast === "function") {
@@ -128,7 +126,7 @@
             "can_delete", m.name, m.can_delete, m.is_crud, "mfa_delete", Boolean(m.mfa_delete)
         );
 
-        tr.innerHTML = `
+        globalThis.AmmonlyDom.setSanitizedHtml(tr, `
             <td class="text-start ps-3">
                 <div class="d-flex align-items-center gap-2">
                     <span class="avatar avatar-xs bg-primary-subtle text-primary rounded">
@@ -146,7 +144,7 @@
             <td class="text-center">${editSwitchHtml}</td>
             <td class="text-center">${deleteSwitchHtml}</td>
             <td class="text-center pe-3">${expandCellHtml}</td>
-        `;
+        `);
         return tr;
     }
 
@@ -189,20 +187,24 @@
         `;
         }).join("");
 
-        tr.innerHTML = `
+        globalThis.AmmonlyDom.setSanitizedHtml(tr, `
             <td colspan="7" class="p-3">
                 <div class="card shadow-none border border-secondary-subtle profiles-field-card m-0">
                     <div class="card-header bg-body-tertiary py-2 px-3 d-flex justify-content-between">
                         <span class="small fw-semibold text-secondary">
                             <i class="bi bi-list-columns me-1" aria-hidden="true"></i>
-                            ${__t("Module fields:")} <strong>${escapeHtml(m.label)}</strong>
+                            ${escapeHtml(__t("Module fields:"))} <strong>${escapeHtml(m.label)}</strong>
                         </span>
                         <div class="btn-group btn-group-sm">
                             <button type="button"
                                     class="btn btn-link btn-sm p-0 text-decoration-none btn-bulk-fields me-2"
-                                    data-module="${escapeHtml(m.name)}" data-perm="edit">${__t("All: Full")}</button>
+                                    data-module="${escapeHtml(m.name)}" data-perm="edit">
+                                ${escapeHtml(__t("All: Full"))}
+                            </button>
                             <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none btn-bulk-fields"
-                                    data-module="${escapeHtml(m.name)}" data-perm="view">${__t("All: Read")}</button>
+                                    data-module="${escapeHtml(m.name)}" data-perm="view">
+                                ${escapeHtml(__t("All: Read"))}
+                            </button>
                         </div>
                     </div>
                     <div class="table-responsive m-0">
@@ -212,7 +214,7 @@
                     </div>
                 </div>
             </td>
-        `;
+        `);
         return tr;
     }
 
@@ -258,13 +260,13 @@
             `;
         }).join("");
 
-        tr.innerHTML = `
+        globalThis.AmmonlyDom.setSanitizedHtml(tr, `
             <td colspan="7" class="p-3">
                 <div class="card shadow-none border border-primary-subtle profiles-action-card m-0">
                     <div class="card-header bg-body-tertiary py-2 px-3 d-flex justify-content-between">
                         <span class="small fw-semibold text-secondary">
                             <i class="bi bi-lightning-charge text-primary me-1" aria-hidden="true"></i>
-                            ${__t("Module actions:")} <strong>${escapeHtml(m.label)}</strong>
+                            ${escapeHtml(__t("Module actions:"))} <strong>${escapeHtml(m.label)}</strong>
                         </span>
                     </div>
                     <div class="table-responsive m-0">
@@ -274,7 +276,7 @@
                     </div>
                 </div>
             </td>
-        `;
+        `);
         return tr;
     }
 

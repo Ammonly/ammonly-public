@@ -22,7 +22,7 @@
     const byId = (id) => document.getElementById(id);
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const notify = (type, msg) => globalThis.showToast?.(type, msg);
-    const getCsrfToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+    const getCsrfToken = () => (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || "";
 
     function prefixApiUrl(url) {
         if (typeof globalThis.AmmonlyUtils?.prefixPath === "function") {
@@ -39,7 +39,6 @@
         const csrf = getCsrfToken();
         const headers = {
             "Accept": "application/json",
-            "X-Requested-With": "XMLHttpRequest",
             ...(csrf ? { "X-CSRF-Token": csrf } : {}),
             ...(body !== null ? { "Content-Type": "application/json" } : {}),
         };

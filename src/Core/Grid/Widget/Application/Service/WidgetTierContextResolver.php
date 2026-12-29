@@ -201,7 +201,7 @@ final readonly class WidgetTierContextResolver
 
         $activeGuard = $guard ?? new PermissionGuard(
             new \App\Core\Access\Infrastructure\Repository\SqlAccessRepository($tierPdo, tablePrefix: $prefix),
-            new \App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository(
+            new \App\Modules\Panel\Identity\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository(
                 $tierPdo,
                 tablePrefix: $prefix
             )

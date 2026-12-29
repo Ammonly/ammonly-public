@@ -103,7 +103,6 @@
             credentials: "same-origin",
             headers: {
                 "Accept": "application/json",
-                "X-Requested-With": "XMLHttpRequest",
             },
         })
             .then(function (response) {

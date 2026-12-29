@@ -120,34 +120,38 @@ final readonly class ConsoleInstallWizard
     /** @return list<string> */
     private function promptEnabledTiers(string $topologyMode): array
     {
+        $cpSlug = TierRegistry::controlPlaneDescriptor()->name ?? 'panel';
         $allTiers = TierRegistry::names();
         $tierList = implode(', ', $allTiers);
+        $defaultWorkload = array_find($allTiers, static fn(string $t): bool => $t !== $cpSlug) ?? 'workspace';
         $this->io->writeln("\n[Step 2/6] Select Tiers to Install:");
         if ($topologyMode === InstallBlueprintDto::TOPOLOGY_STANDALONE_NODE) {
             $this->io->writeln('  Available standalone tiers: ' . $tierList);
-            return [strtolower($this->io->ask('Tier name to install on this server', 'crm'))];
+
+            return [strtolower($this->io->ask('Tier name to install on this server', $defaultWorkload))];
         }
 
         $this->io->writeln('  [1] Complete Ecosystem: ' . $tierList);
-        $this->io->writeln('  [2] Core Business Suite: panel, crm (without helpdesk & shop)');
-        $this->io->writeln('  [3] Support Suite: panel, helpdesk');
-        $this->io->writeln('  [4] Custom subset (comma-separated, panel is always included)');
+        $this->io->writeln("  [2] Core Business Suite: {$cpSlug}, workspace (without cms)");
+        $this->io->writeln("  [3] Public Web Suite: {$cpSlug}, cms");
+        $this->io->writeln("  [4] Custom subset (comma-separated, {$cpSlug} is always included)");
 
         return match ($this->io->ask('Enter choice [1-4]', '1')) {
-            '2' => ['panel', 'crm'],
-            '3' => ['panel', 'helpdesk'],
-            '4' => $this->promptCustomTierSubset(),
+            '2' => [$cpSlug, 'workspace'],
+            '3' => [$cpSlug, 'cms'],
+            '4' => $this->promptCustomTierSubset($cpSlug),
             default => $allTiers,
         };
     }
 
     /** @return list<string> */
-    private function promptCustomTierSubset(): array
+    private function promptCustomTierSubset(string $cpSlug = 'panel'): array
     {
-        $raw = $this->io->ask('Enter comma-separated tiers (e.g. panel,crm,shop)', 'panel,crm');
+        $example = implode(',', TierRegistry::names());
+        $raw = $this->io->ask("Enter comma-separated tiers (e.g. {$example})", "{$cpSlug},workspace");
         $parts = array_filter(array_map('trim', explode(',', strtolower($raw))));
-        if (!in_array('panel', $parts, true)) {
-            array_unshift($parts, 'panel');
+        if (!in_array($cpSlug, $parts, true)) {
+            array_unshift($parts, $cpSlug);
         }
 
         return array_values($parts);

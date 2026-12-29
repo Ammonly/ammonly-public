@@ -114,63 +114,11 @@ final class SqlWorkflowCrossTierRepository implements WorkflowCrossTierRepositor
     }
 
     /** {@inheritdoc} */
-    public function fetchEligibleCrmCompanies(bool $checkHelpdeskFlag, int $afterId = 0, int $limit = 0): array
-    {
-        $cols = $this->schema->getColumns(AppTier::crm()->moduleTable('companies'));
-        $hasFlagColumn = in_array('is_helpdesk_enabled', $cols, true);
-        if ($cols === [] || ($checkHelpdeskFlag && !$hasFlagColumn)) {
-            return [];
-        }
-
-        return $hasFlagColumn
-            ? $this->queryHelpdeskEligibleCompanies($cols, $afterId, $limit)
-            : $this->fetchRows(
-                AppTier::crm()->moduleTable('companies'),
-                ['special_access' => 1],
-                'id',
-                'ASC',
-                $afterId,
-                $limit
-            );
-    }
-
-    /**
-     * @param list<string> $cols
-     * @return list<array<string, mixed>>
-     */
-    private function queryHelpdeskEligibleCompanies(array $cols, int $afterId, int $limit): array
-    {
-        $crmPrefix = AppTier::crm()->prefix();
-        $colSql = '`' . implode('`, `', $cols) . '`';
-        $cursorSql = $afterId > 0 ? ' AND `id` > :after_id' : '';
-        $limitSql = $limit > 0 ? sprintf(self::SQL_LIMIT_CLAUSE, $limit) : '';
-        $sql = "SELECT {$colSql} FROM `{$crmPrefix}mod_companies_records` "
-            . "WHERE `is_helpdesk_enabled` = :enabled AND `special_access` = :access{$cursorSql} "
-            . "ORDER BY `id` ASC{$limitSql}";
-
-        try {
-            $stmt = $this->schema->prepareCached($sql);
-            $params = [':enabled' => 1, ':access' => 1];
-            if ($afterId > 0) {
-                $params[':after_id'] = $afterId;
-            }
-            $stmt->execute($params);
-
-            /** @var list<array<string, mixed>> */
-            return $stmt->fetchAll(PDO::FETCH_ASSOC);
-        } catch (Exception $e) {
-            error_log('[SqlWorkflowCrossTierRepository] Companies query failed closed: ' . $e->getMessage());
-
-            return [];
-        }
-    }
-
-    /** {@inheritdoc} */
     public function fetchPublicCrmComments(bool $checkInternalFlag, int $afterId = 0, int $limit = 0): array
     {
-        $crmPrefix = AppTier::crm()->prefix();
+        $crmPrefix = AppTier::workspace()->prefix();
         unset($checkInternalFlag);
-        $cols = $this->schema->getColumns(AppTier::crm()->moduleTable('comments'));
+        $cols = $this->schema->getColumns(AppTier::workspace()->moduleTable('comments'));
         if ($cols === []) {
             return [];
         }
@@ -349,14 +297,6 @@ final class SqlWorkflowCrossTierRepository implements WorkflowCrossTierRepositor
         $this->schema->prepareCached("INSERT INTO `{$table}` ({$colList}) VALUES ({$placeholders})")->execute($params);
 
         return (int) $this->schema->getPdoForTable($table)->lastInsertId();
-    }
-
-    public function markCompanyHelpdeskSyncedAt(int $crmCompanyId, string $timestamp): void
-    {
-        $crmPrefix = AppTier::crm()->prefix();
-        $this->schema->prepareCached(
-            "UPDATE `{$crmPrefix}mod_companies_records` SET `helpdesk_synced_at` = :ts WHERE `id` = :id"
-        )->execute([':ts' => $timestamp, ':id' => $crmCompanyId]);
     }
 
     public function persistSyncCorrelation(

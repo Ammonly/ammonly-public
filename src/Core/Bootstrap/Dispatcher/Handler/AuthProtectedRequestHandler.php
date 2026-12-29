@@ -8,7 +8,7 @@ namespace App\Core\Bootstrap\Dispatcher\Handler;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Modules\User\Presentation\Middleware\AuthenticatedOnlyMiddleware;
+use App\Modules\Workspace\Start\Users\Presentation\Middleware\AuthenticatedOnlyMiddleware;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;

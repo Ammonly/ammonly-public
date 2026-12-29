@@ -8,9 +8,9 @@ namespace App\Core\Security\Password;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Modules\Integrations\Application\Service\CompromisedPasswordCheckService;
-use App\Modules\Integrations\Infrastructure\Provider\HaveIBeenPwnedProvider;
-use App\Modules\Integrations\Infrastructure\Security\SsrfProtectionClientInterface;
+use App\Modules\Panel\Automation\Integrations\Application\Service\CompromisedPasswordCheckService;
+use App\Modules\Panel\Automation\Integrations\Infrastructure\Provider\HaveIBeenPwnedProvider;
+use App\Modules\Panel\Automation\Integrations\Infrastructure\Security\SsrfProtectionClientInterface;
 use Closure;
 use PDO;
 

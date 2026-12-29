@@ -204,7 +204,7 @@
   max-height: 100vh;
   max-height: 100dvh;
   margin: 0;
-  z-index: 99999;
+  z-index: var(--am-z-fullscreen);
   border-radius: 0;
   display: flex;
   flex-direction: column;
@@ -237,7 +237,7 @@
   left: 0;
   right: 0;
   width: 100%;
-  z-index: 100000;
+  z-index: calc(var(--am-z-fullscreen) + 1);
   background-color: var(--tblr-card-bg, #ffffff);
   border-bottom: 1px solid var(--tblr-border-color, #e2e8f0);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);

@@ -1,0 +1,30 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/cms/privacy/guest_privacy.twig
+  @description Unauthenticated Guest ("Gosc") storefront privacy, cookie consent & preference dashboard.
+  @var array<string, mixed> privacy Guest privacy & telemetry snapshot.
+#}
+{% extends 'cms/layout.twig' %}
+
+{% block title %}
+    {{- 'privacy_guest_title'|trans('cms')|default('Guest Privacy & Cookie Preferences') -}}
+{% endblock %}
+
+{% block content %}
+{% set pv_base = base_path ?? shop_base ?? '/cms' %}
+{% set home_href = pv_base != '' ? pv_base : '/' %}
+<div class="container-xl py-4 py-md-5">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb mb-0">
+            <li class="breadcrumb-item">
+                <a href="{{ home_href|e('html_attr') }}">{{ 'breadcrumb_store'|trans('cms')|default('Store') }}</a>
+            </li>
+            <li class="breadcrumb-item active" aria-current="page">
+                {{ 'privacy_guest_breadcrumb'|trans('cms')|default('Guest Privacy & Data') }}
+            </li>
+        </ol>
+    </nav>
+
+    {% include 'cms/privacy/_privacy_panel.twig' with {'privacy': privacy} %}
+</div>
+{% endblock %}

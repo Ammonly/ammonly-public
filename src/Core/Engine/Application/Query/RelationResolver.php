@@ -15,6 +15,7 @@ use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 
 /**
@@ -54,7 +55,7 @@ final class RelationResolver implements ResettableCacheInterface
      */
     public function buildJoins(array $fields, string $tableAlias): string
     {
-        $panelPrefix = AppTier::panel()->prefix();
+        $panelPrefix = AppTier::controlPlane()->prefix();
         $joins = [];
 
         foreach ($fields as $field) {
@@ -233,9 +234,9 @@ final class RelationResolver implements ResettableCacheInterface
 
     private function shouldJoinSyncActors(FieldMetadata $field, string $safeRelTable): bool
     {
-        return str_starts_with($safeRelTable, AppTier::panel()->prefix())
+        return TierRegistry::extractTablePrefix($safeRelTable) === AppTier::controlPlane()->prefix()
             && ($field->uitypeName === 'user_reference' || AppTier::isUsersTable($safeRelTable))
-            && $this->isRelationTableAccessible(AppTier::panel()->coreTable('sync_actors'));
+            && $this->isRelationTableAccessible(AppTier::controlPlane()->coreTable('sync_actors'));
     }
 
     /**
@@ -243,14 +244,15 @@ final class RelationResolver implements ResettableCacheInterface
      */
     private function resolveSyncActorScope(): array
     {
-        if (str_starts_with($this->tablePrefix, AppTier::helpdesk()->prefix())) {
-            return ['helpdesk', 'helpdesk_user'];
+        $tier = AppTier::tryFromPrefix($this->tablePrefix);
+        if ($tier !== null && $tier->hasCapability('company_isolation')) {
+            return [$tier->value, $tier->value . '_user'];
         }
-        if (str_starts_with($this->tablePrefix, AppTier::shop()->prefix())) {
-            return ['shop', 'customer'];
+        if ($tier !== null && $tier->hasCapability('cms')) {
+            return [$tier->value, 'customer'];
         }
 
-        return ['crm', 'user'];
+        return [($tier !== null && !$tier->isControlPlane()) ? $tier->value : 'workspace', 'user'];
     }
 
     private function isRelationTableAccessible(?string $tableName): bool

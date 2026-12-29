@@ -9,35 +9,37 @@ namespace App\Core\Grid\Widget\Application;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Engine\Application\Query\Clause\UniversalFilterClauseBuilder;
-use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
-use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Domain\Model\FieldMetadata;
-use App\Core\Engine\Domain\Model\FilterMetadata;
-use App\Core\Engine\Domain\Model\ModuleMetadata;
-use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
-use App\Core\Grid\Widget\Application\Service\WidgetAggregationQueryBuilder;
-use App\Core\Grid\Widget\Application\Service\WidgetChartPayloadFormatter;
-use App\Core\Grid\Widget\Application\Service\WidgetChartUserMetadataResolver;
-use App\Core\Grid\Widget\Application\Service\WidgetComplexAggregationCalculator;
-use App\Core\Grid\Widget\Application\Service\WidgetDimensionResolver;
-use App\Core\Grid\Widget\Application\Service\WidgetUserRelationJoinHelper;
+use App\Core\Engine\Application\{
+    Query\Clause\UniversalFilterClauseBuilder,
+    Security\CrossTierBoundaryGuard,
+    Security\PermissionGuard,
+};
+use App\Core\Engine\Domain\{
+    Model\FieldMetadata,
+    Model\FilterMetadata,
+    Model\ModuleMetadata,
+    Model\PermissionContext,
+    Repository\MetadataRepositoryInterface,
+};
+use App\Core\Grid\Widget\Application\Service\{
+    WidgetAggregationQueryBuilder,
+    WidgetChartPayloadFormatter,
+    WidgetChartUserMetadataResolver,
+    WidgetComplexAggregationCalculator,
+    WidgetDimensionResolver,
+    WidgetUserRelationJoinHelper,
+};
+use App\Core\Grid\Widget\Domain\Repository\WidgetAggregationQueryRepositoryInterface;
+use App\Core\Grid\Widget\Infrastructure\Repository\SqlWidgetAggregationQueryRepository;
 use Exception;
 use PDO;
 
-/**
- * Widget Aggregation Data Service.
- *
- * Executes dynamic GROUP BY and aggregation queries (COUNT, SUM, AVG) for analytical charts.
- * Leverages UniversalFilterClauseBuilder and active module filter rules with strict SQL parameter binding.
- *
- * @package App\Core\Grid\Widget\Application
- */
+/** Executes dynamic GROUP BY and aggregation queries (COUNT, SUM, AVG) for analytical charts. */
 final readonly class WidgetAggregationDataService implements WidgetAggregationDataServiceInterface
 {
     private const string SQL_WHERE_PREFIX = 'WHERE ';
 
+    private WidgetAggregationQueryRepositoryInterface $aggregationRepository;
     private WidgetDimensionResolver $dimensionResolver;
     private WidgetChartPayloadFormatter $formatter;
     private WidgetAggregationQueryBuilder $queryBuilder;
@@ -45,7 +47,7 @@ final readonly class WidgetAggregationDataService implements WidgetAggregationDa
     private WidgetChartUserMetadataResolver $userMetadataResolver;
 
     public function __construct(
-        private PDO $pdo,
+        PDO|WidgetAggregationQueryRepositoryInterface $pdo,
         private MetadataRepositoryInterface $metadataRepository,
         private UniversalFilterClauseBuilder $filterBuilder = new UniversalFilterClauseBuilder(),
         private ?PermissionGuard $guard = null,
@@ -55,15 +57,21 @@ final readonly class WidgetAggregationDataService implements WidgetAggregationDa
         ?WidgetComplexAggregationCalculator $complexCalculator = null,
         ?WidgetChartUserMetadataResolver $userMetadataResolver = null
     ) {
+        $this->aggregationRepository = $pdo instanceof WidgetAggregationQueryRepositoryInterface
+            ? $pdo
+            : new SqlWidgetAggregationQueryRepository($pdo);
         $this->dimensionResolver = $dimensionResolver ?? new WidgetDimensionResolver();
         $this->formatter = $formatter ?? new WidgetChartPayloadFormatter($this->dimensionResolver);
         $this->queryBuilder = $queryBuilder ?? new WidgetAggregationQueryBuilder(
-            $this->pdo, $this->filterBuilder, $this->dimensionResolver, $this->guard
+            $pdo instanceof PDO ? $pdo : new PDO('sqlite::memory:'),
+            $this->filterBuilder, $this->dimensionResolver, $this->guard
         );
         $this->complexCalculator = $complexCalculator ?? new WidgetComplexAggregationCalculator(
-            $this->pdo, $this->metadataRepository, $this->dimensionResolver, $this->formatter, $this->queryBuilder
+            $this->aggregationRepository, $this->metadataRepository,
+            $this->dimensionResolver, $this->formatter, $this->queryBuilder
         );
-        $this->userMetadataResolver = $userMetadataResolver ?? new WidgetChartUserMetadataResolver($this->pdo);
+        $this->userMetadataResolver = $userMetadataResolver
+            ?? new WidgetChartUserMetadataResolver($this->aggregationRepository);
     }
 
     /**
@@ -243,9 +251,7 @@ final readonly class WidgetAggregationDataService implements WidgetAggregationDa
             . "FROM {$safeTable} AS {$safeAlias}{$joinClause}"
             . "{$finalWhere} GROUP BY `grp` {$orderClause} LIMIT 50";
 
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($queryParams);
-        $rows = (array) $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $rows = $this->aggregationRepository->executeAggregationQuery($sql, $queryParams);
 
         $palette = $this->formatter->resolvePalette((string) ($params['palette'] ?? 'default'));
         $chartType = (string) ($params['chart_type'] ?? 'bar');
@@ -282,7 +288,7 @@ final readonly class WidgetAggregationDataService implements WidgetAggregationDa
             );
         } elseif ($relSpec !== null) {
             $result['labels'] = WidgetUserRelationJoinHelper::resolveBatchLabels(
-                $this->pdo,
+                $this->aggregationRepository,
                 (string) $relSpec['tier_prefix'],
                 (string) $relSpec['target_attr'],
                 $result['raw_labels'],
@@ -340,36 +346,18 @@ final readonly class WidgetAggregationDataService implements WidgetAggregationDa
 
     /**
      * @param array<int, FieldMetadata> $fields
-     * @param array<string, mixed>      $params
-     * @param array<string, mixed>      &$queryParams
-     * @return array{
-     *     0: string,
-     *     1: FieldMetadata|null,
-     *     2: array{
-     *         join_sql: string,
-     *         expr: string,
-     *         join_params: array<string, mixed>,
-     *         target_attr: string,
-     *         tier_prefix: string
-     *     }|null
-     * }
+     * @param array<string, mixed> $params
+     * @param array<string, mixed> &$queryParams
+     * @return array{0: string, 1: FieldMetadata|null, 2: array{join_sql: string, expr: string,
+     *     join_params: array<string, mixed>, target_attr: string, tier_prefix: string}|null}
      */
     private function resolveGroupDimension(
-        ModuleMetadata $module,
-        array $fields,
-        string $groupByFieldKey,
-        array $params,
-        PermissionContext $context,
-        array &$queryParams,
+        ModuleMetadata $module, array $fields, string $groupByFieldKey,
+        array $params, PermissionContext $context, array &$queryParams,
     ): array {
         if (WidgetUserRelationJoinHelper::isUserRelationDimension($groupByFieldKey)) {
             $relSpec = WidgetUserRelationJoinHelper::resolveJoinSpec(
-                $this->pdo,
-                $module,
-                $fields,
-                $groupByFieldKey,
-                $context,
-                $this->guard
+                $this->aggregationRepository, $module, $fields, $groupByFieldKey, $context, $this->guard
             );
             $queryParams += $relSpec['join_params'];
 
@@ -377,12 +365,7 @@ final readonly class WidgetAggregationDataService implements WidgetAggregationDa
         }
 
         [$groupExpr, $groupByField] = $this->queryBuilder->resolveDimensionExpression(
-            $module,
-            $fields,
-            $groupByFieldKey,
-            $params,
-            'date_interval',
-            $context
+            $module, $fields, $groupByFieldKey, $params, 'date_interval', $context
         );
 
         return [$groupExpr, $groupByField, null];

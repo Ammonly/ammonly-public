@@ -10,13 +10,13 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Automation\Application\Service\WorkflowDagEngine;
-use App\Modules\Automation\Infrastructure\Repository\SqlWorkflowFormMaterializationRepository;
-use App\Modules\Automation\Infrastructure\Repository\SqlWorkflowRepository;
+use App\Modules\Panel\Automation\Workflows\Application\Service\WorkflowDagEngine;
+use App\Modules\Panel\Automation\Workflows\Infrastructure\Repository\SqlWorkflowFormMaterializationRepository;
+use App\Modules\Panel\Automation\Workflows\Infrastructure\Repository\SqlWorkflowRepository;
 use PDO;
 
 /**
- * CRM Inbox Target Handler for declarative CMS Form submissions (`shop_forms` -> `CRM` `#145 forms`).
+ * CRM Inbox Target Handler for declarative CMS Form submissions (`cms_forms` -> `CRM` `#145 forms`).
  *
  * Strictly preserves 2-step decoupling:
  * 1. Always persists the immutable submission + SHA-256 GDPR consent snapshot idempotently by `event_uuid`
@@ -33,11 +33,11 @@ final readonly class FormSubmissionSyncTargetHandler
 
     public function __construct(
         private PDO $crmPdo,
-        private ?CrmIdentityResolverService $identityResolver = null,
+        private ?WorkspaceIdentityResolverService $identityResolver = null,
         ?SqlWorkflowFormMaterializationRepository $ledgerRepository = null,
     ) {
         $this->ledgerRepository = $ledgerRepository
-            ?? new SqlWorkflowFormMaterializationRepository($this->crmPdo, AppTier::crm()->prefix());
+            ?? new SqlWorkflowFormMaterializationRepository($this->crmPdo, AppTier::workspace()->prefix());
     }
 
     /**
@@ -54,7 +54,7 @@ final readonly class FormSubmissionSyncTargetHandler
             $uuid = self::generateUuidV4();
         }
 
-        $resolver = $this->identityResolver ?? new CrmIdentityResolverService($this->crmPdo);
+        $resolver = $this->identityResolver ?? new WorkspaceIdentityResolverService($this->crmPdo);
         $ownerId = $resolver->resolveDefaultOwnerId();
         $row = $this->buildLedgerInsertRow($payload, $uuid, $ownerId);
         [$submissionId, $isNew] = $this->ledgerRepository->insertLedgerRowIfMissing($row, $uuid, $existingRecordId);
@@ -115,8 +115,8 @@ final readonly class FormSubmissionSyncTargetHandler
         if ($row === []) {
             return;
         }
-        $wfRepo = new SqlWorkflowRepository($this->crmPdo, AppTier::crm()->prefix());
-        $engine = new WorkflowDagEngine($wfRepo, $this->crmPdo, AppTier::crm()->prefix());
+        $wfRepo = new SqlWorkflowRepository($this->crmPdo, AppTier::workspace()->prefix());
+        $engine = new WorkflowDagEngine($wfRepo, $this->crmPdo, AppTier::workspace()->prefix());
         $ctx = new PermissionContext(
             actorUserId: $ownerId,
             actorIp: '127.0.0.1',
@@ -125,7 +125,7 @@ final readonly class FormSubmissionSyncTargetHandler
             actorProfileId: 1,
             realUserId: $ownerId,
             realUserName: 'workflow-sync',
-            actorTierId: AppTier::crm()->tierId(),
+            actorTierId: AppTier::workspace()->tierId(),
             actorAccessId: 1,
         );
         $engine->executeAfterHook('forms', 'after_create', $submissionId, $row, null, $ctx);

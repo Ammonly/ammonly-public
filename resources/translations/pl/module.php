@@ -185,11 +185,8 @@ return [
     'Integer Number (INT)' => 'Liczba całkowita (INT)',
     'integrations' => 'Integracje',
     'Integrations' => 'Integracje',
-    'inventory' => 'Ustawienia magazynowe',
-    'Inventory' => 'Ustawienia magazynowe',
     'Inventory of devices, serial numbers, warranty expiration, and purchase cost.' =>
         'Ewidencja urządzeń, numerów seryjnych, dat gwarancji oraz kosztów zakupu.',
-    'Inventory Settings' => 'Ustawienia magazynowe',
     'IT Assets' => 'Zasoby IT',
     'IT Hardware & Licenses' => 'Sprzęt IT i licencje',
     'IT hardware and service suppliers, manufacturers, and brands catalog' =>
@@ -205,6 +202,9 @@ return [
     'License Plate' => 'Numer rejestracyjny',
     'Licenses' => 'Licencje',
     'Lifecycle & Access State' => 'Cykl życia i stan dostępu',
+    'Line Items' => 'Pozycje dokumentu',
+    'Line Items Settings' => 'Ustawienia pozycji dokumentu',
+    'line_items' => 'Ustawienia pozycji dokumentu',
     'List (DataGrid Table)' => 'Lista (Tabela DataGrid)',
     'Live Module Summary & SQL DDL Preview' => 'Podsumowanie modułu i podgląd SQL DDL na żywo',
     'Logged work time of engineers and specialists on support tickets' =>
@@ -356,9 +356,9 @@ return [
     'settings_parameters' => 'Parametry',
     'Sharing' => 'Współdzielenie',
     'Shipping Methods' => 'Metody dostawy',
-    'Shop (s_ prefix — eCommerce & Storefront)' => 'Sklep (prefiks s_ — eCommerce i zamówienia)',
-    'Shop Inquiries' => 'Pytania ze sklepu',
+    'Shop (s_ prefix — eCommerce & Storefront)' => 'CMS (prefiks t3_ — Treści i eCommerce)',
+    'Shop Inquiries' => 'Zapytania z witryny CMS',
     'Shop Pages' => 'Strony',
-    'shop_complaints' => 'Reklamacje RMA',
-    'shop_digital_deliveries' => 'Dostawy cyfrowe',
+    'cms_complaints' => 'Reklamacje RMA',
+    'cms_digital_deliveries' => 'Dostawy cyfrowe',
 ];

@@ -8,7 +8,8 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Domain\Repository\EnginePicklistSchemaRepositoryInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlEnginePicklistSchemaRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use InvalidArgumentException;
@@ -19,12 +20,12 @@ use PDO;
  */
 final readonly class PicklistValuePersistenceHelper
 {
-    private string $valuesTable;
-    private string $picklistsTable;
+    private EnginePicklistSchemaRepositoryInterface $picklistRepo;
 
     public function __construct(
-        private PDO $pdo,
-        ?string $tablePrefix = null
+        PDO $pdo,
+        ?string $tablePrefix = null,
+        ?EnginePicklistSchemaRepositoryInterface $picklistRepo = null,
     ) {
         $resolved = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $tier = AppTier::tryFromPrefix($resolved);
@@ -34,9 +35,7 @@ final readonly class PicklistValuePersistenceHelper
             );
         }
 
-        $prefix = $tier->prefix();
-        $this->valuesTable = SqlIdentifierValidator::quote($prefix . 'core_picklist_value_records');
-        $this->picklistsTable = SqlIdentifierValidator::quote($prefix . 'core_picklist_records');
+        $this->picklistRepo = $picklistRepo ?? new SqlEnginePicklistSchemaRepository($pdo, $tier->prefix());
     }
 
     /**
@@ -65,16 +64,7 @@ final readonly class PicklistValuePersistenceHelper
      */
     public function checkDuplicateValue(int $picklistId, string $value, ?int $excludeId): ?string
     {
-        $sql = "SELECT `id` FROM {$this->valuesTable} WHERE `picklist_id` = :pid AND `value` = :val";
-        $params = [':pid' => $picklistId, ':val' => $value];
-        if ($excludeId !== null) {
-            $sql .= ' AND `id` != :id';
-            $params[':id'] = $excludeId;
-        }
-
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($params);
-        if ($stmt->fetch() !== false) {
+        if ($this->picklistRepo->picklistValueCodeExists($picklistId, $value, $excludeId)) {
             return $excludeId === null ? 'Value code already exists.' : 'Value code already in use.';
         }
 
@@ -114,10 +104,7 @@ final readonly class PicklistValuePersistenceHelper
      */
     public function resetDefaultPicklistValue(int $picklistId): void
     {
-        $resetStmt = $this->pdo->prepare(
-            "UPDATE {$this->valuesTable} SET `is_default` = 0 WHERE `picklist_id` = :pid"
-        );
-        $resetStmt->execute([':pid' => $picklistId]);
+        $this->picklistRepo->resetDefaultPicklistValues($picklistId);
     }
 
     /**
@@ -125,12 +112,7 @@ final readonly class PicklistValuePersistenceHelper
      */
     public function fetchNextSortOrder(int $picklistId): int
     {
-        $sortStmt = $this->pdo->prepare(
-            "SELECT COALESCE(MAX(`sort_order`), 0) + 10 FROM {$this->valuesTable} WHERE `picklist_id` = :pid"
-        );
-        $sortStmt->execute([':pid' => $picklistId]);
-
-        return (int) $sortStmt->fetchColumn();
+        return $this->picklistRepo->fetchNextPicklistSortOrder($picklistId);
     }
 
     /**
@@ -155,11 +137,7 @@ final readonly class PicklistValuePersistenceHelper
      */
     public function isSystemPicklist(int $picklistId): bool
     {
-        $stmt = $this->pdo->prepare("SELECT `is_system` FROM {$this->picklistsTable} WHERE `id` = :id");
-        $stmt->execute([':id' => $picklistId]);
-        $val = $stmt->fetchColumn();
-
-        return (int) $val === 1;
+        return $this->picklistRepo->isSystemPicklist($picklistId);
     }
 
     private function normalizeBooleanFlag(mixed $raw): int

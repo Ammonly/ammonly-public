@@ -9,13 +9,13 @@ namespace App\Core\Engine\Application\Service\Kanban;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Service\TierRegistry;
-use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Dto\EngineViewScopeDto;
+use App\Core\Engine\Domain\Repository\EngineKanbanSignalsRepositoryInterface;
 use App\Core\Engine\Infrastructure\Metadata\SqlRelationCatalogReader;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineKanbanSignalsRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use PDO;
-use PDOException;
 
 /**
  * Loads raw record snapshots, parent-relation ID sets, planned calendar follow-ups,
@@ -27,12 +27,20 @@ final readonly class KanbanBatchSignalsLoader
 {
     private const array POLY_REF_COLS = ['process_ref', 'related_party_ref', 'subprocess_ref'];
 
+    private ?PDO $pdo;
+    private EngineKanbanSignalsRepositoryInterface $repository;
     private string $defaultPrefix;
 
     public function __construct(
-        private PDO $pdo,
+        PDO|EngineKanbanSignalsRepositoryInterface $pdo,
         ?string $defaultPrefix = null,
+        ?EngineKanbanSignalsRepositoryInterface $repository = null,
     ) {
+        $this->pdo = $pdo instanceof PDO ? $pdo : null;
+        $this->repository = $repository
+            ?? ($pdo instanceof EngineKanbanSignalsRepositoryInterface
+                ? $pdo
+                : new SqlEngineKanbanSignalsRepository($pdo));
         $this->defaultPrefix = TierPrefixResolver::explicitOrActive($defaultPrefix);
     }
 
@@ -42,29 +50,7 @@ final readonly class KanbanBatchSignalsLoader
      */
     public function fetchRawRowsById(string $table, array $ids): array
     {
-        $cols = array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, $table));
-        if ($cols === [] || $ids === [] || !SqlIdentifierValidator::isValid($table)) {
-            return [];
-        }
-        $ph = implode(', ', array_fill(0, count($ids), '?'));
-        $colSql = implode(', ', array_map(static fn(string $c): string => SqlIdentifierValidator::quote($c), $cols));
-        $sql = 'SELECT ' . $colSql . ' FROM '
-             . SqlIdentifierValidator::quote($table) . " WHERE `id` IN ({$ph})";
-
-        try {
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute(array_values($ids));
-            $map = [];
-            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-                $map[(int) $row['id']] = $row;
-            }
-
-            return $map;
-        } catch (PDOException $e) {
-            error_log('[KanbanBatchSignalsLoader::fetchRawRowsById] ' . $e->getMessage());
-
-            return [];
-        }
+        return $this->repository->fetchRawRowsById($table, $ids);
     }
 
     /**
@@ -81,18 +67,20 @@ final readonly class KanbanBatchSignalsLoader
         $parentId = (int) $scope->parentRecordId;
         $parentMod = (string) $scope->parentModule;
         $polyRef = $parentMod . ':' . $parentId;
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
+        $cols = $this->pdo !== null ? SqlTableSchemaHelper::getTableColumns($this->pdo, $table) : [];
 
         if ($scope->relationField !== null && isset($cols[$scope->relationField])) {
             return $this->matchRelationColumnInMemory($rawRowMap, $scope->relationField, $parentId, $polyRef);
         }
 
-        $catalogFk = SqlRelationCatalogReader::resolveRelation1mParentFk(
-            $this->pdo,
-            $resolvedPrefix,
-            $parentMod,
-            $scope->targetModule
-        );
+        $catalogFk = $this->pdo !== null
+            ? SqlRelationCatalogReader::resolveRelation1mParentFk(
+                $this->pdo,
+                $resolvedPrefix,
+                $parentMod,
+                $scope->targetModule
+            )
+            : null;
         $candidateCols = array_values(array_filter([
             $catalogFk,
             rtrim($parentMod, 's') . '_id',
@@ -118,7 +106,12 @@ final readonly class KanbanBatchSignalsLoader
             return $matched;
         }
 
-        return $this->queryMmJunctionMatches($resolvedPrefix, $parentMod, $scope->targetModule, $parentId);
+        return $this->repository->fetchMmJunctionTargetIds(
+            $resolvedPrefix,
+            $parentMod,
+            $scope->targetModule,
+            $parentId
+        );
     }
 
     /**
@@ -155,52 +148,13 @@ final readonly class KanbanBatchSignalsLoader
         ?string $prefix = null,
     ): array {
         $resolvedPrefix = $this->resolvePrefix($prefix);
-        $calTable = $resolvedPrefix . 'mod_calendar_records';
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $calTable);
-        $refCols = array_values(array_intersect(self::POLY_REF_COLS, array_keys($cols)));
-        if ($ids === [] || $refCols === []) {
-            return [];
-        }
 
-        $refs = array_map(static fn(int $id): string => $targetModule . ':' . $id, $ids);
-        $ph = implode(', ', array_fill(0, count($refs), '?'));
-        $orParts = array_map(
-            static fn(string $c): string => SqlIdentifierValidator::quote($c) . " IN ({$ph})",
-            $refCols
+        return $this->repository->fetchRecordIdsWithPlannedFollowup(
+            $resolvedPrefix . 'mod_calendar_records',
+            $targetModule,
+            $ids,
+            gmdate('Y-m-d H:i:s')
         );
-        $params = [];
-        for ($colIdx = 0, $colTotal = count($refCols); $colIdx < $colTotal; $colIdx++) {
-            array_push($params, ...$refs);
-        }
-        $params[] = gmdate('Y-m-d H:i:s');
-        $selCols = implode(
-            ', ',
-            array_map(static fn(string $c): string => SqlIdentifierValidator::quote($c), $refCols)
-        );
-        $sql = "SELECT {$selCols} FROM " . SqlIdentifierValidator::quote($calTable)
-             . ' WHERE (' . implode(' OR ', $orParts) . ') AND `special_access` = 1 '
-             . "AND COALESCE(`status`, 'planned') NOT IN ('completed', 'cancelled', 'canceled') "
-             . 'AND COALESCE(`end_date`, `start_date`) >= ?';
-
-        try {
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute($params);
-            $matched = [];
-            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-                foreach ($refCols as $rc) {
-                    $val = (string) ($row[$rc] ?? '');
-                    if (str_starts_with($val, $targetModule . ':')) {
-                        $matched[(int) substr($val, strlen($targetModule) + 1)] = true;
-                    }
-                }
-            }
-
-            return $matched;
-        } catch (PDOException $e) {
-            error_log('[KanbanBatchSignalsLoader::fetchRecordIdsWithPlannedFollowup] ' . $e->getMessage());
-
-            return [];
-        }
     }
 
     /**
@@ -210,90 +164,13 @@ final readonly class KanbanBatchSignalsLoader
     public function fetchBatchChecklistPercentages(string $targetModule, array $ids, ?string $prefix = null): array
     {
         $resolvedPrefix = $this->resolvePrefix($prefix);
-        $itemsTable = $resolvedPrefix . 'mod_checklist_records';
-        $relTable = $resolvedPrefix . 'rel_checklist_records';
-        if ($ids === [] || SqlTableSchemaHelper::getTableColumns($this->pdo, $itemsTable) === []) {
-            return [];
-        }
-        $pctMap = [];
-        try {
-            $stmtTotal = $this->pdo->prepare(
-                'SELECT SUM(CASE WHEN `weight` > 1 THEN `weight` ELSE 1 END) FROM '
-                . SqlIdentifierValidator::quote($itemsTable)
-                . ' WHERE `target_module` = :mod AND `special_access` = 1 AND `is_active` = 1'
-            );
-            $stmtTotal->execute([':mod' => $targetModule]);
-            $totalWeight = (int) $stmtTotal->fetchColumn();
-            if ($totalWeight > 0) {
-                $ph = implode(', ', array_fill(0, count($ids), '?'));
-                $stmtDone = $this->pdo->prepare(
-                    'SELECT r.`target_record_id`, SUM(CASE WHEN i.`weight` > 1 THEN i.`weight` ELSE 1 END) AS `dw` '
-                    . 'FROM ' . SqlIdentifierValidator::quote($relTable) . ' r '
-                    . 'INNER JOIN ' . SqlIdentifierValidator::quote($itemsTable) . ' i ON i.`id` = r.`checklist_id` '
-                    . "WHERE r.`target_module` = ? AND r.`is_completed` = 1 AND r.`target_record_id` IN ({$ph}) "
-                    . 'GROUP BY r.`target_record_id`'
-                );
-                $stmtDone->execute(array_merge([$targetModule], array_values($ids)));
-                $pctMap = array_fill_keys($ids, 0);
-                foreach ($stmtDone->fetchAll(PDO::FETCH_ASSOC) as $row) {
-                    $rid = (int) $row['target_record_id'];
-                    $pctMap[$rid] = min(100, (int) round(((int) $row['dw'] / $totalWeight) * 100));
-                }
-            }
-        } catch (PDOException $e) {
-            error_log('[KanbanBatchSignalsLoader::fetchBatchChecklistPercentages] ' . $e->getMessage());
-        }
 
-        return $pctMap;
-    }
-
-    /**
-     * @return array<int, true>
-     */
-    private function queryMmJunctionMatches(string $prefix, string $parentMod, string $targetMod, int $parentId): array
-    {
-        $pFk = str_ends_with($parentMod, 'ies')
-            ? substr($parentMod, 0, -3) . 'y_id'
-            : rtrim($parentMod, 's') . '_id';
-        $tFk = str_ends_with($targetMod, 'ies')
-            ? substr($targetMod, 0, -3) . 'y_id'
-            : rtrim($targetMod, 's') . '_id';
-        $candidates = [
-            [$prefix . "rel_{$parentMod}_{$targetMod}_records", $pFk, $tFk],
-            [$prefix . "rel_{$targetMod}_{$parentMod}_records", $pFk, $tFk],
-        ];
-        $catalogJunction = SqlRelationCatalogReader::resolveRelationMmJunctionTable(
-            $this->pdo,
-            $prefix,
-            $parentMod,
-            $targetMod
+        return $this->repository->fetchBatchChecklistPercentages(
+            $resolvedPrefix . 'mod_checklist_records',
+            $resolvedPrefix . 'rel_checklist_records',
+            $targetModule,
+            $ids
         );
-        if ($catalogJunction !== null) {
-            array_unshift($candidates, [$catalogJunction, $pFk, $tFk]);
-        }
-        foreach ($candidates as [$relTable, $pCol, $tCol]) {
-            $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $relTable);
-            if (!isset($cols[$pCol], $cols[$tCol])) {
-                continue;
-            }
-            $sql = 'SELECT ' . SqlIdentifierValidator::quote($tCol)
-                 . ' FROM ' . SqlIdentifierValidator::quote($relTable)
-                 . ' WHERE ' . SqlIdentifierValidator::quote($pCol) . ' = :pid';
-            try {
-                $stmt = $this->pdo->prepare($sql);
-                $stmt->execute([':pid' => $parentId]);
-                $matched = [];
-                foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $tid) {
-                    $matched[(int) $tid] = true;
-                }
-
-                return $matched;
-            } catch (PDOException $e) {
-                error_log('[KanbanBatchSignalsLoader::queryMmJunctionMatches] ' . $e->getMessage());
-            }
-        }
-
-        return [];
     }
 
     private function resolvePrefixFromTableOrArg(string $table, ?string $prefix): string

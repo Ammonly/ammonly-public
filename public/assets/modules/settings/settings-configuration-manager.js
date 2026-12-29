@@ -29,11 +29,7 @@
     }
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     /**
      * Emits a bottom-right toast notification inside #global-toast-container.
@@ -78,18 +74,16 @@
     function resolveInitialTier(board) {
         const params = new URLSearchParams(globalThis.location?.search || "");
         const raw = (
-            params.get("tier")
-            || params.get("level")
-            || board.dataset.initialTier
-            || document.body?.dataset?.appTier
-            || "panel"
+            params.get("tier") || params.get("level") || board.dataset.initialTier
+            || document.body?.dataset?.appTier || "panel"
         ).trim().toLowerCase();
+        const resolved = globalThis.AmmonlyUtils?.resolveTierSlug
+            ? globalThis.AmmonlyUtils.resolveTierSlug(raw, "") : raw;
         if (
-            ["panel", "helpdesk", "crm", "shop"].includes(raw)
-            || globalThis.AmmonlyUtils?.isValidTierSlug?.(raw)
-            || (/^[a-z][a-z0-9_-]{1,31}$/.test(raw) && board.dataset.initialTier?.toLowerCase() === raw)
+            globalThis.AmmonlyUtils?.isValidTierSlug?.(resolved)
+            || (/^[a-z][a-z0-9_-]{1,31}$/.test(resolved) && board.dataset.initialTier?.toLowerCase() === resolved)
         ) {
-            return raw;
+            return resolved;
         }
         return "panel";
     }

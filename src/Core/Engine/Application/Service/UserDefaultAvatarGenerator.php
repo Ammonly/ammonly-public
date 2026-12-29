@@ -8,7 +8,6 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-
 /**
  * Generates and persists modern vector SVG avatars for system users.
  *

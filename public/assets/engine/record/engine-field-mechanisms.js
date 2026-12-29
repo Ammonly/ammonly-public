@@ -11,19 +11,13 @@
     const IDLE_DELAY_MS = 450;
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document === "undefined"
-            ? "" : (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content") || ""));
-    const prefixUrl = (p) => typeof globalThis.AmmonlyUtils?.prefixPath === "function"
-        ? globalThis.AmmonlyUtils.prefixPath(p) : p;
+        || globalThis.AmmonlyUtils?.getCsrfToken?.() || "";
+    const prefixPath = (p) => globalThis.AmmonlyUtils.prefixPath(p);
     const customWidgets = new Map();
     const core = () => globalThis.AmmonlyFieldPatternCore;
-    const mkEl = (tag, cls = "", txt = "") => {
-        const el = document.createElement(tag);
-        if (cls) el.className = cls;
-        if (txt) el.textContent = txt;
-        return el;
-    };
+    const mkEl = (tag, cls = "", txt = "") => Object.assign(
+        document.createElement(tag), cls ? { className: cls } : {}, txt ? { textContent: txt } : {}
+    );
     const mkIcon = (cls) => { const ic = mkEl("i", cls); ic.setAttribute("aria-hidden", "true"); return ic; };
 
     const REASON_LABELS = {
@@ -152,7 +146,7 @@
         const headers = {
             "Content-Type": "application/json", "Accept": "application/json", "X-CSRF-Token": getCsrfToken(),
         };
-        const res = await fetcher(prefixUrl(`/api/v1/engine/${encodeURIComponent(mod)}/duplicates-preview`), {
+        const res = await fetcher(prefixPath(`/api/v1/engine/${encodeURIComponent(mod)}/duplicates-preview`), {
             method: "POST", headers,
             body: JSON.stringify({
                 field_key: fieldKey, value,
@@ -246,21 +240,18 @@
 
     function mountNumericInputEnhancements(inputEl, isCalc) {
         if (isCalc && inputEl.type === "number") {
-            inputEl.type = "text";
-            inputEl.setAttribute("inputmode", "decimal");
+            inputEl.type = "text"; inputEl.setAttribute("inputmode", "decimal");
         }
         inputEl.addEventListener("wheel", (e) => { if (document.activeElement === inputEl) e.preventDefault(); },
             { passive: false });
     }
-
     function mountAutogrowTextarea(inputEl) {
         if (inputEl.tagName !== "TEXTAREA") return;
         const resize = () => {
             inputEl.style.height = "auto";
             inputEl.style.height = `${Math.max(72, inputEl.scrollHeight)}px`;
         };
-        inputEl.addEventListener("input", resize);
-        resize();
+        inputEl.addEventListener("input", resize); resize();
     }
 
     function mountPhoneCountryPill(rowEl, inputEl) {

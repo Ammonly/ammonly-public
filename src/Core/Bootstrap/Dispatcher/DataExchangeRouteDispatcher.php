@@ -11,7 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\DataExchange\Presentation\Htmx\DataExchangeHtmxController;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Security\Middleware\CsrfMiddleware;
-use App\Modules\User\Presentation\Middleware\AuthenticatedOnlyMiddleware;
+use App\Modules\Workspace\Start\Users\Presentation\Middleware\AuthenticatedOnlyMiddleware;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;

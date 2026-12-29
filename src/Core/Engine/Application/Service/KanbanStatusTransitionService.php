@@ -11,16 +11,18 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Api\Application\Security\BusinessRecordStateLockGuard;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Contract\KanbanCascadeRollupInterface;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Repository\EngineKanbanSignalsRepositoryInterface;
 use App\Core\Engine\Infrastructure\Metadata\SqlPicklistSemanticsRepository;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineKanbanSignalsRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\{Application\Policy\TierAccessPolicy, Domain\Model\AppTier};
 use PDO;
-use PDOException;
 
 /**
  * Universal Kanban Status Transition Service enforcing fail-closed CBAC, BOLA, state lock checks,
@@ -28,6 +30,8 @@ use PDOException;
  */
 final readonly class KanbanStatusTransitionService
 {
+    private ?PDO $pdo;
+    private EngineKanbanSignalsRepositoryInterface $repository;
     private ?PermissionGuard $guard;
     private BusinessRecordStateLockGuard $stateLockGuard;
 
@@ -35,11 +39,17 @@ final readonly class KanbanStatusTransitionService
      * @param array<int, KanbanCascadeRollupInterface>|KanbanCascadeRollupInterface|object|null $rollupHandlers
      */
     public function __construct(
-        private PDO $pdo,
+        PDO|EngineKanbanSignalsRepositoryInterface $pdo,
         private object|array|null $rollupHandlers = null,
         ?PermissionGuard $guard = null,
         ?BusinessRecordStateLockGuard $stateLockGuard = null,
+        ?EngineKanbanSignalsRepositoryInterface $repository = null,
     ) {
+        $this->pdo = $pdo instanceof PDO ? $pdo : null;
+        $this->repository = $repository
+            ?? ($pdo instanceof EngineKanbanSignalsRepositoryInterface
+                ? $pdo
+                : new SqlEngineKanbanSignalsRepository($pdo));
         $this->guard = $guard;
         $this->stateLockGuard = $stateLockGuard ?? new BusinessRecordStateLockGuard();
     }
@@ -174,11 +184,10 @@ final readonly class KanbanStatusTransitionService
         if ((int) ($row['special_access'] ?? 1) !== 1 || $lockReason !== null) {
             return false;
         }
-        $helpdesk = AppTier::helpdesk();
-        $isHd = TierRegistry::extractTablePrefix($table) === $helpdesk->prefix()
-            || $context->actorTierId === $helpdesk->tierId();
+        $isIsolated = TierAccessPolicy::hasCompanyIsolationForTable($table)
+            || TierAccessPolicy::hasCompanyIsolationForContext($context);
         if (
-            !$isHd
+            !$isIsolated
             || $activeGuard->canView($context, 'all_companies', $module)
             || !array_key_exists('company_id', $row)
         ) {
@@ -206,35 +215,18 @@ final readonly class KanbanStatusTransitionService
             return false;
         }
 
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
-        $safeTable = SqlIdentifierValidator::quote($table);
-        $safeCol = SqlIdentifierValidator::quote($statusCol);
-        $where = ['`id` = :id'];
-        if (isset($cols['special_access'])) {
-            $where[] = '`special_access` = 1';
-        }
-        if (isset($cols['is_locked'])) {
-            $where[] = '(`is_locked` = 0 OR `is_locked` IS NULL)';
-        }
-        $whereSql = implode(' AND ', $where);
+        $cols = $this->pdo !== null ? SqlTableSchemaHelper::getTableColumns($this->pdo, $table) : [];
+        $extraSql = '';
+        $extraParams = [];
+        $this->appendStageSemanticsMutations($cfg, $table, $statusCol, $trimmedStatus, $cols, $extraSql, $extraParams);
 
-        $sql = "UPDATE {$safeTable} SET {$safeCol} = :status";
-        $params = [':status' => $trimmedStatus, ':id' => $id];
-        $this->appendStageSemanticsMutations($cfg, $table, $statusCol, $trimmedStatus, $cols, $sql, $params);
-        $sql .= " WHERE {$whereSql}";
-
-        try {
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute($params);
-
-            return $stmt->rowCount() > 0;
-        } catch (PDOException $e) {
-            error_log('[KanbanStatusTransitionService::applyStatusUpdate] ' . $e->getMessage());
-            $stmtFallback = $this->pdo->prepare("UPDATE {$safeTable} SET {$safeCol} = :status WHERE {$whereSql}");
-            $stmtFallback->execute([':status' => $trimmedStatus, ':id' => $id]);
-
-            return $stmtFallback->rowCount() > 0;
-        }
+        return $this->repository->executeStatusTransitionUpdate(
+            $table,
+            $statusCol,
+            $id,
+            $trimmedStatus,
+            ['extra_sql' => $extraSql, 'extra_params' => $extraParams]
+        );
     }
 
     /** @param array<string, mixed> $cfg */
@@ -247,19 +239,18 @@ final readonly class KanbanStatusTransitionService
         if (isset($cfg['allowed_statuses']) && is_array($cfg['allowed_statuses']) && $cfg['allowed_statuses'] !== []) {
             return in_array($status, $cfg['allowed_statuses'], true);
         }
-
-        $prefix = TierRegistry::extractTablePrefix($table) ?? AppTier::crm()->prefix();
+        if ($this->pdo === null) {
+            return false;
+        }
+        $prefix = TierRegistry::extractTablePrefix($table) ?? AppTier::workspace()->prefix();
         $picklistName = trim((string) ($cfg['picklist_name'] ?? $statusCol));
         $picklistId = isset($cfg['picklist_id']) && is_numeric($cfg['picklist_id']) ? (int) $cfg['picklist_id'] : 0;
         $repo = new SqlPicklistSemanticsRepository($this->pdo, $prefix);
         $options = $picklistId > 0
             ? $repo->getOptionsSemanticsById($picklistId, $picklistName)
             : $repo->getOptionsSemantics($picklistName);
-        if ($options === []) {
-            return false;
-        }
 
-        return isset($options[$status]) || isset($options[mb_strtolower($status)]);
+        return $options !== [] && (isset($options[$status]) || isset($options[mb_strtolower($status)]));
     }
 
     /**
@@ -276,7 +267,10 @@ final readonly class KanbanStatusTransitionService
         string &$sql,
         array &$params
     ): void {
-        $prefix = TierRegistry::extractTablePrefix($table) ?? AppTier::crm()->prefix();
+        if ($this->pdo === null) {
+            return;
+        }
+        $prefix = TierRegistry::extractTablePrefix($table) ?? AppTier::workspace()->prefix();
         $picklistName = trim((string) ($cfg['picklist_name'] ?? $statusCol));
         $opt = (new SqlPicklistSemanticsRepository($this->pdo, $prefix))
             ->getOptionSemantics($picklistName, $newStatus);
@@ -311,16 +305,14 @@ final readonly class KanbanStatusTransitionService
     /** @return array<string, mixed>|null */
     private function fetchTargetRecord(string $table, int $id): ?array
     {
+        if ($this->pdo === null) {
+            return null;
+        }
         $cols = array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, $table));
         if ($cols === []) {
             return null;
         }
-        $safeTable = SqlIdentifierValidator::quote($table);
-        $colSql = implode(', ', array_map(SqlIdentifierValidator::quote(...), $cols));
-        $stmt = $this->pdo->prepare("SELECT {$colSql} FROM {$safeTable} WHERE `id` = :id LIMIT 1");
-        $stmt->execute([':id' => $id]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        return is_array($row) ? $row : null;
+        return (new RecordSecurityRowReader())->fetch($this->pdo, $table, $id, $cols);
     }
 }

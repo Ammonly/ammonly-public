@@ -16,16 +16,10 @@
         else n.textContent = "";
     }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    const escapeHtml = (s) => globalThis.AmmonlyUtils?.escapeHtml?.(s) ?? String(s ?? "")
-        .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
     const cssEsc = (v) => (globalThis.CSS?.escape ? globalThis.CSS.escape(String(v)) : String(v));
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     function showStatus(indicator, text, tone = "success") {
         if (!indicator) return;
@@ -134,11 +128,12 @@
                 this.originalSnapshot = this.snapshot();
                 this.render();
             } catch (err) {
-                this.tbody.innerHTML = `
-                    <tr><td colspan="6" class="text-center py-4 text-danger">
-                        <i class="bi bi-exclamation-triangle me-2" aria-hidden="true"></i>
-                        Failed to load permissions: ${escapeHtml(err.message)}
-                    </td></tr>`;
+                globalThis.AmmonlyDom.emptyState(this.tbody, {
+                    colSpan: 6,
+                    className: "text-center py-4 text-danger",
+                    icon: "bi bi-exclamation-triangle me-2",
+                    message: `Failed to load permissions: ${err.message}`,
+                });
             }
         }
 

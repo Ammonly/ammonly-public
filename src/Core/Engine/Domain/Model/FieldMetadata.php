@@ -242,7 +242,7 @@ final readonly class FieldMetadata implements \JsonSerializable
     }
 
     /** Formats a date/time value according to this field's display format configuration. */
-    public function formatDateTime(mixed $value, string $locale = 'pl', bool $wrapTag = false): string
+    public function formatDateTime(mixed $value, string $locale = 'en', bool $wrapTag = false): string
     {
         return FieldDateTimeFormatter::format($value, $this->getDisplayFormat(), $locale, $wrapTag);
     }

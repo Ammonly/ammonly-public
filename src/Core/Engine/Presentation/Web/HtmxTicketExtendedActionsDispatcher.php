@@ -15,12 +15,12 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Presentation\Web\Dto\PendingTimerPresetDto;
 use App\Core\Engine\Presentation\Web\Dto\SlaPauseRequestDto;
 use App\Core\Engine\Presentation\Web\Dto\SmartCreateFromEmailDto;
-use App\Core\Engine\Presentation\Web\Support\HelpdeskCompanyScopeResolver;
+use App\Core\Engine\Presentation\Web\Support\CompanyIsolationScopeResolver;
 use App\Core\Engine\Presentation\Web\Support\HtmxTicketKbActionsHandler;
 use App\Core\Engine\Presentation\Web\Support\KbVoteDeduplicator;
 use App\Core\Security\StepUp\Exception\MfaStepUpRequiredException;
 use App\Core\Security\StepUp\Http\MfaStepUpResponseBuilder;
-use App\Modules\User\Webmail\Application\Service\EmailSmartRecordExtractorService;
+use App\Modules\Workspace\Desk\Webmail\Application\Service\EmailSmartRecordExtractorService;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use InvalidArgumentException;
 use Psr\Http\Message\ResponseInterface;
@@ -179,7 +179,7 @@ final readonly class HtmxTicketExtendedActionsDispatcher
         $prefix = $gw->resolveActiveTierPrefix($ctx);
         $emailsTable = $prefix !== null ? $gw->resolveEmailsTable($prefix) : null;
         $hdCompanyId = $prefix !== null
-            ? HelpdeskCompanyScopeResolver::resolve($guard, $ctx, $prefix, self::MODULE_EMAILS)
+            ? CompanyIsolationScopeResolver::resolve($guard, $ctx, $prefix, self::MODULE_EMAILS)
             : false;
         $canCreate = $prefix !== null
             && $emailsTable !== null
@@ -306,7 +306,7 @@ final readonly class HtmxTicketExtendedActionsDispatcher
         $prefix = $gw->resolveActiveTierPrefix($ctx);
         $table = $prefix !== null ? $gw->resolveTicketsTable($prefix) : null;
         $hdCompanyId = $prefix !== null
-            ? HelpdeskCompanyScopeResolver::resolve($guard, $ctx, $prefix, self::MODULE_TICKETS)
+            ? CompanyIsolationScopeResolver::resolve($guard, $ctx, $prefix, self::MODULE_TICKETS)
             : false;
         $canEdit = $prefix !== null
             && $table !== null

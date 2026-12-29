@@ -21,16 +21,12 @@
         return modalEl;
     }
 
-    function prefixPath(url) {
-        return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(url) : url;
-    }
+    const prefixPath = (url) => globalThis.AmmonlyUtils.prefixPath(url);
 
     function isSafeHtmxPath(url) {
         const str = String(url || "").trim();
         if (!str.startsWith("/") || str.startsWith("//")) return false;
-        const rawBase = typeof globalThis.AmmonlyUtils?.resolveBasePath === "function"
-            ? globalThis.AmmonlyUtils.resolveBasePath()
-            : (document.body?.dataset?.basePath ?? "");
+        const rawBase = globalThis.AmmonlyUtils.resolveBasePath();
         const base = /^[a-z]+_$/i.test(String(rawBase).trim()) ? "" : String(rawBase).trim();
         if (str.startsWith("/htmx/") || (base !== "" && str.startsWith(`${base}/htmx/`))) return true;
         const seg = /^\/([a-z0-9_-]+)\/htmx\//.exec(str)?.[1] || "";
@@ -53,10 +49,7 @@
         }
         const html = await response.text();
         const modalEl = ensureSharedModal();
-        modalEl.innerHTML = html;
-        if (globalThis.htmx) {
-            globalThis.htmx.process(modalEl);
-        }
+        globalThis.AmmonlyDom.swapServerFragment(modalEl, html, { dispatchAfterSwap: false });
         if (globalThis.bootstrap?.Modal) {
             globalThis.bootstrap.Modal.getOrCreateInstance(modalEl).show();
         }
@@ -217,8 +210,7 @@
         const html = await res.text();
         const auditContainer = document.getElementById(`record-sync-audit-container-${rid}`);
         if (auditContainer && html) {
-            auditContainer.innerHTML = html;
-            if (globalThis.htmx) globalThis.htmx.process(auditContainer);
+            globalThis.AmmonlyDom.swapServerFragment(auditContainer, html, { dispatchAfterSwap: false });
         }
     }
 

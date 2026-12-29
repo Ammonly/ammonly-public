@@ -14,6 +14,7 @@ use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Infrastructure\Cache\CachedMetadataRepository;
 use App\Core\Engine\Infrastructure\Cache\RequestScopedMetadataCache;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineSystemPolicyRepository;
 use App\Core\Engine\Infrastructure\Repository\SqlMetadataRepository;
 use App\Core\Instance\Domain\Model\UserInstance;
 use App\Core\Security\Cryptography\AppSecretKeyResolver;
@@ -28,7 +29,7 @@ use Psr\Http\Message\ServerRequestInterface;
 /**
  * System Level Resolver.
  *
- * Manages operational system levels (`panel`, `helpdesk`, `crm`, `shop`) across panel-managed
+ * Manages operational system levels (`panel`, `workspace`, `cms`) across panel-managed
  * modules, dynamically adjusting database tables and foreign keys from `*_core_module_records`.
  */
 final readonly class SystemLevelResolver implements SystemLevelResolverInterface
@@ -52,10 +53,9 @@ final readonly class SystemLevelResolver implements SystemLevelResolverInterface
         'mod_mail_reputation_records', 'logs_mail_reputation_records', 'logs_ksef_sync_records',
     ];
     private const array TIER_UI_STYLES = [
-        'panel'    => ['label' => 'Panel', 'color' => '#0d6efd', 'icon' => 'bi bi-shield-lock'],
-        'helpdesk' => ['label' => 'Helpdesk', 'color' => '#fd7e14', 'icon' => 'bi bi-headset'],
-        'crm'      => ['label' => 'CRM', 'color' => '#198754', 'icon' => 'bi bi-building'],
-        'shop'     => ['label' => 'Shop', 'color' => '#6f42c1', 'icon' => 'bi bi-cart3'],
+        'panel'     => ['label' => 'Panel', 'color' => '#0d6efd', 'icon' => 'bi bi-shield-lock'],
+        'workspace' => ['label' => 'Workspace', 'color' => '#198754', 'icon' => 'bi bi-building'],
+        'cms'       => ['label' => 'CMS', 'color' => '#6f42c1', 'icon' => 'bi bi-globe2'],
     ];
 
     private string $tablePrefix;
@@ -303,25 +303,12 @@ final readonly class SystemLevelResolver implements SystemLevelResolverInterface
         if ($this->pdo === null) {
             return [];
         }
-        try {
-            $pk = $this->tablePrefix . 'core_picklist_records';
-            $val = $this->tablePrefix . 'core_picklist_value_records';
-            $where = $picklistName === 'module_tier' ? '(p.`id` = 191 OR p.`name` = :name)' : 'p.`name` = :name';
-            $stmt = $this->pdo->prepare(
-                "SELECT v.`value`, v.`label`, v.`color`, v.`icon_class` AS `icon` FROM `{$pk}` p "
-                . "JOIN `{$val}` v ON v.`picklist_id` = p.`id` WHERE {$where} AND v.`is_active` = 1 "
-                . 'AND v.`is_pending_delete` = 0 ORDER BY v.`sort_order` ASC'
-            );
-            if ($stmt !== false) {
-                $stmt->execute([':name' => $picklistName]);
-            }
-            /** @var list<array{value: string, label: string, color: ?string, icon: ?string}> */
-            return $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
-        } catch (\Exception $e) {
-            error_log($e->getMessage());
 
-            return [];
-        }
+        return (new SqlEngineSystemPolicyRepository($this->pdo))->fetchActivePicklistLevels(
+            $this->tablePrefix . 'core_picklist_records',
+            $this->tablePrefix . 'core_picklist_value_records',
+            $picklistName
+        );
     }
 
     /**

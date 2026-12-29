@@ -14,7 +14,9 @@ use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Repository\EngineRecordCompanionActivityRepositoryInterface;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineRecordCompanionActivityRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
@@ -43,10 +45,12 @@ final class ScopedRecordLabelBatchLoader implements ResettableCacheInterface
     private static ?WeakMap $pdoSequenceMap = null;
     private static int $nextPdoSeq = 0;
 
-    public function __construct(private readonly ?PermissionGuard $guard = null) {}
+    public function __construct(
+        private readonly ?PermissionGuard $guard = null,
+        private readonly ?EngineRecordCompanionActivityRepositoryInterface $repository = null,
+    ) {}
 
     public static function clearCache(): void { self::$displayCache = []; }
-
     public static function resetMemoryState(): void { self::clearCache(); }
 
     public function isContextDenied(?PermissionContext $context, string $moduleName = ''): bool
@@ -55,7 +59,7 @@ final class ScopedRecordLabelBatchLoader implements ResettableCacheInterface
             return false;
         }
         return !$context->isAuthenticated()
-            || ($this->isHelpdeskTenantScoped($context, $moduleName)
+            || ($this->isCompanyIsolatedTenantScoped($context, $moduleName)
                 && ($context->actorCompanyId === null || $context->actorCompanyId <= 0));
     }
 
@@ -219,16 +223,9 @@ final class ScopedRecordLabelBatchLoader implements ResettableCacheInterface
      */
     private function fetchChunkRows(PDO $pdo, array $sqlParts, array $chunk, array $scopeParams): array
     {
-        $placeholders = implode(', ', array_fill(0, count($chunk), '?'));
-        $stmt = $pdo->prepare($sqlParts['sqlHead'] . "({$placeholders})" . $sqlParts['scopeSql']);
-        if ($stmt === false) {
-            return [];
-        }
-        $stmt->execute(array_merge($chunk, $scopeParams));
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        $stmt->closeCursor();
+        $repo = $this->repository ?? new SqlEngineRecordCompanionActivityRepository($pdo);
 
-        return $rows;
+        return $repo->fetchChunkedRecordLabelRows($sqlParts['sqlHead'], $sqlParts['scopeSql'], $chunk, $scopeParams);
     }
 
     /**
@@ -281,12 +278,10 @@ final class ScopedRecordLabelBatchLoader implements ResettableCacheInterface
         if (!$this->guard->canView($context, 'module', $moduleName)) {
             return false;
         }
-        $hasOwnerCols = array_key_exists('owner', $row)
-            || array_key_exists('owner_id', $row)
-            || array_key_exists('user_id', $row)
-            || array_key_exists('created_by', $row);
+        $hasOwner = array_key_exists('owner', $row) || array_key_exists('owner_id', $row)
+            || array_key_exists('user_id', $row) || array_key_exists('created_by', $row);
 
-        return !$hasOwnerCols || $this->guard->canRecord($context, $row + ['module_name' => $moduleName], 'read');
+        return !$hasOwner || $this->guard->canRecord($context, $row + ['module_name' => $moduleName], 'read');
     }
 
     /** @param array<string, mixed> $physicalCols @return array{0: string, 1: list<mixed>} */
@@ -296,7 +291,7 @@ final class ScopedRecordLabelBatchLoader implements ResettableCacheInterface
         $clauses = isset($physicalCols[self::COL_SPECIAL_ACCESS])
             ? [SqlIdentifierValidator::quote(self::COL_SPECIAL_ACCESS) . ' = 1'] : [];
         $params = [];
-        if ($context !== null && $this->isHelpdeskTenantScoped($context, $moduleName)) {
+        if ($context !== null && $this->isCompanyIsolatedTenantScoped($context, $moduleName)) {
             $companyId = (int) $context->actorCompanyId;
             if (isset($physicalCols[self::COL_COMPANY_ID])) {
                 $clauses[] = SqlIdentifierValidator::quote(self::COL_COMPANY_ID) . ' = ?';
@@ -329,18 +324,21 @@ final class ScopedRecordLabelBatchLoader implements ResettableCacheInterface
         return array_values(array_unique($selected));
     }
 
-    private function isHelpdeskTenantScoped(PermissionContext $context, string $moduleName): bool
+    private function isCompanyIsolatedTenantScoped(PermissionContext $context, string $moduleName): bool
     {
-        return $context->actorTierId === AppTier::from('helpdesk')->tierId()
+        return TierAccessPolicy::hasCompanyIsolationForContext($context)
             && !$this->hasAllCompaniesView($context, $moduleName);
     }
 
     private function hasAllCompaniesView(PermissionContext $context, string $moduleName): bool
     {
+        $resolvedTier = AppTier::tryFromTierId($context->actorTierId);
+        $fallbackMod = $resolvedTier !== null ? $resolvedTier->value : 'companies';
+
         return $this->guard !== null && $this->guard->canView(
             $context,
             self::VIEW_ALL_COMPANIES,
-            $moduleName !== '' ? $moduleName : AppTier::from('helpdesk')->value
+            $moduleName !== '' ? $moduleName : $fallbackMod
         );
     }
 
@@ -354,19 +352,13 @@ final class ScopedRecordLabelBatchLoader implements ResettableCacheInterface
                 $unique[$str] = true;
             }
         }
-
         return array_keys($unique);
     }
 
-    /**
-     * @param list<string> $ids
-     * @return array{0: array<string, string>, 1: array<string, bool>, 2: list<string>}
-     */
+    /** @param list<string> $ids @return array{0: array<string, string>, 1: array<string, bool>, 2: list<string>} */
     private function partitionDisplayCache(array $ids, string $cachePrefix): array
     {
-        $labels = [];
-        $unlinked = [];
-        $missing = [];
+        $labels = $unlinked = $missing = [];
         foreach ($ids as $idKey) {
             $cached = BoundedLruMap::get(self::$displayCache, $cachePrefix . $idKey);
             if (is_array($cached) && isset($cached['label'])) {
@@ -378,7 +370,6 @@ final class ScopedRecordLabelBatchLoader implements ResettableCacheInterface
                 $missing[] = $idKey;
             }
         }
-
         return [$labels, $unlinked, $missing];
     }
 
@@ -388,7 +379,6 @@ final class ScopedRecordLabelBatchLoader implements ResettableCacheInterface
         if (!isset(self::$pdoSequenceMap[$pdo])) {
             self::$pdoSequenceMap[$pdo] = ++self::$nextPdoSeq;
         }
-
         return self::$pdoSequenceMap[$pdo];
     }
 }

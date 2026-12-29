@@ -32,17 +32,14 @@ use App\Core\Sharing\Application\Service\SharingFieldPolicyService;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Infrastructure\Repository\SqlSystemVersionRepository;
-use App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
-use App\Modules\Profiles\Infrastructure\Repository\{
-    CachedProfilePermissionRepository, SqlProfilePermissionRepository
-};
+use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
+use App\Modules\Panel\Identity\Profiles\Infrastructure\Repository\CachedProfilePermissionRepository;
+use App\Modules\Panel\Identity\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository;
 use App\Core\Security\Tier\Service\TierOriginIsolationPolicyEvaluator;
-use App\Modules\Structure\Infrastructure\Repository\SqlStructureRepository;
-use App\Modules\User\{
-    Application\Service\UserImpersonationService,
-    Infrastructure\Repository\SqlUserImpersonationRepository,
-    Infrastructure\Repository\SqlUserRepository
-};
+use App\Modules\Panel\Identity\Structure\Infrastructure\Repository\SqlStructureRepository;
+use App\Modules\Workspace\Start\Users\Application\Service\UserImpersonationService;
+use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserImpersonationRepository;
+use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserRepository;
 use App\Core\Security\Twig\{TwigPermissionExtension, TwigUserExtension};
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PDO;
@@ -204,7 +201,7 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
             $this->twig,
             \App\Core\Security\StepUp\Presentation\Twig\TwigSudoExtension::class,
             static function () use ($pdo, $userRepo, $userPrefix, $sessionRef): object {
-                $mfa = new \App\Modules\User\Application\Service\UserMfaDeviceService(
+                $mfa = new \App\Modules\Workspace\Start\Users\Application\Service\UserMfaDeviceService(
                     $pdo, $userRepo, null, null, $userPrefix
                 );
                 return new \App\Core\Security\StepUp\Presentation\Twig\TwigSudoExtension(
@@ -222,7 +219,7 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
         foreach ([
             'active_tier' => $activeTier->value, 'active_tier_capabilities' => $activeTier->capabilities(),
             'active_tier_display_name' => $activeTier->displayName(), 'active_tier_icon' => $activeTier->iconClass(),
-            'is_storefront_tier' => $activeTier->isStorefront(),
+            'is_storefront_tier' => $activeTier->hasCapability('cms'),
             'is_control_plane_tier' => $activeTier->isControlPlane(),
         ] as $gk => $gv) {
             $this->twig->addGlobal($gk, $gv);

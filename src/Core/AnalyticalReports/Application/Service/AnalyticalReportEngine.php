@@ -21,7 +21,7 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\DataExchange\Application\Security\DataExchangeCapabilityPolicy;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy;
+use App\Core\Engine\Application\Security\Support\CompanyIsolationKeyPolicy;
 use App\Core\Engine\Domain\Exception\ModuleNotFoundException;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -220,7 +220,7 @@ final readonly class AnalyticalReportEngine implements AnalyticalReportEngineInt
         $hasCompanyIsolation = TierAccessPolicy::hasCompanyIsolationForContext($context)
             || ($this->tablePrefix !== '' && TierAccessPolicy::hasCompanyIsolationForPrefix($this->tablePrefix));
         $tenantCol = ($hasCompanyIsolation && $report->sourceModule !== '')
-            ? HelpdeskTenantKeyPolicy::tenantColumn($report->sourceModule, $this->hasCompanyIdColumn($report))
+            ? CompanyIsolationKeyPolicy::tenantColumn($report->sourceModule, $this->hasCompanyIdColumn($report))
             : null;
         if ($tenantCol === null) {
             return null;
@@ -246,8 +246,8 @@ final readonly class AnalyticalReportEngine implements AnalyticalReportEngineInt
         }
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
 
-        return isset($cols[HelpdeskTenantKeyPolicy::COMPANY_COLUMN])
-            || ($cols === [] && !HelpdeskTenantKeyPolicy::isSelfKeyed($report->sourceModule));
+        return isset($cols[CompanyIsolationKeyPolicy::COMPANY_COLUMN])
+            || ($cols === [] && !CompanyIsolationKeyPolicy::isSelfKeyed($report->sourceModule));
     }
 
     private function resolveSourceModuleTable(string $sourceModule): string

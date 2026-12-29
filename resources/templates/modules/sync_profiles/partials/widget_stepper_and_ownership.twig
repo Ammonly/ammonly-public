@@ -12,8 +12,8 @@
 #}
 {% set cur_step = active_step|default(2) %}
 {% set cur_mod_id = selected_module.id|default('') %}
-{% set src_tier = (selected_module.source_tier|default(source_tier|default(profile.sourceTier|default('crm')))) %}
-{% set dst_tier = (selected_module.target_tier|default(target_tier|default(profile.targetTier|default('helpdesk')))) %}
+{% set src_tier = (selected_module.source_tier|default(source_tier|default(profile.sourceTier|default('workspace')))) %}
+{% set dst_tier = (selected_module.target_tier|default(target_tier|default(profile.targetTier|default('cms')))) %}
 {% set step_base_url = '/htmx/sync/profiles/' ~ profile.id ~ '/widget?module_id=' ~ cur_mod_id ~ '&step=' %}
 <section class="px-3 py-2 border-bottom bg-body-tertiary d-flex flex-wrap align-items-center
                 justify-content-between gap-2"

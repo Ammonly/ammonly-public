@@ -15,11 +15,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
  */
 enum RecordLayoutArchetype: string
 {
-    case CrmThreeColumn = 'crm_three_column';
+    case WorkspaceThreeColumn = 'workspace_three_column';
     case OpsTwoColumn = 'ops_two_column';
     case WorkspaceFull = 'workspace_full';
 
-    public static function fromConfigValue(?string $raw, self $fallback = self::CrmThreeColumn): self
+    public static function fromConfigValue(?string $raw, self $fallback = self::WorkspaceThreeColumn): self
     {
         if ($raw === null || trim($raw) === '') {
             return $fallback;
@@ -34,36 +34,36 @@ enum RecordLayoutArchetype: string
     public function allowedZones(): array
     {
         return match ($this) {
-            self::CrmThreeColumn => ['left_profile', 'center_stream', 'right_relations', 'bottom_full'],
-            self::OpsTwoColumn   => ['main_col', 'side_rail', 'bottom_full'],
-            self::WorkspaceFull  => ['full_stage'],
+            self::WorkspaceThreeColumn => ['left_profile', 'center_stream', 'right_relations', 'bottom_full'],
+            self::OpsTwoColumn         => ['main_col', 'side_rail', 'bottom_full'],
+            self::WorkspaceFull        => ['full_stage'],
         };
     }
 
     public function defaultRelationsZone(): string
     {
         return match ($this) {
-            self::CrmThreeColumn => 'right_relations',
-            self::OpsTwoColumn   => 'side_rail',
-            self::WorkspaceFull  => 'full_stage',
+            self::WorkspaceThreeColumn => 'right_relations',
+            self::OpsTwoColumn         => 'side_rail',
+            self::WorkspaceFull        => 'full_stage',
         };
     }
 
     public function defaultStreamZone(): string
     {
         return match ($this) {
-            self::CrmThreeColumn => 'center_stream',
-            self::OpsTwoColumn   => 'main_col',
-            self::WorkspaceFull  => 'full_stage',
+            self::WorkspaceThreeColumn => 'center_stream',
+            self::OpsTwoColumn         => 'main_col',
+            self::WorkspaceFull        => 'full_stage',
         };
     }
 
     public function label(): string
     {
         return match ($this) {
-            self::CrmThreeColumn => '3-Column CRM (Fields | Communication | Relations)',
-            self::OpsTwoColumn   => '2-Column Operational (Main | Related Rail)',
-            self::WorkspaceFull  => 'Full-Width Stage (12/12)',
+            self::WorkspaceThreeColumn => '3-Column Workspace (Fields | Communication | Relations)',
+            self::OpsTwoColumn         => '2-Column Operational (Main | Related Rail)',
+            self::WorkspaceFull        => 'Full-Width Stage (12/12)',
         };
     }
 }

@@ -13,8 +13,9 @@ use App\Core\Sync\Vault\Infrastructure\Repository\SqlOnDemandInboxProjectionRepo
 use App\Core\Sync\Vault\Infrastructure\Repository\SqlPersistentVaultWriteBackRepository;
 use App\Core\Sync\Vault\Infrastructure\Repository\SqlPublicProductFaqProjectorRepository;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\User\Invoices\Infrastructure\Ksef\Logging\KsefSyncProgressLogger;
+use App\Modules\Workspace\Accounting\Invoices\Infrastructure\Ksef\Logging\KsefSyncProgressLogger;
 use PDO;
+use App\Modules\Workspace\Desk\Emails\Application\Service\Auth\WebmailPasswordResultApplier;
 
 /**
  * Coordinates specialized System-Plane inbox mutations (On-Demand Vault hydration projections,
@@ -37,6 +38,7 @@ final readonly class LocalTierInboxSpecialEventApplier
         'newsletter_unsubscribe_request',
         'newsletter_manage_submission',
         'inquiry_reply_submission',
+        'webmail_password_change_result',
     ];
 
     private SqlOnDemandInboxProjectionRepository $projectionRepo;
@@ -53,8 +55,8 @@ final readonly class LocalTierInboxSpecialEventApplier
 
     public static function isSpecialSyncableModule(AppTier $tier, string $moduleName): bool
     {
-        return in_array($moduleName, ['newsletter', 'shop_newsletter'], true)
-            || (in_array($moduleName, ['shop_forms', 'forms'], true) && $tier === AppTier::crm())
+        return in_array($moduleName, ['newsletter', 'cms_newsletter'], true)
+            || (in_array($moduleName, ['cms_forms', 'forms'], true) && $tier === AppTier::workspace())
             || ($moduleName === 'logs_ksef' && $tier->isControlPlane())
             || in_array($moduleName, self::VAULT_SPECIAL_MODULES, true);
     }
@@ -95,22 +97,25 @@ final readonly class LocalTierInboxSpecialEventApplier
         array $payload,
         bool $hasCrudService,
     ): array {
+        $specialOutcome = null;
         if (in_array($moduleName, ['logs_ksef', 'ksef_sync_logs'], true) && $tier->isControlPlane()) {
             $ingestedId = KsefSyncProgressLogger::ingestOutboxLogToPanel($this->pdo, $payload);
-
-            return ['handled' => true, 'local_id' => $ingestedId > 0 ? $ingestedId : $targetRecordId];
-        }
-        if (
-            in_array($moduleName, ['shop_newsletter', 'newsletter'], true)
-            && ($tier->isStorefront() || !$hasCrudService)
+            $specialOutcome = ['handled' => true, 'local_id' => $ingestedId > 0 ? $ingestedId : $targetRecordId];
+        } elseif ($moduleName === 'webmail_password_change_result') {
+            $appliedId = (new WebmailPasswordResultApplier($this->pdo))
+                ->applyResult($tier, $payload);
+            $specialOutcome = ['handled' => true, 'local_id' => $appliedId > 0 ? $appliedId : $targetRecordId];
+        } elseif (
+            in_array($moduleName, ['cms_newsletter', 'newsletter'], true)
+            && ($tier->hasCapability('cms') || $tier->descriptor()->exposesGuestPlane() || !$hasCrudService)
         ) {
-            return [
+            $specialOutcome = [
                 'handled'  => true,
                 'local_id' => $this->mutateLocalNewsletterRecord($tier, $operation, $targetRecordId, $payload),
             ];
         }
 
-        return $this->tryApplyVaultSpecialMutation($tier, $moduleName, $payload);
+        return $specialOutcome ?? $this->tryApplyVaultSpecialMutation($tier, $moduleName, $payload);
     }
 
     /**

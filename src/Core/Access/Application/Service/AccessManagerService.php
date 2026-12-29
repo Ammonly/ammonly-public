@@ -21,6 +21,7 @@ use App\Core\Database\FallbackPdoResolver;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Panel\Identity\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository;
 use Exception;
 use InvalidArgumentException;
 use PDO;
@@ -29,7 +30,7 @@ use PDO;
  * Access Management Application Service.
  *
  * Coordinates module permission matrix, explicit rule lifecycles,
- * and fast-lookup cache across all four Ammonly tiers (`panel`, `helpdesk`, `crm`, `shop`).
+ * and fast-lookup cache across all Ammonly tiers (`panel`, `workspace`, `cms`).
  *
  * @package App\Core\Access\Application\Service
  */
@@ -55,7 +56,10 @@ final readonly class AccessManagerService implements AccessManagerServiceInterfa
             throw new InvalidArgumentException(sprintf('Invalid tier table prefix: "%s".', $resolved));
         }
         $this->tablePrefix = $tier->prefix();
-        $effectiveGuard = $permissionGuard ?? new PermissionGuard($this->accessRepo);
+        $effectiveGuard = $permissionGuard ?? new PermissionGuard(
+            accessRepo: $this->accessRepo,
+            profileRepo: new SqlProfilePermissionRepository($this->pdo, tablePrefix: $this->tablePrefix),
+        );
         $this->matrixCompiler = $matrixCompiler ?? new UserAccessMatrixCompiler(
             $this->pdo,
             $this->accessRepo,
@@ -83,7 +87,7 @@ final readonly class AccessManagerService implements AccessManagerServiceInterfa
 
     private function resolvePdo(?string $scope = null): PDO
     {
-        if ($this->resolveTier($scope)?->hasCapability('crm') === true && $this->userPdo !== null) {
+        if ($this->resolveTier($scope)?->hasCapability('workspace') === true && $this->userPdo !== null) {
             return $this->userPdo;
         }
 
@@ -96,7 +100,7 @@ final readonly class AccessManagerService implements AccessManagerServiceInterfa
         if ($tier === null || $tier->prefix() === $this->tablePrefix) {
             return $this->accessRepo;
         }
-        if ($tier->hasCapability('crm') && $this->userAccessRepo !== null) {
+        if ($tier->hasCapability('workspace') && $this->userAccessRepo !== null) {
             return $this->userAccessRepo;
         }
 
@@ -144,15 +148,13 @@ final readonly class AccessManagerService implements AccessManagerServiceInterfa
         if ($scope === null || trim($scope) === '' || strtolower(trim($scope)) === 'all') {
             return true;
         }
+        $clean = strtolower(trim($scope));
+        if ($clean === 'panel') {
+            return true;
+        }
+        $resolved = $this->resolveTier($clean);
 
-        return match (strtolower(trim($scope))) {
-            'panel', 'admin'   => true,
-            '1'                => $tierId === 1,
-            'helpdesk', '2'    => $tierId === 2,
-            'crm', 'user', '3' => $tierId === 3,
-            'shop', '4'        => $tierId === 4,
-            default            => true,
-        };
+        return $resolved === null || $tierId === $resolved->tierId();
     }
 
     public function updateModuleLevel(
@@ -317,11 +319,16 @@ final readonly class AccessManagerService implements AccessManagerServiceInterfa
         if ($tier === null || $tier->prefix() === $this->tablePrefix) {
             return $this->matrixCompiler->getUserAccessMatrix($userId);
         }
+        $scopedPdo = $this->resolvePdo($scope);
+        $scopedRepo = $this->resolveRepo($scope);
         $scopedCompiler = new UserAccessMatrixCompiler(
-            $this->resolvePdo($scope),
-            $this->resolveRepo($scope),
+            $scopedPdo,
+            $scopedRepo,
             $tier->prefix(),
-            new PermissionGuard($this->resolveRepo($scope))
+            new PermissionGuard(
+                accessRepo: $scopedRepo,
+                profileRepo: new SqlProfilePermissionRepository($scopedPdo, tablePrefix: $tier->prefix()),
+            )
         );
 
         return $scopedCompiler->getUserAccessMatrix($userId);

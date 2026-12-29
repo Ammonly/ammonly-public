@@ -32,7 +32,7 @@ class TwigPositionExtension extends AbstractAttributeTwigExtension
         'active_tier', 'app_profile', 'base_path', 'active_theme', 'active_theme_mode',
         'active_font_size', 'user_ui_mode', 'current_locale', 'available_languages',
         'available_shell_templates', 'active_shell_template', 'available_storefront_themes',
-        'active_storefront_theme', 'sso_providers', 'error',
+        'active_storefront_theme', 'available_cms_themes', 'active_cms_theme', 'sso_providers', 'error',
         'success', 'app_name', 'app_logo', 'app_logo_dark', 'app_env', 'app_debug',
         'system_version', 'execution_time_ms', 'storefront_header_menu', 'current_path',
         'active_menu_id', 'current_module', 'view_type', 'view_mode', 'module', 'pageTitle',
@@ -133,12 +133,12 @@ class TwigPositionExtension extends AbstractAttributeTwigExtension
     /** @param array<string, mixed> $options */
     public function renderPositionHtml(
         string $positionCode,
-        string $themeName = 'shop',
+        string $themeName = 'cms',
         array $options = []
     ): Markup {
         $html = $this->positionManager->renderPosition($positionCode, $themeName, $options);
         if ($this->isPreviewPositionsEnabled($options)) {
-            $tier = strtolower(trim((string) ($options['active_tier'] ?? ($themeName === 'shop' ? 'shop' : 'panel'))));
+            $tier = strtolower(trim((string) ($options['active_tier'] ?? ($themeName === 'cms' ? 'cms' : 'panel'))));
             $plugins = $this->positionManager->listPluginsForPosition($positionCode, $themeName);
             if (HeadScriptPluginNormalizer::isHeadPosition($positionCode)) {
                 $card = PositionPreviewChromeRenderer::wrap($positionCode, $themeName, '', $plugins, $tier);
@@ -152,14 +152,14 @@ class TwigPositionExtension extends AbstractAttributeTwigExtension
     }
 
     /** @param array<string, mixed> $options */
-    public function hasPositionBlocks(string $positionCode, string $themeName = 'shop', array $options = []): bool
+    public function hasPositionBlocks(string $positionCode, string $themeName = 'cms', array $options = []): bool
     {
         return $this->isPreviewPositionsEnabled($options)
             || $this->positionManager->hasPosition($positionCode, $themeName, $options);
     }
 
     /** @param array<string, mixed> $options */
-    public function countPositionBlocks(string $expression, string $themeName = 'shop', array $options = []): int
+    public function countPositionBlocks(string $expression, string $themeName = 'cms', array $options = []): int
     {
         return $this->isPreviewPositionsEnabled($options)
             ? 1
@@ -200,14 +200,16 @@ class TwigPositionExtension extends AbstractAttributeTwigExtension
     private function resolveThemeFromContext(array $twigContext, ?string $explicitTheme): string
     {
         $trimmed = $explicitTheme !== null ? trim($explicitTheme) : '';
-        $sfSlug = $this->extractThemeSlug($twigContext['active_storefront_theme'] ?? null);
+        $cmsSlug = $this->extractThemeSlug(
+            $twigContext['active_cms_theme'] ?? ($twigContext['active_storefront_theme'] ?? null)
+        );
         $shellSlug = $this->extractThemeSlug($twigContext['active_shell_template'] ?? null);
         $activeTheme = is_string($twigContext['active_theme'] ?? null) ? trim($twigContext['active_theme']) : '';
-        $tierFallback = ($twigContext['active_tier'] ?? '') === 'shop' ? 'shop' : 'tabler';
+        $tierFallback = ($twigContext['active_tier'] ?? '') === 'cms' ? 'cms' : 'tabler';
 
         return match (true) {
-            $trimmed !== '' && strtolower($trimmed) !== 'shop' => $trimmed,
-            $sfSlug !== '' && $sfSlug !== 'default_storefront_theme' => $sfSlug,
+            $trimmed !== '' && strtolower($trimmed) !== 'cms' => $trimmed,
+            $cmsSlug !== '' && $cmsSlug !== 'default_cms_theme' => $cmsSlug,
             $trimmed !== '' => $trimmed,
             $shellSlug !== '' => $shellSlug,
             $activeTheme !== '' => $activeTheme,
@@ -350,7 +352,7 @@ class TwigPositionExtension extends AbstractAttributeTwigExtension
         if ($session === null || !$session->isActive()) {
             return 0;
         }
-        foreach (['user_id', 'shop_customer_id'] as $sessKey) {
+        foreach (['user_id', 'cms_customer_id'] as $sessKey) {
             $raw = $session->get($sessKey);
             if (is_numeric($raw) && (int) $raw > 0) {
                 return (int) $raw;

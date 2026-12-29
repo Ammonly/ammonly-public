@@ -217,57 +217,57 @@ final class BaselineCommerceMethodRegistrar
     }
 
     /**
-     * @param list<AppTier> $panelAndCrm
-     * @param list<AppTier> $crmOnly
+     * @param list<AppTier> $panelAndWorkspace
+     * @param list<AppTier> $workspaceOnly
      */
     private static function registerPricingAndQuoteMethods(
         ApiMethodCatalog $catalog,
-        array $panelAndCrm,
-        array $crmOnly
+        array $panelAndWorkspace,
+        array $workspaceOnly
     ): void {
         $catalog->register(new ApiMethodDefinition(
             'commerce.user_pricing.taxes', 'GET', '/api/v1/user/pricing/taxes', 'Pricing',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $panelAndCrm
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $panelAndWorkspace
         ));
         $catalog->register(new ApiMethodDefinition(
             'commerce.user_pricing.discounts', 'GET', '/api/v1/user/pricing/discounts', 'Pricing',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $panelAndCrm
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $panelAndWorkspace
         ));
         $catalog->register(new ApiMethodDefinition(
-            'commerce.inventory.calculate', 'POST', '/api/v1/inventory/calculate', 'Inventory',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $crmOnly
+            'commerce.line_items.calculate', 'POST', '/api/v1/line-items/calculate', 'LineItems',
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $workspaceOnly
         ));
         $catalog->register(new ApiMethodDefinition(
             'commerce.quotes.convert', 'POST', '/api/v1/quotes/convert-to-order', 'Quotes',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $crmOnly
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $workspaceOnly
         ));
         $catalog->register(new ApiMethodDefinition(
             'commerce.inquiries.convert', 'POST', '/api/v1/inquiries/{id}/convert-to-opportunity', 'Inquiries',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $crmOnly
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $workspaceOnly
         ));
         $catalog->register(new ApiMethodDefinition(
             'commerce.carts.convert', 'POST', '/api/v1/carts/{id}/convert/{target}', 'Carts',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $crmOnly
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $workspaceOnly
         ));
     }
 
     /**
-     * @param list<AppTier> $crmOnly
+     * @param list<AppTier> $workspaceOnly
      */
-    private static function registerInvoiceMethods(ApiMethodCatalog $catalog, array $crmOnly): void
+    private static function registerInvoiceMethods(ApiMethodCatalog $catalog, array $workspaceOnly): void
     {
         $visualizationTiers = AppTier::cases();
         $catalog->register(new ApiMethodDefinition(
             'commerce.orders.generate_invoice', 'POST', '/api/v1/orders/{id}/generate-invoice', 'Invoices',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $crmOnly
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $workspaceOnly
         ));
         $catalog->register(new ApiMethodDefinition(
             'commerce.invoices.status', 'POST', '/api/v1/invoices/{id}/status', 'Invoices',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $crmOnly
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $workspaceOnly
         ));
         $catalog->register(new ApiMethodDefinition(
             'commerce.invoices.corrections', 'POST', '/api/v1/invoices/{id}/corrections', 'Invoices',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $crmOnly
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $workspaceOnly
         ));
         $catalog->register(new ApiMethodDefinition(
             'commerce.invoices.visualization', 'GET', '/api/v1/invoices/{id}/visualization', 'Invoices',
@@ -275,11 +275,11 @@ final class BaselineCommerceMethodRegistrar
         ));
         $catalog->register(new ApiMethodDefinition(
             'commerce.invoices.ksef_submit', 'POST', '/api/v1/invoices/{id}/ksef-submit', 'Invoices',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $crmOnly
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $workspaceOnly
         ));
         $catalog->register(new ApiMethodDefinition(
             'commerce.proforma_invoices.convert', 'POST', '/api/v1/proforma-invoices/{id}/convert', 'ProformaInvoices',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $crmOnly
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $workspaceOnly
         ));
         $catalog->register(new ApiMethodDefinition(
             'commerce.proforma_invoices.visualization',
@@ -287,7 +287,7 @@ final class BaselineCommerceMethodRegistrar
             '/api/v1/proforma-invoices/{id}/visualization',
             'ProformaInvoices',
             accessLevel: ApiAccessLevel::Authenticated,
-            allowedTiers: $crmOnly
+            allowedTiers: $workspaceOnly
         ));
         $catalog->register(new ApiMethodDefinition(
             'commerce.cost_invoices.visualization',
@@ -295,7 +295,7 @@ final class BaselineCommerceMethodRegistrar
             '/api/v1/cost-invoices/{id}/visualization',
             'CostInvoices',
             accessLevel: ApiAccessLevel::Authenticated,
-            allowedTiers: $crmOnly
+            allowedTiers: $workspaceOnly
         ));
         $catalog->register(new ApiMethodDefinition(
             'commerce.invoice_payments.allocate',
@@ -303,7 +303,7 @@ final class BaselineCommerceMethodRegistrar
             '/api/v1/invoice-payments/{id}/allocate',
             'InvoicePayments',
             accessLevel: ApiAccessLevel::Authenticated,
-            allowedTiers: $crmOnly
+            allowedTiers: $workspaceOnly
         ));
         $catalog->register(new ApiMethodDefinition(
             'commerce.invoice_payments.settleable_documents',
@@ -311,19 +311,19 @@ final class BaselineCommerceMethodRegistrar
             '/api/v1/invoice-payments/{id}/settleable-documents',
             'InvoicePayments',
             accessLevel: ApiAccessLevel::Authenticated,
-            allowedTiers: $crmOnly
+            allowedTiers: $workspaceOnly
         ));
         $catalog->register(new ApiMethodDefinition(
             'commerce.ksef.readiness', 'GET', '/api/v1/ksef/readiness', 'Invoices',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $crmOnly
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $workspaceOnly
         ));
         $catalog->register(new ApiMethodDefinition(
             'commerce.ksef.sync', 'POST', '/api/v1/ksef/sync', 'Invoices',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $crmOnly
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $workspaceOnly
         ));
         $catalog->register(new ApiMethodDefinition(
             'commerce.ksef.qr_verify', 'POST', '/api/v1/ksef/qr-verify', 'CostInvoices',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $crmOnly
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $workspaceOnly
         ));
         $catalog->register(new ApiMethodDefinition(
             'commerce.accounting.counterparty_snapshot',
@@ -331,7 +331,7 @@ final class BaselineCommerceMethodRegistrar
             '/api/v1/accounting/counterparty-snapshot',
             'Invoices',
             accessLevel: ApiAccessLevel::Authenticated,
-            allowedTiers: $crmOnly
+            allowedTiers: $workspaceOnly
         ));
     }
 }

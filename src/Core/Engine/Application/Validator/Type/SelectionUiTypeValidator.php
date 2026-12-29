@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Transformer\MultiSelectTransformer;
 use App\Core\Engine\Domain\Model\FieldMetadata;
+use App\Core\Engine\Domain\Model\UiTypeId;
 use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Regex;
 use Yiisoft\Validator\Validator;
@@ -65,19 +66,19 @@ final readonly class SelectionUiTypeValidator
      */
     public function validate(FieldMetadata $field, mixed $value): ?string
     {
-        return match ($field->uitypeName) {
-            'boolean_toggle', 'boolean', 'toggle', 'checkbox', '5001' => $this->validateBoolean($field, $value),
-            'favorite', '5002', 'pin', '5003', 'pinned'               => $this->validateBinaryFlag($field, $value),
-            'icon_picker', '6002'                                     => $this->validateIcon($field, $value),
-            'field_sort_selector', 'field_select', '6004'             => $this->validateFieldSort($field, $value),
-            'color_picker', 'color', '6005'                           => $this->validateColor($field, $value),
-            'timezone', '6006'                                        => $this->validateTimezone($field, $value),
-            'event_recurrence', '6008'                                => $this->validateRecurrence($field, $value),
-            'special_access', '6010', 'record_status'                 => $this->validateSpecialAccess($field, $value),
-            'multi_domain', 'domains_input', '6011'                   => $this->validateMultiDomain($field, $value),
-            'avatar_picker', 'avatar_photo_picker', '6012'            => $this->validateAvatar($field, $value),
-            'multi_select', '6015'                                    => $this->validateMultiSelect($field, $value),
-            'badge_status', '8001'                                    => $this->validateBadgeStatus($field, $value),
+        return match (UiTypeId::tryFromSlugOrCode($field->uitypeName)) {
+            UiTypeId::BooleanToggle            => $this->validateBoolean($field, $value),
+            UiTypeId::Favorite, UiTypeId::Pin  => $this->validateBinaryFlag($field, $value),
+            UiTypeId::IconPicker               => $this->validateIcon($field, $value),
+            UiTypeId::FieldSortSelector        => $this->validateFieldSort($field, $value),
+            UiTypeId::ColorPicker              => $this->validateColor($field, $value),
+            UiTypeId::Timezone                 => $this->validateTimezone($field, $value),
+            UiTypeId::EventRecurrence          => $this->validateRecurrence($field, $value),
+            UiTypeId::SpecialAccess            => $this->validateSpecialAccess($field, $value),
+            UiTypeId::MultiDomain              => $this->validateMultiDomain($field, $value),
+            UiTypeId::AvatarPicker             => $this->validateAvatar($field, $value),
+            UiTypeId::MultiSelect              => $this->validateMultiSelect($field, $value),
+            UiTypeId::BadgeStatus              => $this->validateBadgeStatus($field, $value),
             default => null,
         };
     }

@@ -15,17 +15,16 @@
         else if (n.replaceChildren) n.replaceChildren();
         else n.textContent = "";
     }
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+    const escapeHtml = (val) => globalThis.AmmonlyUtils.escapeHtml(val);
 
     function renderAvailableFields(container, availableFields, onAdd) {
         if (!container) return;
         clearDomNode(container);
         if (availableFields.length === 0) {
-            container.innerHTML = '<div class="text-secondary small p-2">All fields added.</div>';
+            globalThis.AmmonlyDom.emptyState(container, {
+                message: 'All fields added.',
+                className: 'text-secondary small p-2',
+            });
             return;
         }
 
@@ -34,13 +33,13 @@
             btn.type = 'button';
             btn.className = 'list-group-item list-group-item-action d-flex ' +
                 'justify-content-between align-items-center py-2 px-3';
-            btn.innerHTML = `
+            globalThis.AmmonlyDom.setSanitizedHtml(btn, `
                 <div>
                     <span class="fw-medium">${escapeHtml(f.label)}</span>
                     <span class="text-secondary small ms-1 font-monospace">(${escapeHtml(f.field_key)})</span>
                 </div>
                 <i class="bi bi-plus-circle text-primary fs-5"></i>
-            `;
+            `);
             btn.addEventListener('click', () => onAdd(f.field_key));
             container.appendChild(btn);
         });
@@ -50,12 +49,15 @@
         if (!container) return;
         clearDomNode(container);
         if (selectedKeys.length === 0) {
-            container.innerHTML = '<div class="text-secondary small p-3 text-center">' +
-                'No columns selected. Click a field from the left list to add it.</div>';
+            globalThis.AmmonlyDom.emptyState(container, {
+                message: 'No columns selected. Click a field from the left list to add it.',
+                className: 'text-secondary small p-3 text-center',
+            });
             return;
         }
 
         selectedKeys.forEach((key, index) => {
+            const dom = globalThis.AmmonlyDom;
             const f = schemaFields.find(field => field.field_key === key) || { field_key: key, label: key };
             const item = document.createElement('div');
             item.className = 'list-group-item d-flex justify-content-between ' +
@@ -63,11 +65,11 @@
 
             const leftDiv = document.createElement('div');
             leftDiv.className = 'd-flex align-items-center gap-2';
-            leftDiv.innerHTML = `
+            dom.setSanitizedHtml(leftDiv, `
                 <span class="badge bg-secondary-subtle text-secondary font-monospace">${Number(index + 1)}</span>
                 <span class="fw-medium">${escapeHtml(f.label)}</span>
                 <span class="text-secondary small font-monospace">(${escapeHtml(f.field_key)})</span>
-            `;
+            `);
 
             const btnGroup = document.createElement('div');
             btnGroup.className = 'btn-group btn-group-sm';
@@ -77,7 +79,7 @@
             btnUp.className = 'btn btn-ghost-secondary btn-sm p-1';
             btnUp.title = 'Move up';
             btnUp.setAttribute('aria-label', 'Move up');
-            btnUp.innerHTML = '<i class="bi bi-arrow-up"></i>';
+            dom.setChildren(btnUp, [dom.icon('bi bi-arrow-up')]);
             btnUp.disabled = index === 0;
             btnUp.addEventListener('click', () => onMove(index, -1));
 
@@ -86,7 +88,7 @@
             btnDown.className = 'btn btn-ghost-secondary btn-sm p-1';
             btnDown.title = 'Move down';
             btnDown.setAttribute('aria-label', 'Move down');
-            btnDown.innerHTML = '<i class="bi bi-arrow-down"></i>';
+            dom.setChildren(btnDown, [dom.icon('bi bi-arrow-down')]);
             btnDown.disabled = index === selectedKeys.length - 1;
             btnDown.addEventListener('click', () => onMove(index, 1));
 
@@ -95,7 +97,7 @@
             btnDel.className = 'btn btn-ghost-danger btn-sm p-1 ms-1';
             btnDel.title = 'Delete column';
             btnDel.setAttribute('aria-label', 'Delete column');
-            btnDel.innerHTML = '<i class="bi bi-x-lg"></i>';
+            dom.setChildren(btnDel, [dom.icon('bi bi-x-lg')]);
             btnDel.addEventListener('click', () => onRemove(index));
 
             btnGroup.appendChild(btnUp);
@@ -154,7 +156,11 @@
     function updateSortOptions(sortSelect, schemaFields, currentSortField) {
         if (!sortSelect) return;
         const currentVal = currentSortField || sortSelect.value || 'id';
-        sortSelect.innerHTML = '<option value="id">ID</option>';
+        clearDomNode(sortSelect);
+        const idOpt = document.createElement('option');
+        idOpt.value = 'id';
+        idOpt.textContent = 'ID';
+        sortSelect.appendChild(idOpt);
 
         schemaFields.forEach(f => {
             if (f.field_key === 'id') return;

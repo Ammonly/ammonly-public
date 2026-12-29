@@ -94,8 +94,9 @@ final class ModuleChromeRenderer
             return null;
         }
         $loader = $this->twig->getLoader();
-        $isShop = ($options['active_tier'] ?? '') === 'shop' || ($options['theme_name'] ?? '') === 'shop';
-        $paths = $isShop ? ['shop/' . $candidate, $candidate] : [$candidate];
+        $isShop = in_array($options['active_tier'] ?? '', ['cms', 'shop'], true)
+            || in_array($options['theme_name'] ?? '', ['cms', 'shop'], true);
+        $paths = $isShop ? ['cms/' . $candidate, $candidate] : [$candidate];
         foreach ($paths as $path) {
             if ($loader->exists($path)) {
                 return $path;

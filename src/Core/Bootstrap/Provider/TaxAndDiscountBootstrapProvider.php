@@ -10,11 +10,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
-use App\Modules\Tax\Config\TaxAndDiscountBootstrapProvider as ModuleTaxAndDiscountBootstrapProvider;
-use App\Modules\Discount\Presentation\Htmx\DiscountHtmxController;
-use App\Modules\Discount\Presentation\Web\DiscountSettingsWebController;
-use App\Modules\Tax\Presentation\Htmx\TaxHtmxController;
-use App\Modules\Tax\Presentation\Web\TaxSettingsWebController;
+use App\Modules\Panel\Finance\Taxes\Config\TaxAndDiscountBootstrapProvider as ModuleTaxAndDiscountBootstrapProvider;
+use App\Modules\Panel\Finance\Discounts\Presentation\Htmx\DiscountHtmxController;
+use App\Modules\Panel\Finance\Discounts\Presentation\Web\DiscountSettingsWebController;
+use App\Modules\Panel\Finance\Taxes\Presentation\Htmx\TaxHtmxController;
+use App\Modules\Panel\Finance\Taxes\Presentation\Web\TaxSettingsWebController;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PDO;
 

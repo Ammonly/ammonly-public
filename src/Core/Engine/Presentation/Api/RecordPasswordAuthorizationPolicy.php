@@ -27,9 +27,8 @@ use Yiisoft\Session\SessionInterface;
  */
 final readonly class RecordPasswordAuthorizationPolicy
 {
-    private const string MODULE_HELPDESK_USERS = 'helpdesk.users';
     public const array SUPPORTED_MODULES = [
-        'system_users', 'users', 'panel.users', self::MODULE_HELPDESK_USERS, 'crm.users', 'shop.users',
+        'system_users', 'users', 'panel.users', 'workspace.users', 'cms.users',
     ];
     private const string USERS_SUFFIX = '.users';
     private const string ERR_INSUFFICIENT_RESET = 'Insufficient permissions to change user passwords.';
@@ -73,12 +72,15 @@ final readonly class RecordPasswordAuthorizationPolicy
 
     public function resolveTargetTier(string $effectiveModule): AppTier
     {
-        return match ($effectiveModule) {
-            self::MODULE_HELPDESK_USERS => AppTier::helpdesk(),
-            'crm.users', 'system_users' => AppTier::crm(),
-            'shop.users' => AppTier::shop(),
-            default => AppTier::panel(),
-        };
+        if (str_ends_with($effectiveModule, self::USERS_SUFFIX)) {
+            $slug = substr($effectiveModule, 0, -strlen(self::USERS_SUFFIX));
+            $resolved = AppTier::tryFromProfile($slug);
+            if ($resolved !== null) {
+                return $resolved;
+            }
+        }
+
+        return $effectiveModule === 'system_users' ? AppTier::workspace() : AppTier::panel();
     }
 
     public function isSelfTarget(string $effectiveModule, int $id, PermissionContext $context): bool
@@ -124,9 +126,6 @@ final readonly class RecordPasswordAuthorizationPolicy
     ): ?string {
         if (!$guard->canAction($context, 'reset_password', $module)) {
             return self::ERR_INSUFFICIENT_RESET;
-        }
-        if ($module === self::MODULE_HELPDESK_USERS && $target === null) {
-            return 'Insufficient permissions to modify target user record.';
         }
         $targetRecord = [
             'id'             => $id,

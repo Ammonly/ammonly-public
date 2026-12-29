@@ -112,6 +112,22 @@ final class BaselineCoreMethodRegistrar
             'user.pinned_menu', 'POST', '/api/v1/user/pinned-menu', 'User',
             accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
         ));
+        $catalog->register(new ApiMethodDefinition(
+            'user.tasks.list', 'GET', '/api/v1/user/tasks', 'User',
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
+        ));
+        $catalog->register(new ApiMethodDefinition(
+            'user.notifications.list', 'GET', '/api/v1/user/notifications', 'User',
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
+        ));
+        $catalog->register(new ApiMethodDefinition(
+            'user.notifications.read', 'POST', '/api/v1/user/notifications/read', 'User',
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
+        ));
+        $catalog->register(new ApiMethodDefinition(
+            'user.notifications.read_all', 'POST', '/api/v1/user/notifications/read-all', 'User',
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
+        ));
     }
 
     /**
@@ -156,7 +172,7 @@ final class BaselineCoreMethodRegistrar
             AppTier::cases(),
             static fn(AppTier $t): bool => !\App\Core\Tier\Application\Policy\TierAccessPolicy::canManageSystemMetadata(
                 $t
-            ) && !\App\Core\Tier\Application\Policy\TierAccessPolicy::hasCapability($t, 'storefront')
+            ) && !\App\Core\Tier\Application\Policy\TierAccessPolicy::hasCapability($t, 'cms')
         ));
         foreach ([
             ['user.bext.status', 'GET', '/api/v1/user/browser-extension/status'],

@@ -80,7 +80,7 @@ final class ClusterPairingService
         return $payload->toPublicPreviewArray($now);
     }
 
-    /** Executes cryptographic handshake with a standalone remote tier node and activates it in `p_core_tiers`. */
+    /** Executes cryptographic handshake with a standalone remote tier node and activates it in `core_tiers`. */
     public function pairNode(
         string $rawToken, ?string $expectedFingerprint = null, string $environment = 'production',
         ?int $now = null, ?int $actorUserId = null,
@@ -164,7 +164,7 @@ final class ClusterPairingService
 
     /**
      * Unpairs a remote tier node, sending a best-effort signed revocation to the remote node,
-     * removing stored cluster keys locally, and marking the tier inactive in `p_core_tiers`.
+     * removing stored cluster keys locally, and marking the tier inactive in `core_tiers`.
      */
     public function unpairNode(int $tierId): void
     {
@@ -328,7 +328,7 @@ final class ClusterPairingService
             'api_doc_url' => rtrim($payload->webUrl, '/') . '/api', 'node_uuid' => $payload->nodeUuid,
             'node_fingerprint' => $payload->fingerprint, 'node_public_key' => $payload->publicKey,
             'tls_cert_fingerprint' => $payload->tlsCertFingerprint, 'paired_at' => $pairedAt,
-            'last_heartbeat_at' => $pairedAt, 'is_active' => 1, 'special_access' => 1,
+            'last_heartbeat_at' => $pairedAt, 'special_access' => 1,
         ];
         $this->registryRepo->savePairedRemoteTier($payload->tier, $attrs);
 

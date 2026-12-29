@@ -20,8 +20,8 @@ use App\Core\RecordView\Infrastructure\Repository\SqlRecordViewRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
-use App\Modules\Automation\Checklist\Application\Service\ChecklistEvaluatorService;
-use App\Modules\Automation\Checklist\Infrastructure\Repository\SqlChecklistRepository;
+use App\Modules\Panel\Automation\Checklist\Application\Service\ChecklistEvaluatorService;
+use App\Modules\Panel\Automation\Checklist\Infrastructure\Repository\SqlChecklistRepository;
 use PDO;
 use PDOException;
 
@@ -155,7 +155,8 @@ final readonly class Record360ZoneService
         }
 
         $prefix = $this->resolveActiveTierPrefix($context, $safeLevel ?? $level);
-        $canView = $prefix !== AppTier::shop()->prefix() && $this->guard->canView($context, 'module', $moduleName);
+        $isCmsPrefix = AppTier::tryFromPrefix($prefix)?->hasCapability('cms') === true;
+        $canView = !$isCmsPrefix && $this->guard->canView($context, 'module', $moduleName);
 
         return ['status' => $canView ? 200 : 403, 'prefix' => $prefix];
     }
@@ -264,7 +265,7 @@ final readonly class Record360ZoneService
     {
         $cols = [
             ...array_keys(Relation360RecordQueryHelper::PARENT_FK_MAP),
-            'currency', 'email', 'work_email', 'phone', 'mobile',
+            'currency', 'email', 'work_email', 'phone', 'mobile', 'work_phone', 'secondary_phone',
         ];
         foreach (['amount_field', 'status_field'] as $cfgKey) {
             $col = is_string($viewConfig[$cfgKey] ?? null) ? trim($viewConfig[$cfgKey]) : '';
@@ -313,13 +314,8 @@ final readonly class Record360ZoneService
         if ($actorTier !== null && !$actorTier->isControlPlane()) {
             return $actorTier->prefix();
         }
-        $mapped = match (strtolower(trim((string) $level))) {
-            'panel'    => AppTier::panel()->prefix(),
-            'helpdesk' => AppTier::helpdesk()->prefix(),
-            'crm'      => AppTier::crm()->prefix(),
-            'shop'     => AppTier::shop()->prefix(),
-            default    => null,
-        };
+        $cleanLevel = strtolower(trim((string) $level));
+        $mapped = $cleanLevel !== '' ? AppTier::tryFromProfile($cleanLevel)?->prefix() : null;
         if ($mapped !== null) {
             return $mapped;
         }
@@ -327,6 +323,6 @@ final readonly class Record360ZoneService
             ? $this->defaultPrefix
             : trim((new TierPrefixResolver(pdo: $this->pdo))->resolvePrefix());
 
-        return TierRegistry::isValidPrefix($candidate) ? $candidate : AppTier::crm()->prefix();
+        return TierRegistry::isValidPrefix($candidate) ? $candidate : AppTier::workspace()->prefix();
     }
 }

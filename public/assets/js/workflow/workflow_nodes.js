@@ -8,12 +8,7 @@
  */
 (() => {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    const escapeHtml = (v) => String(v ?? "")
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;")
-        .replaceAll("'", "&#39;");
+    const escapeHtml = (v) => globalThis.AmmonlyUtils.escapeHtml(v);
 
     const byId = (id) => (typeof document !== "undefined" && typeof document.getElementById === "function"
         ? document.getElementById(id) : null);

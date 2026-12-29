@@ -17,18 +17,7 @@
         else n.textContent = "";
     }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-
-    function localEscapeHtml(value) {
-        if (value === null || value === undefined) {
-            return "";
-        }
-        return String(value)
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
+    const esc = (val) => globalThis.AmmonlyUtils.escapeHtml(val);
 
     /**
      * Renders rows in the Address Book modal table.
@@ -40,7 +29,6 @@
     function renderAddressBookRows(tbody, items, onInsert) {
         clearDomNode(tbody);
         const recModule = root.AmmonlyEmailComposerRecipients;
-        const esc = (val) => (globalThis.AmmonlyUtils?.escapeHtml || recModule?.escapeHtml || localEscapeHtml)(val);
 
         items.forEach(function (item) {
             const tr = document.createElement("tr");
@@ -62,7 +50,7 @@
             const insertTitleEsc = esc(__t("Insert this contact"));
             const insertLabelEsc = esc(__t("Insert"));
 
-            tr.innerHTML = '<td class="text-center webmail-ab-col-select">'
+            globalThis.AmmonlyDom.setSanitizedHtml(tr, '<td class="text-center webmail-ab-col-select">'
                 + '  <input type="checkbox" class="form-check-input js-ab-row-checkbox"'
                 + '         data-formatted="' + formattedAttr + '" aria-label="' + selectLabelEsc + ' ' + nameEsc + '">'
                 + '</td>'
@@ -84,7 +72,7 @@
                 + '          title="' + insertTitleEsc + '" aria-label="' + insertLabelEsc + '">'
                 + '    <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>' + insertLabelEsc
                 + '  </button>'
-                + '</td>';
+                + '</td>');
 
             const insertBtn = tr.querySelector(".js-ab-insert-single");
             if (insertBtn) {
@@ -131,7 +119,6 @@
         return globalThis.AmmonlyApiClient.raw(url, {
             credentials: "same-origin",
             headers: {
-                "X-Requested-With": "XMLHttpRequest",
                 "Accept": "application/json",
             },
         });

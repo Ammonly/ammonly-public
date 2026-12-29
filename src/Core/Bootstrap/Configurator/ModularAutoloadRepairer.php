@@ -21,7 +21,6 @@ use Composer\Autoload\ClassLoader;
  */
 final class ModularAutoloadRepairer
 {
-    private const string MODULES_DIR_PATH = '/src/Modules/';
 
     private static bool $repaired = false;
 
@@ -63,7 +62,7 @@ final class ModularAutoloadRepairer
             if (file_exists($path)) {
                 continue;
             }
-            $repaired = self::resolveRepairedClassPath($class, $path, $extSrcDirs);
+            $repaired = self::resolveRepairedClassPath($class, $extSrcDirs);
             if ($repaired !== null) {
                 $updates[$class] = $repaired;
             }
@@ -99,7 +98,7 @@ final class ModularAutoloadRepairer
     /**
      * @param list<string> $extSrcDirs
      */
-    private static function resolveRepairedClassPath(string $class, string $path, array $extSrcDirs): ?string
+    private static function resolveRepairedClassPath(string $class, array $extSrcDirs): ?string
     {
         if (str_starts_with($class, 'App\\')) {
             $relClassPath = str_replace('\\', '/', substr($class, 4)) . '.php';
@@ -111,18 +110,7 @@ final class ModularAutoloadRepairer
             }
         }
 
-        if (!str_contains($path, self::MODULES_DIR_PATH) && !str_contains($path, '\\src\\Modules\\')) {
-            return null;
-        }
-
-        $adminPath = str_replace(self::MODULES_DIR_PATH, '/src/Modules/Admin/', $path);
-        $userPath = str_replace(self::MODULES_DIR_PATH, '/src/Modules/User/', $path);
-
-        return match (true) {
-            file_exists($adminPath) => $adminPath,
-            file_exists($userPath)  => $userPath,
-            default                 => null,
-        };
+        return null;
     }
 
     /**

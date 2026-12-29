@@ -17,10 +17,10 @@ use App\Core\Engine\Presentation\Api\CentralEngineActionApiController;
 use App\Core\Engine\Presentation\Api\CentralEngineApiController;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Integrations\Application\Service\EntityRegistryLookupService;
-use App\Modules\Shop\Pages\Application\Service\ContentVersionManagerService;
-use App\Modules\Shop\Pages\Infrastructure\Repository\SqlContentVersionRepository;
-use App\Modules\Shop\Pages\Presentation\Api\ContentVersionsApiController;
+use App\Modules\Panel\Automation\Integrations\Application\Service\EntityRegistryLookupService;
+use App\Modules\Cms\Start\Pages\Application\Service\ContentVersionManagerService;
+use App\Modules\Cms\Start\Pages\Infrastructure\Repository\SqlContentVersionRepository;
+use App\Modules\Cms\Start\Pages\Presentation\Api\ContentVersionsApiController;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -183,7 +183,7 @@ final readonly class EngineExtendedSubActionRouter
         }
         $effTier = $this->resolveEffectiveStatsTier($req, $ctx, $prefix);
 
-        return (new \App\Modules\Shop\Forms\Presentation\Api\CmsFormStatsApiController(
+        return (new \App\Modules\Cms\Start\Forms\Presentation\Api\CmsFormStatsApiController(
             new \App\Core\Cms\Application\Service\CmsFormSubmissionIntakeService(
                 new \App\Core\Cms\Infrastructure\Repository\SqlCmsFormSubmissionRepository($pdo, $effTier),
                 tier: $effTier
@@ -202,13 +202,8 @@ final readonly class EngineExtendedSubActionRouter
         $rawTier = \App\Core\Engine\Application\Service\SystemLevelResolver::extractRequestTier($req) ?? '';
         $tierParam = $ctx->actorTierId === 1 ? strtolower(trim($rawTier)) : '';
 
-        return match ($tierParam) {
-            'shop', 's'     => AppTier::shop(),
-            'crm', 'c'      => AppTier::crm(),
-            'helpdesk', 'h' => AppTier::helpdesk(),
-            'panel', 'p'    => AppTier::panel(),
-            default         => AppTier::fromPrefix($prefix),
-        };
+        return ($tierParam !== '' ? AppTier::tryFromProfile($tierParam) : null)
+            ?? AppTier::fromPrefix($prefix);
     }
 
     private function dispatchContentVersions(
@@ -225,13 +220,7 @@ final readonly class EngineExtendedSubActionRouter
         }
         $rawTier = \App\Core\Engine\Application\Service\SystemLevelResolver::extractRequestTier($req) ?? '';
         $tierParam = $ctx->actorTierId === 1 ? strtolower(trim($rawTier)) : '';
-        $effectivePrefix = match ($tierParam) {
-            'shop', 's'     => AppTier::shop()->prefix(),
-            'crm', 'c'      => AppTier::crm()->prefix(),
-            'helpdesk', 'h' => AppTier::helpdesk()->prefix(),
-            'panel', 'p'    => AppTier::panel()->prefix(),
-            default         => $prefix,
-        };
+        $effectivePrefix = ($tierParam !== '' ? AppTier::tryFromProfile($tierParam)?->prefix() : null) ?? $prefix;
         $crud = $this->engineApi->getCrudService();
         $controller = new ContentVersionsApiController(
             new ContentVersionManagerService(new SqlContentVersionRepository($pdo, $effectivePrefix), $crud),
@@ -325,13 +314,7 @@ final readonly class EngineExtendedSubActionRouter
         }
         $extracted = \App\Core\Engine\Application\Service\SystemLevelResolver::extractRequestTier($req) ?? '';
         $reqTier = strtolower(trim($extracted));
-        $explicitPrefix = match ($reqTier) {
-            'shop', 's'     => AppTier::shop()->prefix(),
-            'crm', 'c'      => AppTier::crm()->prefix(),
-            'helpdesk', 'h' => AppTier::helpdesk()->prefix(),
-            'panel', 'p'    => AppTier::panel()->prefix(),
-            default         => null,
-        };
+        $explicitPrefix = $reqTier !== '' ? AppTier::tryFromProfile($reqTier)?->prefix() : null;
         if ($explicitPrefix !== null) {
             return $explicitPrefix;
         }

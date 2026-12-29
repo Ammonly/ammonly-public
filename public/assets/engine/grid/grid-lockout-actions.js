@@ -17,11 +17,7 @@
         : Promise.resolve(typeof globalThis["confirm"] !== "function" || Boolean(globalThis["confirm"](msg))));
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     const showToast = (type, msg = "", title = "") =>
         (globalThis.AmmonlyUtils?.showToast || globalThis.showToast
@@ -61,7 +57,6 @@
             headers: {
                 "Content-Type": "application/json",
                 "Accept": "application/json",
-                "X-Requested-With": "XMLHttpRequest",
                 "X-CSRF-Token": getCsrfToken(),
                 ...(tier ? { "X-Admin-Tier": tier } : {}),
             },
@@ -82,7 +77,6 @@
             return;
         }
 
-        const originalHtml = button ? button.innerHTML : "";
         if (button) {
             button.disabled = true;
         }
@@ -97,7 +91,6 @@
         } finally {
             if (button) {
                 button.disabled = false;
-                button.innerHTML = originalHtml;
             }
         }
     }
@@ -115,7 +108,6 @@
             return;
         }
 
-        const originalHtml = button ? button.innerHTML : "";
         if (button) {
             button.disabled = true;
         }
@@ -133,7 +125,6 @@
         } finally {
             if (button) {
                 button.disabled = false;
-                button.innerHTML = originalHtml;
             }
         }
     }

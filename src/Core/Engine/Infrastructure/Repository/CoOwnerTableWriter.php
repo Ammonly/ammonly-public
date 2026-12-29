@@ -70,17 +70,19 @@ final class CoOwnerTableWriter
     public static function inferFallbackModules(string $recordsTable): array
     {
         $lower = strtolower($recordsTable);
+        $prefix = TierRegistry::extractTablePrefix($lower);
+        $rest = $prefix !== null ? substr($lower, strlen($prefix)) : '';
         $m = [];
 
         return match (true) {
             str_ends_with($lower, '_core_filter_records') => ['system_filters'],
             str_ends_with($lower, '_core_grid_tab_records') => ['grid_tabs'],
-            str_ends_with($lower, '_core_menu_records') => ['menu', 'shop_menu'],
+            str_ends_with($lower, '_core_menu_records') => ['menu', 'cms_menu'],
             str_ends_with($lower, '_core_widget_records'),
             str_ends_with($lower, '_core_layout_widgets') => ['widgets', 'layout_widgets'],
-            str_ends_with($lower, '_mod_pages_records') => ['shop_pages', 'pages'],
-            str_ends_with($lower, '_mod_categories_records') => ['shop_categories', 'categories'],
-            preg_match('/^[a-z]+_mod_([a-z0-9_]+)_records$/', $lower, $m) === 1 => [$m[1]],
+            str_ends_with($lower, '_mod_pages_records') => ['cms_pages', 'pages'],
+            str_ends_with($lower, '_mod_categories_records') => ['cms_categories', 'categories'],
+            $rest !== '' && preg_match('/^mod_([a-z0-9_]+)_records$/', $rest, $m) === 1 => [$m[1]],
             default => [],
         };
     }

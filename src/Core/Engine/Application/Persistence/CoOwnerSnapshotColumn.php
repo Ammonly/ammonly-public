@@ -11,12 +11,12 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Query\Clause\Filter\CoOwnerClauseBuilder;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineRecordSecurityAndDefaultRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
-use PDOException;
 
 /**
  * Builds the `co_owners` projection of a record snapshot from the co-owner table.
@@ -177,10 +177,7 @@ final class CoOwnerSnapshotColumn implements ResettableCacheInterface
         }
         self::$concatCapacityPdos[$pdoId] = true;
         RuntimeMemoryRegistry::register(self::class);
-        try {
-            $pdo->exec('SET SESSION group_concat_max_len = ' . self::GROUP_CONCAT_MAX_BYTES);
-        } catch (PDOException $e) {
-            error_log('[CoOwnerSnapshotColumn] ' . $e->getMessage());
-        }
+        (new SqlEngineRecordSecurityAndDefaultRepository($pdo))
+            ->ensureGroupConcatMaxBytes(self::GROUP_CONCAT_MAX_BYTES);
     }
 }

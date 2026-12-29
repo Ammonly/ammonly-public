@@ -11,7 +11,8 @@
     base_path?: 'string',
     max_prompt_chars?: 'int',
     is_wcag?: 'bool',
-    is_shop?: 'bool'
+    is_shop?: 'bool',
+    active_shell_template?: 'mixed'
 } %}
 {% set max_chars = max_prompt_chars|default(4000) %}
 {% set api_base = (base_path|default('')) ~ '/api/v1' %}
@@ -42,6 +43,11 @@
     |default('Read queries run immediately. Forms and dictionary changes open for your review before saving.') %}
 {% set allowed_accept = 'image/png,image/jpeg,image/webp,image/gif,application/pdf,'
     ~ '.pdf,.txt,.md,.csv,.tsv,.json,.xml,.yaml,.yml,.log,.sql' %}
+{% set is_cms_shell = is_shop|default(false)
+    or (active_shell_template is defined and (active_shell_template.target_scope|default('')) == 'cms') %}
+{% if is_cms_shell %}
+<link rel="stylesheet" href="{{ asset('/assets/engine/ai/ai-copilot.css') }}">
+{% endif %}
 
 <div class="offcanvas offcanvas-end ai-copilot-drawer"
      tabindex="-1"
@@ -265,7 +271,7 @@
         </form>
     </div>
 </div>
-{% if is_shop|default(false) %}
+{% if is_cms_shell %}
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot-renderer.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot-speech.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot-workspace.js') }}" defer></script>

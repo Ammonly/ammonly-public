@@ -12,11 +12,12 @@
     let activeRenderCanvas = null;
     let activeSyncInputs = null;
 
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+    const escapeHtml = (val) => {
+        if (globalThis.AmmonlyUtils?.escapeHtml) return globalThis.AmmonlyUtils.escapeHtml(val);
+        const box = { innerHTML: "" };
+        globalThis.AmmonlyDom.setChildren(box, [String(val ?? "")]);
+        return box.innerHTML;
+    };
 
     function resolveState(passedState) {
         if (passedState && typeof passedState === "object") {
@@ -155,20 +156,19 @@
             return;
         }
 
+        const dom = globalThis.AmmonlyDom;
         const block = state.blocks.find((b) => b.id === state.selectedBlockId);
         if (!block) {
             if (headerEl) {
                 headerEl.textContent = __t("Block properties");
             }
-            bodyEl.innerHTML = `
-                <div class="email-inspector-empty">
-                    <i class="bi bi-sliders" aria-hidden="true"></i>
-                    <div class="fw-semibold mb-1">${__t("Select block")}</div>
-                    <small class="text-secondary">
-                        ${__t("Click an element on the canvas to edit parameters.")}
-                    </small>
-                </div>
-            `;
+            dom.setChildren(bodyEl, [
+                dom.el("div", "email-inspector-empty", [
+                    dom.icon("bi bi-sliders"),
+                    dom.el("div", "fw-semibold mb-1", [__t("Select block")]),
+                    dom.el("small", "text-secondary", [__t("Click an element on the canvas to edit parameters.")]),
+                ]),
+            ]);
             return;
         }
 
@@ -178,7 +178,10 @@
             headerEl.textContent = def.label;
         }
 
-        bodyEl.innerHTML = renderPrimaryBlockFieldsHtml(block.type, block.props || {}) + buildVariablesFooterHtml();
+        dom.setSanitizedHtml(
+            bodyEl,
+            renderPrimaryBlockFieldsHtml(block.type, block.props || {}) + buildVariablesFooterHtml()
+        );
     }
 
     function updateInspectorBlockProperty(ctx, propName, propValue) {
@@ -197,7 +200,7 @@
         const blockEl = document.querySelector(`[data-block-id="${block.id}"] .email-canvas-block__content`);
         const previewFn = globalThis.AmmonlyEmailRenderers?.renderBlockPreviewHtml;
         if (blockEl && typeof previewFn === "function") {
-            blockEl.innerHTML = previewFn(block);
+            globalThis.AmmonlyDom.setSanitizedHtml(blockEl, previewFn(block));
         } else if (typeof renderFn === "function") {
             renderFn();
         }

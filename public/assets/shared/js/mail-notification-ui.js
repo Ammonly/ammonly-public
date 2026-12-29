@@ -9,9 +9,7 @@
  */
 (() => {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    const escapeHtml = (s) => globalThis.AmmonlyUtils?.escapeHtml?.(s) ?? String(s ?? "")
-        .replaceAll("&", "&amp;").replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+    const escapeHtml = (s) => globalThis.AmmonlyUtils.escapeHtml(s);
     const STORAGE_LAST_NOTIFIED = "ammonly_mail_last_notified_hash";
     const STORAGE_PROMPT_SESSION = "ammonly_mail_perm_prompted_session";
     const STORAGE_PROMPT_DISMISSED = "ammonly_mail_perm_dismissed";
@@ -115,7 +113,7 @@
         toastEl.setAttribute("aria-live", "assertive");
         toastEl.setAttribute("aria-atomic", "true");
 
-        toastEl.innerHTML = `
+        globalThis.AmmonlyDom.setSanitizedHtml(toastEl, `
             <div class="toast-header bg-primary text-white py-2">
                 <i class="bi bi-envelope-fill me-2 fs-5" aria-hidden="true"></i>
                 <strong class="me-auto">${safeTitle}</strong>
@@ -133,7 +131,7 @@
                     </a>
                 </div>
             </div>
-        `;
+        `);
 
         container.appendChild(toastEl);
         if (globalThis.bootstrap?.Toast) {
@@ -214,29 +212,29 @@
         promptToast.setAttribute("role", "dialog");
         promptToast.setAttribute("aria-label", __t("Notification permission"));
 
-        promptToast.innerHTML = `
+        globalThis.AmmonlyDom.setSanitizedHtml(promptToast, `
             <div class="toast-body p-3">
                 <div class="d-flex align-items-start gap-2 mb-2">
                     <i class="bi bi-bell-fill text-primary fs-3 flex-shrink-0" aria-hidden="true"></i>
                     <div>
-                        <div class="fw-bold">${__t("New mail notifications")}</div>
+                        <div class="fw-bold">${escapeHtml(__t("New mail notifications"))}</div>
                         <div class="text-muted small">
-                            ${__t("Do you want to allow Windows desktop notifications")}
-                            ${__t("to be notified immediately when new mail arrives?")}
+                            ${escapeHtml(__t("Do you want to allow Windows desktop notifications"))}
+                            ${escapeHtml(__t("to be notified immediately when new mail arrives?"))}
                         </div>
                     </div>
                 </div>
                 <div class="d-flex justify-content-end gap-2 pt-2 border-top">
                     <button type="button" class="btn btn-sm btn-ghost-secondary" id="btn-mail-perm-later">
-                        ${__t("Later")}
+                        ${escapeHtml(__t("Later"))}
                     </button>
                     <button type="button" class="btn btn-sm btn-primary" id="btn-mail-perm-allow">
                         <i class="bi bi-check-lg me-1" aria-hidden="true"></i>
-                        ${__t("Enable notifications")}
+                        ${escapeHtml(__t("Enable notifications"))}
                     </button>
                 </div>
             </div>
-        `;
+        `);
 
         container.appendChild(promptToast);
         bindPermissionPromptButtons(promptToast);

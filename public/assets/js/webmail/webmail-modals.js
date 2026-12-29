@@ -10,10 +10,7 @@
     const DIR_ORDER = ["auto", "ltr", "rtl"];
     const DIR_ICONS = { auto: "bi-arrow-left-right", ltr: "bi-text-left", rtl: "bi-text-right" };
     const BAD_STYLE_RE = /<\s*\/?\s*style|@import|expression\s*\(|javascript\s*:/i;
-    const escapeHtml = (str) => (globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(str)
-        : String(str ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#039;"));
+    const escapeHtml = (str) => globalThis.AmmonlyUtils.escapeHtml(str);
     const translate = (key, fallback) => (
         globalThis.AmmonlyI18n?.t?.(key, fallback) || globalThis.__t?.(key, fallback) || fallback
     );

@@ -61,8 +61,8 @@ final readonly class WorkflowNewsletterSyncService
             new TierCryptographicSigner(),
             $root
         );
-        [$crmUrl] = $peerFactory->resolveEndpointAndToken(AppTier::crm());
-        [$shopUrl] = $peerFactory->resolveEndpointAndToken(AppTier::shop());
+        [$crmUrl] = $peerFactory->resolveEndpointAndToken(AppTier::workspace());
+        [$shopUrl] = $peerFactory->resolveEndpointAndToken(AppTier::cms());
         $repo = new HttpWorkflowNewsletterSyncRepository(
             SqlWorkflowNewsletterSyncRepository::fromPanelEnvironment($pdo),
             $crmUrl !== '' ? $signedClient : null,
@@ -100,8 +100,8 @@ final readonly class WorkflowNewsletterSyncService
     {
         if (
             $shopEventId <= 0
-            || SyncExecutionContext::isSuppressed('shop_newsletter', $shopEventId)
-            || !$this->repository->canAccessTier('crm')
+            || SyncExecutionContext::isSuppressed('cms_newsletter', $shopEventId)
+            || !$this->repository->canAccessTier('workspace')
         ) {
             return null;
         }
@@ -114,11 +114,11 @@ final readonly class WorkflowNewsletterSyncService
     public function syncCrmRecordToShop(int $crmRecordId, ?string $operation = null): bool
     {
         $shopOnDemand = $this->panelPdo instanceof PDO
-            && (new TierResidencyPolicy($this->panelPdo))->isOnDemandTier(AppTier::shop(), $this->panelPdo);
+            && (new TierResidencyPolicy($this->panelPdo))->isOnDemandTier(AppTier::cms(), $this->panelPdo);
         if (
             $crmRecordId <= 0
             || SyncExecutionContext::isSuppressed('newsletter', $crmRecordId)
-            || !$this->repository->canAccessTier('shop')
+            || !$this->repository->canAccessTier('cms')
             || $shopOnDemand
         ) {
             return false;
@@ -140,7 +140,7 @@ final readonly class WorkflowNewsletterSyncService
 
         $crmToShop = 0;
         $shopOnDemand = $this->panelPdo instanceof PDO
-            && (new TierResidencyPolicy($this->panelPdo))->isOnDemandTier(AppTier::shop(), $this->panelPdo);
+            && (new TierResidencyPolicy($this->panelPdo))->isOnDemandTier(AppTier::cms(), $this->panelPdo);
         if (!$shopOnDemand) {
             foreach ($this->repository->findCrmNewsletterIdsForReconciliation($limit) as $crmId) {
                 if ($this->syncCrmRecordToShop($crmId, 'create')) {
@@ -165,7 +165,7 @@ final readonly class WorkflowNewsletterSyncService
         }
 
         $started = (int) round(microtime(true) * 1000);
-        SyncExecutionContext::enter('shop_newsletter', $shopEventId);
+        SyncExecutionContext::enter('cms_newsletter', $shopEventId);
 
         $resultId = null;
         try {
@@ -188,10 +188,10 @@ final readonly class WorkflowNewsletterSyncService
         } catch (Exception $e) {
             error_log('[WorkflowNewsletterSyncService] Shop -> CRM event sync failed: ' . $e->getMessage());
             $this->repository->enqueueRetryJob(
-                'shop', 'crm', 'shop_newsletter', $shopEventId, 'create', $e->getMessage()
+                'cms', 'workspace', 'cms_newsletter', $shopEventId, 'create', $e->getMessage()
             );
         } finally {
-            SyncExecutionContext::leave('shop_newsletter', $shopEventId);
+            SyncExecutionContext::leave('cms_newsletter', $shopEventId);
         }
 
         return $resultId;
@@ -221,7 +221,9 @@ final readonly class WorkflowNewsletterSyncService
             }
         } catch (Exception $e) {
             error_log('[WorkflowNewsletterSyncService] CRM -> Shop event sync failed: ' . $e->getMessage());
-            $this->repository->enqueueRetryJob('crm', 'shop', 'newsletter', $crmRecordId, $operation, $e->getMessage());
+            $this->repository->enqueueRetryJob(
+                'workspace', 'cms', 'newsletter', $crmRecordId, $operation, $e->getMessage()
+            );
         } finally {
             SyncExecutionContext::leave('newsletter', $crmRecordId);
         }
@@ -272,11 +274,11 @@ final readonly class WorkflowNewsletterSyncService
         $shopRow = $uuid !== '' ? $this->repository->findShopEventByUuid($uuid) : null;
         if ($shopRow === null) {
             $mappedId = $this->identityMap?->resolveTargetId(
-                'crm',
+                'workspace',
                 'newsletter',
                 $crmRecordId,
-                'shop',
-                'shop_newsletter'
+                'cms',
+                'cms_newsletter'
             );
             $shopRow = ($mappedId !== null && $mappedId > 0) ? $this->repository->findShopEventById($mappedId) : null;
         }
@@ -286,11 +288,11 @@ final readonly class WorkflowNewsletterSyncService
 
         $shopId = (int) $shopRow['id'];
         $access = $crmRow !== null ? (int) ($crmRow['special_access'] ?? 3) : 3;
-        SyncExecutionContext::enter('shop_newsletter', $shopId);
+        SyncExecutionContext::enter('cms_newsletter', $shopId);
         try {
             $updatedId = $this->repository->upsertShopEvent(['special_access' => $access === 1 ? 3 : $access], $shopId);
         } finally {
-            SyncExecutionContext::leave('shop_newsletter', $shopId);
+            SyncExecutionContext::leave('cms_newsletter', $shopId);
         }
         if ($updatedId > 0) {
             $this->finalizeSyncTrace($shopId, $crmRecordId, 'crm_to_shop', 'PUT', $started, [
@@ -358,8 +360,8 @@ final readonly class WorkflowNewsletterSyncService
             if ($this->identityMap !== null) {
                 $hash = hash('sha256', (string) json_encode($summary));
                 $this->identityMap->recordMapping(new SyncIdentityMapPayloadDto(
-                    self::SHOP_SYNC_PROFILE_ID, 'shop', 'shop_newsletter', $shopId,
-                    'crm', 'newsletter', $crmId, $hash, $hash, lastSyncDirection: $direction
+                    self::SHOP_SYNC_PROFILE_ID, 'cms', 'cms_newsletter', $shopId,
+                    'workspace', 'newsletter', $crmId, $hash, $hash, lastSyncDirection: $direction
                 ));
             }
         } catch (PDOException $e) {
@@ -370,9 +372,9 @@ final readonly class WorkflowNewsletterSyncService
             $this->auditRepository?->log([
                 'profile_id'       => self::SHOP_SYNC_PROFILE_ID,
                 'direction'        => $direction,
-                'source_tier'      => $direction === 'shop_to_crm' ? 'shop' : 'crm',
-                'target_tier'      => $direction === 'shop_to_crm' ? 'crm' : 'shop',
-                'module_name'      => $direction === 'shop_to_crm' ? 'shop_newsletter' : 'newsletter',
+                'source_tier'      => $direction === 'shop_to_crm' ? 'cms' : 'workspace',
+                'target_tier'      => $direction === 'shop_to_crm' ? 'workspace' : 'cms',
+                'module_name'      => $direction === 'shop_to_crm' ? 'cms_newsletter' : 'newsletter',
                 'source_record_id' => $direction === 'shop_to_crm' ? $shopId : $crmId,
                 'target_record_id' => $direction === 'shop_to_crm' ? $crmId : $shopId,
                 'http_method'      => $httpMethod,

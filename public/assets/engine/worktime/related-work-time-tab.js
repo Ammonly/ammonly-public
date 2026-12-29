@@ -40,12 +40,6 @@
         });
     }
 
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
-
     function setVisibility(el, visible) {
         if (el) {
             el.classList.toggle("d-none", !visible);
@@ -62,43 +56,46 @@
         return "";
     }
 
-    function buildWorkTimeRowHtml(wt) {
+    function buildWorkTimeRowNode(wt) {
+        const dom = globalThis.AmmonlyDom;
         const safeId = encodeURIComponent(String(wt.id ?? ""));
-        const detailHref = escapeHtml(prefixInternalPath(`/work-time/${safeId}`));
-        const dateStr = wt.start_date ? escapeHtml(String(wt.start_date).substring(0, 10)) : "";
+        const detailHref = prefixInternalPath(`/work-time/${safeId}`);
+        const dateStr = wt.start_date ? String(wt.start_date).substring(0, 10) : "";
         const hours = Number.parseFloat(wt.duration_hours || 0).toFixed(2);
         const isBillable = Number.parseInt(wt.is_billable, 10) === 1;
-        const billableBadge = isBillable
-            ? '<span class="badge bg-success-subtle text-success">Yes</span>'
-            : '<span class="badge bg-secondary-subtle text-secondary">No</span>';
-        const owner = escapeHtml(wt.owner_name || "-");
-        const subject = escapeHtml(wt.subject || "#" + String(wt.id ?? ""));
-        const descHtml = wt.description
-            ? `<div class="small text-secondary text-truncate engine-max-w-280">`
-                + `${escapeHtml(wt.description)}</div>`
-            : "";
-
-        return `
-                    <tr>
-                        <td class="py-2 px-3">
-                            <a href="${detailHref}" class="fw-semibold text-decoration-none text-primary">
-                                ${subject}
-                            </a>
-                            ${descHtml}
-                        </td>
-                        <td class="py-2 px-3 fw-bold text-primary text-nowrap">${hours}h</td>
-                        <td class="py-2 px-3 text-nowrap text-secondary">${dateStr}</td>
-                        <td class="py-2 px-3 text-nowrap">${owner}</td>
-                        <td class="py-2 px-3">${billableBadge}</td>
-                        <td class="py-2 px-3 text-end">
-                            <a href="${detailHref}"
-                               class="btn btn-sm btn-icon btn-ghost-secondary"
-                               title="Details"
-                               aria-label="Details">
-                                <i class="bi bi-chevron-right"></i>
-                            </a>
-                        </td>
-                    </tr>`;
+        const owner = String(wt.owner_name || "-");
+        const subject = String(wt.subject || "#" + String(wt.id ?? ""));
+        const descChildren = [
+            dom.el("a", { href: detailHref, className: "fw-semibold text-decoration-none text-primary" }, [subject]),
+        ];
+        if (wt.description) {
+            descChildren.push(
+                dom.el("div", "small text-secondary text-truncate engine-max-w-280", [String(wt.description)])
+            );
+        }
+        return dom.el("tr", "", [
+            dom.el("td", "py-2 px-3", descChildren),
+            dom.el("td", "py-2 px-3 fw-bold text-primary text-nowrap", [`${hours}h`]),
+            dom.el("td", "py-2 px-3 text-nowrap text-secondary", [dateStr]),
+            dom.el("td", "py-2 px-3 text-nowrap", [owner]),
+            dom.el("td", "py-2 px-3", [
+                dom.el(
+                    "span",
+                    isBillable
+                        ? "badge bg-success-subtle text-success"
+                        : "badge bg-secondary-subtle text-secondary",
+                    [isBillable ? "Yes" : "No"]
+                ),
+            ]),
+            dom.el("td", "py-2 px-3 text-end", [
+                dom.el("a", {
+                    href: detailHref,
+                    className: "btn btn-sm btn-icon btn-ghost-secondary",
+                    title: "Details",
+                    attrs: { "aria-label": "Details" },
+                }, [dom.icon("bi bi-chevron-right")]),
+            ]),
+        ]);
     }
 
     function openAddWorkTimeDialog(addBtn, moduleName, recordId, onCreated) {
@@ -177,8 +174,7 @@
                 const apiUrl = prefixInternalPath(`/api/v1/engine/${modEnc}/${recEnc}/work-time-records`);
                 const res = await globalThis.AmmonlyApiClient.raw(apiUrl, {
                     headers: {
-                        "Accept": "application/json",
-                        "X-Requested-With": "XMLHttpRequest"
+                        "Accept": "application/json"
                     }
                 });
                 const json = await res.json();
@@ -189,7 +185,7 @@
                 updateSummaryDisplay(data.summary || {});
                 setDisplayState(false, isEmpty);
                 if (!isEmpty && tbody) {
-                    tbody.innerHTML = items.map(buildWorkTimeRowHtml).join("");
+                    globalThis.AmmonlyDom.setChildren(tbody, items.map(buildWorkTimeRowNode));
                 }
             } catch (e) {
                 console.error("Failed to load related work time", e);

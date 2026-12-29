@@ -9,7 +9,7 @@ namespace App\Core\Sync\Domain\Policy;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 /**
- * Strict allowlist policy for cross-tier record replication (`SyncPayloadTransformer` & `DirectTierRecordReplicator`).
+ * Strict allowlist policy for cross-tier record replication (`SyncPayloadTransformer`).
  *
  * Replaces denylist pass-through with per-module safe business & translated-FK field allowlists so peer
  * payloads can never inject access-control (`special_access`, `shared_with`, `profile_id`, `access_id`,
@@ -54,7 +54,7 @@ final readonly class SyncReplicationFieldAllowlist
         'companies' => [
             'name', 'company_name', 'short_name', 'tax_identifier', 'vat_id', 'email', 'phone',
             'website', 'address_street', 'address_city', 'city', 'address_postal_code', 'postal_code',
-            'address_country', 'is_helpdesk_enabled', 'helpdesk_client_status',
+            'address_country',
         ],
         'contacts' => [
             'first_name', 'last_name', 'formatted_name', 'email', 'phone', 'job_title',
@@ -129,7 +129,7 @@ final readonly class SyncReplicationFieldAllowlist
     }
 
     /**
-     * Filters physical destination columns for `DirectTierRecordReplicator` through the module's allowlist.
+     * Filters physical destination columns for direct replication through the module's allowlist.
      *
      * @param list<string>         $dstCols
      * @param array<string, mixed> $srcRow
@@ -166,9 +166,9 @@ final readonly class SyncReplicationFieldAllowlist
                 unset($transformed[$col]);
             }
         }
-        $isExternalToControlOrCrm = in_array(strtolower($sourceTier), ['shop', 'helpdesk'], true)
-            && in_array(strtolower($targetTier), ['crm', 'panel'], true);
-        if ($isExternalToControlOrCrm) {
+        $isExternalToControlOrWorkspace = in_array(strtolower($sourceTier), ['cms', 'shop'], true)
+            && in_array(strtolower($targetTier), ['workspace', 'crm', 'panel'], true);
+        if ($isExternalToControlOrWorkspace) {
             unset($transformed['special_access'], $transformed['record_status'], $transformed['is_active']);
         }
     }

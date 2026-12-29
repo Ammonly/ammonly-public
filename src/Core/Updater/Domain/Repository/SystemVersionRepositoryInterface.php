@@ -21,10 +21,15 @@ interface SystemVersionRepositoryInterface
      * Canonical single-source-of-truth codebase release version seeded into `{prefix}core_system_version`
      * when installing directly from source without an archive `manifest.json`.
      */
-    public const string INITIAL_BASELINE_VERSION = '0.0.24';
+    public const string INITIAL_BASELINE_VERSION = '0.1.0';
 
     /**
-     * Resolves the currently active installed system version (e.g. `'0.0.24'`), or `null` if uninitialized.
+     * Lowest installed system version eligible for automated in-place upgrades (`0.0.x` previews require fresh setup).
+     */
+    public const string MIN_SUPPORTED_UPGRADE_VERSION = '0.1.0';
+
+    /**
+     * Resolves the currently active installed system version (e.g. `'0.1.0'`), or `null` if uninitialized.
      */
     public function findCurrentVersion(): ?string;
 
@@ -59,7 +64,7 @@ interface SystemVersionRepositoryInterface
      * Appends an installation or update history entry and optionally mirrors it to peer tier tables.
      *
      * @param array<string, mixed> $entry
-     * @param list<string>         $mirrorPrefixes Optional extra tier table prefixes (e.g. `['h_', 'c_', 's_']`).
+     * @param list<string>         $mirrorPrefixes Optional extra tier table prefixes (e.g. `['t2_', 't3_']`).
      */
     public function recordEntry(array $entry, array $mirrorPrefixes = []): int;
 }

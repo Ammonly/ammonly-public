@@ -6,9 +6,20 @@
   @package Ammonly\Theme\Tabler
 #}
 <!DOCTYPE html>
-<html lang="{{ current_locale|default('pl')|e('html_attr') }}"
-      data-tier="{{ active_tier|default(app_profile|default(''))|e('html_attr') }}"
+{% set runtime_tier_val = active_tier|default(app_profile|default('')) %}
+{% set popup_tiers_map = (admin_all_tiers() ?? [])|map(t => {
+    'slug': t.value, 'id': t.tierId(), 'prefix': t.prefix(), 'basePath': t.route(),
+    'folder': t.folderName(), 'label': t.displayName(), 'icon': t.iconClass(), 'capabilities': t.capabilities()
+})|index_by('slug') %}
+{% set popup_active_meta = (popup_tiers_map[runtime_tier_val]|default({
+    'slug': runtime_tier_val, 'id': 0, 'prefix': '', 'basePath': base_path ?? '',
+    'folder': runtime_tier_val, 'label': runtime_tier_val|capitalize, 'icon': 'bi bi-layers', 'capabilities': []
+}))|merge({'basePath': base_path ?? (popup_tiers_map[runtime_tier_val].basePath|default(''))}) %}
+{% set popup_tier_contract = {'active': popup_active_meta, 'tiers': popup_tiers_map} %}
+<html lang="{{ current_locale|default('en')|e('html_attr') }}"
+      data-tier="{{ runtime_tier_val|e('html_attr') }}"
       data-registered-tier="1"
+      data-ammonly-tiers='{{ popup_tier_contract|json_encode(15)|e("html_attr") }}'
       data-theme="{{ active_theme|default('tabler')|e('html_attr') }}"
       data-bs-theme="{{ active_theme_mode|default('light')|e('html_attr') }}"
       data-shell-template-id="{{ active_shell_template.template_id|default(0)|e('html_attr') }}"
@@ -28,7 +39,7 @@
     <title>{{ pageTitle|default(app_name) }} | {{ defaultSiteName }}</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <link rel="preload"
-          href="/assets/vendor/bootstrap-icons/fonts/bootstrap-icons.woff2?e34853135f9e39acf64315236852cd5a"
+          href="{{ asset('/assets/vendor/bootstrap-icons/fonts/bootstrap-icons.woff2') }}"
           as="font"
           type="font/woff2"
           crossorigin>
@@ -48,11 +59,11 @@
             charset="utf-8" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/error-logger.js') }}" defer></script>
 </head>
-{% set runtime_tier_val = active_tier|default(app_profile|default('')) %}
 <body hx-headers='{"X-CSRF-Token": "{{ csrf_token() }}", "X-App-Tier": "{{ runtime_tier_val|e('js') }}"}'
       class="bg-body-tertiary"
       data-app-tier="{{ runtime_tier_val|e('html_attr') }}"
-      data-base-path="{{ base_path|default('')|e('html_attr') }}"
+      data-ammonly-tiers='{{ popup_tier_contract|json_encode(15)|e("html_attr") }}'
+      data-base-path="{{ (base_path ?? '')|e('html_attr') }}"
       data-app-env="{{ app_env|default('prod')|e('html_attr') }}"
       data-app-debug="{{ app_debug ? '1' : '0' }}"
       {% set cu_win = current_user() %}

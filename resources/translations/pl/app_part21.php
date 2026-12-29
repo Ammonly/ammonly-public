@@ -151,4 +151,49 @@ return [
     'Could not load settleable documents.' => 'Nie udało się pobrać dokumentów do rozliczenia.',
     'An error occurred while loading settleable documents.' =>
         'Wystąpił błąd podczas pobierania dokumentów do rozliczenia.',
+    'r360_filter_calls' => 'Rozmowy telefoniczne',
+    'r360_no_filtered_timeline_entries' => 'Brak wpisów zarejestrowanych w tym kanale.',
+    'r360_no_call_timeline_entries' => 'Brak zarejestrowanych rozmów telefonicznych.',
+    'r360_toggle_table_controls' => 'Pokaż/ukryj nagłówki kolumn, sortowanie i szybkie szukanie',
+    'r360_block_show_controls_label' => 'Pokazuj nagłówki kolumn, sortowanie i wyszukiwarkę w bloku',
+    'r360_rel_quick_search_placeholder' => 'Szybkie filtrowanie...',
+    'r360_rel_clear_search' => 'Wyczyść wyszukiwanie',
+    'r360_rel_sort_by' => 'Sortuj według',
+    'r360_rel_no_search_matches' => 'Brak rekordów pasujących do wyszukiwanej frazy.',
+    'r360_open_relation_modal' => 'Otwórz pełną listę w oknie modalnym',
+    'r360_open_module_view' => 'Otwórz widok modułu',
+    'r360_rel_modal_search_placeholder' => 'Szukaj powiązanych rekordów...',
+    'Preferences' => 'Preferencje',
+    'Auto-Reply' => 'Autoodpowiedź',
+    'Executed automatically on the mail server upon message delivery.' =>
+        'Wykonywane automatycznie po stronie serwera pocztowego w momencie dostarczenia wiadomości.',
+    'Synchronize Filter Rules' => 'Zapisz reguły filtrowania',
+    'Replies are sent directly by the mail server upon delivery (zero Cron delay), '
+    . 'with automatic loop and mailing-list protection.' =>
+        'Odpowiedzi są wysyłane bezpośrednio przez serwer pocztowy w chwili doręczenia wiadomości (bez opóźnień Cron), '
+        . 'z automatyczną ochroną przed zapętleniem i listami mailingowymi.',
+    'Absence from (optional)' => 'Nieobecność od (opcjonalnie)',
+    'Absence until (optional)' => 'Nieobecność do (opcjonalnie)',
+    'Leave dates empty for continuous auto-reply until manually turned off. '
+    . 'When set, the mail server automatically starts and stops replying within this window.' =>
+        'Pozostaw puste, aby autoodpowiedź działała do momentu ręcznego wyłączenia. Po podaniu dat serwer pocztowy sam '
+        . 'rozpocznie i zakończy wysyłanie odpowiedzi w wyznaczonym okresie.',
+    'Reply interval (days)' => 'Interwał odpowiedzi (dni)',
+    'Auto-reply message (HTML / Text)' => 'Treść autoodpowiedzi (HTML / Tekst)',
+    'Sent automatically to people emailing this mailbox during your absence' =>
+        'Wysyłana automatycznie do osób piszących na tę skrzynkę w czasie Twojej nieobecności',
+    'Synchronize Auto-Reply' => 'Zapisz autoodpowiedź',
+    'The absence end date must be later than or equal to the start date.' =>
+        'Data zakończenia nieobecności musi być późniejsza lub równa dacie rozpoczęcia.',
+    'This mail server does not support scheduled Sieve vacation dates (RFC 5260).' =>
+        'Ten serwer pocztowy nie obsługuje harmonogramu dat nieobecności Sieve (RFC 5260).',
+    'sieve_vacation_mechanism_note' =>
+        'Wymagany jest serwer pocztowy z włączoną usługą ManageSieve (RFC 5804, port TCP 4190) oraz rozszerzeniami '
+        . 'Sieve vacation i date/relational. Po zapisaniu konfiguracja trafia bezpośrednio na serwer poczty, który '
+        . 'sam wysyła odpowiedzi natychmiast przy doręczeniu wiadomości (bez udziału Crona), automatycznie pilnując '
+        . 'przedziału dat, limitu dni na nadawcę i ochrony przed zapętleniem.',
+    'sieve_filters_mechanism_note' =>
+        'Wymagany jest serwer pocztowy z aktywną usługą ManageSieve (RFC 5804, port TCP 4190). Po zapisaniu reguły '
+        . 'działają bezpośrednio po stronie serwera poczty w chwili doręczenia wiadomości — bez udziału Crona i '
+        . 'nawet wtedy, gdy klient poczty jest zamknięty.',
 ];

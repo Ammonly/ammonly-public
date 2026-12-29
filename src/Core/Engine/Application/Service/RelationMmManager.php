@@ -19,7 +19,9 @@ use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Model\RelationMmMetadata;
+use App\Core\Engine\Domain\Repository\EngineRelationQueryRepositoryInterface;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineRelationQueryRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use PDO;
 
@@ -35,6 +37,8 @@ final readonly class RelationMmManager
     private const int DEFAULT_RELATED_LIMIT = 100;
     private const int MAX_RELATED_LIMIT = 500;
 
+    private PDO $pdo;
+    private EngineRelationQueryRepositoryInterface $repository;
     private RelationMmFieldResolver $fieldResolver;
     private RelationMmQueryResolver $queryResolver;
     private RelationMmRecordAuthorizer $authorizer;
@@ -42,15 +46,19 @@ final readonly class RelationMmManager
 
     public function __construct(
         private MetadataRepositoryInterface $metadata,
-        private PDO $pdo,
+        PDO|EngineRelationQueryRepositoryInterface $pdo,
         ?RelationMmFieldResolver $fieldResolver = null,
         ?RelationMmQueryResolver $queryResolver = null,
         ?PermissionGuard $guard = null,
         ?RelationMmLinkHookRegistry $linkHookRegistry = null,
     ) {
+        $this->pdo = $pdo instanceof PDO ? $pdo : new PDO('sqlite::memory:');
+        $this->repository = $pdo instanceof EngineRelationQueryRepositoryInterface
+            ? $pdo
+            : new SqlEngineRelationQueryRepository($this->pdo);
         $this->fieldResolver = $fieldResolver ?? new RelationMmFieldResolver();
-        $this->queryResolver = $queryResolver ?? new RelationMmQueryResolver($guard, null, $pdo);
-        $this->authorizer = new RelationMmRecordAuthorizer($pdo, $guard ?? $this->queryResolver->getGuard());
+        $this->queryResolver = $queryResolver ?? new RelationMmQueryResolver($guard, null, $this->pdo);
+        $this->authorizer = new RelationMmRecordAuthorizer($this->pdo, $guard ?? $this->queryResolver->getGuard());
         $this->linkHookRegistry = $linkHookRegistry ?? new RelationMmLinkHookRegistry();
     }
 
@@ -113,21 +121,15 @@ final readonly class RelationMmManager
             $info
         );
 
-        $pivotResolver = new RelationMmPivotSchemaResolver($this->fieldResolver);
+        $pivotResolver = new RelationMmPivotSchemaResolver($this->fieldResolver, $this->repository);
         $fromAndJoinSql = $pivotResolver->buildRelatedFromAndJoinSql($info, $targetModule->tableName);
-
-        $sql = sprintf(
-            'SELECT %s FROM %s %s ORDER BY t.`id` DESC LIMIT %d',
+        $records = $this->repository->fetchMmRelatedRecords(
             $this->buildTargetSelectClause($visibleFields, $targetModule->tableName),
             $fromAndJoinSql,
             $whereSql,
+            $params,
             $safeLimit
         );
-
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($params);
-        /** @var array<int, array<string, mixed>> $records */
-        $records = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         return [
             'target_module' => $targetModule,
@@ -189,42 +191,25 @@ final readonly class RelationMmManager
             $context
         );
 
-        $stmtCount = $this->pdo->prepare(sprintf('SELECT COUNT(*) FROM %s AS t %s', $quotedTargetTable, $whereSql));
-        $stmtCount->execute($params);
-        $total = (int) $stmtCount->fetchColumn();
-
-        $totalPages = max(1, (int) ceil($total / $perPage));
-        $page = max(1, (int) ($options['page'] ?? 1));
-        if ($page > $totalPages && $total > 0) {
-            $page = $totalPages;
-        }
-        $offset = ($page - 1) * $perPage;
-
-        $sql = sprintf(
-            'SELECT %s FROM %s AS t %s ORDER BY t.%s %s LIMIT %d OFFSET %d',
-            $this->buildTargetSelectClause($visibleFields, $targetModule->tableName),
-            $quotedTargetTable,
-            $whereSql,
-            SqlIdentifierValidator::quote($safeSortField),
-            $safeSortOrder,
-            $perPage,
-            $offset
-        );
-
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($params);
-        /** @var array<int, array<string, mixed>> $records */
-        $records = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $pageResult = $this->repository->countAndFetchMmAvailableRecords([
+            'quoted_target_table' => $quotedTargetTable,
+            'select_cols'         => $this->buildTargetSelectClause($visibleFields, $targetModule->tableName),
+            'where_sql'           => $whereSql,
+            'sort_field'          => $safeSortField,
+            'sort_order'          => $safeSortOrder,
+            'page'                => (int) ($options['page'] ?? 1),
+            'per_page'            => $perPage,
+        ], $params);
 
         return [
             'relation'       => $relation,
             'target_module'  => $targetModule,
             'fields'         => $visibleFields,
-            'records'        => $records,
-            'total'          => $total,
-            'page'           => $page,
+            'records'        => $pageResult['records'],
+            'total'          => $pageResult['total'],
+            'page'           => $pageResult['page'],
             'per_page'       => $perPage,
-            'total_pages'    => $totalPages,
+            'total_pages'    => $pageResult['total_pages'],
             'sort_field'     => $safeSortField,
             'sort_order'     => $safeSortOrder,
             'column_filters' => $columnFilters,
@@ -254,22 +239,29 @@ final readonly class RelationMmManager
 
         /** @var RelationMmMetadata $relation */
         $info = $this->resolveRelationIdentifiers($sourceModule, $targetModule, $relation);
-        $startedTx = !$this->pdo->inTransaction();
-        if ($startedTx) $this->pdo->beginTransaction();
-        $committed = false;
-        try {
+
+        return $this->repository->runInTransaction(function () use (
+            $sourceModule,
+            $sourceRecordId,
+            $targetModule,
+            $targetRecordId,
+            $context,
+            $info,
+        ): bool {
             $pendingHooks = $this->linkHookRegistry->runBeforeLink(
-                $sourceModule, $sourceRecordId, $targetModule, $targetRecordId, $context
+                $sourceModule,
+                $sourceRecordId,
+                $targetModule,
+                $targetRecordId,
+                $context
             );
-            $linked = (new RelationMmPivotSchemaResolver($this->fieldResolver))
-                ->executeLink($this->pdo, $info, $sourceRecordId, $targetRecordId);
-            if ($linked && $pendingHooks !== []) $this->linkHookRegistry->runAfterLink($pendingHooks, $context);
-            if ($startedTx && $this->pdo->inTransaction()) $this->pdo->commit();
-            $committed = true;
+            $linked = $this->repository->executeMmPivotLink($info, $sourceRecordId, $targetRecordId);
+            if ($linked && $pendingHooks !== []) {
+                $this->linkHookRegistry->runAfterLink($pendingHooks, $context);
+            }
+
             return $linked;
-        } finally {
-            if ($startedTx && !$committed && $this->pdo->inTransaction()) $this->pdo->rollBack();
-        }
+        });
     }
 
     /** Unlinks a target record from a source record after BOLA verification on both records. */
@@ -295,8 +287,7 @@ final readonly class RelationMmManager
         /** @var RelationMmMetadata $relation */
         $info = $this->resolveRelationIdentifiers($sourceModule, $targetModule, $relation);
 
-        return (new RelationMmPivotSchemaResolver($this->fieldResolver))
-            ->executeUnlink($this->pdo, $info, $sourceRecordId, $targetRecordId);
+        return $this->repository->executeMmPivotUnlink($info, $sourceRecordId, $targetRecordId);
     }
 
     /** Resolves foreign key column name based on module name. */

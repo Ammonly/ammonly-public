@@ -13,8 +13,7 @@
     }
 
     function readCsrfToken() {
-        const meta = doc.querySelector('meta[name="csrf-token"]');
-        return meta ? (meta.getAttribute("content") || "") : "";
+        return globalThis.AmmonlyApiClient?.getCsrfToken?.() || "";
     }
 
     function resolveApiBase(root) {
@@ -24,20 +23,11 @@
     }
 
     async function sendJsonRequest(url, method, bodyObj) {
-        const headers = {
-            "Accept": "application/json",
-            "X-Requested-With": "XMLHttpRequest",
-        };
-        const csrf = readCsrfToken();
-        if (csrf !== "") {
-            headers["X-CSRF-Token"] = csrf;
-        }
-        const options = { method, headers, credentials: "same-origin" };
-        if (bodyObj !== null && bodyObj !== undefined) {
-            headers["Content-Type"] = "application/json";
-            options.body = JSON.stringify(bodyObj);
-        }
-        const response = await globalScope.fetch(url, options);
+        const response = await globalScope.AmmonlyApiClient.raw(url, {
+            method,
+            accept: "application/json",
+            body: bodyObj !== null && bodyObj !== undefined ? bodyObj : undefined,
+        });
         let parsed = {};
         try {
             parsed = await response.json();

@@ -13,6 +13,7 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Contract\HierarchyCycleValidatorInterface;
 use App\Core\Engine\Domain\Exception\ValidationException;
 use App\Core\Engine\Domain\Model\FieldMetadata;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineIdentityAndValidationRepository;
 use App\Core\Tier\Application\Service\Contract\TierPrefixResolverInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use PDO;
@@ -111,15 +112,9 @@ final readonly class StructuralIntegrityValidator
             return null;
         }
 
-        $relTable = SqlIdentifierValidator::quote($this->resolveActivePrefix($table) . 'rel_users_structure');
-        $count = 0;
-        try {
-            $stmt = $this->pdo->prepare("SELECT COUNT(*) FROM {$relTable} WHERE `structure_id` = :sid");
-            $stmt->execute([':sid' => (int) $value]);
-            $count = (int) $stmt->fetchColumn();
-        } catch (\Exception $e) {
-            error_log($e->getMessage());
-        }
+        $relTable = $this->resolveActivePrefix($table) . 'rel_users_structure';
+        $count = (new SqlEngineIdentityAndValidationRepository($this->pdo))
+            ->countStructureUsers($relTable, (int) $value);
 
         return $count === 0
             ? sprintf(
@@ -153,24 +148,11 @@ final readonly class StructuralIntegrityValidator
         string        $table,
         ?int          $recordId
     ): ?string {
-        $quotedTable = SqlIdentifierValidator::quote($table);
-        $quotedColumn = SqlIdentifierValidator::quote($field->fieldKey);
-        $sql = sprintf('SELECT COUNT(*) FROM %s WHERE %s = :value', $quotedTable, $quotedColumn);
-        $params = [':value' => $value];
+        $count = (new SqlEngineIdentityAndValidationRepository($this->pdo))
+            ->countMatchingFieldValues($table, $field->fieldKey, $value, $recordId);
 
-        if ($recordId !== null) {
-            $sql .= ' AND `id` != :id';
-            $params[':id'] = $recordId;
-        }
-
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($params);
-        $count = (int) $stmt->fetchColumn();
-
-        if ($count > 0) {
-            return sprintf('Field "%s" value must be unique; this value already exists.', $field->label);
-        }
-
-        return null;
+        return $count > 0
+            ? sprintf('Field "%s" value must be unique; this value already exists.', $field->label)
+            : null;
     }
 }

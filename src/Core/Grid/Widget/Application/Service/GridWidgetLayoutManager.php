@@ -11,6 +11,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Model\RelationGridMetadata;
+use App\Core\Grid\Widget\Domain\Repository\WidgetCatalogAndLayoutRepositoryInterface;
+use App\Core\Grid\Widget\Infrastructure\Repository\SqlWidgetCatalogAndLayoutRepository;
 use App\Core\Grid\Widget\WidgetRegistry;
 use App\Core\Preference\Domain\Model\PreferenceScope;
 use App\Core\Preference\Domain\Model\UserPreference;
@@ -30,23 +32,19 @@ final readonly class GridWidgetLayoutManager
     public const string PREF_KEY_GRID_LAYOUT = 'grid_widgets_layout';
 
     private string $tablePrefix;
+    private WidgetCatalogAndLayoutRepositoryInterface $layoutRepository;
 
-    /**
-     * GridWidgetLayoutManager constructor.
-     *
-     * @param WidgetRegistry                         $widgetRegistry      Widget renderer registry.
-     * @param PDO                                    $pdo                 PDO connection for layout updates.
-     * @param UserPreferenceRepositoryInterface|null $userPreferencesRepo Optional user preference repository.
-     * @param string|null                            $tablePrefix         Optional database table prefix.
-     */
     public function __construct(
         private WidgetRegistry $widgetRegistry,
-        private PDO $pdo,
+        PDO|WidgetCatalogAndLayoutRepositoryInterface $pdo,
         private ?UserPreferenceRepositoryInterface $userPreferencesRepo = null,
         ?string $tablePrefix = null
     ) {
         $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->tablePrefix = SqlIdentifierValidator::assertIdentifier($resolvedPrefix, 'table_prefix');
+        $this->layoutRepository = $pdo instanceof WidgetCatalogAndLayoutRepositoryInterface
+            ? $pdo
+            : new SqlWidgetCatalogAndLayoutRepository($pdo);
     }
 
     /**
@@ -284,27 +282,7 @@ final readonly class GridWidgetLayoutManager
      */
     public function updateDatabasePositions(array $items): void
     {
-        $table = SqlIdentifierValidator::quote($this->tablePrefix . 'core_relation_grid_records');
-        $stmt = $this->pdo->prepare("
-            UPDATE {$table}
-            SET    `pos_x` = :pos_x,
-                   `pos_y` = :pos_y,
-                   `width` = :width,
-                   `height` = :height
-            WHERE  `id` = :id
-        ");
-
-        foreach ($items as $item) {
-            if (isset($item['relation_id'], $item['x'], $item['y'], $item['w'], $item['h'])) {
-                $stmt->execute([
-                    ':id'     => (int) $item['relation_id'],
-                    ':pos_x'  => (int) $item['x'],
-                    ':pos_y'  => (int) $item['y'],
-                    ':width'  => (int) $item['w'],
-                    ':height' => (int) $item['h'],
-                ]);
-            }
-        }
+        $this->layoutRepository->updateDatabasePositions($this->tablePrefix, $items);
     }
 
     /**

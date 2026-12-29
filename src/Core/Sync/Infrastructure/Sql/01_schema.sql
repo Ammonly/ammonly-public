@@ -4,7 +4,7 @@
 -- System Core Schema: On-Demand Tier Ephemeral Leases & Capability Share Grants
 -- ============================================================================
 
-CREATE TABLE IF NOT EXISTS `p_core_ephemeral_leases` (
+CREATE TABLE IF NOT EXISTS `t1_core_ephemeral_leases` (
     `id`               BIGINT UNSIGNED  NOT NULL AUTO_INCREMENT,
     `lease_uuid`       CHAR(36)         NOT NULL,
     `principal_type`   VARCHAR(24)      NOT NULL DEFAULT 'authenticated_session'
@@ -30,12 +30,10 @@ CREATE TABLE IF NOT EXISTS `p_core_ephemeral_leases` (
     KEY `idx_core_ephem_lease_grant` (`special_access`, `grant_selector`, `status`, `expires_at`),
     KEY `idx_core_ephem_lease_exp` (`status`, `expires_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS `t2_core_ephemeral_leases` LIKE `t1_core_ephemeral_leases`;
+CREATE TABLE IF NOT EXISTS `t3_core_ephemeral_leases` LIKE `t1_core_ephemeral_leases`;
 
-CREATE TABLE IF NOT EXISTS `h_core_ephemeral_leases` LIKE `p_core_ephemeral_leases`;
-CREATE TABLE IF NOT EXISTS `c_core_ephemeral_leases` LIKE `p_core_ephemeral_leases`;
-CREATE TABLE IF NOT EXISTS `s_core_ephemeral_leases` LIKE `p_core_ephemeral_leases`;
-
-CREATE TABLE IF NOT EXISTS `p_core_ephemeral_lease_records` (
+CREATE TABLE IF NOT EXISTS `t1_core_ephemeral_lease_records` (
     `lease_uuid`   CHAR(36)        NOT NULL,
     `module_name`  VARCHAR(64)     NOT NULL,
     `record_id`    BIGINT UNSIGNED NOT NULL,
@@ -45,12 +43,10 @@ CREATE TABLE IF NOT EXISTS `p_core_ephemeral_lease_records` (
     KEY `idx_core_ephem_lrec_mod_rec` (`module_name`, `record_id`, `expires_at`),
     KEY `idx_core_ephem_lrec_exp` (`expires_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS `t2_core_ephemeral_lease_records` LIKE `t1_core_ephemeral_lease_records`;
+CREATE TABLE IF NOT EXISTS `t3_core_ephemeral_lease_records` LIKE `t1_core_ephemeral_lease_records`;
 
-CREATE TABLE IF NOT EXISTS `h_core_ephemeral_lease_records` LIKE `p_core_ephemeral_lease_records`;
-CREATE TABLE IF NOT EXISTS `c_core_ephemeral_lease_records` LIKE `p_core_ephemeral_lease_records`;
-CREATE TABLE IF NOT EXISTS `s_core_ephemeral_lease_records` LIKE `p_core_ephemeral_lease_records`;
-
-CREATE TABLE IF NOT EXISTS `p_core_ephemeral_share_grants` (
+CREATE TABLE IF NOT EXISTS `t1_core_ephemeral_share_grants` (
     `id`                        BIGINT UNSIGNED   NOT NULL AUTO_INCREMENT,
     `grant_uuid`                CHAR(36)          NOT NULL,
     `grant_selector`            VARCHAR(32)       NOT NULL,
@@ -61,7 +57,7 @@ CREATE TABLE IF NOT EXISTS `p_core_ephemeral_share_grants` (
     `locked_until`              DATETIME(6)       NULL DEFAULT NULL,
     `grant_kind`                VARCHAR(32)       NOT NULL
         COMMENT 'quote_sign, document_access, shared_form, order_tracking, newsletter_manage',
-    `target_tier`               VARCHAR(32)       NOT NULL DEFAULT 'shop',
+    `target_tier`               VARCHAR(32)       NOT NULL DEFAULT 'cms',
     `target_module`             VARCHAR(64)       NOT NULL,
     `target_record_id`          BIGINT UNSIGNED   NOT NULL,
     `resource_payload_json`     LONGTEXT          NULL DEFAULT NULL
@@ -83,17 +79,15 @@ CREATE TABLE IF NOT EXISTS `p_core_ephemeral_share_grants` (
     KEY `idx_core_share_grant_target` (`special_access`, `target_module`, `target_record_id`, `expires_at`),
     KEY `idx_core_share_grant_exp` (`special_access`, `expires_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS `t2_core_ephemeral_share_grants` LIKE `t1_core_ephemeral_share_grants`;
+CREATE TABLE IF NOT EXISTS `t3_core_ephemeral_share_grants` LIKE `t1_core_ephemeral_share_grants`;
 
-CREATE TABLE IF NOT EXISTS `h_core_ephemeral_share_grants` LIKE `p_core_ephemeral_share_grants`;
-CREATE TABLE IF NOT EXISTS `c_core_ephemeral_share_grants` LIKE `p_core_ephemeral_share_grants`;
-CREATE TABLE IF NOT EXISTS `s_core_ephemeral_share_grants` LIKE `p_core_ephemeral_share_grants`;
-
-CREATE TABLE IF NOT EXISTS `p_mod_ephemeral_shared_resources_records` (
+CREATE TABLE IF NOT EXISTS `t1_mod_ephemeral_shared_resources_records` (
     `id`                    BIGINT UNSIGNED     NOT NULL AUTO_INCREMENT,
     `resource_uuid`         CHAR(36)            NOT NULL,
     `grant_selector`        VARCHAR(32)         NOT NULL,
     `grant_kind`            VARCHAR(32)         NOT NULL,
-    `source_tier`           VARCHAR(32)         NOT NULL DEFAULT 'crm',
+    `source_tier`           VARCHAR(32)         NOT NULL DEFAULT 'workspace',
     `source_module`         VARCHAR(64)         NOT NULL,
     `source_record_id`      BIGINT UNSIGNED     NOT NULL,
     `title`                 VARCHAR(255)        NOT NULL DEFAULT '',
@@ -113,15 +107,12 @@ CREATE TABLE IF NOT EXISTS `p_mod_ephemeral_shared_resources_records` (
     UNIQUE KEY `uk_ephem_shared_res_sel` (`grant_selector`),
     KEY `idx_ephem_shared_res_exp` (`is_ephemeral`, `ephemeral_expires_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS `t2_mod_ephemeral_shared_resources_records`
+    LIKE `t1_mod_ephemeral_shared_resources_records`;
+CREATE TABLE IF NOT EXISTS `t3_mod_ephemeral_shared_resources_records`
+    LIKE `t1_mod_ephemeral_shared_resources_records`;
 
-CREATE TABLE IF NOT EXISTS `h_mod_ephemeral_shared_resources_records`
-    LIKE `p_mod_ephemeral_shared_resources_records`;
-CREATE TABLE IF NOT EXISTS `c_mod_ephemeral_shared_resources_records`
-    LIKE `p_mod_ephemeral_shared_resources_records`;
-CREATE TABLE IF NOT EXISTS `s_mod_ephemeral_shared_resources_records`
-    LIKE `p_mod_ephemeral_shared_resources_records`;
-
-CREATE TABLE IF NOT EXISTS `p_mod_ephemeral_form_submissions_records` (
+CREATE TABLE IF NOT EXISTS `t1_mod_ephemeral_form_submissions_records` (
     `id`                    BIGINT UNSIGNED     NOT NULL AUTO_INCREMENT,
     `submission_uuid`       CHAR(36)            NOT NULL,
     `event_uuid`            CHAR(36)            NULL DEFAULT NULL,
@@ -143,10 +134,7 @@ CREATE TABLE IF NOT EXISTS `p_mod_ephemeral_form_submissions_records` (
     KEY `idx_ephem_form_sub_grant` (`grant_selector`, `special_access`),
     KEY `idx_ephem_form_sub_exp` (`is_ephemeral`, `ephemeral_expires_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS `h_mod_ephemeral_form_submissions_records`
-    LIKE `p_mod_ephemeral_form_submissions_records`;
-CREATE TABLE IF NOT EXISTS `c_mod_ephemeral_form_submissions_records`
-    LIKE `p_mod_ephemeral_form_submissions_records`;
-CREATE TABLE IF NOT EXISTS `s_mod_ephemeral_form_submissions_records`
-    LIKE `p_mod_ephemeral_form_submissions_records`;
+CREATE TABLE IF NOT EXISTS `t2_mod_ephemeral_form_submissions_records`
+    LIKE `t1_mod_ephemeral_form_submissions_records`;
+CREATE TABLE IF NOT EXISTS `t3_mod_ephemeral_form_submissions_records`
+    LIKE `t1_mod_ephemeral_form_submissions_records`;

@@ -12,6 +12,7 @@ use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Shared\Infrastructure\Security\TrustedDomainService;
 
 /**
@@ -143,13 +144,13 @@ final class InstallerConfigLoader implements ResettableCacheInterface
 
     private static function isCrmWorkloadTier(?AppTier $tier): bool
     {
-        if ($tier === null || $tier->isControlPlane() || $tier->hasCapability('helpdesk')) {
+        if ($tier === null || $tier->isControlPlane() || $tier->hasCapability('company_isolation')) {
             return false;
         }
-        $desc = \App\Core\Tier\Domain\Service\TierRegistry::descriptor($tier->value);
-        $isStorefront = $desc !== null ? $desc->hasCapability('storefront') : $tier->isStorefront();
+        $desc = TierRegistry::descriptor($tier->value);
+        $isCmsTier = $desc !== null && ($desc->hasCapability('cms') || $desc->exposesGuestPlane());
 
-        return !$isStorefront;
+        return !$isCmsTier;
     }
 
     /**
@@ -347,22 +348,7 @@ final class InstallerConfigLoader implements ResettableCacheInterface
 
     private static function resolveProfilePrefixFromEnv(): ?string
     {
-        if (defined('AMMONLY_APP_PROFILE')) {
-            $profileTier = AppTier::tryFromProfile((string) AMMONLY_APP_PROFILE);
-            if ($profileTier !== null) {
-                return $profileTier->prefix();
-            }
-        }
-
-        $profile = $_SERVER['AMMONLY_APP_PROFILE']
-            ?? ($_ENV['AMMONLY_APP_PROFILE']
-            ?? ($_SERVER['APP_PROFILE']
-            ?? ($_ENV['APP_PROFILE']
-            ?? (getenv('AMMONLY_APP_PROFILE') ?: (getenv('APP_PROFILE') ?: null)))));
-
-        return (is_string($profile) && trim($profile) !== '')
-            ? AppTier::tryFromProfile(trim($profile))?->prefix()
-            : null;
+        return AppTier::tryFromConfiguredProfile()?->prefix();
     }
 
     private static function resolvePrefixFromHttp(): ?string

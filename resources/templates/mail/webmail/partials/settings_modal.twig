@@ -2,7 +2,8 @@
 
 {#
   @file resources/templates/mail/webmail/partials/settings_modal.twig
-  @description Modal dialog for mailbox settings: identity, folders, signature, S/MIME, ManageSieve, and preferences.
+  @description Modal dialog for mailbox settings: identity, folders, signature, preferences, S/MIME,
+               ManageSieve filters, and scheduled Out-of-Office auto-reply.
 #}
 <div class="modal modal-blur fade show d-block"
      id="webmail-settings-modal"
@@ -33,8 +34,9 @@
 
                 <div class="modal-body p-3">
                     <div id="webmail-settings-status"></div>
-                    {% set activeTab = active_tab|default('identity') %}
-                    {% if activeTab == 'sieve' and not (sieve_enabled|default(false)) %}
+                    {% set rawActiveTab = active_tab|default('identity') %}
+                    {% set activeTab = rawActiveTab == 'sieve' ? 'filters' : rawActiveTab %}
+                    {% if activeTab in ['filters', 'vacation'] and not (sieve_enabled|default(false)) %}
                         {% set activeTab = 'identity' %}
                     {% endif %}
 
@@ -42,7 +44,7 @@
                     <ul class="nav nav-tabs mb-3 flex-wrap" id="webmail-settings-nav-tabs" role="tablist">
                         <li class="nav-item" role="presentation">
                             <button class="nav-link {{ activeTab == 'identity' ? 'active' : '' }}
-                                           d-flex align-items-center gap-1.5"
+                                           d-flex align-items-center gap-2"
                                     id="tab-settings-identity"
                                     data-bs-toggle="tab"
                                     data-bs-target="#content-settings-identity"
@@ -55,7 +57,7 @@
                         </li>
                         <li class="nav-item" role="presentation">
                             <button class="nav-link {{ activeTab == 'folders' ? 'active' : '' }}
-                                           d-flex align-items-center gap-1.5"
+                                           d-flex align-items-center gap-2"
                                     id="tab-settings-folders"
                                     data-bs-toggle="tab"
                                     data-bs-target="#content-settings-folders"
@@ -68,7 +70,7 @@
                         </li>
                         <li class="nav-item" role="presentation">
                             <button class="nav-link {{ activeTab == 'signature' ? 'active' : '' }}
-                                           d-flex align-items-center gap-1.5"
+                                           d-flex align-items-center gap-2"
                                     id="tab-settings-signature"
                                     data-bs-toggle="tab"
                                     data-bs-target="#content-settings-signature"
@@ -81,7 +83,7 @@
                         </li>
                         <li class="nav-item" role="presentation">
                             <button class="nav-link {{ activeTab == 'preferences' ? 'active' : '' }}
-                                           d-flex align-items-center gap-1.5"
+                                           d-flex align-items-center gap-2"
                                     id="tab-settings-preferences"
                                     data-bs-toggle="tab"
                                     data-bs-target="#content-settings-preferences"
@@ -93,8 +95,21 @@
                             </button>
                         </li>
                         <li class="nav-item" role="presentation">
+                            <button class="nav-link {{ activeTab == 'password' ? 'active' : '' }}
+                                           d-flex align-items-center gap-2"
+                                    id="tab-settings-password"
+                                    data-bs-toggle="tab"
+                                    data-bs-target="#content-settings-password"
+                                    type="button"
+                                    role="tab"
+                                    aria-selected="{{ activeTab == 'password' ? 'true' : 'false' }}">
+                                <i class="bi bi-key" aria-hidden="true"></i>
+                                <span>{{ 'Password & 2FA'|trans }}</span>
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
                             <button class="nav-link {{ activeTab == 'smime' ? 'active' : '' }}
-                                           d-flex align-items-center gap-1.5"
+                                           d-flex align-items-center gap-2"
                                     id="tab-settings-smime"
                                     data-bs-toggle="tab"
                                     data-bs-target="#content-settings-smime"
@@ -107,16 +122,29 @@
                         </li>
                         {% if sieve_enabled|default(false) %}
                             <li class="nav-item" role="presentation">
-                                <button class="nav-link {{ activeTab == 'sieve' ? 'active' : '' }}
-                                               d-flex align-items-center gap-1.5"
-                                        id="tab-settings-sieve"
+                                <button class="nav-link {{ activeTab == 'filters' ? 'active' : '' }}
+                                               d-flex align-items-center gap-2"
+                                        id="tab-settings-filters"
                                         data-bs-toggle="tab"
-                                        data-bs-target="#content-settings-sieve"
+                                        data-bs-target="#content-settings-filters"
                                         type="button"
                                         role="tab"
-                                        aria-selected="{{ activeTab == 'sieve' ? 'true' : 'false' }}">
+                                        aria-selected="{{ activeTab == 'filters' ? 'true' : 'false' }}">
                                     <i class="bi bi-funnel" aria-hidden="true"></i>
-                                    <span>{{ 'Filters & Vacation'|trans }}</span>
+                                    <span>{{ 'Filters'|trans }}</span>
+                                </button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link {{ activeTab == 'vacation' ? 'active' : '' }}
+                                               d-flex align-items-center gap-2"
+                                        id="tab-settings-vacation"
+                                        data-bs-toggle="tab"
+                                        data-bs-target="#content-settings-vacation"
+                                        type="button"
+                                        role="tab"
+                                        aria-selected="{{ activeTab == 'vacation' ? 'true' : 'false' }}">
+                                    <i class="bi bi-airplane" aria-hidden="true"></i>
+                                    <span>{{ 'Auto-Reply'|trans }}</span>
                                 </button>
                             </li>
                         {% endif %}
@@ -195,7 +223,7 @@
                             {% include 'mail/webmail/partials/settings_modal_folders.twig' %}
                         </div>
 
-                        {# 3. Signature Tab (Visual WYSIWYG + HTML Source Editor) #}
+                        {# 3. Signature Tab (Full Compose-Grade Rich WYSIWYG + HTML Source Editor) #}
                         <div class="tab-pane fade {{ activeTab == 'signature' ? 'show active' : '' }}"
                              id="content-settings-signature"
                              role="tabpanel"
@@ -208,62 +236,15 @@
                                     {{ 'Appended automatically to new messages and replies'|trans }}
                                 </small>
                             </div>
-                            <div class="border rounded-2 overflow-hidden bg-body">
-                                <div class="d-flex align-items-center flex-wrap gap-1 px-2 py-1.5 border-bottom
-                                            bg-body-tertiary"
-                                     id="settings-signature-toolbar">
-                                    <button type="button" class="btn btn-sm btn-ghost-secondary btn-icon"
-                                            data-sig-cmd="bold" title="{{ 'Bold'|trans }}"
-                                            aria-label="{{ 'Bold'|trans }}">
-                                        <i class="bi bi-type-bold" aria-hidden="true"></i>
-                                    </button>
-                                    <button type="button" class="btn btn-sm btn-ghost-secondary btn-icon"
-                                            data-sig-cmd="italic" title="{{ 'Italic'|trans }}"
-                                            aria-label="{{ 'Italic'|trans }}">
-                                        <i class="bi bi-type-italic" aria-hidden="true"></i>
-                                    </button>
-                                    <button type="button" class="btn btn-sm btn-ghost-secondary btn-icon"
-                                            data-sig-cmd="underline" title="{{ 'Underline'|trans }}"
-                                            aria-label="{{ 'Underline'|trans }}">
-                                        <i class="bi bi-type-underline" aria-hidden="true"></i>
-                                    </button>
-                                    <input type="color"
-                                           class="form-control form-control-color form-control-sm p-0.5"
-                                           data-sig-color="foreColor"
-                                           value="#206bc4"
-                                           title="{{ 'Text color'|trans }}"
-                                           aria-label="{{ 'Text color'|trans }}">
-                                    <button type="button" class="btn btn-sm btn-ghost-secondary btn-icon"
-                                            data-action="sig-insert-link" title="{{ 'Insert link'|trans }}"
-                                            aria-label="{{ 'Insert link'|trans }}">
-                                        <i class="bi bi-link-45deg" aria-hidden="true"></i>
-                                    </button>
-                                    <button type="button" class="btn btn-sm btn-ghost-secondary btn-icon"
-                                            data-sig-cmd="removeFormat" title="{{ 'Clear formatting'|trans }}"
-                                            aria-label="{{ 'Clear formatting'|trans }}">
-                                        <i class="bi bi-eraser" aria-hidden="true"></i>
-                                    </button>
-                                    <button type="button"
-                                            class="btn btn-sm btn-ghost-secondary ms-auto extra-small"
-                                            data-action="toggle-signature-source"
-                                            title="{{ 'Toggle HTML source code'|trans }}">
-                                        <i class="bi bi-code-slash me-1" aria-hidden="true"></i>HTML
-                                    </button>
-                                </div>
-                                <div id="settings-signature-visual-editor"
-                                     class="p-3 webmail-signature-visual-editor"
-                                     contenteditable="true"
-                                     role="textbox"
-                                     aria-multiline="true"
-                                     aria-label="{{ 'Email signature (HTML / Text)'|trans }}"></div>
-                                <textarea id="settings-signature-html"
-                                          class="form-control font-monospace border-0 rounded-0 d-none"
-                                          name="signature_html"
-                                          rows="6"
-                                          placeholder="{{ 'Signature content...'|trans }}">{{
-                                    mailbox.signatureHtml|e('html')
-                                }}</textarea>
-                            </div>
+                            {% include 'mail/webmail/partials/rich_editor_widget.twig' with {
+                                'editor_prefix': 'settings-signature',
+                                'visual_id': 'settings-signature-visual-editor',
+                                'textarea_id': 'settings-signature-html',
+                                'field_name': 'signature_html',
+                                'editor_label': 'Email signature (HTML / Text)'|trans,
+                                'placeholder_text': 'Signature content...'|trans,
+                                'initial_html': mailbox.signatureHtml|default('')
+                            } %}
                         </div>
 
                         {# 4. Preferences & Notifications Tab #}
@@ -334,7 +315,9 @@
                             {% endfor %}
                         </div>
 
+                        {% include 'mail/webmail/partials/settings_modal_password.twig' %}
                         {% include 'mail/webmail/partials/settings_modal_security_sieve.twig' %}
+                        {% include 'mail/webmail/partials/settings_modal_vacation.twig' %}
                     </div>
                 </div>
 

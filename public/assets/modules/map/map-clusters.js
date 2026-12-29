@@ -19,9 +19,7 @@
         else n.textContent = "";
     }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    const escapeHtml = (s) => (globalThis.AmmonlyMapIcons?.escapeHtml || globalThis.AmmonlyUtils?.escapeHtml)?.(s)
-        ?? String(s ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+    const escapeHtml = (s) => (globalThis.AmmonlyMapIcons?.escapeHtml || globalThis.AmmonlyUtils.escapeHtml)(s);
 
     /**
      * Builds popup HTML description for a single map record marker.
@@ -191,16 +189,18 @@
 
         clearDomNode(container);
         records.forEach((rec) => {
-            const li = document.createElement("li");
-            li.className = `ammonly-hierarchy-item ${rec.id === currentId ? "ammonly-hierarchy-item--active" : ""}`;
             const addr = [rec.address_city, rec.address_street].filter(Boolean).join(", ");
-            li.innerHTML = `
-                <div>
-                    <div class="fw-bold fs-7">${escapeHtml(rec.name)}</div>
-                    <div class="small text-muted">${escapeHtml(addr || __t("No address"))}</div>
-                </div>
-                <i class="bi bi-geo-alt text-primary"></i>
-            `;
+            const li = globalThis.AmmonlyDom.el(
+                "li",
+                `ammonly-hierarchy-item ${rec.id === currentId ? "ammonly-hierarchy-item--active" : ""}`,
+                [
+                    globalThis.AmmonlyDom.el("div", "", [
+                        globalThis.AmmonlyDom.el("div", "fw-bold fs-7", [rec.name || ""]),
+                        globalThis.AmmonlyDom.el("div", "small text-muted", [addr || __t("No address")]),
+                    ]),
+                    globalThis.AmmonlyDom.icon("bi bi-geo-alt text-primary"),
+                ]
+            );
             li.addEventListener("click", () => {
                 const lat = Number.parseFloat(rec.address_latitude);
                 const lon = Number.parseFloat(rec.address_longitude);

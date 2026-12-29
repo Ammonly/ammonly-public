@@ -1,7 +1,7 @@
 {# For full copyright and license information, please see the LICENSE.md file. #}
 {#
   @file resources/templates/engine/partials/cms_form_studio_tab.twig
-  @description Declarative CMS Form Studio (`cms_form` view on `shop_pages`): UIType fields, frozen GDPR consents,
+  @description Declarative CMS Form Studio (`cms_form` view on `cms_pages`): UIType fields, frozen GDPR consents,
                server-only fixed context, allowlisted UTM parameters, instant deactivation, and conversion telemetry.
 #}
 {% set can_edit_form = (view_mode|default('detail') in ['create', 'edit'])
@@ -11,7 +11,7 @@
 {% set raw_schema = record.form_schema_json|default('') %}
 
 <section class="p-3 overflow-auto h-100 js-cms-form-studio"
-         data-module="{{ module.name|default('shop_pages')|e('html_attr') }}"
+         data-module="{{ module.name|default('cms_pages')|e('html_attr') }}"
          data-record-id="{{ rec_id|e('html_attr') }}"
          data-page-slug="{{ record.slug|default('contact-form')|e('html_attr') }}"
          data-tier="{{ active_tier_slug|e('html_attr') }}"
@@ -54,7 +54,7 @@
                 ['views', 'Form Views', 'text-body'],
                 ['accepted', 'Accepted', 'text-success-emphasis'],
                 ['conversion_rate', 'Conversion', 'text-primary-emphasis'],
-                ['materialized', 'Materialized (CRM)', 'text-info-emphasis'],
+                ['materialized', 'Materialized', 'text-info-emphasis'],
                 ['rejected_spam', 'Blocked Spam', 'text-danger-emphasis'],
                 ['rejected_validation', 'Validation Errors', 'text-warning-emphasis']
             ] %}
@@ -139,7 +139,7 @@
                 </label>
                 <input type="text" class="form-control form-control-sm font-monospace js-fs-meta"
                        id="fs-redirect-{{ rec_id }}" data-fs-key="redirect_url" maxlength="255"
-                       placeholder="/shop/thank-you"
+                       placeholder="/thank-you"
                        {% if not can_edit_form %}disabled{% endif %}>
             </div>
 

@@ -259,7 +259,6 @@
             const res = await globalThis.AmmonlyApiClient.raw(url, {
                 headers: {
                     "Accept": "application/json",
-                    "X-Requested-With": "XMLHttpRequest",
                 },
             });
 

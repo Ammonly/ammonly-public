@@ -111,7 +111,7 @@ final readonly class TemplateVisualComponentRenderer
      * @param string           $recipient Recipient business name.
      * @param float|int|string $amount    Transfer amount in currency units.
      * @param string           $title     Payment title / reference.
-     * @param string           $currency  Currency code (default PLN).
+     * @param string           $currency  Optional ISO currency code.
      * @return string Rendered HTML bank transfer block.
      */
     public function bankTransferQr(
@@ -119,7 +119,7 @@ final readonly class TemplateVisualComponentRenderer
         string $recipient,
         float|int|string $amount,
         string $title,
-        string $currency = 'PLN'
+        string $currency = ''
     ): string {
         return $this->codeRenderer->bankTransferQr($account, $recipient, $amount, $title, $currency);
     }

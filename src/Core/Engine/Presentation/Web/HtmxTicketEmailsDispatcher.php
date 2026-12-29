@@ -204,9 +204,6 @@ final readonly class HtmxTicketEmailsDispatcher
             if (!$linked) {
                 return $this->parent->getFactory()->createResponse(403);
             }
-            if (ModuleMetadata::matchesBootstrapCapability($moduleName, 'cross_tier_email_sync')) {
-                $engineApi->syncCrmEmailToHelpdesk($emailId);
-            }
         }
 
         return $this->createHtmlResponse($this->renderTicketLinkedEmailCard($moduleName, $recordId, $context));

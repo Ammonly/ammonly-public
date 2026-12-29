@@ -14,11 +14,16 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\Cryptography\NonceCacheInterface;
 use App\Core\Security\Cryptography\Psr16NonceCache;
+use App\Core\Sync\Application\DTO\SyncHubPayloadDto;
+use App\Core\Sync\Domain\Model\SyncProfile;
 use App\Core\Sync\Domain\Repository\SyncProfileRepositoryInterface;
 use App\Core\Sync\Infrastructure\Security\SyncPeerHmacSigner;
 use App\Core\Sync\Presentation\Api\Dto\SyncRecordRequestDto;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Application\Service\ClusterPeerKeyStore;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Model\TierDescriptor;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -38,28 +43,6 @@ final readonly class SyncApiRequestAuthorizer
     private const string ERR_FORBIDDEN = 'Forbidden: Synchronization permission required.';
     private const string MODULE_SYNC_MONITOR = 'sync_monitor';
     private const string MODULE_SYNC_PROFILES = 'sync_profiles';
-
-    /** @var array<string, list<string>> */
-    private const array CLUSTER_PEER_MODULE_ALLOWLIST = [
-        'crm' => [
-            'companies', 'contacts', 'tickets', 'comments', 'documents',
-            'work_time', 'emails', 'sold_items', 'knowledge_base',
-            'orders', 'newsletter', 'forms', 'inquiries', 'carts', 'reviews',
-        ],
-        'helpdesk' => [
-            'companies', 'contacts', 'tickets', 'comments', 'documents',
-            'work_time', 'emails', 'sold_items', 'knowledge_base',
-        ],
-        'shop' => [
-            'shop_orders', 'orders', 'shop_newsletter', 'shop_forms', 'forms', 'shop_inquiries',
-            'shop_cart', 'shop_carts', 'inquiries', 'carts', 'shop_contacts', 'shop_companies',
-            'shop_ticket', 'shop_tickets', 'shop_ticket_comment', 'shop_ticket_comments',
-            'shop_return', 'shop_returns', 'shop_customer', 'shop_customers',
-            'shop_complaint', 'shop_complaints', 'shop_complaint_comment', 'shop_complaint_comments',
-            'shop_quote', 'shop_quotes', 'shop_appointment', 'shop_appointments',
-            'shop_review', 'shop_reviews', 'reviews',
-        ],
-    ];
 
     /** @var list<string> */
     private const array CLUSTER_PEER_OPERATIONS = ['create', 'update', 'delete'];
@@ -173,26 +156,121 @@ final readonly class SyncApiRequestAuthorizer
 
     private function isClusterPeerRequestPermitted(AppTier $actorTier, SyncRecordRequestDto $recordDto): bool
     {
-        $expectedSource = strtolower(trim($recordDto->sourceTier));
-        $operation = strtolower(trim($recordDto->operation));
-        $module = trim($recordDto->module);
-        $allowedModules = self::CLUSTER_PEER_MODULE_ALLOWLIST[$expectedSource] ?? [];
-        if (
-            $expectedSource === ''
-            || $actorTier->value !== $expectedSource
-            || !in_array($module, $allowedModules, true)
-            || !in_array($operation, self::CLUSTER_PEER_OPERATIONS, true)
-        ) {
+        $module = strtolower(trim($recordDto->module));
+        $desc = $this->resolvePermittedPeerDescriptor($actorTier, $recordDto, $module);
+        if ($desc === null) {
             return false;
         }
-
-        if ($this->profileRepo !== null && $recordDto->profileId !== null) {
-            $profile = $this->profileRepo->findById($recordDto->profileId);
-
-            return $profile !== null && $profile->isActive;
+        if ($this->profileRepo === null) {
+            return $this->tierDescriptorAllowsPeerModule($actorTier, $desc, $module);
         }
 
-        return true;
+        return $this->isPermittedByActiveProfiles($actorTier, $desc, $module, $recordDto->profileId);
+    }
+
+    private function resolvePermittedPeerDescriptor(
+        AppTier $actorTier,
+        SyncRecordRequestDto $recordDto,
+        string $module,
+    ): ?TierDescriptor {
+        $expectedSource = strtolower(trim($recordDto->sourceTier));
+        $operation = strtolower(trim($recordDto->operation));
+        $desc = TierRegistry::descriptor($actorTier->value);
+        $valid = $expectedSource !== ''
+            && $actorTier->value === $expectedSource
+            && !$actorTier->isControlPlane()
+            && $desc !== null
+            && !$desc->hasCapability('control_plane')
+            && in_array($operation, self::CLUSTER_PEER_OPERATIONS, true)
+            && preg_match(SyncHubPayloadDto::MODULE_PATTERN, $module) === 1
+            && !in_array($module, SyncHubPayloadDto::FORBIDDEN_IDENTITY_AND_SECURITY_MODULES, true);
+
+        return $valid ? $desc : null;
+    }
+
+    private function isPermittedByActiveProfiles(
+        AppTier $actorTier,
+        TierDescriptor $desc,
+        string $module,
+        ?int $profileId,
+    ): bool {
+        if ($profileId !== null) {
+            $profile = $this->profileRepo?->findById($profileId);
+
+            return $profile !== null
+                && $profile->isActive
+                && $this->profileIncludesTier($profile, $actorTier)
+                && ($this->profileAllowsPeerModule($profile, $module)
+                    || $this->tierDescriptorAllowsPeerModule($actorTier, $desc, $module));
+        }
+        $matchedActive = array_any(
+            $this->profileRepo !== null ? $this->profileRepo->findAllActive() : [],
+            fn(SyncProfile $p): bool => $p->isActive
+                && $this->profileIncludesTier($p, $actorTier)
+                && $this->profileAllowsPeerModule($p, $module)
+        );
+
+        return $matchedActive || $this->tierDescriptorAllowsPeerModule($actorTier, $desc, $module);
+    }
+
+    private function profileIncludesTier(SyncProfile $profile, AppTier $tier): bool
+    {
+        $src = AppTier::tryFromProfile($profile->sourceTier)->value ?? strtolower(trim($profile->sourceTier));
+        $tgt = AppTier::tryFromProfile($profile->targetTier)->value ?? strtolower(trim($profile->targetTier));
+
+        return $src === $tier->value || $tgt === $tier->value;
+    }
+
+    private function profileAllowsPeerModule(SyncProfile $profile, string $module): bool
+    {
+        foreach ($this->expandPeerModuleCandidates($module) as $candidate) {
+            if ($profile->hasModule($candidate)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function tierDescriptorAllowsPeerModule(AppTier $tier, TierDescriptor $desc, string $module): bool
+    {
+        foreach ($this->expandPeerModuleCandidates($module) as $candidate) {
+            if (
+                $desc->allowsOperationalModule($candidate)
+                || TierAccessPolicy::isModuleOperationalOnTier($tier, $candidate)
+            ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @return list<string> */
+    private function expandPeerModuleCandidates(string $module): array
+    {
+        $candidates = [$module];
+        $singular = str_ends_with($module, 's') ? substr($module, 0, -1) : $module;
+        $plural = str_ends_with($module, 's') ? $module : ($module . 's');
+        $candidates[] = $singular;
+        $candidates[] = $plural;
+        $subEntityParents = [
+            'cms_newsletter'         => 'cms_forms',
+            'newsletter'             => 'forms',
+            'cms_ticket_comment'     => 'cms_tickets',
+            'cms_ticket_comments'    => 'cms_tickets',
+            'cms_complaint_comment'  => 'cms_complaints',
+            'cms_complaint_comments' => 'cms_complaints',
+            'cms_customer'           => 'cms_contacts',
+            'cms_customers'          => 'cms_contacts',
+            'cms_appointment'        => 'cms_orders',
+            'cms_appointments'       => 'cms_orders',
+        ];
+        if (isset($subEntityParents[$module])) {
+            $candidates[] = $subEntityParents[$module];
+        }
+
+        return array_values(array_unique(array_filter($candidates, static fn(string $c): bool => $c !== '')));
     }
 
     private function authorizeContextSync(ServerRequestInterface $request, bool $isMutating): ?ResponseInterface

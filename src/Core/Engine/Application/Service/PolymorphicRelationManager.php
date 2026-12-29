@@ -9,7 +9,10 @@ namespace App\Core\Engine\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Domain\Model\UiTypeId;
+use App\Core\Engine\Domain\Repository\EngineRelationPolymorphicRepositoryInterface;
 use App\Core\Engine\Infrastructure\Repository\RecordCompanionTableResolver;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineRelationPolymorphicRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
@@ -19,7 +22,6 @@ use App\Shared\Utils\JsonArrayHelper;
 use Exception;
 use InvalidArgumentException;
 use PDO;
-use PDOStatement;
 
 /**
  * Manages dedicated per-module polymorphic relation tables (`{records_table}_relations`).
@@ -31,8 +33,10 @@ final class PolymorphicRelationManager implements ResettableCacheInterface
 
     private readonly ?string $tablePrefix;
 
-    public function __construct(?string $tablePrefix = null)
-    {
+    public function __construct(
+        ?string $tablePrefix = null,
+        private readonly ?EngineRelationPolymorphicRepositoryInterface $repository = null,
+    ) {
         if ($tablePrefix !== null && !TierRegistry::isValidPrefix($tablePrefix)) {
             throw new InvalidArgumentException(sprintf('Unsupported tier prefix "%s".', $tablePrefix));
         }
@@ -66,29 +70,13 @@ final class PolymorphicRelationManager implements ResettableCacheInterface
         if ($table === null) {
             return;
         }
-        $quotedTable = SqlIdentifierValidator::quote($table);
-        $keyCol = $this->resolveKeyColumnName($pdo, $table);
-        $isSqlite = strtolower((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) === 'sqlite';
-        $sql = $isSqlite
-            ? sprintf(
-                'INSERT INTO %1$s (`record_id`, `%2$s`, `target_module_id`, `target_record_id`) '
-                . 'VALUES (:src_rec, :rel_key, :tgt_mod, :tgt_rec) ON CONFLICT(`record_id`, `%2$s`) DO UPDATE SET '
-                . '`target_module_id` = excluded.`target_module_id`, `target_record_id` = excluded.`target_record_id`',
-                $quotedTable, $keyCol
-            )
-            : sprintf(
-                'INSERT INTO %1$s (`record_id`, `%2$s`, `target_module_id`, `target_record_id`) '
-                . 'VALUES (:src_rec, :rel_key, :tgt_mod, :tgt_rec) ON DUPLICATE KEY UPDATE '
-                . '`target_module_id` = VALUES(`target_module_id`), `target_record_id` = VALUES(`target_record_id`)',
-                $quotedTable, $keyCol
-            );
-        $stmt = $pdo->prepare($sql);
-        if ($stmt instanceof PDOStatement) {
-            $stmt->execute([
-                ':src_rec' => $sourceRecordId, ':rel_key' => $relationKey,
-                ':tgt_mod' => $targetModuleId, ':tgt_rec' => $targetRecordId,
-            ]);
-        }
+        $this->resolveRepository($pdo)->upsertPolymorphicRelation(
+            $table,
+            $sourceRecordId,
+            $relationKey,
+            $targetModuleId,
+            $targetRecordId
+        );
     }
 
     public function removeRelation(
@@ -102,16 +90,8 @@ final class PolymorphicRelationManager implements ResettableCacheInterface
             $pdo, $this->resolveActivePrefix($tierContext),
             $sourceModuleId, $sourceModuleName, $sourceRecordsTable, false
         );
-        if ($table === null) {
-            return;
-        }
-        $sql = sprintf(
-            'DELETE FROM %s WHERE `record_id` = :src_rec AND `%s` = :rel_key',
-            SqlIdentifierValidator::quote($table), $this->resolveKeyColumnName($pdo, $table)
-        );
-        $stmt = $pdo->prepare($sql);
-        if ($stmt instanceof PDOStatement) {
-            $stmt->execute([':src_rec' => $sourceRecordId, ':rel_key' => $relationKey]);
+        if ($table !== null) {
+            $this->resolveRepository($pdo)->deletePolymorphicRelation($table, $sourceRecordId, $relationKey);
         }
     }
 
@@ -127,10 +107,7 @@ final class PolymorphicRelationManager implements ResettableCacheInterface
             $sourceModuleId, $sourceModuleName, $sourceRecordsTable, false
         );
         if ($table !== null) {
-            $stmt = $pdo->prepare('DELETE FROM ' . SqlIdentifierValidator::quote($table) . ' WHERE `record_id` = :r');
-            if ($stmt instanceof PDOStatement) {
-                $stmt->execute([':r' => $sourceRecordId]);
-            }
+            $this->resolveRepository($pdo)->deleteAllPolymorphicRelationsForRecord($table, $sourceRecordId);
         }
     }
 
@@ -156,37 +133,7 @@ final class PolymorphicRelationManager implements ResettableCacheInterface
             return [];
         }
 
-        $keyCol = $this->resolveKeyColumnName($pdo, $table);
-        $inPlaceholders = implode(',', array_fill(0, count($cleanIds), '?'));
-        $sql = sprintf(
-            'SELECT `record_id`, `%2$s` AS `rel_key`, `target_module_id`, `target_record_id` '
-            . 'FROM %1$s WHERE `record_id` IN (%3$s)',
-            SqlIdentifierValidator::quote($table),
-            $keyCol,
-            $inPlaceholders
-        );
-
-        $stmt = $pdo->prepare($sql);
-        if (!$stmt instanceof PDOStatement || !$stmt->execute($cleanIds)) {
-            return [];
-        }
-
-        $result = [];
-        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-            if (!is_array($row)) {
-                continue;
-            }
-            $recId = (int) ($row['record_id'] ?? 0);
-            $relKey = (string) ($row['rel_key'] ?? '');
-            if ($recId > 0 && $relKey !== '') {
-                $result[$recId][$relKey] = [
-                    'target_module_id' => (int) ($row['target_module_id'] ?? 0),
-                    'target_record_id' => (int) ($row['target_record_id'] ?? 0),
-                ];
-            }
-        }
-
-        return $result;
+        return $this->resolveRepository($pdo)->batchFetchPolymorphicRelations($table, $cleanIds);
     }
 
     /**
@@ -252,11 +199,9 @@ final class PolymorphicRelationManager implements ResettableCacheInterface
         return $resolved;
     }
 
-    private function resolveKeyColumnName(PDO $pdo, string $table): string
+    private function resolveRepository(PDO $pdo): EngineRelationPolymorphicRepositoryInterface
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($pdo, $table);
-
-        return isset($cols['relation_key']) && !isset($cols['field_key']) ? 'relation_key' : 'field_key';
+        return $this->repository ?? new SqlEngineRelationPolymorphicRepository($pdo);
     }
 
     /** @return list<array<string, mixed>> */
@@ -315,7 +260,7 @@ final class PolymorphicRelationManager implements ResettableCacheInterface
      */
     private function buildPolymorphicCatalogWhere(array $modCols, array $fldCols): string
     {
-        $parts = ['f.`uitype_id` = 7008'];
+        $parts = ['f.`uitype_id` = ' . UiTypeId::RelationPolymorphic->value];
         if (isset($fldCols['special_access'])) {
             $parts[] = 'COALESCE(f.`special_access`, 1) = 1';
         } elseif (isset($fldCols['is_active'])) {

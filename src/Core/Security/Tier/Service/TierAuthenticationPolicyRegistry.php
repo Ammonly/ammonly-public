@@ -10,11 +10,10 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Shared\Infrastructure\Security\TrustedDomainService;
 use App\Core\Security\Tier\Contract\TierAuthenticationPolicyInterface;
-use App\Core\Security\Tier\Policy\CrmAuthenticationPolicy;
-use App\Core\Security\Tier\Policy\HelpdeskAuthenticationPolicy;
+use App\Core\Security\Tier\Policy\CmsAuthenticationPolicy;
 use App\Core\Security\Tier\Policy\PanelAuthenticationPolicy;
-use App\Core\Security\Tier\Policy\ShopAuthenticationPolicy;
 use App\Core\Security\Tier\Policy\WorkloadTierAuthenticationPolicy;
+use App\Core\Security\Tier\Policy\WorkspaceAuthenticationPolicy;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use Psr\Http\Message\ServerRequestInterface;
@@ -49,9 +48,8 @@ final class TierAuthenticationPolicyRegistry
         // Initialize default policies if none registered
         if (empty($this->policies)) {
             $this->register(new PanelAuthenticationPolicy());
-            $this->register(new CrmAuthenticationPolicy());
-            $this->register(new HelpdeskAuthenticationPolicy());
-            $this->register(new ShopAuthenticationPolicy());
+            $this->register(new WorkspaceAuthenticationPolicy());
+            $this->register(new CmsAuthenticationPolicy());
         }
     }
 

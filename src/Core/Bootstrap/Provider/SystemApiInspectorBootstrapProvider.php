@@ -13,11 +13,11 @@ use App\Core\Api\Application\Compiler\ApiManifestInvalidationService;
 use App\Core\Api\Application\Compiler\OpenApiSpecFilterService;
 use App\Core\Api\Application\Compiler\TierApiCompilerService;
 use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Modules\Admin\SystemApi\Application\Service\ApiAccountProvisioningService;
-use App\Modules\Admin\SystemApi\Infrastructure\Repository\SqlApiAccountAdminRepository;
-use App\Modules\Admin\SystemApi\Infrastructure\Repository\SqlSecurityConfigVersionRepository;
-use App\Modules\Admin\SystemApi\Presentation\Api\SystemApiAuditAndRollbackController;
-use App\Modules\Admin\SystemApi\Presentation\Api\SystemApiInspectorController;
+use App\Modules\Panel\Identity\SystemApi\Application\Service\ApiAccountProvisioningService;
+use App\Modules\Panel\Identity\SystemApi\Infrastructure\Repository\SqlApiAccountAdminRepository;
+use App\Modules\Panel\Identity\SystemApi\Infrastructure\Repository\SqlSecurityConfigVersionRepository;
+use App\Modules\Panel\Identity\SystemApi\Presentation\Api\SystemApiAuditAndRollbackController;
+use App\Modules\Panel\Identity\SystemApi\Presentation\Api\SystemApiInspectorController;
 use PDO;
 use Psr\Http\Message\ResponseFactoryInterface;
 

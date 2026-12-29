@@ -77,18 +77,12 @@ final readonly class TierDatabaseCredentialConfigResolver
      */
     private function buildTierMatrix(array $customConfigs): array
     {
-        $legacyEnv = [
-            'panel'    => ['SQL_PASS_PANEL', 'SQL_PASS_PLATFORM'],
-            'helpdesk' => ['SQL_PASS_HELPDESK', 'SQL_PASS_TENANT'],
-            'crm'      => ['SQL_PASS_CRM', 'SQL_PASS_USER'],
-            'shop'     => ['SQL_PASS_SHOP'],
-        ];
         $matrix = [];
         foreach (TierRegistry::all($this->rootDir) as $tierKey => $desc) {
             $slug = str_replace('-', '_', $tierKey);
             $matrix[$tierKey] = [
                 'user' => 'usr_' . $slug,
-                'env'  => $legacyEnv[$tierKey] ?? ['SQL_PASS_' . strtoupper($slug)],
+                'env'  => ['SQL_PASS_' . strtoupper($slug)],
                 'p'    => [$desc->prefix],
             ];
         }

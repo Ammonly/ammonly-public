@@ -17,6 +17,7 @@
     module_name?: 'string',
     base_path?: 'string'
 } %}
+{% set UiType = enum('App\\Core\\Engine\\Domain\\Model\\UiTypeId') %}
 {% set is_detail_view = view_mode is defined and view_mode == 'detail' %}
 {% set eff_vm = view_mode|default('create') %}
 {% set source_mod_name = module.name|default(currentModule.name|default(module_name|default('calendar'))) %}
@@ -25,7 +26,8 @@
 
 {% set candidate_slots = all_fields|filter(
     f => f.fieldKey != field.fieldKey
-        and (f.uitypeName == 'relation_polymorphic' or (f.uitypeId is defined and f.uitypeId == 7008))
+        and (f.uitypeName == 'relation_polymorphic'
+            or (f.uitypeId is defined and f.uitypeId == UiType.RelationPolymorphic.value))
         and (configured_slot_keys is empty or f.fieldKey in configured_slot_keys)
 )|values %}
 

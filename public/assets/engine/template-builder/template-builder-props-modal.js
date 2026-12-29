@@ -13,11 +13,7 @@
 
 (function (root) {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+    const escapeHtml = (val) => globalThis.AmmonlyUtils.escapeHtml(val);
 
     function renderModalHeader(block) {
         const type = block.type;
@@ -100,7 +96,8 @@
         if (type === "line_items_table" || type === "data_table") {
             const isTaxChecked = props.show_tax_breakdown !== false && props.show_tax_breakdown !== "0";
             const isSumChecked = props.show_summary !== false && props.show_summary !== "0";
-            const currencyVal = escapeHtml(props.currency || "PLN");
+            const activeCur = typeof document !== "undefined" ? (document.body?.dataset?.baseCurrency || "") : "";
+            const currencyVal = escapeHtml(props.currency ?? activeCur);
             return `
                 <div class="mb-2">
                     <label class="form-label fw-bold small">${escapeHtml(__t("Document currency"))}</label>

@@ -10,6 +10,12 @@
 
 (function () {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const prefixPath = (rawPath) => {
+        if (globalThis.AmmonlyUtils?.prefixPath) return globalThis.AmmonlyUtils.prefixPath(rawPath);
+        let base = String(document.body?.dataset?.basePath || "");
+        while (base.endsWith("/")) base = base.slice(0, -1);
+        return base && !rawPath.startsWith(`${base}/`) ? `${base}${rawPath}` : rawPath;
+    };
     let timelineEvents = [];
     let revisionSnapshots = [];
     let initialDomState = null;
@@ -135,17 +141,16 @@
         }
 
         const modParam = encodeURIComponent(moduleName);
-        const basePath = document.body.dataset.basePath || '';
         const docLang = encodeURIComponent(document.documentElement.lang || '');
         const langSuffix = docLang ? `&lang=${docLang}` : '';
-        const apiUrl = `${basePath}/htmx/engine/${modParam}/${recordId}/timeline`
-            + `?page=${page}&limit=${pageSize}${langSuffix}`;
+        const apiUrl = prefixPath(
+            `/htmx/engine/${modParam}/${recordId}/timeline?page=${page}&limit=${pageSize}${langSuffix}`
+        );
 
         globalThis.AmmonlyApiClient.raw(apiUrl, {
             method: 'GET',
             headers: {
-                'Accept': 'application/json',
-                'X-Requested-With': 'XMLHttpRequest'
+                'Accept': 'application/json'
             }
         })
         .then(res => {
@@ -233,9 +238,8 @@
             const modParam = encodeURIComponent(moduleName);
             const idParam = encodeURIComponent(recordId);
             const verParam = encodeURIComponent(versionNumber ?? '');
-            const basePath = document.body.dataset.basePath || '';
-            const targetUrl = `${basePath}/${modParam}/${idParam}/edit?restored_version=${verParam}`;
-            globalThis.AmmonlySafeRedirector?.safeRedirect(targetUrl, `${basePath}/${modParam}`);
+            const targetUrl = prefixPath(`/${modParam}/${idParam}/edit?restored_version=${verParam}`);
+            globalThis.AmmonlySafeRedirector?.safeRedirect(targetUrl, prefixPath(`/${modParam}`));
         }
     }
 

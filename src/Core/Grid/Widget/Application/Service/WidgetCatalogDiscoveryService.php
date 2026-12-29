@@ -14,8 +14,9 @@ use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Grid\Widget\Application\WidgetMapDataServiceInterface;
+use App\Core\Grid\Widget\Domain\Repository\WidgetCatalogAndLayoutRepositoryInterface;
+use App\Core\Grid\Widget\Infrastructure\Repository\SqlWidgetCatalogAndLayoutRepository;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -23,10 +24,7 @@ use Exception;
 use PDO;
 use Yiisoft\Translator\TranslatorInterface;
 
-/**
- * Discovers eligible widget data sources, system catalog widgets, and module field/filter schemas
- * across all 4 isolated tiers (`panel`, `helpdesk`, `crm`, `shop`).
- */
+/** Discovers eligible widget data sources, catalog widgets, and module field/filter schemas per active tier. */
 final readonly class WidgetCatalogDiscoveryService
 {
     private const int DEFAULT_TILE_WIDTH = 4;
@@ -38,11 +36,12 @@ final readonly class WidgetCatalogDiscoveryService
     public const array USER_MODULES = WidgetCatalogDictionary::USER_MODULES;
 
     private WidgetModuleFieldInspector $fieldInspector;
+    private WidgetCatalogAndLayoutRepositoryInterface $catalogRepository;
     private string $tablePrefix;
 
     public function __construct(
         private MetadataRepositoryInterface $metadataRepository,
-        private PDO $pdo,
+        PDO|WidgetCatalogAndLayoutRepositoryInterface $pdo,
         private string $appProfile = 'admin',
         private ?InstanceContextManagerInterface $instanceContextManager = null,
         private ?TranslatorInterface $translator = null,
@@ -55,6 +54,9 @@ final readonly class WidgetCatalogDiscoveryService
         $this->fieldInspector = $fieldInspector ?? new WidgetModuleFieldInspector();
         $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->tablePrefix = SqlIdentifierValidator::assertIdentifier($resolvedPrefix, 'table_prefix');
+        $this->catalogRepository = $pdo instanceof WidgetCatalogAndLayoutRepositoryInterface
+            ? $pdo
+            : new SqlWidgetCatalogAndLayoutRepository($pdo);
     }
 
     public static function isUserModule(ModuleMetadata $module): bool
@@ -106,7 +108,12 @@ final readonly class WidgetCatalogDiscoveryService
         }
 
         $filtersByModule = $this->fieldInspector->batchFormatModuleFilters(
-            $this->pdo, $this->tablePrefix, $eligibleModules, $context, $this->metadataRepository, $this->guard
+            $this->catalogRepository,
+            $this->tablePrefix,
+            $eligibleModules,
+            $context,
+            $this->metadataRepository,
+            $this->guard
         );
 
         $sources = [];
@@ -128,7 +135,7 @@ final readonly class WidgetCatalogDiscoveryService
     private function resolveEffectiveTier(): AppTier
     {
         if ($this->instanceContextManager !== null && $this->instanceContextManager->isRemote()) {
-            return AppTier::from('crm');
+            return AppTier::from('workspace');
         }
 
         return AppTier::tryFromProfile($this->appProfile)
@@ -151,19 +158,18 @@ final readonly class WidgetCatalogDiscoveryService
         }
         $isPanelSystemOnNonPanel = !$activeTier->isControlPlane() && (
             $module->isControlPlaneOnly
-            || ($module->isPanelManaged && !str_starts_with($module->name, 'shop_'))
+            || ($module->isPanelManaged && !str_starts_with($module->name, 'cms_'))
             || str_starts_with($module->name, 'system_')
             || str_starts_with($module->name, 'logs_')
         );
         $isUser = self::isUserModule($module);
 
         return $module->hasGrid && !$isPanelSystemOnNonPanel && match ($activeTier) {
-            AppTier::from('panel')    => !$isUser && $module->isAvailableForHost(1),
-            AppTier::from('crm')      => $isUser && ($module->isAvailableForHost(2) || $module->isAvailableForHost(3)),
-            AppTier::from('helpdesk') => $module->isAvailableForHost(2),
-            AppTier::from('shop')     => $module->isAvailableForHost(4),
-            default             => $module->isAvailableForHost($activeTier->tierId())
-                || ($isUser && $module->isAvailableForHost(3)),
+            AppTier::from('panel')     => !$isUser && $module->isAvailableForHost(1),
+            AppTier::from('workspace') => $isUser && $module->isAvailableForHost(2),
+            AppTier::from('cms')       => $module->isAvailableForHost(3),
+            default => $module->isAvailableForHost($activeTier->tierId())
+                || ($isUser && $module->isAvailableForHost(2)),
         };
     }
 
@@ -174,17 +180,7 @@ final readonly class WidgetCatalogDiscoveryService
             return [];
         }
         $activeTier = $this->resolveEffectiveTier();
-        $widgetTable = $this->tablePrefix . 'core_widget_records';
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $widgetTable);
-        $extraCols = (isset($cols['target_tier']) ? ', `target_tier`' : '')
-            . (isset($cols['allowed_modules']) ? ', `allowed_modules`' : '');
-        $sql = "SELECT `id`, `name`, `label`, `category`, `handler_class`, `default_w`, `default_h`, "
-            . "`min_w`, `max_w`, `min_h`, `max_h`, `description`, `default_params`{$extraCols} "
-            . "FROM `{$widgetTable}` WHERE `is_active` = 1 AND `special_access` = 1 ORDER BY `id` ASC";
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute();
-        /** @var list<array<string, mixed>> $rows */
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        $rows = $this->catalogRepository->fetchActiveCatalogWidgetRows($this->tablePrefix);
         $targetModuleWidgetIds = $this->resolveTargetModuleWidgetIds($targetModule);
         $catalog = [];
         foreach ($rows as $row) {
@@ -215,14 +211,8 @@ final readonly class WidgetCatalogDiscoveryService
         }
         try {
             $targetModObj = $this->metadataRepository->findModule($targetModule);
-            $sql = "SELECT DISTINCT r.`widget_id` FROM `{$this->tablePrefix}core_relation_grid_records` r "
-                . 'WHERE r.`module_id` = :mod_id';
-            $relStmt = $this->pdo->prepare($sql);
-            $relStmt->execute([':mod_id' => $targetModObj->id]);
-            /** @var list<int|string> $relRows */
-            $relRows = $relStmt->fetchAll(PDO::FETCH_COLUMN) ?: [];
 
-            return array_map('intval', $relRows);
+            return $this->catalogRepository->fetchPlacedWidgetIdsForModule($this->tablePrefix, $targetModObj->id);
         } catch (Exception $e) {
             error_log('[GridWidgetManagement] findRelationRecords failed: ' . $e->getMessage());
             return [];
@@ -261,12 +251,13 @@ final readonly class WidgetCatalogDiscoveryService
             'custom_chart', 'custom_list', 'custom_map', 'custom_kpi',
             'virtual_table', 'physical_table', 'system_diagnostics', 'security_audit',
         ];
+        $isCmsTier = $activeTier->hasCapability('cms') || $activeTier->hasCapability('storefront');
         $isCoreOrPrefixExcluded = str_starts_with($name, 'wdg_')
             || in_array($name, $baseExcluded, true)
             || (str_starts_with($name, 'admin_') && !$activeTier->isControlPlane())
             || (str_starts_with($name, 'lockout_') && !$activeTier->isControlPlane())
-            || (str_starts_with($name, 'shop_') && !$activeTier->isStorefront())
-            || (in_array($name, self::USER_ONLY_WIDGETS, true) && !$activeTier->hasCapability('crm'));
+            || (str_starts_with($name, 'cms_') && !$isCmsTier)
+            || (in_array($name, self::USER_ONLY_WIDGETS, true) && !$activeTier->hasCapability('workspace'));
         if ($isCoreOrPrefixExcluded) {
             return true;
         }
@@ -292,17 +283,10 @@ final readonly class WidgetCatalogDiscoveryService
         }
     }
 
-    /**
-     * @param array<string, mixed> $row
-     * @param array<string, mixed> $defaultParams
-     * @param list<string> $allowedModules
-     * @return array<string, mixed>
-     */
+    /** @param array<string, mixed> $row @param array<string, mixed> $defaultParams @param list<string> $allowedModules
+     * @return array<string, mixed> */
     private function buildCatalogWidgetItem(
-        array $row,
-        string $name,
-        array $defaultParams,
-        array $allowedModules,
+        array $row, string $name, array $defaultParams, array $allowedModules,
     ): array {
         $srcMod = trim((string) ($defaultParams['source_module'] ?? $defaultParams['module'] ?? ''));
         $category = (string) $row['category'];
@@ -310,19 +294,15 @@ final readonly class WidgetCatalogDiscoveryService
         $icon = $iconParam !== '' ? $iconParam : WidgetCatalogDictionary::resolveCatalogWidgetIcon($name, $category);
 
         return [
-            'id'                  => (int) $row['id'],
-            'name'                => $name,
-            'label'               => $this->translateAppText(
-                $this->resolveCatalogWidgetLabel($name, (string) $row['label'])
-            ),
-            'category'            => $category,
-            'source_module'       => $srcMod !== '' ? $srcMod : 'general',
+            'id' => (int) $row['id'], 'name' => $name,
+            'label' => $this->translateAppText($this->resolveCatalogWidgetLabel($name, (string) $row['label'])),
+            'category' => $category, 'source_module' => $srcMod !== '' ? $srcMod : 'general',
             'source_module_label' => $this->resolveSourceGroupLabel($srcMod, $name),
-            'allowed_modules'     => $allowedModules,
-            'description'         => $this->translateAppText((string) ($row['description'] ?? '')),
-            'icon'                => $icon,
-            'default_w'           => (int) ($row['default_w'] ?? self::DEFAULT_TILE_WIDTH),
-            'default_h'           => (int) ($row['default_h'] ?? self::DEFAULT_TILE_HEIGHT),
+            'allowed_modules' => $allowedModules,
+            'description' => $this->translateAppText((string) ($row['description'] ?? '')),
+            'icon' => $icon,
+            'default_w' => (int) ($row['default_w'] ?? self::DEFAULT_TILE_WIDTH),
+            'default_h' => (int) ($row['default_h'] ?? self::DEFAULT_TILE_HEIGHT),
         ];
     }
 
@@ -339,7 +319,7 @@ final readonly class WidgetCatalogDiscoveryService
         $fallback = match (true) {
             str_starts_with($widgetName, 'lockout_'), str_starts_with($widgetName, 'admin_auth')
                 => 'Security & Authentication',
-            str_starts_with($widgetName, 'shop_') => 'Storefront Analytics',
+            str_starts_with($widgetName, 'cms_') => 'CMS Analytics',
             default => 'General & Productivity',
         };
 

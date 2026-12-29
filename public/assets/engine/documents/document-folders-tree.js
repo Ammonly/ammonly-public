@@ -14,17 +14,17 @@
         + ".js-doc-folder-system-node[data-folder-scope='unfiled']";
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
-    function resolveApiPrefix(sidebarEl) {
-        return sidebarEl.dataset.basePath
-            || globalThis.AmmonlyUtils?.resolveBasePath?.()
-            || document.body?.dataset?.basePath
-            || "";
+    function resolveApiEndpoint(sidebarEl) {
+        const rawPath = "/api/v1/documents/folders";
+        let scoped = String(sidebarEl.dataset.basePath || "");
+        while (scoped.endsWith("/")) scoped = scoped.slice(0, -1);
+        if (scoped) return rawPath.startsWith(`${scoped}/`) ? rawPath : `${scoped}${rawPath}`;
+        if (globalThis.AmmonlyUtils?.prefixPath) return globalThis.AmmonlyUtils.prefixPath(rawPath);
+        let fb = String(document.body?.dataset?.basePath || "");
+        while (fb.endsWith("/")) fb = fb.slice(0, -1);
+        return fb ? `${fb}${rawPath}` : rawPath;
     }
 
     function applyGridFolderFilter(moduleName, filterExpr, singleFolderId) {
@@ -164,7 +164,7 @@
         sidebarEl.dataset.initialized = "1";
         const renderer = root.AmmonlyDocumentFoldersTreeRender;
         const moduleName = sidebarEl.dataset.documentFoldersTree || "documents";
-        const apiBase = `${resolveApiPrefix(sidebarEl)}/api/v1/documents/folders`;
+        const apiBase = resolveApiEndpoint(sidebarEl);
         const treeRoot = sidebarEl.querySelector(".js-doc-folder-tree-root");
         const addRootBtn = sidebarEl.querySelector(".js-doc-folder-add-root");
         const countAllEl = sidebarEl.querySelector(".js-doc-count-all");
@@ -206,14 +206,17 @@
             if (!treeRoot || !renderer) {
                 return;
             }
+            const dom = globalThis.AmmonlyDom;
             const html = renderer.renderFolderBranches(state.folders, state);
             if (html === "") {
                 const emptyMsg = state.search ? __t("No matching folders.") : __t("No custom folders yet.");
-                treeRoot.innerHTML = `<div class="text-secondary small py-3 text-center">`
-                    + `${renderer.escapeHtml(emptyMsg)}</div>`;
+                dom.emptyState(treeRoot, {
+                    message: emptyMsg,
+                    className: "text-secondary small py-3 text-center",
+                });
                 return;
             }
-            treeRoot.innerHTML = html;
+            dom.setSanitizedHtml(treeRoot, html);
         };
 
         const fetchTree = async () => {

@@ -248,4 +248,61 @@ return [
     'wf_inspector.value_or_message' => 'Wartość / Komunikat',
     'wf_inspector.value_ph' => 'Oczekiwana wartość lub treść błędu',
     'wf_inspector.ports_hint' => 'Węzły z 2 portami (zielony/czerwony) kierują przepływ dla warunku Prawda lub Fałsz.',
+    'Task queue' => 'Kolejka zadań',
+    'Select the task queue icon to load your background tasks.' =>
+        'Kliknij ikonę kolejki zadań, aby wczytać swoje zadania w tle.',
+    'Tasks in progress:' => 'Zadania w realizacji:',
+    'All queued tasks are up to date' => 'Wszystkie zadania z kolejki zostały zrealizowane',
+    'Refresh task queue' => 'Odśwież kolejkę zadań',
+    'No background tasks yet' => 'Brak zadań w kolejce',
+    'Queued password changes, data imports, reports, and bulk operations will appear here.' =>
+        'W tym miejscu pojawią się zlecone zmiany haseł, importy danych, raporty oraz operacje masowe.',
+    'Password & 2FA' => 'Hasło i 2FA',
+    'Protect mailbox access with 2FA (Single-MFA)' => 'Chroń dostęp do skrzynki przez 2FA (Single-MFA)',
+    'webmail_pwd.mfa_lock_desc' => 'Gdy logujesz się do Ammonly z użyciem 2FA (TOTP, Passkey lub SAML MFA), '
+        . 'skrzynka odblokowuje się automatycznie bez ponownego pytania. '
+        . 'Blokuje dostęp z sesji jednoskładnikowych oraz podczas impersonacji.',
+    'webmail_pwd.oauth2_managed_note' => 'Ta skrzynka używa uwierzytelniania tokenem OAuth 2.0 (XOAUTH2). '
+        . 'Polityka hasła oraz drugiego składnika jest zarządzana u dostawcy tożsamości.',
+    'Change password on mail server (queued task)' => 'Zmień hasło na serwerze pocztowym (zadanie w kolejce)',
+    'webmail_pwd.remote_change_desc' => 'Zmienia hasło bezpośrednio na serwerze pocztowym i automatycznie '
+        . 'aktualizuje autologowanie Webmaila po realizacji.',
+    'Auto-rotate strong 32-char password' => 'Wygeneruj i zrotuj silne hasło (32 znaki)',
+    'webmail_pwd.async_queue_notice' => 'Zmiana hasła na serwerze jest realizowana asynchronicznie przez '
+        . 'systemową Kolejkę Zadań. Do momentu zakończenia skrzynka pozostaje aktywna, '
+        . 'a po realizacji otrzymasz powiadomienie w systemie.',
+    'Password change queued' => 'Zmiana hasła oczekuje w kolejce',
+    'View in Task Queue' => 'Zobacz w Kolejce Zadań',
+    'Current mailbox password' => 'Obecne hasło do skrzynki',
+    'Current password...' => 'Obecne hasło...',
+    'New server password' => 'Nowe hasło na serwerze',
+    'Minimum 8 characters...' => 'Minimum 8 znaków...',
+    'Confirm new password' => 'Potwierdź nowe hasło',
+    'Repeat new password...' => 'Powtórz nowe hasło...',
+    'Update saved Webmail autologin credentials upon completion' =>
+        'Zaktualizuj zapisane poświadczenia autologowania Webmaila po realizacji',
+    'Queue server password change' => 'Zleć zmianę hasła na serwerze',
+    'Update saved IMAP/SMTP password in Ammonly' => 'Zaktualizuj zapisane hasło IMAP/SMTP w Ammonly',
+    'webmail_pwd.local_reauth_desc' => 'Użyj tej opcji, jeśli zmieniłeś już hasło bezpośrednio u swojego '
+        . 'dostawcy poczty i chcesz jedynie zaktualizować autologowanie Webmaila.',
+    'Current IMAP/SMTP password' => 'Aktualne hasło IMAP/SMTP',
+    'Enter active mailbox password...' => 'Wpisz działające hasło do skrzynki...',
+    'Verify & save locally' => 'Zweryfikuj i zapisz lokalnie',
+    'Mailbox protected by 2FA' => 'Skrzynka chroniona przez 2FA',
+    'Access to mailbox' => 'Dostęp do skrzynki',
+    'webmail_pwd.mfa_locked_session_desc' => 'wymaga potwierdzenia drugim składnikiem (TOTP lub Passkey) '
+        . 'w tej sesji. Logowanie do Ammonly przez 2FA odblokowuje ją automatycznie.',
+    'Verify 2FA & unlock mailbox' => 'Potwierdź 2FA i odblokuj skrzynkę',
+    'Select the notifications bell to load your recent alerts.' =>
+        'Kliknij ikonę dzwonka, aby wczytać najnowsze powiadomienia.',
+    'Unread notifications:' => 'Nieprzeczytane powiadomienia:',
+    'All notifications read' => 'Wszystkie powiadomienia odczytane',
+    'Mark all read' => 'Oznacz wszystkie jako przeczytane',
+    'No notifications yet' => 'Brak powiadomień',
+    'Mentions, completed background tasks, and workflow alerts will appear here.' =>
+        'W tym miejscu pojawią się wzmianki (@), ukończone zadania w tle oraz alerty z przepływów pracy.',
+    'View all notifications' => 'Zobacz wszystkie powiadomienia',
+    'Task Completed' => 'Zadanie zakończone',
+    'Task Failed' => 'Błąd zadania',
+    'Mention' => 'Wzmianka',
 ];

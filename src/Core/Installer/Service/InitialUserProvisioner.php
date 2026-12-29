@@ -210,7 +210,7 @@ class InitialUserProvisioner implements ResettableCacheInterface
             $fullName = trim($identity['rawFirstName'] . ' ' . $identity['rawLastName']) ?: $identity['username'];
             $actorRepo->upsertActor(new \App\Core\Sync\Domain\DTO\SyncActorPayloadDto(
                 tier: $tierName,
-                entityType: ($tierName === 'helpdesk') ? 'helpdesk_user' : 'user',
+                entityType: 'user',
                 entityId: $userId,
                 fullName: $fullName,
                 firstName: $identity['rawFirstName'],
@@ -270,7 +270,7 @@ class InitialUserProvisioner implements ResettableCacheInterface
         $cCn = trim($data['firstName'] . ' ' . $data['lastName']);
         $now = date('Y-m-d H:i:s');
 
-        $isUser = AppTier::fromProfile($profile)->hasCapability('crm');
+        $isUser = AppTier::fromProfile($profile)->hasCapability('workspace');
         $recordData = [
             'username' => $data['username'], 'first_name' => $data['firstName'],
             'last_name' => $data['lastName'], 'c_cn' => $cCn, 'parent_id' => null,

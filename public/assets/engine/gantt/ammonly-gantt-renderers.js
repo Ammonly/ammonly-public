@@ -9,12 +9,7 @@
  */
 (() => {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    const escapeHtml = (v) => String(v ?? "")
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;")
-        .replaceAll("'", "&#39;");
+    const dom = globalThis.AmmonlyDom;
     const ROW_HEIGHT = 38;
 
     /**
@@ -70,9 +65,9 @@
         const pane = document.createElement("aside");
         pane.className = "ammonly-gantt-tree-pane";
 
-        const header = document.createElement("div");
-        header.className = "ammonly-gantt-tree-header";
-        header.innerHTML = `<span>${__t("Task / Item")}</span>`;
+        const header = dom.el("div", "ammonly-gantt-tree-header", [
+            dom.el("span", "", [__t("Task / Item")]),
+        ]);
         pane.appendChild(header);
 
         items.forEach((item) => {
@@ -83,35 +78,33 @@
             const hasChildren = item.type === "project" || item.type === "stage";
             const collapsed = state.collapsedNodes.has(item.id);
 
-            let toggleHtml = "";
-            if (hasChildren) {
-                toggleHtml = `<span class="ammonly-gantt-tree-toggle ${collapsed ? "is-collapsed" : ""}" ` +
-                             `data-node-id="${escapeHtml(item.id)}"><i class="bi bi-chevron-down"></i></span>`;
-            } else {
-                toggleHtml = `<span style="width: 20px; display: inline-block;"></span>`;
-            }
+            const toggleCls = collapsed
+                ? "ammonly-gantt-tree-toggle is-collapsed"
+                : "ammonly-gantt-tree-toggle";
+            const toggleNode = hasChildren
+                ? dom.el("span", {
+                    className: toggleCls,
+                    dataset: { nodeId: String(item.id ?? "") },
+                    onClick: (e) => {
+                        e.stopPropagation();
+                        if (typeof onToggleCollapse === "function") {
+                            onToggleCollapse(String(item.id ?? ""));
+                        }
+                    },
+                }, [dom.icon("bi bi-chevron-down")])
+                : dom.el("span", { style: "width: 20px; display: inline-block;" });
 
             const progressText = `${Math.round(Number(item.progress || 0))}%`;
-            const safeName = escapeHtml(item.name);
-            row.innerHTML = `
-                <div style="padding-left: ${Number(indent)}px; display: flex; align-items: center; width: 100%;">
-                    ${toggleHtml}
-                    <span class="ammonly-gantt-tree-label" title="${safeName}">${safeName}</span>
-                    <span class="badge bg-secondary-subtle text-secondary small ms-1">`
-                    + `${escapeHtml(progressText)}</span>
-                </div>
-            `;
-
-            const toggle = row.querySelector(".ammonly-gantt-tree-toggle");
-            if (toggle) {
-                toggle.addEventListener("click", (e) => {
-                    e.stopPropagation();
-                    const nid = toggle.dataset.nodeId;
-                    if (typeof onToggleCollapse === "function") {
-                        onToggleCollapse(nid);
-                    }
-                });
-            }
+            const nameText = String(item.name ?? "");
+            dom.setChildren(row, [
+                dom.el("div", {
+                    style: `padding-left: ${Number(indent)}px; display: flex; align-items: center; width: 100%;`,
+                }, [
+                    toggleNode,
+                    dom.el("span", { className: "ammonly-gantt-tree-label", title: nameText }, [nameText]),
+                    dom.el("span", "badge bg-secondary-subtle text-secondary small ms-1", [progressText]),
+                ]),
+            ]);
 
             pane.appendChild(row);
         });

@@ -10,18 +10,18 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Middleware\CsrfMiddleware;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Currencies\Presentation\Web\CurrenciesWebController;
-use App\Modules\DataMapping\Presentation\Htmx\DataMappingHtmxController;
-use App\Modules\DataMapping\Presentation\Web\DataMappingWebController;
-use App\Modules\Discount\Presentation\Htmx\DiscountHtmxController;
-use App\Modules\Discount\Presentation\Web\DiscountSettingsWebController;
-use App\Modules\Inventory\Presentation\Htmx\InventoryItemsHtmxController;
-use App\Modules\Inventory\Presentation\Htmx\InventorySettingsHtmxController;
-use App\Modules\Inventory\Presentation\Web\InventorySettingsWebController;
-use App\Modules\Quotes\Presentation\Web\QuoteConversionWebController;
-use App\Modules\Tax\Presentation\Htmx\TaxHtmxController;
-use App\Modules\Tax\Presentation\Web\TaxSettingsWebController;
-use App\Modules\User\Presentation\Middleware\AuthenticatedOnlyMiddleware;
+use App\Modules\Panel\Finance\Currencies\Presentation\Web\CurrenciesWebController;
+use App\Modules\Panel\System\DataMapping\Presentation\Htmx\DataMappingHtmxController;
+use App\Modules\Panel\System\DataMapping\Presentation\Web\DataMappingWebController;
+use App\Modules\Panel\Finance\Discounts\Presentation\Htmx\DiscountHtmxController;
+use App\Modules\Panel\Finance\Discounts\Presentation\Web\DiscountSettingsWebController;
+use App\Modules\Workspace\Start\LineItems\Presentation\Htmx\LineItemsHtmxController;
+use App\Modules\Workspace\Start\LineItems\Presentation\Htmx\LineItemsSettingsHtmxController;
+use App\Modules\Workspace\Start\LineItems\Presentation\Web\LineItemsSettingsWebController;
+use App\Modules\Workspace\Sales\Quotes\Presentation\Web\QuoteConversionWebController;
+use App\Modules\Panel\Finance\Taxes\Presentation\Htmx\TaxHtmxController;
+use App\Modules\Panel\Finance\Taxes\Presentation\Web\TaxSettingsWebController;
+use App\Modules\Workspace\Start\Users\Presentation\Middleware\AuthenticatedOnlyMiddleware;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -41,9 +41,9 @@ final readonly class CommerceRouteDispatcher implements TierRestrictedRouteDispa
         ?TaxHtmxController $taxHtmxController,
         private ?DiscountSettingsWebController $discountWebController,
         ?DiscountHtmxController $discountHtmxController,
-        private ?InventorySettingsWebController $inventoryWebController,
-        ?InventorySettingsHtmxController $inventoryFieldsHtmxController,
-        ?InventoryItemsHtmxController $inventoryItemsHtmxController,
+        private ?LineItemsSettingsWebController $inventoryWebController,
+        ?LineItemsSettingsHtmxController $inventoryFieldsHtmxController,
+        ?LineItemsHtmxController $inventoryItemsHtmxController,
         private ?DataMappingWebController $dataMappingWebController,
         ?DataMappingHtmxController $dataMappingHtmxController,
         private ?QuoteConversionWebController $quoteConversionWebController,
@@ -77,13 +77,13 @@ final readonly class CommerceRouteDispatcher implements TierRestrictedRouteDispa
             || $path === '/settings/currencies/delete'
             || $path === '/tools/currencies'
             || $this->htmxDispatcher->canDispatch($path)
-            || (bool) preg_match('#^/settings/modules/(\d+)/inventory-fields$#', $path)
+            || (bool) preg_match('#^/settings/modules/(\d+)/line-item-fields$#', $path)
             || (bool) preg_match(self::QUOTE_CONVERT_RX, $path);
     }
 
     public function resolveTierRequirement(string $path): ?TierRouteRequirement
     {
-        if (str_starts_with($path, '/htmx/inventory/')) {
+        if (str_starts_with($path, '/htmx/line-items/')) {
             return null;
         }
         if (preg_match(self::QUOTE_CONVERT_RX, $path) === 1) {
@@ -126,7 +126,7 @@ final readonly class CommerceRouteDispatcher implements TierRestrictedRouteDispa
                 $this->dispatchCurrenciesDeleteRoute($request),
             (bool) preg_match(self::QUOTE_CONVERT_RX, $path, $m) =>
                 $this->dispatchQuoteConversionRoute((int) $m[1], $request),
-            (bool) preg_match('#^/settings/modules/(\d+)/inventory-fields$#', $path, $m) =>
+            (bool) preg_match('#^/settings/modules/(\d+)/line-item-fields$#', $path, $m) =>
                 $this->dispatchInventoryFieldsWebRoute((int) $m[1], $request),
             default => null,
         };
@@ -205,7 +205,7 @@ final readonly class CommerceRouteDispatcher implements TierRestrictedRouteDispa
             $request,
             new class($this->inventoryWebController, $moduleId) implements RequestHandlerInterface {
                 public function __construct(
-                    private InventorySettingsWebController $controller,
+                    private LineItemsSettingsWebController $controller,
                     private int $moduleId
                 ) {
                 }

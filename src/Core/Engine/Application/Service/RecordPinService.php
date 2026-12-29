@@ -16,6 +16,8 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Repository\EngineRecordCompanionStateRepositoryInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineRecordCompanionStateRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
 use InvalidArgumentException;
@@ -29,11 +31,19 @@ use PDO;
  */
 final readonly class RecordPinService
 {
+    private ?PDO $pdo;
+    private EngineRecordCompanionStateRepositoryInterface $repository;
 
     public function __construct(
-        private PDO $pdo,
+        PDO|EngineRecordCompanionStateRepositoryInterface $pdo,
         private ?PermissionGuard $guard = null,
+        ?EngineRecordCompanionStateRepositoryInterface $repository = null,
     ) {
+        $this->pdo = $pdo instanceof PDO ? $pdo : null;
+        $this->repository = $repository
+            ?? ($pdo instanceof EngineRecordCompanionStateRepositoryInterface
+                ? $pdo
+                : new SqlEngineRecordCompanionStateRepository($pdo));
     }
 
     /**
@@ -93,7 +103,11 @@ final readonly class RecordPinService
      */
     public function hasPinnedColumn(string $tableName): bool
     {
-        if (preg_match('/[\r\n]/', $tableName) === 1 || !SqlIdentifierValidator::isValid($tableName)) {
+        if (
+            $this->pdo === null
+            || preg_match('/[\r\n]/', $tableName) === 1
+            || !SqlIdentifierValidator::isValid($tableName)
+        ) {
             return false;
         }
 
@@ -146,36 +160,13 @@ final readonly class RecordPinService
         PermissionContext $context,
         string $effectiveModule,
     ): bool {
-        $ownTx = !$this->pdo->inTransaction();
-        if ($ownTx) {
-            $this->pdo->beginTransaction();
+        [$whereSql, $params] = $this->buildAtomicToggleWhere($recordId, $row, $context, $effectiveModule);
+        $newState = $this->repository->toggleRecordPin($quotedTable, $recordId, $whereSql, $params);
+        if ($newState === null) {
+            throw new PermissionDeniedException('Target record pin state could not be toggled.');
         }
 
-        try {
-            [$whereSql, $params] = $this->buildAtomicToggleWhere($recordId, $row, $context, $effectiveModule);
-            $updateStmt = $this->pdo->prepare(
-                "UPDATE {$quotedTable} SET `is_pinned` = 1 - `is_pinned` WHERE {$whereSql}"
-            );
-            $updateStmt->execute($params);
-            if ($updateStmt->rowCount() === 0) {
-                throw new PermissionDeniedException('Target record pin state could not be toggled.');
-            }
-
-            $selectStmt = $this->pdo->prepare("SELECT `is_pinned` FROM {$quotedTable} WHERE `id` = :id LIMIT 1");
-            $selectStmt->execute([':id' => $recordId]);
-            $newVal = $selectStmt->fetchColumn();
-
-            if ($ownTx && $this->pdo->inTransaction()) {
-                $this->pdo->commit();
-            }
-
-            return $newVal !== false && (int) $newVal === 1;
-        } catch (\Exception $e) {
-            if ($ownTx && $this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-            throw $e;
-        }
+        return $newState;
     }
 
     /**
@@ -214,6 +205,10 @@ final readonly class RecordPinService
     /** @return array<string, mixed>|null */
     private function fetchSecurityRow(string $tableName, int $recordId): ?array
     {
+        if ($this->pdo === null) {
+            return null;
+        }
+
         return (new RecordSecurityRowReader())->fetch($this->pdo, $tableName, $recordId, ['is_pinned']);
     }
 
@@ -253,12 +248,12 @@ final readonly class RecordPinService
 
     private function assertTableTierBoundary(string $tableName, PermissionContext $context): void
     {
-        if ($context->actorTierId === AppTier::from('panel')->tierId()) {
-            return;
-        }
         $actorTier = AppTier::tryFromTierId($context->actorTierId);
         if ($actorTier === null) {
             throw new PermissionDeniedException('Invalid actor tier context.');
+        }
+        if ($actorTier->isControlPlane()) {
+            return;
         }
         $tblPrefix = TierRegistry::extractTablePrefix($tableName);
         if ($tblPrefix !== null && $tblPrefix !== $actorTier->prefix()) {
@@ -271,7 +266,9 @@ final readonly class RecordPinService
         if ($moduleName !== null && trim($moduleName) !== '') {
             return trim($moduleName);
         }
-        $stripped = preg_replace('/^[a-z][a-z0-9]{0,6}_(?:mod|core)_/', '', $tableName) ?? $tableName;
+        $prefix = TierRegistry::extractTablePrefix($tableName);
+        $rest = $prefix !== null ? substr($tableName, strlen($prefix)) : $tableName;
+        $stripped = preg_replace('/^(?:mod|core)_/', '', $rest) ?? $rest;
 
         return preg_replace('/_records$/', '', $stripped) ?? $stripped;
     }

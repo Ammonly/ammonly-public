@@ -64,7 +64,11 @@ final readonly class VirtualTierUserProvisioner
     ): ?int {
         $cleanEmail = strtolower(trim($email));
         $tierObj = $tier instanceof AppTier ? $tier : AppTier::tryFromProfile(strtolower(trim($tier)));
-        $isAllowedTier = $tierObj === AppTier::from('shop') || $tierObj === AppTier::from('helpdesk');
+        $isAllowedTier = $tierObj !== null && (
+            $tierObj->hasCapability('cms')
+            || $tierObj->descriptor()->exposesGuestPlane()
+            || $tierObj->hasCapability('company_isolation')
+        );
         if ($cleanEmail === '' || filter_var($cleanEmail, FILTER_VALIDATE_EMAIL) === false || !$isAllowedTier) {
             return null;
         }
@@ -233,7 +237,7 @@ final readonly class VirtualTierUserProvisioner
 
         $insertCols = ['username' => $username, 'email' => $email, 'password_hash' => $passwordHash];
         $useRepoDefaults = $this->repository instanceof SqlVirtualTierUserRepository;
-        $defaultTierProfile = $tier === AppTier::from('shop') ? 1 : 2;
+        $defaultTierProfile = $tier === AppTier::from('cms') ? 1 : 2;
         $fallbackProfile = $useRepoDefaults ? null : $defaultTierProfile;
         $fallbackAccess = $useRepoDefaults ? null : 2;
         $optional = [

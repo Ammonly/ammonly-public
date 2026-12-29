@@ -9,6 +9,7 @@ namespace App\Core\Engine\Application\Validator\Type;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Model\FieldMetadata;
+use App\Core\Engine\Domain\Model\UiTypeId;
 use Yiisoft\Validator\Rule\Integer;
 use Yiisoft\Validator\Rule\Json;
 use Yiisoft\Validator\Validator;
@@ -42,21 +43,17 @@ final readonly class StructuredUiTypeValidator
      */
     public function validate(FieldMetadata $field, mixed $value): ?string
     {
-        return match ($field->uitypeName) {
-            'json_display', 'json', 'json_editor', 'json_array', '8002',
-            'fields_selector', 'multi_field_select', '6003',
-            'tree_select', '6009'                   => $this->validateGenericJson($field, $value),
-            'reminder_builder', '6007'              => $this->validateReminderBuilder($field, $value),
-            'event_attendees', '7006'               => $this->validateEventAttendees($field, $value),
-            'shared_emails', '7009'                 => $this->validateSharedEmails($field, $value),
-            'multi_image', 'images_gallery', '8003' => $this->validateMultiImage($field, $value),
-            'relation_polymorphic', '7008'          => $this->validatePolymorphic($field, $value),
-            'entity_reference', 'entity_relation', 'lookup', 'reference', '7001',
-            'autocomplete', '7002',
-            'module_reference', 'module_relation', '7003',
-            'user_reference', 'relation_user', 'user', 'owner', '7004',
-            'relation_1m_picklist', '7005',
-            'relation_1m', 'relation', 'relation_select', '7007' => $this->validateRelationalFk($field, $value),
+        return match (UiTypeId::tryFromSlugOrCode($field->uitypeName)) {
+            UiTypeId::JsonDisplay, UiTypeId::FieldsSelector, UiTypeId::TreeSelect
+                => $this->validateGenericJson($field, $value),
+            UiTypeId::ReminderBuilder => $this->validateReminderBuilder($field, $value),
+            UiTypeId::EventAttendees  => $this->validateEventAttendees($field, $value),
+            UiTypeId::SharedEmails    => $this->validateSharedEmails($field, $value),
+            UiTypeId::MultiImage      => $this->validateMultiImage($field, $value),
+            UiTypeId::RelationPolymorphic => $this->validatePolymorphic($field, $value),
+            UiTypeId::EntityReference, UiTypeId::Autocomplete, UiTypeId::ModuleReference,
+            UiTypeId::UserReference, UiTypeId::Relation1mPicklist, UiTypeId::Relation1m
+                => $this->validateRelationalFk($field, $value),
             default => null,
         };
     }
@@ -268,7 +265,7 @@ final readonly class StructuredUiTypeValidator
     private function validateRelationalFk(FieldMetadata $field, mixed $value): ?string
     {
         $allowsStringKey = ($field->relationKey !== '' && $field->relationKey !== 'id')
-            || in_array($field->uitypeName, ['module_reference', '7003'], true);
+            || UiTypeId::tryFromSlugOrCode($field->uitypeName) === UiTypeId::ModuleReference;
         if ($allowsStringKey && is_string($value) && preg_match('/^[a-z0-9_\-]{1,64}$/i', $value) === 1) {
             return null;
         }

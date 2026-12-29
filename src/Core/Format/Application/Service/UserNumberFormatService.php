@@ -8,15 +8,15 @@ namespace App\Core\Format\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Format\Domain\Model\UserNumberFormatSettings;
+use App\Core\Format\Domain\Repository\UserNumberFormatRepositoryInterface;
 use App\Core\Format\Domain\Service\NumberFormatterInterface;
 use App\Core\Format\Domain\Service\NumberParserInterface;
+use App\Core\Format\Infrastructure\Repository\SqlUserNumberFormatRepository;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
 use Brick\Math\BigDecimal;
 use Brick\Math\Exception\MathException;
 use Brick\Math\RoundingMode;
-use Exception;
 use PDO;
 use Yiisoft\Session\SessionInterface;
 use Yiisoft\User\CurrentUser;
@@ -51,24 +51,27 @@ final class UserNumberFormatService implements NumberFormatterInterface, NumberP
         'UAH' => '₴',
     ];
 
-    private readonly string $tablePrefix;
+    private readonly ?UserNumberFormatRepositoryInterface $repository;
     private NumberCanonicalParser $parser;
 
     /**
      * @param CurrentUser|null $currentUser Optional Yii3 CurrentUser service.
      * @param SessionInterface|null $session Optional Yii3 SessionInterface service.
-     * @param PDO|null $pdo Database connection for loading persistent settings.
+     * @param PDO|UserNumberFormatRepositoryInterface|null $pdo Database connection or repository for settings.
      * @param string|null $tablePrefix Multi-tenant database table prefix.
      * @param NumberCanonicalParser|null $parser Optional canonical number parser.
      */
     public function __construct(
         private readonly ?CurrentUser $currentUser = null,
         private readonly ?SessionInterface $session = null,
-        private readonly ?PDO $pdo = null,
+        PDO|UserNumberFormatRepositoryInterface|null $pdo = null,
         ?string $tablePrefix = null,
         ?NumberCanonicalParser $parser = null
     ) {
-        $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
+        $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
+        $this->repository = $pdo instanceof PDO
+            ? new SqlUserNumberFormatRepository($pdo, $resolvedPrefix)
+            : $pdo;
         $this->parser = $parser ?? new NumberCanonicalParser();
     }
 
@@ -87,8 +90,8 @@ final class UserNumberFormatService implements NumberFormatterInterface, NumberP
         }
 
         $userId = $this->currentUser?->getId();
-        if ($userId !== null && $userId !== '' && (int) $userId > 0 && $this->pdo !== null) {
-            $loaded = $this->loadSettingsFromDatabase((int) $userId);
+        if ($userId !== null && $userId !== '' && (int) $userId > 0 && $this->repository !== null) {
+            $loaded = $this->repository->findUserSettings((int) $userId);
             if ($loaded !== null) {
                 if ($this->session !== null) {
                     $this->session->set(self::SESSION_KEY, $loaded->toArray());
@@ -135,7 +138,7 @@ final class UserNumberFormatService implements NumberFormatterInterface, NumberP
      */
     public function formatCurrency(
         float|int|string|null $value,
-        string $currency = 'PLN',
+        string $currency = '',
         ?int $decimals = null,
         ?UserNumberFormatSettings $settings = null
     ): string {
@@ -153,12 +156,14 @@ final class UserNumberFormatService implements NumberFormatterInterface, NumberP
             ? $currCode
             : (self::CURRENCY_SYMBOLS[$currCode] ?? $currCode);
 
-        $assembled = match ($active->currencyPlacement) {
-            UserNumberFormatSettings::PLACEMENT_AFTER_NOSPACE  => $formattedNumber . $currencyText,
-            UserNumberFormatSettings::PLACEMENT_BEFORE_SPACE   => $currencyText . ' ' . $formattedNumber,
-            UserNumberFormatSettings::PLACEMENT_BEFORE_NOSPACE => $currencyText . $formattedNumber,
-            default                                            => $formattedNumber . ' ' . $currencyText,
-        };
+        $assembled = $currencyText === ''
+            ? $formattedNumber
+            : match ($active->currencyPlacement) {
+                UserNumberFormatSettings::PLACEMENT_AFTER_NOSPACE  => $formattedNumber . $currencyText,
+                UserNumberFormatSettings::PLACEMENT_BEFORE_SPACE   => $currencyText . ' ' . $formattedNumber,
+                UserNumberFormatSettings::PLACEMENT_BEFORE_NOSPACE => $currencyText . $formattedNumber,
+                default                                            => $formattedNumber . ' ' . $currencyText,
+            };
 
         if ($isNegative) {
             return match ($active->negativeFormat) {
@@ -321,47 +326,5 @@ final class UserNumberFormatService implements NumberFormatterInterface, NumberP
         return (preg_match('/^-?\d+$/', $canonical) && $canonical === (string) (int) $canonical)
             ? (int) $canonical
             : (int) round((float) $canonical);
-    }
-
-    private function resolveUsersTable(): string
-    {
-        $tier = AppTier::tryFromPrefix($this->tablePrefix);
-        if ($tier !== null) {
-            return $tier->usersTable();
-        }
-
-        return $this->tablePrefix . 'mod_users_records';
-    }
-
-    /**
-     * Loads user formatting settings from persistent storage.
-     */
-    private function loadSettingsFromDatabase(int $userId): ?UserNumberFormatSettings
-    {
-        if ($this->pdo === null || $this->tablePrefix === AppTier::PREFIX_HELPDESK) {
-            return null;
-        }
-
-        $tableName = $this->resolveUsersTable();
-        $sql = "SELECT `number_format_preset`, `decimal_separator`, `thousands_separator`,
-                       `currency_symbol_placement`, `currency_display_mode`, `currency_decimal_places`,
-                       `negative_number_format`
-                FROM {$tableName}
-                WHERE `id` = :id
-                LIMIT 1";
-
-        try {
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute([':id' => $userId]);
-            $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-            if (is_array($row)) {
-                return UserNumberFormatSettings::fromArray($row);
-            }
-        } catch (Exception $e) {
-            error_log('[UserNumberFormatService] Failed loading user settings: ' . $e->getMessage());
-        }
-
-        return null;
     }
 }

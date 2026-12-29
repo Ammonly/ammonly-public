@@ -13,7 +13,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
  *
  * Supports both structured condition arrays produced by the visual filter builder
  * (`[{"field": "company_id", "operator": "equals", "value": "5"}]` with `AND`/`OR` logic)
- * and legacy key-value flags (`{"is_helpdesk_enabled": 1, "require_sync_flag": true}`).
+ * and legacy key-value flags (`{"is_sync_enabled": 1, "require_sync_flag": true}`).
  *
  * @package App\Core\Sync\Application\Service
  */

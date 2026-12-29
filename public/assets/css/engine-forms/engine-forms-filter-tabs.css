@@ -35,7 +35,7 @@
     right: 0.3rem;
     top: 50%;
     transform: translateY(-50%);
-    z-index: 27;
+    z-index: calc(var(--am-z-sticky) + 7);
     margin-left: 0;
     vertical-align: middle;
 }
@@ -98,7 +98,7 @@ html body#wcag-app .engine-filter-tab-item:has(.engine-filter-tab-actions--dots)
 }
 
 .engine-filter-action-btn--dots {
-    color: var(--tblr-secondary-color, #64748b);
+    color: var(--tblr-secondary-color);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -204,13 +204,13 @@ html body#wcag-app .engine-filter-tab-item:has(.engine-filter-tab-actions--dots)
     transform: none;
     margin: 0;
     padding: 5px;
-    z-index: 1070;
+    z-index: var(--am-z-floating);
     min-width: 190px;
     font-size: 0.875rem;
     border-radius: 8px;
     box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.18), 0 8px 10px -6px rgba(0, 0, 0, 0.12);
-    background-color: var(--tblr-card-bg, #ffffff);
-    border: 1px solid var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.12));
+    background-color: var(--tblr-card-bg);
+    border: 1px solid var(--tblr-border-color-translucent);
 }
 
 .engine-filter-tab-item .dropdown-menu.show,
@@ -230,7 +230,7 @@ html body#wcag-app .engine-filter-tab-item:has(.engine-filter-tab-actions--dots)
     gap: 0.5rem;
     padding: 0.45rem 0.75rem;
     border-radius: 6px;
-    color: var(--tblr-body-color, #1e293b);
+    color: var(--tblr-body-color);
     font-size: 0.84rem;
     font-weight: 500;
     transition: background-color 0.15s ease, color 0.15s ease;
@@ -269,7 +269,7 @@ html body#wcag-app .engine-filter-tab-item:has(.engine-filter-tab-actions--dots)
 }
 
 [data-bs-theme="dark"] .engine-filter-dropdown-menu .dropdown-item {
-    color: #cbd5e1;
+    color: var(--tblr-secondary-color);
 }
 
 [data-bs-theme="dark"] .engine-filter-dropdown-menu .dropdown-item:hover {
@@ -336,7 +336,7 @@ html body#wcag-app .engine-filter-tab-item:has(.engine-filter-tab-actions--dots)
     border: 1px solid transparent;
     border-radius: var(--tblr-border-radius, 6px) var(--tblr-border-radius, 6px) 0 0;
     background: transparent;
-    color: var(--tblr-secondary-color, #64748b);
+    color: var(--tblr-secondary-color);
     opacity: 0.85;
     transition: color 0.15s ease-in-out, opacity 0.15s ease-in-out, background-color 0.15s ease;
 }
@@ -368,7 +368,7 @@ html body#wcag-app .engine-filter-tab-item:has(.engine-filter-tab-actions--dots)
         margin: 0;
         border-radius: 16px 16px 0 0;
         box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.35);
-        z-index: 1060;
+        z-index: var(--am-z-popover);
         max-height: 80vh;
         overflow-y: auto;
     }

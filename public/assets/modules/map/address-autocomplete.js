@@ -189,19 +189,17 @@
         }
 
         results.forEach((item, idx) => {
-            const li = document.createElement("li");
-            li.className = "ammonly-autocomplete-item";
-            li.setAttribute("role", "option");
-            li.setAttribute("tabindex", "-1");
-            li.dataset.index = String(idx);
-
-            const safeTitle = escapeHtml(item.label || item.address || "");
-            const safeDesc = escapeHtml(item.address || "");
-
-            li.innerHTML = `
-                <div class="ammonly-autocomplete-item__title">${safeTitle}</div>
-                <div class="ammonly-autocomplete-item__desc">${safeDesc}</div>
-            `;
+            const li = globalThis.AmmonlyDom.el("li", {
+                className: "ammonly-autocomplete-item",
+                role: "option",
+                tabindex: "-1",
+                dataset: { index: String(idx) },
+            }, [
+                globalThis.AmmonlyDom.el("div", "ammonly-autocomplete-item__title", [
+                    item.label || item.address || "",
+                ]),
+                globalThis.AmmonlyDom.el("div", "ammonly-autocomplete-item__desc", [item.address || ""]),
+            ]);
 
             li.addEventListener("click", () => {
                 applyAddressToForm(item, form, input);
@@ -339,7 +337,10 @@
             input.parentElement.appendChild(badge);
         }
         const label = input.dataset.gpsResolvedLabel || "GPS coordinates resolved";
-        badge.innerHTML = `<i class="bi bi-geo-alt-fill"></i> ${escapeHtml(label)}`;
+        globalThis.AmmonlyDom.setChildren(badge, [
+            globalThis.AmmonlyDom.icon("bi bi-geo-alt-fill"),
+            " " + label,
+        ]);
         setTimeout(() => {
             if (badge?.parentNode) {
                 badge.remove();

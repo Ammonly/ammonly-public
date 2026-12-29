@@ -14,20 +14,10 @@
         "integer_number", "bigint_number", "decimal_number", "currency_amount",
         "date", "date_picker", "boolean", "toggle", "boolean_toggle", "ip_address"
     ]);
-    function resolveTierPrefix() {
-        const explicit = typeof globalThis.AmmonlyUtils?.resolveBasePath === "function"
-            ? globalThis.AmmonlyUtils.resolveBasePath()
-            : document.body?.dataset?.basePath;
-        const clean = String(explicit ?? "").trim();
-        if (clean !== "" && !/^[a-z]+_$/i.test(clean)) return clean.startsWith("/") ? clean : `/${clean}`;
-        const m = /^\/(panel|helpdesk|crm|shop)(?=\/|$)/i.exec(String(globalThis.location?.pathname || ""));
-        return m ? `/${m[1].toLowerCase()}` : "";
-    }
     function buildEngineQuickUpdateUrl(moduleName, recordId) {
-        const raw = `/htmx/engine/${encodeURIComponent(moduleName)}/${encodeURIComponent(recordId)}`;
-        const tierPrefix = resolveTierPrefix();
-        const fallbackPath = tierPrefix ? `${tierPrefix}${raw}` : raw;
-        return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(raw) : fallbackPath;
+        return globalThis.AmmonlyUtils.prefixPath(
+            `/htmx/engine/${encodeURIComponent(moduleName)}/${encodeURIComponent(recordId)}`
+        );
     }
     function isSafeClientUrl(rawUrl) {
         const u = String(rawUrl || "").trim();
@@ -90,11 +80,7 @@
     }
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     function notify(type, message) {
         if (typeof globalThis.showToast === "function") globalThis.showToast(type, message);
@@ -103,40 +89,42 @@
 
     /** Creates Save/Cancel inline action buttons container. */
     function createInlineActionsWrapper() {
-        const actionsWrapper = document.createElement("div");
-        actionsWrapper.className = "engine-detail-inline-actions";
-        actionsWrapper.innerHTML = `<button type="button" class="btn btn-sm btn-icon btn-success js-inline-save"
-            title="Save (Enter)" aria-label="Save field value"><i class="bi bi-check2 fs-5" aria-hidden="true"></i>
-            </button><button type="button" class="btn btn-sm btn-icon btn-ghost-secondary js-inline-cancel"
-            title="Cancel (Esc)" aria-label="Cancel editing"><i class="bi bi-x-lg fs-6" aria-hidden="true"></i>
-            </button>`;
+        const dom = globalThis.AmmonlyDom;
+        const saveBtn = dom.el("button", {
+            type: "button", className: "btn btn-sm btn-icon btn-success js-inline-save",
+            title: "Save (Enter)", "aria-label": "Save field value",
+        }, [dom.icon("bi bi-check2 fs-5")]);
+        const cancelBtn = dom.el("button", {
+            type: "button", className: "btn btn-sm btn-icon btn-ghost-secondary js-inline-cancel",
+            title: "Cancel (Esc)", "aria-label": "Cancel editing",
+        }, [dom.icon("bi bi-x-lg fs-6")]);
+        const actionsWrapper = dom.el("div", "engine-detail-inline-actions", [saveBtn, cancelBtn]);
+        actionsWrapper._saveBtn = saveBtn;
+        actionsWrapper._cancelBtn = cancelBtn;
         return actionsWrapper;
     }
 
     async function putEngineQuickUpdate(moduleName, recordId, payload, saveBtn) {
-        saveBtn.disabled = true;
-        saveBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status"></span>';
+        globalThis.AmmonlyDom.setButtonBusy(saveBtn);
         try {
             const res = await globalThis.AmmonlyApiClient.raw(buildEngineQuickUpdateUrl(moduleName, recordId), {
                 method: "PUT",
                 headers: {
                     "Content-Type": "application/json", "Accept": "application/json",
-                    "X-CSRF-Token": getCsrfToken(), "X-Requested-With": "XMLHttpRequest"
+                    "X-CSRF-Token": getCsrfToken()
                 },
                 body: JSON.stringify(payload)
             });
             const json = await res.json();
             if (!res.ok || json.success === false) {
                 notify("danger", json?.error || json?.message || __t("Failed to update field."));
-                saveBtn.disabled = false;
-                saveBtn.innerHTML = '<i class="bi bi-check2 fs-5"></i>';
+                globalThis.AmmonlyDom.restoreButton(saveBtn);
                 return null;
             }
             return json;
         } catch (err) {
             notify("danger", err instanceof Error ? err.message : __t("Network error."));
-            saveBtn.disabled = false;
-            saveBtn.innerHTML = '<i class="bi bi-check2 fs-5"></i>';
+            globalThis.AmmonlyDom.restoreButton(saveBtn);
             return null;
         }
     }
@@ -160,8 +148,8 @@
 
         const actionsWrapper = createInlineActionsWrapper();
         row.appendChild(actionsWrapper);
-        const saveBtn = actionsWrapper.querySelector(".js-inline-save");
-        const cancelBtn = actionsWrapper.querySelector(".js-inline-cancel");
+        const saveBtn = actionsWrapper.querySelector?.(".js-inline-save") || actionsWrapper._saveBtn;
+        const cancelBtn = actionsWrapper.querySelector?.(".js-inline-cancel") || actionsWrapper._cancelBtn;
         const cancelHandler = () => {
             if (input.type === "checkbox") input.checked = row.dataset.originalVal === "true";
             else input.value = row.dataset.originalVal || "";
@@ -236,8 +224,8 @@
 
         const actionsWrapper = createInlineActionsWrapper();
         row.appendChild(actionsWrapper);
-        const saveBtn = actionsWrapper.querySelector(".js-inline-save");
-        const cancelBtn = actionsWrapper.querySelector(".js-inline-cancel");
+        const saveBtn = actionsWrapper.querySelector?.(".js-inline-save") || actionsWrapper._saveBtn;
+        const cancelBtn = actionsWrapper.querySelector?.(".js-inline-cancel") || actionsWrapper._cancelBtn;
         const keydownHandler = (e) => {
             if (e.key === "Enter") { e.preventDefault(); saveHandler(); }
             else if (e.key === "Escape") { e.preventDefault(); cancelHandler(); }
@@ -293,15 +281,7 @@
             : `/${encodeURIComponent(moduleName.replaceAll("_", "-"))}`;
         let routeBase = row.dataset.routeBase || defaultSlug;
         if (routeBase === "/system/system_administrators") routeBase = "/system/administrators";
-        if (globalThis.AmmonlyUtils?.prefixPath) {
-            routeBase = globalThis.AmmonlyUtils.prefixPath(routeBase);
-        } else {
-            const tierPrefix = resolveTierPrefix();
-            if (tierPrefix && routeBase.startsWith("/")
-                && !routeBase.startsWith(`${tierPrefix}/`) && routeBase !== tierPrefix) {
-                routeBase = `${tierPrefix}${routeBase}`;
-            }
-        }
+        routeBase = globalThis.AmmonlyUtils.prefixPath(routeBase);
         const fieldQ = encodeURIComponent(fieldKey);
         return `${routeBase}/${encodeURIComponent(recordId)}/edit?modal=1&field=${fieldQ}`;
     }
@@ -362,10 +342,12 @@
             if (!moduleName || !recordId || !fieldKey) return;
             const pwdTrigger = row.querySelector(".js-trigger-record-password");
             if (pwdTrigger) { pwdTrigger.click(); return; }
-            const isOmnibox = uitype === "virtual_relation_omnibox" || uitype === "7011"
+            const ui = globalThis.AmmonlyUiTypes;
+            const isOmnibox = Boolean(ui?.isOmnibox?.(uitype)) || uitype === "virtual_relation_omnibox"
                 || Boolean(row.querySelector(".js-detail-omnibox-editor"));
-            const isComposite = uitype === "virtual_composite" || uitype === "composite_field"
-                || uitype === "1010" || Boolean(row.querySelector(".js-detail-composite-editor"));
+            const isComposite = Boolean(ui?.isComposite?.(uitype))
+                || uitype === "virtual_composite" || uitype === "composite_field"
+                || Boolean(row.querySelector(".js-detail-composite-editor"));
             if (isOmnibox && globalThis.AmmonlyRelationOmnibox?.startDetailInlineEdit) {
                 globalThis.AmmonlyRelationOmnibox.startDetailInlineEdit(row, moduleName, recordId, fieldKey);
             } else if (isComposite) startCompositeInlineEdit(row, moduleName, recordId, fieldKey);

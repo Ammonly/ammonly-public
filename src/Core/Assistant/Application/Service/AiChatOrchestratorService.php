@@ -70,7 +70,7 @@ final readonly class AiChatOrchestratorService
         ?int $requestedAiUserId = null,
         ?string $threadUuid = null,
         array $pageContext = [],
-        string $locale = 'pl',
+        string $locale = 'en',
     ): array {
         [$assistantDto, $config] = $this->availabilityGate->assertAssistantAuthorized(
             $currentTier, $humanContext, $requestedAiUserId

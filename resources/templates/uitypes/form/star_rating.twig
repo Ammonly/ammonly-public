@@ -34,9 +34,11 @@
                         is_active ? 'star-rating__star--active text-warning' : 'text-body-secondary opacity-50'
                     }}"
                     data-rating="{{ star }}"
+                    {% set star_lbl = star ~ ' / 5 ' ~ ('stars'|trans('app')|default('stars')) %}
                     role="{{ is_disabled ? 'presentation' : 'radio' }}"
                     aria-checked="{{ (star == current_val and current_val > 0) ? 'true' : 'false' }}"
-                    aria-label="{{ star }} / 5 {{ 'stars'|trans('app')|default('stars') }}"
+                    title="{{ star_lbl|e('html_attr') }}"
+                    aria-label="{{ star_lbl|e('html_attr') }}"
                     tabindex="{{ is_disabled ? '-1' : (current_val > 0
                         ? (star == current_val ? '0' : '-1')
                         : (star == 1 ? '0' : '-1')) }}"

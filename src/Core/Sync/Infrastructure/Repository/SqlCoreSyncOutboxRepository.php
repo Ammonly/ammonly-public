@@ -9,6 +9,7 @@ namespace App\Core\Sync\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Application\Service\SyncExecutionContext;
 use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
@@ -17,10 +18,8 @@ use PDO;
 /**
  * Tier-local Outbox Repository (`{prefix}core_sync_outbox`) for One-Way Panel Hub Synchronization.
  *
- * Worker tiers (`helpdesk`, `crm`, `shop`) append local mutation events without holding
- * any outbound cross-tier credentials; `panel` pulls and acknowledges batches via `/api/v1/{tier}/system/sync/*`.
- *
- * @package App\Core\Sync\Infrastructure\Repository
+ * Workload tiers append local mutation events without holding any outbound cross-tier credentials;
+ * `panel` pulls and acknowledges batches via `/api/v1/{tier}/system/sync/*`.
  */
 final readonly class SqlCoreSyncOutboxRepository
 {
@@ -41,6 +40,11 @@ final readonly class SqlCoreSyncOutboxRepository
         $this->tableName = SqlIdentifierValidator::assertIdentifier($rawPrefix) . 'core_sync_outbox';
     }
 
+    public function hasOutboxTable(): bool
+    {
+        return SqlTableSchemaHelper::tableExists($this->pdo, $this->tableName);
+    }
+
     /**
      * Enqueues a tier-local record mutation unless executing inside a `SyncExecutionContext` loop guard.
      *
@@ -52,6 +56,7 @@ final readonly class SqlCoreSyncOutboxRepository
         string $operation = 'upsert',
         array $payload = [],
         ?string $eventUuid = null,
+        int $delaySeconds = 0,
     ): ?string {
         if (
             SyncExecutionContext::isOriginatingFromSync()
@@ -64,6 +69,13 @@ final readonly class SqlCoreSyncOutboxRepository
         $json = (string) json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         $hash = hash('sha256', $json);
         $now = gmdate(self::TS_FORMAT);
+        $avail = gmdate(self::TS_FORMAT, time() + max(0, $delaySeconds));
+        if (($delaySeconds > 0 || $moduleName === 'cms_carts') && $eventUuid === null) {
+            $coalesced = $this->tryCoalescePendingDebounce($moduleName, $recordId, $operation, $json, $hash, $avail);
+            if ($coalesced !== null) {
+                return $coalesced;
+            }
+        }
 
         $stmt = $this->pdo->prepare(
             "INSERT INTO `{$this->tableName}` "
@@ -79,7 +91,7 @@ final readonly class SqlCoreSyncOutboxRepository
             ':payload' => $json,
             ':hash'    => $hash,
             ':status'  => 'pending',
-            ':avail'   => $now,
+            ':avail'   => $avail,
             ':created' => $now,
         ]);
 
@@ -135,31 +147,7 @@ final readonly class SqlCoreSyncOutboxRepository
             $stmt->execute([':now' => $now]);
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
             $stmt->closeCursor();
-
-            $claimStmt = $this->pdo->prepare(
-                "UPDATE `{$this->tableName}` "
-                . "SET `status` = 'claimed', `claimed_at` = :now "
-                . "WHERE `id` = :id AND `status` = 'pending'"
-            );
-            $items = [];
-            foreach ($rows as $row) {
-                $id = (int) ($row['id'] ?? 0);
-                $claimStmt->execute([':now' => $now, ':id' => $id]);
-                if ($claimStmt->rowCount() !== 1) {
-                    continue;
-                }
-                $decoded = json_decode((string) ($row['payload_json'] ?? '{}'), true);
-                $items[] = [
-                    'id'           => $id,
-                    'event_uuid'   => (string) ($row['event_uuid'] ?? ''),
-                    'module_name'  => (string) ($row['module_name'] ?? ''),
-                    'record_id'    => (int) ($row['record_id'] ?? 0),
-                    'operation'    => (string) ($row['operation'] ?? 'upsert'),
-                    'payload'      => is_array($decoded) ? $decoded : [],
-                    'payload_hash' => (string) ($row['payload_hash'] ?? ''),
-                    'attempts'     => (int) ($row['attempts'] ?? 0),
-                ];
-            }
+            $items = $this->claimFetchedOutboxRowsBatch($rows, $now);
 
             if ($startedTx && $this->pdo->inTransaction()) {
                 $this->pdo->commit();
@@ -175,7 +163,78 @@ final readonly class SqlCoreSyncOutboxRepository
     }
 
     /**
-     * Acknowledges processed UUIDs and schedules retryable failures with exponential backoff.
+     * @param list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    private function claimFetchedOutboxRowsBatch(array $rows, string $now): array
+    {
+        $ids = [];
+        foreach ($rows as $row) {
+            $id = (int) ($row['id'] ?? 0);
+            if ($id > 0) {
+                $ids[] = $id;
+            }
+        }
+        if ($ids === []) {
+            return [];
+        }
+        [$inSql, $inParams] = $this->buildNamedInClause('cid', $ids);
+        $claimStmt = $this->pdo->prepare(
+            "UPDATE `{$this->tableName}` SET `status` = 'claimed', `claimed_at` = :now "
+            . "WHERE `id` IN ({$inSql}) AND `status` = 'pending'"
+        );
+        $claimStmt->execute([':now' => $now] + $inParams);
+        $claimedCount = $claimStmt->rowCount();
+        if ($claimedCount === 0) {
+            return [];
+        }
+        $verifiedIds = $claimedCount === count($ids)
+            ? array_fill_keys($ids, true)
+            : $this->fetchClaimedIdSet($inSql, $inParams, $now);
+
+        $items = [];
+        foreach ($rows as $row) {
+            $id = (int) ($row['id'] ?? 0);
+            if (!isset($verifiedIds[$id])) {
+                continue;
+            }
+            $decoded = json_decode((string) ($row['payload_json'] ?? '{}'), true);
+            $items[] = [
+                'id'           => $id,
+                'event_uuid'   => (string) ($row['event_uuid'] ?? ''),
+                'module_name'  => (string) ($row['module_name'] ?? ''),
+                'record_id'    => (int) ($row['record_id'] ?? 0),
+                'operation'    => (string) ($row['operation'] ?? 'upsert'),
+                'payload'      => is_array($decoded) ? $decoded : [],
+                'payload_hash' => (string) ($row['payload_hash'] ?? ''),
+                'attempts'     => (int) ($row['attempts'] ?? 0),
+            ];
+        }
+
+        return $items;
+    }
+
+    /**
+     * @param array<string, int|string> $inParams
+     * @return array<int, true>
+     */
+    private function fetchClaimedIdSet(string $inSql, array $inParams, string $now): array
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT `id` FROM `{$this->tableName}` "
+            . "WHERE `id` IN ({$inSql}) AND `status` = 'claimed' AND `claimed_at` = :now"
+        );
+        $stmt->execute([':now' => $now] + $inParams);
+        $set = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $rawId) {
+            $set[(int) $rawId] = true;
+        }
+
+        return $set;
+    }
+
+    /**
+     * Acknowledges processed UUIDs in a single `WHERE event_uuid IN (...)` query and schedules retryable failures.
      *
      * @param list<string>          $ackedUuids
      * @param array<string, string> $failedErrorsByUuid
@@ -184,20 +243,22 @@ final readonly class SqlCoreSyncOutboxRepository
     {
         $now = gmdate(self::TS_FORMAT);
         $updated = 0;
+        $cleanUuids = array_values(array_unique(array_filter(
+            array_map('trim', $ackedUuids),
+            static fn(string $u): bool => $u !== ''
+        )));
 
-        if ($ackedUuids !== []) {
+        if ($cleanUuids !== []) {
+            [$inSql, $inParams] = $this->buildNamedInClause('au', $cleanUuids);
             $ackStmt = $this->pdo->prepare(
                 "UPDATE `{$this->tableName}` "
-                . "SET `status` = 'acked', `acked_at` = :now, `claimed_at` = NULL "
-                . 'WHERE `event_uuid` = :uuid'
+                . "SET `status` = 'acked', `acked_at` = :now, `claimed_at` = NULL, "
+                . "`payload_json` = CASE WHEN `module_name` = 'webmail_password_change_request' "
+                . 'THEN NULL ELSE `payload_json` END '
+                . "WHERE `event_uuid` IN ({$inSql})"
             );
-            foreach ($ackedUuids as $uuid) {
-                $trimmed = trim($uuid);
-                if ($trimmed !== '') {
-                    $ackStmt->execute([':now' => $now, ':uuid' => $trimmed]);
-                    $updated += $ackStmt->rowCount();
-                }
-            }
+            $ackStmt->execute([':now' => $now] + $inParams);
+            $updated += $ackStmt->rowCount();
         }
 
         if ($failedErrorsByUuid !== []) {
@@ -210,37 +271,44 @@ final readonly class SqlCoreSyncOutboxRepository
     /** @param array<string, string> $failedErrorsByUuid */
     private function recordFailedEvents(array $failedErrorsByUuid): int
     {
+        $cleanFailed = [];
+        foreach ($failedErrorsByUuid as $uuid => $err) {
+            $trimmed = trim($uuid);
+            if ($trimmed !== '') {
+                $cleanFailed[$trimmed] = $err;
+            }
+        }
+        if ($cleanFailed === []) {
+            return 0;
+        }
+        [$inSql, $inParams] = $this->buildNamedInClause('fu', array_keys($cleanFailed));
         $selectStmt = $this->pdo->prepare(
-            "SELECT `attempts` FROM `{$this->tableName}` WHERE `event_uuid` = :uuid LIMIT 1"
+            "SELECT `event_uuid`, `attempts` FROM `{$this->tableName}` WHERE `event_uuid` IN ({$inSql})"
         );
+        $selectStmt->execute($inParams);
+        $attemptsByUuid = [];
+        foreach ($selectStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $attemptsByUuid[(string) ($row['event_uuid'] ?? '')] = (int) ($row['attempts'] ?? 0);
+        }
+
         $retryStmt = $this->pdo->prepare(
             "UPDATE `{$this->tableName}` "
-            . "SET `status` = :status, `attempts` = :attempts, `last_error` = :err, "
+            . 'SET `status` = :status, `attempts` = :attempts, `last_error` = :err, '
             . '`available_at` = :avail, `claimed_at` = NULL '
             . 'WHERE `event_uuid` = :uuid'
         );
-
         $updated = 0;
-        foreach ($failedErrorsByUuid as $uuid => $err) {
-            $trimmed = trim($uuid);
-            if ($trimmed === '') {
+        foreach ($cleanFailed as $trimmed => $err) {
+            if (!array_key_exists($trimmed, $attemptsByUuid)) {
                 continue;
             }
-            $selectStmt->execute([':uuid' => $trimmed]);
-            $current = $selectStmt->fetchColumn();
-            $selectStmt->closeCursor();
-            if ($current === false) {
-                continue;
-            }
-
-            $nextAttempts = ((int) $current) + 1;
+            $nextAttempts = $attemptsByUuid[$trimmed] + 1;
             $exhausted = $nextAttempts >= self::MAX_ATTEMPTS;
             $backoffSeconds = min(
                 self::MAX_BACKOFF_SECONDS,
                 self::BASE_BACKOFF_SECONDS * (2 ** max(0, $nextAttempts - 1))
             );
             $nextAvailable = gmdate(self::TS_FORMAT, time() + ($exhausted ? 0 : $backoffSeconds));
-
             $retryStmt->execute([
                 ':status'   => $exhausted ? 'failed' : 'pending',
                 ':attempts' => $nextAttempts,
@@ -252,6 +320,51 @@ final readonly class SqlCoreSyncOutboxRepository
         }
 
         return $updated;
+    }
+
+    /**
+     * @param list<int|string> $values
+     * @return array{0: string, 1: array<string, int|string>}
+     */
+    private function buildNamedInClause(string $prefix, array $values): array
+    {
+        $placeholders = [];
+        $params = [];
+        foreach (array_values($values) as $idx => $val) {
+            $key = ':' . $prefix . $idx;
+            $placeholders[] = $key;
+            $params[$key] = $val;
+        }
+
+        return [implode(', ', $placeholders), $params];
+    }
+
+    private function tryCoalescePendingDebounce(
+        string $mod,
+        int $rid,
+        string $op,
+        string $json,
+        string $hash,
+        string $avail,
+    ): ?string {
+        $sel = $this->pdo->prepare(
+            "SELECT `id`, `event_uuid` FROM `{$this->tableName}` "
+            . "WHERE `special_access` = 1 AND `status` = 'pending' AND `module_name` = :m "
+            . 'AND `record_id` = :r AND `operation` = :o ORDER BY `id` DESC LIMIT 1'
+        );
+        $sel->execute([':m' => $mod, ':r' => $rid, ':o' => $op]);
+        $row = $sel->fetch(PDO::FETCH_ASSOC);
+        $sel->closeCursor();
+        if (!is_array($row) || trim((string) ($row['event_uuid'] ?? '')) === '') {
+            return null;
+        }
+        $upd = $this->pdo->prepare(
+            "UPDATE `{$this->tableName}` SET `payload_json` = :p, `payload_hash` = :h, "
+            . '`available_at` = :a WHERE `id` = :id AND `status` = \'pending\''
+        );
+        $upd->execute([':p' => $json, ':h' => $hash, ':a' => $avail, ':id' => (int) $row['id']]);
+
+        return $upd->rowCount() === 1 ? (string) $row['event_uuid'] : null;
     }
 
     private function isMysqlDriver(): bool

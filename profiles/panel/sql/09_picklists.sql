@@ -3,9 +3,9 @@
 -- file that was distributed with this source code.
 
 -- ============================================================================
--- Required Baseline Data: Complete Admin Picklists (p_core_picklist_records)
+-- Required Baseline Data: Complete Admin Picklists (t1_core_picklist_records)
 -- ============================================================================
-INSERT INTO `p_core_picklist_records`
+INSERT INTO `t1_core_picklist_records`
 (`id`, `module_id`, `name`, `label`, `description`, `is_active`, `is_system`, `created_by`, `owner`)
 VALUES
 (1,  1,  'module_type', 'Module Type', 'System module types', 1, 1, 1, 1),
@@ -61,7 +61,7 @@ VALUES
 (188, 4,  'http_protocol_version', 'HTTP Protocol', 'Hypertext Transfer Protocol version', 1, 1, 1, 1),
 (189, 4,  'auth_log_status', 'Auth Log Status', 'Authentication attempt outcome status', 1, 1, 1, 1),
 (190, 60, 'pdf_template_category', 'PDF Template Category', 'Business category for PDF documents', 1, 1, 1, 1),
-(191, 1,  'module_tier', 'Module Level', 'Level: panel, helpdesk, crm', 1, 1, 1, 1),
+(191, 1,  'module_tier', 'Module Level', 'Level: panel, workspace, cms', 1, 1, 1, 1),
 (192, 4,  'auth_failure_reason', 'Auth Failure Reason', 'Authentication failure reason code', 1, 1, 1, 1),
 (193, 45, 'api_status_code', 'HTTP Status Code', 'Standard HTTP response status codes', 1, 1, 1, 1),
 (194, 45, 'api_log_level', 'API Log Level', 'API request diagnostic log severity level', 1, 1, 1, 1),

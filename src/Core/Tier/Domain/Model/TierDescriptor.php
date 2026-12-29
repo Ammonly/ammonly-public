@@ -9,9 +9,7 @@ namespace App\Core\Tier\Domain\Model;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 /**
- * Immutable declarative metadata descriptor for a core or extension-provided architectural tier.
- *
- * Hydrated from `profiles/<tier>/install.php` or `extensions/<ext>/tiers/<tier>/install.php`.
+ * Immutable declarative metadata descriptor for an architectural tier (`config/tiers.php` or extension tier).
  *
  * @package App\Core\Tier\Domain\Model
  */
@@ -62,10 +60,14 @@ final readonly class TierDescriptor
         ?string $manifestFile = null,
         ?string $rootDir = null,
     ): self {
-        $name = strtolower(trim((string) ($config['name'] ?? 'panel')));
-        $rawPrefix = trim((string) ($config['prefix'] ?? ($name[0] ?? 'p') . '_'));
-        $prefix = rtrim(strtolower($rawPrefix), '_') . '_';
-        $id = (int) ($config['id'] ?? ($name === 'panel' ? 1 : 100));
+        $rawId = is_numeric($config['id'] ?? null) ? (int) $config['id'] : 1;
+        $id = $rawId >= 1 ? $rawId : 1;
+        $rawName = strtolower(trim((string) ($config['name'] ?? ('t' . $id))));
+        $name = $rawName !== '' ? $rawName : ('t' . $id);
+        $defaultPrefix = 't' . $id . '_';
+        $rawPrefix = trim((string) ($config['prefix'] ?? $defaultPrefix));
+        $cleanPrefix = rtrim(strtolower($rawPrefix !== '' ? $rawPrefix : $defaultPrefix), '_');
+        $prefix = ($cleanPrefix !== '' ? $cleanPrefix : ('t' . $id)) . '_';
         $label = trim((string) ($config['label'] ?? ucfirst($name)));
         $displayName = trim((string) ($config['display_name'] ?? $label));
         $icon = trim((string) ($config['icon'] ?? ($config['icon_class'] ?? 'bi bi-layers')));
@@ -80,7 +82,7 @@ final readonly class TierDescriptor
             $manifestFile,
             $rootDir
         );
-        [$capabilities, $aliases, $hooks, $modules, $preset] = self::resolveNormalizedLists($config, $id, $name);
+        [$capabilities, $aliases, $hooks, $modules, $preset] = self::resolveNormalizedLists($config, $name);
         $residencyMode = self::resolveResidencyMode($config, $preset, $capabilities);
 
         return new self(
@@ -116,12 +118,15 @@ final readonly class TierDescriptor
      * @param array<string, mixed> $config
      * @return array{0: list<string>, 1: list<string>, 2: list<string>, 3: list<string>, 4: string}
      */
-    private static function resolveNormalizedLists(array $config, int $id, string $name): array
+    private static function resolveNormalizedLists(array $config, string $name): array
     {
-        $defaultCaps = ($id === 1 || $name === 'panel')
-            ? ['control_plane', 'multi_tier_management']
-            : ['workload'];
         $rawCaps = self::normalizeLowerStringList((array) ($config['capabilities'] ?? []));
+        $preset = self::resolvePreset($config, $rawCaps);
+        $defaultCaps = match ($preset) {
+            'control_plane' => ['control_plane', 'multi_tier_management'],
+            'cms'           => ['workload', 'cms'],
+            default         => ['workload'],
+        };
         $capabilities = array_values(array_unique([...$defaultCaps, ...$rawCaps]));
         $aliases = array_values(array_filter(
             self::normalizeLowerStringList((array) ($config['aliases'] ?? [])),
@@ -131,15 +136,12 @@ final readonly class TierDescriptor
             (array) ($config['post_install'] ?? []),
             static fn(mixed $h): bool => is_string($h) && $h !== ''
         ));
+        $shared = is_array($config['shared_modules'] ?? null)
+            ? self::normalizeLowerStringList($config['shared_modules'])
+            : [];
         $modules = is_array($config['modules'] ?? null)
-            ? self::normalizeLowerStringList($config['modules'])
-            : ['dashboard'];
-        $preset = self::resolvePreset($config, $capabilities);
-        if ($preset === 'storefront') {
-            $capabilities = array_values(array_unique([...$capabilities, 'storefront']));
-        } elseif ($preset === 'control_plane') {
-            $capabilities = array_values(array_unique([...$capabilities, 'control_plane', 'multi_tier_management']));
-        }
+            ? array_values(array_unique([...self::normalizeLowerStringList($config['modules']), ...$shared]))
+            : array_values(array_unique(['dashboard', ...$shared]));
 
         return [$capabilities, $aliases, $hooks, $modules, $preset];
     }
@@ -171,14 +173,14 @@ final readonly class TierDescriptor
     private static function resolvePreset(array $config, array $capabilities): string
     {
         $rawPreset = is_string($config['preset'] ?? null) ? strtolower(trim($config['preset'])) : '';
-        if (in_array($rawPreset, ['control_plane', 'workload', 'storefront'], true)) {
+        if (in_array($rawPreset, ['control_plane', 'workload', 'cms'], true)) {
             return $rawPreset;
         }
         if (in_array('control_plane', $capabilities, true)) {
             return 'control_plane';
         }
 
-        return in_array('storefront', $capabilities, true) ? 'storefront' : 'workload';
+        return in_array('cms', $capabilities, true) ? 'cms' : 'workload';
     }
 
     /**
@@ -210,9 +212,9 @@ final readonly class TierDescriptor
      */
     public function exposesGuestPlane(): bool
     {
-        return $this->preset === 'storefront'
+        return $this->preset === 'cms'
             || $this->residencyMode === TierResidencyMode::OnDemand
-            || $this->hasCapability('storefront')
+            || $this->hasCapability('cms')
             || $this->hasCapability('guest_portal');
     }
 
@@ -250,7 +252,8 @@ final readonly class TierDescriptor
         $normManifest = $manifestFile !== null ? str_replace('\\', '/', $manifestFile) : null;
         $normRoot = $rootDir !== null ? rtrim(str_replace('\\', '/', $rootDir), '/') : null;
         $isExt = $normManifest !== null && str_contains($normManifest, '/extensions/');
-        $tierDir = $normManifest !== null ? dirname($normManifest) : null;
+        $isTierManifest = $normManifest !== null && basename($normManifest) === 'install.php';
+        $tierDir = $isTierManifest ? dirname($normManifest) : null;
         $extDir = ($isExt && $normManifest !== null) ? dirname($normManifest, 3) : null;
 
         $rawSql = trim((string) ($config['sql_dir'] ?? ($config['sql'] ?? '')));

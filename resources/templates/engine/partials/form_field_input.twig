@@ -4,6 +4,7 @@
   @file resources/templates/engine/partials/form_field_input.twig
   @description Input controls (text, number, date, email, ip, textarea, password, json).
 #}
+{% set UiType = enum('App\\Core\\Engine\\Domain\\Model\\UiTypeId') %}
 {% if field.uitypeName == 'text_area' %}
     <textarea class="form-control form-control-sm"
               id="field-{{ field.fieldKey|e('html_attr') }}"
@@ -169,7 +170,7 @@
                {% if is_readonly_mode %}disabled readonly{% endif %}>
     {% endif %}
 
-{% elseif field.uitypeName in ['avatar_picker', 'avatar_photo_picker', '6012']
+{% elseif field.uitypeName in ['avatar_picker', 'avatar_photo_picker', UiType.AvatarPicker.value ~ '']
     or field.fieldKey in ['avatar_url', 'avatar', 'logo', 'logo_url', 'brand_logo', 'company_logo'] %}
     {% include 'uitypes/form/avatar_picker.twig' with {
         field: field, record: record, is_readonly_mode: is_readonly_mode, view_mode: view_mode|default('create')
@@ -239,25 +240,28 @@
     {% include 'uitypes/form/star_rating.twig' with {
         field: field, record: record, is_readonly_mode: is_readonly_mode, view_mode: view_mode|default('create')
     } %}
-{% elseif field.uitypeName in ['business_hours_schedule', '6014'] %}
+{% elseif field.uitypeName in ['business_hours_schedule', UiType.BusinessHoursSchedule.value ~ ''] %}
     {% include 'uitypes/form/business_hours_schedule.twig' with {
         field: field, record: record, is_readonly_mode: is_readonly_mode, view_mode: view_mode|default('create')
     } %}
-{% elseif field.uitypeName in ['sla_countdown_badge', '8004'] %}
+{% elseif field.uitypeName in ['sla_countdown_badge', UiType.SlaCountdownBadge.value ~ ''] %}
     {% include 'uitypes/form/sla_countdown_badge.twig' with {
         field: field, record: record, is_readonly_mode: is_readonly_mode, view_mode: view_mode|default('create')
     } %}
-{% elseif field.uitypeName in ['editor_fullscreen', 'zen_editor', 'rich_editor', 'wysiwyg', 'editor', '1019'] %}
+{% elseif field.uitypeName in [
+    'editor_fullscreen', 'zen_editor', 'rich_editor', 'wysiwyg', 'editor', UiType.EditorFullscreen.value ~ ''
+] %}
     {% include 'uitypes/form/editor_fullscreen.twig' with {
         field: field, record: record, module: module|default(null),
         record_id: record_id|default(record.id|default('')),
         is_readonly_mode: is_readonly_mode, view_mode: view_mode|default('create')
     } %}
-{% elseif field.uitypeName in ['encrypted_string', 'encrypted', '1030'] or field.isEncrypted %}
+{% elseif field.uitypeName in ['encrypted_string', 'encrypted', UiType.EncryptedString.value ~ '']
+    or field.isEncrypted %}
     {% include 'uitypes/form/encrypted_string.twig' with {
         field: field, record: record, is_readonly_mode: is_readonly_mode, view_mode: view_mode|default('create')
     } %}
-{% elseif field.uitypeName in ['qrcode', 'qr_code', '1020'] %}
+{% elseif field.uitypeName in ['qrcode', 'qr_code', UiType.QrCode.value ~ ''] %}
     {% include 'uitypes/form/qrcode.twig' with {
         field: field, record: record, is_readonly_mode: is_readonly_mode, view_mode: view_mode|default('create')
     } %}
@@ -265,7 +269,7 @@
     {% include 'engine/partials/form_field_gps_coordinate.twig' with {
         field: field, record: record, is_readonly_mode: is_readonly_mode
     } %}
-{% elseif field.uitypeName in ['favorite', '5002'] or field.fieldKey == 'is_favorite' %}
+{% elseif field.uitypeName in ['favorite', UiType.Favorite.value ~ ''] or field.fieldKey == 'is_favorite' %}
     {% set is_fav = record.is_favorite is defined and record.is_favorite in [1, '1', true] %}
     {% set fav_rec_id = record_id|default(record.id|default(0)) %}
     {% set fav_label = is_fav ? ('Remove from favorites'|trans) : ('Add to favorites'|trans) %}
@@ -288,7 +292,7 @@
     <input type="hidden" id="field-{{ field.fieldKey|e('html_attr') }}"
            name="{{ field.fieldKey|e('html_attr') }}" value="{{ is_fav ? '1' : '0' }}">
 
-{% elseif field.uitypeName in ['pin', 'pinned', '5003'] or field.fieldKey == 'is_pinned' %}
+{% elseif field.uitypeName in ['pin', 'pinned', UiType.Pin.value ~ ''] or field.fieldKey == 'is_pinned' %}
     {% set is_pin = record.is_pinned is defined and record.is_pinned in [1, '1', true] %}
     {% set pin_rec_id = record_id|default(record.id|default(0)) %}
     <div class="form-control form-control-sm d-flex align-items-center justify-content-between">

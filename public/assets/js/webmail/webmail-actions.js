@@ -122,17 +122,23 @@
         if (!cmd) {
             return;
         }
-        const editor = document.getElementById("compose-editor-body");
-        if (editor && !editor.classList.contains("d-none")) {
-            editor.focus();
+        const richWrap = cmdBtn.closest?.(".js-webmail-rich-editor") || null;
+        const editor = richWrap
+            ? richWrap.querySelector?.("[data-rich-visual]")
+            : document.getElementById("compose-editor-body");
+        if (editor && !editor.classList?.contains?.("d-none")) {
+            editor.focus?.();
         }
+        const syncFn = richWrap
+            ? () => root.AmmonlyWebmailAppearance?.syncRichEditor?.(richWrap)
+            : () => root.AmmonlyWebmailCompose?.syncComposeEditorInputs?.();
         if (cmd === "dirLtr" || cmd === "dirRtl") {
             root.AmmonlyEmailComposerForm?.applyParagraphDirection?.(editor, cmd === "dirRtl" ? "rtl" : "ltr");
-            root.AmmonlyWebmailCompose?.syncComposeEditorInputs?.();
+            syncFn();
             return;
         }
         document.execCommand(cmd, false, val);
-        root.AmmonlyWebmailCompose?.syncComposeEditorInputs?.();
+        syncFn();
     }
 
     function handleMobileMessageRowClick(msgRow, e) {
@@ -149,11 +155,12 @@
             }
             const previewCont = document.getElementById("webmail-preview-container");
             if (previewCont) {
-                previewCont.innerHTML = (
-                    '<div class="d-flex flex-column align-items-center justify-content-center h-100 p-4 text-muted">' +
-                    '<div class="spinner-border text-primary mb-2" role="status"></div>' +
-                    '<span class="small">' + __t("Loading messages...") + '</span></div>'
-                );
+                globalThis.AmmonlyDom.emptyState(previewCont, {
+                    spinner: true,
+                    spinnerClass: "spinner-border text-primary mb-2",
+                    className: "d-flex flex-column align-items-center justify-content-center h-100 p-4 text-muted",
+                    message: __t("Loading messages..."),
+                });
             }
         }
     }

@@ -11,42 +11,25 @@
  */
 
 (function (root) {
-    function clearDomNode(n) {
-        if (!n) return;
-        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
-        else if (n.replaceChildren) n.replaceChildren();
-        else n.textContent = "";
-    }
+    const dom = globalThis.AmmonlyDom;
+    const clearDomNode = (n) => { if (n) dom.clear(n); };
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const escapeHtml = (val) => globalThis.AmmonlyUtils.escapeHtml(val);
     let tagGroupId = null;
     let valuesCache = [];
     let editingValueId = null;
     let deletingValueId = null;
-
     const activeFilters = { label: "", value: "", creator: "", special_access: "" };
-
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     function notify(type, message) {
-        if (typeof root.showToast === "function") {
-            root.showToast(type, message);
-        } else if (typeof root.AmmonlyToast?.show === "function") {
-            root.AmmonlyToast.show(message, type);
-        } else if (typeof root.showToastNotification === "function") {
+        if (typeof root.showToast === "function") root.showToast(type, message);
+        else if (typeof root.AmmonlyToast?.show === "function") root.AmmonlyToast.show(message, type);
+        else if (typeof root.showToastNotification === "function") {
             root.showToastNotification(type, message, __t("Tags"));
         }
     }
-
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
 
     function slugifyTagCode(label) {
         let s = String(label || "").trim().toLowerCase().replaceAll(/[^a-z0-9_-]+/g, "_");
@@ -69,30 +52,37 @@
 
     async function loadTagValues() {
         const tbody = document.getElementById("tag-values-tbody");
-        if (!tbody || !tagGroupId) {
-            return;
-        }
-        const loadingText = escapeHtml(__t("Loading tags..."));
-        tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-secondary">' +
-            `<div class="spinner-border spinner-border-sm me-2"></div>${loadingText}</td></tr>`;
+        if (!tbody || !tagGroupId) return;
+        dom.emptyState(tbody, {
+            colSpan: 7,
+            spinner: true,
+            message: __t("Loading tags..."),
+            className: "text-center py-4 text-secondary",
+        });
 
         try {
             const resp = await globalThis.AmmonlyApiClient.raw(`/htmx/engine/system_tags/${tagGroupId}/values`, {
-                headers: { "Accept": "application/json", "X-Requested-With": "XMLHttpRequest" },
+                headers: { "Accept": "application/json" },
                 credentials: "same-origin",
             });
             const json = await resp.json();
             if (!resp.ok || !json?.success || !Array.isArray(json.data)) {
-                const safeMsg = escapeHtml(json?.error || __t("Failed to load tag values."));
-                tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-danger">${safeMsg}</td></tr>`;
+                dom.emptyState(tbody, {
+                    colSpan: 7,
+                    message: json?.error || __t("Failed to load tag values."),
+                    className: "text-center py-4 text-danger",
+                });
                 return;
             }
             valuesCache = json.data;
             applyColumnFilters();
         } catch (err) {
             console.error("[TagValuesManager] Failed to load tag values:", err);
-            const safeErrMsg = escapeHtml(__t("Connection error while loading tags."));
-            tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-danger">${safeErrMsg}</td></tr>`;
+            dom.emptyState(tbody, {
+                colSpan: 7,
+                message: __t("Connection error while loading tags."),
+                className: "text-center py-4 text-danger",
+            });
         }
     }
 
@@ -122,14 +112,15 @@
 
     function renderTable(items) {
         const tbody = document.getElementById("tag-values-tbody");
-        if (!tbody) {
-            return;
-        }
+        if (!tbody) return;
         clearDomNode(tbody);
         if (items.length === 0) {
-            const safeEmptyMsg = escapeHtml(__t("No tags defined."));
-            tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-secondary">' +
-                `<i class="bi bi-tags fs-2 d-block mb-1 opacity-50"></i>${safeEmptyMsg}</td></tr>`;
+            dom.emptyState(tbody, {
+                colSpan: 7,
+                icon: "bi bi-tags fs-2 d-block mb-1 opacity-50",
+                message: __t("No tags defined."),
+                className: "text-center py-4 text-secondary",
+            });
             return;
         }
 
@@ -159,7 +150,7 @@
             const safeEditTitle = escapeHtml(__t("Edit tag"));
             const safeDeleteTitle = escapeHtml(__t("Delete tag"));
 
-            tr.innerHTML = `
+            dom.setSanitizedHtml(tr, `
                 <td class="py-2 ps-3">
                     <span class="badge ${badgeCls} border px-2 py-1 fs-6 d-inline-flex align-items-center gap-1">
                         <i class="bi bi-tag-fill small" aria-hidden="true"></i>
@@ -195,7 +186,7 @@
                             <i class="bi bi-trash" aria-hidden="true"></i>
                         </button>
                     </div>
-                </td>`;
+                </td>`);
             tbody.appendChild(tr);
         });
         bindRowActions(tbody);

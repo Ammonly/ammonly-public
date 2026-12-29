@@ -30,17 +30,19 @@ use App\Core\Translation\Infrastructure\Source\ModularPhpMessageSource;
 use App\Core\Translation\Infrastructure\Source\TranslationSourceStamp;
 use App\Core\Translation\Presentation\Api\TranslationApiController;
 use App\Core\Translation\Presentation\Twig\TwigTranslationExtension;
-use App\Modules\Menu\Infrastructure\Repository\SqlMenuRepository;
-use App\Modules\Menu\Presentation\Api\MenuApiController;
-use App\Modules\Menu\Presentation\Block\NavigationMenuBlock;
-use App\Modules\Menu\Presentation\Block\SidebarMenuBlock;
-use App\Modules\Menu\Presentation\Twig\TwigMenuExtension;
-use App\Modules\Admin\Notifications\Application\Service\ActiveNotificationFeedService;
-use App\Modules\Admin\Notifications\Infrastructure\Repository\SqlNotificationFeedRepository;
-use App\Modules\Admin\Notifications\Presentation\Block\NotificationBannerPluginBlock;
-use App\Modules\Admin\Notifications\Presentation\Block\NotificationsBellPluginBlock;
-use App\Modules\Admin\LayoutWidgets\Presentation\Twig\CmsStudioTwigExtension;
-use App\Modules\Shop\Presentation\Block\SafeStorefrontUrlTwigExtension;
+use App\Modules\Panel\System\Menu\Infrastructure\Repository\SqlMenuRepository;
+use App\Modules\Panel\System\Menu\Presentation\Api\MenuApiController;
+use App\Modules\Panel\System\Menu\Presentation\Block\NavigationMenuBlock;
+use App\Modules\Panel\System\Menu\Presentation\Block\SidebarMenuBlock;
+use App\Modules\Panel\System\Menu\Presentation\Twig\TwigMenuExtension;
+use App\Modules\Panel\Start\Notifications\Application\Service\ActiveNotificationFeedService;
+use App\Modules\Panel\Start\Notifications\Infrastructure\Repository\SqlNotificationFeedRepository;
+use App\Modules\Panel\Start\Notifications\Presentation\Block\NotificationBannerPluginBlock;
+use App\Modules\Panel\Start\Notifications\Presentation\Block\NotificationsBellPluginBlock;
+use App\Modules\Panel\Automation\Queue\Application\Service\UserBackgroundTaskFeedService;
+use App\Modules\Panel\Automation\Queue\Presentation\Block\TaskQueuePluginBlock;
+use App\Modules\Panel\System\LayoutWidgets\Presentation\Twig\CmsStudioTwigExtension;
+use App\Modules\Cms\Start\Settings\Presentation\Block\SafeCmsUrlTwigExtension;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PDO;
 use Psr\Container\ContainerInterface;
@@ -74,7 +76,7 @@ final readonly class TranslationAndMenuConfigurator
      *     appProfile?: string,
      *     permissionGuard?: ?PermissionGuard,
      *     permissionContextFactory?: ?PermissionContextFactory,
-     *     profileRepo?: ?\App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface,
+     *     profileRepo?: ?\App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface,
      *     session?: ?\Yiisoft\Session\SessionInterface,
      *     tierApiClient?: ?\App\Core\Api\Client\TierApiClientInterface
      * } $menuOptions Optional menu configuration parameters.
@@ -96,9 +98,9 @@ final readonly class TranslationAndMenuConfigurator
             : SecurityAndTemplateConfigurator::getActiveSession();
         $tierPrefix = AppTier::tryFromPrefix($prefix)?->prefix();
         $profileRepo = ($menuOptions['profileRepo'] ?? null)
-            instanceof \App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface
+            instanceof \App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface
             ? $menuOptions['profileRepo']
-            : new \App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository(
+            : new \App\Modules\Panel\Identity\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository(
                 $pdo,
                 tablePrefix: $tierPrefix
             );
@@ -167,7 +169,7 @@ final readonly class TranslationAndMenuConfigurator
                 )
             )
         );
-        $twig->addExtension(new \App\Modules\Mail\Presentation\Twig\TwigMailSanitizerExtension());
+        $twig->addExtension(new \App\Modules\Workspace\Desk\Emails\Presentation\Twig\TwigMailSanitizerExtension());
 
         $menuRepository = new SqlMenuRepository($pdo, $prefix, $appProfile);
         $this->menuApiController = new MenuApiController(
@@ -208,29 +210,40 @@ final readonly class TranslationAndMenuConfigurator
                 new NotificationBannerPluginBlock($resolveFeed(), $twig, $trans),
             NotificationsBellPluginBlock::class  => static fn(): NotificationsBellPluginBlock =>
                 new NotificationsBellPluginBlock($resolveFeed(), $twig, $trans),
+            TaskQueuePluginBlock::class          => static fn(): TaskQueuePluginBlock =>
+                new TaskQueuePluginBlock(new UserBackgroundTaskFeedService($pdo, $prefix), $twig, $trans),
             AiCopilotLauncherPluginBlock::class  => static fn(): AiCopilotLauncherPluginBlock =>
                 self::createAiCopilotBlock(
                     $pdo, $permissionGuard, $permissionContextFactory, $activeTier, $twig, $trans
                 ),
             \App\Core\Analytics\Presentation\Block\GoogleTagPluginBlock::class =>
                 static fn(): \App\Core\Analytics\Presentation\Block\GoogleTagPluginBlock =>
-                    new \App\Core\Analytics\Presentation\Block\GoogleTagPluginBlock(
-                        new \App\Core\Analytics\Application\Service\GoogleTagConfigResolver(
-                            new \App\Core\Analytics\Infrastructure\Repository\SqlTierGoogleTagSettingsProvider(
-                                $pdo,
-                                $activeTier,
-                                $prefix
-                            ),
-                            new \App\Core\Cms\Infrastructure\Repository\SqlRichMediaIntegrationRepository($pdo, $prefix)
-                        ),
-                        $twig
-                    ),
+                    self::createGoogleTagBlock($pdo, $activeTier, $prefix, $twig),
         ], $twig, $trans);
 
-        $this->registerPositionAndStorefrontExtensions($twig, $tierApiClient, $container, $prefix);
+        $this->registerPositionAndCmsExtensions($twig, $tierApiClient, $container, $prefix);
     }
 
-    private function registerPositionAndStorefrontExtensions(
+    private static function createGoogleTagBlock(
+        \PDO $pdo,
+        \App\Core\Tier\Domain\Model\AppTier $activeTier,
+        string $prefix,
+        TwigEnvironment $twig,
+    ): \App\Core\Analytics\Presentation\Block\GoogleTagPluginBlock {
+        return new \App\Core\Analytics\Presentation\Block\GoogleTagPluginBlock(
+            new \App\Core\Analytics\Application\Service\GoogleTagConfigResolver(
+                new \App\Core\Analytics\Infrastructure\Repository\SqlTierGoogleTagSettingsProvider(
+                    $pdo,
+                    $activeTier,
+                    $prefix
+                ),
+                new \App\Core\Cms\Infrastructure\Repository\SqlRichMediaIntegrationRepository($pdo, $prefix)
+            ),
+            $twig
+        );
+    }
+
+    private function registerPositionAndCmsExtensions(
         TwigEnvironment $twig,
         ?\App\Core\Api\Client\TierApiClientInterface $tierApiClient,
         \Psr\Container\ContainerInterface $container,
@@ -250,8 +263,8 @@ final readonly class TranslationAndMenuConfigurator
             $positionManager,
             $permExt instanceof \App\Core\Security\Twig\TwigPermissionExtension ? $permExt : null
         ));
-        if (!$twig->hasExtension(SafeStorefrontUrlTwigExtension::class)) {
-            $twig->addExtension(new SafeStorefrontUrlTwigExtension());
+        if (!$twig->hasExtension(SafeCmsUrlTwigExtension::class)) {
+            $twig->addExtension(new SafeCmsUrlTwigExtension());
         }
         if (!$twig->hasExtension(CmsStudioTwigExtension::class)) {
             $twig->addExtension(new CmsStudioTwigExtension());

@@ -20,8 +20,8 @@ use App\Core\Search\Domain\Model\SearchResultGroup;
 use App\Core\Search\Domain\Model\SearchResultSet;
 use App\Core\Search\Domain\Model\SearchSettings;
 use App\Core\Search\Domain\Repository\SearchRepositoryInterface;
-use App\Modules\Menu\Domain\Repository\MenuRepositoryInterface;
-use App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
+use App\Modules\Panel\System\Menu\Domain\Repository\MenuRepositoryInterface;
+use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
 use PDO;
 
 /**

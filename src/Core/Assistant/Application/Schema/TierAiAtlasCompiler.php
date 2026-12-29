@@ -14,6 +14,7 @@ use App\Core\Engine\Application\Query\Clause\Filter\RelativeDateFilterClauseBuil
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Model\UiTypeId;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
@@ -22,15 +23,11 @@ use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
- * Compiles and caches a compact, high-density System & Engine API Atlas for the active `$tier`
- * and conversing human user's `PermissionContext` (`< 0.1 ms` cached read, zero N+1 SQL).
- *
- * @package App\Core\Assistant\Application\Schema
+ * Compiles and caches a compact System & Engine API Atlas for the active `$tier` and `PermissionContext`.
  */
 final class TierAiAtlasCompiler implements ResettableCacheInterface
 {
     private const int MAX_MEMORY_ENTRIES = 64;
-    private const array TEMPORAL_UITYPES = [4001, 4002, 4003];
     private const array AUDIT_AND_PK_KEYS = [
         'id', 'created_at', 'updated_at', 'created_by', 'updated_by', 'special_access', 'owner',
     ];
@@ -55,10 +52,7 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
         );
     }
 
-    public static function resetMemoryState(): void
-    {
-        self::$memoryCache = [];
-    }
+    public static function resetMemoryState(): void { self::$memoryCache = []; }
 
     /** @return array<string, string> */
     public function resolveModuleRouteMap(AppTier $tier): array
@@ -71,12 +65,13 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
     {
         foreach ($rawFields as $f) {
             $key = strtolower(trim((string) ($f['field_key'] ?? '')));
-            $uiId = (int) ($f['uitype_id'] ?? 1001);
-            if ($key === '' || in_array($key, self::AUDIT_AND_PK_KEYS, true) || $uiId === 1005) {
+            $uiId = (int) ($f['uitype_id'] ?? UiTypeId::StringInput->value);
+            $isAutoOrSys = $key === '' || in_array($key, self::AUDIT_AND_PK_KEYS, true)
+                || $uiId === UiTypeId::Autonumber->value;
+            if ($isAutoOrSys) {
                 continue;
             }
-            $locked = (int) ($f['is_mandatory'] ?? 0) === 1
-                && (int) ($f['is_system'] ?? 0) === 1
+            $locked = (int) ($f['is_mandatory'] ?? 0) === 1 && (int) ($f['is_system'] ?? 0) === 1
                 && (int) ($f['is_readonly'] ?? 0) === 1;
             if ($locked && trim((string) ($f['default_value'] ?? '')) === '') {
                 return true;
@@ -273,10 +268,7 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
         );
     }
 
-    /**
-     * @param list<array<string, mixed>> $rawFields
-     * @return list<string>
-     */
+    /** @param list<array<string, mixed>> $rawFields @return list<string> */
     private function resolveModuleOperations(
         string $name, string $type, PermissionContext $ctx, AiHardPolicy $policy, array $rawFields = [],
     ): array {
@@ -301,10 +293,7 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
         return $ops;
     }
 
-    /**
-     * @param list<array<string, mixed>> $rawFields
-     * @return list<string>
-     */
+    /** @param list<array<string, mixed>> $rawFields @return list<string> */
     private function formatPermittedFields(
         string $moduleName, array $rawFields, PermissionContext $ctx, bool $isFocus,
     ): array {
@@ -326,8 +315,11 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
     /** @param array<string, mixed> $f */
     private function formatSingleFieldToken(string $key, array $f, bool $isFocus): string
     {
-        $uiId = (int) ($f['uitype_id'] ?? 1001);
-        $polyTargets = $uiId === 7008 ? $this->formatPolyTargetsSuffix((string) ($f['relation_module'] ?? '')) : '';
+        $uiId = (int) ($f['uitype_id'] ?? UiTypeId::StringInput->value);
+        $uiType = UiTypeId::tryFrom($uiId);
+        $polyTargets = $uiType === UiTypeId::RelationPolymorphic
+            ? $this->formatPolyTargetsSuffix((string) ($f['relation_module'] ?? ''))
+            : '';
         if ($isFocus) {
             $cleanLbl = trim(str_replace(['"', '[', ']', "\r", "\n"], '', (string) ($f['label'] ?? '')));
             $lblPart = $cleanLbl !== '' ? sprintf('("%s"%s)', $cleanLbl, $polyTargets) : $polyTargets;
@@ -338,7 +330,7 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
             return $key . ':poly' . $polyTargets;
         }
 
-        return (in_array($uiId, self::TEMPORAL_UITYPES, true) || str_ends_with($key, '_at')) ? ($key . ':date') : $key;
+        return (($uiType?->isTemporal() ?? false) || str_ends_with($key, '_at')) ? ($key . ':date') : $key;
     }
 
     private function formatPolyTargetsSuffix(string $rawRelMod): string

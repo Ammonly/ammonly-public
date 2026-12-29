@@ -84,7 +84,7 @@
     }
 
     function attachInventoryItemsIfPresent(payload) {
-        const invForm = document.querySelector('[id^="inventory-items-form-"]');
+        const invForm = document.querySelector('[id^="line-items-form-"]');
         if (!invForm) {
             return;
         }

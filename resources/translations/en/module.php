@@ -185,11 +185,8 @@ return [
     'Integer Number (INT)' => 'Integer Number (INT)',
     'integrations' => 'Integrations',
     'Integrations' => 'Integrations',
-    'inventory' => 'Inventory Settings',
-    'Inventory' => 'Inventory Settings',
     'Inventory of devices, serial numbers, warranty expiration, and purchase cost.' =>
         'Inventory of devices, serial numbers, warranty expiration, and purchase cost.',
-    'Inventory Settings' => 'Inventory Settings',
     'IT Assets' => 'IT Assets',
     'IT Hardware & Licenses' => 'IT Hardware & Licenses',
     'IT hardware and service suppliers, manufacturers, and brands catalog' =>
@@ -205,6 +202,9 @@ return [
     'License Plate' => 'License Plate',
     'Licenses' => 'Licenses',
     'Lifecycle & Access State' => 'Lifecycle & Access State',
+    'Line Items' => 'Line Items',
+    'Line Items Settings' => 'Line Items Settings',
+    'line_items' => 'Line Items Settings',
     'List (DataGrid Table)' => 'List (DataGrid Table)',
     'Live Module Summary & SQL DDL Preview' => 'Live Module Summary & SQL DDL Preview',
     'Logged work time of engineers and specialists on support tickets' =>
@@ -356,9 +356,9 @@ return [
     'settings_parameters' => 'Parameters',
     'Sharing' => 'Sharing',
     'Shipping Methods' => 'Shipping Methods',
-    'Shop (s_ prefix — eCommerce & Storefront)' => 'Shop (s_ prefix — eCommerce & Storefront)',
-    'Shop Inquiries' => 'Shop Inquiries',
+    'Shop (s_ prefix — eCommerce & Storefront)' => 'CMS (t3_ prefix — Content & eCommerce)',
+    'Shop Inquiries' => 'CMS Inquiries',
     'Shop Pages' => 'Pages',
-    'shop_complaints' => 'RMA Complaints',
-    'shop_digital_deliveries' => 'Digital Deliveries',
+    'cms_complaints' => 'RMA Complaints',
+    'cms_digital_deliveries' => 'Digital Deliveries',
 ];

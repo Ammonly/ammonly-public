@@ -7,12 +7,8 @@
 (function () {
     'use strict';
 
-    function clearDomNode(n) {
-        if (!n) return;
-        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
-        else if (n.replaceChildren) n.replaceChildren();
-        else n.textContent = "";
-    }
+    const dom = globalThis.AmmonlyDom;
+    const clearDomNode = (n) => { if (n) dom.clear(n); };
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const Catalog = globalThis.AmmonlyModuleWizardCatalog;
     const PICKLIST_TYPES = new Set([
@@ -25,9 +21,12 @@
     let sectionsState = [], fieldsState = [], metadataLoaded = false, activePresetKey = '';
     let availableUiTypes = Catalog ? Catalog.STARTER_UITYPES.slice() : [];
 
-    const escapeHtml = (str) => String(str ?? '')
-        .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+    const escapeHtml = (str) => {
+        if (globalThis.AmmonlyUtils?.escapeHtml) return globalThis.AmmonlyUtils.escapeHtml(str);
+        const box = { innerHTML: '' };
+        dom.setChildren(box, [String(str ?? '')]);
+        return box.innerHTML;
+    };
 
     async function ensureMetadataLoaded() {
         if (metadataLoaded) { return; }
@@ -66,7 +65,7 @@
     function renderTypeTiles(selectedType, onSelectType, onDoubleClick) {
         const grid = document.getElementById('mw-type-tiles-grid');
         if (!grid || !Catalog) { return; }
-        grid.innerHTML = Catalog.MODULE_TYPES.map((item) => {
+        dom.setSanitizedHtml(grid, Catalog.MODULE_TYPES.map((item) => {
             const isActive = item.type === selectedType;
             return `<div class="col-md-4">
                 <div class="uitype-tile uitype-tile--vertical h-100 p-3 ${isActive ? 'active' : ''}"
@@ -84,7 +83,7 @@
                     <div class="uitype-tile-desc">${escapeHtml(__t(item.desc))}</div>
                 </div>
             </div>`;
-        }).join('');
+        }).join(''));
 
         grid.querySelectorAll('[data-mw-type-tile]').forEach((tile) => {
             const choose = () => onSelectType(tile.getAttribute('data-mw-type-tile') || 'crud');
@@ -99,7 +98,7 @@
     function renderPresetButtons(onApplyPreset) {
         const container = document.getElementById('mw-presets-grid');
         if (!container || !Catalog) { return; }
-        container.innerHTML = Object.entries(Catalog.MODULE_PRESETS).map(([key, preset]) => {
+        dom.setSanitizedHtml(container, Object.entries(Catalog.MODULE_PRESETS).map(([key, preset]) => {
             const secCount = Array.isArray(preset.sections) ? preset.sections.length : 1;
             const fldCount = Array.isArray(preset.fields) ? preset.fields.length : 0;
             return `<div class="col-md-6">
@@ -119,7 +118,7 @@
                     </div>
                 </div>
             </div>`;
-        }).join('');
+        }).join(''));
 
         container.querySelectorAll('[data-mw-preset]').forEach((btn) => {
             const activate = () => {
@@ -140,12 +139,12 @@
     function renderQuickIcons(onSelectIcon) {
         const bar = document.getElementById('mw-quick-icons-bar');
         if (!bar || !Catalog) { return; }
-        bar.innerHTML = Catalog.QUICK_ICONS.map((icon) => `
+        dom.setSanitizedHtml(bar, Catalog.QUICK_ICONS.map((icon) => `
             <button type="button" class="btn btn-sm btn-outline-secondary py-0.5 px-1.5"
                     data-mw-quick-icon="${escapeHtml(icon)}"
                     title="${escapeHtml(icon)}" aria-label="${escapeHtml(icon)}">
                 <i class="bi ${escapeHtml(icon)}" aria-hidden="true"></i>
-            </button>`).join('');
+            </button>`).join(''));
         bar.querySelectorAll('[data-mw-quick-icon]').forEach((btn) => {
             btn.addEventListener('click', () => onSelectIcon(btn.getAttribute('data-mw-quick-icon') || 'bi-box-seam'));
         });
@@ -154,20 +153,19 @@
     function renderPresetSectionPills() {
         const bar = document.getElementById('mw-preset-sections-bar');
         if (!bar || !Catalog) { return; }
-        bar.innerHTML = Catalog.PRESET_SECTIONS.map((sec) => `
+        dom.setSanitizedHtml(bar, Catalog.PRESET_SECTIONS.map((sec) => `
             <button type="button" class="btn btn-sm btn-ghost-secondary py-0.5 px-1.5 fs-7 border"
                     data-mw-add-preset-sec="${escapeHtml(sec.name)}" data-mw-add-preset-icon="${escapeHtml(sec.icon)}">
                 <i class="bi ${escapeHtml(sec.icon)} text-primary me-1" aria-hidden="true"></i>
                 <span>+ ${escapeHtml(__t(sec.name))}</span>
-            </button>`).join('');
+            </button>`).join(''));
         bar.querySelectorAll('[data-mw-add-preset-sec]').forEach((btn) => {
             btn.addEventListener('click', () => {
                 const name = __t(btn.getAttribute('data-mw-add-preset-sec') || 'New Section');
                 const icon = btn.getAttribute('data-mw-add-preset-icon') || 'bi-info-circle';
                 if (!sectionsState.some((s) => s.name.toLowerCase() === name.toLowerCase())) {
                     sectionsState.push({ name, icon, order: sectionsState.length + 1 });
-                    renderSectionsTable();
-                    renderFieldsTable();
+                    renderSectionsTable(); renderFieldsTable();
                 }
             });
         });
@@ -178,7 +176,7 @@
         const badge = document.getElementById('mw-sections-count');
         if (badge) { badge.textContent = String(sectionsState.length); }
         if (!tbody) { return; }
-        tbody.innerHTML = sectionsState.map((sec, idx) => `
+        dom.setSanitizedHtml(tbody, sectionsState.map((sec, idx) => `
             <tr data-sec-idx="${idx}">
                 <td><input type="text" class="form-control form-control-sm mw-sec-name-input"
                            value="${escapeHtml(sec.name)}" placeholder="${escapeHtml(__t('Section title'))}"></td>
@@ -193,7 +191,7 @@
                         <i class="bi bi-trash" aria-hidden="true"></i>
                     </button>
                 </td>
-            </tr>`).join('');
+            </tr>`).join(''));
 
         tbody.querySelectorAll('tr[data-sec-idx]').forEach((row) => {
             const idx = Number.parseInt(row.getAttribute('data-sec-idx') || '0', 10);
@@ -237,7 +235,7 @@
         if (badge) { badge.textContent = String(fieldsState.length); }
         if (!tbody) { return; }
         const secOptions = sectionsState.map((s) => s.name);
-        tbody.innerHTML = fieldsState.map((fld, idx) => {
+        dom.setSanitizedHtml(tbody, fieldsState.map((fld, idx) => {
             const uOpts = availableUiTypes.map((u) =>
                 `<option value="${escapeHtml(u.name)}" ${u.name === fld.uitype_name ? 'selected' : ''}>`
                 + `${escapeHtml(__t(u.label))}</option>`
@@ -274,7 +272,7 @@
                     </button>
                 </td>
             </tr>`;
-        }).join('');
+        }).join(''));
 
         bindFieldRowEvents(tbody);
     }
@@ -282,33 +280,26 @@
     function bindFieldRowEvents(tbody) {
         tbody.querySelectorAll('tr[data-fld-idx]').forEach((row) => {
             const idx = Number.parseInt(row.getAttribute('data-fld-idx') || '0', 10);
-            const keyInp = row.querySelector('.mw-fld-key');
-            const lblInp = row.querySelector('.mw-fld-label');
+            const keyInp = row.querySelector('.mw-fld-key'), lblInp = row.querySelector('.mw-fld-label');
             lblInp?.addEventListener('input', (e) => {
                 fieldsState[idx].label = e.target.value;
                 if (!fieldsState[idx].keyTouched && keyInp && Catalog) {
                     const slug = Catalog.slugifyKey(e.target.value);
-                    fieldsState[idx].field_key = slug;
-                    keyInp.value = slug;
+                    fieldsState[idx].field_key = slug; keyInp.value = slug;
                 }
             });
             lblInp?.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    addEmptyFieldRow();
-                }
+                if (e.key === 'Enter') { e.preventDefault(); addEmptyFieldRow(); }
             });
             keyInp?.addEventListener('input', (e) => {
                 fieldsState[idx].keyTouched = true;
                 fieldsState[idx].field_key = Catalog ? Catalog.slugifyKey(e.target.value) : e.target.value.trim();
             });
             row.querySelector('.mw-fld-uitype')?.addEventListener('change', (e) => {
-                fieldsState[idx].uitype_name = e.target.value;
-                renderFieldsTable();
+                fieldsState[idx].uitype_name = e.target.value; renderFieldsTable();
             });
             row.querySelector('.mw-fld-options')?.addEventListener('input', (e) => {
-                fieldsState[idx].options = String(e.target.value || '')
-                    .split(',').map((s) => s.trim()).filter(Boolean);
+                fieldsState[idx].options = String(e.target.value || '').split(',').map((s) => s.trim()).filter(Boolean);
             });
             row.querySelector('.mw-fld-rel')?.addEventListener('input', (e) => {
                 fieldsState[idx].relation_module = e.target.value.trim();
@@ -320,8 +311,7 @@
                 fieldsState[idx].is_mandatory = Boolean(e.target.checked);
             });
             row.querySelector('.mw-btn-remove-fld')?.addEventListener('click', () => {
-                fieldsState.splice(idx, 1);
-                renderFieldsTable();
+                fieldsState.splice(idx, 1); renderFieldsTable();
             });
         });
     }

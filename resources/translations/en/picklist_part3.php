@@ -121,6 +121,7 @@ return [
     'Mini-Cart Indicator' => 'Mini-Cart Indicator',
     'Scheduled Notifications Banner' => 'Scheduled Notifications Banner',
     'Notifications Bell' => 'Notifications Bell',
+    'Task Queue Button' => 'Task Queue Button',
     'Featured Products Grid' => 'Featured Products Grid',
     'Categories Tree' => 'Categories Tree',
     'Latest Articles List' => 'Latest Articles List',

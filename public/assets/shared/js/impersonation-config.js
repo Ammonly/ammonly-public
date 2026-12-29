@@ -55,14 +55,14 @@
 
             try {
                 const activeTier = container.dataset.activeTier || "panel";
-                const basePath = document.body?.dataset?.basePath || "";
                 const params = new URLSearchParams({
                     q: term,
                     limit: "15",
                     context: activeContext,
                     tier: activeTier,
                 });
-                const searchUrl = `${basePath}/system/impersonation/search-users?${params.toString()}`;
+                const rawPath = `/system/impersonation/search-users?${params.toString()}`;
+                const searchUrl = globalThis.AmmonlyUtils?.prefixPath?.(rawPath) || rawPath;
                 const response = await globalThis.AmmonlyApiClient.raw(searchUrl, {
                     headers: { Accept: "application/json" },
                 });
@@ -117,13 +117,14 @@
             }
 
             button.addEventListener("click", () => {
-                const basePath = document.body?.dataset?.basePath || "";
+                const impBase = globalThis.AmmonlyUtils?.prefixPath?.("/system/impersonation")
+                    || "/system/impersonation";
                 const queryParts = ["user_id=" + encodeURIComponent(u.id)];
                 if (activeContext) {
                     queryParts.push("context=" + encodeURIComponent(activeContext));
                 }
-                const targetUrl = `${basePath}/system/impersonation?` + queryParts.join("&");
-                globalThis.AmmonlySafeRedirector.safeRedirect(targetUrl, `${basePath}/system/impersonation`);
+                const targetUrl = `${impBase}?` + queryParts.join("&");
+                globalThis.AmmonlySafeRedirector.safeRedirect(targetUrl, impBase);
             });
 
             return button;

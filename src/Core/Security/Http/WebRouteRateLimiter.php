@@ -11,6 +11,9 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Security\Path\SafeStoragePathResolver;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Shared\Infrastructure\Config\InstanceConfigPaths;
 use App\Shared\Infrastructure\Filesystem\SafeDirectory;
 use App\Shared\Infrastructure\Filesystem\SafeFile;
@@ -112,8 +115,17 @@ final class WebRouteRateLimiter implements ResettableCacheInterface
         ?ClientIpResolver $ipResolver = null,
     ): ?ResponseInterface {
         $ip = ($ipResolver ?? ClientIpResolver::fromEnvironment())->resolve($request);
+        $tierPrefix = self::resolveRequestTierPrefix($request);
 
-        return self::checkKeyOrReject($responseFactory, $scope, $ip, $limit, $windowSeconds, $jsonResponse);
+        return self::checkKeyOrReject(
+            $responseFactory,
+            $scope,
+            $ip,
+            $limit,
+            $windowSeconds,
+            $jsonResponse,
+            $tierPrefix
+        );
     }
 
     /**
@@ -126,8 +138,10 @@ final class WebRouteRateLimiter implements ResettableCacheInterface
         int $limit,
         int $windowSeconds = 60,
         bool $jsonResponse = false,
+        ?string $tierPrefix = null,
     ): ?ResponseInterface {
-        $key = $scope . ':' . $bucketKey;
+        $resolvedPrefix = self::normalizeTierPrefix($tierPrefix);
+        $key = $resolvedPrefix . ':' . $scope . ':' . $bucketKey;
         $now = time();
         $effectiveWindow = max(1, $windowSeconds);
 
@@ -140,6 +154,62 @@ final class WebRouteRateLimiter implements ResettableCacheInterface
         return self::isExceededViaPersistentOrMemoryBucket($key, $now, $limit, $effectiveWindow)
             ? self::createExceededResponse($responseFactory, $windowSeconds, $jsonResponse)
             : null;
+    }
+
+    private static function resolveRequestTierPrefix(ServerRequestInterface $request): string
+    {
+        foreach (['active_tier', 'app_tier', 'request_tier', 'tier', 'scope_tier'] as $attrKey) {
+            $attr = $request->getAttribute($attrKey);
+            if ($attr instanceof AppTier) {
+                return $attr->prefix();
+            }
+            if (is_string($attr) && trim($attr) !== '') {
+                $tier = AppTier::tryFromProfile(trim($attr));
+                if ($tier !== null) {
+                    return $tier->prefix();
+                }
+            }
+        }
+
+        $uriPath = $request->getUri()->getPath();
+        $fromPath = self::matchTierFromRequestPath($uriPath);
+
+        return $fromPath !== null
+            ? $fromPath->prefix()
+            : (new TierPrefixResolver())->resolvePrefix($uriPath);
+    }
+
+    private static function matchTierFromRequestPath(string $rawPath): ?AppTier
+    {
+        $path = '/' . ltrim($rawPath, '/');
+        foreach (AppTier::cases() as $candidate) {
+            $folder = $candidate->folderName();
+            if (
+                $path === '/' . $folder
+                || str_starts_with($path, '/' . $folder . '/')
+                || $path === '/api/v1/' . $folder
+                || str_starts_with($path, '/api/v1/' . $folder . '/')
+                || $path === '/htmx/' . $folder
+                || str_starts_with($path, '/htmx/' . $folder . '/')
+            ) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private static function normalizeTierPrefix(?string $tierPrefix): string
+    {
+        $trimmed = strtolower(trim((string) ($tierPrefix ?? '')));
+        if ($trimmed !== '') {
+            $normalized = rtrim($trimmed, '_') . '_';
+            if (TierRegistry::isValidPrefix($normalized) || preg_match('/^t[1-9]\d*_$/', $normalized) === 1) {
+                return $normalized;
+            }
+        }
+
+        return (new TierPrefixResolver())->resolvePrefix();
     }
 
     private static function isApcuActive(): bool

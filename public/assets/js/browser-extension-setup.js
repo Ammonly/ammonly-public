@@ -11,9 +11,7 @@
     const __t = (key, fallback) => (root.AmmonlyUtils?.t || root.t)?.(key) ?? fallback ?? key;
     const notifyToast = (type, msg) => (root.AmmonlyUtils?.showToast || root.showToast)?.(type, msg);
     const apiUrl = (path) => (root.AmmonlyUtils?.prefixPath ? root.AmmonlyUtils.prefixPath(path) : path);
-    const readCsrf = () => root.AmmonlyUtils?.getCsrfToken?.()
-        || document.querySelector('meta[name="csrf-token"]')?.getAttribute("content")
-        || "";
+    const readCsrf = () => root.AmmonlyUtils?.getCsrfToken?.() || (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "");
     let liveHandshakeToken = "";
 
     function sanitizeDownloadPath(rawUrl) {
@@ -24,7 +22,7 @@
             return root.AmmonlySafeRedirector.sanitizeUrl(prefixed, "#");
         }
         const safeRe = new RegExp(
-            "^(?:\\/(?:crm|helpdesk))?\\/api\\/v1\\/user\\/browser-extension\\/"
+            "^(?:\\/[a-z][a-z0-9_-]{1,31})?\\/api\\/v1\\/user\\/browser-extension\\/"
             + "(?:download\\/[a-f\\d]{32}|xpi(?:\\?download=1)?)$"
         );
         return safeRe.test(prefixed) ? prefixed : "#";

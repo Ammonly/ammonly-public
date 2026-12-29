@@ -51,8 +51,11 @@
         if (textEl) {
             textEl.textContent = `${percent}% (${translated}/${total})`;
         } else if (elements.statsBadge) {
-            elements.statsBadge.innerHTML = `<i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>`
-                + `<span>${percent}% (${translated}/${total})</span>`;
+            const dom = globalThis.AmmonlyDom;
+            dom.setChildren(elements.statsBadge, [
+                dom.icon("bi bi-check-circle-fill me-1"),
+                dom.el("span", "", [`${percent}% (${translated}/${total})`]),
+            ]);
         }
 
         if (elements.statsBadge) {
@@ -227,13 +230,12 @@
         }
 
         if (items.length === 0) {
-            elements.tbody.innerHTML = `
-                <tr>
-                    <td colspan="3" class="text-center py-5 text-secondary">
-                        <i class="bi bi-inbox fs-2 opacity-50 d-block mb-1"></i>
-                        ${__t("No translations found matching the criteria.")}
-                    </td>
-                </tr>`;
+            globalThis.AmmonlyDom.emptyState(elements.tbody, {
+                colSpan: 3,
+                icon: "bi bi-inbox fs-2 opacity-50 d-block mb-1",
+                message: __t("No translations found matching the criteria."),
+                className: "text-center py-5 text-secondary",
+            });
             return;
         }
 

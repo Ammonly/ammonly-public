@@ -3,9 +3,7 @@
 /** @file profile-matrix-renderer.js — Profile Permission Matrix DOM renderers. */
 (function () {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    const escapeHtml = (s) => globalThis.AmmonlyUtils?.escapeHtml?.(s) ?? String(s ?? "")
-        .replaceAll("&", "&amp;").replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+    const escapeHtml = (s) => globalThis.AmmonlyUtils.escapeHtml(s);
     const cssEsc = (v) => (globalThis.CSS?.escape ? globalThis.CSS.escape(String(v)) : String(v));
     const SECTION_HEAD_CONFIG = {
         client: {
@@ -35,14 +33,14 @@
         const btnIdAttr = conf.btnIdAttr;
         const badgeCls = conf.badgeClass;
         const btnCls = conf.btnClass;
-        tr.innerHTML = `
+        globalThis.AmmonlyDom.setSanitizedHtml(tr, `
             <td colspan="6" class="py-2.5 px-3">
                 <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
                     <div class="d-flex align-items-center gap-2">
                         <i class="bi ${escapeHtml(conf.icon)} fs-5" aria-hidden="true"></i>
                         <span class="fw-bold text-body fs-6">${escapeHtml(conf.title)}</span>
                         <span class="badge ${badgeCls} rounded-pill font-monospace">
-                            ${Number(count)} ${__t("modules")}
+                            ${Number(count)} ${escapeHtml(__t("modules"))}
                         </span>
                     </div>
                     <div class="d-flex align-items-center gap-2">
@@ -58,11 +56,11 @@
                                 data-scope="${escapeHtml(scope)}"
                                 aria-label="${escapeHtml(conf.enableTitle)}" title="${escapeHtml(conf.enableTitle)}">
                             <i class="bi bi-check-circle me-1" aria-hidden="true"></i>
-                            <span>${__t("Enable section")}</span>
+                            <span>${escapeHtml(__t("Enable section"))}</span>
                         </button>
                     </div>
                 </div>
-            </td>`;
+            </td>`);
         tbody.appendChild(tr);
     }
     function buildCrudCheckbox(mod, action, label, mfaKey = "") {
@@ -265,11 +263,11 @@
             ? `<div class="tab-pane fade${actPaneCls}" id="pane-actions-${safeModName}" role="tabpanel">${
                 renderModuleActionsList(mod)
             }</div>` : "";
-        trFields.innerHTML = `<td colspan="6" class="profiles-matrix__fields-cell">
+        globalThis.AmmonlyDom.setSanitizedHtml(trFields, `<td colspan="6" class="profiles-matrix__fields-cell">
             <div id="${escapeHtml(targetId)}" class="collapse"><div class="profiles-matrix__fields-wrapper">
                 <ul class="nav nav-tabs nav-tabs-sm border-bottom mb-2.5" role="tablist">
                     ${fieldsTabHtml}${actionsTabHtml}</ul>
-                <div class="tab-content">${fieldsPaneHtml}${actionsPaneHtml}</div></div></div></td>`;
+                <div class="tab-content">${fieldsPaneHtml}${actionsPaneHtml}</div></div></div></td>`);
         const collapseDiv = trFields.querySelector(`#${cssEsc(targetId)}`);
         if (collapseDiv) {
             collapseDiv.addEventListener("show.bs.collapse", () => {
@@ -304,7 +302,7 @@
             ? '<span class="badge bg-secondary-subtle text-secondary small px-1.5 py-0.5">Non-CRUD</span>'
             : "";
 
-        tr.innerHTML = `
+        globalThis.AmmonlyDom.setSanitizedHtml(tr, `
             <td class="ps-3 py-1 text-nowrap profiles-matrix__col-name">
                 <div class="d-flex align-items-center gap-2">
                     <i class="${escapeHtml(mod.icon_class || 'bi bi-folder')} text-primary fs-5" aria-hidden="true"></i>
@@ -319,7 +317,7 @@
             <td class="text-center py-1 profiles-matrix__col-checkbox">${createHtml}</td>
             <td class="text-center py-1 profiles-matrix__col-checkbox">${editHtml}</td>
             <td class="text-center py-1 profiles-matrix__col-checkbox">${deleteHtml}</td>
-            <td class="pe-3 py-1 text-end profiles-matrix__col-expand">${expandHtml}</td>`;
+            <td class="pe-3 py-1 text-end profiles-matrix__col-expand">${expandHtml}</td>`);
 
         tbody.appendChild(tr);
         if (isCrud || actionCount > 0) {
@@ -332,18 +330,18 @@
         const trHeader = document.createElement("tr");
         trHeader.className = `profiles-matrix__section-header profiles-matrix__section-header--${sectionKey}`;
         trHeader.dataset.sectionScope = sectionKey;
-        trHeader.innerHTML = `
+        globalThis.AmmonlyDom.setSanitizedHtml(trHeader, `
             <td colspan="6" class="py-2.5 px-3 bg-body-tertiary border-top">
                 <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
                     <div class="d-flex align-items-center gap-2">
                         <i class="${escapeHtml(icon)} ${escapeHtml(iconColor)} fs-5" aria-hidden="true"></i>
                         <span class="fw-bold text-body fs-6">${escapeHtml(title)}</span>
                         <span class="badge ${badgeClass} rounded-pill font-monospace">
-                            ${Number(actions.length)} ${__t("actions")}
+                            ${Number(actions.length)} ${escapeHtml(__t("actions"))}
                         </span>
                     </div>
                 </div>
-            </td>`;
+            </td>`);
         tbody.appendChild(trHeader);
         const trBody = document.createElement("tr");
         trBody.className = `profiles-matrix__${sectionKey}-row`;
@@ -351,10 +349,10 @@
         const cardsHtml = actions.map((act) =>
             renderActionCard(act, icon, iconColor, moduleName, sectionKey)
         ).join("");
-        trBody.innerHTML = `
+        globalThis.AmmonlyDom.setSanitizedHtml(trBody, `
             <td colspan="6" class="p-3 bg-body-tertiary border-bottom">
                 <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-2">${cardsHtml}</div>
-            </td>`;
+            </td>`);
         tbody.appendChild(trBody);
     }
 

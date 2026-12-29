@@ -102,7 +102,7 @@ final readonly class ImportedTemplateDatabasePersister
                 . '`twig_template` = :main, `login_twig_template` = :login, `component_twig_template` = :comp, '
                 . '`error_twig_template` = :err, `sticky_header` = :sticky, `fluid_container` = :fluid, '
                 . '`color_primary` = :cprim, `style_config_json` = :style, `params_schema_json` = :schema, '
-                . '`layout_json` = :layout, `description` = :desc, `updated_by` = :uid, `is_active` = 1, '
+                . '`layout_json` = :layout, `description` = :desc, `updated_by` = :uid, '
                 . '`special_access` = 1 WHERE `code` = :code'
             );
             $upd->execute($params);
@@ -115,9 +115,9 @@ final readonly class ImportedTemplateDatabasePersister
             . '`twig_template`, `login_twig_template`, `component_twig_template`, `error_twig_template`, '
             . '`sticky_header`, `fluid_container`, `color_primary`, `style_config_json`, '
             . '`params_schema_json`, `layout_json`, `description`, `widgets_enabled`, `is_default`, '
-            . '`is_active`, `special_access`, `owner`, `created_by`) VALUES ('
+            . '`special_access`, `owner`, `created_by`) VALUES ('
             . ':name, :code, \'tier_shell\', :pkg, :ver, :main, :login, :comp, :err, :sticky, :fluid, '
-            . ':cprim, :style, :schema, :layout, :desc, 1, 0, 1, 1, :uid, :uid_c)'
+            . ':cprim, :style, :schema, :layout, :desc, 1, 0, 1, :uid, :uid_c)'
         );
         $ins->execute($params + [':uid_c' => $safeUid]);
 

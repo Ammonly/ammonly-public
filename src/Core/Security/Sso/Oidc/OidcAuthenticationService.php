@@ -12,7 +12,7 @@ use App\Core\Security\Sso\Domain\Model\FederatedIdentityClaims;
 use App\Core\Security\Sso\Domain\Model\SsoProtocol;
 use App\Core\Security\Sso\Domain\Model\SsoProviderConfig;
 use App\Core\Security\Sso\Domain\Repository\SsoAuthStateRepositoryInterface;
-use App\Modules\Integrations\Infrastructure\Security\SsrfProtectionClientInterface;
+use App\Modules\Panel\Automation\Integrations\Infrastructure\Security\SsrfProtectionClientInterface;
 use App\Shared\Http\SafeUriParser;
 use RuntimeException;
 use UnexpectedValueException;

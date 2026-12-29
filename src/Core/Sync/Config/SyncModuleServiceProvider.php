@@ -11,35 +11,35 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Sync\Application\Handler\{
-    ShopCartSyncTargetHandler, ShopErpMirrorSyncTargetHandler, ShopInquirySyncTargetHandler,
-    ShopNewsletterSyncTargetHandler, ShopOrderSyncTargetHandler, ShopReviewSyncTargetHandler,
+    CmsCartSyncTargetHandler, CmsErpMirrorSyncTargetHandler, CmsInquirySyncTargetHandler,
+    CmsNewsletterSyncTargetHandler, CmsOrderSyncTargetHandler, CmsReviewSyncTargetHandler,
 };
 use App\Core\Sync\Application\Listener\SyncRecordLifecycleListener;
 use App\Core\Sync\Application\Service\{
-    CrmIdentityResolverService, HelpdeskUserProvisioningService, ShopOrderCrmSyncService,
-    ShopSyncOutboxService, SyncActorRegistryService, SyncChangeJournalService, SyncEligibilityGuard,
+    WorkspaceIdentityResolverService, CmsOrderWorkspaceSyncService,
+    CmsSyncOutboxService, SyncActorRegistryService, SyncChangeJournalService, SyncEligibilityGuard,
     SyncHandlerRegistry, SyncIdentityOwnershipBridgeService, SyncOrchestratorService,
-    SyncOrchestratorServiceInterface, SyncPayloadTransformer, SyncQueueProcessor,
+    SyncApiExecutionService, SyncOrchestratorServiceInterface, SyncPayloadTransformer, SyncQueueProcessor,
     SyncRecordIdMapperService, WorkflowNewsletterSyncService,
 };
 use App\Core\Sync\Application\Task\SyncQueueWorkerTask;
 use App\Core\Sync\Domain\Repository\{
-    DeclarativeSyncCatalogReaderInterface, RecordSyncAuditRepositoryInterface, ShopOrderSyncRepositoryInterface,
-    ShopSyncOutboxRepositoryInterface, SyncActorRepositoryInterface, SyncAuditRepositoryInterface,
+    DeclarativeSyncCatalogReaderInterface, RecordSyncAuditRepositoryInterface, CmsOrderSyncRepositoryInterface,
+SyncActorRepositoryInterface, SyncAuditRepositoryInterface,
     SyncChangeJournalRepositoryInterface, SyncIdentityMapRepositoryInterface,
     SyncIdentityOwnershipRepositoryInterface, SyncProfileRepositoryInterface, SyncQueueRepositoryInterface,
-    SyncTopologyRepositoryInterface, TicketEmailSyncRepositoryInterface, WorkflowCrossTierRepositoryInterface,
+    SyncTopologyRepositoryInterface, WorkflowCrossTierRepositoryInterface,
     WorkflowNewsletterSyncRepositoryInterface,
 };
-use App\Core\Sync\Domain\Service\{ShopOrderCrmPayloadBuilder, ShopOrderStatusSyncMapper};
+use App\Core\Sync\Domain\Service\{CmsOrderWorkspacePayloadBuilder, CmsOrderStatusSyncMapper};
 use App\Core\Sync\Infrastructure\Client\ClusterSyncPeerClientFactory;
 use App\Core\Sync\Infrastructure\Repository\{
-    HttpShopOrderSyncRepository, HttpWorkflowNewsletterSyncRepository, SqlNewsletterSystemSyncRepository,
-    SqlRecordSyncAuditRepository, SqlShopCustomerSyncHelper, SqlShopOrderSyncRepository,
-    SqlShopSyncOutboxRepository, SqlSyncActorRepository, SqlSyncAuditRepository,
+    HttpCmsOrderSyncRepository, HttpWorkflowNewsletterSyncRepository, SqlNewsletterSystemSyncRepository,
+    SqlRecordSyncAuditRepository, SqlCmsCustomerSyncHelper, SqlCmsOrderSyncRepository,
+SqlSyncActorRepository, SqlSyncAuditRepository,
     SqlSyncChangeJournalRepository, SqlSyncIdentityMapRepository, SqlSyncIdentityOwnershipRepository,
     SqlSyncProfileRepository, SqlSyncQueueRepository, SqlSyncTopologyRepository,
-    SqlTicketEmailSyncRepository, SqlWorkflowCrossTierRepository, SqlWorkflowNewsletterSyncRepository,
+    SqlWorkflowCrossTierRepository, SqlWorkflowNewsletterSyncRepository,
 };
 use App\Core\Sync\Presentation\Api\SyncApiController;
 use App\Core\Sync\Presentation\Cli\{SyncQueueWorkerConsoleCommand, SyncRecordConsoleCommand};
@@ -63,7 +63,7 @@ final class SyncModuleServiceProvider implements ServiceProviderInterface
         return array_merge(
             $this->getRepositoryDefinitions(),
             $this->getDomainAndApplicationServiceDefinitions(),
-            ShopSalesSyncDefinitions::getDefinitions(),
+            CmsSalesSyncDefinitions::getDefinitions(),
             $this->getPresentationAndWorkerDefinitions()
         );
     }
@@ -105,16 +105,6 @@ final class SyncModuleServiceProvider implements ServiceProviderInterface
                 => new SqlSyncQueueRepository($pdo),
             SyncQueueRepositoryInterface::class => static fn(ContainerInterface $c): SyncQueueRepositoryInterface
                 => $c->get(SqlSyncQueueRepository::class),
-            SqlShopSyncOutboxRepository::class => static fn(PDO $pdo): SqlShopSyncOutboxRepository
-                => new SqlShopSyncOutboxRepository($pdo),
-            ShopSyncOutboxRepositoryInterface::class => static fn(
-                ContainerInterface $c
-            ): ShopSyncOutboxRepositoryInterface => $c->get(SqlShopSyncOutboxRepository::class),
-            SqlTicketEmailSyncRepository::class => static fn(PDO $pdo): SqlTicketEmailSyncRepository
-                => new SqlTicketEmailSyncRepository($pdo),
-            TicketEmailSyncRepositoryInterface::class => static fn(
-                ContainerInterface $c
-            ): TicketEmailSyncRepositoryInterface => $c->get(SqlTicketEmailSyncRepository::class),
             SqlSyncIdentityOwnershipRepository::class => static fn(PDO $pdo): SqlSyncIdentityOwnershipRepository
                 => new SqlSyncIdentityOwnershipRepository($pdo),
             SyncIdentityOwnershipRepositoryInterface::class => static fn(
@@ -132,25 +122,26 @@ final class SyncModuleServiceProvider implements ServiceProviderInterface
             ): WorkflowCrossTierRepositoryInterface => $c->get(SqlWorkflowCrossTierRepository::class),
             ClusterSyncPeerClientFactory::class => static fn(): ClusterSyncPeerClientFactory
                 => new ClusterSyncPeerClientFactory(),
-            CrmIdentityResolverService::class => static function (ContainerInterface $c): CrmIdentityResolverService {
-                $peerFactory = $c->get(ClusterSyncPeerClientFactory::class);
-                return new CrmIdentityResolverService(
-                    $c->has(PDO::class) ? $c->get(PDO::class) : null,
-                    $peerFactory->createOptionalForTier(AppTier::from('crm')),
-                    $c->has(PDO::class) ? $c->get(SyncIdentityMapRepositoryInterface::class) : null
-                );
-            },
-            SqlShopCustomerSyncHelper::class => static fn(ContainerInterface $c): SqlShopCustomerSyncHelper
-                => new SqlShopCustomerSyncHelper($c->get(PDO::class), $c->get(CrmIdentityResolverService::class)),
-            SqlShopOrderSyncRepository::class => static fn(ContainerInterface $c): SqlShopOrderSyncRepository
-                => new SqlShopOrderSyncRepository($c->get(PDO::class), $c->get(SqlShopCustomerSyncHelper::class)),
-            ShopOrderSyncRepositoryInterface::class =>
-                static function (ContainerInterface $c): ShopOrderSyncRepositoryInterface {
+            WorkspaceIdentityResolverService::class =>
+                static function (ContainerInterface $c): WorkspaceIdentityResolverService {
                     $peerFactory = $c->get(ClusterSyncPeerClientFactory::class);
-                    return new HttpShopOrderSyncRepository(
-                        $c->get(SqlShopOrderSyncRepository::class),
-                        $peerFactory->createOptionalForTier(AppTier::from('crm')),
-                        $peerFactory->createOptionalForTier(AppTier::from('shop'))
+                    return new WorkspaceIdentityResolverService(
+                        $c->has(PDO::class) ? $c->get(PDO::class) : null,
+                        $peerFactory->createOptionalForTier(AppTier::from('workspace')),
+                        $c->has(PDO::class) ? $c->get(SyncIdentityMapRepositoryInterface::class) : null
+                    );
+                },
+            SqlCmsCustomerSyncHelper::class => static fn(ContainerInterface $c): SqlCmsCustomerSyncHelper
+                => new SqlCmsCustomerSyncHelper($c->get(PDO::class), $c->get(WorkspaceIdentityResolverService::class)),
+            SqlCmsOrderSyncRepository::class => static fn(ContainerInterface $c): SqlCmsOrderSyncRepository
+                => new SqlCmsOrderSyncRepository($c->get(PDO::class), $c->get(SqlCmsCustomerSyncHelper::class)),
+            CmsOrderSyncRepositoryInterface::class =>
+                static function (ContainerInterface $c): CmsOrderSyncRepositoryInterface {
+                    $peerFactory = $c->get(ClusterSyncPeerClientFactory::class);
+                    return new HttpCmsOrderSyncRepository(
+                        $c->get(SqlCmsOrderSyncRepository::class),
+                        $peerFactory->createOptionalForTier(AppTier::from('workspace')),
+                        $peerFactory->createOptionalForTier(AppTier::from('cms'))
                     );
                 },
             SqlWorkflowNewsletterSyncRepository::class => static fn(PDO $pdo): SqlWorkflowNewsletterSyncRepository
@@ -169,14 +160,14 @@ final class SyncModuleServiceProvider implements ServiceProviderInterface
         $sysClient = $c->has(\App\Core\Api\Client\TierApiClientInterface::class)
             ? $c->get(\App\Core\Api\Client\TierApiClientInterface::class)
             : null;
-        [$crmUrl] = $peerFactory->resolveEndpointAndToken(AppTier::from('crm'));
-        [$shopUrl] = $peerFactory->resolveEndpointAndToken(AppTier::from('shop'));
+        [$crmUrl] = $peerFactory->resolveEndpointAndToken(AppTier::from('workspace'));
+        [$shopUrl] = $peerFactory->resolveEndpointAndToken(AppTier::from('cms'));
         $crmClient = $sysClient !== null && $crmUrl !== ''
             ? $sysClient
-            : $peerFactory->createOptionalForTier(AppTier::from('crm'));
+            : $peerFactory->createOptionalForTier(AppTier::from('workspace'));
         $shopClient = $sysClient !== null && $shopUrl !== ''
             ? $sysClient
-            : $peerFactory->createOptionalForTier(AppTier::from('shop'));
+            : $peerFactory->createOptionalForTier(AppTier::from('cms'));
 
         return new HttpWorkflowNewsletterSyncRepository(
             $c->get(SqlWorkflowNewsletterSyncRepository::class),
@@ -190,22 +181,22 @@ final class SyncModuleServiceProvider implements ServiceProviderInterface
     private function getDomainAndApplicationServiceDefinitions(): array
     {
         return [
-            ShopSyncOutboxService::class => static fn(ContainerInterface $c): ShopSyncOutboxService
-                => new ShopSyncOutboxService(
-                    $c->get(ShopSyncOutboxRepositoryInterface::class),
+            CmsSyncOutboxService::class => static fn(ContainerInterface $c): CmsSyncOutboxService
+                => new CmsSyncOutboxService(
+                    null,
                     $c->has(PDO::class) ? $c->get(PDO::class) : null
                 ),
-            ShopOrderStatusSyncMapper::class => static fn(ContainerInterface $c): ShopOrderStatusSyncMapper
-                => new ShopOrderStatusSyncMapper($c->get(DeclarativeSyncCatalogReaderInterface::class)),
-            ShopOrderCrmPayloadBuilder::class => static fn(ContainerInterface $c): ShopOrderCrmPayloadBuilder
-                => new ShopOrderCrmPayloadBuilder($c->get(ShopOrderStatusSyncMapper::class)),
-            ShopOrderCrmSyncService::class => static fn(ContainerInterface $c): ShopOrderCrmSyncService
-                => new ShopOrderCrmSyncService(
-                    $c->get(ShopOrderSyncRepositoryInterface::class),
+            CmsOrderStatusSyncMapper::class => static fn(ContainerInterface $c): CmsOrderStatusSyncMapper
+                => new CmsOrderStatusSyncMapper($c->get(DeclarativeSyncCatalogReaderInterface::class)),
+            CmsOrderWorkspacePayloadBuilder::class => static fn(ContainerInterface $c): CmsOrderWorkspacePayloadBuilder
+                => new CmsOrderWorkspacePayloadBuilder($c->get(CmsOrderStatusSyncMapper::class)),
+            CmsOrderWorkspaceSyncService::class => static fn(ContainerInterface $c): CmsOrderWorkspaceSyncService
+                => new CmsOrderWorkspaceSyncService(
+                    $c->get(CmsOrderSyncRepositoryInterface::class),
                     $c->get(SyncIdentityMapRepositoryInterface::class),
                     $c->get(SyncAuditRepositoryInterface::class),
-                    $c->get(ShopOrderStatusSyncMapper::class),
-                    $c->get(ShopOrderCrmPayloadBuilder::class)
+                    $c->get(CmsOrderStatusSyncMapper::class),
+                    $c->get(CmsOrderWorkspacePayloadBuilder::class)
                 ),
             WorkflowNewsletterSyncService::class => static fn(ContainerInterface $c): WorkflowNewsletterSyncService
                 => new WorkflowNewsletterSyncService(
@@ -215,7 +206,7 @@ final class SyncModuleServiceProvider implements ServiceProviderInterface
                 ),
             SyncEligibilityGuard::class => static fn(ContainerInterface $c): SyncEligibilityGuard
                 => new SyncEligibilityGuard(
-                    $c->get(ClusterSyncPeerClientFactory::class)->createForTier(AppTier::from('crm'))
+                    $c->get(ClusterSyncPeerClientFactory::class)->createForTier(AppTier::from('workspace'))
                 ),
             SyncPayloadTransformer::class => static fn(ContainerInterface $c): SyncPayloadTransformer
                 => new SyncPayloadTransformer(
@@ -232,15 +223,7 @@ final class SyncModuleServiceProvider implements ServiceProviderInterface
             SyncIdentityOwnershipBridgeService::class =>
                 static fn(ContainerInterface $c): SyncIdentityOwnershipBridgeService
                     => new SyncIdentityOwnershipBridgeService(
-                        $c->get(SyncIdentityOwnershipRepositoryInterface::class),
-                        $c->get(HelpdeskUserProvisioningService::class)
-                    ),
-            HelpdeskUserProvisioningService::class =>
-                static fn(ContainerInterface $c): HelpdeskUserProvisioningService
-                    => new HelpdeskUserProvisioningService(
-                        $c->get(ClusterSyncPeerClientFactory::class)->createForTier(AppTier::from('helpdesk')),
-                        $c->get(SyncIdentityMapRepositoryInterface::class),
-                        $c->get(SyncEligibilityGuard::class)
+                        $c->get(SyncIdentityOwnershipRepositoryInterface::class)
                     ),
             SyncChangeJournalService::class => static fn(ContainerInterface $c): SyncChangeJournalService
                 => new SyncChangeJournalService(
@@ -256,11 +239,10 @@ final class SyncModuleServiceProvider implements ServiceProviderInterface
                     $c->get(SyncAuditRepositoryInterface::class),
                     $c->get(SyncEligibilityGuard::class),
                     $c->get(SyncPayloadTransformer::class),
-                    $peerFactory->createForTier(AppTier::from('crm')),
-                    $peerFactory->createForTier(AppTier::from('helpdesk')),
+                    $peerFactory->createForTier(AppTier::from('workspace')),
                     $c->has(PDO::class) ? $c->get(SyncIdentityOwnershipBridgeService::class) : null,
                     $c->get(SyncRecordIdMapperService::class),
-                    $peerFactory->createOptionalForTier(AppTier::from('shop')),
+                    $peerFactory->createOptionalForTier(AppTier::from('cms')),
                     $peerFactory->createOptionalForTier(AppTier::from('panel')),
                     null,
                     $peerFactory
@@ -269,10 +251,10 @@ final class SyncModuleServiceProvider implements ServiceProviderInterface
             SyncOrchestratorServiceInterface::class => static fn(
                 ContainerInterface $c
             ): SyncOrchestratorServiceInterface => $c->get(SyncOrchestratorService::class),
-            ShopOrderSyncTargetHandler::class => static fn(ContainerInterface $c): ShopOrderSyncTargetHandler
-                => new ShopOrderSyncTargetHandler($c->get(ShopOrderCrmSyncService::class)),
-            ShopNewsletterSyncTargetHandler::class => static fn(ContainerInterface $c): ShopNewsletterSyncTargetHandler
-                => new ShopNewsletterSyncTargetHandler($c->get(WorkflowNewsletterSyncService::class)),
+            CmsOrderSyncTargetHandler::class => static fn(ContainerInterface $c): CmsOrderSyncTargetHandler
+                => new CmsOrderSyncTargetHandler($c->get(CmsOrderWorkspaceSyncService::class)),
+            CmsNewsletterSyncTargetHandler::class => static fn(ContainerInterface $c): CmsNewsletterSyncTargetHandler
+                => new CmsNewsletterSyncTargetHandler($c->get(WorkflowNewsletterSyncService::class)),
             SyncHandlerRegistry::class => static fn(ContainerInterface $c): SyncHandlerRegistry
                 => self::buildSyncHandlerRegistry($c),
         ];
@@ -282,12 +264,12 @@ final class SyncModuleServiceProvider implements ServiceProviderInterface
     {
         $handlers = $c->has(PDO::class)
             ? [
-                $c->get(ShopOrderSyncTargetHandler::class),
-                $c->get(ShopNewsletterSyncTargetHandler::class),
-                $c->get(ShopInquirySyncTargetHandler::class),
-                $c->get(ShopCartSyncTargetHandler::class),
-                $c->get(ShopReviewSyncTargetHandler::class),
-                $c->get(ShopErpMirrorSyncTargetHandler::class),
+                $c->get(CmsOrderSyncTargetHandler::class),
+                $c->get(CmsNewsletterSyncTargetHandler::class),
+                $c->get(CmsInquirySyncTargetHandler::class),
+                $c->get(CmsCartSyncTargetHandler::class),
+                $c->get(CmsReviewSyncTargetHandler::class),
+                $c->get(CmsErpMirrorSyncTargetHandler::class),
             ]
             : [];
         $ext = $c->has('sync.extension_handlers') ? $c->get('sync.extension_handlers') : null;
@@ -331,9 +313,8 @@ final class SyncModuleServiceProvider implements ServiceProviderInterface
             SyncRecordLifecycleListener::class => static fn(ContainerInterface $c): SyncRecordLifecycleListener
                 => new SyncRecordLifecycleListener(
                     $c->get(SyncOrchestratorServiceInterface::class),
-                    $c->get(HelpdeskUserProvisioningService::class),
                     $c->get(SyncActorRegistryService::class),
-                    $c->has(PDO::class) ? $c->get(ShopOrderCrmSyncService::class) : null,
+                    $c->has(PDO::class) ? $c->get(CmsOrderWorkspaceSyncService::class) : null,
                     $c->has(PDO::class) ? $c->get(WorkflowNewsletterSyncService::class) : null,
                     $c->get(SyncHandlerRegistry::class),
                     $c->has(PDO::class) ? $c->get(PDO::class) : null
@@ -345,19 +326,27 @@ final class SyncModuleServiceProvider implements ServiceProviderInterface
     private function getControllerAndConsoleDefinitions(): array
     {
         return [
-            SyncApiController::class => static fn(ContainerInterface $c): SyncApiController
-                => new SyncApiController(
+            SyncApiExecutionService::class => static fn(ContainerInterface $c): SyncApiExecutionService
+                => new SyncApiExecutionService(
                     $c->get(SyncOrchestratorServiceInterface::class),
                     $c->get(SyncAuditRepositoryInterface::class),
-                    $c->get(ResponseFactoryInterface::class),
-                    null,
-                    $c->has(PDO::class) ? $c->get(ShopOrderCrmSyncService::class) : null,
-                    $c->has(PermissionGuard::class) ? $c->get(PermissionGuard::class) : null,
-                    $c->has(PermissionContextFactory::class) ? $c->get(PermissionContextFactory::class) : null,
+                    $c->has(PDO::class) ? $c->get(CmsOrderWorkspaceSyncService::class) : null,
                     $c->has(PDO::class) ? $c->get(WorkflowNewsletterSyncService::class) : null,
                     $c->has(PDO::class) ? $c->get(SyncProfileRepositoryInterface::class) : null,
                     $c->get(SyncHandlerRegistry::class)
                 ),
+            SyncApiController::class => static function (ContainerInterface $c): SyncApiController {
+                $exec = $c->get(SyncApiExecutionService::class);
+                $rf = $c->get(ResponseFactoryInterface::class);
+                $authorizer = new \App\Core\Sync\Presentation\Api\SyncApiRequestAuthorizer(
+                    $rf,
+                    $c->has(PermissionGuard::class) ? $c->get(PermissionGuard::class) : null,
+                    $c->has(PermissionContextFactory::class) ? $c->get(PermissionContextFactory::class) : null,
+                    $exec->getProfileRepository()
+                );
+
+                return new SyncApiController($exec, $rf, authorizer: $authorizer);
+            },
             SyncRecordConsoleCommand::class => static fn(ContainerInterface $c): SyncRecordConsoleCommand
                 => new SyncRecordConsoleCommand($c->get(SyncOrchestratorServiceInterface::class)),
             SyncQueueWorkerConsoleCommand::class => static fn(ContainerInterface $c): SyncQueueWorkerConsoleCommand

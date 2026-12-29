@@ -13,7 +13,7 @@ use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Presentation\Web\CentralEngineWebController;
 use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\User\Presentation\Middleware\AuthenticatedOnlyMiddleware;
+use App\Modules\Workspace\Start\Users\Presentation\Middleware\AuthenticatedOnlyMiddleware;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PDO;
 use Psr\Http\Message\ResponseInterface;

@@ -15,11 +15,7 @@
         else if (n.replaceChildren) n.replaceChildren();
         else n.textContent = "";
     }
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+    const escapeHtml = (val) => globalThis.AmmonlyUtils.escapeHtml(val);
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const modalEl = document.getElementById("modal-record-hierarchy");
     if (!modalEl) {
@@ -61,14 +57,7 @@
      */
     function buildHierarchyEndpointUrl(moduleName, recordId) {
         const rawPath = `/api/v1/engine/${encodeURIComponent(moduleName)}/${recordId}/hierarchy`;
-        const rawBase = typeof globalThis.AmmonlyUtils?.resolveBasePath === "function"
-            ? globalThis.AmmonlyUtils.resolveBasePath()
-            : (document.body?.dataset?.basePath ?? "");
-        const resolvedBase = /^[a-z]+_$/i.test(String(rawBase).trim()) ? "" : String(rawBase).trim();
-        const fallbackPath = resolvedBase !== "" ? `${resolvedBase}${rawPath}` : rawPath;
-        return globalThis.AmmonlyUtils?.prefixPath
-            ? globalThis.AmmonlyUtils.prefixPath(rawPath)
-            : fallbackPath;
+        return globalThis.AmmonlyUtils.prefixPath(rawPath);
     }
 
     async function loadHierarchyTree(moduleName, recordId) {
@@ -96,26 +85,26 @@
             containerEl.classList.remove("d-none");
 
             if (!data.tree) {
-                containerEl.innerHTML = `
+                globalThis.AmmonlyDom.setSanitizedHtml(containerEl, `
                     <div class="alert alert-secondary d-flex align-items-center gap-2 m-0" role="alert">
                         <i class="bi bi-info-circle fs-4" aria-hidden="true"></i>
                         <span>${escapeHtml(noRelationsText)}</span>
                     </div>
-                `;
+                `);
                 return;
             }
 
             const treeHtml = renderTreeNode(data.tree, Number.parseInt(recordId, 10), moduleName);
-            containerEl.innerHTML = `<ul class="hierarchy-tree-list">${treeHtml}</ul>`;
+            globalThis.AmmonlyDom.setSanitizedHtml(containerEl, `<ul class="hierarchy-tree-list">${treeHtml}</ul>`);
         } catch (err) {
             loaderEl.classList.add("d-none");
             containerEl.classList.remove("d-none");
-            containerEl.innerHTML = `
+            globalThis.AmmonlyDom.setSanitizedHtml(containerEl, `
                 <div class="alert alert-danger d-flex align-items-center gap-2 m-0" role="alert">
                     <i class="bi bi-exclamation-triangle-fill fs-4" aria-hidden="true"></i>
                     <span>${escapeHtml(loadErrorText)}: ${escapeHtml(err.message)}</span>
                 </div>
-            `;
+            `);
         }
     }
 
@@ -208,11 +197,4 @@
             </li>
         `;
     }
-
-    /**
-     * Escapes HTML to prevent XSS injection.
-     * 
-     * @param {string} str 
-     * @returns {string} Safe HTML string
-     */
 })();

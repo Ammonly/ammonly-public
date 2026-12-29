@@ -13,12 +13,12 @@ use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Vault\Application\Security\ShareGrantEnvelopeSigner;
 use App\Core\Sync\Vault\Application\Service\PersistentShareGrantService;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Mail\Application\Service\SystemMailSenderService;
-use App\Modules\Mail\Application\Service\SystemMailSenderServiceInterface;
-use App\Modules\Shop\Application\Service\StorefrontConfigService;
-use App\Modules\Shop\Newsletter\Application\Service\ShopNewsletterMailerService;
-use App\Modules\Shop\Newsletter\Application\Service\ShopNewsletterService;
-use App\Modules\Shop\Newsletter\Application\Service\ShopNewsletterTokenService;
+use App\Modules\Workspace\Desk\Emails\Application\Service\SystemMailSenderService;
+use App\Modules\Workspace\Desk\Emails\Application\Service\SystemMailSenderServiceInterface;
+use App\Modules\Cms\Start\Settings\Application\Service\CmsConfigService;
+use App\Modules\Cms\Start\Forms\Application\Service\CmsNewsletterMailerService;
+use App\Modules\Cms\Start\Forms\Application\Service\CmsNewsletterService;
+use App\Modules\Cms\Start\Forms\Application\Service\CmsNewsletterTokenService;
 use Exception;
 use PDO;
 
@@ -73,7 +73,7 @@ final readonly class SqlPersistentNewsletterAndInquiryVaultRepository
         }
         $actorId = $this->resolveDefaultUserId($tier);
         $rawContactJson = self::encodeNullableJson($gp['contact_payload'] ?? null);
-        $ver = (string) (($gp['consent_version'] ?? '') ?: ShopNewsletterService::CONSENT_VERSION);
+        $ver = (string) (($gp['consent_version'] ?? '') ?: CmsNewsletterService::CONSENT_VERSION);
         $lang = (string) (($gp['language_code'] ?? '') ?: 'en');
         $lastId = null;
         foreach ($campaigns as $cmp) {
@@ -143,7 +143,7 @@ final readonly class SqlPersistentNewsletterAndInquiryVaultRepository
                 'campaign_public_name' => $cmp, 'email' => $email, 'first_name' => (string) ($gp['first_name'] ?? ''),
                 'newsletter_status' => 'unsubscribed', 'requested_action' => 'unsubscribe',
                 'source' => 'on_demand_share_grant_unsub', 'language_code' => $lang,
-                'consent_version' => ShopNewsletterService::CONSENT_VERSION,
+                'consent_version' => CmsNewsletterService::CONSENT_VERSION,
                 'created_by' => $actorId, 'owner' => $actorId,
             ]);
         }
@@ -178,7 +178,7 @@ final readonly class SqlPersistentNewsletterAndInquiryVaultRepository
         $fn = mb_substr(trim((string) ($payload['first_name'] ?? '')), 0, 64);
         $ln = isset($payload['last_name']) ? mb_substr(trim((string) $payload['last_name']), 0, 64) : null;
         $contactJson = self::encodeNullableJson($payload['contact_payload'] ?? null);
-        $ver = trim((string) ($payload['consent_version'] ?? '')) ?: ShopNewsletterService::CONSENT_VERSION;
+        $ver = trim((string) ($payload['consent_version'] ?? '')) ?: CmsNewsletterService::CONSENT_VERSION;
         $src = trim((string) ($payload['source'] ?? 'on_demand_doi')) ?: 'on_demand_doi';
         $lastId = null;
         foreach ($toConfirm as $cmp) {
@@ -202,7 +202,7 @@ final readonly class SqlPersistentNewsletterAndInquiryVaultRepository
     ): array {
         $ttl = max(1, min(168, (int) ($payload['ttl_hours'] ?? 24))) * 3600;
         $ln = isset($payload['last_name']) ? mb_substr(trim((string) $payload['last_name']), 0, 64) : null;
-        $ver = trim((string) ($payload['consent_version'] ?? '')) ?: ShopNewsletterService::CONSENT_VERSION;
+        $ver = trim((string) ($payload['consent_version'] ?? '')) ?: CmsNewsletterService::CONSENT_VERSION;
         return $this->grantService->issueShareGrant($tier, [
             'grant_kind' => 'newsletter_confirm', 'target_module' => 'forms', 'target_record_id' => 0,
             'allowed_actions' => ['view', 'newsletter_confirm'], 'max_uses' => 1,
@@ -345,8 +345,8 @@ final readonly class SqlPersistentNewsletterAndInquiryVaultRepository
     ): void {
         try {
             $sender = $this->mailSender ?? new SystemMailSenderService($this->pdo, tablePrefix: $tier->prefix());
-            $tokSvc = new ShopNewsletterTokenService(pdo: $this->pdo, tier: $tier);
-            $mailer = new ShopNewsletterMailerService($sender, $tokSvc, new StorefrontConfigService());
+            $tokSvc = new CmsNewsletterTokenService(pdo: $this->pdo, tier: $tier);
+            $mailer = new CmsNewsletterMailerService($sender, $tokSvc, new CmsConfigService());
             $email = strtolower(trim((string) ($meta['email'] ?? '')));
             $fn = trim((string) ($meta['first_name'] ?? ''));
             $loc = trim((string) ($meta['language_code'] ?? 'en')) ?: 'en';

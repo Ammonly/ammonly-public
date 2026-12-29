@@ -9,6 +9,7 @@ namespace App\Core\Access\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
@@ -29,9 +30,11 @@ final readonly class SqlAccessMatrixQueryRepository
      */
     public static function fetchModulesForMatrix(PDO $pdo, ?string $scope = null): array
     {
-        $quotedTable = SqlIdentifierValidator::quote(self::resolveModuleTable($pdo, $scope));
+        $rawTable = self::resolveModuleTable($pdo, $scope);
+        $quotedTable = SqlIdentifierValidator::quote($rawTable);
+        $activeCol = self::resolveActiveColumn($pdo, $rawTable);
         $stmt = $pdo->query(
-            'SELECT `id`, `name`, `label`, `type`, `icon_class`, `is_active`, `tier_id` '
+            "SELECT `id`, `name`, `label`, `type`, `icon_class`, `{$activeCol}` AS `special_access`, `tier_id` "
             . "FROM {$quotedTable} ORDER BY `name` ASC"
         );
         if ($stmt === false) {
@@ -125,12 +128,12 @@ final readonly class SqlAccessMatrixQueryRepository
     public static function fetchActiveModulesForUserMatrix(PDO $pdo, string $tablePrefix): array
     {
         $validatedPrefix = self::validatePrefix($tablePrefix);
-        $quotedTable = SqlIdentifierValidator::quote(
-            self::resolveTable($pdo, $validatedPrefix, 'core_module_records')
-        );
+        $rawTable = self::resolveTable($pdo, $validatedPrefix, 'core_module_records');
+        $quotedTable = SqlIdentifierValidator::quote($rawTable);
+        $activeCol = self::resolveActiveColumn($pdo, $rawTable);
         $stmt = $pdo->query(
             'SELECT `id`, `name`, `label`, `type`, `icon_class` '
-            . "FROM {$quotedTable} WHERE `is_active` = 1 "
+            . "FROM {$quotedTable} WHERE `{$activeCol}` = 1 "
             . 'ORDER BY `type` ASC, `label` ASC'
         );
         if ($stmt === false) {
@@ -174,6 +177,13 @@ final readonly class SqlAccessMatrixQueryRepository
         }
 
         return $map;
+    }
+
+    private static function resolveActiveColumn(PDO $pdo, string $rawTable): string
+    {
+        $cols = SqlTableSchemaHelper::getTableColumns($pdo, $rawTable);
+
+        return (!isset($cols['special_access']) && isset($cols['is_active'])) ? 'is_active' : 'special_access';
     }
 
     private static function validatePrefix(?string $tablePrefix): string

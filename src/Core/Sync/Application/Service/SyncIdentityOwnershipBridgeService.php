@@ -14,13 +14,7 @@ use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
- * Cross-Tier Identity & Ownership Bridge Service between CRM and Helpdesk.
- *
- * Translates CRM Contacts (c_rel_tickets_contacts_records) <-> Helpdesk Co-Owners Users
- * (h_mod_tickets_records_co_owners), assigns Helpdesk ticket owner to system user
- * `synchronizacja`, and enriches cross-tier comment authorship metadata.
- *
- * @package App\Core\Sync\Application\Service
+ * Cross-Tier Identity & Ownership Bridge Service between Workspace and external workload tiers.
  */
 final readonly class SyncIdentityOwnershipBridgeService
 {
@@ -28,13 +22,8 @@ final readonly class SyncIdentityOwnershipBridgeService
 
     private ?SyncIdentityOwnershipRepositoryInterface $ownershipRepo;
 
-    /**
-     * @param SyncIdentityOwnershipRepositoryInterface|PDO|null $pdo                 Ownership repository or PDO.
-     * @param HelpdeskUserProvisioningService|null              $provisioningService Optional Helpdesk user provisioner.
-     */
     public function __construct(
         SyncIdentityOwnershipRepositoryInterface|PDO|null $pdo = null,
-        private ?HelpdeskUserProvisioningService $provisioningService = null
     ) {
         if ($pdo instanceof SyncIdentityOwnershipRepositoryInterface) {
             $this->ownershipRepo = $pdo;
@@ -45,18 +34,13 @@ final readonly class SyncIdentityOwnershipBridgeService
         }
     }
 
-    /**
-     * Resolves (or provisions) the dedicated `synchronizacja` system user ID for the requested tier.
-     *
-     * @return int System user ID (defaults to 1 if repository unavailable).
-     */
     public function resolveSyncSystemUserId(?AppTier $tier = null): int
     {
         if ($this->ownershipRepo === null) {
             return 1;
         }
 
-        $effectiveTier = $tier ?? AppTier::from('helpdesk');
+        $effectiveTier = $tier ?? AppTier::from('cms');
         $resolved = $this->ownershipRepo instanceof SqlSyncIdentityOwnershipRepository
             ? $this->ownershipRepo->findSystemUserIdByUsername(self::SYNC_SYSTEM_USERNAME, $effectiveTier)
             : $this->ownershipRepo->findSystemUserIdByUsername(self::SYNC_SYSTEM_USERNAME);
@@ -65,78 +49,78 @@ final readonly class SyncIdentityOwnershipBridgeService
     }
 
     /**
-     * Synchronizes CRM ticket contacts into Helpdesk ticket co_owners and sets owner to `synchronizacja`.
+     * Synchronizes Workspace ticket contacts into target tier ticket `co_owners` and sets owner to `synchronizacja`.
      *
      * @param array<string, mixed> $policy
      * @return list<int>
      */
-    public function syncCrmTicketContactsToHelpdeskCoOwners(
-        int $crmTicketId,
-        int $helpdeskTicketId,
-        array $policy = []
+    public function syncWorkspaceTicketContactsToTargetCoOwners(
+        int $workspaceTicketId,
+        int $targetTicketId,
+        array $policy = [],
     ): array {
-        if ($this->ownershipRepo === null || $crmTicketId <= 0 || $helpdeskTicketId <= 0) {
+        if ($this->ownershipRepo === null || $workspaceTicketId <= 0 || $targetTicketId <= 0) {
             return [];
         }
 
-        $helpdeskUserIds = [];
-        foreach ($this->ownershipRepo->fetchCrmTicketContactIds($crmTicketId) as $contactId) {
-            $hdUserId = $this->resolveHelpdeskUserIdForContact($contactId);
-            if ($hdUserId !== null && $hdUserId > 0) {
-                $helpdeskUserIds[] = $hdUserId;
+        $targetUserIds = [];
+        foreach ($this->ownershipRepo->fetchWorkspaceTicketContactIds($workspaceTicketId) as $contactId) {
+            $targetUserId = $this->resolveTargetUserIdForContact($contactId);
+            if ($targetUserId !== null && $targetUserId > 0) {
+                $targetUserIds[] = $targetUserId;
             }
         }
-        $helpdeskUserIds = array_values(array_unique($helpdeskUserIds));
-        $ownerMode = (string) ($policy['helpdesk_owner_mode'] ?? 'sync_system_user');
-        $targetOwnerId = ($ownerMode === 'first_contact' && isset($helpdeskUserIds[0]))
-            ? $helpdeskUserIds[0]
-            : $this->resolveSyncSystemUserId(AppTier::from('helpdesk'));
+        $targetUserIds = array_values(array_unique($targetUserIds));
+        $ownerMode = (string) ($policy['target_owner_mode'] ?? 'sync_system_user');
+        $targetOwnerId = ($ownerMode === 'first_contact' && isset($targetUserIds[0]))
+            ? $targetUserIds[0]
+            : $this->resolveSyncSystemUserId(AppTier::from('cms'));
 
         $coOwnersJson = json_encode(
-            array_map(static fn(int $uid): string => 'user:' . $uid, $helpdeskUserIds),
+            array_map(static fn(int $uid): string => 'user:' . $uid, $targetUserIds),
             JSON_UNESCAPED_UNICODE
         ) ?: '[]';
 
-        $this->ownershipRepo->replaceHelpdeskTicketOwnerAndCoOwners(
-            $helpdeskTicketId,
+        $this->ownershipRepo->replaceTargetTicketOwnerAndCoOwners(
+            $targetTicketId,
             $targetOwnerId,
             $coOwnersJson,
-            $helpdeskUserIds
+            $targetUserIds
         );
 
-        return $helpdeskUserIds;
+        return $targetUserIds;
     }
 
     /**
-     * Synchronizes Helpdesk ticket creator and co_owners users back to CRM ticket contacts.
+     * Synchronizes target tier ticket creator and `co_owners` users back to Workspace ticket contacts.
      *
      * @param array<string, mixed> $sourcePayload
      * @return list<int>
      */
-    public function syncHelpdeskUsersToCrmTicketContacts(
-        int $helpdeskTicketId,
-        int $crmTicketId,
-        array $sourcePayload = []
+    public function syncTargetUsersToWorkspaceTicketContacts(
+        int $targetTicketId,
+        int $workspaceTicketId,
+        array $sourcePayload = [],
     ): array {
-        if ($this->ownershipRepo === null || $helpdeskTicketId <= 0 || $crmTicketId <= 0) {
+        if ($this->ownershipRepo === null || $targetTicketId <= 0 || $workspaceTicketId <= 0) {
             return [];
         }
 
         $creatorId = (int) ($sourcePayload['created_by'] ?? ($sourcePayload['owner'] ?? 0));
-        $hdUserIds = array_values(array_unique(array_filter(
+        $targetUserIds = array_values(array_unique(array_filter(
             array_merge(
                 $creatorId > 0 ? [$creatorId] : [],
-                $this->ownershipRepo->fetchHelpdeskTicketCoOwnerUserIds($helpdeskTicketId)
+                $this->ownershipRepo->fetchTargetTicketCoOwnerUserIds($targetTicketId)
             )
         )));
 
         $linkedContacts = [];
-        foreach ($hdUserIds as $index => $hdUid) {
-            $contactId = $this->resolveCrmContactIdForHelpdeskUser($hdUid);
+        foreach ($targetUserIds as $index => $targetUid) {
+            $contactId = $this->resolveWorkspaceContactIdForTargetUser($targetUid);
             if ($contactId !== null && $contactId > 0) {
                 $linkedContacts[] = $contactId;
-                $this->ownershipRepo->linkCrmTicketContact(
-                    $crmTicketId,
+                $this->ownershipRepo->linkWorkspaceTicketContact(
+                    $workspaceTicketId,
                     $contactId,
                     $index === 0 ? 'requester' : 'participant'
                 );
@@ -147,91 +131,77 @@ final readonly class SyncIdentityOwnershipBridgeService
     }
 
     /**
-     * Enriches comment payload with cross-tier authorship metadata (author_display_name, author_origin_type).
+     * Enriches comment payload with cross-tier authorship metadata (`author_display_name`, `author_origin_type`).
      *
-     * @param array<string, mixed> $transformed Target payload being prepared.
-     * @param array<string, mixed> $sourceData  Original source comment payload.
-     * @param string               $sourceTier  Source tier ('crm' or 'helpdesk').
+     * @param array<string, mixed> $transformed
+     * @param array<string, mixed> $sourceData
      */
     public function enrichCommentAuthorship(array &$transformed, array $sourceData, string $sourceTier): void
     {
         $authorUserId = (int) ($sourceData['owner'] ?? ($sourceData['created_by'] ?? 0));
-        if ($sourceTier === 'crm') {
-            $transformed['owner'] = $this->resolveSyncSystemUserId(AppTier::from('helpdesk'));
-            $transformed['author_origin_type'] = 'crm_user';
+        $srcTierObj = AppTier::tryFromProfile($sourceTier);
+        if ($srcTierObj !== null && $srcTierObj->hasCapability('workspace')) {
+            $transformed['owner'] = $this->resolveSyncSystemUserId(AppTier::from('cms'));
+            $transformed['author_origin_type'] = 'workspace_user';
             $transformed['author_display_name'] = $this->resolveUserFullName(
                 $authorUserId,
                 'Support Specialist',
-                AppTier::from('crm')
+                $srcTierObj
             );
+
             return;
         }
 
-        if ($sourceTier === 'helpdesk') {
-            $contactId = $this->resolveCrmContactIdForHelpdeskUser($authorUserId);
+        if ($srcTierObj !== null && !$srcTierObj->isControlPlane()) {
+            $contactId = $this->resolveWorkspaceContactIdForTargetUser($authorUserId);
             if ($contactId !== null && $contactId > 0) {
                 $transformed['contact_id'] = $contactId;
             }
-            $transformed['author_origin_type'] = 'helpdesk_contact';
+            $transformed['author_origin_type'] = 'external_contact';
             $transformed['author_display_name'] = $this->resolveUserFullName(
                 $authorUserId,
-                'Helpdesk Client',
-                AppTier::from('helpdesk')
+                'Customer',
+                $srcTierObj
             );
         }
     }
 
-    /**
-     * Resolves Helpdesk user_id for a given CRM contact_id via p_core_sync_actors or email lookup.
-     *
-     * @param int $contactId CRM contact ID.
-     * @return int|null Helpdesk user ID.
-     */
-    public function resolveHelpdeskUserIdForContact(int $contactId): ?int
+    public function resolveTargetUserIdForContact(int $contactId): ?int
     {
         if ($this->ownershipRepo === null || $contactId <= 0) {
             return null;
         }
 
-        $actorEntityId = $this->ownershipRepo->findHelpdeskActorEntityIdByContact($contactId);
+        $actorEntityId = $this->ownershipRepo->findTargetActorEntityIdByContact($contactId);
         if ($actorEntityId !== null) {
             return $actorEntityId;
         }
 
-        $contact = $this->ownershipRepo->findCrmContactRow($contactId);
+        $contact = $this->ownershipRepo->findWorkspaceContactRow($contactId);
 
-        return $contact !== null ? $this->resolveHelpdeskUserFromContactRow($contactId, $contact) : null;
+        return $contact !== null ? $this->resolveTargetUserFromContactRow($contactId, $contact) : null;
     }
 
     /** @param array<string, mixed> $contact */
-    private function resolveHelpdeskUserFromContactRow(int $contactId, array $contact): ?int
+    private function resolveTargetUserFromContactRow(int $contactId, array $contact): ?int
     {
-        $hdUid = (int) ($contact['helpdesk_user_id'] ?? ($contact['portal_user_id'] ?? 0));
-        if ($hdUid > 0) {
-            return $hdUid;
+        $portalUid = (int) ($contact['portal_user_id'] ?? 0);
+        if ($portalUid > 0) {
+            return $portalUid;
         }
 
         $email = trim((string) ($contact['email'] ?? ''));
-        $resolved = $this->ownershipRepo?->findHelpdeskUserIdByContactOrEmail($contactId, $email);
-        if ($resolved === null && $this->provisioningService !== null) {
-            $companyId = isset($contact['company_id']) ? (int) $contact['company_id'] : null;
-            $provisionedId = $this->provisioningService->syncContactAccount($contact, $companyId);
-            $resolved = ($provisionedId !== null && $provisionedId > 0) ? $provisionedId : null;
-        }
 
-        return $resolved;
+        return $this->ownershipRepo?->findTargetUserIdByContactOrEmail($contactId, $email);
     }
 
-    /**
-     * Resolves CRM contact_id for a given Helpdesk user_id.
-     */
-    public function resolveCrmContactIdForHelpdeskUser(int $helpdeskUserId): ?int
+    public function resolveWorkspaceContactIdForTargetUser(int $targetUserId): ?int
     {
-        if ($this->ownershipRepo === null || $helpdeskUserId <= 0) {
+        if ($this->ownershipRepo === null || $targetUserId <= 0) {
             return null;
         }
 
-        return $this->ownershipRepo->findCrmContactIdForHelpdeskUser($helpdeskUserId);
+        return $this->ownershipRepo->findWorkspaceContactIdForTargetUser($targetUserId);
     }
 
     private function resolveUserFullName(int $userId, string $fallback, AppTier $tier): string

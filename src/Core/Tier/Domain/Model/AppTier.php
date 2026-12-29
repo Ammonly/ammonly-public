@@ -14,22 +14,21 @@ use ValueError;
 /**
  * Interned Flyweight Value Object representing an architectural tier of the Ammonly platform.
  *
- * Backed by `TierRegistry` (`profiles/<tier>/install.php` + `extensions/<ext>/tiers/<tier>/install.php`)
- * while preserving 100% `BackedEnum` API compatibility and strict reference identity (`$a === $b`).
+ * Backed by `TierRegistry` (`config/tiers.php` + extension tier manifests) while preserving
+ * `BackedEnum`-compatible value semantics and strict reference identity (`$a === $b`).
  */
 final class AppTier
 {
-    public const string PREFIX_PANEL = 'p_';
-    public const string PREFIX_HELPDESK = 'h_';
-    public const string PREFIX_CRM = 'c_';
-    public const string PREFIX_SHOP = 's_';
+    public const string PREFIX_PANEL = 't1_';
+    public const string PREFIX_WORKSPACE = 't2_';
+    public const string PREFIX_CMS = 't3_';
+    public const string HOST_COOKIE_PREFIX = '__Host-';
+    private const string API_V1_PREFIX = '/api/v1/';
 
     /** @var array<string, self> Interned flyweight pool keyed by canonical lowercase tier slug. */
     private static array $pool = [];
 
-    private function __construct(public readonly string $value, public readonly string $name)
-    {
-    }
+    private function __construct(public readonly string $value, public readonly string $name) {}
 
     public static function controlPlane(): self
     {
@@ -39,9 +38,8 @@ final class AppTier
     }
 
     public static function panel(): self { return self::controlPlane(); }
-    public static function helpdesk(): self { return self::intern('helpdesk'); }
-    public static function crm(): self { return self::intern('crm'); }
-    public static function shop(): self { return self::intern('shop'); }
+    public static function workspace(): self { return self::intern('workspace'); }
+    public static function cms(): self { return self::intern('cms'); }
 
     public static function tryFrom(int|string $value): ?self
     {
@@ -64,10 +62,7 @@ final class AppTier
     }
 
     /** @return list<self> */
-    public static function allTiers(): array
-    {
-        return self::cases();
-    }
+    public static function allTiers(): array { return self::cases(); }
 
     public function descriptor(): TierDescriptor
     {
@@ -75,18 +70,8 @@ final class AppTier
             ?? TierDescriptor::fromManifestArray(['name' => $this->value]);
     }
 
-    public function prefix(): string
-    {
-        return $this->descriptor()->prefix;
-    }
-
-    public const string HOST_COOKIE_PREFIX = '__Host-';
-    private const string API_V1_PREFIX = '/api/v1/';
-
-    public function sessionCookieName(): string
-    {
-        return $this->descriptor()->sessionCookie;
-    }
+    public function prefix(): string { return $this->descriptor()->prefix; }
+    public function sessionCookieName(): string { return $this->descriptor()->sessionCookie; }
 
     public function effectiveSessionCookieName(bool $isHttps = false, bool $useHostPrefix = true): string
     {
@@ -114,15 +99,8 @@ final class AppTier
         return ($targetHost !== '' && self::tryFromHost($targetHost) === $this) ? '' : '/' . $this->folderName();
     }
 
-    public function apiBaseUri(): string
-    {
-        return self::API_V1_PREFIX . $this->folderName();
-    }
-
-    public function usersTable(): string
-    {
-        return $this->descriptor()->usersTable;
-    }
+    public function apiBaseUri(): string { return self::API_V1_PREFIX . $this->folderName(); }
+    public function usersTable(): string { return $this->descriptor()->usersTable; }
 
     /** @return list<string> */
     public static function allUsersTables(bool $includeAll = false): array
@@ -137,10 +115,7 @@ final class AppTier
         return $tableName !== null && in_array($tableName, self::allUsersTables(), true);
     }
 
-    public function sessionsTable(): string
-    {
-        return $this->descriptor()->sessionsTable;
-    }
+    public function sessionsTable(): string { return $this->descriptor()->sessionsTable; }
 
     /** @return list<string> */
     public static function allSessionsTables(): array
@@ -162,45 +137,73 @@ final class AppTier
     public static function tryFromPrefix(string $prefix): ?self
     {
         $desc = TierRegistry::findByPrefix($prefix);
+
         return $desc !== null ? self::intern($desc->name) : null;
     }
 
-    public static function fromPrefix(string $prefix): self
-    {
-        return self::requireFromPrefix($prefix);
-    }
+    public static function fromPrefix(string $prefix): self { return self::requireFromPrefix($prefix); }
 
     public static function requireFromPrefix(string $prefix): self
     {
-        return self::tryFromPrefix($prefix) ?? throw new ValueError(
-            sprintf("Unknown tier table prefix '%s'.", $prefix)
-        );
+        return self::tryFromPrefix($prefix)
+            ?? throw new ValueError(sprintf("Unknown tier table prefix '%s'.", $prefix));
+    }
+
+    public static function tryFromConfiguredProfile(?string $explicitProfile = null): ?self
+    {
+        $candidates = [$explicitProfile];
+        if (defined('AMMONLY_APP_PROFILE')) {
+            $candidates[] = (string) constant('AMMONLY_APP_PROFILE');
+        }
+        $candidates[] = $_SERVER['AMMONLY_APP_PROFILE']
+            ?? ($_ENV['AMMONLY_APP_PROFILE']
+            ?? (getenv('AMMONLY_APP_PROFILE')
+            ?: ($_SERVER['APP_PROFILE'] ?? ($_ENV['APP_PROFILE'] ?? (getenv('APP_PROFILE') ?: null)))));
+
+        foreach ($candidates as $raw) {
+            if (is_string($raw) && trim($raw) !== '') {
+                $resolved = self::tryFromProfile(trim($raw));
+                if ($resolved !== null) {
+                    return $resolved;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    public static function tryFromRequestUri(?string $uri = null): ?self
+    {
+        $raw = trim($uri ?? (string) ($_SERVER['REQUEST_URI'] ?? ''));
+        if ($raw === '' || $raw === '/') {
+            return null;
+        }
+        $normalized = '/' . ltrim(explode('#', explode('?', $raw, 2)[0], 2)[0], '/');
+
+        return self::resolveTierFromPrefixMatch($normalized);
     }
 
     public static function fromPath(string $path): self
     {
         $normalized = '/' . ltrim(explode('#', explode('?', $path, 2)[0], 2)[0], '/');
+
         return self::resolveTierFromPrefixMatch($normalized) ?? self::controlPlane();
     }
 
     public static function requireFromProfile(string $profile): self
     {
-        return self::tryFromProfile($profile) ?? throw new ValueError(
-            sprintf("Unknown tier profile '%s'.", $profile)
-        );
+        return self::tryFromProfile($profile) ?? throw new ValueError(sprintf("Unknown tier profile '%s'.", $profile));
     }
 
     public static function requireFromTierId(int $id): self
     {
-        return self::tryFromTierId($id) ?? throw new ValueError(
-            sprintf('Unknown tier ID %d.', $id)
-        );
+        return self::tryFromTierId($id) ?? throw new ValueError(sprintf('Unknown tier ID %d.', $id));
     }
 
     private static function resolveTierFromPrefixMatch(string $normalized): ?self
     {
         $controlDesc = TierRegistry::controlPlaneDescriptor();
-        $controlSlug = $controlDesc->name;
+        $controlSlug = $controlDesc !== null ? $controlDesc->name : 'panel';
         foreach (TierRegistry::all() as $desc) {
             if ($desc->name === $controlSlug) {
                 continue;
@@ -212,8 +215,9 @@ final class AppTier
                 return self::intern($desc->name);
             }
         }
-        $cpFolder = $controlDesc->folderName;
-        if (self::matchesSegment($normalized, '/' . $cpFolder)
+        $cpFolder = $controlDesc !== null ? $controlDesc->folderName : 'panel';
+        if (
+            self::matchesSegment($normalized, '/' . $cpFolder)
             || self::matchesSegment($normalized, self::API_V1_PREFIX . $cpFolder)
         ) {
             return self::controlPlane();
@@ -230,6 +234,7 @@ final class AppTier
     public static function tryFromProfile(string $profile): ?self
     {
         $desc = TierRegistry::descriptor($profile);
+
         return $desc !== null ? self::intern($desc->name) : null;
     }
 
@@ -247,6 +252,7 @@ final class AppTier
                 return self::intern($desc->name);
             }
         }
+
         return null;
     }
 
@@ -261,89 +267,34 @@ final class AppTier
     }
 
     public function isPanel(): bool { return $this->isControlPlane(); }
-
     public function isWorkloadTier(): bool { return !$this->isControlPlane(); }
-
-    public function isStorefront(): bool { return $this->hasCapability('storefront'); }
-
-    public function isCrm(): bool { return $this->hasCapability('crm'); }
-
-    public function isHelpdesk(): bool { return $this->hasCapability('helpdesk'); }
-
-    public function isShop(): bool { return $this->isStorefront() || $this->hasCapability('shop'); }
+    public function isWorkspace(): bool { return $this->hasCapability('workspace'); }
+    public function isCms(): bool { return $this->hasCapability('cms'); }
 
     public function defaultResidencyMode(): TierResidencyMode
     {
-        return $this->isControlPlane()
-            ? TierResidencyMode::ControlPlane
-            : $this->descriptor()->residencyMode;
+        return $this->isControlPlane() ? TierResidencyMode::ControlPlane : $this->descriptor()->residencyMode;
     }
 
     /** @return list<string> */
-    public function capabilities(): array
-    {
-        return $this->descriptor()->capabilities;
-    }
-
-    public function hasCapability(string $capability): bool
-    {
-        return $this->descriptor()->hasCapability($capability);
-    }
+    public function capabilities(): array { return $this->descriptor()->capabilities; }
+    public function hasCapability(string $capability): bool { return $this->descriptor()->hasCapability($capability); }
 
     public function allowsOperationalModule(string $moduleName): bool
     {
         return $this->descriptor()->allowsOperationalModule($moduleName);
     }
 
-    public function displayName(): string
-    {
-        return $this->descriptor()->displayName;
-    }
-
-    public function label(): string
-    {
-        return $this->displayName();
-    }
-
-    public function description(): string
-    {
-        return $this->descriptor()->description;
-    }
-
-    public function iconClass(): string
-    {
-        return $this->descriptor()->iconClass;
-    }
-
-    public function folderName(): string
-    {
-        return $this->descriptor()->folderName;
-    }
-
-    public function route(): string
-    {
-        return $this->descriptor()->route;
-    }
-
-    public function usersLabel(): string
-    {
-        return 'Users';
-    }
-
-    public function usersModuleName(): string
-    {
-        return $this->descriptor()->usersModule;
-    }
-
-    public function profileName(): string
-    {
-        return $this->value;
-    }
-
-    public function tierId(): int
-    {
-        return $this->descriptor()->id;
-    }
+    public function displayName(): string { return $this->descriptor()->displayName; }
+    public function label(): string { return $this->displayName(); }
+    public function description(): string { return $this->descriptor()->description; }
+    public function iconClass(): string { return $this->descriptor()->iconClass; }
+    public function folderName(): string { return $this->descriptor()->folderName; }
+    public function route(): string { return $this->descriptor()->route; }
+    public function usersLabel(): string { return 'Users'; }
+    public function usersModuleName(): string { return $this->descriptor()->usersModule; }
+    public function profileName(): string { return $this->value; }
+    public function tierId(): int { return $this->descriptor()->id; }
 
     public static function tryFromTierId(int $id): ?self
     {
@@ -352,20 +303,9 @@ final class AppTier
         return $desc !== null ? self::intern($desc->name) : null;
     }
 
-    public static function fromTierId(int $id): self
-    {
-        return self::tryFromTierId($id) ?? self::controlPlane();
-    }
-
-    public function defaultUsername(): string
-    {
-        return $this->value;
-    }
-
-    public function defaultEmail(): string
-    {
-        return $this->value . '@example.invalid';
-    }
+    public static function fromTierId(int $id): self { return self::tryFromTierId($id) ?? self::controlPlane(); }
+    public function defaultUsername(): string { return $this->value; }
+    public function defaultEmail(): string { return $this->value . '@example.invalid'; }
 
     private static function intern(string $canonicalSlug): self
     {

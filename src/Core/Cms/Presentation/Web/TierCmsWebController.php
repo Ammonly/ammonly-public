@@ -189,7 +189,7 @@ final readonly class TierCmsWebController implements ExtendedCmsRouteActionHandl
         $this->dataProvider->recordPageView($page->pageId());
         $ctx = $this->extendedAssembler->buildCmsFormContext(
             $page, $effRoute, $this->resolveBasePrefix($req), $this->resolveLocale($req),
-            null, null, $this->tier->isStorefront()
+            null, null, $this->tier->hasCapability('cms')
         );
         $schema = $ctx['cms_form_schema'];
         if ($schema instanceof \App\Core\Cms\Domain\Model\CmsFormSchemaDefinition) {
@@ -214,7 +214,7 @@ final readonly class TierCmsWebController implements ExtendedCmsRouteActionHandl
     ): ResponseInterface {
         $route = $this->extractMenuRoute($request);
         $modName = $route?->moduleName();
-        if ($modName !== null && $modName !== '' && !in_array($modName, ['shop_pages', 'pages'], true)) {
+        if ($modName !== null && $modName !== '' && !in_array($modName, ['cms_pages', 'pages'], true)) {
             $vCtx = $this->buildVisitorContext($request);
             $cid = isset($vCtx['company_id']) && is_int($vCtx['company_id']) ? $vCtx['company_id'] : null;
 
@@ -332,7 +332,7 @@ final readonly class TierCmsWebController implements ExtendedCmsRouteActionHandl
                 $resolvedTpl['style_config'], $catNode, $rtNode, $pgNode
             );
         }
-        $cand = (!$this->tier->isStorefront() && str_starts_with($resolvedTpl['twig_template'], 'shop/'))
+        $cand = (!$this->tier->hasCapability('cms') && str_starts_with($resolvedTpl['twig_template'], 'cms/'))
             ? $fallbackTwig : $resolvedTpl['twig_template'];
         $loader = $this->twig->getLoader();
         $fallbackOrSingle = $loader->exists($fallbackTwig) ? $fallbackTwig : 'cms/single_article.twig';
@@ -351,7 +351,7 @@ final readonly class TierCmsWebController implements ExtendedCmsRouteActionHandl
 
     private function notFound(ServerRequestInterface $req): ResponseInterface
     {
-        $errTwig = $this->tier->isStorefront() ? 'shop/404.twig' : 'layouts/error.twig';
+        $errTwig = $this->tier->hasCapability('cms') ? 'cms/404.twig' : 'layouts/error.twig';
         if (!$this->twig->getLoader()->exists($errTwig)) {
             return $this->responseFactory->createResponse(404);
         }
@@ -371,7 +371,9 @@ final readonly class TierCmsWebController implements ExtendedCmsRouteActionHandl
     /** @return array<string, mixed> */
     private function buildVisitorContext(ServerRequestInterface $req): array {
         $raw = $req->getAttribute('visitor_context');
-        $ctx = is_array($raw) ? $raw : ['is_authenticated' => !$this->tier->isStorefront(), 'user_id' => null];
+        $ctx = is_array($raw)
+            ? $raw
+            : ['is_authenticated' => !$this->tier->hasCapability('cms'), 'user_id' => null];
         $perm = $req->getAttribute('permission_context');
         if ($perm instanceof \App\Core\Engine\Domain\Model\PermissionContext && !isset($ctx['permission_context'])) {
             $ctx['permission_context'] = $perm;

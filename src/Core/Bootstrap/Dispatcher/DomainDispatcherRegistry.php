@@ -19,22 +19,28 @@ use App\Core\Security\StepUp\ReAuthenticationService;
 use App\Core\Settings\Infrastructure\Repository\SqlSettingsRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Mail\Application\Service\SystemMailSenderService;
-use App\Modules\Security\Application\Service\AccountLockoutManager;
-use App\Modules\Security\Application\Service\AccountUnlockService;
-use App\Modules\Security\Infrastructure\Repository\SqlAccountLockoutRepository;
-use App\Modules\Security\Infrastructure\Repository\SqlAccountUnlockTokenRepository;
-use App\Modules\Security\Presentation\Api\AccountLockoutsApiController;
-use App\Modules\Security\Presentation\Htmx\AccountLockoutsHtmxController;
-use App\Modules\Security\Presentation\Web\AccountLockoutsWebController;
-use App\Modules\Security\Presentation\Web\AccountSelfUnlockController;
-use App\Modules\Shop\Customer\Application\Service\ShopCustomerAccountService;
-use App\Modules\Shop\Customer\Infrastructure\Repository\SqlShopCustomerRepository;
-use App\Modules\User\Application\Service\UserMfaDeviceService;
-use App\Modules\User\Presentation\Web\SsoWebController;
+use App\Modules\Workspace\Desk\Emails\Application\Service\SystemMailSenderService;
+use App\Modules\Panel\Security\AccountLockouts\Application\Service\AccountLockoutManager;
+use App\Modules\Panel\Security\AccountLockouts\Application\Service\AccountUnlockService;
+use App\Modules\Panel\Security\AccountLockouts\Infrastructure\Repository\SqlAccountLockoutRepository;
+use App\Modules\Panel\Security\AccountLockouts\Infrastructure\Repository\SqlAccountUnlockTokenRepository;
+use App\Modules\Panel\Security\AccountLockouts\Presentation\Api\AccountLockoutsApiController;
+use App\Modules\Panel\Security\AccountLockouts\Presentation\Htmx\AccountLockoutsHtmxController;
+use App\Modules\Panel\Security\AccountLockouts\Presentation\Web\AccountLockoutsWebController;
+use App\Modules\Panel\Security\AccountLockouts\Presentation\Web\AccountSelfUnlockController;
+use App\Modules\Cms\Ecommerce\Customer\Application\Service\CmsCustomerAccountService;
+use App\Modules\Cms\Ecommerce\Customer\Infrastructure\Repository\SqlCmsCustomerRepository;
+use App\Modules\Cms\Start\Settings\Presentation\Dispatcher\CmsDispatcherFactory;
+use App\Modules\Workspace\Start\Users\Application\Service\UserMfaDeviceService;
+use App\Modules\Workspace\Start\Users\Presentation\Web\SsoWebController;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ServerRequestInterface;
+use App\Modules\Panel\Server\Debugging\Presentation\Dispatcher\DebuggingDispatcherFactory;
+use App\Modules\Panel\Server\Updates\Presentation\Dispatcher\SystemUpdatesDispatcherFactory;
+use App\Modules\Panel\Automation\Queue\Application\Service\UserBackgroundTaskFeedService;
+use App\Modules\Panel\Start\Notifications\Application\Service\ActiveNotificationFeedService;
+use App\Modules\Panel\Security\AccountLockouts\Application\Service\AccountLockoutConsoleService;
 
 /**
  * Factory creating the collection of registered domain module dispatchers.
@@ -58,12 +64,12 @@ final class DomainDispatcherRegistry implements ResettableCacheInterface
     ): array {
         $dispatchers = [
             self::createSsoWebDispatcher($d),
-            \App\Modules\Shop\Presentation\Dispatcher\ShopDispatcherFactory::create($d),
+            CmsDispatcherFactory::create($d),
             self::createCommerceDispatcher($d),
             ...\App\Core\Installer\Service\WorkspaceExtensionBridge::getRouteDispatchers($d),
             self::createDocumentDispatcher($d),
             self::createWebmailDispatcher($d),
-            self::createSpecialPlatformDispatcher($d),
+            self::createCoreSystemDispatcher($d),
             self::createDashboardDispatcher($d),
             AnalyticalReportsRouteDispatcher::fromRouteDispatcher($d),
             Record360HtmxRouteDispatcher::fromRouteDispatcher($d),
@@ -72,8 +78,8 @@ final class DomainDispatcherRegistry implements ResettableCacheInterface
             $dispatchers[] = self::createSecurityLockoutsDispatcher($d);
             $dispatchers[] = \App\Core\Cms\Presentation\Dispatcher\TierCmsRouteDispatcher::fromRouteDispatcher($d);
         }
-        $dispatchers[] = \App\Modules\Admin\Debugging\Presentation\Dispatcher\DebuggingDispatcherFactory::create($d);
-        $dispatchers[] = \App\Modules\Admin\Updates\Presentation\Dispatcher\SystemUpdatesDispatcherFactory::create($d);
+        $dispatchers[] = DebuggingDispatcherFactory::create($d);
+        $dispatchers[] = SystemUpdatesDispatcherFactory::create($d);
         $dispatchers[] = \App\Core\Sync\Presentation\Dispatcher\SyncDispatcherFactory::create($d);
         $dispatchers[] = \App\Core\Bootstrap\Provider\SalesWorkflowBootstrapProvider::createFromRouteDispatcher($d);
 
@@ -93,16 +99,11 @@ final class DomainDispatcherRegistry implements ResettableCacheInterface
             new SqlSettingsRepository($pdo, $prefix)
         );
         $reAuth = new ReAuthenticationService($d->userRepository, $mfaService, $lockoutManager);
-        $shopAccount = new ShopCustomerAccountService(new SqlShopCustomerRepository($pdo));
+        $cmsAccount = new CmsCustomerAccountService(new SqlCmsCustomerRepository($pdo));
         $controller = $assembler !== null
             ? new SsoWebController(
-                $d->psr17Factory,
-                $assembler->orchestrator,
-                $d->currentUser,
-                $d->session,
-                $reAuth,
-                $shopAccount,
-                lockoutManager: $lockoutManager
+                $d->psr17Factory, $assembler->orchestrator, $d->currentUser, $d->session,
+                $reAuth, $cmsAccount, lockoutManager: $lockoutManager
             )
             : null;
 
@@ -141,9 +142,9 @@ final class DomainDispatcherRegistry implements ResettableCacheInterface
         );
     }
 
-    private static function createSpecialPlatformDispatcher(
+    private static function createCoreSystemDispatcher(
         \App\Core\Bootstrap\Configurator\BootstrapRouteDispatcher $d
-    ): SpecialPlatformRouteDispatcher {
+    ): CoreSystemRouteDispatcher {
         $pdo = $d->centralEngineApiController->getCrudService()->getPersistenceManager()->getPdo();
         $shellResolver = new \App\Core\Template\Application\Service\TierShellTemplateResolver(
             $pdo,
@@ -153,12 +154,26 @@ final class DomainDispatcherRegistry implements ResettableCacheInterface
         $authSubsystem = new AuthAndImpersonationRouteDispatcher(
             $d->impersonationWebController, $d->authController, $d->userRepository, $d->currentUser, $d->session,
             $d->authMiddleware, $d->guestMiddleware, $d->csrfMiddleware, $d->psr17Factory,
-            $d->appProfile ?? 'admin', $shellResolver
+            $d->appProfile ?? 'panel', $shellResolver
         );
 
-        return new SpecialPlatformRouteDispatcher(
+        $prefix = (new TierPrefixResolver())->resolvePrefix($d->appProfile);
+        $taskFeed = new UserBackgroundTaskFeedService($pdo, $prefix);
+        $userTasksCtrl = new \App\Modules\Panel\Automation\Queue\Presentation\Api\UserTasksApiController(
+            $d->psr17Factory, $d->currentUser, $taskFeed, $d->twig
+        );
+        $notifRepo = new \App\Modules\Panel\Start\Notifications\Infrastructure\Repository\SqlNotificationFeedRepository(
+            $pdo, $prefix
+        );
+        $notifFeed = new ActiveNotificationFeedService($notifRepo);
+        $userNotifCtrl = new \App\Modules\Panel\Start\Notifications\Presentation\Api\UserNotificationsApiController(
+            $d->psr17Factory, $d->currentUser, $notifFeed, $d->twig
+        );
+
+        return new CoreSystemRouteDispatcher(
             $d->mentionsWebController, $d->accessWebController, $d->davSetupWebController,
-            $d->contextFactory, $d->authMiddleware, $d->psr17Factory, $authSubsystem
+            $d->contextFactory, $d->authMiddleware, $d->psr17Factory, $authSubsystem,
+            $userTasksCtrl, $userNotifCtrl, $d->csrfMiddleware
         );
     }
 
@@ -183,56 +198,32 @@ final class DomainDispatcherRegistry implements ResettableCacheInterface
         $mailSender = new SystemMailSenderService($pdo);
         $lockoutManager = new AccountLockoutManager($lockoutRepo, $d->userRepository, $settingsRepo);
         $unlockService = new AccountUnlockService(
-            $lockoutRepo,
-            $tokenRepo,
-            $d->userRepository,
-            $lockoutManager,
-            $mailSender
+            $lockoutRepo, $tokenRepo, $d->userRepository, $lockoutManager, $mailSender
         );
         $twig = $d->twig ?? throw new \InvalidArgumentException('TwigEnvironment is required.');
         $guard = $d->resolvePermissionGuard();
         $tierScopeFactory = static function (AppTier $tier) use ($lockoutRepo, $d, $pdo): array {
             $scopedRepo = $lockoutRepo->forTier($tier);
             $scopedSettings = new SqlSettingsRepository($pdo, $tier->prefix());
-            $scopedManager = new AccountLockoutManager(
-                $scopedRepo,
-                $d->userRepository->forTier($tier),
-                $scopedSettings
-            );
+            $userRepo = $d->userRepository->forTier($tier);
 
-            return [$scopedRepo, $scopedManager];
+            return [$scopedRepo, new AccountLockoutManager($scopedRepo, $userRepo, $scopedSettings)];
         };
-        $lockoutConsole = new \App\Modules\Security\Application\Service\AccountLockoutConsoleService(
-            $lockoutRepo,
-            $d->userRepository,
-            $lockoutManager,
-            $tierScopeFactory
+        $lockoutConsole = new AccountLockoutConsoleService(
+            $lockoutRepo, $d->userRepository, $lockoutManager, $tierScopeFactory
         );
         $webController = new AccountLockoutsWebController($twig, $d->psr17Factory, $lockoutConsole, $guard);
         $htmxController = new AccountLockoutsHtmxController(
-            $twig,
-            $d->psr17Factory,
-            $lockoutConsole,
-            $d->currentUser,
-            $guard
+            $twig, $d->psr17Factory, $lockoutConsole, $d->currentUser, $guard
         );
         $apiController = new AccountLockoutsApiController(
-            $d->psr17Factory,
-            $lockoutRepo,
-            $lockoutManager,
-            $d->currentUser,
-            $guard,
-            new RequestValidationService(),
-            $tierScopeFactory
+            $d->psr17Factory, $lockoutRepo, $lockoutManager, $d->currentUser,
+            $guard, new RequestValidationService(), $tierScopeFactory
         );
         $selfUnlockController = new AccountSelfUnlockController($d->psr17Factory, $unlockService, $twig);
         $tokenMiddleware = new ApiTokenMiddleware(
-            $d->psr17Factory,
-            $settingsRepo,
-            new SqlApiKeyRepository($pdo, $prefix),
-            null,
-            $d->currentUser,
-            $d->session
+            $d->psr17Factory, $settingsRepo, new SqlApiKeyRepository($pdo, $prefix),
+            null, $d->currentUser, $d->session
         );
 
         return new SecurityLockoutsRouteDispatcher(
@@ -279,7 +270,7 @@ final class DomainDispatcherRegistry implements ResettableCacheInterface
                 => $buildersHubController?->actionIndex($ctx) ?? $psr17Factory->createResponse(404),
             in_array($path, self::BUILDER_NEW_PATHS, true)
                 => $moduleBuilderController?->actionNew($ctx) ?? $psr17Factory->createResponse(404),
-            (bool) preg_match('#^/(?:admin/|platform/|tenant/|user/)?system/modules/(\d+)/builder$#', $path, $m)
+            (bool) preg_match('#^/(?:panel/)?system/modules/(\d+)/builder$#', $path, $m)
                 => $moduleBuilderController?->actionEdit((int) $m[1], $ctx) ?? $psr17Factory->createResponse(404),
             default => null,
         };
@@ -356,21 +347,18 @@ final class DomainDispatcherRegistry implements ResettableCacheInterface
     }
 
     private const array BUILDERS_HUB_PATHS = [
-        '/system/builders', '/admin/system/builders', '/platform/system/builders',
-        '/tenant/system/builders', '/user/system/builders',
+        '/system/builders', '/panel/system/builders',
     ];
 
     private const array BUILDER_NEW_PATHS = [
-        '/system/modules/builder/new', '/admin/system/modules/builder/new',
-        '/platform/system/modules/builder/new', '/tenant/system/modules/builder/new',
-        '/user/system/modules/builder/new',
+        '/system/modules/builder/new', '/panel/system/modules/builder/new',
     ];
 
     private static function isModuleBuilderRoute(string $path): bool
     {
         return in_array($path, self::BUILDERS_HUB_PATHS, true)
             || in_array($path, self::BUILDER_NEW_PATHS, true)
-            || (bool) preg_match('#^/(?:admin/|platform/|tenant/|user/)?system/modules/(\d+)/builder$#', $path);
+            || (bool) preg_match('#^/(?:panel/)?system/modules/(\d+)/builder$#', $path);
     }
 
     private static function resolveActiveTier(ServerRequestInterface $request, int $actorTierId): AppTier

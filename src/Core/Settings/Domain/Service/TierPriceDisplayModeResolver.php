@@ -8,6 +8,8 @@ namespace App\Core\Settings\Domain\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
+
 /**
  * Pure domain service resolving per-tier price display mode (`gross | net | gross_only | net_only`, `#122`)
  * and enforcing locked `*_only` modes against client cookie overrides.
@@ -31,8 +33,8 @@ final readonly class TierPriceDisplayModeResolver
 
     /** @var list<string> */
     public const array PRICE_CONSUMER_MODULES = [
-        'shop_products',
-        'shop_services',
+        'cms_products',
+        'cms_services',
         'products',
         'services',
         'quotes',
@@ -117,7 +119,19 @@ final readonly class TierPriceDisplayModeResolver
 
     public static function defaultTierHasPriceConsumer(string $tierCode): bool
     {
-        return in_array(strtolower(trim($tierCode)), ['panel', 'crm', 'shop'], true);
+        $desc = TierRegistry::descriptor($tierCode);
+        if ($desc === null) {
+            return false;
+        }
+        if (
+            $desc->hasCapability('control_plane')
+            || $desc->hasCapability('cms')
+            || $desc->hasCapability('commerce_catalog')
+        ) {
+            return true;
+        }
+
+        return array_intersect(self::PRICE_CONSUMER_MODULES, $desc->modules) !== [];
     }
 
     /**

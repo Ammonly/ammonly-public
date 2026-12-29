@@ -1,0 +1,150 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * engine-record-360-relations.css
+ * Right-column relation block empty states, toggleable column headers, click-to-sort controls,
+ * inline quick search, and full Relation List Modal DataGrid styling (Light, Dark, and WCAG).
+ *
+ * @package Ammonly\Engine\Assets
+ */
+
+/* Empty Relation Block & Search Empty State Alignment */
+.engine-r360-rel-empty {
+    padding: 0.45rem 0.55rem;
+    line-height: 1.35;
+}
+
+/* Toggleable Inline Quick Search & Sortable Sticky Column Header Strip */
+.engine-r360-rel-controls {
+    border-bottom: 1px solid var(--tblr-border-color);
+    background-color: var(--tblr-bg-surface-secondary);
+}
+
+.engine-r360-rel-search-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.28rem 0.55rem;
+    border-bottom: 1px solid var(--tblr-border-color-translucent, rgba(15, 23, 42, 0.08));
+}
+
+.engine-r360-rel-search-input {
+    min-height: 24px;
+    height: 24px;
+    padding: 0.1rem 0.45rem;
+    font-size: 0.74rem;
+    line-height: 1.2;
+}
+
+.engine-r360-rel-col-headers {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 25px;
+    padding: 0.15rem 0.4rem 0.15rem 0.55rem;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background-color: var(--tblr-bg-surface-secondary);
+}
+
+.engine-r360-rel-sort-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    max-width: 100%;
+    padding: 0.05rem 0.15rem;
+    border: none;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--tblr-secondary);
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    overflow: hidden;
+}
+
+.engine-r360-rel-sort-btn:is(:hover, :focus-visible),
+.engine-r360-rel-sort-btn.is-sorted {
+    color: var(--tblr-primary, #206bc4);
+}
+
+.engine-r360-rel-sort-btn:focus-visible {
+    outline: 2px solid var(--tblr-primary, #206bc4);
+    outline-offset: 1px;
+}
+
+/* Full Relation List Modal DataGrid */
+.engine-r360-relation-list-modal {
+    z-index: calc(var(--am-z-toast, 1080) + 5);
+}
+
+.engine-r360-rel-modal-th-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-transform: inherit;
+    letter-spacing: inherit;
+    cursor: pointer;
+}
+
+.engine-r360-rel-modal-th-btn:is(:hover, :focus-visible),
+.engine-r360-rel-modal-th-btn.is-sorted {
+    color: var(--tblr-primary, #206bc4);
+}
+
+@media (pointer: coarse) {
+    .engine-r360-rel-search-input {
+        min-height: 34px;
+        height: 34px;
+        font-size: 0.85rem;
+    }
+    .engine-r360-rel-sort-btn {
+        min-height: 30px;
+    }
+}
+
+/* Dark Mode Overrides */
+:is([data-bs-theme="dark"], .theme-dark) .engine-r360-rel-controls {
+    border-bottom-color: rgba(148, 163, 184, 0.2);
+    background-color: rgba(255, 255, 255, 0.03);
+}
+
+:is([data-bs-theme="dark"], .theme-dark) .engine-r360-rel-search-bar {
+    border-bottom-color: rgba(148, 163, 184, 0.14);
+}
+
+:is([data-bs-theme="dark"], .theme-dark) .engine-r360-rel-col-headers {
+    background-color: var(--tblr-bg-surface-secondary);
+}
+
+:is([data-bs-theme="dark"], .theme-dark)
+:is(.engine-r360-rel-sort-btn, .engine-r360-rel-modal-th-btn):is(:hover, :focus-visible, .is-sorted) {
+    color: #93c5fd;
+}
+
+/* WCAG High Contrast Overrides */
+:root[data-theme="wcag"] .engine-r360-rel-controls,
+:root[data-theme="wcag"] .engine-r360-rel-col-headers {
+    background-color: #ffffff;
+    color: #000000;
+    border-bottom: 2px solid #000000;
+}
+
+:root[data-theme="wcag"] .engine-r360-rel-sort-btn,
+:root[data-theme="wcag"] .engine-r360-rel-modal-th-btn {
+    color: #000000;
+}
+
+:root[data-theme="wcag"]
+:is(.engine-r360-rel-sort-btn, .engine-r360-rel-modal-th-btn):is(:hover, :focus-visible, .is-sorted) {
+    background-color: #003e8a;
+    color: #ffffff;
+}

@@ -42,15 +42,8 @@
             dynamicFieldLabels = { ...dynamicFieldLabels, ...labels };
         }
     }
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
-    function parseDateString(dateStr) {
-        if (!dateStr) return new Date();
-        return new Date(dateStr.replace(' ', 'T'));
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils.escapeHtml(val);
+    const parseDateString = (dateStr) => (dateStr ? new Date(dateStr.replace(' ', 'T')) : new Date());
     function formatDateDivider(date) {
         if (Number.isNaN(date.getTime())) return __t("Change history");
         const today = new Date();
@@ -313,28 +306,20 @@
             el.classList.remove('timeline-item--highlight');
         });
         cardEl.classList.add('timeline-item--highlight');
-        const idx = Number.parseInt(cardEl.dataset.index || '0', 10);
-        if (typeof onCardClick === 'function') onCardClick(idx);
-    }
-
-    function bindCardItem(streamContainer, cardEl, onCardClick) {
-        cardEl.addEventListener('click', (e) => {
-            if (e.target.closest('.js-btn-restore-to-edit')) return;
-            highlightCard(streamContainer, cardEl, onCardClick);
-        });
-
-        cardEl.addEventListener('keydown', (e) => {
-            if (e.target.closest('.js-btn-restore-to-edit')) return;
-            if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                highlightCard(streamContainer, cardEl, onCardClick);
-            }
-        });
+        if (typeof onCardClick === 'function') onCardClick(Number.parseInt(cardEl.dataset.index || '0', 10));
     }
 
     function bindFeedCardListeners(streamContainer, onCardClick) {
         streamContainer.querySelectorAll('.timeline-item').forEach((cardEl) => {
-            bindCardItem(streamContainer, cardEl, onCardClick);
+            cardEl.addEventListener('click', (e) => {
+                if (!e.target.closest('.js-btn-restore-to-edit')) highlightCard(streamContainer, cardEl, onCardClick);
+            });
+            cardEl.addEventListener('keydown', (e) => {
+                if (!e.target.closest('.js-btn-restore-to-edit') && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    highlightCard(streamContainer, cardEl, onCardClick);
+                }
+            });
         });
     }
 
@@ -342,10 +327,11 @@
         streamContainer.querySelectorAll('.js-btn-restore-to-edit').forEach((btn) => {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
-                const idx = Number.parseInt(btn.dataset.index || '0', 10);
-                const verNum = Number.parseInt(btn.dataset.version || '1', 10);
                 if (typeof onRestoreClick === 'function') {
-                    onRestoreClick(idx, verNum);
+                    onRestoreClick(
+                        Number.parseInt(btn.dataset.index || '0', 10),
+                        Number.parseInt(btn.dataset.version || '1', 10)
+                    );
                 }
             });
         });
@@ -361,22 +347,17 @@
         const totalCount = events.length;
 
         events.forEach((evt, idx) => {
-            const versionNumber = totalCount - idx;
-            const eventDate = parseDateString(evt.created_at);
-            const dateDividerText = formatDateDivider(eventDate);
-
+            const dateDividerText = formatDateDivider(parseDateString(evt.created_at));
             if (dateDividerText !== lastDateString) {
-                html += `
-                    <div class="timeline-date-divider">
-                        <span class="timeline-date-divider__pill">${escapeHtml(dateDividerText)}</span>
-                    </div>`;
+                html += `<div class="timeline-date-divider"><span class="timeline-date-divider__pill">${
+                    escapeHtml(dateDividerText)
+                }</span></div>`;
                 lastDateString = dateDividerText;
             }
-
-            html += renderTimelineCard(evt, versionNumber, idx);
+            html += renderTimelineCard(evt, totalCount - idx, idx);
         });
 
-        streamContainer.innerHTML = html;
+        globalThis.AmmonlyDom.setSanitizedHtml(streamContainer, html);
         bindFeedCardListeners(streamContainer, onCardClick);
         bindRestoreButtons(streamContainer, onRestoreClick);
     }

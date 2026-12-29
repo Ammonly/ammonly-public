@@ -32,7 +32,7 @@ final readonly class SalesConversionExecutor
 
     public function __construct(
         private UniversalCrudServiceInterface $crudService,
-        private InventoryApplicationService $inventoryService,
+        private LineItemsApplicationService $lineItemsService,
         private MetadataRepositoryInterface $metadataRepo,
         ?CartConversionCatalogPricer $catalogPricer = null,
         ?SoldItemsProvisioner $soldItemsProvisioner = null,
@@ -42,7 +42,7 @@ final readonly class SalesConversionExecutor
         private ?PDO $pdo = null,
         ?string $tablePrefix = null,
     ) {
-        $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix('crm');
+        $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix('workspace');
         $this->catalogPricer = $catalogPricer ?? new CartConversionCatalogPricer(tablePrefix: $this->tablePrefix);
         $this->soldItemsProvisioner = $soldItemsProvisioner ?? new SoldItemsProvisioner($this->tablePrefix);
         $this->opportunityLinker = $opportunityLinker ?? new OpportunityRelationLinker($this->tablePrefix);
@@ -93,7 +93,7 @@ final readonly class SalesConversionExecutor
     ): ConversionResultDto {
         $sourceId = $request->sourceRecordId;
         $cartModuleId = $this->resolveModuleId('carts', (int) ($spec['sourceModuleId'] ?? 0));
-        $rawItems = $this->inventoryService->getRecordItems($cartModuleId, $sourceId, $context);
+        $rawItems = $this->lineItemsService->getRecordItems($cartModuleId, $sourceId, $context);
         $prepared = $this->prepareCartPricing($rawItems, $cart, $request->recalculateCatalogPrices);
         $data = $this->payloadBuilder->buildCartToOpportunityData(
             $cart, $sourceId, $rawItems, $prepared['summary'],
@@ -104,8 +104,9 @@ final readonly class SalesConversionExecutor
         $this->opportunityLinker->linkContact(
             $this->pdo, $targetId, (int) ($cart['contact_id'] ?? 0), $this->tablePrefix
         );
-        if (!array_key_exists('copyInventoryItems', $spec) || !empty($spec['copyInventoryItems'])) {
-            $this->opportunityLinker->linkInventoryItems($this->pdo, $targetId, $prepared['items'], $this->tablePrefix);
+        $copyFlag = $spec['copyLineItems'] ?? ($spec['copyInventoryItems'] ?? true);
+        if (!empty($copyFlag)) {
+            $this->opportunityLinker->linkLineItems($this->pdo, $targetId, $prepared['items'], $this->tablePrefix);
         }
         $this->crudService->update('carts', $sourceId, ['opportunity_id' => $targetId], $context);
 
@@ -125,11 +126,10 @@ final readonly class SalesConversionExecutor
         $targetModule = $request->targetModule;
         $cartModuleId = $this->resolveModuleId('carts', (int) ($spec['sourceModuleId'] ?? 0));
         $targetModuleId = $this->resolveModuleId($targetModule, (int) ($spec['targetModuleId'] ?? 0));
-        $rawItems = $this->inventoryService->getRecordItems($cartModuleId, $sourceId, $context);
+        $rawItems = $this->lineItemsService->getRecordItems($cartModuleId, $sourceId, $context);
         $prepared = $this->prepareCartPricing($rawItems, $cart, $request->recalculateCatalogPrices);
-        $items = (!array_key_exists('copyInventoryItems', $spec) || !empty($spec['copyInventoryItems']))
-            ? $prepared['items']
-            : [];
+        $copyFlag = $spec['copyLineItems'] ?? ($spec['copyInventoryItems'] ?? true);
+        $items = !empty($copyFlag) ? $prepared['items'] : [];
 
         $data = $this->payloadBuilder->buildCartToDocumentData(
             $cart, $sourceId, $targetModule, $rawItems, $items, $prepared['summary'],
@@ -143,7 +143,7 @@ final readonly class SalesConversionExecutor
         $targetId = $this->crudService->create($targetModule, $data, $context);
         $ownerId = !empty($cart['owner']) ? (int) $cart['owner'] : $context->actorUserId;
         if ($items !== []) {
-            $this->inventoryService->saveRecordItems($targetModuleId, $targetId, $items, $ownerId, $context);
+            $this->lineItemsService->saveRecordItems($targetModuleId, $targetId, $items, $ownerId, $context);
         }
         if ($targetModule === 'orders'
             && $items !== []
@@ -183,15 +183,15 @@ final readonly class SalesConversionExecutor
         ConversionRequestDto $request, PermissionContext $context, array $quote, array $spec
     ): ConversionResultDto {
         $sourceId = $request->sourceRecordId;
-        [$quoteModuleId, $quoteHasInv] = $this->resolveModuleIdAndInventory(
+        [$quoteModuleId, $quoteHasLineItems] = $this->resolveModuleIdAndLineItems(
             'quotes', (int) ($spec['sourceModuleId'] ?? 0)
         );
-        [$orderModuleId, $orderHasInv] = $this->resolveModuleIdAndInventory(
+        [$orderModuleId, $orderHasLineItems] = $this->resolveModuleIdAndLineItems(
             'orders', (int) ($spec['targetModuleId'] ?? 0)
         );
-        $shouldCopy = ($quoteHasInv && $orderHasInv)
-            && (!array_key_exists('copyInventoryItems', $spec) || !empty($spec['copyInventoryItems']));
-        $items = $shouldCopy ? $this->inventoryService->getRecordItems($quoteModuleId, $sourceId, $context) : [];
+        $copyFlag = $spec['copyLineItems'] ?? ($spec['copyInventoryItems'] ?? true);
+        $shouldCopy = ($quoteHasLineItems && $orderHasLineItems) && !empty($copyFlag);
+        $items = $shouldCopy ? $this->lineItemsService->getRecordItems($quoteModuleId, $sourceId, $context) : [];
         $data = $this->payloadBuilder->buildQuoteToOrderData(
             $quote, $sourceId, $quoteModuleId, $orderModuleId, $spec
         );
@@ -203,7 +203,7 @@ final readonly class SalesConversionExecutor
         );
 
         if ($items !== []) {
-            $this->inventoryService->saveRecordItems($orderModuleId, $orderId, $items, $ownerId, $context);
+            $this->lineItemsService->saveRecordItems($orderModuleId, $orderId, $items, $ownerId, $context);
             if ($this->pdo !== null && SqlModuleCatalogReader::isRealDriver($this->pdo)) {
                 $companyId = $data['company_id']
                     ?? ($data['account_id'] ?? ($quote['company_id'] ?? ($quote['account_id'] ?? null)));
@@ -261,19 +261,20 @@ final readonly class SalesConversionExecutor
         $sourceId = $request->sourceRecordId;
         $srcMod = $request->sourceModule;
         $dstMod = $request->targetModule;
-        [$srcModId, $srcInv] = $this->resolveModuleIdAndInventory($srcMod, (int) ($spec['sourceModuleId'] ?? 0));
-        [$dstModId, $dstInv] = $this->resolveModuleIdAndInventory($dstMod, (int) ($spec['targetModuleId'] ?? 0));
+        [$srcModId, $srcHasLines] = $this->resolveModuleIdAndLineItems($srcMod, (int) ($spec['sourceModuleId'] ?? 0));
+        [$dstModId, $dstHasLines] = $this->resolveModuleIdAndLineItems($dstMod, (int) ($spec['targetModuleId'] ?? 0));
         $data = $this->payloadBuilder->buildGenericTransitionData(
             $sourceRecord, $sourceId, $spec, $srcModId, $dstModId
         );
         $targetId = $this->crudService->create($dstMod, $data, $context);
 
         $items = [];
-        if (!empty($spec['copyInventoryItems']) && $srcInv && $dstInv && $srcModId > 0 && $dstModId > 0) {
-            $items = $this->inventoryService->getRecordItems($srcModId, $sourceId);
+        $copyFlag = $spec['copyLineItems'] ?? ($spec['copyInventoryItems'] ?? false);
+        if (!empty($copyFlag) && $srcHasLines && $dstHasLines && $srcModId > 0 && $dstModId > 0) {
+            $items = $this->lineItemsService->getRecordItems($srcModId, $sourceId);
             if ($items !== []) {
                 $ownerId = !empty($sourceRecord['owner']) ? (int) $sourceRecord['owner'] : $context->actorUserId;
-                $this->inventoryService->saveRecordItems($dstModId, $targetId, $items, $ownerId);
+                $this->lineItemsService->saveRecordItems($dstModId, $targetId, $items, $ownerId);
             }
         }
 
@@ -334,16 +335,16 @@ final readonly class SalesConversionExecutor
 
     private function resolveModuleId(string $moduleName, int $fallbackId): int
     {
-        return $this->resolveModuleIdAndInventory($moduleName, $fallbackId)[0];
+        return $this->resolveModuleIdAndLineItems($moduleName, $fallbackId)[0];
     }
 
     /** @return array{0: int, 1: bool} */
-    private function resolveModuleIdAndInventory(string $moduleName, int $fallbackId): array
+    private function resolveModuleIdAndLineItems(string $moduleName, int $fallbackId): array
     {
         try {
             $mod = $this->metadataRepo->findModule($moduleName);
 
-            return [$mod->id, $mod->hasInventory];
+            return [$mod->id, $mod->hasLineItems];
         } catch (Exception $e) {
             error_log("[SalesConversionExecutor] metadata lookup fallback for {$moduleName}: " . $e->getMessage());
 

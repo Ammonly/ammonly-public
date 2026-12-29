@@ -38,14 +38,8 @@
 
     function resolveEngineApiUrl(subPath) {
         const base = globalThis.AmmonlyUtils?.resolveBasePath?.() || "";
-        const pathname = globalThis.location?.pathname || "";
-        const seg = pathname.replace(/^\/+/, "").split("/")[0]?.toLowerCase() || "";
-        const isKnownSeg = Boolean(
-            globalThis.AmmonlyUtils?.isValidTierSlug?.(seg)
-            || ["panel", "helpdesk", "crm", "shop"].includes(seg)
-        );
-        const fallbackSlug = isKnownSeg ? seg : "";
-        const slug = base.startsWith("/") && base.length > 1 ? base.slice(1) : fallbackSlug;
+        const fromPath = globalThis.AmmonlyUtils?.extractTierFromPath?.(globalThis.location?.pathname || "") || "";
+        const slug = base.startsWith("/") && base.length > 1 ? base.slice(1) : fromPath;
         const prefix = slug ? `/api/v1/${slug}/engine` : "/api/v1/engine";
         return `${prefix}/${subPath}`;
     }

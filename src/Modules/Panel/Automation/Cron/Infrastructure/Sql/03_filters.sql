@@ -1,0 +1,13 @@
+-- For full copyright and license information, please see the LICENSE.md file.
+
+INSERT INTO `t1_core_filter_records`
+(`module_id`,`name`,`label`,`icon_class`,`visible_fields`,`default_sort`,`default_order`,
+ `per_page`,`is_default`,`is_system`,`scope`,`conditions`,`created_by`,`owner`)
+VALUES
+(7, 'all','All', 'bi bi-stopwatch',
+ '["name","label","expression","is_active","is_running","last_run_at","next_run_at","special_access"]',
+ 'name','ASC',15,1,1,'public',NULL,1,1)
+ON DUPLICATE KEY UPDATE
+    `label` = VALUES(`label`),
+    `icon_class` = VALUES(`icon_class`),
+    `visible_fields` = VALUES(`visible_fields`);

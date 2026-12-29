@@ -13,13 +13,14 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Repository\EngineRecordCompanionActivityRepositoryInterface;
 use App\Core\Engine\Infrastructure\Metadata\BootstrapModuleCatalogConfig;
 use App\Core\Engine\Infrastructure\Metadata\SqlRelationCatalogReader;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineRecordCompanionActivityRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
-use Exception;
 use PDO;
 
 /**
@@ -27,6 +28,10 @@ use PDO;
  */
 final readonly class RelatedWorkTimeService
 {
+    public function __construct(
+        private ?EngineRecordCompanionActivityRepositoryInterface $repository = null,
+    ) {
+    }
 
     /**
      * Lists work time entries related to a specific record with summary metrics.
@@ -62,8 +67,6 @@ final readonly class RelatedWorkTimeService
 
         $wtTable = $prefix . 'mod_work_time_records';
         $usersTable = $prefix . 'mod_users_records';
-        $safeWtTable = SqlIdentifierValidator::quote($wtTable);
-        $safeUsersTable = SqlIdentifierValidator::quote($usersTable);
 
         $ref = $moduleName . ':' . $id;
         [$whereClause, $baseParams] = $this->buildRelatedParentWhere(
@@ -78,22 +81,17 @@ final readonly class RelatedWorkTimeService
         $wtParams = array_merge($extraParams, $baseParams);
         $whereClause .= ' AND `wt`.`special_access` = 1';
 
-        if (
-            $context !== null
-            && (TierAccessPolicy::hasCompanyIsolationForContext($context)
-                || ($prefix !== '' && TierAccessPolicy::hasCompanyIsolationForPrefix($prefix)))
-            && !$context->isSuperuser
-        ) {
-            if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {
-                return $this->emptyWorkTimeResult();
-            }
-            if (
-                ($extraWhere === null || !str_contains($extraWhere, 'company_id'))
-                && SqlTableSchemaHelper::hasColumn($pdo, $wtTable, 'company_id')
-            ) {
-                $whereClause .= ' AND `wt`.`company_id` = :_wt_hd_cid';
-                $wtParams[':_wt_hd_cid'] = $context->actorCompanyId;
-            }
+        $companyOk = $this->appendCompanyIsolationClause(
+            $pdo,
+            $prefix,
+            $wtTable,
+            $context,
+            $extraWhere,
+            $whereClause,
+            $wtParams
+        );
+        if (!$companyOk) {
+            return $this->emptyWorkTimeResult();
         }
 
         if ($extraWhere !== null && trim($extraWhere) !== '') {
@@ -101,39 +99,43 @@ final readonly class RelatedWorkTimeService
         }
 
         $limit = max(1, min(5000, RuntimeSettingResolver::getInt('related_work_time_limit', $pdo, $prefix, 1000)));
-        $sql = 'SELECT `wt`.`id`, `wt`.`subject`, `wt`.`start_date`, `wt`.`end_date`, '
-            . '`wt`.`duration_hours`, `wt`.`duration_minutes`, `wt`.`work_time_type`, '
-            . '`wt`.`status`, `wt`.`is_billable`, `wt`.`hourly_rate`, `wt`.`total_amount`, '
-            . '`wt`.`description`, `u`.`username` AS `owner_name` '
-            . "FROM {$safeWtTable} `wt` "
-            . "LEFT JOIN {$safeUsersTable} `u` ON `u`.`id` = `wt`.`owner` "
-            . "WHERE {$whereClause} "
-            . "ORDER BY `wt`.`start_date` DESC LIMIT {$limit}";
+        $repo = $this->repository ?? new SqlEngineRecordCompanionActivityRepository($pdo);
+        $rows = $repo->fetchRelatedWorkTimeRows($wtTable, $usersTable, $whereClause, $wtParams, $limit);
 
-        return $this->executeWorkTimeQuery($pdo, $sql, $wtParams);
+        return $rows !== null ? $this->buildWorkTimeSummaryResult($rows) : $this->emptyWorkTimeResult();
     }
 
     /**
      * @param array<string, mixed> $wtParams
-     * @return array{
-     *     summary: array{total_hours: float, total_minutes: int, billable_hours: float, count: int},
-     *     items: list<array<string, mixed>>
-     * }
      */
-    private function executeWorkTimeQuery(PDO $pdo, string $sql, array $wtParams): array
-    {
-        try {
-            $stmt = $pdo->prepare($sql);
-            $stmt->execute($wtParams);
-            /** @var list<array<string, mixed>> $rows */
-            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-            return $this->buildWorkTimeSummaryResult($rows);
-        } catch (Exception $e) {
-            error_log('Failed to fetch related work time records: ' . $e->getMessage());
-
-            return $this->emptyWorkTimeResult();
+    private function appendCompanyIsolationClause(
+        PDO $pdo,
+        string $prefix,
+        string $wtTable,
+        ?PermissionContext $context,
+        ?string $extraWhere,
+        string &$whereClause,
+        array &$wtParams,
+    ): bool {
+        $isCompanyScoped = $context !== null
+            && !$context->isSuperuser
+            && (TierAccessPolicy::hasCompanyIsolationForContext($context)
+                || ($prefix !== '' && TierAccessPolicy::hasCompanyIsolationForPrefix($prefix)));
+        if (!$isCompanyScoped) {
+            return true;
         }
+        if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {
+            return false;
+        }
+        if (
+            ($extraWhere === null || !str_contains($extraWhere, 'company_id'))
+            && SqlTableSchemaHelper::hasColumn($pdo, $wtTable, 'company_id')
+        ) {
+            $whereClause .= ' AND `wt`.`company_id` = :_wt_hd_cid';
+            $wtParams[':_wt_hd_cid'] = $context->actorCompanyId;
+        }
+
+        return true;
     }
 
     /**

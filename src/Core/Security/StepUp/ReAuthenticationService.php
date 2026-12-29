@@ -11,12 +11,12 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Security\Application\Service\AccountLockoutManager;
-use App\Modules\User\Application\Service\UserMfaDeviceServiceInterface;
-use App\Modules\User\Domain\Model\AuthAttemptLog;
-use App\Modules\User\Domain\Model\AuthFailureReason;
-use App\Modules\User\Domain\Model\User;
-use App\Modules\User\Domain\Repository\UserRepositoryInterface;
+use App\Modules\Panel\Security\AccountLockouts\Application\Service\AccountLockoutManager;
+use App\Modules\Workspace\Start\Users\Application\Service\UserMfaDeviceServiceInterface;
+use App\Modules\Workspace\Start\Users\Domain\Model\AuthAttemptLog;
+use App\Modules\Workspace\Start\Users\Domain\Model\AuthFailureReason;
+use App\Modules\Workspace\Start\Users\Domain\Model\User;
+use App\Modules\Workspace\Start\Users\Domain\Repository\UserRepositoryInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Session\SessionInterface;
 
@@ -271,6 +271,7 @@ final readonly class ReAuthenticationService implements ReAuthenticationServiceI
             $identifier, $meta['ip'], $meta['ua'], $userId
         );
         if ($lockout !== null) {
+            $this->userRepository->revokeAllUserSessions($userId, true);
             $this->dropFreshAuth($session);
         }
     }
@@ -280,7 +281,7 @@ final readonly class ReAuthenticationService implements ReAuthenticationServiceI
     {
         return [
             'tier_id' => $this->resolveTierIdFromSession($session),
-            'ip'      => $this->normalizeIp((string) ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1')),
+            'ip'      => ClientIpResolver::fromEnvironment()->resolveServerParams($_SERVER),
             'ua'      => $this->resolveServerUserAgent(),
         ];
     }

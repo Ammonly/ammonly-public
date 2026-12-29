@@ -12,11 +12,11 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Exception\RecordNotFoundException;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineRecordPersistenceRepository;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
-use PDO;
 use Exception;
-use UnexpectedValueException;
+use PDO;
 
 /**
  * Resolves database record snapshots and dynamic table column projections.
@@ -86,28 +86,13 @@ final class RecordSnapshotResolver implements ResettableCacheInterface
                 $lockClause
             )
             : sprintf('SELECT %s FROM %s WHERE %s = :id LIMIT 1%s', $colList, $safeTable, $safePk, $lockClause);
-        $stmt = $pdo->prepare($sql);
-        if (!$stmt instanceof \PDOStatement) {
-            throw new UnexpectedValueException(sprintf(
-                'Failed to prepare snapshot query for module "%s" record #%d.',
-                $module->name,
-                $id
-            ));
-        }
-        $stmt->bindValue(':id', $id, PDO::PARAM_INT);
-        foreach ($extraParams as $pName => $pVal) {
-            $stmt->bindValue($pName, $pVal);
-        }
-        $stmt->execute();
-
-        /** @var array<string, mixed>|false $row */
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
+        $row = (new SqlEngineRecordPersistenceRepository($pdo))
+            ->fetchSnapshotRow($sql, $id, $extraParams, $module->name);
         if ($row === false) {
             throw RecordNotFoundException::forId($module->name, $id);
         }
 
-        return is_array($row) ? $this->stripUndeclaredSensitiveColumns($row, $declaredKeys) : [];
+        return $this->stripUndeclaredSensitiveColumns($row, $declaredKeys);
     }
 
     /** Points the correlated co-owner projection at the record row: the `t` alias or the bare table. */
@@ -200,53 +185,7 @@ final class RecordSnapshotResolver implements ResettableCacheInterface
      */
     private function introspectTableColumns(PDO $pdo, string $tableName): array
     {
-        try {
-            $driver = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-            return $driver === 'sqlite'
-                ? $this->fetchSqliteColumns($pdo, $tableName)
-                : $this->fetchMysqlColumns($pdo, $tableName);
-        } catch (Exception $e) {
-            error_log('Describe table failed for snapshot: ' . $e->getMessage());
-            return [];
-        }
-    }
-
-    /**
-     * Fetches column list from SQLite schema.
-     *
-     * @param PDO $pdo Active PDO connection.
-     * @param string $tableName Physical table name.
-     * @return list<string>
-     */
-    private function fetchSqliteColumns(PDO $pdo, string $tableName): array
-    {
-        $colsStmt = $pdo->query(sprintf('PRAGMA table_info(%s)', SqlIdentifierValidator::quote($tableName)));
-        if ($colsStmt === false) {
-            return [];
-        }
-
-        $rows = $colsStmt->fetchAll(PDO::FETCH_ASSOC);
-        $names = array_map(static fn(array $r): string => (string)($r['name'] ?? ''), $rows);
-
-        return array_values(array_filter($names, static fn(string $c): bool => $c !== ''));
-    }
-
-    /**
-     * Fetches column list from MySQL schema.
-     *
-     * @param PDO $pdo Active PDO connection.
-     * @param string $tableName Physical table name.
-     * @return list<string>
-     */
-    private function fetchMysqlColumns(PDO $pdo, string $tableName): array
-    {
-        $colsStmt = $pdo->query(sprintf('DESCRIBE %s', SqlIdentifierValidator::quote($tableName)));
-        if ($colsStmt === false) {
-            return [];
-        }
-
-        /** @var list<string> */
-        return $colsStmt->fetchAll(PDO::FETCH_COLUMN);
+        return (new SqlEngineRecordPersistenceRepository($pdo))->introspectColumnNames($tableName);
     }
 
     /**

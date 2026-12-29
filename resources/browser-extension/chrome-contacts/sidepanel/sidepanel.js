@@ -4,7 +4,7 @@
 
 /**
  * @file sidepanel/sidepanel.js
- * @description Cross-browser Side Panel / Firefox Sidebar UI controller for Ammonly CRM & Helpdesk Capture.
+ * @description Cross-browser Side Panel / Firefox Sidebar UI controller for Ammonly Workspace Capture.
  * Zero innerHTML usage on untrusted strings (OWASP ASVS 5.0.0 V1 / V3.2).
  */
 (function () {

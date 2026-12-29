@@ -15,7 +15,7 @@
     ];
     const PAGE_TARGETS = new Set(["single_article", "landing_page", "contact_card", "cms_form"]);
     const CAT_TARGETS = new Set([
-        "shop_category", "category_blog", "category_tree_hub", "category_list", "category_faq", "directory_cards",
+        "cms_category", "category_blog", "category_tree_hub", "category_list", "category_faq", "directory_cards",
     ]);
     const BLOG_PARAM_TARGETS = new Set([
         "category_blog", "category_tree_hub", "category_list", "featured_articles", "tagged_items", "directory_cards",
@@ -29,20 +29,14 @@
     };
     const setVal = (id, val) => {
         const el = document.getElementById(id);
-        if (el && "value" in el) {
-            el.value = String(val ?? "");
-            el.dispatchEvent(new Event("change", { bubbles: true }));
-        }
+        if (!el || !("value" in el)) return;
+        el.value = String(val ?? "");
+        el.dispatchEvent(new Event("change", { bubbles: true }));
     };
     const getVal = (id, fb = "") => {
         const el = document.getElementById(id);
         return el && "value" in el ? String(el.value ?? fb) : fb;
     };
-    const resolveBasePath = () => {
-        const s = String(globalThis.AmmonlyUtils?.resolveBasePath?.() ?? document.body?.dataset?.basePath ?? "").trim();
-        return /^[a-z]+_$/i.test(s) ? "" : s;
-    };
-
     function resolveTierSlug() {
         const sel = document.getElementById("item-editor-tier-id");
         const opts = Array.from(sel?.options || sel?.children || []);
@@ -52,33 +46,48 @@
         if (globalThis.AmmonlyUtils?.resolveTierSlug) return globalThis.AmmonlyUtils.resolveTierSlug(tierId, "");
         const fromLabel = String(selectedOpt?.textContent || "").trim().toLowerCase();
         if (/^[a-z0-9_-]+$/.test(fromLabel)) return fromLabel;
-        return resolveBasePath().split("/").filter(Boolean).join("/")
+        const activeBase = String(globalThis.AmmonlyUtils?.resolveBasePath?.() || "").trim();
+        const safeBase = /^[a-z]\d*_$/i.test(activeBase) ? "" : activeBase;
+        return safeBase.split("/").filter(Boolean).join("/")
             || String(document.body?.dataset?.tier || "").toLowerCase();
+    }
+    const resolveBasePath = () => {
+        const s = String(globalThis.AmmonlyUtils?.resolveBasePath?.() || "").trim();
+        return /^[a-z]\d*_$/i.test(s) ? "" : s;
+    };
+    const isCmsCapableTier = (slug) =>
+        Boolean(globalThis.AmmonlyUtils?.tierHasCapability?.("cms", slug)) || slug === "cms";
+    function resolveCmsContentRoot(tierSlug) {
+        const fb = tierSlug ? `/${tierSlug}` : "";
+        const resolveFn = globalThis.AmmonlyUtils?.resolveTierBasePath;
+        const base = typeof resolveFn === "function" ? resolveFn(tierSlug, fb) : fb;
+        return isCmsCapableTier(tierSlug) ? base : `${base}/cms`;
     }
 
     function buildEntityRouteUrl(targetType, slug, tierSlug) {
         const cleanSlug = encodeURIComponent(String(slug || "").trim());
-        const isShop = tierSlug === "shop";
-        const root = isShop ? "/shop" : `/${tierSlug}/cms`;
-        if (targetType === "landing_page") return isShop ? "/shop" : `/${tierSlug}/cms/home`;
-        if (targetType === "contact_card") return isShop ? "/shop/contact" : `${root}/contact`;
-        if (!cleanSlug) return root;
+        const isPublicCms = isCmsCapableTier(tierSlug);
+        const root = resolveCmsContentRoot(tierSlug);
+        if (targetType === "landing_page") return isPublicCms ? (root || "/") : `${root}/home`;
+        if (targetType === "contact_card") return `${root}/contact`;
+        if (!cleanSlug) return root || "/";
         return ({
-            single_article: isShop ? `/shop/${cleanSlug}` : `${root}/page/${cleanSlug}`,
-            cms_form: isShop ? `/shop/${cleanSlug}` : `${root}/page/${cleanSlug}`,
+            single_article: isPublicCms ? `${root}/${cleanSlug}` : `${root}/page/${cleanSlug}`,
+            cms_form: isPublicCms ? `${root}/${cleanSlug}` : `${root}/page/${cleanSlug}`,
             category_blog: `${root}/blog/${cleanSlug}`, category_tree_hub: `${root}/kb/${cleanSlug}`,
             category_list: `${root}/docs/${cleanSlug}`, category_faq: `${root}/faq/${cleanSlug}`,
-            directory_cards: `${root}/directory/${cleanSlug}`, shop_category: `/shop/category/${cleanSlug}`,
+            directory_cards: `${root}/directory/${cleanSlug}`, cms_category: `${root}/category/${cleanSlug}`,
         })[targetType] || `${root}/${cleanSlug}`;
     }
 
     function buildPresetRouteUrl(targetType, rawRouteUrl, tierSlug) {
-        if (String(targetType).startsWith("shop_")) return rawRouteUrl || "/shop/products";
-        const isShop = tierSlug === "shop";
-        const root = isShop ? "/shop" : `/${tierSlug}/cms`;
-        const suffix = String(rawRouteUrl || "/featured").replace(/^\/shop\b/, "");
-        const normSuffix = suffix.startsWith("/") ? suffix : "/" + suffix;
-        return root + normSuffix;
+        const root = resolveCmsContentRoot(tierSlug);
+        if (String(targetType).startsWith("cms_") && rawRouteUrl) {
+            const clean = String(rawRouteUrl).replace(/^\/(?:cms|shop)(?=\/|$)/, "");
+            return `${root}${clean.startsWith("/") ? clean : "/" + clean}`;
+        }
+        const suffix = String(rawRouteUrl || "/featured").replace(/^\/(?:cms|shop)(?=\/|$)/, "");
+        return root + (suffix.startsWith("/") ? suffix : "/" + suffix);
     }
 
     function filterTemplatesByTargetType(targetType) {
@@ -99,28 +108,24 @@
     }
 
     function syncParamsVisibility(targetType) {
-        document.getElementById("menu-dest-blog-options")
-            ?.classList.toggle("d-none", !BLOG_PARAM_TARGETS.has(targetType));
-        document.getElementById("menu-dest-contact-options")
-            ?.classList.toggle("d-none", targetType !== "contact_card");
-        document.getElementById("menu-dest-search-options")
-            ?.classList.toggle("d-none", targetType !== "smart_search");
-        document.getElementById("item-editor-module-wrap")
-            ?.classList.toggle("d-none", targetType !== "module_view" && targetType !== "directory_cards");
+        const show = (id, cond) => document.getElementById(id)?.classList.toggle("d-none", !cond);
+        show("menu-dest-blog-options", BLOG_PARAM_TARGETS.has(targetType));
+        show("menu-dest-contact-options", targetType === "contact_card");
+        show("menu-dest-search-options", targetType === "smart_search");
+        show("item-editor-module-wrap", targetType === "module_view" || targetType === "directory_cards");
         filterTemplatesByTargetType(targetType);
     }
-
     async function loadEntities(kind) {
         const tierSlug = resolveTierSlug();
         let mod = "categories";
-        if (kind === "page") mod = "shop_pages";
-        else if (tierSlug === "shop") mod = "shop_categories";
+        if (kind === "page") mod = "cms_pages";
+        else if (isCmsCapableTier(tierSlug)) mod = "cms_categories";
         const cacheKey = `${mod}:${tierSlug}`;
         if (entityCache[cacheKey]) return entityCache[cacheKey];
-        const url = `${resolveBasePath()}/api/v1/engine/${mod}?limit=100`;
         try {
             const headers = { "Accept": "application/json", ...(tierSlug ? { "X-Admin-Tier": tierSlug } : {}) };
-            const resp = await globalThis.AmmonlyApiClient.raw(url, { headers });
+            const endpoint = `${resolveBasePath()}/api/v1/engine/${mod}?limit=100`;
+            const resp = await globalThis.AmmonlyApiClient.raw(endpoint, { headers });
             if (!resp.ok) return [];
             const payload = await resp.json();
             const rows = payload?.data?.records || payload?.records || payload?.data || [];
@@ -128,46 +133,35 @@
             return entityCache[cacheKey];
         } catch { return []; }
     }
-
     async function populateEntityPicker(kind, targetType, preselectId = "") {
         const select = document.getElementById("item-editor-entity-picker");
         const openBtn = document.getElementById("btn-menu-open-target");
         const createBtn = document.getElementById("btn-menu-create-target");
         if (!select) return;
-
-        const tierSlug = resolveTierSlug();
-        const basePath = resolveBasePath();
-        const routeBase = kind === "page" ? `${basePath}/shop-pages` : `${basePath}/categories`;
+        const tierSlug = resolveTierSlug(), basePath = resolveBasePath();
+        const routeBase = kind === "page" ? `${basePath}/cms-pages` : `${basePath}/categories`;
         if (createBtn) createBtn.href = `${routeBase}/create`;
-
         const phLabel = kind === "page"
             ? t("— Select a CMS Page (Optional for Landing/Contact) —", "— Select a CMS Page —")
             : t("— Select a Category —", "— Select a Category —");
         select.replaceChildren(Object.assign(document.createElement("option"), { value: "", textContent: phLabel }));
-
-        const rows = await loadEntities(kind);
-        rows.forEach((r) => {
-            const lbl = String(r.title || r.category_name || r.name || `#${r.id}`);
-            const slug = String(r.slug || "");
+        (await loadEntities(kind)).forEach((r) => {
+            const lbl = String(r.title || r.category_name || r.name || `#${r.id}`), slug = String(r.slug || "");
             const opt = Object.assign(document.createElement("option"), {
                 value: String(r.id), textContent: slug ? `${lbl} (/${slug})` : lbl,
             });
             Object.assign(opt.dataset, {
-                label: lbl, slug, url: buildEntityRouteUrl(targetType, slug, tierSlug),
-                editUrl: `${routeBase}/${r.id}`,
+                label: lbl, slug, url: buildEntityRouteUrl(targetType, slug, tierSlug), editUrl: `${routeBase}/${r.id}`,
             });
             select.appendChild(opt);
         });
         if (preselectId) select.value = String(preselectId);
         syncOpenTargetButton(openBtn, select.selectedOptions?.[0]?.dataset?.editUrl || "");
     }
-
-    /** Shows the edit link only with a real record URL; without one it has no href, so it is never a dead "#". */
     function syncOpenTargetButton(openBtn, editUrl) {
         if (!openBtn) return;
         openBtn.classList.toggle("d-none", editUrl === "");
-        if (editUrl) openBtn.setAttribute("href", editUrl);
-        else openBtn.removeAttribute("href");
+        if (editUrl) openBtn.setAttribute("href", editUrl); else openBtn.removeAttribute("href");
     }
 
     function applySubtypeTarget(targetType, preselectEntityId = "") {
@@ -203,7 +197,7 @@
 
         const defaultTargetByMode = {
             page: "single_article", blog: "category_blog", kb: "category_tree_hub",
-            landing: "landing_page", contact: "contact_card", category: "shop_category",
+            landing: "landing_page", contact: "contact_card", category: "cms_category",
             module: "module_view", custom: "custom_url",
         };
         const chosenTarget = explicitTargetType || defaultTargetByMode[mode] || "";
@@ -329,7 +323,7 @@
         const modeMap = {
             single_article: "page", category_blog: "blog", category_tree_hub: "kb", category_list: "kb",
             category_faq: "kb", landing_page: "landing", contact_card: "contact", directory_cards: "contact",
-            cms_form: "contact", shop_category: "category", module_view: "module",
+            cms_form: "contact", cms_category: "category", module_view: "module",
         };
         if (modeMap[tt]) return setDestMode(modeMap[tt], item.target_entity_id || "", tt);
         if (tt.startsWith("shop_") || ["featured_articles", "tagged_items", "archived_articles",
@@ -341,7 +335,7 @@
     }
 
     function applyShopPreset(presetBtn) {
-        const targetType = presetBtn.dataset.targetType || "shop_catalog";
+        const targetType = presetBtn.dataset.targetType || "cms_catalog";
         const routeUrl = buildPresetRouteUrl(targetType, presetBtn.dataset.routeUrl || "", resolveTierSlug());
         setVal("item-editor-target-type", targetType);
         setVal("item-editor-route-url", routeUrl);
@@ -393,6 +387,6 @@
 
     globalThis.AmmonlyMenuTargetPicker = {
         setDestMode, syncFromItem, applyLocationFilter, toggleIconTray,
-        populateParamsFields, collectParamsJson, buildEntityRouteUrl,
+        populateParamsFields, collectParamsJson, buildEntityRouteUrl, buildPresetRouteUrl,
     };
 })();

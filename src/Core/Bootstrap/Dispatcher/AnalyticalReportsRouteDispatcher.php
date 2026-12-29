@@ -15,7 +15,7 @@ use App\Core\AnalyticalReports\Presentation\Web\AnalyticalReportsWebController;
 use App\Core\Bootstrap\Configurator\BootstrapRouteDispatcher;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Modules\User\Presentation\Middleware\AuthenticatedOnlyMiddleware;
+use App\Modules\Workspace\Start\Users\Presentation\Middleware\AuthenticatedOnlyMiddleware;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -75,7 +75,7 @@ final readonly class AnalyticalReportsRouteDispatcher implements TierRestrictedR
     {
         if (defined('AMMONLY_APP_PROFILE')) {
             $tier = \App\Core\Tier\Domain\Model\AppTier::tryFromProfile((string) constant('AMMONLY_APP_PROFILE'));
-            if ($tier !== null && $tier->isStorefront()) {
+            if ($tier !== null && $tier->hasCapability('cms')) {
                 return false;
             }
         }

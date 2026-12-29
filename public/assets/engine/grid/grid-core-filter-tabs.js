@@ -292,7 +292,7 @@
         const filterId = btn?.dataset?.filterId;
         if (!btn || !filterId || !globalThis.confirm?.('Are you sure you want to delete this filter?')) return;
         try {
-            const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            const token = (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || '';
             const res = await globalThis.AmmonlyApiClient.raw(`/htmx/engine/system_filters/${filterId}`, {
                 method: 'DELETE', headers: { 'Accept': 'application/json', 'X-CSRF-Token': token },
             });

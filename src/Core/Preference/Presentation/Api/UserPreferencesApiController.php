@@ -11,16 +11,14 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\DatabaseErrorSanitizer;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Preference\Application\Command\ResetUserPreferencesCommand;
 use App\Core\Preference\Application\Command\ResetUserPreferencesHandler;
-use App\Core\Preference\Application\Command\SaveUserPreferenceCommand;
 use App\Core\Preference\Application\Command\SaveUserPreferenceHandler;
 use App\Core\Preference\Application\DTO\BulkResetUserPreferencesRequestDto;
 use App\Core\Preference\Application\DTO\ResetUserPreferencesRequestDto;
 use App\Core\Preference\Application\DTO\SaveUserPreferenceRequestDto;
 use App\Core\Preference\Application\DTO\UserPreferenceDTO;
+use App\Core\Preference\Application\Service\UserPreferencesApiService;
 use App\Core\Preference\Domain\Model\PreferenceScope;
-use App\Core\Preference\Domain\Repository\UserPreferenceRepositoryInterface;
 use App\Core\Preference\Domain\Service\ConfigurationCascadeResolverInterface;
 use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Theme\Domain\Contract\UiPreferencesContract;
@@ -37,6 +35,8 @@ use Yiisoft\Session\SessionInterface;
 /**
  * REST API Controller for managing hierarchical user preferences.
  *
+ * Holds zero persistence or SQL service dependencies inside Presentation.
+ *
  * @package App\Core\Preference\Presentation\Api
  */
 final readonly class UserPreferencesApiController
@@ -47,18 +47,28 @@ final readonly class UserPreferencesApiController
     private const string ERR_VALIDATION = 'Validation failed.';
     private const string ATTR_PERMISSION_CONTEXT = 'permission_context';
 
+    private UserPreferencesApiService $preferencesService;
     private RequestValidationService $validationService;
 
+    /**
+     * @param UserPreferencesApiService|object $repository Application preference service or compatible source.
+     */
     public function __construct(
         private ResponseFactoryInterface $responseFactory,
-        private UserPreferenceRepositoryInterface $repository,
-        private ConfigurationCascadeResolverInterface $resolver,
-        private SaveUserPreferenceHandler $saveHandler,
-        private ResetUserPreferencesHandler $resetHandler,
+        object $repository,
+        ?ConfigurationCascadeResolverInterface $resolver = null,
+        ?SaveUserPreferenceHandler $saveHandler = null,
+        ?ResetUserPreferencesHandler $resetHandler = null,
         private ?SessionInterface $session = null,
         private ?PermissionGuard $permissionGuard = null,
         ?RequestValidationService $validationService = null,
     ) {
+        $this->preferencesService = UserPreferencesApiService::fromSource(
+            $repository,
+            $resolver,
+            $saveHandler,
+            $resetHandler
+        );
         $this->validationService = $validationService ?? new RequestValidationService();
     }
 
@@ -76,7 +86,7 @@ final readonly class UserPreferencesApiController
 
         return $this->buildJsonResponse($this->responseFactory, [
             'status' => true,
-            'data'   => $this->repository->findAllByUser($userId, $module, $device),
+            'data'   => $this->preferencesService->listForUser($userId, $module, $device),
         ]);
     }
 
@@ -100,7 +110,7 @@ final readonly class UserPreferencesApiController
         return $this->buildJsonResponse($this->responseFactory, [
             'status' => true,
             'key'    => $key,
-            'value'  => $this->resolver->resolve($scope, $key),
+            'value'  => $this->preferencesService->resolveScopedValue($scope, $key),
         ]);
     }
 
@@ -137,8 +147,9 @@ final readonly class UserPreferencesApiController
             return $this->validationErrorJson($val->getFirstError() ?? self::ERR_VALIDATION, $val->errors);
         }
 
-        $deletedCount = $this->resetHandler->handle(
-            new ResetUserPreferencesCommand($val->dto->toScope($userId), $val->dto->resolvedKey())
+        $deletedCount = $this->preferencesService->resetScopedPreferences(
+            $val->dto->toScope($userId),
+            $val->dto->resolvedKey()
         );
 
         return $this->buildJsonResponse($this->responseFactory, [
@@ -156,12 +167,10 @@ final readonly class UserPreferencesApiController
             return $this->errorJson(self::ERR_UNAUTHORIZED, 401);
         }
 
-        $deletedCount = $this->repository->deleteByScope(new PreferenceScope(userId: $userId));
-
         return $this->buildJsonResponse($this->responseFactory, [
             'status'  => true,
             'message' => 'Your cache and preferences have been cleared successfully.',
-            'count'   => $deletedCount,
+            'count'   => $this->preferencesService->clearAllForUser($userId),
         ]);
     }
 
@@ -169,7 +178,7 @@ final readonly class UserPreferencesApiController
     public function resetUser(
         ServerRequestInterface $request,
         int $targetUserId,
-        ?PermissionContext $context = null
+        ?PermissionContext $context = null,
     ): ResponseInterface {
         $actorId = $this->resolveUserId($request);
         if ($actorId <= 0 || $targetUserId <= 0) {
@@ -187,12 +196,10 @@ final readonly class UserPreferencesApiController
             );
         }
 
-        $deletedCount = $this->repository->deleteByScope(new PreferenceScope(userId: $targetUserId));
-
         return $this->buildJsonResponse($this->responseFactory, [
             'status'  => true,
             'message' => 'User cache and preferences have been reset successfully.',
-            'count'   => $deletedCount,
+            'count'   => $this->preferencesService->clearAllForUser($targetUserId),
         ]);
     }
 
@@ -217,7 +224,7 @@ final readonly class UserPreferencesApiController
             : $this->buildJsonResponse($this->responseFactory, [
                 'status'  => true,
                 'message' => 'Bulk user cache reset completed successfully.',
-                'count'   => $this->repository->deleteByUserIds($userIds),
+                'count'   => $this->preferencesService->bulkResetForUsers($userIds),
             ]);
     }
 
@@ -249,12 +256,11 @@ final readonly class UserPreferencesApiController
         ServerRequestInterface $request,
     ): ResponseInterface {
         try {
-            $this->saveHandler->handle(new SaveUserPreferenceCommand($dto));
-
+            $savedData = $this->preferencesService->savePreference($dto);
             $response = $this->buildJsonResponse($this->responseFactory, [
                 'status'  => true,
                 'message' => 'Preference saved successfully.',
-                'data'    => $dto->toArray(),
+                'data'    => $savedData,
             ]);
 
             return $targetUserId === $actorId
@@ -310,7 +316,7 @@ final readonly class UserPreferencesApiController
 
     private function resolvePermissionContext(
         ServerRequestInterface $request,
-        ?PermissionContext $context
+        ?PermissionContext $context,
     ): ?PermissionContext {
         if ($context !== null) {
             return $context;

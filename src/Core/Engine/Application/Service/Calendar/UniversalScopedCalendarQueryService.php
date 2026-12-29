@@ -18,36 +18,48 @@ use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
+use App\Core\Engine\Domain\Repository\EngineCalendarQueryRepositoryInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineCalendarQueryRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
-use PDOException;
 
 /** Universal date-range calendar projection service for ANY module possessing declared temporal columns. */
 final readonly class UniversalScopedCalendarQueryService
 {
 
+    private ?PDO $pdo;
     private string $defaultPrefix;
     private ?PermissionGuard $guard;
     private SecurityFilterClauseBuilder $securityFilterBuilder;
+    private ?EngineCalendarQueryRepositoryInterface $calendarRepository;
 
     public function __construct(
-        private ?PDO $pdo,
+        PDO|EngineCalendarQueryRepositoryInterface|null $pdo,
         ?PermissionGuard $guard = null,
         ?string $defaultPrefix = null,
         ?SecurityFilterClauseBuilder $securityFilterBuilder = null,
+        ?EngineCalendarQueryRepositoryInterface $calendarRepository = null,
     ) {
         $panelPrefix = AppTier::panel()->prefix();
+        $this->pdo = $pdo instanceof PDO ? $pdo : null;
         $this->guard = $guard;
         $resolved = $defaultPrefix !== null && TierRegistry::isValidPrefix((string) (trim($defaultPrefix)))
             ? trim($defaultPrefix)
             : trim((new TierPrefixResolver())->resolvePrefix());
         $this->defaultPrefix = TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : $panelPrefix;
-        $this->securityFilterBuilder = $securityFilterBuilder ?? new SecurityFilterClauseBuilder(null, null, $pdo);
+        $this->securityFilterBuilder = $securityFilterBuilder
+            ?? new SecurityFilterClauseBuilder(null, null, $this->pdo);
+        if ($calendarRepository !== null) {
+            $this->calendarRepository = $calendarRepository;
+        } elseif ($pdo instanceof EngineCalendarQueryRepositoryInterface) {
+            $this->calendarRepository = $pdo;
+        } else {
+            $this->calendarRepository = $this->pdo !== null ? new SqlEngineCalendarQueryRepository($this->pdo) : null;
+        }
     }
 
     /** @return list<array<string, mixed>> */
@@ -63,7 +75,10 @@ final readonly class UniversalScopedCalendarQueryService
         }
         [$activePrefix, $modMeta] = $resolved;
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $modMeta['table']);
-        $projectionResolver = new ScopedCalendarProjectionResolver($this->pdo, $this->guard);
+        $projectionResolver = new ScopedCalendarProjectionResolver(
+            $this->calendarRepository ?? $this->pdo,
+            $this->guard
+        );
         [$startCol, $endCol, $titleCol] = $projectionResolver->resolve(
             $cols,
             $scope,
@@ -193,59 +208,9 @@ final readonly class UniversalScopedCalendarQueryService
     /** @return array<string, mixed>|null */
     private function probePrefixModuleMetadata(PDO $pdo, string $prefix, string $moduleName): ?array
     {
-        $modTable = $prefix . 'core_module_records';
-        $modCols = SqlTableSchemaHelper::getTableColumns($pdo, $modTable);
-        if ($modCols === []) {
-            return null;
-        }
-        $selectCols = ['`table_name`', '`route_url`'];
-        foreach (['id', 'calendar_config_json'] as $optCol) {
-            if (isset($modCols[$optCol])) {
-                $selectCols[] = "`{$optCol}`";
-            }
-        }
-        try {
-            $stmt = $pdo->prepare(
-                'SELECT ' . implode(', ', $selectCols) . ' FROM ' . SqlIdentifierValidator::quote($modTable)
-                . ' WHERE `name` = :mod AND `is_active` = 1 LIMIT 1'
-            );
-            $stmt->execute([':mod' => $moduleName]);
-            $row = $stmt->fetch(PDO::FETCH_ASSOC);
-            $tblName = is_array($row) ? (string) ($row['table_name'] ?? '') : '';
-            if (
-                is_array($row)
-                && $tblName !== ''
-                && SqlIdentifierValidator::isValid($tblName)
-                && str_starts_with($tblName, $prefix)
-            ) {
-                $modId = isset($row['id']) ? (int) $row['id'] : 0;
+        $repo = $this->calendarRepository ?? new SqlEngineCalendarQueryRepository($pdo);
 
-                return [
-                    'id'              => $modId,
-                    'table'           => $tblName,
-                    'route'           => (string) ($row['route_url'] ?? ('/' . str_replace('_', '-', $moduleName))),
-                    'calendar_config' => $this->decodeCalendarConfig($row['calendar_config_json'] ?? null),
-                    'title_field'     => $modId > 0
-                        ? SqlModuleCatalogReader::queryPrimaryTitleField($pdo, $prefix . 'core_field_records', $modId)
-                        : null,
-                ];
-            }
-        } catch (PDOException $e) {
-            error_log('[UniversalScopedCalendarQueryService::probePrefixModuleMetadata] ' . $e->getMessage());
-        }
-
-        return null;
-    }
-
-    /** @return array<string, mixed> */
-    private function decodeCalendarConfig(mixed $raw): array
-    {
-        if (is_array($raw)) {
-            return $raw;
-        }
-        $decoded = is_string($raw) && trim($raw) !== '' ? json_decode($raw, true) : null;
-
-        return is_array($decoded) ? $decoded : [];
+        return $repo->probeActiveModuleCalendarMetadata($prefix, $moduleName);
     }
 
     /**
@@ -305,12 +270,11 @@ final readonly class UniversalScopedCalendarQueryService
             1,
             min(5000, RuntimeSettingResolver::getInt('scoped_calendar_event_limit', $this->pdo, $activePrefix, 1000))
         );
-        $sql = "SELECT {$colSql} FROM " . SqlIdentifierValidator::quote($table) . ' AS `r`'
-            . ' WHERE ' . implode(' AND ', $where)
-            . ' ORDER BY `r`.' . SqlIdentifierValidator::quote($startCol) . " ASC LIMIT {$limit}";
+        $repo = $this->calendarRepository ?? new SqlEngineCalendarQueryRepository($this->pdo);
+        $rows = $repo->queryProjectedCalendarRows($table, $colSql, $where, $params, $startCol, $limit);
 
         return $this->mapAuthorizedEvents(
-            $this->executeProjectionSelect($sql, $params),
+            $rows,
             $modMeta,
             $startCol,
             $endCol,
@@ -318,21 +282,6 @@ final readonly class UniversalScopedCalendarQueryService
             $scope->targetModule,
             $ctx
         );
-    }
-
-    /** @param array<string, mixed> $params @return list<array<string, mixed>> */
-    private function executeProjectionSelect(string $sql, array $params): array
-    {
-        try {
-            $stmt = $this->pdo?->prepare($sql);
-            $stmt?->execute($params);
-
-            return $stmt !== null ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
-        } catch (PDOException $e) {
-            error_log('[UniversalScopedCalendarQueryService::queryProjectedEvents] ' . $e->getMessage());
-
-            return [];
-        }
     }
 
     /**

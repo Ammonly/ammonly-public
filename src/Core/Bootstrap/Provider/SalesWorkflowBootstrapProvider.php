@@ -17,10 +17,10 @@ use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\CartConversionCatalogPricer;
 use App\Core\Engine\Application\Service\CartConversionNotifierInterface;
-use App\Core\Sync\Application\Service\ShopCartCrmSyncService;
-use App\Core\Sync\Application\Service\ShopInquiryCrmSyncService;
+use App\Core\Sync\Application\Service\CmsCartWorkspaceSyncService;
+use App\Core\Sync\Application\Service\CmsInquiryWorkspaceSyncService;
 use App\Core\Engine\Application\Service\DataMappingApplicationService;
-use App\Core\Engine\Application\Service\InventoryApplicationService;
+use App\Core\Engine\Application\Service\LineItemsApplicationService;
 use App\Core\Engine\Application\Service\OpportunityRelationLinker;
 use App\Core\Engine\Application\Service\RecordConversionPipelineService;
 use App\Core\Engine\Application\Service\SoldItemsProvisioner;
@@ -29,13 +29,13 @@ use App\Core\Engine\Presentation\Api\SalesConversionApiController;
 use App\Core\Security\Middleware\CsrfMiddleware;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\User\Carts\Presentation\Web\CartsConversionWebController;
-use App\Modules\User\Inquiries\Application\Service\InquiriesConversationService;
-use App\Modules\User\Inquiries\Application\Service\InquirySyncNotifierInterface;
-use App\Modules\User\Inquiries\Infrastructure\Repository\SqlInquiriesConversationRepository;
-use App\Modules\User\Inquiries\Presentation\Htmx\InquiriesHtmxController;
-use App\Modules\User\Inquiries\Presentation\Web\InquiriesConversionWebController;
-use App\Modules\User\Presentation\Middleware\AuthenticatedOnlyMiddleware;
+use App\Modules\Workspace\Marketing\Carts\Presentation\Web\CartsConversionWebController;
+use App\Modules\Workspace\Marketing\Inquiries\Application\Service\InquiriesConversationService;
+use App\Modules\Workspace\Marketing\Inquiries\Application\Service\InquirySyncNotifierInterface;
+use App\Modules\Workspace\Marketing\Inquiries\Infrastructure\Repository\SqlInquiriesConversationRepository;
+use App\Modules\Workspace\Marketing\Inquiries\Presentation\Htmx\InquiriesHtmxController;
+use App\Modules\Workspace\Marketing\Inquiries\Presentation\Web\InquiriesConversionWebController;
+use App\Modules\Workspace\Start\Users\Presentation\Middleware\AuthenticatedOnlyMiddleware;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PDO;
@@ -66,7 +66,7 @@ final readonly class SalesWorkflowBootstrapProvider
         SecurityAndTemplateConfigurator $sec,
         MetadataRepositoryInterface $metadataRepo,
         \App\Core\Engine\Application\Service\UniversalCrudServiceInterface $crudService,
-        InventoryApplicationService $inventoryService,
+        LineItemsApplicationService $inventoryService,
         PermissionContextFactory $contextFactory,
         array $options = []
     ): array {
@@ -82,9 +82,9 @@ final readonly class SalesWorkflowBootstrapProvider
             }
             $panelPrefix = AppTier::panel()->prefix();
             $activePrefix = (new TierPrefixResolver(pdo: $pdo))->resolvePrefix();
-            $crmPrefix = $activePrefix !== $panelPrefix
+            $workspacePrefix = $activePrefix !== $panelPrefix
                 ? $activePrefix
-                : (new TierPrefixResolver())->resolvePrefix('crm');
+                : (new TierPrefixResolver())->resolvePrefix('workspace');
             $mappingService = ($options['mapping_service'] ?? null) instanceof DataMappingApplicationService
                 ? $options['mapping_service']
                 : null;
@@ -93,29 +93,29 @@ final readonly class SalesWorkflowBootstrapProvider
                 $options,
                 'cart_conversion_notifier',
                 CartConversionNotifierInterface::class,
-                static fn(): ?object => $pdo !== null ? ShopCartCrmSyncService::createFromPdo($pdo) : null
+                static fn(): ?object => $pdo !== null ? CmsCartWorkspaceSyncService::createFromPdo($pdo) : null
             );
             $inquiryNotifier = $self->resolveOptionalService(
                 $options,
                 'inquiry_sync_notifier',
                 InquirySyncNotifierInterface::class,
-                static fn(): ?object => $pdo !== null ? ShopInquiryCrmSyncService::createFromPdo($pdo) : null
+                static fn(): ?object => $pdo !== null ? CmsInquiryWorkspaceSyncService::createFromPdo($pdo) : null
             );
             $pipeline = new RecordConversionPipelineService(
                 crudService: $crudService,
                 inventoryService: $inventoryService,
                 metadataRepo: $metadataRepo,
                 dataMappingService: $mappingService,
-                catalogPricer: new CartConversionCatalogPricer(tablePrefix: $crmPrefix),
-                soldItemsProvisioner: new SoldItemsProvisioner($crmPrefix),
+                catalogPricer: new CartConversionCatalogPricer(tablePrefix: $workspacePrefix),
+                soldItemsProvisioner: new SoldItemsProvisioner($workspacePrefix),
                 cartConversionNotifier: $cartNotifier,
                 permissionGuard: $permissionGuard,
                 pdo: $pdo,
-                tablePrefix: $crmPrefix,
-                opportunityLinker: new OpportunityRelationLinker($crmPrefix),
+                tablePrefix: $workspacePrefix,
+                opportunityLinker: new OpportunityRelationLinker($workspacePrefix),
             );
             $conversationService = new InquiriesConversationService(
-                conversationRepo: new SqlInquiriesConversationRepository($pdo, $crmPrefix),
+                conversationRepo: new SqlInquiriesConversationRepository($pdo, $workspacePrefix),
                 crudService: $crudService,
                 permissionGuard: $permissionGuard,
                 syncNotifier: $inquiryNotifier,
@@ -123,7 +123,7 @@ final readonly class SalesWorkflowBootstrapProvider
             $validation = new RequestValidationService();
 
             return $core = [
-                'crm_prefix' => $crmPrefix,
+                'workspace_prefix' => $workspacePrefix,
                 'guard' => $permissionGuard,
                 'validation' => $validation,
                 'pipeline' => $pipeline,
@@ -146,9 +146,10 @@ final readonly class SalesWorkflowBootstrapProvider
         $apis = $this->assembleSalesApis($pdo, $contextFactory, $metadataRepo, $crudService, $resolveCore);
         $ksefModals = $pdo instanceof PDO
             ? LazyServiceProxyFactory::proxy(
-                \App\Modules\User\Invoices\Presentation\Htmx\KsefModalsHtmxController::class,
+                \App\Modules\Workspace\Accounting\Invoices\Presentation\Htmx\KsefModalsHtmxController::class,
                 static fn(): object => AccountingServicesBootstrapFactory::createKsefModalsHtmxController(
-                    $pdo, $resolveCore()['crm_prefix'], $sec->twig, $psr17, $contextFactory, $resolveCore()['guard']
+                    $pdo, $resolveCore()['workspace_prefix'], $sec->twig, $psr17, $contextFactory,
+                    $resolveCore()['guard']
                 )
             )
             : null;
@@ -195,7 +196,7 @@ final readonly class SalesWorkflowBootstrapProvider
             ? $salesSetup['carts_conversion_web']
             : null;
         $ksefModals = ($salesSetup['ksef_modals_htmx'] ?? null)
-            instanceof \App\Modules\User\Invoices\Presentation\Htmx\KsefModalsHtmxController
+            instanceof \App\Modules\Workspace\Accounting\Invoices\Presentation\Htmx\KsefModalsHtmxController
             ? $salesSetup['ksef_modals_htmx']
             : null;
 
@@ -221,7 +222,7 @@ final readonly class SalesWorkflowBootstrapProvider
         $cartWeb = $c?->has(CartsConversionWebController::class)
             ? $c->get(CartsConversionWebController::class)
             : null;
-        $ksefClass = \App\Modules\User\Invoices\Presentation\Htmx\KsefModalsHtmxController::class;
+        $ksefClass = \App\Modules\Workspace\Accounting\Invoices\Presentation\Htmx\KsefModalsHtmxController::class;
         $ksefHtmx = $c?->has($ksefClass) ? $c->get($ksefClass) : null;
 
         return new SalesWorkflowRouteDispatcher(
@@ -231,7 +232,7 @@ final readonly class SalesWorkflowBootstrapProvider
             $d->authMiddleware,
             $d->psr17Factory,
             $d->csrfMiddleware,
-            $ksefHtmx instanceof \App\Modules\User\Invoices\Presentation\Htmx\KsefModalsHtmxController
+            $ksefHtmx instanceof \App\Modules\Workspace\Accounting\Invoices\Presentation\Htmx\KsefModalsHtmxController
                 ? $ksefHtmx
                 : null,
         );
@@ -277,7 +278,7 @@ final readonly class SalesWorkflowBootstrapProvider
         if ($pdo instanceof PDO) {
             $psr17 = $this->psr17Factory;
             $apis['invoices'] = LazyServiceProxyFactory::proxy(
-                \App\Modules\User\Invoices\Presentation\Api\InvoicesApiController::class,
+                \App\Modules\Workspace\Accounting\Invoices\Presentation\Api\InvoicesApiController::class,
                 static function () use (
                     $pdo,
                     $contextFactory,
@@ -289,7 +290,7 @@ final readonly class SalesWorkflowBootstrapProvider
                     $c = $resolveCore();
                     return AccountingServicesBootstrapFactory::createInvoicesApiController(
                         $pdo,
-                        $c['crm_prefix'],
+                        $c['workspace_prefix'],
                         $contextFactory,
                         $c['guard'],
                         $metadataRepo,
@@ -321,7 +322,7 @@ final readonly class SalesWorkflowBootstrapProvider
             ? new \App\Core\Access\Infrastructure\Repository\SqlAccessRepository($pdo)
             : null;
         $profileRepo = $pdo !== null
-            ? new \App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository($pdo)
+            ? new \App\Modules\Panel\Identity\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository($pdo)
             : null;
         $sharingPolicy = $pdo !== null
             ? \App\Core\Sharing\Application\Service\SharingFieldPolicyService::fromPdo($pdo)

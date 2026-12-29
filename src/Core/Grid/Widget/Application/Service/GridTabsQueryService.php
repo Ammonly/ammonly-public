@@ -8,19 +8,18 @@ namespace App\Core\Grid\Widget\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Application\Security\Support\PermissionContextIdentityHydrator;
 use App\Core\Api\Application\Service\EngineModuleTierGuard;
-use App\Core\Database\FallbackPdoResolver;
 use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Security\Support\PermissionContextIdentityHydrator;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Infrastructure\Repository\SqlMetadataRepository;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Grid\Widget\Domain\Model\GridTabDto;
 use App\Core\Grid\Widget\Domain\Model\WidgetTierScope;
+use App\Core\Grid\Widget\Domain\Repository\GridTabsRepositoryInterface;
+use App\Core\Grid\Widget\Infrastructure\Repository\SqlGridTabsRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
@@ -37,10 +36,12 @@ use PDO;
 final readonly class GridTabsQueryService implements GridTabsQueryServiceInterface
 {
     private string $tablePrefix;
+    private ?PDO $pdo;
+    private GridTabsRepositoryInterface $tabsRepository;
 
     public function __construct(
         private MetadataRepositoryInterface $metadataRepository,
-        private PDO $pdo,
+        PDO|GridTabsRepositoryInterface $pdo,
         ?string $tablePrefix = null,
         private ?PermissionGuard $guard = null,
         private ?string $tierQuerySlug = null,
@@ -50,16 +51,24 @@ final readonly class GridTabsQueryService implements GridTabsQueryServiceInterfa
             SqlIdentifierValidator::assertIdentifier($resolvedPrefix);
         }
         $this->tablePrefix = $resolvedPrefix;
+        $this->pdo = $pdo instanceof PDO ? $pdo : null;
+        $this->tabsRepository = $pdo instanceof GridTabsRepositoryInterface ? $pdo : new SqlGridTabsRepository($pdo);
     }
 
     /** Returns a clone scoped to the validated tier's physical metadata tables and query parameter. */
     public function forScope(WidgetTierScope $scope): self
     {
-        $repo = $scope->isCrossTier
+        $repo = ($scope->isCrossTier && $this->pdo !== null)
             ? new SqlMetadataRepository($this->pdo, null, null, null, $scope->tablePrefix)
             : $this->metadataRepository;
 
-        return new self($repo, $this->pdo, $scope->tablePrefix, $this->guard, $scope->tierQueryValue());
+        return new self(
+            $repo,
+            $this->pdo ?? $this->tabsRepository,
+            $scope->tablePrefix,
+            $this->guard,
+            $scope->tierQueryValue()
+        );
     }
 
     /** {@inheritDoc} */
@@ -94,6 +103,7 @@ final readonly class GridTabsQueryService implements GridTabsQueryServiceInterfa
         }
         $activeTier = AppTier::tryFromPrefix($this->tablePrefix) ?? AppTier::from('panel');
         $tierAllowed = $targetModuleName === 'dashboard'
+            || $this->pdo === null
             || (new EngineModuleTierGuard($this->pdo))->isModuleAllowedForTier($activeTier, $targetModuleName);
         if (!$tierAllowed || !$this->guard->canView($context, $targetModuleName, $targetModuleName)) {
             return [false, null];
@@ -179,7 +189,7 @@ final readonly class GridTabsQueryService implements GridTabsQueryServiceInterfa
         PermissionContext $context,
     ): GridTabDto {
         $moduleId = $module !== null ? $module->id : 0;
-        $count = $this->countPrimaryActiveWidgets($moduleId, $context->actorUserId);
+        $count = $this->tabsRepository->countPrimaryActiveWidgets($this->tablePrefix, $moduleId, $context->actorUserId);
         $defaultIcon = $contextView === 'dashboard' ? 'bi bi-speedometer2' : 'bi bi-grid-1x2';
         $icon = ($module !== null && $module->iconClass !== '') ? $module->iconClass : $defaultIcon;
 
@@ -246,49 +256,20 @@ final readonly class GridTabsQueryService implements GridTabsQueryServiceInterfa
     /** @return list<array<string, mixed>> */
     private function fetchAccessibleCustomTabs(int $moduleId, PermissionContext $context): array
     {
-        $tabsTable = $this->tablePrefix . 'core_grid_tab_records';
-        if (!SqlTableSchemaHelper::hasColumn($this->pdo, $tabsTable, 'module_id')) {
+        $fetched = $this->tabsRepository->fetchAccessibleCustomTabRows(
+            $this->tablePrefix,
+            $moduleId,
+            $context->actorUserId
+        );
+        if ($fetched === []) {
             return [];
         }
+        $structIds = $this->resolveActorStructureIds($context);
 
-        try {
-            $relTable = $this->tablePrefix . 'core_relation_grid_records';
-            $hasRelTabId = SqlTableSchemaHelper::hasColumn($this->pdo, $relTable, 'tab_id');
-            $visSql = $hasRelTabId ? $this->buildVisiblePlacementSqlClause($relTable, 'rg', ':uid_vis') : '';
-            $qtTabs = SqlIdentifierValidator::quote($tabsTable);
-            $qtRel = SqlIdentifierValidator::quote($relTable);
-            $coSelect = ', ' . (new CoOwnerSnapshotColumn())->selectOrNull($this->pdo, $tabsTable, '`t`');
-            $countExpr = $hasRelTabId
-                ? "(SELECT COUNT(*) FROM {$qtRel} rg
-                    WHERE rg.`tab_id` = t.`id` AND rg.`module_id` = t.`module_id` AND rg.`is_active` = 1{$visSql})"
-                : '0';
-            $sql = "SELECT t.`id`, t.`name`, t.`label`, t.`icon_class`, t.`owner`, t.`is_shared`, t.`is_default`"
-                . "{$coSelect}, {$countExpr} AS `widget_count`
-                   FROM {$qtTabs} t
-                   WHERE t.`module_id` = :mid AND t.`special_access` = 1
-                     AND (t.`owner` = :uid OR t.`is_shared` = 1 OR t.`is_default` = 1)
-                   ORDER BY t.`sort_order` ASC, t.`id` ASC";
-            $stmt = $this->pdo->prepare($sql);
-            $rows = [];
-            $bind = [':mid' => $moduleId, ':uid' => $context->actorUserId];
-            if ($visSql !== '') {
-                $bind[':uid_vis'] = $context->actorUserId;
-            }
-            if ($stmt !== false && $stmt->execute($bind)) {
-                /** @var list<array<string, mixed>> $fetched */
-                $fetched = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
-                $structIds = $this->resolveActorStructureIds($context);
-                $rows = array_values(array_filter(
-                    $fetched,
-                    fn(array $row): bool => $this->isCustomTabVisibleToActor($row, $context, $structIds)
-                ));
-            }
-
-            return $rows;
-        } catch (Exception $e) {
-            error_log('[GridTabsQueryService] Error fetching custom tabs: ' . $e->getMessage());
-            return [];
-        }
+        return array_values(array_filter(
+            $fetched,
+            fn(array $row): bool => $this->isCustomTabVisibleToActor($row, $context, $structIds)
+        ));
     }
 
     /**
@@ -332,7 +313,7 @@ final readonly class GridTabsQueryService implements GridTabsQueryServiceInterfa
         if ($context->actorStructureId !== null && $context->actorStructureId > 0) {
             $ids[] = $context->actorStructureId;
         }
-        if ($ids === [] && $context->actorUserId > 0) {
+        if ($ids === [] && $context->actorUserId > 0 && $this->pdo !== null) {
             $activeTier = AppTier::tryFromPrefix($this->tablePrefix) ?? AppTier::from('panel');
             $ids = (new PermissionContextIdentityHydrator())
                 ->loadUserStructureIds($this->pdo, $activeTier, $context->actorUserId);
@@ -347,48 +328,13 @@ final readonly class GridTabsQueryService implements GridTabsQueryServiceInterfa
         return array_any($rows, static fn(array $r): bool => (int) ($r['id'] ?? 0) === $tabId);
     }
 
-    private function countPrimaryActiveWidgets(int $moduleId, int $actorUserId = 0): int
-    {
-        if ($moduleId <= 0) {
-            return 0;
-        }
-        try {
-            $relTable = $this->tablePrefix . 'core_relation_grid_records';
-            $qtRel = SqlIdentifierValidator::quote($relTable);
-            $tabClause = SqlTableSchemaHelper::hasColumn($this->pdo, $relTable, 'tab_id')
-                ? ' AND (rg.`tab_id` IS NULL OR rg.`tab_id` = 0)'
-                : '';
-            $visSql = $this->buildVisiblePlacementSqlClause($relTable, 'rg');
-            $stmt = $this->pdo->prepare(
-                "SELECT COUNT(*) FROM {$qtRel} rg WHERE rg.`module_id` = :mod_id AND rg.`is_active` = 1"
-                . "{$tabClause}{$visSql}"
-            );
-            $params = $visSql !== '' ? [':mod_id' => $moduleId, ':uid' => $actorUserId] : [':mod_id' => $moduleId];
-
-            return ($stmt !== false && $stmt->execute($params)) ? (int) $stmt->fetchColumn() : 0;
-        } catch (Exception $e) {
-            error_log('[GridTabsQueryService] Error counting widgets: ' . $e->getMessage());
-            return 0;
-        }
-    }
-
-    private function buildVisiblePlacementSqlClause(string $relTable, string $alias, string $uidParam = ':uid'): string
-    {
-        if (SqlTableSchemaHelper::hasColumn($this->pdo, $relTable, 'is_private')) {
-            return " AND ({$alias}.`is_private` = 0 OR {$alias}.`owner` = {$uidParam})";
-        }
-
-        return SqlTableSchemaHelper::hasColumn($this->pdo, $relTable, 'owner')
-            ? " AND ({$alias}.`owner` <= 1 OR {$alias}.`owner` = {$uidParam})"
-            : '';
-    }
-
     private function findModuleSafely(string $moduleName): ?ModuleMetadata
     {
         try {
             return $this->metadataRepository->findModule($moduleName);
         } catch (Exception $e) {
             error_log('[GridTabsQueryService] Module lookup fallback: ' . $e->getMessage());
+
             return null;
         }
     }

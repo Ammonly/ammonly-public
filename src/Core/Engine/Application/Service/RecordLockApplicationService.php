@@ -14,9 +14,10 @@ use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Repository\EngineRecordCompanionStateRepositoryInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineRecordCompanionStateRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\Tier\Domain\Model\AppTier;
-use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Core\Tier\{Application\Policy\TierAccessPolicy, Domain\Model\AppTier, Domain\Service\TierRegistry};
 use App\Shared\Utils\JsonArrayHelper;
 use PDO;
 
@@ -32,12 +33,20 @@ final readonly class RecordLockApplicationService
 {
     private const string ERR_TARGET_NOT_FOUND = 'Target record does not exist.';
 
+    private ?PDO $pdo;
+    private EngineRecordCompanionStateRepositoryInterface $repository;
     private ?PermissionGuard $permissionGuard;
 
     public function __construct(
-        private PDO $pdo,
+        PDO|EngineRecordCompanionStateRepositoryInterface $pdo,
         ?PermissionGuard $permissionGuard = null,
+        ?EngineRecordCompanionStateRepositoryInterface $repository = null,
     ) {
+        $this->pdo = $pdo instanceof PDO ? $pdo : null;
+        $this->repository = $repository
+            ?? ($pdo instanceof EngineRecordCompanionStateRepositoryInterface
+                ? $pdo
+                : new SqlEngineRecordCompanionStateRepository($pdo));
         $this->permissionGuard = $permissionGuard;
     }
 
@@ -76,19 +85,7 @@ final readonly class RecordLockApplicationService
         }
 
         $now = date('Y-m-d H:i:s');
-        $safeTable = SqlIdentifierValidator::quote($tableName);
-        $sql = $canForce
-            ? "UPDATE {$safeTable} SET `is_locked` = 1, `locked_by` = :locked_by, `locked_at` = :locked_at "
-                . 'WHERE `id` = :id'
-            : "UPDATE {$safeTable} SET `is_locked` = 1, `locked_by` = :locked_by, `locked_at` = :locked_at "
-                . 'WHERE `id` = :id AND (`is_locked` = 0 OR `is_locked` IS NULL OR `locked_by` = :holder_uid)';
-        $params = [':locked_by' => $context->actorUserId, ':locked_at' => $now, ':id' => $recordId];
-        if (!$canForce) {
-            $params[':holder_uid'] = $context->actorUserId;
-        }
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($params);
-        if (!$canForce && $stmt->rowCount() === 0) {
+        if (!$this->repository->acquireRecordLock($tableName, $recordId, $context->actorUserId, $now, $canForce)) {
             throw new PermissionDeniedException('Record is already locked by another user.');
         }
 
@@ -122,11 +119,7 @@ final readonly class RecordLockApplicationService
         $guard->assertActionMfaStepUp($context, $isHolder ? 'lock_record' : 'force_unlock_record', $moduleName);
         $guard->assertOperationMfaStepUp($context, $moduleName, 'edit');
 
-        $safeTable = SqlIdentifierValidator::quote($tableName);
-        $stmt = $this->pdo->prepare(
-            "UPDATE {$safeTable} SET `is_locked` = 0, `locked_by` = NULL, `locked_at` = NULL WHERE `id` = :id"
-        );
-        $stmt->execute([':id' => $recordId]);
+        $this->repository->releaseRecordLock($tableName, $recordId);
 
         return ['is_locked' => false, 'locked_by' => null, 'locked_at' => null];
     }
@@ -191,7 +184,8 @@ final readonly class RecordLockApplicationService
     private function assertLockableTable(string $tableName, PermissionContext $context): void
     {
         if (
-            !SqlIdentifierValidator::isValid($tableName)
+            $this->pdo === null
+            || !SqlIdentifierValidator::isValid($tableName)
             || !SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, 'is_locked')
         ) {
             throw new PermissionDeniedException('This module does not support record locking.');
@@ -212,11 +206,10 @@ final readonly class RecordLockApplicationService
         PermissionContext $context,
         PermissionGuard $guard,
     ): void {
-        $helpdesk = AppTier::helpdesk();
-        $isHd = TierRegistry::extractTablePrefix($tableName) === $helpdesk->prefix()
-            || $context->actorTierId === $helpdesk->tierId();
+        $isIsolated = TierAccessPolicy::hasCompanyIsolationForTable($tableName)
+            || TierAccessPolicy::hasCompanyIsolationForContext($context);
         if (
-            !$isHd
+            !$isIsolated
             || !array_key_exists('company_id', $record)
             || $guard->canView($context, 'all_companies', $moduleName)
         ) {
@@ -234,6 +227,10 @@ final readonly class RecordLockApplicationService
     /** @return array<string, mixed>|null */
     private function fetchRecord(string $tableName, int $recordId): ?array
     {
+        if ($this->pdo === null) {
+            return null;
+        }
+
         return (new RecordSecurityRowReader())->fetch(
             $this->pdo,
             $tableName,

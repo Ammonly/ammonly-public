@@ -191,10 +191,12 @@ final readonly class TemplateTableSummaryRenderer
 
     private function formatCurrency(float $amount, string $currency): string
     {
+        $trimmed = trim($currency);
         if ($this->currencyFormatter !== null && is_callable($this->currencyFormatter)) {
-            return (string) ($this->currencyFormatter)($amount, $currency);
+            return (string) ($this->currencyFormatter)($amount, $trimmed);
         }
+        $formatted = number_format($amount, 2, ',', ' ');
 
-        return number_format($amount, 2, ',', ' ') . ' ' . $currency;
+        return $trimmed !== '' ? ($formatted . ' ' . $trimmed) : $formatted;
     }
 }

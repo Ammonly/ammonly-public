@@ -13,12 +13,11 @@ use App\Core\DataExchange\Application\Dto\ExportRequestDto;
 use App\Core\DataExchange\Application\Dto\ImportAnalyzeRequestDto;
 use App\Core\DataExchange\Application\Dto\ImportExecuteRequestDto;
 use App\Core\DataExchange\Application\Security\DataExchangeCapabilityPolicy;
+use App\Core\DataExchange\Application\Service\DataExchangeJobStatusService;
 use App\Core\DataExchange\Application\Service\DataExportServiceInterface;
 use App\Core\DataExchange\Application\Service\DataImportServiceInterface;
 use App\Core\DataExchange\Application\Service\ExportStorageManager;
-use App\Core\DataExchange\Application\Service\ImportJobRepositoryFactory;
 use App\Core\DataExchange\Application\Service\ImportStagingPathResolver;
-use App\Core\DataExchange\Domain\Repository\ImportJobRepositoryInterface;
 use App\Core\DataExchange\Presentation\Http\ExportDownloadResponseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
@@ -53,7 +52,7 @@ final readonly class DataExchangeApiController
     /** @var list<string> */
     private const array ALLOWED_IMPORT_EXTENSIONS = ['csv', 'xlsx', 'txt', 'json', 'xml', 'tmp'];
 
-    private ImportJobRepositoryInterface $jobRepository;
+    private DataExchangeJobStatusService $jobStatusService;
     private ImportStagingPathResolver $stagingPathResolver;
     private RequestValidationService $validationService;
     private ExportStorageManager $exportStorageManager;
@@ -79,7 +78,7 @@ final readonly class DataExchangeApiController
                 $exportStorageManager = $option;
             }
         }
-        $this->jobRepository = ImportJobRepositoryFactory::resolve($jobRepoOrConnection, $tablePrefix);
+        $this->jobStatusService = DataExchangeJobStatusService::fromSource($jobRepoOrConnection, $tablePrefix);
         $this->stagingPathResolver = $stagingPathResolver ?? new ImportStagingPathResolver();
         $this->validationService = $validationService ?? new RequestValidationService();
         $this->exportStorageManager = $exportStorageManager ?? new ExportStorageManager();
@@ -228,19 +227,15 @@ final readonly class DataExchangeApiController
             return $this->jsonError($this->psr17, self::ERR_JOB_ACCESS_DENIED, 403);
         }
 
-        $record = $this->jobRepository->findById($jobId);
-        if ($record === null || ($record['module_name'] ?? '') !== $moduleName) {
-            return $this->jsonError($this->psr17, 'Import job not found.', 404);
-        }
+        $resolved = $this->jobStatusService->resolveJobStatus($moduleName, $jobId, $context, $this->permissionGuard);
 
-        $ownerId = isset($record['created_by']) ? (int) $record['created_by'] : 0;
-        $isAllowed = ($ownerId > 0 && $ownerId === $context->actorUserId)
-            || ($this->permissionGuard !== null && $this->permissionGuard->canTool($context, 'system_settings'));
-        unset($record['file_path']);
-
-        return $isAllowed
-            ? $this->jsonSuccess($this->psr17, $record)
-            : $this->jsonError($this->psr17, self::ERR_JOB_ACCESS_DENIED, 403);
+        return $resolved['record'] !== null
+            ? $this->jsonSuccess($this->psr17, $resolved['record'])
+            : $this->jsonError(
+                $this->psr17,
+                $resolved['error'] ?? self::ERR_JOB_ACCESS_DENIED,
+                $resolved['http_status']
+            );
     }
 
     private function executeAnalyzeForFile(

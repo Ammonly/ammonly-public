@@ -9,19 +9,19 @@ namespace App\Core\Installer\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\{Model\AppTier, Service\TierRegistry};
 use PDO;
 use PDOException;
 
 /**
- * Generic declarative reconciler for retired built-in core modules (`id < 10000`) and system picklists.
+ * Generic declarative reconciler for retired built-in core modules (`origin = 'core'`) and system picklists.
  */
 final readonly class RetiredCoreCatalogReconciler
 {
-    private const int CORE_ID_CEILING = 10000;
     private const array REVOKE_HOSTS = ['%', 'localhost', '127.0.0.1'];
     private const array MODULE_CHILD_SUFFIXES = [
-        'core_section_records', 'core_field_records', 'core_filter_records', 'core_inventory_field_records',
+        'core_section_records', 'core_field_records', 'core_filter_records', 'core_line_item_field_records',
     ];
 
     private CanonicalCoreCatalogDiscovery $discovery;
@@ -48,7 +48,8 @@ final readonly class RetiredCoreCatalogReconciler
         $retiredRows = array_values(array_filter(
             $liveModules,
             static fn(array $r): bool => $r['id'] > 0
-                && $r['id'] < self::CORE_ID_CEILING && !isset($canonicalModules[$r['name']])
+                && $r['origin'] === 'core'
+                && !isset($canonicalModules[$r['name']])
         ));
 
         return $retiredRows === [] ? 0 : $this->processRetiredModuleRows(
@@ -64,7 +65,8 @@ final readonly class RetiredCoreCatalogReconciler
         if (count($canonicalIds) < 5) {
             return 0;
         }
-        $liveIds = $this->fetchLiveSystemPicklistIds($pkTable);
+        $hasOrigin = SqlTableSchemaHelper::hasColumn($this->pdo, $pkTable, 'origin');
+        $liveIds = $this->fetchLiveSystemPicklistIds($pkTable, $hasOrigin);
         $referencedIds = $this->fetchReferencedFieldPicklistIds($prefix, $existingTables);
         $retiredIds = array_values(array_filter(
             $liveIds,
@@ -80,18 +82,19 @@ final readonly class RetiredCoreCatalogReconciler
             $repairs += $this->execAffected("DELETE FROM {$qVal} WHERE `picklist_id` IN ({$inSql})");
         }
         $qPk = SqlIdentifierValidator::quote($pkTable);
+        $originClause = $hasOrigin ? " AND (`origin` = 'core' OR `origin` IS NULL)" : '';
 
         return $repairs + $this->execAffected(
-            "DELETE FROM {$qPk} WHERE `id` IN ({$inSql}) AND `id` < " . self::CORE_ID_CEILING . ' AND `is_system` = 1'
+            "DELETE FROM {$qPk} WHERE `id` IN ({$inSql}) AND `is_system` = 1{$originClause}"
         );
     }
 
     /**
-     * @param list<array{id: int, name: string, table_name: string}> $retiredRows
-     * @param list<array{id: int, name: string, table_name: string}> $liveModules
-     * @param array<string, true>                                    $canonicalModules
-     * @param array<string, bool>                                    $existingTables
-     * @param list<string>                                           $preservedTables
+     * @param list<array{id: int, name: string, table_name: string, origin: string}> $retiredRows
+     * @param list<array{id: int, name: string, table_name: string, origin: string}> $liveModules
+     * @param array<string, true>                                                    $canonicalModules
+     * @param array<string, bool>                                                    $existingTables
+     * @param list<string>                                                           $preservedTables
      */
     private function processRetiredModuleRows(
         string $prefix, string $driver, array $retiredRows, array $liveModules,
@@ -116,11 +119,7 @@ final readonly class RetiredCoreCatalogReconciler
         return $repairs;
     }
 
-    /**
-     * @param array<string, bool> $existingTables
-     * @param array<string, true> $protectedTables
-     * @return array{0: list<string>, 1: list<string>}
-     */
+    /** @return array{0: list<string>, 1: list<string>} */
     private function inspectRetiredModuleTables(
         string $prefix, string $rawTable, array $existingTables, array $protectedTables,
     ): array {
@@ -143,16 +142,12 @@ final readonly class RetiredCoreCatalogReconciler
     private function resolveCandidatePrefixes(string $prefix, string $rawTable): array
     {
         $origPfx = TierRegistry::extractTablePrefix($rawTable, $this->projectRoot);
-        $includeOrig = $prefix === AppTier::panel()->prefix() && $origPfx !== null && $origPfx !== $prefix;
+        $includeOrig = $prefix === AppTier::controlPlane()->prefix() && $origPfx !== null && $origPfx !== $prefix;
 
         return $includeOrig ? [$prefix, $origPfx] : [$prefix];
     }
 
-    /**
-     * @param array<string, bool> $existingTables
-     * @param array<string, true> $protectedTables
-     * @return list<string>
-     */
+    /** @param array<string, bool> $existingTables @param array<string, true> $protectedTables @return list<string> */
     private function findMatchingRetiredTables(
         string $candPfx, string $rawTable, array $existingTables, array $protectedTables,
     ): array {
@@ -200,9 +195,8 @@ final readonly class RetiredCoreCatalogReconciler
 
     private function tryDropTable(string $tbl): bool
     {
-        $qTbl = SqlIdentifierValidator::quote($tbl);
         try {
-            $this->pdo->exec("DROP TABLE IF EXISTS {$qTbl}");
+            $this->pdo->exec('DROP TABLE IF EXISTS ' . SqlIdentifierValidator::quote($tbl));
             return true;
         } catch (PDOException $e) {
             error_log('[RetiredCoreCatalogReconciler] Deferred drop for ' . $tbl . ': ' . $e->getMessage());
@@ -242,29 +236,28 @@ final readonly class RetiredCoreCatalogReconciler
                 );
             }
         }
-        if (isset($existingTables[$prefix . 'core_menu_records'])) {
-            $qMenu = SqlIdentifierValidator::quote($prefix . 'core_menu_records');
-            $repairs += $this->execBound(
-                "DELETE FROM {$qMenu} WHERE `id` < " . self::CORE_ID_CEILING . ' AND `module_name` = :mname',
-                [':mname' => $modName]
-            );
+        $menuTable = $prefix . 'core_menu_records';
+        if (isset($existingTables[$menuTable])) {
+            $qMenu = SqlIdentifierValidator::quote($menuTable);
+            $hasMenuOrigin = SqlTableSchemaHelper::hasColumn($this->pdo, $menuTable, 'origin');
+            $menuWhere = $hasMenuOrigin
+                ? "(`origin` = 'core' OR `origin` IS NULL) AND `module_name` = :mname"
+                : '`module_name` = :mname';
+            $repairs += $this->execBound("DELETE FROM {$qMenu} WHERE {$menuWhere}", [':mname' => $modName]);
         }
         $qMod = SqlIdentifierValidator::quote($prefix . 'core_module_records');
+        $delSql = "DELETE FROM {$qMod} WHERE `id` = :retired_id";
 
-        return $repairs + $this->execBound(
-            "DELETE FROM {$qMod} WHERE `id` = :mod_id",
-            [':mod_id' => $modId]
-        );
+        return $repairs + $this->execBound($delSql, [':retired_id' => $modId]);
     }
 
     /** @return list<int> */
-    private function fetchLiveSystemPicklistIds(string $pkTable): array
+    private function fetchLiveSystemPicklistIds(string $pkTable, bool $hasOrigin): array
     {
         $qPk = SqlIdentifierValidator::quote($pkTable);
+        $originSql = $hasOrigin ? " AND (`origin` = 'core' OR `origin` IS NULL)" : '';
         try {
-            $stmt = $this->pdo->query(
-                "SELECT `id` FROM {$qPk} WHERE `id` < " . self::CORE_ID_CEILING . ' AND `is_system` = 1'
-            );
+            $stmt = $this->pdo->query("SELECT `id` FROM {$qPk} WHERE `is_system` = 1{$originSql}");
             return $stmt !== false ? array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)) : [];
         } catch (PDOException $e) {
             error_log('[RetiredCoreCatalogReconciler] Picklist lookup skipped: ' . $e->getMessage());
@@ -272,12 +265,14 @@ final readonly class RetiredCoreCatalogReconciler
         }
     }
 
-    /** @return list<array{id: int, name: string, table_name: string}> */
+    /** @return list<array{id: int, name: string, table_name: string, origin: string}> */
     private function fetchLiveModuleRows(string $modTable): array
     {
         $qMod = SqlIdentifierValidator::quote($modTable);
+        $cols = SqlTableSchemaHelper::hasColumn($this->pdo, $modTable, 'origin')
+            ? '`id`, `name`, `table_name`, `origin`' : '`id`, `name`, `table_name`';
         try {
-            $stmt = $this->pdo->query("SELECT `id`, `name`, `table_name` FROM {$qMod}");
+            $stmt = $this->pdo->query("SELECT {$cols} FROM {$qMod}");
             $rows = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
         } catch (PDOException $e) {
             error_log('[RetiredCoreCatalogReconciler] Module lookup skipped: ' . $e->getMessage());
@@ -287,9 +282,11 @@ final readonly class RetiredCoreCatalogReconciler
         foreach ($rows as $r) {
             $name = strtolower(trim((string) ($r['name'] ?? '')));
             if ($name !== '') {
+                $rawOrigin = strtolower(trim((string) ($r['origin'] ?? 'core')));
                 $out[] = [
                     'id' => (int) ($r['id'] ?? 0), 'name' => $name,
                     'table_name' => strtolower(trim((string) ($r['table_name'] ?? ''))),
+                    'origin' => $rawOrigin !== '' ? $rawOrigin : 'core',
                 ];
             }
         }
@@ -304,9 +301,11 @@ final readonly class RetiredCoreCatalogReconciler
         try {
             $stmt = $this->pdo->query("SELECT DISTINCT `picklist_id` FROM {$qFld} WHERE `picklist_id` IS NOT NULL");
             $ids = $stmt !== false ? array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)) : [];
+
             return array_fill_keys(array_filter($ids, static fn(int $id): bool => $id > 0), true);
         } catch (PDOException $e) {
             error_log('[RetiredCoreCatalogReconciler] Field picklist lookup skipped: ' . $e->getMessage());
+
             return [];
         }
     }
@@ -316,9 +315,11 @@ final readonly class RetiredCoreCatalogReconciler
         $qTable = SqlIdentifierValidator::quote($table);
         try {
             $stmt = $this->pdo->query("SELECT 1 FROM {$qTable} LIMIT 1");
+
             return $stmt !== false && $stmt->fetchColumn() === false;
         } catch (PDOException $e) {
             error_log('[RetiredCoreCatalogReconciler] Preserving table ' . $table . ': ' . $e->getMessage());
+
             return false;
         }
     }
@@ -329,9 +330,11 @@ final readonly class RetiredCoreCatalogReconciler
             $stmt = $this->pdo->query('SELECT DATABASE()');
             $raw = $stmt !== false ? $stmt->fetchColumn() : false;
             $name = is_string($raw) ? trim($raw) : '';
+
             return $name !== '' && SqlIdentifierValidator::isValid($name) ? $name : null;
         } catch (PDOException $e) {
             error_log('[RetiredCoreCatalogReconciler] Database lookup skipped: ' . $e->getMessage());
+
             return null;
         }
     }
@@ -341,10 +344,19 @@ final readonly class RetiredCoreCatalogReconciler
     {
         $resolver = new TierDatabaseCredentialConfigResolver($this->projectRoot);
         $configs = $resolver->resolveTierConfigs([], $resolver->loadExistingDatabaseConfig());
-        $users = ['usr_panel', 'usr_helpdesk', 'usr_crm', 'usr_shop'];
-        foreach ($configs as $cfg) {
-            if (SqlIdentifierValidator::isValid($cfg['user'])) { $users[] = $cfg['user']; }
+        $users = [];
+        foreach (TierRegistry::names($this->projectRoot) as $tierName) {
+            $candidate = 'usr_' . str_replace('-', '_', $tierName);
+            if (SqlIdentifierValidator::isValid($candidate)) {
+                $users[] = $candidate;
+            }
         }
+        foreach ($configs as $cfg) {
+            if (SqlIdentifierValidator::isValid($cfg['user'])) {
+                $users[] = $cfg['user'];
+            }
+        }
+
         return array_values(array_unique($users));
     }
 
@@ -363,9 +375,7 @@ final readonly class RetiredCoreCatalogReconciler
 
     private function execAffected(string $sql): int
     {
-        try {
-            return (int) ($this->pdo->exec($sql) ?: 0);
-        } catch (PDOException $e) {
+        try { return (int) ($this->pdo->exec($sql) ?: 0); } catch (PDOException $e) {
             error_log('[RetiredCoreCatalogReconciler] SQL skipped: ' . $e->getMessage());
             return 0;
         }

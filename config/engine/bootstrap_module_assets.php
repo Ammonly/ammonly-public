@@ -158,7 +158,7 @@ return [
             'avatar_field'       => null,
             'title_fields'       => ['first_name', 'last_name'],
             'subtitle_field'     => 'job_title',
-            'badge_field'        => 'helpdesk_role',
+            'badge_field'        => 'job_title',
             'body_fields'        => ['organizations', 'email', 'phone', 'address_city', 'tags', 'owner'],
             'density'            => 'standard',
             'show_labels'        => false,
@@ -166,7 +166,7 @@ return [
             'show_quick_actions' => true,
         ],
     ],
-    'shop_contacts' => [
+    'cms_contacts' => [
         'disable_engine_create' => true,
         'has_cards'             => true,
         'cards_config'          => [
@@ -257,9 +257,9 @@ return [
     'data_mapping'     => ['disable_engine_create' => true],
     'server_instances' => ['disable_engine_create' => true],
     'dav'              => ['disable_engine_create' => true],
-    'inventory'        => ['disable_engine_create' => true],
-    'shop_companies'   => ['disable_engine_create' => true],
-    'shop_orders'      => ['disable_engine_create' => true],
-    'shop_inquiries'   => ['disable_engine_create' => true],
-    'shop_tickets'     => ['disable_engine_create' => true],
+    'line_items'       => ['disable_engine_create' => true],
+    'cms_companies'   => ['disable_engine_create' => true],
+    'cms_orders'      => ['disable_engine_create' => true],
+    'cms_inquiries'   => ['disable_engine_create' => true],
+    'cms_tickets'     => ['disable_engine_create' => true],
 ];

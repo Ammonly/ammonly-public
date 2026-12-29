@@ -9,6 +9,7 @@ namespace App\Core\Sync\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Service\NestedSetTreeService;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 use InvalidArgumentException;
@@ -31,34 +32,32 @@ final class SqlWorkflowCrossTierSchemaHelper
     /** @var array<string, PDOStatement> */
     private array $stmtCache = [];
 
-    private readonly PanelShopTierConnectionPool $pool;
-
+    
     /** @return list<string> */
     private static function allowedTables(): array
     {
-        [$p, $h, $c, $s] = [AppTier::panel(), AppTier::helpdesk(), AppTier::crm(), AppTier::shop()];
+        [$p, $c, $s] = [AppTier::panel(), AppTier::workspace(), AppTier::cms()];
 
         return [
             $p->coreTable('sync_identity_map'), $p->moduleTable('sync_monitor'),
             $s->coreTable('view_template_records'),
             $p->moduleTable('workflows'), $c->moduleTable('workflows'),
             $p->moduleTable('workflow_runs'), $c->moduleTable('workflow_runs'),
-            $c->moduleTable('companies'), $h->moduleTable('companies'),
-            $c->moduleTable('contacts'), $h->moduleTable('contacts'),
-            $c->moduleTable('contracts'), $h->moduleTable('contracts'),
-            $c->moduleTable('sold_items'), $h->moduleTable('sold_items'),
-            $c->moduleTable('tickets'), $h->moduleTable('tickets'),
-            $c->moduleTable('comments'), $h->moduleTable('comments'),
+            $c->moduleTable('companies'), $s->moduleTable('companies'),
+            $c->moduleTable('contacts'), $s->moduleTable('contacts'),
+            $c->moduleTable('contracts'), $c->moduleTable('sold_items'),
+            $c->moduleTable('tickets'), $s->moduleTable('tickets'),
+            $c->moduleTable('comments'),
             $c->moduleTable('suppliers'), $s->moduleTable('suppliers'),
             $c->moduleTable('categories'), $s->moduleTable('categories'),
             $c->moduleTable('products'), $s->moduleTable('products'),
             $c->moduleTable('services'), $s->moduleTable('services'),
             $c->moduleTable('orders'), $s->moduleTable('orders'),
-            $s->moduleTable('order_items'), $c->moduleSubTable('orders_inventory'),
+            $s->moduleTable('order_items'), $c->moduleSubTable('orders_line_items'),
             $c->moduleTable('product_variants'), $s->moduleTable('product_variants'),
             $c->moduleTable('product_attributes'), $s->moduleTable('product_attributes'),
             $c->moduleTable('knowledge_base'), $s->moduleTable('kb_articles'),
-            $c->moduleTable('quotes'), $c->moduleSubTable('quotes_inventory'),
+            $c->moduleTable('quotes'), $c->moduleSubTable('quotes_line_items'),
             $s->moduleTable('quotes'), $s->moduleTable('contracts'),
             $c->moduleTable('projects'), $s->moduleTable('projects'),
             $s->moduleTable('sold_items'),
@@ -70,11 +69,9 @@ final class SqlWorkflowCrossTierSchemaHelper
     }
 
     public function __construct(
-        private readonly PDO $pdo,
-        ?PanelShopTierConnectionPool $pool = null
+        private readonly PDO $pdo
     ) {
-        $this->pool = $pool ?? PanelShopTierConnectionPool::fromEnvironment($pdo);
-    }
+            }
 
     public function getPdo(): PDO
     {
@@ -83,7 +80,7 @@ final class SqlWorkflowCrossTierSchemaHelper
 
     public function getPdoForTable(string $table): PDO
     {
-        return $this->pool->pdoForTable($table);
+        return $this->pdo;
     }
 
     public function assertAllowedTable(string $table): void
@@ -108,7 +105,7 @@ final class SqlWorkflowCrossTierSchemaHelper
     public function runInTransaction(callable $callback): mixed
     {
         $startedConns = [];
-        foreach ($this->pool->uniqueConnections() as $conn) {
+        foreach ([$this->pdo] as $conn) {
             if (!$conn->inTransaction()) {
                 $conn->beginTransaction();
                 $startedConns[] = $conn;
@@ -139,15 +136,7 @@ final class SqlWorkflowCrossTierSchemaHelper
             return $this->tableCache[$table];
         }
 
-        $targetPdo = $this->pool->pdoForTable($table);
-        $driver = (string) $targetPdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-        $sql = $driver === 'sqlite'
-            ? "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = :t LIMIT 1"
-            : 'SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = :t LIMIT 1';
-        $stmt = $targetPdo->prepare($sql);
-        $stmt->execute([':t' => $table]);
-
-        return $this->tableCache[$table] = ($stmt->fetchColumn() !== false);
+        return $this->tableCache[$table] = SqlTableSchemaHelper::tableExists($this->pdo, $table);
     }
 
     /**
@@ -159,25 +148,13 @@ final class SqlWorkflowCrossTierSchemaHelper
         if (isset($this->columnCache[$table])) {
             return $this->columnCache[$table];
         }
-        if (!$this->tableExists($table)) {
-            return $this->columnCache[$table] = [];
-        }
 
-        $targetPdo = $this->pool->pdoForTable($table);
-        $isSqlite = (string) $targetPdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
-        $sql = $isSqlite ? "PRAGMA table_info(`{$table}`)" : "SHOW COLUMNS FROM `{$table}`";
-        $colKey = $isSqlite ? 'name' : 'Field';
-        $stmt = $targetPdo->query($sql);
-        $rows = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
-
-        return $this->columnCache[$table] = array_values(
-            array_map(static fn(array $r): string => (string) $r[$colKey], $rows)
-        );
+        return $this->columnCache[$table] = array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, $table));
     }
 
     public function prepareCached(string $sql): PDOStatement
     {
-        $targetPdo = $this->pool->pdoForSql($sql);
+        $targetPdo = $this->pdo;
         $key = spl_object_id($targetPdo) . ':' . $sql;
 
         return $this->stmtCache[$key] ??= $targetPdo->prepare($sql);
@@ -185,8 +162,8 @@ final class SqlWorkflowCrossTierSchemaHelper
 
     public function resolveDefaultCategoryTemplateId(): ?int
     {
-        $shopPrefix = AppTier::shop()->prefix();
-        if (!$this->tableExists(AppTier::shop()->coreTable('view_template_records'))) {
+        $shopPrefix = AppTier::cms()->prefix();
+        if (!$this->tableExists(AppTier::cms()->coreTable('view_template_records'))) {
             return null;
         }
 
@@ -199,7 +176,7 @@ final class SqlWorkflowCrossTierSchemaHelper
             );
             $stmt->execute([
                 ':code'  => 'universal_category_catalog',
-                ':vt1'   => 'shop_category',
+                ':vt1'   => 'cms_category',
                 ':vt2'   => 'category_blog',
                 ':code2' => 'universal_category_catalog',
             ]);
@@ -215,6 +192,6 @@ final class SqlWorkflowCrossTierSchemaHelper
 
     public function rebuildCategoryNestedSet(): void
     {
-        (new NestedSetTreeService($this->pool->shop()))->rebuildTree(AppTier::shop()->moduleTable('categories'));
+        (new NestedSetTreeService($this->pdo))->rebuildTree(AppTier::cms()->moduleTable('categories'));
     }
 }

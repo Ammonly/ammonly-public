@@ -10,14 +10,7 @@
 (() => {
     let loadingPromise = null;
 
-    function prefixPath(path) {
-        if (typeof globalThis.AmmonlyUtils?.prefixPath === "function") {
-            return globalThis.AmmonlyUtils.prefixPath(path);
-        }
-        let base = String(document.body?.dataset?.basePath || "");
-        while (base.endsWith("/")) base = base.slice(0, -1);
-        return (!base || path.startsWith(base + "/")) ? path : base + path;
-    }
+    const prefixPath = (path) => globalThis.AmmonlyUtils.prefixPath(path);
 
     function ensureEchartsLoaded() {
         if (typeof globalThis.echarts?.init === "function") {

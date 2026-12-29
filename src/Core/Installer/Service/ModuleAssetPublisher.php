@@ -140,6 +140,7 @@ final readonly class ModuleAssetPublisher
     {
         $publisher = new self($rootDir . '/public/assets');
         $coreDirs = array_unique([
+            ...(glob($rootDir . '/src/Modules/*/*/*', GLOB_ONLYDIR) ?: []),
             ...(glob($rootDir . '/src/Modules/*/*', GLOB_ONLYDIR) ?: []),
             ...(glob($rootDir . '/src/Modules/*', GLOB_ONLYDIR) ?: []),
         ]);
@@ -148,6 +149,7 @@ final readonly class ModuleAssetPublisher
             foreach (['/src/Modules', '/overlay/Modules', '/Modules'] as $modSub) {
                 array_push(
                     $extDirs,
+                    ...(glob($extRoot . $modSub . '/*/*/*', GLOB_ONLYDIR) ?: []),
                     ...(glob($extRoot . $modSub . '/*/*', GLOB_ONLYDIR) ?: []),
                     ...(glob($extRoot . $modSub . '/*', GLOB_ONLYDIR) ?: []),
                 );

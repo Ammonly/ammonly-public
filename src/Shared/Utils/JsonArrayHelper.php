@@ -43,6 +43,16 @@ final class JsonArrayHelper
     }
 
     /**
+     * Safely encodes a value to an unescaped UTF-8 JSON string.
+     */
+    public static function encode(mixed $value, string $fallback = '{}'): string
+    {
+        $encoded = json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+        return is_string($encoded) ? $encoded : $fallback;
+    }
+
+    /**
      * Safely decodes a JSON string into an associative array with fallback.
      *
      * @param mixed $value JSON string or mixed value.

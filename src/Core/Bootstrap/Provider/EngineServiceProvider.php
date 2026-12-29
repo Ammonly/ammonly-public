@@ -44,17 +44,18 @@ use App\Core\Instance\Application\Service\{InstanceContextManagerInterface, Remo
 use App\Core\ModuleBuilder\Presentation\Web\BuildersHubWebController;
 use App\Core\Tier\Application\Service\TierStoragePathResolver;
 use App\Core\Translation\Presentation\Api\LanguageTranslationsApiController;
-use App\Modules\Calendar\Application\Listener\CalendarInvitationRecordListener;
-use App\Modules\Calendar\Application\Service\{
-    CalendarIcsGenerator, CalendarInvitationService, CalendarInvitationServiceInterface,
-    CalendarRsvpTokenService, InboundCalendarReplyProcessor,
-};
-use App\Modules\Calendar\Presentation\Web\CalendarRsvpWebController;
-use App\Modules\Dav\Application\Listener\DavSyncRecordListener;
-use App\Modules\Dav\Application\Service\DavQueueDispatcher;
-use App\Modules\Mail\Domain\Repository\MailRepositoryInterface;
-use App\Modules\Map\Application\Service\MapGeocodingService;
-use App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
+use App\Modules\Workspace\Desk\Calendar\Application\Listener\CalendarInvitationRecordListener;
+use App\Modules\Workspace\Desk\Calendar\Application\Service\CalendarIcsGenerator;
+use App\Modules\Workspace\Desk\Calendar\Application\Service\CalendarInvitationService;
+use App\Modules\Workspace\Desk\Calendar\Application\Service\CalendarInvitationServiceInterface;
+use App\Modules\Workspace\Desk\Calendar\Application\Service\CalendarRsvpTokenService;
+use App\Modules\Workspace\Desk\Calendar\Application\Service\InboundCalendarReplyProcessor;
+use App\Modules\Workspace\Desk\Calendar\Presentation\Web\CalendarRsvpWebController;
+use App\Modules\Workspace\Desk\Dav\Application\Listener\DavSyncRecordListener;
+use App\Modules\Workspace\Desk\Dav\Application\Service\DavQueueDispatcher;
+use App\Modules\Workspace\Desk\Emails\Domain\Repository\MailRepositoryInterface;
+use App\Modules\Workspace\Desk\Maps\Application\Service\MapGeocodingService;
+use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PDO;
 use Psr\Container\ContainerInterface;
@@ -63,6 +64,8 @@ use Twig\Environment as TwigEnvironment;
 use Yiisoft\Aliases\Aliases;
 use Yiisoft\Cache\CacheInterface;
 use Yiisoft\Di\ServiceProviderInterface;
+use App\Modules\Panel\Automation\Workflows\Application\Listener\WorkflowRecordLifecycleListener;
+use App\Modules\Panel\Automation\Integrations\Application\Service\EntityRegistryLookupService;
 
 /** Configures and registers Central Engine domain, persistence, metadata, CRUD, and activity services. */
 final class EngineServiceProvider implements ServiceProviderInterface
@@ -136,8 +139,8 @@ final class EngineServiceProvider implements ServiceProviderInterface
                 $settings,
                 [
                     $davListener,
-                    $c->has(\App\Modules\Automation\Application\Listener\WorkflowRecordLifecycleListener::class)
-                        ? $c->get(\App\Modules\Automation\Application\Listener\WorkflowRecordLifecycleListener::class)
+                    $c->has(WorkflowRecordLifecycleListener::class)
+                        ? $c->get(WorkflowRecordLifecycleListener::class)
                         : null,
                     $calendarListener,
                     $c->has(\App\Core\Sync\Application\Listener\SyncRecordLifecycleListener::class)
@@ -145,8 +148,8 @@ final class EngineServiceProvider implements ServiceProviderInterface
                         : null,
                 ],
                 $pdo !== null
-                    ? new \App\Modules\User\Infrastructure\Listener\UserSessionRevocationListener(
-                        new \App\Modules\User\Infrastructure\Repository\SqlUserSessionRepository($pdo)
+                    ? new \App\Modules\Workspace\Start\Users\Infrastructure\Listener\UserSessionRevocationListener(
+                        new \App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserSessionRepository($pdo)
                     )
                     : null,
                 $c->has(\App\Core\Event\RecordEventListenerRegistry::class)
@@ -304,7 +307,7 @@ final class EngineServiceProvider implements ServiceProviderInterface
             EntityRegistryAndDuplicateApiController::class => static fn(
                 ContainerInterface $c
             ): EntityRegistryAndDuplicateApiController => new EntityRegistryAndDuplicateApiController(
-                $c->get(\App\Modules\Integrations\Application\Service\EntityRegistryLookupService::class),
+                $c->get(EntityRegistryLookupService::class),
                 $c->get(\App\Core\Engine\Application\Service\RecordDuplicateDetectorService::class),
                 $c->get(\App\Core\Engine\Application\Service\UniversalRecordMergeService::class),
                 $c->get(Psr17Factory::class),

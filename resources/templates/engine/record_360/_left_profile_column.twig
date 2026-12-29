@@ -302,6 +302,7 @@
 {% include 'engine/record_360/_modal_customize_fields.twig' with {
     'module': module,
     'fields': fields|default([]),
+    'sections': sections|default([]),
     'record_id': record_id,
     'customizer_id': fld_cust_id,
     'customizer_view_slug': ws.view_slug|default('summary_360'),

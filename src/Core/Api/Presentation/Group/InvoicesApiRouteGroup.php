@@ -10,8 +10,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Modules\User\Invoices\Presentation\Api\AccountingKsefApiController;
-use App\Modules\User\Invoices\Presentation\Api\InvoicesApiController;
+use App\Modules\Workspace\Accounting\Invoices\Presentation\Api\AccountingKsefApiController;
+use App\Modules\Workspace\Accounting\Invoices\Presentation\Api\InvoicesApiController;
 use App\Shared\Infrastructure\Http\ApiJsonResponder;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseFactoryInterface;

@@ -237,16 +237,17 @@
             }
 
             if (availableColsList) {
-                availableColsList.innerHTML = '<span class="text-secondary small fst-italic p-2">' +
-                    '<output class="spinner-border spinner-border-sm me-1" aria-label="' + __t("Loading") +
-                        '"></output>' +
-                    'Loading fields...</span>';
+                globalThis.AmmonlyDom.emptyState(availableColsList, {
+                    spinner: true,
+                    message: 'Loading fields...',
+                    className: 'text-secondary small fst-italic p-2',
+                });
             }
 
             try {
                 const resp = await globalThis.AmmonlyApiClient.raw(
                     `/api/v1/engine/${encodeURIComponent(moduleId)}/fields`, {
-                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                    headers: { 'Accept': 'application/json' }
                 });
                 const json = await resp.json();
                 if (json.success && Array.isArray(json.data)) {
@@ -262,16 +263,18 @@
                         hiddenConditionsInput,
                     });
                 } else if (availableColsList) {
-                    availableColsList.innerHTML =
-                        '<div class="text-secondary small p-2 fst-italic">' + __t("Failed to fetch module fields.") +
-                            '</div>';
+                    globalThis.AmmonlyDom.emptyState(availableColsList, {
+                        message: __t("Failed to fetch module fields."),
+                        className: 'text-secondary small p-2 fst-italic',
+                    });
                 }
             } catch (err) {
                 console.error('Failed to load schema fields for filter builder:', err);
                 if (availableColsList) {
-                    availableColsList.innerHTML =
-                        '<div class="text-danger small p-2 fst-italic">' +
-                            __t("Error while fetching module fields.") + '</div>';
+                    globalThis.AmmonlyDom.emptyState(availableColsList, {
+                        message: __t("Error while fetching module fields."),
+                        className: 'text-danger small p-2 fst-italic',
+                    });
                 }
             }
         }
@@ -296,17 +299,24 @@
     }
 
     function renderEmptyModuleState(availContainer, selContainer, condContainer) {
+        const dom = globalThis.AmmonlyDom;
         if (availContainer) {
-            availContainer.innerHTML =
-                '<div class="text-secondary small p-3 fst-italic">' +
-                __t("Select a target module to load available fields.") + '</div>';
+            dom.emptyState(availContainer, {
+                message: __t("Select a target module to load available fields."),
+                className: 'text-secondary small p-3 fst-italic',
+            });
         }
         if (selContainer?.children.length === 0) {
-            selContainer.innerHTML = '<div class="text-secondary small p-3 text-center">None selected columns.</div>';
+            dom.emptyState(selContainer, {
+                message: 'None selected columns.',
+                className: 'text-secondary small p-3 text-center',
+            });
         }
         if (condContainer?.children.length === 0) {
-            condContainer.innerHTML =
-                '<div class="text-secondary small p-3 fst-italic">Select a module to define conditions.</div>';
+            dom.emptyState(condContainer, {
+                message: 'Select a module to define conditions.',
+                className: 'text-secondary small p-3 fst-italic',
+            });
         }
     }
 

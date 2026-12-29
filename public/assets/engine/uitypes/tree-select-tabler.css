@@ -7,7 +7,9 @@
  * @package Ammonly
  */
 
-:root {
+.engine-tree-select-control,
+.treeselect,
+.treeselect-list {
     --treeselectjs-border-color: var(--tblr-border-color, #dadcde);
     --treeselectjs-bg: var(--tblr-bg-forms, #ffffff);
     --treeselectjs-border-focus: var(--tblr-primary, #206bc4);
@@ -26,7 +28,7 @@
     --treeselectjs-checkbox-checked-icon: #ffffff;
 }
 
-[data-bs-theme="dark"] {
+[data-bs-theme="dark"] :is(.engine-tree-select-control, .treeselect, .treeselect-list) {
     --treeselectjs-border-color: var(--tblr-border-color, #2b3a4a);
     --treeselectjs-bg: var(--tblr-bg-forms, #182433);
     --treeselectjs-border-focus: var(--tblr-primary, #206bc4);
@@ -99,7 +101,7 @@
 }
 
 .treeselect-list {
-    z-index: 1050;
+    z-index: var(--am-z-modal-backdrop);
     max-height: 280px;
     font-size: 0.875rem;
     color: var(--tblr-body-color, #1e293b);

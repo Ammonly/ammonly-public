@@ -17,25 +17,19 @@
         return String(val || "").replaceAll(/[^a-zA-Z0-9_-]/g, "");
     }
 
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+    const escapeHtml = (val) => globalThis.AmmonlyUtils.escapeHtml(val);
 
     function resolvePrefixedEndpoint(path, surfaceRoot) {
-        if (typeof globalThis.AmmonlyUtils?.prefixPath === "function") {
-            return globalThis.AmmonlyUtils.prefixPath(path);
+        const scopedBase = String(surfaceRoot?.dataset?.basePath || "").trim();
+        if (scopedBase) {
+            let base = scopedBase;
+            while (base.endsWith("/")) base = base.slice(0, -1);
+            if (!base || path.startsWith(base + "/")) {
+                return path;
+            }
+            return base + path;
         }
-        const rawBase = surfaceRoot?.dataset?.basePath
-            || document.body?.dataset?.basePath
-            || "";
-        let base = String(rawBase);
-        while (base.endsWith("/")) base = base.slice(0, -1);
-        if (!base || path.startsWith(base + "/")) {
-            return path;
-        }
-        return base + path;
+        return globalThis.AmmonlyUtils.prefixPath(path);
     }
 
     function buildKanbanOutletMarkup(targetMod, parentMod, parentId, surfaceRoot) {
@@ -85,10 +79,11 @@
     }
 
     function mountDynamicOutlet(surfaceRoot, validMode, targetMod, parentMod, parentId) {
+        const dom = globalThis.AmmonlyDom;
         if (validMode === "kanban") {
             const kbOutlet = surfaceRoot.querySelector?.('[data-rel-view-outlet="kanban"]');
             if (kbOutlet && !kbOutlet.querySelector?.('[data-kanban-engine="1"]')) {
-                kbOutlet.innerHTML = buildKanbanOutletMarkup(targetMod, parentMod, parentId, surfaceRoot);
+                dom.setSanitizedHtml(kbOutlet, buildKanbanOutletMarkup(targetMod, parentMod, parentId, surfaceRoot));
             }
             const kbRoot = kbOutlet?.querySelector?.('[data-kanban-engine="1"]');
             if (kbRoot) { globalThis.AmmonlyKanbanEngine?.mount?.(kbRoot); }
@@ -97,7 +92,7 @@
         if (validMode === "calendar") {
             const calOutlet = surfaceRoot.querySelector?.('[data-rel-view-outlet="calendar"]');
             if (calOutlet && !calOutlet.querySelector?.('[data-calendar-engine="1"]')) {
-                calOutlet.innerHTML = buildCalendarOutletMarkup(targetMod, parentMod, parentId, surfaceRoot);
+                dom.setSanitizedHtml(calOutlet, buildCalendarOutletMarkup(targetMod, parentMod, parentId, surfaceRoot));
             }
             const calRoot = calOutlet?.querySelector?.('[data-calendar-engine="1"]');
             if (calRoot) { globalThis.AmmonlyCalendarEngine?.mount?.(calRoot); }

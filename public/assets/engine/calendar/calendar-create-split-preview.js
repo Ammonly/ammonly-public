@@ -14,15 +14,9 @@
     const START_HOUR = 7;
     const END_HOUR = 20;
 
-    function pad2(n) { return String(n).padStart(2, "0"); }
-
-    function formatDateYmd(d) {
-        return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-    }
-
-    function formatMinsHm(totalMins) {
-        return `${pad2(Math.floor(totalMins / 60))}:${pad2(totalMins % 60)}`;
-    }
+    const pad2 = (n) => String(n).padStart(2, "0");
+    const formatDateYmd = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    const formatMinsHm = (totalMins) => `${pad2(Math.floor(totalMins / 60))}:${pad2(totalMins % 60)}`;
 
     function writeDateTimeToControl(input, dt) {
         if (!input) return;
@@ -55,10 +49,18 @@
         return copy;
     }
 
+    const trimEndSlash = (val) => {
+        let s = String(val || "");
+        while (s.endsWith("/")) s = s.slice(0, -1);
+        return s;
+    };
+
     function prefixPath(rawPath, pane) {
+        const scoped = trimEndSlash(pane?.dataset?.basePath);
+        if (scoped) return !rawPath.startsWith(`${scoped}/`) ? `${scoped}${rawPath}` : rawPath;
         if (globalThis.AmmonlyUtils?.prefixPath) return globalThis.AmmonlyUtils.prefixPath(rawPath);
-        const base = pane?.dataset?.basePath || document.body?.dataset?.basePath || "";
-        return base && !rawPath.startsWith(`${base}/`) ? `${base}${rawPath}` : rawPath;
+        const fb = trimEndSlash(document.body?.dataset?.basePath);
+        return fb && !rawPath.startsWith(`${fb}/`) ? `${fb}${rawPath}` : rawPath;
     }
 
     function mkEl(tag, cls, text = null) {
@@ -69,10 +71,9 @@
     }
 
     function extractEventsList(json) {
-        if (Array.isArray(json)) return json;
-        if (Array.isArray(json?.data)) return json.data;
-        if (Array.isArray(json?.data?.events)) return json.data.events;
-        if (Array.isArray(json?.events)) return json.events;
+        for (const c of [json, json?.data, json?.data?.events, json?.events]) {
+            if (Array.isArray(c)) return c;
+        }
         return [];
     }
 
@@ -122,20 +123,16 @@
             if (state.viewMode === "day") return [new Date(state.anchorDate.getTime())];
             const mon = startOfWeekMonday(state.anchorDate);
             return Array.from({ length: 7 }, (_, i) => {
-                const d = new Date(mon.getTime());
-                d.setDate(mon.getDate() + i);
-                return d;
+                const d = new Date(mon.getTime()); d.setDate(mon.getDate() + i); return d;
             });
         }
-
         function getDraftInterval() {
             const { startInput, endInput, subjInput } = resolveFormInputs(pane);
             const s = parseLocalDateTime(startInput?.value);
             if (!s) return null;
             const e = parseLocalDateTime(endInput?.value) || new Date(s.getTime() + 60 * 60000);
             return {
-                start: s,
-                end: e > s ? e : new Date(s.getTime() + 30 * 60000),
+                start: s, end: e > s ? e : new Date(s.getTime() + 30 * 60000),
                 title: (subjInput?.value || "").trim() || (statusBadge?.dataset?.draftLabel || "New entry"),
             };
         }
@@ -195,13 +192,9 @@
             if (!state.drag) return;
             const { dayDate, anchorMins, curMins, dragged } = state.drag;
             state.drag = null;
-            if (dragged) {
-                applyMinuteRangeSelection(
-                    dayDate, Math.min(anchorMins, curMins), Math.max(anchorMins, curMins) + 30
-                );
-            } else {
-                applyMinuteRangeSelection(dayDate, anchorMins, null);
-            }
+            const startM = dragged ? Math.min(anchorMins, curMins) : anchorMins;
+            const endM = dragged ? Math.max(anchorMins, curMins) + 30 : null;
+            applyMinuteRangeSelection(dayDate, startM, endM);
         }
 
         function buildHalfSlot(d, hr, halfIdx, draft) {
@@ -344,11 +337,10 @@
                     const now = new Date();
                     state.anchorDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
                 } else {
-                    const deltaDays = state.viewMode === "week" ? step * 7 : step;
-                    state.anchorDate.setDate(state.anchorDate.getDate() + deltaDays);
+                    const delta = state.viewMode === "week" ? step * 7 : step;
+                    state.anchorDate.setDate(state.anchorDate.getDate() + delta);
                 }
-                state.rangeKey = "";
-                loadRangeEvents();
+                state.rangeKey = ""; loadRangeEvents();
             });
         });
 

@@ -1,9 +1,9 @@
 -- For full copyright and license information, please see the LICENSE.md file.
 
 -- ============================================================================
--- Required Baseline Data: System Actions Catalog (p_core_action_records)
+-- Required Baseline Data: System Actions Catalog (t1_core_action_records)
 -- ============================================================================
-INSERT INTO `p_core_action_records`
+INSERT INTO `t1_core_action_records`
 (`id`, `module_id`, `name`, `label`, `category`, `target_type`, `handler_key`,
  `icon_class`, `button_class`, `confirmation_required`, `confirmation_message`,
  `sort_order`, `is_active`, `is_system`, `special_access`, `created_by`, `owner`)
@@ -151,27 +151,23 @@ VALUES
  NULL, 15, 1, 1, 1, 1, 1),
 (57, 245, 'sharing.manage', 'Manage Sharing Policies', 'system', 'global',
  'sharing-manage-policies', 'bi bi-share-fill', 'btn-outline-primary', 0, NULL, 145, 1, 1, 1, 1, 1),
-(58, NULL, 'shop.manage_cart', 'Manage Cart Items', 'storefront', 'global',
+(58, NULL, 'cms.manage_cart', 'Manage Cart Items', 'storefront', 'global',
  'shop-manage-cart', 'bi bi-cart-plus', 'btn-outline-primary', 0, NULL, 200, 1, 1, 1, 1, 1),
-(59, NULL, 'shop.place_order', 'Place Storefront Order', 'storefront', 'global',
+(59, NULL, 'cms.place_order', 'Place Storefront Order', 'storefront', 'global',
  'shop-place-order', 'bi bi-bag-check-fill', 'btn-primary', 0, NULL, 205, 1, 1, 1, 1, 1),
-(60, NULL, 'shop.cancel_unpaid_order', 'Cancel Unpaid Order', 'storefront', 'single',
+(60, NULL, 'cms.cancel_unpaid_order', 'Cancel Unpaid Order', 'storefront', 'single',
  'shop-cancel-unpaid-order', 'bi bi-x-octagon', 'btn-outline-danger', 0, NULL, 210, 1, 1, 1, 1, 1),
-(61, NULL, 'shop.submit_complaint', 'Submit Warranty Complaint', 'storefront', 'global',
+(61, NULL, 'cms.submit_complaint', 'Submit Warranty Complaint', 'storefront', 'global',
  'shop-submit-complaint', 'bi bi-exclamation-octagon', 'btn-outline-warning', 0, NULL, 215, 1, 1, 1, 1, 1),
-(62, NULL, 'shop.submit_return', 'Submit Withdrawal Return', 'storefront', 'global',
+(62, NULL, 'cms.submit_return', 'Submit Withdrawal Return', 'storefront', 'global',
  'shop-submit-return', 'bi bi-box-arrow-in-left', 'btn-outline-secondary', 0, NULL, 220, 1, 1, 1, 1, 1),
-(63, NULL, 'shop.submit_inquiry', 'Submit Product Inquiry', 'storefront', 'global',
+(63, NULL, 'cms.submit_inquiry', 'Submit Product Inquiry', 'storefront', 'global',
  'shop-submit-inquiry', 'bi bi-chat-dots', 'btn-outline-info', 0, NULL, 225, 1, 1, 1, 1, 1),
-(64, NULL, 'shop.request_quote', 'Request B2B Quote from Cart', 'storefront', 'global',
+(64, NULL, 'cms.request_quote', 'Request B2B Quote from Cart', 'storefront', 'global',
  'shop-request-quote', 'bi bi-file-earmark-richtext', 'btn-outline-primary', 0, NULL, 230, 1, 1, 1, 1, 1),
-(65, NULL, 'shop.book_appointment', 'Book Service Slot', 'storefront', 'global',
+(65, NULL, 'cms.book_appointment', 'Book Service Slot', 'storefront', 'global',
  'shop-book-appointment', 'bi bi-calendar-check', 'btn-outline-success', 0, NULL, 235, 1, 1, 1, 1, 1),
-(66, NULL, 'helpdesk.create_ticket', 'Create Support Ticket', 'helpdesk', 'global',
- 'helpdesk-create-ticket', 'bi bi-headset', 'btn-primary', 0, NULL, 240, 1, 1, 1, 1, 1),
-(67, NULL, 'helpdesk.reply_ticket', 'Reply to Support Ticket', 'helpdesk', 'single',
- 'helpdesk-reply-ticket', 'bi bi-reply-fill', 'btn-outline-primary', 0, NULL, 245, 1, 1, 1, 1, 1),
-(68, NULL, 'shop.order_grace_update', 'Update Order in Grace Window', 'storefront', 'single',
+(68, NULL, 'cms.order_grace_update', 'Update Order in Grace Window', 'storefront', 'single',
  'shop-order-grace-update', 'bi bi-clock-history', 'btn-outline-primary', 0, NULL, 208, 1, 1, 1, 1, 1),
 (69, 116, 'apply_update', 'Upload & Apply System Update', 'system', 'global',
  'system-apply-update', 'bi bi-cloud-arrow-up-fill', 'btn-primary', 1,

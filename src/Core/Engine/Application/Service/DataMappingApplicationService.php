@@ -78,20 +78,21 @@ final readonly class DataMappingApplicationService
     }
 
     /**
-     * Checks if inventory items should be copied according to mapping configuration.
+     * Checks if line items should be copied according to mapping configuration.
      */
-    public function shouldCopyInventory(int $sourceModuleId, int $targetModuleId): bool
+    public function shouldCopyLineItems(int $sourceModuleId, int $targetModuleId): bool
     {
         $mapping = $this->mappingRepo->findMapping($sourceModuleId, $targetModuleId);
         if (!is_array($mapping)) {
             return false;
         }
-        if (!empty($mapping['copy_inventory_items'])) {
+        if (!empty($mapping['copy_line_items']) || !empty($mapping['copy_inventory_items'])) {
             return true;
         }
 
         return is_array($mapping['mapping_rules'] ?? null)
-            && !empty($mapping['mapping_rules']['copy_inventory_items']);
+            && (!empty($mapping['mapping_rules']['copy_line_items'])
+                || !empty($mapping['mapping_rules']['copy_inventory_items']));
     }
 
     /**

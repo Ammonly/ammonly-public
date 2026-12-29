@@ -50,37 +50,37 @@ use App\Core\Settings\Presentation\Api\SettingsApiController;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Translation\Presentation\Api\TranslationApiController;
-use App\Modules\About\Presentation\Api\AboutLicensesApiController;
-use App\Modules\About\Presentation\Api\AboutRequirementsApiController;
-use App\Modules\About\Presentation\Web\AboutRequirementsWebController;
-use App\Modules\Currencies\Presentation\Api\CurrenciesApiController;
-use App\Modules\Currencies\Presentation\Web\CurrenciesWebController;
-use App\Modules\Dashboard\Application\Service\DashboardCalendarActionService;
-use App\Modules\Dashboard\Application\Service\DashboardWidgetsService;
-use App\Modules\Dashboard\Presentation\Api\DashboardApiController;
-use App\Modules\Dashboard\Presentation\Htmx\DashboardHtmxController;
-use App\Modules\Dashboard\Presentation\Web\DashboardWebController;
-use App\Modules\DataMapping\Presentation\Htmx\DataMappingHtmxController;
-use App\Modules\DataMapping\Presentation\Web\DataMappingWebController;
-use App\Modules\Discount\Presentation\Htmx\DiscountHtmxController;
-use App\Modules\Discount\Presentation\Web\DiscountSettingsWebController;
-use App\Modules\Inventory\Presentation\Htmx\InventoryItemsHtmxController;
-use App\Modules\Inventory\Presentation\Htmx\InventorySettingsHtmxController;
-use App\Modules\Inventory\Presentation\Web\InventorySettingsWebController;
-use App\Modules\Mail\Presentation\Api\MailApiController;
-use App\Modules\Menu\Presentation\Api\MenuApiController;
-use App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
-use App\Modules\Quotes\Presentation\Web\QuoteConversionWebController;
-use App\Modules\Tax\Presentation\Htmx\TaxHtmxController;
-use App\Modules\Tax\Presentation\Web\TaxSettingsWebController;
-use App\Modules\User\Application\Service\UserImpersonationService;
-use App\Modules\User\Carts\Presentation\Web\CartsConversionWebController;
-use App\Modules\User\Inquiries\Application\Service\InquiriesConversationServiceInterface;
-use App\Modules\User\Inquiries\Presentation\Htmx\InquiriesHtmxController;
-use App\Modules\User\Inquiries\Presentation\Web\InquiriesConversionWebController;
-use App\Modules\User\Presentation\Api\AuthApiController;
-use App\Modules\User\Presentation\Web\AuthController;
-use App\Modules\User\Presentation\Web\ImpersonationWebController;
+use App\Modules\Panel\Server\About\Presentation\Api\AboutLicensesApiController;
+use App\Modules\Panel\Server\About\Presentation\Api\AboutRequirementsApiController;
+use App\Modules\Panel\Server\About\Presentation\Web\AboutRequirementsWebController;
+use App\Modules\Panel\Finance\Currencies\Presentation\Api\CurrenciesApiController;
+use App\Modules\Panel\Finance\Currencies\Presentation\Web\CurrenciesWebController;
+use App\Core\Dashboard\Application\Service\DashboardCalendarActionService;
+use App\Core\Dashboard\Application\Service\DashboardWidgetsService;
+use App\Core\Dashboard\Presentation\Api\DashboardApiController;
+use App\Core\Dashboard\Presentation\Htmx\DashboardHtmxController;
+use App\Core\Dashboard\Presentation\Web\DashboardWebController;
+use App\Modules\Panel\System\DataMapping\Presentation\Htmx\DataMappingHtmxController;
+use App\Modules\Panel\System\DataMapping\Presentation\Web\DataMappingWebController;
+use App\Modules\Panel\Finance\Discounts\Presentation\Htmx\DiscountHtmxController;
+use App\Modules\Panel\Finance\Discounts\Presentation\Web\DiscountSettingsWebController;
+use App\Modules\Workspace\Start\LineItems\Presentation\Htmx\LineItemsHtmxController;
+use App\Modules\Workspace\Start\LineItems\Presentation\Htmx\LineItemsSettingsHtmxController;
+use App\Modules\Workspace\Start\LineItems\Presentation\Web\LineItemsSettingsWebController;
+use App\Modules\Workspace\Desk\Emails\Presentation\Api\MailApiController;
+use App\Modules\Panel\System\Menu\Presentation\Api\MenuApiController;
+use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
+use App\Modules\Workspace\Sales\Quotes\Presentation\Web\QuoteConversionWebController;
+use App\Modules\Panel\Finance\Taxes\Presentation\Htmx\TaxHtmxController;
+use App\Modules\Panel\Finance\Taxes\Presentation\Web\TaxSettingsWebController;
+use App\Modules\Workspace\Start\Users\Application\Service\UserImpersonationService;
+use App\Modules\Workspace\Marketing\Carts\Presentation\Web\CartsConversionWebController;
+use App\Modules\Workspace\Marketing\Inquiries\Application\Service\InquiriesConversationServiceInterface;
+use App\Modules\Workspace\Marketing\Inquiries\Presentation\Htmx\InquiriesHtmxController;
+use App\Modules\Workspace\Marketing\Inquiries\Presentation\Web\InquiriesConversionWebController;
+use App\Modules\Workspace\Start\Users\Presentation\Api\AuthApiController;
+use App\Modules\Workspace\Start\Users\Presentation\Web\AuthController;
+use App\Modules\Workspace\Start\Users\Presentation\Web\ImpersonationWebController;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PDO;
 use Psr\Container\ContainerInterface;
@@ -320,9 +320,9 @@ final readonly class ApplicationContainerBuilder
             TaxHtmxController::class              => $services['tax_htmx'] ?? null,
             DiscountSettingsWebController::class  => $services['discount_web'] ?? null,
             DiscountHtmxController::class         => $services['discount_htmx'] ?? null,
-            InventorySettingsWebController::class => $services['inventory_web'] ?? null,
-            InventorySettingsHtmxController::class => $services['inventory_htmx'] ?? null,
-            InventoryItemsHtmxController::class   => $services['inventory_items_htmx'] ?? null,
+            LineItemsSettingsWebController::class => $services['inventory_web'] ?? null,
+            LineItemsSettingsHtmxController::class => $services['inventory_htmx'] ?? null,
+            LineItemsHtmxController::class   => $services['inventory_items_htmx'] ?? null,
             DataMappingWebController::class       => $services['mapping_web'] ?? null,
             DataMappingHtmxController::class      => $services['mapping_htmx'] ?? null,
             QuoteConversionWebController::class   => $services['quote_conversion_web'] ?? null,

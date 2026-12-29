@@ -13,11 +13,7 @@
         ? globalThis.AmmonlyModal.confirm(msg)
         : Promise.resolve(typeof globalThis["confirm"] !== "function" || Boolean(globalThis["confirm"](msg))));
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     const showToast = (msg, type = "info") => (globalThis.AmmonlyUtils?.showToast
         ? globalThis.AmmonlyUtils.showToast(type, msg)
@@ -27,62 +23,58 @@
         return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(path) : path;
     }
 
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
-
     function handleRollbackSuccess() {
         showToast(__t("Selected version restored successfully!"), "success");
         setTimeout(() => globalThis.location.reload(), 600);
     }
 
-    function renderVersionItemHtml(v) {
-        const safeId = escapeHtml(v.id);
-        const safeVerNum = escapeHtml(v.version_number);
-        const safeVerType = escapeHtml(v.version_type);
+    function renderVersionItemNode(v) {
+        const dom = globalThis.AmmonlyDom;
+        const verNumBadge = dom.el(
+            "span",
+            "badge bg-primary-subtle text-primary border border-primary-subtle font-monospace fs-5 px-2.5 py-1",
+            [`v${String(v.version_number ?? "")}`]
+        );
         const isCurrentBadge = v.is_current
-            ? `<span class="badge bg-success-subtle text-success border border-success-subtle">` +
-              `<i class="bi bi-check2 me-1"></i>${__t("Current version")}</span>`
-            : "";
-        const rollbackBtn = !v.is_current
-            ? `<button type="button"
-                       class="btn btn-sm btn-outline-warning js-btn-rollback"
-                       data-version-id="${safeId}"
-                       data-version-number="${safeVerNum}">
-                   <i class="bi bi-arrow-counterclockwise me-1"></i> ${__t("Restore")}
-               </button>`
-            : "";
-        const verNumBadge = `<span class="badge bg-primary-subtle text-primary border ` +
-            `border-primary-subtle font-monospace fs-5 px-2.5 py-1">v${safeVerNum}</span>`;
-        const verTypeBadge = `<span class="badge bg-secondary-subtle text-secondary border ` +
-            `border-secondary-subtle text-uppercase">${safeVerType}</span>`;
+            ? dom.el("span", "badge bg-success-subtle text-success border border-success-subtle", [
+                dom.icon("bi bi-check2 me-1"),
+                __t("Current version"),
+            ])
+            : null;
+        const verTypeBadge = dom.el(
+            "span",
+            "badge bg-secondary-subtle text-secondary border border-secondary-subtle text-uppercase",
+            [String(v.version_type ?? "")]
+        );
         const verTagBadge = v.version_tag
-            ? `<span class="badge bg-info-subtle text-info border border-info-subtle">` +
-              `${escapeHtml(v.version_tag)}</span>`
-            : "";
-        const summaryHtml = v.change_summary
-            ? `<p class="mt-2 mb-1 text-body small">${escapeHtml(v.change_summary)}</p>`
-            : "";
-        const createdAtLabel = v.created_at ? escapeHtml(String(v.created_at).slice(0, 16)) : "";
-
-        return `
-            <li class="list-group-item document-version-item p-3">
-                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
-                    <div class="d-flex align-items-center gap-2">
-                        ${verNumBadge}
-                        ${isCurrentBadge}
-                        ${verTypeBadge}
-                        ${verTagBadge}
-                    </div>
-                    <div>${rollbackBtn}</div>
-                </div>
-                ${summaryHtml}
-                <div class="text-secondary small mt-2 d-flex align-items-center gap-3">
-                    <span><i class="bi bi-calendar3 me-1"></i>${createdAtLabel}</span>
-                </div>
-            </li>`;
+            ? dom.el("span", "badge bg-info-subtle text-info border border-info-subtle", [String(v.version_tag)])
+            : null;
+        const rollbackBtn = !v.is_current
+            ? dom.el("button", {
+                type: "button",
+                className: "btn btn-sm btn-outline-warning js-btn-rollback",
+                dataset: {
+                    versionId: String(v.id ?? ""),
+                    versionNumber: String(v.version_number ?? ""),
+                },
+            }, [dom.icon("bi bi-arrow-counterclockwise me-1"), ` ${__t("Restore")}`])
+            : null;
+        const summaryNode = v.change_summary
+            ? dom.el("p", "mt-2 mb-1 text-body small", [String(v.change_summary)])
+            : null;
+        const createdAtLabel = v.created_at ? String(v.created_at).slice(0, 16) : "";
+        return dom.el("li", "list-group-item document-version-item p-3", [
+            dom.el("div", "d-flex align-items-center justify-content-between flex-wrap gap-2", [
+                dom.el("div", "d-flex align-items-center gap-2", [
+                    verNumBadge, isCurrentBadge, verTypeBadge, verTagBadge,
+                ]),
+                dom.el("div", "", [rollbackBtn]),
+            ]),
+            summaryNode,
+            dom.el("div", "text-secondary small mt-2 d-flex align-items-center gap-3", [
+                dom.el("span", "", [dom.icon("bi bi-calendar3 me-1"), createdAtLabel]),
+            ]),
+        ]);
     }
 
     function submitCreateVersionRequest(docId, formEl, onCreated) {
@@ -139,14 +131,16 @@
         }
 
         function renderVersionsList(versions) {
+            const dom = globalThis.AmmonlyDom;
             if (versions.length === 0) {
-                listEl.innerHTML = `
-                    <li class="list-group-item text-center text-muted py-4">
-                        ${__t("No saved archive versions.")}
-                    </li>`;
+                dom.setChildren(listEl, [
+                    dom.el("li", "list-group-item text-center text-muted py-4", [
+                        __t("No saved archive versions."),
+                    ]),
+                ]);
                 return;
             }
-            listEl.innerHTML = versions.map(renderVersionItemHtml).join("");
+            dom.setChildren(listEl, versions.map(renderVersionItemNode));
         }
 
         listEl.addEventListener("click", async (e) => {

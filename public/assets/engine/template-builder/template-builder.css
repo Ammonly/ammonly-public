@@ -33,7 +33,7 @@
     max-width: 100vw;
     max-height: 100vh;
     max-height: 100dvh;
-    z-index: 100050;
+    z-index: var(--am-z-fullscreen, 1090);
     border-radius: 0;
     margin: 0;
     box-shadow: 0 0 40px rgba(0, 0, 0, 0.3);
@@ -46,12 +46,12 @@ body:has(.template-builder.is-fullscreen) .modal,
 #modal-variable-picker,
 #modal-block-properties,
 #modal-template-live-preview {
-    z-index: 100070;
+    z-index: var(--am-z-studio-modal, 1110);
 }
 
 body.has-template-builder-fullscreen .modal-backdrop,
 body:has(.template-builder.is-fullscreen) .modal-backdrop {
-    z-index: 100060;
+    z-index: var(--am-z-studio-backdrop, 1100);
 }
 
 .template-builder__toolbar {

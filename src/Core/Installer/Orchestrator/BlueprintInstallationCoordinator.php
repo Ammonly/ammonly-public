@@ -74,11 +74,11 @@ final readonly class BlueprintInstallationCoordinator
         $manifest = TopologyManifestWriter::load($this->rootDir);
         $defaultTier = is_array($manifest['enabled_tiers'] ?? null) && $manifest['enabled_tiers'] !== []
             ? (string) $manifest['enabled_tiers'][0]
-            : 'crm';
+            : 'workspace';
         $tierName = strtolower(trim((string) ($options['tier'] ?? ($options['p'] ?? $defaultTier))));
         $tier = AppTier::tryFromProfile($tierName);
         if ($tier === null || $tier === AppTier::from('panel')) {
-            fwrite(STDERR, "Error: --join-token requires a non-panel tier ('crm', 'helpdesk', or 'shop').\n");
+            fwrite(STDERR, "Error: --join-token requires a non-panel tier ('workspace' or 'cms').\n");
             return 1;
         }
 

@@ -11,8 +11,8 @@
   --text-muted: #94a3b8;
   --text-subtle: #64748b;
   --color-panel: #6366f1;
-  --color-helpdesk: #0ea5e9;
-  --color-crm: #f59e0b;
+  --color-workspace: #f59e0b;
+  --color-cms: #10b981;
   --color-api: #10b981;
   --radius-card: 16px;
   --radius-badge: 9999px;
@@ -20,11 +20,7 @@
   --transition-smooth: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
+* { box-sizing: border-box; margin: 0; padding: 0; }
 
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -64,16 +60,8 @@ body {
   flex-grow: 1;
 }
 
-.portal-header {
-  text-align: center;
-  margin-bottom: 48px;
-}
-
-.portal-topbar {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 12px;
-}
+.portal-header { text-align: center; margin-bottom: 48px; }
+.portal-topbar { display: flex; justify-content: flex-end; margin-bottom: 12px; }
 
 .portal-lang-switcher {
   display: inline-flex;
@@ -99,23 +87,10 @@ body {
   transition: var(--transition-smooth);
 }
 
-.portal-lang-btn:hover,
-.portal-lang-btn:focus-visible {
-  color: var(--text-main);
-  outline: none;
-}
-
-.portal-lang-btn.is-active {
-  background: var(--color-panel);
-  color: #ffffff;
-}
-
-.portal-logo-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 20px;
-}
+.portal-lang-btn:hover { color: var(--text-main); }
+.portal-lang-btn:focus-visible { color: var(--text-main); outline: 2px solid var(--color-panel); outline-offset: 2px; }
+.portal-lang-btn.is-active { background: var(--color-panel); color: #ffffff; }
+.portal-logo-wrap { display: inline-flex; align-items: center; gap: 12px; margin-bottom: 20px; }
 
 .portal-logo-icon {
   width: 44px;
@@ -210,9 +185,8 @@ body {
 }
 
 .card-panel::before { background: linear-gradient(90deg, #6366f1, #818cf8); }
-.card-helpdesk::before { background: linear-gradient(90deg, #0ea5e9, #38bdf8); }
-.card-crm::before { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
-.card-shop::before { background: linear-gradient(90deg, #10b981, #34d399); }
+.card-workspace::before { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+.card-cms::before { background: linear-gradient(90deg, #10b981, #34d399); }
 .card-api::before { background: linear-gradient(90deg, #10b981, #34d399); }
 
 .card-top {
@@ -232,9 +206,8 @@ body {
 }
 
 .pill-panel { background: #1e1b4b; color: #c7d2fe; }
-.pill-helpdesk { background: #082f49; color: #bae6fd; }
-.pill-crm { background: #451a03; color: #fde68a; }
-.pill-shop { background: #022c22; color: #a7f3d0; }
+.pill-workspace { background: #451a03; color: #fde68a; }
+.pill-cms { background: #022c22; color: #a7f3d0; }
 .pill-api { background: #022c22; color: #a7f3d0; }
 
 .card-icon {
@@ -247,9 +220,8 @@ body {
 }
 
 .icon-panel { background: #1e1b4b; color: #a5b4fc; }
-.icon-helpdesk { background: #082f49; color: #7dd3fc; }
-.icon-crm { background: #451a03; color: #fcd34d; }
-.icon-shop { background: #022c22; color: #6ee7b7; }
+.icon-workspace { background: #451a03; color: #fcd34d; }
+.icon-cms { background: #022c22; color: #6ee7b7; }
 .icon-api { background: #022c22; color: #6ee7b7; }
 
 .card-title {
@@ -320,14 +292,11 @@ body {
 .btn-panel { background: #4338ca; color: #ffffff; }
 .btn-panel:hover { background: #3730a3; box-shadow: 0 4px 16px rgba(67, 56, 202, 0.4); }
 
-.btn-helpdesk { background: #0369a1; color: #ffffff; }
-.btn-helpdesk:hover { background: #075985; box-shadow: 0 4px 16px rgba(3, 105, 161, 0.4); }
+.btn-workspace { background: #b45309; color: #ffffff; }
+.btn-workspace:hover { background: #92400e; box-shadow: 0 4px 16px rgba(180, 83, 9, 0.4); }
 
-.btn-crm { background: #b45309; color: #ffffff; }
-.btn-crm:hover { background: #92400e; box-shadow: 0 4px 16px rgba(180, 83, 9, 0.4); }
-
-.btn-shop { background: #047857; color: #ffffff; }
-.btn-shop:hover { background: #065f46; box-shadow: 0 4px 16px rgba(4, 120, 87, 0.4); }
+.btn-cms { background: #047857; color: #ffffff; }
+.btn-cms:hover { background: #065f46; box-shadow: 0 4px 16px rgba(4, 120, 87, 0.4); }
 
 .btn-api { background: #047857; color: #ffffff; }
 .btn-api:hover { background: #065f46; box-shadow: 0 4px 16px rgba(4, 120, 87, 0.4); }

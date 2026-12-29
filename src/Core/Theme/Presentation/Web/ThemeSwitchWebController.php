@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Security\Http\SafeRedirectPathNormalizer;
 use App\Core\Template\Application\Service\TierShellTemplateResolver;
+use App\Core\Theme\Application\Http\UiPreferencesHttpAdapter;
 use App\Core\Theme\Domain\Contract\UiPreferencesContract;
 use App\Core\Theme\Presentation\Dto\SwitchThemeRequestDto;
 use App\Shared\Infrastructure\Security\TrustedDomainService;
@@ -53,7 +54,7 @@ final readonly class ThemeSwitchWebController
      */
     public function switchTheme(ServerRequestInterface $request): ResponseInterface
     {
-        $tier = UiPreferencesContract::resolveTier($request, $this->session);
+        $tier = UiPreferencesHttpAdapter::resolveTier($request, $this->session);
         if ($this->shellResolver !== null) {
             UiPreferencesContract::registerTierAllowedThemes($tier, $this->shellResolver->resolveAllowedThemeSlugs());
         }
@@ -65,11 +66,11 @@ final readonly class ThemeSwitchWebController
         if ($this->session !== null && $this->session->isActive()) {
             $this->session->set(self::SESSION_KEY, $validTheme);
             $staffUserId = (int) ($this->session->get('user_id') ?? 0);
-            $shopCustomerId = (int) ($this->session->get('shop_customer_id') ?? 0);
+            $cmsCustomerId = (int) ($this->session->get('cms_customer_id') ?? 0);
             if ($staffUserId > 0 && $this->shellResolver !== null) {
                 $this->shellResolver->saveUserPreferredTemplate($staffUserId, $validTheme);
-            } elseif ($shopCustomerId > 0 && $this->shellResolver !== null) {
-                $this->shellResolver->saveShopCustomerPreferredTemplate($shopCustomerId, $validTheme);
+            } elseif ($cmsCustomerId > 0 && $this->shellResolver !== null) {
+                $this->shellResolver->saveCmsCustomerPreferredTemplate($cmsCustomerId, $validTheme);
             }
         }
 
@@ -95,7 +96,7 @@ final readonly class ThemeSwitchWebController
 
     private function resolveRefererRedirect(ServerRequestInterface $request, string $tier = 'panel'): string
     {
-        $fallback = $tier === 'shop' ? '/shop' : self::ROUTE_DASHBOARD;
+        $fallback = $tier === 'cms' ? '/cms' : self::ROUTE_DASHBOARD;
         $resolvedHost = ClientIpResolver::fromEnvironment()->resolveHost($request);
         $trustedHost = ($resolvedHost !== '' && $this->trustedDomains->isHostTrusted($resolvedHost))
             ? $resolvedHost

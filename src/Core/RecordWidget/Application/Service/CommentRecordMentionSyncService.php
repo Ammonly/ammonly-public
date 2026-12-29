@@ -11,7 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy;
+use App\Core\Engine\Application\Security\Support\CompanyIsolationKeyPolicy;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\RecordWidget\Infrastructure\Repository\SqlCommentRecordMentionRepository;
@@ -219,7 +219,7 @@ final readonly class CommentRecordMentionSyncService
 
         return $context->actorCompanyId !== null
             && $context->actorCompanyId > 0
-            && HelpdeskTenantKeyPolicy::recordBelongsToCompany($mod, $row, $context->actorCompanyId);
+            && CompanyIsolationKeyPolicy::recordBelongsToCompany($mod, $row, $context->actorCompanyId);
     }
 
     /** @return array<string, string> */

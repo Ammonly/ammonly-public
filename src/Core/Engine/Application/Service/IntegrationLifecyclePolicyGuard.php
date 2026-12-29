@@ -8,11 +8,10 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Exception\ValidationException;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineSystemPolicyRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use PDO;
-use PDOException;
 
 /**
  * Enforces `#80 Integrations` configuration readiness and mutual-exclusion invariants
@@ -94,22 +93,10 @@ final readonly class IntegrationLifecyclePolicyGuard
         $resolvedTable = ($tableName !== null && trim($tableName) !== '')
             ? trim($tableName)
             : ((new TierPrefixResolver(pdo: $this->pdo))->resolvePrefix() . 'mod_integrations_records');
+        $otherDriver = (new SqlEngineSystemPolicyRepository($this->pdo))
+            ->findOtherActiveExchangeRateDriver($resolvedTable, $currentId);
 
-        try {
-            $quotedTable = SqlIdentifierValidator::quote($resolvedTable);
-            $stmt = $this->pdo->prepare(
-                "SELECT `driver` FROM {$quotedTable} "
-                . "WHERE `driver` IN ('nbp_rates_a', 'ecb_rates') "
-                . "AND `status` = 'active' AND `special_access` = 1 "
-                . 'AND `id` <> :id LIMIT 1'
-            );
-            $stmt->execute([':id' => $currentId]);
-            $otherDriver = $stmt->fetchColumn();
-        } catch (PDOException) {
-            return;
-        }
-
-        if (is_string($otherDriver) && $otherDriver !== '' && $otherDriver !== $driver) {
+        if ($otherDriver !== null && $otherDriver !== $driver) {
             throw new ValidationException([
                 'status' => sprintf(
                     'Only one currency exchange rate integration can be active on this tier at a time '

@@ -39,15 +39,17 @@
             </div>
 
             {# Tree Collapse/Expand #}
-            <div class="btn-group btn-group-sm" aria-label="Zwijanie drzewa">
+            <div class="btn-group btn-group-sm" aria-label="Tree collapse controls">
                 <button type="button"
                         class="btn btn-outline-secondary btn-gantt-expand-all"
-                        title="{{ 'expand_all'|trans('gantt')|default('Expand everything') }}">
+                        title="{{ 'expand_all'|trans('gantt')|default('Expand everything') }}"
+                        aria-label="{{ 'expand_all'|trans('gantt')|default('Expand everything') }}">
                     <i class="bi bi-arrows-expand" aria-hidden="true"></i>
                 </button>
                 <button type="button"
                         class="btn btn-outline-secondary btn-gantt-collapse-all"
-                        title="{{ 'collapse_all'|trans('gantt')|default('Collapse everything') }}">
+                        title="{{ 'collapse_all'|trans('gantt')|default('Collapse everything') }}"
+                        aria-label="{{ 'collapse_all'|trans('gantt')|default('Collapse everything') }}">
                     <i class="bi bi-arrows-collapse" aria-hidden="true"></i>
                 </button>
             </div>

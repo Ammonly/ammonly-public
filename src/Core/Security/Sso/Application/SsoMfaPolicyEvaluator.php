@@ -13,8 +13,8 @@ use App\Core\Security\Mfa\WebAuthn\WebAuthnCredentialRepositoryInterface;
 use App\Core\Security\Sso\Domain\Model\FederatedIdentityClaims;
 use App\Core\Security\Sso\Domain\Model\SsoMfaPolicy;
 use App\Core\Security\Sso\Domain\Model\SsoProviderConfig;
-use App\Modules\User\Application\Service\UserMfaDeviceServiceInterface;
-use App\Modules\User\Domain\Model\User;
+use App\Modules\Workspace\Start\Users\Application\Service\UserMfaDeviceServiceInterface;
+use App\Modules\Workspace\Start\Users\Domain\Model\User;
 
 /**
  * Evaluates post-SSO second-factor requirements combining IdP MFA assertions (`amr` / `AuthnContextClassRef`),

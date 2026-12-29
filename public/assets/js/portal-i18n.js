@@ -13,56 +13,41 @@
 
     const PL_DICTIONARY = Object.freeze({
         page_title: "Ammonly Ecosystem Hub | Platforma Wielowarstwowa",
-        meta_description: "Ammonly Ecosystem Hub - Panel Administracyjny, Helpdesk, CRM oraz Sklep internetowy",
+        meta_description: "Ammonly Ecosystem Hub - Panel Administracyjny, Przestrze\u0144 Robocza "
+            + "oraz CMS i E-Commerce",
         lang_switcher_aria: "J\u0119zyk interfejsu",
         grid_aria: "Dost\u0119pne warstwy ekosystemu",
         brand_title: "Platforma Ammonly",
         architecture_badge: "Wielowarstwowa Architektura Chmurowa",
         heading: "Zintegrowana Brama Ekosystemu",
         subheading: "W\u0079bierz warstw\u0119 operacyjn\u0105 platformy Ammonly, aby si\u0119 zalogowa\u0107 "
-            + "lub przej\u015b\u0107 do sklepu internetowego.",
-        tier1_pill: "Warstwa 1 \u2022 Panel",
-        tier1_pill_db: "Warstwa 1 \u2022 p_",
+            + "lub przej\u015b\u0107 do witryny CMS i e-commerce.",
+        tier1_pill: "Warstwa 1 \u2022 Panel (t1_)",
         tier1_title: "Panel Administracyjny",
-        tier1_desc: "Globalna p\u0142aszczyzna sterowania: zarz\u0105dzanie kontami administrator\u00f3w, "
-            + "s\u0142owniki systemowe, konfiguracja modu\u0142\u00f3w, uprawnienia i centralne dzienniki audytu.",
+        tier1_desc: "Globalna p\u0142aszczyzna sterowania: to\u017csamo\u015b\u0107, s\u0142owniki systemowe, "
+            + "katalog modu\u0142\u00f3w, macierze uprawnie\u0144, hub synchronizacji i dzienniki audytu.",
         tier1_auth_val: "Konto administratora",
-        tier1_iso_val: "P\u0142aszczyzna sterowania",
+        tier1_iso_val: "P\u0142aszczyzna sterowania (t1_)",
         tier1_cta: "Otw\u00f3rz Panel",
-        tier2_pill: "Warstwa 2 \u2022 Helpdesk",
-        tier2_pill_db: "Warstwa 2 \u2022 h_",
-        tier2_title: "Helpdesk Klienta",
-        tier2_desc: "Obs\u0142uga zg\u0142osze\u0144 i serwis klienta: wielokana\u0142owy ticketing, kolejki wsparcia, "
-            + "automatyzacja SLA, historia spraw oraz komunikacja z klientami.",
-        tier2_auth_val: "Operator / Klient",
-        tier2_iso_val: "Wsparcie klienta",
-        tier2_cta: "Otw\u00f3rz Helpdesk",
-        tier3_pill: "Warstwa 3 \u2022 CRM",
-        tier3_pill_db: "Warstwa 3 \u2022 c_",
-        tier3_title: "SaaS CRM",
-        tier3_title_erp: "SaaS CRM & ERP",
-        tier3_desc: "Operacyjne procesy biznesowe: zarz\u0105dzanie firmami, szanse sprzeda\u017cy, "
-            + "kalendarz, zadania, dokumenty oraz zintegrowana skrzynka Webmail.",
-        tier3_auth_val: "Konto robocze",
-        tier3_iso_val: "Przestrze\u0144 operacyjna",
-        tier3_cta: "Otw\u00f3rz CRM",
-        tier4_pill: "Warstwa 4 \u2022 Sklep",
-        tier4_pill_db: "Warstwa 4 \u2022 s_",
-        tier4_title: "Sklep Internetowy",
-        tier4_desc: "Nowoczesny sklep e-commerce B2C i B2B: katalog produkt\u00f3w i us\u0142ug z wariantami, "
-            + "koszyk sesyjny, szybka realizacja zam\u00f3wie\u0144, faktury VAT i synchronizacja z CRM.",
-        tier4_auth_val: "Publiczny i B2B/B2C",
-        tier4_iso_val: "Publiczny sklep",
-        tier4_cta: "Otw\u00f3rz Sklep",
+        tier2_pill: "Warstwa 2 \u2022 Workspace (t2_)",
+        tier2_title: "Przestrze\u0144 Operacyjna",
+        tier2_desc: "Wewn\u0119trzny system ewidencji i ERP: sprzeda\u017c, kontrahenci, katalog, "
+            + "ksi\u0119gowo\u015b\u0107, projekty, zg\u0142oszenia, kalendarz, dokumenty i Webmail.",
+        tier2_auth_val: "Konto robocze",
+        tier2_iso_val: "Warstwa operacyjna (t2_)",
+        tier2_cta: "Otw\u00f3rz Workspace",
+        tier3_pill: "Warstwa 3 \u2022 CMS (t3_)",
+        tier3_title: "CMS i E-Commerce",
+        tier3_desc: "Publiczna strona WWW, tre\u015bci redakcyjne, formularze oraz e-commerce B2B i B2C: katalog "
+            + "z wariantami, koszyk, realizacja zam\u00f3wie\u0144, portal klienta i synchronizacja.",
+        tier3_auth_val: "Publiczny i B2B/B2C",
+        tier3_iso_val: "Publiczna warstwa CMS (t3_)",
+        tier3_cta: "Otw\u00f3rz CMS",
         meta_entry_path: "\u015acie\u017cka wej\u015bcia:",
         meta_entrypoint: "Punkt wej\u015bcia:",
         meta_authentication: "Uwierzytelnianie:",
         meta_isolation: "Izolacja:",
         meta_database: "Baza danych:",
-        meta_prefix_p: "Prefiks p_",
-        meta_prefix_h: "Prefiks h_",
-        meta_prefix_c: "Prefiks c_",
-        meta_prefix_s: "Prefiks s_",
         footer_copy: "\u00a9 2026 Ammonly. Zintegrowany Wielowarstwowy Ekosystem Chmurowy. "
             + "Wszelkie prawa zastrze\u017cone.",
     });
@@ -107,10 +92,7 @@
         } catch (err) {
             globalThis.AmmonlyDebug?.(err);
         }
-        const stored = readStoredLang();
-        if (stored) return stored;
-        const nav = normalizeLang(globalThis.navigator?.language);
-        return nav || "en";
+        return readStoredLang() || normalizeLang(globalThis.navigator?.language) || "en";
     }
 
     function captureBaseline(doc) {

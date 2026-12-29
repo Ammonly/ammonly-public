@@ -109,7 +109,7 @@ final class TemplateTableBlockCompiler
     {
         $props = $block->props;
         $title = TemplateBlockSanitizer::escapeStaticText((string)($props['title'] ?? 'Summary Statement'));
-        $currency = TemplateBlockSanitizer::sanitizeCurrency((string)($props['currency'] ?? 'PLN'));
+        $currency = TemplateBlockSanitizer::sanitizeCurrency((string)($props['currency'] ?? ''));
         $showTax = !isset($props['show_tax_breakdown']) || (bool)$props['show_tax_breakdown'];
         $collection = TemplateBlockSanitizer::sanitizeDottedIdentifier(
             (string)($props['collection'] ?? 'record.items'),
@@ -155,7 +155,7 @@ final class TemplateTableBlockCompiler
             . self::CURRENCY_TD_CLOSE
             . self::TWIG_IF_TAX_ENABLED
             . '<td style="border:1px solid #cbd5e1;padding:5px;text-align:center;">'
-            . '{{ row.vat_rate|default("23%") }}</td>'
+            . '{{ row.vat_rate|default("0%") }}</td>'
             . self::TD_PAD5_RIGHT
             . '{{ row.amount_vat|default(0)|format_currency(' . $currExport . self::CURRENCY_TD_CLOSE
             . '<td style="border:1px solid #cbd5e1;padding:5px;text-align:right;font-weight:600;">'
@@ -190,11 +190,11 @@ final class TemplateTableBlockCompiler
                 . '<tr style="background:#ffffff;font-size:8pt;color:#475569;'
                 . self::PAGE_BREAK_AVOID_CLOSE
                 . '<td colspan="4" style="border:1px solid #cbd5e1;padding:4px 8px;text-align:right;">'
-                . 'Including tax rate {{ record.vat_rate|default("23%") }}:</td>'
+                . 'Including tax rate {{ record.vat_rate|default("0%") }}:</td>'
                 . self::TD_PAD4_RIGHT
                 . '{{ record.amount_net|default("0,00")|format_currency(' . $currExport . self::CURRENCY_TD_CLOSE
                 . '<td style="border:1px solid #cbd5e1;padding:4px 8px;text-align:center;">'
-                . '{{ record.vat_rate|default("23%") }}</td>'
+                . '{{ record.vat_rate|default("0%") }}</td>'
                 . self::TD_PAD4_RIGHT
                 . '{{ record.amount_vat|default("0,00")|format_currency(' . $currExport . self::CURRENCY_TD_CLOSE
                 . self::TD_PAD4_RIGHT
@@ -232,7 +232,7 @@ final class TemplateTableBlockCompiler
             . '<tr style="page-break-inside:avoid;">'
             . '<td style="border:1px solid #e2e8f0;padding:6px;background:#f8fafc;width:30%;">'
             . '<strong>Document</strong></td>'
-            . '<td style="border:1px solid #e2e8f0;padding:6px;">{{ record.prefix_number|default(\'FV/2026\') }}</td>'
+            . '<td style="border:1px solid #e2e8f0;padding:6px;">{{ record.prefix_number|default(\'-\') }}</td>'
             . '</tr><tr style="page-break-inside:avoid;">'
             . '<td style="border:1px solid #e2e8f0;padding:6px;background:#f8fafc;">'
             . '<strong>Status</strong></td>'
@@ -302,7 +302,7 @@ final class TemplateTableBlockCompiler
             'invoice_lines'
         );
         $title = (string)($block->props['title'] ?? 'Line Items Summary');
-        $currency = TemplateBlockSanitizer::sanitizeCurrency((string)($block->props['currency'] ?? 'PLN'));
+        $currency = TemplateBlockSanitizer::sanitizeCurrency((string)($block->props['currency'] ?? ''));
         $isInternal = !empty($block->props['include_cost_and_margin'])
             || !empty($block->props['internal']);
 
@@ -327,7 +327,7 @@ final class TemplateTableBlockCompiler
             'invoice_lines'
         );
         $title = (string)($block->props['title'] ?? 'Line Items Summary (with Margin)');
-        $currency = TemplateBlockSanitizer::sanitizeCurrency((string)($block->props['currency'] ?? 'PLN'));
+        $currency = TemplateBlockSanitizer::sanitizeCurrency((string)($block->props['currency'] ?? ''));
 
         return sprintf(
             '{{ related_table_internal(%s, ["name", "quantity", "price_net", "purchase_cost", '

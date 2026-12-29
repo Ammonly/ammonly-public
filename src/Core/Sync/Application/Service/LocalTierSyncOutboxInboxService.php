@@ -15,7 +15,6 @@ use App\Core\Sync\Infrastructure\Repository\SqlCoreSyncInboxRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlCoreSyncOutboxRepository;
 use App\Core\Sync\Vault\Application\Service\PostSyncEvictionService;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Shop\Leads\Infrastructure\Repository\SqlShopLeadSubmissionRepository;
 use DomainException;
 use Exception;
 use PDO;
@@ -100,7 +99,7 @@ final readonly class LocalTierSyncOutboxInboxService
             }
 
             $correlated = null;
-            if (in_array($normalizedModule, ['shop_forms', 'forms'], true) && $tier === AppTier::crm()) {
+            if (in_array($normalizedModule, ['cms_forms', 'forms'], true) && $tier->hasCapability('workspace')) {
                 $formResult = $this->executeShopFormMutationInContext(
                     $uuid, $targetRecordId, $sourceRecordId, $payload
                 );
@@ -112,7 +111,7 @@ final readonly class LocalTierSyncOutboxInboxService
                     'target_record_id'    => $targetRecordId,
                     'source_record_id'    => $sourceRecordId,
                     'source_tier_id'      => $sourceTierId,
-                    'conflict_resolution' => (string) ($body['conflict_resolution'] ?? 'crm_wins'),
+                    'conflict_resolution' => (string) ($body['conflict_resolution'] ?? 'workspace_wins'),
                     'payload'             => $payload,
                 ]);
             }
@@ -134,6 +133,32 @@ final readonly class LocalTierSyncOutboxInboxService
 
             throw $e;
         }
+    }
+
+    /**
+     * Applies a validated batch of inbox events in one HTTP round-trip with per-item failure isolation.
+     *
+     * @param list<SyncHubPayloadDto> $events
+     * @return list<array<string, mixed>>
+     */
+    public function applyInboxBatch(AppTier $tier, array $events): array
+    {
+        $results = [];
+        foreach ($events as $dto) {
+            $uuid = trim($dto->eventUuid);
+            try {
+                $results[] = $this->applyInboxEvent($tier, $uuid, trim($dto->moduleName), $dto->toInboxArray());
+            } catch (Exception $e) {
+                $results[] = [
+                    'event_uuid'      => $uuid,
+                    'status'          => 'failed',
+                    'local_record_id' => null,
+                    'error'           => $e->getMessage(),
+                ];
+            }
+        }
+
+        return $results;
     }
 
     /**
@@ -313,7 +338,7 @@ final readonly class LocalTierSyncOutboxInboxService
 
         if (
             !is_array($row)
-            || empty($row['is_active'])
+            || (array_key_exists('is_active', $row) && empty($row['is_active']))
             || ((int) ($row['special_access'] ?? 0)) !== 1
             || !empty($row['is_configuration'])
         ) {

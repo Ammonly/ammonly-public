@@ -14,13 +14,15 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Template\Application\Service\Catalog\TemplateVariableCatalogResolver;
 use App\Core\Template\Application\Service\Enricher\TemplateCounterpartyEnricher;
-use App\Core\Template\Application\Service\Enricher\TemplateInventoryEnricher;
+use App\Core\Template\Application\Service\Enricher\TemplateLineItemsEnricher;
 use App\Core\Template\Application\Service\Enricher\TemplateStructureIssuerEnricher;
 use App\Core\Template\Application\Service\Enricher\TemplateTicketSlaEnricher;
 use App\Core\Template\Application\Service\Locale\TemplateRecipientLocaleDetector;
+use App\Core\Template\Domain\Repository\TemplateEnrichmentReadRepositoryInterface;
+use App\Core\Template\Domain\Repository\TemplateRecordReadRepositoryInterface;
+use App\Core\Template\Infrastructure\Repository\SqlTemplateContextReadRepository;
 use App\Core\Tier\Application\Service\AppUrlResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use Exception;
 use PDO;
 
 /**
@@ -32,19 +34,19 @@ final class TemplateVariableResolver implements TemplateVariableResolverInterfac
     private const string DEFAULT_APP_NAME = 'Ammonly';
     private const string DEFAULT_LOCALE = 'pl';
 
-    private readonly TemplateInventoryEnricher $inventoryEnricher;
+    private ?PDO $pdo = null;
+    private readonly ?TemplateRecordReadRepositoryInterface $injectedRepository;
+    private ?PDO $cachedRepoPdo = null;
+    private ?TemplateRecordReadRepositoryInterface $cachedPdoRepository = null;
+    private readonly TemplateLineItemsEnricher $inventoryEnricher;
     private readonly TemplateCounterpartyEnricher $counterpartyEnricher;
     private readonly TemplateStructureIssuerEnricher $issuerEnricher;
     private readonly TemplateTicketSlaEnricher $ticketSlaEnricher;
     private string $tablePrefix;
-    /** @var array<string, ?string> */
-    private array $moduleTableCache = [];
-    /** @var array<string, list<string>> */
-    private array $tableColumnsCache = [];
 
     public function __construct(
-        private ?PDO $pdo = null,
-        ?TemplateInventoryEnricher $inventoryEnricher = null,
+        PDO|TemplateRecordReadRepositoryInterface|null $pdo = null,
+        ?TemplateLineItemsEnricher $inventoryEnricher = null,
         ?TemplateCounterpartyEnricher $counterpartyEnricher = null,
         ?TemplateStructureIssuerEnricher $issuerEnricher = null,
         ?string $tablePrefix = null,
@@ -53,13 +55,25 @@ final class TemplateVariableResolver implements TemplateVariableResolverInterfac
         private readonly ?PermissionGuard $defaultGuard = null,
         private readonly bool $allowSystemContext = true,
     ) {
-        $this->pdo = $pdo ?? FallbackPdoResolver::resolveDefaultConnection();
+        if ($pdo instanceof TemplateRecordReadRepositoryInterface) {
+            $this->injectedRepository = $pdo;
+            $this->pdo = null;
+            $enrichSource = $pdo instanceof TemplateEnrichmentReadRepositoryInterface ? $pdo : null;
+        } else {
+            $this->injectedRepository = null;
+            $this->pdo = $pdo ?? FallbackPdoResolver::resolveDefaultConnection();
+            $sharedRepo = $this->pdo !== null ? new SqlTemplateContextReadRepository($this->pdo) : null;
+            $this->cachedRepoPdo = $this->pdo;
+            $this->cachedPdoRepository = $sharedRepo;
+            $enrichSource = $sharedRepo;
+        }
         $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->tablePrefix = SqlIdentifierValidator::assertIdentifier($resolvedPrefix);
-        $this->inventoryEnricher = $inventoryEnricher ?? new TemplateInventoryEnricher($this->pdo);
+        $this->inventoryEnricher = $inventoryEnricher ?? new TemplateLineItemsEnricher($enrichSource);
         $this->counterpartyEnricher = $counterpartyEnricher
-            ?? new TemplateCounterpartyEnricher($this->pdo, $this->tablePrefix);
-        $this->issuerEnricher = $issuerEnricher ?? new TemplateStructureIssuerEnricher($this->pdo, $this->tablePrefix);
+            ?? new TemplateCounterpartyEnricher($enrichSource, $this->tablePrefix);
+        $this->issuerEnricher = $issuerEnricher
+            ?? new TemplateStructureIssuerEnricher($enrichSource, $this->tablePrefix);
         $this->ticketSlaEnricher = $ticketSlaEnricher ?? new TemplateTicketSlaEnricher($this->pdo, $this->tablePrefix);
     }
 
@@ -122,12 +136,14 @@ final class TemplateVariableResolver implements TemplateVariableResolverInterfac
     ): array {
         $activeContext = $context ?? $this->defaultContext;
         $activeGuard = $permissionGuard ?? $this->defaultGuard;
-        if ($activeContext !== null && (!$activeContext->isAuthenticated() || $activeGuard === null)) {
+        $repo = $this->resolveRepository();
+        $isDenied = $activeContext !== null && (!$activeContext->isAuthenticated() || $activeGuard === null);
+        if ($repo === null || $isDenied) {
             return (new TemplateVariableCatalogResolver())->resolveCatalog($moduleName, []);
         }
 
         $fields = array_values(array_filter(
-            $this->fetchModuleFields($moduleName),
+            $repo->fetchModuleFieldsCatalog($this->tablePrefix, $moduleName),
             static function (array $f) use ($moduleName, $activeContext, $activeGuard): bool {
                 $key = (string) ($f['field_key'] ?? '');
                 $safe = $key !== '' && !TemplateRowSecurityFilter::isSensitiveColumn($key);
@@ -140,46 +156,20 @@ final class TemplateVariableResolver implements TemplateVariableResolverInterfac
         return (new TemplateVariableCatalogResolver())->resolveCatalog($moduleName, $fields);
     }
 
-    /** @return array{0: string, 1: list<string>}|null */
-    private function getModuleTableAndColumns(string $moduleName): ?array
+    private function resolveRepository(): ?TemplateRecordReadRepositoryInterface
     {
-        $table = $this->pdo !== null ? $this->getModuleTableName($moduleName) : null;
-        $columns = $table !== null ? $this->introspectTableColumns($table) : [];
-
-        return ($table !== null && $columns !== []) ? [$table, $columns] : null;
-    }
-
-    /** @return list<string> */
-    private function introspectTableColumns(string $table): array
-    {
-        if (isset($this->tableColumnsCache[$table])) {
-            return $this->tableColumnsCache[$table];
+        if ($this->injectedRepository !== null) {
+            return $this->injectedRepository;
         }
-        $quotedTable = SqlIdentifierValidator::quote($table);
-        try {
-            if ((string) $this->pdo?->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' && $this->pdo !== null) {
-                $colsStmt = $this->pdo->query("PRAGMA table_info({$quotedTable})");
-                if ($colsStmt !== false) {
-                    $cols = array_map(
-                        static fn(array $r): string => (string) ($r['name'] ?? ''),
-                        $colsStmt->fetchAll(PDO::FETCH_ASSOC)
-                    );
-                    return $this->tableColumnsCache[$table] = array_values(
-                        array_filter($cols, static fn(string $c): bool => $c !== '')
-                    );
-                }
-            }
-        } catch (Exception $e) {
-            error_log($e->getMessage());
+        if ($this->pdo === null) {
+            return null;
+        }
+        if ($this->cachedPdoRepository === null || $this->cachedRepoPdo !== $this->pdo) {
+            $this->cachedRepoPdo = $this->pdo;
+            $this->cachedPdoRepository = new SqlTemplateContextReadRepository($this->pdo);
         }
 
-        $colsStmt = $this->pdo?->prepare("SHOW COLUMNS FROM {$quotedTable}");
-        $colsStmt?->execute();
-        $columns = $colsStmt?->fetchAll(PDO::FETCH_COLUMN);
-
-        return $this->tableColumnsCache[$table] = is_array($columns)
-            ? array_values(array_filter($columns, is_string(...)))
-            : [];
+        return $this->cachedPdoRepository;
     }
 
     /**
@@ -199,14 +189,17 @@ final class TemplateVariableResolver implements TemplateVariableResolverInterfac
     private function loadRecordData(
         string $moduleName, ?int $recordId, ?PermissionContext $context, ?PermissionGuard $guard
     ): array {
-        $allowed = $this->isActorAuthorized($context, $guard, $moduleName);
+        $repo = $this->resolveRepository();
+        $allowed = $repo !== null && $this->isActorAuthorized($context, $guard, $moduleName);
         $info = ($allowed && $recordId !== null && $recordId > 0)
-            ? $this->getModuleTableAndColumns($moduleName) : null;
-        if ($info === null || $recordId === null) {
+            ? $repo->resolveModuleTableAndColumns($this->tablePrefix, $moduleName)
+            : null;
+        if ($repo === null || $info === null || $recordId === null) {
             return [];
         }
+
         [$table, $columns] = $info;
-        $row = $this->fetchRawRecordRow($table, $moduleName, $columns, $recordId, $context, $guard);
+        $row = $this->fetchSingleRecordViaRepo($repo, $table, $moduleName, $columns, $recordId, $context, $guard);
         if ($row === null || !TemplateRowSecurityFilter::isRowAccessible($row, $moduleName, $context, $guard)) {
             return [];
         }
@@ -217,43 +210,60 @@ final class TemplateVariableResolver implements TemplateVariableResolverInterfac
     }
 
     /** @param list<string> $columns @return array<string, mixed>|null */
-    private function fetchRawRecordRow(
-        string $table, string $moduleName, array $columns, int $recordId,
-        ?PermissionContext $context, ?PermissionGuard $guard
+    private function fetchSingleRecordViaRepo(
+        TemplateRecordReadRepositoryInterface $repo,
+        string $table,
+        string $moduleName,
+        array $columns,
+        int $recordId,
+        ?PermissionContext $context,
+        ?PermissionGuard $guard,
     ): ?array {
         $selectable = TemplateRowSecurityFilter::filterNonSensitiveColumnNames($columns);
-        if ($selectable === [] || $this->pdo === null) {
+        if ($selectable === []) {
             return null;
         }
-        $escapedCols = implode(', ', array_map(SqlIdentifierValidator::quote(...), $selectable));
-        $quotedTable = SqlIdentifierValidator::quote($table);
-        $whereSql = '`id` = :id' . (in_array('special_access', $columns, true) ? ' AND `special_access` = 1' : '');
-        $params = [':id' => $recordId];
-        $this->appendSecurityPredicates($whereSql, $params, $table, $moduleName, $columns, $context, $guard);
+        [$companyId, $ownerUid] = $this->resolveQueryScopes($table, $moduleName, $columns, $context, $guard);
 
-        $stmt = $this->pdo->prepare("SELECT {$escapedCols} FROM {$quotedTable} WHERE {$whereSql} LIMIT 1");
-        $stmt->execute($params);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        return is_array($row) ? $row : null;
+        return $repo->fetchAuthorizedRecordRow(
+            $table,
+            $selectable,
+            in_array('special_access', $columns, true),
+            $recordId,
+            $companyId,
+            $ownerUid
+        );
     }
 
     /** @param array<int> $recordIds @return array<int, array<string, mixed>> */
     private function loadRecordsList(
         string $moduleName, array $recordIds = [], ?PermissionContext $context = null, ?PermissionGuard $guard = null
     ): array {
-        $info = $this->isActorAuthorized($context, $guard, $moduleName)
-            ? $this->getModuleTableAndColumns($moduleName) : null;
-        if ($info === null || $this->pdo === null) {
+        $repo = $this->resolveRepository();
+        $info = ($repo !== null && $this->isActorAuthorized($context, $guard, $moduleName))
+            ? $repo->resolveModuleTableAndColumns($this->tablePrefix, $moduleName)
+            : null;
+        if ($repo === null || $info === null) {
             return [];
         }
+
         [$table, $columns] = $info;
         $selectable = TemplateRowSecurityFilter::filterNonSensitiveColumnNames($columns);
+        [$companyId, $ownerUid] = $this->resolveQueryScopes($table, $moduleName, $columns, $context, $guard);
         $rawRows = $selectable !== []
-            ? $this->executeListQuery($table, $moduleName, $columns, $selectable, $recordIds, $context, $guard) : [];
+            ? $repo->fetchAuthorizedRecordList(
+                $table,
+                $selectable,
+                in_array('special_access', $columns, true),
+                $recordIds,
+                $companyId,
+                $ownerUid
+            )
+            : [];
+
         $authorized = [];
         foreach ($rawRows as $row) {
-            if (is_array($row) && TemplateRowSecurityFilter::isRowAccessible($row, $moduleName, $context, $guard)) {
+            if (TemplateRowSecurityFilter::isRowAccessible($row, $moduleName, $context, $guard)) {
                 $authorized[] = TemplateRowSecurityFilter::filterRowFields($row, $moduleName, $context, $guard);
             }
         }
@@ -262,98 +272,30 @@ final class TemplateVariableResolver implements TemplateVariableResolverInterfac
     }
 
     /**
-     * @param list<string> $allColumns @param list<string> $selectable @param array<int> $recordIds
-     * @return array<int, mixed>
+     * @param list<string> $columns
+     * @return array{0: int|null, 1: int|null}
      */
-    private function executeListQuery(
-        string $table, string $moduleName, array $allColumns, array $selectable,
-        array $recordIds, ?PermissionContext $context, ?PermissionGuard $guard
+    private function resolveQueryScopes(
+        string $table,
+        string $moduleName,
+        array $columns,
+        ?PermissionContext $context,
+        ?PermissionGuard $guard,
     ): array {
-        $escapedCols = implode(', ', array_map(SqlIdentifierValidator::quote(...), $selectable));
-        $quotedTable = SqlIdentifierValidator::quote($table);
-        $whereSql = '1=1' . (in_array('special_access', $allColumns, true) ? ' AND `special_access` = 1' : '');
-        if ($recordIds !== []) {
-            $safeIds = array_values(array_filter(array_map('intval', $recordIds), static fn(int $id): bool => $id > 0));
-            if ($safeIds === []) {
-                return [];
-            }
-            $whereSql .= ' AND `id` IN (' . implode(',', $safeIds) . ')';
-        }
-        $params = [];
-        $this->appendSecurityPredicates($whereSql, $params, $table, $moduleName, $allColumns, $context, $guard);
-
-        return $this->runPreparedOrDirectListQuery(
-            "SELECT {$escapedCols} FROM {$quotedTable} WHERE {$whereSql} ORDER BY `id` DESC LIMIT 500",
-            $params
-        );
-    }
-
-    /** @param array<string, mixed> $params @param list<string> $columns */
-    private function appendSecurityPredicates(
-        string &$whereSql, array &$params, string $table, string $moduleName,
-        array $columns, ?PermissionContext $context, ?PermissionGuard $guard
-    ): void {
         if ($context === null) {
-            return;
+            return [null, null];
         }
-        $hasCompanyScope = $context->actorCompanyId !== null
+        $companyId = ($context->actorCompanyId !== null
             && $context->actorCompanyId > 0
-            && in_array('company_id', $columns, true);
-        if ($hasCompanyScope) {
-            $whereSql .= ' AND `company_id` = :actor_company_id';
-            $params[':actor_company_id'] = $context->actorCompanyId;
-        }
-        if (
-            in_array('owner', $columns, true)
-            && TemplateRowSecurityFilter::shouldScopeByOwner($table, $moduleName, $context, $guard)
-        ) {
-            $whereSql .= ' AND `owner` = :owner_uid';
-            $params[':owner_uid'] = $context->actorUserId;
-        }
-    }
+            && in_array('company_id', $columns, true))
+            ? $context->actorCompanyId
+            : null;
+        $ownerUid = (in_array('owner', $columns, true)
+            && TemplateRowSecurityFilter::shouldScopeByOwner($table, $moduleName, $context, $guard))
+            ? $context->actorUserId
+            : null;
 
-    /** @param array<string, mixed> $params @return array<int, mixed> */
-    private function runPreparedOrDirectListQuery(string $sql, array $params): array
-    {
-        if ($params !== []) {
-            $stmt = $this->pdo?->prepare($sql);
-            $stmt?->execute($params);
-            return $stmt !== null ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
-        }
-        $stmt = $this->pdo?->query($sql);
-        return ($stmt !== null && $stmt !== false) ? (array) $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
-    }
-
-    private function getModuleTableName(string $moduleName): ?string
-    {
-        if ($this->pdo === null) {
-            return null;
-        }
-        if (array_key_exists($moduleName, $this->moduleTableCache)) {
-            return $this->moduleTableCache[$moduleName];
-        }
-        $table = SqlIdentifierValidator::quote($this->tablePrefix . 'core_module_records');
-        $stmt = $this->pdo->prepare("SELECT `table_name` FROM {$table} WHERE `name` = :name LIMIT 1");
-        $stmt->execute([':name' => $moduleName]);
-        $res = $stmt->fetchColumn();
-        return $this->moduleTableCache[$moduleName] = is_string($res) && $res !== '' ? $res : null;
-    }
-
-    /** @return array<int, array<string, mixed>> */
-    private function fetchModuleFields(string $moduleName): array
-    {
-        if ($this->pdo === null) {
-            return [];
-        }
-        $f = SqlIdentifierValidator::quote($this->tablePrefix . 'core_field_records');
-        $m = SqlIdentifierValidator::quote($this->tablePrefix . 'core_module_records');
-        $u = SqlIdentifierValidator::quote($this->tablePrefix . 'core_uitype_records');
-        $sql = "SELECT f.`field_key`, f.`label`, u.`category` FROM {$f} f JOIN {$m} m ON m.`id` = f.`module_id` "
-            . "LEFT JOIN {$u} u ON u.`id` = f.`uitype_id` "
-            . "WHERE m.`name` = :module_name AND m.`is_active` = 1 AND f.`special_access` = 1 ORDER BY f.`sort_order`";
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([':module_name' => $moduleName]);
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        return [$companyId, $ownerUid];
     }
 
     /** @param array<string, mixed> $issuer @return array<string, string> */

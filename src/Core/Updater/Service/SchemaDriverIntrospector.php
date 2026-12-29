@@ -8,6 +8,7 @@ namespace App\Core\Updater\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use Exception;
 use PDO;
 
@@ -57,18 +58,12 @@ final class SchemaDriverIntrospector
     /** @return array<string, bool> */
     public function fetchLiveTables(string $driver): array
     {
-        $query = $driver === 'sqlite'
-            ? "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
-            : 'SHOW TABLES';
-        $stmt = $this->pdo->query($query);
-        if ($stmt === false) {
-            return [];
-        }
-
+        $normDriver = strtolower(trim($driver));
+        $tableType = $normDriver === 'sqlite' ? 'BASE TABLE' : null;
         $tables = [];
-        while (($row = $stmt->fetch(PDO::FETCH_NUM)) !== false) {
-            if (is_array($row) && isset($row[0]) && is_string($row[0]) && $row[0] !== '') {
-                $tables[$row[0]] = true;
+        foreach (SqlTableSchemaHelper::listTables($this->pdo, $tableType, null, false, $normDriver) as $name) {
+            if ($name !== '') {
+                $tables[$name] = true;
             }
         }
 
@@ -82,60 +77,23 @@ final class SchemaDriverIntrospector
             return [];
         }
 
-        $sql = $driver === 'sqlite' ? "PRAGMA table_info(`{$tableName}`)" : "SHOW FULL COLUMNS FROM `{$tableName}`";
-        $stmt = $this->pdo->query($sql);
-        if ($stmt === false) {
-            return [];
-        }
-
+        $normDriver = strtolower(trim($driver));
+        $isSqlite = $normDriver === 'sqlite';
         $columns = [];
         $position = 0;
-        while (($row = $stmt->fetch(PDO::FETCH_ASSOC)) !== false) {
-            if (!is_array($row)) {
-                continue;
-            }
-            $parsed = $this->parseLiveColumnRow($row, $driver, $position);
-            if ($parsed !== null) {
-                $columns[$parsed[0]] = $parsed[1];
-                $position++;
-            }
+        foreach (SqlTableSchemaHelper::getFullTableColumns($this->pdo, $tableName, false, $normDriver) as $col) {
+            $rawDefault = $col['default'];
+            $columns[$col['name']] = [
+                'normalized_type' => $this->parser->normalizeColumnType($col['type']),
+                'nullable'        => $col['is_nullable'],
+                'comment'         => $isSqlite ? '' : $col['comment'],
+                'default'         => is_scalar($rawDefault) ? (string) $rawDefault : null,
+                'has_default'     => $col['has_default'],
+                'position'        => $position++,
+            ];
         }
 
         return $columns;
-    }
-
-    /**
-     * @param array<string, mixed> $row
-     * @return array{0: string, 1: LiveColumn}|null
-     */
-    private function parseLiveColumnRow(array $row, string $driver, int $position): ?array
-    {
-        if ($driver === 'sqlite' && isset($row['name']) && is_string($row['name'])) {
-            $rawDefault = $row['dflt_value'] ?? null;
-
-            return [$row['name'], [
-                'normalized_type' => $this->parser->normalizeColumnType((string) ($row['type'] ?? '')),
-                'nullable'        => ((int) ($row['notnull'] ?? 0)) === 0,
-                'comment'         => '',
-                'default'         => is_scalar($rawDefault) ? (string) $rawDefault : null,
-                'has_default'     => array_key_exists('dflt_value', $row),
-                'position'        => $position,
-            ]];
-        }
-        if (isset($row['Field']) && is_string($row['Field'])) {
-            $rawDefault = $row['Default'] ?? null;
-
-            return [$row['Field'], [
-                'normalized_type' => $this->parser->normalizeColumnType((string) ($row['Type'] ?? '')),
-                'nullable'        => strtoupper((string) ($row['Null'] ?? 'YES')) === 'YES',
-                'comment'         => isset($row['Comment']) && is_string($row['Comment']) ? $row['Comment'] : '',
-                'default'         => is_scalar($rawDefault) ? (string) $rawDefault : null,
-                'has_default'     => array_key_exists('Default', $row),
-                'position'        => $position,
-            ]];
-        }
-
-        return null;
     }
 
     /** @return array<string, LiveIndex> */

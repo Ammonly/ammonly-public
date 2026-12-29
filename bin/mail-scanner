@@ -16,11 +16,11 @@ if (PHP_SAPI !== 'cli') {
  * Independent Inbound Mail Scanner CLI Runner.
  *
  * Scans inbound mailboxes (all@, shared mailboxes), parses RFC headers (To/Cc/Bcc),
- * matches CRM entities by prefix, resolves user ownership/co-ownership,
+ * matches Workspace entities by prefix, resolves user ownership/co-ownership,
  * avoids duplicates via RFC 822 Message-ID, and triggers Automation Workflows.
  *
  * Usage:
- *   php bin/mail-scanner [--tier=crm] [--mailbox=all@company.local] [--limit=50] [--dry-run] [--verbose]
+ *   php bin/mail-scanner [--tier=workspace] [--mailbox=all@company.local] [--limit=50] [--dry-run] [--verbose]
  *
  * @package App\Bin
  */
@@ -33,13 +33,13 @@ use App\Core\Engine\Infrastructure\Settings\EngineSettings;
 use App\Core\Event\SystemEventDispatcher;
 use App\Core\Security\Encryption\AesGcmEncryptionService;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Automation\Application\Listener\WorkflowRecordLifecycleListener;
-use App\Modules\Automation\Application\Service\WorkflowDagEngine;
-use App\Modules\Automation\Infrastructure\Repository\SqlWorkflowRepository;
-use App\Modules\Mail\Application\Service\EmailScannerMatcherService;
-use App\Modules\Mail\Application\Service\InboundEmailSyncService;
-use App\Modules\Mail\Infrastructure\Protocol\MailProtocolDriverRegistry;
-use App\Modules\Mail\Infrastructure\Repository\SqlMailRepository;
+use App\Modules\Panel\Automation\Workflows\Application\Listener\WorkflowRecordLifecycleListener;
+use App\Modules\Panel\Automation\Workflows\Application\Service\WorkflowDagEngine;
+use App\Modules\Panel\Automation\Workflows\Infrastructure\Repository\SqlWorkflowRepository;
+use App\Modules\Workspace\Desk\Emails\Application\Service\EmailScannerMatcherService;
+use App\Modules\Workspace\Desk\Emails\Application\Service\InboundEmailSyncService;
+use App\Modules\Workspace\Desk\Emails\Infrastructure\Protocol\MailProtocolDriverRegistry;
+use App\Modules\Workspace\Desk\Emails\Infrastructure\Repository\SqlMailRepository;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
 
 require_once __DIR__ . '/../vendor/autoload.php';
@@ -50,7 +50,7 @@ if (isset($options['h']) || isset($options['help'])) {
     echo "Ammonly Inbound Mail Scanner CLI\n";
     echo "Usage: php bin/mail-scanner [options]\n\n";
     echo "Options:\n";
-    echo "  --tier, -t=<tier>    Target tier: 'crm' (default), 'helpdesk', 'panel', 'shop'\n";
+    echo "  --tier, -t=<tier>    Target tier: 'workspace' (default), 'panel', 'cms'\n";
     echo "  --mailbox, -m=<mail> Filter polling to specific mailbox (e.g. all@company.local)\n";
     echo "  --limit=<int>        Maximum messages to inspect per mailbox (default: 50)\n";
     echo "  --days=<int>         Maximum message age in days to scan (default: 3, 0 for no limit)\n";
@@ -83,7 +83,7 @@ try {
     $baseDb = is_array($config['db'] ?? null) ? $config['db'] : [];
     $tier = $rawTier !== ''
         ? (AppTier::tryFromProfile($rawTier) ?? throw new InvalidArgumentException("Unknown tier '{$rawTier}'."))
-        : CliKernel::resolveTierFromDbConfig($baseDb, AppTier::crm()->prefix());
+        : CliKernel::resolveTierFromDbConfig($baseDb, AppTier::workspace()->prefix());
     $dbParams = InstallerConfigLoader::resolveTierDbConfig($tier, $config);
     $prefix = $tier->prefix();
 

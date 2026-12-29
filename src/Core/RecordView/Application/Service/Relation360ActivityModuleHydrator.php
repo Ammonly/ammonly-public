@@ -87,18 +87,20 @@ final readonly class Relation360ActivityModuleHydrator
             $context->actorCompanyId, $context->actorAccessId, $context->actorStructureId,
             $context->actorParentId, $context->actorEmail
         );
+        $qLim = max(10, min(2000, (int) ($parentScope['query_limit'] ?? 100)));
         $scopeSql = (new RecordEmailAccessPolicy($pdo, $prefix, $guard))->appendEmailScope($table, $scopedCtx, $params);
         $saSql = in_array('special_access', $cols, true) ? ' AND `special_access` = 1' : '';
         $orderCol = in_array('received_at', $cols, true) ? 'received_at' : 'id';
         $sel = $this->projector->buildSafeSelectColumns($cols, '', $pdo, $table);
         $sql = "SELECT {$sel} FROM " . SqlIdentifierValidator::quote($table)
-            . " WHERE ({$matchSql}){$saSql}{$scopeSql} ORDER BY `{$orderCol}` DESC, `id` DESC LIMIT 100";
+            . " WHERE ({$matchSql}){$saSql}{$scopeSql} ORDER BY `{$orderCol}` DESC, `id` DESC LIMIT {$qLim}";
 
         $canSend = $guard->canView($context, 'module', 'webmail') || $guard->canAction($context, 'create', 'emails');
         $fkKey = self::EMAIL_ENTITY_FK_MAP[$parentMod] ?? 'related_party_ref';
 
         return $this->packageEmailRows(
-            $modRow, $fkKey, $this->catalog->safeFetch($pdo, $sql, $params), $canSend, $context, $guard
+            $modRow + ['_max_items' => $qLim],
+            $fkKey, $this->catalog->safeFetch($pdo, $sql, $params), $canSend, $context, $guard
         );
     }
 
@@ -135,17 +137,15 @@ final readonly class Relation360ActivityModuleHydrator
             return null;
         }
 
+        $qLim = max(10, min(2000, (int) ($parentScope['query_limit'] ?? 100)));
         $saSql = in_array('special_access', $cols, true) ? ' AND `special_access` = 1' : '';
         $sel = $this->buildCommentsSelectList($pdo, $table, $cols);
         $sql = "SELECT {$sel} FROM " . SqlIdentifierValidator::quote($table)
-            . " WHERE ({$matchSql}){$saSql}{$hdFragment[0]} ORDER BY `id` DESC LIMIT 100";
+            . " WHERE ({$matchSql}){$saSql}{$hdFragment[0]} ORDER BY `id` DESC LIMIT {$qLim}";
 
         return $this->packageCommentRows(
-            ['pdo' => $pdo, 'prefix' => $prefix, 'mod_row' => $cmmModRow, 'helper' => $helper],
-            $parentScope,
-            $this->catalog->safeFetch($pdo, $sql, $params),
-            $context,
-            $guard
+            ['pdo' => $pdo, 'prefix' => $prefix, 'mod_row' => $cmmModRow, 'helper' => $helper, 'limit' => $qLim],
+            $parentScope, $this->catalog->safeFetch($pdo, $sql, $params), $context, $guard
         );
     }
 
@@ -274,18 +274,21 @@ final readonly class Relation360ActivityModuleHydrator
             ];
         }
 
+        $maxEmailItems = max(5, (int) ($modRow['_max_items'] ?? 100));
+
         return [
             'name' => 'emails', 'label' => (string) ($modRow['label'] ?? 'Emails'), 'target_module' => 'emails',
             'route_url' => $route, 'icon_class' => (string) ($modRow['icon_class'] ?? 'bi bi-envelope-at'),
             'relation_type' => '1:M', 'target_field_key' => $fkKey, 'can_create' => $canSend,
             'total_count' => count($items), 'total_amount' => null, 'total_hours' => null,
-            'items' => array_slice($items, 0, 5), 'all_items' => array_slice($items, 0, 100),
+            'items' => array_slice($items, 0, 5), 'all_items' => array_slice($items, 0, $maxEmailItems),
         ];
     }
 
     /**
      * @param array{
-     *     pdo: PDO, prefix: string, mod_row: array<string, mixed>, helper: Relation360RecordQueryHelper
+     *     pdo: PDO, prefix: string, mod_row: array<string, mixed>,
+     *     helper: Relation360RecordQueryHelper, limit?: int
      * } $env
      * @param array{module_name: string, module_id: int, record_id: int, module_type: string} $parentScope
      * @param list<array<string, mixed>>                                                       $rawRows
@@ -316,6 +319,8 @@ final readonly class Relation360ActivityModuleHydrator
             );
         }
 
+        $maxCommentItems = max(5, (int) ($env['limit'] ?? 100));
+
         return [
             'name' => 'comments', 'label' => (string) ($cmmModRow['label'] ?? 'Comments'),
             'target_module' => 'comments', 'route_url' => $route,
@@ -324,7 +329,7 @@ final readonly class Relation360ActivityModuleHydrator
             'target_field_key' => self::COMMENT_ROLLUP_FK_MAP[$parentScope['module_name']] ?? 'target_record_id',
             'can_create' => $guard->canAction($ctx, 'create', 'comments'),
             'total_count' => count($items), 'total_amount' => null, 'total_hours' => null,
-            'items' => array_slice($items, 0, 5), 'all_items' => array_slice($items, 0, 100),
+            'items' => array_slice($items, 0, 5), 'all_items' => array_slice($items, 0, $maxCommentItems),
         ];
     }
 

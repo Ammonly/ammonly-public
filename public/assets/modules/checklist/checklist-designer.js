@@ -12,11 +12,7 @@
     const t = (key, fallback) => String((globalThis.AmmonlyUtils?.t || globalThis.t)?.(key) ?? (fallback ?? key));
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     async function apiFetch(url, method, body, tier = "") {
         const resolvedUrl = globalThis.AmmonlyUtils?.prefixPath?.(url) || url;
@@ -105,11 +101,18 @@
             const stgBadge = board.querySelector("#chk-designer-stage-count");
             if (totalBadge) totalBadge.textContent = `${state.items.length}`;
             if (stgBadge) stgBadge.textContent = `${state.stages.length}`;
-            if (stageRail) stageRail.innerHTML = R.renderStageRailHtml(state.stages, state.items, state.activeStage);
+            if (stageRail) {
+                globalThis.AmmonlyDom.setSanitizedHtml(
+                    stageRail, R.renderStageRailHtml(state.stages, state.items, state.activeStage)
+                );
+            }
             if (itemsList) {
-                itemsList.innerHTML = R.renderDesignerItemsHtml(
-                    state.items, state.stages, state.activeStage, state.selectedItemId,
-                    Boolean(state.permissions.can_update), state.searchQuery
+                globalThis.AmmonlyDom.setSanitizedHtml(
+                    itemsList,
+                    R.renderDesignerItemsHtml(
+                        state.items, state.stages, state.activeStage, state.selectedItemId,
+                        Boolean(state.permissions.can_update), state.searchQuery
+                    )
                 );
             }
             hydrateInspector(state.items.find((it) => Number(it.id) === Number(state.selectedItemId)) || null);

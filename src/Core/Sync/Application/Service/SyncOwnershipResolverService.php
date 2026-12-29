@@ -76,7 +76,7 @@ final readonly class SyncOwnershipResolverService
         $dirPolicy = $overridePolicy ?? $this->loadDirectionPolicy(
             $sourceTier, $targetTier, $sourceModule, $targetModule
         );
-        $tierObj = AppTier::tryFromProfile(strtolower(trim($targetTier))) ?? AppTier::from('crm');
+        $tierObj = AppTier::tryFromProfile(strtolower(trim($targetTier))) ?? AppTier::from('workspace');
         $fieldGov = $this->sharingPolicy?->getEffectivePolicy($tierObj->tierId(), $targetModule);
         $sharedCfg = is_array($dirPolicy['shared_with'] ?? null) ? $dirPolicy['shared_with'] : [];
         $ownerCfg = is_array($dirPolicy['owner'] ?? null) ? $dirPolicy['owner'] : [];
@@ -160,7 +160,7 @@ final readonly class SyncOwnershipResolverService
     public static function defaultDirectionPolicy(string $sourceTier, string $targetTier): array
     {
         $tgt = strtolower(trim($targetTier !== '' ? $targetTier : $sourceTier));
-        if ($tgt === 'crm') {
+        if ($tgt === 'workspace') {
             return [
                 'shared_with' => [
                     'enabled'    => true,
@@ -181,6 +181,13 @@ final readonly class SyncOwnershipResolverService
             ];
         }
 
+        $tgtObj = AppTier::tryFromProfile($tgt);
+        $autoVirtual = $tgtObj !== null && (
+            $tgtObj->hasCapability('cms')
+            || $tgtObj->descriptor()->exposesGuestPlane()
+            || $tgtObj->hasCapability('company_isolation')
+        );
+
         return [
             'shared_with' => [
                 'enabled'    => true,
@@ -193,7 +200,7 @@ final readonly class SyncOwnershipResolverService
             'owner' => [
                 'strategy_chain'           => ['match_target_user_by_email', 'fixed_target_user'],
                 'entity_priority'          => ['contact', 'company'],
-                'auto_provision_virtual'   => in_array($tgt, ['shop', 'helpdesk'], true),
+                'auto_provision_virtual'   => $autoVirtual,
                 'fallback_user_id'         => 0,
                 'preserve_owner_on_update' => true,
             ],
@@ -352,6 +359,6 @@ final readonly class SyncOwnershipResolverService
             return $explicitKey;
         }
 
-        return strtolower(trim($sourceTier)) === 'crm' ? 'source_to_target' : 'target_to_source';
+        return strtolower(trim($sourceTier)) === 'workspace' ? 'source_to_target' : 'target_to_source';
     }
 }

@@ -19,7 +19,7 @@ use App\Core\Security\StepUp\Policy\HighRiskAdminSudoGate;
 use App\Core\Security\StepUp\Policy\ProfileMfaStepUpEnforcer;
 use App\Core\Security\StepUp\ReAuthenticationService;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\User\Infrastructure\Repository\SqlUserMfaDeviceRepository;
+use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserMfaDeviceRepository;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Session\SessionInterface;
 
@@ -61,7 +61,7 @@ final readonly class PermissionContextFactory implements ResettableCacheInterfac
     ): PermissionContext {
         $ipAddress = ($this->ipResolver ?? ClientIpResolver::fromEnvironment())->resolve($request);
         $activeScope = $this->resolveEffectiveProfile($request);
-        $tier = AppTier::tryFromProfile($activeScope) ?? AppTier::from('panel');
+        $tier = AppTier::tryFromProfile($activeScope) ?? AppTier::controlPlane();
         $attrTierId = $request->getAttribute('actor_tier_id');
         $actorTierId = is_int($attrTierId) && AppTier::tryFromTierId($attrTierId) !== null
             ? $attrTierId
@@ -336,21 +336,21 @@ final readonly class PermissionContextFactory implements ResettableCacheInterfac
                 'id'           => (int) $this->session->get('user_id'),
                 'is_superuser' => (bool) $this->session->get('is_superuser', false),
             ];
-        } elseif ($tier->isStorefront()) {
-            $resolved = $this->resolveShopCustomerSessionUser();
+        } elseif ($tier->hasCapability('cms')) {
+            $resolved = $this->resolveCmsCustomerSessionUser($tier);
         }
 
         return is_array($resolved) ? $resolved : null;
     }
 
     /** @return array<string, mixed>|null */
-    private function resolveShopCustomerSessionUser(): ?array
+    private function resolveCmsCustomerSessionUser(AppTier $tier): ?array
     {
         if ($this->session === null) {
             return null;
         }
-        $cust = $this->session->has('shop_customer') ? $this->session->get('shop_customer') : null;
-        $fallbackId = $this->session->has('shop_customer_id') ? (int) $this->session->get('shop_customer_id') : 0;
+        $cust = $this->session->has('cms_customer') ? $this->session->get('cms_customer') : null;
+        $fallbackId = $this->session->has('cms_customer_id') ? (int) $this->session->get('cms_customer_id') : 0;
         $custId = match (true) {
             is_array($cust) && !empty($cust['id']) => (int) $cust['id'],
             is_object($cust) && isset($cust->id) && is_numeric($cust->id) => (int) $cust->id,
@@ -363,12 +363,12 @@ final readonly class PermissionContextFactory implements ResettableCacheInterfac
         $email = match (true) {
             is_array($cust) => (string) ($cust['email'] ?? ''),
             is_object($cust) && isset($cust->email) => (string) $cust->email,
-            default => (string) $this->session->get('shop_customer_email', ''),
+            default => (string) $this->session->get('cms_customer_email', ''),
         };
         $username = match (true) {
             is_array($cust) => (string) ($cust['name'] ?? $cust['email'] ?? ''),
             is_object($cust) && isset($cust->username) => (string) $cust->username,
-            default => (string) $this->session->get('shop_customer_name', ''),
+            default => (string) $this->session->get('cms_customer_name', ''),
         };
 
         $rawProf = is_array($cust) ? ($cust['profile_id'] ?? 0) : ($cust->profileId ?? 0);
@@ -378,7 +378,7 @@ final readonly class PermissionContextFactory implements ResettableCacheInterfac
 
         return [
             'id' => $custId, 'email' => $email, 'username' => $username, 'is_superuser' => false,
-            'profile_id' => $profileId, 'access_id' => $accessId, 'tier_id' => AppTier::shop()->tierId(),
+            'profile_id' => $profileId, 'access_id' => $accessId, 'tier_id' => $tier->tierId(),
         ];
     }
 

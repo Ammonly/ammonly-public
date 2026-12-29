@@ -11,158 +11,115 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Sync\Domain\DTO\SyncActorPayloadDto;
 use App\Core\Sync\Domain\Repository\SyncActorRepositoryInterface;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 
 /**
- * Service for registering and querying cross-tier synchronization actors.
- *
- * Keeps intermediate identity cache in p_core_sync_actors in sync with CRM and Helpdesk users.
+ * Service for registering and querying cross-tier synchronization actors in `t1_core_sync_actors`.
  */
 final readonly class SyncActorRegistryService
 {
     public function __construct(
         private SyncActorRepositoryInterface $actorRepo,
-        ?PDO $pdo = null
+        ?PDO $pdo = null,
     ) {
         unset($pdo);
     }
 
     /**
-     * Registers or updates a CRM internal user as a sync actor.
+     * Registers or updates a Workspace internal user as a sync actor.
      *
-     * @param array<string, mixed> $user CRM user record row.
+     * @param array<string, mixed> $user
      */
-    public function registerCrmUser(array $user): void
+    public function registerWorkspaceUser(array $user): void
+    {
+        $this->registerTierUser(AppTier::workspace(), $user);
+    }
+
+    /**
+     * Registers or updates a CMS user (active or virtual) as a sync actor.
+     *
+     * @param array<string, mixed> $user
+     */
+    public function registerCmsUser(array $user): void
+    {
+        $this->registerTierUser(AppTier::cms(), $user);
+    }
+
+    /**
+     * Registers or updates a user on any declarative workload tier as a sync actor.
+     *
+     * @param array<string, mixed> $user
+     */
+    public function registerTierUser(AppTier|string $tier, array $user): void
     {
         $id = (int) ($user['id'] ?? 0);
-        if ($id <= 0) {
+        $tierObj = $tier instanceof AppTier ? $tier : AppTier::tryFromProfile($tier);
+        $tierSlug = $tierObj !== null ? $tierObj->value : strtolower(trim((string) $tier));
+        if ($id <= 0 || $tierSlug === '') {
             return;
         }
-
+        $isExternal = self::isExternalUserTier($tierObj);
         $firstName = isset($user['first_name']) ? (string) $user['first_name'] : null;
         $lastName = isset($user['last_name']) ? (string) $user['last_name'] : null;
-        $name = trim(($firstName ?? '') . ' ' . ($lastName ?? ''));
-        if ($name === '') {
-            $name = (string) ($user['username'] ?? ('User #' . $id));
-        }
 
         $this->actorRepo->upsertActor(new SyncActorPayloadDto(
-            tier: 'crm',
-            entityType: 'user',
+            tier: $tierSlug,
+            entityType: $isExternal ? ($tierSlug . '_user') : 'user',
             entityId: $id,
-            fullName: $name,
+            fullName: self::resolveActorFullName($user, $id, $isExternal),
             firstName: $firstName,
             lastName: $lastName,
             email: isset($user['email']) ? (string) $user['email'] : null,
             avatarUrl: isset($user['avatar_url']) ? (string) $user['avatar_url'] : null,
-            relatedContactId: null,
-            relatedCompanyId: null
+            relatedContactId: $isExternal ? self::extractPositiveInt($user['contact_id'] ?? null) : null,
+            relatedCompanyId: $isExternal ? self::extractPositiveInt($user['company_id'] ?? null) : null,
         ));
     }
 
     /**
-     * Registers or updates a Customer Helpdesk user as a sync actor.
-     *
-     * @param array<string, mixed> $user Helpdesk user record row.
-     */
-    public function registerHelpdeskUser(array $user): void
-    {
-        $id = (int) ($user['id'] ?? 0);
-        if ($id <= 0) {
-            return;
-        }
-
-        $firstName = isset($user['first_name']) ? (string) $user['first_name'] : null;
-        $lastName = isset($user['last_name']) ? (string) $user['last_name'] : null;
-        $name = trim(($firstName ?? '') . ' ' . ($lastName ?? ''));
-        if ($name === '') {
-            $name = (string) ($user['username'] ?? ('Client #' . $id));
-        }
-
-        $contactId = isset($user['contact_id']) && is_numeric($user['contact_id'])
-            ? (int) $user['contact_id']
-            : null;
-        $companyId = isset($user['company_id']) && is_numeric($user['company_id'])
-            ? (int) $user['company_id']
-            : null;
-
-        $this->actorRepo->upsertActor(new SyncActorPayloadDto(
-            tier: 'helpdesk',
-            entityType: 'helpdesk_user',
-            entityId: $id,
-            fullName: $name,
-            firstName: $firstName,
-            lastName: $lastName,
-            email: isset($user['email']) ? (string) $user['email'] : null,
-            avatarUrl: isset($user['avatar_url']) ? (string) $user['avatar_url'] : null,
-            relatedContactId: $contactId,
-            relatedCompanyId: $companyId
-        ));
-    }
-
-    /**
-     * Registers or updates a Storefront Shop user (active or virtual) as a sync actor.
-     *
-     * @param array<string, mixed> $user Shop user record row.
-     */
-    public function registerShopUser(array $user): void
-    {
-        $id = (int) ($user['id'] ?? 0);
-        if ($id <= 0) {
-            return;
-        }
-
-        $firstName = isset($user['first_name']) ? (string) $user['first_name'] : null;
-        $lastName = isset($user['last_name']) ? (string) $user['last_name'] : null;
-        $name = trim(($firstName ?? '') . ' ' . ($lastName ?? ''));
-        if ($name === '') {
-            $name = (string) ($user['username'] ?? ($user['email'] ?? ('Customer #' . $id)));
-        }
-
-        $contactId = isset($user['contact_id']) && is_numeric($user['contact_id']) ? (int) $user['contact_id'] : null;
-        $companyId = isset($user['company_id']) && is_numeric($user['company_id']) ? (int) $user['company_id'] : null;
-
-        $this->actorRepo->upsertActor(new SyncActorPayloadDto(
-            tier: 'shop',
-            entityType: 'shop_user',
-            entityId: $id,
-            fullName: $name,
-            firstName: $firstName,
-            lastName: $lastName,
-            email: isset($user['email']) ? (string) $user['email'] : null,
-            avatarUrl: isset($user['avatar_url']) ? (string) $user['avatar_url'] : null,
-            relatedContactId: $contactId,
-            relatedCompanyId: $companyId
-        ));
-    }
-
-    /**
-     * Seeds actors from existing database users across CRM, Helpdesk, and Shop into `p_core_sync_actors`.
+     * Seeds actors from existing database users across all registered workload tiers.
      */
     public function seedActorsFromDatabase(): void
     {
-        $crmRows = $this->actorRepo->fetchSeedRowsIfTableExists(
-            AppTier::crm()->moduleTable('users'),
-            ['id', 'first_name', 'last_name', 'email', 'avatar_url', 'username']
-        );
-        foreach ($crmRows as $row) {
-            $this->registerCrmUser($row);
+        foreach (TierRegistry::all() as $desc) {
+            $tierObj = AppTier::tryFromProfile($desc->name);
+            if ($tierObj === null || $tierObj->isControlPlane()) {
+                continue;
+            }
+            $cols = self::isExternalUserTier($tierObj)
+                ? ['id', 'first_name', 'last_name', 'email', 'username', 'contact_id', 'company_id']
+                : ['id', 'first_name', 'last_name', 'email', 'avatar_url', 'username'];
+            foreach ($this->actorRepo->fetchSeedRowsIfTableExists($tierObj->moduleTable('users'), $cols) as $row) {
+                $this->registerTierUser($tierObj, $row);
+            }
         }
+    }
 
-        $helpdeskRows = $this->actorRepo->fetchSeedRowsIfTableExists(
-            AppTier::helpdesk()->moduleTable('users'),
-            ['id', 'first_name', 'last_name', 'full_name', 'email', 'avatar_url', 'contact_id', 'company_id']
+    private static function isExternalUserTier(?AppTier $tierObj): bool
+    {
+        return $tierObj !== null && (
+            $tierObj->hasCapability('cms')
+            || $tierObj->descriptor()->exposesGuestPlane()
+            || $tierObj->hasCapability('company_isolation')
         );
-        foreach ($helpdeskRows as $row) {
-            $this->registerHelpdeskUser($row);
-        }
+    }
 
-        $shopRows = $this->actorRepo->fetchSeedRowsIfTableExists(
-            AppTier::shop()->moduleTable('users'),
-            ['id', 'first_name', 'last_name', 'email', 'username', 'contact_id', 'company_id']
-        );
-        foreach ($shopRows as $row) {
-            $this->registerShopUser($row);
+    /** @param array<string, mixed> $user */
+    private static function resolveActorFullName(array $user, int $id, bool $isExternal): string
+    {
+        $name = trim(((string) ($user['first_name'] ?? '')) . ' ' . ((string) ($user['last_name'] ?? '')));
+        if ($name !== '') {
+            return $name;
         }
+        $fallback = $isExternal ? ('Customer #' . $id) : ('User #' . $id);
+        $candidate = $user['username'] ?? ($isExternal ? ($user['email'] ?? null) : null);
+
+        return is_string($candidate) && trim($candidate) !== '' ? trim($candidate) : $fallback;
+    }
+
+    private static function extractPositiveInt(mixed $val): ?int
+    {
+        return is_numeric($val) && (int) $val > 0 ? (int) $val : null;
     }
 }

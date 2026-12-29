@@ -7,12 +7,7 @@
  * @package Ammonly\Engine\Assets
  */
 (function (root) {
-    function clearDomNode(n) {
-        if (!n) return;
-        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
-        else if (n.replaceChildren) n.replaceChildren();
-        else n.textContent = "";
-    }
+    const clearDomNode = (n) => globalThis.AmmonlyDom.clear(n);
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     function closeCalendarSidePanel(moduleName) {
         const sideCol = document.getElementById(`calendar-side-col-${moduleName}`);
@@ -20,7 +15,7 @@
         const formContainer = document.getElementById(`calendar-side-form-container-${moduleName}`);
         if (sideCol) sideCol.className = "col-12 col-lg-5 col-xl-4 col-xxl-3 engine-calendar-side-col d-none";
         if (mainCol) mainCol.className = "col engine-calendar-main-col";
-        if (formContainer) formContainer.innerHTML = "";
+        if (formContainer) globalThis.AmmonlyDom.clear(formContainer);
         const ec = root.AmmonlyCalendar?.getInstance(moduleName);
         if (ec?.updateSize) setTimeout(() => ec.updateSize(), 50);
     }
@@ -31,10 +26,7 @@
         const alertContainer = form.querySelector("#modal-form-alert-container")
             || form.querySelector(".modal-alert-container");
         submitBtns.forEach((btn) => {
-            btn.disabled = true;
-            btn.dataset.origHtml = btn.innerHTML;
-            btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1" role="status"></span>`
-                + ` ${__t("Saving...")}`;
+            globalThis.AmmonlyDom.setButtonBusy(btn, __t("Saving..."));
         });
         if (alertContainer) {
             clearDomNode(alertContainer);
@@ -47,7 +39,6 @@
             const res = await globalThis.AmmonlyApiClient.raw(actionUrl, {
                 method: "POST",
                 headers: {
-                    "X-Requested-With": "XMLHttpRequest",
                     "X-CSRF-Token": utils?.getCsrfToken() || "",
                 },
                 body: formData,
@@ -65,8 +56,7 @@
             utils?.showNotification("error", __t("Connection error while saving."));
         } finally {
             submitBtns.forEach((btn) => {
-                btn.disabled = false;
-                if (btn.dataset.origHtml) btn.innerHTML = btn.dataset.origHtml;
+                globalThis.AmmonlyDom.restoreButton(btn);
             });
         }
     }
@@ -79,7 +69,9 @@
             errorMsg = json.message || errorMsg;
         } else {
             const text = await res.text();
-            const alertEl = new DOMParser().parseFromString(text, "text/html").querySelector(".alert");
+            const tmp = document.createElement("div");
+            globalThis.AmmonlyDom.setSanitizedHtml(tmp, text);
+            const alertEl = tmp.querySelector?.(".alert");
             if (alertEl) errorMsg = alertEl.textContent.trim();
         }
 
@@ -112,12 +104,11 @@
         const ec = root.AmmonlyCalendar?.getInstance(moduleName);
         if (ec?.updateSize) setTimeout(() => ec.updateSize(), 50);
 
-        formContainer.innerHTML = `
-            <div class="d-flex align-items-center justify-content-center p-5 text-secondary">
-                <span class="spinner-border spinner-border-sm me-2" role="status"></span>
-                <span>${__t("Loading form...")}</span>
-            </div>
-        `;
+        globalThis.AmmonlyDom.emptyState(formContainer, {
+            spinner: true,
+            message: __t("Loading form..."),
+            className: "d-flex align-items-center justify-content-center p-5 text-secondary",
+        });
 
         try {
             const formHtml = await fetchSidePanelFormHtml(
@@ -128,12 +119,12 @@
             );
         } catch (err) {
             console.error("[AmmonlyCalendarSidePanel] Failed to open drawer:", err);
-            formContainer.innerHTML = `
-                <div class="alert alert-danger m-3 p-3">
-                    <i class="bi bi-exclamation-triangle me-2"></i>
-                    ${__t("Failed to load form.")}
-                </div>
-            `;
+            globalThis.AmmonlyDom.emptyState(formContainer, {
+                variant: "danger",
+                icon: "bi bi-exclamation-triangle me-2",
+                message: __t("Failed to load form."),
+                className: "m-3 p-3",
+            });
         }
     }
 
@@ -175,7 +166,7 @@
         const query = buildSidePanelQuery(defaultDate, startTime, endTime, isAllDay, parentId, status);
         const res = await globalThis.AmmonlyApiClient.raw(`${endpoint}?${query}`, {
             credentials: "same-origin",
-            headers: { "X-Requested-With": "XMLHttpRequest", Accept: "text/html, application/xhtml+xml" },
+            headers: { Accept: "text/html, application/xhtml+xml" },
         });
         const loginUrl = globalThis.AmmonlyUtils?.prefixPath?.("/login") || "/login";
         const redirector = globalThis.AmmonlySafeRedirector || globalThis.top?.AmmonlySafeRedirector;
@@ -253,14 +244,10 @@
         moduleName, formContainer, html, startTime, endTime, isAllDay, recordId, prefillPayload = null
     ) {
         const tempDiv = document.createElement("div");
-        if (typeof globalThis.AmmonlyDom?.swapServerFragment === "function") {
-            globalThis.AmmonlyDom.swapServerFragment(tempDiv, html, { processHtmx: false, dispatchAfterSwap: false });
-        } else { tempDiv.innerHTML = html; }
+        globalThis.AmmonlyDom.swapServerFragment(tempDiv, html, { processHtmx: false, dispatchAfterSwap: false });
         const form = tempDiv.querySelector("#record-modal-form") || tempDiv.querySelector("form");
         if (!form) {
-            if (typeof globalThis.AmmonlyDom?.swapServerFragment === "function") {
-                globalThis.AmmonlyDom.swapServerFragment(formContainer, html);
-            } else { formContainer.innerHTML = html; }
+            globalThis.AmmonlyDom.swapServerFragment(formContainer, html);
             return;
         }
         const customizerEl = tempDiv.querySelector('[data-fields-customizer="1"]');

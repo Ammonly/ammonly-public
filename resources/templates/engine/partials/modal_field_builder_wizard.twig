@@ -4,6 +4,7 @@
   @file resources/templates/engine/partials/modal_field_builder_wizard.twig
   @description Centered 4-step Field Builder Wizard modal for creating and editing module fields.
 #}
+{% set UiType = enum('App\\Core\\Engine\\Domain\\Model\\UiTypeId') %}
 <div class="modal fade"
      id="modal-field-builder-wizard"
      tabindex="-1"
@@ -58,7 +59,7 @@
                                     {{ '1. Type & Target'|trans('field')|default('1. Type & Target') }}
                                 </span>
                                 <span class="text-secondary fs-7" id="wizard-step1-summary-badge">
-                                    string_input (#1001)
+                                    {{ UiType.StringInput.slug() }} (#{{ UiType.StringInput.value }})
                                 </span>
                             </span>
                         </button>
@@ -115,7 +116,8 @@
                     {{ csrf_field()|raw }}
                     <input type="hidden" id="fw-mode" name="wizard_mode" value="create">
                     <input type="hidden" id="fw-field-id" name="field_id" value="">
-                    <input type="hidden" id="fw-uitype-id" name="uitype_id" value="1001">
+                    <input type="hidden" id="fw-uitype-id" name="uitype_id"
+                           value="{{ UiType.StringInput.value }}">
 
                     <div class="alert alert-danger d-none py-2 px-3 small mb-3 d-flex align-items-center gap-2"
                          id="fw-error-alert"

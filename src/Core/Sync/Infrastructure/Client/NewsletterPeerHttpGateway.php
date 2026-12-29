@@ -318,7 +318,7 @@ final class NewsletterPeerHttpGateway
      */
     private function fallbackContactSearch(string $email): ?array
     {
-        $res = $this->legacyRestClient()->get('/api/v1/crm/engine/contacts', ['search' => $email, 'limit' => 10]);
+        $res = $this->legacyRestClient()->get('/api/v1/workspace/engine/contacts', ['search' => $email, 'limit' => 10]);
         if (!$res->isSuccess()) {
             return null;
         }

@@ -6,42 +6,42 @@ SET NAMES utf8mb4;
 -- Declarative Cross-Tier Synchronization Profiles (#1061) [Panel Control Plane]
 -- ============================================================================
 
-INSERT INTO `p_core_module_records`
+INSERT INTO `t1_core_module_records`
 (`id`, `type`, `name`, `label`, `route_url`, `api_endpoint`, `icon_class`,
  `version`, `is_active`, `has_list`, `has_grid`, `default_view`, `tier_id`, `tier`,
  `description`, `table_name`, `table_alias`, `primary_key`, `allowed_hosts`, `created_by`, `owner`)
 VALUES
-(120, 'crud', 'shop_products', 'Store Products', '/shop/products',
- '/api/v1/engine/shop_products/list', 'bi bi-box-seam', '1.0.0', 1, 1, 1, 'list', 4, 'shop',
- 'Catalog of products available for online sale', 's_mod_products_records', 'sprod', 'id', '[]', 1, 1),
-(121, 'crud', 'shop_services', 'Store Services', '/shop/services',
- '/api/v1/engine/shop_services/list', 'bi bi-tools', '1.0.0', 1, 1, 1, 'list', 4, 'shop',
- 'Catalog of services available for online sale', 's_mod_services_records', 'sserv', 'id', '[]', 1, 1),
-(122, 'crud', 'shop_categories', 'Categories', '/shop/categories',
- '/api/v1/engine/shop_categories/list', 'bi bi-diagram-3', '1.0.0', 1, 1, 1, 'list', 4, 'shop',
- 'Store taxonomy and category structure', 's_mod_categories_records', 'scat', 'id', '[]', 1, 1),
-(123, 'crud', 'shop_orders', 'Orders', '/shop/orders',
- '/api/v1/engine/shop_orders/list', 'bi bi-bag-check', '1.0.0', 1, 1, 1, 'list', 4, 'shop',
- 'Store order log and fulfillment management', 's_mod_orders_records', 'sord', 'id', '[]', 1, 1),
-(124, 'dynamic', 'shop_cart', 'Cart', '/shop/cart',
- '/api/v1/engine/shop_cart/list', 'bi bi-cart3', '1.0.0', 1, 0, 0, 'list', 4, 'shop',
- 'Active guest and customer shopping cart sessions', 's_mod_cart_records', 'scrt', 'id', '[]', 1, 1),
-(126, 'crud', 'shop_companies', 'Companies (B2B)', '/shop/companies',
- '/api/v1/engine/shop_companies/list', 'bi bi-building', '1.0.0', 1, 1, 1, 'list', 4, 'shop',
- 'B2B purchasing companies synchronized with CRM', 's_mod_companies_records', 'scmp', 'id', '[]', 1, 1),
-(127, 'crud', 'shop_contacts', 'Contacts (B2C)', '/shop/contacts',
- '/api/v1/engine/shop_contacts/list', 'bi bi-person-vcard', '1.0.0', 1, 1, 1, 'list', 4, 'shop',
- 'B2C private customers synchronized with CRM', 's_mod_contacts_records', 'scnt', 'id', '[]', 1, 1),
-(131, 'dynamic', 'shop_reviews', 'Reviews', '/shop/reviews',
- '/api/v1/shop/reviews', 'bi bi-star', '1.0.0', 1, 0, 0, 'list', 4, 'shop',
- 'Storefront customer reviews and ratings management', 's_mod_reviews_records', 'rev', 'id', '[]', 1, 1),
-(134, 'dynamic', 'shop_checkout', 'Shop Checkout', '/checkout',
- '/api/v1/shop/checkout', 'bi bi-credit-card', '1.0.0', 1, 0, 0, 'list', 4, 'shop',
- 'Storefront checkout, B2B/B2C order placement and confirmations', 's_mod_orders_records', 'ord', 'id', '[]', 1, 1),
-(146, 'crud', 'shop_forms', 'Storefront Forms', '/shop/newsletter/unsubscribe',
- '/api/v1/engine/shop_forms/list', 'bi bi-ui-checks-grid', '1.0.0', 1, 0, 0, 'list', 4, 'shop',
- 'Storefront CMS form submissions, GDPR consent snapshots, DOI tokens, and conversion counters',
- 's_mod_form_submissions_records', 'sfrm', 'id', '[]', 1, 1)
+(120, 'crud', 'cms_products', 'CMS Products', '/cms/products',
+ '/api/v1/engine/cms_products/list', 'bi bi-box-seam', '1.0.0', 1, 1, 1, 'list', 3, 'cms',
+ 'Catalog of products available for online sale', 't3_mod_products_records', 'sprod', 'id', '[]', 1, 1),
+(121, 'crud', 'cms_services', 'CMS Services', '/cms/services',
+ '/api/v1/engine/cms_services/list', 'bi bi-tools', '1.0.0', 1, 1, 1, 'list', 3, 'cms',
+ 'Catalog of services available for online sale', 't3_mod_services_records', 'sserv', 'id', '[]', 1, 1),
+(122, 'crud', 'cms_categories', 'Categories', '/cms/categories',
+ '/api/v1/engine/cms_categories/list', 'bi bi-diagram-3', '1.0.0', 1, 1, 1, 'list', 3, 'cms',
+ 'Store taxonomy and category structure', 't3_mod_categories_records', 'scat', 'id', '[]', 1, 1),
+(123, 'crud', 'cms_orders', 'Orders', '/cms/orders',
+ '/api/v1/engine/cms_orders/list', 'bi bi-bag-check', '1.0.0', 1, 1, 1, 'list', 3, 'cms',
+ 'Store order log and fulfillment management', 't3_mod_orders_records', 'sord', 'id', '[]', 1, 1),
+(124, 'dynamic', 'cms_cart', 'Cart', '/cms/cart',
+ '/api/v1/engine/cms_cart/list', 'bi bi-cart3', '1.0.0', 1, 0, 0, 'list', 3, 'cms',
+ 'Active guest and customer shopping cart sessions', 't3_mod_cart_records', 'scrt', 'id', '[]', 1, 1),
+(126, 'crud', 'cms_companies', 'Companies (B2B)', '/cms/companies',
+ '/api/v1/engine/cms_companies/list', 'bi bi-building', '1.0.0', 1, 1, 1, 'list', 3, 'cms',
+ 'B2B purchasing companies synchronized with CRM', 't3_mod_companies_records', 'scmp', 'id', '[]', 1, 1),
+(127, 'crud', 'cms_contacts', 'Contacts (B2C)', '/cms/contacts',
+ '/api/v1/engine/cms_contacts/list', 'bi bi-person-vcard', '1.0.0', 1, 1, 1, 'list', 3, 'cms',
+ 'B2C private customers synchronized with CRM', 't3_mod_contacts_records', 'scnt', 'id', '[]', 1, 1),
+(131, 'dynamic', 'cms_reviews', 'Reviews', '/cms/reviews',
+ '/api/v1/cms/reviews', 'bi bi-star', '1.0.0', 1, 0, 0, 'list', 3, 'cms',
+ 'Storefront customer reviews and ratings management', 't3_mod_reviews_records', 'rev', 'id', '[]', 1, 1),
+(134, 'dynamic', 'cms_checkout', 'CMS Checkout', '/checkout',
+ '/api/v1/cms/checkout', 'bi bi-credit-card', '1.0.0', 1, 0, 0, 'list', 3, 'cms',
+ 'CMS checkout, B2B/B2C order placement and confirmations', 't3_mod_orders_records', 'ord', 'id', '[]', 1, 1),
+(146, 'crud', 'cms_forms', 'CMS Forms', '/cms/newsletter/unsubscribe',
+ '/api/v1/engine/cms_forms/list', 'bi bi-ui-checks-grid', '1.0.0', 1, 0, 0, 'list', 3, 'cms',
+ 'CMS form submissions, GDPR consent snapshots, DOI tokens, and conversion counters',
+ 't3_mod_form_submissions_records', 'sfrm', 'id', '[]', 1, 1)
 ON DUPLICATE KEY UPDATE
     `type` = VALUES(`type`),
     `api_endpoint` = VALUES(`api_endpoint`),
@@ -52,7 +52,7 @@ ON DUPLICATE KEY UPDATE
     `table_name` = VALUES(`table_name`),
     `table_alias` = VALUES(`table_alias`);
 
-UPDATE `p_core_module_records`
+UPDATE `t1_core_module_records`
 SET `has_cards` = 1,
     `cards_config_json` = CONCAT(
         '{"avatar_field":null,"title_fields":["first_name","last_name"],',
@@ -60,31 +60,27 @@ SET `has_cards` = 1,
         '"body_fields":["email","phone","address_city"],',
         '"density":"standard","show_labels":false,"hide_empty":true,"show_quick_actions":true}'
     )
-WHERE `name` = 'shop_contacts';
+WHERE `name` = 'cms_contacts';
 
-UPDATE `p_core_module_records`
+UPDATE `t1_core_module_records`
 SET `assets_json` = JSON_COMPACT(
     JSON_MERGE_PATCH(COALESCE(NULLIF(`assets_json`, ''), '{}'), '{"disable_engine_create":true}')
 )
-WHERE `name` IN ('shop_companies', 'shop_contacts', 'shop_orders', 'shop_forms');
+WHERE `name` IN ('cms_companies', 'cms_contacts', 'cms_orders', 'cms_forms');
 
-UPDATE `p_core_module_records`
+UPDATE `t1_core_module_records`
 SET `assets_json` = JSON_COMPACT(
     JSON_MERGE_PATCH(COALESCE(NULLIF(`assets_json`, ''), '{}'), '{"disable_engine_edit":true}')
 )
-WHERE `name` IN ('forms', 'shop_forms');
+WHERE `name` IN ('forms', 'cms_forms');
 
-INSERT INTO `p_mod_sync_profiles_records`
+INSERT INTO `t1_mod_sync_profiles_records`
 (`id`, `name`, `source_tier`, `target_tier`, `direction`, `conflict_resolution`, `is_active`,
  `sync_interval_minutes`, `description`, `special_access`, `created_by`, `owner`)
 VALUES
-(1, 'Default Synchronization CRM <-> Helpdesk', 'crm', 'helpdesk', 'bidirectional', 'crm_wins', 1, 15,
- CONCAT('Automatic synchronization of companies, contacts, contracts, tickets, ',
-        'comments, documents, emails, sold items, and knowledge base between CRM and Helpdesk'),
- 1, 1, 1),
-(2, 'Default Synchronization CRM <-> Store', 'crm', 'shop', 'bidirectional', 'crm_wins', 1, 15,
+(2, 'Default Synchronization Workspace <-> CMS', 'workspace', 'cms', 'bidirectional', 'workspace_wins', 1, 15,
  CONCAT('Automatic bidirectional exchange of catalog, customers, carts, ',
-        'inquiries, orders, complaints, and newsletter between CRM and Store'),
+        'inquiries, orders, complaints, and newsletter between Workspace and CMS'),
  1, 1, 1)
 ON DUPLICATE KEY UPDATE
     `name`                  = VALUES(`name`),
@@ -97,43 +93,18 @@ ON DUPLICATE KEY UPDATE
     `description`           = VALUES(`description`);
 
 -- Complete Module Pairs for Profile 1 (CRM <-> Helpdesk) & Profile 2 (CRM <-> Shop)
-INSERT INTO `p_core_sync_profile_modules`
+INSERT INTO `t1_core_sync_profile_modules`
 (`id`, `profile_id`, `source_tier`, `target_tier`, `source_module`, `target_module`, `direction`,
  `is_active`, `sync_sub_entities`, `filter_criteria`, `ownership_policy_json`, `special_mechanisms_json`)
 VALUES
-(1, 1, 'crm', 'helpdesk', 'tickets', 'tickets', 'bidirectional', 1, 1,
- '{"require_sync_flag":true,"exclude_internal_comments":true}',
- CONCAT(
-     '{"source_to_target":{"shared_with":{"enabled":true,"sources":["related_contacts_all",',
-     '"source_owner_user"]},"owner":{"strategy_chain":["match_target_user_by_email",',
-     '"fixed_target_user"],"auto_provision_virtual":true},"co_owners":{"strategy":"none"}},',
-     '"target_to_source":{"shared_with":{"enabled":true,"sources":["source_owner_user",',
-     '"passthrough_shared_with"]},"owner":{"strategy_chain":["inherit_related_entity_owner",',
-     '"fixed_target_user"],"entity_priority":["company","contact"]},',
-     '"co_owners":{"strategy":"inherit_related_entity_co_owners"}}}'
- ),
- NULL),
-(2, 1, 'crm', 'helpdesk', 'comments', 'comments', 'bidirectional', 1, 0,
- '{"require_sync_flag":true,"is_internal":false}', NULL, NULL),
-(3, 1, 'crm', 'helpdesk', 'documents', 'documents', 'bidirectional', 1, 0,
- '{"require_sync_flag":true}', NULL, NULL),
-(4, 1, 'crm', 'helpdesk', 'companies', 'companies', 'crm_to_helpdesk', 1, 0,
- '{"is_helpdesk_enabled":1}', NULL, NULL),
-(5, 1, 'crm', 'helpdesk', 'work_time', 'work_time', 'crm_to_helpdesk', 1, 0, NULL, NULL, NULL),
-(6, 1, 'crm', 'helpdesk', 'emails', 'emails', 'bidirectional', 1, 0,
- '{"require_sync_flag":true}', NULL, NULL),
-(7, 1, 'crm', 'helpdesk', 'sold_items', 'sold_items', 'crm_to_helpdesk', 1, 0, NULL, NULL, NULL),
-(8, 1, 'crm', 'helpdesk', 'knowledge_base', 'knowledge_base', 'crm_to_helpdesk', 1, 0, NULL, NULL, NULL),
-(9, 1, 'crm', 'helpdesk', 'contacts', 'contacts', 'crm_to_helpdesk', 1, 0, NULL, NULL, NULL),
-(18, 1, 'crm', 'helpdesk', 'contracts', 'contracts', 'crm_to_helpdesk', 1, 0, NULL, NULL, NULL),
-(10, 2, 'crm', 'shop', 'products', 'shop_products', 'crm_to_shop', 1, 1,
+(10, 2, 'workspace', 'cms', 'products', 'cms_products', 'workspace_to_cms', 1, 1,
  CONCAT('{"where":"is_for_sale = 1 AND (sales_start_date IS NULL ',
         'OR sales_start_date <= CURDATE()) AND (sales_end_date IS NULL ',
         'OR sales_end_date >= CURDATE())","default_unit":"pcs","oversize_weight_kg":25.0}'),
  NULL, NULL),
-(11, 2, 'crm', 'shop', 'companies', 'shop_companies', 'bidirectional', 1, 1, NULL, NULL, NULL),
-(12, 2, 'crm', 'shop', 'contacts', 'shop_contacts', 'bidirectional', 1, 1, NULL, NULL, NULL),
-(13, 2, 'crm', 'shop', 'orders', 'shop_orders', 'bidirectional', 1, 1, NULL,
+(11, 2, 'workspace', 'cms', 'companies', 'cms_companies', 'bidirectional', 1, 1, NULL, NULL, NULL),
+(12, 2, 'workspace', 'cms', 'contacts', 'cms_contacts', 'bidirectional', 1, 1, NULL, NULL, NULL),
+(13, 2, 'workspace', 'cms', 'orders', 'cms_orders', 'bidirectional', 1, 1, NULL,
  CONCAT(
      '{"source_to_target":{"shared_with":{"enabled":true,"sources":["related_primary_contact",',
      '"source_owner_user"]},"owner":{"strategy_chain":["match_target_user_by_email",',
@@ -148,33 +119,31 @@ VALUES
         '"preserve_target_when_source":{"created":["confirmed","paid","cancelled"]},',
         '"paid_payment_crm_status":"in_progress","default_crm_status":"created",',
         '"default_shop_status":"new","deleted_shop_status":"cancelled"}')),
-(14, 2, 'crm', 'shop', 'categories', 'shop_categories', 'crm_to_shop', 1, 1, NULL, NULL, NULL),
-(15, 2, 'crm', 'shop', 'forms', 'shop_forms', 'bidirectional', 1, 1,
+(14, 2, 'workspace', 'cms', 'categories', 'cms_categories', 'workspace_to_cms', 1, 1, NULL, NULL, NULL),
+(15, 2, 'workspace', 'cms', 'forms', 'cms_forms', 'bidirectional', 1, 1,
  '{"form_type":"newsletter"}', NULL, NULL),
-(16, 2, 'crm', 'shop', 'services', 'shop_services', 'crm_to_shop', 1, 1,
+(16, 2, 'workspace', 'cms', 'services', 'cms_services', 'workspace_to_cms', 1, 1,
  CONCAT('{"where":"is_for_sale = 1 AND (sales_start_date IS NULL ',
         'OR sales_start_date <= CURDATE()) AND (sales_end_date IS NULL ',
         'OR sales_end_date >= CURDATE())","default_unit":"h"}'),
  NULL, NULL),
-(17, 2, 'crm', 'shop', 'suppliers', 'shop_suppliers', 'crm_to_shop', 1, 1,
+(17, 2, 'workspace', 'cms', 'suppliers', 'cms_suppliers', 'workspace_to_cms', 1, 1,
  '{"where":"is_public = 1"}', NULL, NULL),
-(19, 2, 'crm', 'shop', 'inquiries', 'shop_inquiries', 'bidirectional', 1, 1, NULL, NULL,
+(19, 2, 'workspace', 'cms', 'inquiries', 'cms_inquiries', 'bidirectional', 1, 1, NULL, NULL,
  CONCAT('{"default_source":"shop_pdp","default_priority":"medium","default_crm_status":"new",',
         '"default_shop_status":"open","customer_reopen_from":["waiting_customer","answered"],',
         '"customer_reopen_to":"in_progress"}')),
-(20, 2, 'crm', 'shop', 'carts', 'shop_carts', 'bidirectional', 1, 1, NULL, NULL, NULL),
-(21, 2, 'crm', 'shop', 'tickets', 'shop_complaints', 'bidirectional', 1, 1, NULL, NULL,
+(20, 2, 'workspace', 'cms', 'carts', 'cms_carts', 'bidirectional', 1, 1, NULL, NULL, NULL),
+(21, 2, 'workspace', 'cms', 'tickets', 'cms_complaints', 'bidirectional', 1, 1, NULL, NULL,
  '{"default_complaint_status":"in_verification"}'),
-(22, 1, 'crm', 'helpdesk', 'invoices', 'invoices', 'crm_to_helpdesk', 1, 0,
+(23, 2, 'workspace', 'cms', 'invoices', 'cms_invoices', 'workspace_to_cms', 1, 0,
  '{"require_shared":true,"invoice_status":"accepted"}', NULL, NULL),
-(23, 2, 'crm', 'shop', 'invoices', 'shop_invoices', 'crm_to_shop', 1, 0,
- '{"require_shared":true,"invoice_status":"accepted"}', NULL, NULL),
-(24, 2, 'crm', 'shop', 'tickets', 'shop_tickets', 'bidirectional', 1, 1,
+(24, 2, 'workspace', 'cms', 'tickets', 'cms_tickets', 'bidirectional', 1, 1,
  '{"require_shared":true,"exclude_internal_comments":true}', NULL,
  '{"default_ticket_status":"verification","default_priority":"p3_medium","default_channel":"portal"}'),
-(25, 2, 'crm', 'shop', 'reviews', 'shop_reviews', 'bidirectional', 1, 0, NULL, NULL,
+(25, 2, 'workspace', 'cms', 'reviews', 'cms_reviews', 'bidirectional', 1, 0, NULL, NULL,
  '{"default_review_status":"pending","default_source":"shop_pdp"}'),
-(27, 2, 'shop', 'crm', 'shop_forms', 'forms', 'shop_to_crm', 1, 1, NULL, NULL,
+(27, 2, 'cms', 'workspace', 'cms_forms', 'forms', 'cms_to_workspace', 1, 1, NULL, NULL,
  '{"append_only_ledger":true,"workflow_driven_materialization":true}')
 ON DUPLICATE KEY UPDATE
     `source_tier`             = VALUES(`source_tier`),
@@ -188,38 +157,10 @@ ON DUPLICATE KEY UPDATE
     `special_mechanisms_json` = VALUES(`special_mechanisms_json`);
 
 -- Deterministic Field & Status Picklist Mappings (Explicit IDs 101..164 & 201..264)
-INSERT INTO `p_core_sync_profile_fields`
+INSERT INTO `t1_core_sync_profile_fields`
 (`id`, `profile_module_id`, `source_field`, `target_field`, `field_direction`,
  `transformation_type`, `transformation_rule`, `is_bidirectional`)
 VALUES
-(101, 7, 'sold_item_no', 'sold_item_no', 'source_to_target', 'direct', NULL, 0),
-(102, 7, 'sold_item_name', 'sold_item_name', 'source_to_target', 'direct', NULL, 0),
-(103, 7, 'item_type', 'item_type', 'source_to_target', 'direct', NULL, 0),
-(104, 7, 'status', 'status', 'source_to_target', 'direct', NULL, 0),
-(105, 7, 'identifier', 'identifier', 'source_to_target', 'direct', NULL, 0),
-(106, 7, 'quantity', 'quantity', 'source_to_target', 'direct', NULL, 0),
-(107, 7, 'sold_date', 'sold_date', 'source_to_target', 'direct', NULL, 0),
-(108, 7, 'expiry_date', 'expiry_date', 'source_to_target', 'direct', NULL, 0),
-(109, 8, 'article_no', 'article_no', 'source_to_target', 'direct', NULL, 0),
-(110, 8, 'title', 'title', 'source_to_target', 'direct', NULL, 0),
-(111, 8, 'category', 'category', 'source_to_target', 'direct', NULL, 0),
-(112, 8, 'article_status', 'article_status', 'source_to_target', 'direct', NULL, 0),
-(113, 8, 'visibility_scope', 'visibility_scope', 'source_to_target', 'direct', NULL, 0),
-(114, 8, 'language_code', 'language_code', 'source_to_target', 'direct', NULL, 0),
-(115, 8, 'summary', 'summary', 'source_to_target', 'direct', NULL, 0),
-(116, 8, 'symptom_description', 'symptom_description', 'source_to_target', 'direct', NULL, 0),
-(117, 8, 'solution_content', 'solution_content', 'source_to_target', 'direct', NULL, 0),
-(118, 8, 'published_at', 'published_at', 'source_to_target', 'direct', NULL, 0),
-(119, 9, 'first_name', 'first_name', 'source_to_target', 'direct', NULL, 0),
-(120, 9, 'last_name', 'last_name', 'source_to_target', 'direct', NULL, 0),
-(121, 9, 'email', 'email', 'source_to_target', 'direct', NULL, 0),
-(122, 9, 'phone', 'phone', 'source_to_target', 'direct', NULL, 0),
-(123, 18, 'contract_no', 'contract_no', 'source_to_target', 'direct', NULL, 0),
-(124, 18, 'contract_number', 'contract_number', 'source_to_target', 'direct', NULL, 0),
-(125, 18, 'contract_name', 'contract_name', 'source_to_target', 'direct', NULL, 0),
-(126, 18, 'subject', 'subject', 'source_to_target', 'direct', NULL, 0),
-(127, 18, 'contract_status', 'contract_status', 'source_to_target', 'direct', NULL, 0),
-(128, 18, 'sla_level', 'sla_level', 'source_to_target', 'direct', NULL, 0),
 (129, 13, 'order_status', 'status', 'bidirectional', 'picklist_map',
  CONCAT('{"source_to_target":{"cancelled":"cancelled","canceled":"cancelled","delivered":"delivered",',
         '"completed":"delivered","shipped":"shipped","sent":"shipped","in_progress":"processing",',
@@ -247,20 +188,6 @@ VALUES
         '"target_to_source":{"new":"verification","in_verification":"verification",',
         '"accepted":"resolved","rejected":"rejected","closed":"closed"}}'),
  1),
-(141, 1, 'ticket_number', 'ticket_number', 'bidirectional', 'direct', NULL, 1),
-(142, 1, 'is_sync_enabled', 'is_sync_enabled', 'bidirectional', 'direct', NULL, 1),
-(143, 1, 'special_access', 'special_access', 'source_to_target', 'direct', NULL, 0),
-(146, 4, 'short_name', 'short_name', 'source_to_target', 'direct', NULL, 0),
-(147, 4, 'status', 'status', 'source_to_target', 'direct', NULL, 0),
-(148, 4, 'is_helpdesk_enabled', 'is_helpdesk_enabled', 'source_to_target', 'direct', NULL, 0),
-(149, 4, 'helpdesk_client_status', 'helpdesk_client_status', 'source_to_target', 'direct', NULL, 0),
-(150, 4, 'special_access', 'special_access', 'source_to_target', 'direct', NULL, 0),
-(153, 2, 'is_internal', 'is_internal', 'bidirectional', 'direct', NULL, 1),
-(154, 2, 'author_name', 'author_name', 'bidirectional', 'direct', NULL, 1),
-(155, 2, 'special_access', 'special_access', 'source_to_target', 'direct', NULL, 0),
-(158, 9, 'special_access', 'special_access', 'source_to_target', 'direct', NULL, 0),
-(161, 18, 'special_access', 'special_access', 'source_to_target', 'direct', NULL, 0),
-(163, 7, 'special_access', 'special_access', 'source_to_target', 'direct', NULL, 0),
 (201, 10, 'product_name', 'product_name', 'source_to_target', 'direct', NULL, 0),
 (202, 10, 'sku', 'sku', 'source_to_target', 'direct', NULL, 0),
 (203, 10, 'sales_price', 'sales_price_gross', 'source_to_target', 'direct', NULL, 0),
@@ -293,7 +220,7 @@ VALUES
 (230, 14, 'description', 'description', 'source_to_target', 'direct', NULL, 0),
 (231, 14, 'image_url', 'image_url', 'source_to_target', 'direct', NULL, 0),
 (232, 14, 'sort_order', 'sort_order', 'source_to_target', 'direct', NULL, 0),
-(233, 14, 'is_active', 'is_active', 'source_to_target', 'direct', NULL, 0),
+(233, 14, 'special_access', 'special_access', 'source_to_target', 'direct', NULL, 0),
 (234, 15, 'event_uuid', 'event_uuid', 'bidirectional', 'direct', NULL, 1),
 (235, 15, 'campaign_public_name', 'campaign_public_name', 'bidirectional', 'direct', NULL, 1),
 (236, 15, 'submission_status', 'submission_status', 'bidirectional', 'direct', NULL, 1),
@@ -335,51 +262,6 @@ VALUES
 (272, 25, 'seller_reply', 'seller_reply', 'bidirectional', 'direct', NULL, 1),
 (273, 25, 'seller_reply_at', 'seller_reply_at', 'bidirectional', 'direct', NULL, 1),
 (274, 25, 'special_access', 'special_access', 'source_to_target', 'direct', NULL, 0),
-(275, 3, 'document_name', 'document_name', 'bidirectional', 'direct', NULL, 1),
-(276, 3, 'document_type', 'document_type', 'bidirectional', 'direct', NULL, 1),
-(277, 3, 'document_status', 'document_status', 'bidirectional', 'direct', NULL, 1),
-(278, 3, 'extension', 'extension', 'bidirectional', 'direct', NULL, 1),
-(279, 3, 'description', 'description', 'bidirectional', 'direct', NULL, 1),
-(280, 3, 'current_version', 'current_version', 'bidirectional', 'direct', NULL, 1),
-(281, 3, 'company_id', 'company_id', 'bidirectional', 'direct', NULL, 1),
-(282, 3, 'ticket_id', 'ticket_id', 'bidirectional', 'direct', NULL, 1),
-(283, 3, 'contract_id', 'contract_id', 'bidirectional', 'direct', NULL, 1),
-(284, 5, 'work_time_no', 'work_time_no', 'source_to_target', 'direct', NULL, 0),
-(285, 5, 'subject', 'subject', 'source_to_target', 'direct', NULL, 0),
-(286, 5, 'work_time_type', 'work_time_type', 'source_to_target', 'direct', NULL, 0),
-(287, 5, 'start_date', 'start_date', 'source_to_target', 'direct', NULL, 0),
-(288, 5, 'end_date', 'end_date', 'source_to_target', 'direct', NULL, 0),
-(289, 5, 'duration_hours', 'duration_hours', 'source_to_target', 'direct', NULL, 0),
-(290, 5, 'duration_minutes', 'duration_minutes', 'source_to_target', 'direct', NULL, 0),
-(291, 5, 'description', 'description', 'source_to_target', 'direct', NULL, 0),
-(292, 5, 'company_id', 'company_id', 'source_to_target', 'direct', NULL, 0),
-(293, 5, 'ticket_id', 'ticket_id', 'source_to_target', 'direct', NULL, 0),
-(294, 5, 'contract_id', 'contract_id', 'source_to_target', 'direct', NULL, 0),
-(295, 6, 'subject', 'subject', 'bidirectional', 'direct', NULL, 1),
-(296, 6, 'from_email', 'from_email', 'bidirectional', 'direct', NULL, 1),
-(297, 6, 'from_name', 'from_name', 'bidirectional', 'direct', NULL, 1),
-(298, 6, 'to_email', 'to_email', 'bidirectional', 'direct', NULL, 1),
-(299, 6, 'body_html', 'body_html', 'bidirectional', 'direct', NULL, 1),
-(300, 6, 'body_text', 'body_text', 'bidirectional', 'direct', NULL, 1),
-(301, 6, 'message_id', 'message_id', 'bidirectional', 'direct', NULL, 1),
-(302, 6, 'direction', 'direction', 'bidirectional', 'direct', NULL, 1),
-(303, 6, 'received_at', 'received_at', 'bidirectional', 'direct', NULL, 1),
-(304, 6, 'company_id', 'company_id', 'bidirectional', 'direct', NULL, 1),
-(305, 6, 'ticket_id', 'ticket_id', 'bidirectional', 'direct', NULL, 1),
-(306, 22, 'invoice_number', 'invoice_number', 'source_to_target', 'direct', NULL, 0),
-(307, 22, 'invoice_kind', 'invoice_kind', 'source_to_target', 'direct', NULL, 0),
-(308, 22, 'invoice_status', 'invoice_status', 'source_to_target', 'direct', NULL, 0),
-(309, 22, 'issue_date', 'issue_date', 'source_to_target', 'direct', NULL, 0),
-(310, 22, 'sale_date', 'sale_date', 'source_to_target', 'direct', NULL, 0),
-(311, 22, 'payment_due_date', 'payment_due_date', 'source_to_target', 'direct', NULL, 0),
-(312, 22, 'payment_status', 'payment_status', 'source_to_target', 'direct', NULL, 0),
-(313, 22, 'currency', 'currency', 'source_to_target', 'direct', NULL, 0),
-(314, 22, 'subtotal', 'subtotal', 'source_to_target', 'direct', NULL, 0),
-(315, 22, 'tax_total', 'tax_total', 'source_to_target', 'direct', NULL, 0),
-(316, 22, 'grand_total', 'grand_total', 'source_to_target', 'direct', NULL, 0),
-(317, 22, 'ksef_number', 'ksef_number', 'source_to_target', 'direct', NULL, 0),
-(318, 22, 'company_id', 'company_id', 'source_to_target', 'direct', NULL, 0),
-(319, 22, 'contract_id', 'contract_id', 'source_to_target', 'direct', NULL, 0),
 (320, 23, 'invoice_number', 'invoice_number', 'source_to_target', 'direct', NULL, 0),
 (321, 23, 'invoice_kind', 'invoice_kind', 'source_to_target', 'direct', NULL, 0),
 (322, 23, 'invoice_status', 'invoice_status', 'source_to_target', 'direct', NULL, 0),

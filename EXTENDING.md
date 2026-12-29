@@ -1,27 +1,26 @@
 # Extending Ammonly — Custom Tiers, Overlays & Collision-Free Modules
 
-Ammonly separates generic core engine upgrades (`IDs 1..9999`) from organization- and partner-specific customizations
-(`IDs >= 10000` under `extensions/<slug>/`) so signed platform updates apply cleanly without merge conflicts or lost
-custom code.
+Ammonly separates generic core engine upgrades (`origin = 'core'`) from organization- and partner-specific
+customizations (`origin = 'custom' | 'extension'` under `extensions/<slug>/`) so signed platform updates apply cleanly
+without merge conflicts, artificial numeric ID floors, or lost custom code.
 
 ---
 
-## 1. Reserved Metadata ID Floors (`>= 10000`)
+## 1. Explicit `origin` Metadata Ownership & Natural-Key Sync (Zero Numeric ID Floors)
 
-Core releases reserve lower primary-key ranges across all declarative metadata tables. Custom modules, extension
-overlays, and visual builder artifacts MUST allocate IDs at or above the collision-free floors below:
+Declarative metadata catalog tables (`{prefix}core_module_records`, `core_section_records`, `core_field_records`,
+`core_filter_records`, `core_picklist_records`, `core_picklist_value_records`, `core_uitype_records`, etc.) use standard
+MariaDB `AUTO_INCREMENT` primary keys and an explicit `origin` ownership column:
 
-| Metadata Catalog Table (`{prefix}*`) | Core Reserved Range | Custom / Extension Floor (`AUTO_INCREMENT`) |
+| `origin` | Managed By | Upgrade Behavior (`MetadataCatalogSyncService`) |
 | :--- | :--- | :--- |
-| `core_module_records` | `1 .. 9,999` | **`>= 10,000`** |
-| `core_filter_records` | `1 .. 9,999` | **`>= 10,000`** |
-| `core_tag_records` | `1 .. 9,999` | **`>= 10,000`** |
-| `core_uitype_records` | `1 .. 9,999` | **`>= 10,000`** |
-| `core_field_records` | `1 .. 49,999` | **`>= 50,000`** |
-| `core_tag_value_records` | `1 .. 99,999` | **`>= 100,000`** |
-| `core_section_records` | `1 .. 999,999` | **`>= 1,000,000`** |
-| `core_picklist_records` | `1 .. 999,999` | **`>= 1,000,000`** |
-| `core_picklist_value_records` | `1 .. 99,999,999` | **`>= 100,000,000`** |
+| **`'core'`** | Ammonly release SQL | Reconciled by natural key (`name`, `(module_id, field_key)`, `value`). |
+| **`'extension'`** | `extensions/<slug>/` | Protected from core overwrite; updated only by owning extension. |
+| **`'custom'`** | `extensions/custom/` | Permanently preserved untouched across core schema/metadata updates. |
+
+When authoring custom SQL overlays, either omit `id` (letting `AUTO_INCREMENT` allocate the next ID and resolving
+parent IDs by natural `name` subquery) or set `origin = 'custom'` / `origin = 'extension'` explicitly on inserted
+catalog rows.
 
 ---
 
@@ -33,30 +32,32 @@ extension package under `extensions/<slug>/` (never edit core files in `src/` or
 ```text
 extensions/<slug>/
 ├── Config/
-│   ├── extension.php               # Required package-level tier scope (`['profiles' => ['crm', 'panel']]`)
-│   ├── di.php                      # Yii3 DI definitions, RecordEventListenerRegistry & SyncTargetHandler bindings
-│   └── routes.php                  # Custom versioned /api/v1/* and web Route / Group definitions
+│   ├── extension.php                       # Package tier scope (`['profiles' => ['workspace', 'panel']]`)
+│   ├── di.php                              # Yii3 DI, RecordEventListenerRegistry & SyncTargetHandler bindings
+│   └── routes.php                          # Custom versioned /api/v1/* and web Route / Group definitions
 ├── overlay/
-│   ├── Modules/<Domain>/<Module>/  # Custom CRUD/Dynamic modules (Config/module.php + Infrastructure/Sql/*.sql)
+│   ├── Modules/<Tier>/<Pack>/<Module>/     # Custom modules (Config/module.php + Infrastructure/Sql/*.sql)
 │   ├── resources/
-│   │   ├── templates/              # Scoped Twig template overrides resolved before core templates
-│   │   └── translations/{en,pl}/   # Sharded translation packs (<400 lines per file)
-│   └── sql/<tier>/01_*.sql         # Additive declarative DDL reconciled by DeclarativeSchemaSynchronizer
+│   │   ├── templates/                      # Scoped Twig template overrides resolved before core templates
+│   │   └── translations/{en,pl}/           # Sharded translation packs (<400 lines per file)
+│   └── sql/<tier>/01_*.sql                 # Additive DDL reconciled by DeclarativeSchemaSynchronizer
 └── tiers/<custom-tier>/
-    ├── install.php                 # Declarative Tier Profile Contract for Tier 5..N
+    ├── install.php                         # Declarative Tier Profile Contract (INT UNSIGNED id >= 4, t{id}_)
     └── sql/
-        ├── 01_schema.sql           # Base tier tables (<prefix>_mod_users_records, sessions, audit...)
-        ├── 05_modules.sql          # Tier module catalog registrations (>= 10000)
-        └── 06_menu.sql             # Navigation tree for the custom tier
+        ├── 01_schema.sql                   # Base tier tables (<prefix>mod_users_records, sessions, audit...)
+        ├── 05_modules.sql                  # Tier module catalog registrations (origin = 'extension' | 'custom')
+        └── 06_menu.sql                     # Navigation tree for the custom tier
 ```
 
 ---
 
-## 3. Declarative Tier Profile Contract (`Tier 5..N`)
+## 3. Declarative Tier Profile Contract (`config/tiers.php` & `extensions/<slug>/tiers/<tier>/install.php`)
 
-`TierRegistry` automatically discovers both built-in tiers (`profiles/*/install.php`) and extension tiers
-(`extensions/*/tiers/*/install.php`). To add a new isolated business tier (for example, a Vendor Portal at `/vendor`
-with table prefix `v_` and dedicated session cookie `ammonly_vendor_sess`), create
+`TierRegistry` loads all built-in tiers from `config/tiers.php` (`1 = panel / t1_`, `2 = workspace / t2_`,
+`3 = cms / t3_`) and merges any custom tier declared in `config/tiers.php` or
+`extensions/*/tiers/*/install.php` (`INT UNSIGNED` `id >= 1`, unique slug, route, and `t{id}_` prefix — zero hardcoded
+tier-count ceilings). To add a new isolated business tier (for example, a Vendor Portal at `/vendor` with `id = 4`,
+table prefix `t4_`, and dedicated session cookie `ammonly_vendor_sess`), register it in `config/tiers.php` or create
 `extensions/acme-portal/tiers/vendor/install.php`:
 
 ```php
@@ -67,21 +68,21 @@ declare(strict_types=1);
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
-    'id'             => 10,                         // Unique integer tier ID (>= 5; 1..4 are built-in)
+    'id'             => 4,                          // Unique INT UNSIGNED tier ID (1..3 built-in; any unused ID >= 4)
     'name'           => 'vendor',                   // Lowercase slug ([a-z][a-z0-9_-]*)
     'label'          => 'Supplier & Vendor Portal',
     'display_name'   => 'Vendor Portal',
     'icon'           => 'ti ti-truck-delivery',
     'route'          => '/vendor',                  // URL path prefix routed by Nginx / TierResolver
-    'prefix'         => 'v_',                       // Unique SQL table prefix (<prefix>mod_*, <prefix>core_*)
+    'prefix'         => 't4_',                      // Unique SQL table prefix (defaults to 't' . $id . '_')
     'preset'         => 'workload',                 // Workload tier (never initiates upward calls to panel)
     'aliases'        => [],
-    'capabilities'   => ['workload', 'impersonation_target'],
+    'capabilities'   => ['workload', 'company_isolation', 'impersonation_target'],
     'modules'        => ['dashboard', 'documents', 'rfq_bids', 'purchase_confirmations'],
     'description'    => 'Isolated B2B supplier onboarding, RFQ bidding, and delivery scheduling portal',
-    'users_table'    => 'v_mod_users_records',
+    'users_table'    => 't4_mod_users_records',
     'users_module'   => 'users',
-    'session_table'  => 'v_mod_user_sessions',
+    'session_table'  => 't4_mod_user_sessions',
     'session_cookie' => 'ammonly_vendor_sess',
     'sql_dir'        => 'extensions/acme-portal/tiers/vendor/sql',
     'post_install'   => [
@@ -120,9 +121,10 @@ php bin/clear-cache
    orchestration (`panel` pulls outboxes or pushes downward via signed `/api/v1/{tier}/system/*` endpoints;
    workload tiers never query foreign prefixes directly).
 3. **Custom Field Archetypes (`54` Built-In `UITypes`, `UiTypeRegistry` & `UiTypeProviderManifestInterface`)**:
-   Beyond the `54` built-in `UITypes` (`1001..9001`), register custom UiTypes using unique machine `name` identity
-   (surrogate primary keys in `*_core_uitype_records` are allocated at `>= 10,000` with `owner_module` ownership
-   protection): declare metadata in the module manifest (`UiTypeProviderManifestInterface::getUiTypes()`) and register
+   Beyond the `54` built-in `UITypes` (`UiTypeId` `1001..9001`), register custom UiTypes using unique machine `name`
+   identity (`AUTO_INCREMENT` primary keys in `*_core_uitype_records` protected via `origin = 'extension' | 'custom'`
+   and `owner_module` ownership protection): declare metadata in the module manifest
+   (`UiTypeProviderManifestInterface::getUiTypes()`) and register
    the runtime `UiTypeDefinitionInterface` under `'engine.uitype_definitions'` in `Config/di.php` (aggregated across
    extensions and built from the DI container). DB-only custom UiTypes without a registered validator fail closed
    at validation time. Form templates are resolved via `uitype_form_template(field)`; search template resolution
@@ -136,11 +138,11 @@ php bin/clear-cache
 5. **Custom Web & `/api/v1/*` Routes (`extensions/<slug>/Config/routes.php`)**:
    Return a list of `Yiisoft\Router\Route` / `Group` objects (with unique `->name(...)` identifiers across core and
    extensions) loaded in `release` -> `<slug>` -> `custom` cascade order:
-   - **Tier Scoping & Storefront Safety**: Package-level `Config/di.php` and `Config/routes.php` MUST declare
-     `Config/extension.php` (or module-level `Config/module.php`) returning a non-empty `['profiles' => ['crm']]`
-     list (discovery fails closed on all tiers, including `shop`, when missing or empty), and attach
+   - **Tier Scoping & CMS Guest-Plane Safety**: Package-level `Config/di.php` and `Config/routes.php` MUST declare
+     `Config/extension.php` (or module-level `Config/module.php`) returning a non-empty `['profiles' => ['workspace']]`
+     list (discovery fails closed on all tiers, including `cms`, when missing or empty), and attach
      `AuthenticatedOnlyMiddleware::class` to private web routes so administrative endpoints are never exposed to
-     guests on `shop`.
+     guests on `cms`.
    - **Controllers & Public Webhooks**: Register custom controllers in `Config/di.php` (especially classes under
      `App\Modules\*`; standalone controllers may also use `App\Custom\*`). Inbound partner webhooks without API tokens
      run on `/api/v1/integrations/<slug>` (`64 KB` Guest-plane cap) only when explicitly allowlisted in
@@ -154,7 +156,7 @@ php bin/clear-cache
      **fail-closed** (exceptions abort bootstrap instead of dropping lock policies).
    - `getSecurityFallbackProvider(): ?object` — **fail-closed** (exceptions propagate).
    - `getRecordLifecycleHooks(PDO $pdo, string $tablePrefix): list<RecordLifecycleHookInterface>`
-   - `getDomainActionHandlers(?PDO $pdo, string $tablePrefix, ?UniversalCrudServiceInterface $crud, ?PermissionGuard $guard)`
+   - `getDomainActionHandlers(?PDO $pdo, string $prefix, ?UniversalCrudServiceInterface $crud, ?PermissionGuard $guard)`
      — returns `list<DomainActionHandlerInterface>`
    - `getWidgetRenderers(PDO $pdo, string $tablePrefix): list<WidgetRendererInterface>`
    - `getRouteDispatchers(BootstrapRouteDispatcher $d): list<ModuleRouteDispatcherInterface>`
@@ -164,4 +166,4 @@ php bin/clear-cache
    Non-security hooks log exceptions via `error_log()` and continue loading remaining extensions.
 7. **AI Builder Playbooks**:
    See `AGENTS.md` and `.agents/skills/*/SKILL.md` for step-by-step templates covering modules, fields, CBAC profiles,
-   workflows, PDF/email templates, storefront blocks, and cluster deployment.
+   workflows, PDF/email templates, CMS & E-Commerce blocks, and cluster deployment.

@@ -48,13 +48,17 @@ final readonly class UserInstance
      */
     public static function fromRow(array $row): self
     {
+        $isActive = array_key_exists('special_access', $row)
+            ? ((int) $row['special_access'] === 1)
+            : (bool) ($row['is_active'] ?? true);
+
         return new self(
             (int) ($row['id'] ?? 0),
             (string) ($row['name'] ?? ''),
             (string) ($row['environment'] ?? 'production'),
             (string) ($row['api_base_url'] ?? ''),
             (string) ($row['api_bearer_token'] ?? ''),
-            (bool) ($row['is_active'] ?? true),
+            $isActive,
             isset($row['description']) ? (string) $row['description'] : null
         );
     }

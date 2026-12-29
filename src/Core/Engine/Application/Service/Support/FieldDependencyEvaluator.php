@@ -10,9 +10,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Model\FieldMetadata;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Repository\EngineRecordCompanionStructureRepositoryInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineRecordCompanionStructureRepository;
+use App\Core\RecordView\Application\Service\RecordViewBlockCustomizationService;
 use PDO;
-use PDOException;
 
 /**
  * Loads and evaluates declarative `{prefix}core_field_dependencies` and
@@ -26,16 +28,22 @@ final class FieldDependencyEvaluator
      *     picklist_dependencies: list<array<string, mixed>>
      * }
      */
-    public static function loadForModule(?PDO $pdo, string $tablePrefix, int $moduleId, string $moduleName): array
-    {
-        if ($pdo === null || $tablePrefix === '' || !SqlIdentifierValidator::isValid($tablePrefix)) {
+    public static function loadForModule(
+        PDO|EngineRecordCompanionStructureRepositoryInterface|null $pdo,
+        string $tablePrefix,
+        int $moduleId,
+        string $moduleName,
+    ): array {
+        $repo = self::resolveRepository($pdo);
+        if ($repo === null || $tablePrefix === '' || !SqlIdentifierValidator::isValid($tablePrefix)) {
             return ['field_dependencies' => [], 'picklist_dependencies' => []];
         }
         $fTbl = $tablePrefix . 'core_field_dependencies';
         $pTbl = $tablePrefix . 'core_picklist_dependencies';
+
         return [
-            'field_dependencies'    => self::queryRules($pdo, $fTbl, $moduleId, $moduleName),
-            'picklist_dependencies' => self::queryRules($pdo, $pTbl, $moduleId, $moduleName),
+            'field_dependencies'    => $repo->fetchModuleDependencyRules($fTbl, $moduleId, $moduleName),
+            'picklist_dependencies' => $repo->fetchModuleDependencyRules($pTbl, $moduleId, $moduleName),
         ];
     }
 
@@ -52,20 +60,24 @@ final class FieldDependencyEvaluator
         string $tablePrefix,
         int $moduleId,
         string $moduleName,
-        ?\App\Core\Engine\Domain\Model\PermissionContext $context = null,
+        ?PermissionContext $context = null,
         ?string $level = null,
     ): array {
         $pdo = $connection instanceof PDO ? $connection : null;
-        $deps = self::loadForModule($pdo, $tablePrefix, $moduleId, $moduleName);
-        $createPrefs = (new \App\Core\RecordView\Application\Service\RecordViewBlockCustomizationService(
+        $repo = $connection instanceof EngineRecordCompanionStructureRepositoryInterface
+            ? $connection
+            : self::resolveRepository($pdo);
+        $deps = self::loadForModule($repo, $tablePrefix, $moduleId, $moduleName);
+        $createPrefs = (new RecordViewBlockCustomizationService(
             $pdo,
             null,
             $tablePrefix
         ))->resolveCreateFormPreferences($moduleName, $context, $level);
+
         return [
             'field_dependencies'    => $deps['field_dependencies'],
             'picklist_dependencies' => $deps['picklist_dependencies'],
-            'has_pdf_templates'     => self::hasActivePdfTemplates($pdo, $tablePrefix, $moduleName),
+            'has_pdf_templates'     => $repo !== null && $repo->hasActiveModulePdfTemplates($tablePrefix, $moduleName),
             'create_view_prefs'     => $createPrefs,
         ];
     }
@@ -78,7 +90,7 @@ final class FieldDependencyEvaluator
      * @return array<string, string>
      */
     public static function validatePayload(
-        PDO $pdo,
+        PDO|EngineRecordCompanionStructureRepositoryInterface $pdo,
         string $tablePrefix,
         array $moduleScope,
         array $fields,
@@ -294,101 +306,13 @@ final class FieldDependencyEvaluator
             : null;
     }
 
-    private static function hasActivePdfTemplates(?PDO $pdo, string $tablePrefix, string $moduleName): bool
-    {
-        $valid = $pdo !== null && $tablePrefix !== '' && $moduleName !== ''
-            && SqlIdentifierValidator::isValid($tablePrefix);
-        if (!$valid) {
-            return false;
+    private static function resolveRepository(
+        PDO|EngineRecordCompanionStructureRepositoryInterface|null $pdo,
+    ): ?EngineRecordCompanionStructureRepositoryInterface {
+        if ($pdo instanceof EngineRecordCompanionStructureRepositoryInterface) {
+            return $pdo;
         }
 
-        return self::tableHasActiveModulePdf($pdo, $tablePrefix . 'mod_pdf_template_records', $moduleName);
-    }
-
-    private static function tableHasActiveModulePdf(PDO $pdo, string $tbl, string $moduleName): bool
-    {
-        $cols = SqlTableSchemaHelper::getTableColumns($pdo, $tbl);
-        $modCol = null;
-        if (isset($cols['target_module'])) {
-            $modCol = 'target_module';
-        } elseif (isset($cols['module_name'])) {
-            $modCol = 'module_name';
-        }
-        if ($modCol === null) {
-            return false;
-        }
-        $where = [SqlIdentifierValidator::quote($modCol) . ' = :mod'];
-        if (isset($cols['status'])) {
-            $where[] = "`status` = 'active'";
-        }
-        if (isset($cols['is_active'])) {
-            $where[] = '`is_active` = 1';
-        }
-        if (isset($cols['special_access'])) {
-            $where[] = '`special_access` = 1';
-        }
-        try {
-            $sql = 'SELECT 1 FROM ' . SqlIdentifierValidator::quote($tbl)
-                . ' WHERE ' . implode(' AND ', $where) . ' LIMIT 1';
-            $stmt = $pdo->prepare($sql);
-            $stmt->execute([':mod' => $moduleName]);
-            return $stmt->fetchColumn() !== false;
-        } catch (PDOException $e) {
-            error_log('[FieldDependencyEvaluator] Module lookup skipped: ' . $e->getMessage());
-
-            return false;
-        }
-    }
-
-    /** @return list<array<string, mixed>> */
-    private static function queryRules(PDO $pdo, string $table, int $moduleId, string $moduleName): array
-    {
-        $cols = SqlIdentifierValidator::isValid($table) ? SqlTableSchemaHelper::getTableColumns($pdo, $table) : [];
-        if ($cols === []) {
-            return [];
-        }
-        [$whereSql, $params] = self::buildRulesWhere($cols, $moduleId, $moduleName);
-        $orderSql = isset($cols['id']) ? ' ORDER BY `id` ASC' : '';
-        $colList = implode(', ', array_map(SqlIdentifierValidator::quote(...), array_keys($cols)));
-        $quotedTable = SqlIdentifierValidator::quote($table);
-
-        try {
-            $stmt = $pdo->prepare("SELECT {$colList} FROM {$quotedTable}{$whereSql}{$orderSql} LIMIT 500");
-            $stmt->execute($params);
-            /** @var list<array<string, mixed>> */
-            return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
-        } catch (PDOException $e) {
-            error_log('[FieldDependencyEvaluator] Rule query skipped: ' . $e->getMessage());
-
-            return [];
-        }
-    }
-
-    /**
-     * @param array<string, mixed> $cols
-     * @return array{0: string, 1: array<string, int|string>}
-     */
-    private static function buildRulesWhere(array $cols, int $moduleId, string $moduleName): array
-    {
-        $whereParts = [];
-        $params = [];
-        if (isset($cols['module_id'], $cols['module_name']) && $moduleId > 0 && $moduleName !== '') {
-            $whereParts[] = '(`module_id` = :mid OR `module_name` = :mname)';
-            $params = [':mid' => $moduleId, ':mname' => $moduleName];
-        } elseif (isset($cols['module_id']) && $moduleId > 0) {
-            $whereParts[] = '`module_id` = :mid';
-            $params[':mid'] = $moduleId;
-        } elseif (isset($cols['module_name']) && $moduleName !== '') {
-            $whereParts[] = '`module_name` = :mname';
-            $params[':mname'] = $moduleName;
-        }
-        if (isset($cols['is_active'])) {
-            $whereParts[] = '`is_active` = 1';
-        }
-        if (isset($cols['special_access'])) {
-            $whereParts[] = '`special_access` = 1';
-        }
-
-        return [$whereParts !== [] ? (' WHERE ' . implode(' AND ', $whereParts)) : '', $params];
+        return $pdo instanceof PDO ? new SqlEngineRecordCompanionStructureRepository($pdo) : null;
     }
 }

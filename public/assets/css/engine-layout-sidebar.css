@@ -79,7 +79,7 @@
     }
 
     aside.navbar-vertical #sidebar-menu::-webkit-scrollbar-thumb:hover {
-        background-color: var(--tblr-secondary-color, #64748b);
+        background-color: var(--tblr-secondary-color);
     }
 
     /* Sidebar Navigation Links & Submenu Items: Aligned icon positions */
@@ -172,7 +172,7 @@
         padding-inline-start: calc(var(--density-menu-padding-x, 0.5rem) + 0.5rem);
         min-height: var(--density-submenu-min-height, 1.8125rem);
         font-size: var(--density-menu-font-size, 0.84375rem);
-        color: var(--tblr-secondary-color, #64748b);
+        color: var(--tblr-secondary-color);
     }
 
     aside.navbar-vertical .dropdown-menu .dropdown-item:hover,
@@ -341,12 +341,8 @@
         display: none;
     }
 
-    html.sidebar-collapsed aside.navbar-vertical .dropdown-menu,
-    body.sidebar-collapsed aside.navbar-vertical .dropdown-menu,
-    html.sidebar-collapsed aside.navbar-vertical .dropdown-menu-columns,
-    body.sidebar-collapsed aside.navbar-vertical .dropdown-menu-columns,
-    html.sidebar-collapsed aside.navbar-vertical .dropdown-menu-column,
-    body.sidebar-collapsed aside.navbar-vertical .dropdown-menu-column {
+    :is(html.sidebar-collapsed, body.sidebar-collapsed) aside.navbar-vertical
+    :is(.dropdown-menu, .dropdown-menu-columns, .dropdown-menu-column) {
         position: static;
         float: none;
         min-width: 0;
@@ -361,12 +357,8 @@
     }
 
     /* Stack bottom controls vertically in Mini Sidebar */
-    html.sidebar-collapsed aside.navbar-vertical #sidebar-bottom-controls,
-    body.sidebar-collapsed aside.navbar-vertical #sidebar-bottom-controls,
-    html.sidebar-collapsed aside.navbar-vertical .sidebar-bottom-left,
-    body.sidebar-collapsed aside.navbar-vertical .sidebar-bottom-left,
-    html.sidebar-collapsed aside.navbar-vertical .sidebar-bottom-right,
-    body.sidebar-collapsed aside.navbar-vertical .sidebar-bottom-right {
+    :is(html.sidebar-collapsed, body.sidebar-collapsed) aside.navbar-vertical
+    :is(#sidebar-bottom-controls, .sidebar-bottom-left, .sidebar-bottom-right) {
         margin: 0;
         width: 100%;
         display: flex;

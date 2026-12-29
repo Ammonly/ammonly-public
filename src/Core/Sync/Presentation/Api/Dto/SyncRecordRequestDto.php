@@ -35,7 +35,7 @@ final readonly class SyncRecordRequestDto
         #[Required(message: 'Source tier is required.')]
         #[Regex(self::IDENTIFIER_PATTERN, message: 'Source tier contains invalid characters.')]
         #[Callback([self::class, 'validateSourceTier'])]
-        public string $sourceTier = 'crm',
+        public string $sourceTier = 'workspace',
         #[Required(message: 'Module name is required.')]
         #[Length(min: 2, max: 64)]
         #[Regex(
@@ -61,7 +61,7 @@ final readonly class SyncRecordRequestDto
     public static function fromArray(array $data): self
     {
         return new self(
-            sourceTier: (string) ($data['source_tier'] ?? ($data['sourceTier'] ?? 'crm')),
+            sourceTier: (string) ($data['source_tier'] ?? ($data['sourceTier'] ?? 'workspace')),
             module: (string) ($data['module'] ?? 'tickets'),
             recordId: (int) ($data['record_id'] ?? ($data['recordId'] ?? 0)),
             profileId: isset($data['profile_id']) ? (int) $data['profile_id'] : null,

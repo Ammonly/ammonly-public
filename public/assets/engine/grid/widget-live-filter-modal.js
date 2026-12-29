@@ -139,7 +139,7 @@
             const res = await globalThis.AmmonlyApiClient.raw(
                 `${prefixAppUrl(modalState.apiEndpoint)}?${params.toString()}`, {
                 ...(activeTier ? { tier: activeTier } : {}),
-                headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
+                headers: { Accept: "application/json" },
             });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const json = await res.json();
@@ -288,7 +288,7 @@
         if (!p.modName || !p.label || Object.keys(p.cleanFilters).length === 0) return;
         const submitBtn = document.getElementById("btn-submit-save-column-filter");
         if (submitBtn) submitBtn.disabled = true;
-        const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content")
+        const csrf = (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "")
             || formEl?.querySelector('input[name="_csrf"]')?.value || "";
         const url = prefixAppUrl(
             withTierParam(`/api/v1/engine/${encodeURIComponent(p.modName)}/filters/save-from-columns`)

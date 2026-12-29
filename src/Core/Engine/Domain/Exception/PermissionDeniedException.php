@@ -9,7 +9,6 @@ namespace App\Core\Engine\Domain\Exception;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use RuntimeException;
-use Yiisoft\FriendlyException\FriendlyExceptionInterface;
 
 /**
  * Permission Denied Domain Exception.
@@ -19,7 +18,7 @@ use Yiisoft\FriendlyException\FriendlyExceptionInterface;
  *
  * @package App\Core\Engine\Domain\Exception
  */
-class PermissionDeniedException extends RuntimeException implements FriendlyExceptionInterface
+class PermissionDeniedException extends RuntimeException
 {
     /**
      * Creates a superuser-required exception for a module.
@@ -49,7 +48,7 @@ class PermissionDeniedException extends RuntimeException implements FriendlyExce
     }
 
     /**
-     * {@inheritdoc}
+     * Returns a human-readable CBAC exception title.
      */
     public function getName(): string
     {
@@ -57,7 +56,7 @@ class PermissionDeniedException extends RuntimeException implements FriendlyExce
     }
 
     /**
-     * {@inheritdoc}
+     * Returns remediation guidance across the four CBAC pillars.
      */
     public function getSolution(): string
     {

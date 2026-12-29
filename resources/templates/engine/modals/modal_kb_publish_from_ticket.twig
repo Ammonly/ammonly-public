@@ -1,10 +1,10 @@
 {# For full copyright and license information, please see the LICENSE.md file. #}
 {#
- # Publish Ticket to Knowledge Base Modal Template
- #
- # @var int                  ticket_id
- # @var array<string, mixed> ticket
- #}
+  @file resources/templates/engine/modals/modal_kb_publish_from_ticket.twig
+  @description Publish ticket solution to Knowledge Base modal template.
+  @var int                  ticket_id
+  @var array<string, mixed> ticket
+#}
 {% set t = ticket|default({}) %}
 <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
     <div class="modal-content border">

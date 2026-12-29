@@ -11,7 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Assistant\Presentation\Api\AiCopilotApiController;
 use App\Core\Assistant\Presentation\Api\McpDiscoveryAndRpcController;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Modules\Integrations\Presentation\Api\IntegrationsDiagnosticApiController;
+use App\Modules\Panel\Automation\Integrations\Presentation\Api\IntegrationsDiagnosticApiController;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;

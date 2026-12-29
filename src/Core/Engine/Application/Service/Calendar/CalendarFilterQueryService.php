@@ -14,7 +14,8 @@ use App\Core\Engine\Application\Service\CalendarEventFormatter;
 use App\Core\Engine\Application\Service\RelatedWorkTimeService;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Engine\Domain\Repository\EngineCalendarQueryRepositoryInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineCalendarQueryRepository;
 use PDO;
 
 /**
@@ -46,6 +47,7 @@ final readonly class CalendarFilterQueryService
         private CalendarAccessScopeGuard $scopeGuard,
         private RelatedWorkTimeService $workTimeService,
         private CalendarEventFormatter $formatter,
+        private ?EngineCalendarQueryRepositoryInterface $calendarRepository = null,
     ) {
     }
 
@@ -154,24 +156,9 @@ final readonly class CalendarFilterQueryService
     /** @return list<int> */
     private function resolveTeamMemberUserIds(PDO $pdo, string $prefix, PermissionContext $context): array
     {
-        $actorId = (int) $context->actorUserId;
-        $ids = $actorId > 0 ? [$actorId] : [];
-        $relTable = "{$prefix}rel_users_structure";
-        if (SqlTableSchemaHelper::getTableColumns($pdo, $relTable) !== [] && $actorId > 0) {
-            $safeRel = SqlIdentifierValidator::quote($relTable);
-            $sql = "SELECT DISTINCT `r2`.`user_id` FROM {$safeRel} `r1` "
-                . "INNER JOIN {$safeRel} `r2` ON `r2`.`structure_id` = `r1`.`structure_id` "
-                . 'WHERE `r1`.`user_id` = :actor_uid LIMIT 500';
-            $stmt = $pdo->prepare($sql);
-            $stmt->execute([':actor_uid' => $actorId]);
-            foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $peerId) {
-                if ((int) $peerId > 0) {
-                    $ids[] = (int) $peerId;
-                }
-            }
-        }
+        $repo = $this->calendarRepository ?? new SqlEngineCalendarQueryRepository($pdo);
 
-        return array_values(array_unique($ids));
+        return $repo->findTeamMemberUserIds($prefix, (int) $context->actorUserId);
     }
 
     /**

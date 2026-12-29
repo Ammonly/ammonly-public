@@ -187,9 +187,14 @@
         btn.title = __t("Calendar Filters");
         btn.setAttribute("aria-label", __t("Calendar Filters"));
         const iconCls = isLeft ? "bi-layout-sidebar-inset" : "bi-layout-sidebar-inset-reverse";
-        btn.innerHTML = `<i class="bi ${iconCls} me-1" aria-hidden="true"></i>`
-            + `<span class="badge bg-primary text-white rounded-pill ms-1 d-none" `
-            + `id="calendar-toolbar-filter-badge-${moduleName}">0</span>`;
+        const dom = globalThis.AmmonlyDom;
+        dom.setChildren(btn, [
+            dom.icon(`bi ${iconCls} me-1`),
+            dom.el("span", {
+                className: "badge bg-primary text-white rounded-pill ms-1 d-none",
+                id: `calendar-toolbar-filter-badge-${moduleName}`,
+            }, ["0"]),
+        ]);
         btn.addEventListener("click", () => togglePlugin(moduleName));
         if (!isLeft && typeof targetGroup.appendChild === "function") {
             targetGroup.appendChild(btn);

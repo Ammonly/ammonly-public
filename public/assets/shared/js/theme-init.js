@@ -7,12 +7,11 @@
  * @module ThemeInit
  * @description Runs synchronously in <head> before page render to strictly validate and isolate
  *              the 5 UI preferences (ui_theme, theme_mode, locale, ui_mode, font_size) per tier
- *              (panel, helpdesk, crm, shop) across both subdomain and subfolder deployments.
+ *              using the SSR `data-ammonly-tiers` contract across subdomain and subfolder deployments.
  */
 (function () {
     "use strict";
 
-    const BASELINE_TIERS = Object.freeze(["panel", "helpdesk", "crm", "shop"]);
     const TIER_SLUG_RE = /^[a-z][a-z0-9_-]{1,31}$/;
     const ALLOWED_THEMES = Object.freeze(["tabler", "wcag"]);
     const ALLOWED_MODES = Object.freeze(["light", "dark"]);
@@ -24,45 +23,49 @@
     const isSecure = globalThis.location?.protocol === "https:";
     const secureAttr = isSecure ? "; Secure" : "";
 
-    const isRegisteredSlug = function (slug) {
-        if (!TIER_SLUG_RE.test(slug)) {
-            return false;
-        }
-        if (BASELINE_TIERS.includes(slug)) {
-            return true;
-        }
-        const ssrMarked = root.getAttribute("data-registered-tier") === "1"
-            || root.dataset?.registeredTier === "1";
-        const bodyTier = (document.body?.dataset?.appTier || "").toLowerCase();
-        return (ssrMarked && (root.getAttribute("data-tier") || "").toLowerCase() === slug)
-            || (bodyTier !== "" && bodyTier === slug);
-    };
+    function parseHeadContractJson(raw) {
+        if (!raw) return null;
+        try { return JSON.parse(raw); } catch (err) { globalThis.AmmonlyDebug?.(err); return null; }
+    }
+
+    function readHeadTierCatalog() {
+        const slugs = new Set();
+        const addIfValid = (val) => {
+            const s = String(val || "").trim().toLowerCase();
+            if (TIER_SLUG_RE.test(s)) { slugs.add(s); return s; }
+            return "";
+        };
+        const parsed = parseHeadContractJson(root.getAttribute("data-ammonly-tiers") || root.dataset?.ammonlyTiers);
+        const tiersObj = (parsed?.tiers && typeof parsed.tiers === "object") ? parsed.tiers : {};
+        for (const [k, item] of Object.entries(tiersObj)) addIfValid(item?.slug || k);
+        const contractActive = addIfValid(parsed?.active?.slug);
+        addIfValid(root.getAttribute("data-tier") || root.dataset?.tier);
+        addIfValid(document.body?.dataset?.appTier);
+        return { slugs, contractActive, hasContract: slugs.size > 0 };
+    }
+
+    const headCatalog = readHeadTierCatalog();
 
     const resolveActiveTier = function () {
-        const attrTier = (root.getAttribute("data-tier") || "").toLowerCase();
-        if (isRegisteredSlug(attrTier)) {
-            return attrTier;
-        }
+        const attrTier = (root.getAttribute("data-tier") || root.dataset?.tier || "").trim().toLowerCase();
+        if (TIER_SLUG_RE.test(attrTier)) return attrTier;
+        if (headCatalog.contractActive) return headCatalog.contractActive;
         const path = globalThis.location?.pathname || "";
         const firstSeg = path.replace(/^\/+/, "").split("/")[0].toLowerCase();
-        if (isRegisteredSlug(firstSeg)) {
+        if (TIER_SLUG_RE.test(firstSeg) && (!headCatalog.hasContract || headCatalog.slugs.has(firstSeg))) {
             return firstSeg;
         }
         const host = (globalThis.location?.hostname || "").toLowerCase();
-        for (let i = 0; i < BASELINE_TIERS.length; i++) {
-            const t = BASELINE_TIERS[i];
-            if (host.startsWith(t + ".") || host.includes("." + t + ".")) {
-                return t;
-            }
+        for (const t of headCatalog.slugs) {
+            if (host.startsWith(t + ".") || host.includes("." + t + ".")) return t;
         }
         return "panel";
     };
 
     const activeTier = resolveActiveTier();
     root.setAttribute("data-tier", activeTier);
-    const knownTiers = BASELINE_TIERS.includes(activeTier)
-        ? BASELINE_TIERS
-        : Object.freeze([...BASELINE_TIERS, activeTier]);
+    headCatalog.slugs.add(activeTier);
+    const knownTiers = Object.freeze(Array.from(headCatalog.slugs));
 
     const tierKey = function (shortKey, tier) {
         const targetTier = tier && knownTiers.includes(tier) ? tier : activeTier;
@@ -259,7 +262,7 @@
     const storedLocale = readStrictStorage("locale", ALLOWED_LOCALES);
     const resolvedLocale = ALLOWED_LOCALES.includes(ssrLocale)
         ? ssrLocale
-        : (cookieLocale || storedLocale || "pl");
+        : (cookieLocale || storedLocale || "en");
     root.setAttribute("lang", resolvedLocale);
     writeStrictStorageAndCookie("locale", resolvedLocale, ALLOWED_LOCALES);
 

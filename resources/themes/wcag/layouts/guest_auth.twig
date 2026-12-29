@@ -5,9 +5,20 @@
   @description Pure position-driven Architectural WCAG 2.2 AAA guest authentication shell.
 #}
 <!DOCTYPE html>
-<html lang="{{ current_locale|default('pl')|e('html_attr') }}"
-      data-tier="{{ active_tier|default(app_profile|default(''))|e('html_attr') }}"
+{% set guest_tier_val = active_tier|default(app_profile|default('')) %}
+{% set guest_tiers_map = (admin_all_tiers() ?? [])|map(t => {
+    'slug': t.value, 'id': t.tierId(), 'prefix': t.prefix(), 'basePath': t.route(),
+    'folder': t.folderName(), 'label': t.displayName(), 'icon': t.iconClass(), 'capabilities': t.capabilities()
+})|index_by('slug') %}
+{% set guest_active_meta = (guest_tiers_map[guest_tier_val]|default({
+    'slug': guest_tier_val, 'id': 0, 'prefix': '', 'basePath': base_path ?? '',
+    'folder': guest_tier_val, 'label': guest_tier_val|capitalize, 'icon': 'bi bi-layers', 'capabilities': []
+}))|merge({'basePath': base_path ?? (guest_tiers_map[guest_tier_val].basePath|default(''))}) %}
+{% set guest_tier_contract = {'active': guest_active_meta, 'tiers': guest_tiers_map} %}
+<html lang="{{ current_locale|default('en')|e('html_attr') }}"
+      data-tier="{{ guest_tier_val|e('html_attr') }}"
       data-registered-tier="1"
+      data-ammonly-tiers='{{ guest_tier_contract|json_encode(15)|e("html_attr") }}'
       data-theme="{{ active_theme|default('wcag')|e('html_attr') }}"
       data-bs-theme="{{ active_theme_mode|default('light')|e('html_attr') }}"
       {% if active_theme_mode|default('light') == 'dark' %}data-wcag-contrast="high"{% endif %}
@@ -57,12 +68,13 @@
     {{ csrf_meta()|raw }}
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/error-logger.js') }}" defer></script>
 </head>
-{% set runtimeTierVal = active_tier|default(app_profile|default('')) %}
+{% set runtimeTierVal = guest_tier_val %}
 <body id="wcag-app"
       class="d-flex flex-column auth-body-container min-vh-100 position-relative theme-wcag ui-mode-{{ safeUserMode }}"
       hx-headers='{"X-CSRF-Token": "{{ csrf_token() }}", "X-App-Tier": "{{ runtimeTierVal|e('js') }}"}'
       data-app-tier="{{ runtimeTierVal|e('html_attr') }}"
-      data-base-path="{{ base_path|default('')|e('html_attr') }}"
+      data-ammonly-tiers='{{ guest_tier_contract|json_encode(15)|e("html_attr") }}'
+      data-base-path="{{ (base_path ?? '')|e('html_attr') }}"
       data-theme="wcag"
       data-device="{{ safeUserMode }}"
       data-app-env="{{ app_env|default('prod')|e('html_attr') }}"
@@ -101,17 +113,17 @@
             {{ render_plugin(
                 'ui_guest_accessibility_controls',
                 {'position_code': 'topbar'},
-                'App\\Modules\\Admin\\ViewTemplates\\Presentation\\Block\\AccessibilityControlsPluginBlock'
+                'App\\Modules\\Panel\\System\\ViewTemplates\\Presentation\\Block\\AccessibilityControlsPluginBlock'
             ) }}
             {{ render_plugin(
                 'ui_guest_template_switcher',
                 {'position_code': 'topbar'},
-                'App\\Modules\\Admin\\ViewTemplates\\Presentation\\Block\\GuestTemplateSwitcherPluginBlock'
+                'App\\Modules\\Panel\\System\\ViewTemplates\\Presentation\\Block\\GuestTemplateSwitcherPluginBlock'
             ) }}
             {{ render_plugin(
                 'ui_guest_device_mode',
                 {'position_code': 'topbar'},
-                'App\\Modules\\Admin\\ViewTemplates\\Presentation\\Block\\DeviceModeSwitcherPluginBlock'
+                'App\\Modules\\Panel\\System\\ViewTemplates\\Presentation\\Block\\DeviceModeSwitcherPluginBlock'
             ) }}
         </div>
     </header>
@@ -149,12 +161,20 @@
     <script {{ csp_script_attr() }}
             src="{{ asset('/assets/vendor/bootstrap/bootstrap.bundle.min.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/htmx/htmx.min.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/vendor/floating-ui/floating-ui.core.umd.min.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/vendor/floating-ui/floating-ui.dom.umd.min.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/AmmonlyUtils.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/safe-html-sanitizer.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/AmmonlyDom.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/AmmonlyApiClient.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/csrf-handler.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/safe-redirector.js') }}" defer></script>
-    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/auth-reset.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/theme-toggle.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/themes/wcag/wcag-tools.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/webauthn-passkey.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/auth-reset.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/auth-ux.js') }}" defer></script>
     {% block scripts %}{% endblock %}
     {{ render_position('debug', 'wcag') }}

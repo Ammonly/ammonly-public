@@ -8,6 +8,7 @@ namespace App\Core\Theme;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Theme\Application\Http\UiPreferencesHttpAdapter;
 use App\Core\Theme\Domain\Contract\UiPreferencesContract;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Session\SessionInterface;
@@ -46,7 +47,7 @@ final class ThemeContext implements ThemeContextInterface
      */
     public function getActiveTheme(): string
     {
-        $tier = UiPreferencesContract::resolveTier($this->request, $this->session);
+        $tier = UiPreferencesHttpAdapter::resolveTier($this->request, $this->session);
         $query = $this->request?->getQueryParams() ?? [];
         $cookies = $this->request?->getCookieParams() ?? [];
         $queryTheme = $query['theme'] ?? ($query['ui_theme'] ?? null);
@@ -76,7 +77,7 @@ final class ThemeContext implements ThemeContextInterface
      */
     public function getActiveVersion(): string
     {
-        $tier = UiPreferencesContract::resolveTier($this->request, $this->session);
+        $tier = UiPreferencesHttpAdapter::resolveTier($this->request, $this->session);
         $query = $this->request?->getQueryParams() ?? [];
         $cookies = $this->request?->getCookieParams() ?? [];
         $queryVersion = $query['device'] ?? ($query['ui_mode'] ?? null);
@@ -106,7 +107,7 @@ final class ThemeContext implements ThemeContextInterface
      */
     public function getActiveThemeMode(): string
     {
-        $tier = UiPreferencesContract::resolveTier($this->request, $this->session);
+        $tier = UiPreferencesHttpAdapter::resolveTier($this->request, $this->session);
         $query = $this->request?->getQueryParams() ?? [];
         $cookies = $this->request?->getCookieParams() ?? [];
         $queryMode = $query['theme_mode'] ?? null;
@@ -136,7 +137,7 @@ final class ThemeContext implements ThemeContextInterface
      */
     public function getActiveFontSize(): string
     {
-        $tier = UiPreferencesContract::resolveTier($this->request, $this->session);
+        $tier = UiPreferencesHttpAdapter::resolveTier($this->request, $this->session);
         $query = $this->request?->getQueryParams() ?? [];
         $cookies = $this->request?->getCookieParams() ?? [];
         $queryFont = $query['font_size'] ?? null;

@@ -149,4 +149,49 @@ return [
     'An error occurred while saving payment allocations.' => 'An error occurred while saving payment allocations.',
     'Could not load settleable documents.' => 'Could not load settleable documents.',
     'An error occurred while loading settleable documents.' => 'An error occurred while loading settleable documents.',
+    'r360_filter_calls' => 'Phone Calls',
+    'r360_no_filtered_timeline_entries' => 'No entries recorded in this channel yet.',
+    'r360_no_call_timeline_entries' => 'No phone calls recorded yet.',
+    'r360_toggle_table_controls' => 'Toggle column headers, sorting & quick search',
+    'r360_block_show_controls_label' => 'Show column headers, sorting & quick search in block',
+    'r360_rel_quick_search_placeholder' => 'Quick filter...',
+    'r360_rel_clear_search' => 'Clear search',
+    'r360_rel_sort_by' => 'Sort by',
+    'r360_rel_no_search_matches' => 'No records match the search query.',
+    'r360_open_relation_modal' => 'Open full list in modal',
+    'r360_open_module_view' => 'Open module view',
+    'r360_rel_modal_search_placeholder' => 'Search related records...',
+    'Preferences' => 'Preferences',
+    'Auto-Reply' => 'Auto-Reply',
+    'Executed automatically on the mail server upon message delivery.' =>
+        'Executed automatically on the mail server upon message delivery.',
+    'Synchronize Filter Rules' => 'Synchronize Filter Rules',
+    'Replies are sent directly by the mail server upon delivery (zero Cron delay), '
+    . 'with automatic loop and mailing-list protection.' =>
+        'Replies are sent directly by the mail server upon delivery (zero Cron delay), '
+        . 'with automatic loop and mailing-list protection.',
+    'Absence from (optional)' => 'Absence from (optional)',
+    'Absence until (optional)' => 'Absence until (optional)',
+    'Leave dates empty for continuous auto-reply until manually turned off. '
+    . 'When set, the mail server automatically starts and stops replying within this window.' =>
+        'Leave dates empty for continuous auto-reply until manually turned off. '
+        . 'When set, the mail server automatically starts and stops replying within this window.',
+    'Reply interval (days)' => 'Reply interval (days)',
+    'Auto-reply message (HTML / Text)' => 'Auto-reply message (HTML / Text)',
+    'Sent automatically to people emailing this mailbox during your absence' =>
+        'Sent automatically to people emailing this mailbox during your absence',
+    'Synchronize Auto-Reply' => 'Synchronize Auto-Reply',
+    'The absence end date must be later than or equal to the start date.' =>
+        'The absence end date must be later than or equal to the start date.',
+    'This mail server does not support scheduled Sieve vacation dates (RFC 5260).' =>
+        'This mail server does not support scheduled Sieve vacation dates (RFC 5260).',
+    'sieve_vacation_mechanism_note' =>
+        'Requires a mail server with ManageSieve (RFC 5804, TCP port 4190) and the Sieve vacation and '
+        . 'date/relational extensions enabled. Once saved, the configuration is uploaded directly to the mail '
+        . 'server, which sends replies immediately upon message delivery (without Cron jobs), automatically '
+        . 'enforcing the date window, per-sender day interval, and anti-loop protection.',
+    'sieve_filters_mechanism_note' =>
+        'Requires a mail server with ManageSieve (RFC 5804, TCP port 4190) enabled. Once saved, filter rules '
+        . 'execute directly on the mail server upon message delivery—without Cron jobs and even when the webmail '
+        . 'client is closed.',
 ];

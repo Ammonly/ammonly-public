@@ -10,9 +10,9 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Cron\Domain\Contract\CronTaskInterface;
 use App\Core\Database\FallbackPdoResolver;
-use App\Modules\Integrations\Infrastructure\Provider\CertPlWarningListProvider;
-use App\Modules\Integrations\Infrastructure\Security\SsrfProtectionClient;
-use App\Modules\Integrations\Infrastructure\Security\SsrfProtectionClientInterface;
+use App\Modules\Panel\Automation\Integrations\Infrastructure\Provider\CertPlWarningListProvider;
+use App\Modules\Panel\Automation\Integrations\Infrastructure\Security\SsrfProtectionClient;
+use App\Modules\Panel\Automation\Integrations\Infrastructure\Security\SsrfProtectionClientInterface;
 use PDO;
 
 /**

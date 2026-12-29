@@ -17,7 +17,7 @@ use App\Core\Engine\Domain\Service\FieldDefinitionUiTypeValidatorInterface;
 use App\Core\Engine\Domain\Service\PhysicalFieldColumnSynchronizerInterface;
 use App\Core\Search\Application\Service\SearchIndexOptimizer;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository;
+use App\Modules\Panel\Identity\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository;
 use Exception;
 use PDO;
 

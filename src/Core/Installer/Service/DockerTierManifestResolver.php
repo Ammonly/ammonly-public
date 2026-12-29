@@ -14,8 +14,8 @@ use App\Core\Tier\Domain\Model\AppTier;
 use InvalidArgumentException;
 
 /**
- * Discovers core (`profiles/{tier}/install.php`) and extension (`extensions/{ext}/tiers/{tier}/install.php`)
- * tier manifests alongside `AppTier` runtime registrations for Docker, Nginx, and blueprint scoping.
+ * Discovers declarative tiers from `config/tiers.php`, `profiles/{tier}/install.php`,
+ * and `extensions/{ext}/tiers/{tier}/install.php` alongside `AppTier` runtime registrations.
  */
 final class DockerTierManifestResolver implements ResettableCacheInterface
 {
@@ -130,6 +130,13 @@ final class DockerTierManifestResolver implements ResettableCacheInterface
         $dockerStages = $this->discoverDedicatedDockerStages();
         $descriptors = [];
 
+        foreach ($this->collectTiersConfigEntries() as $entry) {
+            $desc = $this->buildDescriptorFromArray($entry, $dockerStages);
+            if ($desc !== null) {
+                $descriptors[$desc->name] = $desc;
+            }
+        }
+
         foreach ($this->collectCoreManifestPaths() as $manifestPath) {
             $desc = $this->loadManifestDescriptor($manifestPath, $dockerStages);
             if ($desc !== null) {
@@ -184,18 +191,45 @@ final class DockerTierManifestResolver implements ResettableCacheInterface
             return $resolved;
         }
 
+        $all = $this->discoverAll();
+        $maxId = 0;
+        foreach ($all as $known) {
+            $maxId = max($maxId, $known->id);
+        }
+        $nextId = $maxId + 1;
         $stages = $this->discoverDedicatedDockerStages();
-        $isPanel = $safe === 'panel';
 
         return new DockerTierDescriptor(
-            id: $isPanel ? 1 : 100,
+            id: $nextId,
             name: $safe,
-            prefix: substr($safe, 0, 1) . '_',
+            prefix: 't' . $nextId . '_',
             routeSegment: $safe,
-            isPanel: $isPanel,
-            usesWorkloadDockerTarget: !$isPanel && !isset($stages[$safe]),
-            mountsExtensions: $safe !== 'shop',
+            isPanel: false,
+            usesWorkloadDockerTarget: !isset($stages[$safe]),
+            mountsExtensions: true,
         );
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function collectTiersConfigEntries(): array
+    {
+        $roots = array_values(array_unique([$this->defaultRepoRoot, $this->rootDir, ...self::$extraRoots]));
+        $entries = [];
+        foreach ($roots as $root) {
+            $file = $root . '/config/tiers.php';
+            if (!is_file($file)) {
+                continue;
+            }
+            $loaded = (static fn(string $p): mixed => include $p)($file);
+            foreach (is_array($loaded) ? $loaded : [] as $key => $item) {
+                if (is_array($item)) {
+                    $item['name'] ??= is_string($key) ? $key : '';
+                    $entries[] = $item;
+                }
+            }
+        }
+
+        return $entries;
     }
 
     /** @return list<string> */
@@ -204,6 +238,9 @@ final class DockerTierManifestResolver implements ResettableCacheInterface
         $roots = array_values(array_unique([$this->defaultRepoRoot, $this->rootDir, ...self::$extraRoots]));
         $paths = [];
         foreach ($roots as $root) {
+            if (is_file($root . '/config/tiers.php')) {
+                continue;
+            }
             foreach (glob($root . '/profiles/*/install.php') ?: [] as $file) {
                 if (is_file($file)) {
                     $paths[] = $file;
@@ -261,35 +298,66 @@ final class DockerTierManifestResolver implements ResettableCacheInterface
         if (!is_array($loaded)) {
             return null;
         }
+        $loaded['name'] ??= basename(dirname($manifestFile));
 
-        $rawName = strtolower(trim((string) ($loaded['name'] ?? basename(dirname($manifestFile)))));
+        return $this->buildDescriptorFromArray($loaded, $dockerStages);
+    }
+
+    /**
+     * @param array<string, mixed> $loaded
+     * @param array<string, true>  $dockerStages
+     */
+    private function buildDescriptorFromArray(array $loaded, array $dockerStages): ?DockerTierDescriptor
+    {
+        $rawName = strtolower(trim((string) ($loaded['name'] ?? '')));
         if (preg_match(self::TIER_IDENTIFIER_REGEX, $rawName) !== 1) {
             return null;
         }
 
-        $id = (int) ($loaded['id'] ?? ($rawName === 'panel' ? 1 : 100));
-        $isPanel = $rawName === 'panel' || $id === 1;
-        $rawPrefix = trim((string) ($loaded['prefix'] ?? (substr($rawName, 0, 1) . '_')));
-        $prefix = rtrim($rawPrefix, '_') . '_';
+        $rawId = is_numeric($loaded['id'] ?? null) ? (int) $loaded['id'] : 1;
+        $id = $rawId >= 1 ? $rawId : 1;
+        $caps = $this->normalizeCapabilities($loaded['capabilities'] ?? []);
+        $preset = strtolower(trim((string) ($loaded['preset'] ?? '')));
+        $isControlPlane = $preset === 'control_plane' || in_array('control_plane', $caps, true) || $id === 1;
+        $defaultPrefix = 't' . $id . '_';
+        $rawPrefix = trim((string) ($loaded['prefix'] ?? $defaultPrefix));
+        $prefix = (rtrim($rawPrefix !== '' ? $rawPrefix : $defaultPrefix, '_') ?: ('t' . $id)) . '_';
         $rawRoute = trim((string) ($loaded['route'] ?? ('/' . $rawName)), "/ \t\n\r\0\x0B");
         $routeSegment = preg_match(self::TIER_IDENTIFIER_REGEX, strtolower($rawRoute)) === 1
             ? strtolower($rawRoute)
             : $rawName;
-        $capabilities = is_array($loaded['capabilities'] ?? null) ? $loaded['capabilities'] : [];
-        $isStorefront = (bool) ($capabilities['storefront'] ?? ($loaded['is_storefront'] ?? ($rawName === 'shop')));
+        $isCms = $preset === 'cms' || in_array('cms', $caps, true);
         $mountsExtensions = array_key_exists('mount_extensions', $loaded)
             ? (bool) $loaded['mount_extensions']
-            : !$isStorefront;
+            : !$isCms;
 
         return new DockerTierDescriptor(
             id: $id,
             name: $rawName,
             prefix: $prefix,
             routeSegment: $routeSegment,
-            isPanel: $isPanel,
-            usesWorkloadDockerTarget: !$isPanel && !isset($dockerStages[$rawName]),
+            isPanel: $isControlPlane,
+            usesWorkloadDockerTarget: !$isControlPlane && !isset($dockerStages[$rawName]),
             mountsExtensions: $mountsExtensions,
         );
+    }
+
+    /** @return list<string> */
+    private function normalizeCapabilities(mixed $raw): array
+    {
+        if (!is_array($raw)) {
+            return [];
+        }
+        $out = [];
+        foreach ($raw as $key => $val) {
+            if (is_string($val) && trim($val) !== '') {
+                $out[] = strtolower(trim($val));
+            } elseif (is_string($key) && (bool) $val) {
+                $out[] = strtolower(trim($key));
+            }
+        }
+
+        return array_values(array_unique($out));
     }
 
     /** @param array<string, true> $dockerStages */
@@ -298,16 +366,16 @@ final class DockerTierManifestResolver implements ResettableCacheInterface
         $name = self::assertSafeTierIdentifier($appTier->profileName());
         $folder = strtolower(trim($appTier->folderName(), '/'));
         $routeSegment = preg_match(self::TIER_IDENTIFIER_REGEX, $folder) === 1 ? $folder : $name;
-        $isPanel = $appTier->isControlPlane();
+        $isControlPlane = $appTier->isControlPlane();
 
         return new DockerTierDescriptor(
             id: $appTier->tierId(),
             name: $name,
             prefix: $appTier->prefix(),
             routeSegment: $routeSegment,
-            isPanel: $isPanel,
-            usesWorkloadDockerTarget: !$isPanel && !isset($dockerStages[$name]),
-            mountsExtensions: $name !== 'shop',
+            isPanel: $isControlPlane,
+            usesWorkloadDockerTarget: !$isControlPlane && !isset($dockerStages[$name]),
+            mountsExtensions: !$appTier->hasCapability('cms'),
         );
     }
 }

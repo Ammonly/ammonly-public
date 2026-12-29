@@ -78,7 +78,7 @@ final readonly class HtmxTicketKbActionsHandler
         $guard = $gw->getGuard();
         $prefix = $gw->resolveActiveTierPrefix($ctx);
         $hdCompanyId = $prefix !== null
-            ? HelpdeskCompanyScopeResolver::resolve($guard, $ctx, $prefix, self::MODULE_KB)
+            ? CompanyIsolationScopeResolver::resolve($guard, $ctx, $prefix, self::MODULE_KB)
             : false;
         $canSearch = $prefix !== null
             && $ctx->isAuthenticated()
@@ -157,7 +157,7 @@ final readonly class HtmxTicketKbActionsHandler
         $prefix = $gw->resolveActiveTierPrefix($ctx);
         $ticketsTable = $prefix !== null ? $gw->resolveTicketsTable($prefix) : null;
         $hdCompanyId = $prefix !== null
-            ? HelpdeskCompanyScopeResolver::resolve($guard, $ctx, $prefix, self::MODULE_TICKETS)
+            ? CompanyIsolationScopeResolver::resolve($guard, $ctx, $prefix, self::MODULE_TICKETS)
             : false;
         $canPub = $prefix !== null
             && $ticketsTable !== null
@@ -225,7 +225,7 @@ final readonly class HtmxTicketKbActionsHandler
         $guard = $gw->getGuard();
         $prefix = $gw->resolveActiveTierPrefix($ctx);
         $hdCompanyId = $prefix !== null
-            ? HelpdeskCompanyScopeResolver::resolve($guard, $ctx, $prefix, self::MODULE_KB)
+            ? CompanyIsolationScopeResolver::resolve($guard, $ctx, $prefix, self::MODULE_KB)
             : false;
         $canVote = $prefix !== null
             && $ctx->isAuthenticated()

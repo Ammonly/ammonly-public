@@ -4,7 +4,7 @@
 
 /**
  * @file public/assets/modules/categories/categories-tree-manager.js
- * @description Interactive drag-and-drop Category Tree Manager for `categories` (#94) and `shop_categories` (#122).
+ * @description Interactive drag-and-drop Category Tree Manager for `categories` (#94) and `cms_categories` (#122).
  */
 (function () {
     const t = (key, fb) => {
@@ -13,11 +13,7 @@
     };
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     function buildTree(rows) {
         const byId = new Map();
@@ -117,7 +113,6 @@
                 "Content-Type": "application/json",
                 "Accept": "application/json",
                 "X-CSRF-Token": getCsrfToken(),
-                "X-Requested-With": "XMLHttpRequest",
                 ...(cfg.tier ? { "X-Admin-Tier": cfg.tier } : {}),
             },
             body: JSON.stringify(body),

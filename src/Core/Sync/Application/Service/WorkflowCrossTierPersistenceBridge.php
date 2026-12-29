@@ -87,37 +87,6 @@ final class WorkflowCrossTierPersistenceBridge
     }
 
     /** @return list<array<string, mixed>> */
-    public function fetchEligibleCrmCompanies(bool $checkHelpdeskFlag, int $afterId = 0, int $limit = 0): array
-    {
-        return $this->repository->fetchEligibleCrmCompanies($checkHelpdeskFlag, $afterId, $limit);
-    }
-
-    /** @return iterable<int, array<string, mixed>> */
-    public function iterateEligibleCrmCompaniesKeyset(bool $checkHelpdeskFlag, int $batchSize = 500): iterable
-    {
-        $afterId = 0;
-        $safeBatch = max(1, $batchSize);
-        while (true) {
-            $batch = $this->repository->fetchEligibleCrmCompanies($checkHelpdeskFlag, $afterId, $safeBatch);
-            if ($batch === []) {
-                break;
-            }
-            $maxId = $afterId;
-            foreach ($batch as $row) {
-                $rowId = (int) ($row['id'] ?? 0);
-                if ($rowId > $maxId) {
-                    $maxId = $rowId;
-                }
-                yield $row;
-            }
-            if (count($batch) < $safeBatch || $maxId <= $afterId) {
-                break;
-            }
-            $afterId = $maxId;
-        }
-    }
-
-    /** @return list<array<string, mixed>> */
     public function fetchPublicCrmComments(bool $checkInternalFlag, int $afterId = 0, int $limit = 0): array
     {
         return $this->repository->fetchPublicCrmComments($checkInternalFlag, $afterId, $limit);
@@ -208,7 +177,7 @@ final class WorkflowCrossTierPersistenceBridge
      */
     public function computePayloadHash(array $payload): string
     {
-        unset($payload['helpdesk_synced_at'], $payload['updated_at']);
+        unset($payload['updated_at']);
         ksort($payload);
 
         return hash('sha256', (string) json_encode($payload));
@@ -247,11 +216,6 @@ final class WorkflowCrossTierPersistenceBridge
     public function upsertRecord(string $table, array $tableColumns, array $payload, ?int $existingId): int
     {
         return $this->repository->upsertRecord($table, $tableColumns, $payload, $existingId);
-    }
-
-    public function markCompanyHelpdeskSyncedAt(int $crmCompanyId, string $timestamp): void
-    {
-        $this->repository->markCompanyHelpdeskSyncedAt($crmCompanyId, $timestamp);
     }
 
     /**

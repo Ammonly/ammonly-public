@@ -40,21 +40,15 @@ final readonly class TierWebManifestResponder
             'theme' => self::DEFAULT_THEME_COLOR,
             'bg'    => self::DEFAULT_BG_COLOR,
         ],
-        'helpdesk' => [
-            'name'  => 'Ammonly Helpdesk',
-            'short' => 'Helpdesk',
-            'theme' => '#0ea5e9',
-            'bg'    => self::DEFAULT_BG_COLOR,
-        ],
-        'crm' => [
-            'name'  => 'Ammonly CRM',
-            'short' => 'CRM',
+        'workspace' => [
+            'name'  => 'Ammonly Workspace',
+            'short' => 'Workspace',
             'theme' => self::DEFAULT_THEME_COLOR,
             'bg'    => self::DEFAULT_BG_COLOR,
         ],
-        'shop' => [
-            'name'  => 'Ammonly Storefront',
-            'short' => 'Store',
+        'cms' => [
+            'name'  => 'Ammonly CMS',
+            'short' => 'CMS',
             'theme' => '#047857',
             'bg'    => '#f7f8fa',
         ],

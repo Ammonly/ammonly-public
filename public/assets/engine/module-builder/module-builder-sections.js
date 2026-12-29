@@ -42,59 +42,43 @@
     }
 
     function renderSectionsTable() {
+        const dom = globalThis.AmmonlyDom;
         const s = state();
-        const sm = stateModule();
         const tbody = document.getElementById("sections-list-body");
         if (!tbody || !s) {
             return;
         }
 
-        const escapeHtml = (v) => (sm?.escapeHtml || globalThis.AmmonlyUtils?.escapeHtml)?.(v)
-            ?? String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;")
-                .replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-
         clearDomNode(tbody);
         s.sections.forEach((sec, idx) => {
             const tr = document.createElement("tr");
             const iconCls = sec.iconClass || "bi bi-folder2";
-            const safeLabel = escapeHtml(sec.label);
-            const safeName = escapeHtml(sec.name);
-            const safeIcon = escapeHtml(iconCls);
             const badgeClass = sec.isDefault ? "bg-primary-subtle text-primary" : "bg-secondary-subtle text-secondary";
             const badgeText = sec.isDefault ? __t("Primary default") : __t("Custom");
-            const delBtnHtml = sec.isDefault
-                ? '<span class="text-muted small">-</span>'
-                : `<button type="button" class="btn btn-sm btn-outline-danger btn-icon btn-del-sec"
-                           data-index="${idx}" aria-label="${__t("Delete section")}" title="${__t("Delete section")}">
-                       <i class="bi bi-trash" aria-hidden="true"></i>
-                   </button>`;
+            const delNode = sec.isDefault
+                ? dom.el("span", "text-muted small", ["-"])
+                : dom.el("button", {
+                    type: "button",
+                    className: "btn btn-sm btn-outline-danger btn-icon btn-del-sec",
+                    dataset: { index: String(idx) },
+                    "aria-label": __t("Delete section"),
+                    title: __t("Delete section"),
+                    onClick: () => {
+                        s.sections.splice(idx, 1);
+                        renderSectionsTable();
+                        populateFieldSectionDropdown();
+                    },
+                }, [dom.icon("bi bi-trash")]);
 
-            tr.innerHTML = `
-                <td class="py-2 text-center text-secondary">${Number(idx + 1)}</td>
-                <td class="py-2 fw-semibold text-body">${safeLabel}</td>
-                <td class="py-2 font-monospace text-secondary small">${safeName}</td>
-                <td class="py-2"><i class="${safeIcon} text-primary" aria-hidden="true"></i></td>
-                <td class="py-2 text-center">
-                    <span class="badge ${badgeClass} small">
-                        ${escapeHtml(badgeText)}
-                    </span>
-                </td>
-                <td class="py-2 text-end">
-                    ${delBtnHtml}
-                </td>
-            `;
+            dom.setChildren(tr, [
+                dom.el("td", "py-2 text-center text-secondary", [String(Number(idx + 1))]),
+                dom.el("td", "py-2 fw-semibold text-body", [String(sec.label ?? "")]),
+                dom.el("td", "py-2 font-monospace text-secondary small", [String(sec.name ?? "")]),
+                dom.el("td", "py-2", [dom.icon(`${iconCls} text-primary`)]),
+                dom.el("td", "py-2 text-center", [dom.el("span", `badge ${badgeClass} small`, [badgeText])]),
+                dom.el("td", "py-2 text-end", [delNode]),
+            ]);
             tbody.appendChild(tr);
-        });
-
-        tbody.querySelectorAll(".btn-del-sec").forEach((btn) => {
-            btn.addEventListener("click", () => {
-                const idx = Number.parseInt(btn.dataset.index, 10);
-                if (!Number.isNaN(idx)) {
-                    s.sections.splice(idx, 1);
-                    renderSectionsTable();
-                    populateFieldSectionDropdown();
-                }
-            });
         });
     }
 

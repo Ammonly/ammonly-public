@@ -18,15 +18,16 @@
     }
 
     const csrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "") : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     function prefixPath(rawPath, workspaceEl) {
-        if (globalThis.AmmonlyUtils?.prefixPath) return globalThis.AmmonlyUtils.prefixPath(rawPath);
-        const base = workspaceEl?.dataset?.basePath || document.body?.dataset?.basePath || "";
-        return base && !rawPath.startsWith(`${base}/`) ? `${base}${rawPath}` : rawPath;
+        let scoped = String(workspaceEl?.dataset?.basePath || "").trim();
+        while (scoped.endsWith("/")) scoped = scoped.slice(0, -1);
+        const globalBase = globalThis.AmmonlyUtils.resolveBasePath();
+        if (scoped && scoped !== globalBase) {
+            return rawPath.startsWith(`${scoped}/`) || rawPath === scoped ? rawPath : `${scoped}${rawPath}`;
+        }
+        return globalThis.AmmonlyUtils.prefixPath(rawPath);
     }
 
     function persistPreferencePatch(workspaceEl, patch) {
@@ -117,6 +118,31 @@
         return activeBtn?.dataset?.r360TimelineFilter || "all";
     }
 
+    function itemMatchesTimelineFilter(item, filterType) {
+        if (filterType === "all") return true;
+        const ds = item?.dataset || {};
+        if (filterType === "call") {
+            const evType = String(ds.r360EventType || "").toLowerCase();
+            return ds.r360TimelineSubtype === "call"
+                || (ds.r360TimelineType === "calendar" && (evType === "call" || evType === "phone"));
+        }
+        return ds.r360TimelineType === filterType;
+    }
+
+    function syncTimelineFilterEmptyState(feedEl, totalAll, totalMatched, filterType) {
+        const emptyBox = feedEl?.querySelector?.('[data-r360-role="timeline-filter-empty"]');
+        if (!emptyBox) return;
+        const showEmpty = totalAll > 0 && totalMatched === 0;
+        emptyBox.classList?.toggle?.("d-none", !showEmpty);
+        if (showEmpty) {
+            const txtEl = emptyBox.querySelector?.('[data-r360-role="timeline-filter-empty-text"]');
+            const msg = filterType === "call"
+                ? (emptyBox.dataset?.emptyCall || __t("r360_no_call_timeline_entries"))
+                : (emptyBox.dataset?.emptyDefault || __t("r360_no_filtered_timeline_entries"));
+            if (txtEl) txtEl.textContent = msg;
+        }
+    }
+
     function renderTimelinePageControls(footerEl, page, totalPages, total, limit) {
         if (!footerEl) return;
         const ds = footerEl.dataset || {};
@@ -173,11 +199,12 @@
         const allItems = Array.from(feedEl?.querySelectorAll?.("[data-r360-timeline-type]") || []);
         const matched = [];
         allItems.forEach((item) => {
-            if (filterType === "all" || item.dataset?.r360TimelineType === filterType) matched.push(item);
+            if (itemMatchesTimelineFilter(item, filterType)) matched.push(item);
             else item.classList?.add?.("d-none");
         });
 
         const total = matched.length;
+        syncTimelineFilterEmptyState(feedEl, allItems.length, total, filterType);
         const totalPages = Math.max(1, Math.ceil(total / limit));
         const reqPage = options.page ?? (Number.parseInt(timelineCard.dataset?.r360TlPage || "1", 10) || 1);
         const page = Math.max(1, Math.min(totalPages, reqPage));
@@ -268,7 +295,12 @@
 
         const limitSelect = pagerEl.querySelector?.('[data-r360-mini-role="limit"]');
         const limit = resolveMiniPagerLimit(pagerEl, limitSelect, options.limit);
-        const rows = Array.from(listEl.querySelectorAll?.('[data-r360-paged-row="1"]') || []);
+        const allRows = Array.from(listEl.querySelectorAll?.('[data-r360-paged-row="1"]') || []);
+        const rows = [];
+        allRows.forEach((row) => {
+            if (row.dataset?.r360SearchHidden === "1") row.classList?.add?.("d-none");
+            else rows.push(row);
+        });
         const total = rows.length;
         const totalPages = Math.max(1, Math.ceil(total / limit));
         const reqPage = options.page ?? (Number.parseInt(pagerEl.dataset?.page || "1", 10) || 1);

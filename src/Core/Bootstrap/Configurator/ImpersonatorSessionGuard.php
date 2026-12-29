@@ -9,7 +9,7 @@ namespace App\Core\Bootstrap\Configurator;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\User\Domain\Repository\UserRepositoryInterface;
+use App\Modules\Workspace\Start\Users\Domain\Repository\UserRepositoryInterface;
 use Closure;
 use Yiisoft\Session\SessionInterface;
 

@@ -8,20 +8,19 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
-use App\Core\Tier\Application\Policy\TierAccessPolicy;
-use App\Core\Engine\Application\Security\Support\RecordCapabilityEvaluator;
-use App\Core\Engine\Infrastructure\Repository\CoOwnerTableWriter;
-use App\Core\Tier\Domain\Model\AppTier;
-use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Security\Support\RecordCapabilityEvaluator;
 use App\Core\Engine\Application\Service\Merge\RecordMergeRelationRelinker;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Engine\Domain\Repository\EngineRecordMergeRepositoryInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineRecordMergeRepository;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Shared\Utils\JsonArrayHelper;
-use Exception;
 use InvalidArgumentException;
 use PDO;
 
@@ -42,16 +41,20 @@ final readonly class UniversalRecordMergeService
         'is_locked', 'locked_by', 'locked_at', 'tier_id', 'mfa_secret', 'api_key', 'token_hash',
     ];
 
+    private EngineRecordMergeRepositoryInterface $repository;
     private ?PermissionGuard $permissionGuard;
     private RecordMergeRelationRelinker $relinker;
 
     public function __construct(
-        private PDO $pdo,
+        PDO|EngineRecordMergeRepositoryInterface $pdo,
         ?PermissionGuard $permissionGuard = null,
         ?RecordMergeRelationRelinker $relinker = null,
+        ?EngineRecordMergeRepositoryInterface $mergeRepository = null,
     ) {
+        $this->repository = $mergeRepository
+            ?? ($pdo instanceof EngineRecordMergeRepositoryInterface ? $pdo : new SqlEngineRecordMergeRepository($pdo));
         $this->permissionGuard = $permissionGuard;
-        $this->relinker = $relinker ?? new RecordMergeRelationRelinker($pdo);
+        $this->relinker = $relinker ?? new RecordMergeRelationRelinker($this->repository);
     }
 
     /**
@@ -81,33 +84,47 @@ final readonly class UniversalRecordMergeService
         }
 
         $validatedOverrides = $this->validateFieldOverrides($moduleName, $tableName, $fieldOverrides, $context);
-        $isHelpdesk = str_starts_with($tableName, AppTier::helpdesk()->prefix())
+        $isCompanyIsolated = TierAccessPolicy::hasCompanyIsolationForTable($tableName)
             || TierAccessPolicy::hasCompanyIsolationForContext($context);
-        $masterRow = $this->loadValidatedMasterRow($moduleName, $tableName, $masterId, $isHelpdesk, $context);
+        $masterRow = $this->loadValidatedMasterRow($moduleName, $tableName, $masterId, $isCompanyIsolated, $context);
         $sourceRows = $this->loadValidatedSourceRows(
-            $moduleName, $tableName, $cleanMergedIds, $masterRow, $isHelpdesk, $context
+            $moduleName, $tableName, $cleanMergedIds, $masterRow, $isCompanyIsolated, $context
         );
 
-        $ownTx = !$this->pdo->inTransaction() && $this->pdo->beginTransaction();
-        try {
+        return $this->repository->runInTransaction(function () use (
+            $moduleName,
+            $tableName,
+            $masterId,
+            $cleanMergedIds,
+            $masterRow,
+            $sourceRows,
+            $validatedOverrides,
+            $context,
+        ): array {
             $relinkedCount = 0;
-            $tierPrefix = TierRegistry::extractTablePrefix(strtolower((string) ($tableName))) ?? '';
+            $tierPrefix = TierRegistry::extractTablePrefix(strtolower($tableName)) ?? '';
             $moduleId = $this->relinker->resolveModuleId($moduleName, $tableName);
 
             foreach ($cleanMergedIds as $sourceId) {
                 $relinkedCount += $this->relinker->relinkAllForSource(
                     $moduleName, $tableName, $tierPrefix, $moduleId, $masterId, $sourceId
                 );
-                $this->softDeleteSourceRecord($tableName, $sourceId);
+                $this->repository->softDeleteMergedSourceRecord($tableName, $sourceId);
             }
 
             $this->mergeTagsAndCoOwnersJson($tableName, $masterId, $masterRow, $sourceRows, $validatedOverrides);
-            $this->recalculateTicketSpentHoursIfApplicable(
-                $tableName, $tierPrefix, $masterId, $cleanMergedIds, $context
-            );
-
-            if ($ownTx && $this->pdo->inTransaction()) {
-                $this->pdo->commit();
+            if (str_ends_with($tableName, 'mod_tickets_records')) {
+                $prefix = $tierPrefix !== '' ? $tierPrefix : AppTier::workspace()->prefix();
+                $this->repository->recalculateTicketSpentHoursAndAuditComment(
+                    $tableName,
+                    $prefix,
+                    $masterId,
+                    $cleanMergedIds,
+                    [
+                        'audit_uid' => $context->getAuditActorUserId(),
+                        'owner_uid' => $context->actorUserId,
+                    ]
+                );
             }
 
             return [
@@ -115,12 +132,7 @@ final readonly class UniversalRecordMergeService
                 'merged_ids'         => $cleanMergedIds,
                 'relinked_relations' => $relinkedCount,
             ];
-        } catch (Exception $e) {
-            if ($ownTx && $this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-            throw $e;
-        }
+        });
     }
 
     private function assertCanExecuteMerge(string $moduleName, PermissionContext $context): void
@@ -140,9 +152,13 @@ final readonly class UniversalRecordMergeService
 
     /** @return array<string, mixed> */
     private function loadValidatedMasterRow(
-        string $moduleName, string $tableName, int $masterId, bool $isHelpdesk, PermissionContext $context
+        string $moduleName,
+        string $tableName,
+        int $masterId,
+        bool $isHelpdesk,
+        PermissionContext $context,
     ): array {
-        $masterRow = $this->fetchRecord($tableName, $masterId);
+        $masterRow = $this->repository->fetchRecordForMerge($tableName, $masterId);
         if ($masterRow === null || (int) ($masterRow['special_access'] ?? 1) !== 1) {
             throw new InvalidArgumentException('Master record does not exist or is unavailable.');
         }
@@ -165,12 +181,16 @@ final readonly class UniversalRecordMergeService
      * @return array<int, array<string, mixed>>
      */
     private function loadValidatedSourceRows(
-        string $moduleName, string $tableName, array $cleanMergedIds,
-        array $masterRow, bool $isHelpdesk, PermissionContext $context
+        string $moduleName,
+        string $tableName,
+        array $cleanMergedIds,
+        array $masterRow,
+        bool $isHelpdesk,
+        PermissionContext $context,
     ): array {
         $sourceRows = [];
         foreach ($cleanMergedIds as $sourceId) {
-            $row = $this->fetchRecord($tableName, $sourceId);
+            $row = $this->repository->fetchRecordForMerge($tableName, $sourceId);
             if ($row === null || (int) ($row['special_access'] ?? 1) !== 1) {
                 throw new InvalidArgumentException(sprintf('Source record #%d does not exist.', $sourceId));
             }
@@ -186,7 +206,10 @@ final readonly class UniversalRecordMergeService
 
     /** @param array<string, mixed> $record */
     private function assertRecordMutableAndUnlocked(
-        string $moduleName, array $record, PermissionContext $context, bool $requireDelete
+        string $moduleName,
+        array $record,
+        PermissionContext $context,
+        bool $requireDelete,
     ): void {
         if ((int) ($record['is_locked'] ?? 0) === 1 || (int) ($record['is_system'] ?? 0) === 1) {
             throw new PermissionDeniedException('Locked or system records cannot be merged.');
@@ -224,7 +247,10 @@ final readonly class UniversalRecordMergeService
      * @return array<string, mixed>
      */
     private function validateFieldOverrides(
-        string $moduleName, string $tableName, array $fieldOverrides, PermissionContext $context
+        string $moduleName,
+        string $tableName,
+        array $fieldOverrides,
+        PermissionContext $context,
     ): array {
         $validated = [];
         foreach ($fieldOverrides as $rawCol => $val) {
@@ -244,24 +270,12 @@ final readonly class UniversalRecordMergeService
             ) {
                 throw new PermissionDeniedException(sprintf('Write permission denied for override field "%s".', $col));
             }
-            if (SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, $col)) {
+            if ($this->repository->hasTableColumn($tableName, $col)) {
                 $validated[$col] = $val;
             }
         }
 
         return $validated;
-    }
-
-    private function softDeleteSourceRecord(string $tableName, int $sourceId): void
-    {
-        if (!SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, 'special_access')) {
-            return;
-        }
-        $safeTable = SqlIdentifierValidator::quote($tableName);
-        $hasParent = SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, 'parent_id');
-        $parentClear = $hasParent ? ', `parent_id` = NULL' : '';
-        $this->pdo->prepare("UPDATE {$safeTable} SET `special_access` = 3{$parentClear} WHERE `id` = :id")
-            ->execute([':id' => $sourceId]);
     }
 
     /**
@@ -276,13 +290,6 @@ final readonly class UniversalRecordMergeService
         array $sourceRows,
         array $validatedOverrides = [],
     ): void {
-        $updates = [];
-        $params = [':id' => $masterId];
-        foreach ($validatedOverrides as $col => $val) {
-            $safeCol = SqlIdentifierValidator::quote($col);
-            $updates[] = "{$safeCol} = :ov_{$col}";
-            $params[":ov_{$col}"] = $val;
-        }
         $co = [];
         foreach ([$masterRow, ...$sourceRows] as $row) {
             $owners = RecordCapabilityEvaluator::extractCoOwnerNamespaces($row['co_owners'] ?? null);
@@ -290,80 +297,22 @@ final readonly class UniversalRecordMergeService
             $co = [...$co, ...$owners['users'], ...$structures];
         }
         $mergedCoOwners = array_values(array_unique($co, SORT_REGULAR));
-        if (SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, 'tags')) {
+        $uniqueTags = null;
+        if ($this->repository->hasTableColumn($tableName, 'tags')) {
             $tags = $this->parseStringArray($masterRow['tags'] ?? null);
             foreach ($sourceRows as $src) {
                 $tags = array_merge($tags, $this->parseStringArray($src['tags'] ?? null));
             }
             $uniqueTags = array_values(array_unique($tags));
-            $updates[] = '`tags` = :tags';
-            $params[':tags'] = $uniqueTags !== [] ? json_encode($uniqueTags) : null;
         }
-        if ($updates !== []) {
-            $safeTable = SqlIdentifierValidator::quote($tableName);
-            $this->pdo->prepare(sprintf('UPDATE %s SET %s WHERE `id` = :id', $safeTable, implode(', ', $updates)))
-                ->execute($params);
-        }
-        (new CoOwnerTableWriter($this->pdo))->replaceForRecordsTable($tableName, $masterId, $mergedCoOwners);
-    }
 
-    /** @param array<int, int> $mergedIds */
-    private function recalculateTicketSpentHoursIfApplicable(
-        string $tableName,
-        string $tierPrefix,
-        int $masterId,
-        array $mergedIds,
-        PermissionContext $context,
-    ): void {
-        if (!str_ends_with($tableName, 'mod_tickets_records')) {
-            return;
-        }
-        $prefix = $tierPrefix !== '' ? $tierPrefix : AppTier::crm()->prefix();
-        $wtTable = $prefix . 'mod_work_time_records';
-        $safeTable = SqlIdentifierValidator::quote($tableName);
-        if (
-            SqlIdentifierValidator::isValid($wtTable)
-            && SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, 'spent_hours')
-            && SqlTableSchemaHelper::hasColumn($this->pdo, $wtTable, 'hours_spent')
-        ) {
-            $safeWt = SqlIdentifierValidator::quote($wtTable);
-            $stmt = $this->pdo->prepare(
-                "SELECT COALESCE(SUM(`hours_spent`), 0) FROM {$safeWt} "
-                . 'WHERE `ticket_id` = :tid AND `special_access` = 1'
-            );
-            $stmt->execute([':tid' => $masterId]);
-            $this->pdo->prepare("UPDATE {$safeTable} SET `spent_hours` = :s WHERE `id` = :id")
-                ->execute([':s' => round((float) $stmt->fetchColumn(), 2), ':id' => $masterId]);
-        }
-        $cmtTable = $prefix . 'mod_comments_records';
-        if (
-            $mergedIds !== []
-            && SqlIdentifierValidator::isValid($cmtTable)
-            && SqlTableSchemaHelper::hasColumn($this->pdo, $cmtTable, 'ticket_id')
-        ) {
-            $safeCmt = SqlIdentifierValidator::quote($cmtTable);
-            $this->pdo->prepare(
-                "INSERT INTO {$safeCmt} (`ticket_id`, `content`, `created_by`, `owner`, `special_access`) "
-                . 'VALUES (:tid, :cnt, :cb, :own, 1)'
-            )->execute([
-                ':tid' => $masterId,
-                ':cnt' => '[System] Merged records: #' . implode(', #', $mergedIds),
-                ':cb'  => $context->getAuditActorUserId(),
-                ':own' => $context->actorUserId,
-            ]);
-        }
-    }
-
-    /** @return array<string, mixed>|null */
-    private function fetchRecord(string $tableName, int $recordId): ?array
-    {
-        $cols = array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, $tableName));
-        if ($cols === []) {
-            return null;
-        }
-        $extra = array_values(array_diff($cols, RecordSecurityRowReader::SECURITY_COLUMNS));
-
-        return (new RecordSecurityRowReader())->fetch($this->pdo, $tableName, $recordId, $extra);
+        $this->repository->persistMergedMasterColumnsAndCoOwners(
+            $tableName,
+            $masterId,
+            $validatedOverrides,
+            $uniqueTags,
+            $mergedCoOwners
+        );
     }
 
     /** @return list<string> */

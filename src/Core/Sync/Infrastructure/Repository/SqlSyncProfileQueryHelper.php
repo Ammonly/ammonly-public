@@ -13,13 +13,14 @@ use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\Domain\Support\BootstrapSyncCatalogDefaults;
+use App\Core\Sync\Infrastructure\Cache\SyncProfileApcuEpochCache;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
 
 /**
  * Low-level SQL query and JSON rule helper for `#1061 sync_profiles` and `#88 tax_rates`
- * used by `SqlDeclarativeSyncProfileReader` and `WorkflowShopTierReplicator`.
+ * used by `SqlDeclarativeSyncProfileReader` and `WorkflowCmsTierReplicator`.
  */
 final class SqlSyncProfileQueryHelper
 {
@@ -36,13 +37,16 @@ final class SqlSyncProfileQueryHelper
         $modTable = SyncTierTableResolver::resolveAccessibleTable($pdo, self::TABLE_MODULES);
         $profTable = SyncTierTableResolver::resolveAccessibleTable($pdo, self::TABLE_PROFILES);
         $cols = $modTable !== null ? SqlTableSchemaHelper::getTableColumns($pdo, $modTable) : [];
+        $profCols = $profTable !== null ? SqlTableSchemaHelper::getTableColumns($pdo, $profTable) : [];
         if ($profTable === null || !isset($cols['source_module'], $cols['target_module'], $cols['profile_id'])) {
             return [];
         }
+        $pActive = isset($profCols['special_access']) ? 'p.`special_access` = 1' : 'p.`is_active` = 1';
+        $mActive = isset($cols['special_access']) ? 'm.`special_access` = 1' : 'm.`is_active` = 1';
         try {
-            $sql = "SELECT m.`source_module`, m.`target_module`, m.`source_tier`, m.`target_tier` "
+            $sql = 'SELECT m.`source_module`, m.`target_module`, m.`source_tier`, m.`target_tier` '
                 . "FROM `{$modTable}` m INNER JOIN `{$profTable}` p ON p.`id` = m.`profile_id` "
-                . 'WHERE p.`is_active` = 1 AND m.`is_active` = 1';
+                . "WHERE {$pActive} AND {$mActive}";
             $stmt = $pdo->query($sql);
             $names = [];
             foreach ($stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [] as $r) {
@@ -65,24 +69,28 @@ final class SqlSyncProfileQueryHelper
     /** @return list<array<string, mixed>> */
     public static function queryProfileRows(PDO $pdo): array
     {
-        $profTable = SqlModuleCatalogReader::isRealDriver($pdo)
-            ? SyncTierTableResolver::resolveAccessibleTable($pdo, self::TABLE_PROFILES)
-            : null;
-        $cols = $profTable !== null ? array_keys(SqlTableSchemaHelper::getTableColumns($pdo, $profTable)) : [];
-        if (!in_array('id', $cols, true)) {
+        if (!SqlModuleCatalogReader::isRealDriver($pdo)) {
             return [];
         }
-        $colSql = '`' . implode('`, `', $cols) . '`';
-        $where = in_array('special_access', $cols, true) ? ' WHERE `special_access` = 1' : '';
-        try {
-            $stmt = $pdo->query("SELECT {$colSql} FROM `{$profTable}`{$where} ORDER BY `id` ASC");
 
-            return $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
-        } catch (PDOException $e) {
-            error_log('[SqlSyncProfileQueryHelper] queryProfileRows failed: ' . $e->getMessage());
+        return SyncProfileApcuEpochCache::remember($pdo, 'profile_rows', static function () use ($pdo): array {
+            $profTable = SyncTierTableResolver::resolveAccessibleTable($pdo, self::TABLE_PROFILES);
+            $cols = $profTable !== null ? array_keys(SqlTableSchemaHelper::getTableColumns($pdo, $profTable)) : [];
+            if ($profTable === null || !in_array('id', $cols, true)) {
+                return [];
+            }
+            $colSql = '`' . implode('`, `', $cols) . '`';
+            $where = in_array('special_access', $cols, true) ? ' WHERE `special_access` = 1' : '';
+            try {
+                $stmt = $pdo->query("SELECT {$colSql} FROM `{$profTable}`{$where} ORDER BY `id` ASC");
 
-            return [];
-        }
+                return $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+            } catch (PDOException $e) {
+                error_log('[SqlSyncProfileQueryHelper] queryProfileRows failed: ' . $e->getMessage());
+
+                return [];
+            }
+        });
     }
 
     /** @return array<string, mixed>|null */
@@ -196,7 +204,7 @@ final class SqlSyncProfileQueryHelper
         $ratesById = [];
         $classesById = [];
         $tableDefault = null;
-        foreach ([AppTier::crm()->prefix(), AppTier::panel()->prefix()] as $pfx) {
+        foreach ([AppTier::workspace()->prefix(), AppTier::panel()->prefix()] as $pfx) {
             $found = self::queryTaxRatesForPrefix($pdo, $pfx);
             if ($found['rates'] !== []) {
                 $ratesById = $found['rates'];
@@ -205,7 +213,7 @@ final class SqlSyncProfileQueryHelper
                 break;
             }
         }
-        $settingTaxId = RuntimeSettingResolver::getInt('default_tax_rate_id', $pdo, AppTier::crm()->prefix(), 0);
+        $settingTaxId = RuntimeSettingResolver::getInt('default_tax_rate_id', $pdo, AppTier::workspace()->prefix(), 0);
         $defaultRate = ($settingTaxId > 0 && isset($ratesById[$settingTaxId]))
             ? $ratesById[$settingTaxId]
             : ($tableDefault ?? 0.0);
@@ -298,8 +306,8 @@ final class SqlSyncProfileQueryHelper
      */
     public static function overlayManifestWithDb(PDO $pdo, array $manifest, array $profiles): array
     {
-        $sTier = (string) ($manifest['source_tier'] ?? 'crm');
-        $tTier = (string) ($manifest['target_tier'] ?? 'helpdesk');
+        $sTier = (string) ($manifest['source_tier'] ?? 'workspace');
+        $tTier = (string) ($manifest['target_tier'] ?? 'cms');
         $matched = null;
         foreach ($profiles as $prof) {
             $pst = (string) ($prof['source_tier'] ?? '');
@@ -314,15 +322,23 @@ final class SqlSyncProfileQueryHelper
         }
         $manifest['profile_id'] = (int) $matched['id'];
         $manifest['profile_name'] = (string) ($matched['name'] ?? '');
-        $manifest['is_active'] = ((int) ($matched['is_active'] ?? 1)) === 1;
+        $activeVal = isset($matched['special_access'])
+            ? (int) $matched['special_access']
+            : (int) ($matched['is_active'] ?? 1);
+        $manifest['special_access'] = $activeVal;
+        $manifest['is_active'] = $activeVal === 1;
         $manifest['direction'] = (string) ($matched['direction'] ?? 'bidirectional');
-        $manifest['conflict_resolution'] = (string) ($matched['conflict_resolution'] ?? 'crm_wins');
+        $manifest['conflict_resolution'] = (string) ($matched['conflict_resolution'] ?? 'workspace_wins');
         $manifest['sync_interval_minutes'] = (int) ($matched['sync_interval_minutes'] ?? 15);
         $modRow = self::findDbModuleRow(
             $pdo, $sTier, $tTier, (string) $manifest['source_module'], (string) $manifest['target_module']
         );
         if ($modRow !== null) {
-            $manifest['is_active'] = $manifest['is_active'] && ((int) ($modRow['is_active'] ?? 1)) === 1;
+            $modActive = isset($modRow['special_access'])
+                ? (int) $modRow['special_access']
+                : (int) ($modRow['is_active'] ?? 1);
+            $manifest['is_active'] = $manifest['is_active'] && $modActive === 1;
+            $manifest['special_access'] = $manifest['is_active'] ? 1 : 0;
         }
 
         return $manifest;

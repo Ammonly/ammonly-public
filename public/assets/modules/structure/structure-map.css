@@ -30,7 +30,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    z-index: 10;
+    z-index: var(--am-z-elevated, 10);
     transition: opacity 0.2s ease-in-out;
 }
 
@@ -46,7 +46,7 @@
     align-items: center;
     justify-content: center;
     background-color: var(--tblr-bg-surface-secondary, #f8fafc);
-    z-index: 5;
+    z-index: var(--am-z-raised, 5);
 }
 
 /* Custom Marker Pins */
@@ -83,7 +83,7 @@
     width: 35px;
     height: 35px;
     margin: -22px 0 0 -17px;
-    z-index: 500;
+    z-index: var(--am-z-canvas, 500);
 }
 
 .structure-marker-pin--related i {
@@ -96,7 +96,7 @@
     width: 38px;
     height: 38px;
     margin: -24px 0 0 -19px;
-    z-index: 1000;
+    z-index: var(--am-z-dropdown, 1000);
 }
 
 .structure-marker-pin--current i {
@@ -185,7 +185,7 @@
     font-size: 12px;
     line-height: 1.4;
     pointer-events: auto;
-    z-index: 800;
+    z-index: var(--am-z-dock, 800);
 }
 
 [data-bs-theme="dark"] .structure-map-legend {
@@ -240,7 +240,7 @@
 .structure-map-mockup {
     position: absolute;
     inset: 0;
-    z-index: 15;
+    z-index: var(--am-z-sticky-cell, 15);
     display: flex;
     align-items: center;
     justify-content: center;

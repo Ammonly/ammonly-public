@@ -37,7 +37,6 @@ final readonly class SqlSyncProfileRepository implements SyncProfileRepositoryIn
         'name',
         'direction',
         'conflict_resolution',
-        'is_active',
         'sync_interval_minutes',
         'description',
     ];
@@ -106,7 +105,8 @@ final readonly class SqlSyncProfileRepository implements SyncProfileRepositoryIn
         $row = false;
         if ($table !== null) {
             try {
-                $sql = $this->buildProfileSelectSql($table, 'WHERE `id` = :id AND `is_active` = 1 LIMIT 1');
+                $activeCond = $this->resolveActiveFilterClause($table);
+                $sql = $this->buildProfileSelectSql($table, "WHERE `id` = :id AND {$activeCond} LIMIT 1");
                 $stmt = $this->pdo->prepare($sql);
                 $stmt->execute([':id' => $id]);
                 $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -124,7 +124,8 @@ final readonly class SqlSyncProfileRepository implements SyncProfileRepositoryIn
         $row = false;
         if ($table !== null) {
             try {
-                $sql = $this->buildProfileSelectSql($table, 'WHERE `is_active` = 1 ORDER BY `id` ASC LIMIT 1');
+                $activeCond = $this->resolveActiveFilterClause($table);
+                $sql = $this->buildProfileSelectSql($table, "WHERE {$activeCond} ORDER BY `id` ASC LIMIT 1");
                 $stmt = $this->pdo->query($sql);
                 $row = $stmt !== false ? $stmt->fetch(PDO::FETCH_ASSOC) : false;
             } catch (PDOException $e) {
@@ -146,7 +147,8 @@ final readonly class SqlSyncProfileRepository implements SyncProfileRepositoryIn
         }
 
         try {
-            $sql = $this->buildProfileSelectSql($table, 'WHERE `is_active` = 1 ORDER BY `id` ASC');
+            $activeCond = $this->resolveActiveFilterClause($table);
+            $sql = $this->buildProfileSelectSql($table, "WHERE {$activeCond} ORDER BY `id` ASC");
             $stmt = $this->pdo->query($sql);
             $rows = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
 
@@ -156,6 +158,13 @@ final readonly class SqlSyncProfileRepository implements SyncProfileRepositoryIn
 
             return [];
         }
+    }
+
+    private function resolveActiveFilterClause(string $table): string
+    {
+        return SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'special_access')
+            ? '`special_access` = 1'
+            : '`is_active` = 1';
     }
 
     private function buildProfileSelectSql(string $table, string $clause): string
@@ -168,6 +177,7 @@ final readonly class SqlSyncProfileRepository implements SyncProfileRepositoryIn
             'target_tier',
             'owner',
             'special_access',
+            'is_active',
             'residency_mode',
             'hydration_circuit_breaker_per_min',
         ];
@@ -192,20 +202,25 @@ final readonly class SqlSyncProfileRepository implements SyncProfileRepositoryIn
         $sourceTier = trim((string) ($row['source_tier'] ?? ''));
         $targetTier = trim((string) ($row['target_tier'] ?? ''));
 
+        $specialAccess = !empty($row['is_active'] ?? true) ? 1 : 0;
+        if (isset($row['special_access'])) {
+            $specialAccess = (int) $row['special_access'];
+        }
+
         return new SyncProfile(
             id: $profileId,
             name: (string) ($row['name'] ?? ''),
             direction: SyncDirection::tryFrom((string) ($row['direction'] ?? '')) ?? SyncDirection::BIDIRECTIONAL,
             conflictResolution: ConflictResolution::tryFrom((string) ($row['conflict_resolution'] ?? ''))
-                ?? ConflictResolution::CRM_WINS,
-            isActive: (bool) ($row['is_active'] ?? true),
+                ?? ConflictResolution::WORKSPACE_WINS,
+            isActive: $specialAccess === 1,
             syncIntervalMinutes: (int) ($row['sync_interval_minutes'] ?? 15),
             description: isset($row['description']) ? (string) $row['description'] : null,
             modules: $modules,
-            sourceTier: $sourceTier !== '' ? strtolower($sourceTier) : 'crm',
-            targetTier: $targetTier !== '' ? strtolower($targetTier) : 'helpdesk',
+            sourceTier: $sourceTier !== '' ? strtolower($sourceTier) : 'workspace',
+            targetTier: $targetTier !== '' ? strtolower($targetTier) : 'cms',
             owner: isset($row['owner']) ? max(1, (int) $row['owner']) : 1,
-            specialAccess: isset($row['special_access']) ? (int) $row['special_access'] : 1,
+            specialAccess: $specialAccess,
             residencyMode: TierResidencyMode::fromRaw(
                 isset($row['residency_mode']) ? (string) $row['residency_mode'] : null,
                 TierResidencyMode::Persistent
@@ -231,7 +246,8 @@ final readonly class SqlSyncProfileRepository implements SyncProfileRepositoryIn
         $colSql = $cols !== []
             ? implode(', ', array_map(static fn(string $c): string => SqlIdentifierValidator::quote($c), $cols))
             : '`id`, `profile_id`';
-        $sql = "SELECT {$colSql} FROM {$quotedModTable} WHERE `profile_id` = :pid AND `is_active` = 1";
+        $activeCond = in_array('special_access', $cols, true) ? '`special_access` = 1' : '`is_active` = 1';
+        $sql = "SELECT {$colSql} FROM {$quotedModTable} WHERE `profile_id` = :pid AND {$activeCond}";
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([':pid' => $profileId]);
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);

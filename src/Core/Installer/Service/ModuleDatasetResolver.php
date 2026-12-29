@@ -31,37 +31,14 @@ final class ModuleDatasetResolver
     }
 
     /**
-     * Resolves all module SQL schemas, metadata, and synthesized archetype statements.
-     *
-     * @param string $rootDir
-     * @param string $profile
      * @return array{
-     *     schemas: list<string>,
-     *     synthesized_schemas: list<string>,
-     *     metas: list<string>,
-     *     synthesized_metas: list<string>
+     *     schemas: list<string>, synthesized_schemas: list<string>,
+     *     metas: list<string>, synthesized_metas: list<string>
      * }
      */
     public function resolveModuleDatasets(string $rootDir, string $profile): array
     {
-        $extTierModDirs = [];
-        foreach (TierRegistry::extensionTierModuleDirs($rootDir, $profile) as $tierModsRoot) {
-            array_push(
-                $extTierModDirs,
-                ...(glob($tierModsRoot . '/*/*', GLOB_ONLYDIR) ?: []),
-                ...(glob($tierModsRoot . '/*', GLOB_ONLYDIR) ?: [])
-            );
-        }
-        $moduleDirs = array_unique([
-            ...(glob($rootDir . '/src/Modules/*/*', GLOB_ONLYDIR) ?: []),
-            ...(glob($rootDir . '/src/Modules/*', GLOB_ONLYDIR) ?: []),
-            ...(glob($rootDir . '/extensions/*/src/Modules/*/*', GLOB_ONLYDIR) ?: []),
-            ...(glob($rootDir . '/extensions/*/src/Modules/*', GLOB_ONLYDIR) ?: []),
-            ...(glob($rootDir . '/extensions/*/overlay/Modules/*/*', GLOB_ONLYDIR) ?: []),
-            ...(glob($rootDir . '/extensions/*/overlay/Modules/*', GLOB_ONLYDIR) ?: []),
-            ...$extTierModDirs,
-        ]);
-        natsort($moduleDirs);
+        $moduleDirs = self::collectCandidateModuleDirs($rootDir, $profile);
 
         $schemas = [];
         $synthesizedSchemas = [];
@@ -94,42 +71,62 @@ final class ModuleDatasetResolver
         ];
     }
 
+    /** @return list<string> */
+    private static function collectCandidateModuleDirs(string $rootDir, string $profile): array
+    {
+        $bases = [
+            $rootDir . '/src/Modules',
+            $rootDir . '/extensions/*/src/Modules',
+            $rootDir . '/extensions/*/overlay/Modules',
+            ...TierRegistry::extensionTierModuleDirs($rootDir, $profile),
+        ];
+        $dirs = [];
+        foreach ($bases as $base) {
+            foreach (['/*/*/*', '/*/*', '/*'] as $depth) {
+                array_push($dirs, ...(glob($base . $depth, GLOB_ONLYDIR) ?: []));
+            }
+        }
+        $unique = array_unique($dirs);
+        natsort($unique);
+
+        return array_values($unique);
+    }
+
     /** @return array{0: bool, 1: mixed} */
     private function inspectModuleCandidate(string $modDir, string $rootDir, string $profile): array
     {
         $mFile = $modDir . '/Config/module.php';
+        if (!file_exists($mFile) && !is_dir($modDir . '/Infrastructure/Sql')) {
+            return [false, null];
+        }
         $rawManifest = file_exists($mFile) ? (static fn(string $f): mixed => include $f)($mFile) : null;
         if (is_array($rawManifest) && ($rawManifest['auto_install'] ?? true) === false) {
             return [false, null];
         }
-        $manifest = file_exists($mFile) ? $this->loadManifestSafe($mFile, $rawManifest) : null;
+        $isSchemaOnly = is_array($rawManifest) && ($rawManifest['schema_only'] ?? false) === true;
+        $manifest = (!$isSchemaOnly && file_exists($mFile)) ? $this->loadManifestSafe($mFile, $rawManifest) : null;
 
-        return [$this->isModuleAllowed($manifest, $modDir, $rootDir, $profile, $rawManifest), $manifest];
+        return [
+            $isSchemaOnly
+                ? $this->isDirectoryAllowedForProfile($modDir, $rootDir, $profile, null)
+                : $this->isModuleAllowed($manifest, $modDir, $rootDir, $profile, $rawManifest),
+            $manifest,
+        ];
     }
 
     /**
-     * Inspects physical SQL files in module directory.
-     *
-     * @param string $sqlDir Target SQL directory.
-     * @param string $profile Active profile name.
-     * @param list<string> $schemas Accumulated schema file paths.
-     * @param list<string> $metas Accumulated metadata file paths.
-     * @return array{bool, bool, bool, bool} Physical presence flags [schema, sections, fields, filters].
+     * @param list<string> $schemas
+     * @param list<string> $metas
+     * @return array{bool, bool, bool, bool}
      */
-    private function collectSqlFiles(
-        string $sqlDir,
-        string $profile,
-        array &$schemas,
-        array &$metas
-    ): array {
+    private function collectSqlFiles(string $sqlDir, string $profile, array &$schemas, array &$metas): array
+    {
         if (!is_dir($sqlDir)) {
             return [false, false, false, false];
         }
-
         $allSql = glob($sqlDir . self::SQL_GLOB_PATTERN) ?: [];
         natsort($allSql);
-        $sFiles = [];
-        $mFiles = [];
+        [$sFiles, $mFiles] = [[], []];
         foreach ($allSql as $sqlFile) {
             if ($this->isSchemaDdlFile($sqlFile)) {
                 $sFiles[] = $sqlFile;
@@ -140,12 +137,7 @@ final class ModuleDatasetResolver
         if ($sFiles !== []) {
             $schemas = [...$schemas, ...$sFiles];
         }
-
-        $hasSchema = !empty($sFiles);
-        $hasSections = false;
-        $hasFields = false;
-        $hasFilters = false;
-
+        [$hasSchema, $hasSections, $hasFields, $hasFilters] = [$sFiles !== [], false, false, false];
         foreach ($mFiles as $mF) {
             $bName = strtolower(basename($mF));
             $hasSections = $hasSections || str_contains($bName, 'sections');
@@ -298,20 +290,34 @@ final class ModuleDatasetResolver
             : $snakeBase;
 
         $expectedSlug = TierRegistry::descriptor($profile, $rootDir)->name ?? strtolower(trim($profile));
+        $coreFolderTier = self::resolveCoreThreeLevelFolderSlug($relDir, $rootDir);
 
         return match (true) {
             preg_match('#^(?:extensions/[^/]+/tiers|profiles)/([^/]+)/Modules/#i', $relDir, $tm) === 1 =>
                 strtolower($tm[1]) === $expectedSlug,
             str_starts_with($relDir, 'extensions/') => self::matchesExtensionOverlaySubtree($relDir, $tier),
+            $coreFolderTier !== null => $coreFolderTier === $expectedSlug,
             TierRegistry::discoverPhysical($rootDir) === [] => $tier->isControlPlane()
-                ? !str_contains('/' . $relDir . '/', '/Modules/User/')
-                : !str_contains('/' . $relDir . '/', '/Modules/Admin/'),
+                ? (!str_contains('/' . $relDir . '/', '/Modules/Workspace/')
+                    && !str_contains('/' . $relDir . '/', '/Modules/User/'))
+                : (!str_contains('/' . $relDir . '/', '/Modules/Panel/')
+                    && !str_contains('/' . $relDir . '/', '/Modules/Admin/')),
             default => $tier->isControlPlane()
-                ? !str_contains('/' . $relDir . '/', '/Modules/User/')
+                ? (!str_contains('/' . $relDir . '/', '/Modules/Workspace/')
+                    && !str_contains('/' . $relDir . '/', '/Modules/User/'))
                 : (TierAccessPolicy::allowsModule($tier, $modName, $rootDir)
                     || TierAccessPolicy::allowsModule($tier, strtolower($rawBase), $rootDir)
                     || ($manifest === null && self::hasManifestlessTierSchema($normMod, $tier))),
         };
+    }
+
+    private static function resolveCoreThreeLevelFolderSlug(string $relDir, string $rootDir): ?string
+    {
+        if (preg_match('#^src/Modules/([^/]+)/[^/]+/[^/]+#', $relDir, $cm) !== 1) {
+            return null;
+        }
+
+        return TierRegistry::descriptor(strtolower($cm[1]), $rootDir)?->name;
     }
 
     private static function hasManifestlessTierSchema(string $normMod, AppTier $tier): bool
@@ -328,11 +334,13 @@ final class ModuleDatasetResolver
     private static function matchesExtensionOverlaySubtree(string $relDir, AppTier $tier): bool
     {
         return match (true) {
+            str_contains($relDir, '/Modules/Panel/'),
             str_contains($relDir, '/Modules/Admin/'),
             str_contains($relDir, '/Modules/Platform/') => $tier->isControlPlane(),
-            str_contains($relDir, '/Modules/Helpdesk/') => $tier->hasCapability('helpdesk'),
-            str_contains($relDir, '/Modules/Shop/') => TierAccessPolicy::hasCapability($tier, 'storefront'),
-            str_contains($relDir, '/Modules/User/') => $tier->hasCapability('crm'),
+            str_contains($relDir, '/Modules/Cms/'),
+            str_contains($relDir, '/Modules/Shop/') => TierAccessPolicy::hasCapability($tier, 'cms'),
+            str_contains($relDir, '/Modules/Workspace/'),
+            str_contains($relDir, '/Modules/User/') => $tier->hasCapability('workspace'),
             default => $tier->isControlPlane(),
         };
     }
@@ -342,31 +350,25 @@ final class ModuleDatasetResolver
     {
         $baseName = strtolower((string) pathinfo($filePath, PATHINFO_FILENAME));
         $tier = AppTier::fromProfile($profile);
-        $customMatch = self::matchCustomTierSqlSuffix($baseName, $tier);
+        $customMatch = self::matchRegisteredTierSqlSuffix($baseName, $tier);
         if ($customMatch !== null) {
             return $customMatch;
         }
 
         return match (true) {
-            self::hasTierSuffix($baseName, 'crm')
-                || self::hasTierSuffix($baseName, 'user') => $tier->hasCapability('crm'),
-            self::hasTierSuffix($baseName, 'panel')
-                || self::hasTierSuffix($baseName, 'platform') => $tier->isControlPlane(),
-            self::hasTierSuffix($baseName, 'helpdesk')
-                || self::hasTierSuffix($baseName, 'tenant') => $tier->hasCapability('helpdesk'),
-            self::hasTierSuffix($baseName, 'shop') => $tier->isStorefront(),
-            self::hasTierSuffix($baseName, 'admin') => $tier->isControlPlane() || $tier->hasCapability('helpdesk'),
+            self::hasTierSuffix($baseName, 'crm') || self::hasTierSuffix($baseName, 'user') =>
+                $tier->hasCapability('workspace'),
+            self::hasTierSuffix($baseName, 'platform') || self::hasTierSuffix($baseName, 'admin') =>
+                $tier->isControlPlane(),
+            self::hasTierSuffix($baseName, 'shop') => $tier->hasCapability('cms'),
             default => true,
         };
     }
 
-    private static function matchCustomTierSqlSuffix(string $baseName, AppTier $tier): ?bool
+    private static function matchRegisteredTierSqlSuffix(string $baseName, AppTier $tier): ?bool
     {
         foreach (TierRegistry::all() as $desc) {
-            if (
-                !in_array($desc->name, ['panel', 'helpdesk', 'crm', 'shop'], true)
-                && self::hasTierSuffix($baseName, $desc->name)
-            ) {
+            if (self::hasTierSuffix($baseName, $desc->name)) {
                 return $tier->value === $desc->name;
             }
         }

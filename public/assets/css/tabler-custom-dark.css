@@ -259,7 +259,7 @@
 }
 
 .trans-header-sticky {
-    z-index: 10;
+    z-index: var(--am-z-elevated);
 }
 
 .modal-widget-preview {
@@ -285,21 +285,21 @@
 }
 
 /* Inventory Table Discount Column & Input Sizing */
-.inventory-col-discount {
+.line-items-col-discount {
     min-width: 95px;
 }
 
-.inventory-discount-group {
+.line-items-discount-group {
     min-width: 88px;
 }
 
-.inventory-discount-group .input-discount-amount {
+.line-items-discount-group .input-discount-amount {
     min-width: 58px;
     padding-left: 0.25rem;
     padding-right: 0.25rem;
 }
 
-.inventory-discount-group .btn-inventory-discount-toggle {
+.line-items-discount-group .btn-line-items-discount-toggle {
     width: 24px;
     min-width: 24px;
     padding: 0;

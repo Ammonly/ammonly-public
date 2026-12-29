@@ -1,0 +1,24 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/blocks/task_queue_button.twig
+  @description Overrideable Background Task Queue topbar button UI plugin template (`status` position).
+#}
+<button type="button"
+        class="btn btn-icon btn-ghost-secondary rounded-circle position-relative ammonly-plugin-task-queue"
+        id="btn-topbar-task-queue"
+        data-bs-toggle="offcanvas"
+        data-bs-target="#user-task-queue-drawer"
+        aria-controls="user-task-queue-drawer"
+        hx-get="{{ drawer_url|e('html_attr') }}"
+        hx-target="#user-task-queue-drawer-body"
+        hx-swap="innerHTML"
+        title="{{ label|e('html_attr') }}"
+        aria-label="{{ label|e('html_attr') }}">
+    <i class="bi {{ active_count > 0 ? 'bi-arrow-repeat text-primary' : 'bi-layers text-body' }} fs-3"
+       aria-hidden="true"></i>
+    {% if active_count > 0 %}
+    <span id="topbar-task-queue-badge"
+          class="badge bg-primary text-white rounded-pill topbar-action-badge">{{ active_badge }}</span>
+    {% endif %}
+</button>

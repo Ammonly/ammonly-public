@@ -18,7 +18,7 @@ interface SyncOrchestratorServiceInterface
     /**
      * Synchronizes a single record between tiers strictly via REST API.
      *
-     * @param string   $sourceTier   Origin tier ('crm' or 'helpdesk').
+     * @param string   $sourceTier   Origin tier ('workspace' or 'helpdesk').
      * @param string   $sourceModule Entity module machine name.
      * @param int      $recordId     Source entity primary key.
      * @param int|null $profileId    Optional sync profile override.

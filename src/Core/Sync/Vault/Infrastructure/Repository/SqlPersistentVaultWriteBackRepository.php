@@ -150,20 +150,21 @@ final readonly class SqlPersistentVaultWriteBackRepository
         }
         $qInq = SqlIdentifierValidator::quote($inqTable);
         $found = 0;
-        $crmId = (int) ($payload['crm_inquiry_id'] ?? ($payload['target_record_id'] ?? 0));
-        if ($crmId > 0) {
+        $rawTarget = $payload['target_record_id'] ?? ($payload['inquiry_id'] ?? ($payload['source_inquiry_id'] ?? 0));
+        $targetId = (int) $rawTarget;
+        if ($targetId > 0) {
             $stmt = $this->pdo->prepare("SELECT `id` FROM {$qInq} WHERE `id` = :id AND `special_access` = 1 LIMIT 1");
-            $stmt->execute([':id' => $crmId]);
+            $stmt->execute([':id' => $targetId]);
             $found = (int) $stmt->fetchColumn();
             $stmt->closeCursor();
         }
-        $shopInqId = (int) ($payload['shop_inquiry_id'] ?? 0);
-        $hasShopCol = $shopInqId > 0 && SqlTableSchemaHelper::hasColumn($this->pdo, $inqTable, 'shop_inquiry_id');
-        if ($found <= 0 && $hasShopCol) {
+        $inqNo = trim((string) ($payload['inquiry_number'] ?? ''));
+        $hasNoCol = $inqNo !== '' && SqlTableSchemaHelper::hasColumn($this->pdo, $inqTable, 'inquiry_number');
+        if ($found <= 0 && $hasNoCol) {
             $stmt = $this->pdo->prepare(
-                "SELECT `id` FROM {$qInq} WHERE `shop_inquiry_id` = :sid AND `special_access` = 1 LIMIT 1"
+                "SELECT `id` FROM {$qInq} WHERE `inquiry_number` = :no AND `special_access` = 1 LIMIT 1"
             );
-            $stmt->execute([':sid' => $shopInqId]);
+            $stmt->execute([':no' => $inqNo]);
             $found = (int) $stmt->fetchColumn();
             $stmt->closeCursor();
         }

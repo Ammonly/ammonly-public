@@ -34,19 +34,20 @@ use App\Core\Api\Middleware\IdentityTierBindingGuard;
 use App\Core\Api\Middleware\TierApiGatewayMiddleware;
 use App\Core\Tier\Application\Service\RequestTierResolver;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Security\Application\Service\AccountLockoutManager;
-use App\Modules\Security\Infrastructure\Repository\SqlAccountLockoutRepository;
-use App\Modules\Security\Presentation\Api\SsoProviderManagementApiController;
-use App\Modules\User\Application\Service\UserMfaDeviceService;
-use App\Modules\User\Infrastructure\Repository\SqlUserRepository;
-use App\Modules\User\Presentation\Api\SsoPublicApiController;
-use App\Modules\User\Presentation\Api\WebAuthnApiController;
-use App\Modules\User\PricingLookup\Infrastructure\Repository\SqlPricingLookupRepository;
-use App\Modules\User\PricingLookup\Presentation\Api\UserPricingLookupApiController;
+use App\Modules\Panel\Security\AccountLockouts\Application\Service\AccountLockoutManager;
+use App\Modules\Panel\Security\AccountLockouts\Infrastructure\Repository\SqlAccountLockoutRepository;
+use App\Modules\Panel\Security\SsoProviders\Presentation\Api\SsoProviderManagementApiController;
+use App\Modules\Workspace\Start\Users\Application\Service\UserMfaDeviceService;
+use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserRepository;
+use App\Modules\Workspace\Start\Users\Presentation\Api\SsoPublicApiController;
+use App\Modules\Workspace\Start\Users\Presentation\Api\WebAuthnApiController;
+use App\Modules\Workspace\Catalog\PricingLookup\Infrastructure\Repository\SqlPricingLookupRepository;
+use App\Modules\Workspace\Catalog\PricingLookup\Presentation\Api\UserPricingLookupApiController;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PDO;
 use Yiisoft\Session\SessionInterface;
 use Yiisoft\User\CurrentUser;
+use App\Modules\Panel\Automation\Workflows\Infrastructure\Repository\SqlWorkflowRepository;
 
 /**
  * Factory responsible for assembling the ApiDispatcher and its middleware pipeline.
@@ -201,7 +202,7 @@ final readonly class BootstrapApiDispatcherFactory
             $apis['sales_conversion'] ?? null, $apis['invoices'] ?? null,
             $sudoApi, $sudoMiddleware,
             LazyServiceProxyFactory::proxy(
-                \App\Modules\Admin\SystemApi\Presentation\Api\SystemApiInspectorController::class,
+                \App\Modules\Panel\Identity\SystemApi\Presentation\Api\SystemApiInspectorController::class,
                 static fn() => \App\Core\Bootstrap\Provider\SystemApiInspectorBootstrapProvider::create(
                     $psr17, $pdo, $permissionGuard
                 )
@@ -224,8 +225,8 @@ final readonly class BootstrapApiDispatcherFactory
         \App\Core\Engine\Application\Registry\UiTypeRegistry $uiTypeRegistry,
     ): array {
         $pkgProviders = [
-            new \App\Modules\Automation\Infrastructure\DataExchange\WorkflowPackageExportProvider(
-                new \App\Modules\Automation\Infrastructure\Repository\SqlWorkflowRepository($pdo, $prefix),
+            new \App\Modules\Panel\Automation\Workflows\Infrastructure\DataExchange\WorkflowPackageExportProvider(
+                new SqlWorkflowRepository($pdo, $prefix),
                 $crudService,
                 $permissionGuard
             ),

@@ -203,16 +203,17 @@
             return;
         }
 
+        const dom = globalThis.AmmonlyDom;
         clearDomNode(container);
 
         if (STATE.blocks.length === 0) {
-            container.innerHTML = `
-                <div class="email-canvas-empty">
-                    <i class="bi bi-inbox"></i>
-                    <p class="mb-1 fw-bold">${__t("Template is empty")}</p>
-                    <small>${__t("Click blocks in the left panel to add email content.")}</small>
-                </div>
-            `;
+            dom.setChildren(container, [
+                dom.el("div", "email-canvas-empty", [
+                    dom.icon("bi bi-inbox"),
+                    dom.el("p", "mb-1 fw-bold", [__t("Template is empty")]),
+                    dom.el("small", "", [__t("Click blocks in the left panel to add email content.")]),
+                ]),
+            ]);
             return;
         }
 
@@ -228,7 +229,7 @@
             btnUp.type = "button";
             btnUp.className = "email-canvas-block__btn";
             btnUp.title = __t("Move up");
-            btnUp.innerHTML = '<i class="bi bi-arrow-up"></i>';
+            btnUp.appendChild(dom.icon("bi bi-arrow-up"));
             btnUp.disabled = idx === 0;
             btnUp.addEventListener("click", (e) => {
                 e.stopPropagation();
@@ -239,7 +240,7 @@
             btnDown.type = "button";
             btnDown.className = "email-canvas-block__btn";
             btnDown.title = __t("Move down");
-            btnDown.innerHTML = '<i class="bi bi-arrow-down"></i>';
+            btnDown.appendChild(dom.icon("bi bi-arrow-down"));
             btnDown.disabled = idx === STATE.blocks.length - 1;
             btnDown.addEventListener("click", (e) => {
                 e.stopPropagation();
@@ -250,7 +251,7 @@
             btnDel.type = "button";
             btnDel.className = "email-canvas-block__btn btn-del";
             btnDel.title = __t("Delete block");
-            btnDel.innerHTML = '<i class="bi bi-trash"></i>';
+            btnDel.appendChild(dom.icon("bi bi-trash"));
             btnDel.addEventListener("click", (e) => {
                 e.stopPropagation();
                 deleteBlock(block.id);
@@ -262,7 +263,7 @@
 
             const contentEl = document.createElement("div");
             contentEl.className = "email-canvas-block__content";
-            contentEl.innerHTML = renderBlockPreviewHtml(block);
+            dom.setSanitizedHtml(contentEl, renderBlockPreviewHtml(block));
 
             blockEl.appendChild(controlsEl);
             blockEl.appendChild(contentEl);

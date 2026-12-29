@@ -12,7 +12,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Model\SessionStepUpState;
 use App\Core\Security\StepUp\Exception\MfaStepUpRequiredException;
 use App\Core\Security\StepUp\Middleware\SudoModeMiddleware;
-use App\Modules\Profiles\Domain\Repository\ProfileMfaPermissionRepositoryInterface;
+use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfileMfaPermissionRepositoryInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
 /**
@@ -156,7 +156,6 @@ final readonly class ProfileMfaStepUpEnforcer
             && $state->isInteractiveSession
             && $profileRepo instanceof ProfileMfaPermissionRepositoryInterface
             && $context->isAuthenticated()
-            && !$context->isSuperuser
             && $context->actorProfileId !== null
             && $context->actorProfileId > 0
             && $state->isOperationStepUpEnabled();

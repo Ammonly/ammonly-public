@@ -12,13 +12,13 @@ use App\Core\Bootstrap\Dispatcher\Handler\AuthProtectedRequestHandler;
 use App\Core\Bootstrap\Dispatcher\Handler\HtmxCommentsRouteHandler;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Security\Middleware\CsrfMiddleware;
-use App\Modules\Comments\Presentation\Htmx\CommentsHtmxController;
-use App\Modules\Comments\Presentation\Htmx\MentionsHtmxController;
-use App\Modules\Dashboard\Presentation\Htmx\DashboardHtmxController;
-use App\Modules\Dashboard\Presentation\Web\DashboardWebController;
-use App\Modules\Map\Presentation\Htmx\MapHtmxController;
-use App\Modules\Map\Presentation\Web\MapWebController;
-use App\Modules\User\Presentation\Middleware\AuthenticatedOnlyMiddleware;
+use App\Modules\Workspace\Start\Comments\Presentation\Htmx\CommentsHtmxController;
+use App\Modules\Workspace\Start\Comments\Presentation\Htmx\MentionsHtmxController;
+use App\Core\Dashboard\Presentation\Htmx\DashboardHtmxController;
+use App\Core\Dashboard\Presentation\Web\DashboardWebController;
+use App\Modules\Workspace\Desk\Maps\Presentation\Htmx\MapHtmxController;
+use App\Modules\Workspace\Desk\Maps\Presentation\Web\MapWebController;
+use App\Modules\Workspace\Start\Users\Presentation\Middleware\AuthenticatedOnlyMiddleware;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -51,7 +51,7 @@ final readonly class DashboardAndAnalyticsRouteDispatcher implements TierRestric
     {
         if (defined('AMMONLY_APP_PROFILE')) {
             $tier = \App\Core\Tier\Domain\Model\AppTier::tryFromProfile((string) constant('AMMONLY_APP_PROFILE'));
-            if ($tier !== null && $tier->isStorefront()) {
+            if ($tier !== null && $tier->hasCapability('cms')) {
                 return false;
             }
         }

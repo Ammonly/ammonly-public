@@ -25,8 +25,8 @@
     #record-form .card-footer {
         position: sticky;
         bottom: 0;
-        z-index: 1020;
-        background-color: var(--tblr-card-bg, #ffffff);
+        z-index: var(--am-z-sticky-nav);
+        background-color: var(--tblr-card-bg);
         box-shadow: 0 -3px 12px rgba(0, 0, 0, 0.08);
         padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
     }
@@ -96,8 +96,7 @@
     padding-top: 0;
     padding-bottom: 0;
     background: transparent;
-    background-color: transparent;
-    border-bottom: 1px solid #cbd5e1;
+    border-bottom: 1px solid var(--tblr-border-color);
 }
 
 @media (max-width: 575.98px) {
@@ -115,7 +114,6 @@
 [data-bs-theme="dark"] .record-detail-card-header,
 [data-bs-theme="dark"] .extension-tabs-toolbar {
     background: transparent;
-    background-color: transparent;
     border-bottom: 1px solid rgba(255, 255, 255, 0.14);
 }
 
@@ -123,8 +121,8 @@
 .extension-card-header,
 #timeline-manager-card > .card-header,
 .engine-related-tab-header {
-    background-color: var(--tblr-bg-surface-secondary, rgba(248, 250, 252, 0.75));
-    border-bottom: 1px solid #cbd5e1;
+    background-color: var(--tblr-bg-surface-secondary);
+    border-bottom: 1px solid var(--tblr-border-color);
     border-top: none;
     border-left: none;
     border-right: none;
@@ -193,20 +191,17 @@
     justify-content: center;
     flex-shrink: 0;
     border-radius: 6px;
-    color: #475569;
+    color: var(--tblr-secondary);
 }
 
-.record-header-actions .btn-icon i,
-.record-footer-crud-actions .btn-icon i,
-.engine-footer-modes-wrapper .btn-icon i {
+:is(.record-header-actions, .record-footer-crud-actions, .engine-footer-modes-wrapper) .btn-icon i {
     font-size: 1.05rem;
     line-height: 1;
 }
 
-[data-bs-theme="dark"] .record-header-actions .btn-icon,
-[data-bs-theme="dark"] .record-footer-crud-actions .btn-icon,
-[data-bs-theme="dark"] .engine-footer-modes-wrapper .btn-icon {
-    color: #cbd5e1;
+[data-bs-theme="dark"]
+:is(.record-header-actions, .record-footer-crud-actions, .engine-footer-modes-wrapper) .btn-icon {
+    color: var(--tblr-secondary-color);
 }
 
 /* -------------------------------------------------------------------------
@@ -235,8 +230,8 @@
 }
 
 .engine-color-swatch-inline.active {
-    box-shadow: 0 0 0 2px var(--tblr-body-bg, #ffffff),
-                0 0 0 3.5px var(--tblr-border-color, #94a3b8);
+    box-shadow: 0 0 0 2px var(--tblr-body-bg),
+                0 0 0 3.5px var(--tblr-border-color);
     transform: scale(1.08);
 }
 
@@ -284,26 +279,20 @@
     min-width: 22px;
     min-height: 22px;
     padding: 0;
-    border: 1px solid var(--tblr-border-color, #cbd5e1);
+    border: 1px solid var(--tblr-border-color);
     border-radius: 4px;
     cursor: pointer;
     background: transparent;
 }
 
-.engine-color-native-picker::-webkit-color-swatch-wrapper {
-    padding: 0;
-}
-
-.engine-color-native-picker::-webkit-color-swatch {
-    border: none;
-    border-radius: 3px;
-}
+.engine-color-native-picker::-webkit-color-swatch-wrapper { padding: 0; }
+.engine-color-native-picker::-webkit-color-swatch { border: none; border-radius: 3px; }
 
 .engine-color-hex-input {
     width: 68px;
     height: 22px;
     font-size: 0.7rem;
-    border: 1px solid var(--tblr-border-color, #cbd5e1);
+    border: 1px solid var(--tblr-border-color);
     border-radius: 4px;
 }
 
@@ -342,11 +331,9 @@
 }
 
 .engine-icon-choice-btn:not(.active),
-.engine-icon-choice-btn:not(.active) *,
-.engine-icon-choice-btn:not(.active) span,
-.engine-icon-choice-btn:not(.active) i {
-    color: #475569;
-    -webkit-text-fill-color: #475569;
+.engine-icon-choice-btn:not(.active) * {
+    color: var(--tblr-secondary);
+    -webkit-text-fill-color: var(--tblr-secondary);
     background-color: transparent;
 }
 
@@ -356,8 +343,8 @@
 
 [data-bs-theme="dark"] .engine-icon-choice-btn:not(.active),
 [data-bs-theme="dark"] .engine-icon-choice-btn:not(.active) * {
-    color: #cbd5e1;
-    -webkit-text-fill-color: #cbd5e1;
+    color: var(--tblr-secondary-color);
+    -webkit-text-fill-color: var(--tblr-secondary-color);
 }
 
 [data-bs-theme="dark"] .engine-icon-choice-btn:not(.active):hover {

@@ -111,8 +111,7 @@ final readonly class TierDatabasePurgeFinalizer
         string $dropCommand,
         array $disallowedPrefixes
     ): int {
-        $stmt = $pdo->query("SHOW FULL TABLES WHERE Table_type = '{$tableType}'");
-        $rawObjects = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_COLUMN, 0) : [];
+        $rawObjects = \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::listTables($pdo, $tableType);
 
         $quotedTargets = [];
         foreach ($rawObjects as $rawName) {

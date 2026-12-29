@@ -23,7 +23,7 @@ use App\Core\Engine\Domain\{
 use App\Core\Grid\GridResult;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Settings\Domain\Service\SettingsSecretMasker;
-use App\Core\Template\Application\Service\StorefrontPreviewTokenService;
+use App\Core\Template\Application\Service\CmsPreviewTokenService;
 use Exception;
 use PDO;
 
@@ -72,7 +72,7 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
         $transformed = [];
         foreach ($rows as $row) {
             $transformedRow = $this->transformRow($row, $fieldMap);
-            StorefrontPreviewTokenService::enrichViewTemplateRow($transformedRow, $row, $pdo, $context);
+            CmsPreviewTokenService::enrichViewTemplateRow($transformedRow, $row, $pdo, $context);
             $transformed[] = $transformedRow;
         }
         return new GridResult(
@@ -104,7 +104,7 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
         }
         $this->normalizeCanonicalSystemColumns($enriched);
         $this->maskSecretSettingFields($enriched, $record, $fieldMap);
-        StorefrontPreviewTokenService::enrichViewTemplateRow($enriched, $record, $pdo, $context);
+        CmsPreviewTokenService::enrichViewTemplateRow($enriched, $record, $pdo, $context);
         return $enriched;
     }
 

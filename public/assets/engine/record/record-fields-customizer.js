@@ -1,24 +1,26 @@
 /** @license For full copyright and license information, please see the LICENSE.md file. */
 "use strict";
 
-/** Ammonly Record Fields & 360° Relations Personalization Controller (`record-fields-customizer.js`). */
+/** Ammonly Record Fields & Sections Personalization Controller (`record-fields-customizer.js`). */
 (function (root) {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const boundDrawers = new WeakSet(), drawerOriginForms = new WeakMap();
     const notify = (msg, type = "success") => (globalThis.AmmonlyUtils?.showToast || globalThis.showToast)?.(type, msg);
-    const csrfHeader = () => globalThis.AmmonlyApiClient?.getCsrfToken?.() || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document === "undefined" ? ""
-            : (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || ""));
+    const csrfHeader = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.() || "";
     const jsonReqHeaders = () => ({
         "Content-Type": "application/json", Accept: "application/json", "X-CSRF-Token": csrfHeader(),
     });
     const delReqHeaders = () => ({ Accept: "application/json", "X-CSRF-Token": csrfHeader() });
 
     function prefixPath(rawPath, el) {
-        if (globalThis.AmmonlyUtils?.prefixPath) return globalThis.AmmonlyUtils.prefixPath(rawPath);
-        const base = el?.dataset?.basePath || document.body?.dataset?.basePath || "";
-        return base && !rawPath.startsWith(`${base}/`) ? `${base}${rawPath}` : rawPath;
+        let scoped = String(el?.dataset?.basePath || "").trim();
+        while (scoped.endsWith("/")) scoped = scoped.slice(0, -1);
+        const globalBase = globalThis.AmmonlyUtils.resolveBasePath();
+        if (scoped && scoped !== globalBase) {
+            return rawPath.startsWith(`${scoped}/`) || rawPath === scoped ? rawPath : `${scoped}${rawPath}`;
+        }
+        return globalThis.AmmonlyUtils.prefixPath(rawPath);
     }
     function refreshSurface() {
         const nav = globalThis.AmmonlySurfaceNavigator;
@@ -27,13 +29,7 @@
             nav.navigateWorkspace(curUrl, { pushHistory: false, skipDirtyCheck: true });
         } else globalThis.location?.reload?.();
     }
-    function mkEl(tag, cls, text = null) {
-        const el = document.createElement(tag);
-        if (cls) el.className = cls;
-        if (text !== null) el.textContent = text;
-        return el;
-    }
-    function syncMoveButtonStates(listEl, moveSel = ".js-r360-block-move") {
+    function syncMoveButtonStates(listEl, moveSel = ".js-fld-cust-move") {
         const rows = Array.from(listEl?.children || []);
         rows.forEach((r, idx) => (r.querySelectorAll?.(moveSel) || []).forEach((b) => {
             const dir = Number.parseInt(b.dataset?.dir || "0", 10);
@@ -89,16 +85,21 @@
         notify(__t(okMsgKey), "success");
         return true;
     }
-    function togglePressedButton(btn, activeClasses, iconOn, iconOff, row = null, visSelector = "") {
-        const next = btn.getAttribute("aria-pressed") !== "true";
-        btn.setAttribute("aria-pressed", next ? "true" : "false");
-        activeClasses.split(" ").filter(Boolean).forEach((c) => btn.classList.toggle(c, next));
-        btn.classList.toggle("active", next);
-        if (!btn.classList.contains("engine-cust-icon-btn")) btn.classList.toggle("btn-ghost-secondary", !next);
+
+    function setRowHighlight(row, active) {
+        const btn = row?.querySelector?.(".js-fld-cust-highlight");
+        if (!btn) return;
+        btn.setAttribute("aria-pressed", active ? "true" : "false");
+        btn.classList.toggle("is-active-star", active);
+        btn.classList.toggle("active", active);
         const icon = btn.querySelector?.("i");
-        if (icon && iconOn && iconOff) icon.className = next ? iconOn : iconOff;
+        if (icon) icon.className = active ? "bi bi-star-fill" : "bi bi-star";
+    }
+    function toggleRowHighlight(btn, row) {
+        const next = btn.getAttribute("aria-pressed") !== "true";
+        setRowHighlight(row, next);
         row?.classList?.add("engine-r360-customizer-row--changed");
-        const vis = next && row && visSelector ? row.querySelector?.(visSelector) : null;
+        const vis = next && row ? row.querySelector?.(".js-fld-cust-visible") : null;
         if (vis && !vis.checked) vis.checked = true;
     }
     function moveRow(row, direction, moveSel = "") {
@@ -109,6 +110,78 @@
         else return;
         row.classList?.add("engine-r360-customizer-row--changed");
         if (moveSel) syncMoveButtonStates(parent, moveSel);
+    }
+
+    function syncSectionState(secEl) {
+        if (!secEl) return;
+        const rows = Array.from(secEl.querySelectorAll?.(".js-fld-cust-row") || []);
+        let visCount = 0, togCount = 0, togVis = 0;
+        rows.forEach((row) => {
+            const inp = row.querySelector?.(".js-fld-cust-visible");
+            const locked = row.dataset?.isMandatory === "1" || Boolean(inp?.disabled);
+            const isOn = locked || Boolean(inp?.checked);
+            if (isOn) visCount += 1;
+            if (!locked) {
+                togCount += 1;
+                if (isOn) togVis += 1;
+            }
+        });
+        const countEl = secEl.querySelector?.(".js-fld-cust-sec-count");
+        if (countEl) {
+            countEl.textContent = `${visCount}/${rows.length}`;
+            const hasOn = visCount > 0;
+            countEl.classList.toggle("bg-primary-subtle", hasOn);
+            countEl.classList.toggle("text-primary-emphasis", hasOn);
+            countEl.classList.toggle("border-primary-subtle", hasOn);
+            countEl.classList.toggle("bg-secondary-subtle", !hasOn);
+            countEl.classList.toggle("text-secondary-emphasis", !hasOn);
+            countEl.classList.toggle("border-secondary-subtle", !hasOn);
+        }
+        const secToggle = secEl.querySelector?.(".js-fld-cust-section-toggle");
+        if (secToggle) {
+            secToggle.disabled = togCount === 0;
+            secToggle.checked = togCount > 0 ? togVis > 0 : visCount > 0;
+        }
+        secEl.classList?.toggle("is-section-off", visCount === 0);
+    }
+
+    function toggleWholeSection(secEl, enable) {
+        if (!secEl) return;
+        (secEl.querySelectorAll?.(".js-fld-cust-row") || []).forEach((row) => {
+            const vis = row.querySelector?.(".js-fld-cust-visible");
+            const locked = row.dataset?.isMandatory === "1" || Boolean(vis?.disabled);
+            if (locked || !vis) return;
+            vis.checked = enable;
+            if (!enable) setRowHighlight(row, false);
+            row.classList?.add("engine-r360-customizer-row--changed");
+        });
+        syncSectionState(secEl);
+    }
+
+    function filterFieldsAndSections(drawer, rawQuery) {
+        const q = (rawQuery || "").trim().toLowerCase();
+        const sections = Array.from(drawer.querySelectorAll?.(".js-fld-cust-section") || []);
+        if (sections.length === 0) {
+            (drawer.querySelectorAll?.(".js-fld-cust-row") || []).forEach((row) => {
+                const hay = `${row.dataset?.fieldLabel || ""} ${row.dataset?.fieldKey || ""}`.toLowerCase();
+                row.classList.toggle("d-none", q !== "" && !hay.includes(q));
+            });
+            return;
+        }
+        sections.forEach((secEl) => {
+            const secMatch = q !== "" && (secEl.dataset?.sectionLabel || "").toLowerCase().includes(q);
+            let matchCount = 0;
+            (secEl.querySelectorAll?.(".js-fld-cust-row") || []).forEach((row) => {
+                const hay = `${row.dataset?.fieldLabel || ""} ${row.dataset?.fieldKey || ""}`.toLowerCase();
+                const show = q === "" || secMatch || hay.includes(q);
+                row.classList.toggle("d-none", !show);
+                if (show) matchCount += 1;
+            });
+            secEl.classList.toggle("d-none", q !== "" && matchCount === 0);
+            const body = secEl.querySelector?.(".js-fld-cust-section-body");
+            if (q !== "" && matchCount > 0) body?.classList.remove("d-none");
+            else if (q === "") body?.classList.toggle("d-none", secEl.classList.contains("is-collapsed"));
+        });
     }
 
     function reorderFormStackRows(form, visibleFields) {
@@ -135,26 +208,40 @@
         const form = (originForm?.isConnected ? originForm : null)
             || drawer.closest?.("form") || document.querySelector?.(formSel);
         if (!form) return false;
-        const visSet = new Set(payload.visible_fields || []), hlSet = new Set(payload.highlighted_fields || []);
+        const visList = payload.visible_fields || [];
+        const hasExplicit = payload.has_explicit_visible_fields !== undefined
+            ? Boolean(payload.has_explicit_visible_fields) : visList.length > 0;
+        const visSet = new Set(visList), hlSet = new Set(payload.highlighted_fields || []);
         const mode = payload.fields_display_mode || "tabs_icons";
         (form.querySelectorAll?.(".js-engine-field-row") || []).forEach((row) => {
             const key = row.dataset?.fieldKey || (row.id || "").replace(/^field-group-/, "");
             if (!key) return;
             const isReq = row.querySelector?.("[required]") !== null, isHl = hlSet.has(key);
-            const visChoice = visSet.size === 0 || visSet.has(key) || isReq;
+            const visChoice = !hasExplicit || visSet.has(key) || isReq;
             const visMode = mode !== "highlights_only" || hlSet.size === 0 || isHl || isReq;
             row.dataset.summaryField = isHl ? "1" : "0";
             row.dataset.prefHidden = visChoice ? "0" : "1";
             row.classList.toggle("d-none", !(visChoice && visMode) || row.dataset.depHidden === "1");
             row.classList.toggle("engine-r360-field-highlighted", isHl);
         });
-        reorderFormStackRows(form, payload.visible_fields);
-        form.querySelector?.(".engine-fields-mode-container .js-section-tabs-header")
+        reorderFormStackRows(form, visList);
+        form.querySelector?.(".js-section-tabs-header")
             ?.classList?.toggle("engine-section-tabs--icons-only", mode === "tabs_icons");
         globalThis.AmmonlyRecordFormWidgets?.applyFieldsDisplayMode?.(form, resolveFormLayoutMode(mode));
         if (mode === "flat") (form.querySelectorAll?.(".js-section-collapse-header") || [])
             .forEach((h) => h.classList.add("d-none"));
         return true;
+    }
+
+    function resetDrawerDomState(drawer) {
+        const modeEl = drawer.querySelector?.('[data-fld-cust-role="display-mode"]');
+        if (modeEl) modeEl.value = "tabs_icons";
+        (drawer.querySelectorAll?.(".js-fld-cust-row") || []).forEach((row) => {
+            const vis = row.querySelector?.(".js-fld-cust-visible");
+            if (vis) vis.checked = row.dataset?.defaultVisible !== "0" || row.dataset?.isMandatory === "1";
+            setRowHighlight(row, false);
+        });
+        (drawer.querySelectorAll?.(".js-fld-cust-section") || []).forEach(syncSectionState);
     }
 
     function collectFieldsPayload(drawer) {
@@ -181,30 +268,55 @@
         boundDrawers.add(drawer);
         if (drawer.dataset) drawer.dataset.fldCustBound = "1";
         bindModalPortalAndStacking(drawer);
-        const listEl = drawer.querySelector?.('[data-fld-cust-role="list"]');
-        if (listEl) syncMoveButtonStates(listEl, ".js-fld-cust-move");
-        mountSortable(listEl, ".js-fld-cust-handle", ".js-fld-cust-move");
+
+        const secLists = Array.from(drawer.querySelectorAll?.('[data-fld-cust-role="section-list"]') || []);
+        const lists = secLists.length > 0
+            ? secLists : [drawer.querySelector?.('[data-fld-cust-role="list"]')].filter(Boolean);
+        lists.forEach((l) => {
+            syncMoveButtonStates(l, ".js-fld-cust-move");
+            mountSortable(l, ".js-fld-cust-handle", ".js-fld-cust-move");
+        });
+        (drawer.querySelectorAll?.(".js-fld-cust-section") || []).forEach(syncSectionState);
 
         const searchInput = drawer.querySelector?.('[data-fld-cust-role="search"]');
-        searchInput?.addEventListener("input", () => {
-            const q = (searchInput.value || "").trim().toLowerCase();
-            (drawer.querySelectorAll?.(".js-fld-cust-row") || []).forEach((row) => {
-                const hay = `${row.dataset?.fieldLabel || ""} ${row.dataset?.fieldKey || ""}`.toLowerCase();
-                row.classList.toggle("d-none", q !== "" && !hay.includes(q));
-            });
+        searchInput?.addEventListener("input", () => filterFieldsAndSections(drawer, searchInput.value));
+
+        drawer.addEventListener("change", (e) => {
+            const secSw = e.target?.closest?.(".js-fld-cust-section-toggle");
+            const rowSw = e.target?.closest?.(".js-fld-cust-visible");
+            if (secSw) {
+                toggleWholeSection(secSw.closest?.(".js-fld-cust-section"), Boolean(secSw.checked));
+            } else if (rowSw) {
+                const row = rowSw.closest?.(".js-fld-cust-row");
+                if (!rowSw.checked && row) setRowHighlight(row, false);
+                row?.classList?.add("engine-r360-customizer-row--changed");
+                syncSectionState(row?.closest?.(".js-fld-cust-section"));
+            }
         });
         drawer.addEventListener("click", (e) => {
-            const hl = e.target?.closest?.(".js-fld-cust-highlight"), mv = e.target?.closest?.(".js-fld-cust-move");
-            if (hl) {
+            const colBtn = e.target?.closest?.(".js-fld-cust-section-collapse");
+            const hl = e.target?.closest?.(".js-fld-cust-highlight");
+            const mv = e.target?.closest?.(".js-fld-cust-move");
+            if (colBtn) {
                 e.preventDefault?.();
-                togglePressedButton(hl, "is-active-star", "bi bi-star-fill", "bi bi-star",
-                    hl.closest?.(".js-fld-cust-row"), ".js-fld-cust-visible");
+                const secEl = colBtn.closest?.(".js-fld-cust-section");
+                if (!secEl) return;
+                const collapsed = !secEl.classList.contains("is-collapsed");
+                secEl.classList.toggle("is-collapsed", collapsed);
+                secEl.querySelector?.(".js-fld-cust-section-body")?.classList.toggle("d-none", collapsed);
+                colBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+            } else if (hl) {
+                e.preventDefault?.();
+                const row = hl.closest?.(".js-fld-cust-row");
+                toggleRowHighlight(hl, row);
+                syncSectionState(row?.closest?.(".js-fld-cust-section"));
             } else if (mv) {
                 e.preventDefault?.();
                 moveRow(mv.closest?.(".js-fld-cust-row"),
                     Number.parseInt(mv.dataset?.dir || "0", 10), ".js-fld-cust-move");
             }
         });
+
         const mod = encodeURIComponent(drawer.dataset?.module || "");
         const slug = encodeURIComponent(drawer.dataset?.viewSlug || "summary_360");
         const ctxMode = drawer.dataset?.viewContext || "detail";
@@ -215,7 +327,10 @@
             const ok = await sendPreferenceRequest(drawer, endpoint, {
                 method: "PUT", headers: jsonReqHeaders(), body: JSON.stringify(payload),
             }, "r360_fields_saved", "r360_fields_save_error");
-            if (ok && !(ctxMode === "create" && applyLiveFormChanges(drawer, payload))) refreshSurface();
+            if (!ok) return;
+            const liveApplied = ctxMode === "create"
+                && applyLiveFormChanges(drawer, { ...payload, has_explicit_visible_fields: true });
+            if (!liveApplied) refreshSurface();
         });
         drawer.querySelector?.('[data-fld-cust-role="reset"]')?.addEventListener("click", async () => {
             if (!mod) return;
@@ -223,164 +338,18 @@
                 method: "DELETE", headers: delReqHeaders(),
             }, "r360_fields_reset", "r360_fields_save_error");
             if (!ok) return;
-            const defaults = { fields_display_mode: "tabs_icons", visible_fields: [], highlighted_fields: [] };
-            if (ctxMode === "create") applyLiveFormChanges(drawer, defaults); else refreshSurface();
-        });
-    }
-
-    function appendRelationRowControls(right, isHl, isOverflow) {
-        [-1, 1].forEach((dir) => {
-            const lbl = __t(dir < 0 ? "r360_move_up" : "r360_move_down");
-            const mv = mkEl("button", "engine-cust-icon-btn js-r360-block-move");
-            mv.type = "button"; mv.dataset.dir = String(dir); mv.title = lbl;
-            mv.setAttribute("aria-label", lbl);
-            mv.appendChild(mkEl("i", dir < 0 ? "bi bi-chevron-up" : "bi bi-chevron-down"));
-            right.appendChild(mv);
-        });
-        const mkToggleBtn = (on, activeCls, btnCls, titleKey, iconOn, iconOff) => {
-            const lbl = __t(titleKey), stateSuffix = on ? ` ${activeCls} active` : "";
-            const b = mkEl("button", `engine-cust-icon-btn${stateSuffix} ${btnCls}`);
-            b.type = "button"; b.title = lbl; b.setAttribute("aria-label", lbl);
-            b.setAttribute("aria-pressed", on ? "true" : "false");
-            b.appendChild(mkEl("i", on ? iconOn : iconOff));
-            right.appendChild(b);
-        };
-        mkToggleBtn(isOverflow, "is-active-more", "js-r360-block-overflow",
-            "r360_place_under_more", "bi bi-box-arrow-in-down", "bi bi-box-arrow-in-down");
-        mkToggleBtn(isHl, "is-active-star", "js-r360-block-highlight",
-            "r360_highlight_relation", "bi bi-star-fill", "bi bi-star");
-    }
-
-    function buildRelationBlockRow(block, highlightedSet, overflowSet) {
-        const isRel = block.category === "relation" && Boolean(block.target_module);
-        const item = mkEl("div", "engine-fld-cust-item js-r360-cust-row");
-        item.dataset.blockKey = block.block_key || ""; item.dataset.targetModule = block.target_module || "";
-        const initialChecked = Boolean(block.is_visible), labelText = __t(block.label || block.block_key);
-        const left = mkEl("div", "hstack gap-2 min-w-0 flex-grow-1");
-        if (isRel) {
-            const grip = mkEl("span", "text-secondary cursor-grab px-1 js-r360-drag-handle");
-            grip.appendChild(mkEl("i", "bi bi-grip-vertical"));
-            left.appendChild(grip);
-        }
-        left.appendChild(mkEl("i", `${block.icon_class || "bi bi-folder2"} text-primary flex-shrink-0 fs-6`));
-        const lblEl = mkEl("span", "small fw-medium text-body text-truncate", labelText);
-        lblEl.title = labelText; left.appendChild(lblEl);
-
-        const right = mkEl("div", "hstack gap-1 flex-shrink-0");
-        if (isRel) {
-            appendRelationRowControls(
-                right, highlightedSet.has(block.target_module), overflowSet.has(block.target_module)
-            );
-        }
-        const swWrap = mkEl("div", "form-check form-switch m-0 ms-1");
-        const visCheck = mkEl("input", "form-check-input m-0 js-r360-block-visible");
-        visCheck.type = "checkbox"; visCheck.checked = initialChecked; visCheck.setAttribute("aria-label", labelText);
-        visCheck.addEventListener("change", () => {
-            item.classList.toggle("engine-r360-customizer-row--changed", visCheck.checked !== initialChecked);
-        });
-        swWrap.appendChild(visCheck); right.appendChild(swWrap);
-        item.appendChild(left); item.appendChild(right);
-        return item;
-    }
-
-    function bindRelationsDrawerActions(drawer) {
-        drawer.addEventListener("click", (e) => {
-            const mv = e.target?.closest?.(".js-r360-block-move");
-            const more = e.target?.closest?.(".js-r360-block-overflow");
-            const star = e.target?.closest?.(".js-r360-block-highlight");
-            if (!mv && !more && !star) return;
-            e.preventDefault?.(); e.stopPropagation?.();
-            if (mv) {
-                moveRow(mv.closest?.(".js-r360-cust-row"),
-                    Number.parseInt(mv.dataset?.dir || "0", 10), ".js-r360-block-move");
-            } else if (more) {
-                togglePressedButton(more, "is-active-more", "bi bi-box-arrow-in-down", "bi bi-box-arrow-in-down",
-                    more.closest?.(".js-r360-cust-row"), ".js-r360-block-visible");
-            } else if (star) {
-                togglePressedButton(star, "is-active-star", "bi bi-star-fill", "bi bi-star",
-                    star.closest?.(".js-r360-cust-row"), ".js-r360-block-visible");
-            }
+            if (ctxMode === "create") {
+                resetDrawerDomState(drawer);
+                applyLiveFormChanges(drawer, {
+                    fields_display_mode: "tabs_icons", visible_fields: [],
+                    has_explicit_visible_fields: false, highlighted_fields: [],
+                });
+            } else refreshSurface();
         });
     }
 
     function mountRelationsDrawer(drawer, workspaceEl = null) {
-        if (!drawer || boundDrawers.has(drawer) || drawer.dataset?.r360CustBound === "1") return;
-        boundDrawers.add(drawer);
-        if (drawer.dataset) drawer.dataset.r360CustBound = "1";
-        bindModalPortalAndStacking(drawer);
-        bindRelationsDrawerActions(drawer);
-
-        const host = workspaceEl || drawer.closest?.('[data-r360-workspace="1"]') || drawer;
-        const mod = encodeURIComponent(drawer.dataset.module || host.dataset?.module || "");
-        const slug = encodeURIComponent(drawer.dataset.viewSlug || host.dataset?.viewSlug || "summary_360");
-        const relList = drawer.querySelector?.('[data-r360-role="relation-blocks-list"]');
-        const sysList = drawer.querySelector?.('[data-r360-role="system-blocks-list"]');
-        const archSelect = drawer.querySelector?.('[data-r360-role="archetype-select"]');
-        let blocksLoaded = false, loadPromise = null;
-
-        const loadPalette = () => {
-            if (blocksLoaded || !mod || !globalThis.AmmonlyApiClient?.raw) return Promise.resolve();
-            if (loadPromise) return loadPromise;
-            loadPromise = (async () => {
-                const res = await globalThis.AmmonlyApiClient.raw(
-                    prefixPath(`/api/v1/engine/${mod}/record-views/${slug}/blocks`, host), { method: "GET" }
-                );
-                if (!res.ok) return;
-                const json = await res.json();
-                blocksLoaded = true;
-                if (archSelect && json?.data?.layout_archetype) archSelect.value = json.data.layout_archetype;
-                if (relList) relList.textContent = "";
-                if (sysList) sysList.textContent = "";
-                const hlSet = new Set(json?.data?.highlighted_relations || []);
-                const ovSet = new Set(json?.data?.overflow_relations || []);
-                (json?.data?.blocks || []).forEach((b) => {
-                    if (b.category === "relation") relList?.appendChild(buildRelationBlockRow(b, hlSet, ovSet));
-                    else if (b.category === "system") sysList?.appendChild(buildRelationBlockRow(b, hlSet, ovSet));
-                });
-                if (relList) syncMoveButtonStates(relList, ".js-r360-block-move");
-                mountSortable(relList, ".js-r360-drag-handle", ".js-r360-block-move");
-            })().finally(() => { loadPromise = null; });
-            return loadPromise;
-        };
-
-        new Set([
-            ...(host.querySelectorAll?.('[data-r360-action="open-customizer"]') || []),
-            ...(document.querySelectorAll?.('[data-r360-action="open-customizer"]') || []),
-        ]).forEach((btn) => btn.addEventListener("click", loadPalette));
-        drawer.addEventListener?.("show.bs.modal", loadPalette);
-        drawer.addEventListener?.("show.bs.offcanvas", loadPalette);
-
-        const endpoint = prefixPath(`/api/v1/engine/${mod}/record-views/${slug}/preferences`, host);
-        drawer.querySelector?.('[data-r360-role="save-preferences"]')?.addEventListener("click", async () => {
-            const hiddenBlocks = [], pinnedRelations = [], highlightedRelations = [], overflowRelations = [];
-            (drawer.querySelectorAll?.("[data-block-key]") || []).forEach((row) => {
-                const vis = row.querySelector?.(".js-r360-block-visible");
-                const star = row.querySelector?.(".js-r360-block-highlight");
-                const more = row.querySelector?.(".js-r360-block-overflow");
-                const tgt = row.dataset.targetModule;
-                if (vis && !vis.checked && row.dataset.blockKey) hiddenBlocks.push(row.dataset.blockKey);
-                if (tgt) {
-                    pinnedRelations.push(tgt);
-                    if (star?.getAttribute("aria-pressed") === "true") highlightedRelations.push(tgt);
-                    if (more?.getAttribute("aria-pressed") === "true") overflowRelations.push(tgt);
-                }
-            });
-            const ok = await sendPreferenceRequest(drawer, endpoint, {
-                method: "PUT", headers: jsonReqHeaders(),
-                body: JSON.stringify({
-                    layout_archetype: archSelect?.value || "crm_three_column",
-                    pinned_relations: pinnedRelations, highlighted_relations: highlightedRelations,
-                    overflow_relations: overflowRelations, hidden_blocks: hiddenBlocks,
-                }),
-            }, "Record view layout saved.", "Failed to save view layout.");
-            if (ok) refreshSurface();
-        });
-        drawer.querySelector?.('[data-r360-role="reset-preferences"]')?.addEventListener("click", async () => {
-            const ok = await sendPreferenceRequest(drawer, `${endpoint}?scope=relations`, {
-                method: "DELETE", headers: delReqHeaders(),
-            }, "Default record view layout restored.", "Failed to save view layout.");
-            if (ok) refreshSurface();
-        });
+        root.AmmonlyRecordRelationsCustomizer?.mountRelationsDrawer?.(drawer, workspaceEl);
     }
     function init(scope = document) {
         (scope?.querySelectorAll?.('[data-fields-customizer="1"]') || []).forEach(mountFieldsDrawer);
@@ -393,6 +362,7 @@
         document.addEventListener("amm:surfaceSwapped", () => init(document));
     }
     root.AmmonlyRecordFieldsCustomizer = Object.freeze({
-        init, mountFieldsDrawer, mountRelationsDrawer, collectFieldsPayload, applyLiveFormChanges,
+        init, mountFieldsDrawer, mountRelationsDrawer, collectFieldsPayload,
+        applyLiveFormChanges, syncSectionState, toggleWholeSection,
     });
 })(globalThis);

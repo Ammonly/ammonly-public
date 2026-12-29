@@ -10,12 +10,10 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Service\FilterViewCustomizationService;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Domain\Repository\DefaultModuleFilterMaterializerInterface;
-use App\Core\Engine\Domain\Repository\MetadataCacheInvalidatorInterface;
-use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use Nyholm\Psr7\Factory\Psr17Factory;
@@ -31,11 +29,14 @@ final readonly class FilterCustomizationGuard
 {
     use ApiResponseTrait;
 
+    private FilterViewCustomizationService $customizationService;
+
     public function __construct(
-        private MetadataRepositoryInterface $metadataRepo,
+        object $metadataOrService,
         private Psr17Factory $psr17,
         private ?PermissionGuard $guard = null,
     ) {
+        $this->customizationService = FilterViewCustomizationService::fromSources($metadataOrService);
     }
 
     public function resolveContext(ServerRequestInterface $request, ?PermissionContext $context): ?PermissionContext
@@ -54,7 +55,7 @@ final readonly class FilterCustomizationGuard
             throw new PermissionDeniedException('Access denied.');
         }
         CrossTierBoundaryGuard::assertModuleTierBoundary($moduleName, $ctx);
-        $module = $this->metadataRepo->findModule($moduleName);
+        $module = $this->customizationService->findModule($moduleName);
         if (
             $ctx->actorTierId !== AppTier::panel()->tierId()
             && !$module->isPanelManaged()
@@ -70,15 +71,7 @@ final readonly class FilterCustomizationGuard
 
     public function resolveTargetFilterId(ModuleMetadata $module, int $filterId, PermissionContext $ctx): int
     {
-        if ($filterId !== 0) {
-            return $filterId;
-        }
-        if ($this->metadataRepo instanceof DefaultModuleFilterMaterializerInterface) {
-            return $this->metadataRepo->ensureDefaultModuleFilterId($module->id, $ctx->actorUserId);
-        }
-        $defaultFilter = $this->metadataRepo->findFilter($module->id, null, $ctx->actorUserId);
-
-        return ($defaultFilter->id > 0 && $defaultFilter->moduleId === $module->id) ? $defaultFilter->id : 0;
+        return $this->customizationService->resolveTargetFilterId($module, $filterId, $ctx);
     }
 
     public function assertFilterAccessibleForModule(
@@ -89,7 +82,7 @@ final readonly class FilterCustomizationGuard
         if ($filterId <= 0) {
             return $this->jsonError($this->psr17, 'Filter not found.', 404);
         }
-        $resolved = $this->metadataRepo->findFilter($module->id, $filterId, $ctx->actorUserId);
+        $resolved = $this->customizationService->findFilter($module->id, $filterId, $ctx->actorUserId);
         if ($resolved->id !== $filterId || $resolved->moduleId !== $module->id) {
             return $this->jsonError($this->psr17, 'Filter not found or inaccessible.', 404);
         }
@@ -99,9 +92,6 @@ final readonly class FilterCustomizationGuard
 
     public function invalidateFilterMetadata(int $moduleId, int $filterId, int $userId): void
     {
-        if ($this->metadataRepo instanceof MetadataCacheInvalidatorInterface) {
-            $this->metadataRepo->invalidateFilters($moduleId, $filterId, $userId);
-        }
-        $this->metadataRepo->clearCache($moduleId);
+        $this->customizationService->invalidateFilterMetadata($moduleId, $filterId, $userId);
     }
 }

@@ -17,7 +17,7 @@ use PDO;
 
 /**
  * Coordinates 3-Column & 4-Zone 360° Record Workspaces (`hero`, `pinned_relation_cards`,
- * `portfolio_groups`, `quick_create_pills`, `right_rail`, `inventory_summary`, and `timeline`).
+ * `portfolio_groups`, `quick_create_pills`, `right_rail`, `line_items_summary`, and `timeline`).
  */
 final readonly class Relation360PortfolioHydrator
 {
@@ -27,7 +27,7 @@ final readonly class Relation360PortfolioHydrator
     private Relation360GroupClassifier $groupClassifier;
     private Relation360BlockConfigApplier $blockConfigApplier;
     private Record360CommunicationCapabilityResolver $capabilityResolver;
-    private Record360InventorySummaryHydrator $inventoryHydrator;
+    private Record360LineItemsSummaryHydrator $lineItemsHydrator;
 
     public function __construct(
         ?Relation360RecordQueryHelper $queryHelper = null,
@@ -36,7 +36,7 @@ final readonly class Relation360PortfolioHydrator
         ?Relation360GroupClassifier $groupClassifier = null,
         ?Relation360BlockConfigApplier $blockConfigApplier = null,
         ?Record360CommunicationCapabilityResolver $capabilityResolver = null,
-        ?Record360InventorySummaryHydrator $inventoryHydrator = null,
+        ?Record360LineItemsSummaryHydrator $lineItemsHydrator = null,
     ) {
         $this->queryHelper = $queryHelper ?? new Relation360RecordQueryHelper();
         $this->timelineResolver = $timelineResolver ?? new RecordTimelineRollupResolver();
@@ -44,8 +44,8 @@ final readonly class Relation360PortfolioHydrator
         $this->groupClassifier = $groupClassifier ?? new Relation360GroupClassifier();
         $this->blockConfigApplier = $blockConfigApplier ?? new Relation360BlockConfigApplier();
         $this->capabilityResolver = $capabilityResolver ?? new Record360CommunicationCapabilityResolver();
-        $this->inventoryHydrator = $inventoryHydrator
-            ?? new Record360InventorySummaryHydrator(null, $this->queryHelper);
+        $this->lineItemsHydrator = $lineItemsHydrator
+            ?? new Record360LineItemsSummaryHydrator(null, $this->queryHelper);
     }
 
     /** @param array<string, mixed> $record @return array<string, mixed> */
@@ -61,8 +61,8 @@ final readonly class Relation360PortfolioHydrator
         [$viewConfig, $safeRecord, $caps] = $this->resolveRecordAndCapabilities(
             $pdo, $prefix, $moduleName, $recordId, $shellRecord, $context, $guard
         );
-        $invSummary = $caps['has_inventory']
-            ? $this->inventoryHydrator->hydrate($pdo, $prefix, $moduleName, $recordId, $record, $context, $guard)
+        $lineSummary = $caps['has_line_items']
+            ? $this->lineItemsHydrator->hydrate($pdo, $prefix, $moduleName, $recordId, $record, $context, $guard)
             : null;
         $parentLinks = $this->queryHelper->resolveParentEntityLinks(
             $pdo, $prefix, $safeRecord, $context, $guard, $moduleName, false
@@ -77,7 +77,7 @@ final readonly class Relation360PortfolioHydrator
         return [
             'module_name' => $moduleName, 'record_id' => $recordId, 'view_slug' => $slug,
             ...$this->extractLayoutViewFlags($viewConfig),
-            'zones_hydrated' => false, 'capabilities' => $caps, 'inventory_summary' => $invSummary,
+            'zones_hydrated' => false, 'capabilities' => $caps, 'line_items_summary' => $lineSummary,
             'hero' => $this->heroAndRail->buildHeroSummary(
                 $safeRecord, $viewConfig, $owner, $parentLinks, $health, $kpis
             ),
@@ -233,8 +233,8 @@ final readonly class Relation360PortfolioHydrator
         [$viewConfig, $safeRecord, $caps] = $this->resolveRecordAndCapabilities(
             $pdo, $prefix, $moduleName, $recordId, $record, $context, $guard
         );
-        $invSummary = $caps['has_inventory']
-            ? $this->inventoryHydrator->hydrate($pdo, $prefix, $moduleName, $recordId, $record, $context, $guard)
+        $lineSummary = $caps['has_line_items']
+            ? $this->lineItemsHydrator->hydrate($pdo, $prefix, $moduleName, $recordId, $record, $context, $guard)
             : null;
         $relations = $this->queryHelper->fetchAuthorizedRelations(
             $pdo, $prefix, $moduleName, $recordId, $context, $guard
@@ -267,7 +267,7 @@ final readonly class Relation360PortfolioHydrator
 
         return [
             'module_name' => $moduleName, 'record_id' => $recordId, ...$this->extractLayoutViewFlags($viewConfig),
-            'zones_hydrated' => true, 'capabilities' => $caps, 'inventory_summary' => $invSummary,
+            'zones_hydrated' => true, 'capabilities' => $caps, 'line_items_summary' => $lineSummary,
             'hero' => $this->heroAndRail->buildHeroSummary(
                 $safeRecord, $viewConfig, $owner, $parentLinks, $health, $kpis
             ),
@@ -359,7 +359,7 @@ final readonly class Relation360PortfolioHydrator
         $arr = static fn(string $k): array => is_array($cfg[$k] ?? null) ? $cfg[$k] : [];
         return [
             'layout_archetype' => is_string($cfg['layout_archetype'] ?? null)
-                ? $cfg['layout_archetype'] : 'crm_three_column',
+                ? $cfg['layout_archetype'] : 'workspace_three_column',
             'hidden_blocks' => $arr('hidden_blocks'), 'pinned_fields' => $arr('pinned_fields'),
             'visible_fields' => $arr('visible_fields'),
             'has_explicit_visible_fields' => !empty($cfg['has_explicit_visible_fields']),
@@ -378,11 +378,11 @@ final readonly class Relation360PortfolioHydrator
         $idle = ['state' => 'idle', 'label' => 'No Next Step', 'color' => 'secondary', 'icon' => 'bi bi-circle'];
         return [
             'module_name' => $moduleName, 'record_id' => $recordId, 'view_slug' => 'summary_360',
-            'layout_archetype' => 'crm_three_column', 'hidden_blocks' => [], 'pinned_fields' => [],
+            'layout_archetype' => 'workspace_three_column', 'hidden_blocks' => [], 'pinned_fields' => [],
             'visible_fields' => [], 'has_explicit_visible_fields' => false, 'highlighted_fields' => [],
             'fields_display_mode' => '', 'hide_empty_fields' => false, 'hide_header_duplicates' => true,
             'highlighted_relations' => [], 'zones_hydrated' => false,
-            'capabilities' => $this->capabilityResolver->emptyCapabilities($moduleName), 'inventory_summary' => null,
+            'capabilities' => $this->capabilityResolver->emptyCapabilities($moduleName), 'line_items_summary' => null,
             'hero' => ['status' => '', 'progress' => null, 'owner' => null, 'parent_links' => [],
                 'health' => $idle, 'kpis' => [], 'email' => '', 'phone' => ''],
             'module_relation_blocks' => [], 'pinned_relation_cards' => [],

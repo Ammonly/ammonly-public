@@ -13,36 +13,37 @@ vulnerabilities, never open a public issue or PR — follow [`SECURITY.md`](SECU
 
 Before proposing a feature or opening a Pull Request, verify how your change fits Ammonly's architectural boundaries:
 
-### 1. Clean Core (`IDs 1..9999`) vs. Organization Extensions (`IDs >= 10000`)
-- **In Scope for Core**: Universal multi-tier engine improvements, bug fixes across the 4 built-in tiers (`panel`,
-  `helpdesk`, `crm`, `shop`), universal `UITypes` (`1001..9001`), OpenAPI 3.1 parity, installer/cluster reliability,
-  two-phase `Ed25519` updater safety, WCAG 2.2 AA/AAA accessibility, performance optimizations, and language packs.
-- **Keep as Custom Extensions (`>= 10000`)**: Organization-specific tables, bespoke vertical workflows, country-only
-  proprietary connectors, or custom branding belong in custom modules/skills using IDs **`>= 10000`** (see
-  `AGENTS.md` and `.agents/skills/*`). Share those in
-  [Discussions -> Show and tell](https://github.com/Ammonly/ammonly-public/discussions/categories/show-and-tell)!
+### 1. Clean Core (`origin = 'core'`) vs. Organization Extensions (`extensions/<slug>/`)
+- **In Scope for Core**: Universal multi-tier engine improvements, bug fixes across the 3 built-in tiers (`panel`,
+  `workspace`, `cms`, declared in `config/tiers.php`), universal `UITypes` (`UiTypeId` `1001..9001`), OpenAPI 3.1
+  parity, installer/cluster reliability, two-phase `Ed25519` updater safety, WCAG 2.2 AA/AAA accessibility, performance
+  optimizations, and language packs.
+- **Keep as Custom Extensions (`extensions/custom/` or `extensions/<slug>/`)**: Organization-specific tables, bespoke
+  vertical workflows, country-only proprietary connectors, or custom branding belong in isolated extension packages with
+  `origin = 'custom' | 'extension'` metadata rows (see `AGENTS.md`, `EXTENDING.md`, and `.agents/skills/*`). Share those
+  in [Discussions -> Show and tell](https://github.com/Ammonly/ammonly-public/discussions/categories/show-and-tell)!
 - **Zero Demo Bloat in Core**: Core schemas and classes must never include demo seed rows, mock accounts, hardcoded
   credentials, or external CDN dependencies.
 
 ### 2. Fail-Closed Security & Multi-Tier Isolation Rules
 Every change must preserve Ammonly's defense-in-depth invariants; PRs that weaken any boundary below cannot be merged:
-1. **Strict Tier Isolation (`p_`, `h_`, `c_`, `s_`)**: Presentation and domain layers of one tier never query another
-   tier's tables directly. Cross-tier data exchange flows strictly through versioned `/api/v1/*` gateways or
-   loop-guarded `SyncExecutionContext`.
+1. **Strict Tier Isolation (`t1_`, `t2_`, `t3_`)**: Presentation and domain layers of one tier never query another
+   tier's tables directly. Cross-tier data exchange flows strictly through Panel-orchestrated `/api/v1/{tier}/system/*`
+   gateways (`OneWayPanelSyncHubService` + `LocalTierSyncOutboxInboxService`) and loop-guarded `SyncExecutionContext`.
 2. **Unified Record Lifecycle (`special_access`)**: Entity tables use `special_access` (`UIType 6010`, Picklist `80`:
    `1 = Available`, `0 = Blocked`, `2 = Archived`, `3 = Deleted`). Never introduce `is_active` or `is_deleted` columns.
 3. **API-First & Centralized DTO Validation**: Controllers must never inject `PDO`/`Sql*Repository` directly or parse
    raw `php://input` / `json_decode()`. Validate inputs through `final readonly` DTOs (`RequestValidationService`) and
    keep `ApiMethodCatalog` (`Baseline*MethodRegistrar`) synchronized 1:1 with `/api/v1/*` routes.
 4. **Capability-Based Authorization (`PermissionGuard` CBAC + BOLA)**: Enforce `canView`, `canTool`, `canField`,
-   `canAction`, and `canRecord()` (including Helpdesk `company_id` isolation and Profile MFA step-up) before any
+   `canAction`, and `canRecord()` (including capability-driven `company_isolation` and Profile MFA step-up) before any
    mutation. Hardcoded role names or superuser bypasses outside `PermissionGuard` are forbidden.
 5. **SSRF, SQL & Path Safety**: Pin outbound network sockets via `SsrfGuard`, bind SQL parameters (`:param`) and quote
    identifiers via `SqlIdentifierValidator`, resolve filesystem paths via `SafeStoragePathResolver`, and sanitize rich
    HTML via `HtmlSanitizerService` (never alias unescaped `|raw` variables in Twig).
-6. **Zero Sequential Migrations**: Never create `migrations/*.php` files. Author idempotent declarative DDL directly in
-   `profiles/<tier>/sql/*.sql` and `src/Modules/*/*/Infrastructure/Sql/*.sql` reconciled by
-   `DeclarativeSchemaSynchronizer`.
+6. **Zero Sequential Migrations & 3-Level Module Packs**: Never create `migrations/*.php` files. Author idempotent
+   declarative DDL directly in `profiles/<tier>/sql/*.sql` and `src/Modules/*/*/*/Infrastructure/Sql/*.sql` reconciled
+   by `DeclarativeSchemaSynchronizer` (with zero optional cross-pack SQL foreign keys).
 
 ---
 
@@ -64,9 +65,9 @@ Every change must preserve Ammonly's defense-in-depth invariants; PRs that weake
    > strictly as a **Clean Core** production tree (`composer install --no-dev`, with `tests/`, `require-dev`, and
    > internal QA runners intentionally stripped to minimize attack surface and archive footprint). Contributors may
    > verify PHP syntax (`php -l`), schema parity (`--check-schema`), and runtime reproduction steps locally; when you
-   > submit a PR, core maintainers execute the full automated PHPStan, PHPUnit, MariaDB integration, and 4-tier HTTP
-   > security contract matrix against your branch prior to merge. Include clear reproduction steps for both positive
-   > and negative (`401`/`403`/BOLA/`422`) paths in your Pull Request description.
+   > submit a PR, core maintainers execute the full automated PHPStan, PHPUnit, MariaDB integration, and multi-tier
+   > HTTP security contract matrix against your branch prior to merge. Include clear reproduction steps for both
+   > positive and negative (`401`/`403`/BOLA/`422`) paths in your Pull Request description.
 
 ---
 

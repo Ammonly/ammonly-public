@@ -15,6 +15,7 @@ use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Settings\Infrastructure\Provider\SqlSettingOptionsProvider;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use Exception;
 use PDO;
 
@@ -46,7 +47,9 @@ final class SqlSystemMailTemplateRepository implements ResettableCacheInterface
     ) {
         $trimmed = trim((string) ($tablePrefix ?? ''));
         $candidate = $trimmed !== '' ? rtrim($trimmed, '_') . '_' : (new TierPrefixResolver())->resolvePrefix();
-        $this->tablePrefix = preg_match('/^[a-z]+_$/', $candidate) === 1 ? $candidate : AppTier::panel()->prefix();
+        $this->tablePrefix = TierRegistry::isValidPrefix($candidate)
+            ? $candidate
+            : AppTier::controlPlane()->prefix();
     }
 
     public static function resetMemoryState(): void
@@ -150,7 +153,7 @@ final class SqlSystemMailTemplateRepository implements ResettableCacheInterface
             return null;
         }
         $prefixes = $includePanelFallback
-            ? array_values(array_unique([$this->tablePrefix, AppTier::panel()->prefix()]))
+            ? array_values(array_unique([$this->tablePrefix, AppTier::controlPlane()->prefix()]))
             : [$this->tablePrefix];
 
         foreach ($prefixes as $pfx) {
@@ -172,7 +175,7 @@ final class SqlSystemMailTemplateRepository implements ResettableCacheInterface
             return false;
         }
         $prefixes = $includePanelFallback
-            ? array_values(array_unique([$this->tablePrefix, AppTier::panel()->prefix()]))
+            ? array_values(array_unique([$this->tablePrefix, AppTier::controlPlane()->prefix()]))
             : [$this->tablePrefix];
 
         foreach ($prefixes as $pfx) {
@@ -201,10 +204,10 @@ final class SqlSystemMailTemplateRepository implements ResettableCacheInterface
             }
         }
 
-        return $codes !== [] ? $codes : ['pl', 'en'];
+        return $codes !== [] ? $codes : ['en'];
     }
 
-    public function normalizeLocale(string $locale, string $fallback = 'pl'): string
+    public function normalizeLocale(string $locale, string $fallback = 'en'): string
     {
         $allowed = $this->getActiveLanguageCodes();
         $short = $this->extractLangCode($locale, $fallback);
@@ -212,7 +215,7 @@ final class SqlSystemMailTemplateRepository implements ResettableCacheInterface
             return $short;
         }
 
-        return in_array($fallback, $allowed, true) ? $fallback : ($allowed[0] ?? 'pl');
+        return in_array($fallback, $allowed, true) ? $fallback : ($allowed[0] ?? 'en');
     }
 
     /**
@@ -240,10 +243,7 @@ final class SqlSystemMailTemplateRepository implements ResettableCacheInterface
 
         return array_values(array_unique([
             $primary,
-            AppTier::from('panel')->moduleTable('mail_template'),
-            AppTier::from('crm')->moduleTable('mail_template'),
-            AppTier::from('helpdesk')->moduleTable('mail_template'),
-            AppTier::from('shop')->moduleTable('mail_template'),
+            ...array_map(static fn(AppTier $t): string => $t->moduleTable('mail_template'), AppTier::cases()),
         ]));
     }
 

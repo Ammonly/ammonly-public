@@ -1,0 +1,122 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/automation/partials/user_task_queue_drawer_body.twig
+  @description Live HTMX partial rendering active and recent user-owned background tasks.
+#}
+<div id="user-task-queue-live-region"
+     {% if active_count|default(0) > 0 %}
+     hx-get="{{ (base_path|default('')) ~ '/htmx/tasks/drawer' }}"
+     hx-trigger="every 3s"
+     hx-target="#user-task-queue-drawer-body"
+     hx-swap="innerHTML"
+     {% endif %}>
+    <div class="d-flex align-items-center justify-content-between mb-3">
+        <span class="small text-body-secondary">
+            {% if active_count|default(0) > 0 %}
+                <i class="bi bi-arrow-repeat text-primary me-1" aria-hidden="true"></i>
+                {{ 'Tasks in progress:'|trans }} <strong>{{ active_count }}</strong>
+            {% else %}
+                <i class="bi bi-check2-circle text-success me-1" aria-hidden="true"></i>
+                {{ 'All queued tasks are up to date'|trans }}
+            {% endif %}
+        </span>
+        <button type="button"
+                class="btn btn-sm btn-ghost-secondary d-inline-flex align-items-center gap-1"
+                hx-get="{{ (base_path|default('')) ~ '/htmx/tasks/drawer' }}"
+                hx-target="#user-task-queue-drawer-body"
+                hx-swap="innerHTML"
+                title="{{ 'Refresh task queue'|trans|e('html_attr') }}"
+                aria-label="{{ 'Refresh task queue'|trans|e('html_attr') }}">
+            <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            <span>{{ 'Refresh'|trans }}</span>
+        </button>
+    </div>
+
+    {% if tasks|default([]) is empty %}
+        <div class="card border shadow-none bg-body-tertiary">
+            <div class="card-body text-center py-4">
+                <i class="bi bi-inbox fs-2 text-body-secondary d-block mb-2" aria-hidden="true"></i>
+                <div class="fw-semibold small">{{ 'No background tasks yet'|trans }}</div>
+                <div class="text-body-secondary extra-small mt-1">
+                    {{ ('Queued password changes, data imports, reports, and bulk operations '
+                        ~ 'will appear here.')|trans }}
+                </div>
+            </div>
+        </div>
+    {% else %}
+        <div class="vstack gap-2">
+            {% for task in tasks %}
+                {% set statusLabel = task.status == 'completed'
+                    ? ('Completed'|trans)
+                    : (task.status == 'failed'
+                        ? ('Failed'|trans)
+                        : (task.status in ['running', 'processing']
+                            ? ('In progress'|trans)
+                            : ('Queued'|trans))) %}
+                {% set cardClass = task.is_active ? 'border-primary-subtle' : 'bg-body-tertiary' %}
+                {% set widthClass = task.progress_percent >= 90
+                    ? 'w-100'
+                    : (task.progress_percent >= 65
+                        ? 'w-75'
+                        : (task.progress_percent >= 35 ? 'w-50' : 'w-25')) %}
+                <div class="card border shadow-none {{ cardClass }}">
+                    <div class="card-body p-2.5">
+                        <div class="d-flex align-items-start justify-content-between gap-2 mb-1">
+                            <div class="d-flex align-items-center gap-2 min-w-0">
+                                <i class="bi {{ task.icon_class }} text-{{ task.badge_color }} flex-shrink-0"
+                                   aria-hidden="true"></i>
+                                <span class="small fw-semibold text-truncate"
+                                      title="{{ task.label|e('html_attr') }}">
+                                    {{ task.label }}
+                                </span>
+                            </div>
+                            <span class="badge bg-{{ task.badge_color }}-subtle
+                                         text-{{ task.badge_color }}-emphasis flex-shrink-0">
+                                {{ statusLabel }}
+                            </span>
+                        </div>
+
+                        {% if task.is_active %}
+                            <div class="progress progress-sm my-1.5"
+                                 role="progressbar"
+                                 aria-label="{{ task.label|e('html_attr') }}"
+                                 aria-valuenow="{{ task.progress_percent }}"
+                                 aria-valuemin="0"
+                                 aria-valuemax="100">
+                                <div class="progress-bar progress-bar-striped progress-bar-animated
+                                            bg-primary {{ widthClass }}">
+                                </div>
+                            </div>
+                        {% endif %}
+
+                        {% if task.error_message %}
+                            <div class="text-danger-emphasis bg-danger-subtle rounded-1 px-2 py-1 extra-small mt-1">
+                                {{ task.error_message }}
+                            </div>
+                        {% endif %}
+
+                        {% if task.result_url|default('') != '' and task.status == 'completed' %}
+                            {% set actionHref = (base_path|default('')) ~ task.result_url %}
+                            <div class="mt-1.5">
+                                <a href="{{ actionHref|e('html_attr') }}"
+                                   class="btn btn-sm btn-outline-primary py-0.5 px-2 extra-small
+                                          d-inline-flex align-items-center gap-1">
+                                    <i class="bi {{ task.is_download ? 'bi-download' : 'bi-box-arrow-up-right' }}"
+                                       aria-hidden="true"></i>
+                                    <span>{{ (task.is_download ? 'Download' : 'Open')|trans }}</span>
+                                </a>
+                            </div>
+                        {% endif %}
+
+                        <div class="d-flex align-items-center justify-content-between text-body-secondary
+                                    extra-small mt-1">
+                            <span>#{{ task.id }}</span>
+                            <span>{{ task.completed_at|default(task.failed_at|default(task.created_at)) }}</span>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+</div>

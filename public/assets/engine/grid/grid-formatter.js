@@ -117,11 +117,7 @@
         return scalarCandidate || null;
     }
 
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+    const escapeHtml = (val) => globalThis.AmmonlyUtils.escapeHtml(val);
 
     function formatValue(val) {
         if (globalThis.AmmonlyGridCellRenderers?.formatValue) {
@@ -200,7 +196,8 @@
                 record, recordId, safeTitle, routeBase, isWritable, moduleName, state, buildRecordUrl,
             })
             : '<button type="button" class="btn btn-icon btn-ghost-secondary btn-sm p-1 rounded" ' +
-              'data-bs-toggle="dropdown" aria-expanded="false" title="Actions" ' +
+              'data-bs-toggle="dropdown" data-bs-boundary="viewport" ' +
+              'data-bs-popper-config=\'{"strategy":"fixed"}\' aria-expanded="false" title="Actions" ' +
               `aria-label="Actions for record #${escapeHtml(recordId)}">` +
               '<i class="bi bi-three-dots-vertical fs-5"></i></button>' +
               '<ul class="dropdown-menu dropdown-menu-start shadow-sm border-secondary-subtle p-1"><li>' +
@@ -211,9 +208,7 @@
         const container = Object.assign(document.createElement('div'), {
             className: 'engine-row-actions dropdown d-inline-flex align-items-center gap-0',
         });
-        container.innerHTML = globalThis.trustedTypes?.defaultPolicy
-            ? globalThis.trustedTypes.defaultPolicy.createHTML(actionsHtml)
-            : actionsHtml;
+        globalThis.AmmonlyDom.setSanitizedHtml(container, actionsHtml);
         td.appendChild(container);
         return td;
     }
@@ -225,7 +220,9 @@
 
     function resolveCellRenderer(renderers, uitype, defaultRenderer) {
         if (renderers[uitype]) return renderers[uitype];
-        if (uitype === 'tags' || String(uitype) === '6013') {
+        const slug = globalThis.AmmonlyUiTypes?.resolveSlug?.(uitype) || '';
+        if (slug && renderers[slug]) return renderers[slug];
+        if (globalThis.AmmonlyUiTypes?.isTags?.(uitype) || uitype === 'tags') {
             return globalThis.AmmonlyTagsInput?.renderTagsGridCell || defaultRenderer;
         }
         return defaultRenderer;
@@ -235,7 +232,8 @@
         if (!node || typeof node !== 'object') return false;
         if (String(node.tagName || node.nodeName || '').toUpperCase() === 'A') return true;
         if (typeof node.querySelector === 'function' && node.querySelector('a')) return true;
-        return typeof node.innerHTML === 'string' && /<a[\s>]/i.test(node.innerHTML);
+        const rawHtml = node.innerHTML;
+        return typeof rawHtml === 'string' && /<a[\s>]/i.test(rawHtml);
     }
 
     function wrapWithRecordLink(childNode, labelText, ctx) {
@@ -255,6 +253,7 @@
 
     function createDataCell(ctx) {
         const td = document.createElement('td');
+        td.dataset.fieldKey = String(ctx.key || '');
         if (ctx.columnLabels?.[ctx.key]) {
             td.dataset.label = ctx.columnLabels[ctx.key];
         }

@@ -6,9 +6,20 @@
                `login-showcase`, `auth-main`, `login`, `footer`, `debug`).
 #}
 <!DOCTYPE html>
-<html lang="{{ current_locale|default('pl')|e('html_attr') }}"
-      data-tier="{{ active_tier|default(app_profile|default(''))|e('html_attr') }}"
+{% set guest_tier_val = active_tier|default(app_profile|default('')) %}
+{% set guest_tiers_map = (admin_all_tiers() ?? [])|map(t => {
+    'slug': t.value, 'id': t.tierId(), 'prefix': t.prefix(), 'basePath': t.route(),
+    'folder': t.folderName(), 'label': t.displayName(), 'icon': t.iconClass(), 'capabilities': t.capabilities()
+})|index_by('slug') %}
+{% set guest_active_meta = (guest_tiers_map[guest_tier_val]|default({
+    'slug': guest_tier_val, 'id': 0, 'prefix': '', 'basePath': base_path ?? '',
+    'folder': guest_tier_val, 'label': guest_tier_val|capitalize, 'icon': 'bi bi-layers', 'capabilities': []
+}))|merge({'basePath': base_path ?? (guest_tiers_map[guest_tier_val].basePath|default(''))}) %}
+{% set guest_tier_contract = {'active': guest_active_meta, 'tiers': guest_tiers_map} %}
+<html lang="{{ current_locale|default('en')|e('html_attr') }}"
+      data-tier="{{ guest_tier_val|e('html_attr') }}"
       data-registered-tier="1"
+      data-ammonly-tiers='{{ guest_tier_contract|json_encode(15)|e("html_attr") }}'
       data-theme="{{ active_theme|default('tabler')|e('html_attr') }}"
       data-bs-theme="{{ active_theme_mode|default('light')|e('html_attr') }}"
       data-font-size="{{ active_font_size|default('normal')|e('html_attr') }}"
@@ -34,7 +45,7 @@
     </title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <link rel="preload"
-          href="/assets/vendor/bootstrap-icons/fonts/bootstrap-icons.woff2?e34853135f9e39acf64315236852cd5a"
+          href="{{ asset('/assets/vendor/bootstrap-icons/fonts/bootstrap-icons.woff2') }}"
           as="font"
           type="font/woff2"
           crossorigin>
@@ -55,8 +66,10 @@
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/error-logger.js') }}" defer></script>
 </head>
 <body class="d-flex flex-column auth-body-container min-vh-100 position-relative"
-      hx-headers='{"X-CSRF-Token": "{{ csrf_token() }}"}'
-      data-base-path="{{ base_path|default('')|e('html_attr') }}"
+      hx-headers='{"X-CSRF-Token": "{{ csrf_token() }}", "X-App-Tier": "{{ guest_tier_val|e('js') }}"}'
+      data-app-tier="{{ guest_tier_val|e('html_attr') }}"
+      data-ammonly-tiers='{{ guest_tier_contract|json_encode(15)|e("html_attr") }}'
+      data-base-path="{{ (base_path ?? '')|e('html_attr') }}"
       data-app-env="{{ app_env|default('prod')|e('html_attr') }}"
       data-app-debug="{{ app_debug ? '1' : '0' }}">
 
@@ -123,6 +136,8 @@
     <script {{ csp_script_attr() }}
             src="{{ asset('/assets/vendor/floating-ui/floating-ui.dom.umd.min.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/AmmonlyUtils.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/safe-html-sanitizer.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/AmmonlyDom.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/AmmonlyApiClient.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/csrf-handler.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/safe-redirector.js') }}" defer></script>

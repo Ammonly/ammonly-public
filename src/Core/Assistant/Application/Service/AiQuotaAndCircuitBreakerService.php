@@ -10,13 +10,12 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Assistant\Domain\Exception\AiCopilotException;
 use App\Core\Assistant\Domain\Model\AiIntegrationConfig;
-use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Assistant\Domain\Repository\AssistantWorkspaceRepositoryInterface;
+use App\Core\Assistant\Infrastructure\Repository\SqlAssistantWorkspaceRepository;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Tier\Domain\Model\AppTier;
 use Closure;
 use PDO;
-use PDOException;
 
 /**
  * Enforces tier-scoped concurrency caps, circuit breaker cooldowns, and hourly/daily AI quotas
@@ -35,11 +34,14 @@ final class AiQuotaAndCircuitBreakerService implements ResettableCacheInterface
     /** @var array<string, int> */
     private static array $circuitOpenUntil = [];
 
+    private readonly ?AssistantWorkspaceRepositoryInterface $repository;
+
     public function __construct(
         private readonly AiRuntimeLimitsConfig $limitsConfig = new AiRuntimeLimitsConfig(),
-        private readonly ?PDO $pdo = null,
+        PDO|AssistantWorkspaceRepositoryInterface|null $pdo = null,
         private readonly bool $useApcu = true,
     ) {
+        $this->repository = $pdo instanceof PDO ? new SqlAssistantWorkspaceRepository($pdo) : $pdo;
     }
 
     public static function resetMemoryState(): void
@@ -233,54 +235,19 @@ final class AiQuotaAndCircuitBreakerService implements ResettableCacheInterface
 
     private function queryDbCountIfNoApcu(AppTier $tier, string $column, int $id, int $windowSeconds): int
     {
-        $table = $tier->logsTable('ai_chat');
-        $canQuery = !$this->isApcuActive()
-            && $this->pdo !== null
-            && in_array($column, ['human_user_id', 'integration_id'], true)
-            && SqlTableSchemaHelper::hasColumn($this->pdo, $table, $column);
-        if (!$canQuery) {
+        if ($this->isApcuActive() || $this->repository === null) {
             return 0;
         }
-        assert($this->pdo !== null);
-        $count = 0;
-        try {
-            $quoted = SqlIdentifierValidator::quote($table);
-            $col = SqlIdentifierValidator::quote($column);
-            $since = gmdate('Y-m-d H:i:s', time() - $windowSeconds);
-            $stmt = $this->pdo->prepare("SELECT COUNT(*) FROM {$quoted} WHERE {$col} = :id AND `created_at` >= :since");
-            $stmt->execute([':id' => $id, ':since' => $since]);
-            $count = (int) $stmt->fetchColumn();
-        } catch (PDOException) {
-            $count = 0;
-        }
 
-        return $count;
+        return $this->repository->countRecentChatLogs($tier, $column, $id, $windowSeconds);
     }
 
     private function queryDbTokensIfNoApcu(AppTier $tier, int $integrationId, int $windowSeconds): int
     {
-        $table = $tier->logsTable('ai_chat');
-        $canQuery = !$this->isApcuActive()
-            && $this->pdo !== null
-            && SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'total_tokens');
-        if (!$canQuery) {
+        if ($this->isApcuActive() || $this->repository === null) {
             return 0;
         }
-        assert($this->pdo !== null);
-        $tokens = 0;
-        try {
-            $quoted = SqlIdentifierValidator::quote($table);
-            $since = gmdate('Y-m-d H:i:s', time() - $windowSeconds);
-            $stmt = $this->pdo->prepare(
-                "SELECT COALESCE(SUM(`total_tokens`), 0) FROM {$quoted} "
-                . 'WHERE `integration_id` = :id AND `created_at` >= :since'
-            );
-            $stmt->execute([':id' => $integrationId, ':since' => $since]);
-            $tokens = (int) $stmt->fetchColumn();
-        } catch (PDOException) {
-            $tokens = 0;
-        }
 
-        return $tokens;
+        return $this->repository->sumRecentChatTokens($tier, $integrationId, $windowSeconds);
     }
 }

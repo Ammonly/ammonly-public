@@ -4,13 +4,13 @@
 
 /**
  * @file translations/en/catalog.js
- * @description English UI labels and lexical dictionaries for Ammonly CRM Contact Capture extension.
+ * @description English UI labels and lexical dictionaries for Ammonly Workspace Capture extension.
  */
 (function (root) {
     root.AmmonlyExtensionCatalogs = root.AmmonlyExtensionCatalogs || {};
     root.AmmonlyExtensionCatalogs.en = {
         ui: {
-            app_title: "Ammonly Contact Capture",
+            app_title: "Ammonly Workspace Capture",
             tab_capture: "Capture",
             tab_queue: "Offline Queue",
             tab_security: "Security & Key",
@@ -26,10 +26,10 @@
             btn_parse_raw: "Map to Contact Fields",
             sec_basic: "1. Target Module & Identity",
             lbl_target_entity: "Target module",
-            entity_contacts: "Contact (CRM)",
-            entity_companies: "Company (CRM)",
-            entity_opportunities: "Opportunity / Lead (CRM)",
-            entity_tickets: "Support Ticket (Helpdesk)",
+            entity_contacts: "Contact (Workspace)",
+            entity_companies: "Company (Workspace)",
+            entity_opportunities: "Opportunity / Lead (Workspace)",
+            entity_tickets: "Support Ticket (Workspace)",
             sec_contact: "2. Contact Details",
             sec_address: "3. Address Details",
             sec_notes: "4. Description & Tags",
@@ -59,12 +59,13 @@
             unassigned_hint: "Detected phrases (click to assign to focused field):",
             btn_save_queue: "Save to Encrypted Offline Queue",
             btn_clear_form: "Reset Form",
-            queue_empty: "Offline queue is empty. Captured contacts stay encrypted until you open CRM.",
+            queue_empty: "Offline queue is empty. Captured contacts stay encrypted until you open Workspace.",
             btn_clear_queue: "Wipe All Queued Data Now",
             confirm_clear_queue: "Permanently wipe all encrypted contacts from this browser?",
             sec_status_title: "Zero-Auth Pairing Configuration",
-            sec_status_desc: "This key never authenticates to CRM. Import opens only inside an active CRM session.",
-            lbl_crm_origin: "Paired CRM Origin",
+            sec_status_desc:
+                "This key never authenticates to Workspace. Import opens only inside an active Workspace session.",
+            lbl_crm_origin: "Paired Workspace Origin",
             lbl_pairing_id: "Pairing ID",
             lbl_pairing_key: "Secret Pairing Key",
             btn_toggle_key: "Show / Hide Key",

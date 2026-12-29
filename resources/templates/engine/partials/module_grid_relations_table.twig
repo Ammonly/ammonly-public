@@ -96,6 +96,8 @@
                                 <button type="button"
                                         class="btn btn-icon btn-ghost-secondary btn-sm p-1 rounded"
                                         data-bs-toggle="dropdown"
+                                        data-bs-boundary="viewport"
+                                        data-bs-popper-config='{"strategy":"fixed"}'
                                         aria-expanded="false"
                                         title="{{ 'actions'|trans('action')|default('Actions') }}"
                                         aria-label="{{ 'actions'|trans('action')|default('Actions') }} {{ r.label }}">
@@ -186,9 +188,8 @@
                             {{ r.sort_order }}
                         </td>
                         <td class="text-center py-2">
-                            {% set is_rec_available = r.special_access is defined
-                                ? (r.special_access == 1 or r.special_access == '1')
-                                : (r.is_active|default(0) == 1 or r.is_active|default('') == '1') %}
+                            {% set avail = constant('App\\Core\\Engine\\Domain\\Model\\SpecialAccess::AVAILABLE') %}
+                            {% set is_rec_available = (r.special_access ?? null) in [avail, avail ~ ''] %}
                             {% if is_rec_available %}
                                 <span class="badge bg-success-subtle text-success-emphasis border
                                              border-success-subtle fs-7">

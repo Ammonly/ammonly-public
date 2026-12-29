@@ -15,7 +15,8 @@ use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Grid\Widget\Domain\Repository\WidgetMapQueryRepositoryInterface;
+use App\Core\Grid\Widget\Infrastructure\Repository\SqlWidgetMapQueryRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use PDO;
 
@@ -26,11 +27,16 @@ use PDO;
  */
 final readonly class WidgetMapIpGeoQueryHelper
 {
+    private WidgetMapQueryRepositoryInterface $mapRepository;
+
     public function __construct(
-        private PDO                        $pdo,
+        PDO|WidgetMapQueryRepositoryInterface $pdo,
         private WidgetMapPointFormatter    $formatter,
         private WidgetMapSecuritySqlBuilder $securitySqlBuilder,
     ) {
+        $this->mapRepository = $pdo instanceof WidgetMapQueryRepositoryInterface
+            ? $pdo
+            : new SqlWidgetMapQueryRepository($pdo);
     }
 
     /**
@@ -87,7 +93,7 @@ final readonly class WidgetMapIpGeoQueryHelper
         }
 
         $geoTable = $this->resolveTierIpGeoCacheTable($module);
-        if (!SqlTableSchemaHelper::hasColumn($this->pdo, $geoTable, 'latitude')) {
+        if (!$this->mapRepository->hasTableColumn($geoTable, 'latitude')) {
             return $this->formatter->buildEmptyMapResult($module->name);
         }
 
@@ -119,15 +125,7 @@ final readonly class WidgetMapIpGeoQueryHelper
         $sql .= $this->securitySqlBuilder->buildDirectTableGuardsSql($module, $safeAlias, $context, $guard, $bindings);
         $sql .= " ORDER BY {$safeAlias}.`id` DESC LIMIT :query_limit";
 
-        $stmt = $this->pdo->prepare($sql);
-        foreach ($bindings as $key => $val) {
-            $stmt->bindValue($key, $val);
-        }
-        $stmt->bindValue(':query_limit', $limit, PDO::PARAM_INT);
-        $stmt->execute();
-
-        /** @var list<array<string, mixed>> $rows */
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        $rows = $this->mapRepository->executeMapPointQuery($sql, $bindings, $limit);
 
         return $this->formatter->formatMapPoints($rows, $module->name, $routeUrl, $params);
     }

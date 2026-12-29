@@ -68,13 +68,7 @@ final readonly class RecordViewDetailStateResolver
     private function resolveEffectivePrefix(?string $level, ?string $fallbackPrefix): string
     {
         $normalizedLevel = strtolower(trim((string) $level));
-        $mapped = match ($normalizedLevel) {
-            'panel'    => AppTier::panel()->prefix(),
-            'helpdesk' => AppTier::helpdesk()->prefix(),
-            'crm'      => AppTier::crm()->prefix(),
-            'shop'     => AppTier::shop()->prefix(),
-            default    => null,
-        };
+        $mapped = $normalizedLevel !== '' ? AppTier::tryFromProfile($normalizedLevel)?->prefix() : null;
         if ($mapped !== null) {
             return $mapped;
         }

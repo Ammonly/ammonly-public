@@ -8,6 +8,8 @@ namespace App\Core\Sharing\Domain\Model;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
+
 /**
  * Immutable domain value object representing per-tier, per-module ownership field toggles
  * (`owner`, `co_owners`, `shared_with`) managed in `/system/sharing` (#245).
@@ -30,11 +32,19 @@ final readonly class SharingFieldPolicy
 
     public static function defaultForTier(int $tierId, string $moduleName, int $moduleId = 0): self
     {
-        return match ($tierId) {
-            1       => new self($tierId, $moduleId, $moduleName, true, true, false),
-            2, 4    => new self($tierId, $moduleId, $moduleName, true, false, true),
-            default => new self($tierId, $moduleId, $moduleName, true, true, true),
-        };
+        $tier = AppTier::tryFromTierId($tierId);
+        if ($tier !== null && $tier->isControlPlane()) {
+            return new self($tierId, $moduleId, $moduleName, true, true, false);
+        }
+        $isPublicOrCompanyScoped = $tier !== null && (
+            $tier->descriptor()->exposesGuestPlane()
+            || $tier->hasCapability('company_isolation')
+        );
+        if ($isPublicOrCompanyScoped) {
+            return new self($tierId, $moduleId, $moduleName, true, false, true);
+        }
+
+        return new self($tierId, $moduleId, $moduleName, true, true, true);
     }
 
     public static function allEnabled(int $tierId, string $moduleName, int $moduleId = 0): self

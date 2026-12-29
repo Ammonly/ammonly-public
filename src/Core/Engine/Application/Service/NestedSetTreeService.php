@@ -265,7 +265,9 @@ final readonly class NestedSetTreeService
             }
         }
         $cleaned = trim($raw, '/');
-        if (str_starts_with($cleaned, 'shop/')) {
+        if (str_starts_with($cleaned, 'cms/')) {
+            $cleaned = substr($cleaned, 4);
+        } elseif (str_starts_with($cleaned, 'shop/')) {
             $cleaned = substr($cleaned, 5);
         }
         $lastSlash = strrpos($cleaned, '/');

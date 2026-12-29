@@ -93,7 +93,7 @@ final readonly class SearchModuleLabelDictionary
         'menu'                  => 'Menu',
         'view_templates'        => 'Templates',
         'system_plugins'        => 'Plugins',
-        'shop_pages'            => 'Pages',
+        'cms_pages'            => 'Pages',
         'system_languages'      => self::LABEL_LANGUAGES_TRANSLATIONS,
         'languages'             => self::LABEL_LANGUAGES_TRANSLATIONS,
         'system_translations'   => self::LABEL_LANGUAGES_TRANSLATIONS,

@@ -11,8 +11,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Domain\Repository\WorkflowNewsletterSyncRepositoryInterface;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Automation\Application\Service\Dag\WorkflowNewsletterLifecycleActionHandler;
-use App\Modules\Automation\Domain\Model\WorkflowExecutionContext;
+use App\Modules\Panel\Automation\Workflows\Application\Service\Dag\WorkflowNewsletterLifecycleActionHandler;
+use App\Modules\Panel\Automation\Workflows\Domain\Model\WorkflowExecutionContext;
 use PDO;
 
 /**
@@ -21,34 +21,30 @@ use PDO;
 final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyncRepositoryInterface
 {
     public const int STATUS_PICKLIST_ID = 220;
-
     /** @var array<string, bool> */
     private array $tableExistsCache = [];
 
-    private readonly PanelNewsletterTierConnectionPool $pool;
-
-    public function __construct(PDO $pdo, ?PanelNewsletterTierConnectionPool $pool = null)
+    public function __construct(private readonly PDO $pdo)
     {
-        $this->pool = $pool ?? new PanelNewsletterTierConnectionPool($pdo, $pdo, $pdo);
     }
 
     public static function fromPanelEnvironment(PDO $panelPdo): self
     {
-        return new self($panelPdo, PanelNewsletterTierConnectionPool::fromEnvironment($panelPdo));
+        return new self($panelPdo);
     }
 
     public function canAccessTier(string $tier): bool
     {
         return match ($tier) {
-            'crm'   => $this->tableExists(self::crmNewsletterTable()),
-            'shop'  => $this->tableExists(self::shopNewsletterTable()),
-            default => false,
+            'workspace', 'crm' => $this->tableExists(self::crmNewsletterTable()),
+            'cms', 'shop'      => $this->tableExists(self::shopNewsletterTable()),
+            default            => false,
         };
     }
 
     public function replicateCategoryPicklistToShop(): int
     {
-        $shop = AppTier::shop();
+        $shop = AppTier::cms();
         if (
             !$this->tableExists($shop->coreTable('picklist_records'))
             || !$this->tableExists($shop->coreTable('picklist_value_records'))
@@ -59,12 +55,12 @@ final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyn
         if ($srcTier === null) {
             return 0;
         }
-        $srcPdo = $this->pool->pdoForTable($srcTier->coreTable('picklist_records'));
+        $srcPdo = $this->pdo;
         $snap = (new SqlNewsletterSharedConfigRepository($srcPdo))->readPanelPicklistSnapshot($srcTier);
 
         return $snap['values'] === []
             ? 0
-            : (new SqlNewsletterSharedConfigRepository($this->pool->shop()))
+            : (new SqlNewsletterSharedConfigRepository($this->pdo))
                 ->applyShopPicklistSync($snap['header'], $snap['values']);
     }
 
@@ -113,7 +109,7 @@ final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyn
         $id = $this->upsertRecord($table, SqlNewsletterSystemSyncRepository::CRM_COLUMNS, $payload, $existingCrmId);
         if ($id > 0 && ($existingCrmId === null || $existingCrmId <= 0) && empty($payload['contact_id'])) {
             $ctx = new WorkflowExecutionContext('sync-' . $id, 4, 'after_create', 'forms', $id, $payload);
-            (new WorkflowNewsletterLifecycleActionHandler($this->pool->crm(), AppTier::crm()->prefix()))
+            (new WorkflowNewsletterLifecycleActionHandler($this->pdo, AppTier::workspace()->prefix()))
                 ->executeFullPipeline($ctx);
         }
 
@@ -148,14 +144,14 @@ final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyn
 
     public function findShopSubscriptionIdsForReconciliation(int $limit = 100): array
     {
-        return ($this->canAccessTier('shop') && $this->canAccessTier('crm'))
-            ? $this->pool->findShopReconciliationIds($limit) : [];
+        return ($this->canAccessTier('cms') && $this->canAccessTier('workspace'))
+            ? $this->queryMissingIds(true, $limit) : [];
     }
 
     public function findCrmNewsletterIdsForReconciliation(int $limit = 100): array
     {
-        return ($this->canAccessTier('shop') && $this->canAccessTier('crm'))
-            ? $this->pool->findCrmReconciliationIds($limit) : [];
+        return ($this->canAccessTier('cms') && $this->canAccessTier('workspace'))
+            ? $this->queryMissingIds(false, $limit) : [];
     }
 
     public function enqueueRetryJob(
@@ -170,7 +166,7 @@ final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyn
         if (!$this->tableExists($queueTable)) {
             return;
         }
-        $this->pool->panel()->prepare(
+        $this->pdo->prepare(
             "INSERT INTO `{$queueTable}` (`profile_id`, `trace_id`, `source_tier`, `target_tier`, "
             . '`module_name`, `source_record_id`, `operation`, `status`, `error_message`) '
             . "VALUES (2, :tid, :st, :tt, :mod, :srid, :op, 'pending', :err)"
@@ -180,21 +176,19 @@ final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyn
             ':err' => substr($errorMessage, 0, 1000),
         ]);
     }
-
     /** @param list<string> $columns @return list<string> */
     private function resolveSafeColumns(PDO $pdo, string $table, array $columns): array
     {
         $actual = array_keys(SqlTableSchemaHelper::getTableColumns($pdo, $table));
         return $actual !== [] ? array_values(array_intersect($columns, $actual)) : $columns;
     }
-
     /** @param list<string> $columns @return array<string, mixed>|null */
     private function fetchSingleRow(string $table, array $columns, string $whereCol, int|string $val): ?array
     {
         if (!$this->tableExists($table)) {
             return null;
         }
-        $pdo = $this->pool->pdoForTable($table);
+        $pdo = $this->pdo;
         $safeCols = $this->resolveSafeColumns($pdo, $table, $columns);
         $cols = '`' . implode('`, `', $safeCols) . '`';
         $typeFilter = in_array('form_type', $safeCols, true) ? " AND `form_type` = 'newsletter'" : '';
@@ -209,13 +203,12 @@ final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyn
         }
         return $row;
     }
-
     /** @param array<string, mixed> $row @return array<string, mixed> */
     private function enrichCrmRow(array $row): array
     {
-        $crmPdo = $this->pool->crm();
+        $crmPdo = $this->pdo;
         $contactId = (int) ($row['contact_id'] ?? 0);
-        $contactsTable = AppTier::crm()->moduleTable('contacts');
+        $contactsTable = AppTier::workspace()->moduleTable('contacts');
         if ($contactId > 0 && $this->tableExists($contactsTable)) {
             $stmt = $crmPdo->prepare(
                 "SELECT `email`, `first_name`, `last_name` FROM `{$contactsTable}` WHERE `id` = :id LIMIT 1"
@@ -230,7 +223,7 @@ final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyn
         }
 
         $campaignId = (int) ($row['campaign_id'] ?? 0);
-        $campaignsTable = AppTier::crm()->moduleTable('campaigns');
+        $campaignsTable = AppTier::workspace()->moduleTable('campaigns');
         if ($campaignId > 0 && $this->tableExists($campaignsTable)) {
             $stmt = $crmPdo->prepare(
                 "SELECT COALESCE(NULLIF(`public_name`, ''), `name`) FROM `{$campaignsTable}` WHERE `id` = :id LIMIT 1"
@@ -244,15 +237,14 @@ final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyn
 
         return $row;
     }
-
     private function resolveShopOwnerByEmail(string $email): int
     {
-        $usersTable = AppTier::shop()->moduleTable('users');
+        $usersTable = AppTier::cms()->moduleTable('users');
         $clean = strtolower(trim($email));
         if ($clean === '' || !$this->tableExists($usersTable)) {
             return 1;
         }
-        $stmt = $this->pool->shop()->prepare(
+        $stmt = $this->pdo->prepare(
             "SELECT `id` FROM `{$usersTable}` WHERE LOWER(`email`) = :em AND `special_access` = 1 LIMIT 1"
         );
         $stmt->execute([':em' => $clean]);
@@ -260,11 +252,10 @@ final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyn
 
         return $id > 0 ? $id : 1;
     }
-
     /** @param list<string> $columns @param array<string, mixed> $payload */
     private function upsertRecord(string $table, array $columns, array $payload, ?int $existingId): int
     {
-        $writable = array_diff($this->resolveSafeColumns($this->pool->pdoForTable($table), $table, $columns), ['id']);
+        $writable = array_diff($this->resolveSafeColumns($this->pdo, $table, $columns), ['id']);
         $isInsert = $existingId === null || $existingId <= 0;
         if (isset($payload['newsletter_status']) && in_array('submission_status', $writable, true)) {
             $payload['submission_status'] = $payload['newsletter_status'];
@@ -303,10 +294,9 @@ final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyn
 
         return $this->executeInsert($table, $filtered);
     }
-
     private function resolvePicklistSourceTier(): ?AppTier
     {
-        foreach ([AppTier::panel(), AppTier::crm()] as $tier) {
+        foreach ([AppTier::panel(), AppTier::workspace()] as $tier) {
             if (
                 $this->tableExists($tier->coreTable('picklist_records'))
                 && $this->tableExists($tier->coreTable('picklist_value_records'))
@@ -317,11 +307,10 @@ final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyn
 
         return null;
     }
-
     /** @param array<string, mixed> $fields */
     private function executeInsert(string $table, array $fields): int
     {
-        $pdo = $this->pool->pdoForTable($table);
+        $pdo = $this->pdo;
         $cols = array_keys($fields);
         $params = [];
         foreach ($fields as $col => $val) {
@@ -332,7 +321,6 @@ final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyn
 
         return (int) $pdo->lastInsertId();
     }
-
     /** @param array<string, mixed> $fields */
     private function executeUpdate(string $table, int $id, array $fields): void
     {
@@ -345,25 +333,40 @@ final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyn
             $sets[] = "`{$col}` = :u_{$col}";
             $params[":u_{$col}"] = $val;
         }
-        $this->pool->pdoForTable($table)
+        $this->pdo
             ->prepare("UPDATE `{$table}` SET " . implode(', ', $sets) . ' WHERE `id` = :id')
             ->execute($params);
     }
-
+    /** @return list<int> */
+    private function queryMissingIds(bool $fromCms, int $limit): array
+    {
+        [$src, $dst] = $fromCms
+            ? [self::shopNewsletterTable(), self::crmNewsletterTable()]
+            : [self::crmNewsletterTable(), self::shopNewsletterTable()];
+        $cond = $fromCms
+            ? 'a.`special_access` = 1 AND b.`id` IS NULL'
+            : '((a.`special_access` = 1 AND b.`id` IS NULL) '
+                . 'OR (a.`special_access` != 1 AND b.`special_access` = 1))';
+        $stmt = $this->pdo->prepare("SELECT a.`id` FROM `{$src}` a LEFT JOIN `{$dst}` b "
+            . "ON b.`event_uuid` = a.`event_uuid` AND b.`form_type` = 'newsletter' "
+            . "WHERE a.`form_type` = 'newsletter' AND a.`submission_status` != 'error' "
+            . "AND a.`event_uuid` != '' AND {$cond} ORDER BY a.`id` DESC LIMIT :lim");
+        $stmt->bindValue(':lim', max(1, $limit), PDO::PARAM_INT);
+        $stmt->execute();
+        return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+    }
     private static function crmNewsletterTable(): string
     {
-        return AppTier::crm()->moduleTable('form_submissions');
+        return AppTier::workspace()->moduleTable('form_submissions');
     }
-
     private static function shopNewsletterTable(): string
     {
-        return AppTier::shop()->moduleTable('form_submissions');
+        return AppTier::cms()->moduleTable('form_submissions');
     }
-
     /** @return list<string> */
     private static function knownTables(): array
     {
-        [$p, $c, $s] = [AppTier::panel(), AppTier::crm(), AppTier::shop()];
+        [$p, $c, $s] = [AppTier::panel(), AppTier::workspace(), AppTier::cms()];
 
         return [
             self::crmNewsletterTable(), self::shopNewsletterTable(),
@@ -374,7 +377,6 @@ final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyn
             $s->coreTable('module_records'), $p->coreTable('sync_queue_records'),
         ];
     }
-
     private function tableExists(string $table): bool
     {
         if (!in_array($table, self::knownTables(), true)) {
@@ -383,14 +385,7 @@ final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyn
         if (array_key_exists($table, $this->tableExistsCache)) {
             return $this->tableExistsCache[$table];
         }
-        $pdo = $this->pool->pdoForTable($table);
-        $isSqlite = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
-        $sql = $isSqlite
-            ? "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = :t LIMIT 1"
-            : 'SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = :t LIMIT 1';
-        $stmt = $pdo->prepare($sql);
-        $stmt->execute([':t' => $table]);
 
-        return $this->tableExistsCache[$table] = ($stmt->fetchColumn() !== false);
+        return $this->tableExistsCache[$table] = SqlTableSchemaHelper::tableExists($this->pdo, $table);
     }
 }

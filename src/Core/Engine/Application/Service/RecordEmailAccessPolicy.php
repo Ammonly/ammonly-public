@@ -16,8 +16,10 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Engine\Application\Security\Support\RecordCapabilityEvaluator;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Repository\EngineRecordCompanionActivityRepositoryInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineRecordCompanionActivityRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository;
+use App\Modules\Panel\Identity\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository;
 use PDO;
 
 /**
@@ -26,13 +28,26 @@ use PDO;
 final readonly class RecordEmailAccessPolicy
 {
     private const string SQL_DENY = ' AND 1 = 0';
+    private ?PDO $pdo;
+    private ?EngineRecordCompanionActivityRepositoryInterface $repository;
     private ?PermissionGuard $guard;
 
     public function __construct(
-        private ?PDO $pdo,
+        PDO|EngineRecordCompanionActivityRepositoryInterface|null $pdo,
         private string $tablePrefix,
         ?PermissionGuard $guard = null,
+        ?EngineRecordCompanionActivityRepositoryInterface $repository = null,
     ) {
+        $this->pdo = $pdo instanceof PDO ? $pdo : null;
+        if ($repository !== null) {
+            $this->repository = $repository;
+        } elseif ($pdo instanceof EngineRecordCompanionActivityRepositoryInterface) {
+            $this->repository = $pdo;
+        } else {
+            $this->repository = $this->pdo !== null
+                ? new SqlEngineRecordCompanionActivityRepository($this->pdo)
+                : null;
+        }
         $this->guard = $guard ?? ($this->pdo !== null ? new PermissionGuard(
             new SqlAccessRepository($this->pdo, tablePrefix: $this->tablePrefix),
             new SqlProfilePermissionRepository($this->pdo, tablePrefix: $this->tablePrefix),
@@ -296,17 +311,18 @@ final readonly class RecordEmailAccessPolicy
     private function isMailboxAccessibleToActor(int $mailboxId, PermissionContext $context): bool
     {
         $mboxTable = $this->tablePrefix . 'mod_user_mailboxes_records';
-        if ($this->pdo === null || !SqlTableSchemaHelper::hasColumn($this->pdo, $mboxTable, 'id')) {
+        if (
+            $this->pdo === null
+            || $this->repository === null
+            || !SqlTableSchemaHelper::hasColumn($this->pdo, $mboxTable, 'id')
+        ) {
             return false;
         }
 
-        $params = [':_mb_id' => $mailboxId];
+        $params = [];
         $scope = $this->appendMailboxScope($mboxTable, $context, $params);
-        $sql = "SELECT `id` FROM `{$mboxTable}` WHERE `id` = :_mb_id AND `special_access` = 1{$scope} LIMIT 1";
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($params);
 
-        return $stmt->fetch(PDO::FETCH_ASSOC) !== false;
+        return $this->repository->isScopedMailboxAccessible($mboxTable, $mailboxId, $scope, $params);
     }
 
     private function hasSharedWebmailAccess(PermissionContext $context): bool

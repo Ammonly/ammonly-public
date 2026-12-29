@@ -125,7 +125,7 @@ final readonly class PanelOnDemandHydrationOrchestrator
             if (!is_array($faqPayload)) {
                 continue;
             }
-            $inqId = (int) ($faqPayload['crm_inquiry_id'] ?? 0);
+            $inqId = (int) ($faqPayload['source_inquiry_id'] ?? ($faqPayload['inquiry_id'] ?? 0));
             $seed = 'public-faq:' . $persistentTier->value . ':' . $inqId . ':'
                 . hash('sha256', (string) json_encode($faqPayload));
             $err = $this->pushInboxEvent(

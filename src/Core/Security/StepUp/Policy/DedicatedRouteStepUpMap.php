@@ -102,7 +102,7 @@ final readonly class DedicatedRouteStepUpMap
         }
         $clusterNodes = ['/api/v1/cluster/unpair', '/api/v1/cluster/indexing', '/api/v1/cluster/offline'];
         $isModuleBuilder = str_starts_with($path, '/api/v1/system/module-builder')
-            || preg_match('#^/api/v1/modules/(?:\d+/inventory-fields|inventory-fields/\d+)$#', $path) === 1;
+            || preg_match('#^/api/v1/modules/(?:\d+/line-item-fields|line-item-fields/\d+)$#', $path) === 1;
 
         return match (true) {
             $path === '/api/v1/profiles' || str_starts_with($path, '/api/v1/profiles/') => [
@@ -271,11 +271,11 @@ final readonly class DedicatedRouteStepUpMap
                 => ['kind' => 'crud', 'module' => 'invoices', 'op' => 'edit'],
             $path === '/api/v1/ksef/qr-verify'
                 => ['kind' => 'crud', 'module' => 'cost_invoices', 'op' => 'create'],
-            preg_match('#^/api/v1/shop/orders/[^/]+$#', $path) === 1
+            preg_match('#^/api/v1/cms/orders/[^/]+$#', $path) === 1
                 => ['kind' => 'crud', 'module' => 'orders', 'op' => $method === 'DELETE' ? 'delete' : 'edit'],
-            preg_match('#^/api/v1/shop/(products|services)/\d+/translations/[a-z0-9_-]+$#i', $path, $sm) === 1
+            preg_match('#^/api/v1/cms/(products|services)/\d+/translations/[a-z0-9_-]+$#i', $path, $sm) === 1
                 => ['kind' => 'crud', 'module' => strtolower($sm[1]), 'op' => $method === 'DELETE' ? 'delete' : 'edit'],
-            preg_match('#^/api/v1/inventory/([a-z0-9_]+)/\d+/(?:save-items|items/\d+)$#i', $path, $ivm) === 1
+            preg_match('#^/api/v1/line-items/([a-z0-9_]+)/\d+/(?:save-items|items/\d+)$#i', $path, $ivm) === 1
                 => ['kind' => 'crud', 'module' => strtolower($ivm[1]), 'op' => 'edit'],
             default => null,
         };
@@ -287,7 +287,8 @@ final readonly class DedicatedRouteStepUpMap
         $cm = [];
         $km = [];
         $commentsPattern = '#^/api/v1/comments/(?:([a-z0-9_]+)/\d+|\d+(?:/toggle-pin|/toggle-verify)?)$#i';
-        $mailPattern = '#^/api/v1/mail/(?:send|sync|enqueue|webmail/(?:connect|mailboxes/\d+/(?:reauth|send)))$#';
+        $mailPattern = '#^/api/v1/mail/(?:send|sync|enqueue'
+            . '|webmail/(?:connect|mailboxes/\d+/(?:reauth|password|send)))$#';
 
         return match (true) {
             preg_match($commentsPattern, $path, $cm) === 1 => [
@@ -312,7 +313,7 @@ final readonly class DedicatedRouteStepUpMap
     {
         if (
             str_starts_with($path, '/api/v1/auth/')
-            || str_starts_with($path, '/api/v1/shop/auth/')
+            || str_starts_with($path, '/api/v1/cms/auth/')
             || in_array($path, [
                 '/api/v1/security/sudo/verify', '/api/v1/security/sudo/drop', '/api/v1/cluster/handshake',
                 '/api/v1/user/locale', '/api/v1/guest/ui/preferences',
@@ -323,7 +324,7 @@ final readonly class DedicatedRouteStepUpMap
         }
 
         return preg_match(
-            '#^/api/v1/shop/(?:(?:guest/)?cart/(?:items|checkout)|tax/calculate|vat/verify-vies|contact'
+            '#^/api/v1/cms/(?:(?:guest/)?cart/(?:items|checkout)|tax/calculate|vat/verify-vies|contact'
             . '|products/\d+/(?:inquiry|chat/(?:start|message))|webhooks/payment'
             . '|newsletter/(?:subscribe|confirm|unsubscribe)|lead-inquiry/submit'
             . '|forms/[a-zA-Z0-9_-]{1,128}/submit)$#',
@@ -351,7 +352,7 @@ final readonly class DedicatedRouteStepUpMap
 
         return preg_match(
             '#^/api/v1/(?:system/module-builder/suggest-field|tax/(?:calculate|simulate)'
-            . '|inventory/(?:calculate|[a-z0-9_]+/\d+/calculate)'
+            . '|line-items/(?:calculate|[a-z0-9_]+/\d+/calculate)'
             . '|pdf/(?:compile-blocks|generate/[a-z0-9_]+/\d+|render/\d+/\d+)'
             . '|mail/(?:smtp|mailboxes|servers)/\d+/test-connection'
             . '|integrations/\d+/(?:test|ai-test))$#i',
@@ -367,13 +368,13 @@ final readonly class DedicatedRouteStepUpMap
 
         return preg_match(
             '#^/api/v1/(?:user/(?:preferences(?:/(?:\d+/reset|clear-my-cache|bulk-reset))?'
-            . '|change-password|avatar|pinned-menu'
+            . '|change-password|avatar|pinned-menu|notifications/(?:read|read-all)'
             . '|mfa/(?:enroll|confirm|revoke|default|recovery-codes/regenerate)'
             . '|webauthn/(?:register/(?:options|verify)|credentials/\d+)'
             . '|browser-extension/(?:pair|pairings/\d+|verify-handshake|authorize-purge|ai-enrich|vision-ocr))'
             . '|dav/devices(?:/\d+)?|search/settings|comments/mentions/(?:mark-all-read|\d+/mark-read)'
             . '|dashboard/(?:widgets/toggle|events/\d+/action)|(?:system/(?:tier-)?context|instance-context)/switch'
-            . '|shop/account/(?:profile|tickets(?:/\d+/comments)?|wishlist(?:/merge|/\d+)?)'
+            . '|cms/account/(?:profile|tickets(?:/\d+/comments)?|wishlist(?:/merge|/\d+)?)'
             . '|ai/(?:threads/[^/]+|chat/messages|speech/transcribe|proposals/[^/]+/(?:confirm|reject))|mcp)$#i',
             $path
         ) === 1;

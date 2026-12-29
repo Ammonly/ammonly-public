@@ -17,7 +17,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
  */
 enum ConflictResolution: string
 {
+    case WORKSPACE_WINS  = 'workspace_wins';
+    case CMS_WINS        = 'cms_wins';
     case CRM_WINS        = 'crm_wins';
-    case HELPDESK_WINS   = 'helpdesk_wins';
     case LAST_WRITE_WINS = 'last_write_wins';
 }

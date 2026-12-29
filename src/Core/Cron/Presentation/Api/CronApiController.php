@@ -15,19 +15,13 @@ use App\Core\Cron\Application\Dto\CronCleanupSessionsDto;
 use App\Core\Cron\Application\Dto\CronLogExecutionDto;
 use App\Core\Cron\Application\Dto\CronUnlockDto;
 use App\Core\Cron\Application\Dto\CronUnlockTimeoutDto;
-use App\Core\Cron\Application\Service\CronActivityQueryService;
-use App\Core\Cron\Application\Service\CronTimeoutHandler;
-use App\Core\Cron\Domain\Repository\CronRepositoryInterface;
-use App\Core\Cron\Infrastructure\Repository\SqlCronRepository;
-use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Cron\Application\Service\CronExecutionApiService;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Exception;
-use PDO;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -36,7 +30,7 @@ use Psr\Http\Message\ServerRequestInterface;
  * REST API Controller for System Cron Automation Engine.
  *
  * Exposes `/api/v1/cron/*` endpoints with centralized controller-level auth/CBAC (`cron_manager`),
- * Yiisoft Validator DTO hydration, and zero direct PDO coupling inside action handlers.
+ * Yiisoft Validator DTO hydration, and zero persistence coupling inside action handlers.
  *
  * @package App\Core\Cron\Presentation\Api
  */
@@ -46,27 +40,19 @@ final readonly class CronApiController implements CronExecutionGatewayInterface
 
     private const string CAP_CRON_MANAGER = 'cron_manager';
 
-    private string $tablePrefix;
-    private CronRepositoryInterface $repository;
-    private CronActivityQueryServiceInterface $activityQueryService;
+    private CronExecutionApiService $cronService;
     private RequestValidationService $validationService;
 
     public function __construct(
         private ResponseFactoryInterface $responseFactory,
-        CronRepositoryInterface|PDO $repository,
+        object $repository,
         ?string $tablePrefix = null,
         private ?PermissionGuard $permissionGuard = null,
         private ?PermissionContextFactory $contextFactory = null,
         ?RequestValidationService $validationService = null,
         ?CronActivityQueryServiceInterface $activityQueryService = null,
     ) {
-        $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
-        $this->tablePrefix = SqlIdentifierValidator::assertIdentifier($resolvedPrefix, 'table_prefix');
-        $this->repository = $repository instanceof PDO
-            ? new SqlCronRepository($repository, $this->tablePrefix)
-            : $repository;
-        $this->activityQueryService = $activityQueryService
-            ?? new CronActivityQueryService($repository instanceof PDO ? $repository : null, $this->tablePrefix);
+        $this->cronService = CronExecutionApiService::fromSource($repository, $tablePrefix, $activityQueryService);
         $this->validationService = $validationService ?? new RequestValidationService();
     }
 
@@ -82,7 +68,7 @@ final readonly class CronApiController implements CronExecutionGatewayInterface
 
         return $this->jsonResponse([
             'status' => true,
-            'data'   => $this->repository->listActiveTasks(),
+            'data'   => $this->cronService->listActiveTasks(),
         ]);
     }
 
@@ -98,7 +84,7 @@ final readonly class CronApiController implements CronExecutionGatewayInterface
         }
 
         try {
-            $success = $this->repository->lockTask($jobId);
+            $success = $this->cronService->lockTask($jobId);
             $msg = $success
                 ? sprintf('Job %d locked successfully.', $jobId)
                 : sprintf('Failed to lock job %d.', $jobId);
@@ -123,7 +109,7 @@ final readonly class CronApiController implements CronExecutionGatewayInterface
         }
 
         try {
-            $ok = $this->repository->unlockTask($jobId, $dto->status, $dto->durationMs, $dto->nextRunAt);
+            $ok = $this->cronService->unlockTask($jobId, $dto);
             $msg = $ok ? sprintf('Job %d unlocked successfully.', $jobId) : sprintf('Failed to unlock job %d.', $jobId);
 
             return $this->jsonResponse(['status' => $ok, 'message' => $msg], $ok ? 200 : 500);
@@ -145,14 +131,7 @@ final readonly class CronApiController implements CronExecutionGatewayInterface
         }
 
         try {
-            $ok = $this->repository->logExecution(
-                $dto->jobId,
-                $dto->status,
-                $dto->durationMs,
-                $dto->memoryPeakBytes,
-                $dto->outputLog,
-                $dto->errorMessage
-            );
+            $ok = $this->cronService->logExecution($dto);
             $msg = $ok ? 'Cron log saved successfully.' : 'Failed to save cron log.';
 
             return $this->jsonResponse(['status' => $ok, 'message' => $msg], $ok ? 200 : 500);
@@ -175,12 +154,7 @@ final readonly class CronApiController implements CronExecutionGatewayInterface
         }
 
         try {
-            $ok = CronTimeoutHandler::unlockViaRepository(
-                $this->repository,
-                $jobId,
-                $dto->elapsed,
-                $dto->timeoutSeconds
-            );
+            $ok = $this->cronService->unlockTimedOutTask($jobId, $dto);
             $msg = $ok ? sprintf('Timed-out job %d unlocked successfully.', $jobId) : 'Failed to handle timeout.';
 
             return $this->jsonResponse(['status' => $ok, 'message' => $msg], $ok ? 200 : 500);
@@ -202,7 +176,7 @@ final readonly class CronApiController implements CronExecutionGatewayInterface
         }
 
         try {
-            $deleted = $this->repository->cleanupExpiredSessions($dto->lifetimeSeconds);
+            $deleted = $this->cronService->cleanupExpiredSessions($dto->lifetimeSeconds);
             $msg = sprintf('Cleaned up %d expired user session(s) (Lifetime: %ds).', $deleted, $dto->lifetimeSeconds);
 
             return $this->jsonResponse(['status' => true, 'deleted_count' => $deleted, 'message' => $msg]);
@@ -224,7 +198,7 @@ final readonly class CronApiController implements CronExecutionGatewayInterface
         }
 
         try {
-            $deleted = $this->repository->cleanupLogs($dto->retentionDays);
+            $deleted = $this->cronService->cleanupLogs($dto->retentionDays);
             $msg = sprintf(
                 'Cleaned up %d old cron execution log(s) older than %d day(s).',
                 $deleted,
@@ -265,7 +239,7 @@ final readonly class CronApiController implements CronExecutionGatewayInterface
 
         return $this->jsonResponse([
             'status' => true,
-            'data'   => $this->activityQueryService->getActivityPayload($targetId, $range, $chartType),
+            'data'   => $this->cronService->getActivityPayload($targetId, $range, $chartType),
         ]);
     }
 

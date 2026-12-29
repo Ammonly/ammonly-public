@@ -9,12 +9,8 @@
  */
 
 (function () {
-    const UITYPE_TEXTUAL = [1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009];
-    const UITYPE_NUMERIC = [2001, 2002, 2003, 3001, 9001];
-    const UITYPE_PICKLIST = [6001, 7005];
-    const UITYPE_RELATIONAL = [7001, 7002, 7003, 7007, 7008];
-    const UITYPE_BOOLEAN = [5001, 5002, 5003];
-    const UITYPE_DATETIME = [4001, 4002];
+    const uiTypes = () => globalThis.AmmonlyUiTypes;
+    const defaultStringId = () => uiTypes()?.ID?.STRING_INPUT || 1001;
 
     /**
      * Converts UTF-8 Polish and international characters into clean ASCII snake_case slug.
@@ -89,7 +85,27 @@
             }
         }
 
-        return 1001; // default string_input
+        return defaultStringId();
+    }
+
+    function classifyFieldUiType(uitypeId) {
+        const ui = uiTypes();
+        if (!ui) {
+            return {
+                isPicklist: false, isRelational: false, isTextual: true,
+                isNumeric: false, isBoolean: false, isDateTime: false, isComposite: false,
+            };
+        }
+        return {
+            isPicklist: ui.is(uitypeId, 'single_select') || ui.is(uitypeId, 'relation_1m_picklist'),
+            isRelational: ui.isRelational(uitypeId)
+                && !ui.is(uitypeId, 'user_reference') && !ui.is(uitypeId, 'relation_1m_picklist'),
+            isTextual: ui.isTextual(uitypeId),
+            isNumeric: ui.isNumeric(uitypeId),
+            isBoolean: ui.isBoolean(uitypeId) && !ui.is(uitypeId, 'superuser_toggle'),
+            isDateTime: ui.is(uitypeId, 'date_picker') || ui.is(uitypeId, 'datetime_picker'),
+            isComposite: ui.isComposite(uitypeId),
+        };
     }
 
     /**
@@ -99,44 +115,24 @@
      * @param {HTMLElement|Document} root Context root container.
      */
     function applyUiTypeRules(uitypeId, root = document) {
-        const isPicklist = UITYPE_PICKLIST.includes(uitypeId);
-        const isRelational = UITYPE_RELATIONAL.includes(uitypeId);
-        const isTextual = UITYPE_TEXTUAL.includes(uitypeId);
-        const isNumeric = UITYPE_NUMERIC.includes(uitypeId);
-        const isBoolean = UITYPE_BOOLEAN.includes(uitypeId);
-        const isDateTime = UITYPE_DATETIME.includes(uitypeId);
-        const isComposite = uitypeId === 1010;
+        const {
+            isPicklist, isRelational, isTextual, isNumeric, isBoolean, isDateTime, isComposite,
+        } = classifyFieldUiType(uitypeId);
+        const hasPlaceholder = isTextual || isNumeric;
+        const hasDefault = hasPlaceholder || isPicklist || isBoolean || isDateTime;
 
-        // Dedicated custom containers in form_fields_system_fields.twig
-        const groupPicklist = root.querySelector('#uitype-group-picklist');
-        if (groupPicklist) {
-            groupPicklist.classList.toggle('d-none', !isPicklist);
-        }
-        const groupRelation = root.querySelector('#uitype-group-relation');
-        if (groupRelation) {
-            groupRelation.classList.toggle('d-none', !isRelational);
-        }
-        const groupComposite = root.querySelector('#uitype-group-composite');
-        if (groupComposite) {
-            groupComposite.classList.toggle('d-none', !isComposite);
-        }
-        const groupTextOptions = root.querySelector('#uitype-group-text-options');
-        if (groupTextOptions) {
-            const hasTextOpts = isTextual || isNumeric || isPicklist || isBoolean || isDateTime;
-            groupTextOptions.classList.toggle('d-none', !hasTextOpts);
-        }
-        const colPlaceholder = root.querySelector('#field-col-placeholder');
-        if (colPlaceholder) {
-            colPlaceholder.classList.toggle('d-none', !isTextual && !isNumeric);
-        }
+        root.querySelector('#uitype-group-picklist')?.classList.toggle('d-none', !isPicklist);
+        root.querySelector('#uitype-group-relation')?.classList.toggle('d-none', !isRelational);
+        root.querySelector('#uitype-group-composite')?.classList.toggle('d-none', !isComposite);
+        root.querySelector('#uitype-group-text-options')?.classList.toggle('d-none', !hasDefault);
+        root.querySelector('#field-col-placeholder')?.classList.toggle('d-none', !hasPlaceholder);
 
-        // Standard single field row fallback
         setFieldVisibility('picklist_id', isPicklist, root);
         setFieldVisibility('relation_module', isRelational, root);
         setFieldVisibility('relation_table', false, root);
         setFieldVisibility('relation_key', false, root);
-        setFieldVisibility('placeholder', isTextual || isNumeric, root);
-        setFieldVisibility('default_value', isTextual || isNumeric || isBoolean || isDateTime || isPicklist, root);
+        setFieldVisibility('placeholder', hasPlaceholder, root);
+        setFieldVisibility('default_value', hasDefault, root);
         setFieldVisibility('column_expression', false, root);
         setFieldVisibility('validation_rules', isComposite, root);
     }
@@ -215,9 +211,11 @@
         };
 
         if (hiddenInput) {
+            hiddenInput._uitypeObserver?.disconnect();
             hiddenInput.addEventListener('change', updateVisibility);
             const observer = new MutationObserver(updateVisibility);
             observer.observe(hiddenInput, { attributes: true, attributeFilter: ['value'] });
+            hiddenInput._uitypeObserver = observer;
         }
 
         if (select) {
@@ -225,6 +223,23 @@
         }
 
         updateVisibility();
+    }
+
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+        document.addEventListener('htmx:beforeCleanupElement', (event) => {
+            const elt = event?.detail?.elt || event?.target;
+            if (!elt) return;
+            const inputs = [
+                ...(elt._uitypeObserver ? [elt] : []),
+                ...(typeof elt.querySelectorAll === 'function'
+                    ? elt.querySelectorAll('#field-uitype_id, [name="uitype_id"]')
+                    : []),
+            ];
+            for (const inp of inputs) {
+                inp._uitypeObserver?.disconnect();
+                delete inp._uitypeObserver;
+            }
+        });
     }
 
     // Expose utility on globalThis for reuse in modal and custom flows

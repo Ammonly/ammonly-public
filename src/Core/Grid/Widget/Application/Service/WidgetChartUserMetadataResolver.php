@@ -8,11 +8,11 @@ namespace App\Core\Grid\Widget\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Grid\Widget\Domain\Repository\WidgetAggregationQueryRepositoryInterface;
+use App\Core\Grid\Widget\Infrastructure\Repository\SqlWidgetAggregationQueryRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
-use Exception;
 use PDO;
 
 /**
@@ -22,8 +22,13 @@ use PDO;
  */
 final readonly class WidgetChartUserMetadataResolver
 {
-    public function __construct(private PDO $pdo)
+    private WidgetAggregationQueryRepositoryInterface $repository;
+
+    public function __construct(PDO|WidgetAggregationQueryRepositoryInterface $pdo)
     {
+        $this->repository = $pdo instanceof WidgetAggregationQueryRepositoryInterface
+            ? $pdo
+            : new SqlWidgetAggregationQueryRepository($pdo);
     }
 
     /**
@@ -38,10 +43,9 @@ final readonly class WidgetChartUserMetadataResolver
             $rawLabels,
             static fn(string $val): bool => ctype_digit($val) && (int) $val > 0
         ));
-
-        if (empty($userIds)) {
+        if ($userIds === []) {
             return [
-                'avatars'  => array_fill(0, count($rawLabels), null),
+                'avatars' => array_fill(0, count($rawLabels), null),
                 'initials' => array_fill(0, count($rawLabels), ''),
             ];
         }
@@ -54,10 +58,7 @@ final readonly class WidgetChartUserMetadataResolver
             $initials[] = $map[$val]['initials'] ?? '';
         }
 
-        return [
-            'avatars'  => $avatars,
-            'initials' => $initials,
-        ];
+        return ['avatars' => $avatars, 'initials' => $initials];
     }
 
     /**
@@ -66,40 +67,17 @@ final readonly class WidgetChartUserMetadataResolver
      */
     private function queryUsersMetadataMap(array $userIds, PermissionContext $context): array
     {
-        $tier = AppTier::tryFromTierId($context->actorTierId)
-            ?? (new TierPrefixResolver())->resolveTier();
-        $placeholders = implode(',', array_fill(0, count($userIds), '?'));
+        $tier = AppTier::tryFromTierId($context->actorTierId) ?? (new TierPrefixResolver())->resolveTier();
+        $rows = $this->repository->fetchUsersMetadataRows($tier->usersTable(), $userIds);
         $map = [];
-        $this->probeUserTableForMetadata($tier->usersTable(), $userIds, $placeholders, $map);
+        foreach ($rows as $row) {
+            $id = (string) ($row['id'] ?? '');
+            if ($id !== '' && !isset($map[$id])) {
+                $map[$id] = $this->extractUserMetaRow($row);
+            }
+        }
 
         return $map;
-    }
-
-    /**
-     * @param list<string>                                                  $userIds
-     * @param array<string, array{avatar: string|null, initials: string}>   $map
-     */
-    private function probeUserTableForMetadata(
-        string $tbl,
-        array $userIds,
-        string $placeholders,
-        array &$map
-    ): void {
-        try {
-            $quotedTable = SqlIdentifierValidator::quote($tbl);
-            $sql = 'SELECT `id`, `avatar_url`, `initials`, `first_name`, `last_name`, `username` '
-                . "FROM {$quotedTable} WHERE `id` IN ({$placeholders})";
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute($userIds);
-            while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-                $id = (string) $row['id'];
-                if (!isset($map[$id])) {
-                    $map[$id] = $this->extractUserMetaRow($row);
-                }
-            }
-        } catch (Exception $e) {
-            error_log('[WidgetChartUserMetadataResolver] probe failed: ' . $e->getMessage());
-        }
     }
 
     /**
@@ -116,9 +94,6 @@ final readonly class WidgetChartUserMetadataResolver
             ? (string) $row['initials']
             : UserColorPalette::fallbackInitials($fName, $lName, $uName);
 
-        return [
-            'avatar'   => $avatar,
-            'initials' => $initials,
-        ];
+        return ['avatar' => $avatar, 'initials' => $initials];
     }
 }

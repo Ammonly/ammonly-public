@@ -385,7 +385,10 @@ final class SqlNumberingPrefixRepository implements ResettableCacheInterface
             return 1;
         }
         $quotedTable = SqlIdentifierValidator::quote((string) $tableName);
-        $stmt = $pdo->query("SELECT COALESCE(MAX(`id`), 0) + 1 FROM {$quotedTable}");
+        $isMysqlTx = strtolower((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) === 'mysql'
+            && $pdo->inTransaction();
+        $lockSuffix = $isMysqlTx ? ' FOR UPDATE' : '';
+        $stmt = $pdo->query("SELECT COALESCE(MAX(`id`), 0) + 1 FROM {$quotedTable}{$lockSuffix}");
 
         return max(1, $stmt !== false ? (int) $stmt->fetchColumn() : 1);
     }

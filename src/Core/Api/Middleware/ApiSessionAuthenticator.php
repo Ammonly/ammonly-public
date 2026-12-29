@@ -184,8 +184,8 @@ final readonly class ApiSessionAuthenticator
                 $sessionUserId = (int) $userPayload['id'];
             }
         }
-        if ($sessionUserId <= 0 && $this->resolveActiveTier($request) === AppTier::shop()) {
-            $sessionUserId = (int) ($this->session?->get('shop_customer_id') ?? 0);
+        if ($sessionUserId <= 0 && $this->resolveActiveTier($request)->hasCapability('cms')) {
+            $sessionUserId = (int) ($this->session?->get('cms_customer_id') ?? 0);
         }
 
         return max(0, $sessionUserId);

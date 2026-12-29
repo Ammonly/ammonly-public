@@ -8,6 +8,8 @@ namespace App\Core\Cms\Domain\Model;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Domain\Model\UiTypeId;
+
 /**
  * Immutable Value Object describing a single declarative `UIType`-backed field inside a `cms_form` schema.
  *
@@ -23,17 +25,21 @@ final readonly class CmsFormFieldDefinition
      * @var array<int, array{name: string, input_type: string, default_max: int}>
      */
     public const array ALLOWED_UITYPES = [
-        1001 => ['name' => self::DEFAULT_UITYPE_NAME, 'input_type' => 'text', 'default_max' => 191],
-        1002 => ['name' => 'text_area', 'input_type' => 'textarea', 'default_max' => 4000],
-        1003 => ['name' => 'email_input', 'input_type' => 'email', 'default_max' => 191],
-        1006 => ['name' => 'phone_input', 'input_type' => 'tel', 'default_max' => 64],
-        1007 => ['name' => 'url_input', 'input_type' => 'url', 'default_max' => 255],
-        2001 => ['name' => 'integer_number', 'input_type' => 'number', 'default_max' => 32],
-        2002 => ['name' => 'decimal_number', 'input_type' => 'number', 'default_max' => 32],
-        4001 => ['name' => 'date_picker', 'input_type' => 'date', 'default_max' => 16],
-        5001 => ['name' => 'boolean_toggle', 'input_type' => 'checkbox', 'default_max' => 8],
-        6001 => ['name' => 'single_select', 'input_type' => 'select', 'default_max' => 128],
-        6015 => ['name' => 'multi_select', 'input_type' => 'multiselect', 'default_max' => 512],
+        UiTypeId::StringInput->value   => [
+            'name' => self::DEFAULT_UITYPE_NAME, 'input_type' => 'text', 'default_max' => 191,
+        ],
+        UiTypeId::TextArea->value      => ['name' => 'text_area', 'input_type' => 'textarea', 'default_max' => 4000],
+        UiTypeId::EmailInput->value    => ['name' => 'email_input', 'input_type' => 'email', 'default_max' => 191],
+        UiTypeId::PhoneInput->value    => ['name' => 'phone_input', 'input_type' => 'tel', 'default_max' => 64],
+        UiTypeId::UrlInput->value      => ['name' => 'url_input', 'input_type' => 'url', 'default_max' => 255],
+        UiTypeId::IntegerNumber->value => ['name' => 'integer_number', 'input_type' => 'number', 'default_max' => 32],
+        UiTypeId::DecimalNumber->value => ['name' => 'decimal_number', 'input_type' => 'number', 'default_max' => 32],
+        UiTypeId::DatePicker->value    => ['name' => 'date_picker', 'input_type' => 'date', 'default_max' => 16],
+        UiTypeId::BooleanToggle->value => ['name' => 'boolean_toggle', 'input_type' => 'checkbox', 'default_max' => 8],
+        UiTypeId::SingleSelect->value  => ['name' => 'single_select', 'input_type' => 'select', 'default_max' => 128],
+        UiTypeId::MultiSelect->value   => [
+            'name' => 'multi_select', 'input_type' => 'multiselect', 'default_max' => 512,
+        ],
     ];
 
     private const array SMART_PATTERN_SHORTCUTS = [
@@ -52,7 +58,7 @@ final readonly class CmsFormFieldDefinition
      */
     public function __construct(
         public string $fieldKey,
-        public int $uitypeId = 1001,
+        public int $uitypeId = UiTypeId::StringInput->value,
         public array $labels = [],
         public array $placeholders = [],
         public bool $required = false,
@@ -62,7 +68,7 @@ final readonly class CmsFormFieldDefinition
         int $widthColumns = 12,
         public string $autocomplete = 'off',
     ) {
-        $meta = self::ALLOWED_UITYPES[$this->uitypeId] ?? self::ALLOWED_UITYPES[1001];
+        $meta = self::ALLOWED_UITYPES[$this->uitypeId] ?? self::ALLOWED_UITYPES[UiTypeId::StringInput->value];
         $this->uitypeName = $meta['name'];
         $this->widthColumns = in_array($widthColumns, [4, 6, 12], true) ? $widthColumns : 12;
     }
@@ -78,9 +84,9 @@ final readonly class CmsFormFieldDefinition
             return null;
         }
 
-        $uitypeId = (int) ($raw['uitype_id'] ?? ($raw['uitype'] ?? 1001));
+        $uitypeId = (int) ($raw['uitype_id'] ?? ($raw['uitype'] ?? UiTypeId::StringInput->value));
         if (!isset(self::ALLOWED_UITYPES[$uitypeId])) {
-            $uitypeId = 1001;
+            $uitypeId = UiTypeId::StringInput->value;
         }
         $defaultMax = self::ALLOWED_UITYPES[$uitypeId]['default_max'];
         $maxLen = isset($raw['max_length']) && is_numeric($raw['max_length'])
@@ -89,7 +95,8 @@ final readonly class CmsFormFieldDefinition
         $fallbackLbl = $raw['label'] ?? ucfirst(str_replace('_', ' ', $cleanKey));
         $labels = self::parseLocaleMap($raw['labels'] ?? null, $fallbackLbl);
         $placeholders = self::parseLocaleMap($raw['placeholders'] ?? null, $raw['placeholder'] ?? '');
-        $options = in_array($uitypeId, [6001, 6015], true) ? self::parseOptions($raw['options'] ?? []) : [];
+        $choiceTypes = [UiTypeId::SingleSelect->value, UiTypeId::MultiSelect->value];
+        $options = in_array($uitypeId, $choiceTypes, true) ? self::parseOptions($raw['options'] ?? []) : [];
         $pattern = self::normalizeInputPattern($raw['input_pattern'] ?? ($raw['validation_pattern'] ?? null));
         $auto = self::sanitizeAutocomplete((string) ($raw['autocomplete'] ?? ''), $cleanKey);
 

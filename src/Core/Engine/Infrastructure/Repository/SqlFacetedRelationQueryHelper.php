@@ -16,7 +16,7 @@ use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\{Application\Policy\TierAccessPolicy, Domain\Model\AppTier};
 use Exception;
 use PDO;
 
@@ -79,7 +79,7 @@ final readonly class SqlFacetedRelationQueryHelper
         $params = [];
 
         if ($context === null) {
-            return $effectivePrefix === AppTier::PREFIX_HELPDESK
+            return TierAccessPolicy::hasCompanyIsolationForPrefix($effectivePrefix)
                 ? [self::COND_FAIL_CLOSED, [], false]
                 : [implode(self::SQL_AND, $where), [], true];
         }
@@ -105,9 +105,9 @@ final readonly class SqlFacetedRelationQueryHelper
         string $moduleName, PermissionContext $context, bool $canViewDir, bool $matchSelfById
     ): array {
         $params = [];
-        $isHelpdesk = $effectivePrefix === AppTier::PREFIX_HELPDESK
-            || $context->actorTierId === AppTier::from('helpdesk')->tierId();
-        if ($isHelpdesk) {
+        $isIsolated = TierAccessPolicy::hasCompanyIsolationForPrefix($effectivePrefix)
+            || TierAccessPolicy::hasCompanyIsolationForContext($context);
+        if ($isIsolated) {
             if (!$canViewDir) {
                 $this->appendOwnerDirectoryFilter($cols, $where, $params, $context, true);
             }
@@ -223,10 +223,10 @@ final readonly class SqlFacetedRelationQueryHelper
     ): array {
         $where = ($cols === [] || isset($cols[self::COL_SPECIAL_ACCESS])) ? [self::COND_REL_AVAILABLE] : [];
         $params = [];
-        $isHelpdeskScope = $context->actorTierId === AppTier::from('helpdesk')->tierId()
-            || str_starts_with($relTable, AppTier::PREFIX_HELPDESK);
+        $isIsolatedScope = TierAccessPolicy::hasCompanyIsolationForContext($context)
+            || TierAccessPolicy::hasCompanyIsolationForTable($relTable);
         if (
-            $isHelpdeskScope
+            $isIsolatedScope
             && !$this->appendHelpdeskRelationFilter($relTable, $cols, $targetModuleName, $context, $where, $params)
         ) {
             return [self::COND_FAIL_CLOSED, [], false];
@@ -377,7 +377,7 @@ final readonly class SqlFacetedRelationQueryHelper
 
     private function synthesizeTargetModule(string $relTable, string $targetModuleName): ModuleMetadata
     {
-        $tier = AppTier::tryFromPrefix($this->resolveTargetPrefix($relTable)) ?? AppTier::from('crm');
+        $tier = AppTier::tryFromPrefix($this->resolveTargetPrefix($relTable)) ?? AppTier::controlPlane();
 
         return new ModuleMetadata(
             id: 0, type: 'crud', name: $targetModuleName, label: $targetModuleName,
@@ -389,7 +389,9 @@ final readonly class SqlFacetedRelationQueryHelper
 
     private static function extractModuleNameFromTable(string $tableName): string
     {
-        $stripped = (string) preg_replace('/^[a-z][a-z0-9]{0,6}_(?:mod|core|logs)_/', '', $tableName);
+        $prefix = TierRegistry::extractTablePrefix($tableName);
+        $rest = $prefix !== null ? substr($tableName, strlen($prefix)) : $tableName;
+        $stripped = (string) preg_replace('/^(?:mod|core|logs)_/', '', $rest);
 
         return (string) preg_replace('/_records$/', '', $stripped);
     }

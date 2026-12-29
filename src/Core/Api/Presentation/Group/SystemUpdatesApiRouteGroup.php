@@ -9,9 +9,9 @@ namespace App\Core\Api\Presentation\Group;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Modules\Admin\Updates\Presentation\Api\SystemHotfixesApiController;
-use App\Modules\Admin\Updates\Presentation\Api\SystemOfflineModeApiController;
-use App\Modules\Admin\Updates\Presentation\Api\SystemUpdatesApiController;
+use App\Modules\Panel\Server\Updates\Presentation\Api\SystemHotfixesApiController;
+use App\Modules\Panel\Server\Updates\Presentation\Api\SystemOfflineModeApiController;
+use App\Modules\Panel\Server\Updates\Presentation\Api\SystemUpdatesApiController;
 use App\Shared\Infrastructure\Http\ApiJsonResponder;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;

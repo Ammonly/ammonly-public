@@ -25,9 +25,13 @@
         }
     }
 
-    const escapeHtml = (v) => (root.AmmonlyModuleBuilderState?.escapeHtml || globalThis.AmmonlyUtils?.escapeHtml)?.(v)
-        ?? String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+    const escapeHtml = (v) => {
+        if (root.AmmonlyModuleBuilderState?.escapeHtml) return root.AmmonlyModuleBuilderState.escapeHtml(v);
+        if (globalThis.AmmonlyUtils?.escapeHtml) return globalThis.AmmonlyUtils.escapeHtml(v);
+        const box = { innerHTML: "" };
+        globalThis.AmmonlyDom.setChildren(box, [String(v ?? "")]);
+        return box.innerHTML;
+    };
 
     function renderLiveFormPreview() {
         const s = state();
@@ -68,7 +72,7 @@
                 ? fieldsHtml
                 : '<span class="text-muted small">' + __t("No fields in this section.") + '</span>';
 
-            secCard.innerHTML = `
+            globalThis.AmmonlyDom.setSanitizedHtml(secCard, `
                 <div class="card-header py-2 px-3 bg-body-tertiary border-bottom d-flex align-items-center gap-2">
                     <i class="bi bi-folder2 text-primary" aria-hidden="true"></i>
                     <span class="fw-semibold text-body small">${safeSecLabel}</span>
@@ -76,7 +80,7 @@
                 <div class="card-body p-3">
                     ${contentHtml}
                 </div>
-            `;
+            `);
             container.appendChild(secCard);
         });
     }
@@ -118,7 +122,9 @@
                 } else if (f.uitype === "date_picker") {
                     valHtml = "2026-09-25";
                 } else if (f.uitype === "currency") {
-                    valHtml = '<span class="badge bg-success-subtle text-success">1 250,00 PLN</span>';
+                    const curCode = escapeHtml(document.body?.dataset?.baseCurrency || "").trim();
+                    const curSuffix = curCode ? ` ${curCode}` : "";
+                    valHtml = `<span class="badge bg-success-subtle text-success">1,250.00${curSuffix}</span>`;
                 } else if (f.uitype === "boolean_toggle") {
                     valHtml = '<span class="badge bg-primary-subtle text-primary">' + __t("Active") + '</span>';
                 } else if (f.uitype === "integer") {
@@ -149,7 +155,7 @@
         const safeLabelText = escapeHtml(s.basic.label || __t("Module"));
         const safeTblName = escapeHtml(s.basic.tableName || "p_mod_records");
 
-        container.innerHTML = `
+        globalThis.AmmonlyDom.setSanitizedHtml(container, `
             <div class="mock-datagrid-container p-3">
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
                     <div class="d-flex align-items-center gap-2">
@@ -185,7 +191,7 @@
                     <span class="font-monospace text-secondary">${__t("Table:")} ${safeTblName}</span>
                 </div>
             </div>
-        `;
+        `);
     }
 
     function generateSqlDdlPreview() {
@@ -247,7 +253,9 @@
 
         const iconPreview = document.getElementById("summary-icon-preview");
         if (iconPreview) {
-            iconPreview.innerHTML = `<i class="${escapeHtml(s.basic.iconClass || "")}" aria-hidden="true"></i>`;
+            globalThis.AmmonlyDom.setChildren(iconPreview, [
+                globalThis.AmmonlyDom.icon(s.basic.iconClass || ""),
+            ]);
         }
 
         renderLiveFormPreview();

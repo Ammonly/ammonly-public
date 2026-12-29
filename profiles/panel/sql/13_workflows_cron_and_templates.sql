@@ -6,7 +6,7 @@ SET NAMES utf8mb4;
 -- Profile: Panel (Tier 1) - Pre-Seeded #65 Workflows & #22 Mail Templates
 -- ============================================================================
 
-INSERT INTO `p_mod_workflows_records`
+INSERT INTO `t1_mod_workflows_records`
 (`id`, `name`, `target_module`, `trigger_type`, `execution_frequency`, `execution_mode`,
  `status`, `special_access`, `description`, `graph_data`, `compiled_flow`, `total_runs`, `owner`, `created_by`)
 VALUES
@@ -46,7 +46,7 @@ ON DUPLICATE KEY UPDATE
  `name` = VALUES(`name`), `description` = VALUES(`description`),
  `graph_data` = VALUES(`graph_data`), `compiled_flow` = VALUES(`compiled_flow`);
 
-INSERT INTO `p_mod_mail_template_records`
+INSERT INTO `t1_mod_mail_template_records`
 (`code`, `name`, `category`, `subject`, `body_html`, `body_text`, `language_code`,
  `dispatch_mode`, `description`, `status`, `special_access`, `created_by`, `owner`)
 VALUES

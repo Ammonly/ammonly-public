@@ -101,16 +101,17 @@ final readonly class ArchetypeModuleManifest implements
         private array $requirements = [],
         private bool $isConfiguration = false,
         private array $assets = [],
-        private array $uitypes = []
+        private array $uitypes = [],
+        private ?string $pack = null
     ) {
         $cleanName = str_replace('_', '-', $this->name);
         $this->routeUrl = $routeUrl ?? ('/' . $cleanName);
         $resolvedTier = ($this->tier !== null && trim($this->tier) !== '')
             ? AppTier::tryFromProfile($this->tier)
             : null;
-        $tierPrefix = $resolvedTier !== null ? $resolvedTier->prefix() : AppTier::from('crm')->prefix();
+        $tierPrefix = $resolvedTier !== null ? $resolvedTier->prefix() : AppTier::from('workspace')->prefix();
         $this->tableName = $tableName ?? ($this->isSchemaLess ? '' : ($tierPrefix . 'mod_' . $this->name . '_records'));
-        $this->tableAlias = $tableAlias ?? substr($this->name, 0, 3);
+        $this->tableAlias = $tableAlias ?? (string) preg_replace('/^([a-z0-9]{1,3}).*$/i', '$1', $this->name);
         $this->apiEndpoint = $apiEndpoint ?? ('/api/v1/engine/' . $this->name . '/list');
         $this->menu = $menu ?? [
             'parent' => 'crm',
@@ -294,7 +295,12 @@ final readonly class ArchetypeModuleManifest implements
             }
         }
 
-        return AppTier::from('helpdesk')->profileName();
+        return AppTier::workspace()->profileName();
+    }
+
+    public function getPack(): ?string
+    {
+        return $this->pack;
     }
 
     public function getDescription(): ?string

@@ -80,15 +80,18 @@ final readonly class AnalyticalReportDiscoveryService
         $patterns = [
             $root . '/src/Modules/*/Config/reports.php',
             $root . '/src/Modules/*/*/Config/reports.php',
+            $root . '/src/Modules/*/*/*/Config/reports.php',
             $root . '/extensions/*/overlay/reports/*.php',
             $root . '/extensions/*/overlay/Modules/*/Config/reports.php',
             $root . '/extensions/*/overlay/Modules/*/*/Config/reports.php',
+            $root . '/extensions/*/overlay/Modules/*/*/*/Config/reports.php',
         ];
         if ($cleanTier !== '' && preg_match('/^[a-z0-9_-]+$/', $cleanTier) === 1) {
             $patterns[] = $root . '/profiles/' . $cleanTier . '/reports/*.php';
             $patterns[] = $root . self::EXT_TIERS_GLOB . $cleanTier . '/reports/*.php';
             $patterns[] = $root . self::EXT_TIERS_GLOB . $cleanTier . '/Modules/*/Config/reports.php';
             $patterns[] = $root . self::EXT_TIERS_GLOB . $cleanTier . '/Modules/*/*/Config/reports.php';
+            $patterns[] = $root . self::EXT_TIERS_GLOB . $cleanTier . '/Modules/*/*/*/Config/reports.php';
         } else {
             $patterns[] = $root . '/profiles/*/reports/*.php';
             $patterns[] = $root . self::EXT_TIERS_GLOB . '*/reports/*.php';

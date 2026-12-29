@@ -316,42 +316,9 @@ final readonly class TierStoragePathResolver implements TierStoragePathResolverI
      */
     private function resolveTierFromEnvironment(?string $profile): AppTier
     {
-        $fromProfile = $this->resolveTierFromProfileParam($profile);
-        if ($fromProfile !== null) {
-            return $fromProfile;
-        }
-
-        $uriPath = (string) ($_SERVER['REQUEST_URI'] ?? '');
-        if ($uriPath !== '' && $uriPath !== '/') {
-            return AppTier::fromPath($uriPath);
-        }
-
-        return $this->resolveTier();
-    }
-
-    private function resolveTierFromProfileParam(?string $profile): ?AppTier
-    {
-        if ($profile !== null && trim($profile) !== '') {
-            $fromExplicit = AppTier::tryFromProfile($profile);
-            if ($fromExplicit !== null) {
-                return $fromExplicit;
-            }
-        }
-
-        if (defined('AMMONLY_APP_PROFILE')) {
-            $fromConst = AppTier::tryFromProfile((string) AMMONLY_APP_PROFILE);
-            if ($fromConst !== null) {
-                return $fromConst;
-            }
-        }
-
-        $envProfile = $_SERVER['AMMONLY_APP_PROFILE']
-            ?? ($_ENV['AMMONLY_APP_PROFILE']
-            ?? (getenv('AMMONLY_APP_PROFILE') ?: null));
-
-        return is_string($envProfile) && trim($envProfile) !== ''
-            ? AppTier::tryFromProfile($envProfile)
-            : null;
+        return AppTier::tryFromConfiguredProfile($profile)
+            ?? AppTier::tryFromRequestUri()
+            ?? $this->resolveTier();
     }
 
     /**

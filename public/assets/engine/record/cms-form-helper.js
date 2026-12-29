@@ -17,12 +17,16 @@
         '\u00e4': 'ae', '\u00f6': 'oe', '\u00fc': 'ue', '\u00df': 'ss'
     };
 
+    const resolveCmsBase = () => {
+        const b = globalThis.AmmonlyUtils?.resolveTierBasePath?.('cms', '/cms');
+        return typeof b === 'string' ? b : '/cms';
+    };
     const TARGET_TO_MODULE_MAP = {
-        'single_article': { module: 'shop_pages', labelKey: 'title', urlPrefix: '/shop/' },
-        'category_blog': { module: 'categories', labelKey: 'category_name', urlPrefix: '/shop/blog/' },
-        'category_list': { module: 'categories', labelKey: 'category_name', urlPrefix: '/shop/articles/' },
-        'shop_category': { module: 'shop_categories', labelKey: 'category_name', urlPrefix: '/shop/category/' },
-        'menu_alias': { module: 'system_menu', labelKey: 'label', urlPrefix: '' }
+        'single_article': { module: 'cms_pages', labelKey: 'title', pathSuffix: '/' },
+        'category_blog': { module: 'categories', labelKey: 'category_name', pathSuffix: '/blog/' },
+        'category_list': { module: 'categories', labelKey: 'category_name', pathSuffix: '/articles/' },
+        'cms_category': { module: 'cms_categories', labelKey: 'category_name', pathSuffix: '/category/' },
+        'menu_alias': { module: 'system_menu', labelKey: 'label', pathSuffix: '' }
     };
 
     const TEMPLATE_TOKEN_TO_TARGET = [
@@ -34,11 +38,11 @@
         { pattern: /\b(category[_\s-]?list)\b/, target: 'category_list' },
         { pattern: /\b(category[_\s-]?blog|blog)\b/, target: 'category_blog' },
         { pattern: /\b(featured[_\s-]?articles|featured)\b/, target: 'featured_articles' },
-        { pattern: /\b(shop[_\s-]?product)\b/, target: 'shop_product' },
-        { pattern: /\b(shop[_\s-]?category)\b/, target: 'shop_category' },
-        { pattern: /\b(shop[_\s-]?catalog|b2b[_\s-]?table)\b/, target: 'shop_catalog' },
-        { pattern: /\b(shop[_\s-]?cart)\b/, target: 'shop_cart' },
-        { pattern: /\b(shop[_\s-]?checkout)\b/, target: 'shop_checkout' }
+        { pattern: /\b(shop[_\s-]?product)\b/, target: 'cms_product' },
+        { pattern: /\b(shop[_\s-]?category)\b/, target: 'cms_category' },
+        { pattern: /\b(shop[_\s-]?catalog|b2b[_\s-]?table)\b/, target: 'cms_catalog' },
+        { pattern: /\b(shop[_\s-]?cart)\b/, target: 'cms_cart' },
+        { pattern: /\b(shop[_\s-]?checkout)\b/, target: 'cms_checkout' }
     ];
 
     function t(key, fallback) {
@@ -161,7 +165,7 @@
             const rawDesc = metaDesc.value || (fallbackDesc ? fallbackDesc.value : '') || defaultDesc;
             const effDesc = rawDesc.trim();
             const rawSlug = slugField ? slugField.value.trim() : '';
-            const effUrl = rawSlug.startsWith('/') ? rawSlug : '/shop/' + (rawSlug || 'example-url');
+            const effUrl = rawSlug.startsWith('/') ? rawSlug : `${resolveCmsBase()}/${rawSlug || 'example-url'}`;
 
             updateCharBadge(titleBadge, metaTitle.value.length, 50, 60);
             updateCharBadge(descBadge, metaDesc.value.length, 120, 160);
@@ -345,8 +349,8 @@
                 opt.value = String(id);
                 opt.textContent = `${label} (#${id})`;
                 opt.dataset.label = String(label);
-                if (slug && cfg.urlPrefix) {
-                    opt.dataset.url = cfg.urlPrefix + slug;
+                if (slug && cfg.pathSuffix) {
+                    opt.dataset.url = `${resolveCmsBase()}${cfg.pathSuffix}${slug}`;
                 }
                 select.appendChild(opt);
             }

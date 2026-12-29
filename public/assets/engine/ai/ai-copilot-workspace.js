@@ -276,13 +276,14 @@
         const existBox = existing.length > 0 ? h("div", "", null,
             el("div", "form-label small text-body-secondary mb-1", tr("existing_values", "Current values")),
             h("div", "d-flex flex-wrap gap-1 p-2 border rounded bg-body-tertiary", null,
-                existing.slice(0, 30).map((it) => el("span", pCls, `${it.label} (${it.value})`))
-            )
+                existing.slice(0, 30).map((it) => el("span", pCls, `${it.label} (${it.value})`)))
         ) : null;
-        const lblAttrs = { id: "ai-pk-label-input", type: "text", value: String(prop.label || "") };
-        const keyAttrs = { id: "ai-pk-key-input", type: "text", value: String(prop.value || slugifyKey(prop.label)) };
-        const lblInput = h("input", "form-control ai-prefilled-input", lblAttrs);
-        const keyInput = h("input", "form-control font-monospace ai-prefilled-input", keyAttrs);
+        const lblInput = h("input", "form-control ai-prefilled-input", {
+            id: "ai-pk-label-input", type: "text", value: String(prop.label || ""),
+        });
+        const keyInput = h("input", "form-control font-monospace ai-prefilled-input", {
+            id: "ai-pk-key-input", type: "text", value: String(prop.value || slugifyKey(prop.label)),
+        });
         lblInput.addEventListener("input", () => {
             if (!keyInput.dataset.manual) keyInput.value = slugifyKey(lblInput.value);
         });
@@ -294,21 +295,20 @@
         const errBox = h("div", "alert alert-danger py-1 px-2 small mb-0", { hidden: true });
         const mkF = (l, id, inp) => h("div", "", null, h("label", "form-label fw-semibold", { htmlFor: id }, l), inp);
         const bTxt = tr("ai_picklist_banner", "Review the new dictionary option below and click Add to Dictionary.");
-        const cAttrs = { type: "button", "data-bs-dismiss": "modal" };
-        const cancelBtn = h("button", "btn btn-sm btn-outline-secondary", cAttrs, cancelLbl);
+        const cancelBtn = h("button", "btn btn-sm btn-outline-secondary", {
+            type: "button", "data-bs-dismiss": "modal",
+        }, cancelLbl);
         const saveBtn = h("button", "btn btn-sm btn-success", { type: "button" }, tr("add_to_dictionary", "Add"));
         const body = h("div", "modal-body vstack gap-3", null,
             el("div", "ai-prefilled-banner alert alert-info py-2 px-3 small mb-0", bTxt), warns, existBox,
             mkF(tr("value_label_field", "Display Label"), "ai-pk-label-input", lblInput),
             mkF(tr("value_key_field", "System Key (slug)"), "ai-pk-key-input", keyInput),
-            mkF(tr("badge_color_field", "Badge Color"), "ai-pk-color-select", colorSelect), errBox
-        );
+            mkF(tr("badge_color_field", "Badge Color"), "ai-pk-color-select", colorSelect), errBox);
         const head = h("div", "modal-header py-2 px-3", null, el("h3", "modal-title h4 mb-0", mTitle), closeBtn);
         const foot = h("div", "modal-footer py-2 px-3", null, cancelBtn, saveBtn);
         const mAttrs = { id: "ai-picklist-workspace-modal", tabIndex: -1, "aria-modal": "true", role: "dialog" };
         const modalEl = h("div", "modal fade", mAttrs,
-            h("div", "modal-dialog modal-dialog-centered", null, h("div", "modal-content", null, head, body, foot))
-        );
+            h("div", "modal-dialog modal-dialog-centered", null, h("div", "modal-content", null, head, body, foot)));
         return { modalEl, closeBtn, cancelBtn, saveBtn, lblInput, keyInput, colorSelect, errBox, prop };
     };
     const showPicklistError = (dom, msg) => {

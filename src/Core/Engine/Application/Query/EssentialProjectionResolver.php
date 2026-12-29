@@ -122,8 +122,8 @@ final readonly class EssentialProjectionResolver
     ): array {
         $byType = $module->hasModuleCapability('exclusive_default_by_type');
         $global = $module->hasModuleCapability('exclusive_default_global');
-        $storefront = $module->hasModuleCapability('exclusive_storefront_default');
-        if (!$byType && !$global && !$storefront) {
+        $cmsDefault = $module->hasModuleCapability('exclusive_cms_default');
+        if (!$byType && !$global && !$cmsDefault) {
             return $selectExprs;
         }
 
@@ -133,7 +133,7 @@ final readonly class EssentialProjectionResolver
         } elseif ($global) {
             $required = ['is_default'];
         }
-        if ($storefront) {
+        if ($cmsDefault) {
             $required[] = 'is_storefront_default';
         }
         $physical = [];

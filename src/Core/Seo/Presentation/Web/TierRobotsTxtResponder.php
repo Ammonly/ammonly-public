@@ -29,10 +29,9 @@ final readonly class TierRobotsTxtResponder
 {
     private const string TEXT_PLAIN_UTF8 = 'text/plain; charset=utf-8';
     private const array TIER_LABELS = [
-        'panel'    => 'Ammonly Panel',
-        'helpdesk' => 'Ammonly Helpdesk',
-        'crm'      => 'Ammonly CRM',
-        'shop'     => 'Ammonly Storefront',
+        'panel'     => 'Ammonly Panel',
+        'workspace' => 'Ammonly Workspace',
+        'cms'       => 'Ammonly CMS',
     ];
 
     public static function tryRespond(

@@ -7,7 +7,7 @@ declare(strict_types=1);
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 /**
- * Dependency Injection container definitions for Admin Profile.
+ * Dependency Injection container definitions for Panel Profile (Control Plane).
  *
  * @return array<string, mixed>
  */

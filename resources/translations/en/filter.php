@@ -71,8 +71,8 @@ return [
     'Resolved & Expired' => 'Resolved & Expired',
     'Services' => 'Services',
     'Slow' => 'Slow',
-    'Storefront Orders' => 'Storefront Orders',
-    'Storefront Themes' => 'Storefront Themes',
+    'Storefront Orders' => 'CMS Orders',
+    'Storefront Themes' => 'CMS Themes',
     'Unanswered' => 'Unanswered',
     'Unsubscribed' => 'Unsubscribed',
     'user' => 'User',
@@ -103,4 +103,6 @@ return [
     'All Bank Accounts' => 'All Bank Accounts',
     'Own Organization Accounts' => 'Own Organization Accounts',
     'All Lead Submissions' => 'All Lead Submissions',
+    'CMS Orders' => 'CMS Orders',
+    'CMS Themes' => 'CMS Themes',
 ];

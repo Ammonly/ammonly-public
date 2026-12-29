@@ -13,6 +13,7 @@ use App\Core\Sync\Domain\Repository\SyncIdentityMapRepositoryInterface;
 use App\Core\Sync\Domain\Repository\SyncTopologyRepositoryInterface;
 use App\Core\Sync\Infrastructure\Repository\SqlSyncTopologyRepository;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 
 /**
@@ -51,7 +52,7 @@ final readonly class SyncRecordIdMapperService
      */
     public function resolveModuleMetadata(string $tier, string $moduleName): array
     {
-        $prefix = AppTier::tryFromProfile($tier)?->prefix() ?? AppTier::crm()->prefix();
+        $prefix = AppTier::tryFromProfile($tier)?->prefix() ?? AppTier::workspace()->prefix();
         $defaultTable = $prefix . 'mod_' . $moduleName . '_records';
 
         if ($this->topologyRepo === null) {
@@ -162,13 +163,12 @@ final readonly class SyncRecordIdMapperService
         ?string $targetTier = null,
         ?string $targetModule = null,
     ): array {
-        $resolvedTargetTier = 'crm';
-        if ($tier === 'crm') {
-            $resolvedTargetTier = 'helpdesk';
-        }
-        if ($targetTier !== null && trim($targetTier) !== '') {
-            $resolvedTargetTier = strtolower(trim($targetTier));
-        }
+        $workloads = TierRegistry::workloadNames();
+        $normTier = strtolower(trim($tier));
+        $opposite = array_find($workloads, static fn(string $w): bool => $w !== $normTier);
+        $resolvedTargetTier = ($targetTier !== null && trim($targetTier) !== '')
+            ? strtolower(trim($targetTier))
+            : ($opposite ?? ($workloads[0] ?? 'workspace'));
         $resolvedTargetModule = $moduleName;
         if ($targetModule !== null && trim($targetModule) !== '') {
             $resolvedTargetModule = trim($targetModule);

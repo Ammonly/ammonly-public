@@ -9,6 +9,7 @@ namespace App\Core\Installer\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Updater\Domain\Repository\SystemVersionRepositoryInterface;
 use App\Core\Updater\Security\KeyRing\TufKeyringPersistenceHelper;
 use App\Core\Updater\Service\SystemVersionBaselineRepairService;
@@ -109,8 +110,7 @@ final readonly class InstallerReleaseVersionResolver
         }
 
         try {
-            $driver = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-            if (!self::tableExists($pdo, $driver, $versionTable)) {
+            if (!SqlTableSchemaHelper::tableExists($pdo, $versionTable)) {
                 return;
             }
             (new SystemVersionBaselineRepairService())->ensureInitialInstallBaseline(
@@ -124,24 +124,6 @@ final readonly class InstallerReleaseVersionResolver
         } catch (Exception $e) {
             error_log($e->getMessage());
         }
-    }
-
-    private static function tableExists(PDO $pdo, string $driver, string $table): bool
-    {
-        if ($driver === 'sqlite') {
-            $stmt = $pdo->prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = :t LIMIT 1");
-            $stmt->execute([':t' => $table]);
-
-            return $stmt->fetchColumn() !== false;
-        }
-
-        $check = $pdo->query("SHOW TABLES LIKE '{$table}'");
-        $exists = $check !== false && $check->fetch() !== false;
-        if ($check !== false) {
-            $check->closeCursor();
-        }
-
-        return $exists;
     }
 
     /**

@@ -124,6 +124,7 @@
                                 "limit": cur_limit,
                                 "offset": prev_offset
                             }|json_encode(15)|e('html_attr') }}'
+                            title="{{ 'Previous'|trans|e('html_attr') }}"
                             aria-label="{{ 'Previous'|trans|e('html_attr') }}">
                         <i class="bi bi-chevron-left" aria-hidden="true"></i>
                     </button>
@@ -174,6 +175,7 @@
                                 "limit": cur_limit,
                                 "offset": next_offset
                             }|json_encode(15)|e('html_attr') }}'
+                            title="{{ 'Next'|trans|e('html_attr') }}"
                             aria-label="{{ 'Next'|trans|e('html_attr') }}">
                         <i class="bi bi-chevron-right" aria-hidden="true"></i>
                     </button>

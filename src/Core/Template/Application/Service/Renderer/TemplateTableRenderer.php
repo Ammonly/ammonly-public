@@ -8,6 +8,8 @@ namespace App\Core\Template\Application\Service\Renderer;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Settings\Application\Service\DefaultCurrencyResolver;
+
 /**
  * Renders structured and accessible HTML line-item tables for PDF documents and emails.
  *
@@ -47,7 +49,8 @@ final readonly class TemplateTableRenderer
         $title = (string)($options['title'] ?? ucfirst(str_replace('_', ' ', $relationName)));
         $showTotal = (bool)($options['show_total'] ?? false);
         $showFin = (bool)($options['show_financial_summary'] ?? false);
-        $currency = (string)($options['currency'] ?? 'PLN');
+        $rawCurrency = trim((string)($options['currency'] ?? ''));
+        $currency = $rawCurrency !== '' ? $rawCurrency : DefaultCurrencyResolver::resolveBootstrapDefault('');
 
         $record = is_array($options['record'] ?? null) ? $options['record'] : null;
         $isInternal = (bool)($options['is_internal'] ?? false)
@@ -308,11 +311,7 @@ final readonly class TemplateTableRenderer
                 (float)($item['net_amount'] ?? ($item['amount_net'] ?? 0)),
                 $currency
             ),
-            'vat_rate', 'tax_percent' => htmlspecialchars(
-                rtrim(rtrim((string)($item['tax_percent'] ?? ($item['vat_rate'] ?? '23')), '0'), '.') . '%',
-                ENT_QUOTES,
-                'UTF-8'
-            ),
+            'vat_rate', 'tax_percent' => $this->formatVatRateCell($item),
             'amount_vat', 'tax_amount' => $this->formatCurrency(
                 (float)($item['tax_amount'] ?? ($item['amount_vat'] ?? 0)),
                 $currency
@@ -325,11 +324,22 @@ final readonly class TemplateTableRenderer
         };
     }
 
+    /** @param array<string, mixed> $item */
+    private function formatVatRateCell(array $item): string
+    {
+        $rawRate = trim((string)($item['tax_percent'] ?? ($item['vat_rate'] ?? '0')), '% ');
+        $cleanRate = str_contains($rawRate, '.') ? rtrim(rtrim($rawRate, '0'), '.') : $rawRate;
+
+        return htmlspecialchars(($cleanRate !== '' ? $cleanRate : '0') . '%', ENT_QUOTES, 'UTF-8');
+    }
+
     private function formatCurrency(float $amount, string $currency): string
     {
+        $trimmed = trim($currency);
+        $fallback = number_format($amount, 2, ',', ' ') . ($trimmed !== '' ? ' ' . $trimmed : '');
         $raw = ($this->currencyFormatter !== null && is_callable($this->currencyFormatter))
-            ? (string) ($this->currencyFormatter)($amount, $currency)
-            : number_format($amount, 2, ',', ' ') . ' ' . $currency;
+            ? (string) ($this->currencyFormatter)($amount, $trimmed)
+            : $fallback;
 
         return htmlspecialchars($raw, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }

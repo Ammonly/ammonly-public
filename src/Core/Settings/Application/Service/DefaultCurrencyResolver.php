@@ -9,14 +9,13 @@ namespace App\Core\Settings\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\FallbackPdoResolver;
-use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
+use App\Core\Settings\Domain\Repository\BaseCurrencyQueryRepositoryInterface;
+use App\Core\Settings\Infrastructure\Repository\SqlBaseCurrencyQueryRepository;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use Exception;
 use PDO;
-use PDOException;
 
 /**
  * Tier-agnostic resolver for the active scope's default currency code.
@@ -28,7 +27,6 @@ use PDOException;
  */
 final class DefaultCurrencyResolver implements ResettableCacheInterface
 {
-    private const string CURRENCIES_TABLE_SUFFIX = 'mod_currencies_records';
     private const string SETTING_DEFAULT_CURRENCY = 'default_currency';
 
     private static ?PDO $cachedDefaultPdo = null;
@@ -40,13 +38,17 @@ final class DefaultCurrencyResolver implements ResettableCacheInterface
         self::$defaultPdoProbed = false;
     }
 
-    public static function resolve(?PDO $pdo = null, ?string $tablePrefix = null, string $fallback = ''): string
-    {
-        $effectivePdo = $pdo ?? self::resolveDefaultPdoOnce();
+    public static function resolve(
+        PDO|BaseCurrencyQueryRepositoryInterface|null $pdo = null,
+        ?string $tablePrefix = null,
+        string $fallback = '',
+    ): string {
+        $effectivePdo = self::resolveEffectivePdo($pdo);
         $prefix = self::resolvePrefix($effectivePdo, $tablePrefix);
+        $repo = self::resolveCurrencyRepository($pdo, $effectivePdo);
 
-        if ($effectivePdo !== null && $prefix !== '' && self::isQueryablePdo($effectivePdo)) {
-            $moduleBaseCode = self::queryBaseCurrencyFromModuleTable($effectivePdo, $prefix);
+        if ($repo !== null && $prefix !== '') {
+            $moduleBaseCode = $repo->findActiveBaseCurrencyCode($prefix);
             if ($moduleBaseCode !== null) {
                 return $moduleBaseCode;
             }
@@ -60,6 +62,26 @@ final class DefaultCurrencyResolver implements ResettableCacheInterface
         ));
 
         return $paramCode !== '' ? strtoupper($paramCode) : strtoupper(trim($fallback));
+    }
+
+    private static function resolveEffectivePdo(PDO|BaseCurrencyQueryRepositoryInterface|null $source): ?PDO
+    {
+        if ($source instanceof PDO) {
+            return $source;
+        }
+
+        return $source === null ? self::resolveDefaultPdoOnce() : null;
+    }
+
+    private static function resolveCurrencyRepository(
+        PDO|BaseCurrencyQueryRepositoryInterface|null $source,
+        ?PDO $effectivePdo,
+    ): ?BaseCurrencyQueryRepositoryInterface {
+        if ($source instanceof BaseCurrencyQueryRepositoryInterface) {
+            return $source;
+        }
+
+        return $effectivePdo !== null ? new SqlBaseCurrencyQueryRepository($effectivePdo) : null;
     }
 
     public static function resolveBootstrapDefault(string $fallback = ''): string
@@ -77,19 +99,6 @@ final class DefaultCurrencyResolver implements ResettableCacheInterface
         return self::$cachedDefaultPdo;
     }
 
-    private static function isQueryablePdo(PDO $pdo): bool
-    {
-        try {
-            $driver = strtolower(trim((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME)));
-
-            return in_array($driver, ['mysql', 'sqlite', 'pgsql'], true);
-        } catch (PDOException $e) {
-            error_log('[DefaultCurrencyResolver] PDO driver inspection skipped: ' . $e->getMessage());
-
-            return false;
-        }
-    }
-
     private static function resolvePrefix(?PDO $pdo, ?string $explicitPrefix): string
     {
         $trimmed = trim((string) ($explicitPrefix ?? ''));
@@ -104,39 +113,5 @@ final class DefaultCurrencyResolver implements ResettableCacheInterface
 
             return '';
         }
-    }
-
-    private static function queryBaseCurrencyFromModuleTable(PDO $pdo, string $prefix): ?string
-    {
-        $table = $prefix . self::CURRENCIES_TABLE_SUFFIX;
-        $cols = SqlTableSchemaHelper::getTableColumns($pdo, $table);
-        if (!isset($cols['code'], $cols['is_base'])) {
-            return null;
-        }
-
-        $conditions = ['`is_base` = 1'];
-        if (isset($cols['is_active'])) {
-            $conditions[] = '`is_active` = 1';
-        }
-        if (isset($cols['special_access'])) {
-            $conditions[] = '`special_access` = 1';
-        }
-
-        $quotedTable = SqlIdentifierValidator::quote($table);
-        $whereSql = 'WHERE ' . implode(' AND ', $conditions);
-        $orderSql = isset($cols['id']) ? ' ORDER BY `id` ASC' : '';
-        $resolved = null;
-
-        try {
-            $stmt = $pdo->query("SELECT `code` FROM {$quotedTable} {$whereSql}{$orderSql} LIMIT 1");
-            $code = $stmt !== false ? trim((string) $stmt->fetchColumn()) : '';
-            if ($code !== '') {
-                $resolved = strtoupper($code);
-            }
-        } catch (PDOException $e) {
-            error_log('[DefaultCurrencyResolver] Module base currency query skipped: ' . $e->getMessage());
-        }
-
-        return $resolved;
     }
 }

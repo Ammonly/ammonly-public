@@ -311,7 +311,7 @@
             }
             const dismissBtn = event.target?.closest?.('[data-bs-dismiss="modal"]');
             const container = dismissBtn?.closest?.(
-                '#tax-modal-container, #discount-modal-container, #inventory-modal-container'
+                '#tax-modal-container, #discount-modal-container, #line-items-modal-container'
             );
             if (container) {
                 if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(container);
@@ -346,16 +346,15 @@
         });
 
         document.body.addEventListener('closeModal', function () {
-            document.querySelectorAll(
-                '#tax-modal-container, #discount-modal-container, #inventory-modal-container'
-            ).forEach(function (el) {
-                if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(el);
-                else el.textContent = '';
-            });
+            document.querySelectorAll('#tax-modal-container, #discount-modal-container, #line-items-modal-container')
+                .forEach((el) => {
+                    if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(el);
+                    else el.textContent = '';
+                });
             if (typeof globalThis.AmmonlyModal?.cleanupOrphanBackdrops === 'function') {
                 globalThis.AmmonlyModal.cleanupOrphanBackdrops();
             } else {
-                document.querySelectorAll('.modal-backdrop').forEach(function (el) { el.remove(); });
+                document.querySelectorAll('.modal-backdrop').forEach((el) => { el.remove(); });
             }
         });
     };
@@ -371,10 +370,7 @@
                 return true;
             }
             const segMatch = /^\/([a-z][a-z0-9_-]{1,31})\/(?:htmx|api\/v1)\//.exec(input);
-            return Boolean(segMatch && (
-                globalThis.AmmonlyUtils?.isValidTierSlug?.(segMatch[1])
-                || ['panel', 'helpdesk', 'crm', 'shop'].includes(segMatch[1])
-            ));
+            return Boolean(segMatch && globalThis.AmmonlyUtils?.isValidTierSlug?.(segMatch[1]));
         };
         const tierFetch = function (input, init) {
             const mergedInit = init?.credentials ? init : { credentials: 'same-origin', ...init };

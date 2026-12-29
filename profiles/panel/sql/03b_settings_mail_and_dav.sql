@@ -6,7 +6,7 @@ SET NAMES utf8mb4;
 -- Configurable Webmail, S/MIME, Inbound Scanner & DAV Security Parameters
 -- ============================================================================
 
-INSERT IGNORE INTO `p_core_settings_records`
+INSERT IGNORE INTO `t1_core_settings_records`
 (`setting_key`, `setting_value`, `value_type`, `is_system`, `is_readonly`, `description`, `category`, `used_by`,
  `created_by`, `owner`)
 VALUES

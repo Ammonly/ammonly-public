@@ -80,7 +80,7 @@ final readonly class AiHardPolicy
 
     public static function defaultsForTier(AppTier $currentTier): self
     {
-        $isOperational = !$currentTier->isStorefront();
+        $isOperational = !$currentTier->hasCapability('cms');
 
         return new self(
             allowCreate: $isOperational,

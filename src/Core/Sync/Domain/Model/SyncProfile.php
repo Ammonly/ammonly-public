@@ -9,6 +9,7 @@ namespace App\Core\Sync\Domain\Model;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Model\TierResidencyMode;
+use App\Core\Tier\Domain\Service\TierRegistry;
 
 /**
  * Synchronization Profile Entity.
@@ -38,8 +39,8 @@ final readonly class SyncProfile
         public int $syncIntervalMinutes = 15,
         public ?string $description = null,
         public array $modules = [],
-        public string $sourceTier = 'crm',
-        public string $targetTier = 'helpdesk',
+        public string $sourceTier = 'workspace',
+        public string $targetTier = 'cms',
         public int $owner = 1,
         public int $specialAccess = 1,
         public TierResidencyMode $residencyMode = TierResidencyMode::Persistent,
@@ -60,7 +61,7 @@ final readonly class SyncProfile
             static fn(array $mod): bool => (
                 ($mod['source_module'] ?? '') === $module
                 || ($mod['target_module'] ?? '') === $module
-            ) && !empty($mod['is_active'])
+            ) && self::isModuleRowActive($mod)
         );
     }
 
@@ -94,18 +95,20 @@ final readonly class SyncProfile
         $normSource = strtolower(trim($sourceTier));
         $profSource = strtolower(trim($this->sourceTier));
         $profTarget = strtolower(trim($this->targetTier));
-        if ($normSource === $profSource && $profTarget !== '' && $profTarget !== $normSource) {
-            return $profTarget;
-        }
-        if ($normSource === $profTarget && $profSource !== '' && $profSource !== $normSource) {
-            return $profSource;
-        }
-
-        return match ($normSource) {
-            'shop' => 'crm',
-            'crm'  => 'helpdesk',
-            default => 'crm',
+        $paired = match (true) {
+            $normSource === $profSource && $profTarget !== '' && $profTarget !== $normSource => $profTarget,
+            $normSource === $profTarget && $profSource !== '' && $profSource !== $normSource => $profSource,
+            default => null,
         };
+        if ($paired !== null) {
+            return $paired;
+        }
+        $otherWorkload = array_find(
+            TierRegistry::workloadNames(),
+            static fn(string $candidate): bool => $candidate !== $normSource
+        );
+
+        return $otherWorkload ?? ($profTarget !== '' ? $profTarget : $normSource);
     }
 
     /**
@@ -114,14 +117,14 @@ final readonly class SyncProfile
     public function resolveTargetModule(string $sourceModule): ?string
     {
         foreach ($this->modules as $mod) {
-            if (($mod['source_module'] ?? '') === $sourceModule && !empty($mod['is_active'])) {
+            if (($mod['source_module'] ?? '') === $sourceModule && self::isModuleRowActive($mod)) {
                 return !empty($mod['target_module']) ? (string) $mod['target_module'] : $sourceModule;
             }
         }
 
         foreach ($this->modules as $mod) {
             if (($mod['target_module'] ?? '') === $sourceModule
-                && !empty($mod['is_active'])
+                && self::isModuleRowActive($mod)
                 && !empty($mod['source_module'])
             ) {
                 return (string) $mod['source_module'];
@@ -129,5 +132,18 @@ final readonly class SyncProfile
         }
 
         return null;
+    }
+
+    /** @param array<string, mixed> $mod */
+    private static function isModuleRowActive(array $mod): bool
+    {
+        if (array_key_exists('special_access', $mod)) {
+            return (int) $mod['special_access'] === 1;
+        }
+        if (array_key_exists('is_active', $mod)) {
+            return !empty($mod['is_active']);
+        }
+
+        return true;
     }
 }

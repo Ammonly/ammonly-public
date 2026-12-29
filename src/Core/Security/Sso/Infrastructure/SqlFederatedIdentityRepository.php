@@ -18,10 +18,10 @@ use App\Core\Security\{
 };
 use App\Core\Session\Infrastructure\Handler\SessionLifecycleArchiver;
 use App\Core\Tier\{Application\Service\TierPrefixResolver, Domain\Model\AppTier};
-use App\Modules\User\{
-    Domain\Model\User, Infrastructure\Repository\SqlUserColumnCapabilityInspector,
-    Infrastructure\Repository\SqlUserRepository, Infrastructure\Repository\UserEntityHydrator
-};
+use App\Modules\Workspace\Start\Users\Domain\Model\User;
+use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserColumnCapabilityInspector;
+use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserRepository;
+use App\Modules\Workspace\Start\Users\Infrastructure\Repository\UserEntityHydrator;
 use Exception;
 use InvalidArgumentException;
 use PDO;

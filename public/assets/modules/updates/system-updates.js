@@ -8,17 +8,8 @@
         const res = globalThis.AmmonlyUtils?.t?.(key);
         return res && res !== key ? res : (fb || key);
     };
-    const escapeHtml = (raw) => typeof globalThis.AmmonlyUtils?.escapeHtml === "function"
-        ? globalThis.AmmonlyUtils.escapeHtml(String(raw ?? ""))
-        : String(raw ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
-    const resolveCsrfToken = (rootDoc) => {
-        const doc = rootDoc || globalThis.document;
-        if (!doc || typeof doc.querySelector !== "function") return "";
-        const meta = doc.querySelector('meta[name="csrf-token"]');
-        if (meta && typeof meta.getAttribute === "function") return String(meta.getAttribute("content") || "").trim();
-        return String(doc.querySelector('input[name="_csrf"]')?.value || "").trim();
-    };
+    const escapeHtml = (raw) => globalThis.AmmonlyUtils.escapeHtml(String(raw ?? ""));
+    const resolveCsrfToken = () => String(globalThis.AmmonlyApiClient?.getCsrfToken?.() || "").trim();
     const generateHexId = () => {
         if (typeof globalThis.crypto?.getRandomValues === "function") {
             const bytes = new Uint8Array(16);
@@ -168,7 +159,9 @@
             return showBanner(ctx.bannerEl, "danger", extractApiError(payload, fallbackErrKey));
         }
         ctx.setStagingToken(String(payload.data.staging_token || ""));
-        if (ctx.previewDetails) ctx.previewDetails.innerHTML = renderStagedPreviewHtml(payload.data);
+        if (ctx.previewDetails) {
+            globalThis.AmmonlyDom.setSanitizedHtml(ctx.previewDetails, renderStagedPreviewHtml(payload.data));
+        }
         ctx.previewPanel?.classList.remove("d-none");
         showBanner(ctx.bannerEl, "info", tr("Update package verified. Confirm backup to install."));
     }
@@ -343,7 +336,7 @@
             showBanner(ctx.bannerEl, "secondary", tr("Staged update package discarded."));
         });
         const modalSlot = ctx.doc.getElementById("update-log-modal-slot");
-        const closeLogModal = () => { if (modalSlot) modalSlot.innerHTML = ""; };
+        const closeLogModal = () => { if (modalSlot) globalThis.AmmonlyDom.clear(modalSlot); };
         ctx.doc.addEventListener("click", (ev) => {
             if (ev.target?.closest?.("[data-close-update-modal]")) closeLogModal();
         });
@@ -371,7 +364,7 @@
             resetPreviewState: () => {
                 activeStagingToken = "";
                 ctx.previewPanel?.classList.add("d-none");
-                if (ctx.previewDetails) ctx.previewDetails.innerHTML = "";
+                if (ctx.previewDetails) globalThis.AmmonlyDom.clear(ctx.previewDetails);
                 if (ctx.confirmCheckbox) ctx.confirmCheckbox.checked = false;
                 if (ctx.applyBtn) ctx.applyBtn.disabled = true;
             },

@@ -115,7 +115,7 @@ return [
     'key_label_app_name_panel' => 'Nazwa warstwy Panel',
     'key_label_app_name_helpdesk' => 'Nazwa warstwy Helpdesk',
     'key_label_app_name_crm' => 'Nazwa warstwy CRM',
-    'key_label_app_name_shop' => 'Nazwa warstwy Sklep',
+    'key_label_app_name_shop' => 'Nazwa warstwy CMS',
     'key_label_system_serial_number' => 'Numer seryjny systemu',
     'key_label_app_profile_helpdesk' => 'Identyfikator profilu Helpdesk',
     'key_label_app_profile_shop' => 'Identyfikator profilu Sklep',
@@ -177,4 +177,8 @@ return [
     'key_label_shop.contact_page_slug' => 'Slug strony Kontakt',
     'key_label_shop.cookie_banner_enabled' => 'Baner zgód na pliki cookies (RODO)',
     'key_label_shop.wishlist_enabled' => 'Funkcja listy życzeń w sklepie',
+    'key_label_app_name_cms' => 'Nazwa warstwy CMS',
+    'key_label_app_name_workspace' => 'Nazwa warstwy Workspace',
+    'key_desc_app_name_cms' => 'Nazwa wyświetlana w warstwie CMS i eCommerce.',
+    'key_desc_app_name_workspace' => 'Nazwa wyświetlana w operacyjnej warstwie Workspace.',
 ];

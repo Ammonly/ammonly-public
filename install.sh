@@ -22,7 +22,8 @@ if [ ${#ARGS[@]} -eq 0 ]; then
             ARGS=("--wizard")
         fi
     else
-        echo "[ERROR] Non-interactive execution requires --config=<file.json>, --package=<release.zip>, or --default --email=... --pass-stdin" >&2
+        echo "[ERROR] Non-interactive execution requires --config=<file.json>," \
+            "--package=<release.zip>, or --default --email=... --pass-stdin" >&2
         exit 1
     fi
 fi
@@ -31,7 +32,7 @@ FORWARD_ARGS=()
 EXTERNAL_MOUNTS=()
 SECRETS_ENV_ARGS=()
 HOTFIX_TARGET=""
-HOTFIX_TIER="panel"
+HOTFIX_TIER=""
 SKIP_DOCKER_REFRESH=0
 
 register_external_file_mount() {
@@ -53,10 +54,11 @@ register_config_referenced_mounts() {
         return 0
     fi
     local ref_path
+    local path_keys="cert_path|key_path|ssh_key_path|known_hosts_path|ssh_known_hosts_path"
     while IFS= read -r ref_path; do
         [ -n "$ref_path" ] && register_external_file_mount "$ref_path"
     done < <(
-        grep -oE '"(cert_path|key_path|ssh_key_path|known_hosts_path|ssh_known_hosts_path)"[[:space:]]*:[[:space:]]*"[^"]+"' "$cfg_file" 2>/dev/null \
+        grep -oE "\"($path_keys)\"[[:space:]]*:[[:space:]]*\"[^\"]+\"" "$cfg_file" 2>/dev/null \
             | sed -E 's/^"[^"]+"[[:space:]]*:[[:space:]]*"([^"]+)"$/\1/' || true
     )
 }
@@ -183,13 +185,36 @@ is_valid_hotfix_tier() {
     return 1
 }
 
+discover_compose_tiers() {
+    if [ -f "$SCRIPT_DIR/docker-compose.generated.yml" ]; then
+        grep -oE '^  app_[a-z][a-z0-9_-]*:' "$SCRIPT_DIR/docker-compose.generated.yml" 2>/dev/null \
+            | sed -E 's/^  app_([a-z][a-z0-9_-]*):$/\1/' || true
+        return 0
+    fi
+    discover_installed_tiers
+}
+
+resolve_default_hotfix_tier() {
+    local t first=""
+    for t in $(discover_compose_tiers); do
+        [ "$t" = "panel" ] && { echo "panel"; return 0; }
+        [ -z "$first" ] && first="$t"
+    done
+    [ -n "$first" ] && { echo "$first"; return 0; }
+    for t in $(discover_installed_tiers); do
+        [ "$t" = "panel" ] && { echo "panel"; return 0; }
+        [ -z "$first" ] && first="$t"
+    done
+    echo "${first:-panel}"
+}
+
 refresh_docker_tier_after_hotfix() {
     local tier="$1"
     if [ ! -f "$SCRIPT_DIR/docker-compose.generated.yml" ] || ! command -v docker >/dev/null 2>&1; then
         return 0
     fi
     if [ "$tier" = "all" ]; then
-        for t in $(discover_installed_tiers); do
+        for t in $(discover_compose_tiers); do
             echo "[INFO] Rebuilding read-only container app_${t}..."
             docker compose --env-file "$SCRIPT_DIR/.env.docker" -f "$SCRIPT_DIR/docker-compose.generated.yml" \
                 up -d --build "app_${t}" || true
@@ -205,6 +230,9 @@ refresh_docker_tier_after_hotfix() {
 }
 
 if [ -n "$HOTFIX_TARGET" ]; then
+    if [ -z "$HOTFIX_TIER" ]; then
+        HOTFIX_TIER="$(resolve_default_hotfix_tier)"
+    fi
     if ! is_valid_hotfix_tier "$HOTFIX_TIER"; then
         echo "[ERROR] Invalid --tier='$HOTFIX_TIER' (expected an installed tier slug or 'all')." >&2
         exit 1
@@ -217,10 +245,12 @@ if [ -n "$HOTFIX_TARGET" ]; then
         HF_FILE_MOUNT=("-v" "$ABS_HF:/tmp/ammonly_hotfix.zip:ro")
         HF_CONTAINER_TARGET="/tmp/ammonly_hotfix.zip"
     fi
-    if [ -f "$SCRIPT_DIR/docker-compose.generated.yml" ] && [ -f "$SCRIPT_DIR/.env.docker" ] && command -v docker >/dev/null 2>&1; then
+    if [ -f "$SCRIPT_DIR/docker-compose.generated.yml" ] \
+        && [ -f "$SCRIPT_DIR/.env.docker" ] \
+        && command -v docker >/dev/null 2>&1; then
         HF_RUN_TIER="$HOTFIX_TIER"
         if [ "$HF_RUN_TIER" = "all" ]; then
-            HF_RUN_TIER="panel"
+            HF_RUN_TIER="$(resolve_default_hotfix_tier)"
         fi
         HF_CODE_MOUNTS=()
         for d in bin config extensions licenses profiles public resources runtime src vendor; do
@@ -238,6 +268,8 @@ if [ -n "$HOTFIX_TARGET" ]; then
             HF_VOL_MOUNTS+=("-v" "ammonly_vol_maintenance_lock:/var/www/html/storage/maintenance-lock")
             HF_LOCK_ENV+=("-e" "AMMONLY_MAINTENANCE_LOCK_DIR=/var/www/html/storage/maintenance-lock")
         fi
+        HF_TRAP='chown -R www-data:www-data /var/www/html/storage/updates'
+        HF_TRAP="$HF_TRAP /var/www/html/storage/backups /var/www/html/storage/maintenance-lock 2>/dev/null || true"
         docker compose --env-file "$SCRIPT_DIR/.env.docker" -f "$SCRIPT_DIR/docker-compose.generated.yml" \
             run --rm --user root \
             "${HF_CODE_MOUNTS[@]}" \
@@ -246,7 +278,7 @@ if [ -n "$HOTFIX_TARGET" ]; then
             "${HF_FILE_MOUNT[@]}" \
             "${EXTERNAL_MOUNTS[@]}" \
             -w /var/www/html "app_${HF_RUN_TIER}" \
-            sh -c 'trap "chown -R www-data:www-data /var/www/html/storage/updates /var/www/html/storage/backups /var/www/html/storage/maintenance-lock 2>/dev/null || true" EXIT; php /var/www/html/bin/yii system:hotfix "$1" --profile="$2" --force' \
+            sh -c "trap '$HF_TRAP' EXIT; php /var/www/html/bin/yii system:hotfix \"\$1\" --profile=\"\$2\" --force" \
             _ "$HF_CONTAINER_TARGET" "$HOTFIX_TIER"
         refresh_docker_tier_after_hotfix "$HOTFIX_TIER"
         exit 0
@@ -257,7 +289,10 @@ if [ -n "$HOTFIX_TARGET" ]; then
         HF_RC=$?
         set -e
         if [ "$(id -u)" -eq 0 ] && id -u www-data >/dev/null 2>&1; then
-            for hf_dir in "$SCRIPT_DIR/storage/updates" "$SCRIPT_DIR/storage/backups" "$SCRIPT_DIR/storage/maintenance-lock"; do
+            for hf_dir in \
+                "$SCRIPT_DIR/storage/updates" \
+                "$SCRIPT_DIR/storage/backups" \
+                "$SCRIPT_DIR/storage/maintenance-lock"; do
                 if [ -e "$hf_dir" ]; then
                     chown -R www-data:www-data "$hf_dir" 2>/dev/null || true
                 fi

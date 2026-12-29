@@ -281,7 +281,7 @@
             pdf_templates: () => globalThis.AmmonlyTemplatesManager?.init?.("pdf_templates"),
             mail_templates: () => globalThis.AmmonlyTemplatesManager?.init?.("mail_templates"),
             categories: () => globalThis.AmmonlyCategoriesTreeManager?.init?.(modName),
-            shop_categories: () => globalThis.AmmonlyCategoriesTreeManager?.init?.(modName),
+            cms_categories: () => globalThis.AmmonlyCategoriesTreeManager?.init?.(modName),
         };
         if (managers[modName]) {
             managers[modName]();

@@ -11,12 +11,14 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Bootstrap\Configurator\BootstrapRouteDispatcher;
 use App\Core\Bootstrap\Dispatcher\Handler\AuthProtectedRequestHandler;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
+use App\Core\RecordView\Application\Service\Record360RelationListModalService;
 use App\Core\RecordView\Application\Service\Record360ZoneService;
 use App\Core\RecordView\Presentation\Htmx\Record360ZoneHtmxController;
 use App\Core\Security\Middleware\CsrfMiddleware;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\User\Presentation\Middleware\AuthenticatedOnlyMiddleware;
+use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Modules\Workspace\Start\Users\Presentation\Middleware\AuthenticatedOnlyMiddleware;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -27,9 +29,33 @@ use Psr\Http\Server\RequestHandlerInterface;
  */
 final readonly class Record360HtmxRouteDispatcher implements TierRestrictedRouteDispatcherInterface
 {
-    public const string ROUTE_PREFIX_PATTERN = '#^(?:/(?:panel|helpdesk|crm))?/htmx/record-360/#';
-    public const string ROUTE_MATCH_PATTERN =
-        '#^(?:/(?:panel|helpdesk|crm))?/htmx/record-360/([a-zA-Z0-9_-]+)/(\d+)/([a-z-]+)$#';
+    public static function buildTierGroupRegex(): string
+    {
+        $slugs = [];
+        foreach (TierRegistry::all() as $desc) {
+            if (!$desc->hasCapability('cms') && !$desc->hasCapability('storefront')) {
+                $slugs[] = preg_quote($desc->folderName, '#');
+            }
+        }
+
+        return $slugs !== [] ? '(?:/(?:' . implode('|', $slugs) . '))?' : '';
+    }
+
+    public static function routePrefixPattern(): string
+    {
+        return '#^' . self::buildTierGroupRegex() . '/htmx/record-360/#';
+    }
+
+    public static function routeMatchPattern(): string
+    {
+        return '#^' . self::buildTierGroupRegex() . '/htmx/record-360/([a-zA-Z0-9_-]+)/(\d+)/([a-z-]+)$#';
+    }
+
+    public static function relationModalMatchPattern(): string
+    {
+        return '#^' . self::buildTierGroupRegex()
+            . '/htmx/record-360/([a-zA-Z0-9_-]+)/(\d+)/relations/([a-zA-Z0-9_-]+)/modal$#';
+    }
 
     public function __construct(
         private ?Record360ZoneHtmxController $controller,
@@ -51,7 +77,8 @@ final readonly class Record360HtmxRouteDispatcher implements TierRestrictedRoute
         $tierName = (string) ($d->appProfile ?? '');
         $prefix = (new TierPrefixResolver(pdo: $pdo))->resolvePrefix($tierName !== '' ? $tierName : null);
         $zoneService = new Record360ZoneService($pdo, $guard, $prefix);
-        $controller = new Record360ZoneHtmxController($d->twig, $d->psr17Factory, $zoneService);
+        $relationModalService = new Record360RelationListModalService($pdo, $guard, $prefix);
+        $controller = new Record360ZoneHtmxController($d->twig, $d->psr17Factory, $zoneService, $relationModalService);
 
         return new self($controller, $d->contextFactory, $d->authMiddleware, $d->csrfMiddleware, $d->psr17Factory);
     }
@@ -60,12 +87,12 @@ final readonly class Record360HtmxRouteDispatcher implements TierRestrictedRoute
     {
         if (defined('AMMONLY_APP_PROFILE')) {
             $tier = AppTier::tryFromProfile((string) constant('AMMONLY_APP_PROFILE'));
-            if ($tier !== null && $tier->isStorefront()) {
+            if ($tier !== null && $tier->hasCapability('cms')) {
                 return false;
             }
         }
 
-        return preg_match(self::ROUTE_PREFIX_PATTERN, $path) === 1;
+        return preg_match(self::routePrefixPattern(), $path) === 1;
     }
 
     public function resolveTierRequirement(string $path): ?TierRouteRequirement
@@ -99,7 +126,13 @@ final readonly class Record360HtmxRouteDispatcher implements TierRestrictedRoute
                 if (strtoupper($req->getMethod()) !== 'GET') {
                     return $this->psr17->createResponse(405)->withHeader('Allow', 'GET');
                 }
-                if (preg_match(Record360HtmxRouteDispatcher::ROUTE_MATCH_PATTERN, $this->path, $m) !== 1) {
+                $mm = [];
+                $m = [];
+                $modalPattern = Record360HtmxRouteDispatcher::relationModalMatchPattern();
+                $isModal = preg_match($modalPattern, $this->path, $mm) === 1;
+                $isZone = !$isModal
+                    && preg_match(Record360HtmxRouteDispatcher::routeMatchPattern(), $this->path, $m) === 1;
+                if (!$isModal && !$isZone) {
                     return $this->psr17->createResponse(404);
                 }
 
@@ -108,7 +141,9 @@ final readonly class Record360HtmxRouteDispatcher implements TierRestrictedRoute
                     session_write_close();
                 }
 
-                return $this->ctrl->actionZone($req, $m[1], (int) $m[2], $m[3], $ctx);
+                return $isModal
+                    ? $this->ctrl->actionRelationModal($req, $mm[1], (int) $mm[2], $mm[3], $ctx)
+                    : $this->ctrl->actionZone($req, $m[1], (int) $m[2], $m[3], $ctx);
             }
         };
 

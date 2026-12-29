@@ -14,9 +14,10 @@ use App\Core\Engine\Application\Dto\CalendarUsersQueryDto;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Repository\EngineCalendarQueryRepositoryInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineCalendarQueryRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Policy\TierAccessPolicy;
-use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -25,6 +26,11 @@ use PDO;
  */
 final readonly class CalendarUsersDirectoryService
 {
+    public function __construct(
+        private ?EngineCalendarQueryRepositoryInterface $calendarRepository = null,
+    ) {
+    }
+
     /**
      * @return array{
      *     current_user_id: int,
@@ -88,12 +94,25 @@ final readonly class CalendarUsersDirectoryService
             ? array_values(array_unique(array_filter([$context->actorUserId, ...$query->resolvedIncludeIds()])))
             : [];
 
-        $rawRows = $this->fetchUserPageRows($pdo, $userTable, $userCols, $userWhere, $userParams, $pinnedIds, $query);
+        $rawRows = $this->resolveRepository($pdo)->fetchUserDirectoryPageRows(
+            $userTable,
+            $userCols,
+            $userWhere,
+            $userParams,
+            $pinnedIds,
+            ['limit' => $query->resolvedLimit() + 1, 'offset' => $query->resolvedOffset()]
+        );
         $hasMore = count($rawRows) > $limit;
         $pageRows = array_slice($rawRows, 0, $limit);
-        $countsByUser = $userCols !== []
-            ? $this->fetchBoundedUserEventCounts(
-                $pdo, $tableName, $tableAlias, $pageRows, $filterWhere, $filterParams, $query
+        $pageUserIds = array_map(static fn(array $r): int => (int) ($r['id'] ?? 0), $pageRows);
+        $countsByUser = ($userCols !== [] && $pageUserIds !== [])
+            ? $this->resolveRepository($pdo)->fetchBoundedUserEventCounts(
+                $tableName,
+                $tableAlias,
+                $pageUserIds,
+                $filterWhere,
+                $filterParams,
+                ['start' => $query->resolvedStart(), 'end' => $query->resolvedEnd()]
             )
             : [];
 
@@ -107,112 +126,9 @@ final readonly class CalendarUsersDirectoryService
         ];
     }
 
-    /**
-     * @param list<string>         $userCols
-     * @param array<string, mixed> $userParams
-     * @param list<int>            $pinnedIds
-     * @return list<array<string, mixed>>
-     */
-    private function fetchUserPageRows(
-        PDO $pdo,
-        string $userTable,
-        array $userCols,
-        string $userWhere,
-        array $userParams,
-        array $pinnedIds,
-        CalendarUsersQueryDto $query,
-    ): array {
-        $safeUserTable = SqlIdentifierValidator::quote($userTable);
-        $selectCols = ['`u`.`id`', '`u`.`username`', '`u`.`email`'];
-        foreach (['first_name', 'last_name', 'c_cn', 'color', 'status', 'special_access'] as $optCol) {
-            if (in_array($optCol, $userCols, true)) {
-                $selectCols[] = "`u`.`{$optCol}`";
-            }
-        }
-        $orderParts = [];
-        if ($pinnedIds !== []) {
-            $pinPh = [];
-            foreach ($pinnedIds as $idx => $pid) {
-                $ph = ':_cal_pin_' . $idx;
-                $pinPh[] = $ph;
-                $userParams[$ph] = $pid;
-            }
-            $orderParts[] = 'CASE WHEN `u`.`id` IN (' . implode(', ', $pinPh) . ') THEN 0 ELSE 1 END ASC';
-        }
-        if (in_array('status', $userCols, true)) {
-            $orderParts[] = "CASE WHEN `u`.`status` = 'active' THEN 0 ELSE 1 END ASC";
-        }
-        $orderParts[] = '`u`.`username` ASC';
-
-        $fetchLimit = $query->resolvedLimit() + 1;
-        $offset = $query->resolvedOffset();
-        $sql = 'SELECT ' . implode(', ', $selectCols)
-            . " FROM {$safeUserTable} `u` WHERE {$userWhere}"
-            . ' ORDER BY ' . implode(', ', $orderParts)
-            . " LIMIT {$fetchLimit} OFFSET {$offset}";
-
-        $stmt = $pdo->prepare($sql);
-        $stmt->execute($userParams);
-        /** @var list<array<string, mixed>> */
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
-    }
-
-    /**
-     * @param list<array<string, mixed>> $pageRows
-     * @param array<string, mixed>       $filterParams
-     * @return array<int, int>
-     */
-    private function fetchBoundedUserEventCounts(
-        PDO $pdo,
-        string $tableName,
-        string $tableAlias,
-        array $pageRows,
-        string $filterWhere,
-        array $filterParams,
-        CalendarUsersQueryDto $query,
-    ): array {
-        if ($pageRows === []) {
-            return [];
-        }
-        $params = $filterParams;
-        $inPh = [];
-        foreach ($pageRows as $idx => $row) {
-            $ph = ':_cal_cnt_u_' . $idx;
-            $inPh[] = $ph;
-            $params[$ph] = (int) ($row['id'] ?? 0);
-        }
-        $safeAlias = SqlIdentifierValidator::quote($tableAlias);
-        $safeTable = SqlIdentifierValidator::quote($tableName);
-        $calCols = array_keys(SqlTableSchemaHelper::getTableColumns($pdo, $tableName));
-
-        $where = "{$safeAlias}.`owner` IN (" . implode(', ', $inPh) . ')';
-        if ($calCols === [] || in_array('special_access', $calCols, true)) {
-            $where .= " AND {$safeAlias}.`special_access` = 1";
-        }
-        $start = $query->resolvedStart();
-        $end = $query->resolvedEnd();
-        if ($start !== null && $end !== null) {
-            $where .= " AND ({$safeAlias}.`start_date` <= :_cal_cnt_end"
-                . " AND {$safeAlias}.`end_date` >= :_cal_cnt_start)";
-            $params[':_cal_cnt_start'] = $start;
-            $params[':_cal_cnt_end'] = $end;
-        }
-        if ($filterWhere !== '') {
-            $where .= " AND ({$filterWhere})";
-        }
-
-        $sql = "SELECT {$safeAlias}.`owner` AS `owner_id`, COUNT({$safeAlias}.`id`) AS `events_count` "
-            . "FROM {$safeTable} {$safeAlias} WHERE {$where} GROUP BY {$safeAlias}.`owner`";
-        $stmt = $pdo->prepare($sql);
-        $stmt->execute($params);
-        $counts = [];
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            if (isset($row['owner_id'])) {
-                $counts[(int) $row['owner_id']] = (int) ($row['events_count'] ?? 0);
-            }
-        }
-
-        return $counts;
+    private function resolveRepository(PDO $pdo): EngineCalendarQueryRepositoryInterface
+    {
+        return $this->calendarRepository ?? new SqlEngineCalendarQueryRepository($pdo);
     }
 
     /**
@@ -328,17 +244,7 @@ final readonly class CalendarUsersDirectoryService
     /** @return array{event_types: list<array<string, string>>, statuses: list<array<string, string>>} */
     private function loadCalendarFacets(PDO $pdo): array
     {
-        $panelPrefix = AppTier::panel()->prefix();
-        if (SqlTableSchemaHelper::getTableColumns($pdo, AppTier::panel()->coreTable('picklist_value_records')) === []) {
-            return self::defaultCalendarFacets();
-        }
-        $sql = 'SELECT `p`.`name` AS `picklist_name`, `v`.`value`, `v`.`label`, `v`.`color`, `v`.`icon_class` '
-            . "FROM `{$panelPrefix}core_picklist_records` `p` "
-            . "INNER JOIN `{$panelPrefix}core_picklist_value_records` `v` ON `v`.`picklist_id` = `p`.`id` "
-            . "WHERE `p`.`name` IN ('calendar_event_type', 'calendar_status') AND `v`.`is_active` = 1 "
-            . 'ORDER BY `v`.`sort_order` ASC, `v`.`id` ASC';
-        $stmt = $pdo->query($sql);
-        $rows = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+        $rows = $this->resolveRepository($pdo)->fetchActiveCalendarFacetRows();
         if ($rows === []) {
             return self::defaultCalendarFacets();
         }

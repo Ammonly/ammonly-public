@@ -8,6 +8,8 @@ namespace App\Core\Engine\Domain\Installer;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Service\TierRegistry;
+
 /**
  * Fluent builder for constructing immutable ModuleManifest value objects.
  *
@@ -89,7 +91,14 @@ final class ModuleBuilder
     public function withTable(string $tableName, ?string $tableAlias = null, string $primaryKey = 'id'): self
     {
         $this->tableName = $tableName;
-        $this->tableAlias = $tableAlias ?? substr($tableName, 0, 3);
+        if ($tableAlias !== null) {
+            $this->tableAlias = $tableAlias;
+        } else {
+            $prefix = TierRegistry::extractTablePrefix($tableName);
+            $rest = $prefix !== null ? substr($tableName, strlen($prefix)) : $tableName;
+            $base = str_starts_with($rest, 'mod_') ? substr($rest, 4) : $rest;
+            $this->tableAlias = (string) preg_replace('/^([a-z0-9]{1,3}).*$/i', '$1', $base);
+        }
         $this->primaryKey = $primaryKey;
         return $this;
     }

@@ -28,8 +28,8 @@ use App\Core\Engine\Infrastructure\Repository\SqlPrefixRepository;
 use App\Core\Engine\Infrastructure\Settings\EngineSettings;
 use App\Core\Engine\Presentation\Api\CentralEngineApiController;
 use App\Core\Event\SystemEventDispatcher;
-use App\Core\Installer\InstallerException;
-use App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository;
+
+use App\Modules\Panel\Identity\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PDO;
 use Psr\Http\Message\ResponseInterface;

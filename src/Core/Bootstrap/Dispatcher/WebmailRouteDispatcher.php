@@ -12,10 +12,10 @@ use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\Middleware\CsrfMiddleware;
-use App\Modules\Mail\Presentation\Htmx\WebmailHtmxController;
-use App\Modules\Mail\Presentation\Web\MailTemplateWebController;
-use App\Modules\Mail\Presentation\Web\WebmailWebController;
-use App\Modules\User\Presentation\Middleware\AuthenticatedOnlyMiddleware;
+use App\Modules\Workspace\Desk\Emails\Presentation\Htmx\WebmailHtmxController;
+use App\Modules\Workspace\Desk\Emails\Presentation\Web\MailTemplateWebController;
+use App\Modules\Workspace\Desk\Emails\Presentation\Web\WebmailWebController;
+use App\Modules\Workspace\Start\Users\Presentation\Middleware\AuthenticatedOnlyMiddleware;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -33,7 +33,9 @@ final readonly class WebmailRouteDispatcher implements ModuleRouteDispatcherInte
         '/htmx/mail/draft',
         '/htmx/mail/templates/quick-save',
         '/htmx/mail/login',
+        '/htmx/mail/mfa-unlock',
         '/htmx/mail/settings/save',
+        '/htmx/mail/settings/password',
         '/htmx/mail/settings/sieve-save',
         '/htmx/mail/accounts/reorder',
         '/htmx/mail/accounts/move',
@@ -175,10 +177,12 @@ final readonly class WebmailRouteDispatcher implements ModuleRouteDispatcherInte
                     '/htmx/mail/draft' => $this->ctrl->saveDraft($req),
                     '/htmx/mail/templates/quick-save' => $this->ctrl->quickSaveTemplate($req),
                     '/htmx/mail/login' => $this->ctrl->loginSubmit($req),
+                    '/htmx/mail/mfa-unlock' => $this->ctrl->unlockMailbox($req),
                     '/htmx/mail/oauth2/authorize' => $this->ctrl->oauth2Authorize($req),
                     '/htmx/mail/oauth2/callback' => $this->ctrl->oauth2Callback($req),
                     '/htmx/mail/settings' => $this->ctrl->settingsModal($req),
                     '/htmx/mail/settings/save' => $this->ctrl->saveSettings($req),
+                    '/htmx/mail/settings/password' => $this->ctrl->changePassword($req),
                     '/htmx/mail/settings/sieve-save' => $this->ctrl->saveSieveSettings($req),
                     '/htmx/mail/accounts/reorder' => $this->ctrl->reorderMailboxes($req),
                     '/htmx/mail/accounts/move' => $this->ctrl->moveMailbox($req),

@@ -21,11 +21,11 @@ use App\Shared\Infrastructure\Filesystem\SafeDirectory;
 final class JsTranslationCatalogBuilder implements ResettableCacheInterface
 {
     public const string SURFACE_ADMIN = 'admin';
-    public const string SURFACE_SHOP = 'shop';
+    public const string SURFACE_CMS = 'cms';
 
-    /** @var list<string> Categories included in the Storefront (`shop`) static JS dictionary. */
-    public const array SHOP_STATIC_CATEGORIES = [
-        'shop', 'auth', 'inquiries', 'ai_copilot', 'msg', 'message',
+    /** @var list<string> Categories included in the CMS (`cms`) static JS dictionary. */
+    public const array CMS_STATIC_CATEGORIES = [
+        'cms', 'auth', 'inquiries', 'ai_copilot', 'msg', 'message',
     ];
 
     private const int MAX_LOCALE_CACHE = 8;
@@ -45,7 +45,7 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
         self::clearCache();
     }
 
-    /** @var list<string> Categories included in the Admin/CRM/Helpdesk frontend JS dictionary. */
+    /** @var list<string> Categories included in the Panel/Workspace frontend JS dictionary. */
     private const array JS_CATEGORIES = [
         'app', 'menu', 'module', 'field', 'action', 'msg', 'message',
         'builder', 'shortcuts', 'security', 'profile', 'access',
@@ -129,7 +129,7 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
 
         $storage = new SafeTranslationFileStorage();
         $dictionary = [];
-        $categories = $normSurface === self::SURFACE_SHOP ? self::SHOP_STATIC_CATEGORIES : self::JS_CATEGORIES;
+        $categories = $normSurface === self::SURFACE_CMS ? self::CMS_STATIC_CATEGORIES : self::JS_CATEGORIES;
         foreach ($categories as $cat) {
             self::mergeCategoryIntoDictionary($storage, $baseDir, $normLocale, $cat, $dictionary);
         }
@@ -141,7 +141,7 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
 
     private static function normalizeSurface(string $surface): string
     {
-        return strtolower(trim($surface)) === self::SURFACE_SHOP ? self::SURFACE_SHOP : self::SURFACE_ADMIN;
+        return strtolower(trim($surface)) === self::SURFACE_CMS ? self::SURFACE_CMS : self::SURFACE_ADMIN;
     }
 
     private static function normalizeLocale(string $locale): string
@@ -197,7 +197,10 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
         if (is_bool($translationsDir)) {
             $allowWrite = $translationsDir;
             $translationsDir = null;
-            if ($publicRoot !== null && in_array(strtolower(trim($publicRoot)), ['admin', 'shop'], true)) {
+            if (
+                $publicRoot !== null
+                && in_array(strtolower(trim($publicRoot)), [self::SURFACE_ADMIN, self::SURFACE_CMS], true)
+            ) {
                 $surface = $publicRoot;
                 $publicRoot = null;
             }
@@ -206,7 +209,7 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
         $normSurface = self::normalizeSurface($surface);
         $baseDir = $translationsDir ?? dirname(__DIR__, 5) . self::REL_TRANSLATIONS_DIR;
         $pubDir = $publicRoot ?? dirname(__DIR__, 5) . '/public';
-        $prefix = $normSurface === self::SURFACE_SHOP ? 'i18n-shop-' : 'i18n-';
+        $prefix = $normSurface === self::SURFACE_CMS ? 'i18n-cms-' : 'i18n-';
         $relPath = '/assets/vendor/ammonly/' . $prefix . $normLocale . '.min.js';
         $absFile = $pubDir . $relPath;
 

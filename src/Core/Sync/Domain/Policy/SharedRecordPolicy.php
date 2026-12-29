@@ -24,7 +24,7 @@ final readonly class SharedRecordPolicy
 {
     public const string FIELD_KEY = 'is_shared';
     private const string LEGACY_SYNC_KEY = 'is_sync_enabled';
-    private const array INVOICE_MODULES = ['invoices', 'shop_invoices'];
+    private const array INVOICE_MODULES = ['invoices', 'cms_invoices'];
 
     /**
      * Resolves the canonical default `is_shared` integer value (`0` or `1`) for a target tier or table name.
@@ -39,7 +39,11 @@ final readonly class SharedRecordPolicy
 
         $tier = self::resolveTierFromIdentifier($tierOrTableOrPrefix);
 
-        return ($tier === AppTier::from('shop') || $tier === AppTier::from('helpdesk')) ? 1 : 0;
+        return (
+            $tier->hasCapability('cms')
+            || $tier->descriptor()->exposesGuestPlane()
+            || $tier->hasCapability('company_isolation')
+        ) ? 1 : 0;
     }
 
     public static function resolveSubmittedOrDefault(
@@ -152,9 +156,9 @@ final readonly class SharedRecordPolicy
         $clean = strtolower(trim($identifier));
         $extracted = \App\Core\Tier\Domain\Service\TierRegistry::extractTablePrefix($clean);
         if ($extracted !== null) {
-            return AppTier::tryFromPrefix($extracted) ?? AppTier::from('crm');
+            return AppTier::tryFromPrefix($extracted) ?? AppTier::from('workspace');
         }
 
-        return AppTier::tryFromProfile($clean) ?? AppTier::from('crm');
+        return AppTier::tryFromProfile($clean) ?? AppTier::from('workspace');
     }
 }

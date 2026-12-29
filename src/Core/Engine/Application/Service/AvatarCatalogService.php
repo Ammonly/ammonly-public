@@ -12,6 +12,7 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\ImageUploadException;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineSystemPolicyRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Security\Path\SafeStoragePathResolver;
 use App\Core\Security\Sanitizer\SvgXmlSanitizerService;
@@ -19,7 +20,6 @@ use App\Core\Security\Sanitizer\SvgXmlSanitizerServiceInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use Closure;
-use Exception;
 use InvalidArgumentException;
 use PDO;
 
@@ -245,24 +245,9 @@ final readonly class AvatarCatalogService implements AvatarCatalogServiceInterfa
         if ($this->pdo === null) {
             return null;
         }
-        try {
-            $modTable = SqlIdentifierValidator::quote($prefix . 'core_module_records');
-            $stmt = $this->pdo->prepare("SELECT `table_name`, `name` FROM {$modTable} WHERE `id` = :mid LIMIT 1");
-            $stmt->execute([':mid' => $moduleId]);
-            $row = $stmt->fetch(PDO::FETCH_ASSOC);
-            $tbl = is_array($row) ? (string) ($row['table_name'] ?? '') : '';
-            $mod = is_array($row) ? (string) ($row['name'] ?? '') : '';
-            $matchesTier = $tbl !== ''
-                && SqlIdentifierValidator::isValid($tbl)
-                && str_starts_with(strtolower($tbl), strtolower($prefix));
-            if ($matchesTier) {
-                return [$tbl, $mod !== '' ? $mod : 'users'];
-            }
-        } catch (Exception $e) {
-            error_log('[AvatarCatalogService] resolveTables error: ' . $e->getMessage());
-        }
 
-        return null;
+        return (new SqlEngineSystemPolicyRepository($this->pdo))
+            ->findModuleAvatarTarget($prefix . 'core_module_records', $prefix, $moduleId);
     }
 
     /** @return list<string> */
@@ -299,7 +284,7 @@ final readonly class AvatarCatalogService implements AvatarCatalogServiceInterfa
     private function resolveHelpdeskCompanyClause(
         string $table, array $cols, string $moduleName, PermissionContext $context, array &$params,
     ): ?string {
-        $canBypass = $context->actorTierId !== AppTier::from('helpdesk')->tierId()
+        $canBypass = !\App\Core\Tier\Application\Policy\TierAccessPolicy::hasCompanyIsolationForContext($context)
             || ($this->permissionGuard !== null
                 && $this->permissionGuard->canView($context, 'all_companies', $moduleName));
         if ($canBypass) {
@@ -326,17 +311,8 @@ final readonly class AvatarCatalogService implements AvatarCatalogServiceInterfa
         if ($this->pdo === null) {
             return [];
         }
-        try {
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute($params);
-            $rows = $stmt->fetchAll(PDO::FETCH_COLUMN);
 
-            return array_values(array_filter($rows, static fn(mixed $v): bool => is_string($v) && $v !== ''));
-        } catch (Exception $e) {
-            error_log('[AvatarCatalogService] fetchTaken error: ' . $e->getMessage());
-
-            return [];
-        }
+        return (new SqlEngineSystemPolicyRepository($this->pdo))->fetchDistinctTakenAvatars($sql, $params);
     }
 
     /** @return list<string> */

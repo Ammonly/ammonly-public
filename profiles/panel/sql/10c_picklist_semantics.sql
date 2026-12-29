@@ -6,7 +6,7 @@ SET NAMES utf8mb4;
 -- Declarative Picklist Option Semantics & Domain Metadata (Panel Tier 1)
 -- ============================================================================
 
-INSERT INTO `p_core_picklist_records`
+INSERT INTO `t1_core_picklist_records`
 (`id`, `module_id`, `name`, `label`, `description`, `is_active`, `is_system`, `created_by`, `owner`)
 VALUES
 (230, 90, 'unit', 'Unit of Measure', 'Catalog and inventory measurement units with precision rules', 1, 1, 1, 1)
@@ -14,7 +14,7 @@ ON DUPLICATE KEY UPDATE
     `label`       = VALUES(`label`),
     `description` = VALUES(`description`);
 
-INSERT INTO `p_core_picklist_value_records`
+INSERT INTO `t1_core_picklist_value_records`
 (`id`, `picklist_id`, `value`, `label`, `sort_order`, `color`, `icon_class`, `stage_category`,
  `meta_json`, `is_default`, `is_active`, `created_by`, `owner`)
 VALUES
@@ -54,17 +54,17 @@ ON DUPLICATE KEY UPDATE
     `meta_json` = VALUES(`meta_json`);
 
 -- Ticket Status Semantics (#61)
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'open', `default_probability` = 10,
     `meta_json` = '{"hex_color":"#4299e1","pauses_sla":false,"wakes_on_reply":false}'
 WHERE `picklist_id` = 61 AND `value` = 'verification';
 
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'open', `default_probability` = 50,
     `meta_json` = '{"hex_color":"#206bc4","pauses_sla":false,"wakes_on_reply":false}'
 WHERE `picklist_id` = 61 AND `value` = 'in_progress';
 
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'on_hold', `default_probability` = 60,
     `meta_json` = CONCAT(
         '{"hex_color":"#f76707","pauses_sla":true,"wakes_on_reply":true,',
@@ -72,7 +72,7 @@ SET `stage_category` = 'on_hold', `default_probability` = 60,
     )
 WHERE `picklist_id` = 61 AND `value` = 'awaiting_response';
 
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'on_hold', `default_probability` = 85,
     `meta_json` = CONCAT(
         '{"hex_color":"#ae3ec9","pauses_sla":true,"wakes_on_reply":true,',
@@ -80,7 +80,7 @@ SET `stage_category` = 'on_hold', `default_probability` = 85,
     )
 WHERE `picklist_id` = 61 AND `value` = 'awaiting_acceptance';
 
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'on_hold', `default_probability` = 40,
     `meta_json` = CONCAT(
         '{"hex_color":"#f59f00","pauses_sla":true,"wakes_on_reply":true,',
@@ -88,7 +88,7 @@ SET `stage_category` = 'on_hold', `default_probability` = 40,
     )
 WHERE `picklist_id` = 61 AND `value` IN ('pending', 'pending_reminder');
 
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'on_hold', `default_probability` = 40,
     `meta_json` = CONCAT(
         '{"hex_color":"#0ca678","pauses_sla":true,"wakes_on_reply":true,"is_pending_timer":true,',
@@ -97,7 +97,7 @@ SET `stage_category` = 'on_hold', `default_probability` = 40,
     )
 WHERE `picklist_id` = 61 AND `value` = 'pending_auto_close_success';
 
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'on_hold', `default_probability` = 40,
     `meta_json` = CONCAT(
         '{"hex_color":"#f76707","pauses_sla":true,"wakes_on_reply":true,"is_pending_timer":true,',
@@ -106,18 +106,18 @@ SET `stage_category` = 'on_hold', `default_probability` = 40,
     )
 WHERE `picklist_id` = 61 AND `value` = 'pending_auto_close_unsuccessful';
 
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'won', `default_probability` = 100,
     `meta_json` = '{"hex_color":"#2fb344","issues_csat":true}'
 WHERE `picklist_id` = 61 AND `value` = 'closed';
 
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'lost', `default_probability` = 0,
     `meta_json` = '{"hex_color":"#d63939","issues_csat":false}'
 WHERE `picklist_id` = 61 AND `value` = 'rejected';
 
 -- Ticket Resolution Code & Pending Action Semantics (#67, #214)
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = CASE `value`
     WHEN 'resolved_success' THEN 'won'
     WHEN 'workaround' THEN 'won'
@@ -126,7 +126,7 @@ SET `stage_category` = CASE `value`
 END
 WHERE `picklist_id` = 67 AND `value` IN ('resolved_success', 'workaround', 'cannot_reproduce', 'known_bug', 'rejected');
 
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `meta_json` = CASE `value`
     WHEN 'remind_owner' THEN '{"wakeup_target_status":"in_progress"}'
     WHEN 'auto_close_resolved' THEN CONCAT(
@@ -142,120 +142,120 @@ END
 WHERE `picklist_id` = 214 AND `value` IN ('remind_owner', 'auto_close_resolved', 'auto_close_unsuccessful');
 
 -- Ticket Priority SLA Targets (#62)
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `meta_json` = '{"sla_response_minutes":60,"sla_resolution_minutes":240,"hex_color":"#d63939"}'
 WHERE `picklist_id` = 62 AND `value` = 'p1_critical';
 
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `meta_json` = '{"sla_response_minutes":120,"sla_resolution_minutes":480,"hex_color":"#f76707"}'
 WHERE `picklist_id` = 62 AND `value` = 'p2_high';
 
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `meta_json` = '{"sla_response_minutes":240,"sla_resolution_minutes":960,"hex_color":"#f59f00"}'
 WHERE `picklist_id` = 62 AND `value` = 'p3_medium';
 
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `meta_json` = '{"sla_response_minutes":480,"sla_resolution_minutes":1920,"hex_color":"#4299e1"}'
 WHERE `picklist_id` = 62 AND `value` = 'p4_low';
 
 -- Project, Stage & Task Status Semantics (#110, #113, #116)
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'open', `default_probability` = 0,
     `meta_json` = '{"hex_color":"#4299e1","progress_role":"initial"}'
 WHERE `picklist_id` IN (110, 113, 116) AND `value` = 'planned';
 
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'open', `default_probability` = 50,
     `meta_json` = '{"hex_color":"#206bc4","progress_role":"active","min_progress":10,"max_progress":95}'
 WHERE `picklist_id` IN (110, 113, 116) AND `value` = 'in_progress';
 
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'on_hold', `default_probability` = 25,
     `meta_json` = '{"hex_color":"#f59f00","progress_role":"paused"}'
 WHERE `picklist_id` IN (110, 113, 116) AND `value` = 'on_hold';
 
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'open', `default_probability` = 90,
     `meta_json` = '{"hex_color":"#ae3ec9","progress_role":"review","min_progress":90,"max_progress":99}'
 WHERE `picklist_id` IN (110, 113, 116) AND `value` = 'in_acceptance';
 
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'won', `default_probability` = 100,
     `meta_json` = '{"hex_color":"#2fb344","progress_role":"completed","min_progress":100,"max_progress":100}'
 WHERE `picklist_id` IN (110, 113, 116) AND `value` = 'completed';
 
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'cancelled', `default_probability` = 0,
     `meta_json` = '{"hex_color":"#6c757d","progress_role":"cancelled"}'
 WHERE `picklist_id` IN (110, 113, 116) AND `value` = 'cancelled';
 
 -- Work Time Status & Billing Multipliers (#119, #120)
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'won' WHERE `picklist_id` = 119 AND `value` = 'accepted';
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'lost' WHERE `picklist_id` = 119 AND `value` = 'rejected';
 
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `meta_json` = '{"billing_multiplier":1.0}'
 WHERE `picklist_id` = 120 AND `value` IN ('work', 'business_trip');
 
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `meta_json` = '{"billing_multiplier":1.5}'
 WHERE `picklist_id` = 120 AND `value` = 'overtime';
 
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'on_hold', `meta_json` = '{"billing_multiplier":0.0}'
 WHERE `picklist_id` = 120 AND `value` IN ('break', 'vacation', 'sick_leave');
 
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'cancelled', `meta_json` = '{"billing_multiplier":0.0}'
 WHERE `picklist_id` = 120 AND `value` = 'unpaid_leave';
 
 -- Quote Stages & Order Statuses (#102, #104)
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'open', `default_probability` = 20 WHERE `picklist_id` = 102 AND `value` = 'draft';
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'open', `default_probability` = 50 WHERE `picklist_id` = 102 AND `value` = 'sent';
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'won', `default_probability` = 100 WHERE `picklist_id` = 102 AND `value` = 'accepted';
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'lost', `default_probability` = 0 WHERE `picklist_id` = 102 AND `value` = 'rejected';
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'cancelled', `default_probability` = 0 WHERE `picklist_id` = 102 AND `value` = 'cancelled';
 
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'open', `default_probability` = 25 WHERE `picklist_id` = 104 AND `value` = 'created';
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'open', `default_probability` = 60 WHERE `picklist_id` = 104 AND `value` = 'in_progress';
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'open', `default_probability` = 85 WHERE `picklist_id` = 104 AND `value` = 'shipped';
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'won', `default_probability` = 100 WHERE `picklist_id` = 104 AND `value` = 'delivered';
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'cancelled', `default_probability` = 0 WHERE `picklist_id` = 104 AND `value` = 'cancelled';
 
 -- Calendar Event Statuses (IDs 8406..8411)
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'open', `meta_json` = '{"is_overdue_flag":false,"hex_color":"#4299e1"}'
 WHERE `id` = 8406 AND `value` = 'planned';
 
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'open', `meta_json` = '{"is_overdue_flag":false,"hex_color":"#f59f00"}'
 WHERE `id` = 8407 AND `value` = 'in_progress';
 
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'open', `meta_json` = '{"is_overdue_flag":true,"hex_color":"#d63939"}'
 WHERE `id` = 8408 AND `value` = 'overdue';
 
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'won', `default_probability` = 100, `meta_json` = '{"hex_color":"#2fb344"}'
 WHERE `id` = 8409 AND `value` = 'completed';
 
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'cancelled', `default_probability` = 0, `meta_json` = '{"hex_color":"#6c757d"}'
 WHERE `id` = 8410 AND `value` = 'cancelled';
 
-UPDATE `p_core_picklist_value_records`
+UPDATE `t1_core_picklist_value_records`
 SET `stage_category` = 'on_hold',
     `followup_preset_json` = CONCAT(
         '{"presets":{"+30min":{"offset_minutes":30,"label_key":"postpone_30_min"},',

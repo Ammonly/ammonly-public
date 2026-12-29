@@ -143,7 +143,7 @@
             : (raw_struct_ids ? raw_struct_ids|split(',') : [])) %}
 
     {% set sorted_struct_opts = (structure_options is defined and structure_options is not empty)
-        ? (structure_options|locale_sort('label', current_locale|default('pl')))
+        ? (structure_options|locale_sort('label', current_locale|default('en')))
         : [] %}
     {% if (view_mode is defined and view_mode == 'detail') or is_readonly_mode %}
         <div class="form-control form-control-sm d-flex flex-wrap align-items-center gap-1">

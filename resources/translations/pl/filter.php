@@ -71,8 +71,8 @@ return [
     'Resolved & Expired' => 'Odblokowane i wygasłe',
     'Services' => 'Usługi',
     'Slow' => 'Wolne',
-    'Storefront Orders' => 'Zamówienia ze sklepu',
-    'Storefront Themes' => 'Szablony sklepu',
+    'Storefront Orders' => 'Zamówienia z witryny CMS',
+    'Storefront Themes' => 'Szablony CMS',
     'Unanswered' => 'Bez odpowiedzi',
     'Unsubscribed' => 'Wypisani',
     'user' => 'User',
@@ -103,4 +103,6 @@ return [
     'All Bank Accounts' => 'Wszystkie rachunki bankowe',
     'Own Organization Accounts' => 'Rachunki własnej organizacji',
     'All Lead Submissions' => 'Wszystkie zgłoszenia B2B',
+    'CMS Orders' => 'Zamówienia z witryny CMS',
+    'CMS Themes' => 'Szablony CMS',
 ];

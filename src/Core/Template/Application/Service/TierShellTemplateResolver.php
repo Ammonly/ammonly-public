@@ -35,7 +35,7 @@ final readonly class TierShellTemplateResolver
     public const string CONTEXT_ERROR = 'error';
     public const string PREF_KEY_TEMPLATE = 'preferred_template';
 
-    private const array MASTER_SHELL_TYPES = ['tier_shell', 'storefront_theme'];
+    private const array MASTER_SHELL_TYPES = ['tier_shell', 'cms_theme'];
     private const string LABEL_WCAG_AAA = 'WCAG 2.2 AAA';
     private const string TWIG_PATH_PATTERN = '/^(@[a-z0-9_-]+\/)?[a-z0-9_\/-]+\.twig$/i';
     private const string SAFE_SLUG_PATTERN = '/^[a-z0-9_.-]{2,80}$/i';
@@ -165,26 +165,24 @@ final readonly class TierShellTemplateResolver
         UserLoginTemplateSyncService::saveUserTemplate($this->pdo, $this->prefix, $userId, $templateCode);
     }
 
-    public function loadShopCustomerPreferredTemplate(int $customerId): ?string
+    public function loadCmsCustomerPreferredTemplate(int $customerId): ?string
     {
-        return UserLoginTemplateSyncService::loadShopCustomerTemplate($this->pdo, $this->prefix, $customerId);
+        return UserLoginTemplateSyncService::loadCmsCustomerTemplate($this->pdo, $this->prefix, $customerId);
     }
 
-    public function saveShopCustomerPreferredTemplate(int $customerId, string $templateCode): void
+    public function saveCmsCustomerPreferredTemplate(int $customerId, string $templateCode): void
     {
-        UserLoginTemplateSyncService::saveShopCustomerTemplate($this->pdo, $this->prefix, $customerId, $templateCode);
+        UserLoginTemplateSyncService::saveCmsCustomerTemplate($this->pdo, $this->prefix, $customerId, $templateCode);
     }
 
     /** @return array<string, mixed>|null */
     private function findByCascade(?string $userCode, ?int $menuTemplateId): ?array
     {
-        if ($userCode !== null && $this->isValidCandidateSlug($userCode)) {
-            $matched = $this->findActiveShellByCodeOrSlug(trim($userCode));
-            if ($matched !== null) {
-                return $matched;
-            }
+        if ($userCode !== null && $this->isValidCandidateSlug($userCode)
+            && ($matched = $this->findActiveShellByCodeOrSlug(trim($userCode))) !== null
+        ) {
+            return $matched;
         }
-
         if ($menuTemplateId !== null && $menuTemplateId > 0) {
             $byMenu = $this->repository->findActiveById($menuTemplateId);
             if (is_array($byMenu) && in_array($byMenu['view_type'] ?? '', self::MASTER_SHELL_TYPES, true)) {
@@ -216,8 +214,9 @@ final readonly class TierShellTemplateResolver
      */
     private function hydrateResolvedShell(array $row, string $context): array
     {
-        $defaultMain = $this->tier->isStorefront() ? 'shop/layout.twig' : 'layouts/admin_main.twig';
-        $defaultError = $this->tier->isStorefront() ? 'shop/404.twig' : 'layouts/error.twig';
+        $isGuestPlane = $this->tier->descriptor()->exposesGuestPlane();
+        $defaultMain = $isGuestPlane ? 'cms/layout.twig' : 'layouts/admin_main.twig';
+        $defaultError = $isGuestPlane ? 'cms/404.twig' : 'layouts/error.twig';
         $mainTwig = $this->sanitizeTwigPath($row['twig_template'] ?? null, $defaultMain);
         $rawLogin = is_string($row['login_twig_template'] ?? null) ? trim($row['login_twig_template']) : '';
         $usesMainForLogin = $rawLogin === '';
@@ -248,9 +247,9 @@ final readonly class TierShellTemplateResolver
             'error_twig_template'      => $errTwig,
             'uses_main_shell_for_login' => $usesMainForLogin,
             'uses_fontawesome'         => !empty($style['uses_fontawesome']),
-            'has_custom_tokens'        => StorefrontColorTokenResolver::hasCustomTierShellTokens($style, $themeSlug),
+            'has_custom_tokens'        => CmsColorTokenResolver::hasCustomTierShellTokens($style, $themeSlug),
             'sticky_header'            => (bool) ($style['sticky_header'] ?? true),
-            'fluid_container'          => (bool) ($style['fluid_container'] ?? !$this->tier->isStorefront()),
+            'fluid_container'          => (bool) ($style['fluid_container'] ?? !$isGuestPlane),
             'version_hash'             => substr(hash('sha256', $seed), 0, 10),
             'style_config'             => $style,
         ];
@@ -259,36 +258,35 @@ final readonly class TierShellTemplateResolver
     /** @return ResolvedTierShell */
     private function buildBuiltinFallback(?string $userCode, string $context): array
     {
+        $isGuestPlane = $this->tier->descriptor()->exposesGuestPlane();
         $isWcag = is_string($userCode) && strtolower(trim($userCode)) === 'wcag';
-        $shopCode = $isWcag ? 'shop_theme_wcag_aaa' : 'shop_theme_orbital_pro';
+        $cmsCode = $isWcag ? 'cms_theme_wcag_aaa' : 'cms_theme_orbital_pro';
         $adminCode = $isWcag ? 'wcag' : 'tabler';
-        $code = $this->tier->isStorefront() ? $shopCode : $adminCode;
+        $code = $isGuestPlane ? $cmsCode : $adminCode;
 
         return $this->hydrateResolvedShell([
             'id'                      => null,
             'code'                    => $code,
             'name'                    => $isWcag ? self::LABEL_WCAG_AAA . ' Shell' : 'Default Shell',
             'package_code'            => $isWcag ? 'layout_wcag' : 'layout_tabler',
-            'twig_template'           => $this->tier->isStorefront() ? 'shop/layout.twig' : 'layouts/admin_main.twig',
-            'login_twig_template'     => $this->tier->isStorefront()
-                ? 'shop/account/login.twig'
-                : 'layouts/guest_auth.twig',
+            'twig_template'           => $isGuestPlane ? 'cms/layout.twig' : 'layouts/admin_main.twig',
+            'login_twig_template'     => $isGuestPlane ? 'cms/account/login.twig' : 'layouts/guest_auth.twig',
             'component_twig_template' => 'layouts/popup_window.twig',
-            'error_twig_template'     => $this->tier->isStorefront() ? 'shop/404.twig' : 'layouts/error.twig',
+            'error_twig_template'     => $isGuestPlane ? 'cms/404.twig' : 'layouts/error.twig',
             'sticky_header'           => 1,
-            'fluid_container'         => $this->tier->isStorefront() ? 0 : 1,
+            'fluid_container'         => $isGuestPlane ? 0 : 1,
             'style_config_json'       => '{}',
         ], $context);
     }
 
     private function buildDefaultSwitchableList(): array
     {
-        if ($this->tier->isStorefront()) {
+        if ($this->tier->descriptor()->exposesGuestPlane()) {
             return [
-                ['id' => 29, 'code' => 'shop_theme_orbital_pro', 'theme_slug' => 'storefront_pro',
+                ['id' => 29, 'code' => 'cms_theme_orbital_pro', 'theme_slug' => 'cms_pro',
                     'name' => 'Orbital Pro', 'label' => 'Orbital Pro', 'is_default' => true,
                     'uses_fontawesome' => false],
-                ['id' => 32, 'code' => 'shop_theme_wcag_aaa', 'theme_slug' => 'wcag',
+                ['id' => 32, 'code' => 'cms_theme_wcag_aaa', 'theme_slug' => 'wcag',
                     'name' => self::LABEL_WCAG_AAA, 'label' => self::LABEL_WCAG_AAA, 'is_default' => false,
                     'uses_fontawesome' => false],
             ];
@@ -309,8 +307,8 @@ final readonly class TierShellTemplateResolver
     {
         $code = strtolower(trim((string) ($row['code'] ?? '')));
         $pkg = strtolower(trim((string) ($row['package_code'] ?? '')));
-        $isWcag = in_array($code, ['wcag', 'shop_theme_wcag_aaa'], true)
-            || in_array($pkg, ['layout_wcag', 'template_storefront_wcag'], true);
+        $isWcag = in_array($code, ['wcag', 'cms_theme_wcag_aaa'], true)
+            || in_array($pkg, ['layout_wcag', 'template_cms_wcag'], true);
 
         return match (true) {
             $isWcag                            => 'wcag',
@@ -328,7 +326,7 @@ final readonly class TierShellTemplateResolver
     {
         $style = $this->decodeJsonMap($row['style_config_json'] ?? null);
         foreach (['color_primary', 'color_accent', 'color_header_bg', 'color_body_bg'] as $cKey) {
-            $hex = StorefrontColorTokenResolver::normalizeHexColor($row[$cKey] ?? ($style[$cKey] ?? null));
+            $hex = CmsColorTokenResolver::normalizeHexColor($row[$cKey] ?? ($style[$cKey] ?? null));
             if ($hex !== null) {
                 $style[$cKey] = $hex;
             }
@@ -359,17 +357,11 @@ final readonly class TierShellTemplateResolver
 
     private function sanitizeTwigPath(mixed $rawPath, string $fallback): string
     {
-        if (!is_string($rawPath)) {
-            return $fallback;
-        }
+        if (!is_string($rawPath)) { return $fallback; }
         $clean = ltrim(trim($rawPath), '/');
 
-        return (
-            $clean === ''
-            || str_contains($clean, '..')
-            || str_contains($clean, '//')
-            || preg_match(self::TWIG_PATH_PATTERN, $clean) !== 1
-        ) ? $fallback : $clean;
+        return ($clean === '' || str_contains($clean, '..') || str_contains($clean, '//')
+            || preg_match(self::TWIG_PATH_PATTERN, $clean) !== 1) ? $fallback : $clean;
     }
 
     private function isValidCandidateSlug(string $value): bool
@@ -379,13 +371,10 @@ final readonly class TierShellTemplateResolver
 
     private function resolveAppTier(AppTier|string|null $tierOrProfile): AppTier
     {
-        if ($tierOrProfile instanceof AppTier) {
-            return $tierOrProfile;
-        }
-        if (is_string($tierOrProfile) && trim($tierOrProfile) !== '') {
-            return (new TierPrefixResolver())->resolveTier($tierOrProfile);
-        }
+        if ($tierOrProfile instanceof AppTier) { return $tierOrProfile; }
 
-        return (new TierPrefixResolver())->resolveTier();
+        return is_string($tierOrProfile) && trim($tierOrProfile) !== ''
+            ? (new TierPrefixResolver())->resolveTier($tierOrProfile)
+            : (new TierPrefixResolver())->resolveTier();
     }
 }

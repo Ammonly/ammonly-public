@@ -1,0 +1,27 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/notifications/partials/user_notifications_drawer.twig
+  @description Accessible Bootstrap 5.3 offcanvas drawer displaying user Bell notifications.
+#}
+<div class="offcanvas offcanvas-end shadow"
+     tabindex="-1"
+     id="user-notifications-drawer"
+     aria-labelledby="user-notifications-drawer-title">
+    <div class="offcanvas-header border-bottom">
+        <h5 class="offcanvas-title d-flex align-items-center gap-2" id="user-notifications-drawer-title">
+            <i class="bi bi-bell-fill text-primary" aria-hidden="true"></i>
+            <span>{{ 'Notifications'|trans }}</span>
+        </h5>
+        <button type="button"
+                class="btn-close"
+                data-bs-dismiss="offcanvas"
+                aria-label="{{ 'Close'|trans }}"></button>
+    </div>
+    <div class="offcanvas-body p-3" id="user-notifications-drawer-body">
+        <div class="text-body-secondary small text-center py-4">
+            <i class="bi bi-bell fs-2 d-block mb-2 opacity-50" aria-hidden="true"></i>
+            <span>{{ 'Select the notifications bell to load your recent alerts.'|trans }}</span>
+        </div>
+    </div>
+</div>

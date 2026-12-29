@@ -12,9 +12,8 @@
     const __t = (key, fallback) => (root.AmmonlyUtils?.t || root.t)?.(key) ?? fallback ?? key;
     const notifyToast = (type, msg) => (root.AmmonlyUtils?.showToast || root.showToast)?.(type, msg);
     const apiUrl = (path) => (root.AmmonlyUtils?.prefixPath ? root.AmmonlyUtils.prefixPath(path) : path);
-    const readCsrf = () => root.AmmonlyUtils?.getCsrfToken?.()
-        || document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
-    const detectDefaultEntity = () => (document.body?.dataset?.appTier === "helpdesk" ? "tickets" : "contacts");
+    const readCsrf = () => root.AmmonlyUtils?.getCsrfToken?.() || (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "");
+    const detectDefaultEntity = () => "contacts";
     const mkEl = (tag, cls, text) => {
         const n = document.createElement(tag);
         if (cls) n.className = cls;
@@ -77,16 +76,14 @@
         const sel = mkEl("select", "form-select form-select-sm w-auto");
         sel.dataset.bextField = "target_entity";
         const choices = [
-            ["contacts", __t("bext_entity_contacts", "Contact (CRM)")],
-            ["companies", __t("bext_entity_companies", "Company (CRM)")],
-            ["opportunities", __t("bext_entity_opportunities", "Opportunity / Lead (CRM)")],
-            ["tickets", __t("bext_entity_tickets", "Support Ticket (Helpdesk)")],
+            ["contacts", __t("bext_entity_contacts", "Contact (Workspace)")],
+            ["companies", __t("bext_entity_companies", "Company (Workspace)")],
+            ["opportunities", __t("bext_entity_opportunities", "Opportunity / Lead (Workspace)")],
+            ["tickets", __t("bext_entity_tickets", "Support Ticket (Workspace)")],
         ];
         const targetVal = choices.some(([v]) => v === selectedEntity) ? selectedEntity : detectDefaultEntity();
         for (const [val, text] of choices) {
-            const opt = mkEl("option", "", text);
-            opt.value = val;
-            opt.selected = val === targetVal;
+            const opt = Object.assign(mkEl("option", "", text), { value: val, selected: val === targetVal });
             sel.appendChild(opt);
         }
         sel.value = targetVal;

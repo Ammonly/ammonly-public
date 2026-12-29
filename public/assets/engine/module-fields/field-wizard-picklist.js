@@ -336,7 +336,7 @@
         if (!pid || pid <= 0) {
             return;
         }
-        const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+        const token = (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || "";
         await deleteRemovedPicklistValues(pid, token);
         const items = getStructuredValues().filter((r) => r.isDirty);
         for (const item of items) {

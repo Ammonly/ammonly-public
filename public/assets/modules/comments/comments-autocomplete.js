@@ -136,9 +136,7 @@
             }
         }
 
-        const safeEsc = (val) => (Editor()?.escapeHtml || globalThis.AmmonlyUtils?.escapeHtml)?.(val)
-            ?? String(val ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;")
-                .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#039;");
+        const safeEsc = (val) => (Editor()?.escapeHtml || globalThis.AmmonlyUtils.escapeHtml)(val);
         const safeIconClass = (raw) => (/^[a-zA-Z0-9 _-]+$/.test(String(raw || "").trim())
             ? String(raw).trim() : "bi bi-file-earmark-text");
 
@@ -150,14 +148,14 @@
             const title = isMention ? __t("Users") : __t("System records");
             const badge = isMention ? "@mention" : "#link";
 
-            dropdown.innerHTML = '<div class="comments-autocomplete-header">'
+            globalThis.AmmonlyDom.setSanitizedHtml(dropdown, '<div class="comments-autocomplete-header">'
                 + '<span class="comments-autocomplete-header-title">'
                 + '<i class="bi ' + icon + '"></i> ' + safeEsc(title) + '</span>'
                 + '<span class="comments-autocomplete-header-badge">' + safeEsc(badge) + '</span>'
                 + '</div>'
                 + '<div class="comments-autocomplete-loading">'
                 + '<div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>'
-                + safeEsc(__t("Searching...")) + '</div>';
+                + safeEsc(__t("Searching...")) + '</div>');
 
             updatePosition();
         }
@@ -175,13 +173,13 @@
                 if (!isMention && activeQuery === "") {
                     emptyMsg = __t("Enter record name or ID after #...");
                 }
-                dropdown.innerHTML = '<div class="comments-autocomplete-header">'
+                globalThis.AmmonlyDom.setSanitizedHtml(dropdown, '<div class="comments-autocomplete-header">'
                     + '<span class="comments-autocomplete-header-title">'
                     + '<i class="bi ' + icon + '"></i> ' + safeEsc(title) + '</span>'
                     + '<span class="comments-autocomplete-header-badge">' + safeEsc(badge) + '</span>'
                     + '</div>'
                     + '<div class="comments-autocomplete-empty">'
-                    + safeEsc(emptyMsg) + '</div>';
+                    + safeEsc(emptyMsg) + '</div>');
                 isOpen = true;
                 dropdown.classList.remove("d-none");
                 updatePosition();
@@ -230,7 +228,7 @@
                 + '<span><kbd>↵</kbd> ' + safeEsc(__t("select")) + '</span>'
                 + '<span><kbd>esc</kbd> ' + safeEsc(__t("cancel")) + '</span></div>';
 
-            dropdown.innerHTML = html;
+            globalThis.AmmonlyDom.setSanitizedHtml(dropdown, html);
             isOpen = true;
             dropdown.classList.remove("d-none");
             updatePosition();
@@ -252,11 +250,11 @@
             const isMention = type === "mention";
             const icon = isMention ? "bi-people-fill text-primary" : "bi-hash text-info";
             const title = isMention ? __t("Users") : __t("System records");
-            dropdown.innerHTML = '<div class="comments-autocomplete-header">'
+            globalThis.AmmonlyDom.setSanitizedHtml(dropdown, '<div class="comments-autocomplete-header">'
                 + '<span class="comments-autocomplete-header-title">'
                 + '<i class="bi ' + icon + '"></i> ' + safeEsc(title) + '</span></div>'
                 + '<div class="comments-autocomplete-empty text-danger">'
-                + safeEsc(__t("Error while fetching suggestions.")) + '</div>';
+                + safeEsc(__t("Error while fetching suggestions.")) + '</div>');
             isOpen = true;
             dropdown.classList.remove("d-none");
             updatePosition();

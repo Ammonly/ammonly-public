@@ -6,9 +6,20 @@
   @package Ammonly\Theme\Wcag
 #}
 <!DOCTYPE html>
-<html lang="{{ current_locale|default('pl')|e('html_attr') }}"
-      data-tier="{{ active_tier|default(app_profile|default(''))|e('html_attr') }}"
+{% set runtime_tier_val = active_tier|default(app_profile|default('')) %}
+{% set popup_tiers_map = (admin_all_tiers() ?? [])|map(t => {
+    'slug': t.value, 'id': t.tierId(), 'prefix': t.prefix(), 'basePath': t.route(),
+    'folder': t.folderName(), 'label': t.displayName(), 'icon': t.iconClass(), 'capabilities': t.capabilities()
+})|index_by('slug') %}
+{% set popup_active_meta = (popup_tiers_map[runtime_tier_val]|default({
+    'slug': runtime_tier_val, 'id': 0, 'prefix': '', 'basePath': base_path ?? '',
+    'folder': runtime_tier_val, 'label': runtime_tier_val|capitalize, 'icon': 'bi bi-layers', 'capabilities': []
+}))|merge({'basePath': base_path ?? (popup_tiers_map[runtime_tier_val].basePath|default(''))}) %}
+{% set popup_tier_contract = {'active': popup_active_meta, 'tiers': popup_tiers_map} %}
+<html lang="{{ current_locale|default('en')|e('html_attr') }}"
+      data-tier="{{ runtime_tier_val|e('html_attr') }}"
       data-registered-tier="1"
+      data-ammonly-tiers='{{ popup_tier_contract|json_encode(15)|e("html_attr") }}'
       data-theme="wcag"
       data-bs-theme="{{ active_theme_mode|default('light')|e('html_attr') }}"
       {% if active_theme_mode|default('light') == 'dark' %}data-wcag-contrast="high"{% endif %}
@@ -45,12 +56,12 @@
             charset="utf-8" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/error-logger.js') }}" defer></script>
 </head>
-{% set runtime_tier_val = active_tier|default(app_profile|default('')) %}
 <body id="wcag-app"
       hx-headers='{"X-CSRF-Token": "{{ csrf_token() }}", "X-App-Tier": "{{ runtime_tier_val|e('js') }}"}'
       class="theme-wcag ui-mode-{{ safeUserMode }}"
       data-app-tier="{{ runtime_tier_val|e('html_attr') }}"
-      data-base-path="{{ base_path|default('')|e('html_attr') }}"
+      data-ammonly-tiers='{{ popup_tier_contract|json_encode(15)|e("html_attr") }}'
+      data-base-path="{{ (base_path ?? '')|e('html_attr') }}"
       data-app-env="{{ app_env|default('prod')|e('html_attr') }}"
       data-app-debug="{{ app_debug ? '1' : '0' }}">
 

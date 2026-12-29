@@ -6,7 +6,7 @@ SET NAMES utf8mb4;
 -- Profile Menu: Central Navigation Hierarchy with Target Tier Segregation
 -- ============================================================================
 
-INSERT INTO `p_core_menu_records` (
+INSERT INTO `t1_core_menu_records` (
     `id`, `parent_id`, `target_tier_id`, `module_name`, `type`, `label`, `route_url`,
     `icon_class`, `sort_order`, `is_active`, `created_by`, `owner`
 ) VALUES
@@ -45,6 +45,7 @@ INSERT INTO `p_core_menu_records` (
     (320, 300, 1, 'about_requirements', 'view', 'Requirements', '/about/requirements', 'bi bi-cpu', 20, 1, 1, 1),
     (335, 300, 1, 'server_instances', 'view', 'Instances', '/server/instances', 'bi bi-hdd-network', 35, 1, 1, 1),
     (340, 300, 1, 'system_debugging', 'view', 'Debugging', '/system/debugging', 'bi bi-bug', 40, 1, 1, 1),
+    (345, 300, 1, 'server_dns', 'view', 'DNS Servers', '/server/dns', 'bi bi-globe2', 45, 1, 1, 1),
 
     -- 5. System
     (400, 10, 1, 'group_system', 'group', 'System', NULL, 'bi bi-boxes', 400, 1, 1, 1),
@@ -76,8 +77,8 @@ INSERT INTO `p_core_menu_records` (
     (609, 600, 1, 'layout_widgets', 'view', 'Plugins',
      '/system/widgets-layout', 'bi bi-plug', 9, 1, 1, 1),
     (630, 600, 1, 'categories', 'view', 'Categories', '/categories', 'bi bi-diagram-3', 30, 1, 1, 1),
-    (640, 600, 1, 'shop_pages', 'view', 'Pages',
-     '/shop-pages', 'bi bi-file-earmark-richtext', 40, 1, 1, 1),
+    (640, 600, 1, 'cms_pages', 'view', 'Pages',
+     '/cms-pages', 'bi bi-file-earmark-richtext', 40, 1, 1, 1),
 
     -- 7B. Widgets (Grid, Record, Record Views)
     (650, 10, 1, 'group_widgets', 'group', 'Widgets', NULL, 'bi bi-window-stack', 650, 1, 1, 1),
@@ -103,9 +104,9 @@ INSERT INTO `p_core_menu_records` (
      '/settings/taxes', 'bi bi-receipt-cutoff', 20, 1, 1, 1),
     (780, 750, 1, 'discounts', 'view', 'Discounts & Offers',
      '/settings/discounts', 'bi bi-percent', 30, 1, 1, 1),
-    (785, 750, 1, 'shop_shipping_methods', 'view', 'Shipping Methods',
+    (785, 750, 1, 'cms_shipping_methods', 'view', 'Shipping Methods',
      '/settings/shipping-methods', 'bi bi-truck', 40, 1, 1, 1),
-    (790, 750, 1, 'shop_payment_methods', 'view', 'Payment Methods',
+    (790, 750, 1, 'cms_payment_methods', 'view', 'Payment Methods',
      '/settings/payment-methods', 'bi bi-credit-card-2-front', 50, 1, 1, 1),
 
     -- 9. Settings
@@ -178,16 +179,16 @@ ON DUPLICATE KEY UPDATE
     `sort_order` = VALUES(`sort_order`),
     `is_active` = 1;
 
-UPDATE `p_core_menu_records`
+UPDATE `t1_core_menu_records`
 SET `target_type` = 'module_workspace', `view_access` = 'authenticated'
 WHERE `target_tier_id` = 1 AND `id` < 2000 AND `type` = 'view' AND `target_type` = 'module_view';
 
-UPDATE `p_core_menu_records`
+UPDATE `t1_core_menu_records`
 SET `is_home` = 1, `target_type` = 'module_workspace', `template_id` = 5
 WHERE `id` = 110
   AND NOT EXISTS (
       SELECT 1 FROM (
-          SELECT `id` FROM `p_core_menu_records`
+          SELECT `id` FROM `t1_core_menu_records`
           WHERE `target_tier_id` = 1 AND `is_home` = 1 AND `id` != 110
       ) AS `existing_home`
   );

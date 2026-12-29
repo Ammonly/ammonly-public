@@ -14,8 +14,7 @@ WMS) or exposing custom `/api/v1/*` endpoints.
 ## 1. Using Built-In Universal CRUD REST APIs First
 
 Every `crud` module registered in Ammonly (including custom modules created with `add-module`) automatically exposes
-versioned REST endpoints under its tier prefix (`/panel/api/v1/*`, `/crm/api/v1/*`, `/helpdesk/api/v1/*`,
-`/shop/api/v1/*`):
+versioned REST endpoints under its tier prefix (`/panel/api/v1/*`, `/workspace/api/v1/*`, `/cms/api/v1/*`):
 
 - `GET /<tier>/api/v1/engine/<module>?page=1&per_page=25&sort=id&order=desc`
 - `GET /<tier>/api/v1/engine/<module>/{id}`
@@ -41,12 +40,12 @@ When custom domain logic beyond standard CRUD is required:
 3. **Standard JSON Envelope & Extension Route Registration**:
    Return consistent JSON responses (`{"success": true, "data": ...}` or RFC 9457 error envelope with HTTP `400`/`401`/
    `403`/`404`/`422`). Register custom routes and controllers via `extensions/custom/` (`extension.php` runner
-   `getRouteDispatchers` implementing `ModuleRouteDispatcherInterface` + `extensions/custom/Config/di.php`) — never edit
-   core `config/routes/*` or `src/Core/Api/*` directly so platform updates stay conflict-free.
+   `ModuleRouteDispatcherInterface` + `extensions/custom/Config/di.php`) — never edit core `config/routes/*` or
+   `src/Core/Api/*` directly so platform updates stay conflict-free.
 
 ---
 
-## 3. Building an Outbound Integration Provider (`src/Modules/Integrations/`)
+## 3. Building an Outbound Integration Provider (`extensions/custom/` / `#80 Integrations`)
 
 1. **Zero Hardcoded Credentials or Endpoints**:
    Read base URLs, API tokens, and timeouts from `<prefix>mod_integrations_records` (encrypted secrets) or
@@ -55,9 +54,10 @@ When custom domain logic beyond standard CRUD is required:
    Every outbound HTTP / cURL / socket call to user-configurable or webhook URLs MUST validate and pin resolved public
    IPs through `App\Core\Security\Http\SsrfGuard` so internal metadata (`169.254.169.254`) and LAN addresses can never
    be reached.
-3. **Register Integration Metadata (`id >= 10000`)**:
-   Insert the integration definition into `p_mod_integrations_records` so administrators can configure credentials and
-   toggle activation directly in **Panel -> Integrations**.
+3. **Register Integration Metadata (`t1_mod_integrations_records`)**:
+   Insert the integration definition into `t1_mod_integrations_records` (using standard `AUTO_INCREMENT` ID and unique
+   integration `code` / `name`) so administrators can configure credentials and toggle activation directly in
+   **Panel -> Automation -> Integrations**.
 
 ---
 

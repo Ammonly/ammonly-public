@@ -153,24 +153,35 @@
                 const targetContainerId = addBtn.dataset.targetContainer;
                 const container = document.getElementById(targetContainerId);
                 if (container) {
-                    const newRow = document.createElement("div");
-                    newRow.className = "d-flex align-items-center gap-2 engine-reminder-row";
-                    newRow.innerHTML = (
-                        `<select class="form-select form-select-sm engine-reminder-type" style="width: 140px;">` +
-                        `<option value="notification" selected>${__t("Notification")}</option>` +
-                        `<option value="email">${__t("Email")}</option></select>` +
-                        `<input type="number" min="1" step="1" ` +
-                        `class="form-control form-control-sm text-center engine-reminder-val font-monospace" ` +
-                        `value="10" style="width: 70px;">` +
-                        `<select class="form-select form-select-sm engine-reminder-unit" style="width: 100px;">` +
-                        `<option value="min" selected>${__t("min.")}</option>` +
-                        `<option value="hours">${__t("hrs")}</option>` +
-                        `<option value="days">${__t("days")}</option>` +
-                        `<option value="weeks">${__t("weeks")}</option></select>` +
-                        `<button type="button" class="btn btn-sm btn-ghost-danger p-1 engine-remove-reminder-btn" ` +
-                        `title="${__t("Delete")}" aria-label="${__t("Delete")}">` +
-                        `<i class="bi bi-x-lg" aria-hidden="true"></i></button>`
-                    );
+                    const dom = globalThis.AmmonlyDom;
+                    const newRow = dom.el("div", "d-flex align-items-center gap-2 engine-reminder-row", [
+                        dom.el("select", {
+                            className: "form-select form-select-sm engine-reminder-type",
+                            style: "width: 140px;",
+                        }, [
+                            dom.el("option", { value: "notification", selected: true }, [__t("Notification")]),
+                            dom.el("option", { value: "email" }, [__t("Email")]),
+                        ]),
+                        dom.el("input", {
+                            type: "number", min: "1", step: "1", value: "10", style: "width: 70px;",
+                            className: "form-control form-control-sm text-center engine-reminder-val font-monospace",
+                        }),
+                        dom.el("select", {
+                            className: "form-select form-select-sm engine-reminder-unit",
+                            style: "width: 100px;",
+                        }, [
+                            dom.el("option", { value: "min", selected: true }, [__t("min.")]),
+                            dom.el("option", { value: "hours" }, [__t("hrs")]),
+                            dom.el("option", { value: "days" }, [__t("days")]),
+                            dom.el("option", { value: "weeks" }, [__t("weeks")]),
+                        ]),
+                        dom.el("button", {
+                            type: "button",
+                            className: "btn btn-sm btn-ghost-danger p-1 engine-remove-reminder-btn",
+                            title: __t("Delete"),
+                            "aria-label": __t("Delete"),
+                        }, [dom.icon("bi bi-x-lg")]),
+                    ]);
                     container.appendChild(newRow);
                     syncReminderWidget(container.closest(".engine-reminder-builder-widget"));
                 }

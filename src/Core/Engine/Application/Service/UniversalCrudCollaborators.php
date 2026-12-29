@@ -10,11 +10,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Navigation\RecordNavigationServiceInterface;
 use App\Core\Engine\Domain\DataSource\DynamicDataProviderRegistry;
-use App\Core\Engine\Domain\Repository\InventoryRecordRepositoryInterface;
+use App\Core\Engine\Domain\Repository\LineItemRecordRepositoryInterface;
 use App\Core\Engine\Domain\Repository\AuditRepositoryInterface;
 use App\Core\Engine\Domain\Service\WorkflowEngineInterface;
-use App\Modules\Map\Application\Service\MapGeocodingService;
-use App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
+use App\Modules\Workspace\Desk\Maps\Application\Service\MapGeocodingService;
+use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
 
 /**
@@ -29,7 +29,7 @@ final class UniversalCrudCollaborators
     public ?MapGeocodingService $geocodingService = null;
     public ?ProfilePermissionRepositoryInterface $profileRepo = null;
     public ?UniversalCrudSubcomponents $components = null;
-    public ?InventoryRecordRepositoryInterface $inventoryRecordRepository = null;
+    public ?LineItemRecordRepositoryInterface $lineItemRecordRepository = null;
     public ?SystemLevelResolverInterface $systemLevelResolver = null;
     public ?RecordLifecycleHookRegistry $lifecycleHookRegistry = null;
 
@@ -64,10 +64,10 @@ final class UniversalCrudCollaborators
         return $clone;
     }
 
-    public function withInventoryRecordRepository(?InventoryRecordRepositoryInterface $repo): self
+    public function withLineItemRecordRepository(?LineItemRecordRepositoryInterface $repo): self
     {
         $clone = clone $this;
-        $clone->inventoryRecordRepository = $repo;
+        $clone->lineItemRecordRepository = $repo;
         return $clone;
     }
 

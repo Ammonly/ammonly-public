@@ -27,15 +27,13 @@
         if (Number.isNaN(w) || w <= 3) return 3;
         if (w <= 5) return 4;
         if (w <= 7) return 6;
-        if (w <= 10) return 8;
-        return 12;
+        return w <= 10 ? 8 : 12;
     }
 
     function resolveHeightClass(rawHeight) {
         const h = Number.parseInt(String(rawHeight ?? 6), 10);
         if (!Number.isNaN(h) && h <= 3) return "bento-height-kpi";
-        if (!Number.isNaN(h) && h > 7) return "bento-height-lg";
-        return "bento-height-md";
+        return !Number.isNaN(h) && h > 7 ? "bento-height-lg" : "bento-height-md";
     }
 
     function handleWidgetResize(el) {
@@ -181,10 +179,13 @@
 
                 const isLazy = Boolean(item.lazy) || !item.html;
                 if (isLazy && globalThis.AmmonlyWidgetTileFetcher) {
-                    contentEl.innerHTML = globalThis.AmmonlyWidgetTileFetcher.renderSkeleton(item.label || "");
+                    globalThis.AmmonlyDom.setSanitizedHtml(
+                        contentEl,
+                        globalThis.AmmonlyWidgetTileFetcher.renderSkeleton(item.label || "")
+                    );
                     lazyTiles.push({ relationId: item.relation_id, contentEl });
                 } else {
-                    contentEl.innerHTML = item.html || "";
+                    globalThis.AmmonlyDom.swapServerFragment(contentEl, item.html || "", { dispatchAfterSwap: false });
                 }
 
                 widgetEl.appendChild(contentEl);
@@ -282,15 +283,12 @@
                 return;
             }
 
-            const loadingEl = document.createElement("div");
-            loadingEl.className = "js-grid-tab-loading bento-span-12 text-center py-5 text-muted w-100";
-            const spinEl = document.createElement("span");
-            spinEl.className = "spinner-border spinner-border-sm me-2";
-            spinEl.setAttribute("role", "status");
-            const txtEl = document.createElement("span");
-            txtEl.textContent = __t("Loading...");
-            loadingEl.appendChild(spinEl);
-            loadingEl.appendChild(txtEl);
+            const dom = globalThis.AmmonlyDom;
+            const spinCls = "spinner-border spinner-border-sm me-2";
+            const loadingEl = dom.el("div", "js-grid-tab-loading bento-span-12 text-center py-5 text-muted w-100", [
+                dom.el("span", { className: spinCls, role: "status" }),
+                dom.el("span", "", [__t("Loading...")]),
+            ]);
             gridElement.appendChild(loadingEl);
 
             const params = new URLSearchParams({ device_class: deviceClass, lazy: "1" });
@@ -299,25 +297,20 @@
             if (effectiveTabId) params.set("tab_id", String(effectiveTabId));
             const tier = resolveActiveTier();
             const rawUrl = `/api/v1/engine/${encodeURIComponent(moduleName)}/grid?${params.toString()}`;
-            const url = globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawUrl) : rawUrl;
+            const url = globalThis.AmmonlyUtils.prefixPath(rawUrl);
 
             try {
-                const csrfMeta = document.querySelector?.('meta[name="csrf-token"]');
-                const csrfToken = csrfMeta ? csrfMeta.getAttribute?.("content") || "" : "";
+                const csrfToken = globalThis.AmmonlyApiClient?.getCsrfToken?.() || "";
                 const response = await globalThis.AmmonlyApiClient.raw(url, {
                     ...(tier ? { tier } : {}),
-                    headers: {
-                        Accept: "application/json",
-                        "X-Requested-With": "XMLHttpRequest",
-                        "X-CSRF-Token": csrfToken,
-                    },
+                    headers: { Accept: "application/json", "X-CSRF-Token": csrfToken },
                     credentials: "same-origin",
                 });
                 if (this.loadSeqByModule.get(moduleName) !== seq) return;
 
                 if (response.status === 401) {
                     const redirector = globalThis.AmmonlySafeRedirector || globalThis.top?.AmmonlySafeRedirector;
-                    const loginPath = globalThis.AmmonlyUtils?.prefixPath?.("/login") || "/login";
+                    const loginPath = globalThis.AmmonlyUtils.prefixPath("/login");
                     redirector?.safeRedirect?.(loginPath, loginPath);
                     return;
                 }
@@ -350,22 +343,23 @@
                 const refreshParam = forceRefresh ? "?force_refresh=1" : "";
                 const rawUrl = `/api/v1/engine/${encodeURIComponent(moduleName)}/widget/`
                     + `${encodeURIComponent(relationId)}/render${refreshParam}`;
-                const renderUrl = globalThis.AmmonlyUtils?.prefixPath?.(rawUrl) || rawUrl;
+                const renderUrl = globalThis.AmmonlyUtils.prefixPath(rawUrl);
                 const response = await globalThis.AmmonlyApiClient.raw(renderUrl, {
                     ...(tier ? { tier } : {}),
                     credentials: "same-origin",
-                    headers: { Accept: "text/html", "X-Requested-With": "XMLHttpRequest" },
+                    headers: { Accept: "text/html" },
                 });
                 if (response.status === 401) {
                     const redirector = globalThis.AmmonlySafeRedirector || globalThis.top?.AmmonlySafeRedirector;
-                    const loginPath = globalThis.AmmonlyUtils?.prefixPath?.("/login") || "/login";
+                    const loginPath = globalThis.AmmonlyUtils.prefixPath("/login");
                     redirector?.safeRedirect?.(loginPath, loginPath);
                     return;
                 }
                 if (response.ok) {
                     const html = await response.text();
-                    if (/<!DOCTYPE\s+html|<html[\s>]/i.test(html)) return;
-                    container.innerHTML = html;
+                    if (!globalThis.AmmonlyDom.swapServerFragment(container, html, { dispatchAfterSwap: false })) {
+                        return;
+                    }
                     globalThis.AmmonlyChartWidgetEngine?.initAllCharts?.(container);
                     globalThis.AmmonlyMapWidgetEngine?.initAllMaps?.(container);
                 }

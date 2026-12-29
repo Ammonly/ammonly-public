@@ -10,8 +10,12 @@
     const VALID_MODES = new Set(["all", "none", "selected", "except"]);
     const VALID_SHOW_ON = new Set(["both", "listing", "detail"]);
     const t = (k, fb) => { const o = globalThis.AmmonlyUtils?.t?.(k, fb); return typeof o === "string" && o ? o : fb; };
-    const getCsrfToken = () => globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+    const prefixScopedPath = (rawPath, scopedBase) => {
+        let b = String(scopedBase || "");
+        while (b.endsWith("/")) b = b.slice(0, -1);
+        if (b) return rawPath.startsWith(`${b}/`) ? rawPath : `${b}${rawPath}`;
+        return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawPath) : rawPath;
+    };
     const el = (tag, cls, txt) => {
         const n = document.createElement(tag);
         if (cls) n.className = cls;
@@ -30,24 +34,23 @@
         const s = Array.from(idSet).filter((n) => Number.isInteger(n) && n > 0).sort((a, b) => a - b);
         return s.length > 0 ? JSON.stringify(s) : "";
     };
-    function normalizeMenuNode(item, id) {
-        return {
-            id, parentId: item.parent_id ? Number.parseInt(String(item.parent_id), 10) : null,
-            label: String(item.label || item.name || `#${id}`), type: String(item.type || "view"),
-            location: String(item.menu_location || "sidebar_main"), routeUrl: String(item.route_url || ""),
-            iconClass: String(item.icon_class || ""), isHome: Boolean(Number(item.is_home || 0)),
-            isActive: item.is_active === undefined ? true : Boolean(Number(item.is_active)),
-            language: String(item.language_code || "*"), sortOrder: Number(item.sort_order || 0), children: [],
-        };
-    }
-    function collectTreeNodes(items, nodeMap) {
+    const normalizeMenuNode = (item, id) => ({
+        id, parentId: item.parent_id ? Number.parseInt(String(item.parent_id), 10) : null,
+        label: String(item.label || item.name || `#${id}`), type: String(item.type || "view"),
+        location: String(item.menu_location || "sidebar_main"), routeUrl: String(item.route_url || ""),
+        iconClass: String(item.icon_class || ""), isHome: Boolean(Number(item.is_home || 0)),
+        isActive: (item.special_access ?? item.is_active) === undefined
+            ? true : Number(item.special_access ?? item.is_active) === 1,
+        language: String(item.language_code || "*"), sortOrder: Number(item.sort_order || 0), children: [],
+    });
+    const collectTreeNodes = (items, nodeMap) => {
         if (!Array.isArray(items)) return;
         items.forEach((item) => {
             const id = item && typeof item === "object" ? Number.parseInt(String(item.id || 0), 10) : 0;
             if (id <= 0 || nodeMap.has(id)) return;
             nodeMap.set(id, normalizeMenuNode(item, id)); collectTreeNodes(item.items, nodeMap);
         });
-    }
+    };
     const sortTreeNodes = (list) => {
         list.sort((a, b) => (a.sortOrder - b.sortOrder) || (a.id - b.id));
         list.forEach((n) => sortTreeNodes(n.children));
@@ -78,11 +81,8 @@
         return { groups: Array.from(groups.values()), allNodes: Array.from(nodeMap.values()) };
     }
     const collectSubtreeIds = (node, acc) => {
-        acc.push(node.id);
-        node.children.forEach((c) => collectSubtreeIds(c, acc));
-        return acc;
+        acc.push(node.id); node.children.forEach((c) => collectSubtreeIds(c, acc)); return acc;
     };
-
     function mergeMenuAssignmentParams(rawJson, includeChildren, showOn) {
         let obj = {};
         try {
@@ -91,8 +91,7 @@
         } catch { obj = {}; }
         obj.include_child_items = Boolean(includeChildren);
         const normShow = String(showOn || "both").toLowerCase();
-        if (normShow === "listing" || normShow === "detail") obj.show_on = normShow;
-        else delete obj.show_on;
+        if (normShow === "listing" || normShow === "detail") obj.show_on = normShow; else delete obj.show_on;
         return JSON.stringify(obj);
     }
     function syncRecordFormInputs(state) {
@@ -214,12 +213,10 @@
         return li;
     }
     function createGroupActions(group, state, onChange) {
-        const groupIds = [];
-        group.roots.forEach((r) => collectSubtreeIds(r, groupIds));
+        const groupIds = []; group.roots.forEach((r) => collectSubtreeIds(r, groupIds));
         const selectable = groupIds.filter((id) => state.selectableSet.has(id)), btns = el("div", "d-flex gap-1");
         [[t("All", "All"), "primary", true], [t("Clear", "Clear"), "secondary", false]].forEach(([lbl, tone, add]) => {
-            const b = el("button", `btn btn-xs btn-ghost-${tone} py-0 px-1`, lbl);
-            b.type = "button";
+            const b = Object.assign(el("button", `btn btn-xs btn-ghost-${tone} py-0 px-1`, lbl), { type: "button" });
             b.addEventListener("click", () => {
                 if (state.mode !== "selected" && state.mode !== "except") return;
                 selectable.forEach((id) => (add ? state.selectedIds.add(id) : state.selectedIds.delete(id)));
@@ -234,8 +231,8 @@
         if (!body) return;
         body.replaceChildren();
         if (state.groups.length === 0) {
-            body.appendChild(el("div", "text-center text-secondary py-4 small",
-                t("No menu items found for this tier.", "No menu items found for this tier.")));
+            const emptyTxt = t("No menu items found for this tier.", "No menu items found for this tier.");
+            body.appendChild(el("div", "text-center text-secondary py-4 small", emptyTxt));
             return;
         }
         state.groups.forEach((group) => {
@@ -280,7 +277,8 @@
         const statusEl = root.querySelector(".js-ma-status"), saveBtn = root.querySelector(".js-ma-save-btn");
         if (!state.canEdit || state.recordId <= 0) return;
         const serialized = serializeMenuIds(state.mode, state.selectedIds);
-        const url = `${state.basePath}/api/v1/engine/${encodeURIComponent(state.module)}/${state.recordId}`;
+        const rawUrl = `/api/v1/engine/${encodeURIComponent(state.module)}/${state.recordId}`;
+        const url = prefixScopedPath(rawUrl, state.basePath);
         if (saveBtn) saveBtn.disabled = true;
         if (statusEl) statusEl.textContent = t("Saving menu assignment...", "Saving menu assignment...");
         try {
@@ -291,11 +289,10 @@
             }
             const headers = {
                 "Content-Type": "application/json", "Accept": "application/json",
-                "X-CSRF-Token": getCsrfToken(), "X-Requested-With": "XMLHttpRequest",
                 ...(state.tier ? { "X-Admin-Tier": state.tier } : {}),
             };
             const resp = await globalThis.AmmonlyApiClient.raw(url, {
-                method: "PUT", headers, body: JSON.stringify(payload)
+                method: "PUT", headers, body: JSON.stringify(payload),
             });
             if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
             const msg = t("Menu assignment saved.", "Menu assignment saved.");
@@ -321,8 +318,8 @@
         bind(".js-ma-invert", "click", () => {
             if (!state.canEdit) return;
             ensurePicker();
-            state.allIds.forEach((id) => (state.selectedIds.has(id)
-                ? state.selectedIds.delete(id) : state.selectedIds.add(id)));
+            const sel = state.selectedIds;
+            state.allIds.forEach((id) => (sel.has(id) ? sel.delete(id) : sel.add(id)));
             refreshUi();
         });
         bind(".js-ma-expand-all", "click", () => setAllBranchesExpanded(root, true));
@@ -346,7 +343,10 @@
     let instanceSeq = 0;
     async function loadMenuTreeIntoPanel(root, state, refreshUi) {
         try {
-            const url = `${state.basePath}/api/v1/menu/manage-tree?tier_id=${encodeURIComponent(String(state.tierId))}`;
+            const url = prefixScopedPath(
+                `/api/v1/menu/manage-tree?tier_id=${encodeURIComponent(String(state.tierId))}`,
+                state.basePath
+            );
             const resp = await globalThis.AmmonlyApiClient.raw(url, { headers: { "Accept": "application/json" } });
             if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
             const tree = buildLocationTrees(await resp.json());
@@ -355,8 +355,7 @@
                 .filter((n) => !(n.children.length > 0 && (n.type === "header" || n.type === "group")))
                 .map((n) => n.id);
             state.selectableSet = new Set(state.allIds);
-            renderLocationGroups(root, state, refreshUi);
-            refreshUi();
+            renderLocationGroups(root, state, refreshUi); refreshUi();
         } catch (err) {
             const body = root.querySelector(".js-ma-tree-body");
             if (!body) return;
@@ -385,8 +384,7 @@
         root.dataset.maBound = "1";
         const state = createInitialState(root);
         const refreshUi = () => { updateSummaryAndForm(root, state); syncCheckboxStates(root, state); };
-        bindToolbar(root, state, refreshUi); refreshUi();
-        await loadMenuTreeIntoPanel(root, state, refreshUi);
+        bindToolbar(root, state, refreshUi); refreshUi(); await loadMenuTreeIntoPanel(root, state, refreshUi);
     }
     const initAll = (scope) => (scope instanceof Element || scope instanceof Document ? scope : document)
         .querySelectorAll(".js-cms-plugin-menu-assignment").forEach(initPanel);

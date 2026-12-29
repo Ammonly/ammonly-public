@@ -13,6 +13,7 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Infrastructure\Repository\CoOwnerTableResolver;
 use App\Core\Engine\Infrastructure\Repository\RecordCompanionTableResolver;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineGridQueryExecutionRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
@@ -90,20 +91,8 @@ final class CoOwnerClauseBuilder implements ResettableCacheInterface
      */
     private function runExistsProbe(PDO $pdo, string $table, string $whereSql, array $bindings): ?bool
     {
-        try {
-            $stmt = $pdo->prepare("SELECT 1 FROM `{$table}` WHERE {$whereSql} LIMIT 1");
-            if ($stmt === false || !$stmt->execute($bindings)) {
-                return false;
-            }
-            $exists = $stmt->fetchColumn() !== false;
-            $stmt->closeCursor();
-
-            return $exists;
-        } catch (\PDOException $e) {
-            error_log('[CoOwnerClauseBuilder::runExistsProbe] ' . $e->getMessage());
-
-            return null;
-        }
+        return (new SqlEngineGridQueryExecutionRepository($pdo))
+            ->probeMatchingRowExists($table, $whereSql, $bindings);
     }
 
     public static function resetMemoryState(): void
@@ -173,18 +162,9 @@ final class CoOwnerClauseBuilder implements ResettableCacheInterface
 
     private function probeOwnerTypeColumn(string $tableName): bool
     {
-        $hasColumn = false;
-        try {
-            $stmt = $this->pdo?->query(sprintf('SELECT `owner_type` FROM `%s` LIMIT 0', $tableName));
-            if ($stmt !== false && $stmt !== null) {
-                $stmt->closeCursor();
-                $hasColumn = true;
-            }
-        } catch (\PDOException) {
-            $hasColumn = false;
-        }
-
-        return $hasColumn;
+        return $this->pdo !== null
+            && (new SqlEngineGridQueryExecutionRepository($this->pdo))
+                ->probeColumnSelectability($tableName, 'owner_type');
     }
 
     /**

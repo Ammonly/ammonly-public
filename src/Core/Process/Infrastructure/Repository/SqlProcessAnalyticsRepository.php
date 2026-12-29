@@ -247,9 +247,9 @@ final readonly class SqlProcessAnalyticsRepository
         array &$parts,
         array &$params,
     ): void {
-        $isHelpdesk = str_starts_with($table, AppTier::helpdesk()->prefix())
+        $isCompanyIsolated = TierAccessPolicy::hasCompanyIsolationForTable($table)
             || TierAccessPolicy::hasCompanyIsolationForContext($context);
-        if (!$isHelpdesk || $guard->canView($context, 'all_companies', $modName)) {
+        if (!$isCompanyIsolated || $guard->canView($context, 'all_companies', $modName)) {
             return;
         }
         if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {

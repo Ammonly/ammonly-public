@@ -6,7 +6,7 @@ SET NAMES utf8mb4;
 -- Panel Control Plane: On-Demand Tier Residency & Hydration Circuit-Breaker Settings
 -- ============================================================================
 
-INSERT IGNORE INTO `p_core_settings_records`
+INSERT IGNORE INTO `t1_core_settings_records`
 (`setting_key`, `setting_value`, `value_type`, `is_system`, `is_readonly`, `description`, `category`, `used_by`,
  `created_by`, `owner`)
 VALUES

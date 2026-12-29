@@ -34,24 +34,24 @@ use App\Core\Grid\Widget\ProcessRhythmWidgetRenderer;
 use App\Core\Grid\Widget\WidgetRegistry;
 use App\Core\Preference\Infrastructure\Repository\SqlUserPreferenceRepository;
 use App\Core\Tier\Application\Service\TierTopologyService;
-use App\Modules\About\Application\Service\SystemDiagnosticsService;
-use App\Modules\About\Infrastructure\Remote\RemoteTierDiagnosticsClient;
-use App\Modules\About\Infrastructure\Repository\SqlSystemRequirementsRepository;
-use App\Modules\About\Presentation\Web\AboutRequirementsWebController;
-use App\Modules\Admin\Administrator\Infrastructure\Repository\SqlAdminAuthStatisticsRepository;
-use App\Modules\Admin\Administrator\Presentation\Widgets\FailedLoginsWidgetRenderer;
-use App\Modules\Admin\Administrator\Presentation\Widgets\PasswordResetsWidgetRenderer;
-use App\Modules\Calendar\Infrastructure\Widget\CurrentEventsWidgetRenderer;
-use App\Modules\Calendar\Infrastructure\Widget\OverdueEventsWidgetRenderer;
-use App\Modules\Dashboard\Application\Service\DashboardWidgetsService;
-use App\Modules\Security\Presentation\Widgets\LockoutActiveThreatsWidgetRenderer;
-use App\Modules\Security\Presentation\Widgets\LockoutBreakdownChartWidgetRenderer;
-use App\Modules\Security\Presentation\Widgets\LockoutSecurityKpiWidgetRenderer;
-use App\Modules\Security\Presentation\Widgets\LockoutTimelineChartWidgetRenderer;
-use App\Modules\Shop\Application\Service\StorefrontDashboardAnalyticsService;
-use App\Modules\Shop\Infrastructure\Repository\SqlStorefrontDashboardAnalyticsRepository;
-use App\Modules\Shop\Presentation\Widgets\StorefrontConversionFunnelWidgetRenderer;
-use App\Modules\Shop\Presentation\Widgets\StorefrontZeroResultSearchWidgetRenderer;
+use App\Modules\Panel\Server\About\Application\Service\SystemDiagnosticsService;
+use App\Modules\Panel\Server\About\Infrastructure\Remote\RemoteTierDiagnosticsClient;
+use App\Modules\Panel\Server\About\Infrastructure\Repository\SqlSystemRequirementsRepository;
+use App\Modules\Panel\Server\About\Presentation\Web\AboutRequirementsWebController;
+use App\Modules\Panel\Identity\Administrator\Infrastructure\Repository\SqlAdminAuthStatisticsRepository;
+use App\Modules\Panel\Identity\Administrator\Presentation\Widgets\FailedLoginsWidgetRenderer;
+use App\Modules\Panel\Identity\Administrator\Presentation\Widgets\PasswordResetsWidgetRenderer;
+use App\Modules\Workspace\Desk\Calendar\Infrastructure\Widget\CurrentEventsWidgetRenderer;
+use App\Modules\Workspace\Desk\Calendar\Infrastructure\Widget\OverdueEventsWidgetRenderer;
+use App\Core\Dashboard\Application\Service\DashboardWidgetsService;
+use App\Modules\Panel\Security\AccountLockouts\Presentation\Widgets\LockoutActiveThreatsWidgetRenderer;
+use App\Modules\Panel\Security\AccountLockouts\Presentation\Widgets\LockoutBreakdownChartWidgetRenderer;
+use App\Modules\Panel\Security\AccountLockouts\Presentation\Widgets\LockoutSecurityKpiWidgetRenderer;
+use App\Modules\Panel\Security\AccountLockouts\Presentation\Widgets\LockoutTimelineChartWidgetRenderer;
+use App\Modules\Cms\Start\Settings\Application\Service\CmsDashboardAnalyticsService;
+use App\Modules\Cms\Start\Settings\Infrastructure\Repository\SqlCmsDashboardAnalyticsRepository;
+use App\Modules\Cms\Start\Settings\Presentation\Widgets\CmsConversionFunnelWidgetRenderer;
+use App\Modules\Cms\Start\Settings\Presentation\Widgets\CmsZeroResultSearchWidgetRenderer;
 
 /**
  * Factory for configuring and instantiating Widgets, Media, and Requirements controllers.
@@ -208,8 +208,8 @@ final readonly class BootstrapWidgetsFactory
         WidgetListQueryService $listQueryService,
         WidgetMapDataService $mapDataService
     ): WidgetRegistry {
-        $shopAnalytics = new StorefrontDashboardAnalyticsService(
-            new SqlStorefrontDashboardAnalyticsRepository($context->pdo)
+        $cmsAnalytics = new CmsDashboardAnalyticsService(
+            new SqlCmsDashboardAnalyticsRepository($context->pdo)
         );
 
         $authStatsRepo = new SqlAdminAuthStatisticsRepository($context->pdo, $context->prefix);
@@ -255,8 +255,8 @@ final readonly class BootstrapWidgetsFactory
             ),
             new ListWidgetRenderer($listQueryService, $context->twig),
             new MapWidgetRenderer($mapDataService, $context->twig),
-            new StorefrontConversionFunnelWidgetRenderer($shopAnalytics, $permissionGuard),
-            new StorefrontZeroResultSearchWidgetRenderer($shopAnalytics, $permissionGuard),
+            new CmsConversionFunnelWidgetRenderer($cmsAnalytics, $permissionGuard),
+            new CmsZeroResultSearchWidgetRenderer($cmsAnalytics, $permissionGuard),
             new ProcessRhythmWidgetRenderer($context->pdo, $permissionGuard, $context->prefix),
             new ProcessAnalyticsWidgetRenderer($context->pdo, $permissionGuard, $context->prefix),
         ]);

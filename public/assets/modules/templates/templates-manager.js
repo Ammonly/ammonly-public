@@ -86,13 +86,20 @@
         statusBadge.classList.toggle("d-none", !hasId);
     }
 
+    function resolveContainerApiUrl(container, rawSubpath) {
+        if (container.dataset.basePath !== undefined) {
+            return `${container.dataset.basePath}${rawSubpath}`;
+        }
+        return globalThis.AmmonlyUtils?.prefixPath?.(rawSubpath) || rawSubpath;
+    }
+
     function updateHeaderLinksAndMeta(record) {
         const container = getContainer();
         if (!container) {
             return;
         }
         const modName = container.dataset.moduleName || activeModule;
-        const basePath = container.dataset.basePath || "";
+        const resolvedBase = container.dataset.basePath ?? (globalThis.AmmonlyUtils?.resolveBasePath?.() || "");
         const defaultRoute = modName === "pdf_templates" ? "/pdf-templates" : "/mail-templates";
         const routeUrl = container.dataset.routeUrl || defaultRoute;
         const hasId = Boolean(record?.id);
@@ -100,7 +107,7 @@
 
         toggleLinkButton(
             byId("btn-templates-open-builder"),
-            hasId ? buildBuilderUrl(basePath, modName, record.id, routeUrl) : "",
+            hasId ? buildBuilderUrl(resolvedBase, modName, record.id, routeUrl) : "",
             hasId
         );
         toggleLinkButton(byId("btn-templates-edit-record"), `${routeUrl}/${encId}/edit`, hasId);
@@ -195,19 +202,19 @@
         }
         syncUrlRecordId();
 
-        const basePath = container.dataset.basePath || "";
         const modName = container.dataset.moduleName || activeModule;
         const tier = resolveTierQueryParam();
         const spinner = byId("templates-loading-spinner");
         spinner?.classList.remove("d-none");
 
-        const detailUrl = `${basePath}/api/v1/engine/`
-            + `${encodeURIComponent(modName)}/${encodeURIComponent(String(id))}`;
+        const detailUrl = resolveContainerApiUrl(
+            container,
+            `/api/v1/engine/${encodeURIComponent(modName)}/${encodeURIComponent(String(id))}`
+        );
         try {
             const res = await globalThis.AmmonlyApiClient.raw(detailUrl, {
                 headers: {
                     Accept: "application/json",
-                    "X-Requested-With": "XMLHttpRequest",
                     ...(tier ? { "X-Admin-Tier": tier } : {}),
                 },
             });
@@ -234,7 +241,6 @@
         if (!container || !select) {
             return;
         }
-        const basePath = container.dataset.basePath || "";
         const modName = container.dataset.moduleName || activeModule;
         const tier = resolveTierQueryParam();
         const query = new URLSearchParams({ limit: "200" });
@@ -244,8 +250,8 @@
 
         try {
             const res = await globalThis.AmmonlyApiClient.raw(
-                `${basePath}/api/v1/engine/${encodeURIComponent(modName)}?${query.toString()}`,
-                { headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" } }
+                resolveContainerApiUrl(container, `/api/v1/engine/${encodeURIComponent(modName)}?${query.toString()}`),
+                { headers: { Accept: "application/json" } }
             );
             const json = await res.json();
             cachedTemplates = extractRecords(json);

@@ -342,6 +342,7 @@ final class ModularPhpMessageSource implements MessageReaderInterface
 
         $tail = "/Resources/translations/{$locale}/{$category}.php";
         $files = [
+            ...(glob("{$this->modulesBasePath}/*/*/*{$tail}") ?: []),
             ...(glob("{$this->modulesBasePath}/*/*{$tail}") ?: []),
             ...(glob("{$this->modulesBasePath}/*{$tail}") ?: []),
         ];
@@ -350,6 +351,7 @@ final class ModularPhpMessageSource implements MessageReaderInterface
             foreach (['/src/Modules', '/overlay/Modules', '/Modules'] as $modSub) {
                 array_push(
                     $files,
+                    ...(glob($extDir . $modSub . '/*/*/*' . $tail) ?: []),
                     ...(glob($extDir . $modSub . '/*/*' . $tail) ?: []),
                     ...(glob($extDir . $modSub . '/*' . $tail) ?: []),
                 );

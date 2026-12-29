@@ -11,6 +11,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\RelationMmMetadata;
+use App\Core\Engine\Domain\Repository\EngineRelationQueryRepositoryInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineRelationQueryRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
@@ -33,7 +35,11 @@ final readonly class RelationMmPivotSchemaResolver
 
     private const array SYSTEM_ID_EXCLUSIONS = ['id', 'created_by', 'updated_by', 'owner', 'company_id', 'tenant_id'];
 
-    public function __construct(private RelationMmFieldResolver $fieldResolver = new RelationMmFieldResolver()) {}
+    public function __construct(
+        private RelationMmFieldResolver $fieldResolver = new RelationMmFieldResolver(),
+        private ?EngineRelationQueryRepositoryInterface $repository = null,
+    ) {
+    }
 
     /** @return PivotSpec */
     public function resolve(
@@ -298,68 +304,15 @@ final readonly class RelationMmPivotSchemaResolver
     /** @param array<string, mixed> $info */
     public function executeLink(PDO $pdo, array $info, int $sourceRecordId, int $targetRecordId): bool
     {
-        $mode = (string) ($info['mode'] ?? '');
-        if ($mode === self::MODE_MISSING || (string) ($info['table'] ?? '') === '') {
-            return false;
-        }
-        $kw = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? 'INSERT OR IGNORE' : 'INSERT IGNORE';
-        $tbl = SqlIdentifierValidator::quote((string) $info['table']);
-        if ($mode === self::MODE_POLYMORPHIC) {
-            return $pdo->prepare(
-                "{$kw} INTO {$tbl} (`source_module`, `source_id`, `target_module`, `target_id`) "
-                . 'VALUES (:smod, :source_id, :tmod, :target_id)'
-            )->execute([
-                ':smod' => (string) $info['source_module'], ':source_id' => $sourceRecordId,
-                ':tmod' => (string) $info['target_module'], ':target_id' => $targetRecordId,
-            ]);
-        }
-        [$modCol, $binds] = $this->buildStandardDmlBindings($info, $mode, $sourceRecordId, $targetRecordId);
-        $colsSql = SqlIdentifierValidator::quote((string) $info['source_col']) . ', '
-            . SqlIdentifierValidator::quote((string) $info['target_col']) . ($modCol !== '' ? ", {$modCol}" : '');
-        $valsSql = $modCol !== '' ? ':source_id, :target_id, :entity_mod' : ':source_id, :target_id';
-
-        return $pdo->prepare("{$kw} INTO {$tbl} ({$colsSql}) VALUES ({$valsSql})")->execute($binds);
+        return ($this->repository ?? new SqlEngineRelationQueryRepository($pdo))
+            ->executeMmPivotLink($info, $sourceRecordId, $targetRecordId);
     }
 
     /** @param array<string, mixed> $info */
     public function executeUnlink(PDO $pdo, array $info, int $sourceRecordId, int $targetRecordId): bool
     {
-        $mode = (string) ($info['mode'] ?? '');
-        if ($mode === self::MODE_MISSING || (string) ($info['table'] ?? '') === '') {
-            return false;
-        }
-        $tbl = SqlIdentifierValidator::quote((string) $info['table']);
-        if ($mode === self::MODE_POLYMORPHIC) {
-            return $pdo->prepare(
-                "DELETE FROM {$tbl} WHERE (`source_module` = :smod1 AND `source_id` = :sid1 "
-                . 'AND `target_module` = :tmod1 AND `target_id` = :tid1) '
-                . 'OR (`target_module` = :smod2 AND `target_id` = :sid2 '
-                . 'AND `source_module` = :tmod2 AND `source_id` = :tid2)'
-            )->execute([
-                ':smod1' => (string) $info['source_module'], ':sid1' => $sourceRecordId,
-                ':tmod1' => (string) $info['target_module'], ':tid1' => $targetRecordId,
-                ':smod2' => (string) $info['source_module'], ':sid2' => $sourceRecordId,
-                ':tmod2' => (string) $info['target_module'], ':tid2' => $targetRecordId,
-            ]);
-        }
-        [$modCol, $binds] = $this->buildStandardDmlBindings($info, $mode, $sourceRecordId, $targetRecordId);
-        $whereSql = SqlIdentifierValidator::quote((string) $info['source_col']) . ' = :source_id AND '
-            . SqlIdentifierValidator::quote((string) $info['target_col']) . ' = :target_id'
-            . ($modCol !== '' ? " AND {$modCol} = :entity_mod" : '');
-
-        return $pdo->prepare("DELETE FROM {$tbl} WHERE {$whereSql}")->execute($binds);
-    }
-
-    /** @param array<string, mixed> $info @return array{0: string, 1: array<string, int|string>} */
-    private function buildStandardDmlBindings(array $info, string $mode, int $srcId, int $tgtId): array
-    {
-        $binds = [':source_id' => $srcId, ':target_id' => $tgtId];
-        if ($mode !== self::MODE_ENTITY_LINK || empty($info['fixed_mod_col'])) {
-            return ['', $binds];
-        }
-        $binds[':entity_mod'] = (string) ($info['fixed_mod_val'] ?? '');
-
-        return [SqlIdentifierValidator::quote((string) $info['fixed_mod_col']), $binds];
+        return ($this->repository ?? new SqlEngineRelationQueryRepository($pdo))
+            ->executeMmPivotUnlink($info, $sourceRecordId, $targetRecordId);
     }
 
     /** @param array{0: string|null, 1: string|null} $fixedFilter @return PivotSpec */

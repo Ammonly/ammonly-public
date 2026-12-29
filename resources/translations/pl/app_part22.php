@@ -239,4 +239,7 @@ return [
     'Duplicating template style...' => 'Powielanie stylu szablonu...',
     'Duplicated new template style.' => 'Utworzono kopię stylu szablonu.',
     'Live preview stage' => 'Podgląd sklepu na żywo',
+    'Invalid URL. Use https:// or a relative /path...' =>
+        'Nieprawidłowy adres URL. Użyj https:// lub ścieżki względnej /path...',
+    'Error loading picklists.' => 'Błąd ładowania list wyboru.',
 ];

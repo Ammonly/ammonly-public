@@ -16,7 +16,7 @@
     top: calc(100% + 2px);
     left: 0;
     right: 0;
-    z-index: 1050;
+    z-index: var(--am-z-modal-backdrop, 1050);
     max-height: 280px;
     overflow-y: auto;
     background-color: var(--tblr-bg-surface, #ffffff);

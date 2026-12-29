@@ -5,7 +5,7 @@
 /**
  * @file google-tag-init.js
  * @description CSP-clean `<head>` bootstrapper for Google Tag (`gtag.js`) and Google Tag Manager (`gtm.js`)
- *              with optional live Google Consent Mode v2 synchronization from `shop-privacy.js`.
+ *              with optional live Google Consent Mode v2 synchronization from `cms-privacy.js`.
  * @module Shop/Analytics
  */
 (function () {

@@ -10,30 +10,51 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Dto\EngineViewScopeDto;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Query\Clause\Filter\{CoOwnerClauseBuilder, SecurityFilterClauseBuilder};
-use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Domain\Model\{ModuleMetadata, PermissionContext};
+use App\Core\Engine\Application\Security\{PermissionGuard, Support\CompanyIsolationKeyPolicy};
+use App\Core\Engine\Domain\{
+    Model\ModuleMetadata,
+    Model\PermissionContext,
+    Model\UiTypeId,
+    Policy\SecretUiTypePolicy,
+    Repository\EngineKanbanBoardRepositoryInterface,
+};
+use App\Core\Engine\Infrastructure\Repository\SqlEngineKanbanBoardRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\Tier\Application\Policy\TierAccessPolicy;
-use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Core\Tier\{Application\Policy\TierAccessPolicy, Domain\Service\TierRegistry};
 use PDO;
-use PDOException;
 
-/**
- * Builds tier-isolated SQL `WHERE` predicates, parent-record BOLA checks, and `group_by` validation for Kanban boards.
- */
+/** Builds tier-isolated SQL `WHERE` predicates, parent-record BOLA checks, and `group_by` validation for Kanban. */
 final readonly class KanbanScopeSqlBuilder
 {
     private const array POLY_REF_COLS = ['process_ref', 'related_party_ref', 'subprocess_ref'];
-    private const array GROUPABLE_UITYPE_IDS = [6001, 6010, 7004, 7005, 8001];
+    private const array GROUPABLE_UITYPE_IDS = [
+        UiTypeId::SingleSelect->value,
+        UiTypeId::SpecialAccess->value,
+        UiTypeId::UserReference->value,
+        UiTypeId::Relation1mPicklist->value,
+        UiTypeId::BadgeStatus->value,
+    ];
     private const string DENY_ALL_CLAUSE = '1 = 0';
 
+    private ?PDO $pdo;
+    private EngineKanbanBoardRepositoryInterface $repository;
     private SecurityFilterClauseBuilder $securityFilterBuilder;
 
     public function __construct(
-        private PDO $pdo, private string $tablePrefix, ?SecurityFilterClauseBuilder $securityFilterBuilder = null,
+        PDO|EngineKanbanBoardRepositoryInterface $pdo,
+        private string $tablePrefix,
+        ?SecurityFilterClauseBuilder $securityFilterBuilder = null,
+        ?EngineKanbanBoardRepositoryInterface $repository = null,
     ) {
-        $this->securityFilterBuilder = $securityFilterBuilder ?? new SecurityFilterClauseBuilder(null, null, $pdo);
+        $this->pdo = $pdo instanceof PDO ? $pdo : null;
+        $this->repository = $repository
+            ?? ($pdo instanceof EngineKanbanBoardRepositoryInterface
+                ? $pdo
+                : new SqlEngineKanbanBoardRepository($pdo));
+        $this->securityFilterBuilder = $securityFilterBuilder
+            ?? new SecurityFilterClauseBuilder(null, null, $this->pdo);
     }
 
     /** Verifies parent record existence, Helpdesk company isolation, and `canRecord(..., 'read')`. */
@@ -48,9 +69,9 @@ final readonly class KanbanScopeSqlBuilder
         }
         $parentMod = (string) $scope->parentModule;
         $parentId = (int) $scope->parentRecordId;
-        $parentTable = $this->resolveModuleTableInTier($prefix, $parentMod);
-        $parentRow = $parentTable !== null
-            ? SqlTableSchemaHelper::fetchRecordById($this->pdo, $parentTable, $parentId)
+        $parentTable = $this->repository->resolveModuleTableInTier($prefix, $parentMod);
+        $parentRow = ($parentTable !== null && $this->pdo !== null)
+            ? (new RecordSecurityRowReader())->fetch($this->pdo, $parentTable, $parentId)
             : null;
         if ($parentTable === null) {
             $canAccess = $guard->canRecord(
@@ -59,7 +80,7 @@ final readonly class KanbanScopeSqlBuilder
         } else {
             $canAccess = $parentRow !== null
                 && ((int) ($parentRow['special_access'] ?? 1) === 1)
-                && $this->isHelpdeskParentAllowed($parentRow, $parentMod, $context, $guard, $prefix)
+                && $this->isCompanyParentAllowed($parentRow, $parentMod, $context, $guard, $prefix)
                 && $guard->canRecord($context, $parentRow + ['module_name' => $parentMod], 'read');
         }
 
@@ -67,12 +88,8 @@ final readonly class KanbanScopeSqlBuilder
     }
 
     /** @param array<string, mixed> $parentRow */
-    private function isHelpdeskParentAllowed(
-        array $parentRow,
-        string $parentMod,
-        PermissionContext $context,
-        PermissionGuard $guard,
-        string $prefix,
+    private function isCompanyParentAllowed(
+        array $parentRow, string $parentMod, PermissionContext $context, PermissionGuard $guard, string $prefix,
     ): bool {
         $isCompanyScoped = TierAccessPolicy::hasCompanyIsolationForContext($context)
             || ($prefix !== '' && TierAccessPolicy::hasCompanyIsolationForPrefix($prefix));
@@ -95,10 +112,7 @@ final readonly class KanbanScopeSqlBuilder
      * @return array{0: string, 1: array<string, mixed>}
      */
     public function buildWhereClause(
-        string $table,
-        array $tableCols,
-        array $boardScope,
-        ?EngineViewScopeDto $viewScope = null,
+        string $table, array $tableCols, array $boardScope, ?EngineViewScopeDto $viewScope = null,
     ): array {
         /** @var ?PermissionContext $ctx */
         $ctx = $boardScope['context'] ?? null;
@@ -124,16 +138,9 @@ final readonly class KanbanScopeSqlBuilder
         return [implode(' AND ', $whereParts !== [] ? $whereParts : ['1 = 1']), $params];
     }
 
-    /**
-     * Checks whether `$fieldKey` is a declared groupable field (picklist, status, select, or owner) in the active tier.
-     *
-     * @param array<string, mixed> $kanbanConfig
-     */
+    /** @param array<string, mixed> $kanbanConfig */
     public function isDeclaredGroupableField(
-        string $prefix,
-        int $moduleId,
-        string $fieldKey,
-        array $kanbanConfig = [],
+        string $prefix, int $moduleId, string $fieldKey, array $kanbanConfig = [],
     ): bool {
         if (!SqlIdentifierValidator::isValid($fieldKey)) {
             return false;
@@ -150,62 +157,19 @@ final readonly class KanbanScopeSqlBuilder
 
     private function queryDeclaredGroupableField(string $prefix, int $moduleId, string $fieldKey): bool
     {
-        $fldTable = $prefix . 'core_field_records';
-        $cols = ($moduleId > 0 && SqlIdentifierValidator::isValid($fldTable))
-            ? SqlTableSchemaHelper::getTableColumns($this->pdo, $fldTable)
-            : [];
-        $select = array_values(array_filter(
-            ['picklist_id', 'uitype_id', 'is_encrypted'],
-            static fn(string $c): bool => isset($cols[$c])
-        ));
-        if (!isset($cols['module_id'], $cols['field_key']) || $select === []) {
-            return false;
-        }
-        try {
-            $colSql = implode(', ', array_map(static fn(string $c): string => "`{$c}`", $select));
-            $stmt = $this->pdo->prepare(
-                "SELECT {$colSql} FROM " . SqlIdentifierValidator::quote($fldTable)
-                . ' WHERE `module_id` = :mid AND `field_key` = :fk LIMIT 1'
-            );
-            $stmt->execute([':mid' => $moduleId, ':fk' => $fieldKey]);
-            $row = $stmt->fetch(PDO::FETCH_ASSOC);
-            $uiId = is_array($row) ? (int) ($row['uitype_id'] ?? 0) : 0;
+        $row = $this->repository->findDeclaredFieldGroupingMeta($prefix, $moduleId, $fieldKey);
+        $uiId = is_array($row) ? (int) ($row['uitype_id'] ?? 0) : 0;
 
-            return is_array($row)
-                && empty($row['is_encrypted'])
-                && !\App\Core\Engine\Domain\Policy\SecretUiTypePolicy::isSecretUiTypeId($uiId)
-                && ((int) ($row['picklist_id'] ?? 0) > 0 || in_array($uiId, self::GROUPABLE_UITYPE_IDS, true));
-        } catch (PDOException $e) {
-            error_log('[KanbanScopeSqlBuilder::isDeclaredGroupableField] ' . $e->getMessage());
-
-            return false;
-        }
+        return is_array($row)
+            && empty($row['is_encrypted'])
+            && !SecretUiTypePolicy::isSecretUiTypeId($uiId)
+            && ((int) ($row['picklist_id'] ?? 0) > 0 || in_array($uiId, self::GROUPABLE_UITYPE_IDS, true));
     }
 
     /** Resolves picklist ID for a custom `group_by` column in the active tier. */
     public function resolveFieldPicklistId(string $prefix, int $moduleId, string $fieldKey): int
     {
-        $fldTable = $prefix . 'core_field_records';
-        if (
-            $moduleId <= 0
-            || !SqlIdentifierValidator::isValid($fldTable)
-            || SqlTableSchemaHelper::getTableColumns($this->pdo, $fldTable) === []
-        ) {
-            return 0;
-        }
-        try {
-            $stmt = $this->pdo->prepare(
-                'SELECT `picklist_id` FROM ' . SqlIdentifierValidator::quote($fldTable)
-                . ' WHERE `module_id` = :mid AND `field_key` = :fk LIMIT 1'
-            );
-            $stmt->execute([':mid' => $moduleId, ':fk' => $fieldKey]);
-
-            return (int) $stmt->fetchColumn();
-        } catch (PDOException $e) {
-            error_log('[KanbanScopeSqlBuilder::resolveFieldPicklistId] ' . $e->getMessage());
-
-            return 0;
-        }
+        return $this->repository->resolveFieldPicklistId($prefix, $moduleId, $fieldKey);
     }
 
     /** @param array<string, mixed> $tableCols @param list<string> $whereParts @param array<string, mixed> $params */
@@ -276,7 +240,7 @@ final readonly class KanbanScopeSqlBuilder
             $prefix . "rel_{$targetMod}_{$parentMod}_records",
         ];
         foreach ($candidates as $relTable) {
-            $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $relTable);
+            $cols = $this->pdo !== null ? SqlTableSchemaHelper::getTableColumns($this->pdo, $relTable) : [];
             if (isset($cols[$pFk], $cols[$tFk])) {
                 $params[':kb_mm_pid'] = $parentId;
                 $sa = isset($cols['special_access']) ? ' AND `special_access` = 1' : '';
@@ -296,11 +260,10 @@ final readonly class KanbanScopeSqlBuilder
         PermissionContext $ctx, PermissionGuard $guard, array &$whereParts, array &$params,
     ): void {
         $tblPrefix = TierRegistry::extractTablePrefix(strtolower($table))
-            ?? (preg_match('/^([a-z0-9]{1,8}_)(?:mod|core|rel)_/i', trim($table), $m) === 1 ? strtolower($m[1]) : null)
             ?? ($this->tablePrefix !== '' ? $this->tablePrefix : null);
         $isHd = TierAccessPolicy::hasCompanyIsolationForContext($ctx)
             || ($tblPrefix !== null && TierAccessPolicy::hasCompanyIsolationForPrefix($tblPrefix));
-        $tCol = $isHd ? \App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy::tenantColumn(
+        $tCol = $isHd ? CompanyIsolationKeyPolicy::tenantColumn(
             $modName, $tableCols === [] || isset($tableCols['company_id'])
         ) : null;
         if ($tCol === null || $guard->canView($ctx, 'all_companies', $modName)) {
@@ -352,8 +315,10 @@ final readonly class KanbanScopeSqlBuilder
             }
             $ownerParts[] = "(`r`.`owner_type` = 'structure' AND `r`.`owner` IN (" . implode(', ', $stPh) . '))';
         }
-        $coOwnerPart = (new CoOwnerClauseBuilder($this->pdo))
-            ->buildTablePredicate($modMeta, 'r', 'kb_co', $ctx->actorUserId, $params);
+        $coOwnerPart = $this->pdo !== null
+            ? (new CoOwnerClauseBuilder($this->pdo))
+                ->buildTablePredicate($modMeta, 'r', 'kb_co', $ctx->actorUserId, $params)
+            : null;
         if ($coOwnerPart !== null) {
             $ownerParts[] = $coOwnerPart;
         }
@@ -362,36 +327,11 @@ final readonly class KanbanScopeSqlBuilder
 
     private function canRunSecurityFilterSubqueries(string $table): bool
     {
-        if ((string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite') {
+        if ($this->pdo === null || (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite') {
             return true;
         }
-        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($table))) ?? $this->tablePrefix;
+        $prefix = TierRegistry::extractTablePrefix(strtolower($table)) ?? $this->tablePrefix;
 
         return SqlTableSchemaHelper::getTableColumns($this->pdo, $prefix . 'core_access_user_owners') !== [];
-    }
-
-    private function resolveModuleTableInTier(string $prefix, string $moduleName): ?string
-    {
-        $modTable = $prefix . 'core_module_records';
-        if (SqlTableSchemaHelper::getTableColumns($this->pdo, $modTable) !== []) {
-            try {
-                $stmt = $this->pdo->prepare(
-                    'SELECT `table_name` FROM ' . SqlIdentifierValidator::quote($modTable)
-                    . ' WHERE `name` = :m LIMIT 1'
-                );
-                $stmt->execute([':m' => $moduleName]);
-                $mapped = trim((string) $stmt->fetchColumn());
-                if ($mapped !== '' && str_starts_with($mapped, $prefix)
-                    && SqlTableSchemaHelper::getTableColumns($this->pdo, $mapped) !== []
-                ) {
-                    return $mapped;
-                }
-            } catch (PDOException $e) {
-                error_log('[KanbanScopeSqlBuilder::resolveModuleTableInTier] ' . $e->getMessage());
-            }
-        }
-        $candidate = $prefix . 'mod_' . $moduleName . '_records';
-
-        return SqlTableSchemaHelper::getTableColumns($this->pdo, $candidate) !== [] ? $candidate : null;
     }
 }

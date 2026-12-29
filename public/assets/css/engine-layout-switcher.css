@@ -43,23 +43,23 @@
 }
 
 .engine-record-gridstack .grid-stack-item-content {
-    background-color: var(--tblr-card-bg, #ffffff);
+    background-color: var(--tblr-card-bg);
     border-radius: var(--tblr-border-radius, 8px);
-    border: 1px solid var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.08));
+    border: 1px solid var(--tblr-border-color-translucent);
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
     overflow: hidden;
 }
 
 [data-bs-theme="dark"] .engine-record-gridstack .grid-stack-item-content {
-    background-color: #1e293b;
+    background-color: var(--tblr-bg-surface);
     border-color: rgba(255, 255, 255, 0.1);
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
 }
 
 .engine-record-gridstack :is(.grid-stack-item-content, form) > .card-header,
 .engine-record-gridstack .record-detail-card-header:not(.admin-security-tab-card .card-header) {
-    background-color: var(--tblr-bg-surface-tertiary, #f8fafc);
-    border-color: var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.08));
+    background-color: var(--tblr-bg-surface-tertiary);
+    border-color: var(--tblr-border-color-translucent);
     border-style: solid;
     border-width: 0 0 1px 0;
     min-height: 42px;
@@ -74,8 +74,8 @@
 }
 
 .engine-record-gridstack .extension-tabs-toolbar {
-    background-color: var(--tblr-bg-surface-tertiary, #f8fafc);
-    border-color: var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.08));
+    background-color: var(--tblr-bg-surface-tertiary);
+    border-color: var(--tblr-border-color-translucent);
     border-style: solid;
     border-width: 0 0 1px 0;
     min-height: 48px;
@@ -112,7 +112,7 @@
 .engine-record-gridstack .extension-tabs-toolbar .extension-nav-tabs .nav-link {
     height: 32px;
     line-height: 30px;
-    border: 1px solid #cbd5e1;
+    border: 1px solid var(--tblr-border-color);
     border-radius: 6px;
     padding: 0 0.75rem;
     margin: 0;
@@ -210,15 +210,15 @@
 }
 
 .engine-record-gridstack .engine-related-tab-header {
-    background-color: var(--tblr-bg-surface, #ffffff);
-    border-bottom: 1px solid var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.06));
+    background-color: var(--tblr-bg-surface);
+    border-bottom: 1px solid var(--tblr-border-color-translucent);
     border-top: none;
     border-left: none;
     border-right: none;
 }
 
 [data-bs-theme="dark"] .engine-record-gridstack .engine-related-tab-header {
-    background-color: #1e293b;
+    background-color: var(--tblr-bg-surface);
     border-bottom-color: rgba(255, 255, 255, 0.08);
 }
 
@@ -255,20 +255,20 @@
     flex-shrink: 0;
     margin-top: auto;
     position: relative;
-    z-index: 15;
-    background-color: var(--tblr-bg-surface-tertiary, #f8fafc);
-    border-top: 1px solid var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.08));
+    z-index: var(--am-z-sticky-cell);
+    background-color: var(--tblr-bg-surface-tertiary);
+    border-top: 1px solid var(--tblr-border-color-translucent);
 }
 
 [data-bs-theme="dark"] .engine-record-gridstack #item-widget-fields-summary .card-footer {
-    background-color: #1e293b;
+    background-color: var(--tblr-bg-surface-secondary);
     border-top-color: rgba(255, 255, 255, 0.1);
 }
 
 /* Widget Context Menu & Pinned State */
 .engine-widget-context-menu {
     min-width: 190px;
-    z-index: 1060;
+    z-index: var(--am-z-popover);
     box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.25);
 }
 
@@ -277,18 +277,13 @@
 }
 
 /* Stacking context: prevent table sticky headers from overlapping breadcrumbs and elevate open dropdowns */
-.engine-breadcrumbs-bar {
-    position: relative;
-    z-index: 20;
-}
-
 .engine-breadcrumbs-bar:has(.dropdown-menu.show, .dropdown.show) {
-    z-index: 1065;
+    z-index: calc(var(--am-z-popover) + 5);
 }
 
 .engine-record-gridstack thead.sticky-top,
 .admin-auth-history-table thead.sticky-top {
-    z-index: 5;
+    z-index: var(--am-z-raised);
 }
 
 /* Dragging & Resizing Interactions - Matching Dashboard Behavior */
@@ -331,7 +326,7 @@
 /* 4. Widget Selector Dropdown Menu */
 .engine-widget-selector-menu {
     min-width: 280px;
-    z-index: 1060;
+    z-index: var(--am-z-popover);
     box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.35), 0 8px 10px -6px rgba(0, 0, 0, 0.35);
 }
 
@@ -340,13 +335,13 @@
     border-radius: var(--tblr-border-radius, 6px);
 }
 .engine-widget-selector-item:hover {
-    background-color: var(--tblr-bg-surface-secondary, rgba(0, 0, 0, 0.04));
+    background-color: var(--tblr-bg-surface-secondary);
 }
 [data-bs-theme="dark"] .engine-widget-selector-item:hover {
     background-color: rgba(255, 255, 255, 0.08);
 }
 .engine-widget-selector-item .form-check-input { cursor: pointer; }
-.engine-record-gridstack .ui-resizable-handle { z-index: 100; }
+.engine-record-gridstack .ui-resizable-handle { z-index: var(--am-z-panel); }
 .engine-breadcrumb-view-slot .engine-view-mode-toggle { border-radius: var(--tblr-border-radius, 6px); }
 
 @media (max-width: 991.98px) {

@@ -6,17 +6,19 @@ SET NAMES utf8mb4;
 -- Universal Dashboard Widgets Catalog (Panel Tier 1)
 -- ============================================================================
 
-INSERT INTO `p_core_widget_records`
+INSERT INTO `t1_core_widget_records`
 (`id`, `name`, `label`, `category`, `handler_class`, `default_w`, `default_h`,
  `min_w`, `max_w`, `min_h`, `max_h`, `is_resizable`, `is_movable`, `is_active`, `is_system`,
  `target_tier`, `description`, `default_params`, `created_by`, `owner`)
 VALUES
 (1, 'current_calendar_events', 'Current events', 'list',
- 'App\\Modules\\Calendar\\Infrastructure\\Widget\\CurrentEventsWidgetRenderer', 6, 5, 4, 12, 3, 10, 1, 1, 1, 1,
+ 'App\\Modules\\Workspace\\Desk\\Calendar\\Infrastructure\\Widget\\CurrentEventsWidgetRenderer', 6, 5, 4, 12, 3, 10, 1,
+ 1, 1, 1,
  'all', 'Scheduled and ongoing meetings and tasks in the calendar',
  '{"icon":"bi bi-calendar-check","badge_class":"bg-primary text-white","default_active":true}', 1, 1),
 (2, 'overdue_calendar_events', 'Overdue events', 'list',
- 'App\\Modules\\Calendar\\Infrastructure\\Widget\\OverdueEventsWidgetRenderer', 6, 5, 4, 12, 3, 10, 1, 1, 1, 1,
+ 'App\\Modules\\Workspace\\Desk\\Calendar\\Infrastructure\\Widget\\OverdueEventsWidgetRenderer', 6, 5, 4, 12, 3, 10, 1,
+ 1, 1, 1,
  'all', 'Overdue tasks and events past their deadline',
  '{"icon":"bi bi-exclamation-triangle-fill","badge_class":"bg-danger text-white","default_active":true}', 1, 1),
 (7, 'custom_chart', 'Analytical Chart', 'chart',

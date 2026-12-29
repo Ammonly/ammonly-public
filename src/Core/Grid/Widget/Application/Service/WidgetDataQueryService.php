@@ -16,15 +16,15 @@ use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Model\WidgetMetadata;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Grid\Widget\Application\WidgetAggregationDataServiceInterface;
 use App\Core\Grid\Widget\Application\WidgetListQueryServiceInterface;
 use App\Core\Grid\Widget\Application\WidgetMapDataServiceInterface;
+use App\Core\Grid\Widget\Domain\Repository\WidgetCatalogAndLayoutRepositoryInterface;
+use App\Core\Grid\Widget\Infrastructure\Repository\SqlWidgetCatalogAndLayoutRepository;
 use App\Core\Grid\Widget\KpiSummaryWidgetRenderer;
 use App\Core\Grid\Widget\WidgetRegistryInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Admin\Administrator\Infrastructure\Repository\SqlAdminAuthStatisticsRepository;
+use App\Modules\Panel\Identity\Administrator\Infrastructure\Repository\SqlAdminAuthStatisticsRepository;
 use PDO;
 
 /**
@@ -36,12 +36,14 @@ final readonly class WidgetDataQueryService
 {
     private const string ERR_AUTH_AND_GUARD = 'Authentication and permission guard are required for widget queries.';
     private string $tablePrefix;
+    private ?PDO $pdo;
+    private WidgetCatalogAndLayoutRepositoryInterface $catalogRepository;
 
     public function __construct(
         private MetadataRepositoryInterface           $metadataRepository,
         private WidgetAggregationDataServiceInterface $aggregationService,
         private WidgetListQueryServiceInterface       $listQueryService,
-        private PDO                                   $pdo,
+        PDO|WidgetCatalogAndLayoutRepositoryInterface $pdo,
         private ?WidgetMapDataServiceInterface        $mapDataService = null,
         private ?PermissionGuard                      $guard = null,
         ?string                                       $tablePrefix = null,
@@ -49,6 +51,10 @@ final readonly class WidgetDataQueryService
     ) {
         $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->tablePrefix = SqlIdentifierValidator::assertIdentifier($resolvedPrefix, 'table_prefix');
+        $this->pdo = $pdo instanceof PDO ? $pdo : null;
+        $this->catalogRepository = $pdo instanceof WidgetCatalogAndLayoutRepositoryInterface
+            ? $pdo
+            : new SqlWidgetCatalogAndLayoutRepository($pdo);
     }
 
     public function assertPreviewPermission(array $data, PermissionContext $context): void
@@ -91,6 +97,9 @@ final readonly class WidgetDataQueryService
     /** @param array<string, mixed> $params */
     private function computeKpiPayload(array $params, PermissionContext $context): array
     {
+        if ($this->pdo === null) {
+            return [];
+        }
         $kpiRenderer = new KpiSummaryWidgetRenderer(
             $this->pdo,
             $this->metadataRepository,
@@ -158,29 +167,7 @@ final readonly class WidgetDataQueryService
      */
     private function fetchRelationWidgetRow(int $relationId): ?array
     {
-        $relTable = $this->tablePrefix . 'core_relation_grid_records';
-        $widgetTable = $this->tablePrefix . 'core_widget_records';
-        $relExtra = '';
-        foreach (['owner', 'is_private', 'is_shared', 'shared_with', 'special_access'] as $col) {
-            if (SqlTableSchemaHelper::hasColumn($this->pdo, $relTable, $col)) {
-                $relExtra .= ", r.`{$col}`";
-            }
-        }
-        $wSysCol = SqlTableSchemaHelper::hasColumn($this->pdo, $widgetTable, 'is_system')
-            ? ', w.`is_system`'
-            : '';
-        $stmt = $this->pdo->prepare("
-            SELECT r.`id`, r.`widget_params`{$relExtra}, w.`category`, w.`name` AS `widget_name`,
-                   w.`handler_class`{$wSysCol}
-            FROM `{$relTable}` r
-            LEFT JOIN `{$widgetTable}` w ON w.`id` = r.`widget_id`
-            WHERE r.`id` = :id
-            LIMIT 1
-        ");
-        $stmt->execute([':id' => $relationId]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        return is_array($row) ? $row : null;
+        return $this->catalogRepository->findRelationWidgetRow($this->tablePrefix, $relationId);
     }
 
     /** @param array<string, mixed> $row */
@@ -251,14 +238,14 @@ final readonly class WidgetDataQueryService
             }
             $defaultChartType = $isPasswordResets ? 'horizontal_bar' : 'bar';
             $regData = $this->computeViaRegistry($widgetName, $handlerClass, $params, $activeRange);
-            if ($regData === null) {
+            if ($regData === null && $this->pdo !== null) {
                 $repo = new SqlAdminAuthStatisticsRepository($this->pdo, $this->tablePrefix);
                 $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader());
                 $renderer = $isPasswordResets
-                    ? new \App\Modules\Admin\Administrator\Presentation\Widgets\PasswordResetsWidgetRenderer(
+                    ? new \App\Modules\Panel\Identity\Administrator\Presentation\Widgets\PasswordResetsWidgetRenderer(
                         $repo, $twig, $activeGuard
                     )
-                    : new \App\Modules\Admin\Administrator\Presentation\Widgets\FailedLoginsWidgetRenderer(
+                    : new \App\Modules\Panel\Identity\Administrator\Presentation\Widgets\FailedLoginsWidgetRenderer(
                         $repo, $twig, $activeGuard
                     );
                 $regData = $renderer->computeData($params, $activeRange);
@@ -309,42 +296,14 @@ final readonly class WidgetDataQueryService
      */
     private function mergeUserPreferences(int $relationId, array $params, PermissionContext $context): array
     {
-        if ($context->actorUserId <= 0) {
-            return $params;
-        }
-
-        try {
-            $actorTier = AppTier::tryFromTierId($context->actorTierId);
-            $dataTier = AppTier::tryFromPrefix($this->tablePrefix);
-            $isCrossTier = $actorTier !== null && $dataTier !== null && $actorTier !== $dataTier
-                && \App\Core\Tier\Application\Service\LocalHostingTierResolver::isLocallyHosted(
-                    $actorTier, $this->pdo, 'core_user_preference_records'
-                );
-            $prefPdo = $this->pdo;
-            $prefTable = ($isCrossTier ? $actorTier->prefix() : $this->tablePrefix) . 'core_user_preference_records';
-            $sql = "SELECT `preference_value` FROM `{$prefTable}` "
-                . "WHERE `user_id` = :user_id AND `preference_key` IN ('grid_widgets_layout', 'grid_layout') ";
-            $bindings = [':user_id' => $context->actorUserId];
-            if ($isCrossTier) {
-                $cols = SqlTableSchemaHelper::getTableColumns($prefPdo, $prefTable);
-                if (isset($cols['module_name'])) {
-                    $sql .= 'AND `module_name` LIKE :tier_mod_prefix ';
-                    $bindings[':tier_mod_prefix'] = $dataTier->value . ':%';
-                }
-            }
-            $sql .= 'ORDER BY `id` DESC LIMIT 1';
-            $userPrefStmt = $prefPdo->prepare($sql);
-            $userPrefStmt->execute($bindings);
-            $prefRow = $userPrefStmt->fetch(PDO::FETCH_ASSOC);
-            if ($prefRow && !empty($prefRow['preference_value'])) {
-                $prefVal = json_decode((string) $prefRow['preference_value'], true);
-                $override = $prefVal['widget_params'][$relationId] ?? null;
-                if (is_array($override)) {
-                    return array_merge($params, $this->sanitizePreferenceOverride($override, $context));
-                }
-            }
-        } catch (\Exception $e) {
-            error_log($e->getMessage());
+        $override = $this->catalogRepository->findUserLayoutPreferenceOverride(
+            $this->tablePrefix,
+            $context->actorTierId,
+            $context->actorUserId,
+            $relationId
+        );
+        if (is_array($override)) {
+            return array_merge($params, $this->sanitizePreferenceOverride($override, $context));
         }
 
         return $params;

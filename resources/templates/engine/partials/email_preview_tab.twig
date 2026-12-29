@@ -19,7 +19,7 @@
                 {{ 'Email message preview'|trans }}
             </span>
             <span class="badge bg-purple-lt text-purple ms-1">
-                {{ record.language_code|default('pl')|upper }}
+                {{ record.language_code|default(current_locale|default('en'))|upper }}
             </span>
         </div>
 

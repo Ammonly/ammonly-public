@@ -8,12 +8,15 @@ namespace App\Core\Updater\Domain\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
+
 /**
  * Generates and verifies unique Windows 11-inspired 25-character tier installation serial numbers (`5x5` blocks).
  *
- * Format: `AMN<T>X-XXXXX-XXXXX-XXXXX-XXXXC` (29 chars with hyphens), where `<T>` encodes the installed tier
- * (`P` = Panel, `H` = Helpdesk, `C` = CRM, `S` = Shop) over an unambiguous 32-character alphabet (excluding
- * `0`, `O`, `1`, `I`), followed by 19 CSPRNG+timestamp symbols (95 bits) and a 2-char HMAC-SHA256 check code.
+ * Encodes built-in tiers (`1 => P`, `2 => W`, `3 => C`) in single-character format and arbitrary tiers
+ * (`id >= 4`, up to `32,767`, including `10`, `100`, `10000`) via `'T'` + 3 Base32 tier-ID symbols,
+ * followed by CSPRNG+timestamp entropy symbols and a 2-char HMAC-SHA256 check code.
  *
  * @package App\Core\Updater\Domain\Service
  */
@@ -25,24 +28,24 @@ final readonly class SystemSerialNumberGenerator
 
     private const string CHECKSUM_CONTEXT = 'AMMONLY-SYSTEM-SERIAL-V1';
     private const string CANONICAL_REGEX = '/\AAMN[2-9A-HJ-NP-Z]{2}(?:-[2-9A-HJ-NP-Z]{5}){4}\z/';
+    private const int MAX_EXTENDED_TIER_ID = 32767;
 
     /**
      * Generates a cryptographically unique, tier-aware checksummed `5x5` installation serial number.
-     *
-     * @param string|null $tierProfile Optional tier profile (`panel`, `helpdesk`, `crm`, `shop`) or prefix.
-     * @param int|null    $timestampMs Optional UNIX timestamp in milliseconds for deterministic clock mixing.
      */
     public function generate(?string $tierProfile = null, ?int $timestampMs = null): string
     {
-        $tierChar = $this->resolveTierCodeChar($tierProfile);
+        $tierId = $this->resolveTierId($tierProfile);
+        $tierHeader = $this->encodeTierHeader($tierId);
         $clockMs = $timestampMs ?? (int) round(microtime(true) * 1000);
         $randomBytes = random_bytes(16);
 
         $clockBytes = pack('N', $clockMs & 0xFFFFFFFF);
         $entropyPool = ($clockBytes ^ substr($randomBytes, 0, 4)) . substr($randomBytes, 4);
 
-        $body19 = substr($this->encodeTwentyBase32Chars($entropyPool), 0, 19);
-        $payload23 = self::PREFIX . $tierChar . $body19;
+        $entropyLen = 20 - strlen($tierHeader);
+        $body = substr($this->encodeTwentyBase32Chars($entropyPool), 0, $entropyLen);
+        $payload23 = self::PREFIX . $tierHeader . $body;
         $check2 = $this->computeTwoCharChecksum($payload23);
         $raw25 = $payload23 . $check2;
 
@@ -68,33 +71,76 @@ final readonly class SystemSerialNumberGenerator
     }
 
     /**
-     * Extracts the tier profile (`panel`, `helpdesk`, `crm`, `shop`) encoded in a valid serial number, if recognized.
+     * Extracts the tier slug (`panel`, `workspace`, `cms`, or custom tier `id = 4..32767`) encoded in a valid serial.
      */
     public function resolveTierFromSerial(string $serial): ?string
     {
         if (!$this->isValid($serial)) {
             return null;
         }
+        $compact = str_replace('-', '', strtoupper(trim($serial)));
+        $tag = $compact[3] ?? '';
+        if ($tag === 'T') {
+            $decodedId = $this->decodeThreeCharBase32Int(substr($compact, 4, 3));
 
-        return match (strtoupper(trim($serial))[3] ?? '') {
-            'P'     => 'panel',
-            'H'     => 'helpdesk',
-            'C'     => 'crm',
-            'S'     => 'shop',
+            return $decodedId >= 1 ? (TierRegistry::findById($decodedId)->name ?? ('t' . $decodedId)) : null;
+        }
+
+        return match ($tag) {
+            'P'     => TierRegistry::findById(1)->name ?? 'panel',
+            'W'     => TierRegistry::findById(2)->name ?? 'workspace',
+            'C'     => TierRegistry::findById(3)->name ?? 'cms',
             default => null,
         };
     }
 
-    private function resolveTierCodeChar(?string $tierOrPrefix): string
+    private function resolveTierId(?string $tierOrPrefix): int
     {
-        $norm = strtolower(rtrim(trim((string) $tierOrPrefix), '_'));
+        $raw = strtolower(trim((string) $tierOrPrefix));
+        $fallback = AppTier::controlPlane()->tierId();
+        if ($raw === '') {
+            return $fallback;
+        }
+        $byProfile = AppTier::tryFromProfile($raw) ?? AppTier::tryFromPrefix($raw);
+        if ($byProfile !== null) {
+            return $byProfile->tierId();
+        }
 
-        return match ($norm) {
-            'h', 'helpdesk' => 'H',
-            'c', 'crm'      => 'C',
-            's', 'shop'     => 'S',
-            default         => 'P',
+        return preg_match('/^t?([1-9]\d*)_?$/', $raw, $m) === 1 ? (int) $m[1] : $fallback;
+    }
+
+    private function encodeTierHeader(int $tierId): string
+    {
+        return match ($tierId) {
+            1       => 'P',
+            2       => 'W',
+            3       => 'C',
+            default => 'T' . $this->encodeThreeCharBase32Int(min(self::MAX_EXTENDED_TIER_ID, max(1, $tierId))),
         };
+    }
+
+    private function encodeThreeCharBase32Int(int $value): string
+    {
+        $alphabet = self::ALPHABET;
+
+        return $alphabet[($value >> 10) & 0x1F]
+            . $alphabet[($value >> 5) & 0x1F]
+            . $alphabet[$value & 0x1F];
+    }
+
+    private function decodeThreeCharBase32Int(string $chars): int
+    {
+        if (strlen($chars) !== 3) {
+            return 0;
+        }
+        $p0 = strpos(self::ALPHABET, $chars[0]);
+        $p1 = strpos(self::ALPHABET, $chars[1]);
+        $p2 = strpos(self::ALPHABET, $chars[2]);
+        if ($p0 === false || $p1 === false || $p2 === false) {
+            return 0;
+        }
+
+        return ($p0 << 10) | ($p1 << 5) | $p2;
     }
 
     private function encodeTwentyBase32Chars(string $bytes16): string

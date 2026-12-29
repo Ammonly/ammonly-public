@@ -30,11 +30,12 @@
         is_system: ""
     };
 
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+    const escapeHtml = (val) => {
+        if (globalThis.AmmonlyUtils?.escapeHtml) return globalThis.AmmonlyUtils.escapeHtml(val);
+        const box = { innerHTML: "" };
+        globalThis.AmmonlyDom.setChildren(box, [String(val ?? "")]);
+        return box.innerHTML;
+    };
 
     function bindColumnFilters(onFilterApply) {
         const filterInputs = document.querySelectorAll(".module-field-col-filter");
@@ -152,7 +153,7 @@
         const headerTr = document.createElement("tr");
         headerTr.className = "table-section-group-header bg-body-tertiary fw-semibold text-secondary";
         headerTr.dataset.sectionId = sectionId;
-        headerTr.innerHTML = `
+        globalThis.AmmonlyDom.setSanitizedHtml(headerTr, `
             <td colspan="10" class="py-2 px-3 border-top border-bottom">
                 <div class="d-flex align-items-center justify-content-between">
                     <div class="d-flex align-items-center gap-2">
@@ -165,7 +166,7 @@
                     <span class="small text-secondary fw-normal">${rightHtml}</span>
                 </div>
             </td>
-        `;
+        `);
         return headerTr;
     }
 
@@ -272,8 +273,7 @@
                     const csrfToken = getCsrfTokenFn ? getCsrfTokenFn() : "";
                     const headers = {
                         "Content-Type": "application/json",
-                        "Accept": "application/json",
-                        "X-Requested-With": "XMLHttpRequest"
+                        "Accept": "application/json"
                     };
                     if (csrfToken) {
                         headers["X-CSRF-Token"] = csrfToken;

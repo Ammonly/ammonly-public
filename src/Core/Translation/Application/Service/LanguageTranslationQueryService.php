@@ -12,7 +12,9 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Tier\Application\Service\Contract\TierStoragePathResolverInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Application\Service\TierStoragePathResolver;
+use App\Core\Translation\Domain\Repository\LanguageLookupRepositoryInterface;
 use App\Core\Translation\Domain\Security\TranslationSecurityValidator;
+use App\Core\Translation\Infrastructure\Repository\SqlLanguageLookupRepository;
 use App\Core\Translation\Infrastructure\Storage\SafeTranslationFileStorage;
 use PDO;
 
@@ -31,9 +33,10 @@ final class LanguageTranslationQueryService
     private readonly string $overridesDir;
     private readonly string $modulesBasePath;
     private readonly SafeTranslationFileStorage $fileStorage;
+    private readonly LanguageLookupRepositoryInterface $languageLookupRepository;
 
     public function __construct(
-        private readonly PDO $pdo,
+        PDO|LanguageLookupRepositoryInterface $pdo,
         ?string $tablePrefix = null,
         ?string $translationsDir = null,
         ?string $overridesDir = null,
@@ -43,6 +46,9 @@ final class LanguageTranslationQueryService
     ) {
         $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->tablePrefix = SqlIdentifierValidator::assertIdentifier($resolvedPrefix, 'table_prefix');
+        $this->languageLookupRepository = $pdo instanceof PDO
+            ? new SqlLanguageLookupRepository($pdo, $this->tablePrefix)
+            : $pdo;
         $root = dirname(__DIR__, 5);
         $resolver = $tierStorageResolver ?? new TierStoragePathResolver();
 
@@ -54,14 +60,11 @@ final class LanguageTranslationQueryService
 
     public function findLanguage(int $id): ?array
     {
-        $table = SqlIdentifierValidator::quote($this->tablePrefix . 'core_language_records');
-        $sql = 'SELECT `id`, `code`, `name`, `native_name`, `flag_icon`, `is_default`, `is_active` '
-            . "FROM {$table} WHERE `id` = :id LIMIT 1";
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([':id' => $id]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if ($id <= 0) {
+            return null;
+        }
 
-        return is_array($row) ? $row : null;
+        return $this->languageLookupRepository->findLanguageRow($id);
     }
 
     public function findSource(int $id): ?array
@@ -135,6 +138,7 @@ final class LanguageTranslationQueryService
             "{$this->translationsDir}/en/*.php",
             "{$this->translationsDir}/pl/*.php",
             "{$this->overridesDir}/*/*.php",
+            "{$this->modulesBasePath}/*/*/*/Resources/translations/*/*.php",
             "{$this->modulesBasePath}/*/*/Resources/translations/*/*.php",
             "{$this->modulesBasePath}/*/Resources/translations/*/*.php",
         ];
@@ -316,10 +320,11 @@ final class LanguageTranslationQueryService
         TranslationSecurityValidator::assertValidLocale($locale);
         TranslationSecurityValidator::assertValidCategory($category);
 
+        $f0 = glob("{$this->modulesBasePath}/*/*/*/Resources/translations/{$locale}/{$category}.php") ?: [];
         $f1 = glob("{$this->modulesBasePath}/*/*/Resources/translations/{$locale}/{$category}.php") ?: [];
         $f2 = glob("{$this->modulesBasePath}/*/Resources/translations/{$locale}/{$category}.php") ?: [];
 
-        return array_values(array_unique([...$f1, ...$f2]));
+        return array_values(array_unique([...$f0, ...$f1, ...$f2]));
     }
 
     public static function clearFileCache(): void

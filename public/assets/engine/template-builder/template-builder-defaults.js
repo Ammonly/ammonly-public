@@ -59,7 +59,7 @@
             x: 0,
             y: 5,
             props: {
-                currency: "PLN",
+                currency: "",
                 show_tax_breakdown: true,
                 show_summary: true,
             },
@@ -101,7 +101,7 @@
             props: {
                 get title() { return __t("Data Table"); },
                 show_summary: true,
-                currency: "PLN",
+                currency: "",
             },
         },
     ];

@@ -126,6 +126,7 @@ final readonly class SystemOwnershipFieldProvisioner
             'fields_table'    => $fieldsTable,
             'policy_table'    => $hasPolicyTable ? $policyTable : null,
             'tier_id'         => $tierId,
+            'policy_flags'    => self::resolvePolicyFlags($tier),
             'users_table'     => $tier->usersTable(),
             'users_module'    => $tier->usersModuleName(),
             'driver'          => $driver,
@@ -138,7 +139,8 @@ final readonly class SystemOwnershipFieldProvisioner
      * @param list<array<string, mixed>>         $modules
      * @param array<string, array<string, bool>> $schemaMap
      * @param array{
-     *     fields_table: string, policy_table: ?string, tier_id: int, users_table: string,
+     *     fields_table: string, policy_table: ?string, tier_id: int,
+     *     policy_flags: array{0: int, 1: int, 2: int}, users_table: string,
      *     users_module: string, driver: string,
      *     existing_fields: array<int, array<string, bool>>, section_map: array<int, int>
      * } $ctx
@@ -147,7 +149,7 @@ final readonly class SystemOwnershipFieldProvisioner
         PDO $pdo, array $modules, array $schemaMap, array $ctx
     ): int {
         $specs = self::buildOwnershipFieldSpecs($ctx['users_table'], $ctx['users_module']);
-        $policyFlags = self::resolvePolicyFlags($ctx['tier_id']);
+        $policyFlags = $ctx['policy_flags'];
         $existingFields = $ctx['existing_fields'];
 
         $count = 0;
@@ -197,13 +199,16 @@ final readonly class SystemOwnershipFieldProvisioner
     }
 
     /** @return array{0: int, 1: int, 2: int} */
-    private static function resolvePolicyFlags(int $tierId): array
+    private static function resolvePolicyFlags(AppTier $tier): array
     {
-        return match ($tierId) {
-            1 => [1, 1, 0],
-            3 => [1, 1, 1],
-            default => [1, 0, 1],
-        };
+        if ($tier->isControlPlane()) {
+            return [1, 1, 0];
+        }
+        if ($tier->isWorkloadTier() && !$tier->descriptor()->exposesGuestPlane()) {
+            return [1, 1, 1];
+        }
+
+        return [1, 0, 1];
     }
 
     /**
@@ -325,7 +330,7 @@ final readonly class SystemOwnershipFieldProvisioner
     private static function ensureSiblingTierOwnershipColumns(
         PDO $pdo, string $prefix, string $tableName, string $driver, array &$schemaMap
     ): void {
-        if ($prefix !== AppTier::panel()->prefix() || TierRegistry::extractTablePrefix($tableName) !== $prefix) {
+        if ($prefix !== AppTier::controlPlane()->prefix() || TierRegistry::extractTablePrefix($tableName) !== $prefix) {
             return;
         }
         foreach (TierRegistry::workloadPrefixes() as $siblingPfx) {

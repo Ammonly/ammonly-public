@@ -12,17 +12,17 @@
         "primary", "secondary", "success", "danger", "warning", "info", "indigo", "azure", "purple", "teal",
     ]);
     const el = (tag, props) => Object.assign(document.createElement(tag), props);
-    const escapeHtml = (v) => globalThis.AmmonlyUtils?.escapeHtml?.(v)
-        ?? String(v ?? "").replace(/[&<>"']/g, (c) => ({
-            "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;",
-        }[c]));
+    const setIconText = (targetEl, iconCls, labelText, sep = "") => {
+        const dom = globalThis.AmmonlyDom;
+        dom.setChildren(targetEl, [dom.icon(iconCls), `${sep}${labelText}`]);
+        return targetEl;
+    };
     function pickDisplay(val, key, record) {
         const d = record && key ? (record[`${key}_display`] ?? record[`${key}_label`]) : undefined;
         return d !== undefined && d !== null && d !== "" ? d : val;
     }
     function resolvePolymorphicTarget(val, key, record) {
-        let targetModule = record?.[key + "_module"] || "";
-        let targetId = record?.[key + "_id"] ?? null;
+        let [targetModule, targetId] = [record?.[key + "_module"] || "", record?.[key + "_id"] ?? null];
         if ((!targetModule || !targetId) && typeof val === "string" && val.includes(":")) {
             [targetModule, targetId] = val.split(":");
         }
@@ -32,15 +32,9 @@
     }
     function buildSafeEntityHref(modStr, idStr) {
         if (!/^[a-z0-9_-]+$/i.test(modStr) || !/^\d+$/.test(idStr)) return "#";
-        const rawHref = `/${modStr}/${idStr}`;
-        const base = document.body?.dataset?.basePath || "";
-        const prefixed = globalThis.AmmonlyUtils?.prefixPath?.(rawHref)
-            ?? (base && !rawHref.startsWith(`${base}/`) ? `${base}${rawHref}` : rawHref);
-        return sanitizeRelationHref(prefixed);
-    }
-    function sanitizeRelationHref(prefixedHref) {
-        return globalThis.AmmonlySafeRedirector?.sanitizeUrl?.(prefixedHref, "#")
-            ?? (/^\/(?![/\\])[^\u0000-\u001F\u007F\\]*$/.test(prefixedHref) ? prefixedHref : "#");
+        const prefixed = globalThis.AmmonlyUtils.prefixPath(`/${modStr}/${idStr}`);
+        return globalThis.AmmonlySafeRedirector?.sanitizeUrl?.(prefixed, "#")
+            ?? (/^\/(?![/\\])[^\u0000-\u001F\u007F\\]*$/.test(prefixed) ? prefixed : "#");
     }
     function formatValue(val) {
         if (val === null || val === undefined) return "";
@@ -92,10 +86,9 @@
                 const span = el("span", {
                     className: "badge bg-danger-subtle text-danger font-monospace text-truncate d-inline-block mw-100",
                     title: str,
-                    innerHTML: `<i class="bi bi-exclamation-triangle-fill me-1"></i>${escapeHtml(str.slice(0, 65))}`,
                 });
                 span.style.maxWidth = "280px";
-                return span;
+                return setIconText(span, "bi bi-exclamation-triangle-fill me-1", str.slice(0, 65));
             }
             return str.length > 80
                 ? el("span", { title: str, textContent: str.slice(0, 77) + "..." }) : document.createTextNode(str);
@@ -131,27 +124,24 @@
         datetime_picker: function (val, key, record) {
             const str = formatValue(pickDisplay(val, key, record)).trim();
             if (str === "") return document.createTextNode("-");
+            const cls = "text-nowrap d-inline-flex align-items-center gap-1 font-monospace fs-7";
             if (str.startsWith("<time") && str.endsWith("</time>")) {
                 try {
-                    const t = new DOMParser().parseFromString(str, "text/html").body.querySelector("time");
+                    const tmp = document.createElement("div");
+                    globalThis.AmmonlyDom.setRichHtml(tmp, str);
+                    const t = tmp.querySelector?.("time");
                     if (t) {
-                        const w = el("span", {
-                            className: "text-nowrap d-inline-flex align-items-center gap-1 font-monospace fs-7",
-                        });
-                        const ic = el("i", { className: "bi bi-clock text-secondary small" });
-                        ic.setAttribute("aria-hidden", "true");
                         const st = el("time", { textContent: t.textContent || "" });
                         if (t.getAttribute("datetime")) st.setAttribute("datetime", t.getAttribute("datetime"));
-                        w.append(ic, document.createTextNode(" "), st);
+                        const w = el("span", { className: cls });
+                        w.append(globalThis.AmmonlyDom.icon("bi bi-clock text-secondary small"), " ", st);
                         return w;
                     }
                 } catch (err) { globalThis.AmmonlyDebug?.(err); }
             }
-            const trimmedTs = escapeHtml(str.replace(/\.\d{1,6}$/, ""));
-            return el("span", {
-                className: "text-nowrap d-inline-flex align-items-center gap-1 font-monospace fs-7",
-                innerHTML: `<i class="bi bi-clock text-secondary small"></i> ${trimmedTs}`,
-            });
+            return setIconText(
+                el("span", { className: cls }), "bi bi-clock text-secondary small", str.replace(/\.\d{1,6}$/, ""), " "
+            );
         },
         json_display: function (val) {
             const str = formatValue(val).trim();
@@ -187,11 +177,13 @@
                 span.append(dot, document.createTextNode(raw.toUpperCase()));
                 return span;
             }
-            const safe = escapeHtml(raw);
-            span.className = `badge bg-${safe}-subtle text-${safe} border border-${safe}-subtle `
+            const safeTone = SAFE_COLORS.has(raw) ? raw : "primary";
+            span.className = `badge bg-${safeTone}-subtle text-${safeTone} border border-${safeTone}-subtle `
                 + "d-inline-flex align-items-center gap-1.5 px-2 py-0.5";
-            span.innerHTML = `<span class="rounded-circle d-inline-block bg-${safe}" style="width:8px;height:8px;">`
-                + `</span><span class="text-capitalize">${safe}</span>`;
+            const dot = el("span", { className: `rounded-circle d-inline-block bg-${safeTone}` });
+            Object.assign(dot.style, { width: "8px", height: "8px" });
+            const labelSpan = el("span", { className: "text-capitalize", textContent: raw });
+            globalThis.AmmonlyDom.setChildren(span, [dot, labelSpan]);
             return span;
         },
         multi_image: function (val) {
@@ -201,9 +193,8 @@
                 catch (err) { globalThis.AmmonlyDebug?.(err); }
             }
             if (items.length === 0) return document.createTextNode("-");
-            const first = items[0] || {};
+            const [first, c] = [items[0] || {}, el("div", { className: "d-inline-flex align-items-center gap-1.5" })];
             const src = first.thumb || first.path || "";
-            const c = el("div", { className: "d-inline-flex align-items-center gap-1.5" });
             if (src) {
                 const img = el("img", {
                     src, alt: first.name || "Photo", loading: "lazy",
@@ -258,20 +249,19 @@
         favorite: function (val, _key, record, _relModule, moduleName) {
             const isFav = Boolean(val == 1 || val === true || record?.is_favorite == 1);
             return createToggleButton(record, moduleName, "btn-ghost-warning js-grid-toggle-favorite", "isFavorite",
-                isFav, isFav ? __t("Remove from favorites") : __t("Add to favorites"),
+                isFav, __t(isFav ? "Remove from favorites" : "Add to favorites"),
                 isFav ? "bi-star-fill text-warning" : "bi-star text-secondary opacity-50");
         },
         pin: function (val, _key, record, _relModule, moduleName) {
             const isPin = Boolean(val == 1 || val === true || record?.is_pinned == 1);
             return createToggleButton(record, moduleName, "btn-ghost-danger js-grid-toggle-pin", "isPinned",
-                isPin, isPin ? __t("Unpin record") : __t("Pin record"),
+                isPin, __t(isPin ? "Unpin record" : "Pin record"),
                 isPin ? "bi-pin-angle-fill text-danger" : "bi-pin-angle text-secondary opacity-50");
         },
         relation_polymorphic: function (val, key, record, _relModule, _moduleName, canViewRel) {
             const isUnlinked = Boolean(record?.[key + "_unlinked"]);
-            if (isUnlinked && !(record?.[key + "_display"] ?? record?.[key + "_label"])) {
-                return document.createTextNode("-");
-            }
+            const hasDisp = Boolean(record?.[key + "_display"] ?? record?.[key + "_label"]);
+            if (isUnlinked && !hasDisp) return document.createTextNode("-");
             const { modStr, idStr, text } = resolvePolymorphicTarget(val, key, record);
             if (text === "" || text === "-") return document.createTextNode("-");
             if (canViewRel === false || canViewRel === 0 || isUnlinked) return el("span", { textContent: text });
@@ -291,7 +281,7 @@
             const span = el("span", { className: "d-inline-flex align-items-center gap-1 text-truncate", title: str });
             span.style.maxWidth = "280px";
             if (key.includes("address") || key.includes("city")) {
-                span.innerHTML = `<i class="bi bi-geo-alt text-secondary opacity-75"></i> ${escapeHtml(str)}`;
+                setIconText(span, "bi bi-geo-alt text-secondary opacity-75", str, " ");
             } else { span.textContent = str; }
             return span;
         },
@@ -305,19 +295,18 @@
                 const img = el("img", { src: str, alt: "QR" });
                 Object.assign(img.style, { width: "18px", height: "18px" });
                 span.appendChild(img);
-            } else { span.innerHTML = '<i class="bi bi-qr-code text-primary"></i>'; }
+            } else span.appendChild(globalThis.AmmonlyDom.icon("bi bi-qr-code text-primary"));
             span.appendChild(document.createTextNode("QR"));
             return span;
         },
         editor_fullscreen: function (val) {
             const str = formatValue(val).trim();
             if (str === "") return document.createTextNode("-");
-            const plain = new DOMParser().parseFromString(str, "text/html").body.textContent || "";
+            const plain = globalThis.AmmonlyHtmlSanitizer?.stripHtmlToText(str) ?? str;
             const trunc = plain.length > 70 ? plain.slice(0, 67) + "..." : plain;
-            return el("span", {
+            return setIconText(el("span", {
                 className: "d-inline-flex align-items-center gap-1 text-truncate", title: plain,
-                innerHTML: `<i class="bi bi-file-earmark-richtext text-secondary small"></i> ${escapeHtml(trunc)}`,
-            });
+            }), "bi bi-file-earmark-richtext text-secondary small", trunc, " ");
         },
         sla_countdown_badge: function (val, key, record) {
             const str = formatValue(pickDisplay(val, key, record)).trim().replace(/\.\d{1,6}$/, "");
@@ -327,12 +316,10 @@
                 String(record?.sla_status || "within_sla")
             ] || "success");
             const iconCls = isPaused ? "bi-pause-circle-fill" : "bi-stopwatch-fill";
-            const label = `${escapeHtml(str.slice(0, 16))}${isPaused ? " (PAUSED)" : ""}`;
-            return el("span", {
+            return setIconText(el("span", {
                 className: `badge bg-${cls}-subtle text-${cls} border border-${cls}-subtle ` +
                     "font-monospace d-inline-flex align-items-center gap-1",
-                innerHTML: `<i class="bi ${iconCls}"></i> ${label}`,
-            });
+            }), `bi ${iconCls}`, `${str.slice(0, 16)}${isPaused ? " (PAUSED)" : ""}`, " ");
         },
         counterparty_roles: function (val, key, record, relModule, _moduleName, canViewRel) {
             let text = "";
@@ -367,10 +354,8 @@
         },
     };
     function createToggleButton(record, moduleName, extraCls, dataProp, isActive, title, iconCls) {
-        const btn = el("button", {
-            type: "button", className: `btn btn-icon btn-sm ${extraCls}`, title,
-            innerHTML: `<i class="bi ${iconCls} fs-5"></i>`,
-        });
+        const btn = el("button", { type: "button", className: `btn btn-icon btn-sm ${extraCls}`, title });
+        globalThis.AmmonlyDom.setChildren(btn, [globalThis.AmmonlyDom.icon(`bi ${iconCls} fs-5`)]);
         Object.assign(btn.dataset, {
             recordId: String(record?.id || ""), module: String(moduleName || record?.module_name || ""),
             [dataProp]: isActive ? "1" : "0",

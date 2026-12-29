@@ -143,6 +143,7 @@ final readonly class Relation360MmHydrator
             return null;
         }
 
+        $qLim = max(10, min(2000, (int) ($sourceScope['query_limit'] ?? 100)));
         [$joinCond, $where, $pivotParams] = $pivotJoin;
         $params = array_merge($pivotParams, $hdFragment[1]);
         $sel = $this->projector->buildSafeSelectColumns($targetCols, 't.', $pdo, $targetTable);
@@ -152,11 +153,12 @@ final readonly class Relation360MmHydrator
         $where .= $hdFragment[0];
         $sql = "SELECT {$sel} FROM " . SqlIdentifierValidator::quote($targetTable) . ' t '
             . 'INNER JOIN ' . SqlIdentifierValidator::quote($pivotTable) . " p ON ({$joinCond}) "
-            . "WHERE {$where} ORDER BY t.`id` DESC LIMIT 100";
+            . "WHERE {$where} ORDER BY t.`id` DESC LIMIT {$qLim}";
         $meta = array_merge($mmDef, [
             'target_module_label' => $targetRow['label'] ?? '',
             'target_route_url'    => $targetRow['route_url'] ?? '',
             'target_icon'         => $targetRow['icon_class'] ?? 'bi bi-link-45deg',
+            '_max_items'          => $qLim,
         ]);
 
         return $this->projector->packageHydratedRelation(

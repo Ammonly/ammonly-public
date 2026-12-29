@@ -15,7 +15,7 @@ defined('AMMONLY_APP') || (http_response_code(403) && exit('Direct script access
 return [
     // Master installation lock: true unlocks HTTP routing and blocks accidental bin/install re-runs.
     'installed' => false,
-    // Primary architectural tier served by this node ('panel', 'helpdesk', 'crm', or 'shop').
+    // Primary architectural tier served by this node ('panel', 'workspace', or 'cms').
     'profile' => 'panel',
     // All architectural tiers initialized within this application directory.
     'installed_tiers' => [],

@@ -14,9 +14,10 @@ use App\Core\Engine\Application\Persistence\{CoOwnerSnapshotColumn, RecordSecuri
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\RecordWidget\Domain\Repository\RecordTimelineQueryRepositoryInterface;
+use App\Core\RecordWidget\Infrastructure\Repository\SqlRecordTimelineQueryRepository;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
-use PDOException;
 
 /**
  * Loads CBAC-authorized field update rows from `{prefix}logs_audit_update_records` and coalesces
@@ -28,16 +29,23 @@ final readonly class RecordTimelineAuditLoader
     private const int RAW_ROW_FETCH_LIMIT = 300;
     private const int MAX_AUDIT_GROUPS = 60;
 
+    private ?PDO $pdo;
+    private ?RecordTimelineQueryRepositoryInterface $queryRepository;
     private RecordTimelineSecurityFilter $securityFilter;
     private RecordTimelineEntryFormatter $formatter;
     private AuditDataSanitizer $sanitizer;
 
     public function __construct(
-        private ?PDO $pdo = null,
+        PDO|RecordTimelineQueryRepositoryInterface|null $pdo = null,
         ?RecordTimelineSecurityFilter $securityFilter = null,
         ?RecordTimelineEntryFormatter $formatter = null,
         ?AuditDataSanitizer $sanitizer = null,
+        ?RecordTimelineQueryRepositoryInterface $queryRepository = null,
     ) {
+        $this->pdo = $pdo instanceof PDO ? $pdo : null;
+        $this->queryRepository = $queryRepository ?? (
+            $pdo instanceof PDO ? new SqlRecordTimelineQueryRepository($pdo) : $pdo
+        );
         $this->securityFilter = $securityFilter ?? new RecordTimelineSecurityFilter();
         $this->formatter = $formatter ?? new RecordTimelineEntryFormatter();
         $this->sanitizer = $sanitizer ?? new AuditDataSanitizer();
@@ -67,10 +75,9 @@ final readonly class RecordTimelineAuditLoader
         }
 
         $sql = $this->buildAuditSelectQuery($prefix, $table, $mod, $cols, $context, $hdSuffix, $params);
+        $rawRows = $this->queryRepository?->fetchTimelineRows($sql, $params) ?? [];
         $authorized = $this->filterReadableAuditRows(
-            $this->securityFilter->filterAuthorizedRows(
-                $this->safeFetchAll($sql, $params), self::MOD_AUDIT, $context, $guard
-            ),
+            $this->securityFilter->filterAuthorizedRows($rawRows, self::MOD_AUDIT, $context, $guard),
             $mod,
             $context,
             $guard
@@ -277,26 +284,11 @@ final readonly class RecordTimelineAuditLoader
     {
         $fieldTable = $this->findTierTable($prefix . 'core_field_records');
         $modTable = $this->findTierTable($prefix . 'core_module_records');
-        if ($fieldTable === null || $modTable === null) {
+        if ($fieldTable === null || $modTable === null || $this->queryRepository === null) {
             return [];
         }
-        $qFields = SqlIdentifierValidator::quote($fieldTable);
-        $qMods = SqlIdentifierValidator::quote($modTable);
-        $rows = $this->safeFetchAll(
-            "SELECT f.`field_key`, f.`label` FROM {$qFields} f "
-            . "INNER JOIN {$qMods} m ON m.`id` = f.`module_id` WHERE m.`name` = :m",
-            [':m' => $mod]
-        );
-        $labels = [];
-        foreach ($rows as $r) {
-            $fk = trim((string) ($r['field_key'] ?? ''));
-            $lbl = trim((string) ($r['label'] ?? ''));
-            if ($fk !== '' && $lbl !== '') {
-                $labels[$fk] = $lbl;
-            }
-        }
 
-        return $labels;
+        return $this->queryRepository->loadModuleFieldLabels($fieldTable, $modTable, $mod);
     }
 
     /**
@@ -363,20 +355,5 @@ final readonly class RecordTimelineAuditLoader
             && SqlTableSchemaHelper::getTableColumns($this->pdo, $tableName) !== [])
             ? $tableName
             : null;
-    }
-
-    /** @param array<int|string, mixed> $params @return list<array<string, mixed>> */
-    private function safeFetchAll(string $sql, array $params): array
-    {
-        try {
-            $stmt = $this->pdo?->prepare($sql);
-            $stmt?->execute($params);
-
-            return $stmt !== null ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
-        } catch (PDOException $e) {
-            error_log('[RecordTimelineAuditLoader] ' . $e->getMessage());
-
-            return [];
-        }
     }
 }

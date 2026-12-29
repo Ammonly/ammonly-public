@@ -10,7 +10,6 @@
 
 (() => {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    const BASELINE_TIERS = new Set(["panel", "helpdesk", "crm", "shop"]);
     const FIELD_PROP_MAP = {
         owner: "enable_owner",
         co_owners: "enable_co_owners",
@@ -22,11 +21,12 @@
     let isInitialized = false;
 
     function isAcceptedTierSlug(slug) {
-        if (!slug || !/^[a-z][a-z0-9_-]{1,31}$/.test(slug)) { return false; }
-        if (BASELINE_TIERS.has(slug)) { return true; }
-        if (globalThis.AmmonlyUtils?.isValidTierSlug?.(slug)) { return true; }
+        if (!slug || !/^[a-z][a-z0-9_-]{1,31}$/.test(slug)) return false;
+        if (globalThis.AmmonlyUtils?.isValidTierSlug?.(slug)) return true;
         const switcher = document.getElementById("sidebar-tier-switcher");
-        return Array.from(switcher?.options || []).some((o) => o.value === slug);
+        if (Array.from(switcher?.options || []).some((o) => o.value === slug)) return true;
+        const btnSwitcher = document.getElementById("sharing-tier-switcher");
+        return Array.from(btnSwitcher?.children || []).some((b) => b.dataset?.tier === slug);
     }
 
     function resolveInitialTier() {
@@ -36,16 +36,12 @@
             || boardTier || document.body?.dataset?.appTier || "").toLowerCase();
         const mapped = globalThis.AmmonlyUtils?.resolveTierSlug
             ? globalThis.AmmonlyUtils.resolveTierSlug(raw, "panel")
-            : ({ "4": "shop", "3": "crm", "2": "helpdesk", "1": "panel" }[raw] || raw);
+            : raw;
         return isAcceptedTierSlug(mapped) ? mapped : "panel";
     }
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     function notifyToast(type, message) {
         if (typeof globalThis.showToast === "function") {

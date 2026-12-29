@@ -8,6 +8,8 @@ namespace App\Core\Api\Application\Compiler;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Domain\Model\UiTypeId;
+
 /**
  * Maps canonical Ammonly `uitype_id` values (`1001..9001`) and module field definitions
  * to typed OpenAPI 3.1 JSON Schema property contracts.
@@ -54,10 +56,10 @@ final readonly class OpenApiUiTypeSchemaMapper
     private static function defaultReadSystemProperties(): array
     {
         return [
-            'id'             => self::schemaForUiType(2001),
-            'special_access' => self::schemaForUiType(6010),
-            'created_at'     => self::schemaForUiType(4002),
-            'updated_at'     => self::schemaForUiType(4002),
+            'id'             => self::schemaForUiType(UiTypeId::IntegerNumber->value),
+            'special_access' => self::schemaForUiType(UiTypeId::SpecialAccess->value),
+            'created_at'     => self::schemaForUiType(UiTypeId::DateTimePicker->value),
+            'updated_at'     => self::schemaForUiType(UiTypeId::DateTimePicker->value),
         ];
     }
 
@@ -85,30 +87,35 @@ final readonly class OpenApiUiTypeSchemaMapper
      */
     public static function schemaForUiType(int $uiTypeId): array
     {
+        $uiType = UiTypeId::tryFrom($uiTypeId);
+        if ($uiType === null) {
+            return ['type' => ['string', 'null']];
+        }
+
         return match (true) {
-            $uiTypeId === 1003
+            $uiType === UiTypeId::EmailInput
                 => ['type' => ['string', 'null'], 'format' => 'email'],
-            $uiTypeId === 1007
+            $uiType === UiTypeId::UrlInput
                 => ['type' => ['string', 'null'], 'format' => 'uri'],
-            $uiTypeId === 1008 || $uiTypeId === 1030
+            $uiType->isSecret()
                 => ['type' => ['string', 'null'], 'format' => 'password'],
-            $uiTypeId === 2001
-                => ['type' => ['integer', 'null']],
-            ($uiTypeId >= 2002 && $uiTypeId <= 2005) || ($uiTypeId >= 3001 && $uiTypeId <= 3999)
+            in_array($uiType, [UiTypeId::DecimalNumber, UiTypeId::BigIntNumber, UiTypeId::CurrencyAmount], true)
                 => ['type' => ['number', 'null']],
-            $uiTypeId === 4001
+            $uiType === UiTypeId::DatePicker
                 => ['type' => ['string', 'null'], 'format' => 'date'],
-            $uiTypeId === 4002 || $uiTypeId === 8004
+            $uiType === UiTypeId::DateTimePicker || $uiType === UiTypeId::SlaCountdownBadge
                 => ['type' => ['string', 'null'], 'format' => 'date-time'],
-            $uiTypeId >= 5001 && $uiTypeId <= 5004
+            $uiType->isBoolean()
                 => ['type' => ['boolean', 'null']],
-            $uiTypeId === 6010 || $uiTypeId === 9001
-                || ($uiTypeId >= 7001 && $uiTypeId <= 7005) || $uiTypeId === 7007
+            $uiType === UiTypeId::IntegerNumber
+                || $uiType === UiTypeId::SpecialAccess
+                || $uiType === UiTypeId::StarRating
+                || $uiType->isForeignKeyRelation()
                 => ['type' => ['integer', 'null']],
-            in_array($uiTypeId, [6003, 6007, 6009, 6015, 7006, 7009, 8003], true)
-                => ['type' => ['array', 'object', 'null']],
-            $uiTypeId === 8002
+            $uiType === UiTypeId::JsonDisplay
                 => ['type' => ['object', 'array', 'null']],
+            $uiType->isStructuredJson()
+                => ['type' => ['array', 'object', 'null']],
             default
                 => ['type' => ['string', 'null']],
         };
@@ -131,28 +138,28 @@ final readonly class OpenApiUiTypeSchemaMapper
 
         return match (true) {
             in_array($key, $intKeys, true) || str_ends_with($key, '_id') || str_ends_with($key, '_count')
-                => self::schemaForUiType(2001),
+                => self::schemaForUiType(UiTypeId::IntegerNumber->value),
             str_starts_with($key, 'is_')
                 || str_starts_with($key, 'has_')
                 || str_starts_with($key, 'require_')
                 || str_starts_with($key, 'requires_')
-                => self::schemaForUiType(5001),
+                => self::schemaForUiType(UiTypeId::BooleanToggle->value),
             $key === 'email' || str_ends_with($key, '_email')
-                => self::schemaForUiType(1003),
+                => self::schemaForUiType(UiTypeId::EmailInput->value),
             str_ends_with($key, '_date')
-                => self::schemaForUiType(4001),
+                => self::schemaForUiType(UiTypeId::DatePicker->value),
             str_ends_with($key, '_at') || str_ends_with($key, '_until')
-                => self::schemaForUiType(4002),
+                => self::schemaForUiType(UiTypeId::DateTimePicker->value),
             in_array($key, $numKeys, true)
                 || str_ends_with($key, '_amount')
                 || str_ends_with($key, '_total')
                 || str_ends_with($key, '_price')
                 || str_ends_with($key, '_rate')
-                => self::schemaForUiType(2002),
+                => self::schemaForUiType(UiTypeId::DecimalNumber->value),
             str_ends_with($key, '_json')
-                => self::schemaForUiType(8002),
+                => self::schemaForUiType(UiTypeId::JsonDisplay->value),
             default
-                => self::schemaForUiType(1001),
+                => self::schemaForUiType(UiTypeId::StringInput->value),
         };
     }
 }

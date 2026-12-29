@@ -108,12 +108,12 @@ input[type="time"]::-webkit-calendar-picker-indicator:hover {
     padding: 0;
     margin: 0;
     border-radius: 0;
-    border: 1px solid var(--tblr-border-color, #e2e8f0);
-    border-left: 1px solid var(--tblr-border-color, #e2e8f0);
-    border-right: 1px solid var(--tblr-border-color, #e2e8f0);
-    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
-    border-color: var(--tblr-border-color, #e2e8f0);
-    color: var(--tblr-secondary-color, #64748b);
+    border: 1px solid var(--tblr-border-color);
+    border-left: 1px solid var(--tblr-border-color);
+    border-right: 1px solid var(--tblr-border-color);
+    background-color: var(--tblr-bg-surface-secondary);
+    border-color: var(--tblr-border-color);
+    color: var(--tblr-secondary-color);
     overflow: visible;
 }
 
@@ -162,7 +162,7 @@ input[type="time"]::-webkit-calendar-picker-indicator:hover {
 [data-bs-theme="dark"] .engine-poly-dropdown-wrapper .engine-poly-module-btn:hover,
 [data-bs-theme="dark"] .engine-poly-dropdown-wrapper .engine-poly-module-btn:focus,
 [data-bs-theme="dark"] .engine-poly-dropdown-wrapper .engine-poly-module-btn[aria-expanded="true"] {
-    background-color: #1e293b;
+    background-color: var(--tblr-bg-surface-secondary);
     color: #ffffff;
 }
 
@@ -170,9 +170,9 @@ input[type="time"]::-webkit-calendar-picker-indicator:hover {
     min-width: 190px;
     max-width: 260px;
     border-radius: 4px;
-    border: 1px solid var(--tblr-border-color, #ced4da);
+    border: 1px solid var(--tblr-border-color);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-    z-index: 1060;
+    z-index: var(--am-z-popover);
 }
 
 .engine-polymorphic-menu-header {
@@ -182,8 +182,8 @@ input[type="time"]::-webkit-calendar-picker-indicator:hover {
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: var(--tblr-secondary-color, #64748b);
-    border-bottom: 1px solid var(--tblr-border-color, #e2e8f0);
+    color: var(--tblr-secondary-color);
+    border-bottom: 1px solid var(--tblr-border-color);
     user-select: none;
 }
 
@@ -205,14 +205,14 @@ input[type="time"]::-webkit-calendar-picker-indicator:hover {
     text-align: left;
     background: none;
     border: none;
-    color: var(--tblr-body-color, #1e293b);
+    color: var(--tblr-body-color);
     border-radius: 3px;
     cursor: pointer;
     transition: background-color 0.1s ease;
 }
 
 .engine-polymorphic-module-item:hover {
-    background-color: var(--tblr-bg-surface-secondary, #f1f5f9);
+    background-color: var(--tblr-bg-surface-secondary);
 }
 
 .engine-polymorphic-module-item.active {
@@ -240,11 +240,11 @@ input[type="time"]::-webkit-calendar-picker-indicator:hover {
 }
 
 .engine-polymorphic-group .ts-wrapper .ts-control {
-    border: 1px solid var(--tblr-border-color, #e2e8f0);
+    border: 1px solid var(--tblr-border-color);
     border-left: 0;
-    border-right: 1px solid var(--tblr-border-color, #e2e8f0);
+    border-right: 1px solid var(--tblr-border-color);
     border-radius: 0;
-    background-color: var(--tblr-card-bg, #ffffff);
+    background-color: var(--tblr-card-bg);
     height: 28px;
     min-height: 28px;
     max-height: 28px;
@@ -261,8 +261,8 @@ input[type="time"]::-webkit-calendar-picker-indicator:hover {
 [data-bs-theme="dark"] .engine-polymorphic-group .ts-wrapper .ts-control {
     background-color: #111827;
     border-color: rgba(255, 255, 255, 0.12);
-    color: #f8fafc;
-    -webkit-text-fill-color: #f8fafc;
+    color: var(--tblr-body-color);
+    -webkit-text-fill-color: var(--tblr-body-color);
 }
 
 .engine-polymorphic-group .ts-wrapper.has-items .ts-control {
@@ -295,21 +295,21 @@ input[type="time"]::-webkit-calendar-picker-indicator:hover {
 
 .engine-polymorphic-group .ts-wrapper.has-items .ts-control > .item {
     font-weight: 500;
-    color: var(--tblr-body-color, #1e293b);
+    color: var(--tblr-body-color);
     padding-left: 0;
 }
 
 [data-bs-theme="dark"] .engine-polymorphic-group .ts-wrapper.has-items .ts-control > .item {
-    color: #e2e8f0;
+    color: var(--tblr-body-color);
 }
 
 /* Dark theme support for Polymorphic Module Picker Menu */
 [data-bs-theme="dark"] .engine-polymorphic-module-menu {
     background-color: #1f2937;
     border-color: #374151;
-    color: #f1f5f9;
+    color: var(--tblr-body-color);
 }
 
 [data-bs-theme="dark"] .engine-polymorphic-module-item {
-    color: #f1f5f9;
+    color: var(--tblr-body-color);
 }

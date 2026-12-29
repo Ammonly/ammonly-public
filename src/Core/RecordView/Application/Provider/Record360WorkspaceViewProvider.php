@@ -56,6 +56,7 @@ final readonly class Record360WorkspaceViewProvider implements RecordViewProvide
         return [
             '/assets/css/engine-record-360.css',
             '/assets/css/engine-record-360-timeline.css',
+            '/assets/css/engine-record-360-relations.css',
         ];
     }
 
@@ -65,6 +66,7 @@ final readonly class Record360WorkspaceViewProvider implements RecordViewProvide
         return [
             '/assets/engine/record/record-360-timeline-actions.js',
             '/assets/engine/record/record-360-pagination.js',
+            '/assets/engine/record/record-360-relation-modal.js',
             '/assets/engine/record/record-360-workspace.js',
         ];
     }
@@ -120,13 +122,8 @@ final readonly class Record360WorkspaceViewProvider implements RecordViewProvide
         if ($actorTier !== null && !$actorTier->isControlPlane()) {
             return $actorTier->prefix();
         }
-        $mapped = match (strtolower(trim((string) $level))) {
-            'panel'    => AppTier::panel()->prefix(),
-            'helpdesk' => AppTier::helpdesk()->prefix(),
-            'crm'      => AppTier::crm()->prefix(),
-            'shop'     => AppTier::shop()->prefix(),
-            default    => null,
-        };
+        $cleanLevel = strtolower(trim((string) $level));
+        $mapped = $cleanLevel !== '' ? AppTier::tryFromProfile($cleanLevel)?->prefix() : null;
         if ($mapped !== null) {
             return $mapped;
         }
@@ -134,6 +131,6 @@ final readonly class Record360WorkspaceViewProvider implements RecordViewProvide
             ? $this->defaultPrefix
             : trim((new TierPrefixResolver())->resolvePrefix());
 
-        return TierRegistry::isValidPrefix((string) ($candidate)) ? $candidate : AppTier::crm()->prefix();
+        return TierRegistry::isValidPrefix((string) ($candidate)) ? $candidate : AppTier::workspace()->prefix();
     }
 }

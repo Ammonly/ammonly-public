@@ -13,8 +13,7 @@
         ? globalThis.AmmonlyModal.confirm(msg)
         : Promise.resolve(typeof globalThis["confirm"] !== "function" || Boolean(globalThis["confirm"](msg))));
     const activeTabInstances = new Set();
-    const getCsrfToken = () => globalThis.AmmonlyUtils?.getCsrfToken()
-        || (document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "");
+    const getCsrfToken = () => globalThis.AmmonlyUtils?.getCsrfToken() || "";
     const showToast = (message, type = "success") => {
         if (globalThis.AmmonlyUtils?.showToast) {
             globalThis.AmmonlyUtils.showToast(type, message);
@@ -40,71 +39,68 @@
         }
         return "badge-ext-zip";
     }
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
-
-    function buildExistingFileRowHtml(f, docId) {
-        const badgeClass = escapeHtml(getExtensionBadgeClass(f.file_extension));
-        const safeExt = escapeHtml(f.file_extension || "file");
-        const safeId = escapeHtml(f.id);
-        const safeDocId = encodeURIComponent(docId);
-        const safeFileIdUrl = encodeURIComponent(f.id);
-        const rawDownloadUrl = `/documents/${safeDocId}/files/${safeFileIdUrl}/download`;
+    function buildExistingFileRowNode(f, docId) {
+        const dom = globalThis.AmmonlyDom;
+        const badgeClass = getExtensionBadgeClass(f.file_extension);
+        const rawDownloadUrl = `/documents/${encodeURIComponent(docId)}/files/${encodeURIComponent(f.id)}/download`;
         const downloadUrl = globalThis.AmmonlyUtils?.prefixPath
             ? globalThis.AmmonlyUtils.prefixPath(rawDownloadUrl)
             : rawDownloadUrl;
-        const safeSize = escapeHtml(f.file_size_fmt || formatFileSize(f.file_size));
-        const safeDate = escapeHtml(f.created_at ? f.created_at.substring(0, 16) : "-");
-        return `
-            <tr id="doc-file-row-${safeId}">
-                <td>
-                    <span class="badge ${badgeClass} text-uppercase font-monospace px-1.5 py-1">${safeExt}</span>
-                </td>
-                <td><span class="fw-semibold text-body">${escapeHtml(f.file_name)}</span></td>
-                <td class="text-muted small">${safeSize}</td>
-                <td class="text-muted small">${safeDate}</td>
-                <td class="text-end">
-                    <a href="${escapeHtml(downloadUrl)}"
-                       class="btn btn-icon btn-sm btn-ghost-primary"
-                       title="${__t("Download file")}" aria-label="${__t("Download file")}"
-                       target="_blank" rel="noopener noreferrer">
-                        <i class="bi bi-download fs-4"></i>
-                    </a>
-                    <button type="button" class="btn btn-icon btn-sm btn-ghost-danger js-btn-delete-file"
-                            data-file-id="${safeId}" title="${__t("Delete file")}" aria-label="${__t("Delete file")}">
-                        <i class="bi bi-trash fs-4"></i>
-                    </button>
-                </td>
-            </tr>`;
+        const sizeLabel = String(f.file_size_fmt || formatFileSize(f.file_size));
+        const dateLabel = f.created_at ? String(f.created_at).substring(0, 16) : "-";
+        return dom.el("tr", { id: `doc-file-row-${String(f.id ?? "")}` }, [
+            dom.el("td", "", [
+                dom.el("span", `badge ${badgeClass} text-uppercase font-monospace px-1.5 py-1`, [
+                    String(f.file_extension || "file"),
+                ]),
+            ]),
+            dom.el("td", "", [dom.el("span", "fw-semibold text-body", [String(f.file_name || "")])]),
+            dom.el("td", "text-muted small", [sizeLabel]),
+            dom.el("td", "text-muted small", [dateLabel]),
+            dom.el("td", "text-end", [
+                dom.el("a", {
+                    href: downloadUrl,
+                    className: "btn btn-icon btn-sm btn-ghost-primary",
+                    title: __t("Download file"),
+                    "aria-label": __t("Download file"),
+                    target: "_blank",
+                    rel: "noopener noreferrer",
+                }, [dom.icon("bi bi-download fs-4")]),
+                dom.el("button", {
+                    type: "button",
+                    className: "btn btn-icon btn-sm btn-ghost-danger js-btn-delete-file",
+                    dataset: { fileId: String(f.id ?? "") },
+                    title: __t("Delete file"),
+                    "aria-label": __t("Delete file"),
+                }, [dom.icon("bi bi-trash fs-4")]),
+            ]),
+        ]);
     }
 
-    function buildStagedFileRowHtml(file, idx) {
-        const ext = file.name.split(".").pop() || "";
-        const badgeClass = escapeHtml(getExtensionBadgeClass(ext));
-        return `
-            <tr class="table-active">
-                <td>
-                    <span class="badge ${badgeClass} text-uppercase font-monospace px-1.5 py-1">
-                        ${escapeHtml(ext || "file")}
-                    </span>
-                </td>
-                <td>
-                    <span class="fw-semibold text-body">${escapeHtml(file.name)}</span>
-                    <span class="badge bg-primary-subtle text-primary ms-1.5 small">${__t("Pending save")}</span>
-                </td>
-                <td class="text-muted small">${escapeHtml(formatFileSize(file.size))}</td>
-                <td class="text-primary small fw-medium">${__t("Save queue")}</td>
-                <td class="text-end">
-                    <button type="button" class="btn btn-icon btn-sm btn-ghost-danger js-btn-remove-staged"
-                            data-staged-index="${idx}"
-                            title="${__t("Remove from queue")}" aria-label="${__t("Remove from queue")}">
-                        <i class="bi bi-x-lg fs-4"></i>
-                    </button>
-                </td>
-            </tr>`;
+    function buildStagedFileRowNode(file, idx) {
+        const dom = globalThis.AmmonlyDom;
+        const ext = String(file.name || "").split(".").pop() || "";
+        const badgeClass = getExtensionBadgeClass(ext);
+        return dom.el("tr", "table-active", [
+            dom.el("td", "", [
+                dom.el("span", `badge ${badgeClass} text-uppercase font-monospace px-1.5 py-1`, [ext || "file"]),
+            ]),
+            dom.el("td", "", [
+                dom.el("span", "fw-semibold text-body", [String(file.name || "")]),
+                dom.el("span", "badge bg-primary-subtle text-primary ms-1.5 small", [__t("Pending save")]),
+            ]),
+            dom.el("td", "text-muted small", [formatFileSize(file.size)]),
+            dom.el("td", "text-primary small fw-medium", [__t("Save queue")]),
+            dom.el("td", "text-end", [
+                dom.el("button", {
+                    type: "button",
+                    className: "btn btn-icon btn-sm btn-ghost-danger js-btn-remove-staged",
+                    dataset: { stagedIndex: String(idx) },
+                    title: __t("Remove from queue"),
+                    "aria-label": __t("Remove from queue"),
+                }, [dom.icon("bi bi-x-lg fs-4")]),
+            ]),
+        ]);
     }
 
     async function syncOpenRecordFormBeforeUpload(docId) {
@@ -205,15 +201,19 @@
                     stagedBadge.classList.add("d-none");
                 }
             }
+            const dom = globalThis.AmmonlyDom;
             if (existingFiles.length === 0 && stagedFiles.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted py-4">`
-                    + `<i class="bi bi-folder2-open fs-2 text-secondary mb-2 d-block"></i>`
-                    + `${__t("No attached files. Drag files above to add them.")}</td></tr>`;
+                dom.emptyState(tbody, {
+                    colSpan: 5,
+                    icon: "bi bi-folder2-open fs-2 text-secondary mb-2 d-block",
+                    message: __t("No attached files. Drag files above to add them."),
+                    className: "text-center text-muted py-4",
+                });
                 return;
             }
-            const existingHtml = existingFiles.map((f) => buildExistingFileRowHtml(f, docId)).join("");
-            const stagedHtml = stagedFiles.map((file, idx) => buildStagedFileRowHtml(file, idx)).join("");
-            tbody.innerHTML = existingHtml + stagedHtml;
+            const existingNodes = existingFiles.map((f) => buildExistingFileRowNode(f, docId));
+            const stagedNodes = stagedFiles.map((file, idx) => buildStagedFileRowNode(file, idx));
+            dom.setChildren(tbody, [...existingNodes, ...stagedNodes]);
         }
 
         function deleteFile(fileId) {

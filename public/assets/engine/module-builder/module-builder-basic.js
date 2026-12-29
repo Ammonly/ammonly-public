@@ -224,24 +224,23 @@
                     ` ${__t("of")} ${iconsList.length} ${__t("icons")}`;
             }
 
+            const dom = globalThis.AmmonlyDom;
             filtered.forEach((icon) => {
-                const col = document.createElement("div");
-                col.className = "col-3 col-sm-2 text-center";
-                const escapeFn = sm?.escapeHtml || globalThis.AmmonlyUtils?.escapeHtml;
-                const safeVal = escapeFn
-                    ? escapeFn(icon.value)
-                    : String(icon.value ?? "").replace(/[&<>"']/g, "");
-                const safeText = escapeFn
-                    ? escapeFn(icon.text)
-                    : String(icon.text ?? "").replace(/[&<>"']/g, "");
-                col.innerHTML = `
-                    <div class="modal-icon-item" data-icon="${safeVal}" title="${safeVal}">
-                        <i class="${safeVal} fs-3 d-block text-primary mb-1"></i>
-                        <span class="small text-truncate d-block" style="font-size: 0.65rem;">
-                            ${safeText}
-                        </span>
-                    </div>
-                `;
+                const iconVal = String(icon.value ?? "");
+                const iconText = String(icon.text ?? "");
+                const col = dom.el("div", "col-3 col-sm-2 text-center", [
+                    dom.el("div", {
+                        className: "modal-icon-item",
+                        dataset: { icon: iconVal },
+                        title: iconVal,
+                    }, [
+                        dom.icon(`${iconVal} fs-3 d-block text-primary mb-1`),
+                        dom.el("span", {
+                            className: "small text-truncate d-block",
+                            style: "font-size: 0.65rem;",
+                        }, [iconText]),
+                    ]),
+                ]);
                 grid.appendChild(col);
             });
         }

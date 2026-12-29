@@ -10,26 +10,35 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Dto\EngineViewScopeDto;
+use App\Core\Engine\Application\Persistence\{CoOwnerSnapshotColumn, RecordSecurityRowReader};
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
-use App\Core\Engine\Application\Security\{CrossTierBoundaryGuard, PermissionGuard};
+use App\Core\Engine\Application\Security\{
+    CrossTierBoundaryGuard, PermissionGuard, Support\CompanyIsolationKeyPolicy,
+};
 use App\Core\Engine\Application\Service\Kanban\{
     KanbanCardEnricher, KanbanCardPayloadBuilder, KanbanModuleConfigResolver,
     KanbanScopeSqlBuilder, KanbanSummaryFieldResolver
 };
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Repository\EngineKanbanBoardRepositoryInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineKanbanBoardRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
-use App\Core\Tier\{Application\Service\TierPrefixResolver, Domain\Model\AppTier, Domain\Service\TierRegistry};
+use App\Core\Tier\{
+    Application\Policy\TierAccessPolicy, Application\Service\TierPrefixResolver,
+    Domain\Model\AppTier, Domain\Service\TierRegistry
+};
 use Exception;
 use PDO;
-use PDOException;
 
 /** Universal Kanban Board Query and Card Aggregation Service with fail-closed CBAC, BOLA, and field-level security. */
 final readonly class KanbanBoardQueryService
 {
     private const int MAX_CARD_LIMIT = 500;
 
+    private PDO $pdo;
+    private EngineKanbanBoardRepositoryInterface $repository;
     private KanbanModuleConfigResolver $configResolver;
     private KanbanSummaryFieldResolver $summaryFieldResolver;
     private KanbanCardEnricher $cardEnricher;
@@ -39,7 +48,7 @@ final readonly class KanbanBoardQueryService
     private ?PermissionGuard $guard;
 
     public function __construct(
-        private PDO $pdo,
+        PDO|EngineKanbanBoardRepositoryInterface $pdo,
         ?KanbanModuleConfigResolver $configResolver = null,
         ?KanbanSummaryFieldResolver $summaryFieldResolver = null,
         ?KanbanCardEnricher $cardEnricher = null,
@@ -47,25 +56,34 @@ final readonly class KanbanBoardQueryService
         ?PermissionGuard $guard = null,
         ?SecurityFilterClauseBuilder $securityFilterBuilder = null,
     ) {
-        $resolved = $tablePrefix !== null && TierRegistry::isValidPrefix((string) (trim($tablePrefix)))
+        $resolved = $tablePrefix !== null && TierRegistry::isValidPrefix(trim($tablePrefix))
             ? trim($tablePrefix)
             : trim((new TierPrefixResolver())->resolvePrefix());
-        $this->tablePrefix = TierRegistry::isValidPrefix((string) $resolved) ? $resolved : AppTier::panel()->prefix();
-        $this->configResolver = $configResolver ?? new KanbanModuleConfigResolver($this->pdo, $this->tablePrefix);
+        $this->tablePrefix = TierRegistry::isValidPrefix($resolved) ? $resolved : AppTier::panel()->prefix();
+        $this->pdo = $pdo instanceof PDO ? $pdo : new PDO('sqlite::memory:');
+        $this->repository = $pdo instanceof EngineKanbanBoardRepositoryInterface
+            ? $pdo
+            : new SqlEngineKanbanBoardRepository($this->pdo);
+        $this->configResolver = $configResolver
+            ?? new KanbanModuleConfigResolver($this->pdo, $this->tablePrefix, $this->repository);
         $this->summaryFieldResolver = $summaryFieldResolver
-            ?? new KanbanSummaryFieldResolver($this->pdo, $this->tablePrefix);
-        $this->cardEnricher = $cardEnricher ?? new KanbanCardEnricher($this->pdo, $this->tablePrefix);
+            ?? new KanbanSummaryFieldResolver($this->pdo, $this->tablePrefix, $this->repository);
+        $this->cardEnricher = $cardEnricher
+            ?? new KanbanCardEnricher($this->pdo, $this->tablePrefix, $this->repository);
         $this->payloadBuilder = new KanbanCardPayloadBuilder($this->pdo, $this->tablePrefix, $this->cardEnricher);
         $this->guard = $guard;
-        $this->scopeSqlBuilder = new KanbanScopeSqlBuilder($pdo, $this->tablePrefix, $securityFilterBuilder);
+        $this->scopeSqlBuilder = new KanbanScopeSqlBuilder(
+            $this->pdo,
+            $this->tablePrefix,
+            $securityFilterBuilder,
+            $this->repository
+        );
     }
 
     /** @return array<string, mixed>|null */
     public function fetchBoardData(
-        string $module,
-        ?PermissionContext $context = null,
-        ?PermissionGuard $guard = null,
-        ?EngineViewScopeDto $scope = null,
+        string $module, ?PermissionContext $context = null,
+        ?PermissionGuard $guard = null, ?EngineViewScopeDto $scope = null,
     ): ?array {
         $activeGuard = $guard ?? $this->guard;
         $config = $this->resolveAuthorizedBoardConfig($module, $context, $activeGuard, $scope);
@@ -99,15 +117,10 @@ final readonly class KanbanBoardQueryService
 
     /** @return array<string, mixed>|null */
     private function resolveAuthorizedBoardConfig(
-        string $module,
-        ?PermissionContext $context,
-        ?PermissionGuard $activeGuard,
-        ?EngineViewScopeDto $scope,
+        string $module, ?PermissionContext $context, ?PermissionGuard $activeGuard, ?EngineViewScopeDto $scope,
     ): ?array {
         if (
-            $context === null
-            || !$context->isAuthenticated()
-            || $activeGuard === null
+            $context === null || !$context->isAuthenticated() || $activeGuard === null
             || !$this->isModuleAllowedForContext($module, $context)
             || !$activeGuard->canView($context, $module, $module)
         ) {
@@ -137,28 +150,7 @@ final readonly class KanbanBoardQueryService
     /** @return list<array<string, mixed>> */
     public function fetchPicklistColumns(int $picklistId): array
     {
-        foreach (array_unique([$this->tablePrefix, AppTier::panel()->prefix()]) as $pfx) {
-            $table = $pfx . 'core_picklist_value_records';
-            if (!SqlIdentifierValidator::isValid($table)) {
-                continue;
-            }
-            try {
-                $safeTable = SqlIdentifierValidator::quote($table);
-                $sql = "SELECT `value` AS `value_key`, `label`, COALESCE(`color`, 'secondary') AS `badge_color`, "
-                    . "`icon_class` FROM {$safeTable} WHERE `picklist_id` = :pid AND `is_active` = 1 "
-                    . 'ORDER BY `sort_order` ASC, `id` ASC';
-                $stmt = $this->pdo->prepare($sql);
-                $stmt->execute([':pid' => $picklistId]);
-                $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-                if ($rows !== []) {
-                    return $rows;
-                }
-            } catch (PDOException $e) {
-                error_log('KanbanBoardQueryService picklist fetch error: ' . $e->getMessage());
-            }
-        }
-
-        return [];
+        return $this->repository->fetchActivePicklistColumns($this->tablePrefix, $picklistId);
     }
 
     /**
@@ -180,17 +172,11 @@ final readonly class KanbanBoardQueryService
         ) {
             return [];
         }
-        $modName = $module !== ''
-            ? $module
-            : (string) preg_replace(['/^[a-z][a-z0-9]{0,6}_mod_/', '/_records$/'], '', $table);
+        $resolvedPrefix = TierRegistry::extractTablePrefix($table) ?? $this->tablePrefix;
+        $modName = $module !== '' ? $module : $this->extractModuleNameFromTable($table, $resolvedPrefix);
         $moduleId = (int) ($cfg['mod_id'] ?? 0);
         $tableCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
-        $colNames = $tableCols !== [] ? array_keys($tableCols) : ['id', 'special_access', 'owner'];
-        $colSelect = implode(
-            ', ',
-            array_map(static fn(string $c): string => '`r`.' . SqlIdentifierValidator::quote($c), $colNames)
-        );
-        $resolvedPrefix = TierRegistry::extractTablePrefix($table) ?? $this->tablePrefix;
+        $colSelect = $this->buildBoardRecordSelectSql($table, $tableCols);
         $usersTable = AppTier::requireFromPrefix($resolvedPrefix)->usersTable();
         $rows = $this->fetchScopedModuleRecordRows(
             $table, $colSelect, $usersTable, $tableCols,
@@ -241,41 +227,57 @@ final readonly class KanbanBoardQueryService
         ) {
             return null;
         }
-        $modName = $module !== ''
-            ? $module
-            : (string) preg_replace(['/^[a-z][a-z0-9]{0,6}_mod_/', '/_records$/'], '', $table);
+        $prefix = TierRegistry::extractTablePrefix($table) ?? $this->tablePrefix;
+        $modName = $module !== '' ? $module : $this->extractModuleNameFromTable($table, $prefix);
 
         return $this->queryAuthorizedRecordRow($table, $id, $modName, $context, $activeGuard);
     }
 
+    private function extractModuleNameFromTable(string $table, string $prefix): string
+    {
+        $rest = str_starts_with($table, $prefix . 'mod_')
+            ? substr($table, strlen($prefix) + 4)
+            : $table;
+
+        return (string) preg_replace('/_records$/', '', $rest);
+    }
+
+    /** @param array<string, mixed> $tableCols */
+    private function buildBoardRecordSelectSql(string $table, array $tableCols): string
+    {
+        $colNames = $tableCols !== [] ? array_keys($tableCols) : ['id', 'special_access', 'owner'];
+        $coExpr = (new CoOwnerSnapshotColumn())->expressionForTable($this->pdo, $table, '`r`');
+        $parts = [];
+        foreach ($colNames as $col) {
+            if ($col === CoOwnerSnapshotColumn::COLUMN && $coExpr !== null) {
+                continue;
+            }
+            $parts[] = '`r`.' . SqlIdentifierValidator::quote($col);
+        }
+        if ($coExpr !== null) {
+            $parts[] = $coExpr;
+        }
+
+        return implode(', ', $parts);
+    }
+
     /** @return array<string, mixed>|null */
     private function queryAuthorizedRecordRow(
-        string $table,
-        int $id,
-        string $modName,
-        PermissionContext $context,
-        PermissionGuard $activeGuard,
+        string $table, int $id, string $modName, PermissionContext $context, PermissionGuard $activeGuard,
     ): ?array {
         try {
             $cols = array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, $table));
-            $where = in_array('special_access', $cols, true) ? ['`id` = :id', '`special_access` = 1'] : ['`id` = :id'];
-            $params = [':id' => $id];
-            $companyOk = $this->appendFindRecordCompanyScope(
-                $table, $cols, $modName, $context, $activeGuard, $where, $params
-            );
-            if (!$companyOk) {
+            $row = (new RecordSecurityRowReader())->fetch($this->pdo, $table, $id, $cols);
+            if (
+                $row === null
+                || (in_array('special_access', $cols, true) && (int) ($row['special_access'] ?? 1) !== 1)
+                || !$this->isFindRecordAllowedInCompanyScope($table, $cols, $row, $modName, $context, $activeGuard)
+                || !$activeGuard->canRecord($context, $row + ['module_name' => $modName], 'read')
+            ) {
                 return null;
             }
-            $colList = $cols !== [] ? implode(', ', array_map(SqlIdentifierValidator::quote(...), $cols)) : '`id`';
-            $sql = 'SELECT ' . $colList . ' FROM ' . SqlIdentifierValidator::quote($table)
-                . ' WHERE ' . implode(' AND ', $where) . ' LIMIT 1';
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute($params);
-            $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
-            return (is_array($row) && $activeGuard->canRecord($context, $row + ['module_name' => $modName], 'read'))
-                ? $this->payloadBuilder->maskRecordFields($row, $modName, $context, $activeGuard)
-                : null;
+            return $this->payloadBuilder->maskRecordFields($row, $modName, $context, $activeGuard);
         } catch (Exception $e) {
             error_log('Failed to fetch Kanban record: ' . $e->getMessage());
 
@@ -285,11 +287,7 @@ final readonly class KanbanBoardQueryService
 
     /** @param array<string, mixed> $config @return array<string, mixed> */
     private function applyGroupByOverride(
-        array $config,
-        ?EngineViewScopeDto $scope,
-        string $module,
-        PermissionContext $context,
-        PermissionGuard $guard,
+        array $config, ?EngineViewScopeDto $scope, string $module, PermissionContext $context, PermissionGuard $guard,
     ): array {
         $groupBy = $scope?->groupByField;
         $table = (string) ($config['table'] ?? '');
@@ -322,29 +320,19 @@ final readonly class KanbanBoardQueryService
         array $boardScope, ?EngineViewScopeDto $viewScope = null,
     ): array {
         [$whereSql, $params] = $this->scopeSqlBuilder->buildWhereClause($table, $tableCols, $boardScope, $viewScope);
-        $safeTable = SqlIdentifierValidator::quote($table);
-        $safeUsers = SqlIdentifierValidator::quote($usersTable);
         $limit = max(1, min(
             self::MAX_CARD_LIMIT,
             RuntimeSettingResolver::getInt('kanban_card_limit', $this->pdo, $this->tablePrefix, self::MAX_CARD_LIMIT)
         ));
-        $sql = "SELECT {$colSelect}, COALESCE(`u`.`c_cn`, `u`.`username`, 'None') AS `owner_name`, "
-            . "COALESCE(`u`.`avatar_url`, '') AS `owner_avatar` FROM {$safeTable} AS `r` "
-            . "LEFT JOIN {$safeUsers} AS `u` ON `u`.`id` = `r`.`owner` "
-            . "WHERE {$whereSql} ORDER BY `r`.`id` DESC LIMIT {$limit}";
-        try {
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute($params);
 
-            return $stmt->fetchAll(PDO::FETCH_ASSOC);
-        } catch (PDOException) {
-            $fallback = "SELECT {$colSelect} FROM {$safeTable} AS `r` "
-                . "WHERE {$whereSql} ORDER BY `r`.`id` DESC LIMIT {$limit}";
-            $stmt = $this->pdo->prepare($fallback);
-            $stmt->execute($params);
-
-            return $stmt->fetchAll(PDO::FETCH_ASSOC);
-        }
+        return $this->repository->fetchScopedBoardRecordRows(
+            $table,
+            $colSelect,
+            $usersTable,
+            $whereSql,
+            $params,
+            $limit
+        );
     }
 
     private function isModuleAllowedForContext(string $module, PermissionContext $context): bool
@@ -361,29 +349,25 @@ final readonly class KanbanBoardQueryService
     {
         $tier = AppTier::tryFromTierId($context->actorTierId);
 
-        return $context->actorTierId === AppTier::from('panel')->tierId()
+        return ($tier !== null && $tier->isControlPlane())
             || ($tier !== null && str_starts_with($table, $tier->prefix()));
     }
 
-    /** @param list<string> $cols @param list<string> $where @param array<string, mixed> $params */
-    private function appendFindRecordCompanyScope(
-        string $table, array $cols, string $module, PermissionContext $context, PermissionGuard $guard,
-        array &$where, array &$params,
+    /** @param list<string> $cols @param array<string, mixed> $row */
+    private function isFindRecordAllowedInCompanyScope(
+        string $table, array $cols, array $row, string $module, PermissionContext $context, PermissionGuard $guard,
     ): bool {
-        $hdTier = AppTier::helpdesk();
-        $isHd = str_starts_with($table, $hdTier->prefix()) || $context->actorTierId === $hdTier->tierId();
-        $tCol = $isHd ? \App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy::tenantColumn(
+        $isIsolated = TierAccessPolicy::hasCompanyIsolationForTable($table)
+            || TierAccessPolicy::hasCompanyIsolationForContext($context);
+        $tCol = $isIsolated ? CompanyIsolationKeyPolicy::tenantColumn(
             $module, in_array('company_id', $cols, true)
         ) : null;
         if ($tCol === null || $guard->canView($context, 'all_companies', $module)) {
             return true;
         }
-        if ($context->actorCompanyId !== null && $context->actorCompanyId > 0) {
-            $where[] = SqlIdentifierValidator::quote($tCol) . ' = :cid';
-            $params[':cid'] = $context->actorCompanyId;
-            return true;
-        }
 
-        return false;
+        return $context->actorCompanyId !== null
+            && $context->actorCompanyId > 0
+            && (int) ($row[$tCol] ?? 0) === $context->actorCompanyId;
     }
 }

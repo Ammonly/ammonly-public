@@ -24,7 +24,6 @@ final readonly class BackfillGeoIpRequestDto
 {
     public const int MIN_BATCH_LIMIT = 1;
     public const int MAX_BATCH_LIMIT = 2000;
-    public const array ALLOWED_TIERS = ['all', 'panel', 'helpdesk', 'crm', 'shop'];
 
     public function __construct(
         #[Number(

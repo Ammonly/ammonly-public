@@ -9,7 +9,7 @@
   @var array<string, list<string>> alphabet_by_locale Map of locale codes to uppercase letter arrays.
 #}
 {% if letter_filter_field is defined and letter_filter_field is not null %}
-    {% set active_lang = (current_locale|default('pl')|split('_'))[0]|lower %}
+    {% set active_lang = (current_locale|default('en')|split('_'))[0]|lower %}
     {% set fallback_en = [
         'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P',
         'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'

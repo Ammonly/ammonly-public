@@ -23,8 +23,8 @@ return [
         'base_url' => '',
         // Hostnames trusted for password-reset links and Host header validation (env: ALLOWED_DOMAINS).
         'allowed' => [],
-        // Optional external base URLs per tier ('panel', 'helpdesk', 'crm', 'shop') when tiers run
-        // on separate hosts/domains (env overrides: AMMONLY_PANEL_URL, AMMONLY_CRM_URL, etc.).
+        // Optional external base URLs per tier ('panel', 'workspace', 'cms') when tiers run
+        // on separate hosts/domains (env overrides: AMMONLY_PANEL_URL, AMMONLY_WORKSPACE_URL, AMMONLY_CMS_URL).
         'tiers' => [],
     ],
 ];

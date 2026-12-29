@@ -22,22 +22,21 @@
         if (typeof globalThis.AmmonlyUtils?.resolveBasePath === "function") {
             return trimSlashesEnd(globalThis.AmmonlyUtils.resolveBasePath());
         }
-        const raw = globalThis.document?.body?.dataset?.basePath
-            || globalThis.document?.body?.dataset?.tierPrefix || globalThis.AMMONLY_TIER_PREFIX || "";
-        return /^[a-z]+_$/.test(String(raw).trim()) ? "" : trimSlashesEnd(String(raw).trim());
+        const raw = String(globalThis.document?.body?.dataset?.basePath || "").trim();
+        return /^[a-z]+_$/.test(raw) ? "" : trimSlashesEnd(raw);
     };
     const stripSubdomainTierPrefix = (clean) => {
-        const appTier = String(globalThis.document?.body?.dataset?.appTier || "").toLowerCase();
-        const isShop = appTier === "shop" || globalThis.document?.documentElement?.dataset?.tier === "shop";
-        return appTier && !isShop && clean.startsWith(`/${appTier}/`) ? clean.slice(appTier.length + 1) : clean;
+        const appTier = String(
+            root.AmmonlyUtils?.resolveActiveTierSlug?.() || globalThis.document?.body?.dataset?.appTier || ""
+        ).toLowerCase();
+        const isPublicCms = Boolean(root.AmmonlyUtils?.tierHasCapability?.("cms", appTier));
+        return appTier && !isPublicCms && clean.startsWith(`/${appTier}/`) ? clean.slice(appTier.length + 1) : clean;
     };
     const isKnownTierSegment = (seg0) => {
         if (!seg0) return false;
         if (root.AmmonlyUtils?.isValidTierSlug?.(seg0)) return true;
         const appTier = String(globalThis.document?.body?.dataset?.appTier || "").toLowerCase();
-        let tierPfx = String(
-            globalThis.document?.body?.dataset?.tierPrefix || globalThis.AMMONLY_TIER_PREFIX || ""
-        ).toLowerCase();
+        let tierPfx = String(globalThis.document?.body?.dataset?.tierPrefix || "").toLowerCase();
         while (tierPfx.startsWith("/")) tierPfx = tierPfx.slice(1);
         while (tierPfx.endsWith("/")) tierPfx = tierPfx.slice(0, -1);
         return seg0 === appTier || seg0 === tierPfx;
@@ -114,11 +113,7 @@
         const lines = text.split(/\r?\n/);
         let listNode = null;
         let listType = "";
-        const flushList = () => {
-            if (listNode) container.appendChild(listNode);
-            listNode = null;
-            listType = "";
-        };
+        const flushList = () => { if (listNode) container.appendChild(listNode); listNode = null; listType = ""; };
         lines.forEach((rawLine, idx) => {
             const itemMatch = /^\s*([-*]|\d+\.)\s+(.+)$/.exec(rawLine);
             if (itemMatch) {
@@ -135,8 +130,7 @@
                 return;
             }
             const p = el("div", idx < lines.length - 1 ? "mb-1" : "");
-            appendInlineFormatted(p, rawLine, opts);
-            container.appendChild(p);
+            appendInlineFormatted(p, rawLine, opts); container.appendChild(p);
         });
         flushList();
     };
@@ -379,12 +373,9 @@
             actions.remove();
             setNote("small text-body-secondary mt-2", tr("proposal_rejected", "Cancelled."));
         });
-        actions.append(btnApprove, btnReject);
-        card.append(statusNote, actions);
-        messagesBox.appendChild(card);
-        messagesBox.scrollTop = messagesBox.scrollHeight;
+        actions.append(btnApprove, btnReject); card.append(statusNote, actions);
+        messagesBox.appendChild(card); messagesBox.scrollTop = messagesBox.scrollHeight;
     };
-
     root.AmmonlyAiRenderer = Object.freeze({
         renderRichText, extractPlainSpeechText, appendAssistantBubble, renderUiCardsInto,
         renderTierSwitchCardInto, renderProposalCardInto, prefixTierUrl, safeNavigateUrl,

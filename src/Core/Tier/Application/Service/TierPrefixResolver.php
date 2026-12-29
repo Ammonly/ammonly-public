@@ -28,7 +28,7 @@ final class TierPrefixResolver implements TierPrefixResolverInterface
         ?AppTier $defaultTier = null,
         private readonly ?PDO $pdo = null
     ) {
-        $this->defaultTier = $defaultTier ?? AppTier::from('panel');
+        $this->defaultTier = $defaultTier ?? AppTier::controlPlane();
     }
 
     /**
@@ -160,37 +160,14 @@ final class TierPrefixResolver implements TierPrefixResolverInterface
 
     private function resolveTierFromEnvironment(): ?AppTier
     {
-        $profileTier = $this->resolveTierFromProfileConfig();
+        $profileTier = AppTier::tryFromConfiguredProfile();
         if ($profileTier !== null) {
             return $profileTier;
         }
 
         $host = ClientIpResolver::fromEnvironment()->resolveServerHost($_SERVER);
         if ($host !== '' && (new TrustedDomainService())->isHostTrusted($host)) {
-            $hostTier = AppTier::tryFromHost($host);
-            if ($hostTier !== null) {
-                return $hostTier;
-            }
-        }
-
-        return null;
-    }
-
-    private function resolveTierFromProfileConfig(): ?AppTier
-    {
-        if (defined('AMMONLY_APP_PROFILE')) {
-            $profileTier = AppTier::tryFromProfile((string) AMMONLY_APP_PROFILE);
-            if ($profileTier !== null) {
-                return $profileTier;
-            }
-        }
-
-        $envProfile = $_SERVER['AMMONLY_APP_PROFILE']
-            ?? ($_ENV['AMMONLY_APP_PROFILE']
-            ?? (getenv('AMMONLY_APP_PROFILE') ?: (getenv('APP_PROFILE') ?: null)));
-
-        if ($envProfile !== null && is_string($envProfile) && trim($envProfile) !== '') {
-            return AppTier::tryFromProfile(trim($envProfile));
+            return AppTier::tryFromHost($host);
         }
 
         return null;

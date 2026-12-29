@@ -15,7 +15,7 @@ use App\Core\Installer\Service\{
 use App\Core\Tier\{Application\Service\TierStoragePathResolver, Domain\Model\AppTier, Domain\Service\TierRegistry};
 use App\Core\Updater\{
     Dto\SchemaDriftItemDto, Dto\UpdateManifestDto, Exception\UpdaterException,
-    Infrastructure\Repository\SqlSystemPatchRepository
+    Infrastructure\Repository\SqlSystemPatchRepository, Infrastructure\Repository\SqlSystemVersionRepository
 };
 use Exception;
 use PDO;
@@ -153,6 +153,7 @@ final class PostUpdateFinalizerService
         if ($this->shouldRunInIsolatedSubprocess()) {
             return $this->runIsolatedSubprocessFinalizer();
         }
+        $this->assertManifestMinUpgradeFloor();
         $this->preservedRetiredTables = [];
         [$schemaApplied, $schemaFailed] = $this->runSchemaSynchronization();
         \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::resetCache();
@@ -178,6 +179,33 @@ final class PostUpdateFinalizerService
             'compose_stack_updated' => $composeUpdated,
             'preserved_retired_tables' => $this->preservedRetiredTables,
         ];
+    }
+
+    private function assertManifestMinUpgradeFloor(): void
+    {
+        $manifestFile = rtrim($this->projectRoot, '/\\') . '/manifest.json';
+        $canInspect = $this->pdo !== null && !is_link($manifestFile)
+            && is_file($manifestFile) && is_readable($manifestFile);
+        if (!$canInspect) {
+            return;
+        }
+        $raw = (string) @file_get_contents($manifestFile);
+        $data = $raw !== '' && json_validate($raw) ? json_decode($raw, true) : null;
+        $manifest = is_array($data) ? UpdateManifestDto::fromArray($data) : null;
+        $minUpgrade = $manifest !== null ? ltrim(trim((string) $manifest->minUpgradeVersion), 'vV') : '';
+        if ($manifest === null || $minUpgrade === '') {
+            return;
+        }
+        $tier = AppTier::tryFromProfile($this->profile) ?? AppTier::from('panel');
+        $installed = (new SqlSystemVersionRepository($this->pdo, $tier->prefix()))->findCurrentVersion();
+        $normInstalled = ltrim(trim((string) $installed), 'vV');
+        if ($normInstalled !== '' && version_compare($normInstalled, $minUpgrade, '<')) {
+            throw new UpdaterException(sprintf(
+                'In-place upgrade from version %s to %s is not supported (minimum upgrade baseline is %s; '
+                . '0.0.x instances cannot be migrated). Perform a clean fresh installation of %s.',
+                (string) $installed, $manifest->version, $minUpgrade, $manifest->version
+            ));
+        }
     }
 
     private function runExtensionOverlayProvisioning(): void

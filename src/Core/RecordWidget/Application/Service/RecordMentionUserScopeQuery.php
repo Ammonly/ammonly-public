@@ -16,9 +16,9 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\RecordWidget\Domain\Repository\RecordWidgetQueryRepositoryInterface;
+use App\Core\RecordWidget\Infrastructure\Repository\SqlRecordWidgetQueryRepository;
 use PDO;
-use PDOException;
 
 /**
  * Executes security-scoped queries against `{$prefix}mod_users_records` for `@mention` autocomplete
@@ -31,13 +31,21 @@ final readonly class RecordMentionUserScopeQuery
     private const string TABLE_ALIAS = 'u';
     private const string COL_COMPANY_ID = 'company_id';
 
+    private ?PDO $pdo;
+    private ?RecordWidgetQueryRepositoryInterface $queryRepository;
     private SecurityFilterClauseBuilder $securityFilterBuilder;
 
     public function __construct(
-        private ?PDO $pdo = null,
+        PDO|RecordWidgetQueryRepositoryInterface|null $pdo = null,
         ?SecurityFilterClauseBuilder $securityFilterBuilder = null,
+        ?RecordWidgetQueryRepositoryInterface $queryRepository = null,
     ) {
-        $this->securityFilterBuilder = $securityFilterBuilder ?? new SecurityFilterClauseBuilder(null, null, $pdo);
+        $this->pdo = $pdo instanceof PDO ? $pdo : null;
+        $this->queryRepository = $queryRepository ?? (
+            $pdo instanceof PDO ? new SqlRecordWidgetQueryRepository($pdo) : $pdo
+        );
+        $this->securityFilterBuilder = $securityFilterBuilder
+            ?? new SecurityFilterClauseBuilder(null, null, $this->pdo);
     }
 
     /**
@@ -57,22 +65,14 @@ final readonly class RecordMentionUserScopeQuery
         $scopeSql = $usrTable !== null
             ? $this->buildUsersSecurityClause($usrTable, $prefix, $context, $guard, $params)
             : null;
-        if ($this->pdo === null || $usrTable === null || $scopeSql === null) {
+        if ($this->pdo === null || $this->queryRepository === null || $usrTable === null || $scopeSql === null) {
             return [];
         }
 
         $q = '%' . SqlParameterSanitizer::escapeLikeWildcards(strtolower(trim($query))) . '%';
-        $safeLim = max(1, min(20, $limit));
         $escapeSql = SqlParameterSanitizer::likeEscapeClause($this->pdo);
-        $sql = 'SELECT `u`.`id`, `u`.`username`, `u`.`first_name`, `u`.`last_name` '
-             . 'FROM ' . SqlIdentifierValidator::quote($usrTable) . ' AS `u` '
-             . 'WHERE ' . $scopeSql . ' AND ('
-             . "LOWER(`u`.`username`) LIKE :q1{$escapeSql} "
-             . "OR LOWER(`u`.`first_name`) LIKE :q2{$escapeSql} "
-             . "OR LOWER(`u`.`last_name`) LIKE :q3{$escapeSql}"
-             . ") ORDER BY `u`.`username` ASC LIMIT {$safeLim}";
 
-        return $this->fetchAutocompleteRows($sql, [':q1' => $q, ':q2' => $q, ':q3' => $q] + $params);
+        return $this->queryRepository->searchAutocompleteUsers($usrTable, $q, $escapeSql, $limit, $scopeSql, $params);
     }
 
     /**
@@ -92,63 +92,11 @@ final readonly class RecordMentionUserScopeQuery
         $scopeSql = $usrTable !== null
             ? $this->buildUsersSecurityClause($usrTable, $prefix, $context, $guard, $params)
             : null;
-        if ($this->pdo === null || $usrTable === null || $scopeSql === null) {
+        if ($this->queryRepository === null || $usrTable === null || $scopeSql === null) {
             return [];
         }
 
-        $placeholders = [];
-        foreach (array_values($usernames) as $idx => $uname) {
-            $ph = ':mn_u_' . $idx;
-            $placeholders[] = $ph;
-            $params[$ph] = $uname;
-        }
-        $inSql = implode(', ', $placeholders);
-        $ids = [];
-        try {
-            $stmt = $this->pdo->prepare(
-                'SELECT `u`.`id` FROM ' . SqlIdentifierValidator::quote($usrTable) . ' AS `u` '
-                . "WHERE LOWER(`u`.`username`) IN ({$inSql}) AND {$scopeSql}"
-            );
-            $stmt->execute($params);
-            foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $rawUid) {
-                $uid = (int) $rawUid;
-                if ($uid > 0) {
-                    $ids[] = $uid;
-                }
-            }
-        } catch (PDOException $e) {
-            error_log('[RecordMentionUserScopeQuery::findMentionableUserIds] ' . $e->getMessage());
-        }
-
-        return $ids;
-    }
-
-    /**
-     * @param array<string, mixed> $params
-     * @return list<array{id: int, username: string, display_name: string}>
-     */
-    private function fetchAutocompleteRows(string $sql, array $params): array
-    {
-        if ($this->pdo === null) {
-            return [];
-        }
-        $results = [];
-        try {
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute($params);
-            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
-                $full = trim(((string) ($r['first_name'] ?? '')) . ' ' . ((string) ($r['last_name'] ?? '')));
-                $results[] = [
-                    'id'           => (int) ($r['id'] ?? 0),
-                    'username'     => (string) ($r['username'] ?? ''),
-                    'display_name' => $full !== '' ? $full : (string) ($r['username'] ?? ''),
-                ];
-            }
-        } catch (PDOException $e) {
-            error_log('[RecordMentionUserScopeQuery::autocompleteUsers] ' . $e->getMessage());
-        }
-
-        return $results;
+        return $this->queryRepository->findMentionableUserIds($usrTable, $usernames, $scopeSql, $params);
     }
 
     /**
@@ -170,9 +118,9 @@ final readonly class RecordMentionUserScopeQuery
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $usrTable);
         $parts = ['`u`.`special_access` = 1'];
 
-        $isHelpdesk = $prefix === AppTier::helpdesk()->prefix()
+        $isCompanyIsolated = TierAccessPolicy::hasCompanyIsolationForPrefix($prefix)
             || TierAccessPolicy::hasCompanyIsolationForContext($context);
-        if ($isHelpdesk && ($guard === null || !$guard->canView($context, 'all_companies', 'users'))) {
+        if ($isCompanyIsolated && ($guard === null || !$guard->canView($context, 'all_companies', 'users'))) {
             if (
                 $context->actorCompanyId === null
                 || $context->actorCompanyId <= 0

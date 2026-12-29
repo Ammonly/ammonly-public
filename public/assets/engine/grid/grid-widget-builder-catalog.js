@@ -17,22 +17,13 @@
     let activeGroupFilter = "all";
     let activeSearchQuery = "";
 
-    function withTierParam(url) {
-        return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(url) : url;
-    }
-
+    const withTierParam = (url) => globalThis.AmmonlyUtils.prefixPath(url);
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
-
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
+    const escapeHtml = (val) => globalThis.AmmonlyUtils.escapeHtml(val);
+    const setCatalogMessage = (container, msg, cls = "text-muted") => globalThis.AmmonlyDom.setChildren(container, [
+        globalThis.AmmonlyDom.el("div", `col-12 text-center ${cls} small py-3`, [msg]),
+    ]);
 
     function resolveCategoryBadgeLabel(category) {
         const clean = String(category || "chart").toLowerCase();
@@ -94,7 +85,7 @@
             : "";
         const sizeBadge = `${Number(w.default_w || 4)}x${Number(w.default_h || 4)}`;
 
-        col.innerHTML = `
+        globalThis.AmmonlyDom.setSanitizedHtml(col, `
             <label class="form-selectgroup-item w-100 h-100 widget-catalog-select-item"
                    data-widget-id="${escapeHtml(w.id)}">
                 <input type="radio"
@@ -125,7 +116,7 @@
                     </div>
                 </div>
             </label>
-        `;
+        `);
 
         return col;
     }
@@ -133,7 +124,7 @@
     function renderGroupFilterPills(widgets) {
         const pillsEl = document.getElementById("widget-catalog-group-pills");
         if (!pillsEl) return;
-        pillsEl.innerHTML = "";
+        globalThis.AmmonlyDom.clear(pillsEl);
         if (!Array.isArray(widgets) || widgets.length <= 1) return;
 
         const groups = new Map([["all", __t("All")]]);
@@ -181,7 +172,7 @@
         if (!container) return;
 
         const filtered = filterCatalogList(currentCatalogWidgets);
-        container.innerHTML = "";
+        globalThis.AmmonlyDom.clear(container);
         if (filtered.length === 0) {
             const emptyCol = document.createElement("div");
             emptyCol.className = "col-12 text-center text-body-secondary small py-3";
@@ -222,8 +213,7 @@
         try {
             const response = await globalThis.AmmonlyApiClient.raw(url, { headers: { Accept: "application/json" } });
             if (!response.ok) {
-                container.innerHTML = '<div class="col-12 text-center text-muted small py-3">'
-                    + escapeHtml(__t("Failed to fetch widget catalog.")) + "</div>";
+                setCatalogMessage(container, __t("Failed to fetch widget catalog."));
                 return;
             }
 
@@ -236,8 +226,7 @@
                 const emptyText = effectiveMod !== "dashboard"
                     ? __t("No predefined widgets in the catalog for this module.")
                     : __t("No widgets available in the catalog.");
-                container.innerHTML = '<div class="col-12 text-center text-muted small py-3">'
-                    + `${escapeHtml(emptyText)}</div>`;
+                setCatalogMessage(container, emptyText);
                 renderGroupFilterPills([]);
                 return;
             }
@@ -247,8 +236,7 @@
             renderFilteredCatalogCards();
         } catch (err) {
             console.error("[WidgetBuilderCatalog] Failed to load catalog widgets:", err);
-            container.innerHTML = '<div class="col-12 text-center text-danger small py-3">'
-                + escapeHtml(__t("An error occurred while loading the catalog.")) + "</div>";
+            setCatalogMessage(container, __t("An error occurred while loading the catalog."), "text-danger");
         }
     }
 
@@ -257,19 +245,18 @@
         const countBadge = document.getElementById("widget-hidden-count-badge");
         if (!container) return;
 
-        container.innerHTML = `
+        globalThis.AmmonlyDom.setSanitizedHtml(container, `
             <div class="col-12 text-center py-4 text-secondary" id="widget-hidden-loading">
                 <span class="spinner-border spinner-border-sm me-1" role="status"></span>
                 <span class="small">${escapeHtml(__t("Fetching hidden widgets..."))}</span>
             </div>
-        `;
+        `);
 
         try {
             const url = withTierParam(`/api/v1/engine/widgets/hidden?module=${encodeURIComponent(targetMod)}`);
             const response = await globalThis.AmmonlyApiClient.raw(url, { headers: { Accept: "application/json" } });
             if (!response.ok) {
-                container.innerHTML = '<div class="col-12 text-center text-muted small py-3">'
-                    + escapeHtml(__t("Failed to fetch hidden widgets.")) + "</div>";
+                setCatalogMessage(container, __t("Failed to fetch hidden widgets."));
                 return;
             }
 
@@ -278,7 +265,7 @@
             if (countBadge) countBadge.textContent = String(widgets.length);
 
             if (widgets.length === 0) {
-                container.innerHTML = `
+                globalThis.AmmonlyDom.setSanitizedHtml(container, `
                     <div class="col-12 text-center text-secondary py-4 my-2">
                         <div class="avatar avatar-md bg-secondary-subtle text-secondary rounded-circle mb-2 mx-auto">
                             <i class="bi bi-eye-slash fs-2" aria-hidden="true"></i>
@@ -288,16 +275,16 @@
                             ${escapeHtml(__t('Hidden widgets appear here after choosing "Hide widget".'))}
                         </div>
                     </div>
-                `;
+                `);
                 return;
             }
 
-            container.innerHTML = "";
+            globalThis.AmmonlyDom.clear(container);
             widgets.forEach((w) => {
                 const col = document.createElement("div");
                 col.className = "col-12 col-md-6";
                 col.id = `hidden-widget-card-${w.id}`;
-                col.innerHTML = `
+                globalThis.AmmonlyDom.setSanitizedHtml(col, `
                     <div class="card border-secondary-subtle widget-hidden-card h-100 shadow-sm">
                         <div class="card-body p-3 d-flex align-items-center gap-3">
                             <div class="avatar avatar-md bg-body-secondary text-primary rounded-2 flex-shrink-0">
@@ -325,24 +312,18 @@
                             </button>
                         </div>
                     </div>
-                `;
+                `);
                 container.appendChild(col);
             });
         } catch (err) {
             console.error("[WidgetBuilderCatalog] Failed to load hidden widgets:", err);
-            container.innerHTML = '<div class="col-12 text-center text-danger small py-3">'
-                + escapeHtml(__t("An error occurred while loading hidden widgets.")) + "</div>";
+            setCatalogMessage(container, __t("An error occurred while loading hidden widgets."), "text-danger");
         }
     }
 
     async function restoreHiddenWidget(relationId, buttonEl, targetMod) {
         if (!relationId) return;
-        const originalHtml = buttonEl ? buttonEl.innerHTML : "";
-        if (buttonEl) {
-            buttonEl.disabled = true;
-            buttonEl.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> '
-                + escapeHtml(__t("Restoring..."));
-        }
+        globalThis.AmmonlyDom.setButtonBusy(buttonEl, __t("Restoring..."));
         try {
             const restoreUrl = withTierParam(`/api/v1/engine/widgets/${relationId}/restore`);
             const response = await globalThis.AmmonlyApiClient.raw(restoreUrl, {
@@ -372,10 +353,7 @@
         } catch (err) {
             console.error("[WidgetBuilderCatalog] Failed to restore widget:", err);
             notifyToast("danger", `${__t("Error while restoring widget:")} ${err.message}`);
-            if (buttonEl) {
-                buttonEl.disabled = false;
-                buttonEl.innerHTML = originalHtml;
-            }
+            globalThis.AmmonlyDom.restoreButton(buttonEl);
         }
     }
 

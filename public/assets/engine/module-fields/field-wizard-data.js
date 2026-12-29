@@ -126,6 +126,29 @@
         }
     }
 
+    function populateCompositeSelect(fields, selectedCompKeys = []) {
+        const compSelect = document.getElementById("fw-composite-fields");
+        if (!(compSelect instanceof HTMLSelectElement)) return;
+        compSelect.replaceChildren();
+        const chosenSet = new Set(Array.isArray(selectedCompKeys) ? selectedCompKeys : []);
+        for (const f of fields) {
+            if (globalThis.AmmonlyUiTypes?.isComposite?.(f.uitype_id ?? f.uitype)) continue;
+            const opt = document.createElement("option");
+            opt.value = String(f.field_key);
+            opt.textContent = `${f.label} (${f.field_key})`;
+            opt.selected = chosenSet.has(String(f.field_key));
+            compSelect.appendChild(opt);
+        }
+        if (compSelect.dataset.clickToggleBound) return;
+        compSelect.dataset.clickToggleBound = "1";
+        compSelect.addEventListener("mousedown", (e) => {
+            if (e.target?.tagName === "OPTION") {
+                e.preventDefault();
+                e.target.selected = !e.target.selected;
+            }
+        });
+    }
+
     async function populateSectionsAndComposite(moduleId, selectedSectionId = "", selectedCompKeys = []) {
         const { sections, fields } = await fetchModuleSectionsAndFields(moduleId);
         const secSelect = document.getElementById("fw-section-id");
@@ -143,31 +166,7 @@
                 secSelect.appendChild(opt);
             });
         }
-
-        const compSelect = document.getElementById("fw-composite-fields");
-        if (compSelect instanceof HTMLSelectElement) {
-            compSelect.replaceChildren();
-            const chosenSet = new Set(Array.isArray(selectedCompKeys) ? selectedCompKeys : []);
-            fields.forEach(f => {
-                if (Number(f.uitype_id) === 1010) {
-                    return;
-                }
-                const opt = document.createElement("option");
-                opt.value = String(f.field_key);
-                opt.textContent = `${f.label} (${f.field_key})`;
-                opt.selected = chosenSet.has(String(f.field_key));
-                compSelect.appendChild(opt);
-            });
-            if (!compSelect.dataset.clickToggleBound) {
-                compSelect.dataset.clickToggleBound = "1";
-                compSelect.addEventListener("mousedown", (e) => {
-                    if (e.target && e.target.tagName === "OPTION") {
-                        e.preventDefault();
-                        e.target.selected = !e.target.selected;
-                    }
-                });
-            }
-        }
+        populateCompositeSelect(fields, selectedCompKeys);
     }
 
     async function populatePicklistsSelect(selectedPicklistId = "") {
@@ -217,7 +216,7 @@
             prevContainer.appendChild(buildPicklistPreviewSelect());
             return;
         }
-        if (selectedUiTypeId === 5001) {
+        if (globalThis.AmmonlyUiTypes?.is?.(selectedUiTypeId, "boolean_toggle")) {
             const wrap = document.createElement("div");
             wrap.className = "form-check form-switch";
             const chk = document.createElement("input");
@@ -326,7 +325,7 @@
             is_mandatory: readCheckedFlag("fw-is-mandatory"),
             ...picklistFields,
             relation_module: document.getElementById("fw-relation-module")?.value || null,
-            composite_fields: selectedUiTypeId === 1010 ? compKeys : null,
+            composite_fields: globalThis.AmmonlyUiTypes?.isComposite?.(selectedUiTypeId) ? compKeys : null,
             hide_subfields: readCheckedFlag("fw-hide-subfields"),
             placeholder: readTrimmedOrEmpty("fw-placeholder") || null,
             default_value: readTrimmedOrEmpty("fw-default-value") || null,
@@ -375,12 +374,7 @@
     }
 
     globalThis.AmmonlyFieldWizardData = {
-        slugify,
-        populateModuleSelects,
-        populateSectionsAndComposite,
-        populatePicklistsSelect,
-        updateLivePreview,
-        buildSubmitPayload,
-        hydrateEditFields
+        slugify, populateModuleSelects, populateSectionsAndComposite, populatePicklistsSelect,
+        updateLivePreview, buildSubmitPayload, hydrateEditFields
     };
 })();

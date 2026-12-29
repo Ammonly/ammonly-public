@@ -12,8 +12,8 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Security\Encryption\EncryptionServiceInterface;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Automation\Application\Service\Dag\WorkflowNewsletterLifecycleActionHandler;
-use App\Modules\Automation\Domain\Model\WorkflowExecutionContext;
+use App\Modules\Panel\Automation\Workflows\Application\Service\Dag\WorkflowNewsletterLifecycleActionHandler;
+use App\Modules\Panel\Automation\Workflows\Domain\Model\WorkflowExecutionContext;
 use PDO;
 
 /**
@@ -74,24 +74,22 @@ final readonly class SqlNewsletterSystemSyncRepository
             $row = $this->selectOne($table, $cols, '`id` = :val', $id);
         } elseif ($cleanUuid !== '') {
             $row = $this->selectOne($table, $cols, '`event_uuid` = :val', $cleanUuid);
-        } elseif ($cleanEmail !== '' && $tier->isStorefront()) {
+        } elseif ($cleanEmail !== '' && self::isCmsTier($tier)) {
             $row = $this->selectOne($table, $cols, '`email` = :val', $cleanEmail);
-        } elseif ($cleanEmail !== '' && $tier === AppTier::crm()) {
+        } elseif ($cleanEmail !== '' && $tier->hasCapability('workspace')) {
             $row = $this->findLatestCrmEventByContactEmail($table, $cols, $cleanEmail);
         } else {
             return null;
         }
 
-        return ($row !== null && $tier === AppTier::crm()) ? $this->enrichCrmRow($row) : $row;
+        return ($row !== null && $tier->hasCapability('workspace')) ? $this->enrichCrmRow($row) : $row;
     }
 
     /** @return list<array<string, mixed>> */
     public function listRecentTierSubscriptions(AppTier $tier, int $limit = 100): array
     {
         [$table, $cols] = $this->resolveTierTableAndColumns($tier);
-        if ($table === null) {
-            return [];
-        }
+        if ($table === null) { return []; }
         $safeLimit = max(1, min(250, $limit));
         $selectCols = '`' . implode('`, `', $cols) . '`';
         $typeClause = in_array('form_type', $cols, true) ? " WHERE `form_type` = 'newsletter'" : '';
@@ -100,14 +98,14 @@ final readonly class SqlNewsletterSystemSyncRepository
         );
         $rows = $stmt !== false ? array_map(self::aliasStatusRow(...), $stmt->fetchAll(PDO::FETCH_ASSOC)) : [];
 
-        return $tier === AppTier::crm() ? array_map($this->enrichCrmRow(...), $rows) : $rows;
+        return $tier->hasCapability('workspace') ? array_map($this->enrichCrmRow(...), $rows) : $rows;
     }
 
     /** @param array<string, mixed> $payload */
     public function upsertTierSubscription(AppTier $tier, array $payload, ?int $recordId = null): int
     {
         [$table, $cols] = $this->resolveTierTableAndColumns($tier);
-        $isStorefrontError = $tier->isStorefront()
+        $isStorefrontError = self::isCmsTier($tier)
             && strtolower(trim((string) ($payload['newsletter_status'] ?? ''))) === 'error';
         if ($table === null || $isStorefrontError) {
             return 0;
@@ -142,11 +140,11 @@ final readonly class SqlNewsletterSystemSyncRepository
     private function insertAndRunCrmLifecycle(AppTier $tier, string $table, array $payload, array $filtered): int
     {
         $insertedId = $this->executeInsert($table, $filtered);
-        if ($insertedId > 0 && $tier === AppTier::crm() && empty($filtered['contact_id'])) {
+        if ($insertedId > 0 && $tier === AppTier::workspace() && empty($filtered['contact_id'])) {
             $ctx = new WorkflowExecutionContext(
                 'sync-' . $insertedId, 4, 'after_create', 'forms', $insertedId, array_merge($payload, $filtered)
             );
-            (new WorkflowNewsletterLifecycleActionHandler($this->pdo, AppTier::crm()->prefix()))
+            (new WorkflowNewsletterLifecycleActionHandler($this->pdo, AppTier::workspace()->prefix()))
                 ->executeFullPipeline($ctx);
         }
         return $insertedId;
@@ -181,7 +179,7 @@ final readonly class SqlNewsletterSystemSyncRepository
         if ($direct !== null) {
             return $direct;
         }
-        $contactsTable = AppTier::crm()->moduleTable('contacts');
+        $contactsTable = AppTier::workspace()->moduleTable('contacts');
         if (!$this->hasTable($contactsTable)) {
             return null;
         }
@@ -198,7 +196,7 @@ final readonly class SqlNewsletterSystemSyncRepository
     {
         $row = $this->enrichCrmContactFields($row, (int) ($row['contact_id'] ?? 0));
         $campaignId = (int) ($row['campaign_id'] ?? 0);
-        $campaignsTable = AppTier::crm()->moduleTable('campaigns');
+        $campaignsTable = AppTier::workspace()->moduleTable('campaigns');
         if ($campaignId > 0 && $this->hasTable($campaignsTable)) {
             $stmt = $this->pdo->prepare(
                 "SELECT COALESCE(NULLIF(`public_name`, ''), `name`) FROM `{$campaignsTable}` WHERE `id` = :id LIMIT 1"
@@ -215,7 +213,7 @@ final readonly class SqlNewsletterSystemSyncRepository
     /** @param array<string, mixed> $row @return array<string, mixed> */
     private function enrichCrmContactFields(array $row, int $contactId): array
     {
-        $contactsTable = AppTier::crm()->moduleTable('contacts');
+        $contactsTable = AppTier::workspace()->moduleTable('contacts');
         if ($contactId <= 0 || !$this->hasTable($contactsTable)) {
             return $row;
         }
@@ -278,7 +276,7 @@ final readonly class SqlNewsletterSystemSyncRepository
                 'confirmed' => 'confirm', 'unsubscribed' => 'unsubscribe', default => 'subscribe',
             };
         }
-        if ($tier === AppTier::crm()) {
+        if ($tier->hasCapability('workspace')) {
             $cleanEmail = strtolower(trim((string) ($normalized['email'] ?? '')));
             $normalized['email'] = $cleanEmail !== '' ? $cleanEmail : null;
             $normalized['first_name'] = substr(trim((string) ($normalized['first_name'] ?? '')), 0, 64);
@@ -290,8 +288,8 @@ final readonly class SqlNewsletterSystemSyncRepository
                 ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             }
         }
-        if ($tier->isStorefront() && empty($normalized['owner']) && !empty($normalized['email'])) {
-            $ownerId = $this->resolveShopOwnerByEmail((string) $normalized['email']);
+        if (self::isCmsTier($tier) && empty($normalized['owner']) && !empty($normalized['email'])) {
+            $ownerId = $this->resolveShopOwnerByEmail($tier, (string) $normalized['email']);
             $normalized['owner'] = $ownerId;
             $normalized['created_by'] = $ownerId;
         }
@@ -299,9 +297,9 @@ final readonly class SqlNewsletterSystemSyncRepository
         return $normalized;
     }
 
-    private function resolveShopOwnerByEmail(string $email): int
+    private function resolveShopOwnerByEmail(AppTier $tier, string $email): int
     {
-        $usersTable = AppTier::shop()->moduleTable('users');
+        $usersTable = $tier->moduleTable('users');
         $clean = strtolower(trim($email));
         if ($clean === '' || !$this->hasTable($usersTable)) {
             return 1;
@@ -349,19 +347,22 @@ final readonly class SqlNewsletterSystemSyncRepository
     {
         $table = null;
         $candidateCols = [];
-        if ($tier->isStorefront()) {
-            $table = AppTier::shop()->moduleTable('form_submissions');
+        if (self::isCmsTier($tier)) {
+            $table = $tier->moduleTable('form_submissions');
             $candidateCols = self::SHOP_COLUMNS;
-        } elseif ($tier === AppTier::crm()) {
-            $table = AppTier::crm()->moduleTable('form_submissions');
+        } elseif ($tier->hasCapability('workspace')) {
+            $table = $tier->moduleTable('form_submissions');
             $candidateCols = self::CRM_COLUMNS;
         }
-        if ($table === null || !SqlIdentifierValidator::isValid($table)) {
-            return [null, []];
-        }
+        if ($table === null || !SqlIdentifierValidator::isValid($table)) { return [null, []]; }
         $actualCols = array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, $table));
 
         return $actualCols === [] ? [null, []] : [$table, array_values(array_intersect($candidateCols, $actualCols))];
+    }
+
+    private static function isCmsTier(AppTier $tier): bool
+    {
+        return $tier->hasCapability('cms') || $tier->descriptor()->exposesGuestPlane();
     }
 
     private function hasTable(string $table): bool

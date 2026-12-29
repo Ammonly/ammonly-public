@@ -10,12 +10,12 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator;
 use App\Core\Instance\Application\Service\InstanceContextManager;
-use App\Modules\Dashboard\Application\Service\DashboardCalendarActionService;
-use App\Modules\Dashboard\Application\Service\DashboardWidgetsService;
-use App\Modules\Dashboard\Config\DashboardBootstrapProvider as ModuleDashboardBootstrapProvider;
-use App\Modules\Dashboard\Presentation\Api\DashboardApiController;
-use App\Modules\Dashboard\Presentation\Htmx\DashboardHtmxController;
-use App\Modules\Dashboard\Presentation\Web\DashboardWebController;
+use App\Core\Dashboard\Application\Service\DashboardCalendarActionService;
+use App\Core\Dashboard\Application\Service\DashboardWidgetsService;
+use App\Core\Dashboard\Config\DashboardBootstrapProvider as ModuleDashboardBootstrapProvider;
+use App\Core\Dashboard\Presentation\Api\DashboardApiController;
+use App\Core\Dashboard\Presentation\Htmx\DashboardHtmxController;
+use App\Core\Dashboard\Presentation\Web\DashboardWebController;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PDO;
 

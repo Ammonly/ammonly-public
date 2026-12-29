@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Client\TierApiClientInterface;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
+use App\Core\Engine\Domain\Model\UiTypeId;
 use App\Core\Tier\Domain\Model\AppTier;
 
 /**
@@ -23,11 +24,19 @@ final readonly class AiFormPrefillResolverService
 {
     private const array REGISTRY_CANDIDATE_MODULES = ['companies', 'contractors', 'vendors', 'customers'];
     private const array TAX_ID_KEYS = ['tax_identifier', 'nip', 'vat_id', 'tax_id'];
-    private const array PICKLIST_UITYPES = [6001, 6002, 6010];
+    private const array PICKLIST_UITYPES = [
+        UiTypeId::SingleSelect->value,
+        UiTypeId::MultiSelect->value,
+        UiTypeId::SpecialAccess->value,
+    ];
     private const array PICKLIST_UITYPE_NAMES = [
         'single_select', 'multi_select', 'picklist', 'special_access', 'badge_status',
     ];
-    private const array RELATION_UITYPES = [7001, 7004, 7005];
+    private const array RELATION_UITYPES = [
+        UiTypeId::EntityReference->value,
+        UiTypeId::UserReference->value,
+        UiTypeId::Relation1mPicklist->value,
+    ];
     private const array RELATION_UITYPE_NAMES = [
         'relation_1m', 'entity_reference', 'autocomplete', 'user_reference', 'multi_user_reference',
     ];
@@ -331,8 +340,11 @@ final readonly class AiFormPrefillResolverService
     {
         $uiId = (int) ($fieldMeta['uitype_id'] ?? 0);
         $uiName = strtolower(trim((string) ($fieldMeta['uitype'] ?? '')));
-        $isUserRef = in_array($uiId, [7004, 7005], true)
-            || in_array($uiName, ['user_reference', 'multi_user_reference'], true);
+        $isUserRef = in_array(
+            $uiId,
+            [UiTypeId::UserReference->value, UiTypeId::Relation1mPicklist->value],
+            true
+        ) || in_array($uiName, ['user_reference', 'multi_user_reference'], true);
         if ($isUserRef) {
             return 'users';
         }

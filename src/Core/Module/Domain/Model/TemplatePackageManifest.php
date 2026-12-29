@@ -16,7 +16,7 @@ use App\Core\Module\Domain\Contract\TemplatePackageManifestInterface;
 final readonly class TemplatePackageManifest implements TemplatePackageManifestInterface
 {
     /**
-     * @param string $name Unique package key (e.g. 'layout_tabler', 'template_storefront_pro').
+     * @param string $name Unique package key (e.g. 'layout_tabler', 'template_cms_pro').
      * @param string $label Human-readable package label.
      * @param string $themeName Internal theme identifier.
      * @param string $version Semantic version.

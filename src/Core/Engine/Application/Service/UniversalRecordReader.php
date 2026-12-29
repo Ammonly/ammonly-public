@@ -18,6 +18,7 @@ use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineBulkAndConversionRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use Psr\EventDispatcher\EventDispatcherInterface;
 
@@ -83,8 +84,7 @@ final readonly class UniversalRecordReader
         $this->securityPolicy->assertRecordReadOwnership($module, $context, $snapshot);
 
         if ($module->isIdentityModule() || ModuleMetadata::matchesBootstrapCapability($moduleName, 'identity')) {
-            $tblPrefix = TierRegistry::extractTablePrefix($module->tableName)
-                ?? (preg_match('/^([ptcshau]_)/', $module->tableName, $m) === 1 ? $m[1] : null);
+            $tblPrefix = TierRegistry::extractTablePrefix($module->tableName);
             $snapshot['structures'] = $this->structureService->fetchUserStructureIds($id, $tblPrefix);
         }
 
@@ -203,19 +203,16 @@ final readonly class UniversalRecordReader
     ): array {
         foreach ($fields as $field) {
             if ($field->fieldKey === 'is_favorite' || $field->uitypeName === 'favorite') {
-                $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($tableName)))
+                $pdo = $this->persistence->getPdo();
+                $prefix = TierRegistry::extractTablePrefix(strtolower($tableName))
                     ?? (new TierPrefixResolver())->resolvePrefix();
-                $favTable = $prefix . 'core_record_favorites';
-                $favStmt = $this->persistence->getPdo()->prepare(
-                    "SELECT 1 FROM `{$favTable}` "
-                    . 'WHERE `module_name` = :m AND `record_id` = :r AND `user_id` = :u LIMIT 1'
-                );
-                $favStmt->execute([
-                    ':m' => $moduleName,
-                    ':r' => $id,
-                    ':u' => $actorUserId,
-                ]);
-                $snapshot['is_favorite'] = $favStmt->fetchColumn() !== false;
+                if (TierRegistry::isValidPrefix($prefix)) {
+                    $snapshot['is_favorite'] = (new RecordFavoriteService($pdo, $prefix))
+                        ->isFavorite($moduleName, $id, $actorUserId, $tableName !== '' ? $tableName : null);
+                } else {
+                    $snapshot['is_favorite'] = (new SqlEngineBulkAndConversionRepository($pdo))
+                        ->hasFallbackFavoriteRow($prefix . 'core_record_favorites', $moduleName, $id, $actorUserId);
+                }
                 break;
             }
         }

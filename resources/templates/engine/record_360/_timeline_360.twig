@@ -19,6 +19,7 @@
 {% set ch = has_cap_map ? ws.capabilities.channels : {} %}
 {% set sup_note = not has_cap_map or ch.comment|default(false) %}
 {% set sup_cal = not has_cap_map or ch.calendar|default(false) %}
+{% set sup_phone = sup_cal and (not has_cap_map or ch.phone|default(false)) %}
 {% set sup_mail = not has_cap_map or ch.email|default(false) %}
 {% set sup_doc = not has_cap_map or ch.document|default(false) %}
 {% set sup_audit = not has_cap_map or ch.audit|default(false) %}
@@ -42,6 +43,7 @@
 {% set type_labels = {
     'email': 'r360_filter_emails'|trans('app')|default('Emails'),
     'calendar': 'r360_filter_calendar'|trans('app')|default('Calendar'),
+    'call': 'r360_filter_calls'|trans('app')|default('Phone Calls'),
     'comment': 'r360_filter_notes'|trans('app')|default('Notes'),
     'document': 'r360_filter_documents'|trans('app')|default('Documents'),
     'checklist': 'Checklist'|trans('module')|default('Checklist'),
@@ -219,6 +221,22 @@
                 </button>
             {% endif %}
 
+            {% if sup_phone or counts.call|default(0) > 0 %}
+                {% set call_lbl = type_labels.call
+                    ~ (counts.call|default(0) > 0 ? (' (' ~ counts.call ~ ')') : '') %}
+                <button type="button"
+                        class="engine-r360-tab-btn engine-r360-tab-btn--icon"
+                        data-r360-timeline-filter="call"
+                        aria-pressed="false"
+                        title="{{ call_lbl|e('html_attr') }}"
+                        aria-label="{{ call_lbl|e('html_attr') }}">
+                    <i class="bi bi-telephone" aria-hidden="true"></i>
+                    {% if counts.call|default(0) > 0 %}
+                        <span class="engine-r360-tab-count">{{ counts.call }}</span>
+                    {% endif %}
+                </button>
+            {% endif %}
+
             {% if can_view_docs or counts.document|default(0) > 0 %}
                 {% set doc_lbl = type_labels.document
                     ~ (counts.document|default(0) > 0 ? (' (' ~ counts.document ~ ')') : '') %}
@@ -292,6 +310,17 @@
                         'record_id': record_id
                     } only %}
                 {% endfor %}
+                {% set empty_flt_def = 'r360_no_filtered_timeline_entries'|trans('app')
+                    |default('No entries recorded in this channel yet.') %}
+                {% set empty_flt_call = 'r360_no_call_timeline_entries'|trans('app')
+                    |default('No phone calls recorded yet.') %}
+                <div class="text-body-secondary small text-center py-4 d-none"
+                     data-r360-role="timeline-filter-empty"
+                     data-empty-default="{{ empty_flt_def|e('html_attr') }}"
+                     data-empty-call="{{ empty_flt_call|e('html_attr') }}">
+                    <i class="bi bi-funnel fs-3 d-block mb-1 opacity-50" aria-hidden="true"></i>
+                    <span data-r360-role="timeline-filter-empty-text">{{ empty_flt_def }}</span>
+                </div>
             {% endif %}
         </div>
     </div>
@@ -309,7 +338,7 @@
     } only %}
 </article>
 {% if ws.hx_oob|default(false) %}
-    {% set oob_is_ops_arch = (ws.layout_archetype|default('crm_three_column')) == 'ops_two_column' %}
+    {% set oob_is_ops_arch = (ws.layout_archetype|default('workspace_three_column')) == 'ops_two_column' %}
     {% set oob_has_ch_strip = (not oob_is_ops_arch)
         and ('system:kpi_strip' not in (ws.hidden_blocks|default([]))) %}
     {% if oob_is_ops_arch %}
@@ -334,5 +363,11 @@
              id="r360-ch-cnt-{{ record_id|e('html_attr') }}-email"
              data-r360-channel-count="email"
              hx-swap-oob="true">{{ counts.email|default(0) }}</div>
+    {% endif %}
+    {% if oob_has_ch_strip and ch.phone|default(false) %}
+        <span class="engine-r360-kpi-value fw-bold text-body"
+              id="r360-ch-cnt-{{ record_id|e('html_attr') }}-call"
+              data-r360-channel-count="call"
+              hx-swap-oob="true">{{ counts.call|default(0) }}</span>
     {% endif %}
 {% endif %}

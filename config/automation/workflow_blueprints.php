@@ -26,66 +26,38 @@ $out1 = 'output_1';
 $in1 = 'input_1';
 $typeRecEvent = 'trigger_record_event';
 $dirBidirectional = 'bidirectional';
-$resCrmWins = 'crm_wins';
-$tierCrm = 'crm';
-$tierHelpdesk = 'helpdesk';
+$resWorkspaceWins = 'workspace_wins';
+$tierWorkspace = 'workspace';
 $mkNode = static fn(string $id, string $type, string $label, array $pos, array $params = []): array => [
     'id' => $id, 'type' => $type, 'label' => $label, 'position' => $pos, 'parameters' => $params,
 ];
 
 return [
-    'bidirectional_crm_helpdesk_sync' => [
-        'key'           => 'bidirectional_crm_helpdesk_sync',
-        'title'         => 'Bidirectional CRM <-> Helpdesk Synchronization (Full Suite)',
-        'category'      => $catSync,
-        'icon'          => 'bi bi-arrow-left-right',
-        'badge'         => 'Sync + SHA-256 Outbox',
-        'description'   => 'Synchronizes Companies with SLA contracts, Service Tickets (with Contact -> '
-            . 'Co-Owner conversion), and public Comments across CRM and Helpdesk.',
-        'target_module' => $modTickets,
-        'trigger_type'  => $trigCreate,
-        'wizard_preset' => [
-            'name'                  => 'Bidirectional CRM <-> Helpdesk Synchronization (Full Suite)',
-            'source_tier'           => $tierCrm,
-            'target_tier'           => $tierHelpdesk,
-            'direction'             => $dirBidirectional,
-            'conflict_resolution'   => $resCrmWins,
-            'scripts'               => [
-                'CompanyAndContractSyncScript',
-                'TicketCrossTierSyncScript',
-                'CommentCrossTierSyncScript',
-            ],
-            'watermark_mode'        => 'new_only',
-            'trigger_type'          => $trigCreate,
-            'execution_frequency'   => $freqAlways,
-            'sync_interval_minutes' => 5,
-        ],
-    ],
-    'bidirectional_crm_shop_sync' => [
-        'key'           => 'bidirectional_crm_shop_sync',
-        'title'         => 'CRM <-> Shop E-Commerce Catalog & Orders Synchronization',
+    'bidirectional_workspace_cms_sync' => [
+        'key'           => 'bidirectional_workspace_cms_sync',
+        'title'         => 'Workspace <-> CMS E-Commerce Catalog & Orders Synchronization',
         'category'      => $catSync,
         'icon'          => 'bi bi-shop',
-        'badge'         => 'CRM <-> Shop Sync',
+        'badge'         => 'Workspace <-> CMS Sync',
         'description'   => 'Synchronizes suppliers, categories, products, services, customers, and orders '
-            . 'between CRM and Shop using declarative tier.module.field > tier.module.field mappings.',
+            . 'between Workspace and CMS using declarative tier.module.field > tier.module.field mappings.',
         'target_module' => 'products',
         'trigger_type'  => $trigSave,
         'wizard_preset' => [
-            'name'                  => 'CRM <-> Shop Cross-Tier Synchronization',
+            'name'                  => 'Workspace <-> CMS Cross-Tier Synchronization',
             'target_module'         => 'products',
-            'source_tier'           => $tierCrm,
-            'target_tier'           => 'shop',
+            'source_tier'           => $tierWorkspace,
+            'target_tier'           => 'cms',
             'direction'             => $dirBidirectional,
-            'conflict_resolution'   => $resCrmWins,
+            'conflict_resolution'   => $resWorkspaceWins,
             'scripts'               => ['ShopCatalogSyncScript', 'ShopCustomerAndOrderSyncScript'],
             'declarative_rules'     => [
-                'crm.suppliers.name > shop.suppliers.name',
-                'crm.categories.category_name > shop.categories.category_name',
-                'crm.products.product_name > shop.products.product_name',
-                'crm.products.sales_price > shop.products.sales_price_gross | @gross_from_tax_rate',
-                'crm.services.service_name > shop.services.service_name',
-                'shop.orders.order_number > crm.orders.order_number',
+                'workspace.suppliers.name > cms.suppliers.name',
+                'workspace.categories.category_name > cms.categories.category_name',
+                'workspace.products.product_name > cms.products.product_name',
+                'workspace.products.sales_price > cms.products.sales_price_gross | @gross_from_tax_rate',
+                'workspace.services.service_name > cms.services.service_name',
+                'cms.orders.order_number > workspace.orders.order_number',
             ],
             'watermark_mode'        => 'all_historical',
             'trigger_type'          => $trigSave,
@@ -96,7 +68,7 @@ return [
     'vip_sla_priority_switch_escalation' => [
         'key'           => 'vip_sla_priority_switch_escalation',
         'title'         => 'n8n Switch Router: Urgent SLA Escalation, Edit Fields & Round-Robin',
-        'category'      => 'Helpdesk & SLA Automation',
+        'category'      => 'Support & SLA Automation',
         'icon'          => 'bi bi-signpost-split',
         'badge'         => 'Switch + Expressions',
         'description'   => 'Uses a multi-branch n8n Switch router on ticket priority, computes dynamic '
@@ -112,7 +84,7 @@ return [
                 'target_module'       => $modTickets,
                 'trigger_type'        => $trigCreate,
                 'execution_frequency' => $freqAlways,
-                'is_active'           => true,
+                'special_access'      => 1,
             ],
             'settings' => [
                 'execution_order' => 'v1_topological',
@@ -156,7 +128,7 @@ return [
         'category'      => 'Webmail & Omnichannel',
         'icon'          => 'bi bi-envelope-check',
         'badge'         => 'Omnichannel DAG',
-        'description'   => 'Filters incoming Helpdesk emails, resolves sender Contact/Company, checks '
+        'description'   => 'Filters incoming support emails, resolves sender Contact/Company, checks '
             . 'existing ticket prefix, creates new ticket, and sends confirmation template.',
         'target_module' => 'emails',
         'trigger_type'  => $trigCreate,
@@ -164,12 +136,12 @@ return [
             'schema_version' => $verSpec,
             'format'         => $fmtSpec,
             'meta'           => [
-                'name'                => 'Webmail Inbound E-mail to Helpdesk Ticket Pipeline',
+                'name'                => 'Webmail Inbound E-mail to Support Ticket Pipeline',
                 'description'         => 'Automated email-to-ticket conversion with prefix deduplication.',
                 'target_module'       => 'emails',
                 'trigger_type'        => $trigCreate,
                 'execution_frequency' => $freqAlways,
-                'is_active'           => true,
+                'special_access'      => 1,
             ],
             'nodes' => [
                 [
@@ -196,7 +168,7 @@ return [
                 [
                     'id'         => '4',
                     'type'       => 'action_create_ticket',
-                    'label'      => 'Create Helpdesk Ticket',
+                    'label'      => 'Create Support Ticket',
                     'position'   => [920, 180],
                     'parameters' => ['target_module' => $modTickets],
                 ],
@@ -227,7 +199,7 @@ return [
                 'target_module'       => $modTickets,
                 'trigger_type'        => $trigUpdate,
                 'execution_frequency' => 'once_per_record',
-                'is_active'           => true,
+                'special_access'      => 1,
             ],
             'nodes' => [
                 [
@@ -263,36 +235,12 @@ return [
             ],
         ],
     ],
-    'vip_companies_one_way_portal_publish' => [
-        'key'           => 'vip_companies_one_way_portal_publish',
-        'title'         => 'One-Way CRM -> Helpdesk VIP Contractor & SLA Publisher',
-        'category'      => $catSync,
-        'icon'          => 'bi bi-building-check',
-        'badge'         => 'One-Way CRM -> HD',
-        'description'   => 'Publishes contractor companies with active SLA contracts from CRM to '
-            . 'Helpdesk portal without back-propagating portal edits to CRM.',
-        'target_module' => 'companies',
-        'trigger_type'  => $trigSave,
-        'wizard_preset' => [
-            'name'                  => 'One-Way CRM -> Helpdesk VIP Contractor Publisher',
-            'target_module'         => 'companies',
-            'source_tier'           => $tierCrm,
-            'target_tier'           => $tierHelpdesk,
-            'direction'             => 'crm_to_helpdesk',
-            'conflict_resolution'   => $resCrmWins,
-            'scripts'               => ['CompanyAndContractSyncScript'],
-            'watermark_mode'        => 'all_historical',
-            'trigger_type'          => $trigSave,
-            'execution_frequency'   => $freqAlways,
-            'sync_interval_minutes' => 10,
-        ],
-    ],
     'cms_form_to_crm_lead_pipeline' => [
         'key'           => 'cms_form_to_crm_lead_pipeline',
-        'title'         => 'CMS Form Submission -> CRM Lead / Contact / Inquiry + Round-Robin',
+        'title'         => 'CMS Form Submission -> Workspace Lead / Contact / Inquiry + Round-Robin',
         'category'      => 'CMS Forms & Lead Routing',
         'icon'          => 'bi bi-ui-checks-grid',
-        'badge'         => 'CMS Form -> CRM',
+        'badge'         => 'CMS Form -> Workspace',
         'description'   => 'Materializes incoming Forms (#145) records into deduplicated Contact, Company/Partner '
             . 'lead, Campaign M:M link, and Inquiry, then assigns owner via Round-Robin.',
         'target_module' => 'forms',
@@ -301,12 +249,12 @@ return [
             'schema_version' => $verSpec,
             'format'         => $fmtSpec,
             'meta'           => [
-                'name'                => 'CMS Form Submission to CRM Lead & Round-Robin Pipeline',
-                'description'         => 'Decoupled materialization of CMS form submissions into CRM entities.',
+                'name'                => 'CMS Form Submission to Workspace Lead & Round-Robin Pipeline',
+                'description'         => 'Decoupled materialization of CMS form submissions into Workspace entities.',
                 'target_module'       => 'forms',
                 'trigger_type'        => $trigCreate,
                 'execution_frequency' => $freqAlways,
-                'is_active'           => true,
+                'special_access'      => 1,
             ],
             'nodes' => [
                 $mkNode('1', $typeRecEvent, 'Trigger: Form Submission Created', [80, 180], [
@@ -327,12 +275,12 @@ return [
     ],
     'cms_form_to_support_ticket_pipeline' => [
         'key'           => 'cms_form_to_support_ticket_pipeline',
-        'title'         => 'CMS Support Form -> Service Ticket + SLA Clock + Helpdesk Sync',
+        'title'         => 'CMS Support Form -> Service Ticket + SLA Clock + Portal Sync',
         'category'      => 'CMS Forms & Lead Routing',
         'icon'          => 'bi bi-life-preserver',
         'badge'         => 'CMS Form -> Ticket',
         'description'   => 'Routes support form submissions into Service Tickets with category/priority, '
-            . 'starts SLA clock, and auto-enqueues Helpdesk portal sync for eligible companies.',
+            . 'starts SLA clock, and auto-enqueues support portal sync for eligible companies.',
         'target_module' => 'forms',
         'trigger_type'  => $trigCreate,
         'spec'          => [
@@ -340,11 +288,11 @@ return [
             'format'         => $fmtSpec,
             'meta'           => [
                 'name'                => 'CMS Support Form to Service Ticket & SLA Pipeline',
-                'description'         => 'Creates CRM/Helpdesk support tickets from declarative CMS forms.',
+                'description'         => 'Creates Workspace support tickets from declarative CMS forms.',
                 'target_module'       => 'forms',
                 'trigger_type'        => $trigCreate,
                 'execution_frequency' => $freqAlways,
-                'is_active'           => true,
+                'special_access'      => 1,
             ],
             'nodes' => [
                 $mkNode('1', $typeRecEvent, 'Trigger: Form Submission Created', [80, 180], [
@@ -353,7 +301,7 @@ return [
                 $mkNode('2', 'condition_filter_gate', 'Filter Gate: Ticket Forms Only', [380, 180], [
                     'field_key' => 'form_type', 'operator' => 'equals', 'value' => 'ticket',
                 ]),
-                $mkNode('3', 'action_materialize_form_submission', 'Create Ticket & Helpdesk Outbox', [680, 180], [
+                $mkNode('3', 'action_materialize_form_submission', 'Create Ticket & Portal Outbox', [680, 180], [
                     'target_mode' => 'ticket',
                 ]),
             ],

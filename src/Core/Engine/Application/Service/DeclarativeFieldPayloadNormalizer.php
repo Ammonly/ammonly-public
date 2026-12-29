@@ -17,6 +17,7 @@ use App\Core\Engine\Application\Transformer\DefaultTransformersFactory;
 use App\Core\Engine\Application\Validator\FieldRulesValidator;
 use App\Core\Engine\Application\Validator\UiTypeValidator;
 use App\Core\Engine\Domain\Model\FieldMetadata;
+use App\Core\Engine\Domain\Model\UiTypeId;
 use App\Core\Engine\Infrastructure\Repository\SqlRecordDuplicateRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -122,8 +123,8 @@ final readonly class DeclarativeFieldPayloadNormalizer
         }
 
         $specEntry = [
-            'uitype_id'     => (int) ($fieldSpec['uitype_id'] ?? 1001),
-            'uitype_name'   => (string) ($fieldSpec['uitype_name'] ?? 'string_input'),
+            'uitype_id'     => (int) ($fieldSpec['uitype_id'] ?? UiTypeId::StringInput->value),
+            'uitype_name'   => (string) ($fieldSpec['uitype_name'] ?? UiTypeId::StringInput->slug()),
             'label'         => (string) ($fieldSpec['label'] ?? $fieldKey),
             'required'      => (bool) ($fieldSpec['required'] ?? false),
             'max_length'    => isset($fieldSpec['max_length']) ? (int) $fieldSpec['max_length'] : null,
@@ -189,7 +190,7 @@ final readonly class DeclarativeFieldPayloadNormalizer
             'field_key'         => $key,
             'column_expression' => $key,
             'label'             => (string) ($spec['label'] ?? $base['label']),
-            'uitype_id'         => (int) ($spec['uitype_id'] ?? 1001),
+            'uitype_id'         => (int) ($spec['uitype_id'] ?? UiTypeId::StringInput->value),
             'uitype_name'       => (string) ($spec['uitype_name'] ?? $base['uitype_name']),
             'is_mandatory'      => $required ? 1 : 0,
             'is_readonly'       => 0,

@@ -9,16 +9,13 @@
  */
 
 (() => {
+    const dom = globalThis.AmmonlyDom;
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const notifyToast = (type, msg) => (globalThis.AmmonlyUtils?.showToast || globalThis.showToast)?.(type, msg);
     let filterDebounceTimer = null;
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     async function handleOpenPickerClick(event) {
         const btn = event.target.closest('.btn-open-mm-picker');
@@ -41,14 +38,16 @@
             return;
         }
 
-        contentEl.innerHTML = `
-            <div class="p-5 text-center text-secondary">
-                <div class="spinner-border spinner-border-sm text-primary mb-2" role="status">
-                    <span class="visually-hidden">Loading...</span>
-                </div>
-                <div class="small">Loading available records...</div>
-            </div>
-        `;
+        dom.setChildren(contentEl, [
+            dom.el('div', 'p-5 text-center text-secondary', [
+                dom.el(
+                    'div',
+                    { className: 'spinner-border spinner-border-sm text-primary mb-2', attrs: { role: 'status' } },
+                    [dom.el('span', 'visually-hidden', ['Loading...'])]
+                ),
+                dom.el('div', 'small', ['Loading available records...']),
+            ]),
+        ]);
 
         const modal = globalThis.bootstrap?.Modal?.getOrCreateInstance(modalEl);
         modal?.show();
@@ -56,24 +55,22 @@
         try {
             const url = `/htmx/engine/${sourceModule}/${sourceId}/relations/${targetModule}/picker`;
             const res = await globalThis.AmmonlyApiClient.raw(url, {
-                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                headers: {}
             });
             if (res.ok) {
-                contentEl.innerHTML = await res.text();
+                dom.swapServerFragment(contentEl, await res.text(), { dispatchAfterSwap: false });
             } else {
-                contentEl.innerHTML = `
-                    <div class="modal-body p-4 text-center text-danger">
-                        ${__t("Error while loading record list (")}${Number(res.status)}).
-                    </div>
-                `;
+                dom.setChildren(contentEl, [
+                    dom.el('div', 'modal-body p-4 text-center text-danger', [
+                        `${__t("Error while loading record list (")}${Number(res.status)}).`,
+                    ]),
+                ]);
             }
         } catch (err) {
             console.error("Failed to load relation records:", err);
-            contentEl.innerHTML = `
-                <div class="modal-body p-4 text-center text-danger">
-                    ${__t("Server connection error.")}
-                </div>
-            `;
+            dom.setChildren(contentEl, [
+                dom.el('div', 'modal-body p-4 text-center text-danger', [__t("Server connection error.")]),
+            ]);
         }
     }
 
@@ -123,12 +120,12 @@
             const qs = params.toString();
             const url = `/htmx/engine/${sourceModule}/${sourceId}/relations/${targetModule}/picker?${qs}`;
             const res = await globalThis.AmmonlyApiClient.raw(url, {
-                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                headers: {}
             });
             if (res.ok) {
                 const contentEl = document.getElementById('modal-relation-mm-picker-content');
                 if (contentEl) {
-                    contentEl.innerHTML = await res.text();
+                    dom.swapServerFragment(contentEl, await res.text(), { dispatchAfterSwap: false });
                 }
             }
         } catch (err) {
@@ -248,9 +245,7 @@
             return;
         }
 
-        btn.disabled = true;
-        const originalContent = btn.innerHTML;
-        btn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status"></span>';
+        dom.setButtonBusy(btn, '');
 
         try {
             const url = `/htmx/engine/${sourceModule}/${sourceId}/relations/${targetModule}/link`;
@@ -258,8 +253,7 @@
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-CSRF-Token': getCsrfToken(),
-                    'X-Requested-With': 'XMLHttpRequest'
+                    'X-CSRF-Token': getCsrfToken()
                 },
                 body: JSON.stringify({ target_id: targetId })
             });
@@ -268,7 +262,7 @@
                 const updatedHtml = await res.text();
                 const container = document.getElementById(`relation-mm-content-${targetModule}`);
                 if (container) {
-                    container.innerHTML = updatedHtml;
+                    dom.swapServerFragment(container, updatedHtml, { dispatchAfterSwap: false });
                 }
 
                 const modalEl = document.getElementById('modal-relation-mm-picker');
@@ -277,14 +271,12 @@
                     modal?.hide();
                 }
             } else {
-                btn.disabled = false;
-                btn.innerHTML = originalContent;
+                dom.restoreButton(btn);
                 notifyToast('danger', __t('An error occurred while linking record.'));
             }
         } catch (err) {
             console.error("Failed to link relation record:", err);
-            btn.disabled = false;
-            btn.innerHTML = originalContent;
+            dom.restoreButton(btn);
             notifyToast('danger', __t("Server connection error."));
         }
     }

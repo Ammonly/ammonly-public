@@ -15,8 +15,8 @@ use PDO;
 /**
  * Resolves which architectural tiers are physically hosted on the current node versus remote paired nodes.
  *
- * Prevents cross-prefix SQL queries on standalone workload containers (`AMMONLY_APP_PROFILE = helpdesk|crm|shop`)
- * and on multi-server Panel nodes (`p_core_tiers.topology_mode = remote` or `is_active = 0`).
+ * Prevents cross-prefix SQL queries on standalone workload containers (`AMMONLY_APP_PROFILE = workspace|cms`)
+ * and on multi-server Panel nodes (`topology_mode = remote` or `special_access != 1`).
  *
  * @package App\Core\Tier\Application\Service
  */
@@ -83,18 +83,7 @@ final class LocalHostingTierResolver
 
     private static function resolveExplicitWorkloadProfile(): ?AppTier
     {
-        $raw = null;
-        if (defined('AMMONLY_APP_PROFILE')) {
-            $raw = (string) AMMONLY_APP_PROFILE;
-        } else {
-            $envVal = $_SERVER['AMMONLY_APP_PROFILE']
-                ?? ($_ENV['AMMONLY_APP_PROFILE'] ?? (getenv('AMMONLY_APP_PROFILE') ?: null));
-            $raw = is_string($envVal) ? $envVal : null;
-        }
-        if ($raw === null || trim($raw) === '') {
-            return null;
-        }
-        $tier = AppTier::tryFromProfile(trim($raw));
+        $tier = AppTier::tryFromConfiguredProfile();
 
         return ($tier !== null && !$tier->isControlPlane()) ? $tier : null;
     }

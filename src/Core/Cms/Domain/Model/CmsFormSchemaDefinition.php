@@ -9,15 +9,11 @@ namespace App\Core\Cms\Domain\Model;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Cms\Domain\Contract\PageNodeInterface;
+use App\Core\Engine\Domain\Model\UiTypeId;
 use App\Core\Security\Http\SafeRedirectPathNormalizer;
 
 /**
  * Immutable Value Object representing the complete declarative schema of a `cms_form` page.
- *
- * Strictly tier-local: defines `UIType` fields, GDPR consent clauses, thank-you behavior, anti-bot guards,
- * allowlisted URL parameters (`utm_*`), and server-only `fixedContext` values never exposed as hidden HTML inputs.
- *
- * @package App\Core\Cms\Domain\Model
  */
 final readonly class CmsFormSchemaDefinition
 {
@@ -35,13 +31,10 @@ final readonly class CmsFormSchemaDefinition
     public int $rateLimitPerWindow;
 
     /**
-     * @param list<CmsFormFieldDefinition> $fields
-     * @param list<CmsFormConsentClause>   $consents
-     * @param array<string, string>        $submitButtonLabels
-     * @param array<string, string>        $thankYouMessages
-     * @param array<string, string>        $inactiveMessages
-     * @param array<string, string>        $fixedContext
-     * @param list<string>                 $allowedUrlParams
+     * @param list<CmsFormFieldDefinition> $fields @param list<CmsFormConsentClause> $consents
+     * @param array<string, string> $submitButtonLabels @param array<string, string> $thankYouMessages
+     * @param array<string, string> $inactiveMessages @param array<string, string> $fixedContext
+     * @param list<string> $allowedUrlParams
      */
     public function __construct(
         string $formKey,
@@ -144,14 +137,18 @@ final readonly class CmsFormSchemaDefinition
         bool $showMessage = true,
         bool $showNewsletter = false,
     ): self {
+        [$str, $ph, $em, $ta] = [
+            UiTypeId::StringInput->value, UiTypeId::PhoneInput->value,
+            UiTypeId::EmailInput->value, UiTypeId::TextArea->value,
+        ];
         $fields = [
-            new CmsFormFieldDefinition('company_name', 1001, ['en' => 'Company Name'], [], true),
-            new CmsFormFieldDefinition('full_name', 1001, ['en' => 'Full Name'], [], true),
-            new CmsFormFieldDefinition('phone', 1006, ['en' => 'Phone'], [], true, 64, [], null, 6),
-            new CmsFormFieldDefinition('email', 1003, ['en' => 'Email'], [], true, 191, [], null, 6),
+            new CmsFormFieldDefinition('company_name', $str, ['en' => 'Company Name'], [], true),
+            new CmsFormFieldDefinition('full_name', $str, ['en' => 'Full Name'], [], true),
+            new CmsFormFieldDefinition('phone', $ph, ['en' => 'Phone'], [], true, 64, [], null, 6),
+            new CmsFormFieldDefinition('email', $em, ['en' => 'Email'], [], true, 191, [], null, 6),
         ];
         if ($showMessage) {
-            $fields[] = new CmsFormFieldDefinition('message', 1002, ['en' => 'Short Notes'], [], false, 4000);
+            $fields[] = new CmsFormFieldDefinition('message', $ta, ['en' => 'Short Notes'], [], false, 4000);
         }
         $consents = self::defaultConsents();
         $cleanCamp = trim($campaignPublicName);
@@ -176,23 +173,15 @@ final readonly class CmsFormSchemaDefinition
     }
 
     public function submitLabelForLocale(string $locale): string
-    {
-        return self::pickLocalized($this->submitButtonLabels, $locale, self::DEFAULT_SUBMIT_LABEL);
-    }
+    { return self::pickLocalized($this->submitButtonLabels, $locale, self::DEFAULT_SUBMIT_LABEL); }
 
     public function thankYouMessageForLocale(string $locale): string
-    {
-        return self::pickLocalized($this->thankYouMessages, $locale, self::DEFAULT_THANK_YOU);
-    }
+    { return self::pickLocalized($this->thankYouMessages, $locale, self::DEFAULT_THANK_YOU); }
 
     public function inactiveMessageForLocale(string $locale): string
-    {
-        return self::pickLocalized($this->inactiveMessages, $locale, self::DEFAULT_INACTIVE);
-    }
+    { return self::pickLocalized($this->inactiveMessages, $locale, self::DEFAULT_INACTIVE); }
 
-    /**
-     * @return array<string, array<string, mixed>>
-     */
+    /** @return array<string, array<string, mixed>> */
     public function buildEngineFieldSpecs(string $locale = 'en'): array
     {
         $specs = [];
@@ -278,11 +267,16 @@ final readonly class CmsFormSchemaDefinition
     /** @return list<CmsFormFieldDefinition> */
     private static function defaultFields(): array
     {
+        [$str, $em, $ph, $ta] = [
+            UiTypeId::StringInput->value, UiTypeId::EmailInput->value,
+            UiTypeId::PhoneInput->value, UiTypeId::TextArea->value,
+        ];
+
         return [
-            new CmsFormFieldDefinition('full_name', 1001, ['en' => 'Full Name'], [], true),
-            new CmsFormFieldDefinition('email', 1003, ['en' => 'Email'], [], true, 191, [], null, 6),
-            new CmsFormFieldDefinition('phone', 1006, ['en' => 'Phone'], [], false, 64, [], null, 6),
-            new CmsFormFieldDefinition('message', 1002, ['en' => 'Message'], [], true, 4000),
+            new CmsFormFieldDefinition('full_name', $str, ['en' => 'Full Name'], [], true),
+            new CmsFormFieldDefinition('email', $em, ['en' => 'Email'], [], true, 191, [], null, 6),
+            new CmsFormFieldDefinition('phone', $ph, ['en' => 'Phone'], [], false, 64, [], null, 6),
+            new CmsFormFieldDefinition('message', $ta, ['en' => 'Message'], [], true, 4000),
         ];
     }
 

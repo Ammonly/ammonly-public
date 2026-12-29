@@ -54,7 +54,7 @@ final readonly class AiVisionExtractionService
         PermissionContext $humanContext,
         string $imageBase64,
         string $declaredMime = self::DEFAULT_IMAGE_MIME,
-        string $locale = 'pl',
+        string $locale = 'en',
         ?int $requestedAiUserId = null,
         string $requestId = '',
     ): array {
@@ -66,7 +66,7 @@ final readonly class AiVisionExtractionService
 
         [$cleanBase64, $binary] = $this->decodeAndVerifyImage($imageBase64);
         $mimeType = $this->detectCanonicalImageMime($binary, $declaredMime);
-        $safeLocale = preg_replace('/[^a-zA-Z_-]/', '', trim($locale)) ?: 'pl';
+        $safeLocale = preg_replace('/[^a-zA-Z_-]/', '', trim($locale)) ?: 'en';
 
         try {
             [$rawOutput, $durationMs, $tokensUsed] = match ($config->driver) {

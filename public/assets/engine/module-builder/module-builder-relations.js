@@ -27,11 +27,8 @@
         });
     }
 
-    const escapeHtml = (v) => (root.AmmonlyModuleBuilderState?.escapeHtml || globalThis.AmmonlyUtils?.escapeHtml)?.(v)
-        ?? String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-
     function populateFilterColumns() {
+        const dom = globalThis.AmmonlyDom;
         const s = state();
         const container = document.getElementById("filter-columns-checkboxes");
         const sortSelect = document.getElementById("filter-sort-field-select");
@@ -39,33 +36,34 @@
         if (container && s) {
             clearDomNode(container);
             s.fields.forEach((fld, idx) => {
-                const colDiv = document.createElement("div");
-                colDiv.className = "col-md-6";
-                const safeName = escapeHtml(fld.name);
-                const safeLabel = escapeHtml(fld.label);
-                colDiv.innerHTML = `
-                    <div class="form-check">
-                        <input class="form-check-input filter-col-chk" type="checkbox"
-                               id="chk-col-${idx}" value="${safeName}"
-                               ${idx < 4 ? "checked" : ""}>
-                        <label class="form-check-label small" for="chk-col-${idx}">
-                            ${safeLabel}
-                            <span class="text-muted font-monospace">(${safeName})</span>
-                        </label>
-                    </div>
-                `;
+                const chkId = `chk-col-${idx}`;
+                const colDiv = dom.el("div", "col-md-6", [
+                    dom.el("div", "form-check", [
+                        dom.el("input", {
+                            type: "checkbox",
+                            className: "form-check-input filter-col-chk",
+                            id: chkId,
+                            value: String(fld.name ?? ""),
+                            checked: idx < 4,
+                        }),
+                        dom.el("label", { className: "form-check-label small", for: chkId }, [
+                            `${String(fld.label ?? "")} `,
+                            dom.el("span", "text-muted font-monospace", [`(${String(fld.name ?? "")})`]),
+                        ]),
+                    ]),
+                ]);
                 container.appendChild(colDiv);
             });
         }
 
         if (sortSelect && s) {
-            sortSelect.innerHTML = '<option value="id" selected>' + __t("ID (Default identifier)") + '</option>';
-            s.fields.forEach((fld) => {
-                const opt = document.createElement("option");
-                opt.value = fld.name;
-                opt.textContent = `${fld.label} (${fld.name})`;
-                sortSelect.appendChild(opt);
-            });
+            const opts = [
+                dom.el("option", { value: "id", selected: true }, [__t("ID (Default identifier)")]),
+                ...s.fields.map((fld) => dom.el("option", { value: String(fld.name ?? "") }, [
+                    `${fld.label} (${fld.name})`,
+                ])),
+            ];
+            dom.setChildren(sortSelect, opts);
         }
     }
 
@@ -111,43 +109,35 @@
             return;
         }
 
+        const dom = globalThis.AmmonlyDom;
         clearDomNode(tbody);
         if (s.relations.length === 0) {
-            tbody.innerHTML = `
-                <tr>
-                    <td colspan="4" class="text-center text-secondary py-3 small">
-                        ${__t("No relations. This module will not be linked by 1:M or M:M relations.")}
-                    </td>
-                </tr>
-            `;
+            dom.emptyState(tbody, {
+                colSpan: 4,
+                message: __t("No relations. This module will not be linked by 1:M or M:M relations."),
+                className: "text-center text-secondary py-3 small",
+            });
         } else {
             s.relations.forEach((rel, idx) => {
                 const tr = document.createElement("tr");
-                const safeLabel = escapeHtml(rel.label);
-                const safeTarget = escapeHtml(rel.targetModule);
-                tr.innerHTML = `
-                    <td class="py-2 text-center text-secondary">${Number(idx + 1)}</td>
-                    <td class="py-2 fw-semibold text-body">${safeLabel}</td>
-                    <td class="py-2 font-monospace text-secondary small">${safeTarget}</td>
-                    <td class="py-2 text-end">
-                        <button type="button" class="btn btn-sm btn-outline-danger btn-icon btn-del-rel"
-                                data-index="${Number(idx)}"
-                                aria-label="${__t("Delete relation")}" title="${__t("Delete relation")}">
-                            <i class="bi bi-trash" aria-hidden="true"></i>
-                        </button>
-                    </td>
-                `;
-                tbody.appendChild(tr);
-            });
-
-            tbody.querySelectorAll(".btn-del-rel").forEach((btn) => {
-                btn.addEventListener("click", () => {
-                    const idx = Number.parseInt(btn.dataset.index, 10);
-                    if (!Number.isNaN(idx)) {
+                const delBtn = dom.el("button", {
+                    type: "button",
+                    className: "btn btn-sm btn-outline-danger btn-icon btn-del-rel",
+                    dataset: { index: String(idx) },
+                    "aria-label": __t("Delete relation"),
+                    title: __t("Delete relation"),
+                    onClick: () => {
                         s.relations.splice(idx, 1);
                         renderRelationsTable();
-                    }
-                });
+                    },
+                }, [dom.icon("bi bi-trash")]);
+                dom.setChildren(tr, [
+                    dom.el("td", "py-2 text-center text-secondary", [String(Number(idx + 1))]),
+                    dom.el("td", "py-2 fw-semibold text-body", [String(rel.label ?? "")]),
+                    dom.el("td", "py-2 font-monospace text-secondary small", [String(rel.targetModule ?? "")]),
+                    dom.el("td", "py-2 text-end", [delBtn]),
+                ]);
+                tbody.appendChild(tr);
             });
         }
 

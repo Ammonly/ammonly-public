@@ -141,22 +141,29 @@
                     if (isFullAccess) {
                         this.profileBadge.className =
                             "badge bg-warning-subtle text-warning border border-warning-subtle";
-                        this.profileBadge.innerHTML =
-                            `<i class="bi bi-shield-fill-check me-1"></i>${escapeHtml(profileName)}`;
+                        globalThis.AmmonlyDom.setChildren(this.profileBadge, [
+                            globalThis.AmmonlyDom.icon("bi bi-shield-fill-check me-1"),
+                            profileName,
+                        ]);
                     } else {
                         this.profileBadge.className =
                             "badge bg-primary-subtle text-primary border border-primary-subtle";
-                        this.profileBadge.innerHTML =
-                            `<i class="bi bi-person-badge me-1"></i>Profile: ${escapeHtml(profileName)}`;
+                        globalThis.AmmonlyDom.setChildren(this.profileBadge, [
+                            globalThis.AmmonlyDom.icon("bi bi-person-badge me-1"),
+                            `Profile: ${profileName}`,
+                        ]);
                     }
                 }
 
                 this.render();
             } catch (err) {
                 if (this.tbody) {
-                    this.tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-danger">
-                        <i class="bi bi-exclamation-triangle me-1"></i>Loading error: ${escapeHtml(err.message)}
-                    </td></tr>`;
+                    globalThis.AmmonlyDom.emptyState(this.tbody, {
+                        colSpan: 7,
+                        className: "text-center py-4 text-danger",
+                        icon: "bi bi-exclamation-triangle me-1",
+                        message: `Loading error: ${err.message}`,
+                    });
                 }
             }
         }
@@ -232,13 +239,18 @@
                 return;
             }
             if (this.modules.length === 0) {
-                this.tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-secondary">
-                    No modules assigned to this profile.
-                </td></tr>`;
+                globalThis.AmmonlyDom.emptyState(this.tbody, {
+                    colSpan: 7,
+                    className: "text-center py-4 text-secondary",
+                    message: "No modules assigned to this profile.",
+                });
                 return;
             }
 
-            this.tbody.innerHTML = this.modules.map((mod) => this.renderModuleBlock(mod)).join("");
+            globalThis.AmmonlyDom.setSanitizedHtml(
+                this.tbody,
+                this.modules.map((mod) => this.renderModuleBlock(mod)).join("")
+            );
         }
 
         /**
@@ -338,6 +350,7 @@
     } else {
         initUserProfileMatrix();
     }
+    document.addEventListener?.("htmx:afterSwap", initUserProfileMatrix);
 
     globalThis.addEventListener("shown.bs.tab", (e) => {
         const targetSelector = e.target?.dataset?.bsTarget || e.target?.getAttribute("href");

@@ -17,9 +17,6 @@
         else n.textContent = "";
     }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    const escapeHtml = (v) => String(v ?? "")
-        .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 
     /**
      * Map of active Apache ECharts instances keyed by container element ID.
@@ -128,13 +125,18 @@
 
     function renderEmptyState(container) {
         container.dataset.chartEmpty = "1";
-        container.innerHTML = `
-            <div class="ammonly-chart-empty-state d-flex flex-column align-items-center justify-content-center
-                        text-center text-secondary h-100 w-100 p-3" role="status" aria-live="polite">
-                <i class="bi bi-bar-chart-line fs-2 opacity-50 mb-2" aria-hidden="true"></i>
-                <span class="small fw-medium">${escapeHtml(__t("No data for the selected period"))}</span>
-            </div>
-        `;
+        const dom = globalThis.AmmonlyDom;
+        dom.setChildren(container, [
+            dom.el("div", {
+                className: "ammonly-chart-empty-state d-flex flex-column align-items-center justify-content-center "
+                    + "text-center text-secondary h-100 w-100 p-3",
+                role: "status",
+                "aria-live": "polite",
+            }, [
+                dom.icon("bi bi-bar-chart-line fs-2 opacity-50 mb-2"),
+                dom.el("span", "small fw-medium", [__t("No data for the selected period")]),
+            ]),
+        ]);
     }
 
     /**

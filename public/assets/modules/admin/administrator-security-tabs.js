@@ -278,6 +278,7 @@
     document.addEventListener("htmx:afterSwap", handleHtmxMapEvent);
     document.addEventListener("htmx:afterSettle", handleHtmxMapEvent);
 
+    let themeObserverObserved = false;
     const themeObserver = new MutationObserver(function () {
         if (!mapInstance || !tileLayerInstance) {
             return;
@@ -286,14 +287,27 @@
         const newUrl = dark ? currentTileUrlDark : currentTileUrlLight;
         tileLayerInstance.setUrl(newUrl);
     });
-    if (document.documentElement) {
-        themeObserver.observe(document.documentElement, {
-            attributes: true,
-            attributeFilter: ["data-bs-theme"],
-        });
+    function ensureThemeObserver() {
+        if (!themeObserverObserved && document.documentElement) {
+            themeObserver.observe(document.documentElement, {
+                attributes: true,
+                attributeFilter: ["data-bs-theme"],
+            });
+            themeObserverObserved = true;
+        }
     }
+    ensureThemeObserver();
+
+    document.addEventListener?.("htmx:beforeCleanupElement", function (event) {
+        const elt = event?.detail?.elt || event?.target;
+        if (elt && (elt.id === "admin-login-map-canvas" || elt.querySelector?.("#admin-login-map-canvas"))) {
+            themeObserver.disconnect();
+            themeObserverObserved = false;
+        }
+    });
 
     document.addEventListener("DOMContentLoaded", function () {
+        ensureThemeObserver();
         initLoginMap();
         bindTableActions();
     });

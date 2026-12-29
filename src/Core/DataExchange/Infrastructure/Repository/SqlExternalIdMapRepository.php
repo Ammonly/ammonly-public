@@ -43,7 +43,7 @@ final readonly class SqlExternalIdMapRepository implements ExternalIdMapReposito
                     . '`source_system` VARCHAR(64) NOT NULL, '
                     . '`source_entity` VARCHAR(96) NOT NULL, '
                     . '`source_id` VARCHAR(128) NOT NULL, '
-                    . "`target_tier` VARCHAR(32) NOT NULL DEFAULT 'crm', "
+                    . "`target_tier` VARCHAR(32) NOT NULL DEFAULT 'workspace', "
                     . '`target_module` VARCHAR(96) NOT NULL, '
                     . '`target_id` INTEGER NOT NULL, '
                     . '`payload_hash` CHAR(64) NULL DEFAULT NULL, '
@@ -82,7 +82,7 @@ final readonly class SqlExternalIdMapRepository implements ExternalIdMapReposito
         string $sourceSystem,
         string $sourceEntity,
         string $sourceId,
-        string $targetTier = 'crm',
+        string $targetTier = 'workspace',
     ): ?int {
         $table = $this->resolveMapTable($targetTier);
         $stmt = $this->pdo->prepare(
@@ -104,7 +104,7 @@ final readonly class SqlExternalIdMapRepository implements ExternalIdMapReposito
     public function fetchEntityMap(
         string $sourceSystem,
         string $sourceEntity,
-        string $targetTier = 'crm',
+        string $targetTier = 'workspace',
     ): array {
         $table = $this->resolveMapTable($targetTier);
         $stmt = $this->pdo->prepare(
@@ -195,7 +195,7 @@ final readonly class SqlExternalIdMapRepository implements ExternalIdMapReposito
     public function countMappings(
         string $sourceSystem,
         ?string $sourceEntity = null,
-        string $targetTier = 'crm',
+        string $targetTier = 'workspace',
     ): int {
         $table = $this->resolveMapTable($targetTier);
         if (!$this->tableExists($table)) {

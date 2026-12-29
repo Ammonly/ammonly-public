@@ -11,8 +11,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Application\Service\Support\PicklistBadgeMetadataResolver;
-use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Engine\Domain\Repository\EngineMetadataAndDdlRepositoryInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineMetadataAndDdlRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use InvalidArgumentException;
@@ -24,41 +24,38 @@ use PDO;
  */
 final readonly class MetadataCompilerService
 {
-    private const string TABLE_MODULES = 'core_module_records';
-    private const string TABLE_SECTIONS = 'core_section_records';
-    private const string TABLE_FIELDS = 'core_field_records';
-    private const string TABLE_UITYPES = 'core_uitype_records';
     private const string TABLE_FILTERS = 'core_filter_records';
-    private const string TABLE_PICKLIST_VALUES = 'core_picklist_value_records';
-    private const string TABLE_RELATIONS_1M = 'core_relation_1m_records';
-    private const string TABLE_WIDGETS = 'core_widget_records';
 
     private string $tablePrefix;
     private MetadataCacheFileWriter $fileWriter;
+    private EngineMetadataAndDdlRepositoryInterface $metadataDdlRepo;
 
     /** MetadataCompilerService constructor. */
     public function __construct(
         private PDO $pdo,
         private string $cacheDir,
         ?string $tablePrefix = null,
-        ?MetadataCacheFileWriter $fileWriter = null
+        ?MetadataCacheFileWriter $fileWriter = null,
+        ?EngineMetadataAndDdlRepositoryInterface $metadataDdlRepo = null,
     ) {
         $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $prefixTier = AppTier::tryFromPrefix($resolvedPrefix);
         if ($prefixTier === null || $prefixTier->prefix() !== $resolvedPrefix) {
             throw new InvalidArgumentException(
-                sprintf('Invalid tier table prefix "%s". Allowed prefixes: p_, h_, c_, s_.', $resolvedPrefix)
+                sprintf('Invalid tier table prefix "%s". Allowed prefixes: t1_, t2_, t3_.', $resolvedPrefix)
             );
         }
 
         $this->tablePrefix = $prefixTier->prefix();
         $this->fileWriter = $fileWriter ?? new MetadataCacheFileWriter();
+        $this->metadataDdlRepo = $metadataDdlRepo
+            ?? new SqlEngineMetadataAndDdlRepository($this->pdo, $this->tablePrefix);
     }
 
     /**
      * Compiles metadata for the given canonical application tier profile.
      *
-     * @throws InvalidArgumentException When profile is not one of panel, helpdesk, crm, shop.
+     * @throws InvalidArgumentException When profile is not one of panel, workspace, cms.
      */
     public function compile(string $profile, ?int $tierId = null): string
     {
@@ -70,17 +67,29 @@ final readonly class MetadataCompilerService
 
     /**
      * @return array<string, mixed>
-     * @throws InvalidArgumentException When profile is not one of panel, helpdesk, crm, shop.
+     * @throws InvalidArgumentException When profile is not one of panel, workspace, cms.
      */
     public function fetchData(string $profile, ?int $tierId = null): array
     {
         $tier = $this->resolveCanonicalTier($profile);
         $resolvedTier = $tierId ?? $tier->tierId();
         $sqlFilterTier = ($resolvedTier === 1 && $tierId === null) ? null : $resolvedTier;
-        [$modulesByName, $modulesById] = $this->fetchModules($tier, $sqlFilterTier);
+        $rawFiltersTable = $this->tablePrefix . self::TABLE_FILTERS;
+        $coSelect = (new CoOwnerSnapshotColumn())->selectOrNull(
+            $this->pdo,
+            $rawFiltersTable,
+            SqlIdentifierValidator::quote($rawFiltersTable)
+        );
+        $raw = $this->metadataDdlRepo->fetchRawCompiledMetadataTables($sqlFilterTier, $coSelect);
+
+        [$modulesByName, $modulesById] = $this->indexModules($tier, $raw['module_rows']);
         $allowedModuleIds = array_keys($modulesById);
-        $picklistValues = $this->fetchPicklistValues();
-        [$fieldsByModule, $globalSearchFields] = $this->fetchFields($sqlFilterTier, $allowedModuleIds);
+        $picklistValues = $this->groupPicklistValues($raw['picklist_value_rows']);
+        [$fieldsByModule, $globalSearchFields] = $this->partitionFields(
+            $sqlFilterTier,
+            $allowedModuleIds,
+            $raw['field_rows']
+        );
 
         return [
             'compiled_at'          => date('c'),
@@ -88,7 +97,12 @@ final readonly class MetadataCompilerService
             'tier_id'              => $resolvedTier,
             'modules'              => $modulesByName,
             'modules_by_id'        => $modulesById,
-            'sections'             => $this->fetchSections($sqlFilterTier, $allowedModuleIds),
+            'sections'             => $this->groupByAllowedModule(
+                $sqlFilterTier,
+                $allowedModuleIds,
+                $raw['section_rows'],
+                'module_id'
+            ),
             'fields'               => PicklistBadgeMetadataResolver::enrichCompiledModuleFields(
                 $fieldsByModule,
                 $picklistValues
@@ -97,11 +111,20 @@ final readonly class MetadataCompilerService
                 $globalSearchFields,
                 $picklistValues
             ),
-            'default_filters'      => $this->fetchDefaultFilters($sqlFilterTier, $allowedModuleIds),
+            'default_filters'      => $this->indexDefaultFilters(
+                $sqlFilterTier,
+                $allowedModuleIds,
+                $raw['filter_rows']
+            ),
             'picklist_values'      => $picklistValues,
-            'uitypes'              => $this->fetchUiTypes(),
-            'relations_1m'         => $this->fetchRelations1m($sqlFilterTier, $allowedModuleIds),
-            'widgets'              => $this->fetchWidgets(),
+            'uitypes'              => $raw['uitype_rows'],
+            'relations_1m'         => $this->groupByAllowedModule(
+                $sqlFilterTier,
+                $allowedModuleIds,
+                $raw['relation_1m_rows'],
+                'source_module_id'
+            ),
+            'widgets'              => $raw['widget_rows'],
         ];
     }
 
@@ -111,7 +134,7 @@ final readonly class MetadataCompilerService
         if ($tier === null) {
             throw new InvalidArgumentException(
                 sprintf(
-                    'Invalid metadata compilation profile "%s". Allowed profiles: panel, helpdesk, crm, shop.',
+                    'Invalid metadata compilation profile "%s". Allowed profiles: panel, workspace, cms.',
                     $profile
                 )
             );
@@ -120,17 +143,15 @@ final readonly class MetadataCompilerService
         return $tier;
     }
 
-    private function quoteTable(string $suffix): string
-    {
-        return SqlIdentifierValidator::quote($this->tablePrefix . $suffix);
-    }
-
-    /** @return array{0: array<string, mixed>, 1: array<int, mixed>} */
-    private function fetchModules(AppTier $activeTier, ?int $resolvedTier): array
+    /**
+     * @param list<array<string, mixed>> $rows
+     * @return array{0: array<string, mixed>, 1: array<int, mixed>}
+     */
+    private function indexModules(AppTier $activeTier, array $rows): array
     {
         $modulesByName = [];
         $modulesById = [];
-        foreach ($this->fetchModuleRows($resolvedTier) as $row) {
+        foreach ($rows as $row) {
             $name = (string) $row['name'];
             $id = (int) $row['id'];
             if ($this->shouldIndexByName($modulesByName[$name] ?? null, $row, $activeTier)) {
@@ -150,90 +171,44 @@ final readonly class MetadataCompilerService
         return [$modulesByName, $modulesById];
     }
 
-    /** @return array<int, array<string, mixed>> */
-    private function fetchModuleRows(?int $resolvedTier): array
-    {
-        $modTable = $this->tablePrefix . self::TABLE_MODULES;
-        $quotedModTable = SqlIdentifierValidator::quote($modTable);
-        $baseCols = 'SELECT `id`, `type`, `name`, `label`, `route_url`, `api_endpoint`, `icon_class`, `version`, '
-            . '`is_active`, `has_list`, `has_grid`, `has_calendar`, `has_kanban`, `kanban_field_name`, `has_gantt`, '
-            . '`has_inventory`, `has_tree`, `default_view`, `default_create_mode`, `create_presentation_mode`, '
-            . '`description`, `table_name`, `table_alias`, `primary_key`, `allowed_hosts`';
-        $selectSql = SqlModuleCatalogReader::buildModuleSelectSql($this->pdo, $modTable, $baseCols);
-        $hasTierId = isset(SqlTableSchemaHelper::getTableColumns($this->pdo, $modTable)['tier_id']);
-        $modSql = "{$selectSql} FROM {$quotedModTable} WHERE `is_active` = 1 ";
-        $params = [];
-        if ($resolvedTier !== null && $hasTierId) {
-            $modSql .= 'AND (`tier_id` = :tier_id OR `tier_id` = 0) ';
-            $params[':tier_id'] = $resolvedTier;
-        }
-        $stmt = $this->pdo->prepare($modSql . 'ORDER BY `id` ASC');
-        $stmt->execute($params);
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        if (!$hasTierId) {
-            foreach ($rows as &$row) {
-                $row['tier_id'] ??= 0;
-                $row['system_key'] ??= '';
-                $row['is_panel_managed'] ??= 0;
-                $row['tier'] ??= 'crm';
-            }
-        }
-
-        return $rows;
-    }
-
+    /** @param array<int> $allowedModuleIds */
     private function isAllowedModule(?int $resolvedTier, array $allowedModuleIds, int $moduleId): bool
     {
         return $resolvedTier === null || $allowedModuleIds === [] || in_array($moduleId, $allowedModuleIds, true);
     }
 
     /**
-     * @param array<int> $allowedModuleIds
-     * @return array<int, array<int, array<string, mixed>>>
+     * @param array<int>                 $allowedModuleIds
+     * @param list<array<string, mixed>> $rows
+     * @return array<int, list<array<string, mixed>>>
      */
-    private function fetchSections(?int $resolvedTier, array $allowedModuleIds): array
-    {
-        $sectionsTable = $this->quoteTable(self::TABLE_SECTIONS);
-        $secStmt = $this->pdo->query(
-            'SELECT `id`, `module_id`, `name`, `label`, `icon_class`, `sort_order`, `is_active`, '
-            . "`is_system`, `is_default` FROM {$sectionsTable} "
-            . 'WHERE `is_active` = 1 ORDER BY `sort_order` ASC, `id` ASC'
-        );
-        $sections = [];
-        foreach (($secStmt ? $secStmt->fetchAll(PDO::FETCH_ASSOC) : []) as $sRow) {
-            $mId = (int) $sRow['module_id'];
+    private function groupByAllowedModule(
+        ?int $resolvedTier,
+        array $allowedModuleIds,
+        array $rows,
+        string $keyCol,
+    ): array {
+        $grouped = [];
+        foreach ($rows as $row) {
+            $mId = (int) ($row[$keyCol] ?? 0);
             if ($this->isAllowedModule($resolvedTier, $allowedModuleIds, $mId)) {
-                $sections[$mId][] = $sRow;
+                $grouped[$mId][] = $row;
             }
         }
 
-        return $sections;
+        return $grouped;
     }
 
     /**
-     * @param array<int> $allowedModuleIds
-     * @return array{0: array<int, array<int, array<string, mixed>>>, 1: array<int, array<int, array<string, mixed>>>}
+     * @param array<int>                 $allowedModuleIds
+     * @param list<array<string, mixed>> $fieldRows
+     * @return array{0: array<int, list<array<string, mixed>>>, 1: array<int, list<array<string, mixed>>>}
      */
-    private function fetchFields(?int $resolvedTier, array $allowedModuleIds): array
+    private function partitionFields(?int $resolvedTier, array $allowedModuleIds, array $fieldRows): array
     {
-        $fieldsTableName = $this->tablePrefix . self::TABLE_FIELDS;
-        $uitypesTableName = $this->tablePrefix . self::TABLE_UITYPES;
-        $quotedFields = SqlIdentifierValidator::quote($fieldsTableName);
-        $quotedUitypes = SqlIdentifierValidator::quote($uitypesTableName);
-        $extraSelect = $this->buildOptionalFieldColumnsSql($fieldsTableName, $uitypesTableName);
-        $fieldSql = 'SELECT `f`.`id`, `f`.`module_id`, `f`.`field_key`, `f`.`column_expression`, `f`.`label`, '
-            . '`f`.`is_sortable`, `f`.`is_filterable`, `f`.`is_mandatory`, `f`.`is_unique`, `f`.`is_system`, '
-            . '`f`.`is_readonly`, `f`.`is_summary`, `f`.`is_quick_create`, `f`.`is_global_search`, `f`.`sort_order`, '
-            . '`f`.`section_id`, `f`.`picklist_id`, `f`.`relation_module`, `f`.`relation_table`, `f`.`relation_key`, '
-            . '`f`.`relation_label`, `f`.`relation_display`, `f`.`validation_rules`, `f`.`filter_options`, '
-            . '`f`.`default_value`, `f`.`placeholder`, `f`.`hidden_views`, '
-            . "`f`.`description`, `u`.`name` AS `uitype_name`{$extraSelect} "
-            . "FROM {$quotedFields} `f` JOIN {$quotedUitypes} `u` ON `u`.`id` = `f`.`uitype_id` "
-            . 'ORDER BY `f`.`sort_order` ASC, `f`.`id` ASC';
-        $fStmt = $this->pdo->query($fieldSql);
         $fields = [];
         $globalSearch = [];
-        foreach (($fStmt ? $fStmt->fetchAll(PDO::FETCH_ASSOC) : []) as $fRow) {
+        foreach ($fieldRows as $fRow) {
             $mId = (int) $fRow['module_id'];
             if (!$this->isAllowedModule($resolvedTier, $allowedModuleIds, $mId)) {
                 continue;
@@ -247,48 +222,15 @@ final readonly class MetadataCompilerService
         return [$fields, $globalSearch];
     }
 
-    private function buildOptionalFieldColumnsSql(string $fieldsTable, string $uitypesTable): string
-    {
-        $fieldCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $fieldsTable);
-        $uitypeCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $uitypesTable);
-        $parts = [];
-        $optionalCols = [
-            'special_access', 'is_encrypted', 'is_title', 'is_subtitle', 'icon_class',
-            'is_editable_when_locked', 'input_pattern', 'ui_widget', 'duplicate_matcher', 'duplicate_mode',
-        ];
-        foreach ($optionalCols as $col) {
-            if (isset($fieldCols[$col])) {
-                $parts[] = '`f`.' . SqlIdentifierValidator::quote($col);
-            }
-        }
-        if (isset($uitypeCols['icon_class'])) {
-            $parts[] = '`u`.`icon_class` AS `uitype_icon_class`';
-        }
-        foreach (['is_searchable_type', 'supports_placeholder'] as $col) {
-            if (isset($uitypeCols[$col])) {
-                $parts[] = '`u`.' . SqlIdentifierValidator::quote($col);
-            }
-        }
-
-        return $parts !== [] ? ', ' . implode(', ', $parts) : '';
-    }
-
     /**
-     * @param array<int> $allowedModuleIds
+     * @param array<int>                 $allowedModuleIds
+     * @param list<array<string, mixed>> $filterRows
      * @return array<int, array<string, mixed>>
      */
-    private function fetchDefaultFilters(?int $resolvedTier, array $allowedModuleIds): array
+    private function indexDefaultFilters(?int $resolvedTier, array $allowedModuleIds, array $filterRows): array
     {
-        $rawTable = $this->tablePrefix . self::TABLE_FILTERS;
-        $filtersTable = $this->quoteTable(self::TABLE_FILTERS);
-        $coSelect = (new CoOwnerSnapshotColumn())->selectOrNull($this->pdo, $rawTable, $filtersTable);
-        $fltStmt = $this->pdo->query(
-            'SELECT `id`, `module_id`, `name`, `label`, `icon_class`, `visible_fields`, `default_sort`, '
-            . "`default_order`, `per_page`, `is_default`, `is_system`, `scope`, `owner`, {$coSelect}, `conditions` "
-            . "FROM {$filtersTable} WHERE `is_default` = 1"
-        );
         $defaultFilters = [];
-        foreach (($fltStmt ? $fltStmt->fetchAll(PDO::FETCH_ASSOC) : []) as $fltRow) {
+        foreach ($filterRows as $fltRow) {
             $mId = (int) $fltRow['module_id'];
             if ($this->isAllowedModule($resolvedTier, $allowedModuleIds, $mId)) {
                 $defaultFilters[$mId] = $fltRow;
@@ -298,70 +240,18 @@ final readonly class MetadataCompilerService
         return $defaultFilters;
     }
 
-    /** @return array<int, array<int, array<string, mixed>>> */
-    private function fetchPicklistValues(): array
+    /**
+     * @param list<array<string, mixed>> $rows
+     * @return array<int, list<array<string, mixed>>>
+     */
+    private function groupPicklistValues(array $rows): array
     {
-        $pvTable = $this->quoteTable(self::TABLE_PICKLIST_VALUES);
-        $pvStmt = $this->pdo->query(
-            'SELECT `id`, `picklist_id`, `value`, `label`, `color`, `icon_class`, `is_default`, `sort_order` '
-            . "FROM {$pvTable} WHERE `is_active` = 1 ORDER BY `sort_order` ASC, `label` ASC, `id` ASC"
-        );
         $picklistValues = [];
-        foreach (($pvStmt ? $pvStmt->fetchAll(PDO::FETCH_ASSOC) : []) as $pvRow) {
+        foreach ($rows as $pvRow) {
             $picklistValues[(int) $pvRow['picklist_id']][] = $pvRow;
         }
 
         return $picklistValues;
-    }
-
-    /** @return array<int, array<string, mixed>> */
-    private function fetchUiTypes(): array
-    {
-        $uitypesTable = $this->quoteTable(self::TABLE_UITYPES);
-        $uStmt = $this->pdo->query("SELECT `id`, `name`, `label` FROM {$uitypesTable} ORDER BY `label` ASC");
-
-        return $uStmt ? $uStmt->fetchAll(PDO::FETCH_ASSOC) : [];
-    }
-
-    /**
-     * @param array<int> $allowedModuleIds
-     * @return array<int, array<int, array<string, mixed>>>
-     */
-    private function fetchRelations1m(?int $resolvedTier, array $allowedModuleIds): array
-    {
-        $relTable = $this->quoteTable(self::TABLE_RELATIONS_1M);
-        $modTable = $this->quoteTable(self::TABLE_MODULES);
-        $relStmt = $this->pdo->query(
-            'SELECT `r`.`id`, `r`.`source_module_id`, `r`.`target_module_id`, `r`.`name`, `r`.`label`, '
-            . '`r`.`target_field_key`, `relation_type`, `r`.`is_active`, `r`.`sort_order`, `r`.`visible_fields`, '
-            . '`r`.`allowed_actions`, `sm`.`name` AS `source_module_name`, `tm`.`name` AS `target_module_name`, '
-            . '`tm`.`route_url` AS `target_module_route`, `tm`.`icon_class` AS `target_module_icon` '
-            . "FROM {$relTable} `r` JOIN {$modTable} `sm` ON `sm`.`id` = `r`.`source_module_id` "
-            . "JOIN {$modTable} `tm` ON `tm`.`id` = `r`.`target_module_id` "
-            . 'WHERE `r`.`is_active` = 1 ORDER BY `r`.`sort_order` ASC, `r`.`id` ASC'
-        );
-        $relations1m = [];
-        foreach (($relStmt ? $relStmt->fetchAll(PDO::FETCH_ASSOC) : []) as $relRow) {
-            $srcId = (int) $relRow['source_module_id'];
-            if ($this->isAllowedModule($resolvedTier, $allowedModuleIds, $srcId)) {
-                $relations1m[$srcId][] = $relRow;
-            }
-        }
-
-        return $relations1m;
-    }
-
-    /** @return array<int, array<string, mixed>> */
-    private function fetchWidgets(): array
-    {
-        $widgetsTable = $this->quoteTable(self::TABLE_WIDGETS);
-        $wSql = 'SELECT `id`, `name`, `label`, `category`, `handler_class`, `default_w`, `default_h`, `min_w`, '
-            . '`max_w`, `min_h`, `max_h`, `is_resizable`, `is_movable`, `is_active`, `is_system`, `description`, '
-            . "`default_params` FROM {$widgetsTable} WHERE `is_active` = 1 "
-            . 'ORDER BY `category` ASC, `label` ASC, `id` ASC';
-        $wStmt = $this->pdo->query($wSql);
-
-        return $wStmt ? $wStmt->fetchAll(PDO::FETCH_ASSOC) : [];
     }
 
     /**
@@ -379,8 +269,6 @@ final readonly class MetadataCompilerService
             return true;
         }
 
-        $isCrmToHelpdesk = $currTier === AppTier::from('crm') && $candTier === AppTier::from('helpdesk');
-
-        return $currTier !== $activeTier && !$isCrmToHelpdesk;
+        return $currTier !== $activeTier;
     }
 }

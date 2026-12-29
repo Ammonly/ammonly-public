@@ -13,7 +13,7 @@ use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
-use App\Modules\Products\Config\CommerceBootstrapProvider as ModuleCommerceBootstrapProvider;
+use App\Modules\Workspace\Catalog\Products\Config\CommerceBootstrapProvider as ModuleCommerceBootstrapProvider;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PDO;
 
@@ -63,8 +63,8 @@ final readonly class CommerceBootstrapProvider
     /**
      * @return array{
      *     apis: array<string, object>,
-     *     tax_web: \App\Modules\Tax\Presentation\Web\TaxSettingsWebController,
-     *     tax_htmx: \App\Modules\Tax\Presentation\Htmx\TaxHtmxController
+     *     tax_web: \App\Modules\Panel\Finance\Taxes\Presentation\Web\TaxSettingsWebController,
+     *     tax_htmx: \App\Modules\Panel\Finance\Taxes\Presentation\Htmx\TaxHtmxController
      * }
      */
     public function initializeTaxControllers(
@@ -86,8 +86,8 @@ final readonly class CommerceBootstrapProvider
     /**
      * @return array{
      *     apis: array<string, object>,
-     *     discount_web: \App\Modules\Discount\Presentation\Web\DiscountSettingsWebController,
-     *     discount_htmx: \App\Modules\Discount\Presentation\Htmx\DiscountHtmxController
+     *     discount_web: \App\Modules\Panel\Finance\Discounts\Presentation\Web\DiscountSettingsWebController,
+     *     discount_htmx: \App\Modules\Panel\Finance\Discounts\Presentation\Htmx\DiscountHtmxController
      * }
      */
     public function initializeDiscountControllers(

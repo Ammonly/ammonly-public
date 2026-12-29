@@ -11,9 +11,7 @@
 
 (function (root) {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    function withTierParam(url) {
-        return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(url) : url;
-    }
+    const withTierParam = (url) => globalThis.AmmonlyUtils.prefixPath(url);
     let debounceTimer = null;
 
     /**
@@ -21,11 +19,7 @@
      * @returns {string} CSRF token.
      */
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     function getSelectVal(id, fallback = "") {
         const el = document.getElementById(id);
@@ -150,11 +144,7 @@
         };
     }
 
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+    const escapeHtml = (val) => globalThis.AmmonlyUtils.escapeHtml(val);
 
     /**
      * Renders a lightweight preview table for mini-list records.
@@ -167,8 +157,10 @@
         const columns = listData.columns || [];
 
         if (records.length === 0) {
-            container.innerHTML = '<div class="text-muted small text-center py-3">'
-                + escapeHtml(__t("No records for the selected criteria.")) + "</div>";
+            globalThis.AmmonlyDom.emptyState(container, {
+                message: __t("No records for the selected criteria."),
+                className: "text-muted small text-center py-3",
+            });
             return;
         }
 
@@ -190,7 +182,7 @@
         });
         html += "</tbody></table>";
 
-        container.innerHTML = html;
+        globalThis.AmmonlyDom.setSanitizedHtml(container, html);
     }
 
     function renderKpiPreviewCard(container, kpiData, title) {
@@ -203,7 +195,7 @@
             ? `<span class="${badgeCls}">${sign}${escapeHtml(deltaPct)}%</span>`
             : "";
         const headingText = escapeHtml(title || __t("KPI Preview"));
-        container.innerHTML = `
+        globalThis.AmmonlyDom.setSanitizedHtml(container, `
             <div class="card border-secondary-subtle shadow-sm mx-auto col-12 col-md-8">
                 <div class="card-body p-3">
                     <div class="text-body-secondary small fw-semibold mb-1">${headingText}</div>
@@ -211,7 +203,7 @@
                     ${rangeLabel ? `<div class="text-secondary small mt-1">${rangeLabel}</div>` : ""}
                 </div>
             </div>
-        `;
+        `);
     }
 
     /**

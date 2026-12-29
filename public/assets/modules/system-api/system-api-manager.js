@@ -6,8 +6,7 @@
  */
 (function (root) {
     function resolveCsrfToken() {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        return meta ? String(meta.getAttribute("content") || "") : "";
+        return String(globalThis.AmmonlyApiClient?.getCsrfToken?.() || "");
     }
 
     async function apiJson(url, method, body, tier) {
@@ -137,10 +136,10 @@
         const fromUrl = m?.[1] ? decodeURIComponent(m[1]).trim().toLowerCase() : "";
         const bodyTier = document.body?.dataset ? document.body.dataset.appTier : "";
         const fromDom = String(container.dataset.tier || bodyTier || "").trim().toLowerCase();
-        const candidate = fromUrl || fromDom || "panel";
+        const raw = fromUrl || fromDom || "panel";
+        const candidate = root.AmmonlyUtils?.resolveTierSlug ? root.AmmonlyUtils.resolveTierSlug(raw, raw) : raw;
         if (
-            ["panel", "helpdesk", "crm", "shop"].includes(candidate)
-            || root.AmmonlyUtils?.isValidTierSlug?.(candidate)
+            root.AmmonlyUtils?.isValidTierSlug?.(candidate)
             || (/^[a-z][a-z0-9_-]{1,31}$/.test(candidate) && fromDom === candidate)
         ) {
             return candidate;
@@ -149,7 +148,7 @@
     }
 
     function createStudioContext(container, R) {
-        const basePath = container.dataset.basePath || "";
+        const containerBase = container.dataset.basePath;
         const routeUrl = container.dataset.routeUrl || "/system/api";
         const planeFilter = document.getElementById("system-api-plane-filter");
         const searchInput = document.getElementById("system-api-search");
@@ -168,7 +167,9 @@
                 return resolveActiveStudioTier(container);
             },
             apiBase: function (subpath) {
-                return basePath + "/api/v1/panel/system" + subpath;
+                const rawEndpoint = "/api/v1/panel/system" + subpath;
+                if (containerBase !== undefined) return containerBase + rawEndpoint;
+                return root.AmmonlyUtils?.prefixPath?.(rawEndpoint) || rawEndpoint;
             },
             showFeedback: function (message, isError) {
                 if (!feedback) {
@@ -346,53 +347,31 @@
     }
 
     function bindCopyButtons() {
-        ["btn-copy-issued-key", "btn-copy-issued-secret"].forEach(function (btnId) {
-            const copyBtn = document.getElementById(btnId);
-            if (!copyBtn) {
-                return;
-            }
-            copyBtn.addEventListener("click", function () {
+        ["btn-copy-issued-key", "btn-copy-issued-secret"].forEach((btnId) => {
+            document.getElementById(btnId)?.addEventListener("click", () => {
                 const targetId = btnId === "btn-copy-issued-key" ? "issued-raw-api-key" : "issued-raw-secret";
                 const inp = document.getElementById(targetId);
-                if (inp && navigator.clipboard) {
-                    navigator.clipboard.writeText(inp.value);
-                }
+                if (inp && navigator.clipboard) navigator.clipboard.writeText(inp.value);
             });
         });
     }
 
     function initSystemApiStudio() {
         const container = document.getElementById("view-tree-container-system_api");
-        if (!container || !root.SystemApiManagerRenderers) {
-            return;
-        }
+        if (!container || !root.SystemApiManagerRenderers) return;
         const ctx = createStudioContext(container, root.SystemApiManagerRenderers);
-        if (ctx.planeFilter) {
-            ctx.planeFilter.addEventListener("change", function () { renderStudioAccounts(ctx); });
-        }
-        if (ctx.searchInput) {
-            ctx.searchInput.addEventListener("input", function () { renderStudioAccounts(ctx); });
-        }
-        const refreshBtn = document.getElementById("btn-system-api-refresh");
-        if (refreshBtn) {
-            refreshBtn.addEventListener("click", function () { loadStudioTierData(ctx); });
-        }
+        ctx.planeFilter?.addEventListener("change", () => renderStudioAccounts(ctx));
+        ctx.searchInput?.addEventListener("input", () => renderStudioAccounts(ctx));
+        document.getElementById("btn-system-api-refresh")?.addEventListener("click", () => loadStudioTierData(ctx));
         bindProvisionAndRebuild(ctx);
         bindDelegatedActions(ctx);
         bindCopyButtons();
         loadStudioTierData(ctx);
     }
 
-    root.SystemApiStudio = {
-        initSystemApiStudio: initSystemApiStudio,
-        filterAccountsList: filterAccountsList,
-        buildProvisionPayload: buildProvisionPayload,
-    };
+    root.SystemApiStudio = { initSystemApiStudio, filterAccountsList, buildProvisionPayload };
     if (typeof document !== "undefined") {
-        if (document.readyState === "loading") {
-            document.addEventListener("DOMContentLoaded", initSystemApiStudio);
-        } else {
-            initSystemApiStudio();
-        }
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initSystemApiStudio);
+        else initSystemApiStudio();
     }
 })(globalThis);

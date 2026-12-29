@@ -100,7 +100,7 @@ final readonly class GuestActivityAuditMiddleware implements MiddlewareInterface
     {
         $attrUser = $request->getAttribute('user_id') ?? $request->getAttribute('actor_user_id');
         $hasSessionUser = $this->session !== null
-            && (!empty($this->session->get('user_id')) || !empty($this->session->get('shop_customer_id')));
+            && (!empty($this->session->get('user_id')) || !empty($this->session->get('cms_customer_id')));
 
         return !$this->currentUser->isGuest()
             || (is_numeric($attrUser) && (int) $attrUser > 0)
@@ -180,7 +180,7 @@ final readonly class GuestActivityAuditMiddleware implements MiddlewareInterface
             preg_match('#^/(?:login|register|forgot-password|reset-password|mfa|sso)(?:/|$)#', $lower) === 1
                 => ['auth', null, 'auth_page'],
             preg_match('#^/(?:cart|checkout|wishlist)(?:/|$)#', $lower) === 1
-                => ['shop_carts', null, 'cart_action'],
+                => ['cms_carts', null, 'cart_action'],
             str_starts_with($lower, '/api/') => ['api', null, 'api_public'],
             default => [null, null, strtoupper($method) === 'POST' ? 'public_form' : 'page_view'],
         };
@@ -190,8 +190,8 @@ final readonly class GuestActivityAuditMiddleware implements MiddlewareInterface
     private function matchEntityGuestRoute(string $lowerPath): ?array
     {
         $patterns = [
-            '#^/(?:product|products|p)/([^/?]+)#'              => ['shop_products', 'product_view'],
-            '#^/(?:category|categories|c)/([^/?]+)#'           => ['shop_categories', 'category_view'],
+            '#^/(?:product|products|p)/([^/?]+)#'              => ['cms_products', 'product_view'],
+            '#^/(?:category|categories|c)/([^/?]+)#'           => ['cms_categories', 'category_view'],
             '#^/(?:kb|knowledge-base|faq|help|articles?)(?:/(\d+))?#' => ['knowledge_base', 'kb_view'],
         ];
         foreach ($patterns as $rx => [$mod, $cat]) {

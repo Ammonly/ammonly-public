@@ -16,6 +16,8 @@ use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\FilterMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Repository\EngineGridQueryExecutionRepositoryInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineGridQueryExecutionRepository;
 use App\Core\Grid\GridRequest;
 use App\Core\Grid\GridResult;
 use PDO;
@@ -40,6 +42,7 @@ final readonly class UniversalQueryBuilder
     private EssentialProjectionResolver $projectionResolver;
     private QueryStatusCountAggregator $countAggregator;
     private NavigationPositionQueryExecutor $navigationExecutor;
+    private EngineGridQueryExecutionRepositoryInterface $queryRepo;
 
     public function __construct(
         private PDO $pdo,
@@ -49,7 +52,9 @@ final readonly class UniversalQueryBuilder
         ?EssentialProjectionResolver $projectionResolver = null,
         ?QueryStatusCountAggregator $countAggregator = null,
         ?UniversalOrderClauseBuilder $orderBuilder = null,
+        ?EngineGridQueryExecutionRepositoryInterface $queryRepo = null,
     ) {
+        $this->queryRepo = $queryRepo ?? new SqlEngineGridQueryExecutionRepository($this->pdo);
         $this->filterBuilder = $filterBuilder ?? new UniversalFilterClauseBuilder(pdo: $this->pdo);
         $this->joinBuilder = $joinBuilder ?? new UniversalJoinClauseBuilder();
         $this->orderBuilder = $orderBuilder ?? new UniversalOrderClauseBuilder();
@@ -58,7 +63,8 @@ final readonly class UniversalQueryBuilder
             $this->pdo,
             $this->relationResolver,
             $this->filterBuilder,
-            $this->projectionResolver
+            $this->projectionResolver,
+            $this->queryRepo
         );
         $this->navigationExecutor = new NavigationPositionQueryExecutor(
             $this->pdo,
@@ -66,7 +72,8 @@ final readonly class UniversalQueryBuilder
             $this->filterBuilder,
             $this->joinBuilder,
             $this->orderBuilder,
-            $this->countAggregator
+            $this->countAggregator,
+            $this->queryRepo
         );
     }
 
@@ -324,12 +331,7 @@ final readonly class UniversalQueryBuilder
             );
         }
 
-        $dataStmt = $this->pdo->prepare($dataSql);
-        $dataStmt->execute($params);
-        $rows = $dataStmt->fetchAll(PDO::FETCH_ASSOC);
-        $dataStmt->closeCursor();
-
-        return $rows;
+        return $this->queryRepo->fetchAssocRows($dataSql, $params);
     }
 
     /**
@@ -388,7 +390,8 @@ final readonly class UniversalQueryBuilder
             $this->joinBuilder,
             $this->projectionResolver,
             $this->countAggregator,
-            $this->orderBuilder
+            $this->orderBuilder,
+            $this->queryRepo
         );
     }
 }

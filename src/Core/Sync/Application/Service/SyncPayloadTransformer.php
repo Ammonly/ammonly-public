@@ -13,6 +13,7 @@ use App\Core\Sync\Domain\Policy\SyncReplicationFieldAllowlist;
 use App\Core\Sync\Domain\Repository\SyncActorRepositoryInterface;
 use App\Core\Sync\Domain\Repository\SyncIdentityMapRepositoryInterface;
 use App\Core\Sync\Domain\Service\SyncFieldValueTransformer;
+use App\Core\Tier\Domain\Model\AppTier;
 use DomainException;
 
 /**
@@ -71,7 +72,7 @@ final readonly class SyncPayloadTransformer
         SyncReplicationFieldAllowlist::enforcePostMappingGuards($transformed, $sourceTier, $targetTier);
 
         $this->translateRelationalKeys($transformed, $sourceTier, $targetTier, $sourceModule, $targetModule);
-        $this->resolveHelpdeskAuthor($transformed, $payload, $sourceTier);
+        $this->resolveExternalTierAuthor($transformed, $payload, $sourceTier);
         $this->applyDeclarativeOwnership(
             $transformed,
             $payload,
@@ -212,9 +213,9 @@ final readonly class SyncPayloadTransformer
                 continue;
             }
 
-            if ($field === 'company_id' && $targetTier === 'helpdesk' && $targetModule !== 'companies') {
+            if ($field === 'company_id' && self::isExternalTier($targetTier) && $targetModule !== 'companies') {
                 throw new DomainException(
-                    'Missing target Helpdesk company_id identity mapping; refusing raw surrogate FK.'
+                    'Missing external target tier company_id identity mapping; refusing raw surrogate FK.'
                 );
             }
 
@@ -261,9 +262,9 @@ final readonly class SyncPayloadTransformer
      * @param array<string, mixed> $transformed
      * @param array<string, mixed> $payload
      */
-    private function resolveHelpdeskAuthor(array &$transformed, array $payload, string $sourceTier): void
+    private function resolveExternalTierAuthor(array &$transformed, array $payload, string $sourceTier): void
     {
-        if ($sourceTier !== 'helpdesk' || $this->actorRepo === null) {
+        if ($this->actorRepo === null || !self::isExternalTier($sourceTier)) {
             return;
         }
 
@@ -272,7 +273,8 @@ final readonly class SyncPayloadTransformer
             return;
         }
 
-        $actor = $this->actorRepo->findByEntity('helpdesk', 'helpdesk_user', $creatorId);
+        $slug = AppTier::tryFromProfile($sourceTier)->value ?? strtolower(trim($sourceTier));
+        $actor = $this->actorRepo->findByEntity($slug, $slug . '_user', $creatorId);
         if ($actor !== null && !empty($actor['related_contact_id'])) {
             $transformed['contact_id'] = (int) $actor['related_contact_id'];
         }
@@ -283,7 +285,7 @@ final readonly class SyncPayloadTransformer
      */
     private function sanitizeTargetPortalFields(array &$transformed, string $targetTier, string $targetModule): void
     {
-        if ($targetTier !== 'helpdesk') {
+        if (!self::isExternalTier($targetTier)) {
             return;
         }
 
@@ -334,5 +336,17 @@ final readonly class SyncPayloadTransformer
         if ($resolved['shared_with'] !== []) {
             $transformed['shared_with'] = $resolved['shared_with'];
         }
+    }
+
+    /** Detects external/guest-facing tiers declaratively (CMS, guest plane, or company-isolated tenants). */
+    private static function isExternalTier(string $tier): bool
+    {
+        $resolved = AppTier::tryFromProfile($tier);
+
+        return $resolved !== null && (
+            $resolved->hasCapability('cms')
+            || $resolved->descriptor()->exposesGuestPlane()
+            || $resolved->hasCapability('company_isolation')
+        );
     }
 }

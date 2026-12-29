@@ -12,8 +12,8 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\StepUp\Middleware\SudoModeMiddleware;
 use App\Core\Template\Application\Importer\TemplatePackageImportException;
-use App\Core\Template\Application\Service\StorefrontThemeCloneService;
-use App\Core\Template\Presentation\Dto\CloneStorefrontThemeRequestDto;
+use App\Core\Template\Application\Service\CmsThemeCloneService;
+use App\Core\Template\Presentation\Dto\CloneCmsThemeRequestDto;
 use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
@@ -39,7 +39,7 @@ final readonly class ViewTemplateCloneApiController
     private RequestValidationService $validator;
 
     public function __construct(
-        private StorefrontThemeCloneService $cloneService,
+        private CmsThemeCloneService $cloneService,
         private PermissionGuard $permissionGuard,
         private ResponseFactoryInterface $responseFactory,
         ?RequestValidationService $validator = null,
@@ -48,16 +48,16 @@ final readonly class ViewTemplateCloneApiController
         $this->validator = $validator ?? new RequestValidationService();
     }
 
-    public function cloneStorefrontTheme(ServerRequestInterface $request, PermissionContext $ctx): ResponseInterface
+    public function cloneCmsTheme(ServerRequestInterface $request, PermissionContext $ctx): ResponseInterface
     {
         $denied = $this->authorizeRequest($ctx);
         if ($denied !== null) {
             return $denied;
         }
 
-        $validation = $this->validator->validateRequest($request, CloneStorefrontThemeRequestDto::class);
+        $validation = $this->validator->validateRequest($request, CloneCmsThemeRequestDto::class);
         $dto = $validation->getDto();
-        if (!$validation->isValid() || !$dto instanceof CloneStorefrontThemeRequestDto) {
+        if (!$validation->isValid() || !$dto instanceof CloneCmsThemeRequestDto) {
             return $this->jsonResponse($this->responseFactory, [
                 'success' => false,
                 'error'   => 'Validation failed.',
@@ -72,7 +72,7 @@ final readonly class ViewTemplateCloneApiController
     }
 
     /**
-     * POST /api/v1/cluster/view-templates/clone (signed inbound Control-Plane call on Shop node).
+     * POST /api/v1/cluster/view-templates/clone (signed inbound Control-Plane call on CMS node).
      */
     public function cloneFromClusterControlPlane(
         ServerRequestInterface $request,
@@ -81,14 +81,14 @@ final readonly class ViewTemplateCloneApiController
         if (!$isAuthorizedPanel) {
             return $this->jsonError(
                 $this->responseFactory,
-                'Only the paired Panel control-plane may clone storefront themes on this node.',
+                'Only the paired Panel control-plane may clone CMS themes on this node.',
                 403
             );
         }
 
-        $validation = $this->validator->validateRequest($request, CloneStorefrontThemeRequestDto::class);
+        $validation = $this->validator->validateRequest($request, CloneCmsThemeRequestDto::class);
         $dto = $validation->getDto();
-        if (!$validation->isValid() || !$dto instanceof CloneStorefrontThemeRequestDto) {
+        if (!$validation->isValid() || !$dto instanceof CloneCmsThemeRequestDto) {
             return $this->jsonResponse($this->responseFactory, [
                 'success' => false,
                 'error'   => 'Validation failed.',
@@ -100,14 +100,14 @@ final readonly class ViewTemplateCloneApiController
     }
 
     private function executeClone(
-        CloneStorefrontThemeRequestDto $dto,
+        CloneCmsThemeRequestDto $dto,
         int $actorUserId,
         bool $allowRemoteDispatch,
     ): ResponseInterface {
         $overrides = array_values(array_filter($dto->seedOverrides, 'is_string'));
         try {
             $remoteData = $allowRemoteDispatch
-                ? $this->cloneService->dispatchToRemoteShopIfPaired([
+                ? $this->cloneService->dispatchToRemoteCmsIfPaired([
                     'slug'               => $dto->slug,
                     'name'               => $dto->name,
                     'source_template_id' => $dto->sourceTemplateId,

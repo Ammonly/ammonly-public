@@ -8,12 +8,11 @@
  * @module EngineModuleRelations/Filters
  */
 
-"use strict";
-
 (function () {
+    const dom = globalThis.AmmonlyDom;
     function clearDomNode(n) {
         if (!n) return;
-        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        if (dom?.clear) dom.clear(n);
         else if (n.replaceChildren) n.replaceChildren();
         else n.textContent = "";
     }
@@ -29,11 +28,7 @@
         is_system: ''
     };
 
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+    const escapeHtml = (val) => globalThis.AmmonlyUtils.escapeHtml(val);
 
     function matchesStringFilter(val, query) {
         return !query || String(val || '').toLowerCase().includes(query);
@@ -116,7 +111,6 @@
             const response = await globalThis.AmmonlyApiClient.raw(`/htmx/engine/system_modules/${moduleId}/filters`, {
                 headers: {
                     'Accept': 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
                     'X-CSRF-Token': getCsrfTokenFn ? getCsrfTokenFn() : ''
                 }
             });
@@ -125,13 +119,19 @@
                 filtersCache = json.data;
                 applyFilterColFilters();
             } else {
-                tbody.innerHTML = '<tr><td colspan="6" class="text-center py-5 text-danger">' +
-                    __t("Failed to fetch filter list.") + '</td></tr>';
+                dom.emptyState(tbody, {
+                    colSpan: 6,
+                    message: __t("Failed to fetch filter list."),
+                    className: 'text-center py-5 text-danger',
+                });
             }
         } catch (err) {
             console.error('Failed to load module filters:', err);
-            tbody.innerHTML = '<tr><td colspan="6" class="text-center py-5 text-danger">' +
-                __t("Server connection error.") + '</td></tr>';
+            dom.emptyState(tbody, {
+                colSpan: 6,
+                message: __t("Server connection error."),
+                className: 'text-center py-5 text-danger',
+            });
         }
     }
 
@@ -176,12 +176,14 @@
             ? '<span class="badge bg-secondary text-white fs-7">System</span>'
             : '<span class="badge bg-success-subtle text-success fs-7">Custom</span>';
 
-        tr.innerHTML = `
+        dom.setSanitizedHtml(tr, `
             <td class="text-center py-2 px-1 engine-action-col position-relative" style="width: 50px;">
                 <div class="dropdown d-inline-block">
                     <button type="button"
                             class="btn btn-icon btn-ghost-secondary btn-sm p-1 rounded"
                             data-bs-toggle="dropdown"
+                            data-bs-boundary="viewport"
+                            data-bs-popper-config='{"strategy":"fixed"}'
                             aria-expanded="false"
                             title="Actions"
                             aria-label="${__t("Actions for filter")} ${escapeHtml(item.label)}">
@@ -227,7 +229,7 @@
             <td class="py-2 text-center">
                 ${systemBadgeHtml}
             </td>
-        `;
+        `);
 
         return tr;
     }
@@ -298,8 +300,7 @@
                 method: 'DELETE',
                 headers: {
                     'Accept': 'application/json',
-                    'X-CSRF-Token': getCsrfTokenFn ? getCsrfTokenFn() : '',
-                    'X-Requested-With': 'XMLHttpRequest'
+                    'X-CSRF-Token': getCsrfTokenFn ? getCsrfTokenFn() : ''
                 }
             });
             const json = await response.json();

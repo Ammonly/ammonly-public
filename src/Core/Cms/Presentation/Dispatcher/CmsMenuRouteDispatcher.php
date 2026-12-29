@@ -16,6 +16,7 @@ use App\Core\Cms\Domain\Contract\PageNodeInterface;
 use App\Core\Cms\Presentation\Contract\CmsRouteActionHandlerInterface;
 use App\Core\Cms\Presentation\Contract\ExtendedCmsRouteActionHandlerInterface;
 use App\Core\Security\Http\SafeRedirectPathNormalizer;
+use App\Core\Security\Tier\Policy\CmsViewAccessPolicy;
 use Closure;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -104,7 +105,7 @@ final readonly class CmsMenuRouteDispatcher
         /** @var array<string, mixed> $visitorCtx */
         $visitorCtx = is_array($rawVisitor) ? $rawVisitor : [];
         $pageViewAccess = method_exists($page, 'viewAccess') ? (string) $page->viewAccess() : 'guest';
-        $accessPolicy = new \App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy();
+        $accessPolicy = new CmsViewAccessPolicy();
         if (!$accessPolicy->canAccess($pageViewAccess, $visitorCtx)) {
             return null;
         }
@@ -301,7 +302,7 @@ final readonly class CmsMenuRouteDispatcher
         [$tid, $sort] = [$route->templateId(), $route->sortMode()];
 
         return match ($route->targetType()) {
-            'shop_category', 'category_view' => $this->moduleTargetDispatcher !== null
+            'cms_category', 'category_view' => $this->moduleTargetDispatcher !== null
                 ? ($this->moduleTargetDispatcher)(
                     $route->withLineageIds($route->effectiveLineageIds(), true),
                     $slug,

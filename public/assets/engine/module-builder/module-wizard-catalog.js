@@ -194,21 +194,30 @@
         return s.substring(0, 48);
     }
 
+    function resolveDefaultWorkloadTier() {
+        const mwSelect = typeof document !== 'undefined' ? document.getElementById('mw-tier') : null;
+        if (mwSelect?.value) return String(mwSelect.value).trim().toLowerCase();
+        const firstOpt = mwSelect?.options?.[0]?.value;
+        if (firstOpt) return String(firstOpt).trim().toLowerCase();
+        const catalog = globalThis.AmmonlyUtils?.getTierCatalog?.() || [];
+        const nonPanel = catalog.find((t) => !t.capabilities?.includes('control_plane'));
+        return nonPanel?.slug || catalog[0]?.slug || 'workspace';
+    }
+
     function resolveTierPrefix(tier) {
-        const slug = String(tier || 'crm').trim().toLowerCase();
+        const slug = String(tier || resolveDefaultWorkloadTier()).trim().toLowerCase();
         const mwSelect = typeof document !== 'undefined' ? document.getElementById('mw-tier') : null;
         const mwOpt = Array.from(mwSelect?.options || []).find((o) => String(o.value).toLowerCase() === slug);
-        if (mwOpt?.dataset?.prefix) {
-            return mwOpt.dataset.prefix;
-        }
+        if (mwOpt?.dataset?.prefix) return mwOpt.dataset.prefix;
         if (globalThis.AmmonlyUtils?.resolveTierPrefix) {
-            return globalThis.AmmonlyUtils.resolveTierPrefix(slug, 'c_');
+            const resolved = globalThis.AmmonlyUtils.resolveTierPrefix(slug, '');
+            if (resolved) return resolved;
         }
         const bodyDs = typeof document !== 'undefined' ? document.body?.dataset : null;
         if (bodyDs?.tierPrefix && (!bodyDs.tier || String(bodyDs.tier).toLowerCase() === slug)) {
             return bodyDs.tierPrefix;
         }
-        return 'c_';
+        return '';
     }
 
     function findTypeMeta(typeKey) {
@@ -225,7 +234,7 @@
         const label = document.getElementById('mw-label')?.value.trim() || __t('New Module');
         const name = document.getElementById('mw-name')?.value.trim() || 'new_module';
         const route = document.getElementById('mw-route-url')?.value.trim() || `/${name}`;
-        const tier = document.getElementById('mw-tier')?.value || 'crm';
+        const tier = document.getElementById('mw-tier')?.value || resolveDefaultWorkloadTier();
         const icon = document.getElementById('mw-icon-class')?.value.trim() || 'bi-box-seam';
         const table = document.getElementById('mw-table-name')?.value.trim()
             || `${resolveTierPrefix(tier)}mod_${name}_records`;
@@ -288,7 +297,7 @@
             ['mw-name', basic.name || ''],
             ['mw-route-url', basic.route_url || `/${basic.name || ''}`],
             ['mw-table-name', basic.table_name || ''],
-            ['mw-tier', basic.tier || 'crm'],
+            ['mw-tier', basic.tier || resolveDefaultWorkloadTier()],
             ['mw-version', basic.version || '1.0.0'],
             ['mw-description', basic.description || ''],
             ['mw-default-view', basic.default_view || 'list'],
@@ -307,7 +316,7 @@
 
     function buildSubmitPayload(selectedType, sections, fields) {
         const name = document.getElementById('mw-name')?.value.trim() || '';
-        const tier = document.getElementById('mw-tier')?.value || 'crm';
+        const tier = document.getElementById('mw-tier')?.value || resolveDefaultWorkloadTier();
         const prefix = resolveTierPrefix(tier);
         const table = selectedType === 'dynamic'
             ? ''

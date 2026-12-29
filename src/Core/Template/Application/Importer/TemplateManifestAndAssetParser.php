@@ -8,7 +8,7 @@ namespace App\Core\Template\Application\Importer;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Template\Application\Service\StorefrontColorTokenResolver;
+use App\Core\Template\Application\Service\CmsColorTokenResolver;
 use SimpleXMLElement;
 
 /**
@@ -21,8 +21,8 @@ final readonly class TemplateManifestAndAssetParser
     private const string EXTERNAL_URI_RX = '#^(?:https?:|//|javascript:|vbscript:|data:text/html)#i';
     private const string MEDIA_DEST_RX = '/^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/';
     public const array RESERVED_THEME_SLUGS = [
-        'tabler', 'wcag', 'themes', 'default', 'shop', 'authenticated',
-        'guest', 'login', 'storefront', 'panel', 'helpdesk', 'crm',
+        'tabler', 'wcag', 'themes', 'default', 'authenticated',
+        'guest', 'login', 'panel', 'workspace', 'cms',
     ];
 
     /**
@@ -223,7 +223,7 @@ final readonly class TemplateManifestAndAssetParser
         string $rawDefault,
     ): array {
         if ($fieldType === 'color') {
-            $hex = StorefrontColorTokenResolver::normalizeHexColor($rawDefault) ?? '';
+            $hex = CmsColorTokenResolver::normalizeHexColor($rawDefault) ?? '';
             return [
                 'schema'  => ['name' => $name, 'type' => 'color', 'label' => $label, 'default' => $hex],
                 'default' => $hex,
@@ -292,7 +292,7 @@ final readonly class TemplateManifestAndAssetParser
         $normalized = strtolower(trim($slug));
 
         return in_array($normalized, self::RESERVED_THEME_SLUGS, true)
-            || str_starts_with($normalized, 'storefront_');
+            || str_starts_with($normalized, 'cms_');
     }
 
     private function sanitizeVersion(string $raw): string

@@ -73,7 +73,7 @@ final class DataMigrateConsoleCommand extends Command
                 null,
                 InputOption::VALUE_REQUIRED,
                 'Comma-separated tiers for --sync-overlay',
-                'panel,crm'
+                'panel,workspace'
             );
     }
 

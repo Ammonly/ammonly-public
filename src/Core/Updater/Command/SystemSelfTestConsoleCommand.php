@@ -47,7 +47,7 @@ final class SystemSelfTestConsoleCommand extends Command
                 'profile',
                 'p',
                 InputOption::VALUE_REQUIRED,
-                'Target tier (panel, helpdesk, crm, shop)',
+                'Target tier (panel, workspace, cms)',
                 'panel'
             );
     }
@@ -55,7 +55,7 @@ final class SystemSelfTestConsoleCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $rawProfile = strtolower(trim((string) $input->getOption('profile')));
-        $tier = AppTier::tryFromProfile($rawProfile) ?? AppTier::from('panel');
+        $tier = AppTier::tryFromProfile($rawProfile) ?? AppTier::controlPlane();
         $prevServerProfile = $_SERVER['AMMONLY_APP_PROFILE'] ?? null;
         $prevEnvProfile = $_ENV['AMMONLY_APP_PROFILE'] ?? null;
         $prevProcessEnv = getenv('AMMONLY_APP_PROFILE');
@@ -72,7 +72,8 @@ final class SystemSelfTestConsoleCommand extends Command
 
         $themeTokensDir = rtrim($this->projectRoot, '/\\') . '/public/assets/theme-tokens';
         $hadThemeTokensDir = is_dir($themeTokensDir);
-        $probeTokenSlug = substr($tier->value, 0, 1) . '-1-00000000';
+        $tierTokenPrefix = rtrim($tier->prefix(), '_') ?: ('t' . $tier->tierId());
+        $probeTokenSlug = $tierTokenPrefix . '-1-00000000';
         $probeTokenFile = $themeTokensDir . '/' . $probeTokenSlug . '.css';
         $hadProbeTokenFile = is_file($probeTokenFile);
 
@@ -84,7 +85,7 @@ final class SystemSelfTestConsoleCommand extends Command
 
             $app = new ApplicationBootstrap($this->projectRoot, $effectivePdo);
             $factory = new Psr17Factory();
-            $loginProbePath = $tier->isStorefront() ? '/account/login' : '/login';
+            $loginProbePath = $tier->descriptor()->exposesGuestPlane() ? '/account/login' : '/login';
             $paths = [
                 '/api/v1/guest/health',
                 $loginProbePath,

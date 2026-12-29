@@ -11,7 +11,7 @@ use App\Core\Api\Presentation\Web\OpenApiDocController;
 use App\Core\Security\Middleware\RateLimiterMiddleware;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Tier\Presentation\Api\ServerInstancesApiController;
-use App\Modules\Logs\Presentation\Api\JsErrorLogApiController;
+use App\Modules\Panel\Logs\LogsApi\Presentation\Api\JsErrorLogApiController;
 use Yiisoft\Router\Route;
 
 $tierPattern = implode('|', [

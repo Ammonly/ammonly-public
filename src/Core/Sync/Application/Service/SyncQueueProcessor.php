@@ -163,7 +163,7 @@ final readonly class SyncQueueProcessor
      */
     private function executeJobSafely(array $task): array
     {
-        $sourceTier = (string) ($task['source_tier'] ?? 'crm');
+        $sourceTier = (string) ($task['source_tier'] ?? 'workspace');
         $moduleName = (string) ($task['module_name'] ?? '');
         $sourceRecordId = (int) ($task['source_record_id'] ?? 0);
         $profileId = isset($task['profile_id']) ? (int) $task['profile_id'] : null;

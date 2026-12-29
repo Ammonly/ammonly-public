@@ -19,7 +19,7 @@ use App\Core\Security\Sanitizer\GlobalInputSanitizer;
 use App\Core\Security\StepUp\Exception\MfaStepUpRequiredException;
 use App\Core\Security\StepUp\Http\MfaStepUpResponseBuilder;
 use App\Core\Tier\Application\Service\AppUrlResolver;
-use App\Modules\Structure\Domain\Exception\StructureReassignRequiredException;
+use App\Modules\Panel\Identity\Structure\Domain\Exception\StructureReassignRequiredException;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseFactoryInterface;

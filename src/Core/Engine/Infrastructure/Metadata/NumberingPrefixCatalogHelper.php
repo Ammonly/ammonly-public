@@ -23,7 +23,8 @@ use PDOException;
 final class NumberingPrefixCatalogHelper
 {
     public const string DEFAULT_PATTERN = '{PREFIX}{NUMBER}';
-    public const string TIER_CRM = 'crm';
+    public const string TIER_WORKSPACE = 'workspace';
+    public const string TIER_CRM = self::TIER_WORKSPACE;
 
     /** @var array<string, array<string, mixed>>|null */
     private static ?array $bootstrapDefaults = null;
@@ -145,7 +146,7 @@ final class NumberingPrefixCatalogHelper
     {
         if (!TierRegistry::isValidPrefix((string) ($prefix))) {
             throw new InvalidArgumentException(
-                sprintf('Invalid tier table prefix "%s". Expected one of p_, h_, c_, s_.', $prefix)
+                sprintf('Invalid tier table prefix "%s". Expected one of t1_, t2_, t3_.', $prefix)
             );
         }
 
@@ -167,7 +168,7 @@ final class NumberingPrefixCatalogHelper
     public static function tierFromPrefix(string $prefix): string
     {
         $tier = \App\Core\Tier\Domain\Model\AppTier::tryFromPrefix($prefix);
-        return $tier !== null ? $tier->value : self::TIER_CRM;
+        return $tier !== null ? $tier->value : self::TIER_WORKSPACE;
     }
 
     /** @return list<string> */

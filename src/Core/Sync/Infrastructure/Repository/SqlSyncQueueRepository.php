@@ -59,8 +59,8 @@ final readonly class SqlSyncQueueRepository implements SyncQueueRepositoryInterf
         $stmt->execute([
             ':pid'     => $item['profile_id'] ?? null,
             ':tid'     => $item['trace_id'] ?? bin2hex(random_bytes(16)),
-            ':st'      => $item['source_tier'] ?? 'crm',
-            ':tt'      => $item['target_tier'] ?? 'helpdesk',
+            ':st'      => $item['source_tier'] ?? 'workspace',
+            ':tt'      => $item['target_tier'] ?? 'cms',
             ':mod'     => $item['module_name'] ?? 'tickets',
             ':srid'    => (int) ($item['source_record_id'] ?? 0),
             ':op'      => $item['operation'] ?? 'update',
@@ -145,24 +145,49 @@ final readonly class SqlSyncQueueRepository implements SyncQueueRepositoryInterf
         bool $hasTokenCol,
         bool $hasLockedCol,
     ): array {
+        $ids = [];
+        foreach ($rows as $row) {
+            $id = (int) ($row['id'] ?? 0);
+            if ($id > 0) {
+                $ids[] = $id;
+            }
+        }
+        if ($ids === []) {
+            return [];
+        }
         $setClauses = array_values(array_filter([
             "`status` = 'processing'",
             $hasTokenCol ? '`worker_lock_token` = :token' : null,
             $hasLockedCol ? '`locked_at` = :lockedAt' : null,
         ]));
-        $claimStmt = $this->pdo->prepare(
-            self::updateTable() . ' SET ' . implode(', ', $setClauses)
-            . " WHERE `id` = :id AND `status` = 'pending'"
-        );
-        $baseParams = array_filter([
-            ':token' => $hasTokenCol ? $token : null,
+        $placeholders = [];
+        $params = array_filter([
+            ':token'    => $hasTokenCol ? $token : null,
             ':lockedAt' => $hasLockedCol ? $now : null,
         ], static fn(?string $v): bool => $v !== null);
+        foreach ($ids as $idx => $id) {
+            $key = ':qid' . $idx;
+            $placeholders[] = $key;
+            $params[$key] = $id;
+        }
+        $inSql = implode(', ', $placeholders);
+        $claimStmt = $this->pdo->prepare(
+            self::updateTable() . ' SET ' . implode(', ', $setClauses)
+            . " WHERE `id` IN ({$inSql}) AND `status` = 'pending'"
+        );
+        $claimStmt->execute($params);
+        $claimedCount = $claimStmt->rowCount();
+        if ($claimedCount === 0) {
+            return [];
+        }
+        $verified = $claimedCount === count($ids)
+            ? array_fill_keys($ids, true)
+            : $this->fetchClaimedQueueIds($inSql, $params, $token, $now, $hasTokenCol, $hasLockedCol);
 
         $claimed = [];
         foreach ($rows as $row) {
             $id = (int) ($row['id'] ?? 0);
-            if ($id > 0 && $this->executeRowClaim($claimStmt, $id, $baseParams)) {
+            if (isset($verified[$id])) {
                 $claimed[] = $this->enrichClaimedRow($row, $token, $now, $hasTokenCol, $hasLockedCol);
             }
         }
@@ -170,12 +195,41 @@ final readonly class SqlSyncQueueRepository implements SyncQueueRepositoryInterf
         return $claimed;
     }
 
-    /** @param array<string, string> $baseParams */
-    private function executeRowClaim(\PDOStatement $stmt, int $id, array $baseParams): bool
-    {
-        $stmt->execute([':id' => $id] + $baseParams);
+    /**
+     * @param array<string, int|string> $baseParams
+     * @return array<int, true>
+     */
+    private function fetchClaimedQueueIds(
+        string $inSql,
+        array $baseParams,
+        string $token,
+        string $now,
+        bool $hasTokenCol,
+        bool $hasLockedCol,
+    ): array {
+        $idParams = array_filter(
+            $baseParams,
+            static fn(string $k): bool => str_starts_with($k, ':qid'),
+            ARRAY_FILTER_USE_KEY
+        );
+        $extraWhere = '';
+        if ($hasTokenCol) {
+            $extraWhere .= ' AND `worker_lock_token` = :v_token';
+            $idParams[':v_token'] = $token;
+        } elseif ($hasLockedCol) {
+            $extraWhere .= ' AND `locked_at` = :v_now';
+            $idParams[':v_now'] = $now;
+        }
+        $stmt = $this->pdo->prepare(
+            'SELECT `id` FROM `' . self::table() . "` WHERE `id` IN ({$inSql}) AND `status` = 'processing'{$extraWhere}"
+        );
+        $stmt->execute($idParams);
+        $set = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $rawId) {
+            $set[(int) $rawId] = true;
+        }
 
-        return $stmt->rowCount() === 1;
+        return $set;
     }
 
     /**

@@ -29,7 +29,7 @@ final readonly class SettingConstraintCatalog
     public const string TYPE_SELECT  = 'select';
     public const string TYPE_STRING  = 'string';
     public const string TYPE_JSON    = 'json';
-    private const string KEY_SHOP_DEFAULT_LOCALE = 'shop.default_locale';
+    private const string KEY_SHOP_DEFAULT_LOCALE = 'cms.default_locale';
 
     public function __construct(
         private ?SettingOptionsProviderInterface $optionsProvider = null,
@@ -98,7 +98,7 @@ final readonly class SettingConstraintCatalog
             'debug.log_driver'                 => $staticSelects[$key] ?? [],
             'default_currency'                 => $this->resolveCurrencyOptions($defaults),
             self::KEY_SHOP_DEFAULT_LOCALE      => $this->resolveLanguageOptions($defaults),
-            'shop.newsletter_default_category' => $this->resolvePicklistOptions('newsletter_category'),
+            'cms.newsletter_default_category' => $this->resolvePicklistOptions('newsletter_category'),
             'helpdesk_default_priority'        => $this->resolvePicklistOptions('ticket_priority'),
             'helpdesk_default_channel'         => $this->resolvePicklistOptions('ticket_channel'),
             'timezone'                         => $this->buildTimezoneOptions($currentVal),
@@ -295,13 +295,13 @@ final readonly class SettingConstraintCatalog
             : [];
 
         return match (true) {
-            $key === 'shop.contact_email' => new SettingValidationRule(
+            $key === 'cms.contact_email' => new SettingValidationRule(
                 inputType: self::TYPE_STRING,
                 required: false,
                 maxLength: 160,
                 format: 'email',
             ),
-            $key === 'shop.bank_iban' => new SettingValidationRule(
+            $key === 'cms.bank_iban' => new SettingValidationRule(
                 inputType: self::TYPE_STRING,
                 required: false,
                 maxLength: 42,

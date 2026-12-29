@@ -13,12 +13,7 @@
 
 (function (root) {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    const escapeHtml = (v) => String(v ?? "")
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;")
-        .replaceAll("'", "&#39;");
+    const escapeHtml = (v) => globalThis.AmmonlyUtils.escapeHtml(v);
     /**
      * Updates an event's status via the REST API and refreshes the calendar view.
      *
@@ -112,8 +107,11 @@
             const safeColor = escapeHtml(statusMeta.color);
             const safeIcon = escapeHtml(statusMeta.icon);
             const safeLabel = escapeHtml(statusMeta.label);
-            statusEl.innerHTML = `<span class="badge bg-${safeColor}-lt text-${safeColor}">`
-                + `<i class="bi ${safeIcon} me-1"></i>${safeLabel}</span>`;
+            globalThis.AmmonlyDom.setSanitizedHtml(
+                statusEl,
+                `<span class="badge bg-${safeColor}-lt text-${safeColor}">`
+                    + `<i class="bi ${safeIcon} me-1"></i>${safeLabel}</span>`
+            );
         }
     }
 
@@ -171,7 +169,7 @@
                     + `<span class="avatar avatar-xs rounded-circle bg-primary-lt text-primary me-1">`
                     + `${escapeHtml(initial)}</span>${escapeHtml(rawName)}${emailHtml}</span>`;
             });
-            el.innerHTML = badges.join("");
+            globalThis.AmmonlyDom.setSanitizedHtml(el, badges.join(""));
         } catch {
             el.textContent = String(attendeesProp);
         }

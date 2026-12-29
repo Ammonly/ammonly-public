@@ -9,6 +9,8 @@ namespace App\Core\RecordView\Presentation\Htmx;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\RecordView\Application\DTO\Record360RelationModalQueryDto;
+use App\Core\RecordView\Application\Service\Record360RelationListModalService;
 use App\Core\RecordView\Application\Service\Record360ZoneService;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
@@ -17,7 +19,8 @@ use Twig\Environment as TwigEnvironment;
 
 /**
  * Presentation HTMX controller rendering lazy Record 360° workspace zones
- * (`/htmx/record-360/{module}/{id}/{zone}` where `zone` is `portfolio`, `timeline`, or `right-rail`).
+ * (`/htmx/record-360/{module}/{id}/{zone}`) and full Relation List Modals
+ * (`/htmx/record-360/{module}/{id}/relations/{targetModule}/modal`).
  */
 final readonly class Record360ZoneHtmxController
 {
@@ -27,6 +30,7 @@ final readonly class Record360ZoneHtmxController
         private ?TwigEnvironment $twig,
         private Psr17Factory $psr17,
         private Record360ZoneService $zoneService,
+        private ?Record360RelationListModalService $relationModalService = null,
     ) {
     }
 
@@ -44,6 +48,35 @@ final readonly class Record360ZoneHtmxController
         $result = $this->twig !== null
             ? $this->zoneService->loadZone($moduleName, $recordId, $zone, $context, $this->resolveLevel($request))
             : ['status' => 404];
+
+        return $this->renderServiceResult($request, $result);
+    }
+
+    public function actionRelationModal(
+        ServerRequestInterface $request,
+        string $moduleName,
+        int $recordId,
+        string $targetModule,
+        PermissionContext $context,
+    ): ResponseInterface {
+        if (!$context->isAuthenticated()) {
+            return $this->unauthorizedResponse($request);
+        }
+        $queryDto = Record360RelationModalQueryDto::fromQueryParams($request->getQueryParams());
+        $result = ($this->twig !== null && $this->relationModalService !== null)
+            ? $this->relationModalService->loadModal(
+                $moduleName, $recordId, $targetModule, $queryDto, $context, $this->resolveLevel($request)
+            )
+            : ['status' => 404];
+
+        return $this->renderServiceResult($request, $result);
+    }
+
+    /**
+     * @param array{status: int, template?: string, variables?: array<string, mixed>} $result
+     */
+    private function renderServiceResult(ServerRequestInterface $request, array $result): ResponseInterface
+    {
         $status = $result['status'];
         if ($this->twig === null || $status !== 200 || !isset($result['template'], $result['variables'])) {
             return $status === 401 ? $this->unauthorizedResponse($request) : $this->psr17->createResponse($status);

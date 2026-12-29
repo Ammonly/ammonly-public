@@ -29,26 +29,31 @@ use App\Core\Engine\Presentation\Api\{
 };
 use App\Core\Engine\Presentation\Web\CentralEngineWebController;
 use App\Core\Translation\Presentation\Api\LanguageTranslationsApiController;
-use App\Modules\About\Presentation\Web\AboutRequirementsWebController;
-use App\Modules\Admin\SystemApi\Application\Hook\SystemApiCrudLifecycleHook;
-use App\Modules\Admin\SystemApi\Infrastructure\Repository\{
-    SqlApiAccountAdminRepository, SqlSecurityConfigVersionRepository,
-};
-use App\Modules\Automation\Application\Service\WorkflowDagEngine;
-use App\Modules\Automation\Presentation\Api\WorkflowApiController;
-use App\Modules\Comments\Application\Service\{CommentMentionsQueryService, CommentService};
-use App\Modules\Comments\Presentation\Api\CommentsApiController;
-use App\Modules\Comments\Presentation\Htmx\{CommentsHtmxController, MentionsHtmxController};
-use App\Modules\Comments\Presentation\Web\{CommentAttachmentDownloadWebController, MentionsWebController};
-use App\Modules\Documents\Application\Service\{
-    DocumentFolderService, DocumentUploadService, DocumentVersioningService,
-};
-use App\Modules\Documents\Infrastructure\Repository\SqlDocumentFolderRepository;
-use App\Modules\Documents\Presentation\Api\{DocumentApiController, DocumentFolderApiController};
-use App\Modules\Documents\Presentation\Web\DocumentDownloadWebController;
-use App\Modules\Projects\Application\Service\{ProjectGanttDataTransformer, ProjectTaskKanbanRollupService};
-use App\Modules\Projects\Infrastructure\Repository\SqlProjectGanttRepository;
-use App\Modules\Projects\Presentation\Api\ProjectGanttApiController;
+use App\Modules\Panel\Server\About\Presentation\Web\AboutRequirementsWebController;
+use App\Modules\Panel\Identity\SystemApi\Application\Hook\SystemApiCrudLifecycleHook;
+use App\Modules\Panel\Identity\SystemApi\Infrastructure\Repository\SqlApiAccountAdminRepository;
+use App\Modules\Panel\Identity\SystemApi\Infrastructure\Repository\SqlSecurityConfigVersionRepository;
+use App\Modules\Panel\Automation\Workflows\Application\Service\WorkflowDagEngine;
+use App\Modules\Panel\Automation\Workflows\Presentation\Api\WorkflowApiController;
+use App\Modules\Workspace\Start\Comments\Application\Service\CommentMentionsQueryService;
+use App\Modules\Workspace\Start\Comments\Application\Service\CommentService;
+use App\Modules\Workspace\Start\Comments\Presentation\Api\CommentsApiController;
+use App\Modules\Workspace\Start\Comments\Presentation\Htmx\CommentsHtmxController;
+use App\Modules\Workspace\Start\Comments\Presentation\Htmx\MentionsHtmxController;
+use App\Modules\Workspace\Start\Comments\Presentation\Web\CommentAttachmentDownloadWebController;
+use App\Modules\Workspace\Start\Comments\Presentation\Web\MentionsWebController;
+use App\Modules\Workspace\Desk\Documents\Application\Service\DocumentFolderService;
+use App\Modules\Workspace\Desk\Documents\Application\Service\DocumentUploadService;
+use App\Modules\Workspace\Desk\Documents\Application\Service\DocumentVersioningService;
+use App\Modules\Workspace\Desk\Documents\Infrastructure\Repository\SqlDocumentFolderRepository;
+use App\Modules\Workspace\Desk\Documents\Presentation\Api\DocumentApiController;
+use App\Modules\Workspace\Desk\Documents\Presentation\Api\DocumentFolderApiController;
+use App\Modules\Workspace\Desk\Documents\Presentation\Web\DocumentDownloadWebController;
+use App\Modules\Workspace\Projects\Projects\Application\Service\ProjectGanttDataTransformer;
+use App\Modules\Workspace\Projects\Projects\Application\Service\ProjectTaskKanbanRollupService;
+use App\Modules\Workspace\Projects\Projects\Infrastructure\Repository\SqlProjectGanttRepository;
+use App\Modules\Workspace\Projects\Projects\Presentation\Api\ProjectGanttApiController;
+use App\Modules\Panel\Automation\Workflows\Application\Hook\WorkflowCrudLifecycleHook;
 
 /** Configures and instantiates the Central Engine core services, transformer pipeline, and controllers. */
 final readonly class BootstrapEngineFactory
@@ -197,10 +202,10 @@ final readonly class BootstrapEngineFactory
             $permissionGuard
         ));
         $lifecycleHooks->register(new \App\Core\Settings\Application\Hook\SettingsParametersCrudLifecycleHook());
-        $lifecycleHooks->register(new \App\Modules\Shop\Pages\Application\Hook\CmsContentVersionLifecycleHook(
+        $lifecycleHooks->register(new \App\Modules\Cms\Start\Pages\Application\Hook\CmsContentVersionLifecycleHook(
             $context->pdo
         ));
-        $lifecycleHooks->register(new \App\Modules\Automation\Application\Hook\WorkflowCrudLifecycleHook(
+        $lifecycleHooks->register(new WorkflowCrudLifecycleHook(
             $context->pdo,
             $permissionGuard,
             $workflowRepo

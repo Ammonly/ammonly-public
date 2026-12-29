@@ -39,7 +39,7 @@ final class SystemVerifyIntegrityConsoleCommand extends Command
                 'profile',
                 'p',
                 InputOption::VALUE_REQUIRED,
-                'Target tier (panel, helpdesk, crm, shop)',
+                'Target tier (panel, workspace, cms)',
                 'panel'
             )
             ->addOption('json', null, InputOption::VALUE_NONE, 'Output machine-readable JSON integrity report');

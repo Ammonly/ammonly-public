@@ -384,7 +384,7 @@ final class SqlPicklistSemanticsRepository implements ResettableCacheInterface
             : rtrim($trimmed, '_') . '_';
         if (!TierRegistry::isValidPrefix((string) ($candidate))) {
             throw new InvalidArgumentException(
-                sprintf('Invalid tier table prefix "%s". Expected one of p_, h_, c_, s_.', $prefix ?? $candidate)
+                sprintf('Invalid tier table prefix "%s". Expected one of t1_, t2_, t3_.', $prefix ?? $candidate)
             );
         }
 

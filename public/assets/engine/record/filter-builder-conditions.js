@@ -42,11 +42,7 @@
     const BOOLEAN_OPS = new Set(['equals', 'not_equals', 'is_null', 'is_not_null']);
     const PICKLIST_OPS = new Set(['equals', 'not_equals', 'in', 'is_null', 'is_not_null']);
 
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+    const escapeHtml = (val) => globalThis.AmmonlyUtils.escapeHtml(val);
 
     function getOperatorsForUiTypee(uitypeName) {
         const type = (uitypeName || '').toLowerCase();
@@ -146,7 +142,7 @@
         btnRemove.type = 'button';
         btnRemove.className = 'btn btn-ghost-danger btn-sm p-1';
         btnRemove.title = __t("Delete condition");
-        btnRemove.innerHTML = '<i class="bi bi-trash fs-5"></i>';
+        globalThis.AmmonlyDom.setChildren(btnRemove, [globalThis.AmmonlyDom.icon('bi bi-trash fs-5')]);
         btnRemove.addEventListener('click', () => {
             row.remove();
             if (typeof onSync === 'function') {

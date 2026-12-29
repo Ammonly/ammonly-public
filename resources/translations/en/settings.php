@@ -115,7 +115,7 @@ return [
     'key_label_app_name_panel' => 'Panel Tier Name',
     'key_label_app_name_helpdesk' => 'Helpdesk Tier Name',
     'key_label_app_name_crm' => 'CRM Tier Name',
-    'key_label_app_name_shop' => 'Storefront Tier Name',
+    'key_label_app_name_shop' => 'CMS Tier Name',
     'key_label_system_serial_number' => 'System Serial Number',
     'key_label_app_profile_helpdesk' => 'Helpdesk Profile Identifier',
     'key_label_app_profile_shop' => 'Shop Profile Identifier',
@@ -177,4 +177,8 @@ return [
     'key_label_shop.contact_page_slug' => 'Contact Page Slug',
     'key_label_shop.cookie_banner_enabled' => 'GDPR Cookie Consent Banner',
     'key_label_shop.wishlist_enabled' => 'Storefront Wishlist Feature',
+    'key_label_app_name_cms' => 'CMS Tier Name',
+    'key_label_app_name_workspace' => 'Workspace Tier Name',
+    'key_desc_app_name_cms' => 'System display name shown inside the CMS & eCommerce tier.',
+    'key_desc_app_name_workspace' => 'System display name shown inside the operational Workspace tier.',
 ];

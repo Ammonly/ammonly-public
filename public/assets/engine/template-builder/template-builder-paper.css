@@ -253,7 +253,7 @@
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.15s ease;
-    z-index: 30;
+    z-index: var(--am-z-sticky-header, 30);
 }
 
 .grid-stack-item-content:hover .template-builder__item-toolbar {

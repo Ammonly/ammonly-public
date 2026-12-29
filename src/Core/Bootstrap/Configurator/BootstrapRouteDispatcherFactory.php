@@ -34,46 +34,46 @@ use App\Core\ModuleBuilder\Presentation\Web\ModuleBuilderWebController;
 use App\Core\Security\Middleware\CsrfMiddleware;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Translation\Presentation\Api\LanguageTranslationsApiController;
-use App\Modules\About\Presentation\Web\AboutRequirementsWebController;
-use App\Modules\Automation\Infrastructure\DataExchange\WorkflowPackageExportProvider;
-use App\Modules\Automation\Infrastructure\Repository\SqlWorkflowRepository;
-use App\Modules\Calendar\Presentation\Web\CalendarRsvpWebController;
-use App\Modules\Comments\Presentation\Htmx\CommentsHtmxController;
-use App\Modules\Comments\Presentation\Htmx\MentionsHtmxController;
-use App\Modules\Comments\Presentation\Web\CommentAttachmentDownloadWebController;
-use App\Modules\Comments\Presentation\Web\MentionsWebController;
-use App\Modules\Currencies\Presentation\Web\CurrenciesWebController;
-use App\Modules\Dashboard\Presentation\Api\DashboardApiController;
-use App\Modules\Dashboard\Presentation\Htmx\DashboardHtmxController;
-use App\Modules\Dashboard\Presentation\Web\DashboardWebController;
-use App\Modules\DataMapping\Presentation\Htmx\DataMappingHtmxController;
-use App\Modules\DataMapping\Presentation\Web\DataMappingWebController;
-use App\Modules\Dav\Presentation\Web\DavSetupWebController;
-use App\Modules\Discount\Presentation\Htmx\DiscountHtmxController;
-use App\Modules\Discount\Presentation\Web\DiscountSettingsWebController;
-use App\Modules\Documents\Presentation\Web\DocumentDownloadWebController;
-use App\Modules\Inventory\Presentation\Htmx\InventoryItemsHtmxController;
-use App\Modules\Inventory\Presentation\Htmx\InventorySettingsHtmxController;
-use App\Modules\Inventory\Presentation\Web\InventorySettingsWebController;
-use App\Modules\Logs\Presentation\Api\JsErrorLogApiController;
-use App\Modules\Mail\Presentation\Htmx\WebmailHtmxController;
-use App\Modules\Mail\Presentation\Web\MailTemplateWebController;
-use App\Modules\Mail\Presentation\Web\WebmailWebController;
-use App\Modules\Map\Presentation\Htmx\MapHtmxController;
-use App\Modules\Map\Presentation\Web\MapWebController;
-use App\Modules\Pdf\Presentation\Htmx\PdfHtmxController;
-use App\Modules\Pdf\Presentation\Htmx\PdfQueueHtmxController;
-use App\Modules\Pdf\Presentation\Htmx\PdfSignatureHtmxController;
-use App\Modules\Pdf\Presentation\Web\DocumentVerificationWebController;
-use App\Modules\Pdf\Presentation\Web\PdfWebController;
-use App\Modules\Quotes\Presentation\Web\QuoteConversionWebController;
-use App\Modules\Tax\Presentation\Htmx\TaxHtmxController;
-use App\Modules\Tax\Presentation\Web\TaxSettingsWebController;
-use App\Modules\User\Infrastructure\Repository\SqlUserRepository;
-use App\Modules\User\Presentation\Middleware\AuthenticatedOnlyMiddleware;
-use App\Modules\User\Presentation\Middleware\GuestOnlyMiddleware;
-use App\Modules\User\Presentation\Web\AuthController;
-use App\Modules\User\Presentation\Web\ImpersonationWebController;
+use App\Modules\Panel\Server\About\Presentation\Web\AboutRequirementsWebController;
+use App\Modules\Panel\Automation\Workflows\Infrastructure\DataExchange\WorkflowPackageExportProvider;
+use App\Modules\Panel\Automation\Workflows\Infrastructure\Repository\SqlWorkflowRepository;
+use App\Modules\Workspace\Desk\Calendar\Presentation\Web\CalendarRsvpWebController;
+use App\Modules\Workspace\Start\Comments\Presentation\Htmx\CommentsHtmxController;
+use App\Modules\Workspace\Start\Comments\Presentation\Htmx\MentionsHtmxController;
+use App\Modules\Workspace\Start\Comments\Presentation\Web\CommentAttachmentDownloadWebController;
+use App\Modules\Workspace\Start\Comments\Presentation\Web\MentionsWebController;
+use App\Modules\Panel\Finance\Currencies\Presentation\Web\CurrenciesWebController;
+use App\Core\Dashboard\Presentation\Api\DashboardApiController;
+use App\Core\Dashboard\Presentation\Htmx\DashboardHtmxController;
+use App\Core\Dashboard\Presentation\Web\DashboardWebController;
+use App\Modules\Panel\System\DataMapping\Presentation\Htmx\DataMappingHtmxController;
+use App\Modules\Panel\System\DataMapping\Presentation\Web\DataMappingWebController;
+use App\Modules\Workspace\Desk\Dav\Presentation\Web\DavSetupWebController;
+use App\Modules\Panel\Finance\Discounts\Presentation\Htmx\DiscountHtmxController;
+use App\Modules\Panel\Finance\Discounts\Presentation\Web\DiscountSettingsWebController;
+use App\Modules\Workspace\Desk\Documents\Presentation\Web\DocumentDownloadWebController;
+use App\Modules\Workspace\Start\LineItems\Presentation\Htmx\LineItemsHtmxController;
+use App\Modules\Workspace\Start\LineItems\Presentation\Htmx\LineItemsSettingsHtmxController;
+use App\Modules\Workspace\Start\LineItems\Presentation\Web\LineItemsSettingsWebController;
+use App\Modules\Panel\Logs\LogsApi\Presentation\Api\JsErrorLogApiController;
+use App\Modules\Workspace\Desk\Emails\Presentation\Htmx\WebmailHtmxController;
+use App\Modules\Workspace\Desk\Emails\Presentation\Web\MailTemplateWebController;
+use App\Modules\Workspace\Desk\Emails\Presentation\Web\WebmailWebController;
+use App\Modules\Workspace\Desk\Maps\Presentation\Htmx\MapHtmxController;
+use App\Modules\Workspace\Desk\Maps\Presentation\Web\MapWebController;
+use App\Modules\Panel\System\Pdf\Presentation\Htmx\PdfHtmxController;
+use App\Modules\Panel\System\Pdf\Presentation\Htmx\PdfQueueHtmxController;
+use App\Modules\Panel\System\Pdf\Presentation\Htmx\PdfSignatureHtmxController;
+use App\Modules\Panel\System\Pdf\Presentation\Web\DocumentVerificationWebController;
+use App\Modules\Panel\System\Pdf\Presentation\Web\PdfWebController;
+use App\Modules\Workspace\Sales\Quotes\Presentation\Web\QuoteConversionWebController;
+use App\Modules\Panel\Finance\Taxes\Presentation\Htmx\TaxHtmxController;
+use App\Modules\Panel\Finance\Taxes\Presentation\Web\TaxSettingsWebController;
+use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserRepository;
+use App\Modules\Workspace\Start\Users\Presentation\Middleware\AuthenticatedOnlyMiddleware;
+use App\Modules\Workspace\Start\Users\Presentation\Middleware\GuestOnlyMiddleware;
+use App\Modules\Workspace\Start\Users\Presentation\Web\AuthController;
+use App\Modules\Workspace\Start\Users\Presentation\Web\ImpersonationWebController;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Container\ContainerInterface;
 use Twig\Environment as TwigEnvironment;
@@ -195,9 +195,9 @@ final readonly class BootstrapRouteDispatcherFactory
             TaxHtmxController::class                       => $context['tax_htmx'] ?? null,
             DiscountSettingsWebController::class           => $context['discount_web'] ?? null,
             DiscountHtmxController::class                  => $context['discount_htmx'] ?? null,
-            InventorySettingsWebController::class          => $context['inventory_web'] ?? null,
-            InventorySettingsHtmxController::class         => $context['inventory_htmx'] ?? null,
-            InventoryItemsHtmxController::class            => $context['inventory_items_htmx'] ?? null,
+            LineItemsSettingsWebController::class          => $context['inventory_web'] ?? null,
+            LineItemsSettingsHtmxController::class         => $context['inventory_htmx'] ?? null,
+            LineItemsHtmxController::class            => $context['inventory_items_htmx'] ?? null,
             DataMappingWebController::class                => $context['mapping_web'] ?? null,
             DataMappingHtmxController::class               => $context['mapping_htmx'] ?? null,
             QuoteConversionWebController::class            => $context['quote_conversion_web'] ?? null,
@@ -287,9 +287,9 @@ final readonly class BootstrapRouteDispatcherFactory
             $opt(TaxHtmxController::class),
             $opt(DiscountSettingsWebController::class),
             $opt(DiscountHtmxController::class),
-            $opt(InventorySettingsWebController::class),
-            $opt(InventorySettingsHtmxController::class),
-            $opt(InventoryItemsHtmxController::class),
+            $opt(LineItemsSettingsWebController::class),
+            $opt(LineItemsSettingsHtmxController::class),
+            $opt(LineItemsHtmxController::class),
             $opt(DataMappingWebController::class),
             $opt(DataMappingHtmxController::class),
             $opt(QuoteConversionWebController::class),

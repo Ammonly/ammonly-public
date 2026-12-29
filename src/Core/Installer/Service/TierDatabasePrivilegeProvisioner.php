@@ -16,7 +16,7 @@ use Exception;
 use PDO;
 
 /**
- * Provisions least-privilege database access per application tier (`usr_panel`, `usr_helpdesk`, `usr_crm`, `usr_shop`)
+ * Provisions least-privilege database access per application tier (`usr_panel`, `usr_workspace`, `usr_cms`)
  * plus the database-scoped schema DDL account (`usr_schema_admin`).
  */
 readonly class TierDatabasePrivilegeProvisioner
@@ -78,16 +78,14 @@ readonly class TierDatabasePrivilegeProvisioner
                 $this->dropUserAcrossAllHosts($adminPdo, $username);
                 continue;
             }
-            $password = $tierDef['password'];
-            $allowedPrefixes = $tierDef['prefixes'];
-            $this->createOrUpdateUser($adminPdo, $username, $password);
+            $this->createOrUpdateUser($adminPdo, $username, $tierDef['password']);
             $grantedCount = $this->grantTierTableAccess(
-                $adminPdo, $databaseName, $username, $allTables, $allowedPrefixes
+                $adminPdo, $databaseName, $username, $allTables, $tierDef['prefixes']
             );
             $summary[$tierKey] = [
                 'user' => $username, 'tables_count' => $grantedCount,
-                'status' => sprintf('DML on %d tables (%s)', $grantedCount, implode(', ', $allowedPrefixes)),
-                'configured_password' => $password,
+                'status' => sprintf('DML on %d tables (%s)', $grantedCount, implode(', ', $tierDef['prefixes'])),
+                'configured_password' => $tierDef['password'],
             ];
         }
 
@@ -101,9 +99,8 @@ readonly class TierDatabasePrivilegeProvisioner
             $this->createOrUpdateUser($adminPdo, $schemaUser, $schemaPass);
             $this->grantSchemaAdminAccess($adminPdo, $databaseName, $schemaUser);
             $summary['schema_admin'] = [
-                'user'                => $schemaUser,
-                'tables_count'        => count($allTables),
-                'status'              => 'SCHEMA ADMIN PRIVILEGES (DML + DDL + GRANT OPTION)',
+                'user' => $schemaUser, 'tables_count' => count($allTables),
+                'status' => 'SCHEMA ADMIN PRIVILEGES (DML + DDL + GRANT OPTION)',
                 'configured_password' => $schemaPass,
             ];
         }
@@ -176,13 +173,11 @@ readonly class TierDatabasePrivilegeProvisioner
     /** @return list<string> */
     private function fetchTables(PDO $pdo, string $databaseName): array
     {
-        $quotedDb = SqlIdentifierValidator::quote($databaseName);
-        $stmt = $pdo->query("SHOW TABLES FROM {$quotedDb};");
-        if (!$stmt) {
-            return [];
-        }
-        /** @var list<string> $tables */
-        $tables = $stmt->fetchAll(PDO::FETCH_COLUMN) ?: [];
+        $tables = \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::listTables(
+            $pdo,
+            null,
+            $databaseName
+        );
         sort($tables);
 
         return $tables;
@@ -350,11 +345,20 @@ readonly class TierDatabasePrivilegeProvisioner
             $quotedTable = SqlIdentifierValidator::quote($table);
             try {
                 if ($pdo->exec("GRANT {$privs} ON {$quotedDb}.{$quotedTable} TO '{$username}'@'%';") === false) {
-                    break;
+                    $err = $pdo->errorInfo();
+                    error_log(sprintf(
+                        '[TierDatabasePrivilegeProvisioner] Additive grant failed on %s.%s for %s: %s',
+                        $databaseName, $table, $username, $err[2] ?? self::ERR_UNKNOWN
+                    ));
+                    continue;
                 }
                 $granted++;
-            } catch (Exception) {
-                break;
+            } catch (Exception $e) {
+                error_log(sprintf(
+                    '[TierDatabasePrivilegeProvisioner] Additive grant exception on %s.%s for %s: %s',
+                    $databaseName, $table, $username, $e->getMessage()
+                ));
+                continue;
             }
         }
 

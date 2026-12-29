@@ -8,6 +8,38 @@
  * @module EngineStyles/Density
  */
 
+/* Canonical Z-Index Stacking Scale & Safe Area Tokens */
+:root {
+    --am-z-base: 1;
+    --am-z-raised: 5;
+    --am-z-elevated: 10;
+    --am-z-sticky-cell: 15;
+    --am-z-sticky: 20;
+    --am-z-sticky-header: 30;
+    --am-z-toolbar: 50;
+    --am-z-panel: 100;
+    --am-z-canvas: 500;
+    --am-z-dock: 800;
+    --am-z-dropdown: 1000;
+    --am-z-sticky-nav: 1020;
+    --am-z-fixed: 1030;
+    --am-z-offcanvas-backdrop: 1040;
+    --am-z-offcanvas: 1045;
+    --am-z-modal-backdrop: 1050;
+    --am-z-modal: 1055;
+    --am-z-popover: 1060;
+    --am-z-floating: 1070;
+    --am-z-toast: 1080;
+    --am-z-fullscreen: 1090;
+    --am-z-studio-backdrop: 1100;
+    --am-z-studio-modal: 1110;
+    --am-z-studio-top: 1120;
+    --safe-area-top: env(safe-area-inset-top, 0px);
+    --safe-area-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-area-left: env(safe-area-inset-left, 0px);
+    --safe-area-right: env(safe-area-inset-right, 0px);
+}
+
 /* Default tokens (Normal) — used when no density attribute is present */
 :root,
 html[data-spacing-density="normal"],

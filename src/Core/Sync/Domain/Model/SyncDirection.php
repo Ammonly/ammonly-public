@@ -11,29 +11,29 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 /**
  * Synchronization Direction Enum.
  *
- * Defines allowed replication pathways between CRM and Helpdesk tiers.
+ * Defines allowed replication pathways between Workspace and CMS tiers.
  *
  * @package App\Core\Sync\Domain\Model
  */
 enum SyncDirection: string
 {
-    case CRM_TO_HELPDESK = 'crm_to_helpdesk';
-    case HELPDESK_TO_CRM = 'helpdesk_to_crm';
-    case BIDIRECTIONAL   = 'bidirectional';
+    case WORKSPACE_TO_CMS = 'workspace_to_cms';
+    case CMS_TO_WORKSPACE = 'cms_to_workspace';
+    case BIDIRECTIONAL    = 'bidirectional';
 
     /**
-     * Determines whether synchronization from CRM to Helpdesk is active.
+     * Determines whether synchronization from Workspace to CMS is active.
      */
-    public function allowsCrmToHelpdesk(): bool
+    public function allowsWorkspaceToCms(): bool
     {
-        return $this === self::CRM_TO_HELPDESK || $this === self::BIDIRECTIONAL;
+        return $this === self::WORKSPACE_TO_CMS || $this === self::BIDIRECTIONAL;
     }
 
     /**
-     * Determines whether synchronization from Helpdesk to CRM is active.
+     * Determines whether synchronization from CMS to Workspace is active.
      */
-    public function allowsHelpdeskToCrm(): bool
+    public function allowsCmsToWorkspace(): bool
     {
-        return $this === self::HELPDESK_TO_CRM || $this === self::BIDIRECTIONAL;
+        return $this === self::CMS_TO_WORKSPACE || $this === self::BIDIRECTIONAL;
     }
 }

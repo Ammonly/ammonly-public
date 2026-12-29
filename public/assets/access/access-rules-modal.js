@@ -32,11 +32,7 @@
     }
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     const showToast = (msg, type = "info") => (globalThis.AmmonlyUtils?.showToast
         ? globalThis.AmmonlyUtils.showToast(type, msg)
@@ -279,7 +275,7 @@
                 renderModalError(contentEl, __t("Error loading module rules."));
                 return;
             }
-            contentEl.innerHTML = await res.text();
+            globalThis.AmmonlyDom.swapServerFragment(contentEl, await res.text(), { dispatchAfterSwap: false });
             bindModalEvents(moduleName, moduleLabel);
         } catch (err) {
             console.error("Error loading rules modal:", err);

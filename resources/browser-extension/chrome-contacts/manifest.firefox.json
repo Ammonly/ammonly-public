@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Ammonly CRM & Helpdesk Capture",
+  "name": "Ammonly Workspace Capture",
   "version": "1.2.0",
-  "description": "Offline zero-auth capture & AI Copilot WebClip companion for Ammonly CRM & Helpdesk.",
+  "description": "Offline zero-auth capture & AI Copilot WebClip companion for Ammonly Workspace.",
   "browser_specific_settings": {
     "gecko": {
       "id": "{a8f4c2e1-7d3b-4f90-b12e-9c6d4e8a2f10}",
@@ -26,7 +26,7 @@
     "128": "icons/icon-128.png"
   },
   "action": {
-    "default_title": "Ammonly CRM Contact Capture",
+    "default_title": "Ammonly Workspace Capture",
     "default_popup": "sidepanel/sidepanel.html",
     "default_icon": {
       "16": "icons/icon-16.png",
@@ -34,7 +34,7 @@
     }
   },
   "sidebar_action": {
-    "default_title": "Ammonly CRM Contact Capture",
+    "default_title": "Ammonly Workspace Capture",
     "default_panel": "sidepanel/sidepanel.html",
     "default_icon": {
       "16": "icons/icon-16.png",

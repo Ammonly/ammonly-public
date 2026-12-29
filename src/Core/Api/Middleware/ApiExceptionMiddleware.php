@@ -14,7 +14,7 @@ use App\Core\Engine\Domain\Exception\RecordNotFoundException;
 use App\Core\Engine\Domain\Exception\ValidationException;
 use App\Core\Instance\Domain\Exception\RemoteInstanceApiException;
 use App\Core\Security\StepUp\Exception\MfaStepUpRequiredException;
-use App\Modules\Structure\Domain\Exception\StructureReassignRequiredException;
+use App\Modules\Panel\Identity\Structure\Domain\Exception\StructureReassignRequiredException;
 use App\Shared\Infrastructure\Http\ApiJsonResponder;
 use Exception;
 use Nyholm\Psr7\Factory\Psr17Factory;

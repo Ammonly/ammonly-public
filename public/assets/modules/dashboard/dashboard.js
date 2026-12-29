@@ -11,11 +11,7 @@
 
 (function () {
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     const showToast = (msg, type = "info") => (globalThis.AmmonlyUtils?.showToast
         ? globalThis.AmmonlyUtils.showToast(type, msg)
@@ -30,8 +26,7 @@
                 headers: {
                     'Content-Type': 'application/json',
                     'Accept': 'application/json',
-                    'X-CSRF-Token': getCsrfToken(),
-                    'X-Requested-With': 'XMLHttpRequest'
+                    'X-CSRF-Token': getCsrfToken()
                 },
                 body: JSON.stringify({ widget: widgetKey, enable })
             });
@@ -57,21 +52,22 @@
         const prefix = (p) => globalThis.AmmonlyUtils?.prefixPath?.(p) || p;
         try {
             const res = await globalThis.AmmonlyApiClient.raw(prefix('/htmx/dashboard/widget/toggle'), {
-                headers: { 'Accept': 'text/html', 'X-Requested-With': 'XMLHttpRequest' }
+                headers: { 'Accept': 'text/html' }
             });
 
             if (res.ok) {
-                container.innerHTML = await res.text();
-                globalThis.htmx?.process?.(container);
+                globalThis.AmmonlyDom.swapServerFragment(container, await res.text(), { dispatchAfterSwap: false });
             }
 
             const pickerContainer = document.getElementById('dashboard-widget-picker-container');
             if (pickerContainer) {
                 const pickerRes = await globalThis.AmmonlyApiClient.raw(prefix('/htmx/dashboard/widget-picker'), {
-                    headers: { 'Accept': 'text/html', 'X-Requested-With': 'XMLHttpRequest' }
+                    headers: { 'Accept': 'text/html' }
                 });
                 if (pickerRes.ok) {
-                    pickerContainer.outerHTML = await pickerRes.text();
+                    globalThis.AmmonlyDom.replaceServerFragment(pickerContainer, await pickerRes.text(), {
+                        dispatchAfterSwap: false,
+                    });
                     const updatedPicker = document.getElementById('dashboard-widget-picker-container');
                     if (updatedPicker) globalThis.htmx?.process?.(updatedPicker);
                 }
@@ -114,12 +110,12 @@
 
         try {
             const res = await globalThis.AmmonlyApiClient.raw(resolveWidgetEventsEndpoint(widgetKey, newLimit), {
-                headers: { 'Accept': 'text/html', 'X-Requested-With': 'XMLHttpRequest' }
+                headers: { 'Accept': 'text/html' }
             });
 
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-            widgetCard.outerHTML = await res.text();
+            globalThis.AmmonlyDom.replaceServerFragment(widgetCard, await res.text(), { dispatchAfterSwap: false });
             const updatedCard = document.getElementById(`dashboard-widget-${widgetKey}`);
             if (updatedCard) globalThis.htmx?.process?.(updatedCard);
             persistWidgetLimitIfGridItem(widgetKey, newLimit);
@@ -143,12 +139,12 @@
 
         try {
             const res = await globalThis.AmmonlyApiClient.raw(resolveWidgetEventsEndpoint(widgetKey, currentLimit), {
-                headers: { 'Accept': 'text/html', 'X-Requested-With': 'XMLHttpRequest' }
+                headers: { 'Accept': 'text/html' }
             });
 
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-            widgetCard.outerHTML = await res.text();
+            globalThis.AmmonlyDom.replaceServerFragment(widgetCard, await res.text(), { dispatchAfterSwap: false });
             const updatedCard = document.getElementById(`dashboard-widget-${widgetKey}`);
             if (updatedCard) globalThis.htmx?.process?.(updatedCard);
         } catch (err) {

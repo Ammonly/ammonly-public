@@ -46,11 +46,12 @@ final readonly class SharedEmailsAutocompleteApiController
             ], 401);
         }
 
-        [$canContacts, $canUsers] = $context->actorTierId === AppTier::shop()->tierId()
+        $isCmsActor = AppTier::tryFromTierId($context->actorTierId)?->hasCapability('cms') === true;
+        [$canContacts, $canUsers] = $isCmsActor
             ? [false, false]
             : $this->resolveDirectoryVisibility($context);
         if (!$canContacts && !$canUsers) {
-            $msg = $context->actorTierId === AppTier::shop()->tierId()
+            $msg = $isCmsActor
                 ? 'Directory autocomplete is forbidden on storefront.'
                 : 'Insufficient directory read permissions.';
 

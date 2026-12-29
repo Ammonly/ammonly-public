@@ -14,7 +14,7 @@
     --bs-offcanvas-width: min(860px, 94vw);
     width: min(860px, 94vw);
     max-width: 94vw;
-    z-index: 1060;
+    z-index: var(--am-z-popover, 1060);
     border-inline-start: 3px solid var(--tblr-primary, #206bc4);
     outline: none; /* a11y-exempt */
     box-shadow: -4px 0 24px rgba(0, 0, 0, 0.2);
@@ -39,7 +39,7 @@
     transform: none;
     border-radius: 0;
     border: none;
-    z-index: 1080;
+    z-index: var(--am-z-toast, 1080);
 }
 
 .webmail-compose-drawer.offcanvas.is-popout,
@@ -61,7 +61,7 @@
     border-inline-start: 4px solid var(--tblr-primary, #206bc4);
     border-radius: 8px;
     box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35);
-    z-index: 1080;
+    z-index: var(--am-z-toast, 1080);
 }
 
 .webmail-compose-drawer.is-popout.is-moved {
@@ -112,7 +112,7 @@ body.is-dragging-compose {
 .webmail-editor-toolbar {
     position: sticky;
     top: 0;
-    z-index: 10;
+    z-index: var(--am-z-elevated, 10);
 }
 
 .webmail-toolbar-select {
@@ -144,6 +144,13 @@ body.is-dragging-compose {
     background-color: var(--tblr-bg-surface, var(--tblr-card-bg, #ffffff));
     color: var(--tblr-body-color);
     cursor: text;
+}
+
+.webmail-editable-content.webmail-settings-rich-editor {
+    min-height: 185px;
+    max-height: 320px;
+    overflow-y: auto;
+    font-size: 0.875rem;
 }
 
 .webmail-editable-content table {

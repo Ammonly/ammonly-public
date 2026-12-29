@@ -26,8 +26,8 @@ use PDO;
  * Resolves cross-tier synchronization duplicate collisions strictly inside the target tier (`#622`).
  *
  * Prevents `HTTP 422` (`duplicate_mode = 'block'`) retry loops and silent duplicate inserts when
- * an incoming record matches an existing target-tier record not yet linked in `p_core_sync_identity_map`,
- * enforcing `ConflictResolution` (`crm_wins`, `helpdesk_wins`, `last_write_wins`).
+ * an incoming record matches an existing target-tier record not yet linked in `t1_core_sync_identity_map`,
+ * enforcing `ConflictResolution` (`workspace_wins`, `cms_wins`, `last_write_wins`).
  *
  * @package App\Core\Sync\Application\Service
  */
@@ -60,8 +60,8 @@ final readonly class SyncDuplicateConflictResolverService
         AppTier $targetTier,
         string $moduleName,
         array $incomingPayload,
-        ConflictResolution $policy = ConflictResolution::CRM_WINS,
-        int $sourceTierId = 4,
+        ConflictResolution $policy = ConflictResolution::WORKSPACE_WINS,
+        int $sourceTierId = 3,
     ): array {
         $prefix = $targetTier->prefix();
         $modRow = $this->modRepo->resolveModuleRow($prefix, strtolower(trim($moduleName)));
@@ -91,9 +91,10 @@ final readonly class SyncDuplicateConflictResolverService
      */
     public function createOrLinkViaCrud(
         UniversalCrudServiceInterface $crudService, AppTier $tier, string $moduleName,
-        array $cleanPayload, PermissionContext $sysCtx, int $sourceTierId = 4, string $conflictPolicy = 'crm_wins',
+        array $cleanPayload, PermissionContext $sysCtx, int $sourceTierId = 3,
+        string $conflictPolicy = 'workspace_wins',
     ): int {
-        $policy = ConflictResolution::tryFrom($conflictPolicy) ?? ConflictResolution::CRM_WINS;
+        $policy = ConflictResolution::tryFrom($conflictPolicy) ?? ConflictResolution::WORKSPACE_WINS;
         $resolved = $this->resolveBeforeInboxCreate($tier, $moduleName, $cleanPayload, $policy, $sourceTierId);
         if ($resolved['outcome'] === 'link_existing' && is_int($resolved['matched_id'])) {
             if (!empty($resolved['should_update']) && $resolved['effective_payload'] !== []) {
@@ -300,13 +301,18 @@ final readonly class SyncDuplicateConflictResolverService
         array $existing,
         ConflictResolution $policy,
     ): array {
-        $targetWins = ($policy === ConflictResolution::CRM_WINS && $targetTier === AppTier::crm())
-            || ($policy === ConflictResolution::HELPDESK_WINS && $targetTier === AppTier::helpdesk());
+        $isWorkspacePolicy = $policy === ConflictResolution::WORKSPACE_WINS
+            || $policy === ConflictResolution::CRM_WINS;
+        $sourceTier = AppTier::tryFromTierId($sourceTierId);
+        $targetWins = ($isWorkspacePolicy && $targetTier->hasCapability('workspace'))
+            || ($policy === ConflictResolution::CMS_WINS && $targetTier->hasCapability('cms'));
         if ($targetWins) {
             return [self::buildBackfillEmptyDiff($incoming, $existing), 'linked_target_wins_backfill'];
         }
-        $sourceWins = ($policy === ConflictResolution::HELPDESK_WINS && $sourceTierId === AppTier::helpdesk()->tierId())
-            || ($policy === ConflictResolution::CRM_WINS && $sourceTierId === AppTier::crm()->tierId());
+        $sourceWins = $sourceTier !== null && (
+            ($policy === ConflictResolution::CMS_WINS && $sourceTier->hasCapability('cms'))
+            || ($isWorkspacePolicy && $sourceTier->hasCapability('workspace'))
+        );
         if ($sourceWins) {
             return [self::buildNonEmptyOverwriteDiff($incoming, $existing), 'linked_source_wins_update'];
         }

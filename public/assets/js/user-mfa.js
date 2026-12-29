@@ -36,11 +36,12 @@
             return;
         }
 
-        container.innerHTML = `
-            <div class="text-center py-4 text-secondary">
-                <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
-                <span>${__t("Loading registered devices...")}</span>
-            </div>`;
+        globalThis.AmmonlyDom.emptyState(container, {
+            spinner: true,
+            spinnerClass: "spinner-border spinner-border-sm text-primary me-2",
+            className: "text-center py-4 text-secondary",
+            message: __t("Loading registered devices..."),
+        });
 
         try {
             const response = await globalThis.AmmonlyApiClient.raw("/api/v1/user/mfa/devices", {
@@ -53,10 +54,11 @@
 
             const result = await response.json();
             if (!response.ok || !result.success) {
-                container.innerHTML = `
-                    <div class="alert alert-danger py-2 mb-0">
-                        ${__t("Failed to load device list:")} ${escapeHtml(result.message || __t("Server error."))}
-                    </div>`;
+                globalThis.AmmonlyDom.emptyState(container, {
+                    variant: "danger",
+                    className: "py-2 mb-0",
+                    message: `${__t("Failed to load device list:")} ${result.message || __t("Server error.")}`,
+                });
                 return;
             }
 
@@ -64,17 +66,18 @@
             const regenPanel = document.getElementById("mfa-recovery-regenerate-panel");
             if (devices.length === 0) {
                 regenPanel?.classList.add("d-none");
-                container.innerHTML = `
+                globalThis.AmmonlyDom.setSanitizedHtml(container, `
                     <div class="text-center py-4">
-                        <i class="bi bi-shield-exclamation fs-1 text-warning d-block mb-2"></i>
-                        <h4 class="fw-bold mb-1">${__t("No active MFA devices")}</h4>
+                        <i class="bi bi-shield-exclamation fs-1 text-warning d-block mb-2" aria-hidden="true"></i>
+                        <h4 class="fw-bold mb-1">${escapeHtml(__t("No active MFA devices"))}</h4>
                         <p class="text-secondary small mb-3">
-                            ${__t("Your account is not protected by two-factor authentication.")}
+                            ${escapeHtml(__t("Your account is not protected by two-factor authentication."))}
                         </p>
                         <button type="button" class="btn btn-sm btn-primary" id="btn-mfa-go-enroll">
-                            <i class="bi bi-plus-circle me-1"></i> ${__t("Add first device")}
+                            <i class="bi bi-plus-circle me-1" aria-hidden="true"></i>
+                            ${escapeHtml(__t("Add first device"))}
                         </button>
-                    </div>`;
+                    </div>`);
 
                 document.getElementById("btn-mfa-go-enroll")?.addEventListener("click", () => {
                     const enrollTabBtn = document.getElementById("tab-mfa-enroll");
@@ -89,10 +92,11 @@
             renderDevicesList(container, devices);
         } catch (err) {
             console.error("MFA load devices error:", err);
-            container.innerHTML = `
-                <div class="alert alert-danger py-2 mb-0">
-                    ${__t("Server connection error while fetching MFA devices.")}
-                </div>`;
+            globalThis.AmmonlyDom.emptyState(container, {
+                variant: "danger",
+                className: "py-2 mb-0",
+                message: __t("Server connection error while fetching MFA devices."),
+            });
         }
     }
 
@@ -166,7 +170,7 @@
                 </table>
             </div>`;
 
-        container.innerHTML = html;
+        globalThis.AmmonlyDom.setSanitizedHtml(container, html);
 
         container.querySelectorAll(".btn-revoke-mfa").forEach((btn) => {
             btn.addEventListener("click", () => {

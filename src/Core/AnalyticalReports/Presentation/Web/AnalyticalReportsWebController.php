@@ -22,6 +22,7 @@ use App\Core\Security\StepUp\Exception\MfaStepUpRequiredException;
 use App\Core\Security\StepUp\Http\MfaStepUpResponseBuilder;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Shared\Infrastructure\Http\ApiJsonResponder;
 use Exception;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -300,10 +301,9 @@ final readonly class AnalyticalReportsWebController
      */
     private function jsonResponse(array $payload, int $status): ResponseInterface
     {
-        $response = $this->responseFactory->createResponse($status);
-        $response->getBody()->write((string) json_encode($payload, JSON_UNESCAPED_UNICODE));
-
-        return $response->withHeader('Content-Type', self::CONTENT_TYPE_JSON);
+        return (new ApiJsonResponder($this->responseFactory))
+            ->payload($payload, $status)
+            ->withHeader('Content-Type', self::CONTENT_TYPE_JSON);
     }
 
     private function htmlResponse(string $html, int $status): ResponseInterface

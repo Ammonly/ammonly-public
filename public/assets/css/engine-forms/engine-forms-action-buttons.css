@@ -13,8 +13,8 @@
     min-height: 48px;
     padding: 0.5rem;
     border-radius: 0.375rem;
-    background-color: var(--tblr-bg-surface, #ffffff);
-    border: 1px solid var(--tblr-border-color, #e2e8f0);
+    background-color: var(--tblr-bg-surface);
+    border: 1px solid var(--tblr-border-color);
 }
 
 [data-bs-theme="dark"] .filter-available-fields-list {
@@ -28,8 +28,8 @@
 }
 
 .filter-condition-row {
-    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
-    border: 1px solid var(--tblr-border-color, #e2e8f0);
+    background-color: var(--tblr-bg-surface-secondary);
+    border: 1px solid var(--tblr-border-color);
     border-radius: 0.375rem;
     padding: 0.5rem;
     margin-bottom: 0.5rem;
@@ -75,8 +75,8 @@ tr:focus-within .picklist-row-actions {
     height: auto;
     min-height: 28px;
     border-radius: 4px;
-    background-color: var(--tblr-card-bg, #ffffff);
-    border-color: var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.15));
+    background-color: var(--tblr-card-bg);
+    border-color: var(--tblr-border-color-translucent);
 }
 
 [data-bs-theme="dark"] .picklist-col-filter {
@@ -156,9 +156,9 @@ tr:focus-within .picklist-row-actions {
     height: 32px;
     padding: 0.25rem 0.75rem;
     margin: 0;
-    border: 1px solid #cbd5e1;
+    border: 1px solid var(--tblr-border-color);
     border-radius: 6px;
-    color: var(--tblr-secondary, #64748b);
+    color: var(--tblr-secondary);
     background: transparent;
     background-color: transparent;
     box-shadow: none;
@@ -229,10 +229,10 @@ tr:focus-within .picklist-row-actions {
     align-items: center;
     justify-content: center;
     border-radius: 6px;
-    border: 1px solid #cbd5e1;
+    border: 1px solid var(--tblr-border-color);
     background: transparent;
     background-color: transparent;
-    color: var(--tblr-secondary, #64748b);
+    color: var(--tblr-secondary);
     transition: color 0.15s ease, background-color 0.15s ease,
                 border-color 0.15s ease, transform 0.25s ease;
 }

@@ -285,5 +285,5 @@
 /* Ensure active dropdown is always above following form rows and siblings */
 .input-group:has(.ts-wrapper.dropdown-active),
 .engine-form-field-group:has(.ts-wrapper.dropdown-active) {
-    z-index: 1050;
+    z-index: var(--am-z-modal-backdrop);
 }

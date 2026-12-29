@@ -11,12 +11,9 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Layout\Application\Service\LayoutPositionQueryService;
 use App\Core\Layout\Domain\Contract\LayoutBlockProviderInterface;
-use App\Core\Layout\Domain\Contract\LayoutRepositoryInterface;
-use App\Core\Layout\Infrastructure\Repository\SqlLayoutRepository;
-use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
-use PDO;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -33,21 +30,16 @@ final readonly class LayoutApiController implements LayoutBlockProviderInterface
 {
     use ApiResponseTrait;
 
-    private const string IDENTIFIER_REGEX = '/^[a-zA-Z0-9_-]{1,64}$/';
-
-    private LayoutRepositoryInterface $repository;
+    private LayoutPositionQueryService $layoutService;
 
     public function __construct(
         private ResponseFactoryInterface $responseFactory,
-        LayoutRepositoryInterface|PDO $repositoryOrPdo,
+        object $repositoryOrPdo,
         ?string $tablePrefix = null,
         private ?PermissionGuard $permissionGuard = null,
         private ?PermissionContextFactory $contextFactory = null,
     ) {
-        $prefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
-        $this->repository = $repositoryOrPdo instanceof LayoutRepositoryInterface
-            ? $repositoryOrPdo
-            : new SqlLayoutRepository($repositoryOrPdo, $prefix);
+        $this->layoutService = LayoutPositionQueryService::fromSource($repositoryOrPdo, $tablePrefix);
     }
 
     /**
@@ -77,29 +69,23 @@ final readonly class LayoutApiController implements LayoutBlockProviderInterface
 
     private function validatePositionParams(ServerRequestInterface $request, string $code): ?ResponseInterface
     {
-        if (preg_match(self::IDENTIFIER_REGEX, $code) !== 1) {
-            return $this->buildJsonResponse($this->responseFactory, [
-                'success' => false,
-                'status'  => false,
-                'error'   => 'Invalid position code parameter.',
-            ], 422);
-        }
         $rawTheme = $request->getQueryParams()['theme'] ?? 'authenticated';
-        if (!is_string($rawTheme) || preg_match(self::IDENTIFIER_REGEX, $rawTheme) !== 1) {
-            return $this->buildJsonResponse($this->responseFactory, [
-                'success' => false,
-                'status'  => false,
-                'error'   => 'Invalid theme parameter.',
-            ], 422);
+        $error = $this->layoutService->validatePositionParams($code, $rawTheme);
+        if ($error === null) {
+            return null;
         }
 
-        return null;
+        return $this->buildJsonResponse($this->responseFactory, [
+            'success' => false,
+            'status'  => false,
+            'error'   => $error,
+        ], 422);
     }
 
     /** {@inheritdoc} */
     public function fetchPositionBlocksFromDb(string $positionCode, string $themeName): array
     {
-        return $this->repository->findBlocksForPosition($positionCode, $themeName);
+        return $this->layoutService->fetchPositionBlocksFromDb($positionCode, $themeName);
     }
 
     /**
@@ -109,7 +95,7 @@ final readonly class LayoutApiController implements LayoutBlockProviderInterface
      */
     public function fetchPositionPluginsFromDb(string $positionCode, string $themeName = '*'): array
     {
-        return $this->repository->findPluginsForPosition($positionCode, $themeName);
+        return $this->layoutService->fetchPositionPluginsFromDb($positionCode, $themeName);
     }
 
     /**
@@ -119,12 +105,12 @@ final readonly class LayoutApiController implements LayoutBlockProviderInterface
      */
     public function fetchPluginByKeyFromDb(string $widgetKey): ?array
     {
-        return $this->repository->findPluginByKey($widgetKey);
+        return $this->layoutService->fetchPluginByKeyFromDb($widgetKey);
     }
 
     public function hasConfiguredPluginsInDb(): bool
     {
-        return $this->repository->hasConfiguredWidgets();
+        return $this->layoutService->hasConfiguredPluginsInDb();
     }
 
     private function authorizeRequest(

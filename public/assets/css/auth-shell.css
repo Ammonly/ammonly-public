@@ -1,7 +1,7 @@
 /** @license For full copyright and license information, please see the LICENSE.md file. */
 
 /*
- * Ammonly 4-Tier Authentication Shell & Perceptual Design Tokens (Baseline Modern CSS).
+ * Ammonly Multi-Tier Authentication Shell & Perceptual Design Tokens (Baseline Modern CSS).
  * Uses oklch(), color-mix(), @container, @starting-style, and native View Transitions.
  * Zero !important declarations.
  */
@@ -15,19 +15,13 @@ html[data-tier="panel"] {
   --auth-accent-ink: #ffffff;
 }
 
-html[data-tier="helpdesk"] {
-  --auth-accent: oklch(0.56 0.15 174);
-  --auth-accent-alt: oklch(0.63 0.14 198);
-  --auth-accent-ink: #ffffff;
-}
-
-html[data-tier="crm"] {
+html[data-tier="workspace"] {
   --auth-accent: oklch(0.56 0.19 246);
   --auth-accent-alt: oklch(0.64 0.16 222);
   --auth-accent-ink: #ffffff;
 }
 
-html[data-tier="shop"] {
+html[data-tier="cms"] {
   --auth-accent: oklch(0.58 0.18 234);
   --auth-accent-alt: oklch(0.70 0.15 72);
   --auth-accent-ink: #ffffff;
@@ -106,25 +100,14 @@ body.auth-body-container {
   -webkit-mask-image: radial-gradient(ellipse 78% 72% at 50% 45%, #000 25%, transparent 90%);
 }
 
-html[data-tier="helpdesk"] .auth-ambient__pattern {
-  background-image: repeating-radial-gradient(
-    circle at 22% 50%,
-    var(--auth-grid-line) 0,
-    var(--auth-grid-line) 1px,
-    transparent 1px,
-    transparent 52px
-  );
-  background-size: auto;
-}
-
-html[data-tier="crm"] .auth-ambient__pattern {
+html[data-tier="workspace"] .auth-ambient__pattern {
   background-size: 64px 64px;
 }
 
 /* Top Utility & Accessibility Dock */
 .auth-topbar {
   position: relative;
-  z-index: 20;
+  z-index: var(--am-z-sticky, 20);
   width: 100%;
   max-width: 1160px;
   margin-inline: auto;
@@ -172,7 +155,7 @@ html[data-tier="crm"] .auth-ambient__pattern {
 /* Main Stage & Split-Screen Grid */
 .auth-stage {
   position: relative;
-  z-index: 10;
+  z-index: var(--am-z-elevated, 10);
   flex: 1 1 auto;
   display: flex;
   align-items: center;

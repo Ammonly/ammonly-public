@@ -12,11 +12,11 @@ use App\Core\Engine\Application\Persistence\UniversalPersistenceManager;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Transformer\UiTypeTransformerPipeline;
 use App\Core\Engine\Domain\DataSource\DynamicDataProviderRegistry;
-use App\Core\Engine\Domain\Repository\InventoryRecordRepositoryInterface;
+use App\Core\Engine\Domain\Repository\LineItemRecordRepositoryInterface;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Domain\Service\WorkflowEngineInterface;
-use App\Modules\Map\Application\Service\MapGeocodingService;
-use App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
+use App\Modules\Workspace\Desk\Maps\Application\Service\MapGeocodingService;
+use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
 
 /**
@@ -36,7 +36,7 @@ final readonly class UniversalCrudSubcomponents
     public UniversalInputTransformer $inputTransformer;
     public UniversalDynamicListFetcher $dynamicListFetcher;
     public CrudPostPersistHookDispatcher $postPersistDispatcher;
-    public ?InventoryRecordRepositoryInterface $inventoryRecordRepository;
+    public ?LineItemRecordRepositoryInterface $lineItemRecordRepository;
 
     /**
      * @param array<string, mixed> $services
@@ -59,7 +59,8 @@ final readonly class UniversalCrudSubcomponents
         $this->dynamicListFetcher = $services['dynamicListFetcher'];
         $this->postPersistDispatcher = $services['postPersistDispatcher']
             ?? new CrudPostPersistHookDispatcher();
-        $this->inventoryRecordRepository = $services['inventoryRecordRepository'] ?? null;
+        $this->lineItemRecordRepository = $services['lineItemRecordRepository']
+            ?? ($services['inventoryRecordRepository'] ?? null);
     }
 
     /**
@@ -81,9 +82,11 @@ final readonly class UniversalCrudSubcomponents
         $workflowEngine = $collaborators?->workflowEngine;
         $geocodingService = $collaborators?->geocodingService;
         $profileRepo = $collaborators?->profileRepo;
-        $inventoryRepo = $collaborators->inventoryRecordRepository
-            ?? ($overrides['inventoryRecordRepository'] ?? null);
-        $levelResolver = $collaborators->systemLevelResolver
+        $collabLineItems = $collaborators?->lineItemRecordRepository;
+        $collabLevelResolver = $collaborators?->systemLevelResolver;
+        $lineItemRepo = $collabLineItems
+            ?? ($overrides['lineItemRecordRepository'] ?? ($overrides['inventoryRecordRepository'] ?? null));
+        $levelResolver = $collabLevelResolver
             ?? ($overrides['systemLevelResolver'] ?? new SystemLevelResolver($persistence->getPdo()));
 
         $enricher = $overrides['enricher'] ?? new UniversalRecordEnricher($metadata, $transformers, null, $guard);
@@ -102,7 +105,7 @@ final readonly class UniversalCrudSubcomponents
             $prefixGenerator,
             $geocodingService,
             $profileRepo,
-            $inventoryRepo,
+            $lineItemRepo,
             permissionGuard: $guard
         );
 
@@ -153,8 +156,8 @@ final readonly class UniversalCrudSubcomponents
                 'systemLevelResolver'       => $levelResolver,
                 'inputTransformer'          => $inputTx,
                 'dynamicListFetcher'        => $dynFetcher,
-                'postPersistDispatcher'     => $postPersist,
-                'inventoryRecordRepository' => $inventoryRepo,
+                'postPersistDispatcher'    => $postPersist,
+                'lineItemRecordRepository' => $lineItemRepo,
             ]
         );
     }

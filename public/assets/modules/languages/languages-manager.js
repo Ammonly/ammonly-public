@@ -35,11 +35,7 @@
     };
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     function collectElements() {
         return {
@@ -122,7 +118,7 @@
         try {
             const resp = await globalThis.AmmonlyApiClient.raw(
                 `/api/v1/engine/system_languages/${state.languageId}/translations?per_page=1`,
-                { headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" } }
+                { headers: { Accept: "application/json" } }
             );
             if (resp.ok) {
                 const data = await resp.json();
@@ -156,7 +152,6 @@
                 {
                     headers: {
                         Accept: "application/json",
-                        "X-Requested-With": "XMLHttpRequest",
                         "X-CSRF-Token": getCsrfToken(),
                     },
                 }
@@ -174,9 +169,11 @@
             }
         } catch (err) {
             if (elements.tbody) {
-                const safeErr = String(err?.message || "").replaceAll(/[&<>"']/g, "");
-                elements.tbody.innerHTML = `<tr><td colspan="3" class="text-center py-4 text-danger">`
-                    + `${__t("Loading error:")} ${safeErr}</td></tr>`;
+                globalThis.AmmonlyDom.emptyState(elements.tbody, {
+                    colSpan: 3,
+                    className: "text-center py-4 text-danger",
+                    message: `${__t("Loading error:")} ${String(err?.message || "")}`,
+                });
             }
         } finally {
             state.isLoading = false;
@@ -208,7 +205,7 @@
         }
         try {
             const res = await globalThis.AmmonlyApiClient.raw("/api/v1/engine/system_languages?limit=100", {
-                headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
+                headers: { Accept: "application/json" },
             });
             const json = await res.json();
             cachedLanguages = extractRecords(json);
@@ -256,7 +253,6 @@
                 headers: {
                     "Content-Type": "application/json",
                     Accept: "application/json",
-                    "X-Requested-With": "XMLHttpRequest",
                     "X-CSRF-Token": getCsrfToken(),
                 },
                 body: JSON.stringify({

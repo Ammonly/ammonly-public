@@ -8,7 +8,6 @@ namespace App\Core\Grid\Widget\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\FallbackPdoResolver;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
@@ -16,9 +15,10 @@ use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Infrastructure\Repository\SqlMetadataRepository;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Grid\Widget\Application\Dto\CreateGridTabRequestDto;
 use App\Core\Grid\Widget\Application\Dto\UpdateGridTabRequestDto;
+use App\Core\Grid\Widget\Domain\Repository\GridTabsRepositoryInterface;
+use App\Core\Grid\Widget\Infrastructure\Repository\SqlGridTabsRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use DomainException;
 use PDO;
@@ -33,15 +33,19 @@ use Psr\Http\Message\ServerRequestInterface;
 final readonly class GridTabsManagementService
 {
     private string $tablePrefix;
+    private ?PDO $pdo;
+    private GridTabsRepositoryInterface $tabsRepository;
 
     public function __construct(
         private MetadataRepositoryInterface $metadataRepository,
-        private PDO $pdo,
+        PDO|GridTabsRepositoryInterface $pdo,
         private ?PermissionGuard $guard = null,
         ?string $tablePrefix = null,
     ) {
         $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->tablePrefix = SqlIdentifierValidator::assertIdentifier($resolvedPrefix, 'table_prefix');
+        $this->pdo = $pdo instanceof PDO ? $pdo : null;
+        $this->tabsRepository = $pdo instanceof GridTabsRepositoryInterface ? $pdo : new SqlGridTabsRepository($pdo);
     }
 
     /** Returns a tier-scoped service instance resolved from the incoming HTTP request. */
@@ -55,9 +59,11 @@ final readonly class GridTabsManagementService
         if (!$scope->isCrossTier) {
             return $this;
         }
-        $tierMeta = new SqlMetadataRepository($this->pdo, null, null, null, $scope->tablePrefix);
+        $tierMeta = $this->pdo !== null
+            ? new SqlMetadataRepository($this->pdo, null, null, null, $scope->tablePrefix)
+            : $this->metadataRepository;
 
-        return new self($tierMeta, $this->pdo, $this->guard, $scope->tablePrefix);
+        return new self($tierMeta, $this->pdo ?? $this->tabsRepository, $this->guard, $scope->tablePrefix);
     }
 
     /**
@@ -72,59 +78,34 @@ final readonly class GridTabsManagementService
         if (!$guard->canView($context, $module->name, $module->name)) {
             throw new PermissionDeniedException(sprintf('Access denied to module "%s".', $module->name));
         }
-
-        $tabsTable = $this->tablePrefix . 'core_grid_tab_records';
-        if (!SqlTableSchemaHelper::hasColumn($this->pdo, $tabsTable, 'module_id')) {
+        if (!$this->tabsRepository->hasTabsStorage($this->tablePrefix)) {
             throw new DomainException('Grid tabs storage is not initialized.', 503);
         }
 
-        $quoted = SqlIdentifierValidator::quote($tabsTable);
         $cleanLabel = trim(strip_tags($dto->label));
         if ($cleanLabel === '') {
             throw new DomainException('Tab label cannot be empty.', 422);
         }
-        $slug = $this->buildUniqueSlug($cleanLabel);
-        $icon = trim($dto->iconClass) !== '' ? trim($dto->iconClass) : 'bi bi-grid-1x2';
-
-        $sortStmt = $this->pdo->prepare(
-            "SELECT COALESCE(MAX(`sort_order`), 0) + 10 FROM {$quoted} WHERE `module_id` = :mid AND `owner` = :uid"
-        );
-        $sortStmt->execute([':mid' => $module->id, ':uid' => $context->actorUserId]);
-        $nextSort = (int) $sortStmt->fetchColumn();
-
-        $hasSharedCol = SqlTableSchemaHelper::hasColumn($this->pdo, $tabsTable, 'is_shared');
+        $label = mb_substr($cleanLabel, 0, 128);
+        $icon = substr(trim($dto->iconClass) !== '' ? trim($dto->iconClass) : 'bi bi-grid-1x2', 0, 64);
         $canShare = $dto->isShared && $guard->canAction($context, 'manage_system_filters', 'engine') ? 1 : 0;
-        $sharedCol = $hasSharedCol ? ', `is_shared`' : '';
-        $sharedVal = $hasSharedCol ? ', :is_shared' : '';
-
-        $stmt = $this->pdo->prepare(
-            "INSERT INTO {$quoted} (`module_id`, `name`, `label`, `icon_class`, `is_default`, `sort_order`, "
-            . "`special_access`, `created_by`, `owner`{$sharedCol}) "
-            . "VALUES (:mid, :name, :label, :icon, 0, :sort_order, 1, :uid, :owner{$sharedVal})"
-        );
-        $params = [
-            ':mid'        => $module->id,
-            ':name'       => $slug,
-            ':label'      => mb_substr($cleanLabel, 0, 128),
-            ':icon'       => substr($icon, 0, 64),
-            ':sort_order' => max(10, $nextSort),
-            ':uid'        => $context->actorUserId,
-            ':owner'      => $context->actorUserId,
-        ];
-        if ($hasSharedCol) {
-            $params[':is_shared'] = $canShare;
-        }
-        $stmt->execute($params);
-        $id = (int) $this->pdo->lastInsertId();
+        $created = $this->tabsRepository->insertGridTab($this->tablePrefix, [
+            'module_id' => $module->id,
+            'slug' => $this->buildUniqueSlug($cleanLabel),
+            'label' => $label,
+            'icon_class' => $icon,
+            'actor_user_id' => $context->actorUserId,
+            'can_share' => $canShare,
+        ]);
 
         return [
-            'id'         => $id,
-            'tab_slug'   => 'tab_' . $id,
-            'module'     => $module->name,
-            'label'      => mb_substr($cleanLabel, 0, 128),
-            'icon_class' => substr($icon, 0, 64),
-            'is_shared'  => (bool) $canShare,
-            'sort_order' => max(10, $nextSort),
+            'id' => $created['id'],
+            'tab_slug' => 'tab_' . $created['id'],
+            'module' => $module->name,
+            'label' => $label,
+            'icon_class' => $icon,
+            'is_shared' => $created['is_shared'],
+            'sort_order' => $created['sort_order'],
         ];
     }
 
@@ -141,22 +122,15 @@ final readonly class GridTabsManagementService
             throw new DomainException('Tab label cannot be empty.', 422);
         }
 
-        $icon = trim($dto->iconClass) !== '' ? trim($dto->iconClass) : (string) $row['icon_class'];
-        $quoted = SqlIdentifierValidator::quote($this->tablePrefix . 'core_grid_tab_records');
-        $stmt = $this->pdo->prepare(
-            "UPDATE {$quoted} SET `label` = :label, `icon_class` = :icon WHERE `id` = :id"
-        );
-        $stmt->execute([
-            ':label' => mb_substr($cleanLabel, 0, 128),
-            ':icon'  => substr($icon, 0, 64),
-            ':id'    => $tabId,
-        ]);
+        $label = mb_substr($cleanLabel, 0, 128);
+        $icon = substr(trim($dto->iconClass) !== '' ? trim($dto->iconClass) : (string) $row['icon_class'], 0, 64);
+        $this->tabsRepository->updateGridTab($this->tablePrefix, $tabId, $label, $icon);
 
         return [
-            'id'         => $tabId,
-            'tab_slug'   => 'tab_' . $tabId,
-            'label'      => mb_substr($cleanLabel, 0, 128),
-            'icon_class' => substr($icon, 0, 64),
+            'id' => $tabId,
+            'tab_slug' => 'tab_' . $tabId,
+            'label' => $label,
+            'icon_class' => $icon,
         ];
     }
 
@@ -173,15 +147,7 @@ final readonly class GridTabsManagementService
             throw new DomainException('The default primary tab cannot be deleted.', 422);
         }
 
-        $relTable = $this->tablePrefix . 'core_relation_grid_records';
-        if (SqlTableSchemaHelper::hasColumn($this->pdo, $relTable, 'tab_id')) {
-            $quotedRel = SqlIdentifierValidator::quote($relTable);
-            $this->pdo->prepare("UPDATE {$quotedRel} SET `tab_id` = NULL WHERE `tab_id` = :tid")
-                ->execute([':tid' => $tabId]);
-        }
-
-        $quotedTabs = SqlIdentifierValidator::quote($this->tablePrefix . 'core_grid_tab_records');
-        $this->pdo->prepare("DELETE FROM {$quotedTabs} WHERE `id` = :id")->execute([':id' => $tabId]);
+        $this->tabsRepository->deleteGridTabAndUnassignWidgets($this->tablePrefix, $tabId);
         $this->metadataRepository->clearCache();
     }
 
@@ -194,21 +160,12 @@ final readonly class GridTabsManagementService
     public function moveWidgetToTab(int $relationId, ?int $targetTabId, PermissionContext $context): array
     {
         $guard = $this->assertAuthenticatedWithGuard($context);
-        $relTable = $this->tablePrefix . 'core_relation_grid_records';
-        if (!SqlTableSchemaHelper::hasColumn($this->pdo, $relTable, 'tab_id')) {
+        if (!$this->tabsRepository->hasRelationTabColumn($this->tablePrefix)) {
             throw new DomainException('Widget tab assignment column is unavailable.', 503);
         }
 
-        $quotedRel = SqlIdentifierValidator::quote($relTable);
-        $privCols = (SqlTableSchemaHelper::hasColumn($this->pdo, $relTable, 'is_private') ? ', `is_private`' : '')
-            . (SqlTableSchemaHelper::hasColumn($this->pdo, $relTable, 'is_shared') ? ', `is_shared`' : '');
-        $stmt = $this->pdo->prepare(
-            "SELECT `id`, `module_id`, `owner`, `created_by`{$privCols} FROM {$quotedRel} WHERE `id` = :id LIMIT 1"
-        );
-        $stmt->execute([':id' => $relationId]);
-        /** @var array<string, mixed>|false $relRow */
-        $relRow = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!$relRow) {
+        $relRow = $this->tabsRepository->findRelationOwnershipRow($this->tablePrefix, $relationId);
+        if ($relRow === null) {
             throw new DomainException('Widget relation not found.', 404);
         }
 
@@ -227,8 +184,7 @@ final readonly class GridTabsManagementService
             }
         }
 
-        $this->pdo->prepare("UPDATE {$quotedRel} SET `tab_id` = :tid WHERE `id` = :id")
-            ->execute([':tid' => $normalizedTabId, ':id' => $relationId]);
+        $this->tabsRepository->assignRelationToTab($this->tablePrefix, $relationId, $normalizedTabId);
         $this->metadataRepository->clearCache();
 
         return ['relation_id' => $relationId, 'tab_id' => $normalizedTabId];
@@ -261,20 +217,8 @@ final readonly class GridTabsManagementService
         bool $allowSharedRead = false,
     ): array {
         $guard = $this->assertAuthenticatedWithGuard($context);
-        $tabsTable = $this->tablePrefix . 'core_grid_tab_records';
-        if (!SqlTableSchemaHelper::hasColumn($this->pdo, $tabsTable, 'module_id')) {
-            throw new DomainException('Grid tab not found.', 404);
-        }
-
-        $quoted = SqlIdentifierValidator::quote($tabsTable);
-        $stmt = $this->pdo->prepare(
-            "SELECT `id`, `module_id`, `name`, `label`, `icon_class`, `is_default`, `owner`, `is_shared` "
-            . "FROM {$quoted} WHERE `id` = :id AND `special_access` = 1 LIMIT 1"
-        );
-        $stmt->execute([':id' => $tabId]);
-        /** @var array<string, mixed>|false $row */
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!$row) {
+        $row = $this->tabsRepository->findActiveGridTabById($this->tablePrefix, $tabId);
+        if ($row === null) {
             throw new DomainException('Grid tab not found.', 404);
         }
 
@@ -296,7 +240,7 @@ final readonly class GridTabsManagementService
 
     private function buildUniqueSlug(string $label): string
     {
-        $ascii = strtolower((string) preg_replace('/[^a-zA-Z0-9]+/', '_', $label));
+        $ascii = strtolower((string) preg_replace('/\W+/', '_', $label));
         $trimmed = trim($ascii, '_');
         $base = $trimmed !== '' ? substr($trimmed, 0, 44) : 'tab';
 

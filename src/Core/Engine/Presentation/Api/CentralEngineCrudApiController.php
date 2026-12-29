@@ -20,6 +20,7 @@ use App\Core\Grid\GridRequest;
 use App\Core\Instance\Application\Service\{InstanceContextManagerInterface, RemoteInstanceEngineGatewayInterface};
 use App\Core\Instance\Domain\Model\UserInstance;
 use App\Shared\Infrastructure\{Http\ApiResponseTrait, Validation\RequestValidationService};
+use App\Shared\Utils\JsonArrayHelper;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\{ResponseInterface, ServerRequestInterface};
 
@@ -107,7 +108,7 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
         string $module, PermissionContext $context, ?ServerRequestInterface $request
     ): ResponseInterface {
         $schema = $this->crudService->schema($module, $context);
-        $etag = '"' . hash('sha256', (string) json_encode($schema)) . '"';
+        $etag = '"' . hash('sha256', JsonArrayHelper::encode($schema)) . '"';
         $ifNoneMatch = $request !== null ? $request->getHeaderLine('If-None-Match') : '';
         $res = ($ifNoneMatch !== '' && (trim($ifNoneMatch, '"') === trim($etag, '"') || $ifNoneMatch === '*'))
             ? $this->psr17->createResponse(304)

@@ -23,11 +23,7 @@
     let isInitialized = false;
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     function notify(type, message) {
         if (typeof globalThis.showToast === "function") {
@@ -118,17 +114,20 @@
         }
 
         if (filtered.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-secondary">`
-                + `<i class="bi bi-tags fs-2 d-block mb-1 opacity-50"></i>`
-                + `${r.escapeHtml(__t("No tags defined."))}</td></tr>`;
+            globalThis.AmmonlyDom.emptyState(tbody, {
+                colSpan: 7,
+                className: "text-center py-4 text-secondary",
+                icon: "bi bi-tags fs-2 d-block mb-1 opacity-50",
+                message: __t("No tags defined."),
+            });
             return;
         }
-        tbody.replaceChildren();
+        globalThis.AmmonlyDom.clear(tbody);
         filtered.forEach((item) => {
             const tr = document.createElement("tr");
             tr.dataset.id = String(item.id);
             tr.className = r.isAvailableTag(item) ? "" : "opacity-75 bg-body-tertiary";
-            tr.innerHTML = r.buildTagRowHtml(item);
+            globalThis.AmmonlyDom.setSanitizedHtml(tr, r.buildTagRowHtml(item));
             tbody.appendChild(tr);
         });
     }
@@ -138,27 +137,35 @@
         if (!tbody || currentGroupId <= 0) {
             return;
         }
-        const esc = rend()?.escapeHtml || String;
-        tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-secondary">`
-            + `<span class="spinner-border spinner-border-sm me-2"></span>`
-            + `${esc(__t("Loading tags..."))}</td></tr>`;
+        globalThis.AmmonlyDom.emptyState(tbody, {
+            colSpan: 7,
+            spinner: true,
+            className: "text-center py-4 text-secondary",
+            message: __t("Loading tags..."),
+        });
         try {
             const resp = await globalThis.AmmonlyApiClient.raw(`/htmx/engine/system_tags/${currentGroupId}/values`, {
-                headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
+                headers: { Accept: "application/json" },
                 credentials: "same-origin",
             });
             const json = await resp.json();
             if (!resp.ok || !json?.success || !Array.isArray(json.data)) {
-                tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-danger">`
-                    + `${esc(json?.error || __t("Failed to load tag values."))}</td></tr>`;
+                globalThis.AmmonlyDom.emptyState(tbody, {
+                    colSpan: 7,
+                    className: "text-center py-4 text-danger",
+                    message: json?.error || __t("Failed to load tag values."),
+                });
                 return;
             }
             valuesCache = json.data;
             applyFiltersAndRender();
         } catch (err) {
             globalThis.console?.warn?.("[TagsManager] Load error:", err);
-            tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-danger">`
-                + `${esc(__t("Failed to load tag values."))}</td></tr>`;
+            globalThis.AmmonlyDom.emptyState(tbody, {
+                colSpan: 7,
+                className: "text-center py-4 text-danger",
+                message: __t("Failed to load tag values."),
+            });
         }
     }
 
@@ -186,7 +193,7 @@
         }
         try {
             const res = await globalThis.AmmonlyApiClient.raw("/api/v1/engine/system_tags?limit=200", {
-                headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
+                headers: { Accept: "application/json" },
             });
             const json = await res.json();
             cachedGroups = extractRecords(json);

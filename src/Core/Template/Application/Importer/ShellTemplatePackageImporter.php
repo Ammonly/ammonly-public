@@ -11,7 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Security\Path\SafeStoragePathResolver;
 use App\Core\Security\Sanitizer\SvgXmlSanitizerService;
 use App\Core\Template\Application\Security\ThemeStylesheetSecurityValidator;
-use App\Core\Template\Application\Service\StorefrontThemeCloneService;
+use App\Core\Template\Application\Service\CmsThemeCloneService;
 use App\Core\Template\Application\Service\TwigTemplateLinterService;
 use App\Core\Template\Infrastructure\Repository\ImportedTemplateDatabasePersister;
 use App\Core\Theme\Domain\Contract\UiPreferencesContract;
@@ -89,9 +89,9 @@ final readonly class ShellTemplatePackageImporter
         return $pdo !== null ? new self($pdo, $basePath ?? dirname(__DIR__, 5)) : null;
     }
 
-    public function createStorefrontCloneService(): StorefrontThemeCloneService
+    public function createCmsCloneService(): CmsThemeCloneService
     {
-        return new StorefrontThemeCloneService($this->pdo, $this->basePath);
+        return new CmsThemeCloneService($this->pdo, $this->basePath);
     }
 
     public static function createValidationTwigEnvironment(): TwigEnvironment

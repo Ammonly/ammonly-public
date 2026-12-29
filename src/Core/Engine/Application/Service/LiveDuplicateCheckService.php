@@ -353,7 +353,7 @@ final readonly class LiveDuplicateCheckService
     private function assertHelpdeskCompanyBound(string $mod, PermissionContext $context): void
     {
         if (
-            $context->actorTierId === AppTier::from('helpdesk')->tierId()
+            \App\Core\Tier\Application\Policy\TierAccessPolicy::hasCompanyIsolationForContext($context)
             && !($this->guard?->canView($context, 'all_companies', $mod) ?? false)
             && ($context->actorCompanyId === null || $context->actorCompanyId <= 0)
         ) {

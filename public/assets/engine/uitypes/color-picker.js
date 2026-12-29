@@ -137,7 +137,9 @@
             btn.title = hex;
             btn.setAttribute("aria-label", hex);
             btn.setAttribute("aria-pressed", idx === 0 ? "true" : "false");
-            btn.innerHTML = `<i class="bi bi-check2 text-white engine-swatch-check ${idx === 0 ? "" : "d-none"}"></i>`;
+            btn.appendChild(
+                globalThis.AmmonlyDom.icon(`bi bi-check2 text-white engine-swatch-check ${idx === 0 ? "" : "d-none"}`)
+            );
             wrapper.appendChild(btn);
         });
 

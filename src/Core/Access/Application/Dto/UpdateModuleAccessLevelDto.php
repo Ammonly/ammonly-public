@@ -25,7 +25,7 @@ use Yiisoft\Validator\Rule\Required;
 final readonly class UpdateModuleAccessLevelDto
 {
     public const array ALLOWED_LEVELS = ['public_read', 'public_edit', 'public_delete', 'private'];
-    public const array ALLOWED_SCOPES = ['panel', 'helpdesk', 'crm', 'shop', 'admin', 'user', '1', '2', '3', '4'];
+    public const array ALLOWED_SCOPES = ['panel', 'workspace', 'cms', '1', '2', '3'];
 
     public function __construct(
         #[Data('module_name')]
@@ -53,9 +53,9 @@ final readonly class UpdateModuleAccessLevelDto
     /** @return list<string> */
     public static function allowedScopes(): array
     {
-        $ids = [1, ...array_values(TierRegistry::workloadPrefixIdMap())];
+        $ids = array_map(static fn($desc): int => $desc->id, array_values(TierRegistry::all()));
 
-        return array_values(array_unique([...TierRegistry::names(), 'admin', 'user', ...array_map('strval', $ids)]));
+        return array_values(array_unique([...TierRegistry::names(), ...array_map('strval', $ids)]));
     }
 
     public static function validateScope(mixed $value): Result

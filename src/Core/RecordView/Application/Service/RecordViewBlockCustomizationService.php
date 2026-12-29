@@ -269,7 +269,8 @@ final readonly class RecordViewBlockCustomizationService
             return $empty;
         }
         $prefix = $this->resolvePrefix($context, $level);
-        $userPrefs = $prefix === AppTier::shop()->prefix()
+        $isCmsPrefix = AppTier::tryFromPrefix($prefix)?->hasCapability('cms') === true;
+        $userPrefs = $isCmsPrefix
             ? []
             : $this->registry->readUserPreferences(
                 $this->pdo,
@@ -312,7 +313,8 @@ final readonly class RecordViewBlockCustomizationService
         }
 
         $prefix = $this->resolvePrefix($context, $safeLevel ?? $level);
-        $allowed = $prefix !== AppTier::shop()->prefix()
+        $isCmsPrefix = AppTier::tryFromPrefix($prefix)?->hasCapability('cms') === true;
+        $allowed = !$isCmsPrefix
             && $this->guard !== null
             && $this->guard->canView($context, 'module', $moduleName);
 
@@ -359,13 +361,8 @@ final readonly class RecordViewBlockCustomizationService
         if ($actorTier !== null && !$actorTier->isControlPlane()) {
             return $actorTier->prefix();
         }
-        $mapped = match (strtolower(trim((string) $level))) {
-            'panel'    => AppTier::panel()->prefix(),
-            'helpdesk' => AppTier::helpdesk()->prefix(),
-            'crm'      => AppTier::crm()->prefix(),
-            'shop'     => AppTier::shop()->prefix(),
-            default    => null,
-        };
+        $cleanLevel = strtolower(trim((string) $level));
+        $mapped = $cleanLevel !== '' ? AppTier::tryFromProfile($cleanLevel)?->prefix() : null;
         if ($mapped !== null) {
             return $mapped;
         }
@@ -373,6 +370,6 @@ final readonly class RecordViewBlockCustomizationService
             ? $this->defaultPrefix
             : trim((new TierPrefixResolver(pdo: $this->pdo))->resolvePrefix());
 
-        return TierRegistry::isValidPrefix($cand) ? $cand : AppTier::crm()->prefix();
+        return TierRegistry::isValidPrefix($cand) ? $cand : AppTier::workspace()->prefix();
     }
 }

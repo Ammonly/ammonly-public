@@ -77,9 +77,10 @@ final readonly class SqlTierResidencyLookupRepository
         if (isset($cols['residency_mode'])) {
             try {
                 $quoted = SqlIdentifierValidator::quote($table);
+                $activePred = isset($cols['special_access']) ? '`special_access` = 1' : '`is_active` = 1';
                 $stmt = $this->pdo->prepare(
                     "SELECT `residency_mode` FROM {$quoted} "
-                    . 'WHERE `is_active` = 1 AND (`source_tier` = :t1 OR `target_tier` = :t2) '
+                    . "WHERE {$activePred} AND (`source_tier` = :t1 OR `target_tier` = :t2) "
                     . 'ORDER BY `id` ASC LIMIT 1'
                 );
                 if ($stmt !== false) {

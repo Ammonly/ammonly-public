@@ -8,6 +8,7 @@ namespace App\Core\ModuleBuilder\Domain\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Domain\Model\UiTypeId;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 
 /**
@@ -65,7 +66,7 @@ final class UiTypeMetadataCatalog implements ResettableCacheInterface
                 : (bool) ($existing['supports_placeholder'] ?? true);
 
             $catalog[$name] = array_merge($existing, [
-                'id' => isset($row['id']) ? (int) $row['id'] : ($existing['id'] ?? 1001),
+                'id' => isset($row['id']) ? (int) $row['id'] : ($existing['id'] ?? UiTypeId::StringInput->value),
                 'name' => $name,
                 'label' => (string) ($row['label'] ?? $existing['label'] ?? $name),
                 'category' => $category,
@@ -274,7 +275,7 @@ final class UiTypeMetadataCatalog implements ResettableCacheInterface
             'label' => $label,
             'uitype' => $uitypeName,
             'uitype_name' => $meta['name'],
-            'uitype_id' => $meta['id'] ?? 1001,
+            'uitype_id' => $meta['id'] ?? UiTypeId::StringInput->value,
             'column_expression' => $columnExpr,
             'sql_type' => $sqlType,
             'columnType' => $sqlType,

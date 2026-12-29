@@ -37,8 +37,7 @@
         clearDomNode(selectEl);
         if (Array.isArray(fields)) {
             fields.forEach(fld => {
-                const uid = Number.parseInt(fld.uitype_id, 10);
-                if (uid === 1010 || fld.uitype === 'virtual_composite') {
+                if (root.AmmonlyUiTypes?.isComposite?.(fld.uitype_id) || fld.uitype === 'virtual_composite') {
                     return;
                 }
                 const opt = document.createElement('option');

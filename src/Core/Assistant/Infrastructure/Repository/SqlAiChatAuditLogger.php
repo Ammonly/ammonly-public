@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Assistant\Application\Security\AiOutputAndPromptSanitizer;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Sync\Infrastructure\Repository\SqlCoreSyncOutboxRepository;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
@@ -30,7 +31,7 @@ final readonly class SqlAiChatAuditLogger
     }
 
     /**
-     * Records a complete chronological AI interaction (and mirrors into `p_logs_ai_chat_*` for Panel audit view).
+     * Records a chronological AI interaction locally and enqueues `{prefix}core_sync_outbox` on workload tiers.
      *
      * @param array<string, mixed> $entry
      */
@@ -38,10 +39,11 @@ final readonly class SqlAiChatAuditLogger
     {
         $redactedPrompt = $this->sanitizer->redactPromptForAudit((string) ($entry['prompt'] ?? ''));
         $responseMd = (string) ($entry['response'] ?? '');
+        $reqId = substr(trim((string) ($entry['request_id'] ?? bin2hex(random_bytes(12)))), 0, 64);
 
-        $primaryId = $this->insertIntoTierTables($currentTier, $entry, $redactedPrompt, $responseMd);
-        if (!$currentTier->isControlPlane()) {
-            $this->insertIntoTierTables(AppTier::from('panel'), $entry, $redactedPrompt, $responseMd, $currentTier);
+        $primaryId = $this->insertIntoTierTables($currentTier, $entry, $reqId, $redactedPrompt, $responseMd);
+        if ($primaryId > 0 && !$currentTier->isControlPlane()) {
+            $this->enqueueSyncOutboxAudit($currentTier, $primaryId, $reqId, $entry, $redactedPrompt, $responseMd);
         }
 
         return $primaryId;
@@ -169,14 +171,54 @@ final readonly class SqlAiChatAuditLogger
     }
 
     /** @param array<string, mixed> $entry */
-    private function insertIntoTierTables(
-        AppTier $storageTier,
+    private function enqueueSyncOutboxAudit(
+        AppTier $currentTier,
+        int $logId,
+        string $reqId,
         array $entry,
         string $redactedPrompt,
         string $responseMd,
-        ?AppTier $originTier = null,
+    ): void {
+        try {
+            $outbox = new SqlCoreSyncOutboxRepository($this->pdo, $currentTier);
+            if (!$outbox->hasOutboxTable()) {
+                return;
+            }
+            $outbox->enqueue('logs_ai_chat', $logId, 'upsert', [
+                'request_id'        => $reqId,
+                'tier_id'           => $currentTier->tierId(),
+                'tier_code'         => $currentTier->value,
+                'human_user_id'     => max(1, (int) ($entry['human_user_id'] ?? 1)),
+                'ai_user_id'        => max(1, (int) ($entry['ai_user_id'] ?? 1)),
+                'integration_id'    => max(1, (int) ($entry['integration_id'] ?? 1)),
+                'model_identifier'  => substr((string) ($entry['model_identifier'] ?? ''), 0, 120),
+                'schema_hash'       => substr((string) ($entry['schema_hash'] ?? ''), 0, 64),
+                'context_module'    => $entry['context_module'] ?? null,
+                'context_record_id' => $entry['context_record_id'] ?? null,
+                'target_module'     => $entry['target_module'] ?? null,
+                'http_method'       => substr(strtoupper((string) ($entry['http_method'] ?? 'GET')), 0, 10),
+                'policy_outcome'    => substr((string) ($entry['policy_outcome'] ?? 'executed_get'), 0, 32),
+                'prompt_redacted'   => $redactedPrompt,
+                'response_markdown' => $responseMd,
+                'prompt_tokens'     => max(0, (int) ($entry['prompt_tokens'] ?? 0)),
+                'completion_tokens' => max(0, (int) ($entry['completion_tokens'] ?? 0)),
+                'total_tokens'      => max(0, (int) ($entry['total_tokens'] ?? 0)),
+                'duration_ms'       => max(0, (int) ($entry['duration_ms'] ?? 0)),
+                'ip_address'        => substr((string) ($entry['ip_address'] ?? '127.0.0.1'), 0, 45),
+            ]);
+        } catch (PDOException $e) {
+            error_log('[SqlAiChatAuditLogger] Outbox enqueue notice: ' . $e->getMessage());
+        }
+    }
+
+    /** @param array<string, mixed> $entry */
+    private function insertIntoTierTables(
+        AppTier $storageTier,
+        array $entry,
+        string $reqId,
+        string $redactedPrompt,
+        string $responseMd,
     ): int {
-        $effectiveOrigin = $originTier ?? $storageTier;
         $mainTable = $storageTier->logsTable('ai_chat');
         $payTable = $storageTier->prefix() . 'logs_ai_chat_payloads_records';
         if (!SqlTableSchemaHelper::hasColumn($this->pdo, $mainTable, 'request_id')) {
@@ -185,7 +227,6 @@ final readonly class SqlAiChatAuditLogger
 
         try {
             $qMain = SqlIdentifierValidator::quote($mainTable);
-            $reqId = substr(trim((string) ($entry['request_id'] ?? bin2hex(random_bytes(12)))), 0, 64);
             $stmt = $this->pdo->prepare(
                 "INSERT INTO {$qMain} (`request_id`, `thread_id`, `proposal_id`, `tier_id`, `tier_code`, "
                 . '`human_user_id`, `ai_user_id`, `integration_id`, `model_identifier`, `schema_hash`, '
@@ -201,8 +242,8 @@ final readonly class SqlAiChatAuditLogger
                 ':req'       => $reqId,
                 ':tid'       => $entry['thread_id'] ?? null,
                 ':pid'       => $entry['proposal_id'] ?? null,
-                ':tier_id'   => $effectiveOrigin->tierId(),
-                ':tier_code' => $effectiveOrigin->value,
+                ':tier_id'   => $storageTier->tierId(),
+                ':tier_code' => $storageTier->value,
                 ':huid'      => $humanId,
                 ':auid'      => $aiId,
                 ':iid'       => max(1, (int) ($entry['integration_id'] ?? 1)),

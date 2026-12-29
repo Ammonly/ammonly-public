@@ -11,7 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Application\Security\FieldVisibilityPolicyInterface;
 use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy;
+use App\Core\Engine\Application\Security\Support\CompanyIsolationKeyPolicy;
 use App\Core\Engine\Application\Security\Support\KnowledgeBaseVisibilityPolicy;
 use App\Core\Engine\Application\Security\Support\RecordCapabilityEvaluator;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
@@ -320,7 +320,7 @@ final readonly class UniversalRecordSecurityPolicy implements FieldVisibilityPol
                 $module->name
             ));
         }
-        if (!HelpdeskTenantKeyPolicy::recordBelongsToCompany($module->name, $snapshot, $context->actorCompanyId)) {
+        if (!CompanyIsolationKeyPolicy::recordBelongsToCompany($module->name, $snapshot, $context->actorCompanyId)) {
             throw new PermissionDeniedException(sprintf(
                 'Record #%d in module "%s" belongs to another company and access is strictly forbidden.',
                 $snapshot['id'] ?? 0,

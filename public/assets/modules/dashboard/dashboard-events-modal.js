@@ -12,11 +12,7 @@
     let currentEventId = 0;
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     const showToast = (msg, type = "info") => (globalThis.AmmonlyUtils?.showToast
         ? globalThis.AmmonlyUtils.showToast(type, msg)
@@ -28,17 +24,22 @@
             { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
         ));
 
+    function renderEmptyItalicSpan(target, text, extraCls = "") {
+        const cls = ["text-secondary", extraCls, "fst-italic"].filter(Boolean).join(" ");
+        globalThis.AmmonlyDom.setChildren(target, [globalThis.AmmonlyDom.el("span", cls, [text])]);
+    }
+
     function renderMeetingField(meetEl, meetingUrl) {
         if (!meetEl) return;
         const meetVal = String(meetingUrl || '').trim();
         if (meetVal === '') {
-            meetEl.innerHTML = '<span class="text-secondary fst-italic">No meeting link</span>';
+            renderEmptyItalicSpan(meetEl, 'No meeting link');
             return;
         }
         try {
             const parsed = new URL(meetVal);
             if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-                meetEl.innerHTML = '<span class="text-secondary fst-italic">No meeting link</span>';
+                renderEmptyItalicSpan(meetEl, 'No meeting link');
                 return;
             }
             const link = document.createElement('a');
@@ -56,7 +57,7 @@
             link.append(icon, span);
             meetEl.replaceChildren(link);
         } catch {
-            meetEl.innerHTML = '<span class="text-secondary fst-italic">No meeting link</span>';
+            renderEmptyItalicSpan(meetEl, 'No meeting link');
         }
     }
 
@@ -65,15 +66,14 @@
         const trimmedName = (name || '').trim();
         if (trimmedName !== '') {
             const rawHref = `/${encodeURIComponent(route)}/${Number(id)}`;
-            const base = (typeof document !== 'undefined' && document.body?.dataset?.basePath) || '';
-            const href = globalThis.AmmonlyUtils?.prefixPath?.(rawHref)
-                ?? (base && !rawHref.startsWith(`${base}/`) ? `${base}${rawHref}` : rawHref);
-            el.innerHTML = id > 0
-                ? `<a href="${href}" `
-                    + `class="engine-relation-link text-truncate">${escapeHtml(trimmedName)}</a>`
-                : `<span class="text-truncate">${escapeHtml(trimmedName)}</span>`;
+            const href = globalThis.AmmonlyUtils?.prefixPath?.(rawHref) || rawHref;
+            const linkCls = 'engine-relation-link text-truncate';
+            const child = id > 0
+                ? globalThis.AmmonlyDom.el('a', { href, className: linkCls }, [trimmedName])
+                : globalThis.AmmonlyDom.el('span', 'text-truncate', [trimmedName]);
+            globalThis.AmmonlyDom.setChildren(el, [child]);
         } else {
-            el.innerHTML = `<span class="text-secondary fst-italic">${escapeHtml(emptyText)}</span>`;
+            renderEmptyItalicSpan(el, emptyText);
         }
     }
 
@@ -110,9 +110,9 @@
                     + (rawEmail ? `<span class="text-secondary small">${escapeHtml(rawEmail)}</span>` : '')
                     + `</span>`;
             }).join('');
-            attEl.innerHTML = `<div class="d-flex flex-wrap gap-2">${itemsHtml}</div>`;
+            globalThis.AmmonlyDom.setSanitizedHtml(attEl, `<div class="d-flex flex-wrap gap-2">${itemsHtml}</div>`);
         } else {
-            attEl.innerHTML = '<span class="text-secondary small fst-italic">No attendees invited</span>';
+            renderEmptyItalicSpan(attEl, 'No attendees invited', 'small');
         }
     }
 
@@ -131,9 +131,11 @@
         const el = document.getElementById(id);
         if (!el) return;
         const trimmed = (rawValue || '').trim();
-        el.innerHTML = trimmed !== ''
-            ? `<span class="text-truncate">${escapeHtml(trimmed)}</span>`
-            : `<span class="text-secondary fst-italic">${escapeHtml(emptyText)}</span>`;
+        if (trimmed !== '') {
+            globalThis.AmmonlyDom.setChildren(el, [globalThis.AmmonlyDom.el('span', 'text-truncate', [trimmed])]);
+        } else {
+            renderEmptyItalicSpan(el, emptyText);
+        }
     }
 
     function populateModalFields(data) {
@@ -194,7 +196,7 @@
 
         try {
             const res = await globalThis.AmmonlyApiClient.raw(`/api/v1/dashboard/events/${eventId}`, {
-                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                headers: { 'Accept': 'application/json' }
             });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const json = await res.json();
@@ -217,8 +219,7 @@
                 headers: {
                     'Content-Type': 'application/json',
                     'Accept': 'application/json',
-                    'X-CSRF-Token': getCsrfToken(),
-                    'X-Requested-With': 'XMLHttpRequest'
+                    'X-CSRF-Token': getCsrfToken()
                 },
                 body: JSON.stringify(bodyData)
             });
@@ -260,8 +261,7 @@
                 headers: {
                     'Content-Type': 'application/json',
                     'Accept': 'application/json',
-                    'X-CSRF-Token': getCsrfToken(),
-                    'X-Requested-With': 'XMLHttpRequest'
+                    'X-CSRF-Token': getCsrfToken()
                 },
                 body: JSON.stringify({ action: 'complete' })
             });

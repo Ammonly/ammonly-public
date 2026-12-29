@@ -12,7 +12,9 @@ use App\Core\Api\ApiClientInterface;
 use App\Core\Api\Client\TierApiClientInterface;
 use App\Core\Concurrency\Application\Service\DistributedLockService;
 use App\Core\Cron\Application\Contract\CronExecutionGatewayInterface;
+use App\Core\Cron\Domain\Repository\CronRepositoryInterface;
 use App\Core\Cron\Domain\Service\CronExpressionEvaluator;
+use App\Core\Cron\Infrastructure\Repository\SqlCronRepository;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Memory\Application\Service\RuntimeMemoryCleaner;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -40,11 +42,12 @@ class CronRunner
     private readonly CronTaskResolver $taskResolver;
     private readonly string $tablePrefix;
     private readonly DistributedLockService $lockService;
-    private readonly CronExecutionGatewayInterface|ApiClientInterface|PDO $source;
+    private readonly CronExecutionGatewayInterface|ApiClientInterface|CronRepositoryInterface $source;
+    private readonly ?PDO $taskPdo;
     private readonly MaintenanceModeLockService $maintenanceLock;
 
     public function __construct(
-        CronExecutionGatewayInterface|TierApiClientInterface|ApiClientInterface|PDO $source,
+        CronExecutionGatewayInterface|TierApiClientInterface|ApiClientInterface|CronRepositoryInterface|PDO $source,
         ?string $tablePrefix = null,
         ?CronExpressionEvaluator $evaluator = null,
         ?DistributedLockService $lockService = null,
@@ -54,9 +57,14 @@ class CronRunner
         $this->taskResolver = new CronTaskResolver($container);
         $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->tablePrefix = SqlIdentifierValidator::assertIdentifier($resolvedPrefix, 'table_prefix');
-        $this->source = $source instanceof TierApiClientInterface
-            ? new LocalCronTierApiGateway($source, $this->resolveStrictAppTier())
-            : $source;
+        $this->taskPdo = $source instanceof PDO ? $source : null;
+        if ($source instanceof TierApiClientInterface) {
+            $this->source = new LocalCronTierApiGateway($source, $this->resolveStrictAppTier());
+        } elseif ($source instanceof PDO) {
+            $this->source = new SqlCronRepository($source, $this->tablePrefix);
+        } else {
+            $this->source = $source;
+        }
         $this->evaluator = $evaluator ?? new CronExpressionEvaluator();
         $this->lockService = $lockService ?? $this->createDefaultLockService();
         $this->maintenanceLock = $maintenanceLock ?? new MaintenanceModeLockService(dirname(__DIR__, 5));
@@ -71,8 +79,8 @@ class CronRunner
 
     private function createDefaultLockService(): DistributedLockService
     {
-        if ($this->source instanceof PDO && $this->isMysqlPdo($this->source)) {
-            return DistributedLockService::createMysql($this->source);
+        if ($this->taskPdo instanceof PDO && $this->isMysqlPdo($this->taskPdo)) {
+            return DistributedLockService::createMysql($this->taskPdo);
         }
 
         $tier = AppTier::tryFromPrefix($this->tablePrefix);
@@ -151,17 +159,7 @@ class CronRunner
             return $this->fetchJobsViaApiClient($this->source);
         }
 
-        $cronTable = SqlIdentifierValidator::quote($this->tablePrefix . 'mod_cron_records');
-        $sql = sprintf(
-            'SELECT `id`, `name`, `label`, `command_class`, `expression`, `timeout_seconds`, '
-            . '`is_running`, `last_run_at` FROM %s WHERE `is_active` = 1',
-            $cronTable
-        );
-        $stmt = $this->source->prepare($sql);
-        $stmt->execute();
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        $stmt->closeCursor();
-        return $rows;
+        return $this->source->listActiveTasks();
     }
 
     private function handleStaleRunningJob(int $jobId, ?string $lastRunAt, int $timeoutSeconds): void
@@ -185,7 +183,7 @@ class CronRunner
             $this->source->post('/api/v1/cron/unlock-timeout/' . $jobId, $body);
             return;
         }
-        CronTimeoutHandler::unlockJob($this->source, $this->tablePrefix, $jobId, $elapsed, $timeoutSeconds);
+        CronTimeoutHandler::unlockViaRepository($this->source, $jobId, $elapsed, $timeoutSeconds);
     }
 
     /**
@@ -227,8 +225,7 @@ class CronRunner
         $expression = isset($job['expression']) ? (string) $job['expression'] : null;
 
         try {
-            $taskPdo = $this->source instanceof PDO ? $this->source : null;
-            $task = $this->taskResolver->resolve($commandClass, $taskPdo, $this->tablePrefix);
+            $task = $this->taskResolver->resolve($commandClass, $this->taskPdo, $this->tablePrefix);
             $output = $task->run();
             unset($task);
         } catch (Exception|Error $e) {
@@ -271,17 +268,7 @@ class CronRunner
             return ($this->source->post('/api/v1/cron/lock/' . $jobId)['status'] ?? true) !== false;
         }
 
-        $cronTable = SqlIdentifierValidator::quote($this->tablePrefix . 'mod_cron_records');
-        $sql = sprintf(
-            'UPDATE %s SET `is_running` = 1, `last_run_at` = :now WHERE `id` = :id AND `is_running` = 0',
-            $cronTable
-        );
-        $stmt = $this->source->prepare($sql);
-        $executed = $stmt->execute([':now' => date(self::DATETIME_FORMAT), ':id' => $jobId]);
-        $acquired = $executed && $stmt->rowCount() === 1;
-        $stmt->closeCursor();
-
-        return $acquired;
+        return $this->source->lockTask($jobId);
     }
 
     private function acquireGatewayLock(CronExecutionGatewayInterface $gateway, int $jobId): bool
@@ -315,18 +302,7 @@ class CronRunner
             return;
         }
 
-        $cronTable = SqlIdentifierValidator::quote($this->tablePrefix . 'mod_cron_records');
-        $sql = sprintf(
-            'UPDATE %s SET `is_running` = 0, `last_status` = :status, `last_duration_ms` = :duration, '
-            . '`next_run_at` = COALESCE(:next_run, `next_run_at`), `updated_at` = :now WHERE `id` = :id',
-            $cronTable
-        );
-        $stmt = $this->source->prepare($sql);
-        $stmt->execute([
-            ':status' => $isSuccess ? 1 : 0, ':duration' => $durationMs,
-            ':next_run' => $nextRunAt, ':now' => date(self::DATETIME_FORMAT), ':id' => $jobId,
-        ]);
-        $stmt->closeCursor();
+        $this->source->unlockTask($jobId, $isSuccess ? 1 : 0, $durationMs, $nextRunAt);
     }
 
     /** Writes execution log record. */
@@ -349,20 +325,14 @@ class CronRunner
             return;
         }
 
-        $logTable = SqlIdentifierValidator::quote($this->tablePrefix . 'logs_cron_records');
-        $sql = sprintf(
-            'INSERT INTO %s (`job_id`, `status`, `duration_ms`, `memory_peak_bytes`, `output_log`, '
-            . '`error_message`, `created_at`) '
-            . 'VALUES (:job_id, :status, :duration_ms, :mem_peak, :output, :error, :now)',
-            $logTable
+        $this->source->logExecution(
+            $jobId,
+            $isSuccess ? 1 : 0,
+            $durationMs,
+            max(0, $memoryPeak),
+            $output !== '' ? $output : null,
+            $errorMessage
         );
-        $stmt = $this->source->prepare($sql);
-        $stmt->execute([
-            ':job_id' => $jobId, ':status' => $isSuccess ? 1 : 0, ':duration_ms' => $durationMs,
-            ':mem_peak' => max(0, $memoryPeak), ':output' => $output !== '' ? $output : null,
-            ':error' => $errorMessage, ':now' => date(self::DATETIME_FORMAT),
-        ]);
-        $stmt->closeCursor();
     }
 
     /** @return array<int, array<string, mixed>> */

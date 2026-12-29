@@ -12,14 +12,17 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Model\UiTypeId;
+use App\Core\Engine\Domain\Repository\EngineMetadataAndDdlRepositoryInterface;
 use App\Core\Engine\Domain\Service\PhysicalFieldColumnSynchronizerInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineMetadataAndDdlRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository;
+use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Modules\Panel\Identity\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository;
 use InvalidArgumentException;
 use PDO;
-use PDOException;
 
 /**
  * Ensures physical database table columns exist when new field definitions are created.
@@ -40,28 +43,33 @@ final readonly class PhysicalFieldColumnSynchronizer implements PhysicalFieldCol
         '/^(?:TINY|SMALL|MEDIUM|BIG)?INT(?:\((\d{1,2})\))?(?:\s+UNSIGNED)?$/D';
 
     private string $tablePrefix;
+    private EngineMetadataAndDdlRepositoryInterface $ddlRepo;
 
     /**
      * PhysicalFieldColumnSynchronizer constructor.
      *
      * @param PDO                  $pdo             Database connection.
-     * @param string|null          $tablePrefix     Optional canonical tier table prefix (p_, h_, c_, s_).
+     * @param string|null          $tablePrefix     Optional canonical tier table prefix.
      * @param PermissionGuard|null $permissionGuard Optional CBAC guard enforcing field schema permissions.
      */
     public function __construct(
         private PDO $pdo,
         ?string $tablePrefix = null,
-        private ?PermissionGuard $permissionGuard = null
+        private ?PermissionGuard $permissionGuard = null,
+        ?EngineMetadataAndDdlRepositoryInterface $ddlRepo = null,
     ) {
         $resolved = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $tier = AppTier::tryFromPrefix($resolved);
         if ($tier === null || $tier->prefix() !== $resolved) {
-            throw new InvalidArgumentException(
-                sprintf('Invalid tier table prefix "%s". Allowed prefixes: p_, h_, c_, s_.', $resolved)
-            );
+            throw new InvalidArgumentException(sprintf(
+                'Invalid tier table prefix "%s". Allowed prefixes: %s.',
+                $resolved,
+                implode(', ', TierRegistry::prefixes())
+            ));
         }
 
         $this->tablePrefix = $tier->prefix();
+        $this->ddlRepo = $ddlRepo ?? new SqlEngineMetadataAndDdlRepository($this->pdo, $this->tablePrefix);
     }
 
     /**
@@ -102,7 +110,7 @@ final readonly class PhysicalFieldColumnSynchronizer implements PhysicalFieldCol
     ): bool {
         $this->assertAuthorized($context);
 
-        if (in_array($uitypeId, [1010, 7010], true)) {
+        if (in_array($uitypeId, [UiTypeId::VirtualComposite->value, UiTypeId::RelationMmBadges->value], true)) {
             return true;
         }
 
@@ -111,7 +119,7 @@ final readonly class PhysicalFieldColumnSynchronizer implements PhysicalFieldCol
             return false;
         }
 
-        if ($uitypeId === 6013) {
+        if ($uitypeId === UiTypeId::Tags->value) {
             $linkSync = new TagLinkSynchronizer($this->pdo, $this->tablePrefix);
             $linkTable = $linkSync->resolveModuleTagLinkTable($moduleId);
             if ($linkTable !== '') {
@@ -203,12 +211,7 @@ final readonly class PhysicalFieldColumnSynchronizer implements PhysicalFieldCol
      */
     private function resolveModuleTableName(int $moduleId): string
     {
-        $table = SqlIdentifierValidator::quote($this->tablePrefix . 'core_module_records');
-        $stmt = $this->pdo->prepare("SELECT `table_name` FROM {$table} WHERE `id` = :id LIMIT 1");
-        $stmt->execute([':id' => $moduleId]);
-        $name = $stmt->fetchColumn();
-
-        return ($name !== false && is_string($name)) ? trim($name) : '';
+        return $this->ddlRepo->findModuleTableNameById($moduleId);
     }
 
     /**
@@ -216,24 +219,12 @@ final readonly class PhysicalFieldColumnSynchronizer implements PhysicalFieldCol
      */
     private function resolveDbTypeForUiType(int $uitypeId): string
     {
-        $table = SqlIdentifierValidator::quote($this->tablePrefix . 'core_uitype_records');
-        $stmt = $this->pdo->prepare("SELECT `db_type` FROM {$table} WHERE `id` = :id LIMIT 1");
-        $stmt->execute([':id' => $uitypeId]);
-        $type = $stmt->fetchColumn();
-
-        if ($type !== false && is_string($type) && trim($type) !== '') {
+        $type = $this->ddlRepo->findUiTypeDbTypeById($uitypeId);
+        if ($type !== null) {
             return self::assertSafeSqlType($type);
         }
 
-        return match ($uitypeId) {
-            1002, 6011, 6013 => 'TEXT',
-            2001, 7001, 7002, 7003, 7004, 7005, 7007 => 'INT UNSIGNED',
-            2002, 3001 => 'DECIMAL(15,2)',
-            4001 => 'DATE',
-            4002 => 'DATETIME',
-            5001, 5002, 5003, 5004 => 'TINYINT(1)',
-            default => 'VARCHAR(255)',
-        };
+        return UiTypeId::tryFrom($uitypeId)?->defaultSqlType() ?? UiTypeId::StringInput->defaultSqlType();
     }
 
     /**
@@ -245,45 +236,11 @@ final readonly class PhysicalFieldColumnSynchronizer implements PhysicalFieldCol
         string $dbType,
         ?string $defaultValue
     ): bool {
-        $safeDbType = self::assertSafeSqlType($dbType);
-        $safeTable = SqlIdentifierValidator::quote($tableName);
-        $safeCol = SqlIdentifierValidator::quote($columnName);
-        $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-        $sqlType = $driver === 'sqlite' ? $this->mapSqliteType($safeDbType) : $safeDbType;
-
-        $defaultClause = '';
-        if ($defaultValue !== null && $defaultValue !== '') {
-            $defaultClause = ' DEFAULT ' . $this->pdo->quote($defaultValue);
-        }
-
-        $sql = sprintf('ALTER TABLE %s ADD COLUMN %s %s NULL%s', $safeTable, $safeCol, $sqlType, $defaultClause);
-
-        try {
-            $this->pdo->exec($sql);
-            SqlTableSchemaHelper::resetCache();
-
-            return true;
-        } catch (PDOException $e) {
-            error_log('[PhysicalFieldColumnSynchronizer] Column creation failed: ' . $e->getMessage());
-
-            return false;
-        }
-    }
-
-    /**
-     * Maps MySQL data type to SQLite affinity.
-     */
-    private function mapSqliteType(string $type): string
-    {
-        $upper = strtoupper($type);
-
-        return match (true) {
-            str_contains($upper, 'INT'),
-            str_contains($upper, 'BOOL') => 'INTEGER',
-            str_contains($upper, 'DECIMAL') => 'NUMERIC',
-            str_contains($upper, 'DATE'),
-            str_contains($upper, 'TIME') => 'DATETIME',
-            default => 'TEXT',
-        };
+        return $this->ddlRepo->addNullableTableColumn(
+            $tableName,
+            $columnName,
+            self::assertSafeSqlType($dbType),
+            $defaultValue
+        );
     }
 }

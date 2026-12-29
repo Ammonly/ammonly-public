@@ -162,7 +162,7 @@
         );
         if (!partyGroup || !companyId) return;
         globalThis.AmmonlyApiClient.raw(`/api/v1/engine/companies/${companyId}`, {
-            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+            headers: { 'Accept': 'application/json' }
         })
             .then(res => res.json())
             .then(res => {
@@ -177,7 +177,7 @@
 
     function fetchEngineRecordJson(apiMod, recordId) {
         return globalThis.AmmonlyApiClient.raw(`/api/v1/engine/${apiMod}/${recordId}`, {
-            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+            headers: { 'Accept': 'application/json' }
         })
             .then(res => res.json())
             .then(res => res.data?.record || res.data || {});
@@ -282,6 +282,28 @@
                 group.dataset.polyObserved = '1';
                 sharedPolyResizeObserver.observe(group);
             }
+        });
+    }
+
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+        document.addEventListener('htmx:beforeCleanupElement', event => {
+            const elt = event?.detail?.elt || event?.target;
+            if (!elt || !sharedPolyResizeObserver) return;
+            if (elt === document.body) {
+                sharedPolyResizeObserver.disconnect();
+                sharedPolyResizeObserver = null;
+                return;
+            }
+            const groups = [
+                ...(elt.classList?.contains('engine-polymorphic-group') ? [elt] : []),
+                ...(typeof elt.querySelectorAll === 'function'
+                    ? elt.querySelectorAll('.engine-polymorphic-group')
+                    : []),
+            ];
+            groups.forEach(g => {
+                sharedPolyResizeObserver?.unobserve(g);
+                delete g.dataset.polyObserved;
+            });
         });
     }
 

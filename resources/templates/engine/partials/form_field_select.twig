@@ -10,6 +10,7 @@
     is_readonly_mode?: 'bool',
     view_mode?: 'string'
 } %}
+{% set UiType = enum('App\\Core\\Engine\\Domain\\Model\\UiTypeId') %}
 {% if field.uitypeName in ['boolean', 'toggle', 'boolean_toggle', 'superuser_toggle'] %}
     {% set is_protected_self_toggle = field.uitypeName == 'superuser_toggle'
         and record is defined and record.id is defined
@@ -64,7 +65,7 @@
         view_mode: view_mode|default('create')
     } %}
 
-{% elseif field.uitypeName in ['shared_emails', '7009'] or field.fieldKey == 'shared_with' %}
+{% elseif field.uitypeName in ['shared_emails', UiType.SharedEmails.value ~ ''] or field.fieldKey == 'shared_with' %}
     {% include 'uitypes/form/shared_emails.twig' with {
         field: field,
         record: record,
@@ -73,7 +74,7 @@
         module: module|default(currentModule|default(null))
     } %}
 
-{% elseif field.uitypeName in ['tags', '6013'] or field.uitypeId == 6013 %}
+{% elseif field.uitypeName in ['tags', UiType.Tags.value ~ ''] or field.uitypeId == UiType.Tags.value %}
     {% include 'uitypes/form/tags.twig' with {
         field: field,
         record: record,
@@ -92,7 +93,7 @@
         {'value': 'create', 'label': 'view_create'|trans('app')|default('Create')},
         {'value': 'edit', 'label': 'view_edit'|trans('app')|default('Edit')},
         {'value': 'detail', 'label': 'view_detail'|trans('app')|default('View')}
-    ]|locale_sort('label', current_locale|default('pl')) %}
+    ]|locale_sort('label', current_locale|default('en')) %}
     {% if view_mode is defined and view_mode == 'detail' %}
         <div class="d-flex flex-wrap gap-1 align-items-center py-1">
             {% set has_any_hidden = false %}
@@ -139,7 +140,7 @@
             {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
             {% if is_readonly_mode %}disabled{% endif %}>
         {% if module_options is defined and module_options is not empty %}
-            {% for opt in module_options|locale_sort('label', current_locale|default('pl')) %}
+            {% for opt in module_options|locale_sort('label', current_locale|default('en')) %}
                 <option value="{{ opt.id|e('html_attr') }}"
                         data-name="{{ opt.name|e('html_attr') }}"
                         {% if opt.id in current_mod_ids or (opt.id ~ '') in current_mod_ids %}
@@ -161,7 +162,7 @@
             {% if is_readonly_mode %}disabled{% endif %}>
         <option value="">-- {{ 'select'|trans('app')|default('Select') }} --</option>
         {% if module_options is defined and module_options is not empty %}
-            {% for opt in module_options|locale_sort('label', current_locale|default('pl')) %}
+            {% for opt in module_options|locale_sort('label', current_locale|default('en')) %}
                 {% set opt_val = field.relationKey == 'name' ? opt.name : opt.id %}
                 <option value="{{ opt_val|e('html_attr') }}"
                         data-name="{{ opt.name|e('html_attr') }}"
@@ -192,7 +193,7 @@
         current_user_id: current_user_id|default(null),
         view_mode: view_mode|default('create'),
         base_path: base_path|default(''),
-        current_locale: current_locale|default('pl')
+        current_locale: current_locale|default('en')
     } only %}
 
 {% elseif field.uitypeName in ['relation_1m_picklist', '1M_picklist']
@@ -278,7 +279,8 @@
         <option value="{{ current_sort_val|e('html_attr') }}" selected>{{ current_sort_val }}</option>
     </select>
 
-{% elseif field.uitypeName in ['special_access', '6010'] or field.fieldKey == 'special_access' %}
+{% elseif field.uitypeName in ['special_access', UiType.SpecialAccess.value ~ '']
+    or field.fieldKey == 'special_access' %}
     {% include 'uitypes/form/special_access.twig' with {
         field: field,
         record: record|default([]),
@@ -287,7 +289,7 @@
         module: module|default(currentModule|default(null))
     } only %}
 
-{% elseif field.uitypeName in ['multi_select', '6015'] %}
+{% elseif field.uitypeName in ['multi_select', UiType.MultiSelect.value ~ ''] %}
     {% include 'uitypes/form/multi_select.twig' with {
         field: field,
         record: record|default([]),

@@ -13,22 +13,14 @@
         ? globalThis.AmmonlyUtils.showToast(type, msg)
         : (globalThis.ToastNotifier?.show?.(msg, type) ?? globalThis.showToast?.(msg, type)));
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
 
     function resolveInitialTierId() {
         const p = new URLSearchParams(globalThis.location.search);
         const r = (p.get("tier") || p.get("tier_id") || document.body?.dataset?.activeTierId || "").toLowerCase();
         if (globalThis.AmmonlyUtils?.resolveTierId) return globalThis.AmmonlyUtils.resolveTierId(r, "1");
-        if (/^\d+$/.test(r) && Number.parseInt(r, 10) >= 1) return r;
-        if (r === "shop") return "4";
-        if (r === "crm" || r === "user") return "3";
-        if (r === "helpdesk" || r === "tenant") return "2";
-        return "1";
+        return (/^[1-9]\d*$/.test(r)) ? r : "1";
     }
 
     let currentTier = resolveInitialTierId();

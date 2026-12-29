@@ -13,7 +13,7 @@ use App\Core\Tier\Domain\Model\AppTier;
 /**
  * Resolves the URL path prefix a tier is served under for the current request (`''` or `/<tier folder>`).
  *
- * A tier node behind a shared host keeps its folder in the request path (`/shop/cart`), so links must carry that
+ * A tier node behind a shared host keeps its folder in the request path (`/cms/cart`), so links must carry that
  * prefix even when the node runs a single tier profile. Only a request outside the folder on a standalone node is
  * served from the host root.
  *

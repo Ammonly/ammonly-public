@@ -125,12 +125,13 @@ final class MarketingRecordPayloadNormalizer
         if (trim((string) ($data['ip_address'] ?? '')) === '' && $context !== null && $context->actorIp !== '') {
             $data['ip_address'] = substr($context->actorIp, 0, 45);
         }
-        $isStorefront = ModuleMetadata::matchesBootstrapCapability($moduleName, 'storefront_newsletter_ledger');
+        $isCmsLedger = ModuleMetadata::matchesBootstrapCapability($moduleName, 'storefront_newsletter_ledger')
+            || ModuleMetadata::matchesBootstrapCapability($moduleName, 'cms_newsletter_ledger');
         if (trim((string) ($data['source'] ?? '')) === '') {
-            $data['source'] = $isStorefront ? 'shop_plugin' : 'crm_manual';
+            $data['source'] = $isCmsLedger ? 'cms_plugin' : 'workspace_manual';
         }
         $data['language_code'] = trim((string) ($data['language_code'] ?? '')) ?: 'en';
-        self::normalizeNewsletterIdentityFields($data, $isStorefront);
+        self::normalizeNewsletterIdentityFields($data, $isCmsLedger);
     }
 
     /**

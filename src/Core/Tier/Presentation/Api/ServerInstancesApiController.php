@@ -297,7 +297,7 @@ final readonly class ServerInstancesApiController
             $error = $this->jsonResponse(401, ['success' => false, 'error' => 'Authentication required.']);
         } elseif ($this->permissionGuard === null) {
             $error = $this->jsonResponse(403, ['success' => false, 'error' => $deniedMessage]);
-        } elseif ($resolved->actorTierId !== AppTier::panel()->tierId()) {
+        } elseif (AppTier::tryFromTierId($resolved->actorTierId)?->isControlPlane() !== true) {
             $error = $this->jsonResponse(403, [
                 'success' => false,
                 'error'   => 'Access denied: Panel control-plane tier is required.',
@@ -317,7 +317,6 @@ final readonly class ServerInstancesApiController
         if ($session !== null) {
             foreach ([
                 ReAuthenticationService::SESSION_MFA_STEPUP_TIME_KEY,
-                ReAuthenticationService::SESSION_AUTH_TIME_KEY,
                 'mfa_verified_at',
                 'sudo_verified_at',
                 'sudo_confirmed_at',

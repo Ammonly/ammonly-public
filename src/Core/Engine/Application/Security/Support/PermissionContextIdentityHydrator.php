@@ -9,9 +9,11 @@ namespace App\Core\Engine\Application\Security\Support;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineIdentityAndValidationRepository;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 
 /**
@@ -89,23 +91,8 @@ final class PermissionContextIdentityHydrator implements ResettableCacheInterfac
     /** @return list<int> */
     private function queryUserStructureIds(PDO $pdo, AppTier $tier, int $userId): array
     {
-        $table = SqlIdentifierValidator::quote($tier->prefix() . 'rel_users_structure');
-        try {
-            $stmt = $pdo->prepare("SELECT `structure_id` FROM {$table} WHERE `user_id` = :u");
-            if ($stmt === false) {
-                return [];
-            }
-            $stmt->execute([':u' => $userId]);
-            /** @var array<int, int|string> $col */
-            $col = $stmt->fetchAll(PDO::FETCH_COLUMN);
-            $stmt->closeCursor();
-
-            return array_values(array_map('intval', $col));
-        } catch (\Exception $e) {
-            error_log($e->getMessage());
-
-            return [];
-        }
+        return (new SqlEngineIdentityAndValidationRepository($pdo))
+            ->fetchUserStructureIds($tier->prefix() . 'rel_users_structure', $userId);
     }
 
     /** @return array<string, int|bool|string|null> */
@@ -175,9 +162,11 @@ final class PermissionContextIdentityHydrator implements ResettableCacheInterfac
             . "`email`, `status` FROM {$quotedTable} WHERE `id` = :u LIMIT 1";
         $shopWithoutCompany = "SELECT `is_superuser`, `special_access`, `profile_id`, `access_id`, "
             . "`email`, `status` FROM {$quotedTable} WHERE `id` = :u LIMIT 1";
-        if (str_starts_with($tableName, AppTier::shop()->prefix())) {
+        $tablePrefix = TierRegistry::extractTablePrefix($tableName);
+        $tableTier = $tablePrefix !== null ? AppTier::tryFromPrefix($tablePrefix) : null;
+        if ($tableTier !== null && $tableTier->hasCapability('cms')) {
             $queries = [$shopWithCompany, $shopWithoutCompany, $withCompany, $withoutCompany];
-        } elseif (str_starts_with($tableName, AppTier::panel()->prefix())) {
+        } elseif ($tableTier !== null && $tableTier->isControlPlane()) {
             $queries = [$withoutCompany, $withCompany, $shopWithoutCompany, $shopWithCompany];
         } else {
             $queries = [$withCompany, $withoutCompany, $shopWithCompany, $shopWithoutCompany];
@@ -187,45 +176,8 @@ final class PermissionContextIdentityHydrator implements ResettableCacheInterfac
         $queries[] = "SELECT `profile_id`, `access_id`, `parent_id` FROM {$quotedTable} WHERE `id` = :u LIMIT 1";
         $queries[] = "SELECT `profile_id` FROM {$quotedTable} WHERE `id` = :u LIMIT 1";
 
-        foreach ($queries as $sql) {
-            $row = $this->tryFetchRow($pdo, $sql, $userId);
-            if ($row !== false) {
-                return $row;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * Executes one schema-adaptive SELECT query; returns `false` on schema error so fallback query can run.
-     *
-     * @return array<string, mixed>|null|false
-     */
-    private function tryFetchRow(PDO $pdo, string $sql, int $userId): array|null|false
-    {
-        try {
-            $stmt = $pdo->prepare($sql);
-            if ($stmt === false) {
-                return false;
-            }
-            $stmt->execute([':u' => $userId]);
-            $row = $stmt->fetch(PDO::FETCH_ASSOC);
-            if (!is_array($row)) {
-                $col = $stmt->fetchColumn();
-                $row = ($col !== false && $col !== null) ? ['profile_id' => $col] : null;
-            }
-            $stmt->closeCursor();
-
-            return is_array($row) ? $row : null;
-        } catch (\Exception $e) {
-            $msg = $e->getMessage();
-            if (!str_contains($msg, '42S22') && !str_contains(strtolower($msg), 'no such column')) {
-                error_log($msg);
-            }
-
-            return false;
-        }
+        return (new SqlEngineIdentityAndValidationRepository($pdo))
+            ->fetchUserIdentityRow($userId, $queries);
     }
 
     /** @return array<string, int|bool|string|null> */

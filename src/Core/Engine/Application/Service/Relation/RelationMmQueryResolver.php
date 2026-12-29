@@ -13,6 +13,7 @@ use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Security\Support\CompanyIsolationKeyPolicy;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -212,7 +213,7 @@ final readonly class RelationMmQueryResolver
             return self::SQL_DENY_ALL;
         }
 
-        $tenantCol = \App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy::tenantColumn(
+        $tenantCol = CompanyIsolationKeyPolicy::tenantColumn(
             $targetModule->name,
             $hasCompanyId
         );

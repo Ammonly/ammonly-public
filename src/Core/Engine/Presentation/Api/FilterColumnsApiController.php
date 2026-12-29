@@ -9,8 +9,8 @@ namespace App\Core\Engine\Presentation\Api;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\{FieldVisibilityPolicyInterface, PermissionGuard};
+use App\Core\Engine\Application\Service\FilterViewCustomizationService;
 use App\Core\Engine\Domain\Model\{FieldMetadata, ModuleMetadata, PermissionContext};
-use App\Core\Engine\Domain\Repository\{FilterUserColumnsRepositoryInterface, MetadataRepositoryInterface};
 use App\Core\Engine\Presentation\Api\Dto\SaveFilterColumnsRequestDto;
 use App\Core\Engine\Presentation\Api\Support\FilterCustomizationGuard;
 use App\Core\Grid\AlphabetFilterProvider;
@@ -26,32 +26,38 @@ final readonly class FilterColumnsApiController
 {
     use ApiResponseTrait;
 
+    private FilterViewCustomizationService $customizationService;
     private FilterCustomizationGuard $accessGuard;
     private FilterCardConfigApiController $cardController;
     private AlphabetFilterProvider $alphabetProvider;
     private RequestValidationService $validationService;
 
     public function __construct(
-        private MetadataRepositoryInterface $metadataRepo,
-        private FilterUserColumnsRepositoryInterface $userColumnsRepo,
+        object $metadataRepo,
+        ?object $userColumnsRepo,
         private Psr17Factory $psr17,
         private TwigEnvironment $twig,
         ?PermissionGuard $guard = null,
-        private ?FieldVisibilityPolicyInterface $securityPolicy = null,
+        ?FieldVisibilityPolicyInterface $securityPolicy = null,
         ?AlphabetFilterProvider $alphabetProvider = null,
         ?RequestValidationService $validationService = null,
         ?FilterCardConfigApiController $cardController = null,
     ) {
-        $this->accessGuard = new FilterCustomizationGuard($this->metadataRepo, $this->psr17, $guard);
+        $this->customizationService = FilterViewCustomizationService::fromSources(
+            $metadataRepo,
+            $userColumnsRepo,
+            $securityPolicy
+        );
+        $this->accessGuard = new FilterCustomizationGuard($this->customizationService, $this->psr17, $guard);
         $this->alphabetProvider = $alphabetProvider ?? new AlphabetFilterProvider();
         $this->validationService = $validationService ?? new RequestValidationService();
         $this->cardController = $cardController ?? new FilterCardConfigApiController(
-            $this->metadataRepo,
-            $this->userColumnsRepo,
+            $this->customizationService,
+            null,
             $this->psr17,
             $this->twig,
             $guard,
-            $this->securityPolicy,
+            $securityPolicy,
             $this->alphabetProvider,
             $this->validationService
         );
@@ -73,10 +79,8 @@ final readonly class FilterColumnsApiController
         try {
             $module = $this->accessGuard->authorizeModuleRead($moduleName, $ctx);
             $resolvedId = $this->accessGuard->resolveTargetFilterId($module, $filterId, $ctx);
-            $allFields = $this->metadataRepo->findFields($module->id);
-            $permittedFields = $this->securityPolicy !== null
-                ? $this->securityPolicy->filterVisibleFieldsByProfile($moduleName, $allFields, $ctx) : $allFields;
-            $filter = $this->metadataRepo->findFilter(
+            $permittedFields = $this->customizationService->findPermittedFields($module->id, $moduleName, $ctx);
+            $filter = $this->customizationService->findFilter(
                 $module->id,
                 $resolvedId > 0 ? $resolvedId : null,
                 $ctx->actorUserId
@@ -87,7 +91,7 @@ final readonly class FilterColumnsApiController
                 'modal_fields' => $this->buildOrderedModalFields($permittedFields, $filter->visibleFields),
                 'active_letter_field' => $activeLetter !== null
                     ? $activeLetter->fieldKey : AlphabetFilterProvider::DISABLED_SENTINEL,
-                'has_custom' => $this->userColumnsRepo->hasUserColumns($filter->id, $ctx->actorUserId),
+                'has_custom' => $this->customizationService->hasUserColumns($filter->id, $ctx->actorUserId),
                 'current_user' => $ctx->actorUserId, 'request_params' => $request->getQueryParams(),
             ]);
             $response = $this->psr17->createResponse(200);
@@ -164,21 +168,16 @@ final readonly class FilterColumnsApiController
         if (($parsed['state_only'] ?? false) === true) {
             /** @var array<string, mixed> $statePayload */
             $statePayload = $parsed['state'];
-            $this->userColumnsRepo->saveUserFilterState($filterId, $ctx->actorUserId, $statePayload);
-            $this->accessGuard->invalidateFilterMetadata($module->id, $filterId, $ctx->actorUserId);
+            $this->customizationService->saveUserFilterState($module->id, $filterId, $ctx->actorUserId, $statePayload);
 
             return $this->jsonSuccess($this->psr17, [
                 'filter_id' => $filterId, 'state' => $statePayload, 'saved' => true,
             ]);
         }
+        /** @var list<string> $columns */
         $columns = $parsed['columns'];
-        $letterField = $parsed['letter_field'];
-        if ($letterField !== null) {
-            $this->userColumnsRepo->saveUserColumns($filterId, $ctx->actorUserId, $columns, $letterField);
-        } else {
-            $this->userColumnsRepo->saveUserColumns($filterId, $ctx->actorUserId, $columns);
-        }
-        $this->accessGuard->invalidateFilterMetadata($module->id, $filterId, $ctx->actorUserId);
+        $letterField = is_string($parsed['letter_field'] ?? null) ? $parsed['letter_field'] : null;
+        $this->customizationService->saveUserColumns($module->id, $filterId, $ctx->actorUserId, $columns, $letterField);
 
         return $this->jsonSuccess($this->psr17, [
             'filter_id' => $filterId, 'columns' => $columns, 'letter_field' => $letterField, 'saved' => true,
@@ -196,10 +195,7 @@ final readonly class FilterColumnsApiController
                 $this->psr17, $valResult->getFirstError() ?? 'Invalid filter columns payload.', 422
             );
         }
-        $allFields = $this->metadataRepo->findFields($module->id);
-        $permittedFields = $this->securityPolicy !== null
-            ? $this->securityPolicy->filterVisibleFieldsByProfile($moduleName, $allFields, $context)
-            : $allFields;
+        $permittedFields = $this->customizationService->findPermittedFields($module->id, $moduleName, $context);
         if ($dto->columns === null) {
             $state = $dto->hasStateKeys()
                 ? $this->extractValidatedState($dto->toStateInputArray(), $permittedFields)
@@ -360,8 +356,7 @@ final readonly class FilterColumnsApiController
             $resolvedId = $this->accessGuard->resolveTargetFilterId($module, $filterId, $ctx);
             $err = $this->accessGuard->assertFilterAccessibleForModule($module, $resolvedId, $ctx);
             if ($err === null) {
-                $this->userColumnsRepo->resetUserColumns($resolvedId, $ctx->actorUserId);
-                $this->accessGuard->invalidateFilterMetadata($module->id, $resolvedId, $ctx->actorUserId);
+                $this->customizationService->resetUserColumns($module->id, $resolvedId, $ctx->actorUserId);
                 $err = $this->jsonSuccess($this->psr17, [
                     'filter_id' => $resolvedId, 'reset' => true, 'method' => $request->getMethod(),
                 ]);

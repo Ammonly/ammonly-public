@@ -16,11 +16,11 @@ use App\Core\Database\Security\SqlIdentifierValidator;
  */
 final readonly class VisibilitySqlFilterBuilder
 {
-    private StorefrontViewAccessPolicy $policy;
+    private CmsViewAccessPolicy $policy;
 
-    public function __construct(?StorefrontViewAccessPolicy $policy = null)
+    public function __construct(?CmsViewAccessPolicy $policy = null)
     {
-        $this->policy = $policy ?? new StorefrontViewAccessPolicy();
+        $this->policy = $policy ?? new CmsViewAccessPolicy();
     }
 
     /**

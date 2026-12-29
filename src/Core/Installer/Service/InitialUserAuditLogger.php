@@ -51,7 +51,7 @@ final class InitialUserAuditLogger
         $moduleName = $tier->usersModuleName();
         $payload = $recordData;
         unset($payload['password_hash']);
-        if (!$tier->hasCapability('crm')) {
+        if (!$tier->hasCapability('workspace')) {
             unset($payload['dav_account'], $payload['has_dav_account']);
         }
 

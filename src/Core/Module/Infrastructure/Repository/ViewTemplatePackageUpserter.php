@@ -9,12 +9,13 @@ namespace App\Core\Module\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
  * Persists declarative and imported ViewTemplate package records (`{prefix}core_view_template_records`),
- * adapting cleanly across MariaDB and SQLite schemas while preserving runtime `is_default` / `is_active` state.
+ * adapting cleanly across MariaDB and SQLite schemas while preserving runtime `is_default` / `special_access` state.
  *
  * @package App\Core\Module\Infrastructure\Repository
  */
@@ -43,15 +44,21 @@ final readonly class ViewTemplatePackageUpserter
         string $version = '1.0.0',
     ): int {
         $rawTable = $this->tablePrefix . 'core_view_template_records';
-        if ($templates === [] || !$this->tableExists($rawTable)) {
+        if (
+            $templates === []
+            || !SqlIdentifierValidator::isValid($rawTable)
+            || !SqlTableSchemaHelper::tableExists($this->pdo, $rawTable)
+        ) {
             return 0;
         }
         $colFlags = [
-            'rich' => $this->columnExists($rawTable, 'wysiwyg_html'),
-            'style' => $this->columnExists($rawTable, 'header_variant'),
-            'shell' => $this->columnExists($rawTable, 'login_twig_template'),
-            'timestamps' => $this->columnExists($rawTable, 'created_at')
-                && $this->columnExists($rawTable, 'updated_at'),
+            'rich' => SqlTableSchemaHelper::hasColumn($this->pdo, $rawTable, 'wysiwyg_html'),
+            'style' => SqlTableSchemaHelper::hasColumn($this->pdo, $rawTable, 'header_variant'),
+            'shell' => SqlTableSchemaHelper::hasColumn($this->pdo, $rawTable, 'login_twig_template'),
+            'special_access' => SqlTableSchemaHelper::hasColumn($this->pdo, $rawTable, 'special_access'),
+            'is_active' => SqlTableSchemaHelper::hasColumn($this->pdo, $rawTable, 'is_active'),
+            'timestamps' => SqlTableSchemaHelper::hasColumn($this->pdo, $rawTable, 'created_at')
+                && SqlTableSchemaHelper::hasColumn($this->pdo, $rawTable, 'updated_at'),
         ];
         $count = 0;
         foreach ($templates as $tpl) {
@@ -67,7 +74,9 @@ final readonly class ViewTemplatePackageUpserter
 
     /**
      * @param array<string, mixed> $tpl
-     * @param array{rich: bool, style: bool, shell: bool, timestamps: bool} $colFlags
+     * @param array{
+     *     rich: bool, style: bool, shell: bool, special_access: bool, is_active: bool, timestamps: bool
+     * } $colFlags
      */
     private function executeUpsert(
         string $rawTable,
@@ -92,28 +101,54 @@ final readonly class ViewTemplatePackageUpserter
             $colFlags['rich'],
             $colFlags['shell']
         );
+        [$lcCols, $lcVals, $lcParams] = $this->resolveLifecycleColumnsSql($tpl, $colFlags);
         $update = $this->buildUpdateClause($colFlags);
         $sql = "{$verb} {$table} ({$idCol}`code`, `name`, `view_type`, `target_scope`, `layout_mode`, "
             . "`twig_template`, `style_config_json`, {$styleCols}{$richCols}`package_code`, `version`, `is_default`, "
-            . "`is_active`, `created_by`, `owner`) VALUES ({$idVal}:code, :name, :vtype, :scope, :lmode, :twig, "
-            . ":style, {$styleVals}{$richVals}:pkg, :ver, :def, :act, :uid1, :uid2){$update}";
+            . "{$lcCols}`created_by`, `owner`) VALUES ({$idVal}:code, :name, :vtype, :scope, :lmode, :twig, "
+            . ":style, {$styleVals}{$richVals}:pkg, :ver, :def, {$lcVals}:uid1, :uid2){$update}";
 
         $params = [
             ':code' => $code,
             ':name' => (string) ($tpl['name'] ?? $code),
             ':vtype' => (string) ($tpl['view_type'] ?? 'single_article'),
-            ':scope' => (string) ($tpl['target_scope'] ?? 'shop'),
+            ':scope' => (string) ($tpl['target_scope'] ?? 'cms'),
             ':lmode' => (string) ($tpl['layout_mode'] ?? 'two_columns_8_4'),
             ':twig' => isset($tpl['twig_template']) ? (string) $tpl['twig_template'] : null,
             ':style' => $this->resolveStyleConfigJson($tpl),
             ':pkg' => $packageCode,
             ':ver' => (string) ($tpl['version'] ?? $version),
             ':def' => !empty($tpl['is_default']) ? 1 : 0,
-            ':act' => !array_key_exists('is_active', $tpl) || !empty($tpl['is_active']) ? 1 : 0,
             ':uid1' => $userId,
             ':uid2' => $userId,
-        ] + $styleParams + $richParams + ($safeId !== null ? [':id' => $safeId] : []);
+        ] + $lcParams + $styleParams + $richParams + ($safeId !== null ? [':id' => $safeId] : []);
         $this->pdo->prepare($sql)->execute($params);
+    }
+
+    /**
+     * @param array<string, mixed> $tpl
+     * @param array{special_access: bool, is_active: bool} $colFlags
+     * @return array{0: string, 1: string, 2: array<string, int>}
+     */
+    private function resolveLifecycleColumnsSql(array $tpl, array $colFlags): array
+    {
+        $defaultActive = !array_key_exists('is_active', $tpl) || !empty($tpl['is_active']) ? 1 : 0;
+        $statusVal = array_key_exists('special_access', $tpl) ? (int) $tpl['special_access'] : $defaultActive;
+        $cols = '';
+        $vals = '';
+        $params = [];
+        if ($colFlags['special_access']) {
+            $cols .= '`special_access`, ';
+            $vals .= ':sa, ';
+            $params[':sa'] = $statusVal;
+        }
+        if ($colFlags['is_active'] || !$colFlags['special_access']) {
+            $cols .= '`is_active`, ';
+            $vals .= ':act, ';
+            $params[':act'] = $statusVal === 1 ? 1 : 0;
+        }
+
+        return [$cols, $vals, $params];
     }
 
     private function resolveSafeTargetId(string $table, string $code, mixed $rawId): ?int
@@ -269,38 +304,6 @@ final readonly class ViewTemplatePackageUpserter
         return isset($tpl['style_config']) && is_array($tpl['style_config'])
             ? (string) json_encode($tpl['style_config'], JSON_UNESCAPED_SLASHES)
             : (string) ($tpl['style_config_json'] ?? '{}');
-    }
-
-    private function tableExists(string $rawTable): bool
-    {
-        if (!SqlIdentifierValidator::isValid($rawTable)) {
-            return false;
-        }
-        $sql = $this->isSqlite()
-            ? "SELECT `name` FROM `sqlite_master` WHERE `type` = 'table' AND `name` = :t"
-            : 'SELECT `TABLE_NAME` FROM `information_schema`.`TABLES` '
-                . 'WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = :t LIMIT 1';
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([':t' => $rawTable]);
-
-        return $stmt->fetchColumn() !== false;
-    }
-
-    private function columnExists(string $rawTable, string $column): bool
-    {
-        if ($this->isSqlite()) {
-            $stmt = $this->pdo->query('PRAGMA table_info(' . SqlIdentifierValidator::quote($rawTable) . ')');
-            $rows = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
-
-            return array_any($rows, static fn(array $r): bool => ($r['name'] ?? '') === $column);
-        }
-        $stmt = $this->pdo->prepare(
-            'SELECT `COLUMN_NAME` FROM `information_schema`.`COLUMNS` '
-            . 'WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = :t AND `COLUMN_NAME` = :c LIMIT 1'
-        );
-        $stmt->execute([':t' => $rawTable, ':c' => $column]);
-
-        return $stmt->fetchColumn() !== false;
     }
 
     private function isSqlite(): bool

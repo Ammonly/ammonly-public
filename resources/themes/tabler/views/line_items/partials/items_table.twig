@@ -1,0 +1,149 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/line_items/partials/items_table.twig
+  @description Enterprise interactive line items table coordinator partial.
+#}
+{% set base_curr = base_currency|default(current_currency)|default('') %}
+{% set current_curr_symbol = base_curr %}
+{% for c in currencies %}
+    {% if c.code == current_currency %}
+        {% set current_curr_symbol = c.symbol %}
+    {% endif %}
+{% endfor %}
+{% set calc_url = base_path|default('') ~ '/htmx/line-items/' ~ module.name ~ '/' ~ record_id ~ '/calculate' %}
+{% set target_container = '#line-items-container-' ~ record_id %}
+{% set form_id = '#line-items-form-' ~ record_id %}
+
+{% set show_discounts = (has_discounts_module is not defined or has_discounts_module)
+    and (enable_discounts is not defined or enable_discounts) %}
+{% set show_taxes = (has_taxes_module is not defined or has_taxes_module)
+    and (enable_taxes is not defined or enable_taxes) %}
+{% set show_currencies = (has_currencies_module is not defined or has_currencies_module)
+    and (enable_currencies is not defined or enable_currencies) %}
+
+{% set control_cols = (has_discounts_module|flag(true) ? 1 : 0)
+    + (has_taxes_module|flag(true) ? 1 : 0)
+    + (has_currencies_module|flag(true) ? (show_currencies ? 2 : 1) : 0) %}
+{% set control_col_class = control_cols >= 4 ? 'col-12 col-md-3'
+    : (control_cols == 3 ? 'col-12 col-md-4' : 'col-12 col-md-6') %}
+
+{% set builtin_inv_keys = [
+    'id', 'record_id', 'item_id', 'sort_order', 'group_name', 'item_type', 'item_name', 'comment',
+    'quantity', 'unit', 'quantity_format', 'currency', 'exchange_rate', 'currency_rate_date',
+    'currency_table_no', 'purchase_cost', 'unit_price', 'discount_percent', 'discount_amount',
+    'discount_mode', 'discount_type', 'discount_snapshot_json', 'price_after_discount',
+    'unit_price_after_discount', 'margin_percent', 'margin_amount', 'net_amount', 'tax_percent',
+    'tax_amount', 'tax_mode', 'tax_rate_id', 'tax_code', 'tax_param_json', 'gross_amount',
+    'sku', 'line_uuid', 'pkwiu', 'cn_code', 'pkob', 'gtin_ean', 'gtu_code', 'procedure_code',
+    'procedure_codes_json', 'supply_date_p6a', 'calculation_basis', 'is_before_correction',
+    'is_mpp_annex15', 'is_margin_line', 'unit_price_gross', 'oss_vat_rate', 'excise_amount',
+    'paid_amount', 'payment_details_json',
+    'special_access', 'created_at', 'updated_at', 'created_by', 'updated_by', 'owner'
+] %}
+{% set has_margin_item = false %}
+{% for it in items|default([]) %}
+    {% if it.is_margin_line|default(0) == 1 %}
+        {% set has_margin_item = true %}
+    {% endif %}
+{% endfor %}
+{% set show_margins = (module.name not in ['invoices', 'cost_invoices', 'proforma_invoices']) or has_margin_item %}
+{% set custom_inv_fields = [] %}
+{% for f in fields|default([]) %}
+    {% set f_key = f.fieldKey|default(f.field_key|default(f.column_name|default(''))) %}
+    {% set f_active = f.isActive|default(f.is_active|default(1)) %}
+    {% if f_key != '' and f_active and f_key not in builtin_inv_keys %}
+        {% set custom_inv_fields = custom_inv_fields|merge([{'key': f_key, 'label': f.label|default(f_key)}]) %}
+    {% endif %}
+{% endfor %}
+{% set table_columns_count = (show_margins ? 10 : 7) + (custom_inv_fields|length) %}
+{% if show_currencies and currency_mode == 'individual' %}
+    {% set table_columns_count = table_columns_count + 1 %}
+{% endif %}
+{% if show_discounts %}{% set table_columns_count = table_columns_count + 2 %}{% endif %}
+{% if show_taxes %}{% set table_columns_count = table_columns_count + 2 %}{% endif %}
+
+<div class="p-3{% if is_fullscreen|default(false) %} line-items-fullscreen-modal{% endif %}"
+     id="line-items-editor-wrapper-{{ record_id }}">
+    {% if saved_success|default(false) %}
+        <div class="d-none"
+             data-auto-toast="success"
+             data-toast-msg="{{ 'Line items saved successfully!'|trans('line_items') }}"></div>
+    {% endif %}
+
+    <form id="line-items-form-{{ record_id }}"
+          hx-post="{{ base_path|default('') }}/htmx/line-items/{{ module.name }}/{{ record_id }}/save-items"
+          hx-target="#line-items-container-{{ record_id }}"
+          hx-swap="innerHTML"
+          hx-include="{{ form_id }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="previous_currency" value="{{ current_currency }}">
+        <input type="hidden" name="is_fullscreen" class="input-is-fullscreen"
+               value="{% if is_fullscreen|default(false) %}1{% else %}0{% endif %}">
+
+        {# Top control bar: discount mode, tax mode, currency, exchange rate #}
+        {% include 'line_items/partials/items_controls_card.twig' %}
+
+        {# Optional Correction Section 1: Before Correction (read-only) #}
+        {% include 'line_items/partials/correction_sections_before.twig' %}
+
+        {# Main items data table with groups and summaries (Section 2: After Correction) #}
+        {% include 'line_items/partials/items_table_body.twig' %}
+
+        {# Optional Correction Section 3: Auto-calculated Change (read-only) #}
+        {% include 'line_items/partials/correction_sections_change.twig' %}
+
+        {# Summary cards: discount, VAT breakdown, multi-currency #}
+        {% include 'line_items/partials/items_summary_card.twig' %}
+
+        {# Footer actions bar #}
+        <div class="d-flex justify-content-between align-items-center">
+            <div class="btn-list">
+                {% if module.name == 'quotes' and record_id > 0 %}
+                    <button type="button" class="btn btn-success"
+                            hx-post="{{ base_path|default('') }}/quotes/{{ record_id }}/convert-to-order"
+                            id="btn-convert-quote-to-order-{{ record_id }}">
+                        <i class="bi bi-cart-check me-1"></i>
+                        {{ 'Convert to Order'|trans('quotes')|default('Convert to Order') }}
+                    </button>
+                {% elseif module.name == 'carts' and record_id > 0 %}
+                    {% set oppConfirm = 'Create a new Sales Opportunity from this cart?'|trans('carts') %}
+                    {% set quoteConfirm = 'Convert this cart into a Quote with current prices?'|trans('carts') %}
+                    {% set orderConfirm = 'Convert this cart into an Order with current prices?'|trans('carts') %}
+                    <button type="button" class="btn btn-outline-info"
+                            hx-post="{{ base_path|default('') }}/carts/{{ record_id }}/convert/opportunity"
+                            hx-confirm="{{ oppConfirm }}"
+                            id="btn-convert-cart-to-opportunity-{{ record_id }}">
+                        <i class="bi bi-bullseye me-1"></i>
+                        {{ 'Convert to Opportunity'|trans('carts')|default('Convert to Opportunity') }}
+                    </button>
+                    <button type="button" class="btn btn-outline-primary"
+                            hx-post="{{ base_path|default('') }}/carts/{{ record_id }}/convert/quote"
+                            hx-confirm="{{ quoteConfirm }}"
+                            id="btn-convert-cart-to-quote-{{ record_id }}">
+                        <i class="bi bi-file-earmark-richtext me-1"></i>
+                        {{ 'Convert to Quote'|trans('carts')|default('Convert to Quote') }}
+                    </button>
+                    <button type="button" class="btn btn-success"
+                            hx-post="{{ base_path|default('') }}/carts/{{ record_id }}/convert/order"
+                            hx-confirm="{{ orderConfirm }}"
+                            id="btn-convert-cart-to-order-{{ record_id }}">
+                        <i class="bi bi-bag-check me-1"></i>
+                        {{ 'Convert to Order'|trans('carts')|default('Convert to Order') }}
+                    </button>
+                {% endif %}
+            </div>
+
+            <button type="submit" class="btn btn-primary px-4">
+                <i class="bi bi-check-lg me-1"></i>
+                {{ 'Save Items'|trans('line_items')|default('Save Items') }}
+            </button>
+        </div>
+    </form>
+
+    {# Product & Service Catalog Picker Modal #}
+    {% include 'line_items/partials/items_catalog_modal.twig' %}
+
+    {# Currency Change Recalculation Modal #}
+    {% include 'line_items/partials/items_currency_modal.twig' %}
+</div>

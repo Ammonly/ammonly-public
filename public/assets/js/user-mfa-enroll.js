@@ -8,8 +8,10 @@
  */
 (() => {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    const renderStartEnrollButtonHtml = () =>
-        `<i class="bi bi-qr-code me-2"></i> ${__t("Generate QR code and key")}`;
+    const buildStartEnrollBtnChildren = () => [
+        globalThis.AmmonlyDom.icon("bi bi-qr-code me-2"),
+        " " + __t("Generate QR code and key"),
+    ];
     let currentEnrollSecret = "";
 
     const getCsrfToken = () => globalThis.AmmonlyUtils.getCsrfToken();
@@ -22,8 +24,7 @@
         if (!startBtn) {
             return;
         }
-        startBtn.disabled = false;
-        startBtn.innerHTML = renderStartEnrollButtonHtml();
+        globalThis.AmmonlyDom.restoreButton(startBtn, buildStartEnrollBtnChildren());
     }
 
     function renderQrCodeImage(qrContainer, qrSvg) {
@@ -64,10 +65,9 @@
         const deviceName = labelInput?.value.trim() || "Google Authenticator";
 
         if (startBtn) {
-            startBtn.disabled = true;
-            startBtn.innerHTML = `
-                <div class="spinner-border spinner-border-sm me-2" role="status"></div>
-                <span>${__t("Generating keys...")}</span>`;
+            globalThis.AmmonlyDom.setButtonBusy(startBtn, __t("Generating keys..."), {
+                spinnerClass: "spinner-border spinner-border-sm me-1",
+            });
         }
 
         try {
@@ -135,10 +135,7 @@
 
         errorBox?.classList.add("d-none");
         if (confirmBtn) {
-            confirmBtn.disabled = true;
-            confirmBtn.innerHTML = `
-                <div class="spinner-border spinner-border-sm me-1" role="status"></div>
-                ${__t("Verifying...")}`;
+            globalThis.AmmonlyDom.setButtonBusy(confirmBtn, __t("Verifying..."));
         }
 
         try {
@@ -192,8 +189,10 @@
         }
 
         if (!codes || codes.length === 0) {
-            display.innerHTML = '<span class="text-secondary small">' +
-                __t("Backup codes have not been generated.") + '</span>';
+            const msg = __t("Backup codes have not been generated.");
+            globalThis.AmmonlyDom.setChildren(display, [
+                globalThis.AmmonlyDom.el("span", "text-secondary small", [msg]),
+            ]);
             return;
         }
 
@@ -203,7 +202,7 @@
             gridHtml += `<div class="col"><span class="badge bg-dark text-light p-2 w-100">${escaped}</span></div>`;
         });
         gridHtml += "</div>";
-        display.innerHTML = gridHtml;
+        globalThis.AmmonlyDom.setSanitizedHtml(display, gridHtml);
     }
 
     /**
@@ -228,8 +227,7 @@
             errorBox.textContent = "";
         }
         if (startBtn) {
-            startBtn.disabled = false;
-            startBtn.innerHTML = renderStartEnrollButtonHtml();
+            globalThis.AmmonlyDom.restoreButton(startBtn, buildStartEnrollBtnChildren());
         }
         if (confirmBtn) {
             confirmBtn.disabled = false;

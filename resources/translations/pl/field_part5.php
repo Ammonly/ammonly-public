@@ -56,4 +56,10 @@ return [
     'font_family' => 'Typografia / Krój pisma',
     'Header Variant' => 'Wariant nagłówka',
     'header_variant' => 'Wariant nagłówka',
+    'Enable Remote Password Change' => 'Włącz zdalną zmianę hasła',
+    'password_change_enabled' => 'Włącz zdalną zmianę hasła',
+    'Password Change API Integration' => 'Integracja API zmiany hasła',
+    'password_integration_id' => 'Integracja API zmiany hasła',
+    'Result Link' => 'Link do wyniku',
+    'result_url' => 'Link do wyniku',
 ];

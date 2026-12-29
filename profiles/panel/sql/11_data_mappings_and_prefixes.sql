@@ -6,25 +6,21 @@ SET NAMES utf8mb4;
 -- Declarative Document Conversion Rules (#1019) & Module Prefixes (#34) [Panel]
 -- ============================================================================
 
-INSERT INTO `p_core_module_records`
+INSERT INTO `t1_core_module_records`
 (`id`, `type`, `name`, `tier_id`, `tier`, `system_key`, `is_panel_managed`, `label`, `route_url`,
  `api_endpoint`, `icon_class`, `version`, `is_active`, `has_list`, `has_grid`, `default_view`,
  `description`, `table_name`, `table_alias`, `primary_key`, `allowed_hosts`, `created_by`, `owner`)
 VALUES
-(101, 'crud', 'knowledge_base', 3, 'crm', 'crm.knowledge_base', 0, 'Knowledge Base', '/knowledge-base',
+(101, 'crud', 'knowledge_base', 2, 'workspace', 'workspace.knowledge_base', 0, 'Knowledge Base', '/knowledge-base',
  '/api/v1/engine/knowledge_base/list', 'bi bi-journal-bookmark', '1.0.0', 1, 1, 1, 'list',
  'Internal and public troubleshooting articles and FAQ knowledge base',
- 'c_mod_knowledge_base_records', 'kb', 'id', '[]', 1, 1),
-(2101, 'crud', 'knowledge_base', 2, 'helpdesk', 'helpdesk.knowledge_base', 0, 'Knowledge Base', '/knowledge-base',
- '/api/v1/engine/knowledge_base/list', 'bi bi-journal-bookmark', '1.0.0', 1, 1, 1, 'list',
- 'Customer self-service FAQ, troubleshooting guides, and knowledge base articles',
- 'h_mod_knowledge_base_records', 'kb', 'id', '[]', 1, 1)
+ 't2_mod_knowledge_base_records', 'kb', 'id', '[]', 1, 1)
 ON DUPLICATE KEY UPDATE
     `label`      = VALUES(`label`),
     `route_url`  = VALUES(`route_url`),
     `table_name` = VALUES(`table_name`);
 
-INSERT INTO `p_core_data_mapping_records`
+INSERT INTO `t1_core_data_mapping_records`
 (`source_module_id`, `target_module_id`, `source_module_name`, `target_module_name`, `action_code`,
  `duplicate_guard_field`, `copy_inventory_items`, `default_target_values_json`, `source_post_update_json`,
  `mapping_name`, `mapping_rules`, `is_active`, `special_access`, `created_by`, `owner`)
@@ -204,8 +200,8 @@ ON DUPLICATE KEY UPDATE
     `mapping_rules`              = VALUES(`mapping_rules`),
     `is_active`                  = VALUES(`is_active`);
 
--- Seed all UIType 1005 & business module numbering prefixes in p_core_prefix_records
-INSERT IGNORE INTO `p_core_prefix_records`
+-- Seed all UIType 1005 & business module numbering prefixes in t1_core_prefix_records
+INSERT IGNORE INTO `t1_core_prefix_records`
 (`module_id`, `field_id`, `name`, `prefix`, `postfix`, `pattern`,
  `leading_zeros`, `start_number`, `current_number`, `step`,
  `reset_frequency`, `is_active`, `status`, `special_access`, `created_by`, `owner`)
@@ -247,8 +243,8 @@ SELECT
         ELSE '{PREFIX}{NUMBER}'
     END,
     5, 1, 1, 1, 'never', 1, 'active', 1, 1, 1
-FROM `p_core_field_records` f
-INNER JOIN `p_core_module_records` m ON m.`id` = f.`module_id`
+FROM `t1_core_field_records` f
+INNER JOIN `t1_core_module_records` m ON m.`id` = f.`module_id`
 WHERE f.`uitype_id` = 1005
    OR (m.`name` = 'project_tasks' AND f.`field_key` = 'internal_number')
    OR (m.`name` IN ('contacts', 'companies', 'partners', 'projects', 'project_stages', 'documents')

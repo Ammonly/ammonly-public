@@ -1,20 +1,27 @@
 /* For full copyright and license information, please see the LICENSE.md file. */
 
-.ai-copilot-drawer { width: min(460px, 100vw); max-width: 100vw; z-index: 1065; }
+.ai-copilot-drawer {
+    width: min(460px, 100vw);
+    max-width: 100vw;
+    z-index: 1065;
+    z-index: calc(var(--am-z-popover, 1060) + 5);
+}
 
-body:has(.offcanvas.show, .offcanvas.showing) :is(.engine-tabs-toolbar, .engine-breadcrumbs-bar) { z-index: 20; }
+body:has(.offcanvas.show, .offcanvas.showing) :is(.engine-tabs-toolbar, .engine-breadcrumbs-bar) {
+    z-index: var(--am-z-sticky, 20);
+}
 
 body.ai-workspace-split .offcanvas-backdrop { opacity: 0; pointer-events: none; }
 
 @media (max-width: 1199.98px) {
-    body.ai-workspace-split .modal-backdrop { z-index: 1070; }
-    body.ai-workspace-split .modal { z-index: 1075; }
-    body.ai-workspace-split .modal-backdrop.engine-r360-stacked-backdrop { z-index: 1080; }
+    body.ai-workspace-split .modal-backdrop { z-index: var(--am-z-floating, 1070); }
+    body.ai-workspace-split .modal { z-index: calc(var(--am-z-floating, 1070) + 5); }
+    body.ai-workspace-split .modal-backdrop.engine-r360-stacked-backdrop { z-index: var(--am-z-toast, 1080); }
     body.ai-workspace-split :is(
         .modal.engine-entity-relation-picker-modal,
         .modal.engine-r360-fields-customizer,
         .modal.engine-r360-block-settings-modal
-    ) { z-index: 1085; }
+    ) { z-index: calc(var(--am-z-toast, 1080) + 5); }
 }
 
 @media (min-width: 1200px) {
@@ -109,7 +116,7 @@ body.ai-workspace-split .offcanvas-backdrop { opacity: 0; pointer-events: none; 
 .ai-copilot-drop-overlay {
     position: absolute;
     inset: 0;
-    z-index: 5;
+    z-index: var(--am-z-raised, 5);
     border-radius: 0.875rem;
     background: #eff6ff;
     color: #1d4ed8;

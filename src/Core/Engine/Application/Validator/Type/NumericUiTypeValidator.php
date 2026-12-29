@@ -9,6 +9,7 @@ namespace App\Core\Engine\Application\Validator\Type;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Model\FieldMetadata;
+use App\Core\Engine\Domain\Model\UiTypeId;
 use Brick\Math\BigDecimal;
 use Exception;
 use Yiisoft\Validator\Rule\Integer;
@@ -42,12 +43,12 @@ final readonly class NumericUiTypeValidator
      */
     public function validate(FieldMetadata $field, mixed $value): ?string
     {
-        return match ($field->uitypeName) {
-            'integer_number', 'int', 'integer', 'id', '2001' => $this->validateInteger($field, $value),
-            'bigint_number', 'bigint', '2003'                => $this->validateBigInt($field, $value),
-            'decimal_number', 'decimal', '2002'              => $this->validateDecimal($field, $value),
-            'currency_amount', 'currency', '3001'            => $this->validateCurrency($field, $value),
-            'star_rating', 'rating', '9001'                  => $this->validateStarRating($field, $value),
+        return match (UiTypeId::tryFromSlugOrCode($field->uitypeName)) {
+            UiTypeId::IntegerNumber  => $this->validateInteger($field, $value),
+            UiTypeId::BigIntNumber   => $this->validateBigInt($field, $value),
+            UiTypeId::DecimalNumber  => $this->validateDecimal($field, $value),
+            UiTypeId::CurrencyAmount => $this->validateCurrency($field, $value),
+            UiTypeId::StarRating     => $this->validateStarRating($field, $value),
             default => null,
         };
     }

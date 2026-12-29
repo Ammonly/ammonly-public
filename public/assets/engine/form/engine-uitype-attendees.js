@@ -16,12 +16,7 @@
         else n.textContent = "";
     }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    const escapeHtml = (v) => String(v ?? "")
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;")
-        .replaceAll("'", "&#39;");
+    const dom = globalThis.AmmonlyDom;
     function syncAttendeesWidget(widget) {
         if (!widget) return;
         const hiddenInp = widget.querySelector(".engine-attendees-json");
@@ -67,9 +62,17 @@
         const name = (data.name || "").trim() || __t("Guest");
         const email = (data.email || "").trim();
         const initial = name.slice(0, 1).toUpperCase();
-        const emailHtml = email
-            ? `<span class="small text-secondary font-monospace text-truncate">${escapeHtml(email)}</span>`
-            : "";
+        const emailNode = email
+            ? dom.el("span", "small text-secondary font-monospace text-truncate", [email])
+            : null;
+        const mkPermCheck = (action, labelText, mbCls) => dom.el("label", `form-check form-check-sm ${mbCls}`, [
+            dom.el("input", {
+                type: "checkbox",
+                className: "form-check-input engine-perm-check",
+                dataset: { action },
+            }),
+            dom.el("span", "form-check-label small", [labelText]),
+        ]);
 
         const row = document.createElement("div");
         row.className = "engine-attendee-item card p-2 bg-body-tertiary border-0 shadow-none";
@@ -77,50 +80,47 @@
         row.dataset.name = name;
         row.dataset.email = email;
 
-        row.innerHTML = `
-            <div class="d-flex align-items-center justify-content-between gap-2">
-                <div class="d-flex align-items-center gap-2 overflow-hidden">
-                    <span class="avatar avatar-xs rounded-circle bg-primary-subtle text-primary flex-shrink-0">
-                        ${escapeHtml(initial)}
-                    </span>
-                    <div class="d-flex flex-column overflow-hidden">
-                        <span class="small fw-semibold text-truncate text-body">${escapeHtml(name)}</span>
-                        ${emailHtml}
-                    </div>
-                </div>
-                <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                    <div class="dropdown">
-                        <button type="button" class="btn btn-sm btn-ghost-secondary p-1"
-                                data-bs-toggle="dropdown" aria-expanded="false"
-                                title="${escapeHtml(__t("Permissions"))}"
-                                aria-label="${escapeHtml(__t("Permissions"))}">
-                            <i class="bi bi-shield-lock" aria-hidden="true"></i>
-                        </button>
-                        <div class="dropdown-menu dropdown-menu-end p-2" style="min-width: 170px;">
-                            <label class="form-check form-check-sm mb-1">
-                                <input type="checkbox" class="form-check-input engine-perm-check"
-                                       data-action="can_edit">
-                                <span class="form-check-label small">${__t("Edit")}</span>
-                            </label>
-                            <label class="form-check form-check-sm mb-1">
-                                <input type="checkbox" class="form-check-input engine-perm-check"
-                                       data-action="can_delete">
-                                <span class="form-check-label small">${__t("Delete")}</span>
-                            </label>
-                            <label class="form-check form-check-sm m-0">
-                                <input type="checkbox" class="form-check-input engine-perm-check"
-                                       data-action="can_invite">
-                                <span class="form-check-label small">${__t("Invite")}</span>
-                            </label>
-                        </div>
-                    </div>
-                    <button type="button" class="btn btn-sm btn-ghost-danger p-1 engine-remove-attendee-btn"
-                            title="${__t("Remove attendee")}" aria-label="${__t("Remove attendee")}">
-                        <i class="bi bi-x-lg" aria-hidden="true"></i>
-                    </button>
-                </div>
-            </div>
-        `;
+        dom.setChildren(row, [
+            dom.el("div", "d-flex align-items-center justify-content-between gap-2", [
+                dom.el("div", "d-flex align-items-center gap-2 overflow-hidden", [
+                    dom.el(
+                        "span",
+                        "avatar avatar-xs rounded-circle bg-primary-subtle text-primary flex-shrink-0",
+                        [initial]
+                    ),
+                    dom.el("div", "d-flex flex-column overflow-hidden", [
+                        dom.el("span", "small fw-semibold text-truncate text-body", [name]),
+                        emailNode,
+                    ]),
+                ]),
+                dom.el("div", "d-flex align-items-center gap-2 flex-shrink-0", [
+                    dom.el("div", "dropdown", [
+                        dom.el("button", {
+                            type: "button",
+                            className: "btn btn-sm btn-ghost-secondary p-1",
+                            "data-bs-toggle": "dropdown",
+                            "aria-expanded": "false",
+                            title: __t("Permissions"),
+                            "aria-label": __t("Permissions"),
+                        }, [dom.icon("bi bi-shield-lock")]),
+                        dom.el("div", {
+                            className: "dropdown-menu dropdown-menu-end p-2",
+                            style: "min-width: 170px;",
+                        }, [
+                            mkPermCheck("can_edit", __t("Edit"), "mb-1"),
+                            mkPermCheck("can_delete", __t("Delete"), "mb-1"),
+                            mkPermCheck("can_invite", __t("Invite"), "m-0"),
+                        ]),
+                    ]),
+                    dom.el("button", {
+                        type: "button",
+                        className: "btn btn-sm btn-ghost-danger p-1 engine-remove-attendee-btn",
+                        title: __t("Remove attendee"),
+                        "aria-label": __t("Remove attendee"),
+                    }, [dom.icon("bi bi-x-lg")]),
+                ]),
+            ]),
+        ]);
 
         listEl.appendChild(row);
         if (searchInp) searchInp.value = "";
@@ -230,21 +230,22 @@
                     const options = Array.isArray(data) ? data : (data.options || []);
 
                     if (options.length === 0) {
-                        menu.innerHTML = `<div class="p-2 text-secondary small fst-italic">No matches found</div>`;
+                        dom.setChildren(menu, [
+                            dom.el("div", "p-2 text-secondary small fst-italic", ["No matches found"]),
+                        ]);
                         menu.classList.remove("d-none");
                         return;
                     }
 
                     clearDomNode(menu);
                     options.forEach((opt) => {
-                        const optName = opt.label || opt.text || opt.name || `${__t("Contact #")}${opt.value}`;
-                        const optEmail = opt.email || "";
+                        const optName = String(opt.label || opt.text || opt.name || `${__t("Contact #")}${opt.value}`);
+                        const optEmail = String(opt.email || "");
                         const optId = opt.value || opt.id || 0;
                         const initial = optName.slice(0, 1).toUpperCase();
-                        const optEmailHtml = optEmail
-                            ? `<span class="text-secondary small font-monospace text-truncate">`
-                                + `${escapeHtml(optEmail)}</span>`
-                            : "";
+                        const optEmailNode = optEmail
+                            ? dom.el("span", "text-secondary small font-monospace text-truncate", [optEmail])
+                            : null;
 
                         const btn = document.createElement("button");
                         btn.type = "button";
@@ -253,15 +254,17 @@
                         btn.dataset.contactId = String(optId);
                         btn.dataset.name = optName;
                         btn.dataset.email = optEmail;
-                        btn.innerHTML = `
-                            <span class="avatar avatar-xs rounded-circle bg-primary-subtle text-primary flex-shrink-0">
-                                ${escapeHtml(initial)}
-                            </span>
-                            <div class="d-flex flex-column text-truncate">
-                                <span class="small fw-semibold text-truncate">${escapeHtml(optName)}</span>
-                                ${optEmailHtml}
-                            </div>
-                        `;
+                        dom.setChildren(btn, [
+                            dom.el(
+                                "span",
+                                "avatar avatar-xs rounded-circle bg-primary-subtle text-primary flex-shrink-0",
+                                [initial]
+                            ),
+                            dom.el("div", "d-flex flex-column text-truncate", [
+                                dom.el("span", "small fw-semibold text-truncate", [optName]),
+                                optEmailNode,
+                            ]),
+                        ]);
                         menu.appendChild(btn);
                     });
                     menu.classList.remove("d-none");

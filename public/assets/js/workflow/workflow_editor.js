@@ -308,7 +308,7 @@
             notify("danger", __t("Cannot save workflow graph because the active graph failed to load."));
             return;
         }
-        const csrfToken = document.querySelector?.('meta[name="csrf-token"]')?.getAttribute("content") || "";
+        const csrfToken = globalThis.AmmonlyApiClient?.getCsrfToken?.() || "";
         const btnSave = document.getElementById("btn-wf-save-graph");
         const origLabel = (btnSave?.textContent || "").trim() || __t("Save diagram");
         if (btnSave) {

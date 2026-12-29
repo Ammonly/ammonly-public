@@ -8,47 +8,54 @@ namespace App\Core\RecordWidget\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\RecordWidget\Domain\Repository\RecordTimelineQueryRepositoryInterface;
+use App\Core\RecordWidget\Infrastructure\Repository\SqlRecordTimelineQueryRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
-use PDOException;
 
 /**
- * Aggregates a unified 360-degree chronological stream (`comments`, `calendar`, `checklist`,
- * `emails`, `audit`) strictly within the active tier with fail-closed CBAC (`canView` + `canRecord`)
- * and Helpdesk `company_id` isolation across every source.
- *
- * @package App\Core\RecordWidget\Application\Service
+ * Aggregates a unified 360-degree chronological stream strictly within the active tier
+ * with fail-closed CBAC (`canView` + `canRecord`) and company isolation across every source.
  */
 final readonly class RecordTimelineAggregatorService
 {
     public const array DEFAULT_SOURCES = ['comments', 'calendar', 'checklist', 'emails', 'documents', 'audit'];
-    private const string SQL_FROM = 'FROM ';
     private const string MOD_AUDIT = 'logs_audit_update';
 
     private string $defaultPrefix;
+    private ?PDO $pdo;
+    private ?RecordTimelineQueryRepositoryInterface $queryRepository;
     private RecordTimelineSecurityFilter $securityFilter;
     private RecordTimelineSourceLoader $sourceLoader;
 
     public function __construct(
-        private ?PDO $pdo = null,
+        PDO|RecordTimelineQueryRepositoryInterface|null $pdo = null,
         ?string $defaultPrefix = null,
         private ?PermissionGuard $guard = null,
         ?RecordTimelineSecurityFilter $securityFilter = null,
         ?RecordTimelineSourceLoader $sourceLoader = null,
+        ?RecordTimelineQueryRepositoryInterface $queryRepository = null,
     ) {
+        $this->pdo = $pdo instanceof PDO ? $pdo : null;
+        $this->queryRepository = $queryRepository ?? (
+            $pdo instanceof PDO ? new SqlRecordTimelineQueryRepository($pdo) : $pdo
+        );
         $this->defaultPrefix = TierPrefixResolver::explicitOrActive($defaultPrefix);
         $this->securityFilter = $securityFilter ?? new RecordTimelineSecurityFilter();
-        $this->sourceLoader = $sourceLoader ?? new RecordTimelineSourceLoader($pdo, $this->securityFilter);
+        $this->sourceLoader = $sourceLoader ?? new RecordTimelineSourceLoader(
+            $this->pdo,
+            $this->securityFilter,
+            queryRepository: $this->queryRepository
+        );
     }
 
-    /**
-     * Fetches the underlying PDO handle if configured (used by read-state annotators in the same tier).
-     */
+    /** Fetches the underlying PDO handle if configured (used by read-state annotators in the same tier). */
     public function getPdo(): ?PDO
     {
         return $this->pdo;
@@ -56,14 +63,17 @@ final readonly class RecordTimelineAggregatorService
 
     public function withGuard(PermissionGuard $guard): self
     {
-        return new self($this->pdo, $this->defaultPrefix, $guard, $this->securityFilter, $this->sourceLoader);
+        return new self(
+            $this->pdo,
+            $this->defaultPrefix,
+            $guard,
+            $this->securityFilter,
+            $this->sourceLoader,
+            $this->queryRepository
+        );
     }
 
-    /**
-     * Resolves and fetches the parent record row strictly from the active tier.
-     *
-     * @return array<string, mixed>|null
-     */
+    /** Resolves and fetches the parent record row strictly from the active tier. @return array<string, mixed>|null */
     public function findModuleRecord(string $moduleName, int $recordId, ?string $tablePrefix = null): ?array
     {
         $mod = strtolower(trim($moduleName));
@@ -72,8 +82,11 @@ final readonly class RecordTimelineAggregatorService
         }
         $prefix = $this->resolveActivePrefix($tablePrefix);
         $table = $this->resolveModuleRecordTable($prefix, $mod);
+        $cols = $table !== null ? array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, $table)) : [];
 
-        return $table !== null ? SqlTableSchemaHelper::fetchRecordById($this->pdo, $table, $recordId) : null;
+        return ($table !== null && $cols !== [])
+            ? (new RecordSecurityRowReader())->fetch($this->pdo, $table, $recordId, $cols)
+            : null;
     }
 
     /**
@@ -306,46 +319,37 @@ final readonly class RecordTimelineAggregatorService
             $entries
         ))));
         $usrTable = $this->findTierTable($prefix . 'mod_users_records');
-        if ($ids === [] || $usrTable === null || $this->pdo === null || $this->guard === null) {
+        if (
+            $ids === []
+            || $usrTable === null
+            || $this->pdo === null
+            || $this->queryRepository === null
+            || $this->guard === null
+        ) {
             return [];
         }
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $usrTable);
         $params = [];
-        $placeholders = [];
-        foreach ($ids as $idx => $id) {
-            $ph = ':au_' . $idx;
-            $placeholders[] = $ph;
-            $params[$ph] = $id;
-        }
         $hdSuffix = $this->securityFilter->buildHelpdeskCompanySuffix(
-            $prefix, $cols, 'users', $context, $this->guard, $params
+            $prefix,
+            $cols,
+            'users',
+            $context,
+            $this->guard,
+            $params
         );
         if ($hdSuffix === null) {
             return [];
         }
-        $inSql = implode(', ', $placeholders);
-        $sql = 'SELECT `id`, `first_name`, `last_name`, `username` ' . self::SQL_FROM
-             . SqlIdentifierValidator::quote($usrTable) . " WHERE `id` IN ({$inSql}){$hdSuffix}";
-        $map = [];
-        foreach ($this->safeFetchAll($sql, $params) as $r) {
-            $uname = trim((string) ($r['username'] ?? ''));
-            $full = trim(((string) ($r['first_name'] ?? '')) . ' ' . ((string) ($r['last_name'] ?? '')));
-            $map[(int) $r['id']] = ['name' => $full !== '' ? $full : $uname, 'username' => $uname];
-        }
 
-        return $map;
+        return $this->queryRepository->findAuthorIdentities($usrTable, $ids, $hdSuffix, $params);
     }
 
     private function resolveModuleRecordTable(string $prefix, string $mod): ?string
     {
         $coreTable = $this->findTierTable($prefix . 'core_module_records');
-        if ($coreTable !== null && $this->pdo !== null) {
-            $rows = $this->safeFetchAll(
-                'SELECT `table_name` ' . self::SQL_FROM . SqlIdentifierValidator::quote($coreTable)
-                . ' WHERE `name` = :m AND `special_access` = 1 LIMIT 1',
-                [':m' => $mod]
-            );
-            $mapped = isset($rows[0]['table_name']) ? trim((string) $rows[0]['table_name']) : '';
+        if ($coreTable !== null && $this->queryRepository !== null) {
+            $mapped = $this->queryRepository->findActiveModuleTableName($coreTable, $mod);
             if ($mapped !== '' && str_starts_with($mapped, $prefix) && $this->findTierTable($mapped) !== null) {
                 return $mapped;
             }
@@ -358,19 +362,6 @@ final readonly class RecordTimelineAggregatorService
     {
         return ($this->pdo !== null && SqlIdentifierValidator::isValid($tableName)
             && SqlTableSchemaHelper::getTableColumns($this->pdo, $tableName) !== []) ? $tableName : null;
-    }
-
-    /** @param array<int|string, mixed> $params @return list<array<string, mixed>> */
-    private function safeFetchAll(string $sql, array $params): array
-    {
-        try {
-            $stmt = $this->pdo?->prepare($sql);
-            $stmt?->execute($params);
-            return $stmt !== null ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
-        } catch (PDOException $e) {
-            error_log('[RecordTimelineAggregatorService] ' . $e->getMessage());
-            return [];
-        }
     }
 
     private function resolveActivePrefix(?string $tablePrefix): string

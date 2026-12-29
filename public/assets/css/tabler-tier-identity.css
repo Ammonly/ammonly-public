@@ -99,7 +99,7 @@ html:not([data-theme="wcag"]) .page-header-topbar {
     backdrop-filter: blur(12px);
     border-bottom: 1px solid var(--am-shell-border);
     box-shadow: inset 0 2px 0 0 var(--am-tier-accent);
-    z-index: 1020;
+    z-index: var(--am-z-sticky-nav);
 }
 html[data-shell-header="solid"]:not([data-theme="wcag"]) .page-header-topbar,
 html[data-shell-header="bordered"]:not([data-theme="wcag"]) .page-header-topbar {
@@ -343,13 +343,6 @@ body.sidebar-collapsed .sidebar-brand-logo { max-width: 32px; height: 26px; }
     background: var(--am-tier-accent-soft);
     border-bottom: 1px solid var(--am-tier-accent-border);
     font-size: 0.85rem;
-}
-.engine-footer-bar {
-    margin-top: auto;
-    padding: 0.625rem 0.25rem;
-    border-top: 1px solid var(--am-shell-border);
-    font-size: 0.78rem;
-    color: var(--tblr-secondary);
 }
 @media (max-width: 1199.98px) {
     .auth-topbar__plugins { flex-wrap: wrap; justify-content: center; }

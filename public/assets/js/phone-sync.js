@@ -28,9 +28,15 @@
         navigator.clipboard
             .writeText(url)
             .then(() => {
-                btn.innerHTML = `<i class="bi bi-check text-success me-1"></i>${__t("Copied")}`;
+                globalThis.AmmonlyDom.setChildren(btn, [
+                    globalThis.AmmonlyDom.icon("bi bi-check text-success me-1"),
+                    __t("Copied"),
+                ]);
                 setTimeout(() => {
-                    btn.innerHTML = `<i class="bi bi-copy me-1"></i>${__t("Copy link")}`;
+                    globalThis.AmmonlyDom.setChildren(btn, [
+                        globalThis.AmmonlyDom.icon("bi bi-copy me-1"),
+                        __t("Copy link"),
+                    ]);
                 }, 1500);
             })
             .catch((err) => {
@@ -143,8 +149,11 @@
         try {
             const response = await globalThis.AmmonlyApiClient.raw("/api/v1/dav/devices");
             if (!response.ok) {
-                container.innerHTML = '<div class="alert alert-danger">' + __t("Error while loading device list.") +
-                    '</div>';
+                globalThis.AmmonlyDom.emptyState(container, {
+                    variant: "danger",
+                    className: "",
+                    message: __t("Error while loading device list."),
+                });
                 return;
             }
 
@@ -152,20 +161,23 @@
             const devices = Array.isArray(json.data) ? json.data : [];
 
             if (devices.length === 0) {
-                container.innerHTML = `
+                globalThis.AmmonlyDom.setSanitizedHtml(container, `
                     <div class="card bg-dark-subtle border-secondary p-4 text-center">
-                        <i class="bi bi-phone text-secondary fs-1 mb-2"></i>
-                        <h4 class="text-white mb-1">${__t("No connected smartphones")}</h4>
+                        <i class="bi bi-phone text-secondary fs-1 mb-2" aria-hidden="true"></i>
+                        <h4 class="text-white mb-1">${escapeHtml(__t("No connected smartphones"))}</h4>
                         <p class="text-secondary small mb-3">
-                            ${__t("You can connect your phone or tablet to synchronize contacts and calendar.")}
+                            ${escapeHtml(
+                                __t("You can connect your phone or tablet to synchronize contacts and calendar.")
+                            )}
                         </p>
                         <div>
                             <button type="button" class="btn btn-primary btn-sm" id="btn-empty-add-device">
-                                <i class="bi bi-qr-code-scan me-1"></i> ${__t("Connect first device")}
+                                <i class="bi bi-qr-code-scan me-1" aria-hidden="true"></i>
+                                ${escapeHtml(__t("Connect first device"))}
                             </button>
                         </div>
                     </div>
-                `;
+                `);
                 document.getElementById("btn-empty-add-device")?.addEventListener("click", () => {
                     const newTab = document.getElementById("tab-devices-new");
                     if (newTab && typeof bootstrap !== "undefined" && bootstrap.Tab) {
@@ -175,7 +187,7 @@
                 return;
             }
 
-            container.innerHTML = buildDeviceCardsHtml(devices);
+            globalThis.AmmonlyDom.setSanitizedHtml(container, buildDeviceCardsHtml(devices));
             container.querySelectorAll(".btn-delete-device").forEach((btn) => {
                 btn.addEventListener("click", function () {
                     const deviceId = Number.parseInt(this.dataset.id || "0", 10);
@@ -185,8 +197,11 @@
             });
         } catch (e) {
             console.error("Error loading paired DAV devices:", e);
-            container.innerHTML = '<div class="alert alert-danger">' +
-                __t("Network error while fetching device list.") + '</div>';
+            globalThis.AmmonlyDom.emptyState(container, {
+                variant: "danger",
+                className: "",
+                message: __t("Network error while fetching device list."),
+            });
         }
     }
 
@@ -218,7 +233,7 @@
 
         const qrContainer = document.getElementById("sync-qr-svg-container");
         if (qrContainer) {
-            qrContainer.innerHTML = renderQrSvg(device.setup_url, 180);
+            globalThis.AmmonlyDom.setSanitizedHtml(qrContainer, renderQrSvg(device.setup_url, 180));
         }
 
         if (nameInput) {
@@ -238,9 +253,7 @@
         const deviceTypee = typeSelect?.value || "ios";
 
         if (btnGenerate) {
-            btnGenerate.disabled = true;
-            btnGenerate.innerHTML =
-                '<span class="spinner-border spinner-border-sm me-1"></span> ' + __t("Generating connection...");
+            globalThis.AmmonlyDom.setButtonBusy(btnGenerate, __t("Generating connection..."));
         }
 
         try {
@@ -264,8 +277,10 @@
             notifyToast("danger", __t("Server connection error."));
         } finally {
             if (btnGenerate) {
-                btnGenerate.disabled = false;
-                btnGenerate.innerHTML = '<i class="bi bi-qr-code me-1"></i> ' + __t("Generate QR code and connection");
+                globalThis.AmmonlyDom.restoreButton(btnGenerate, [
+                    globalThis.AmmonlyDom.icon("bi bi-qr-code me-1"),
+                    " " + __t("Generate QR code and connection"),
+                ]);
             }
         }
     }

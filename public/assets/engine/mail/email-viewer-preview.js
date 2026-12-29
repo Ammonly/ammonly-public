@@ -53,19 +53,24 @@
      * @param {HTMLElement} btn Button element clicked.
      */
     function showCopyFeedback(btn) {
-        const originalHtml = btn.innerHTML;
+        const dom = globalThis.AmmonlyDom;
+        const savedNodes = btn.childNodes
+            ? Array.from(btn.childNodes).map((n) => (typeof n.cloneNode === "function" ? n.cloneNode(true) : n))
+            : null;
+        const savedText = btn.textContent || "";
         btn.classList.add("is-copied");
         const copiedText = typeof global.AmmonlyI18n?.t === "function"
             ? global.AmmonlyI18n.t("common.copied", "Copied!")
             : "Copied!";
-        btn.innerHTML = '<i class="bi bi-check2 me-1" aria-hidden="true"></i>';
-        const span = document.createElement("span");
-        span.textContent = copiedText;
-        btn.appendChild(span);
+        dom.setChildren(btn, [dom.icon("bi bi-check2 me-1"), dom.el("span", "", [copiedText])]);
 
         global.setTimeout(() => {
             btn.classList.remove("is-copied");
-            btn.innerHTML = originalHtml;
+            if (savedNodes && savedNodes.length > 0) {
+                dom.setChildren(btn, savedNodes);
+            } else {
+                dom.setText(btn, savedText);
+            }
         }, 2000);
     }
 

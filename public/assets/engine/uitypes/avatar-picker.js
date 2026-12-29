@@ -7,17 +7,9 @@
 "use strict";
 
 (function (root) {
-    function clearDomNode(n) {
-        if (!n) return;
-        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
-        else if (n.replaceChildren) n.replaceChildren();
-        else n.textContent = "";
-    }
+    const dom = globalThis.AmmonlyDom;
+    const clearDomNode = (n) => { if (n) dom.clear(n); };
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    const escapeHtml = (v) => String(v ?? "")
-        .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
-
     const SQL_PREFIX_RE = /^[a-z]+_$/i;
     const boundStackedModals = new WeakSet();
     const state = {
@@ -26,9 +18,7 @@
     };
 
     function resolveTierApiPrefix() {
-        const raw = typeof globalThis.AmmonlyUtils?.resolveBasePath === "function"
-            ? globalThis.AmmonlyUtils.resolveBasePath()
-            : (document.body?.dataset?.basePath ?? "");
+        const raw = globalThis.AmmonlyUtils.resolveBasePath();
         const trimmed = String(raw ?? "").trim();
         const slug = (SQL_PREFIX_RE.test(trimmed) ? "" : trimmed).split("/").filter(Boolean).join("/");
         return slug ? `/api/v1/${slug}` : "/api/v1";
@@ -201,7 +191,7 @@
             item.classList.add("is-taken");
             item.title = __t("Avatar already used by another user");
             const badge = Object.assign(document.createElement("span"), { className: "avatar-taken-badge" });
-            badge.innerHTML = `<i class="bi bi-lock-fill" aria-hidden="true"></i> ${escapeHtml(__t("In use"))}`;
+            dom.setChildren(badge, [dom.icon("bi bi-lock-fill"), ` ${__t("In use")}`]);
             item.appendChild(badge);
         } else {
             item.setAttribute("role", "button");
@@ -232,9 +222,15 @@
         const label = document.getElementById("modal-active-selection-label");
         const applyBtn = document.getElementById("btn-apply-avatar-selection");
         if (thumb) {
-            thumb.innerHTML = safeUrl
-                ? `<img src="${escapeHtml(safeUrl)}" class="rounded-circle w-100 h-100 object-fit-cover" alt="">`
-                : '<i class="bi bi-person text-secondary"></i>';
+            dom.setChildren(thumb, [
+                safeUrl
+                    ? dom.el("img", {
+                        src: safeUrl,
+                        className: "rounded-circle w-100 h-100 object-fit-cover",
+                        alt: "",
+                    })
+                    : dom.icon("bi bi-person text-secondary"),
+            ]);
         }
         if (label) {
             const fileName = safeUrl ? (safeUrl.split("/").pop() || __t("Selected avatar")) : "";
@@ -256,12 +252,8 @@
         const cat = document.querySelector(".avatar-cat-btn.active")?.dataset?.category || "all";
         const styles = ["animals", "wildlife", "mascots", "bottts", "logos"];
         const targetStyle = cat !== "all" && styles.includes(cat) ? cat : pickRandomStyle(styles);
-        const origHtml = genBtn.innerHTML;
-        genBtn.disabled = true;
-        const labelHtml = escapeHtml(__t("Generating..."));
-        genBtn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>${labelHtml}`;
+        dom.setButtonBusy(genBtn, __t("Generating..."));
         const csrfToken = globalThis.AmmonlyApiClient?.getCsrfToken?.()
-            || document.querySelector('meta[name="csrf-token"]')?.content
             || document.querySelector('input[name="_csrf"]')?.value || "";
 
         const body = { style: targetStyle };
@@ -277,8 +269,7 @@
         })
             .then((res) => res.json())
             .then((data) => {
-                genBtn.disabled = false;
-                genBtn.innerHTML = origHtml;
+                dom.restoreButton(genBtn);
                 const newUrl = sanitizeAvatarUrl(data?.data?.avatar_url || data?.avatar_url);
                 const grid = newUrl ? document.getElementById("avatar-catalog-grid") : null;
                 if (grid) {
@@ -289,7 +280,7 @@
                     applyGridFilter();
                 }
             })
-            .catch(() => { genBtn.disabled = false; genBtn.innerHTML = origHtml; });
+            .catch(() => dom.restoreButton(genBtn));
     }
 
     function setupDelegatedModalControls() {
@@ -348,9 +339,14 @@
             else displayInput.textContent = fileName;
         }
         if (thumbWrapper) {
-            thumbWrapper.innerHTML = `<img src="${escapeHtml(safeUrl)}" `
-                + `id="avatar-preview-img-${escapeHtml(state.fieldKey)}" `
-                + 'class="rounded-circle w-100 h-100 object-fit-cover engine-avatar-input-img" alt="Avatar">';
+            dom.setChildren(thumbWrapper, [
+                dom.el("img", {
+                    src: safeUrl,
+                    id: `avatar-preview-img-${state.fieldKey}`,
+                    className: "rounded-circle w-100 h-100 object-fit-cover engine-avatar-input-img",
+                    alt: "Avatar",
+                }),
+            ]);
             const zoomBtn = thumbWrapper.closest?.(".btn-zoom-avatar");
             if (zoomBtn) zoomBtn.dataset.avatarUrl = safeUrl;
         }
@@ -371,15 +367,19 @@
                 hiddenInput.dispatchEvent(new Event("change", { bubbles: true }));
             }
             if (displayInput) {
-                const ph = escapeHtml(__t("Select avatar or upload photo..."));
                 if ("value" in displayInput) displayInput.value = "";
-                else displayInput.innerHTML = `<span class="text-secondary opacity-75">${ph}</span>`;
+                else dom.setChildren(displayInput, [
+                    dom.el("span", "text-secondary opacity-75", [__t("Select avatar or upload photo...")]),
+                ]);
             }
             if (thumbWrapper) {
-                thumbWrapper.innerHTML = `<span id="avatar-placeholder-${escapeHtml(key)}" `
-                    + 'class="engine-avatar-input-placeholder rounded-circle d-inline-flex '
-                    + 'align-items-center justify-content-center">'
-                    + '<i class="bi bi-person text-secondary engine-avatar-placeholder-icon"></i></span>';
+                dom.setChildren(thumbWrapper, [
+                    dom.el("span", {
+                        id: `avatar-placeholder-${key}`,
+                        className: "engine-avatar-input-placeholder rounded-circle d-inline-flex "
+                            + "align-items-center justify-content-center",
+                    }, [dom.icon("bi bi-person text-secondary engine-avatar-placeholder-icon")]),
+                ]);
                 const zoomBtn = thumbWrapper.closest?.(".btn-zoom-avatar");
                 if (zoomBtn) zoomBtn.dataset.avatarUrl = "";
             }

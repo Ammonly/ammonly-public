@@ -16,6 +16,7 @@ use App\Core\Engine\Application\Transformer\PolymorphicRelationTransformer;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineIdentityAndValidationRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Service\TierRegistry;
@@ -176,15 +177,10 @@ final readonly class RelationTargetAccessValidator
     {
         $modTable = $prefix . 'core_module_records';
         if (SqlTableSchemaHelper::tableExists($this->pdo, $modTable)) {
-            $quoted = SqlIdentifierValidator::quote($modTable);
-            $stmt = $this->pdo->prepare(
-                "SELECT `table_name`, `primary_key` FROM {$quoted} WHERE `name` = :n LIMIT 1"
-            );
-            $stmt->execute([':n' => $moduleName]);
-            $row = $stmt->fetch(PDO::FETCH_ASSOC);
-            if (is_array($row) && !empty($row['table_name'])) {
-                $pk = !empty($row['primary_key']) ? trim((string) $row['primary_key']) : 'id';
-                return [trim((string) $row['table_name']), $pk];
+            $row = (new SqlEngineIdentityAndValidationRepository($this->pdo))
+                ->findModuleTableMetadata($modTable, $moduleName);
+            if ($row !== null && $row['table_name'] !== null && $row['table_name'] !== '') {
+                return [$row['table_name'], $row['primary_key']];
             }
         }
 

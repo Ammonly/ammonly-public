@@ -17,7 +17,7 @@ use App\Core\Engine\Domain\Model\RecordTabDescriptor;
  * Module Extension Tab Catalog.
  *
  * Resolves standard and domain-specific extension tabs using registered providers and declarative
- * module capabilities (`inventory_lines`, `related_activities`, `audit_timeline`) normalized via
+ * module capabilities (`line_items`, `related_activities`, `audit_timeline`) normalized via
  * `RecordTabDescriptor`.
  *
  * @package App\Core\Engine\Domain\Model\Support
@@ -54,20 +54,20 @@ final class ModuleExtensionTabCatalog
      *
      * @param string $name         Module machine name.
      * @param string $type         Module type (crud|dynamic).
-     * @param bool   $hasInventory Whether inventory items are supported.
+     * @param bool   $hasLineItems Whether inventory items are supported.
      * @return array<int, array<string, mixed>> Extension tabs list.
      */
-    public function resolveTabs(string $name, string $type, bool $hasInventory = false): array
+    public function resolveTabs(string $name, string $type, bool $hasLineItems = false): array
     {
         $extensionTabs = [];
 
-        if ($hasInventory || ModuleMetadata::matchesBootstrapCapability($name, 'inventory_lines')) {
+        if ($hasLineItems || ModuleMetadata::matchesBootstrapCapability($name, 'line_items')) {
             $extensionTabs[] = [
                 'id'                  => 'inventory_items',
                 'label'               => 'Items',
                 'category'            => 'app',
                 'icon'                => 'bi bi-table',
-                'partial'             => 'engine/partials/inventory_table_tab.twig',
+                'partial'             => 'engine/partials/line_items_table_tab.twig',
                 'has_add'             => true,
                 'add_title'           => 'Add Item',
                 'views'               => ['detail', 'edit', 'create'],
@@ -98,16 +98,16 @@ final class ModuleExtensionTabCatalog
         /** @var list<string> $candidateClasses */
         $candidateClasses = [
             CoreSystemExtensionTabProvider::class,
-            'App\\Modules\\Admin\\Administrator\\Domain\\Extension\\AdministratorExtensionTabProvider',
-            'App\\Modules\\Pdf\\Domain\\Extension\\PdfExtensionTabProvider',
-            'App\\Modules\\Projects\\Domain\\Extension\\ProjectsExtensionTabProvider',
-            'App\\Modules\\Documents\\Domain\\Extension\\DocumentsExtensionTabProvider',
-            'App\\Modules\\Structure\\Domain\\Extension\\StructureExtensionTabProvider',
-            'App\\Modules\\User\\Domain\\Extension\\UserExtensionTabProvider',
-            'App\\Modules\\User\\Inquiries\\Domain\\Extension\\InquiriesExtensionTabProvider',
-            'App\\Modules\\Mail\\Domain\\Extension\\MailExtensionTabProvider',
-            'App\\Modules\\Admin\\SyncProfiles\\Domain\\Extension\\SyncProfileExtensionTabProvider',
-            'App\\Modules\\Admin\\LayoutWidgets\\Domain\\Extension\\CmsStudioExtensionTabProvider',
+            'App\\Modules\\Panel\\Identity\\Administrator\\Domain\\Extension\\AdministratorExtensionTabProvider',
+            'App\\Modules\\Panel\\System\\Pdf\\Domain\\Extension\\PdfExtensionTabProvider',
+            'App\\Modules\\Workspace\\Projects\\Projects\\Domain\\Extension\\ProjectsExtensionTabProvider',
+            'App\\Modules\\Workspace\\Desk\\Documents\\Domain\\Extension\\DocumentsExtensionTabProvider',
+            'App\\Modules\\Panel\\Identity\\Structure\\Domain\\Extension\\StructureExtensionTabProvider',
+            'App\\Modules\\Workspace\\Start\\Users\\Domain\\Extension\\UserExtensionTabProvider',
+            'App\\Modules\\Workspace\\Marketing\\Inquiries\\Domain\\Extension\\InquiriesExtensionTabProvider',
+            'App\\Modules\\Workspace\\Desk\\Emails\\Domain\\Extension\\MailExtensionTabProvider',
+            'App\\Modules\\Panel\\Automation\\SyncProfiles\\Domain\\Extension\\SyncProfileExtensionTabProvider',
+            'App\\Modules\\Panel\\System\\LayoutWidgets\\Domain\\Extension\\CmsStudioExtensionTabProvider',
             'App\\Core\\Sync\\Domain\\Extension\\RecordSyncAuditExtensionTabProvider',
         ];
 

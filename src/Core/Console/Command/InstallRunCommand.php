@@ -34,16 +34,16 @@ final class InstallRunCommand extends Command
     protected function configure(): void
     {
         $this->setDescription('Executes CLI database installation, schema deployment, and pre-flight checks.')
-            ->addOption('default', null, InputOption::VALUE_NONE, 'Install all 4 tiers in production mode.')
-            ->addOption('agent', null, InputOption::VALUE_NONE, 'Install all 4 tiers in isolated test/agent mode.')
-            ->addOption('tier', 'p', InputOption::VALUE_REQUIRED, 'Install a single tier (panel, helpdesk, crm, shop).')
+            ->addOption('default', null, InputOption::VALUE_NONE, 'Install all 3 tiers in production mode.')
+            ->addOption('agent', null, InputOption::VALUE_NONE, 'Install all 3 tiers in isolated test/agent mode.')
+            ->addOption('tier', 'p', InputOption::VALUE_REQUIRED, 'Install a single tier (panel, workspace, cms).')
             ->addOption('email', null, InputOption::VALUE_REQUIRED, 'Initial Panel administrator email login.')
             ->addOption('pass', null, InputOption::VALUE_REQUIRED, 'Initial Panel administrator password.')
             ->addOption('db', 'd', InputOption::VALUE_REQUIRED, 'Target database name (default: ammonly_dev).')
             ->addOption('with-optional', 'o', InputOption::VALUE_NONE, 'Import optional reference dictionaries.')
             ->addOption('force', 'f', InputOption::VALUE_NONE, 'Force clean schema recreation.')
             ->addOption('check', null, InputOption::VALUE_NONE, 'Run pre-flight system requirements diagnostics.')
-            ->addOption('all', null, InputOption::VALUE_NONE, 'Alias for full 4-tier reinstallation reset.');
+            ->addOption('all', null, InputOption::VALUE_NONE, 'Alias for full 3-tier reinstallation reset.');
     }
 
     /** {@inheritdoc} */

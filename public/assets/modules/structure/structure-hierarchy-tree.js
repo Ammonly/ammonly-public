@@ -20,15 +20,9 @@
     };
 
     const state = {
-        moduleName: "system_structure",
-        chart: null,
-        rawRoots: [],
-        totalUnits: 0,
-        orient: "TB",
-        defaultDepth: 3,
-        searchQuery: "",
-        initialized: false,
-        resizeBound: false,
+        moduleName: "system_structure", chart: null, rawRoots: [], totalUnits: 0,
+        orient: "TB", defaultDepth: 3, searchQuery: "", initialized: false, resizeBound: false,
+        resizeObs: null, themeObs: null,
         i18n: { type: "Type", city: "City", users: "Users", group: "Ammonly Group", open_hint: "", types: {} }
     };
 
@@ -118,12 +112,8 @@
         const hasChildren = children.length > 0;
 
         return {
-            name: locName,
-            value: Number(node.id || 0),
-            unitData: node,
-            childCount: children.length,
-            isMatch: isDirectMatch,
-            hasMatchingChild,
+            name: locName, value: Number(node.id || 0), unitData: node, childCount: children.length,
+            isMatch: isDirectMatch, hasMatchingChild,
             collapsed: isHierarchyNodeCollapsed(
                 q, isDirectMatch, hasMatchingChild, depth, maxExpandedDepth, hasChildren
             ),
@@ -143,15 +133,11 @@
         if (roots.length === 1) return [toEChartsNode(roots[0], 0, maxExpandedDepth)];
         const groupTitle = state.i18n.group || "Ammonly Group";
         return [{
-            name: groupTitle,
-            value: 0,
+            name: groupTitle, value: 0, collapsed: false, symbol: "roundRect", symbolSize: [24, 24],
             unitData: {
                 id: 0, name: groupTitle, code: "GROUP", structure_type: "headquarters",
                 structure_type_label: translateType("headquarters", "Headquarters"), assigned_users_count: 0
             },
-            collapsed: false,
-            symbol: "roundRect",
-            symbolSize: [24, 24],
             itemStyle: {
                 color: TYPE_PALETTE.headquarters.bg, borderColor: TYPE_PALETTE.headquarters.border, borderWidth: 2
             },
@@ -197,16 +183,11 @@
 
     function buildLabelConfig(dark, isVertical, theme) {
         return {
-            position: isVertical ? "top" : "left",
-            verticalAlign: "middle",
-            align: isVertical ? "center" : "right",
-            distance: 8,
-            backgroundColor: theme.bg,
-            borderColor: theme.border,
-            borderWidth: theme.borderWidth,
-            borderRadius: theme.radius,
-            padding: [6, 10],
-            formatter: formatNodeLabel,
+            position: isVertical ? "top" : "left", verticalAlign: "middle",
+            align: isVertical ? "center" : "right", distance: 8,
+            backgroundColor: theme.bg, borderColor: theme.border,
+            borderWidth: theme.borderWidth, borderRadius: theme.radius,
+            padding: [6, 10], formatter: formatNodeLabel,
             rich: {
                 title: { fontSize: 12, fontWeight: 600, color: theme.title, lineHeight: 18, align: "center" },
                 matchTitle: { fontSize: 12, fontWeight: 700, color: theme.match, lineHeight: 18, align: "center" },
@@ -309,11 +290,7 @@
             const rawUrl = "/api/v1/structure/tree";
             const url = globalThis.AmmonlyUtils?.prefixPath?.(rawUrl) || rawUrl;
             const response = await globalThis.AmmonlyApiClient.raw(url, {
-                headers: {
-                    Accept: "application/json",
-                    "X-Requested-With": "XMLHttpRequest",
-                    ...(tier ? { "X-Admin-Tier": tier } : {}),
-                }
+                accept: "application/json", tier,
             });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const payload = await response.json();
@@ -368,17 +345,33 @@
             globalThis.addEventListener("resize", () => state.chart?.resize());
             const canvas = document.getElementById("structure-echarts-canvas");
             if (canvas && typeof ResizeObserver === "function") {
-                new ResizeObserver(() => state.chart?.resize()).observe(canvas);
+                state.resizeObs?.disconnect();
+                state.resizeObs = new ResizeObserver(() => state.chart?.resize());
+                state.resizeObs.observe(canvas);
             }
             if (typeof MutationObserver === "function" && document.documentElement) {
-                new MutationObserver(() => {
+                state.themeObs?.disconnect();
+                state.themeObs = new MutationObserver(() => {
                     if (state.rawRoots.length > 0) renderChart(state.defaultDepth);
-                }).observe(document.documentElement, {
+                });
+                state.themeObs.observe(document.documentElement, {
                     attributes: true, attributeFilter: ["data-bs-theme", "data-theme"]
                 });
             }
         }
     }
+
+    document.addEventListener?.("htmx:beforeCleanupElement", (event) => {
+        const elt = event?.detail?.elt || event?.target;
+        if (elt && (elt.id === "structure-echarts-canvas" || elt.querySelector?.("#structure-echarts-canvas"))) {
+            state.resizeObs?.disconnect();
+            state.themeObs?.disconnect();
+            state.resizeObs = null;
+            state.themeObs = null;
+            state.resizeBound = false;
+            state.initialized = false;
+        }
+    });
 
     function init(moduleName) {
         if (moduleName) state.moduleName = moduleName;

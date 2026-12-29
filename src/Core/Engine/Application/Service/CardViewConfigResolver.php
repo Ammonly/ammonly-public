@@ -29,7 +29,7 @@ final readonly class CardViewConfigResolver
 {
     private const array AVATAR_UITYPES = ['avatar_picker', 'logo_thumbnail', 'image_upload'];
     private const array SUBTITLE_CANDIDATES = ['job_title', 'c_o', 'position', 'role', 'username', 'tax_identifier'];
-    private const array BADGE_CANDIDATES = ['status', 'helpdesk_role', 'ticket_status', 'project_status', 'type'];
+    private const array BADGE_CANDIDATES = ['status', 'ticket_status', 'project_status', 'type'];
     private const array PREFERRED_BODY_KEYS = [
         'organizations',
         'company_id',

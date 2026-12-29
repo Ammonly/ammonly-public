@@ -22,7 +22,7 @@ use App\Core\RecordWidget\Domain\Model\RecordModuleLayoutConfig;
 use App\Core\Sync\Application\Service\SyncConditionEvaluator;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
-use App\Modules\Automation\Application\RecordView\WorkflowConfigurationRecordViewProvider;
+use App\Modules\Panel\Automation\Workflows\Application\RecordView\WorkflowConfigurationRecordViewProvider;
 use PDO;
 
 /**
@@ -40,7 +40,7 @@ final readonly class RecordViewOrchestrator
      */
     private const array PANEL_DEDICATED_STUDIO_MODULES = [
         'categories', 'layout_widgets', 'menu', 'modules', 'pages', 'picklists', 'profiles',
-        'shop_categories', 'shop_pages', 'structure', 'sync_profiles', 'system_languages',
+        'cms_categories', 'cms_pages', 'structure', 'sync_profiles', 'system_languages',
         'system_menu', 'system_modules', 'system_picklists', 'system_profiles', 'system_structure',
         'system_tags', 'system_users', 'system_widgets', 'system_widgets_layout', 'tags', 'users', 'widgets',
     ];
@@ -191,11 +191,12 @@ final readonly class RecordViewOrchestrator
         ?string $level,
     ): RecordViewDefinition {
         $prefix = $this->resolveEffectivePrefix($context, $tablePrefix, $level);
+        $tier = AppTier::tryFromPrefix($prefix);
         $cleanMod = strtolower(trim($moduleName));
-        $isPanelStudio = $prefix === AppTier::panel()->prefix()
+        $isPanelStudio = ($tier !== null && $tier->isControlPlane())
             && in_array($cleanMod, self::PANEL_DEDICATED_STUDIO_MODULES, true);
         $useFallback = !isset($this->providers[Record360WorkspaceViewProvider::PROVIDER_KEY])
-            || $prefix === AppTier::shop()->prefix()
+            || ($tier !== null && $tier->hasCapability('cms'))
             || $isPanelStudio;
 
         return $useFallback

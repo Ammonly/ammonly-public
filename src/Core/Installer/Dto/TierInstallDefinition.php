@@ -9,38 +9,30 @@ namespace App\Core\Installer\Dto;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Installer\PostInstall\BuiltInApiAccountsPostInstallHook;
+use App\Core\Installer\PostInstall\CmsBaselinePostInstallHook;
 use App\Core\Installer\PostInstall\ProfilePermissionsPostInstallHook;
-use App\Core\Installer\PostInstall\StorefrontBaselinePostInstallHook;
 use App\Core\Installer\PostInstall\TierApiMethodsPostInstallHook;
 use App\Core\Installer\PostInstall\TierUiPluginsBaselineSeeder;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Model\TierDescriptor;
+use App\Core\Tier\Domain\Service\TierManifestModuleDiscoverer;
+use App\Core\Tier\Domain\Service\TierRegistry;
 
 /**
  * Immutable Data Transfer Object defining a single architectural tier for installation.
  *
- * Loaded declaratively from `profiles/<tier>/install.php` or `extensions/<ext>/tiers/<tier>/install.php`.
+ * Loaded declaratively from `config/tiers.php`, `profiles/<tier>/install.php`,
+ * or `extensions/<ext>/tiers/<tier>/install.php`.
  *
  * @package App\Core\Installer\Dto
  */
 final readonly class TierInstallDefinition
 {
     /**
-     * @param int                                       $id               Numeric tier identifier.
-     * @param string                                    $name             Canonical tier machine name.
-     * @param string                                    $label            Human-readable display name.
-     * @param string                                    $prefix           Database table prefix with trailing '_'.
-     * @param string                                    $usersTable       Target users records table.
-     * @param string                                    $sessionTable     Target active session storage table.
-     * @param string                                    $sessionCookie    Dedicated HTTP cookie name.
-     * @param array<string, mixed>                      $defaultUser      Default user identity template.
-     * @param string                                    $sqlDir           Relative path to tier SQL directory.
-     * @param list<string>                              $postInstallHooks PostInstallHookInterface class names.
-     * @param string                                    $usersModuleName  Identity module machine name.
-     * @param array<string, list<array<string, mixed>>> $seeds            Baseline domain seed definitions.
-     * @param string|null                               $modulesDir       Optional relative path to tier Modules dir.
-     * @param list<string>                              $modules          Allowed shared operational modules.
-     * @param string                                    $preset           Tier capability preset code.
+     * @param list<string>                              $postInstallHooks
+     * @param array<string, mixed>                      $defaultUser
+     * @param array<string, list<array<string, mixed>>> $seeds
+     * @param list<string>                              $modules
      */
     public function __construct(
         public int $id,
@@ -62,13 +54,28 @@ final readonly class TierInstallDefinition
     }
 
     /**
-     * Instantiates DTO from raw configuration array.
-     *
-     * @param array<string, mixed> $config Raw configuration array from install.php.
+     * @param array<string, mixed> $config
      */
     public static function fromArray(array $config, ?string $manifestPath = null, ?string $rootDir = null): self
     {
-        $desc = TierDescriptor::fromManifestArray($config, $manifestPath, $rootDir);
+        $effectiveRoot = TierRegistry::getRootDir($rootDir);
+        if (!isset($config['name']) || trim((string) $config['name']) === '') {
+            $fallbackDesc = TierRegistry::findById(
+                is_numeric($config['id'] ?? null) ? (int) $config['id'] : 1,
+                $rootDir
+            );
+            if ($fallbackDesc !== null) {
+                $config['name'] = $fallbackDesc->name;
+                $config['label'] ??= $fallbackDesc->displayName;
+            }
+        }
+        $enriched = TierManifestModuleDiscoverer::enrichManifestModules(
+            $config,
+            $manifestPath ?? ($effectiveRoot . '/config/tiers.php'),
+            $effectiveRoot,
+            TierRegistry::defaultRepositoryRoot()
+        );
+        $desc = TierDescriptor::fromManifestArray($enriched, $manifestPath, $rootDir);
         $module = (string) ($config['users_module'] ?? '');
         if ($module === '') {
             $module = AppTier::tryFromProfile($desc->name)?->usersModuleName() ?? $desc->usersModule;
@@ -81,12 +88,6 @@ final readonly class TierInstallDefinition
                 static fn(mixed $h): bool => is_string($h) && trim($h) !== ''
             )),
         ]));
-
-        $fallbackPreset = match (true) {
-            $desc->hasCapability('control_plane') => 'control_plane',
-            $desc->hasCapability('storefront') => 'storefront',
-            default => 'workload',
-        };
 
         return new self(
             id: $desc->id,
@@ -102,23 +103,20 @@ final readonly class TierInstallDefinition
             usersModuleName: $module,
             seeds: $desc->seeds,
             modulesDir: $desc->modulesDir,
-            modules: \App\Core\Tier\Application\Policy\TierDescriptorCompatHelper::modules($desc),
-            preset: (string) (get_object_vars($desc)['preset'] ?? $fallbackPreset),
+            modules: $desc->modules,
+            preset: $desc->preset,
         );
     }
 
-    /**
-     * @return list<class-string>
-     */
+    /** @return list<class-string> */
     private static function defaultPostInstallHooks(TierDescriptor $descriptor): array
     {
         $hooks = [
             TierApiMethodsPostInstallHook::class,
             ProfilePermissionsPostInstallHook::class,
         ];
-        $preset = (string) (get_object_vars($descriptor)['preset'] ?? '');
-        if ($preset === 'storefront' || $descriptor->hasCapability('storefront')) {
-            $hooks[] = StorefrontBaselinePostInstallHook::class;
+        if ($descriptor->preset === 'cms' || $descriptor->hasCapability('cms')) {
+            $hooks[] = CmsBaselinePostInstallHook::class;
         }
         $hooks[] = BuiltInApiAccountsPostInstallHook::class;
         $hooks[] = TierUiPluginsBaselineSeeder::class;

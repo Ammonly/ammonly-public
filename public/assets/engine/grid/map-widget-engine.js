@@ -103,22 +103,21 @@
         const tileUrl = resolveMapTileUrl(containerEl, dark);
 
         if (!tileUrl) {
+            const dom = globalThis.AmmonlyDom;
             containerEl.classList.add("map-widget-unconfigured-mockup");
-            containerEl.innerHTML = `
-                <div class="card shadow-sm border-secondary-subtle p-3 mw-sm">
-                    <div class="mb-2">
-                        <span class="avatar avatar-md rounded-circle bg-warning-lt text-warning">
-                            <i class="bi bi-map fs-3" aria-hidden="true"></i>
-                        </span>
-                    </div>
-                    <div class="fw-semibold text-body small mb-1">
-                        ${__t("Map is not configured")}
-                    </div>
-                    <div class="text-secondary small">
-                        ${__t("Configure a map tile server or provider API key in system settings.")}
-                    </div>
-                </div>
-            `;
+            dom.setChildren(containerEl, [
+                dom.el("div", "card shadow-sm border-secondary-subtle p-3 mw-sm", [
+                    dom.el("div", "mb-2", [
+                        dom.el("span", "avatar avatar-md rounded-circle bg-warning-lt text-warning", [
+                            dom.icon("bi bi-map fs-3"),
+                        ]),
+                    ]),
+                    dom.el("div", "fw-semibold text-body small mb-1", [__t("Map is not configured")]),
+                    dom.el("div", "text-secondary small", [
+                        __t("Configure a map tile server or provider API key in system settings."),
+                    ]),
+                ]),
+            ]);
             return null;
         }
 
@@ -204,7 +203,7 @@
 
                 try {
                     const rawUrl = `/api/v1/engine/widgets/${encodeURIComponent(relationId)}/data`;
-                    const url = globalThis.AmmonlyUtils?.prefixPath?.(rawUrl) || rawUrl;
+                    const url = globalThis.AmmonlyUtils.prefixPath(rawUrl);
                     const resp = await globalThis.AmmonlyApiClient.raw(url, {
                         headers: { Accept: "application/json" },
                     });
@@ -316,10 +315,34 @@
         }, 120);
     }
 
+    function cleanupMapSubtree(target) {
+        if (!target) return;
+        const containers = [
+            ...(target.classList?.contains("map-widget-container") ? [target] : []),
+            ...(typeof target.querySelectorAll === "function"
+                ? target.querySelectorAll(".map-widget-container")
+                : []),
+        ];
+        for (const el of containers) {
+            const entry = mapInstances.get(el);
+            if (!entry) continue;
+            entry.observer?.disconnect();
+            entry.map?.remove?.();
+            mapInstances.delete(el);
+        }
+    }
+
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+        document.addEventListener("htmx:beforeCleanupElement", (event) => {
+            cleanupMapSubtree(event?.detail?.elt || event?.target);
+        });
+    }
+
     root.AmmonlyMapWidgetEngine = {
         initMap,
         initAllMaps,
         resizeMap,
         renderPreviewMap,
+        cleanupMapSubtree,
     };
 })(globalThis);

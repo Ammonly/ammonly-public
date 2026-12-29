@@ -8,7 +8,7 @@ namespace App\Core\Layout\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
+use App\Core\Security\Tier\Policy\CmsViewAccessPolicy;
 use App\Core\Security\Tier\Policy\VisibilityAccessEvaluator;
 use DateTimeImmutable;
 use Exception;
@@ -18,11 +18,11 @@ use Exception;
  */
 final readonly class ModuleDisplayConditionEvaluator
 {
-    private StorefrontViewAccessPolicy $viewAccessPolicy;
+    private CmsViewAccessPolicy $viewAccessPolicy;
 
-    public function __construct(?StorefrontViewAccessPolicy $viewAccessPolicy = null)
+    public function __construct(?CmsViewAccessPolicy $viewAccessPolicy = null)
     {
-        $this->viewAccessPolicy = $viewAccessPolicy ?? new StorefrontViewAccessPolicy();
+        $this->viewAccessPolicy = $viewAccessPolicy ?? new CmsViewAccessPolicy();
     }
 
     /**
@@ -308,7 +308,7 @@ final readonly class ModuleDisplayConditionEvaluator
         $kind = strtolower(trim((string) ($context['page_kind'] ?? '')));
         if ($kind === '') {
             $vt = strtolower(trim((string) ($context['view_type'] ?? '')));
-            $detailTypes = ['detail', 'edit', 'create', 'single_article', 'shop_product', 'shop_service'];
+            $detailTypes = ['detail', 'edit', 'create', 'single_article', 'cms_product', 'cms_service'];
             if (in_array($vt, $detailTypes, true)) {
                 $kind = 'detail';
             } elseif ($vt !== '') {

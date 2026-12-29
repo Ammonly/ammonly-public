@@ -6,9 +6,13 @@
 #}
 {% macro renderFolderItem(folder, mbox, active_mailbox_id, active_folder, is_first, is_last, base_path = '') %}
     {% set isCurrent = (active_mailbox_id == mbox.id and active_folder == folder.path) %}
+    {% set isInboxFolder = (folder.specialUse ?? '') == 'inbox'
+        or (folder.isInbox ?? false)
+        or (folder.path|default('')|upper == 'INBOX') %}
+    {% set isDraggableFolder = not isInboxFolder %}
     {% set isTrashOrSpam = folder.specialUse in ['trash', 'spam'] %}
     {% set iconClass = 'bi-folder' %}
-    {% if folder.specialUse == 'inbox' or folder.isInbox or folder.path|upper == 'INBOX' %}
+    {% if isInboxFolder %}
         {% set iconClass = 'bi-inbox text-primary' %}
     {% elseif folder.specialUse == 'sent' %}
         {% set iconClass = 'bi-send text-success' %}
@@ -30,7 +34,7 @@
     <li class="webmail-folder-item position-relative"
         data-mailbox-id="{{ mbox.id }}"
         data-folder-path="{{ folder.path|e('html_attr') }}"
-        draggable="true">
+        {% if isDraggableFolder %}draggable="true"{% endif %}>
         <div class="d-flex align-items-center justify-content-between webmail-folder-row
                     {{ isCurrent ? 'active' : '' }}"
              data-mailbox-id="{{ mbox.id }}"
@@ -59,7 +63,8 @@
                     hx-swap="innerHTML"
                     title="{{ folderLabel|e('html_attr') }}"
                     data-mailbox-id="{{ mbox.id }}"
-                    data-folder-path="{{ folder.path|e('html_attr') }}">
+                    data-folder-path="{{ folder.path|e('html_attr') }}"
+                    {% if not isDraggableFolder %}draggable="false"{% endif %}>
                 <span class="d-flex align-items-center text-truncate min-w-0 webmail-folder-title-wrap">
                     <i class="bi {{ iconClass }} webmail-folder-icon flex-shrink-0" aria-hidden="true"></i>
                     <span class="text-truncate webmail-folder-name"><bdi>{{ folderLabel|e('html') }}</bdi></span>
@@ -149,7 +154,7 @@
                             </button>
                         {% endif %}
 
-                        {% if not folder.specialUse and not folder.isInbox and folder.path|upper != 'INBOX' %}
+                        {% if not folder.specialUse and not isInboxFolder %}
                             {% set renameUrl = base_path ~ '/htmx/mail/folder/modal?mailbox_id=' ~ mbox.id
                                 ~ '&folder=' ~ folder.path|e('url') ~ '&mode=rename' %}
                             <button type="button"

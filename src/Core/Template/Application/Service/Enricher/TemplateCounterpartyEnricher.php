@@ -9,13 +9,12 @@ namespace App\Core\Template\Application\Service\Enricher;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Transformer\CounterpartyRolesTransformer;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Template\Application\Service\TemplateRowSecurityFilter;
+use App\Core\Template\Domain\Repository\TemplateEnrichmentReadRepositoryInterface;
+use App\Core\Template\Infrastructure\Repository\SqlTemplateContextReadRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
@@ -31,16 +30,23 @@ final readonly class TemplateCounterpartyEnricher
     private const string MODULE_PARTNERS = 'partners';
     private const string MODULE_CONTACTS = 'contacts';
 
+    private ?TemplateEnrichmentReadRepositoryInterface $repository;
     private string $tablePrefix;
 
     public function __construct(
-        private ?PDO $pdo = null,
+        PDO|TemplateEnrichmentReadRepositoryInterface|null $repositoryOrPdo = null,
         ?string $tablePrefix = null,
         ?TierPrefixResolver $prefixResolver = null,
         private ?PermissionContext $defaultContext = null,
         private ?PermissionGuard $defaultGuard = null,
     ) {
-        $resolved = $tablePrefix ?? ($prefixResolver ?? new TierPrefixResolver(AppTier::from('crm')))->resolvePrefix();
+        $this->repository = match (true) {
+            $repositoryOrPdo instanceof TemplateEnrichmentReadRepositoryInterface => $repositoryOrPdo,
+            $repositoryOrPdo instanceof PDO => new SqlTemplateContextReadRepository($repositoryOrPdo),
+            default => null,
+        };
+        $resolved = $tablePrefix
+            ?? ($prefixResolver ?? new TierPrefixResolver(AppTier::from('workspace')))->resolvePrefix();
         $this->tablePrefix = SqlIdentifierValidator::assertIdentifier($resolved);
     }
 
@@ -61,7 +67,7 @@ final readonly class TemplateCounterpartyEnricher
         $activeContext = $context ?? $this->defaultContext;
         $activeGuard = $permissionGuard ?? $this->defaultGuard;
         if (
-            $this->pdo === null
+            $this->repository === null
             || ($activeContext !== null && (!$activeContext->isAuthenticated() || $activeGuard === null))
         ) {
             return $recordData;
@@ -273,18 +279,18 @@ final readonly class TemplateCounterpartyEnricher
         ?int $expectedCompanyId = null
     ): ?array {
         $isDenied = $recordId <= 0
-            || $this->pdo === null
+            || $this->repository === null
             || ($context !== null && (!$context->isAuthenticated() || $guard === null))
             || ($context !== null && $guard !== null && !$guard->canView($context, $module, $module));
         $effectiveCompanyId = $isDenied
             ? false
             : $this->resolveEffectiveCompanyId($module, $recordId, $context, $expectedCompanyId);
-        if ($effectiveCompanyId === false) {
+        if ($effectiveCompanyId === false || $this->repository === null) {
             return null;
         }
 
         $rawTable = $this->tablePrefix . $tableSuffix;
-        $withId = $this->loadCounterpartyRow($rawTable, $baseColumns, $recordId);
+        $withId = $this->repository->fetchCounterpartyRow($rawTable, $baseColumns, $recordId);
 
         return ($withId !== null
             && TemplateRowSecurityFilter::isRowAccessible($withId, $module, $context, $guard, $effectiveCompanyId))
@@ -306,30 +312,5 @@ final readonly class TemplateCounterpartyEnricher
         }
 
         return $expectedCompanyId;
-    }
-
-    /**
-     * @param list<string> $baseColumns
-     * @return array<string, mixed>|null
-     */
-    private function loadCounterpartyRow(string $rawTable, array $baseColumns, int $recordId): ?array
-    {
-        if ($this->pdo === null || !SqlIdentifierValidator::isValid($rawTable)) {
-            return null;
-        }
-        if (SqlModuleCatalogReader::isRealDriver($this->pdo)) {
-            return SqlTableSchemaHelper::tableExists($this->pdo, $rawTable)
-                ? (new RecordSecurityRowReader())->fetch($this->pdo, $rawTable, $recordId, $baseColumns)
-                : null;
-        }
-
-        $cols = array_values(array_unique(['id', ...$baseColumns]));
-        $selectSql = implode(', ', array_map(SqlIdentifierValidator::quote(...), $cols));
-        $quotedTable = SqlIdentifierValidator::quote($rawTable);
-        $stmt = $this->pdo->prepare("SELECT {$selectSql} FROM {$quotedTable} WHERE `id` = :id LIMIT 1");
-        $stmt->execute([':id' => $recordId]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        return is_array($row) ? (['id' => $recordId] + $row) : null;
     }
 }

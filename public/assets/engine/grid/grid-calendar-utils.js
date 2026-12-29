@@ -112,11 +112,7 @@
      * @param {string} str Raw string.
      * @returns {string} Escaped string.
      */
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+    const escapeHtml = (val) => globalThis.AmmonlyUtils.escapeHtml(val);
 
     /**
      * Retrieves CSRF token from document meta tag or form input.
@@ -124,11 +120,7 @@
      * @returns {string} CSRF token.
      */
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     /**
      * Resolves the base route URL for the calendar module.
@@ -218,7 +210,7 @@
             globalThis.document?.documentElement?.dataset?.timezone,
             globalThis.document?.body?.dataset?.timezone,
             globalThis.Intl?.DateTimeFormat?.()?.resolvedOptions?.()?.timeZone,
-            "Europe/Warsaw",
+            "UTC",
         ];
         for (const raw of candidates) {
             const tz = typeof raw === "string" ? raw.trim() : "";
@@ -230,7 +222,7 @@
                 globalThis.AmmonlyDebug?.(err);
             }
         }
-        return "Europe/Warsaw";
+        return "UTC";
     }
 
     /**

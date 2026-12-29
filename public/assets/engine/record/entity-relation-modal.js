@@ -21,11 +21,7 @@
     let activePickerContext = null;
     let activeSearchAbortController = null;
 
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+    const escapeHtml = (val) => globalThis.AmmonlyUtils.escapeHtml(val);
 
     function syncSelectElementSelection(selectEl, item) {
         const ts = selectEl?.tomselect || selectEl?._tomSelectInstance;
@@ -93,7 +89,7 @@
             ? `<span class="text-secondary small">${escapeHtml(item.sublabel)}</span>`
             : '<span class="text-muted small">—</span>';
 
-        tr.innerHTML = `
+        globalThis.AmmonlyDom.setSanitizedHtml(tr, `
             <td class="text-muted font-monospace small align-middle">#${escapeHtml(item.id)}</td>
             <td class="fw-semibold text-body align-middle">${escapeHtml(item.label)}</td>
             <td class="align-middle">${sublabelHtml}</td>
@@ -105,7 +101,7 @@
                     <i class="bi bi-search fs-5 text-primary" aria-hidden="true"></i>
                 </button>
             </td>
-        `;
+        `);
 
         tr.addEventListener('click', function () {
             selectItemAndClose(item);
@@ -132,7 +128,7 @@
         if (emptyState) emptyState.classList.add('d-none');
 
         const rawPath = `/api/v1/engine/${encodeURIComponent(activePickerContext.sourceModule)}/relation-options`;
-        const prefixedPath = globalThis.AmmonlyUtils?.prefixPath?.(rawPath) || rawPath;
+        const prefixedPath = globalThis.AmmonlyUtils.prefixPath(rawPath);
         const url = new URL(prefixedPath, globalThis.location.origin);
         url.searchParams.set('field_key', activePickerContext.fieldKey);
         if (activePickerContext.targetModule) {
@@ -149,8 +145,7 @@
         globalThis.AmmonlyApiClient.raw(url.toString(), {
             signal: activeSearchAbortController.signal,
             headers: {
-                'Accept': 'application/json',
-                'X-Requested-With': 'XMLHttpRequest'
+                'Accept': 'application/json'
             }
         })
             .then(res => res.json())

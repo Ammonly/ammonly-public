@@ -12,10 +12,10 @@ use App\Core\Assistant\Application\Schema\DefaultAiSchemaFactory;
 use App\Core\Assistant\Application\Security\AiSchemaPolicyGuard;
 use App\Core\Assistant\Domain\Exception\AiCopilotException;
 use App\Core\Assistant\Domain\Model\AiHardPolicy;
-use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Assistant\Domain\Repository\AssistantWorkspaceRepositoryInterface;
+use App\Core\Assistant\Infrastructure\Repository\SqlAssistantWorkspaceRepository;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
@@ -29,11 +29,14 @@ use PDO;
  */
 final readonly class AiPicklistWorkspaceHelper
 {
+    private AssistantWorkspaceRepositoryInterface $repository;
+
     public function __construct(
-        private PDO $pdo,
+        PDO|AssistantWorkspaceRepositoryInterface $pdo,
         private PermissionGuard $permissionGuard,
         private AiSchemaPolicyGuard $policyGuard,
     ) {
+        $this->repository = $pdo instanceof PDO ? new SqlAssistantWorkspaceRepository($pdo) : $pdo;
     }
 
     /**
@@ -65,7 +68,7 @@ final readonly class AiPicklistWorkspaceHelper
         }
 
         $picklistId = (int) $picklist['id'];
-        $existingValues = $this->fetchPicklistValues($tier->prefix(), $picklistId);
+        $existingValues = $this->repository->listPicklistValues($tier->prefix(), $picklistId);
         $payload = DefaultAiSchemaFactory::extractMergedPayload($rawAction);
         $label = trim((string) ($rawAction['value_label'] ?? $payload['label'] ?? ''));
         if ($label === '') {
@@ -111,15 +114,10 @@ final readonly class AiPicklistWorkspaceHelper
      */
     private function findTargetPicklist(string $prefix, array $rawAction): array
     {
-        $pkTable = $prefix . 'core_picklist_records';
-        if (!SqlTableSchemaHelper::hasColumn($this->pdo, $pkTable, 'name')) {
+        if (!$this->repository->hasPicklistCatalog($prefix)) {
             throw AiCopilotException::policyDenied('Picklist catalog is not available on this tier.');
         }
-        $quoted = SqlIdentifierValidator::quote($pkTable);
-        $stmt = $this->pdo->query(
-            "SELECT `id`, `name`, `label`, `is_system` FROM {$quoted} ORDER BY `id` ASC LIMIT 300"
-        );
-        $rows = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+        $rows = $this->repository->listPicklists($prefix, 300);
 
         $wantId = (int) ($rawAction['picklist_id'] ?? ($rawAction['payload']['picklist_id'] ?? 0));
         $wantName = mb_strtolower(trim((string) ($rawAction['picklist_name'] ?? '')), 'UTF-8');
@@ -156,28 +154,6 @@ final readonly class AiPicklistWorkspaceHelper
         }
 
         return null;
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function fetchPicklistValues(string $prefix, int $picklistId): array
-    {
-        $valTable = $prefix . 'core_picklist_value_records';
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $valTable);
-        if (!isset($cols['picklist_id'], $cols['value'], $cols['label'])) {
-            return [];
-        }
-        $quoted = SqlIdentifierValidator::quote($valTable);
-        $order = isset($cols['sort_order']) ? '`sort_order` ASC, `id` ASC' : '`id` ASC';
-        $stmt = $this->pdo->prepare(
-            "SELECT `id`, `value`, `label`, `color`, `icon_class`, `is_default`, `is_active` "
-            . "FROM {$quoted} WHERE `picklist_id` = :pid ORDER BY {$order} LIMIT 120"
-        );
-        $stmt->bindValue(':pid', $picklistId, PDO::PARAM_INT);
-        $stmt->execute();
-
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
     /**

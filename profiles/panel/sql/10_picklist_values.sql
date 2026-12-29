@@ -3,9 +3,9 @@
 SET NAMES utf8mb4;
 
 -- ============================================================================
--- Required Baseline Data: Complete Admin Picklist Values (p_core_picklist_value_records)
+-- Required Baseline Data: Complete Admin Picklist Values (t1_core_picklist_value_records)
 -- ============================================================================
-INSERT INTO `p_core_picklist_value_records`
+INSERT INTO `t1_core_picklist_value_records`
 (`id`, `picklist_id`, `value`, `label`, `sort_order`, `color`, `icon_class`, `is_default`, `is_active`,
  `created_by`, `owner`)
 VALUES
@@ -64,9 +64,13 @@ VALUES
 (41, 10, 'failed',    'Execution Error',     40, 'danger',    'bi bi-exclamation-triangle',0,1, 1, 1),
 (4103, 10, '0',       'Execution Error',     42, 'danger',    'bi bi-x-circle',          0, 1, 1, 1),
 -- Picklist 11: queue_job_status
-(42, 11, 'waiting',   'Queued',          10, 'secondary', 'bi bi-hourglass-split',   1, 1, 1, 1),
-(43, 11, 'reserved',  'Fetched',            20, 'info',      'bi bi-arrow-right-circle', 0, 1, 1, 1),
-(44, 11, 'done',      'Completed',           30, 'success',   'bi bi-check-circle',       0, 1, 1, 1),
+(42,   11, 'pending',              'Queued',                 10, 'secondary', 'bi bi-hourglass-split',   1, 1, 1, 1),
+(9651, 11, 'queued_control_plane', 'Queued (Control Plane)', 15, 'warning',   'bi bi-cloud-arrow-up',    0, 1, 1, 1),
+(43,   11, 'running',              'In Progress',            20, 'primary',   'bi bi-arrow-repeat',      0, 1, 1, 1),
+(9650, 11, 'processing',           'Processing',             25, 'info',      'bi bi-gear-wide-connected', 0, 1, 1, 1),
+(44,   11, 'completed',            'Completed',              30, 'success',   'bi bi-check-circle',      0, 1, 1, 1),
+(9652, 11, 'failed',               'Failed',                 40, 'danger',    'bi bi-x-circle',          0, 1, 1, 1),
+(9653, 11, 'cancelled',            'Cancelled',              50, 'dark',      'bi bi-slash-circle',      0, 1, 1, 1),
 -- Picklist 12: smtp_security
 (45, 12, 'tls',       'STARTTLS (587)',     10, 'success',   'bi bi-shield-check',      1, 1, 1, 1),
 (46, 12, 'ssl',       'SSL/TLS (465)',      20, 'primary',   'bi bi-shield-lock',       0, 1, 1, 1),
@@ -171,9 +175,9 @@ VALUES
 (1008, 172, 'testing',     'Testing / QA',               40, 'secondary', 'bi bi-bug',                     0, 1, 1, 1),
 -- Picklist 173: server_host_type
 (1009, 173, 'panel',       'Panel',                      10, 'primary',   'bi bi-hdd-rack',                1, 1, 1, 1),
-(1010, 173, 'helpdesk',    'Helpdesk',                   20, 'warning',   'bi bi-gear-wide-connected',     0, 1, 1, 1),
-(1011, 173, 'crm',         'CRM',                        30, 'success',   'bi bi-window',                  0, 1, 1, 1),
-(1192, 173, 'shop',        'Shop',                       35, 'purple',    'bi bi-shop',                    0, 1, 1, 1),
+(1011, 173, 'workspace',         'Workspace',                        30, 'success',   'bi bi-window',
+0, 1, 1, 1),
+(1192, 173, 'cms',        'CMS',                       35, 'purple',    'bi bi-shop',                    0, 1, 1, 1),
 (1012, 173, 'database',    'Database Node (MySQL)',      40, 'azure',     'bi bi-database',                0, 1, 1, 1),
 (1013, 173, 'api_gateway', 'API Gateway / Reverse Proxy',50, 'warning',   'bi bi-hdd-network',             0, 1, 1, 1),
 -- Picklist 174: prefix_reset_frequency
@@ -244,13 +248,18 @@ VALUES
 (9635, 182, 'ceneo_feed',    'Ceneo XML Catalog Feed',     140, 'warning', 'bi bi-rss',                    0, 1, 1, 1),
 (9636, 182, 'google_merchant_feed', 'Google Merchant Center RSS Feed', 145, 'primary', 'bi bi-google',     0, 1, 1, 1),
 (9637, 182, 'ai_commerce_feed', 'AI Commerce Product JSON Feed', 150, 'purple', 'bi bi-cpu',               0, 1, 1, 1),
+(9647, 182, 'mail_password_api', 'Mail Server Password Change HTTP API', 170, 'primary', 'bi bi-key',      0, 1, 1, 1),
 -- Picklist 183: queue_job_type
-(1060, 183, 'email_send',        'Email Dispatch',       10, 'primary',   'bi bi-envelope',                1, 1, 1, 1),
-(1061, 183, 'picklist_reassign', 'Picklist Reassign',    20, 'info',      'bi bi-arrow-repeat',            0, 1, 1, 1),
-(1062, 183, 'audit_cleanup',     'Audit Log Archiving',  30, 'secondary', 'bi bi-trash',                   0, 1, 1, 1),
-(1063, 183, 'report_generation', 'Report Generation',    40, 'azure',     'bi bi-file-earmark-bar-graph',  0, 1, 1, 1),
-(1064, 183, 'pdf_export',        'PDF Document Export',  50, 'danger',    'bi bi-file-earmark-pdf',        0, 1, 1, 1),
-(1065, 183, 'webhook_dispatch',  'Webhook Dispatch',     60, 'purple',    'bi bi-link-45deg',              0, 1, 1, 1),
+(1060, 183, 'data_import', 'Data Import', 10, 'primary', 'bi bi-file-earmark-arrow-up', 1, 1, 1, 1),
+(1061, 183, 'picklist_value_reassign', 'Picklist Reassign', 20, 'info', 'bi bi-arrow-repeat', 0, 1, 1, 1),
+(1062, 183, 'bulk_action', 'Bulk Record Action', 30, 'warning', 'bi bi-lightning-charge', 0, 1, 1, 1),
+(1063, 183, 'report_generation', 'Report Generation', 40, 'azure', 'bi bi-file-earmark-bar-graph', 0, 1, 1, 1),
+(1064, 183, 'pdf_export', 'PDF Document Export', 50, 'danger', 'bi bi-file-earmark-pdf', 0, 1, 1, 1),
+(1065, 183, 'workflow_run', 'Workflow Execution', 60, 'purple', 'bi bi-diagram-3', 0, 1, 1, 1),
+(9648, 183, 'webmail_password_change', 'Mailbox Password Change', 70, 'primary', 'bi bi-key-fill', 0, 1, 1, 1),
+(9654, 183, 'dav_push_calendar', 'CalDAV Event Push', 80, 'teal', 'bi bi-calendar-event', 0, 1, 1, 1),
+(9655, 183, 'dav_push_contact', 'CardDAV Contact Push', 90, 'teal', 'bi bi-person-vcard', 0, 1, 1, 1),
+(9656, 183, 'dav_push_ticket', 'CalDAV Task Push', 95, 'teal', 'bi bi-check2-square', 0, 1, 1, 1),
 -- Picklist 184: smtp_port_preset
 (1066, 184, '587',         '587 (STARTTLS - Recommended)',10,'primary',   'bi bi-shield-check',            1, 1, 1, 1),
 (1067, 184, '465',         '465 (SSL/TLS - Secure)',     20, 'success',   'bi bi-shield-lock',             0, 1, 1, 1),
@@ -284,31 +293,6 @@ VALUES
 (1094, 190, 'sales',       'Sales & CRM',                30, 'success',   'bi bi-currency-dollar',         0, 1, 1, 1),
 (1095, 190, 'hr',          'Human Resources',            40, 'warning',   'bi bi-people',                  0, 1, 1, 1),
 (1096, 190, 'other',       'Other',                      50, 'secondary', 'bi bi-file-earmark',            0, 1, 1, 1),
--- Picklist 191: module_tier
-(1097, 191, 'panel',       'Panel',                      10, 'danger',    'bi bi-shield-lock',             0, 1, 1, 1),
-(1098, 191, 'helpdesk',    'Helpdesk',                   20, 'warning',   'bi bi-headset',                 1, 1, 1, 1),
-(1099, 191, 'crm',         'CRM',                        30, 'success',   'bi bi-briefcase',               0, 1, 1, 1),
-(1120, 191, 'shop',        'Shop',                       40, 'purple',    'bi bi-shop',                    0, 1, 1, 1),
--- Picklist 192: auth_failure_reason
-(1087, 192, '9',           'Logged in successfully',     10, 'success',   'bi bi-check2-circle',           1, 1, 1, 1),
-(1088, 192, '0',           'IP address blocked',         20, 'danger',    'bi bi-shield-slash',            0, 1, 1, 1),
-(1089, 192, '1',           'Invalid login or user not found', 30, 'warning', 'bi bi-person-x',             0, 1, 1, 1),
-(1090, 192, '2',           'Invalid password',           40, 'danger',    'bi bi-key',                     0, 1, 1, 1),
-(1091, 192, '3',           'Invalid MFA code',           50, 'warning',   'bi bi-phone',                   0, 1, 1, 1),
-(1100, 192, '4',           'Account locked (failed attempts)', 60, 'danger', 'bi bi-lock',                 0, 1, 1, 1),
-(9820, 192, '10',          'Registered & logged in',     70, 'success',   'bi bi-person-plus-fill',        0, 1, 1, 1),
-(9821, 192, '11',          'Logged out',                 80, 'secondary', 'bi bi-box-arrow-right',         0, 1, 1, 1),
-(9822, 192, '5',           'SSO authentication denied',  62, 'danger',    'bi bi-person-slash',            0, 1, 1, 1),
-(9823, 192, '6',           'MFA enrollment required',    64, 'warning',   'bi bi-shield-exclamation',      0, 1, 1, 1),
-(9824, 192, '12',          'Session expired',            90, 'secondary', 'bi bi-hourglass-bottom',        0, 1, 1, 1),
--- Picklist 202: auth_event_type
-(9825, 202, 'login',               'Login',               10, 'primary',   'bi bi-box-arrow-in-right', 1, 1, 1, 1),
-(9826, 202, 'logout',              'Logout',              20, 'secondary', 'bi bi-box-arrow-right',    0, 1, 1, 1),
-(9827, 202, 'sso_login',           'SSO Login',           30, 'azure',     'bi bi-person-check',       0, 1, 1, 1),
-(9828, 202, 'webauthn_login',      'Passkey / WebAuthn',  40, 'teal',      'bi bi-fingerprint',        0, 1, 1, 1),
-(9829, 202, 'impersonation_start', 'Impersonation Start', 50, 'warning',   'bi bi-arrow-left-right',   0, 1, 1, 1),
-(9830, 202, 'impersonation_stop',  'Impersonation Stop',  60, 'info',      'bi bi-arrow-return-left',  0, 1, 1, 1),
-(9831, 202, 'password_reset',      'Password Reset',      70, 'purple',    'bi bi-key',                0, 1, 1, 1),
 -- Picklist 203: auth_method_type
 (9832, 203, 'password',      'Password',         10, 'primary',   'bi bi-key',              1, 1, 1, 1),
 (9833, 203, 'sso_oidc',      'SSO (OIDC)',       20, 'azure',     'bi bi-cloud-check',      0, 1, 1, 1),
@@ -316,90 +300,7 @@ VALUES
 (9835, 203, 'webauthn',      'Passkey / FIDO2',  40, 'teal',      'bi bi-fingerprint',      0, 1, 1, 1),
 (9836, 203, 'impersonation', 'Impersonation',    50, 'warning',   'bi bi-arrow-left-right', 0, 1, 1, 1),
 (9837, 203, 'recovery_code', 'Recovery Code',    60, 'danger',    'bi bi-life-preserver',   0, 1, 1, 1),
-(20301, 203, 'guest',        'Guest (not signed in)', 70, 'secondary', 'bi bi-person',      0, 1, 1, 1),
--- Picklist 204: session_end_reason
-(9838, 204, 'active',           'Active',             10, 'success',   'bi bi-record-circle-fill',   1, 1, 1, 1),
-(9839, 204, 'logout',           'Logged Out',         20, 'secondary', 'bi bi-box-arrow-right',      0, 1, 1, 1),
-(9840, 204, 'idle_timeout',     'Idle Timeout',       30, 'info',      'bi bi-hourglass-split',      0, 1, 1, 1),
-(9841, 204, 'absolute_timeout', 'Max Lifetime',       40, 'warning',   'bi bi-stopwatch',            0, 1, 1, 1),
-(9842, 204, 'admin_revoked',    'Revoked by Admin',   50, 'danger',    'bi bi-shield-x',             0, 1, 1, 1),
-(9843, 204, 'ua_mismatch',      'Security Mismatch',  60, 'danger',    'bi bi-exclamation-octagon',  0, 1, 1, 1),
--- Picklist 205: client_device_type
-(9844, 205, 'desktop', 'Desktop',     10, 'primary',   'bi bi-pc-display',      1, 1, 1, 1),
-(9845, 205, 'mobile',  'Mobile',      20, 'azure',     'bi bi-phone',           0, 1, 1, 1),
-(9846, 205, 'tablet',  'Tablet',      30, 'teal',      'bi bi-tablet',          0, 1, 1, 1),
-(9847, 205, 'bot',     'Bot / Crawler',40,'warning',   'bi bi-robot',           0, 1, 1, 1),
-(9848, 205, 'cli_api', 'API / CLI',   50, 'purple',    'bi bi-terminal',        0, 1, 1, 1),
-(9849, 205, 'unknown', 'Unknown',     60, 'secondary', 'bi bi-question-circle', 0, 1, 1, 1),
--- Picklist 206: guest_event_category
-(9850, 206, 'page_view',     'Page View',     10, 'primary',   'bi bi-file-earmark-text', 1, 1, 1, 1),
-(9851, 206, 'product_view',  'Product View',  20, 'success',   'bi bi-box-seam',          0, 1, 1, 1),
-(9852, 206, 'category_view', 'Category View', 30, 'azure',     'bi bi-diagram-3',         0, 1, 1, 1),
-(9853, 206, 'kb_view',       'Knowledge Base',40, 'teal',      'bi bi-journal-bookmark',  0, 1, 1, 1),
-(9854, 206, 'search',        'Site Search',   50, 'info',      'bi bi-search',            0, 1, 1, 1),
-(9855, 206, 'cart_action',   'Cart Activity', 60, 'purple',    'bi bi-cart3',             0, 1, 1, 1),
-(9856, 206, 'auth_page',     'Auth Screen',   70, 'warning',   'bi bi-shield-lock',       0, 1, 1, 1),
-(9857, 206, 'public_form',   'Public Form',   80, 'indigo',    'bi bi-ui-checks',         0, 1, 1, 1),
--- Picklist 193: api_status_code
-(1101, 193, '200',         '200 OK',                     10, 'success',   'bi bi-check-circle',            1, 1, 1, 1),
-(1102, 193, '201',         '201 Created',                20, 'success',   'bi bi-plus-circle',             0, 1, 1, 1),
-(1103, 193, '204',         '204 No Content',             30, 'info',      'bi bi-dash-circle',             0, 1, 1, 1),
-(1104, 193, '302',         '302 Redirect',               40, 'primary',   'bi bi-arrow-right-circle',      0, 1, 1, 1),
-(1105, 193, '304',         '304 Not Modified',           50, 'secondary', 'bi bi-clock',                   0, 1, 1, 1),
-(1106, 193, '400',         '400 Bad Request',            60, 'warning',   'bi bi-exclamation-circle',      0, 1, 1, 1),
-(1107, 193, '401',         '401 Unauthorized',           70, 'warning',   'bi bi-shield-exclamation',      0, 1, 1, 1),
-(1108, 193, '403',         '403 Forbidden',              80, 'danger',    'bi bi-shield-slash',            0, 1, 1, 1),
-(1109, 193, '404',         '404 Not Found',              90, 'warning',   'bi bi-question-circle',         0, 1, 1, 1),
-(1110, 193, '422',         '422 Validation Error',      100, 'warning',   'bi bi-input-cursor-text',       0, 1, 1, 1),
-(1111, 193, '429',         '429 Rate Limited',          110, 'danger',    'bi bi-stopwatch',               0, 1, 1, 1),
-(1112, 193, '500',         '500 Server Error',          120, 'danger',    'bi bi-bug',                     0, 1, 1, 1),
-(1113, 193, '502',         '502 Bad Gateway',           130, 'danger',    'bi bi-hdd-network',             0, 1, 1, 1),
-(1114, 193, '503',         '503 Unavailable',           140, 'danger',    'bi bi-cone-striped',            0, 1, 1, 1),
--- Picklist 194: api_log_level
-(1115, 194, 'info',        'Info',                       10, 'info',      'bi bi-info-circle',             1, 1, 1, 1),
-(1116, 194, 'warning',     'Warning',                    20, 'warning',   'bi bi-exclamation-triangle',    0, 1, 1, 1),
-(1117, 194, 'error',       'Error',                      30, 'danger',    'bi bi-x-circle',                0, 1, 1, 1),
-(1118, 194, 'critical',    'Critical',                   40, 'danger',    'bi bi-radioactive',             0, 1, 1, 1),
--- Picklist 160: structure_type
-(9501, 160, 'headquarters', 'Headquarters',               10, 'primary',   'bi bi-building',                0, 1, 1, 1),
-(9502, 160, 'branch',       'Branch',                20, 'success',   'bi bi-buildings',               0, 1, 1, 1),
-(9503, 160, 'affiliate',    'Subsidiary',                 30, 'purple',    'bi bi-building-add',            0, 1, 1, 1),
-(9504, 160, 'department',   'Department',                 40, 'info',      'bi bi-diagram-3',               1, 1, 1, 1),
-(9505, 160, 'division',     'Division / Section',         50, 'azure',     'bi bi-diagram-2',               0, 1, 1, 1),
-(9506, 160, 'director',     'Directorship',               60, 'warning',   'bi bi-person-badge',            0, 1, 1, 1),
-(9507, 160, 'manager',      'Management',           70, 'danger',    'bi bi-person-gear',             0, 1, 1, 1),
-(9508, 160, 'team',         'Team',                 80, 'primary',   'bi bi-people',                  0, 1, 1, 1),
-(9509, 160, 'employee',     'Position',             90, 'secondary', 'bi bi-person',                  0, 1, 1, 1),
--- Picklist 195: sync_direction
-(9601, 195, 'bidirectional',   'Bidirectional (CRM ⮂ Helpdesk)', 10, 'primary', 'bi bi-arrow-left-right', 1, 1, 1, 1),
-(9602, 195, 'crm_to_helpdesk', 'One-way (CRM → Helpdesk)', 20, 'info',  'bi bi-arrow-right',      0, 1, 1, 1),
-(9603, 195, 'helpdesk_to_crm', 'One-way (Helpdesk → CRM)', 30, 'azure', 'bi bi-arrow-left',       0, 1, 1, 1),
--- Picklist 196: sync_conflict_resolution
-(9604, 196, 'crm_wins',        'CRM Priority (CRM Wins)',      10, 'success', 'bi bi-shield-check',   1, 1, 1, 1),
-(9605, 196, 'helpdesk_wins',   'Helpdesk Priority',               20, 'warning', 'bi bi-headset',        0, 1, 1, 1),
-(9606, 196, 'last_write_wins', 'Last Write Wins (LWW)',      30, 'info',    'bi bi-clock-history',  0, 1, 1, 1),
--- Picklist 197: sync_monitor_status
-(9607, 197, 'success',         'Success',                           10, 'success', 'bi bi-check-circle',   1, 1, 1, 1),
-(9608, 197, 'failed',          'Error',                             20, 'danger',  'bi bi-x-circle',       0, 1, 1, 1),
-(9609, 197, 'skipped',         'Skipped',                        30, 'secondary','bi bi-dash-circle',   0, 1, 1, 1),
--- Picklist 198: lockout_status
-(9801, 198, 'active',            'Active Lockout',    10, 'danger',    'bi bi-shield-lock-fill', 1, 1, 1, 1),
-(9802, 198, 'unlocked_by_admin', 'Unlocked by Admin', 20, 'success',   'bi bi-shield-check',     0, 1, 1, 1),
-(9803, 198, 'unlocked_by_user',  'Self-Unlocked',     30, 'info',      'bi bi-person-check',     0, 1, 1, 1),
-(9804, 198, 'expired',           'Expired',           40, 'secondary', 'bi bi-clock-history',    0, 1, 1, 1),
--- Picklist 199: lockout_type
-(9805, 199, 'brute_force',  'Brute Force (Auth / MFA)', 10, 'warning', 'bi bi-key-fill',         0, 1, 1, 1),
-(9806, 199, 'ip_abuse',     'IP Address Abuse',         20, 'danger',  'bi bi-hdd-network',      0, 1, 1, 1),
-(9807, 199, 'manual_admin', 'Manual Admin Lock',        30, 'purple',  'bi bi-person-fill-lock', 1, 1, 1, 1),
--- Picklist 200: lockout_subject_type
-(9808, 200, 'admin',    'Administrator', 10, 'purple',  'bi bi-person-badge-fill', 1, 1, 1, 1),
-(9809, 200, 'user',     'User',          20, 'primary', 'bi bi-person-fill',       0, 1, 1, 1),
-(9810, 200, 'customer', 'Customer',      30, 'azure',   'bi bi-bag-check-fill',    0, 1, 1, 1),
--- Picklist 201: session_actor_type
-(9822, 201, 'guest',         'Guest',         10, 'secondary', 'bi bi-person-dash',         1, 1, 1, 1),
-(9823, 201, 'customer',      'Customer',      20, 'azure',     'bi bi-bag-check-fill',    0, 1, 1, 1),
-(9824, 201, 'user',          'User',          30, 'primary',   'bi bi-person-fill',       0, 1, 1, 1),
-(9825, 201, 'administrator', 'Administrator', 40, 'purple',    'bi bi-person-badge-fill', 0, 1, 1, 1)
+(20301, 203, 'guest',        'Guest (not signed in)', 70, 'secondary', 'bi bi-person',      0, 1, 1, 1)
 ON DUPLICATE KEY UPDATE
  `picklist_id` = VALUES(`picklist_id`),
  `value` = VALUES(`value`),

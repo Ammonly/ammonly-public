@@ -34,7 +34,8 @@ use Yiisoft\Validator\{Result, Validator, ValidatorInterface};
 final readonly class RequestValidationService
 {
     /** Legacy login DTO class requiring identifier aliasing until migrated to native hydrator aliases. */
-    private const string LEGACY_LOGIN_DTO_CLASS = 'App\\Modules\\User\\Application\\DTO\\LoginRequestDto';
+    private const string LEGACY_LOGIN_DTO_CLASS = 'App\\Modules\\Workspace\\Start\\Users\\Application\\'
+        . 'DTO\\LoginRequestDto';
 
     /** @var list<string> HTTP methods whose body is authoritative and isolated from query strings. */
     private const array BODY_METHODS = ['POST', 'PUT', 'PATCH'];

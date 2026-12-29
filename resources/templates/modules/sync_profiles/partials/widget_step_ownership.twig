@@ -158,8 +158,8 @@
 {% endmacro %}
 
 {% import _self as own_ui %}
-{% set m_src_tier = selected_module.source_tier|default(source_tier|default('crm')) %}
-{% set m_dst_tier = selected_module.target_tier|default(target_tier|default('helpdesk')) %}
+{% set m_src_tier = selected_module.source_tier|default(source_tier|default('workspace')) %}
+{% set m_dst_tier = selected_module.target_tier|default(target_tier|default('cms')) %}
 <section class="d-flex flex-column flex-grow-1 overflow-auto bg-body-tertiary p-3"
          aria-label="{{ 'Ownership rules'|trans|default('Ownership rules') }}">
     {% set own_update_url = base_path|default('') ~ '/htmx/sync/profiles/' ~ profile.id

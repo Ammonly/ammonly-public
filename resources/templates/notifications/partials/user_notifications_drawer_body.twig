@@ -1,0 +1,122 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/notifications/partials/user_notifications_drawer_body.twig
+  @description HTMX partial rendering unread and recent user Bell notifications with read controls.
+#}
+<div id="user-notifications-live-region">
+    <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+        <span class="small text-body-secondary">
+            {% if unread_count|default(0) > 0 %}
+                <i class="bi bi-bell-fill text-danger me-1" aria-hidden="true"></i>
+                {{ 'Unread notifications:'|trans }} <strong>{{ unread_count }}</strong>
+            {% else %}
+                <i class="bi bi-check2-all text-success me-1" aria-hidden="true"></i>
+                {{ 'All notifications read'|trans }}
+            {% endif %}
+        </span>
+        <div class="d-flex align-items-center gap-1">
+            {% if unread_count|default(0) > 0 %}
+                <button type="button"
+                        class="btn btn-sm btn-ghost-primary extra-small d-inline-flex align-items-center gap-1"
+                        hx-post="{{ (base_path|default('')) ~ '/htmx/notifications/read-all' }}"
+                        hx-target="#user-notifications-drawer-body"
+                        hx-swap="innerHTML">
+                    <i class="bi bi-check2-all" aria-hidden="true"></i>
+                    <span>{{ 'Mark all read'|trans }}</span>
+                </button>
+            {% endif %}
+            <button type="button"
+                    class="btn btn-sm btn-ghost-secondary d-inline-flex align-items-center gap-1"
+                    hx-get="{{ (base_path|default('')) ~ '/htmx/notifications/drawer' }}"
+                    hx-target="#user-notifications-drawer-body"
+                    hx-swap="innerHTML"
+                    title="{{ 'Refresh'|trans|e('html_attr') }}"
+                    aria-label="{{ 'Refresh'|trans|e('html_attr') }}">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+
+    {% if notifications|default([]) is empty %}
+        <div class="card border shadow-none bg-body-tertiary">
+            <div class="card-body text-center py-4">
+                <i class="bi bi-bell-slash fs-2 text-body-secondary d-block mb-2" aria-hidden="true"></i>
+                <div class="fw-semibold small">{{ 'No notifications yet'|trans }}</div>
+                <div class="text-body-secondary extra-small mt-1">
+                    {{ 'Mentions, completed background tasks, and workflow alerts will appear here.'|trans }}
+                </div>
+            </div>
+        </div>
+    {% else %}
+        <div class="vstack gap-2">
+            {% for item in notifications %}
+                {% set cardClass = not item.is_read ? 'border-primary-subtle' : 'bg-body-tertiary opacity-75' %}
+                <div class="card border shadow-none {{ cardClass }}">
+                    <div class="card-body p-2.5">
+                        <div class="d-flex align-items-start justify-content-between gap-2 mb-1">
+                            <div class="d-flex align-items-center gap-2 min-w-0">
+                                <i class="bi {{ item.icon_class }} text-{{ item.badge_color }} flex-shrink-0"
+                                   aria-hidden="true"></i>
+                                <span class="small {{ not item.is_read ? 'fw-bold' : 'fw-medium' }} text-truncate"
+                                      title="{{ item.title|e('html_attr') }}">
+                                    {{ item.title }}
+                                </span>
+                            </div>
+                            {% if not item.is_read %}
+                                <button type="button"
+                                        class="btn btn-sm btn-icon btn-ghost-secondary flex-shrink-0 p-0.5"
+                                        hx-post="{{ (base_path|default('')) ~ '/htmx/notifications/read' }}"
+                                        hx-vals="{{ {'notification_id': item.id}|json_encode(15)|e('html_attr') }}"
+                                        hx-target="#user-notifications-drawer-body"
+                                        hx-swap="innerHTML"
+                                        title="{{ 'Mark as read'|trans|e('html_attr') }}"
+                                        aria-label="{{ 'Mark as read'|trans|e('html_attr') }}">
+                                    <i class="bi bi-check2" aria-hidden="true"></i>
+                                </button>
+                            {% endif %}
+                        </div>
+
+                        {% if item.message %}
+                            <div class="text-body-secondary extra-small mb-1.5">
+                                {{ item.message }}
+                            </div>
+                        {% endif %}
+
+                        <div class="d-flex align-items-center justify-content-between gap-2 mt-1">
+                            <div>
+                                {% if item.target_url %}
+                                    {% set targetHref = (base_path|default('')) ~ item.target_url %}
+                                    <a href="{{ targetHref|e('html_attr') }}"
+                                       class="btn btn-sm btn-outline-primary py-0.5 px-2 extra-small
+                                              d-inline-flex align-items-center gap-1">
+                                        <i class="bi {{ item.is_download ? 'bi-download' : 'bi-box-arrow-up-right' }}"
+                                           aria-hidden="true"></i>
+                                        <span>{{ item.cta_label|trans }}</span>
+                                    </a>
+                                {% elseif item.pill_text %}
+                                    <span class="badge bg-{{ item.badge_color }}-subtle
+                                                 text-{{ item.badge_color }}-emphasis extra-small">
+                                        {{ item.pill_text|trans }}
+                                    </span>
+                                {% endif %}
+                            </div>
+                            <span class="text-body-secondary extra-small">{{ item.created_at }}</span>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    {% if all_url|default('') != '' %}
+        <div class="border-top mt-3 pt-2.5 text-center">
+            <a href="{{ all_url|e('html_attr') }}"
+               class="btn btn-sm btn-ghost-secondary w-100 d-inline-flex
+                      align-items-center justify-content-center gap-1">
+                <i class="bi bi-list-ul" aria-hidden="true"></i>
+                <span>{{ 'View all notifications'|trans }}</span>
+            </a>
+        </div>
+    {% endif %}
+</div>

@@ -8,17 +8,24 @@
  */
 (() => {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const dom = globalThis.AmmonlyDom;
     const STORAGE_KEY_PREFIX = "ammonly_kanban_collapsed_";
     const instances = new WeakMap();
     let instanceSeq = 0;
 
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
-
-    const getCsrfToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute("content")
+    const escapeHtml = (val) => {
+        if (globalThis.AmmonlyUtils?.escapeHtml) return globalThis.AmmonlyUtils.escapeHtml(val);
+        const box = { innerHTML: "" };
+        dom.setChildren(box, [String(val ?? "")]);
+        return box.innerHTML;
+    };
+    const prefixPath = (rawPath) => {
+        if (globalThis.AmmonlyUtils?.prefixPath) return globalThis.AmmonlyUtils.prefixPath(rawPath);
+        let base = String(document.body?.dataset?.basePath || "");
+        while (base.endsWith("/")) base = base.slice(0, -1);
+        return (rawPath.startsWith("/") && base && !rawPath.startsWith(`${base}/`)) ? `${base}${rawPath}` : rawPath;
+    };
+    const getCsrfToken = () => (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "")
         || document.querySelector('input[name="_csrf"]')?.value || "";
     const getCollapsedSet = (storageKey) => {
         try {
@@ -95,7 +102,7 @@
                 + `${escapeHtml(__t("Load more"))}</button>`
             : "";
         const hint = escapeHtml(col.stage_hint || col.label);
-        colEl.innerHTML = `<div class="ammonly-kanban-column__header" title="${hint}">`
+        dom.setSanitizedHtml(colEl, `<div class="ammonly-kanban-column__header" title="${hint}">`
             + `<div class="ammonly-kanban-column__header-expanded align-items-center justify-content-between">`
             + `<div class="d-flex align-items-center gap-2 min-w-0"><i class="${icon} text-${color} flex-shrink-0"></i>`
             + `<span class="fw-semibold small text-truncate">${escapeHtml(col.label)}</span></div>`
@@ -109,13 +116,13 @@
             + `<span class="badge bg-${color}-subtle text-${color} rounded-pill">${Number(col.count || 0)}</span>`
             + `<div class="ammonly-kanban-column__vertical-label text-${color}">${escapeHtml(col.label)}</div>`
             + `</div></div><div class="ammonly-kanban-column__body" data-module="${escapeHtml(state.module)}" `
-            + `data-status-key="${escapeHtml(col.key)}"></div>${loadMoreHtml}`;
+            + `data-status-key="${escapeHtml(col.key)}"></div>${loadMoreHtml}`);
 
         const bodyEl = colEl.querySelector(".ammonly-kanban-column__body");
         const items = Array.isArray(col.items) ? col.items : [];
         if (items.length > 0) { appendItemsToColumnBody(state, bodyEl, items); }
         else if (globalThis.AmmonlyKanbanCard?.createEmptyPlaceholder) {
-            bodyEl.appendChild(globalThis.AmmonlyKanbanCard.createEmptyPlaceholder());
+            bodyEl?.appendChild(globalThis.AmmonlyKanbanCard.createEmptyPlaceholder());
         }
 
         colEl.addEventListener("click", (evt) => {
@@ -135,7 +142,7 @@
     function renderDockZones(state, dockColumns) {
         const dockRoot = state.root.querySelector?.('[data-kanban-role="dock-zones"]');
         if (!dockRoot) { return; }
-        dockRoot.innerHTML = "";
+        dom.clear(dockRoot);
         if (!Array.isArray(dockColumns) || dockColumns.length === 0) { dockRoot.classList.add("d-none"); return; }
         dockRoot.classList.remove("d-none");
         dockColumns.forEach((dock) => {
@@ -144,11 +151,11 @@
             const key = escapeHtml(dock.key);
             const zone = document.createElement("div");
             zone.className = `card border-${color} bg-${color}-lt flex-fill p-2 ammonly-kanban-dock-zone`;
-            zone.innerHTML = `<div class="d-flex align-items-center justify-content-between small fw-semibold `
-                + `text-${color} mb-1"><span><i class="${icon} me-1"></i>${escapeHtml(dock.label)}</span>`
+            dom.setSanitizedHtml(zone, `<div class="d-flex align-items-center justify-content-between small `
+                + `fw-semibold text-${color} mb-1"><span><i class="${icon} me-1"></i>${escapeHtml(dock.label)}</span>`
                 + `<span class="badge bg-${color} text-white" data-kanban-col-count="${key}">`
                 + `${Number(dock.count || 0)}</span></div>`
-                + `<div class="ammonly-kanban-dock-dropzone min-h-32" data-status-key="${key}"></div>`;
+                + `<div class="ammonly-kanban-dock-dropzone min-h-32" data-status-key="${key}"></div>`);
             attachSortable(state, zone.querySelector(".ammonly-kanban-dock-dropzone"));
             dockRoot.appendChild(zone);
         });
@@ -173,14 +180,14 @@
                 + `${escapeHtml(__t("Suggested follow-up"))}: <strong>${escapeHtml(p.subject)}</strong> `
                 + `(+${Number(p.offset_days || 1)}d)</div>` : "";
         modalEl.classList.remove("d-none");
-        modalEl.innerHTML = `<div class="d-flex align-items-center justify-content-between flex-wrap gap-2">`
+        dom.setSanitizedHtml(modalEl, `<div class="d-flex align-items-center justify-content-between flex-wrap gap-2">`
             + `<div class="fw-semibold small text-body">${escapeHtml(gateData.message || "Reason required")}</div>`
             + `<div class="d-flex align-items-center gap-2">`
             + `<select class="form-select form-select-sm js-kanban-reason-select">${opts}</select>`
             + `<button type="button" class="btn btn-sm btn-primary js-kanban-reason-confirm">`
             + `${escapeHtml(__t("Confirm"))}</button>`
             + `<button type="button" class="btn btn-sm btn-ghost-secondary js-kanban-reason-cancel">`
-            + `${escapeHtml(__t("Cancel"))}</button></div></div>${presetHtml}`;
+            + `${escapeHtml(__t("Cancel"))}</button></div></div>${presetHtml}`);
         modalEl.querySelector(".js-kanban-reason-confirm")?.addEventListener("click", () => {
             modalEl.classList.add("d-none"); retryFn(modalEl.querySelector(".js-kanban-reason-select")?.value || "");
         });
@@ -193,9 +200,9 @@
         const oldStatus = fromBody?.dataset?.statusKey || cardEl?.dataset?.status || "";
         const recordId = cardEl?.dataset?.id || "";
         if (!newStatus || !recordId || newStatus === oldStatus) { return; }
-        const prefix = globalThis.AmmonlyUtils?.resolveBasePath?.() || document.body?.dataset?.basePath || "";
-        const url = `${prefix}/api/v1/engine/${encodeURIComponent(state.module)}/`
-            + `${encodeURIComponent(recordId)}/kanban-move`;
+        const url = prefixPath(
+            `/api/v1/engine/${encodeURIComponent(state.module)}/${encodeURIComponent(recordId)}/kanban-move`
+        );
         const payload = transitionReason
             ? { status: newStatus, transition_reason: transitionReason } : { status: newStatus };
         const headers = {
@@ -258,13 +265,13 @@
         const peekEl = state.root.querySelector?.('[data-kanban-role="quick-peek"]');
         if (!peekEl) { return; }
         peekEl.classList.remove("d-none");
-        peekEl.innerHTML = `<div class="d-flex align-items-center justify-content-between">`
+        dom.setSanitizedHtml(peekEl, `<div class="d-flex align-items-center justify-content-between">`
             + `<span class="fw-semibold small">#${escapeHtml(recordId)} · ${escapeHtml(state.module)}</span>`
             + `<div class="d-flex align-items-center gap-2">`
             + `<a href="${escapeHtml(detailUrl)}" class="btn btn-sm btn-outline-primary">`
             + `${escapeHtml(__t("Open Record"))}</a>`
             + `<button type="button" class="btn btn-sm btn-icon btn-ghost-secondary js-close-peek" aria-label="Close">`
-            + `<i class="bi bi-x-lg"></i></button></div></div>`;
+            + `<i class="bi bi-x-lg"></i></button></div></div>`);
         peekEl.querySelector(".js-close-peek")?.addEventListener("click", () => peekEl.classList.add("d-none"));
     }
 
@@ -276,21 +283,17 @@
             bodies[nextIdx].appendChild(card); card.focus?.();
         }
     }
-
     function commitGrabbedCard(state, card) {
         const fromBody = state.pendingFrom || card.parentElement;
         state.grabbedCard = null; state.pendingFrom = null;
-        card.setAttribute?.("aria-grabbed", "false");
-        executeCardMove(state, card, fromBody, card.parentElement);
+        card.setAttribute?.("aria-grabbed", "false"); executeCardMove(state, card, fromBody, card.parentElement);
     }
-
     function handleKeyboardNavigation(state, evt) {
         const card = evt.target?.closest?.(".ammonly-kanban-card");
         if (!card) { return; }
         if (evt.key === " " && state.grabbedCard !== card) {
             evt.preventDefault(); state.grabbedCard = card; card.setAttribute?.("aria-grabbed", "true");
-            announce(state, `${__t("Grabbed card")} #${card.dataset.id}`);
-            return;
+            announce(state, `${__t("Grabbed card")} #${card.dataset.id}`); return;
         }
         if (state.grabbedCard !== card) { return; }
         if (evt.key === "Escape") {
@@ -316,12 +319,11 @@
             const data = (await res.json()).data || {};
             const totalEl = state.root.querySelector?.('[data-kanban-role="total-count"]');
             if (totalEl) { totalEl.textContent = String(data.total_cards || 0); }
-            colsEl.innerHTML = "";
+            dom.clear(colsEl);
             (data.columns || []).forEach((col) => colsEl.appendChild(createColumnElement(state, col)));
             renderDockZones(state, data.dock_columns || []);
         } catch (err) {
-            colsEl.innerHTML = `<div class="alert alert-danger w-100 m-2" role="alert">`
-                + `${escapeHtml(err.message || "Error")}</div>`;
+            dom.emptyState(colsEl, { variant: "danger", message: err.message || "Error", className: "w-100 m-2" });
         } finally { loader?.classList.add("d-none"); }
     }
 
@@ -349,10 +351,8 @@
     function buildKanbanState(rootEl, mod, scopeOverrides) {
         instanceSeq += 1;
         const ds = rootEl.dataset || {};
-        const prefix = globalThis.AmmonlyUtils?.resolveBasePath?.() || document.body?.dataset?.basePath || "";
         const rawApi = scopeOverrides.apiEndpoint || ds.apiEndpoint || `/api/v1/engine/${mod}/kanban`;
-        const apiEndpoint = (rawApi.startsWith("/") && prefix && !rawApi.startsWith(`${prefix}/`))
-            ? `${prefix}${rawApi}` : rawApi;
+        const apiEndpoint = prefixPath(rawApi);
         const density = scopeOverrides.density || ds.density || "full";
         const storageKey = `${STORAGE_KEY_PREFIX}${mod}_${density}`;
         return {

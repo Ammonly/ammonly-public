@@ -9,6 +9,7 @@ namespace App\Core\Module\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Module\Application\Service\ModuleRegistrar;
 use App\Core\Module\Domain\Contract\CrudModuleManifestInterface;
 use App\Core\Module\Domain\Contract\LanguagePackageManifestInterface;
@@ -265,17 +266,8 @@ final readonly class SqlExtensionPackageRepository implements ExtensionPackageRe
 
     private function tableExists(string $rawTable): bool
     {
-        if (!SqlIdentifierValidator::isValid($rawTable)) {
-            return false;
-        }
-        $sql = $this->isSqlite()
-            ? "SELECT `name` FROM `sqlite_master` WHERE `type` = 'table' AND `name` = :t"
-            : 'SELECT `TABLE_NAME` FROM `information_schema`.`TABLES` '
-                . 'WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = :t LIMIT 1';
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([':t' => $rawTable]);
-
-        return $stmt->fetchColumn() !== false;
+        return SqlIdentifierValidator::isValid($rawTable)
+            && SqlTableSchemaHelper::tableExists($this->pdo, $rawTable);
     }
 
     private function isSqlite(): bool

@@ -121,29 +121,27 @@
         });
     }
 
-    /**
-     * Checks if a navigation link route matches the current path.
-     *
-     * @param {string} href Target link href attribute.
-     * @param {string} currentPath Current window location pathname.
-     * @param {boolean} allowCleanMatch Whether to allow de-scoped module matching.
-     * @returns {boolean} True if route should be considered active.
-     */
     function collectKnownSidebarTierSlugs() {
-        const knownSlugs = new Set(["panel", "helpdesk", "crm", "shop"]);
+        const knownSlugs = new Set();
+        for (const entry of (globalThis.AmmonlyUtils?.getTierCatalog?.() || [])) {
+            if (entry?.slug) knownSlugs.add(entry.slug);
+            if (entry?.folder) knownSlugs.add(entry.folder);
+        }
         const dynTier = String(
             document.getElementById("sidebar-menu-accordion")?.dataset?.appTier
             || document.body?.dataset?.appTier
-            || document.documentElement?.getAttribute("data-tier")
-            || ""
+            || document.documentElement?.getAttribute("data-tier") || ""
         ).trim().toLowerCase();
         if (/^[a-z][a-z0-9_-]{1,31}$/.test(dynTier)) knownSlugs.add(dynTier);
-        const switcher = document.getElementById("sidebar-tier-switcher");
-        Array.from(switcher?.options || []).forEach((opt) => {
+        Array.from(document.getElementById("sidebar-tier-switcher")?.options || []).forEach((opt) => {
             const v = String(opt?.value || "").trim().toLowerCase();
             if (/^[a-z][a-z0-9_-]{1,31}$/.test(v)) knownSlugs.add(v);
         });
         return knownSlugs;
+    }
+
+    function isPublicRootTier(tierSlug) {
+        return Boolean(tierSlug && globalThis.AmmonlyUtils?.tierHasCapability?.("cms", tierSlug));
     }
 
     function normalizeSidebarCurrentPath(rawPath) {
@@ -151,26 +149,27 @@
         const activeTier = String(
             document.getElementById("sidebar-menu-accordion")?.dataset?.appTier
             || document.body?.dataset?.appTier
-            || document.documentElement?.getAttribute("data-tier")
-            || ""
+            || document.documentElement?.getAttribute("data-tier") || ""
         ).trim().toLowerCase();
-        if (activeTier === "shop") return path;
+        if (isPublicRootTier(activeTier)) return path;
         if (path === "/") return "/dashboard";
         const slugs = Array.from(collectKnownSidebarTierSlugs());
+        if (slugs.length === 0) return path;
         const rootTier = new RegExp(`^\\/(${slugs.join("|")})\\/?$`).exec(path)?.[1];
-        return rootTier && rootTier !== "shop" ? `/${rootTier}/dashboard` : path;
+        return rootTier && !isPublicRootTier(rootTier) ? `/${rootTier}/dashboard` : path;
     }
 
     function matchesNormalizedTierRoute(href, currentPath) {
-        const tierRe = new RegExp(`^\\/(${Array.from(collectKnownSidebarTierSlugs()).join("|")})\\/`);
-        const normHref = href.replace(tierRe, "/");
-        const normCurrent = currentPath.replace(tierRe, "/");
+        const slugs = Array.from(collectKnownSidebarTierSlugs());
+        const tierRe = slugs.length > 0 ? new RegExp(`^\\/(${slugs.join("|")})\\/`) : null;
+        const normHref = tierRe ? href.replace(tierRe, "/") : href;
+        const normCurrent = tierRe ? currentPath.replace(tierRe, "/") : currentPath;
         if (normHref === "/") return false;
         const isExact = normCurrent === normHref;
         const isPrefix = normHref !== "/dashboard" && normCurrent.startsWith(normHref + "/");
         if (!isExact && !isPrefix) return false;
-        const currentTier = (tierRe.exec(currentPath) || [])[1] || "";
-        const hrefTier = (tierRe.exec(href) || [])[1] || "";
+        const currentTier = tierRe ? ((tierRe.exec(currentPath) || [])[1] || "") : "";
+        const hrefTier = tierRe ? ((tierRe.exec(href) || [])[1] || "") : "";
         return !(currentTier && hrefTier && currentTier !== hrefTier);
     }
 
@@ -333,33 +332,21 @@
         syncCategoryStates(accordion);
     }
 
-    /**
-     * Initializes Bootstrap collapse listeners for single-explorer accordion and top-level categories.
-     */
     function initCollapseListeners() {
         const accordion = document.getElementById("sidebar-menu-accordion");
-        if (!accordion || accordion.dataset.listenersBound === "true") {
-            return;
-        }
-
+        if (!accordion || accordion.dataset.listenersBound === "true") return;
         accordion.dataset.listenersBound = "true";
-
         const handleCollapse = (event) => {
             const target = event.target;
-            if (!target || !target.id) {
-                return;
-            }
+            if (!target?.id) return;
             if (target.classList.contains("dropdown-menu")) {
                 collapseOtherExplorerGroups(accordion, target.id);
                 const parentCat = target.closest(".nav-category-collapse");
-                if (parentCat) {
-                    collapseOtherCategories(accordion, parentCat.id);
-                }
+                if (parentCat) collapseOtherCategories(accordion, parentCat.id);
             } else if (target.classList.contains("nav-category-collapse")) {
                 collapseOtherCategories(accordion, target.id);
             }
         };
-
         accordion.addEventListener("show.bs.collapse", handleCollapse);
         accordion.addEventListener("shown.bs.collapse", handleCollapse);
     }
@@ -368,11 +355,8 @@
         const accordion = document.getElementById("sidebar-menu-accordion");
         if (!accordion) return;
         const activate = () => { accordion.dataset.sidebarReady = "true"; };
-        if (typeof globalThis.requestAnimationFrame === "function") {
-            globalThis.requestAnimationFrame(activate);
-        } else {
-            activate();
-        }
+        if (typeof globalThis.requestAnimationFrame === "function") globalThis.requestAnimationFrame(activate);
+        else activate();
     }
 
     function init() {

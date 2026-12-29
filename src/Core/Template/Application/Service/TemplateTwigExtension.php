@@ -13,6 +13,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Format\Application\Service\UserNumberFormatService;
 use App\Core\Security\Http\SsrfGuard;
 use App\Core\Security\Sanitizer\HtmlSanitizerService;
+use App\Core\Settings\Application\Service\DefaultCurrencyResolver;
 use App\Core\Template\Application\Service\Translation\TemplateLabelTranslator;
 use App\Core\Template\Infrastructure\Twig\AbstractAttributeTwigExtension;
 use Closure;
@@ -136,7 +137,7 @@ final class TemplateTwigExtension extends AbstractAttributeTwigExtension
             'barcode' => $this->barcode((string)($options['data'] ?? ''), (string)($options['type'] ?? 'C128')),
             'bank_transfer_qr' => $this->bankTransferQr(
                 (string)($options['account'] ?? ''), (string)($options['recipient'] ?? ''),
-                $options['amount'] ?? 0, (string)($options['title'] ?? ''), (string)($options['currency'] ?? 'PLN')
+                $options['amount'] ?? 0, (string)($options['title'] ?? ''), (string)($options['currency'] ?? '')
             ),
             'verification_badge' => $this->verificationBadge(
                 (string)($options['hash'] ?? ''),
@@ -174,7 +175,7 @@ final class TemplateTwigExtension extends AbstractAttributeTwigExtension
 
     #[AsTwigFunction('bank_transfer_qr', isSafe: ['html'])]
     public function bankTransferQr(
-        string $account, string $recipient, float|int|string $amount, string $title, string $currency = 'PLN'
+        string $account, string $recipient, float|int|string $amount, string $title, string $currency = ''
     ): string {
         return $this->renderer->bankTransferQr($account, $recipient, $amount, $title, $currency);
     }
@@ -196,11 +197,11 @@ final class TemplateTwigExtension extends AbstractAttributeTwigExtension
     /** @param string|array<string,mixed> $locale @param array<string, mixed> $replacements */
     #[AsTwigFunction('t', isSafe: ['html'])]
     #[AsTwigFilter('t', isSafe: ['html'])]
-    public function translate(string $key, string|array $locale = 'pl', array $replacements = []): string
+    public function translate(string $key, string|array $locale = 'en', array $replacements = []): string
     {
         if (is_array($locale)) {
             $replacements = $locale;
-            $locale = 'pl';
+            $locale = 'en';
         }
         $text = TemplateLabelTranslator::translate($key, null, $locale);
         if ($replacements === []) {
@@ -267,10 +268,15 @@ final class TemplateTwigExtension extends AbstractAttributeTwigExtension
     }
 
     #[AsTwigFilter('format_currency')]
-    public function formatCurrency(float|int|string|null $amount, string $currency = 'PLN'): string
+    public function formatCurrency(float|int|string|null $amount, string $currency = ''): string
     {
-        $val = is_numeric($amount) ? (float)$amount : 0.0;
-        return number_format($val, 2, ',', ' ') . ' ' . $currency;
+        $val = is_numeric($amount) ? (float) $amount : 0.0;
+        $resolvedCurrency = trim($currency) !== ''
+            ? trim($currency)
+            : DefaultCurrencyResolver::resolveBootstrapDefault('');
+        $formatted = number_format($val, 2, ',', ' ');
+
+        return $resolvedCurrency !== '' ? ($formatted . ' ' . $resolvedCurrency) : $formatted;
     }
 
     public function formatNumber(float|int|string|null $number, int $decimals = 2): string
@@ -299,7 +305,7 @@ final class TemplateTwigExtension extends AbstractAttributeTwigExtension
     }
 
     #[AsTwigFunction('field_label', isSafe: ['html'])]
-    public function fieldLabel(string $fieldKey, ?string $fallback = null, string $lang = 'pl'): string
+    public function fieldLabel(string $fieldKey, ?string $fallback = null, string $lang = 'en'): string
     {
         return TemplateLabelTranslator::translate($fieldKey, $fallback, $lang);
     }

@@ -16,11 +16,11 @@
     if (globalThis.__ammonlyWorkflowSuiteInitialized) { return; }
     globalThis.__ammonlyWorkflowSuiteInitialized = true;
 
-    const esc = (val) => String(val ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#039;');
+    const dom = globalThis.AmmonlyDom;
+    const esc = (val) => globalThis.AmmonlyUtils.escapeHtml(val);
     const byId = (id) => document.getElementById(id);
     const setTxt = (id, text) => { const el = byId(id); if (el) { el.textContent = text; } };
-    const setHtml = (id, html) => { const el = byId(id); if (el) { el.innerHTML = html; } };
+    const setHtml = (id, html) => { const el = byId(id); if (el) { dom.setSanitizedHtml(el, html); } };
     const onClk = (id, fn) => byId(id)?.addEventListener('click', fn);
 
     let cachedMappings = [];
@@ -38,8 +38,8 @@
         const top = d.topology || {};
         const sched = d.schedule || {};
         const wm = d.watermark_scope || {};
-        setTxt('wf-sum-topology', `${top.source_tier || 'CRM'} <-> ${top.target_tier || 'HELPDESK'}`);
-        setTxt('wf-sum-direction-label', `(${top.conflict_resolution || 'crm_wins'})`);
+        setTxt('wf-sum-topology', `${top.source_tier || 'WORKSPACE'} <-> ${top.target_tier || 'CMS'}`);
+        setTxt('wf-sum-direction-label', `(${top.conflict_resolution || 'source_wins'})`);
         setTxt('wf-sum-trigger', sched.trigger_type || 'after_save');
         const freqDetail = `${sched.execution_frequency || 'always'} · ${sched.sync_interval_minutes || 5}m`;
         setTxt('wf-sum-schedule-detail', freqDetail);
@@ -111,7 +111,7 @@
             pills.push(`<button type="button" class="btn btn-xs ${cls} js-wf-map-mod-pill" `
                 + `data-mod="${esc(mod)}">${esc(mod)} (${count})</button>`);
         }
-        pillsBox.innerHTML = pills.join('');
+        dom.setSanitizedHtml(pillsBox, pills.join(''));
         pillsBox.querySelectorAll('.js-wf-map-mod-pill').forEach((btn) => {
             btn.addEventListener('click', () => {
                 activeModuleFilter = btn.dataset.mod || '';
@@ -307,11 +307,14 @@
         const runs = json?.data?.runs || [];
         setTxt('wf-monitor-runs-badge', String(runs.length));
         if (runs.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="5" class="text-secondary small py-3 text-center">
-                No runs recorded yet.</td></tr>`;
+            dom.emptyState(tbody, {
+                colSpan: 5,
+                message: 'No runs recorded yet.',
+                className: 'text-secondary small py-3 text-center',
+            });
             return;
         }
-        tbody.innerHTML = runs.map((r, idx) => `<tr class="cursor-pointer js-wf-run-row" data-run-idx="${idx}">
+        const runRowsHtml = runs.map((r, idx) => `<tr class="cursor-pointer js-wf-run-row" data-run-idx="${idx}">
             <td><code>#${esc(r.id)}</code></td>
             <td><span class="badge bg-secondary-lt">${esc(r.trigger_type)}</span></td>
             <td><span class="badge bg-success-lt text-success">${esc(r.status)}</span></td>
@@ -319,6 +322,7 @@
             <td class="text-end"><button type="button" class="btn btn-xs btn-outline-primary js-wf-replay-btn"
                 data-run-id="${esc(r.id)}" title="Replay run" aria-label="Replay run">
                 <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Replay</button></td></tr>`).join('');
+        dom.setSanitizedHtml(tbody, runRowsHtml);
         tbody.querySelectorAll('.js-wf-run-row').forEach((row) => row.addEventListener('click', () => {
             const r = runs[Number(row.dataset.runIdx || 0)];
             if (r) { renderTraceInspector(r.context_snapshot_decoded || {}, `Execution Trace #${r.id}`); }

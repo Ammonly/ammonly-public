@@ -179,9 +179,7 @@
             return;
         }
 
-        btn.disabled = true;
-        const originalHtml = btn.innerHTML;
-        btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span> ${__t("Cloning...")}`;
+        globalThis.AmmonlyDom.setButtonBusy(btn, __t("Cloning..."));
 
         try {
             const sm = stateModule();
@@ -196,8 +194,7 @@
         } catch (err) {
             root.AmmonlyModuleBuilderNav?.showError(err.message || __t("Error while cloning module."));
         } finally {
-            btn.disabled = false;
-            btn.innerHTML = originalHtml;
+            globalThis.AmmonlyDom.restoreButton(btn);
         }
     }
 

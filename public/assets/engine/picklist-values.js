@@ -17,24 +17,17 @@
     let valuesCache = [];
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
-    function renderStatusRow(tbody, text, textClass, isHtml = false) {
-        const tr = document.createElement('tr');
-        const td = document.createElement('td');
-        td.colSpan = 7;
-        td.className = `text-center py-4 ${textClass}`;
-        if (isHtml) {
-            td.innerHTML = text;
-        } else {
-            td.textContent = text;
-        }
-        tr.appendChild(td);
-        tbody.replaceChildren(tr);
+    function renderStatusRow(tbody, text, textClass, withSpinner = false) {
+        const dom = globalThis.AmmonlyDom;
+        dom.emptyState(tbody, {
+            colSpan: 7,
+            spinner: withSpinner,
+            spinnerClass: 'spinner-border spinner-border-sm me-2',
+            message: text,
+            className: `text-center py-4 ${textClass}`,
+        });
     }
 
     async function fetchPicklistJson(tbody) {
@@ -88,12 +81,7 @@
             return;
         }
 
-        renderStatusRow(
-            tbody,
-            `<div class="spinner-border spinner-border-sm me-2"></div>${__t('Loading values...')}`,
-            'text-secondary',
-            true
-        );
+        renderStatusRow(tbody, __t('Loading values...'), 'text-secondary', true);
 
         const result = await fetchPicklistJson(tbody);
         if (!result) {

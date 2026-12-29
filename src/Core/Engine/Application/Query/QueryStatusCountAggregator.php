@@ -14,6 +14,8 @@ use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\FilterMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Repository\EngineGridQueryExecutionRepositoryInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineGridQueryExecutionRepository;
 use App\Core\Grid\GridRequest;
 use PDO;
 
@@ -34,12 +36,16 @@ final readonly class QueryStatusCountAggregator
      * @param UniversalFilterClauseBuilder $filterBuilder      Filter clause builder.
      * @param EssentialProjectionResolver  $projectionResolver Module feature and projection helper.
      */
+    private EngineGridQueryExecutionRepositoryInterface $queryRepo;
+
     public function __construct(
         private PDO                          $pdo,
         private RelationResolver             $relationResolver,
         private UniversalFilterClauseBuilder $filterBuilder,
         private EssentialProjectionResolver  $projectionResolver,
+        ?EngineGridQueryExecutionRepositoryInterface $queryRepo = null,
     ) {
+        $this->queryRepo = $queryRepo ?? new SqlEngineGridQueryExecutionRepository($this->pdo);
     }
 
     /**
@@ -166,9 +172,7 @@ final readonly class QueryStatusCountAggregator
                 $maxRows
             )
             : sprintf('SELECT COUNT(*) FROM %s %s %s', $fromSql, $joinSql, $whereSql);
-        $countStmt = $this->pdo->prepare($countSql);
-        $countStmt->execute($params);
-        return (int) $countStmt->fetchColumn();
+        return $this->queryRepo->fetchIntScalar($countSql, $params);
     }
 
     /**
@@ -287,10 +291,8 @@ final readonly class QueryStatusCountAggregator
             $safeAccess
         );
 
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($params);
         /** @var list<array{access_code: int|string, cnt: int|string, letters?: string|null}> $rows */
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $rows = $this->queryRepo->fetchAssocRows($sql, $params);
 
         return $this->hydrateStatusCountsAndLetters(
             $rows,
@@ -378,9 +380,8 @@ final readonly class QueryStatusCountAggregator
             $joinSql,
             $whereNoLetter
         );
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($paramsNoLetter);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        $rows = $this->queryRepo->fetchAssocRows($sql, $paramsNoLetter);
+        $row = $rows[0] ?? null;
         $total = is_array($row) ? (int) ($row['cnt'] ?? 0) : 0;
         $letters = $letterBuilder->extractAvailableLetters([
             is_array($row) && isset($row['letters']) ? (string) $row['letters'] : null,

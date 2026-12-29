@@ -9,6 +9,7 @@ namespace App\Core\Sync\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
@@ -151,17 +152,21 @@ final readonly class SqlCoreSyncInboxRepository
     }
 
     /**
-     * Fetches the tier module catalog entry (`is_active`, `is_configuration`, `special_access`) for sync eligibility.
+     * Fetches the tier module catalog entry (`is_configuration`, `special_access`) for sync eligibility.
      *
      * @return array<string, mixed>|null
      */
     public function fetchModuleSyncCatalogRow(AppTier $tier, string $moduleName): ?array
     {
-        $modulesTable = SqlIdentifierValidator::quote($tier->coreTable('module_records'));
-        $stmt = $this->pdo->prepare(
-            "SELECT `is_active`, `is_configuration`, `special_access` "
-            . "FROM {$modulesTable} WHERE `name` = :name LIMIT 1"
-        );
+        $rawTable = $tier->coreTable('module_records');
+        $modulesTable = SqlIdentifierValidator::quote($rawTable);
+        $tableCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $rawTable);
+        $selected = array_values(array_intersect(
+            ['is_active', 'is_configuration', 'special_access'],
+            array_keys($tableCols)
+        ));
+        $colSql = '`' . implode('`, `', $selected !== [] ? $selected : ['is_configuration', 'special_access']) . '`';
+        $stmt = $this->pdo->prepare("SELECT {$colSql} FROM {$modulesTable} WHERE `name` = :name LIMIT 1");
         $stmt->execute([':name' => $moduleName]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         $stmt->closeCursor();

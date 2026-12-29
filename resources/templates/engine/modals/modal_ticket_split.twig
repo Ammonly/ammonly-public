@@ -1,13 +1,13 @@
 {# For full copyright and license information, please see the LICENSE.md file. #}
 {#
- # Ticket Split Modal Template (Split Email or Comment into Child Ticket)
- #
- # @var string               module_name
- # @var int                  ticket_id
- # @var int                  email_id
- # @var int                  comment_id
- # @var array<string, mixed> preview
- #}
+  @file resources/templates/engine/modals/modal_ticket_split.twig
+  @description Ticket split modal template extracting an email or comment into a child ticket.
+  @var string               module_name
+  @var int                  ticket_id
+  @var int                  email_id
+  @var int                  comment_id
+  @var array<string, mixed> preview
+#}
 {% set prev = preview|default({}) %}
 <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
     <div class="modal-content border">

@@ -11,10 +11,10 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Cron\Presentation\Api\CronApiController;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Modules\Mail\Presentation\Api\MailApiController;
-use App\Modules\Mail\Presentation\Api\WebmailApiController;
-use App\Modules\Mail\Presentation\Api\WebmailEventsApiController;
-use App\Modules\Mail\Presentation\Security\WebmailPermissionAuthorizer;
+use App\Modules\Workspace\Desk\Emails\Presentation\Api\MailApiController;
+use App\Modules\Workspace\Desk\Emails\Presentation\Api\WebmailApiController;
+use App\Modules\Workspace\Desk\Emails\Presentation\Api\WebmailEventsApiController;
+use App\Modules\Workspace\Desk\Emails\Presentation\Security\WebmailPermissionAuthorizer;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -31,6 +31,7 @@ use Psr\Http\Message\ServerRequestInterface;
 final readonly class SystemCommunicationApiRouteGroup
 {
     private const string ERR_WEBMAIL_FORBIDDEN = 'Access denied to webmail.';
+    private const string ERR_ACCOUNT_MANAGE_FORBIDDEN = 'Forbidden: Webmail account management permission required.';
 
     public function __construct(
         private ?WebmailApiController       $webmailApi = null,
@@ -118,7 +119,7 @@ final readonly class SystemCommunicationApiRouteGroup
             $path === '/api/v1/mail/webmail/connect' && $req->getMethod() === 'POST'
                 => $auth->canPerformAction($req, WebmailPermissionAuthorizer::ACTION_ACCOUNT_MANAGE, 'edit', $ctx)
                     ? $this->webmailApi?->connect($req, $ctx)
-                    : $this->jsonError('Forbidden: Webmail account management permission required.', 403),
+                    : $this->jsonError(self::ERR_ACCOUNT_MANAGE_FORBIDDEN, 403),
             default => null,
         };
     }
@@ -187,8 +188,12 @@ final readonly class SystemCommunicationApiRouteGroup
                 : $this->jsonError('Forbidden: Webmail send permission required.', 403);
         } elseif (preg_match('#^/api/v1/mail/webmail/mailboxes/(\d+)/reauth$#', $path, $m) === 1) {
             $response = $auth->canPerformAction($req, WebmailPermissionAuthorizer::ACTION_ACCOUNT_MANAGE, 'edit', $ctx)
-                ? $this->webmailApi?->reauth($req, (int) $m[1])
-                : $this->jsonError('Forbidden: Webmail account management permission required.', 403);
+                ? $this->webmailApi?->reauth($req, (int) $m[1], $ctx)
+                : $this->jsonError(self::ERR_ACCOUNT_MANAGE_FORBIDDEN, 403);
+        } elseif (preg_match('#^/api/v1/mail/webmail/mailboxes/(\d+)/password$#', $path, $m) === 1) {
+            $response = $auth->canPerformAction($req, WebmailPermissionAuthorizer::ACTION_ACCOUNT_MANAGE, 'edit', $ctx)
+                ? $this->webmailApi?->changePassword($req, (int) $m[1], $ctx)
+                : $this->jsonError(self::ERR_ACCOUNT_MANAGE_FORBIDDEN, 403);
         }
 
         return $response;

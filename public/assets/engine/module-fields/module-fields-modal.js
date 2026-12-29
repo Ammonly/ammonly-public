@@ -10,9 +10,8 @@
 
 (function () {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    let picklistsCache = null;
-    let relationModulesCache = null;
-    let isModalInitialized = false;
+    const defaultUiId = () => globalThis.AmmonlyUiTypes?.ID?.STRING_INPUT || 1001;
+    let picklistsCache = null, relationModulesCache = null, isModalInitialized = false;
 
     /**
      * Converts label into clean snake_case field key.
@@ -92,24 +91,16 @@
         });
     }
 
-    /**
-     * Populates sections select from sections cache.
-     * @param {HTMLSelectElement} selectEl
-     * @param {Array<Object>} sections
-     */
     function populateSectionsSelect(selectEl, sections) {
-        if (!selectEl) {
-            return;
-        }
-        selectEl.innerHTML = '<option value="">' + __t("(Default section)") + '</option>';
+        if (!selectEl) { return; }
+        const dom = globalThis.AmmonlyDom;
+        const opts = [dom.el('option', { value: '' }, [__t("(Default section)")])];
         if (Array.isArray(sections)) {
-            sections.forEach(sec => {
-                const opt = document.createElement('option');
-                opt.value = String(sec.id);
-                opt.textContent = sec.label || `${__t("Section")} ${sec.id}`;
-                selectEl.appendChild(opt);
+            sections.forEach((sec) => {
+                opts.push(dom.el('option', { value: String(sec.id) }, [sec.label || `${__t("Section")} ${sec.id}`]));
             });
         }
+        dom.setChildren(selectEl, opts);
     }
 
     async function syncConditionalSelectGroup(groupId, selector, isVisible, fetchFn, labelText, useMachineName) {
@@ -125,12 +116,11 @@
 
     /** Updates visibility of conditional groups in the modal based on selected UiType. */
     async function updateModalVisibility(uitypeId) {
-        const isPicklist = [6001, 7005].includes(uitypeId);
-        const isRelational = [7001, 7002, 7003, 7004, 7007, 7008].includes(uitypeId);
-        const isTextOrNum = [
-            1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 2001, 2002, 2003, 3001, 9001
-        ].includes(uitypeId);
-        const isComposite = uitypeId === 1010;
+        const ui = globalThis.AmmonlyUiTypes;
+        const isPicklist = Boolean(ui?.is?.(uitypeId, 'single_select') || ui?.is?.(uitypeId, 'relation_1m_picklist'));
+        const isRelational = Boolean(ui?.isRelational?.(uitypeId) && !ui?.is?.(uitypeId, 'relation_1m_picklist'));
+        const isTextOrNum = Boolean(ui?.isTextual?.(uitypeId) || ui?.isNumeric?.(uitypeId));
+        const isComposite = Boolean(ui?.isComposite?.(uitypeId));
 
         globalThis.AmmonlyModuleFieldsComposite?.toggleCompositeGroupVisibility(isComposite);
         await syncConditionalSelectGroup(
@@ -143,7 +133,7 @@
         );
 
         document.getElementById('modal-group-placeholder')?.classList.toggle('d-none', !isTextOrNum || isComposite);
-        const hasDefault = (isTextOrNum || isPicklist || uitypeId === 5001) && !isComposite;
+        const hasDefault = (isTextOrNum || isPicklist || Boolean(ui?.is?.(uitypeId, 'boolean_toggle'))) && !isComposite;
         document.getElementById('modal-group-default-value')?.classList.toggle('d-none', !hasDefault);
     }
 
@@ -185,7 +175,7 @@
         }
         if (uitypeSelect instanceof HTMLSelectElement) {
             uitypeSelect.addEventListener('change', () => {
-                updateModalVisibility(Number.parseInt(uitypeSelect.value, 10) || 1001);
+                updateModalVisibility(Number.parseInt(uitypeSelect.value, 10) || defaultUiId());
             });
         }
 
@@ -229,8 +219,8 @@
             }
 
             const initialUid = (uitypeSelect instanceof HTMLSelectElement)
-                ? (Number.parseInt(uitypeSelect.value, 10) || 1001)
-                : 1001;
+                ? (Number.parseInt(uitypeSelect.value, 10) || defaultUiId())
+                : defaultUiId();
             updateModalVisibility(initialUid);
         });
 
@@ -243,25 +233,11 @@
         }
     }
 
-    /**
-     * Safely reads string entry from FormData.
-     * @param {FormData} fd Form data.
-     * @param {string} key Key name.
-     * @returns {string} String value.
-     */
-    function getFormString(fd, key) {
-        const val = fd.get(key);
-        return typeof val === 'string' ? val : '';
-    }
-
-    function getFormFlag(fd, key) {
-        return fd.get(key) ? 1 : 0;
-    }
-
-    function getFormNullableInt(fd, key) {
-        const raw = getFormString(fd, key);
-        return raw !== '' ? Number.parseInt(raw, 10) : null;
-    }
+    const getFormString = (fd, key) => { const val = fd.get(key); return typeof val === 'string' ? val : ''; };
+    const getFormFlag = (fd, key) => (fd.get(key) ? 1 : 0);
+    const getFormNullableInt = (fd, key) => {
+        const raw = getFormString(fd, key); return raw !== '' ? Number.parseInt(raw, 10) : null;
+    };
 
     function resolvePicklistPayloadFields(formData) {
         const picklistMode = getFormString(formData, 'modal_picklist_mode') || 'select';
@@ -276,7 +252,8 @@
     }
 
     function buildCreateFieldPayload(formData) {
-        const uitypeId = Number.parseInt(getFormString(formData, 'uitype_id') || '1001', 10) || 1001;
+        const defStr = String(defaultUiId());
+        const uitypeId = Number.parseInt(getFormString(formData, 'uitype_id') || defStr, 10) || defaultUiId();
         const picklistFields = resolvePicklistPayloadFields(formData);
         const payload = {
             label: getFormString(formData, 'label'),
@@ -294,7 +271,7 @@
             hidden_views: formData.getAll('hidden_views[]').join(',') || null,
         };
 
-        if (uitypeId === 1010 && globalThis.AmmonlyModuleFieldsComposite) {
+        if (globalThis.AmmonlyUiTypes?.isComposite?.(uitypeId) && globalThis.AmmonlyModuleFieldsComposite) {
             payload.composite_fields = globalThis.AmmonlyModuleFieldsComposite.getSelectedCompositeKeys(formData);
             payload.hide_subfields = formData.get('hide_subfields') === '1' ? 1 : 0;
         }
@@ -319,14 +296,13 @@
         if (submitBtn) { submitBtn.disabled = true; }
 
         try {
-            const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            const token = (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || '';
             const res = await globalThis.AmmonlyApiClient.raw(`/htmx/engine/system_modules/${moduleId}/fields`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'Accept': 'application/json',
-                    'X-CSRF-Token': token,
-                    'X-Requested-With': 'XMLHttpRequest'
+                    'X-CSRF-Token': token
                 },
                 body: JSON.stringify(payload)
             });
@@ -381,11 +357,9 @@
     }
 
     globalThis.AmmonlyModuleFieldsModal = {
-        bindAddButton,
-        bindDeleteButtons,
+        bindAddButton, bindDeleteButtons, initCreateModal,
         bindDeleteModal: (m, c, s) => globalThis.AmmonlyModuleFieldsDelete?.bindDeleteModal(m, c, s),
         openDeleteModal: (id, lbl) => globalThis.AmmonlyModuleFieldsDelete?.openDeleteModal(id, lbl),
         handleConfirmDelete: (m, c, s) => globalThis.AmmonlyModuleFieldsDelete?.handleConfirmDelete(m, c, s),
-        initCreateModal,
     };
 })();

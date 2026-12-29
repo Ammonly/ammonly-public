@@ -235,15 +235,13 @@ final readonly class HtmxRecordSyncAuditDispatcher
 
     private function resolveSyncTierKey(PermissionContext $ctx): string
     {
-        if ($ctx->actorTierId === 2) {
-            return 'helpdesk';
+        $fromActor = \App\Core\Tier\Domain\Model\AppTier::tryFromTierId($ctx->actorTierId);
+        if ($fromActor !== null && !$fromActor->isControlPlane()) {
+            return $fromActor->value;
         }
-        if ($ctx->actorTierId === 3) {
-            return 'crm';
-        }
-        $tier = (new TierPrefixResolver())->resolveTier()->profileName();
+        $tier = (new TierPrefixResolver())->resolveTier();
 
-        return in_array($tier, ['crm', 'helpdesk'], true) ? $tier : 'crm';
+        return !$tier->isControlPlane() ? $tier->value : 'workspace';
     }
 
     private function resolveModuleMetadata(string $moduleName): ?ModuleMetadata

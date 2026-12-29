@@ -7,8 +7,8 @@
  */
 
 .engine-alphabet-bar {
-    background-color: var(--tblr-card-bg, #ffffff);
-    border-bottom: 1px solid var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.1));
+    background-color: var(--tblr-card-bg);
+    border-bottom: 1px solid var(--tblr-border-color-translucent);
 }
 
 [data-bs-theme="dark"] .engine-alphabet-bar,
@@ -46,7 +46,7 @@
     border-radius: 6px;
     border: 1px solid transparent;
     background-color: transparent;
-    color: var(--tblr-body-color, #1e293b);
+    color: var(--tblr-body-color);
     box-shadow: none;
     cursor: pointer;
     user-select: none;
@@ -72,9 +72,9 @@
 
 .engine-alphabet-btn-group > .btn.btn-grid-alphabet-letter:not(:disabled):not(.disabled):hover,
 .engine-alphabet-btn-group > .btn.btn-grid-alphabet-reset:hover {
-    background-color: var(--tblr-bg-surface-secondary, #f1f5f9);
-    border-color: var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.18));
-    color: var(--tblr-primary, #206bc4);
+    background-color: var(--tblr-bg-surface-secondary);
+    border-color: var(--tblr-border-color-translucent);
+    color: var(--tblr-primary);
 }
 
 .engine-alphabet-btn-group > .btn.btn-grid-alphabet-letter:focus-visible,
@@ -97,7 +97,7 @@
 .theme-dark .engine-alphabet-btn-group > .btn.btn-grid-alphabet-letter,
 [data-bs-theme="dark"] .engine-alphabet-btn-group > .btn.btn-grid-alphabet-reset,
 .theme-dark .engine-alphabet-btn-group > .btn.btn-grid-alphabet-reset {
-    color: #e2e8f0;
+    color: var(--tblr-body-color);
 }
 
 [data-bs-theme="dark"] .engine-alphabet-btn-group > .btn.btn-grid-alphabet-letter:disabled,
@@ -105,14 +105,14 @@
 [data-bs-theme="dark"] .engine-alphabet-btn-group > .btn.btn-grid-alphabet-letter.disabled,
 .theme-dark .engine-alphabet-btn-group > .btn.btn-grid-alphabet-letter.disabled {
     opacity: 0.28;
-    color: #64748b;
+    color: var(--tblr-secondary-color);
 }
 
 [data-bs-theme="dark"] .engine-alphabet-btn-group > .btn.btn-grid-alphabet-letter:not(:disabled):not(.disabled):hover,
 .theme-dark .engine-alphabet-btn-group > .btn.btn-grid-alphabet-letter:not(:disabled):not(.disabled):hover,
 [data-bs-theme="dark"] .engine-alphabet-btn-group > .btn.btn-grid-alphabet-reset:hover,
 .theme-dark .engine-alphabet-btn-group > .btn.btn-grid-alphabet-reset:hover {
-    background-color: #1e293b;
+    background-color: var(--tblr-bg-surface-secondary);
     border-color: rgba(255, 255, 255, 0.14);
     color: #70a6ff;
 }
@@ -133,9 +133,9 @@
     min-width: 28px;
     padding: 0;
     border-radius: 5px;
-    border: 1px solid var(--tblr-border-color, #cbd5e1);
+    border: 1px solid var(--tblr-border-color);
     background-color: transparent;
-    color: var(--tblr-secondary-color, #64748b);
+    color: var(--tblr-secondary-color);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -164,7 +164,7 @@
 
 [data-bs-theme="dark"] .btn.btn-toggle-letter-field:hover,
 .theme-dark .btn.btn-toggle-letter-field:hover {
-    background-color: #1e293b;
+    background-color: var(--tblr-bg-surface-secondary);
     border-color: #70a6ff;
     color: #70a6ff;
 }

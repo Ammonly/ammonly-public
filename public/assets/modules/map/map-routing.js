@@ -19,9 +19,7 @@
         else n.textContent = "";
     }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    const escapeHtml = (s) => (globalThis.AmmonlyMapIcons?.escapeHtml || globalThis.AmmonlyUtils?.escapeHtml)?.(s)
-        ?? String(s ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+    const escapeHtml = (s) => (globalThis.AmmonlyMapIcons?.escapeHtml || globalThis.AmmonlyUtils.escapeHtml)(s);
     const notify = (msg, type = "warning") => {
         if (typeof globalThis.showToast === "function") {
             globalThis.showToast(msg, type);
@@ -88,17 +86,15 @@
     function renderSearchResults(state, results, container) {
         clearDomNode(container);
         if (results.length === 0) {
-            container.innerHTML = '<li class="text-muted small p-2">' + __t("No results found.") + '</li>';
+            container.appendChild(globalThis.AmmonlyDom.el("li", "text-muted small p-2", [__t("No results found.")]));
             return;
         }
 
         results.forEach((item) => {
-            const li = document.createElement("li");
-            li.className = "ammonly-search-result-item";
-            li.innerHTML = `
-                <div class="ammonly-search-result-item__title">${escapeHtml(item.label)}</div>
-                <div class="ammonly-search-result-item__desc">${escapeHtml(item.address)}</div>
-            `;
+            const li = globalThis.AmmonlyDom.el("li", "ammonly-search-result-item", [
+                globalThis.AmmonlyDom.el("div", "ammonly-search-result-item__title", [item.label || ""]),
+                globalThis.AmmonlyDom.el("div", "ammonly-search-result-item__desc", [item.address || ""]),
+            ]);
             li.addEventListener("click", () => {
                 focusPoint(state, item.latitude, item.longitude, item.label, item.address);
             });
@@ -188,16 +184,14 @@
         if (stepsEl && Array.isArray(route.steps)) {
             clearDomNode(stepsEl);
             route.steps.forEach((step) => {
-                const li = document.createElement("li");
-                li.className = "ammonly-route-step";
                 const distM = Math.round(step.distanceMeters);
-                li.innerHTML = `
-                    <i class="bi bi-arrow-up-circle-fill ammonly-route-step__icon"></i>
-                    <div class="ammonly-route-step__info">
-                        <div>${escapeHtml(step.instruction)}</div>
-                        <div class="ammonly-route-step__meta">${Number(distM)} m</div>
-                    </div>
-                `;
+                const li = globalThis.AmmonlyDom.el("li", "ammonly-route-step", [
+                    globalThis.AmmonlyDom.icon("bi bi-arrow-up-circle-fill ammonly-route-step__icon"),
+                    globalThis.AmmonlyDom.el("div", "ammonly-route-step__info", [
+                        globalThis.AmmonlyDom.el("div", "", [step.instruction || ""]),
+                        globalThis.AmmonlyDom.el("div", "ammonly-route-step__meta", [`${Number(distM)} m`]),
+                    ]),
+                ]);
                 stepsEl.appendChild(li);
             });
         }

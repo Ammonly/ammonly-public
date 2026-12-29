@@ -8,15 +8,20 @@ namespace App\Core\Module\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Installer\Service\ModuleDatasetResolver;
-use App\Core\Installer\Service\SqlPrefixTransformerService;
-use App\Core\Installer\Service\SqlStatementSplitter;
-use App\Core\Installer\Service\TierDmlPrefixGuard;
+use App\Core\Installer\Service\{
+    ModuleDatasetResolver,
+    SqlPrefixTransformerService,
+    SqlStatementSplitter,
+    TierDmlPrefixGuard,
+};
 use App\Core\Module\Domain\Contract\{
     ArchetypeModuleManifestInterface,
     CrudModuleManifestInterface,
     UiTypeProviderManifestInterface,
 };
+use App\Core\Module\Domain\Repository\ModuleRegistrationRepositoryInterface;
+use App\Core\Module\Infrastructure\Repository\SqlModuleRegistrationRepository;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 use PDO;
@@ -34,29 +39,25 @@ final readonly class ModuleAutoRegistrar
             return 0;
         }
         $packages = self::sortPackagesByDependencies($packages, $profile);
-        $disableFk = !$onlyExtensions && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
-        if ($disableFk) {
-            $pdo->exec('SET FOREIGN_KEY_CHECKS = 0;');
+        $effectivePrefix = $tablePrefix ?? AppTier::fromProfile($profile)->prefix();
+        $sqlRepo = new SqlModuleRegistrationRepository($pdo, $effectivePrefix);
+        if (!$onlyExtensions) {
+            $sqlRepo->setForeignKeyChecks(false);
         }
         $errors = [];
         try {
-            $effectivePrefix = $tablePrefix ?? AppTier::fromProfile($profile)->prefix();
             $registrar = new ModuleRegistrar($pdo, $effectivePrefix);
             $relationsManager = new DeferredRelationsManager();
             $registered = self::runInTransaction(
                 $pdo,
-                static function () use (
-                    $pdo, $effectivePrefix, $registrar, $packages, $userId, $onlyExtensions, &$errors
-                ): array {
-                    return self::executePreSqlPhase(
-                        $pdo, $effectivePrefix, $registrar, $packages, $userId, $onlyExtensions, $errors
-                    );
-                }
+                static fn(): array => self::executePreSqlPhase(
+                    $pdo, $effectivePrefix, $registrar, $packages, $userId, $onlyExtensions, $errors
+                )
             );
             foreach ($registered as $name => $pkg) {
                 try {
                     self::deployModuleSql(
-                        $pdo, $pkg['dir'], $pkg['manifest'], $pkg['id'],
+                        $sqlRepo, $pkg['dir'], $pkg['manifest'], $pkg['id'],
                         $relationsManager, $effectivePrefix, $alreadyExecutedSqlFiles
                     );
                 } catch (Exception $e) {
@@ -71,8 +72,8 @@ final readonly class ModuleAutoRegistrar
                 }
             );
         } finally {
-            if ($disableFk) {
-                $pdo->exec('SET FOREIGN_KEY_CHECKS = 1;');
+            if (!$onlyExtensions) {
+                $sqlRepo->setForeignKeyChecks(true);
             }
         }
         if ($errors !== []) {
@@ -128,13 +129,8 @@ final readonly class ModuleAutoRegistrar
      * @return array<string, array{id: int, manifest: CrudModuleManifestInterface, dir: string}>
      */
     private static function executePreSqlPhase(
-        PDO $pdo,
-        string $tablePrefix,
-        ModuleRegistrar $registrar,
-        array $packages,
-        int $userId,
-        bool $onlyExtensions = false,
-        array &$errors = [],
+        PDO $pdo, string $tablePrefix, ModuleRegistrar $registrar, array $packages,
+        int $userId, bool $onlyExtensions = false, array &$errors = [],
     ): array {
         $registered = [];
         $failedNames = [];
@@ -220,18 +216,16 @@ final readonly class ModuleAutoRegistrar
     public static function collectModuleManifestPaths(string $projectRoot, bool $onlyExtensions = false): array
     {
         $r = rtrim(str_replace('\\', '/', $projectRoot), '/');
-        $core = [
-            $r . '/src/Modules/*/*/Config/module.php', $r . '/src/Modules/*/Config/module.php',
-            $r . '/profiles/*/Modules/*/*/Config/module.php', $r . '/profiles/*/Modules/*/Config/module.php',
+        $roots = [
+            'core' => [$r . '/src/Modules', $r . '/profiles/*/Modules'],
+            'ext' => [$r . '/extensions/*/src/Modules', $r . '/extensions/*/tiers/*/Modules',
+                $r . '/extensions/*/overlay/Modules'],
         ];
-        $ext = [
-            $r . '/extensions/*/src/Modules/*/*/Config/module.php',
-            $r . '/extensions/*/src/Modules/*/Config/module.php',
-            $r . '/extensions/*/tiers/*/Modules/*/*/Config/module.php',
-            $r . '/extensions/*/tiers/*/Modules/*/Config/module.php',
-            $r . '/extensions/*/overlay/Modules/*/*/Config/module.php',
-            $r . '/extensions/*/overlay/Modules/*/Config/module.php',
-        ];
+        [$core, $ext] = [[], []];
+        foreach (['/*/*/*/Config/module.php', '/*/*/Config/module.php', '/*/Config/module.php'] as $depth) {
+            foreach ($roots['core'] as $cr) { $core[] = $cr . $depth; }
+            foreach ($roots['ext'] as $er) { $ext[] = $er . $depth; }
+        }
         $found = [];
         foreach (($onlyExtensions ? $ext : [...$core, ...$ext]) as $pattern) {
             foreach (glob($pattern) ?: [] as $path) {
@@ -251,7 +245,7 @@ final readonly class ModuleAutoRegistrar
     ): void {
         try {
             $raw = (static fn(string $f): mixed => include $f)($file);
-            if (!is_array($raw) || ($raw['auto_install'] ?? true) !== false) {
+            if (!is_array($raw) || (($raw['auto_install'] ?? true) !== false && !($raw['schema_only'] ?? false))) {
                 $manifest = $loader->loadFromFile($file);
                 $modDir = dirname($file, 2);
                 if (
@@ -285,40 +279,34 @@ final readonly class ModuleAutoRegistrar
     public static function isCompatibleWithProfile(
         CrudModuleManifestInterface $manifest, string $moduleDir, string $projectRoot, string $profile
     ): bool {
-        return \App\Core\Tier\Application\Policy\TierAccessPolicy::isManifestCompatibleWithProfile(
-            $manifest,
-            $moduleDir,
-            $projectRoot,
-            $profile
-        );
+        return TierAccessPolicy::isManifestCompatibleWithProfile($manifest, $moduleDir, $projectRoot, $profile);
     }
 
     /** @param array<string, bool> $alreadyExecutedSqlFiles */
     private static function deployModuleSql(
-        PDO $pdo, string $moduleDir, CrudModuleManifestInterface $manifest, int $moduleId,
-        ?DeferredRelationsManager $relationsManager = null, ?string $tablePrefix = null,
+        PDO|ModuleRegistrationRepositoryInterface $pdo, string $moduleDir, CrudModuleManifestInterface $manifest,
+        int $moduleId, ?DeferredRelationsManager $relationsManager = null, ?string $tablePrefix = null,
         array $alreadyExecutedSqlFiles = []
     ): void {
+        $repo = self::resolveSqlRepository($pdo, $tablePrefix);
         $flags = ['schema' => false, 'sections' => false, 'fields' => false, 'filters' => false];
         self::processSqlFiles(
-            $pdo, $moduleDir . '/Infrastructure/Sql', $relationsManager, $flags, $alreadyExecutedSqlFiles, $tablePrefix
+            $repo, $moduleDir . '/Infrastructure/Sql', $relationsManager, $flags, $alreadyExecutedSqlFiles, $tablePrefix
         );
         if ($manifest instanceof ArchetypeModuleManifestInterface && $alreadyExecutedSqlFiles === []) {
-            self::synthesizeArchetype($pdo, $manifest, $moduleId, $flags, $tablePrefix);
+            self::synthesizeArchetype($repo, $manifest, $moduleId, $flags, $tablePrefix);
         }
     }
 
-    /**
-     * @param array{schema: bool, sections: bool, fields: bool, filters: bool} $flags
-     * @param array<string, bool> $alreadyExecutedSqlFiles
-     */
+    /** @param array<string, bool> $alreadyExecutedSqlFiles @param array<string, bool> $flags */
     private static function processSqlFiles(
-        PDO $pdo, string $sqlDir, ?DeferredRelationsManager $relationsManager,
+        PDO|ModuleRegistrationRepositoryInterface $pdo, string $sqlDir, ?DeferredRelationsManager $relationsManager,
         array &$flags, array $alreadyExecutedSqlFiles = [], ?string $tablePrefix = null
     ): void {
         if (!is_dir($sqlDir)) {
             return;
         }
+        $repo = self::resolveSqlRepository($pdo, $tablePrefix);
         $allFiles = glob($sqlDir . '/*.sql') ?: [];
         natsort($allFiles);
         $tierProfile = $tablePrefix !== null ? AppTier::tryFromPrefix($tablePrefix)?->profileName() : null;
@@ -333,7 +321,7 @@ final readonly class ModuleAutoRegistrar
             }
             self::markPhysicalFlags($bName, $flags);
             if (!isset($alreadyExecutedSqlFiles[str_replace('\\', '/', $file)])) {
-                self::executeSqlFile($pdo, $file, $tablePrefix);
+                self::executeSqlFile($repo, $file, $tablePrefix);
             }
         }
     }
@@ -350,7 +338,7 @@ final readonly class ModuleAutoRegistrar
 
     /** @param array{schema: bool, sections: bool, fields: bool, filters: bool} $flags */
     private static function synthesizeArchetype(
-        PDO $pdo, ArchetypeModuleManifestInterface $manifest, int $moduleId,
+        ModuleRegistrationRepositoryInterface $repo, ArchetypeModuleManifestInterface $manifest, int $moduleId,
         array $flags, ?string $tablePrefix = null
     ): void {
         $hasFields = !empty($manifest->getDeclaredFields());
@@ -359,28 +347,29 @@ final readonly class ModuleAutoRegistrar
         }
         $compiler = new ModuleArchetypeCompiler($tablePrefix);
         if (!$flags['schema'] && !$manifest->isSchemaLess()) {
-            self::execIfNotEmpty($pdo, $compiler->compileSchemaDdl($manifest));
+            self::execIfNotEmpty($repo, $compiler->compileSchemaDdl($manifest));
         }
         if (!$flags['sections']) {
-            self::execIfNotEmpty($pdo, $compiler->compileSectionsSql($manifest, $moduleId));
+            self::execIfNotEmpty($repo, $compiler->compileSectionsSql($manifest, $moduleId));
         }
         if (!$flags['fields'] && $hasFields) {
-            self::execIfNotEmpty($pdo, $compiler->compileFieldsSql($manifest, $moduleId));
+            self::execIfNotEmpty($repo, $compiler->compileFieldsSql($manifest, $moduleId));
         }
         if (!$flags['filters'] && ($hasFields || !empty($manifest->getDeclaredFilters()))) {
-            self::execIfNotEmpty($pdo, $compiler->compileFiltersSql($manifest, $moduleId));
+            self::execIfNotEmpty($repo, $compiler->compileFiltersSql($manifest, $moduleId));
         }
     }
 
-    private static function execIfNotEmpty(PDO $pdo, string $sql): void
+    private static function execIfNotEmpty(ModuleRegistrationRepositoryInterface $repo, string $sql): void
     {
         if (trim($sql) !== '') {
-            $pdo->exec($sql);
+            $repo->executeSqlStatement($sql);
         }
     }
 
-    private static function executeSqlFile(PDO $pdo, string $filePath, ?string $tablePrefix = null): void
-    {
+    private static function executeSqlFile(
+        ModuleRegistrationRepositoryInterface $repo, string $filePath, ?string $tablePrefix = null
+    ): void {
         $sql = file_exists($filePath) ? file_get_contents($filePath) : false;
         if ($sql === false || trim($sql) === '') {
             return;
@@ -393,7 +382,15 @@ final readonly class ModuleAutoRegistrar
             if ($hasValidTier && $tablePrefix !== null) {
                 TierDmlPrefixGuard::assertAllowed($finalSql, $tablePrefix, basename($filePath));
             }
-            $pdo->exec($finalSql);
+            $repo->executeSqlStatement($finalSql);
         }
+    }
+
+    private static function resolveSqlRepository(
+        PDO|ModuleRegistrationRepositoryInterface $pdo, ?string $tablePrefix = null,
+    ): ModuleRegistrationRepositoryInterface {
+        return $pdo instanceof ModuleRegistrationRepositoryInterface
+            ? $pdo
+            : new SqlModuleRegistrationRepository($pdo, $tablePrefix ?? AppTier::panel()->prefix());
     }
 }

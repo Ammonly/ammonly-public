@@ -1,0 +1,27 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/automation/partials/user_task_queue_drawer.twig
+  @description Accessible Bootstrap 5.3 offcanvas drawer displaying the current user's background tasks.
+#}
+<div class="offcanvas offcanvas-end shadow"
+     tabindex="-1"
+     id="user-task-queue-drawer"
+     aria-labelledby="user-task-queue-drawer-title">
+    <div class="offcanvas-header border-bottom">
+        <h5 class="offcanvas-title d-flex align-items-center gap-2" id="user-task-queue-drawer-title">
+            <i class="bi bi-layers-fill text-primary" aria-hidden="true"></i>
+            <span>{{ 'Task queue'|trans }}</span>
+        </h5>
+        <button type="button"
+                class="btn-close"
+                data-bs-dismiss="offcanvas"
+                aria-label="{{ 'Close'|trans }}"></button>
+    </div>
+    <div class="offcanvas-body p-3" id="user-task-queue-drawer-body">
+        <div class="text-body-secondary small text-center py-4">
+            <i class="bi bi-layers fs-2 d-block mb-2 opacity-50" aria-hidden="true"></i>
+            <span>{{ 'Select the task queue icon to load your background tasks.'|trans }}</span>
+        </div>
+    </div>
+</div>

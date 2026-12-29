@@ -38,7 +38,7 @@ final class DatabaseBackupService
     {
         $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
         return $this->writeTablesBackupSnapshot(
-            $this->discoverBaseTables($driver), self::SNAPSHOT_HEADER_PREFIX, $driver, $label, $filenamePrefix
+            $this->discoverBaseTables(), self::SNAPSHOT_HEADER_PREFIX, $driver, $label, $filenamePrefix
         );
     }
 
@@ -48,7 +48,7 @@ final class DatabaseBackupService
     ): ?string {
         if ($targetTables === []) { return null; }
         $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-        $liveSet = array_fill_keys($this->discoverBaseTables($driver), true);
+        $liveSet = array_fill_keys($this->discoverBaseTables(), true);
         $selected = array_values(array_filter(
             array_unique($targetTables),
             static fn(string $t): bool => preg_match(self::IDENTIFIER_PATTERN, $t) === 1 && isset($liveSet[$t])
@@ -152,7 +152,7 @@ final class DatabaseBackupService
             BackupStreamIntegrityHelper::assertDeclaredTablesRestored($expectedTables, $snapshotTables);
             BackupStreamIntegrityHelper::assertDeclaredRowCountsRestored($this->pdo, $expectedTables);
             if ($isFullSnapshot) {
-                $executed += $this->dropTablesAbsentFromSnapshot($driver, $snapshotTables);
+                $executed += $this->dropTablesAbsentFromSnapshot($snapshotTables);
             }
 
             return $executed;
@@ -218,10 +218,10 @@ final class DatabaseBackupService
     }
 
     /** @param array<string, bool> $snapshotTables */
-    private function dropTablesAbsentFromSnapshot(string $driver, array $snapshotTables): int
+    private function dropTablesAbsentFromSnapshot(array $snapshotTables): int
     {
         $dropped = 0;
-        foreach ($this->discoverBaseTables($driver) as $liveTable) {
+        foreach ($this->discoverBaseTables() as $liveTable) {
             if (!isset($snapshotTables[$liveTable]) && preg_match(self::IDENTIFIER_PATTERN, $liveTable) === 1) {
                 $this->pdo->exec(sprintf('DROP TABLE IF EXISTS `%s`', $liveTable));
                 $dropped++;
@@ -231,29 +231,20 @@ final class DatabaseBackupService
     }
 
     /** @return list<string> */
-    private function discoverBaseTables(string $driver): array
+    private function discoverBaseTables(): array
     {
-        $tables = [];
         try {
-            if ($driver === 'sqlite') {
-                $stmt = $this->pdo->query(
-                    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
-                );
-                return $stmt === false ? [] : array_values(array_filter(
-                    $stmt->fetchAll(PDO::FETCH_COLUMN), static fn (mixed $v): bool => is_string($v) && $v !== ''
-                ));
-            }
-            $stmt = $this->pdo->query("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'");
-            while ($stmt !== false && ($row = $stmt->fetch(PDO::FETCH_NUM)) !== false) {
-                if (isset($row[0]) && is_string($row[0]) && $row[0] !== '') { $tables[] = $row[0]; }
-            }
+            return \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::listTables(
+                $this->pdo,
+                'BASE TABLE',
+                null,
+                true
+            );
         } catch (Exception $e) {
             throw new UnexpectedValueException(
                 'Database backup failed during table discovery: ' . $e->getMessage(), 0, $e
             );
         }
-
-        return $tables;
     }
 
     /** @param resource $handle */
@@ -267,7 +258,7 @@ final class DatabaseBackupService
             throw new UnexpectedValueException("Database backup failed: missing CREATE TABLE DDL for `{$table}`.");
         }
         $this->writeStrict($handle, "-- Table: {$table}\nDROP TABLE IF EXISTS `{$table}`;\n{$createSql};\n\n");
-        $cols = $this->fetchTableColumnNames($table, $driver);
+        $cols = $this->fetchTableColumnNames($table);
         if ($cols === []) {
             throw new UnexpectedValueException("Database backup failed: no columns discovered for `{$table}`.");
         }
@@ -344,17 +335,18 @@ final class DatabaseBackupService
     }
 
     /** @return list<string> */
-    private function fetchTableColumnNames(string $table, string $driver): array
+    private function fetchTableColumnNames(string $table): array
     {
         $cols = [];
         try {
-            $query = $driver === 'sqlite' ? "PRAGMA table_xinfo(`{$table}`)" : "SHOW COLUMNS FROM `{$table}`";
-            $stmt = $this->pdo->query($query);
-            $mode = $driver === 'sqlite' ? PDO::FETCH_ASSOC : PDO::FETCH_NUM;
-            while ($stmt !== false && ($row = $stmt->fetch($mode)) !== false) {
-                $name = is_array($row) ? $this->extractInsertableColumnName($row, $driver) : '';
-                if ($name !== '') {
-                    $cols[] = $name;
+            $fullCols = \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::getFullTableColumns(
+                $this->pdo,
+                $table,
+                true
+            );
+            foreach ($fullCols as $col) {
+                if ($col['hidden'] < 2 && stripos($col['extra'], 'generated') === false && $col['name'] !== '') {
+                    $cols[] = $col['name'];
                 }
             }
         } catch (Exception $e) {
@@ -362,18 +354,8 @@ final class DatabaseBackupService
                 "Database backup failed discovering columns for `{$table}`: " . $e->getMessage(), 0, $e
             );
         }
+
         return $cols;
-    }
-
-    /** @param array<int|string, mixed> $row */
-    private function extractInsertableColumnName(array $row, string $driver): string
-    {
-        if ($driver === 'sqlite') {
-            return ((int) ($row['hidden'] ?? 0)) >= 2 ? '' : (string) ($row['name'] ?? '');
-        }
-        $extra = strtolower((string) ($row[5] ?? ''));
-
-        return str_contains($extra, 'generated') ? '' : (string) ($row[0] ?? '');
     }
 
     private function formatSqlValue(mixed $value, string $driver): string

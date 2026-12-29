@@ -28,7 +28,7 @@ final readonly class RecordViewPreferenceSanitizer
     public function sanitizeEffectiveConfig(
         array $viewConfig,
         array $userPrefs,
-        RecordLayoutArchetype $defaultArchetype = RecordLayoutArchetype::CrmThreeColumn,
+        RecordLayoutArchetype $defaultArchetype = RecordLayoutArchetype::WorkspaceThreeColumn,
     ): array {
         $rawArch = $this->pickString($userPrefs, $viewConfig, 'layout_archetype');
         $archetype = RecordLayoutArchetype::fromConfigValue($rawArch, $defaultArchetype);
@@ -97,7 +97,7 @@ final readonly class RecordViewPreferenceSanitizer
 
     /**
      * @param array<mixed, mixed> $raw
-     * @return array<string, array{filter_id: int, status: string, limit: int, columns: list<string>}>
+     * @return array<string, array<string, mixed>>
      */
     public function sanitizeRelationBlockConfigs(array $raw): array
     {
@@ -107,25 +107,69 @@ final readonly class RecordViewPreferenceSanitizer
             if (preg_match(self::IDENT_PATTERN, $mod) !== 1 || !is_array($cfg)) {
                 continue;
             }
-            $filterId = max(0, (int) ($cfg['filter_id'] ?? 0));
-            $rawStatus = trim((string) ($cfg['status'] ?? ''));
-            $status = preg_match('/^[\p{L}\p{N}_\- ]{1,64}$/u', $rawStatus) === 1 ? $rawStatus : '';
-            $rawLimit = isset($cfg['limit']) ? (int) $cfg['limit'] : self::DEFAULT_BLOCK_LIMIT;
-            $limit = max(1, min(25, $rawLimit));
-            $cols = is_array($cfg['columns'] ?? null)
-                ? array_slice($this->filterListByPattern($cfg['columns'], self::IDENT_PATTERN), 0, 3)
-                : [];
-            if ($filterId > 0 || $status !== '' || $limit !== self::DEFAULT_BLOCK_LIMIT || $cols !== []) {
-                $out[$mod] = [
-                    'filter_id' => $filterId,
-                    'status'    => $status,
-                    'limit'     => $limit,
-                    'columns'   => $cols,
-                ];
+            $entry = $this->sanitizeSingleBlockConfig($cfg);
+            if ($entry !== null) {
+                $out[$mod] = $entry;
             }
         }
 
         return $out;
+    }
+
+    /**
+     * @param array<mixed, mixed> $cfg
+     * @return array<string, mixed>|null
+     */
+    private function sanitizeSingleBlockConfig(array $cfg): ?array
+    {
+        $filterId = max(0, (int) ($cfg['filter_id'] ?? 0));
+        $rawStatus = trim((string) ($cfg['status'] ?? ''));
+        $status = preg_match('/^[\p{L}\p{N}_\- ]{1,64}$/u', $rawStatus) === 1 ? $rawStatus : '';
+        $rawLimit = isset($cfg['limit']) ? (int) $cfg['limit'] : self::DEFAULT_BLOCK_LIMIT;
+        $limit = max(1, min(25, $rawLimit));
+        $cols = is_array($cfg['columns'] ?? null)
+            ? array_slice($this->filterListByPattern($cfg['columns'], self::IDENT_PATTERN), 0, 3)
+            : [];
+        $showControls = !empty($cfg['show_controls']);
+        [$sortBy, $sortDir] = $this->sanitizeSortPair($cfg);
+
+        $hasCustom = $filterId > 0 || $status !== '' || $limit !== self::DEFAULT_BLOCK_LIMIT
+            || $cols !== [] || $showControls || $sortBy !== '';
+        if (!$hasCustom) {
+            return null;
+        }
+        $entry = [
+            'filter_id' => $filterId,
+            'status'    => $status,
+            'limit'     => $limit,
+            'columns'   => $cols,
+        ];
+        if ($showControls) {
+            $entry['show_controls'] = true;
+        }
+        if ($sortBy !== '') {
+            $entry['sort_by'] = $sortBy;
+            $entry['sort_dir'] = $sortDir;
+        }
+
+        return $entry;
+    }
+
+    /**
+     * @param array<mixed, mixed> $cfg
+     * @return array{0: string, 1: string}
+     */
+    private function sanitizeSortPair(array $cfg): array
+    {
+        $rawSortBy = strtolower(trim((string) ($cfg['sort_by'] ?? '')));
+        $isValidSort = $rawSortBy === 'primary' || preg_match(self::IDENT_PATTERN, $rawSortBy) === 1;
+        if (!$isValidSort) {
+            return ['', ''];
+        }
+        $rawSortDir = strtolower(trim((string) ($cfg['sort_dir'] ?? '')));
+        $sortDir = in_array($rawSortDir, ['asc', 'desc'], true) ? $rawSortDir : 'asc';
+
+        return [$rawSortBy, $sortDir];
     }
 
     /** @param array<mixed> $raw @return list<string> */

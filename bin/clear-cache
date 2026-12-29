@@ -14,12 +14,13 @@ define('AMMONLY_APP', true);
  * Twig templates, translation catalogs, APCu, OPcache, and in-process PHP memory.
  *
  * Usage:
- *   php bin/clear-cache [--tier=panel|helpdesk|crm|shop|all] [--all] [--user-prefs] [--opcache] [--storage]
+ *   php bin/clear-cache [--tier=panel|workspace|cms|all] [--all] [--user-prefs] [--opcache] [--storage]
  */
 
 use App\Core\Cache\Service\RuntimeCachePurgerService;
 use App\Core\Console\Kernel\CliKernel;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
 
 $rootDir = dirname(__DIR__);
@@ -29,9 +30,10 @@ CliKernel::bootstrap($rootDir);
 $options = getopt('auosht:', ['all', 'user-prefs', 'opcache', 'storage', 'tier:', 'help']);
 
 if (isset($options['help']) || isset($options['h'])) {
+    $tierList = implode("', '", [...TierRegistry::names(), 'all']);
     echo "Usage: php bin/clear-cache [options]\n\n"
         . "Options:\n"
-        . "  --tier, -t         Target tier ('panel', 'helpdesk', 'crm', 'shop', or 'all')\n"
+        . "  --tier, -t         Target tier ('{$tierList}')\n"
         . "  --all, -a          Flushes filesystem cache, OPcache, APCu, and user preferences\n"
         . "  --user-prefs, -u   Clears user customized widget layouts from database\n"
         . "  --opcache, -o      Flushes OPcache and signals PHP-FPM reload only\n"

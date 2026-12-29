@@ -8,8 +8,6 @@
  * @module EngineGrid/RelationPicker
  */
 
-"use strict";
-
 (function () {
     function clearDomNode(n) {
         if (!n) return;
@@ -24,11 +22,7 @@
      * @param {string} str Raw string.
      * @returns {string} Escaped string.
      */
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+    const escapeHtml = (val) => globalThis.AmmonlyUtils.escapeHtml(val);
 
     /**
      * Handles clicking the relation pick button.
@@ -93,7 +87,7 @@
         const tr = document.createElement('tr');
         tr.className = 'cursor-pointer';
         const statusBadgeClass = isActive ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger';
-        tr.innerHTML = `
+        globalThis.AmmonlyDom.setSanitizedHtml(tr, `
             <td>
                 <span class="badge bg-secondary-subtle text-secondary fw-normal fs-7">
                     ${escapeHtml(modLabel)}
@@ -112,7 +106,7 @@
                     Select
                 </button>
             </td>
-        `;
+        `);
 
         tr.addEventListener('click', () => onPick(id, name, label));
         return tr;
@@ -135,7 +129,7 @@
             modalEl.className = 'modal fade';
             modalEl.setAttribute('tabindex', '-1');
             modalEl.setAttribute('aria-hidden', 'true');
-            modalEl.innerHTML = `
+            globalThis.AmmonlyDom.setSanitizedHtml(modalEl, `
                 <div class="modal-dialog modal-dialog-centered modal-lg">
                     <div class="modal-content shadow-lg border-0">
                         <div class="modal-header bg-primary text-white py-2.5 px-3">
@@ -161,11 +155,11 @@
                                     <thead class="table-light sticky-top">
                                         <tr>
                                             <th>Module</th>
-                                            <th>${__t("Label")}</th>
+                                            <th>${escapeHtml(__t("Label"))}</th>
                                             <th>Key system</th>
                                             <th class="text-center">Values</th>
                                             <th class="text-center">Status</th>
-                                            <th class="text-end">${__t("Action")}</th>
+                                            <th class="text-end">${escapeHtml(__t("Action"))}</th>
                                         </tr>
                                     </thead>
                                     <tbody id="picklist-picker-tbody"></tbody>
@@ -173,7 +167,7 @@
                             </div>
                             <div id="picklist-picker-empty" class="text-center py-4 text-secondary d-none">
                                 <i class="bi bi-inbox fs-2 d-block mb-1 opacity-50"></i>
-                                <span>${__t("No picklists found matching your search.")}</span>
+                                <span>${escapeHtml(__t("No picklists found matching your search."))}</span>
                             </div>
                         </div>
                         <div class="modal-footer bg-body-tertiary border-top py-2 px-3">
@@ -185,7 +179,7 @@
                         </div>
                     </div>
                 </div>
-            `;
+            `);
             document.body.appendChild(modalEl);
         }
 
@@ -243,7 +237,7 @@
     async function fetchPicklistItems(loadingEl, tableWrapEl, tbodyEl, emptyEl, searchInput, onPickItem) {
         try {
             const res = await globalThis.AmmonlyApiClient.raw('/api/v1/engine/system_picklists/list?limit=200', {
-                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                headers: { 'Accept': 'application/json' }
             });
             const json = await res.json();
             const items = json?.data?.items || json?.data || [];
@@ -281,7 +275,9 @@
             searchInput.focus();
         } catch (err) {
             console.error('Failed to load picklists:', err);
-            loadingEl.innerHTML = '<span class="text-danger small">Error loading picklists.</span>';
+            globalThis.AmmonlyDom.setChildren(loadingEl, [
+                globalThis.AmmonlyDom.el("span", "text-danger small", [__t("Error loading picklists.")]),
+            ]);
         }
     }
 

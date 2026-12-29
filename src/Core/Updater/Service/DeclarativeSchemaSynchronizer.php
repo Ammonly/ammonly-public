@@ -40,17 +40,12 @@ final class DeclarativeSchemaSynchronizer
     }
 
     /** @return list<string> */
-    public function collectCanonicalSqlFiles(): array
-    {
-        return $this->discoverCanonicalSqlFiles();
-    }
+    public function collectCanonicalSqlFiles(): array { return $this->discoverCanonicalSqlFiles(); }
 
     /** @return list<string> */
     public function discoverCanonicalSqlFiles(): array
     {
-        if ($this->explicitSqlFiles !== null) {
-            return $this->explicitSqlFiles;
-        }
+        if ($this->explicitSqlFiles !== null) { return $this->explicitSqlFiles; }
 
         $root = rtrim(str_replace('\\', '/', $this->projectRoot), '/');
         $basePatterns = [
@@ -135,9 +130,6 @@ final class DeclarativeSchemaSynchronizer
         $allItems = [...$res1, ...$res2, ...$res3];
         if ($failed1 === 0 && $failed2 === 0 && $failed3 === 0) {
             $transitions->runAfterSchemaSync($this->pdo, $this->introspector, $driver);
-            $this->introspector->resetCache();
-            $liveTables = $this->introspector->fetchLiveTables($driver);
-            (new MetadataAutoIncrementFloorReconciler($this->pdo))->reconcile($liveTables, $driver);
         }
         $this->introspector->resetCache();
         \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::resetCache();
@@ -289,8 +281,7 @@ final class DeclarativeSchemaSynchronizer
     {
         $names = [];
         foreach ($this->resolveActiveTierPrefixes() as $prefix) {
-            $desc = TierRegistry::findByPrefix($prefix, $root);
-            if ($desc !== null) {
+            if (($desc = TierRegistry::findByPrefix($prefix, $root)) !== null) {
                 $names[] = $desc->name;
             }
         }

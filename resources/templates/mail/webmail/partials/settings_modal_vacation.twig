@@ -1,0 +1,177 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/settings_modal_vacation.twig
+  @description Dedicated ManageSieve Out-of-Office Auto-Reply (Vacation) tab with scheduled date/time range
+               (RFC 5260) and full Rich WYSIWYG HTML/Text composer (RFC 5230 :mime).
+#}
+
+{# 7. Out-of-Office Auto-Reply (Sieve Vacation) Tab #}
+{% if sieve_enabled|default(false) %}
+    {% set vac = sieve_vacation|default({
+        enabled: false,
+        days: 7,
+        subject: '',
+        body: '',
+        body_html: '',
+        start_at: '',
+        end_at: ''
+    }) %}
+    {% set sieveSharedInclude = "#content-settings-filters, #content-settings-vacation, "
+        ~ "#webmail-settings-form input[name='mailbox_id'], #webmail-settings-form input[name='_csrf']" %}
+    <div class="tab-pane fade {{ (activeTab|default('identity')) == 'vacation' ? 'show active' : '' }}"
+         id="content-settings-vacation"
+         role="tabpanel"
+         aria-labelledby="tab-settings-vacation">
+        <input type="hidden"
+               id="sieve-vacation-timezone"
+               name="vacation_timezone"
+               value="{{ vac.timezone|default('')|e('html_attr') }}">
+        <div id="webmail-sieve-vacation-status" class="mb-2"></div>
+
+        <div class="bg-info-subtle text-info-emphasis border border-info-subtle rounded-2
+                    p-2.5 mb-3 small d-flex align-items-start gap-2"
+             role="note">
+            <i class="bi bi-info-circle-fill flex-shrink-0 mt-0.5" aria-hidden="true"></i>
+            <span>{{ 'sieve_vacation_mechanism_note'|trans }}</span>
+        </div>
+
+        <div class="card border shadow-none bg-body-tertiary mb-3">
+            <div class="card-body p-3">
+                <div class="form-check form-switch d-flex align-items-center justify-content-between p-0 m-0">
+                    <div class="me-3">
+                        <label class="form-check-label fw-semibold cursor-pointer d-block"
+                               for="sieve-vacation-enabled">
+                            <i class="bi bi-airplane text-primary me-1" aria-hidden="true"></i>
+                            {{ 'Enable Out-of-Office Auto-Reply (Sieve Vacation)'|trans }}
+                        </label>
+                        <span class="text-body-secondary small d-block mt-1">
+                            {{ ('Replies are sent directly by the mail server upon delivery (zero Cron delay), '
+                                ~ 'with automatic loop and mailing-list protection.')|trans }}
+                        </span>
+                    </div>
+                    <input class="form-check-input flex-shrink-0 cursor-pointer"
+                           type="checkbox"
+                           role="switch"
+                           id="sieve-vacation-enabled"
+                           name="vacation_enabled"
+                           value="1"
+                           {{ vac.enabled ? 'checked' : '' }}>
+                </div>
+
+                <hr class="my-3">
+
+                {# Scheduled Absence Window (From -> Until) #}
+                <div class="row g-3 mb-2">
+                    <div class="col-sm-6">
+                        <label for="sieve-vacation-start" class="form-label small fw-semibold mb-1">
+                            <i class="bi bi-calendar-event text-primary me-1" aria-hidden="true"></i>
+                            {{ 'Absence from (optional)'|trans }}
+                        </label>
+                        <input type="datetime-local"
+                               id="sieve-vacation-start"
+                               class="form-control form-control-sm"
+                               name="vacation_start_at"
+                               value="{{ vac.start_at|default('')|e('html_attr') }}">
+                    </div>
+                    <div class="col-sm-6">
+                        <label for="sieve-vacation-end" class="form-label small fw-semibold mb-1">
+                            <i class="bi bi-calendar-check text-primary me-1" aria-hidden="true"></i>
+                            {{ 'Absence until (optional)'|trans }}
+                        </label>
+                        <input type="datetime-local"
+                               id="sieve-vacation-end"
+                               class="form-control form-control-sm"
+                               name="vacation_end_at"
+                               value="{{ vac.end_at|default('')|e('html_attr') }}">
+                    </div>
+                </div>
+                <small class="form-hint d-block mb-3">
+                    {{ ('Leave dates empty for continuous auto-reply until manually turned off. '
+                        ~ 'When set, the mail server automatically starts and stops replying '
+                        ~ 'within this window.')|trans }}
+                </small>
+
+                {# Subject & Per-Sender Cooldown Days #}
+                <div class="row g-3">
+                    <div class="col-sm-8">
+                        <label for="sieve-vacation-subject" class="form-label small fw-semibold mb-1">
+                            {{ 'Auto-reply subject'|trans }}
+                        </label>
+                        <input type="text"
+                               id="sieve-vacation-subject"
+                               class="form-control form-control-sm"
+                               name="vacation_subject"
+                               value="{{ vac.subject|default('')|e('html_attr') }}"
+                               placeholder="{{ 'Out of Office'|trans }}">
+                    </div>
+                    <div class="col-sm-4">
+                        <label for="sieve-vacation-days" class="form-label small fw-semibold mb-1">
+                            {{ 'Reply interval (days)'|trans }}
+                        </label>
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text extra-small">{{ 'Every (days)'|trans }}</span>
+                            <input type="number"
+                                   id="sieve-vacation-days"
+                                   class="form-control form-control-sm"
+                                   name="vacation_days"
+                                   min="1"
+                                   max="90"
+                                   aria-label="{{ 'Reply interval in days'|trans }}"
+                                   value="{{ vac.days|default(7) }}">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {# Full Rich WYSIWYG Auto-Reply Content #}
+        <div class="mb-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <label for="settings-vacation-body-html" class="form-label mb-0">
+                {{ 'Auto-reply message (HTML / Text)'|trans }}
+            </label>
+            <small class="text-body-secondary">
+                {{ 'Sent automatically to people emailing this mailbox during your absence'|trans }}
+            </small>
+        </div>
+
+        {% include 'mail/webmail/partials/rich_editor_widget.twig' with {
+            'editor_prefix': 'settings-vacation',
+            'visual_id': 'settings-vacation-visual-editor',
+            'textarea_id': 'settings-vacation-body-html',
+            'field_name': 'vacation_body_html',
+            'plain_field_name': 'vacation_body',
+            'editor_label': 'Auto-reply message (HTML / Text)'|trans,
+            'placeholder_text': 'Thank you for your email. I am currently out of office...'|trans,
+            'initial_html': vac.body_html|default(''),
+            'initial_plain': vac.body|default('')
+        } %}
+
+        {% if sieve_has_foreign_active|default(false) %}
+            <div class="alert alert-warning py-1.5 px-2.5 mt-2 mb-0 extra-small">
+                <div class="form-check m-0">
+                    <input class="form-check-input"
+                           type="checkbox"
+                           id="sieve-force-overwrite-vacation"
+                           name="force_overwrite_sieve"
+                           value="1">
+                    <label class="form-check-label" for="sieve-force-overwrite-vacation">
+                        {{ 'Replace active external Sieve script on server with Ammonly rules'|trans }}
+                    </label>
+                </div>
+            </div>
+        {% endif %}
+
+        <div class="d-flex justify-content-end mt-3">
+            <button type="button"
+                    class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-2"
+                    hx-post="{{ base_path|default('') }}/htmx/mail/settings/sieve-save"
+                    hx-include="{{ sieveSharedInclude }}"
+                    hx-target="#webmail-sieve-vacation-status"
+                    hx-swap="innerHTML">
+                <i class="bi bi-cloud-upload" aria-hidden="true"></i>
+                <span>{{ 'Synchronize Auto-Reply'|trans }}</span>
+            </button>
+        </div>
+    </div>
+{% endif %}

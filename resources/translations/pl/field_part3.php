@@ -79,6 +79,8 @@ return [
     'page_link' => 'Link do strony',
     'Parameter' => 'Parametr',
     'Parameters (JSON)' => 'Parametry',
+    'Parcel Locker Size' => 'Gabaryt automatu paczkowego',
+    'parcel_locker_size' => 'Gabaryt automatu paczkowego',
     'Parent' => 'Nadrzędna',
     'Parent Category' => 'Nadrzędna',
     'Parent Comment' => 'Nadrzędny',

@@ -9,12 +9,14 @@ namespace App\Core\Search\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Domain\Model\UiTypeId;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use Exception;
 use PDO;
 
 /**
  * Inspects MySQL/MariaDB and SQLite table indexes, column types, and searchable field definitions
- * with strict SqlIdentifierValidator enforcement and parameterized information_schema queries.
+ * with strict SqlIdentifierValidator enforcement and centralized SqlTableSchemaHelper introspection.
  *
  * @package App\Core\Search\Infrastructure\Repository
  */
@@ -92,40 +94,46 @@ final readonly class SearchIndexMetadataInspector
             return '';
         }
 
-        try {
-            $stmt = $ddlPdo->prepare(
-                'SELECT `COLUMN_TYPE` FROM `information_schema`.`COLUMNS` '
-                . 'WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = :table AND `COLUMN_NAME` = :col LIMIT 1'
-            );
-            $stmt->execute([':table' => $tableName, ':col' => $columnName]);
-            $colType = $stmt->fetchColumn();
-
-            return is_string($colType) ? strtolower($colType) : '';
-        } catch (Exception $e) {
-            error_log('[SearchIndexMetadataInspector] resolveMysqlColumnType failed: ' . $e->getMessage());
-
-            return '';
+        $cols = SqlTableSchemaHelper::getTableColumns($ddlPdo, $tableName);
+        if (isset($cols[$columnName]['type'])) {
+            return strtolower((string) $cols[$columnName]['type']);
         }
+
+        $resolved = '';
+        foreach (SqlTableSchemaHelper::getFullTableColumns($ddlPdo, $tableName) as $colDef) {
+            if ($colDef['name'] === $columnName) {
+                $resolved = strtolower($colDef['type']);
+                break;
+            }
+        }
+
+        return $resolved;
     }
 
-    /** @return array{0: array<string, list<string>>, 1: array<string, array<string, string>>} */
-    public function preloadMysqlMetadata(PDO $ddlPdo): array
+    /**
+     * @param list<string> $tableNames
+     * @return array{0: array<string, list<string>>, 1: array<string, array<string, string>>}
+     */
+    public function preloadMysqlMetadata(PDO $ddlPdo, array $tableNames = []): array
     {
         $indexed = [];
         $types = [];
         try {
-            $idxStmt = $ddlPdo->query(
-                'SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE()'
-            );
-            foreach ($idxStmt ? $idxStmt->fetchAll(PDO::FETCH_ASSOC) : [] as $r) {
-                $indexed[(string) $r['TABLE_NAME']][] = (string) $r['COLUMN_NAME'];
+            foreach (SqlTableSchemaHelper::getSchemaIndexDefinitions($ddlPdo) as $table => $indexMap) {
+                $cols = [];
+                foreach ($indexMap as $def) {
+                    array_push($cols, ...$def['columns']);
+                }
+                $indexed[$table] = array_values(array_unique($cols));
             }
-            $colStmt = $ddlPdo->query(
-                'SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE FROM information_schema.COLUMNS '
-                . 'WHERE TABLE_SCHEMA=DATABASE()'
-            );
-            foreach ($colStmt ? $colStmt->fetchAll(PDO::FETCH_ASSOC) : [] as $r) {
-                $types[(string) $r['TABLE_NAME']][(string) $r['COLUMN_NAME']] = strtolower((string) $r['COLUMN_TYPE']);
+            $targets = $tableNames !== [] ? $tableNames : SqlTableSchemaHelper::listTables($ddlPdo, 'BASE TABLE');
+            foreach ($targets as $table) {
+                if (!SqlIdentifierValidator::isValid($table)) {
+                    continue;
+                }
+                foreach (SqlTableSchemaHelper::getTableColumns($ddlPdo, $table) as $colName => $colDef) {
+                    $types[$table][$colName] = strtolower((string) ($colDef['type'] ?? ''));
+                }
             }
         } catch (Exception $e) {
             error_log('[SearchIndexMetadataInspector] preloadMysqlMetadata failed: ' . $e->getMessage());
@@ -194,7 +202,10 @@ final readonly class SearchIndexMetadataInspector
     {
         $uitypeId = (int) ($fieldRow['uitype_id'] ?? 0);
         $rawRules = $fieldRow['validation_rules'] ?? null;
-        if ($uitypeId === 1010 || (is_string($rawRules) && str_contains($rawRules, 'composite_fields'))) {
+        if (
+            $uitypeId === UiTypeId::VirtualComposite->value
+            || (is_string($rawRules) && str_contains($rawRules, 'composite_fields'))
+        ) {
             $decoded = is_array($rawRules) ? $rawRules : [];
             if (is_string($rawRules)) {
                 $parsed = json_decode($rawRules, true);

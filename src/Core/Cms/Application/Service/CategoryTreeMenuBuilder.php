@@ -21,7 +21,7 @@ use App\Core\Cms\Domain\Contract\PageNodeInterface;
  */
 final readonly class CategoryTreeMenuBuilder
 {
-    private const string DEFAULT_FALLBACK_IMAGE = '/assets/images/shop/category-fallback.webp';
+    private const string DEFAULT_FALLBACK_IMAGE = '/assets/images/cms/category-fallback.webp';
 
     public function __construct(
         private ?CmsContentCatalogProviderInterface $catalogProvider = null,

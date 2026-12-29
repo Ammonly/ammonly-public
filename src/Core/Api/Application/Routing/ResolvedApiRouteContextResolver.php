@@ -27,7 +27,7 @@ use Psr\Http\Message\ServerRequestInterface;
 final readonly class ResolvedApiRouteContextResolver
 {
     private const string API_V1_PREFIX = '/api/v1/';
-    private const string SHOP_SEGMENT = 'shop/';
+    private const string SHOP_SEGMENT = 'cms/';
     private const string USER_LOCALE_SUBPATH = 'user/locale';
 
     /** @var list<string> Legacy `/api/v1/user/*` resource nouns that stay on User plane with `/user/` intact. */
@@ -112,9 +112,9 @@ final readonly class ResolvedApiRouteContextResolver
         }
 
         if ($this->isLegacyShopPath($rawPath)) {
-            $isUserPlane = str_starts_with($rawPath, '/api/v1/shop/account/')
-                || str_starts_with($rawPath, '/api/v1/shop/orders/')
-                || preg_match('#^/api/v1/shop/(?:products|services)/\d+/translations(?:/|$)#', $rawPath) === 1;
+            $isUserPlane = str_starts_with($rawPath, '/api/v1/cms/account/')
+                || str_starts_with($rawPath, '/api/v1/cms/orders/')
+                || preg_match('#^/api/v1/cms/(?:products|services)/\d+/translations(?:/|$)#', $rawPath) === 1;
             return [$isUserPlane ? ApiPlane::User : ApiPlane::Guest, $rawPath, false];
         }
 
@@ -158,7 +158,7 @@ final readonly class ResolvedApiRouteContextResolver
         if ($firstSeg === 'locale') {
             return [ApiPlane::Guest, self::API_V1_PREFIX . self::USER_LOCALE_SUBPATH, false];
         }
-        if ($tier === AppTier::from('shop') && $firstSeg === 'account') {
+        if ($tier === AppTier::from('cms') && $firstSeg === 'account') {
             return [ApiPlane::User, self::API_V1_PREFIX . self::SHOP_SEGMENT . ltrim($rest, '/'), true];
         }
         $keepUserPrefix = in_array($firstSeg, self::LEGACY_USER_RESOURCE_PREFIXES, true);
@@ -195,7 +195,7 @@ final readonly class ResolvedApiRouteContextResolver
     private function mapGuestRestToHandlerPath(string $rest, AppTier $tier): string
     {
         $cleanRest = trim($rest, '/');
-        if ($tier === AppTier::from('shop')) {
+        if ($tier === AppTier::from('cms')) {
             $shopMapped = $this->mapShopGuestRest($cleanRest);
             if ($shopMapped !== null) {
                 return $shopMapped;
@@ -220,7 +220,7 @@ final readonly class ResolvedApiRouteContextResolver
                 '#^auth/sso/[a-z0-9][a-z0-9\-_]{1,62}/(initiate|exchange|acs|metadata\.xml|backchannel-logout|slo)$#',
                 $cleanRest
             ) === 1 => self::API_V1_PREFIX . $cleanRest,
-            preg_match('#^(?:helpdesk/csat|crm/calendar/rsvp)/[A-Za-z0-9._\-]+$#', $cleanRest) === 1
+            preg_match('#^(?:workspace/csat|workspace/calendar/rsvp)/[A-Za-z0-9._\-]+$#', $cleanRest) === 1
                 => self::API_V1_PREFIX . $cleanRest,
             default => self::UNMAPPED_GUEST_PATH,
         };
@@ -236,7 +236,7 @@ final readonly class ResolvedApiRouteContextResolver
         $isGuestCartOrOrder = !$hadShopPrefix
             && ($sub === 'cart' || str_starts_with($sub, 'cart/') || str_starts_with($sub, 'orders/'));
         if ($isGuestCartOrOrder) {
-            return self::API_V1_PREFIX . 'shop/guest/' . $sub;
+            return self::API_V1_PREFIX . 'cms/guest/' . $sub;
         }
         $shopPrefixes = [
             'catalog', 'checkout', 'contact', 'products', 'services', 'categories', 'pages',
@@ -255,10 +255,10 @@ final readonly class ResolvedApiRouteContextResolver
 
     private function isLegacyShopPath(string $rawPath): bool
     {
-        if (!str_starts_with($rawPath, '/api/v1/shop/')) {
+        if (!str_starts_with($rawPath, '/api/v1/cms/')) {
             return false;
         }
-        $platformPrefixRx = '#^/api/v1/shop/(?:system|user|guest|cluster|server|engine|structure|about|audit'
+        $platformPrefixRx = '#^/api/v1/cms/(?:system|user|guest|cluster|server|engine|structure|about|audit'
             . '|auth/sso|auth/webauthn|access|profiles|settings|cron|mail|layout|search|openapi\.json|logs/js-error)'
             . '(?:/|$)#';
 
@@ -295,9 +295,9 @@ final readonly class ResolvedApiRouteContextResolver
         return $handlerPath === '/api/v1/system/sync/inbox'
             || str_ends_with($handlerPath, '/ksef/submit')
             || str_ends_with($handlerPath, '/ksef-submit')
-            || $handlerPath === '/api/v1/shop/checkout'
-            || $handlerPath === '/api/v1/shop/cart/checkout'
-            || $handlerPath === '/api/v1/shop/guest/cart/checkout';
+            || $handlerPath === '/api/v1/cms/checkout'
+            || $handlerPath === '/api/v1/cms/cart/checkout'
+            || $handlerPath === '/api/v1/cms/guest/cart/checkout';
     }
 
     private function checkRequiresStepUpSudo(string $method, string $handlerPath): bool

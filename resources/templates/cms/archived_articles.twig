@@ -5,7 +5,7 @@
 #}
 {% extends base_layout_twig|default('layouts/admin_main.twig') %}
 
-{% set rootPath = base_path|default('/shop') %}
+{% set rootPath = base_path ?? shop_base ?? '/cms' %}
 {% set isStorefront = is_storefront_tier
     |default('storefront' in (active_tier_capabilities|default(['storefront']))) %}
 {% set archIndexUrl = menu_route and menu_route.routeUrl()

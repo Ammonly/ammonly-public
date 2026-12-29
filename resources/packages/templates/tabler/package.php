@@ -35,9 +35,9 @@ return [
     'label' => 'Tabler Fluid UI Theme',
     'theme_name' => 'tabler',
     'version' => '2.0.0',
-    'allowed_profiles' => ['@non_storefront'],
+    'allowed_profiles' => ['@non_cms'],
     'assets' => [
-        'css' => ['tabler.min.css', 'tabler-custom.css'],
+        'css' => ['tabler.min.css', 'ammonly.min.css'],
         'js' => ['tabler.min.js'],
     ],
     'regions' => [
@@ -162,7 +162,7 @@ return [
             'description' => 'Universal tabular DataGrid template supporting filtering, sorting, and bulk actions '
                 . 'for CRUD modules.',
             'is_default' => 1,
-            'is_active' => 1,
+            'special_access' => 1,
         ],
         [
             'id' => 2,
@@ -181,7 +181,7 @@ return [
             'description' => 'Universal 3-column and 2-column zoned 360° record detail workspace with dynamic '
                 . 'relation blocks, communication stream, and inline field quick-edit.',
             'is_default' => 1,
-            'is_active' => 1,
+            'special_access' => 1,
         ],
         [
             'id' => 3,
@@ -198,7 +198,7 @@ return [
             'layout_json' => '{"zones":["breadcrumbs","form_sections","form_actions"]}',
             'description' => 'Universal record creation and editing form template with sections and field validation.',
             'is_default' => 1,
-            'is_active' => 1,
+            'special_access' => 1,
         ],
         [
             'id' => 4,
@@ -216,7 +216,7 @@ return [
             'description' => 'Hierarchical template for tree-structured modules (Menu, Organizational Structure, '
                 . 'Profiles, Access Rules).',
             'is_default' => 1,
-            'is_active' => 1,
+            'special_access' => 1,
         ],
         [
             'id' => 5,
@@ -234,7 +234,7 @@ return [
             'description' => 'Zoned Bento CSS Grid analytics dashboard supporting KPI ribbons, '
                 . 'charts, lists, and maps.',
             'is_default' => 1,
-            'is_active' => 1,
+            'special_access' => 1,
         ],
         [
             'id' => 100,
@@ -264,7 +264,7 @@ return [
             'description' => 'Flagship Tabler Fluid UI master shell template supporting canonical layout positions, '
                 . 'dedicated guest login view, popup component shell, and light/dark color modes.',
             'is_default' => 1,
-            'is_active' => 1,
+            'special_access' => 1,
         ],
         ...$cmsViewTemplates,
     ],

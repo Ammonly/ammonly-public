@@ -8,7 +8,6 @@ namespace App\Core\Grid\Widget\Application\Security;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
@@ -16,7 +15,8 @@ use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Model\RelationGridMetadata;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Grid\Widget\Domain\Repository\GridTabsRepositoryInterface;
+use App\Core\Grid\Widget\Infrastructure\Repository\SqlGridTabsRepository;
 use DomainException;
 use PDO;
 
@@ -164,25 +164,18 @@ final readonly class GridWidgetAccessGuard
 
     /** @throws PermissionDeniedException|DomainException */
     public function assertTargetTabWritable(
-        PDO $pdo,
+        PDO|GridTabsRepositoryInterface $pdo,
         string $tablePrefix,
         int $tabId,
         ModuleMetadata $targetModule,
         PermissionContext $context,
     ): void {
-        $tabsRaw = $tablePrefix . 'core_grid_tab_records';
-        if (!SqlTableSchemaHelper::hasColumn($pdo, $tabsRaw, 'module_id')) {
+        $tabsRepo = $pdo instanceof GridTabsRepositoryInterface ? $pdo : new SqlGridTabsRepository($pdo);
+        if (!$tabsRepo->hasTabsStorage($tablePrefix)) {
             return;
         }
-        $quoted = SqlIdentifierValidator::quote($tabsRaw);
-        $stmt = $pdo->prepare(
-            "SELECT `id`, `module_id`, `owner`, `created_by`, `special_access` "
-            . "FROM {$quoted} WHERE `id` = :id AND `special_access` = 1 LIMIT 1"
-        );
-        $stmt->execute([':id' => $tabId]);
-        /** @var array<string, mixed>|false $tabRow */
-        $tabRow = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!$tabRow) {
+        $tabRow = $tabsRepo->findActiveGridTabById($tablePrefix, $tabId);
+        if ($tabRow === null) {
             throw new DomainException('Grid tab not found.', 404);
         }
         if ((int) $tabRow['module_id'] !== $targetModule->id) {

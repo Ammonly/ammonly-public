@@ -8,19 +8,25 @@ namespace App\Core\Engine\Application\Persistence;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\Support\RecordCapabilityEvaluator;
 use App\Core\Engine\Application\Transformer\SharedEmailsTransformer;
 use App\Core\Engine\Domain\Exception\{PermissionDeniedException, RecordNotFoundException};
 use App\Core\Engine\Domain\Model\{FieldMetadata, ModuleMetadata, PermissionContext};
-use App\Core\Engine\Domain\Repository\{RecordCoOwnerRepositoryInterface, RecordSharedEmailRepositoryInterface};
+use App\Core\Engine\Domain\Repository\{
+    EngineRecordPersistenceRepositoryInterface,
+    RecordCoOwnerRepositoryInterface,
+    RecordSharedEmailRepositoryInterface
+};
 use App\Core\Engine\Infrastructure\Repository\{
-    CoOwnerTableResolver, CoOwnerTableWriter, SqlRecordCoOwnerRepository, SqlRecordSharedEmailRepository
+    CoOwnerTableResolver,
+    CoOwnerTableWriter,
+    SqlEngineRecordPersistenceRepository,
+    SqlRecordCoOwnerRepository,
+    SqlRecordSharedEmailRepository
 };
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Service\TierRegistry;
-use Exception;
 use PDO;
 use PDOException;
 
@@ -32,6 +38,7 @@ final class UniversalPersistenceManager
     private readonly RecordCoOwnerRepositoryInterface $coOwnerRepo;
     private readonly RecordSharedEmailRepositoryInterface $sharedEmailRepo;
     private readonly ExclusiveDefaultRecordSynchronizer $exclusiveDefaultSync;
+    private readonly EngineRecordPersistenceRepositoryInterface $recordRepo;
     private readonly string $tablePrefix;
     private readonly bool $hasCustomCoOwnerRepo;
 
@@ -49,6 +56,7 @@ final class UniversalPersistenceManager
         ?RecordCoOwnerRepositoryInterface $coOwnerRepo = null,
         ?RecordSharedEmailRepositoryInterface $sharedEmailRepo = null,
         ?ExclusiveDefaultRecordSynchronizer $exclusiveDefaultSync = null,
+        ?EngineRecordPersistenceRepositoryInterface $recordRepo = null,
     ) {
         $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->snapshotResolver = $snapshotResolver ?? new RecordSnapshotResolver();
@@ -61,6 +69,7 @@ final class UniversalPersistenceManager
         $this->sharedEmailRepo = $sharedEmailRepo
             ?? new SqlRecordSharedEmailRepository($this->pdo, $this->tablePrefix);
         $this->exclusiveDefaultSync = $exclusiveDefaultSync ?? new ExclusiveDefaultRecordSynchronizer();
+        $this->recordRepo = $recordRepo ?? new SqlEngineRecordPersistenceRepository($this->pdo, $this->userPdo);
     }
 
     public function getPdo(): PDO
@@ -74,23 +83,9 @@ final class UniversalPersistenceManager
         $data = $this->diffComparator->normalizeInsertPayload($data, $context);
         $rowData = $data;
         unset($rowData[CoOwnerSnapshotColumn::COLUMN]);
-        $safeTable = SqlIdentifierValidator::quote($module->tableName);
-        $columns = array_keys($rowData);
-        $quotedCols = array_map(static fn(string $col): string => SqlIdentifierValidator::quote($col), $columns);
-        $placeholders = array_map(static fn(string $col): string => ':' . $col, $columns);
-        $sql = sprintf(
-            'INSERT INTO %s (%s) VALUES (%s)',
-            $safeTable, implode(', ', $quotedCols), implode(', ', $placeholders)
-        );
 
-        return $this->executeInTransaction(function () use ($sql, $rowData, $data, $module): int {
-            $stmt = $this->pdo->prepare($sql);
-            foreach ($rowData as $key => $value) {
-                $boundVal = is_array($value) ? json_encode($value, JSON_UNESCAPED_UNICODE) : $value;
-                $stmt->bindValue(':' . $key, $boundVal);
-            }
-            $stmt->execute();
-            $newId = (int) $this->pdo->lastInsertId();
+        return $this->executeInTransaction(function () use ($rowData, $data, $module): int {
+            $newId = $this->recordRepo->insertRow($module->tableName, $rowData);
             $this->syncPostWriteRelations($module, $newId, $data);
 
             return $newId;
@@ -105,12 +100,10 @@ final class UniversalPersistenceManager
     public function update(ModuleMetadata $module, int $id, array $data, array $fields = []): array
     {
         $normalized = $this->diffComparator->normalizeUpdatePayload($data);
-        $replicatedSql = null;
-        $replicatedParams = [];
+        $replicateTable = $this->resolveReplicateUserTable($module);
 
-        /** @var array<string, array{old: mixed, new: mixed}> $diff */
-        $diff = $this->executeInTransaction(
-            function () use ($module, $id, $normalized, $fields, &$replicatedSql, &$replicatedParams): array {
+        return $this->executeInTransaction(
+            function () use ($module, $id, $normalized, $fields, $replicateTable): array {
                 $snapshot = $this->fetchSnapshot($module, $id, $fields, null, [], true);
                 $this->assertNotSystemRecord($snapshot, $module, $id, 'modified');
                 $guarded = $this->exclusiveDefaultSync->guardUpdatePayload(
@@ -131,11 +124,13 @@ final class UniversalPersistenceManager
                 $physicalDiff = $computedDiff;
                 unset($physicalDiff[CoOwnerSnapshotColumn::COLUMN]);
                 if ($physicalDiff !== []) {
-                    [$sql, $params] = $this->buildUpdateStatement($module, $id, $physicalDiff);
-                    $stmt = $this->pdo->prepare($sql);
-                    $stmt->execute($params);
-                    $replicatedSql = $sql;
-                    $replicatedParams = $params;
+                    $this->recordRepo->updateColumns(
+                        $module->tableName,
+                        $module->primaryKey,
+                        $id,
+                        $physicalDiff,
+                        $replicateTable
+                    );
                 } else {
                     $this->touchUpdatedAtIfPresent($module, $id);
                 }
@@ -144,27 +139,15 @@ final class UniversalPersistenceManager
                 return $computedDiff;
             }
         );
-
-        if ($replicatedSql !== null) {
-            $this->syncToUserIfNeeded($module, $replicatedSql, $replicatedParams);
-        }
-
-        return $diff;
     }
 
     /** @param array<int, FieldMetadata> $fields @return array<string, mixed> */
     public function delete(ModuleMetadata $module, int $id, array $fields = []): array
     {
-        $safeTable = SqlIdentifierValidator::quote($module->tableName);
-        $safePk = SqlIdentifierValidator::quote($module->primaryKey);
-        $sql = sprintf('DELETE FROM %s WHERE %s = :id', $safeTable, $safePk);
-
-        return $this->executeInTransaction(function () use ($sql, $id, $module, $fields): array {
+        return $this->executeInTransaction(function () use ($id, $module, $fields): array {
             $snapshot = $this->fetchSnapshot($module, $id, $fields, null, [], true);
             $this->assertNotSystemRecord($snapshot, $module, $id, 'deleted');
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->bindValue(':id', $id, PDO::PARAM_INT);
-            $stmt->execute();
+            $this->recordRepo->deleteById($module->tableName, $module->primaryKey, $id);
             $coOwnerRepo = $this->resolveCoOwnerRepo($module);
             foreach ($this->resolveSiblingModuleNames($module) as $modName) {
                 $coOwnerRepo->deleteForRecord($modName, $id);
@@ -180,28 +163,25 @@ final class UniversalPersistenceManager
     public function updateRecordStatus(ModuleMetadata $module, int $id, int $newStatus, array $fields = []): array
     {
         $col = $this->resolveStatusColumn($fields);
-        $safeTable = SqlIdentifierValidator::quote($module->tableName);
-        $safeCol = SqlIdentifierValidator::quote($col);
-        $safePk = SqlIdentifierValidator::quote($module->primaryKey);
-        $sql = sprintf('UPDATE %s SET %s = :status WHERE %s = :id', $safeTable, $safeCol, $safePk);
-        $params = [':status' => $newStatus, ':id' => $id];
+        $replicateTable = $this->resolveReplicateUserTable($module);
 
-        /** @var array<string, mixed> $snapshot */
-        $snapshot = $this->executeInTransaction(
-            function () use ($sql, $params, $module, $id, $fields, $newStatus): array {
+        return $this->executeInTransaction(
+            function () use ($col, $replicateTable, $module, $id, $fields, $newStatus): array {
                 $row = $this->fetchSnapshot($module, $id, $fields);
                 $this->assertNotSystemRecord($row, $module, $id, 'transitioned to another status');
-                $stmt = $this->pdo->prepare($sql);
-                $stmt->execute($params);
+                $this->recordRepo->updateStatus(
+                    $module->tableName,
+                    $module->primaryKey,
+                    $col,
+                    $id,
+                    $newStatus,
+                    $replicateTable
+                );
                 $this->exclusiveDefaultSync->synchronizeLifecycleChange($this->pdo, $module, $row, $newStatus);
 
                 return $row;
             }
         );
-
-        $this->syncToUserIfNeeded($module, $sql, $params);
-
-        return $snapshot;
     }
 
     /** @param array<int, FieldMetadata> $fields @return array<string, mixed> */
@@ -215,11 +195,7 @@ final class UniversalPersistenceManager
         if (!SqlTableSchemaHelper::hasColumn($this->pdo, $module->tableName, 'updated_at')) {
             return;
         }
-        $safeTable = SqlIdentifierValidator::quote($module->tableName);
-        $safePk = SqlIdentifierValidator::quote($module->primaryKey);
-        $stmt = $this->pdo->prepare("UPDATE {$safeTable} SET `updated_at` = CURRENT_TIMESTAMP WHERE {$safePk} = :id");
-        $stmt->bindValue(':id', $id, PDO::PARAM_INT);
-        $stmt->execute();
+        $this->recordRepo->touchUpdatedAt($module->tableName, $module->primaryKey, $id);
     }
 
     /**
@@ -240,25 +216,13 @@ final class UniversalPersistenceManager
         );
     }
 
-    /**
-     * @param array<string, array{old: mixed, new: mixed}> $diff
-     * @return array{0: string, 1: array<string, mixed>}
-     */
-    private function buildUpdateStatement(ModuleMetadata $module, int $id, array $diff): array
+    private function resolveReplicateUserTable(ModuleMetadata $module): ?string
     {
-        $setClauses = [];
-        $params = [':id' => $id];
-        foreach ($diff as $column => $change) {
-            $safeCol = SqlIdentifierValidator::quote($column);
-            $paramName = ':set_' . str_replace('-', '_', $column);
-            $setClauses[] = sprintf('%s = %s', $safeCol, $paramName);
-            $newVal = $change['new'];
-            $params[$paramName] = is_array($newVal) ? json_encode($newVal, JSON_UNESCAPED_UNICODE) : $newVal;
+        if ($this->userPdo === null || $this->userPdo === $this->pdo) {
+            return null;
         }
-        $safeTable = SqlIdentifierValidator::quote($module->tableName);
-        $safePk = SqlIdentifierValidator::quote($module->primaryKey);
 
-        return [sprintf('UPDATE %s SET %s WHERE %s = :id', $safeTable, implode(', ', $setClauses), $safePk), $params];
+        return $this->tablePrefix . 'mod_' . $module->name . '_records';
     }
 
     /**
@@ -333,23 +297,6 @@ final class UniversalPersistenceManager
                 $module->label !== '' ? $module->label : $module->name,
                 $action
             ));
-        }
-    }
-
-    /** @param array<string, mixed> $params */
-    private function syncToUserIfNeeded(ModuleMetadata $module, string $sql, array $params): void
-    {
-        if ($this->userPdo === null || $this->userPdo === $this->pdo) {
-            return;
-        }
-        $userTableName = SqlIdentifierValidator::quote($this->tablePrefix . 'mod_' . $module->name . '_records');
-        $sourceTable = SqlIdentifierValidator::quote($module->tableName);
-        $userSql = str_replace($sourceTable, $userTableName, $sql);
-        try {
-            $stmt = $this->userPdo->prepare($userSql);
-            $stmt->execute($params);
-        } catch (Exception $e) {
-            error_log($e->getMessage());
         }
     }
 

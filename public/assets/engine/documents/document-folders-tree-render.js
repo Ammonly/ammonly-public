@@ -9,11 +9,12 @@
 (function (root) {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
 
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+    const escapeHtml = (val) => {
+        if (globalThis.AmmonlyUtils?.escapeHtml) return globalThis.AmmonlyUtils.escapeHtml(val);
+        const box = { innerHTML: "" };
+        globalThis.AmmonlyDom.setChildren(box, [String(val ?? "")]);
+        return box.innerHTML;
+    };
 
     function flattenFolders(nodes, prefix = "", acc = []) {
         (nodes || []).forEach((n) => {
@@ -119,13 +120,15 @@
         if (!parentSelect) {
             return;
         }
+        const dom = globalThis.AmmonlyDom;
         const blockedIds = new Set(editNode ? (editNode.descendant_ids || [editNode.id]).map(Number) : []);
-        const rootOpt = `<option value="">${escapeHtml(__t("— Root level —"))}</option>`;
-        const opts = flat
-            .filter((f) => !blockedIds.has(Number(f.id)))
-            .map((f) => `<option value="${Number(f.id)}">${escapeHtml(f.path_label)}</option>`)
-            .join("");
-        parentSelect.innerHTML = rootOpt + opts;
+        const opts = [
+            dom.el("option", { value: "" }, [__t("— Root level —")]),
+            ...flat
+                .filter((f) => !blockedIds.has(Number(f.id)))
+                .map((f) => dom.el("option", { value: String(Number(f.id)) }, [String(f.path_label || "")])),
+        ];
+        dom.setChildren(parentSelect, opts);
         const targetParent = editNode ? (editNode.parent_id || "") : (defaultParentId || "");
         parentSelect.value = String(targetParent);
     }

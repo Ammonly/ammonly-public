@@ -10,11 +10,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Middleware\CsrfMiddleware;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\User\Carts\Presentation\Web\CartsConversionWebController;
-use App\Modules\User\Inquiries\Presentation\Htmx\InquiriesHtmxController;
-use App\Modules\User\Inquiries\Presentation\Web\InquiriesConversionWebController;
-use App\Modules\User\Invoices\Presentation\Htmx\KsefModalsHtmxController;
-use App\Modules\User\Presentation\Middleware\AuthenticatedOnlyMiddleware;
+use App\Modules\Workspace\Marketing\Carts\Presentation\Web\CartsConversionWebController;
+use App\Modules\Workspace\Marketing\Inquiries\Presentation\Htmx\InquiriesHtmxController;
+use App\Modules\Workspace\Marketing\Inquiries\Presentation\Web\InquiriesConversionWebController;
+use App\Modules\Workspace\Accounting\Invoices\Presentation\Htmx\KsefModalsHtmxController;
+use App\Modules\Workspace\Start\Users\Presentation\Middleware\AuthenticatedOnlyMiddleware;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;

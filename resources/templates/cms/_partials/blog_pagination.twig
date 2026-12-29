@@ -6,7 +6,8 @@
 {% set pag = pagination|default({}) %}
 {% set curPage = pag.page|default(1) %}
 {% set totalPages = pag.total_pages|default(1) %}
-{% set baseUri = current_path|default(base_path|default('/shop')) %}
+{% set eff_base = base_path ?? shop_base ?? '/cms' %}
+{% set baseUri = current_path|default(eff_base != '' ? eff_base : '/') %}
 
 {% if totalPages > 1 %}
     <nav aria-label="Pagination" class="mt-4 d-flex flex-wrap align-items-center justify-content-between gap-2">

@@ -227,9 +227,11 @@ return [
     'r360_mode_flat' => 'Wszystkie pola płasko (bez sekcji)',
     'r360_mode_highlights_only' => 'Tylko pola wyróżnione',
     'r360_hide_empty_fields' => 'Ukryj puste pola na karcie rekordu',
-    'r360_search_fields_placeholder' => 'Szukaj pola...',
-    'r360_fields_order_hint' =>
-        'Przeciągnij lub użyj strzałek, aby zmienić kolejność, widoczność lub wyróżnić pola (⭐) nad sekcjami.',
+    'r360_search_fields_placeholder' => 'Szukaj pola lub sekcji...',
+    'r360_fields_order_hint' => 'Przeciągnij lub użyj strzałek, aby zmienić kolejność, widoczność lub wyróżnić pola '
+        . '(⭐). Przełącznik w nagłówku włącza lub wyłącza całą sekcję.',
+    'r360_toggle_section_visibility' => 'Włącz lub wyłącz całą sekcję',
+    'r360_toggle_section_collapse' => 'Zwiń / rozwiń sekcję',
     'r360_highlight_field' => 'Wyróżnij nad polami',
     'r360_highlight_relation' => 'Wyróżnij moduł powiązany',
     'r360_virtual_field_badge' => 'Wirtualne',

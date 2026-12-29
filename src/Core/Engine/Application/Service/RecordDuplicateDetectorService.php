@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Dto\DuplicatePreviewRequestDto;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
@@ -81,9 +82,10 @@ final readonly class RecordDuplicateDetectorService
 
         $modRow = $this->repo->resolveModuleRow($prefix, $mod);
         $table = (string) ($modRow['table_name'] ?? '');
-        $activeRow = ($table !== '' && $this->guard->canView($context, 'module', $mod))
-            ? ($record ?? SqlTableSchemaHelper::fetchRecordById($this->pdo, $table, $recordId))
-            : null;
+        $cols = ($table !== '' && SqlIdentifierValidator::isValid($table))
+            ? SqlTableSchemaHelper::getTableColumns($this->pdo, $table)
+            : [];
+        $activeRow = $this->loadAuthorizedTargetCandidate($table, $cols, $mod, $recordId, $context, $record);
         if ($activeRow === null || (int) ($activeRow['special_access'] ?? 0) !== 1) {
             return [];
         }
@@ -91,7 +93,6 @@ final readonly class RecordDuplicateDetectorService
             throw PermissionDeniedException::ownerRequired($mod, $recordId);
         }
 
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
         $matchFields = $this->resolveReadableIdentifierValues(
             $prefix,
             (int) ($modRow['id'] ?? 0),
@@ -112,6 +113,31 @@ final readonly class RecordDuplicateDetectorService
                 $activeRow,
                 $context
             );
+    }
+
+    /**
+     * @param array<string, mixed>      $cols
+     * @param array<string, mixed>|null $record
+     * @return array<string, mixed>|null
+     */
+    private function loadAuthorizedTargetCandidate(
+        string $table,
+        array $cols,
+        string $mod,
+        int $recordId,
+        PermissionContext $context,
+        ?array $record,
+    ): ?array {
+        if ($table === '' || $this->pdo === null || !($this->guard?->canView($context, 'module', $mod) ?? false)) {
+            return null;
+        }
+        if ($record !== null) {
+            return $record;
+        }
+
+        return $cols !== []
+            ? (new RecordSecurityRowReader())->fetch($this->pdo, $table, $recordId, array_keys($cols))
+            : null;
     }
 
     /**
@@ -301,7 +327,7 @@ final readonly class RecordDuplicateDetectorService
     private function assertHelpdeskCompanyBound(string $mod, int $recordId, PermissionContext $context): void
     {
         if (
-            $context->actorTierId === AppTier::from('helpdesk')->tierId()
+            \App\Core\Tier\Application\Policy\TierAccessPolicy::hasCompanyIsolationForContext($context)
             && !($this->guard?->canView($context, 'all_companies', $mod) ?? false)
             && ($context->actorCompanyId === null || $context->actorCompanyId <= 0)
         ) {

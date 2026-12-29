@@ -72,7 +72,7 @@ final readonly class CrudPostPersistHookDispatcher
         ?array $snapshot = null,
         ?int $actorUserId = null,
     ): void {
-        $crmPrefix = AppTier::crm()->prefix();
+        $workspacePrefix = AppTier::workspace()->prefix();
         $merged = $snapshot !== null ? array_merge($snapshot, $data) : $data;
         $this->syncDuplicateFingerprints($module, $recordId, $merged);
         if ($this->lifecycleHookRegistry !== null && $recordId > 0) {
@@ -94,7 +94,7 @@ final readonly class CrudPostPersistHookDispatcher
             return;
         }
 
-        $prefix = TierRegistry::extractTablePrefix(strtolower((string) $module->tableName)) ?? $crmPrefix;
+        $prefix = TierRegistry::extractTablePrefix(strtolower((string) $module->tableName)) ?? $workspacePrefix;
         if (
             $this->eventDispatcher instanceof SystemEventDispatcher
             && SqlWorkflowPresenceInspector::hasConfiguredWorkflowForModule($this->pdo, $module->name, $prefix)

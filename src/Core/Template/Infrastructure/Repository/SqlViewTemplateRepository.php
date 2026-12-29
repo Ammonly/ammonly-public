@@ -20,8 +20,8 @@ use PDOException;
 /**
  * SQL Repository for ViewTemplate definitions (`{prefix}core_view_template_records`).
  *
- * Resolves the active tier table dynamically (`p_`, `h_`, `c_`, `s_`) so restricted tier DB credentials
- * (such as `usr_shop`) never cross-query `p_core_view_template_records`, and caches lookups per request.
+ * Resolves the active tier table dynamically (`t1_`, `t2_`, `t3_`) so restricted tier DB credentials
+ * (such as `usr_cms`) never cross-query `t1_core_view_template_records`, and caches lookups per request.
  *
  * @package App\Core\Template\Infrastructure\Repository
  */
@@ -29,7 +29,7 @@ final class SqlViewTemplateRepository implements ResettableCacheInterface
 {
     private const string BASE_COLUMNS = '`id`, `code`, `name`, `view_type`, `layout_mode`, `twig_template`, '
         . '`header_variant`, `container_width`, `color_primary`, `color_accent`, `font_family`, '
-        . '`style_config_json`, `widgets_enabled`, `is_default`, `is_active`, `special_access`';
+        . '`style_config_json`, `widgets_enabled`, `is_default`, `special_access`';
     private const array OPTIONAL_COLUMNS = [
         'package_code', 'version', 'updated_at', 'description',
         'sticky_header', 'fluid_container', 'color_header_bg', 'color_body_bg', 'logo_url',
@@ -110,7 +110,7 @@ final class SqlViewTemplateRepository implements ResettableCacheInterface
         $row = $this->querySingleRow(
             $this->pdo,
             $this->resolveSelectFromSql()
-            . 'WHERE `id` = :id AND `is_active` = 1 AND `special_access` = 1 LIMIT 1',
+            . 'WHERE `id` = :id AND `special_access` = 1 LIMIT 1',
             [':id' => $templateId]
         );
         $this->byIdCache[$templateId] = $row;
@@ -154,7 +154,7 @@ final class SqlViewTemplateRepository implements ResettableCacheInterface
         $row = $this->querySingleRow(
             $this->pdo,
             $this->resolveSelectFromSql()
-            . 'WHERE `view_type` = :vtype AND `is_active` = 1 AND `special_access` = 1 '
+            . 'WHERE `view_type` = :vtype AND `special_access` = 1 '
             . 'ORDER BY `is_default` DESC, `id` ASC LIMIT 1',
             [':vtype' => $cleanType]
         );
@@ -180,7 +180,7 @@ final class SqlViewTemplateRepository implements ResettableCacheInterface
         }
 
         $sql = $this->resolveSelectFromSql()
-            . 'WHERE `view_type` = :vtype AND `is_active` = 1 AND `special_access` = 1 '
+            . 'WHERE `view_type` = :vtype AND `special_access` = 1 '
             . 'ORDER BY `is_default` DESC, `id` ASC';
         $rows = [];
         try {
@@ -198,7 +198,7 @@ final class SqlViewTemplateRepository implements ResettableCacheInterface
     }
 
     /**
-     * Finds the active default master shell template (`tier_shell` or `storefront_theme`) for the tier.
+     * Finds the active default master shell template (`tier_shell` or `cms_theme`) for the tier.
      *
      * @return array<string, mixed>|null
      */
@@ -210,7 +210,7 @@ final class SqlViewTemplateRepository implements ResettableCacheInterface
     }
 
     /**
-     * Lists all active master shell templates (`tier_shell` and `storefront_theme`) ordered with default first.
+     * Lists all active master shell templates (`tier_shell` and `cms_theme`) ordered with default first.
      *
      * @return list<array<string, mixed>>
      */
@@ -226,8 +226,8 @@ final class SqlViewTemplateRepository implements ResettableCacheInterface
         }
 
         $sql = $this->resolveSelectFromSql()
-            . "WHERE `view_type` IN ('tier_shell', 'storefront_theme') "
-            . 'AND `is_active` = 1 AND `special_access` = 1 '
+            . "WHERE `view_type` IN ('tier_shell', 'cms_theme') "
+            . 'AND `special_access` = 1 '
             . 'ORDER BY `is_default` DESC, `id` ASC';
         $rows = [];
         try {
@@ -260,7 +260,7 @@ final class SqlViewTemplateRepository implements ResettableCacheInterface
         $row = $this->querySingleRow(
             $this->pdo,
             $this->resolveSelectFromSql()
-            . 'WHERE `code` = :code AND `is_active` = 1 AND `special_access` = 1 LIMIT 1',
+            . 'WHERE `code` = :code AND `special_access` = 1 LIMIT 1',
             [':code' => $cleanCode]
         );
         $this->byCodeCache[$cleanCode] = $row;

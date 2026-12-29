@@ -79,7 +79,7 @@ final readonly class PostSyncEvictionService
     }
 
     /**
-     * Evicts a completed outbox row by numeric job ID (used by `ShopToCrmSyncOutboxWorker`).
+     * Evicts a completed outbox row by numeric job ID (used by `OneWayPanelSyncHubService`).
      */
     public function evictAfterOutboxJobCompleted(AppTier $tier, int $jobId): int
     {
@@ -237,11 +237,11 @@ final readonly class PostSyncEvictionService
         string $tableName,
         int $recordId,
     ): int {
-        $isOrder = in_array($normMod, ['orders', 'shop_orders', 'shop_order'], true);
+        $isOrder = in_array($normMod, ['orders', 'cms_orders', 'cms_order'], true);
         if ($isOrder && $this->repo->scrubPendingWebhookOrderIfUnsettled($tableName, $recordId)) {
             return 0;
         }
-        $isContact = in_array($normMod, ['contacts', 'shop_contacts'], true);
+        $isContact = in_array($normMod, ['contacts', 'cms_contacts'], true);
         if ($isContact && $this->repo->isContactReferencedByOrders($tier, $recordId)) {
             return 0;
         }

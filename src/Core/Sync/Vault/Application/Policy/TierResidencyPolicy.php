@@ -36,39 +36,39 @@ final readonly class TierResidencyPolicy
     private const array EPHEMERAL_MODULE_TABLE_BASES = [
         'ephemeral_form_submissions' => 'ephemeral_form_submissions',
         'ephemeral_shared_resources' => 'ephemeral_shared_resources',
-        'shop_forms'                 => 'form_submissions',
+        'cms_forms'                 => 'form_submissions',
         'forms'                      => 'form_submissions',
         'form_submissions'           => 'form_submissions',
-        'shop_newsletter'            => 'form_submissions',
+        'cms_newsletter'            => 'form_submissions',
         'newsletter'                 => 'form_submissions',
-        'shop_inquiries'             => 'product_chats',
+        'cms_inquiries'             => 'product_chats',
         'inquiries'                  => 'product_chats',
         'product_chats'              => 'product_chats',
-        'shop_digital_deliveries'    => 'digital_deliveries',
+        'cms_digital_deliveries'    => 'digital_deliveries',
         'digital_deliveries'         => 'digital_deliveries',
-        'shop_sold_items'            => 'sold_items',
+        'cms_sold_items'            => 'sold_items',
         'sold_items'                 => 'sold_items',
-        'shop_complaints'            => 'complaints',
+        'cms_complaints'            => 'complaints',
         'complaints'                 => 'complaints',
-        'shop_returns'               => 'returns',
+        'cms_returns'               => 'returns',
         'returns'                    => 'returns',
-        'shop_tickets'               => 'tickets',
+        'cms_tickets'               => 'tickets',
         'tickets'                    => 'tickets',
-        'shop_invoices'              => 'invoices',
+        'cms_invoices'              => 'invoices',
         'invoices'                   => 'invoices',
-        'shop_orders'                => 'orders',
+        'cms_orders'                => 'orders',
         'orders'                     => 'orders',
-        'shop_order'                 => 'orders',
-        'shop_quotes'                => 'quotes',
+        'cms_order'                 => 'orders',
+        'cms_quotes'                => 'quotes',
         'quotes'                     => 'quotes',
-        'shop_quote'                 => 'quotes',
-        'shop_projects'              => 'projects',
+        'cms_quote'                 => 'quotes',
+        'cms_projects'              => 'projects',
         'projects'                   => 'projects',
-        'shop_contracts'             => 'contracts',
+        'cms_contracts'             => 'contracts',
         'contracts'                  => 'contracts',
-        'shop_contacts'              => 'contacts',
+        'cms_contacts'              => 'contacts',
         'contacts'                   => 'contacts',
-        'shop_companies'             => 'companies',
+        'cms_companies'             => 'companies',
         'companies'                  => 'companies',
     ];
 
@@ -161,9 +161,9 @@ final readonly class TierResidencyPolicy
         }
         $base = self::EPHEMERAL_MODULE_TABLE_BASES[$norm] ?? null;
         if ($base === null) {
-            $stripped = str_starts_with($norm, 'shop_') ? substr($norm, 5) : $norm;
+            $stripped = str_starts_with($norm, 'cms_') ? substr($norm, 4) : $norm;
 
-            return array_values(array_unique([$norm, $stripped, 'shop_' . $stripped]));
+            return array_values(array_unique([$norm, $stripped, 'cms_' . $stripped]));
         }
         $aliases = [$base];
         foreach (self::EPHEMERAL_MODULE_TABLE_BASES as $alias => $mappedBase) {

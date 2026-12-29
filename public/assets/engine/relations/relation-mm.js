@@ -20,11 +20,7 @@
      * @returns {string} CSRF token.
      */
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     /**
      * Automatically links a newly created record with the parent source record
@@ -50,8 +46,7 @@
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-CSRF-Token': getCsrfToken(),
-                    'X-Requested-With': 'XMLHttpRequest'
+                    'X-CSRF-Token': getCsrfToken()
                 },
                 body: JSON.stringify({ target_id: newRecordId })
             });
@@ -59,8 +54,7 @@
                 const updatedHtml = await res.text();
                 const container = document.getElementById(`relation-mm-content-${targetModule}`);
                 if (container) {
-                    container.innerHTML = updatedHtml;
-                    globalThis.htmx?.process?.(container);
+                    globalThis.AmmonlyDom.swapServerFragment(container, updatedHtml, { dispatchAfterSwap: false });
                 }
             } else {
                 await loadRelationTabContent(targetModule);
@@ -187,7 +181,7 @@
             );
             const res = await globalThis.AmmonlyApiClient.raw(url, {
                 method: 'DELETE',
-                headers: { 'X-CSRF-Token': getCsrfToken(), 'X-Requested-With': 'XMLHttpRequest' }
+                headers: { 'X-CSRF-Token': getCsrfToken() }
             });
             if (!res.ok) {
                 (globalThis.AmmonlyUtils?.showToast || globalThis.showToast)?.(
@@ -200,8 +194,7 @@
             const updatedHtml = await res.text();
             const container = document.getElementById(`relation-mm-content-${targetModule}`);
             if (container) {
-                container.innerHTML = updatedHtml;
-                globalThis.htmx?.process?.(container);
+                globalThis.AmmonlyDom.swapServerFragment(container, updatedHtml, { dispatchAfterSwap: false });
             }
         } catch (err) {
             console.error("Failed to unlink relation record:", err);
@@ -234,11 +227,10 @@
                 + `/relations/${encodeURIComponent(targetModule)}`
             );
             const res = await globalThis.AmmonlyApiClient.raw(url, {
-                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                headers: {}
             });
             if (res.ok) {
-                container.innerHTML = await res.text();
-                globalThis.htmx?.process?.(container);
+                globalThis.AmmonlyDom.swapServerFragment(container, await res.text(), { dispatchAfterSwap: false });
             }
         } catch (err) {
             console.error(`[RelationMM] Failed to load relation tab for ${targetModule}:`, err);

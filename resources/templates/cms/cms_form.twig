@@ -10,7 +10,7 @@
 #}
 {% extends base_layout_twig|default('layouts/admin_main.twig') %}
 
-{% set root_path = base_path|default('/shop') %}
+{% set root_path = base_path ?? shop_base ?? '/cms' %}
 {% set is_storefront = is_storefront_tier
     |default('storefront' in (active_tier_capabilities|default(['storefront']))) %}
 {% set style_cfg = style_config|default({}) %}

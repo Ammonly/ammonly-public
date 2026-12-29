@@ -55,9 +55,9 @@ final readonly class GlobalSearchPluginBlock extends AbstractConfigurablePluginB
             );
         }
 
-        $basePath = rtrim((string) ($options['base_path'] ?? ($isShop ? '/shop' : '')), '/');
+        $basePath = rtrim((string) ($options['base_path'] ?? ($isShop ? '/cms' : '')), '/');
         $placeholder = trim((string) ($options['placeholder'] ?? ''))
-            ?: $this->translate('search_placeholder', 'Search store...', 'shop');
+            ?: $this->translate('search_placeholder', 'Search...', 'cms');
 
         $viewData = array_merge($options, [
             'variant'      => $variant,

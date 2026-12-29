@@ -10,12 +10,12 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Middleware\CsrfMiddleware;
 use App\Core\Tier\Application\Policy\TierAccessPolicy;
-use App\Modules\DataMapping\Presentation\Htmx\DataMappingHtmxController;
-use App\Modules\Discount\Presentation\Htmx\DiscountHtmxController;
-use App\Modules\Inventory\Presentation\Htmx\InventoryItemsHtmxController;
-use App\Modules\Inventory\Presentation\Htmx\InventorySettingsHtmxController;
-use App\Modules\Tax\Presentation\Htmx\TaxHtmxController;
-use App\Modules\User\Presentation\Middleware\AuthenticatedOnlyMiddleware;
+use App\Modules\Panel\System\DataMapping\Presentation\Htmx\DataMappingHtmxController;
+use App\Modules\Panel\Finance\Discounts\Presentation\Htmx\DiscountHtmxController;
+use App\Modules\Workspace\Start\LineItems\Presentation\Htmx\LineItemsHtmxController;
+use App\Modules\Workspace\Start\LineItems\Presentation\Htmx\LineItemsSettingsHtmxController;
+use App\Modules\Panel\Finance\Taxes\Presentation\Htmx\TaxHtmxController;
+use App\Modules\Workspace\Start\Users\Presentation\Middleware\AuthenticatedOnlyMiddleware;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -32,8 +32,8 @@ final readonly class CommerceHtmxRouteDispatcher implements ModuleRouteDispatche
     public function __construct(
         private ?TaxHtmxController $taxHtmxController,
         private ?DiscountHtmxController $discountHtmxController,
-        private ?InventorySettingsHtmxController $inventoryFieldsHtmxController,
-        private ?InventoryItemsHtmxController $inventoryItemsHtmxController,
+        private ?LineItemsSettingsHtmxController $inventoryFieldsHtmxController,
+        private ?LineItemsHtmxController $inventoryItemsHtmxController,
         private ?DataMappingHtmxController $dataMappingHtmxController,
         private AuthenticatedOnlyMiddleware $authMiddleware,
         private Psr17Factory $psr17Factory,
@@ -45,14 +45,14 @@ final readonly class CommerceHtmxRouteDispatcher implements ModuleRouteDispatche
     {
         return str_starts_with($path, '/htmx/tax/')
             || str_starts_with($path, '/htmx/discount/')
-            || str_starts_with($path, '/htmx/inventory-fields/')
-            || str_starts_with($path, '/htmx/inventory/')
+            || str_starts_with($path, '/htmx/line-item-fields/')
+            || str_starts_with($path, '/htmx/line-items/')
             || str_starts_with($path, '/htmx/data-mapping/');
     }
 
     public function dispatch(string $path, ServerRequestInterface $request): ?ResponseInterface
     {
-        if (str_starts_with($path, '/htmx/inventory/')) {
+        if (str_starts_with($path, '/htmx/line-items/')) {
             return $this->dispatchHtmxInventoryItemRoutes($path, $request);
         }
 
@@ -64,7 +64,7 @@ final readonly class CommerceHtmxRouteDispatcher implements ModuleRouteDispatche
         return match (true) {
             str_starts_with($path, '/htmx/tax/') => $this->dispatchHtmxTaxRoutes($path, $request),
             str_starts_with($path, '/htmx/discount/') => $this->dispatchHtmxDiscountRoutes($path, $request),
-            str_starts_with($path, '/htmx/inventory-fields/') =>
+            str_starts_with($path, '/htmx/line-item-fields/') =>
                 $this->dispatchHtmxInventoryFieldRoutes($path, $request),
             str_starts_with($path, '/htmx/data-mapping/') =>
                 $this->dispatchHtmxDataMappingRoutes($path, $request),
@@ -211,7 +211,7 @@ final readonly class CommerceHtmxRouteDispatcher implements ModuleRouteDispatche
             $request,
             new class($ctrl, $path, $psr17) implements RequestHandlerInterface {
                 public function __construct(
-                    private InventorySettingsHtmxController $ctrl,
+                    private LineItemsSettingsHtmxController $ctrl,
                     private string $path,
                     private Psr17Factory $psr17
                 ) {
@@ -224,19 +224,19 @@ final readonly class CommerceHtmxRouteDispatcher implements ModuleRouteDispatche
                     $isDelete = in_array($method, ['POST', 'DELETE'], true);
 
                     return match (true) {
-                        (bool) preg_match('#^/htmx/inventory-fields/(\d+)/table$#', $this->path, $m) =>
+                        (bool) preg_match('#^/htmx/line-item-fields/(\d+)/table$#', $this->path, $m) =>
                             $this->ctrl->table($req, (int) $m[1]),
-                        (bool) preg_match('#^/htmx/inventory-fields/(\d+)/modal$#', $this->path, $m) =>
+                        (bool) preg_match('#^/htmx/line-item-fields/(\d+)/modal$#', $this->path, $m) =>
                             $this->ctrl->modal($req, (int) $m[1]),
-                        (bool) preg_match('#^/htmx/inventory-fields/(\d+)/save$#', $this->path, $m) =>
+                        (bool) preg_match('#^/htmx/line-item-fields/(\d+)/save$#', $this->path, $m) =>
                             $isPost
                                 ? $this->ctrl->save($req, (int) $m[1])
                                 : $this->psr17->createResponse(405)->withHeader('Allow', 'POST'),
-                        (bool) preg_match('#^/htmx/inventory-fields/(\d+)/toggle/(\d+)$#', $this->path, $m) =>
+                        (bool) preg_match('#^/htmx/line-item-fields/(\d+)/toggle/(\d+)$#', $this->path, $m) =>
                             $isPost
                                 ? $this->ctrl->toggle($req, (int) $m[1], (int) $m[2])
                                 : $this->psr17->createResponse(405)->withHeader('Allow', 'POST'),
-                        (bool) preg_match('#^/htmx/inventory-fields/(\d+)/delete/(\d+)$#', $this->path, $m) =>
+                        (bool) preg_match('#^/htmx/line-item-fields/(\d+)/delete/(\d+)$#', $this->path, $m) =>
                             $isDelete
                                 ? $this->ctrl->delete($req, (int) $m[1], (int) $m[2])
                                 : $this->psr17->createResponse(405)
@@ -263,7 +263,7 @@ final readonly class CommerceHtmxRouteDispatcher implements ModuleRouteDispatche
             $request,
             new class($ctrl, $path, $psr17) implements RequestHandlerInterface {
                 public function __construct(
-                    private InventoryItemsHtmxController $ctrl,
+                    private LineItemsHtmxController $ctrl,
                     private string $path,
                     private Psr17Factory $psr17
                 ) {
@@ -274,10 +274,10 @@ final readonly class CommerceHtmxRouteDispatcher implements ModuleRouteDispatche
                     $isPost = strtoupper($req->getMethod()) === 'POST';
 
                     return match (true) {
-                        (bool) preg_match('#^/htmx/inventory/([a-zA-Z0-9_-]+)/(\d+)/items$#', $this->path, $m) =>
+                        (bool) preg_match('#^/htmx/line-items/([a-zA-Z0-9_-]+)/(\d+)/items$#', $this->path, $m) =>
                             $this->ctrl->items($req, (string) $m[1], (int) $m[2]),
                         (bool) preg_match(
-                            '#^/htmx/inventory/([a-zA-Z0-9_-]+)/(\d+)/calculate$#',
+                            '#^/htmx/line-items/([a-zA-Z0-9_-]+)/(\d+)/calculate$#',
                             $this->path,
                             $m
                         ) =>
@@ -285,7 +285,7 @@ final readonly class CommerceHtmxRouteDispatcher implements ModuleRouteDispatche
                                 ? $this->ctrl->calculate($req, (string) $m[1], (int) $m[2])
                                 : $this->psr17->createResponse(405)->withHeader('Allow', 'POST'),
                         (bool) preg_match(
-                            '#^/htmx/inventory/([a-zA-Z0-9_-]+)/(\d+)/save-items$#',
+                            '#^/htmx/line-items/([a-zA-Z0-9_-]+)/(\d+)/save-items$#',
                             $this->path,
                             $m
                         ) =>

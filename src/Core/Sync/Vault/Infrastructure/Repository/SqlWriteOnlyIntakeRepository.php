@@ -40,7 +40,7 @@ final readonly class SqlWriteOnlyIntakeRepository implements WriteOnlyIntakeRepo
         private PDO $pdo,
         ?AppTier $tier = null,
     ) {
-        $this->tier = $tier ?? AppTier::shop();
+        $this->tier = $tier ?? AppTier::cms();
     }
 
     public function insertIntakeRecord(

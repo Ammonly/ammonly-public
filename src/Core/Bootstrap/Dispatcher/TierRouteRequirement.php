@@ -36,7 +36,7 @@ final readonly class TierRouteRequirement
 
     public static function nonStorefront(?string $requiredModule = null): self
     {
-        return new self(forbiddenCapability: 'storefront', requiredModule: $requiredModule);
+        return new self(forbiddenCapability: 'cms', requiredModule: $requiredModule);
     }
 
     public static function module(string $moduleName): self

@@ -18,7 +18,7 @@ final readonly class ProfileAllowListMatcher
     /**
      * Evaluates whether `$activeProfile` is permitted by `$allowedProfiles`.
      *
-     * Treats `'all'` and `'*'` as wildcards, supports `@storefront` and `@non_storefront`
+     * Treats `'all'` and `'*'` as wildcards, supports `@cms` and `@non_cms`
      * capability groups, and resolves canonical tier aliases via `AppTier::tryFromProfile()`.
      * Empty lists follow `$allowWhenEmpty` (false for extensions fail-closed, true for core).
      *
@@ -80,10 +80,11 @@ final readonly class ProfileAllowListMatcher
     private static function matchesTargetProfile(array $normalized, string $target): bool
     {
         $tier = AppTier::tryFromProfile($target);
-        $isStorefront = $tier !== null && TierAccessPolicy::hasCapability($tier, 'storefront');
+        $isCms = $tier !== null
+            && (TierAccessPolicy::hasCapability($tier, 'cms') || $tier->descriptor()->exposesGuestPlane());
         $groupMatch = $tier !== null && (
-            (in_array('@non_storefront', $normalized, true) && !$isStorefront)
-            || (in_array('@storefront', $normalized, true) && $isStorefront)
+            (in_array('@non_cms', $normalized, true) && !$isCms)
+            || (in_array('@cms', $normalized, true) && $isCms)
         );
 
         return $groupMatch

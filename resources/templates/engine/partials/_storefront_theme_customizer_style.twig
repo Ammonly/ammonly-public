@@ -12,7 +12,7 @@
 {% set surface_presets = ['#ffffff', '#fcfaf6', '#f8fafc', '#121826', '#1e293b'] %}
 {% set apply_color_label = 'Apply color'|trans('app')|default('Apply color') %}
 {% set presets_aria = 'Quick color presets'|trans('app')|default('Quick color presets') %}
-{% set reset_lbl = 'sf_studio_reset_default'|trans('shop')|default('Reset to default') %}
+{% set reset_lbl = 'sf_studio_reset_default'|trans('cms')|default('Reset to default') %}
 <div class="d-flex flex-column gap-3">
     <div class="sf-studio-field">
         <label class="form-label small fw-semibold mb-1.5 d-flex align-items-center gap-1.5"
@@ -74,7 +74,7 @@
         </div>
     </div>
 
-    {% set p_dark_lbl = 'sf_studio_primary_dark_label'|trans('shop')|default('Dark Mode Primary Override') %}
+    {% set p_dark_lbl = 'sf_studio_primary_dark_label'|trans('cms')|default('Dark Mode Primary Override') %}
     <div class="sf-studio-field">
         <label class="form-label small fw-semibold mb-1.5 d-flex align-items-center gap-1.5"
                for="sf-cust-primary-dark">
@@ -102,12 +102,12 @@
             {% endfor %}
         </div>
         <div class="form-text extra-small text-secondary mt-1">
-            {{ 'sf_studio_primary_dark_hint'|trans('shop')
+            {{ 'sf_studio_primary_dark_hint'|trans('cms')
                 |default('Optional brand color for dark mode (leave empty for automatic mix).') }}
         </div>
     </div>
 
-    {% set canvas_lbl = 'sf_studio_canvas_label'|trans('shop')|default('Page Canvas Color') %}
+    {% set canvas_lbl = 'sf_studio_canvas_label'|trans('cms')|default('Page Canvas Color') %}
     <div class="sf-studio-field">
         <label class="form-label small fw-semibold mb-1.5 d-flex align-items-center gap-1.5"
                for="sf-cust-canvas">
@@ -135,12 +135,12 @@
             {% endfor %}
         </div>
         <div class="form-text extra-small text-secondary mt-1">
-            {{ 'sf_studio_canvas_hint'|trans('shop')
+            {{ 'sf_studio_canvas_hint'|trans('cms')
                 |default('Background canvas behind storefront sections (optional override).') }}
         </div>
     </div>
 
-    {% set surface_lbl = 'sf_studio_surface_label'|trans('shop')|default('Surface & Card Color') %}
+    {% set surface_lbl = 'sf_studio_surface_label'|trans('cms')|default('Surface & Card Color') %}
     <div class="sf-studio-field">
         <label class="form-label small fw-semibold mb-1.5 d-flex align-items-center gap-1.5"
                for="sf-cust-surface">
@@ -168,7 +168,7 @@
             {% endfor %}
         </div>
         <div class="form-text extra-small text-secondary mt-1">
-            {{ 'sf_studio_surface_hint'|trans('shop')
+            {{ 'sf_studio_surface_hint'|trans('cms')
                 |default('Card, header and panel surface background (optional override).') }}
         </div>
     </div>
@@ -183,7 +183,7 @@
             <option value="light">{{ 'Light Mode'|trans('app')|default('Light Mode') }}</option>
             <option value="dark">{{ 'Dark Mode'|trans('app')|default('Dark Mode') }}</option>
             <option value="auto">
-                {{ 'sf_studio_mode_auto'|trans('shop')|default('Auto (System Preference)') }}
+                {{ 'sf_studio_mode_auto'|trans('cms')|default('Auto (System Preference)') }}
             </option>
         </select>
     </div>
@@ -192,18 +192,18 @@
         <label class="form-label small fw-semibold mb-1.5 d-flex align-items-center gap-1.5"
                for="sf-cust-font-heading">
             <i class="bi bi-type-h1 text-primary" aria-hidden="true"></i>
-            <span>{{ 'sf_studio_font_heading_label'|trans('shop')|default('Heading Font (Local)') }}</span>
+            <span>{{ 'sf_studio_font_heading_label'|trans('cms')|default('Heading Font (Local)') }}</span>
         </label>
         <select id="sf-cust-font-heading" class="form-select form-select-sm">
-            <option value="sans">{{ 'sf_studio_font_sans'|trans('shop')|default('Roboto (Local Sans)') }}</option>
+            <option value="sans">{{ 'sf_studio_font_sans'|trans('cms')|default('Roboto (Local Sans)') }}</option>
             <option value="display">
-                {{ 'sf_studio_font_display'|trans('shop')|default('Plus Jakarta Sans (Local Display)') }}
+                {{ 'sf_studio_font_display'|trans('cms')|default('Plus Jakarta Sans (Local Display)') }}
             </option>
             <option value="serif">
-                {{ 'sf_studio_font_serif'|trans('shop')|default('Cormorant Garamond (Local Serif)') }}
+                {{ 'sf_studio_font_serif'|trans('cms')|default('Cormorant Garamond (Local Serif)') }}
             </option>
-            <option value="system">{{ 'sf_studio_font_system'|trans('shop')|default('System UI (Native)') }}</option>
-            <option value="mono">{{ 'sf_studio_font_mono'|trans('shop')|default('Monospace (Technical)') }}</option>
+            <option value="system">{{ 'sf_studio_font_system'|trans('cms')|default('System UI (Native)') }}</option>
+            <option value="mono">{{ 'sf_studio_font_mono'|trans('cms')|default('Monospace (Technical)') }}</option>
         </select>
     </div>
 
@@ -211,18 +211,18 @@
         <label class="form-label small fw-semibold mb-1.5 d-flex align-items-center gap-1.5"
                for="sf-cust-font-body">
             <i class="bi bi-fonts text-primary" aria-hidden="true"></i>
-            <span>{{ 'sf_studio_font_body_label'|trans('shop')|default('Body Font (Local)') }}</span>
+            <span>{{ 'sf_studio_font_body_label'|trans('cms')|default('Body Font (Local)') }}</span>
         </label>
         <select id="sf-cust-font-body" class="form-select form-select-sm">
-            <option value="sans">{{ 'sf_studio_font_sans'|trans('shop')|default('Roboto (Local Sans)') }}</option>
+            <option value="sans">{{ 'sf_studio_font_sans'|trans('cms')|default('Roboto (Local Sans)') }}</option>
             <option value="display">
-                {{ 'sf_studio_font_display'|trans('shop')|default('Plus Jakarta Sans (Local Display)') }}
+                {{ 'sf_studio_font_display'|trans('cms')|default('Plus Jakarta Sans (Local Display)') }}
             </option>
             <option value="serif">
-                {{ 'sf_studio_font_serif'|trans('shop')|default('Cormorant Garamond (Local Serif)') }}
+                {{ 'sf_studio_font_serif'|trans('cms')|default('Cormorant Garamond (Local Serif)') }}
             </option>
-            <option value="system">{{ 'sf_studio_font_system'|trans('shop')|default('System UI (Native)') }}</option>
-            <option value="mono">{{ 'sf_studio_font_mono'|trans('shop')|default('Monospace (Technical)') }}</option>
+            <option value="system">{{ 'sf_studio_font_system'|trans('cms')|default('System UI (Native)') }}</option>
+            <option value="mono">{{ 'sf_studio_font_mono'|trans('cms')|default('Monospace (Technical)') }}</option>
         </select>
     </div>
 
@@ -230,14 +230,14 @@
         <label class="form-label small fw-semibold mb-1.5 d-flex align-items-center gap-1.5"
                for="sf-cust-radius">
             <i class="bi bi-bounding-box-circles text-primary" aria-hidden="true"></i>
-            <span>{{ 'sf_studio_radius_label'|trans('shop')|default('Corner Radius') }}</span>
+            <span>{{ 'sf_studio_radius_label'|trans('cms')|default('Corner Radius') }}</span>
         </label>
         <select id="sf-cust-radius" class="form-select form-select-sm">
-            <option value="sharp">{{ 'sf_studio_radius_sharp'|trans('shop')|default('Sharp (2–4 px)') }}</option>
-            <option value="soft">{{ 'sf_studio_radius_soft'|trans('shop')|default('Soft (6–12 px)') }}</option>
-            <option value="rounded">{{ 'sf_studio_radius_rounded'|trans('shop')|default('Rounded (8–22 px)') }}</option>
+            <option value="sharp">{{ 'sf_studio_radius_sharp'|trans('cms')|default('Sharp (2–4 px)') }}</option>
+            <option value="soft">{{ 'sf_studio_radius_soft'|trans('cms')|default('Soft (6–12 px)') }}</option>
+            <option value="rounded">{{ 'sf_studio_radius_rounded'|trans('cms')|default('Rounded (8–22 px)') }}</option>
             <option value="pill">
-                {{ 'sf_studio_radius_pill'|trans('shop')|default('Pill (12–28 px / Full CTA)') }}
+                {{ 'sf_studio_radius_pill'|trans('cms')|default('Pill (12–28 px / Full CTA)') }}
             </option>
         </select>
     </div>
@@ -246,17 +246,17 @@
         <label class="form-label small fw-semibold mb-1.5 d-flex align-items-center gap-1.5"
                for="sf-cust-density">
             <i class="bi bi-distribute-vertical text-primary" aria-hidden="true"></i>
-            <span>{{ 'sf_studio_density_label'|trans('shop')|default('Layout Density') }}</span>
+            <span>{{ 'sf_studio_density_label'|trans('cms')|default('Layout Density') }}</span>
         </label>
         <select id="sf-cust-density" class="form-select form-select-sm">
             <option value="compact">
-                {{ 'sf_studio_density_compact'|trans('shop')|default('Compact (B2B / High Density)') }}
+                {{ 'sf_studio_density_compact'|trans('cms')|default('Compact (B2B / High Density)') }}
             </option>
             <option value="comfortable">
-                {{ 'sf_studio_density_comfortable'|trans('shop')|default('Comfortable (Balanced)') }}
+                {{ 'sf_studio_density_comfortable'|trans('cms')|default('Comfortable (Balanced)') }}
             </option>
             <option value="spacious">
-                {{ 'sf_studio_density_spacious'|trans('shop')|default('Spacious (Editorial)') }}
+                {{ 'sf_studio_density_spacious'|trans('cms')|default('Spacious (Editorial)') }}
             </option>
         </select>
     </div>
@@ -265,12 +265,12 @@
         <label class="form-label small fw-semibold mb-1.5 d-flex align-items-center gap-1.5"
                for="sf-cust-btn-style">
             <i class="bi bi-hand-index-thumb text-primary" aria-hidden="true"></i>
-            <span>{{ 'sf_studio_btn_style_label'|trans('shop')|default('Button Style') }}</span>
+            <span>{{ 'sf_studio_btn_style_label'|trans('cms')|default('Button Style') }}</span>
         </label>
         <select id="sf-cust-btn-style" class="form-select form-select-sm">
-            <option value="solid">{{ 'sf_studio_btn_solid'|trans('shop')|default('Solid Filled') }}</option>
-            <option value="outline">{{ 'sf_studio_btn_outline'|trans('shop')|default('Outline Bordered') }}</option>
-            <option value="pill">{{ 'sf_studio_btn_pill'|trans('shop')|default('Pill Rounded') }}</option>
+            <option value="solid">{{ 'sf_studio_btn_solid'|trans('cms')|default('Solid Filled') }}</option>
+            <option value="outline">{{ 'sf_studio_btn_outline'|trans('cms')|default('Outline Bordered') }}</option>
+            <option value="pill">{{ 'sf_studio_btn_pill'|trans('cms')|default('Pill Rounded') }}</option>
         </select>
     </div>
 </div>

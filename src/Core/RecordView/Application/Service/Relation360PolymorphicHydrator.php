@@ -86,7 +86,8 @@ final readonly class Relation360PolymorphicHydrator
             }
             if (isset($byTargetMod[$srcMod])) {
                 $idx = $byTargetMod[$srcMod];
-                $existingRelations[$idx] = $this->mergeRelationItems($existingRelations[$idx], $hydrated);
+                $qLim = max(10, min(2000, (int) ($targetScope['query_limit'] ?? 100)));
+                $existingRelations[$idx] = $this->mergeRelationItems($existingRelations[$idx], $hydrated, $qLim);
             } else {
                 $byTargetMod[$srcMod] = count($existingRelations);
                 $existingRelations[] = $hydrated;
@@ -245,11 +246,12 @@ final readonly class Relation360PolymorphicHydrator
         }
         $where .= $hdFragment[0];
 
+        $qLim = max(10, min(2000, (int) ($targetScope['query_limit'] ?? 100)));
         $orderCol = in_array('start_date', $cols, true) ? 'start_date' : 'id';
         $sel = $this->projector->buildSafeSelectColumns($cols, 't.', $pdo, $srcTable);
         $sql = "SELECT DISTINCT {$sel} FROM " . SqlIdentifierValidator::quote($srcTable) . ' t '
             . 'INNER JOIN ' . SqlIdentifierValidator::quote($relTable) . ' rel ON rel.`record_id` = t.`id` '
-            . "WHERE {$where} ORDER BY t.`{$orderCol}` DESC LIMIT 100";
+            . "WHERE {$where} ORDER BY t.`{$orderCol}` DESC LIMIT {$qLim}";
 
         $modRow = $this->catalog->findActiveModuleRow($pdo, $prefix, $srcMod);
         $def = [
@@ -257,10 +259,12 @@ final readonly class Relation360PolymorphicHydrator
             'target_route_url'    => (string) ($modRow['route_url'] ?? $srcSpec['route'] ?? ''),
             'target_icon'         => (string) ($modRow['icon_class'] ?? $srcSpec['icon'] ?? 'bi bi-link-45deg'),
             'allowed_actions'     => '["create","view"]',
+            '_max_items'          => $qLim,
         ];
 
         return $this->projector->packageHydratedRelation(
-            $def, $srcMod, 'related_party_ref', '1:M', $this->catalog->safeFetch($pdo, $sql, $params), $context, $guard
+            $def, $srcMod, 'related_party_ref', '1:M',
+            $this->catalog->safeFetch($pdo, $sql, $params), $context, $guard
         );
     }
 
@@ -269,7 +273,7 @@ final readonly class Relation360PolymorphicHydrator
      * @param array<string, mixed> $incoming
      * @return array<string, mixed>
      */
-    private function mergeRelationItems(array $base, array $incoming): array
+    private function mergeRelationItems(array $base, array $incoming, int $maxItems = 100): array
     {
         $baseAll = is_array($base['all_items'] ?? null) ? $base['all_items'] : ($base['items'] ?? []);
         $inAll = is_array($incoming['all_items'] ?? null) ? $incoming['all_items'] : ($incoming['items'] ?? []);
@@ -290,7 +294,7 @@ final readonly class Relation360PolymorphicHydrator
             }
         }
         $base['items'] = array_slice($baseAll, 0, 5);
-        $base['all_items'] = array_slice($baseAll, 0, 100);
+        $base['all_items'] = array_slice($baseAll, 0, max(5, $maxItems));
         $base['total_count'] = ((int) ($base['total_count'] ?? 0)) + $added;
 
         return $base;

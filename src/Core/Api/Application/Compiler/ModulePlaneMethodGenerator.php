@@ -215,14 +215,14 @@ final readonly class ModulePlaneMethodGenerator
             );
         }
 
-        if (!empty($row['has_inventory']) && $type === 'crud') {
-            $invBase = "/api/v1/{$planeVal}/inventory/{$mod}/{id}";
-            $methods[] = $this->buildDef($ctx, "inventory.{$mod}.items", 'GET', "{$invBase}/items", 'view');
-            $methods[] = $this->buildDef($ctx, "inventory.{$mod}.calculate", 'POST', "{$invBase}/calculate", 'edit');
-            $methods[] = $this->buildDef($ctx, "inventory.{$mod}.save_items", 'POST', "{$invBase}/save-items", 'edit');
+        if (!empty($row['has_line_items']) && $type === 'crud') {
+            $invBase = "/api/v1/{$planeVal}/line-items/{$mod}/{id}";
+            $methods[] = $this->buildDef($ctx, "line_items.{$mod}.items", 'GET', "{$invBase}/items", 'view');
+            $methods[] = $this->buildDef($ctx, "line_items.{$mod}.calculate", 'POST', "{$invBase}/calculate", 'edit');
+            $methods[] = $this->buildDef($ctx, "line_items.{$mod}.save_items", 'POST', "{$invBase}/save-items", 'edit');
             $methods[] = $this->buildDef(
                 $ctx,
-                "inventory.{$mod}.delete_item",
+                "line_items.{$mod}.delete_item",
                 'DELETE',
                 "{$invBase}/items/{itemId}",
                 'edit'

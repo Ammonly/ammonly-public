@@ -17,6 +17,8 @@ use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Repository\EngineRelationQueryRepositoryInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineRelationQueryRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use PDO;
 
@@ -49,14 +51,22 @@ final readonly class RelationOptionsSearchService
         'product_name', 'service_name', 'digital_name', 'sold_item_name',
     ];
 
+    private PDO $pdo;
+    private EngineRelationQueryRepositoryInterface $repository;
     private RelationOptionsQueryBuilder $queryBuilder;
 
     public function __construct(
-        private PDO $pdo,
+        PDO|EngineRelationQueryRepositoryInterface $pdo,
         private ?PermissionGuard $guard = null,
         ?SecurityFilterClauseBuilder $securityBuilder = null,
+        ?EngineRelationQueryRepositoryInterface $repository = null,
     ) {
-        $this->queryBuilder = new RelationOptionsQueryBuilder($pdo, $guard, $securityBuilder);
+        $this->pdo = $pdo instanceof PDO ? $pdo : new PDO('sqlite::memory:');
+        $this->repository = $repository
+            ?? ($pdo instanceof EngineRelationQueryRepositoryInterface
+                ? $pdo
+                : new SqlEngineRelationQueryRepository($this->pdo));
+        $this->queryBuilder = new RelationOptionsQueryBuilder($this->pdo, $guard, $securityBuilder);
     }
 
     /**
@@ -116,18 +126,13 @@ final readonly class RelationOptionsSearchService
 
         $selectCols = $this->resolveFieldColumns($permittedFields, $tableName, 't', $context, $module);
         $whereClause = $conditions !== [] ? ' WHERE ' . implode(' AND ', $conditions) : '';
-        $quotedTable = SqlIdentifierValidator::quote($tableName);
-        $sql = sprintf(
-            'SELECT %s FROM %s AS t%s ORDER BY t.`id` DESC LIMIT %d',
+        $rows = $this->repository->fetchRelationOptionRows(
+            $tableName,
             $selectCols,
-            $quotedTable,
             $whereClause,
+            $params,
             $safeLimit
         );
-
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($params);
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         return $this->mapOptionItems($permittedFields, $rows);
     }

@@ -76,8 +76,13 @@
     padding: 0.68rem 0.8rem;
 }
 
+.ammonly-vcard:has(.dropdown-menu.show, .dropdown.show) {
+    z-index: calc(var(--am-z-popover, 1060) + 5);
+    transform: none;
+}
+
 @media (hover: hover) and (pointer: fine) {
-    .ammonly-vcard:hover {
+    .ammonly-vcard:not(:has(.dropdown-menu.show, .dropdown.show)):hover {
         border-color: var(--tblr-primary-border-subtle, #93c5fd);
         transform: translateY(-2px);
         box-shadow: 0 8px 20px rgba(15, 23, 42, 0.07);

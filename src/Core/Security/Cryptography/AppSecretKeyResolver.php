@@ -104,22 +104,36 @@ final readonly class AppSecretKeyResolver
     }
 
     /**
-     * Resolves an explicit per-tier HMAC signing secret from `config/settings/security.php` if configured.
+     * Resolves an explicit per-tier HMAC signing secret from `AMMONLY_TIER_KEYS_JSON` or `security.php`.
      */
     public static function resolveConfiguredTierKey(string $tierName): ?string
     {
-        $securityCfg = self::loadSecurityConfig();
-        $tierKeys = $securityCfg['tier_keys'] ?? null;
-        if (!is_array($tierKeys)) {
+        $normalized = strtolower(trim($tierName));
+        if ($normalized === '') {
             return null;
         }
 
-        $normalized = strtolower($tierName);
-        if (isset($tierKeys[$normalized]) && is_string($tierKeys[$normalized]) && trim($tierKeys[$normalized]) !== '') {
-            return trim($tierKeys[$normalized]);
+        $resolved = self::resolveTierKeyFromJsonEnv($normalized);
+        if ($resolved === null) {
+            $tierKeys = self::loadSecurityConfig()['tier_keys'] ?? null;
+            $candidate = is_array($tierKeys) && isset($tierKeys[$normalized]) && is_string($tierKeys[$normalized])
+                ? trim($tierKeys[$normalized])
+                : '';
+            $resolved = $candidate !== '' ? $candidate : null;
         }
 
-        return null;
+        return $resolved;
+    }
+
+    private static function resolveTierKeyFromJsonEnv(string $normalizedTier): ?string
+    {
+        $jsonMap = self::resolveEnvValue('AMMONLY_TIER_KEYS_JSON');
+        $decoded = $jsonMap !== '' ? json_decode($jsonMap, true) : null;
+        $raw = is_array($decoded) && isset($decoded[$normalizedTier]) && is_string($decoded[$normalizedTier])
+            ? trim($decoded[$normalizedTier])
+            : '';
+
+        return $raw !== '' ? $raw : null;
     }
 
     /**

@@ -1,16 +1,17 @@
 <!DOCTYPE html>
+<!-- For full copyright and license information, please see the LICENSE.md file. -->
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Ammonly CRM &amp; Helpdesk Capture</title>
+    <title>Ammonly Workspace Capture</title>
     <link rel="stylesheet" href="sidepanel.css">
 </head>
 <body>
     <header class="ext-header">
         <div class="ext-brand">
             <span class="ext-logo" aria-hidden="true">A</span>
-            <h1 id="lbl-app-title" class="ext-title">Ammonly Capture &amp; AI</h1>
+            <h1 id="lbl-app-title" class="ext-title">Ammonly Workspace Capture</h1>
         </div>
         <div class="ext-lang-switch">
             <button type="button" id="btn-lang-pl" class="btn-chip" title="Polski" aria-label="Polski">PL</button>
@@ -61,10 +62,12 @@
                 <div>
                     <label for="f-target_entity" id="lbl-target-entity" class="field-label">Target module</label>
                     <select id="f-target_entity" name="target_entity" class="field-control">
-                        <option value="contacts" id="opt-entity-contacts">Contact (CRM)</option>
-                        <option value="companies" id="opt-entity-companies">Company (CRM)</option>
-                        <option value="opportunities" id="opt-entity-opportunities">Opportunity / Lead (CRM)</option>
-                        <option value="tickets" id="opt-entity-tickets">Support Ticket (Helpdesk)</option>
+                        <option value="contacts" id="opt-entity-contacts">Contact (Workspace)</option>
+                        <option value="companies" id="opt-entity-companies">Company (Workspace)</option>
+                        <option value="opportunities" id="opt-entity-opportunities">
+                            Opportunity / Lead (Workspace)
+                        </option>
+                        <option value="tickets" id="opt-entity-tickets">Support Ticket (Workspace)</option>
                     </select>
                 </div>
                 <div class="grid-2">
@@ -221,7 +224,7 @@
                 </div>
             </div>
             <div class="sec-row mt-2">
-                <span id="lbl-crm-origin" class="field-label">Paired Ammonly Origin</span>
+                <span id="lbl-crm-origin" class="field-label">Paired Workspace Origin</span>
                 <code id="val-crm-origin" class="mono-box">-</code>
             </div>
             <div class="sec-row">

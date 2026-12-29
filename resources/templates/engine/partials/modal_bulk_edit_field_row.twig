@@ -5,6 +5,7 @@
   @description Single field row renderer for the Bulk Edit modal.
                Includes left toggle checkbox and disabled/enabled field controls matching 1:1 single edit.
 #}
+{% set UiType = enum('App\\Core\\Engine\\Domain\\Model\\UiTypeId') %}
 {% set can_write_field = (module is defined and module and module.name is defined and module.name is not empty)
     ? can_field(module.name, field.fieldKey, 'write')
     : false %}
@@ -152,10 +153,18 @@
                     data-field-key="{{ field.fieldKey|e('html_attr') }}"
                     disabled>
                 <option value="">-- {{ 'select_value'|trans('app')|default('Select new value...') }} --</option>
-                <option value="1">{{ 'status_available'|trans('app')|default('Visible') }}</option>
-                <option value="2">{{ 'status_archived'|trans('app')|default('Archived') }}</option>
-                <option value="3">{{ 'status_deleted'|trans('app')|default('Deleted / Trash') }}</option>
-                <option value="0">{{ 'status_hidden'|trans('app')|default('Hidden') }}</option>
+                <option value="{{ constant('App\\Core\\Engine\\Domain\\Model\\SpecialAccess::AVAILABLE') }}">
+                    {{- 'status_available'|trans('app')|default('Visible') -}}
+                </option>
+                <option value="{{ constant('App\\Core\\Engine\\Domain\\Model\\SpecialAccess::ARCHIVED') }}">
+                    {{- 'status_archived'|trans('app')|default('Archived') -}}
+                </option>
+                <option value="{{ constant('App\\Core\\Engine\\Domain\\Model\\SpecialAccess::DELETED') }}">
+                    {{- 'status_deleted'|trans('app')|default('Deleted / Trash') -}}
+                </option>
+                <option value="{{ constant('App\\Core\\Engine\\Domain\\Model\\SpecialAccess::HIDDEN') }}">
+                    {{- 'status_hidden'|trans('app')|default('Hidden') -}}
+                </option>
             </select>
         {% elseif field.fieldKey == 'section_id' or field.relationModule in ['sections', 'system_sections']
             or (field.relationTable and field.relationTable ends with '_core_section_records') %}
@@ -339,9 +348,10 @@
                             class="btn btn-sm p-0 border-0 bg-transparent star-rating__star text-body-secondary
                                    opacity-50"
                             data-rating="{{ star }}"
+                            title="{{ star }} / 5 stars"
                             aria-label="{{ star }} / 5 stars"
                             disabled>
-                        <i class="bi bi-star fs-5"></i>
+                        <i class="bi bi-star fs-5" aria-hidden="true"></i>
                     </button>
                 {% endfor %}
                 <button type="button"
@@ -357,7 +367,8 @@
                 </span>
             </div>
 
-        {% elseif field.uitypeName in ['encrypted_string', 'encrypted', '1030'] or field.isEncrypted %}
+        {% elseif field.uitypeName in ['encrypted_string', 'encrypted', UiType.EncryptedString.value ~ '']
+            or field.isEncrypted %}
             <input type="password"
                    class="form-control form-control-sm engine-bulk-input font-monospace"
                    id="bulk-field-{{ field.fieldKey|e('html_attr') }}"

@@ -1,9 +1,9 @@
 -- For full copyright and license information, please see the LICENSE.md file.
 
 -- ============================================================================
--- Required Baseline Data: Default Filters (p_core_filter_records)
+-- Required Baseline Data: Default Filters (t1_core_filter_records)
 -- ============================================================================
-INSERT INTO `p_core_filter_records`
+INSERT INTO `t1_core_filter_records`
 (`module_id`,`name`,`label`,`icon_class`,`visible_fields`,`default_sort`,`default_order`,
  `per_page`,`is_default`,`is_system`,`scope`,`conditions`,`created_by`,`owner`)
 VALUES
@@ -17,18 +17,14 @@ VALUES
  '["label","target_tier_id","route_url","icon_class","sort_order","special_access"]',
  'sort_order','ASC',25,0,1,'public',
  '[{"field":"target_tier_id","operator":"=","value":1}]',1,1),
-(2, 'helpdesk', 'Helpdesk', 'bi bi-headset',
+(2, 'workspace', 'Workspace', 'bi bi-person-workspace',
  '["label","target_tier_id","route_url","icon_class","sort_order","special_access"]',
  'sort_order','ASC',25,0,1,'public',
  '[{"field":"target_tier_id","operator":"=","value":2}]',1,1),
-(2, 'crm', 'CRM', 'bi bi-person-workspace',
+(2, 'cms', 'CMS', 'bi bi-shop',
  '["label","target_tier_id","route_url","icon_class","sort_order","special_access"]',
  'sort_order','ASC',25,0,1,'public',
  '[{"field":"target_tier_id","operator":"=","value":3}]',1,1),
-(2, 'shop', 'Shop', 'bi bi-shop',
- '["label","target_tier_id","route_url","icon_class","sort_order","special_access"]',
- 'sort_order','ASC',25,0,1,'public',
- '[{"field":"target_tier_id","operator":"=","value":4}]',1,1),
 (3, 'all','All', 'bi bi-ui-checks',
  '["label","name","category","db_type","special_access"]',
  'label','ASC',15,1,1,'public',NULL,1,1),
@@ -68,9 +64,6 @@ VALUES
 (27,'all','All', 'bi bi-diagram-3',
  '["label","name","source_module_ids","target_module_ids","relation_type","special_access"]',
  'label','ASC',15,1,1,'public',NULL,1,1),
-(28,'all','All', 'bi bi-layout-wtf',
- '["label","name","module_id","icon_class","is_default","special_access"]',
- 'sort_order','ASC',15,1,1,'public',NULL,1,1),
 (29,'all','All', 'bi bi-grid-3x3-gap',
  '["label","name","category","default_w","default_h","special_access"]',
  'label','ASC',15,1,1,'public',NULL,1,1),

@@ -26,6 +26,7 @@ $rootDir = dirname(__DIR__);
 require_once $rootDir . '/vendor/autoload.php';
 
 use App\Core\Database\MultiDbRouter;
+use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Security\Http\SsrfGuard;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
@@ -60,14 +61,17 @@ if (file_exists($targetFile) && !$force) {
     exit(0);
 }
 
+$settingsTable = AppTier::controlPlane()->coreTable('settings_records');
+
 /** @return array{url: string, sha256: string} */
-$loadDbGeoIpSettings = static function (): array {
+$loadDbGeoIpSettings = static function () use ($settingsTable): array {
     $result = ['url' => '', 'sha256' => ''];
     try {
-        $dbCfg = InstallerConfigLoader::resolveTierDbConfig(AppTier::panel());
+        $dbCfg = InstallerConfigLoader::resolveTierDbConfig(AppTier::controlPlane());
         $pdo = (new MultiDbRouter(['default' => $dbCfg]))->getConnection('default');
+        $quotedTable = SqlIdentifierValidator::quote($settingsTable);
         $stmt = $pdo->prepare(
-            "SELECT `setting_key`, `setting_value` FROM `p_core_settings_records` "
+            "SELECT `setting_key`, `setting_value` FROM {$quotedTable} "
             . "WHERE `setting_key` IN ('geoip_download_url', 'geoip_download_sha256')"
         );
         $stmt->execute();
@@ -80,28 +84,33 @@ $loadDbGeoIpSettings = static function (): array {
                 $result['sha256'] = $val;
             }
         }
-    } catch (Exception) {
-        // Optional DB setting lookup; CLI/env configuration remains available offline.
+    } catch (Exception $e) {
+        if (getenv('APP_DEBUG') === '1') {
+            error_log('[download-geoip] Optional DB setting lookup skipped: ' . $e->getMessage());
+        }
     }
 
     return $result;
 };
 
+$firstNonEmpty = static fn(string ...$values): string =>
+    array_find($values, static fn(string $v): bool => $v !== '') ?? '';
+
 $dbSettings = $loadDbGeoIpSettings();
 $cliUrl = trim((string) ($options['url'] ?? $options['u'] ?? ''));
 $envUrl = trim((string) (getenv('GEOIP_DOWNLOAD_URL') ?: ($_ENV['GEOIP_DOWNLOAD_URL'] ?? '')));
-$downloadUrl = $cliUrl !== '' ? $cliUrl : ($envUrl !== '' ? $envUrl : $dbSettings['url']);
+$downloadUrl = $firstNonEmpty($cliUrl, $envUrl, $dbSettings['url']);
 
 $cliSha = trim((string) ($options['sha256'] ?? $options['s'] ?? ''));
 $envSha = trim((string) (getenv('GEOIP_DOWNLOAD_SHA256') ?: ($_ENV['GEOIP_DOWNLOAD_SHA256'] ?? '')));
-$expectedSha256 = $cliSha !== '' ? $cliSha : ($envSha !== '' ? $envSha : $dbSettings['sha256']);
+$expectedSha256 = $firstNonEmpty($cliSha, $envSha, $dbSettings['sha256']);
 
 if ($downloadUrl === '') {
     echo "GeoIP download URL is not configured. Skipping download.\n"
         . "Configure one of the following sources to download GeoLite2-City.mmdb:\n"
         . "  1. CLI argument: php bin/download-geoip --url=https://... [--sha256=<hex64>]\n"
         . "  2. Environment : GEOIP_DOWNLOAD_URL=https://... [GEOIP_DOWNLOAD_SHA256=<hex64>]\n"
-        . "  3. Setting     : p_core_settings_records ('geoip_download_url' / 'geoip_download_sha256')\n";
+        . "  3. Setting     : {$settingsTable} ('geoip_download_url' / 'geoip_download_sha256')\n";
     exit(0);
 }
 

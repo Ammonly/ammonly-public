@@ -1,0 +1,69 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/cms/partials/header_minimal_checkout.twig
+  @description Distraction-Free SSL Checkout & Customer Auth Header with theme toggle & preserved cart indicator.
+#}
+{% set hdr_base = base_path ?? shop_base ?? '/cms' %}
+{% set hdr_home = hdr_base != '' ? hdr_base : '/' %}
+{% set act_p = active_path|default('') %}
+{% set is_auth_header = is_shop_auth|default(false)
+    or (act_p starts with (hdr_base ~ '/login'))
+    or (act_p starts with (hdr_base ~ '/register'))
+    or (act_p starts with (hdr_base ~ '/forgot-password'))
+    or (act_p starts with (hdr_base ~ '/reset-password')) %}
+{% set resolved_cart_qty = cart_count|default(cart_items_count|default(0)) %}
+<header class="navbar shop-navbar-dark border-bottom py-2">
+    <div class="container-xl d-flex flex-wrap align-items-center justify-content-between gap-3">
+        {% set sf_cfg = storefront_config|default({}) %}
+        {% set brand_label = sf_cfg.display_company_name|default(app_name|default('Ammonly Store')) %}
+        <a class="navbar-brand d-inline-flex align-items-center m-0"
+           href="{{ hdr_home|safe_storefront_url('/')|e('html_attr') }}"
+           aria-label="{{ brand_label|e('html_attr') }}">
+            {% include 'cms/partials/_brand_logo.twig' with {
+                'sf_cfg': sf_cfg,
+                'brand_label': brand_label,
+                'logo_class': 'shop-brand-logo',
+                'logo_width': 186,
+                'logo_height': 34
+            } %}
+        </a>
+        <div class="d-flex align-items-center flex-wrap gap-2 gap-sm-3 small">
+            <button type="button"
+                    class="shop-action-pill d-inline-flex align-items-center justify-content-center"
+                    data-shop-theme-toggle
+                    aria-pressed="{{ (theme_mode|default('dark')) == 'light' ? 'true' : 'false' }}"
+                    title="{{ 'theme_toggle_label'|trans('cms')|default('Toggle theme')|e('html_attr') }}"
+                    aria-label="{{ 'theme_toggle_label'|trans('cms')|default('Toggle theme')|e('html_attr') }}">
+                <i class="bi {{ (theme_mode|default('dark')) == 'light' ? 'bi-moon-stars' : 'bi-sun' }}"
+                   aria-hidden="true"></i>
+            </button>
+            {% if is_auth_header %}
+                <a href="{{ (hdr_base ~ '/cart')|e('html_attr') }}"
+                   class="shop-cart-pill text-decoration-none d-inline-flex align-items-center gap-2"
+                   id="cart-indicator-btn"
+                   title="{{ 'cart_title'|trans('cms')|default('Your Cart')|e('html_attr') }}"
+                   aria-label="{{ 'cart_title'|trans('cms')|default('Your Cart')|e('html_attr') }}">
+                    <i class="bi bi-cart3 text-info" aria-hidden="true"></i>
+                    <span class="d-none d-sm-inline fw-semibold">{{ 'cart'|trans('cms')|default('Cart') }}</span>
+                    <span class="badge bg-danger text-white rounded-pill tabular-nums" id="cart-counter-badge">
+                        {{ resolved_cart_qty }}
+                    </span>
+                </a>
+                <a href="{{ hdr_home|e('html_attr') }}" class="btn btn-sm btn-shop-ghost rounded-pill px-3">
+                    <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>
+                    <span>{{ 'auth_back_to_store'|trans('cms') }}</span>
+                </a>
+            {% else %}
+                <span class="badge bg-success-lt text-success px-3 py-2 rounded-pill
+                             d-inline-flex align-items-center gap-1">
+                    <i class="bi bi-shield-lock-fill" aria-hidden="true"></i>
+                    <span>{{ 'ssl_encrypted_checkout'|trans('cms')|default('256-Bit SSL Encrypted Checkout') }}</span>
+                </span>
+                <a href="{{ (hdr_base ~ '/cart')|e('html_attr') }}" class="btn btn-sm btn-shop-ghost rounded-pill px-3">
+                    <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>
+                    <span>{{ 'back_to_cart'|trans('cms')|default('Back to cart') }}</span>
+                </a>
+            {% endif %}
+        </div>
+    </div>
+</header>

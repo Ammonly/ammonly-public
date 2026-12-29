@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 
 /**
  * Loads declarative pre-DB / unit-test fallback definitions from `config/engine/bootstrap_modules.php`.
@@ -82,16 +83,13 @@ final class BootstrapModuleCatalogConfig implements ResettableCacheInterface
             in_array($cleanModuleName, self::getStringList('control_plane_only'), true)
             || in_array($cleanModuleName, self::getStringList('configuration_modules'), true)
         ) {
-            return [1];
+            return [AppTier::controlPlane()->tierId()];
         }
         $declarative = [];
-        foreach (\App\Core\Tier\Domain\Service\TierRegistry::all() as $desc) {
+        foreach (TierRegistry::all() as $desc) {
             if (
-                \App\Core\Tier\Application\Policy\TierDescriptorCompatHelper::allowsModule($desc, $cleanModuleName)
-                || \App\Core\Tier\Application\Policy\TierDescriptorCompatHelper::ownsTierModule(
-                    $desc->name,
-                    $cleanModuleName
-                )
+                $desc->allowsOperationalModule($cleanModuleName)
+                || TierRegistry::ownsTierModule($desc->name, $cleanModuleName)
             ) {
                 $declarative[] = $desc->id;
             }
@@ -115,17 +113,11 @@ final class BootstrapModuleCatalogConfig implements ResettableCacheInterface
             }
         }
         $candidates = [];
-        foreach (\App\Core\Tier\Domain\Service\TierRegistry::all() as $desc) {
-            if (\App\Core\Tier\Application\Policy\TierDescriptorCompatHelper::ownsTierModule(
-                $desc->name,
-                $cleanModuleName
-            )) {
+        foreach (TierRegistry::all() as $desc) {
+            if (TierRegistry::ownsTierModule($desc->name, $cleanModuleName)) {
                 return AppTier::tryFromProfile($desc->name);
             }
-            if (
-                !$desc->hasCapability('control_plane')
-                && \App\Core\Tier\Application\Policy\TierDescriptorCompatHelper::allowsModule($desc, $cleanModuleName)
-            ) {
+            if (!$desc->hasCapability('control_plane') && $desc->allowsOperationalModule($cleanModuleName)) {
                 $candidates[] = $desc->name;
             }
         }

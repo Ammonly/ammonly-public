@@ -30,7 +30,7 @@ final readonly class SyncHubPayloadDto
     public const array ALLOWED_OPERATIONS = ['create', 'update', 'upsert', 'delete'];
 
     /** @var list<string> */
-    public const array ALLOWED_CONFLICT_POLICIES = ['crm_wins', 'helpdesk_wins', 'last_write_wins'];
+    public const array ALLOWED_CONFLICT_POLICIES = ['workspace_wins', 'cms_wins', 'crm_wins', 'last_write_wins'];
 
     /** @var list<string> Identity and control-plane modules strictly excluded from generic CRUD sync/inbox. */
     public const array FORBIDDEN_IDENTITY_AND_SECURITY_MODULES = [
@@ -61,9 +61,7 @@ final readonly class SyncHubPayloadDto
         public string $moduleName = '',
         #[Integer(
             min: 1,
-            max: 4,
-            lessThanMinMessage: 'source_tier_id must be 1..4.',
-            greaterThanMaxMessage: 'source_tier_id must be 1..4.'
+            lessThanMinMessage: 'source_tier_id must be a positive integer.'
         )]
         public int $sourceTierId = 1,
         #[Integer(min: 0, lessThanMinMessage: 'source_record_id must be non-negative.')]
@@ -75,7 +73,7 @@ final readonly class SyncHubPayloadDto
         #[Count(max: 250, greaterThanMaxMessage: 'payload exceeds maximum field count.')]
         public array $payload = [],
         #[In(values: self::ALLOWED_CONFLICT_POLICIES, skipOnEmpty: true)]
-        public string $conflictResolution = 'crm_wins',
+        public string $conflictResolution = 'workspace_wins',
     ) {
     }
 

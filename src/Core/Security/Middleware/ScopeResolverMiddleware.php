@@ -26,11 +26,10 @@ final readonly class ScopeResolverMiddleware implements MiddlewareInterface
 {
     public const string REQUEST_ATTRIBUTE = 'app_scope';
     public const string SCOPE_PANEL = 'panel';
-    public const string SCOPE_HELPDESK = 'helpdesk';
-    public const string SCOPE_CRM = 'crm';
-    public const string SCOPE_SHOP = 'shop';
+    public const string SCOPE_WORKSPACE = 'workspace';
+    public const string SCOPE_CMS = 'cms';
 
-    /** Compatibility scope aliases retained for legacy Bootstrap/Engine callers. */
+    /** Compatibility scope aliases retained for Bootstrap/Engine callers. */
     public const string SCOPE_ADMIN = 'admin';
     public const string SCOPE_USER = 'user';
 
@@ -76,9 +75,9 @@ final readonly class ScopeResolverMiddleware implements MiddlewareInterface
     private function mapTierToScope(AppTier $tier): string
     {
         return match ($tier->value) {
-            self::SCOPE_PANEL => self::SCOPE_ADMIN,
-            self::SCOPE_CRM   => self::SCOPE_USER,
-            default           => $tier->value,
+            self::SCOPE_PANEL     => self::SCOPE_ADMIN,
+            self::SCOPE_WORKSPACE => self::SCOPE_USER,
+            default               => $tier->value,
         };
     }
 
@@ -89,8 +88,7 @@ final readonly class ScopeResolverMiddleware implements MiddlewareInterface
 
         return match (true) {
             $firstSegment === self::SCOPE_PANEL || $firstSegment === self::SCOPE_ADMIN => self::SCOPE_ADMIN,
-            $firstSegment === self::SCOPE_CRM || $firstSegment === self::SCOPE_USER || $firstSegment === 'client'
-                => self::SCOPE_USER,
+            $firstSegment === self::SCOPE_WORKSPACE || $firstSegment === self::SCOPE_USER => self::SCOPE_USER,
             $firstSegment !== '' && AppTier::tryFromProfile($firstSegment) !== null
                 => $this->mapTierToScope(AppTier::fromProfile($firstSegment)),
             default => $this->defaultScope,

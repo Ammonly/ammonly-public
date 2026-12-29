@@ -14,6 +14,34 @@
     ~ '&list_mode=' ~ listMode|e('url') %}
 
 <div class="webmail-list-toolbar px-2 pt-2 pb-0 border-bottom bg-body-tertiary">
+    {% set ctxFolderRaw = currentFolder|default(folder|default('INBOX')) %}
+    {% set ctxFolderLabel = folder_display_name|default(ctxFolderRaw|upper == 'INBOX' ? 'Inbox' : ctxFolderRaw) %}
+    {% set ctxMailboxEmail = mailbox_email|default('') %}
+    {% set ctxMailboxLabel = mailbox_short_name|default(ctxMailboxEmail) %}
+    {% set ctxFolderIcon = folder_icon|default(
+        ctxFolderRaw|upper == 'INBOX' ? 'bi-inbox text-primary' : 'bi-folder text-secondary'
+    ) %}
+    <div class="webmail-list-context-bar d-flex align-items-center justify-content-between gap-2 mb-1.5"
+         id="webmail-list-context-bar">
+        <div class="d-flex align-items-center gap-1.5 min-w-0 text-truncate"
+             title="{{ (ctxMailboxEmail ? (ctxMailboxEmail ~ ' / ') : '') ~ ctxFolderRaw }}">
+            {% if ctxMailboxLabel != '' %}
+                <span class="badge bg-secondary-subtle text-body-secondary border
+                             text-truncate webmail-context-mailbox">
+                    <bdi>{{ ctxMailboxLabel }}</bdi>
+                </span>
+                <span class="text-body-secondary extra-small" aria-hidden="true">/</span>
+            {% endif %}
+            <i class="bi {{ ctxFolderIcon }} flex-shrink-0" aria-hidden="true"></i>
+            <span class="fw-semibold small text-body text-truncate webmail-context-folder">
+                <bdi>{{ ctxFolderLabel }}</bdi>
+            </span>
+        </div>
+        <span class="text-body-secondary extra-small font-monospace flex-shrink-0">
+            {{ total|default(0) }}
+        </span>
+    </div>
+
     <div class="input-group input-group-sm mb-2">
         <button type="button"
                 class="btn btn-icon btn-ghost-secondary border-end-0 webmail-btn-toggle-folders"

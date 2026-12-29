@@ -19,12 +19,17 @@ use PDO;
  */
 final readonly class SqlMailServerSyncRepository implements MailServerSyncRepositoryInterface
 {
-    private const array PANEL_SELECT_COLUMNS = [
+    private const array PANEL_BASE_COLUMNS = [
         'id', 'name', 'code', 'imap_host', 'imap_port', 'imap_encryption',
         'smtp_host', 'smtp_port', 'smtp_encryption', 'sieve_enabled', 'sieve_host',
         'sieve_port', 'sieve_encryption', 'oauth_integration_id', 'require_tls',
         'allow_self_signed', 'is_public_for_users', 'is_default', 'spf_status',
         'dkim_status', 'dmarc_status', 'description', 'is_active', 'status', 'special_access',
+    ];
+
+    private const array OPTIONAL_PASSWORD_COLUMNS = [
+        'password_integration_id',
+        'password_change_enabled',
     ];
 
     public function __construct(private PDO $pdo)
@@ -40,14 +45,23 @@ final readonly class SqlMailServerSyncRepository implements MailServerSyncReposi
     public function findPanelMailServerById(int $recordId): ?array
     {
         $panelTier = AppTier::from('panel');
-        if (!$this->hasTierMailServersTable($panelTier)) {
+        $rawTable = $panelTier->moduleTable('mail_servers');
+        $tableCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $rawTable);
+        if ($tableCols === []) {
             return null;
+        }
+
+        $selectCols = self::PANEL_BASE_COLUMNS;
+        foreach (self::OPTIONAL_PASSWORD_COLUMNS as $optCol) {
+            if ($this->hasColumn($tableCols, $optCol)) {
+                $selectCols[] = $optCol;
+            }
         }
         $cols = implode(', ', array_map(
             static fn(string $c): string => SqlIdentifierValidator::quote($c),
-            self::PANEL_SELECT_COLUMNS
+            $selectCols
         ));
-        $quotedTable = SqlIdentifierValidator::quote($panelTier->moduleTable('mail_servers'));
+        $quotedTable = SqlIdentifierValidator::quote($rawTable);
         $stmt = $this->pdo->prepare("SELECT {$cols} FROM {$quotedTable} WHERE `id` = :id LIMIT 1");
         $stmt->execute([':id' => $recordId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -84,47 +98,61 @@ final readonly class SqlMailServerSyncRepository implements MailServerSyncReposi
      */
     public function applyUpsertOnTier(AppTier $targetTier, int $recordId, array $record): array
     {
-        if (!$this->hasTierMailServersTable($targetTier)) {
+        $rawTable = $targetTier->moduleTable('mail_servers');
+        $tableCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $rawTable);
+        if ($tableCols === []) {
             return ['status' => 'skipped_missing_table', 'record_id' => $recordId];
         }
-        $quotedTbl = SqlIdentifierValidator::quote($targetTier->moduleTable('mail_servers'));
+        $hasPwdCols = $this->hasColumn($tableCols, 'password_integration_id')
+            && $this->hasColumn($tableCols, 'password_change_enabled');
+
+        $quotedTbl = SqlIdentifierValidator::quote($rawTable);
         $code = mb_substr(trim((string) ($record['code'] ?? ('server_' . $recordId))), 0, 64);
         $this->resolveCodeCollision($quotedTbl, $recordId, $code);
-        $params = $this->buildNormalizedParams($targetTier, $recordId, $code, $record);
+        $params = $this->buildNormalizedParams($targetTier, $recordId, $code, $record, $hasPwdCols);
 
         $existsStmt = $this->pdo->prepare("SELECT `id` FROM {$quotedTbl} WHERE `id` = :id LIMIT 1");
         $existsStmt->execute([':id' => $recordId]);
         $exists = $existsStmt->fetchColumn() !== false;
 
-        $sql = $exists ? $this->buildUpdateSql($quotedTbl) : $this->buildInsertSql($quotedTbl);
+        $sql = $exists
+            ? $this->buildUpdateSql($quotedTbl, $hasPwdCols)
+            : $this->buildInsertSql($quotedTbl, $hasPwdCols);
         $this->pdo->prepare($sql)->execute($params);
 
         return ['status' => $exists ? 'updated' : 'created', 'record_id' => $recordId];
     }
 
-    private function buildUpdateSql(string $quotedTbl): string
+    private function buildUpdateSql(string $quotedTbl, bool $hasPwdCols): string
     {
+        $pwdFragment = $hasPwdCols
+            ? '`password_integration_id` = :password_id, `password_change_enabled` = :password_enabled, '
+            : '';
+
         return "UPDATE {$quotedTbl} SET `name` = :name, `code` = :code, `imap_host` = :imap_host, "
             . '`imap_port` = :imap_port, `imap_encryption` = :imap_encryption, `smtp_host` = :smtp_host, '
             . '`smtp_port` = :smtp_port, `smtp_encryption` = :smtp_encryption, `sieve_enabled` = :sieve_enabled, '
             . '`sieve_host` = :sieve_host, `sieve_port` = :sieve_port, `sieve_encryption` = :sieve_encryption, '
-            . '`oauth_integration_id` = :oauth_id, `require_tls` = :require_tls, '
+            . '`oauth_integration_id` = :oauth_id, ' . $pwdFragment . '`require_tls` = :require_tls, '
             . '`allow_self_signed` = :allow_self_signed, `is_public_for_users` = :is_public, '
             . '`is_default` = :is_default, `spf_status` = :spf_status, `dkim_status` = :dkim_status, '
             . '`dmarc_status` = :dmarc_status, `description` = :description, `is_active` = :is_active, '
             . '`status` = :status, `special_access` = :special_access WHERE `id` = :id';
     }
 
-    private function buildInsertSql(string $quotedTbl): string
+    private function buildInsertSql(string $quotedTbl, bool $hasPwdCols): string
     {
+        $pwdCols = $hasPwdCols ? '`password_integration_id`, `password_change_enabled`, ' : '';
+        $pwdVals = $hasPwdCols ? ':password_id, :password_enabled, ' : '';
+
         return "INSERT INTO {$quotedTbl} (`id`, `name`, `code`, `imap_host`, `imap_port`, `imap_encryption`, "
             . '`smtp_host`, `smtp_port`, `smtp_encryption`, `sieve_enabled`, `sieve_host`, `sieve_port`, '
-            . '`sieve_encryption`, `oauth_integration_id`, `require_tls`, `allow_self_signed`, '
+            . '`sieve_encryption`, `oauth_integration_id`, ' . $pwdCols . '`require_tls`, `allow_self_signed`, '
             . '`is_public_for_users`, `is_default`, `spf_status`, `dkim_status`, `dmarc_status`, `description`, '
             . '`is_active`, `status`, `special_access`, `created_by`, `owner`) '
             . 'VALUES (:id, :name, :code, :imap_host, :imap_port, :imap_encryption, :smtp_host, :smtp_port, '
             . ':smtp_encryption, :sieve_enabled, :sieve_host, :sieve_port, :sieve_encryption, :oauth_id, '
-            . ':require_tls, :allow_self_signed, :is_public, :is_default, :spf_status, :dkim_status, '
+            . $pwdVals . ':require_tls, :allow_self_signed, :is_public, :is_default, :spf_status, :dkim_status, '
             . ':dmarc_status, :description, :is_active, :status, :special_access, 1, 1)';
     }
 
@@ -157,12 +185,17 @@ final readonly class SqlMailServerSyncRepository implements MailServerSyncReposi
      * @param array<string, mixed> $r
      * @return array<string, int|string|null>
      */
-    private function buildNormalizedParams(AppTier $targetTier, int $recordId, string $code, array $r): array
-    {
+    private function buildNormalizedParams(
+        AppTier $targetTier,
+        int $recordId,
+        string $code,
+        array $r,
+        bool $hasPwdCols,
+    ): array {
         $rawSieveHost = isset($r['sieve_host']) && is_string($r['sieve_host']) ? trim($r['sieve_host']) : '';
         $oauthId = $this->resolveTargetOauthIntegrationId($targetTier, $r['oauth_integration_id'] ?? null);
 
-        return [
+        $params = [
             ':id'                => $recordId,
             ':name'              => mb_substr(trim((string) ($r['name'] ?? $code)), 0, 128),
             ':code'              => $code,
@@ -189,6 +222,21 @@ final readonly class SqlMailServerSyncRepository implements MailServerSyncReposi
             ':status'            => mb_substr(trim((string) ($r['status'] ?? 'active')), 0, 32),
             ':special_access'    => max(0, min(3, (int) ($r['special_access'] ?? 1))),
         ];
+
+        if ($hasPwdCols) {
+            $rawPasswordId = $r['password_integration_id'] ?? null;
+            $params[':password_id'] = $this->resolveTargetOauthIntegrationId($targetTier, $rawPasswordId);
+            $params[':password_enabled'] = (int) (!empty($r['password_change_enabled'])
+                || $this->hasActivePanelPasswordIntegration($rawPasswordId));
+        }
+
+        return $params;
+    }
+
+    /** @param array<int|string, mixed> $tableCols */
+    private function hasColumn(array $tableCols, string $column): bool
+    {
+        return isset($tableCols[$column]) || in_array($column, $tableCols, true);
     }
 
     private function resolveTargetOauthIntegrationId(AppTier $targetTier, mixed $rawOauthId): ?int
@@ -203,5 +251,21 @@ final readonly class SqlMailServerSyncRepository implements MailServerSyncReposi
         $stmt->execute([':id' => $oauthId]);
 
         return $stmt->fetchColumn() !== false ? $oauthId : null;
+    }
+
+    private function hasActivePanelPasswordIntegration(mixed $rawIntegrationId): bool
+    {
+        $integrationId = is_numeric($rawIntegrationId) ? (int) $rawIntegrationId : 0;
+        $panelIntegrations = AppTier::from('panel')->moduleTable('integrations');
+        if ($integrationId <= 0 || SqlTableSchemaHelper::getTableColumns($this->pdo, $panelIntegrations) === []) {
+            return false;
+        }
+        $quotedTbl = SqlIdentifierValidator::quote($panelIntegrations);
+        $stmt = $this->pdo->prepare(
+            "SELECT `id` FROM {$quotedTbl} WHERE `id` = :id AND `status` = 'active' AND `special_access` = 1 LIMIT 1"
+        );
+        $stmt->execute([':id' => $integrationId]);
+
+        return $stmt->fetchColumn() !== false;
     }
 }

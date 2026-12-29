@@ -8,16 +8,15 @@ namespace App\Core\RecordWidget\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Service\TierRegistry;
-use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Service\Kanban\KanbanBatchSignalsLoader;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Process\Domain\Model\ModuleProcessConfig;
 use App\Core\Process\Domain\Model\StageOptionMetadata;
 use App\Core\Process\Infrastructure\Repository\SqlProcessMetadataRepository;
+use App\Core\RecordWidget\Domain\Repository\RecordWidgetQueryRepositoryInterface;
+use App\Core\RecordWidget\Infrastructure\Repository\SqlRecordWidgetQueryRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
-use PDOException;
 
 /**
  * Computes a zero-hardcoding `0–100` Record Health Score driven by `widget_params.weights`:
@@ -40,11 +39,18 @@ final readonly class RecordHealthScoreCalculator
     ];
 
     private string $defaultPrefix;
+    private ?PDO $pdo;
+    private ?RecordWidgetQueryRepositoryInterface $queryRepository;
 
     public function __construct(
-        private ?PDO $pdo = null,
+        PDO|RecordWidgetQueryRepositoryInterface|null $pdo = null,
         ?string $defaultPrefix = null,
+        ?RecordWidgetQueryRepositoryInterface $queryRepository = null,
     ) {
+        $this->pdo = $pdo instanceof PDO ? $pdo : null;
+        $this->queryRepository = $queryRepository ?? (
+            $pdo instanceof PDO ? new SqlRecordWidgetQueryRepository($pdo) : $pdo
+        );
         $this->defaultPrefix = TierPrefixResolver::explicitOrActive($defaultPrefix);
     }
 
@@ -266,27 +272,11 @@ final readonly class RecordHealthScoreCalculator
      */
     private function loadSettingsHealthConfig(string $prefix): array
     {
-        $setTable = $prefix . 'core_settings_records';
-        if ($this->pdo === null || SqlTableSchemaHelper::getTableColumns($this->pdo, $setTable) === []) {
+        if ($this->queryRepository === null) {
             return [];
         }
 
-        try {
-            $stmt = $this->pdo->prepare(
-                'SELECT `setting_value` FROM ' . SqlIdentifierValidator::quote($setTable)
-                . " WHERE `setting_key` = 'process.health_score_config' LIMIT 1"
-            );
-            if ($stmt !== false) {
-                $stmt->execute();
-                $decoded = json_decode((string) $stmt->fetchColumn(), true);
-
-                return is_array($decoded) ? $decoded : [];
-            }
-        } catch (PDOException $e) {
-            error_log('[RecordHealthScoreCalculator::loadSettingsHealthConfig] ' . $e->getMessage());
-        }
-
-        return [];
+        return $this->queryRepository->loadHealthScoreSettingsConfig($prefix);
     }
 
     private function resolveActivePrefix(?string $tablePrefix): string

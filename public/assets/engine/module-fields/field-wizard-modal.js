@@ -11,8 +11,10 @@
 (function () {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const MAX_STEP = 4;
+    const defaultUiId = () => globalThis.AmmonlyUiTypes?.ID?.STRING_INPUT || 1001;
 
-    let currentStep = 1, currentMode = "create", editingFieldId = null, selectedUiTypeId = 1001, activeCategory = "all";
+    let currentStep = 1, currentMode = "create", editingFieldId = null;
+    let selectedUiTypeId = defaultUiId(), activeCategory = "all";
     let searchQuery = "", isManualKeyEdit = false, isInitialized = false, onSavedCallback = null;
 
     const dataHelper = () => globalThis.AmmonlyFieldWizardData;
@@ -65,7 +67,7 @@
     async function selectUiType(uitypeId) {
         const catalog = globalThis.AmmonlyFieldWizardCatalog;
         const item = catalog ? catalog.getUiTypeById(uitypeId) : {
-            id: 1001, name: "string_input", title: "Short text", desc: "", icon: "bi bi-input-cursor-text"
+            id: defaultUiId(), name: "string_input", title: "Short text", desc: "", icon: "bi bi-input-cursor-text"
         };
         selectedUiTypeId = item.id;
         applyUiTypeHeaderInfo(item);
@@ -80,7 +82,7 @@
         if (isPicklist) {
             await dataHelper()?.populatePicklistsSelect(document.getElementById("fw-picklist-id")?.value || "");
         }
-        if (selectedUiTypeId === 7004) {
+        if (globalThis.AmmonlyUiTypes?.is?.(selectedUiTypeId, "user_reference")) {
             const relSelect = document.getElementById("fw-relation-module");
             if (relSelect instanceof HTMLSelectElement && !relSelect.value) { relSelect.value = "users"; }
         }
@@ -200,14 +202,14 @@
             const built = dataHelper()?.buildSubmitPayload(selectedUiTypeId);
             if (!built) { return; }
             const { payload, isPicklist, isSelectPicklist, picklistIdVal } = built;
-            const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+            const token = (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || "";
             const isEdit = Boolean(currentMode === "edit" && editingFieldId);
             const endpoint = isEdit ? `/api/v1/engine/system_fields/${editingFieldId}` : "/api/v1/engine/system_fields";
             const res = await globalThis.AmmonlyApiClient.raw(endpoint, {
                 method: isEdit ? "PUT" : "POST",
                 headers: {
                     "Content-Type": "application/json", "Accept": "application/json",
-                    "X-CSRF-Token": token, "X-Requested-With": "XMLHttpRequest"
+                    "X-CSRF-Token": token
                 },
                 body: JSON.stringify(payload)
             });
@@ -242,7 +244,7 @@
             || new URLSearchParams(globalThis.location.search).get("filter[module_id]") || "";
         await dataHelper()?.populateModuleSelects(preModuleId, "");
         if (preModuleId) { await dataHelper()?.populateSectionsAndComposite(preModuleId); }
-        await selectUiType(1001);
+        await selectUiType(defaultUiId());
         goToStep(1);
         const modalEl = document.getElementById("modal-field-builder-wizard");
         if (modalEl && globalThis.bootstrap?.Modal) { globalThis.bootstrap.Modal.getOrCreateInstance(modalEl).show(); }
@@ -289,7 +291,7 @@
             await dataHelper()?.populateSectionsAndComposite(
                 rec.module_id, rec.section_id || "", rules.composite_fields || []
             );
-            await selectUiType(rec.uitype_id || 1001);
+            await selectUiType(rec.uitype_id || defaultUiId());
             dataHelper()?.hydrateEditFields(rec, rules);
             await hydrateEditPicklistState(rec.picklist_id);
 

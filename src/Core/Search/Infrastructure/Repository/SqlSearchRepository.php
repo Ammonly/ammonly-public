@@ -14,6 +14,7 @@ use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Security\Support\CompanyIsolationKeyPolicy;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -269,10 +270,10 @@ final readonly class SqlSearchRepository implements SearchRepositoryInterface
             $where[] = '`t`.`deleted` = 0';
         }
 
-        $isHelpdesk = str_starts_with($effectiveTable, AppTier::helpdesk()->prefix())
+        $isCompanyIsolated = TierAccessPolicy::hasCompanyIsolationForTable($effectiveTable)
             || TierAccessPolicy::hasCompanyIsolationForContext($context);
-        $tenantCol = $isHelpdesk
-            ? \App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy::tenantColumn(
+        $tenantCol = $isCompanyIsolated
+            ? CompanyIsolationKeyPolicy::tenantColumn(
                 $scopedModule->name,
                 $cols === [] || isset($cols['company_id'])
             )

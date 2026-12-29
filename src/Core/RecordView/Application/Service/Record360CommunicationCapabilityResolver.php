@@ -48,7 +48,7 @@ final class Record360CommunicationCapabilityResolver implements ResettableCacheI
         'process_targets', 'reviews', 'sso_providers',
     ];
 
-    private const array INVENTORY_MODULES = [
+    private const array LINE_ITEMS_MODULES = [
         'carts', 'cost_invoices', 'invoices', 'orders', 'proforma_invoices', 'quotes',
     ];
 
@@ -83,7 +83,7 @@ final class Record360CommunicationCapabilityResolver implements ResettableCacheI
         array $viewConfig = [],
     ): array {
         $mod = strtolower(trim($moduleName));
-        $safePrefix = TierRegistry::isValidPrefix(trim($prefix)) ? trim($prefix) : AppTier::crm()->prefix();
+        $safePrefix = TierRegistry::isValidPrefix(trim($prefix)) ? trim($prefix) : AppTier::workspace()->prefix();
         if ($pdo === null || $mod === '' || !$context->isAuthenticated()) {
             return $this->emptyCapabilities($mod);
         }
@@ -95,10 +95,14 @@ final class Record360CommunicationCapabilityResolver implements ResettableCacheI
         $modMeta = $activeModules[$mod] ?? null;
         $defaultType = (str_starts_with($mod, 'logs_') || in_array($mod, self::LOG_MODULES, true)) ? 'log' : 'crud';
         $modType = strtolower(trim((string) ($modMeta['type'] ?? $defaultType)));
-        $hasInventory = ((int) ($modMeta['has_inventory'] ?? 0) === 1)
-            || in_array($mod, self::INVENTORY_MODULES, true)
-            || ModuleMetadata::matchesBootstrapCapability($mod, 'inventory_lines');
-        $rawPhone = $safeRecord['phone'] ?? $safeRecord['mobile'] ?? $safeRecord['work_phone'] ?? '';
+        $hasLineItems = ((int) ($modMeta['has_line_items'] ?? 0) === 1)
+            || in_array($mod, self::LINE_ITEMS_MODULES, true)
+            || ModuleMetadata::matchesBootstrapCapability($mod, 'line_items');
+        $rawPhone = $safeRecord['phone']
+            ?? $safeRecord['mobile']
+            ?? $safeRecord['work_phone']
+            ?? $safeRecord['secondary_phone']
+            ?? '';
 
         $scope = [
             'prefix'         => $safePrefix,
@@ -118,7 +122,7 @@ final class Record360CommunicationCapabilityResolver implements ResettableCacheI
 
         return [
             'module_type'            => $modType,
-            'has_inventory'          => $hasInventory,
+            'has_line_items'          => $hasLineItems,
             'has_communication_axis' => $this->computeHasCommunicationAxis($channels, $hidden),
             'has_relation_blocks'    => $this->computeHasRelationBlocks(
                 $pdo, $scope, $channels['calendar'], $viewConfig, $context, $guard
@@ -213,8 +217,12 @@ final class Record360CommunicationCapabilityResolver implements ResettableCacheI
             return true;
         }
 
-        return $calendarOk
-            && ($guard->canField($ctx, $mod, 'phone', 'read') || $guard->canField($ctx, $mod, 'mobile', 'read'));
+        return $calendarOk && (
+            $guard->canField($ctx, $mod, 'phone', 'read')
+            || $guard->canField($ctx, $mod, 'mobile', 'read')
+            || $guard->canField($ctx, $mod, 'work_phone', 'read')
+            || $guard->canField($ctx, $mod, 'secondary_phone', 'read')
+        );
     }
 
     private function hasPolymorphicLink(
@@ -330,7 +338,7 @@ final class Record360CommunicationCapabilityResolver implements ResettableCacheI
 
         return [
             'module_type'            => 'crud',
-            'has_inventory'          => ModuleMetadata::matchesBootstrapCapability($mod, 'inventory_lines'),
+            'has_line_items'          => ModuleMetadata::matchesBootstrapCapability($mod, 'line_items'),
             'has_communication_axis' => false,
             'has_relation_blocks'    => false,
             'channels'               => [

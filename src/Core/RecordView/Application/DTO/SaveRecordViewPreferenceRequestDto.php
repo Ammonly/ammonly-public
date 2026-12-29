@@ -41,9 +41,9 @@ final readonly class SaveRecordViewPreferenceRequestDto
     public function __construct(
         #[Data('layout_archetype')]
         #[In(
-            ['crm_three_column', 'ops_two_column', 'workspace_full'],
+            ['workspace_three_column', 'ops_two_column', 'workspace_full'],
             skipOnEmpty: new WhenNull(),
-            message: 'Invalid layout_archetype (expected crm_three_column, ops_two_column, or workspace_full).',
+            message: 'Invalid layout_archetype (expected workspace_three_column, ops_two_column, or workspace_full).',
         )]
         public ?string $layoutArchetype = null,
         #[Data('pinned_relations')]

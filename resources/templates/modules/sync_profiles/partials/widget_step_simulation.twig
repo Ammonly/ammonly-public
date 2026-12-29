@@ -6,8 +6,8 @@
   @var array      selected_module   Active module pair configuration.
   @var array|null simulation_result Optional Dry-Run resolution result.
 #}
-{% set sim_src = selected_module.source_tier|default(source_tier|default('crm')) %}
-{% set sim_dst = selected_module.target_tier|default(target_tier|default('helpdesk')) %}
+{% set sim_src = selected_module.source_tier|default(source_tier|default('workspace')) %}
+{% set sim_dst = selected_module.target_tier|default(target_tier|default('cms')) %}
 {% set sim_dir = simulation_result.direction|default('source_to_target') %}
 <section class="d-flex flex-column flex-grow-1 overflow-auto bg-body-tertiary p-3 gap-3"
          aria-label="{{ 'sync_step_simulation'|trans|default('Sync simulation') }}">

@@ -10,7 +10,7 @@ This document outlines our vulnerability disclosure policy and reporting procedu
 
 The `0.0.x` series is an **early public preview** published specifically for **sandbox testing, architectural review,
 and external security auditing** (**not yet intended for live production environments**). We actively invite security
-researchers and engineers to inspect tier isolation (`p_`/`h_`/`c_`/`s_`), `PermissionGuard` CBAC/BOLA enforcement,
+researchers and engineers to inspect tier isolation (`t1_`/`t2_`/`t3_`), `PermissionGuard` CBAC/BOLA enforcement,
 centralized DTO validation, `./install.sh` cluster pairing, and the `Ed25519`-signed updater.
 
 | Version   | Supported          | Release Stage & Security Updates                         |

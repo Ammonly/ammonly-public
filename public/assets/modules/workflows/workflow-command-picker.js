@@ -182,7 +182,7 @@
             byId("wf-cmd-picker-loading")?.classList.remove("d-none");
             try {
                 const res = await globalThis.AmmonlyApiClient.raw(buildQueryUrl(page), {
-                    headers: { "Accept": "application/json", "X-Requested-With": "XMLHttpRequest" },
+                    headers: { "Accept": "application/json" },
                 });
                 const json = await res.json();
                 const data = json?.data || {};

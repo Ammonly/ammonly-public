@@ -56,4 +56,10 @@ return [
     'font_family' => 'Typography / Font Family',
     'Header Variant' => 'Header Variant',
     'header_variant' => 'Header Variant',
+    'Enable Remote Password Change' => 'Enable Remote Password Change',
+    'password_change_enabled' => 'Enable Remote Password Change',
+    'Password Change API Integration' => 'Password Change API Integration',
+    'password_integration_id' => 'Password Change API Integration',
+    'Result Link' => 'Result Link',
+    'result_url' => 'Result Link',
 ];

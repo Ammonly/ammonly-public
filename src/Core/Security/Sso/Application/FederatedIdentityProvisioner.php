@@ -13,8 +13,8 @@ use App\Core\Security\Sso\Domain\Model\SsoLinkPolicy;
 use App\Core\Security\Sso\Domain\Model\SsoProviderConfig;
 use App\Core\Security\Sso\Domain\Repository\FederatedIdentityRepositoryInterface;
 use App\Core\Security\Sso\Infrastructure\SqlFederatedIdentityRepository;
-use App\Modules\User\Domain\Model\User;
-use App\Modules\User\Domain\Repository\UserRepositoryInterface;
+use App\Modules\Workspace\Start\Users\Domain\Model\User;
+use App\Modules\Workspace\Start\Users\Domain\Repository\UserRepositoryInterface;
 use UnexpectedValueException;
 
 /**

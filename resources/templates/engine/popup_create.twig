@@ -158,6 +158,7 @@
     {% include 'engine/record_360/_modal_customize_fields.twig' with {
         'module': module,
         'fields': fields|default([]),
+        'sections': sections|default([]),
         'customizer_id': cust_id,
         'customizer_view_slug': 'create_form',
         'view_context': 'create',

@@ -8,7 +8,6 @@ namespace App\Core\Grid\Widget\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
@@ -16,10 +15,10 @@ use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Grid\Widget\Application\WidgetMapDataServiceInterface;
+use App\Core\Grid\Widget\Domain\Repository\WidgetCatalogAndLayoutRepositoryInterface;
+use App\Core\Grid\Widget\Infrastructure\Repository\SqlWidgetCatalogAndLayoutRepository;
 use App\Shared\Utils\JsonArrayHelper;
-use Exception;
 use PDO;
 
 /**
@@ -181,25 +180,27 @@ final readonly class WidgetModuleFieldInspector
      * @return array<int, list<array<string, mixed>>>
      */
     public function batchFormatModuleFilters(
-        PDO $pdo,
+        PDO|WidgetCatalogAndLayoutRepositoryInterface $pdo,
         string $tablePrefix,
         array $modules,
         PermissionContext $context,
         MetadataRepositoryInterface $metadataRepository,
-        PermissionGuard $guard
+        PermissionGuard $guard,
     ): array {
         if ($modules === []) {
             return [];
         }
 
-        $safePrefix = SqlIdentifierValidator::assertIdentifier($tablePrefix, 'table_prefix');
-        $filterTable = $safePrefix . 'core_filter_records';
-        $cols = SqlTableSchemaHelper::getTableColumns($pdo, $filterTable);
-        if (!isset($cols['id'], $cols['module_id'], $cols['name'])) {
+        $repo = $pdo instanceof WidgetCatalogAndLayoutRepositoryInterface
+            ? $pdo
+            : new SqlWidgetCatalogAndLayoutRepository($pdo);
+        $moduleIds = array_values(array_unique(array_map(static fn(ModuleMetadata $m): int => $m->id, $modules)));
+        $rows = $repo->fetchModuleFilterRowsBatch($tablePrefix, $moduleIds);
+        if ($rows === null) {
             return $this->loadFiltersViaRepository($modules, $context, $metadataRepository);
         }
 
-        return $this->queryFiltersBatch($pdo, $filterTable, $cols, $modules, $context, $guard);
+        return $this->groupAccessibleFilterRows($moduleIds, $rows, $context, $guard);
     }
 
     /**
@@ -230,54 +231,17 @@ final readonly class WidgetModuleFieldInspector
     }
 
     /**
-     * @param array<string, mixed> $cols
-     * @param list<ModuleMetadata> $modules
+     * @param list<int> $moduleIds
+     * @param list<array<string, mixed>> $rows
      * @return array<int, list<array<string, mixed>>>
      */
-    private function queryFiltersBatch(
-        PDO $pdo,
-        string $filterTable,
-        array $cols,
-        array $modules,
+    private function groupAccessibleFilterRows(
+        array $moduleIds,
+        array $rows,
         PermissionContext $context,
-        PermissionGuard $guard
+        PermissionGuard $guard,
     ): array {
-        $moduleIds = array_values(array_unique(array_map(static fn(ModuleMetadata $m): int => $m->id, $modules)));
         $grouped = array_fill_keys($moduleIds, []);
-        $safeTable = SqlIdentifierValidator::quote($filterTable);
-        $selectCols = $this->buildSafeFilterSelectCols($pdo, $filterTable, $safeTable, $cols);
-        $placeholders = implode(', ', array_fill(0, count($moduleIds), '?'));
-        $whereParts = ["`module_id` IN ({$placeholders})"];
-        if (isset($cols['special_access'])) {
-            $whereParts[] = '`special_access` = 1';
-        }
-        $orderParts = [];
-        if (isset($cols['is_default'])) {
-            $orderParts[] = '`is_default` DESC';
-        }
-        if (isset($cols['is_system'])) {
-            $orderParts[] = '`is_system` DESC';
-        }
-        $orderParts[] = isset($cols['label']) ? '`label` ASC' : '`id` ASC';
-
-        try {
-            $sql = sprintf(
-                'SELECT %s FROM %s WHERE %s ORDER BY %s',
-                $selectCols,
-                $safeTable,
-                implode(' AND ', $whereParts),
-                implode(', ', $orderParts)
-            );
-            $stmt = $pdo->prepare($sql);
-            $stmt->execute($moduleIds);
-            /** @var list<array<string, mixed>> $rows */
-            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
-        } catch (Exception $e) {
-            error_log('[WidgetModuleFieldInspector] Batch filter query failed: ' . $e->getMessage());
-
-            return $grouped;
-        }
-
         $canViewAll = $guard->canView($context, 'all_filters', 'engine');
         foreach ($rows as $row) {
             if (!$canViewAll && !$this->isFilterRowAccessible($row, $context->actorUserId)) {
@@ -287,34 +251,14 @@ final readonly class WidgetModuleFieldInspector
             $name = (string) $row['name'];
             $label = (string) ($row['label'] ?? '');
             $grouped[$modId][] = [
-                'id'         => (int) $row['id'],
-                'name'       => $name,
-                'label'      => $label !== '' ? $label : $name,
+                'id' => (int) $row['id'],
+                'name' => $name,
+                'label' => $label !== '' ? $label : $name,
                 'is_default' => !empty($row['is_default']),
             ];
         }
 
         return $grouped;
-    }
-
-    /**
-     * @param array<string, mixed> $cols
-     */
-    private function buildSafeFilterSelectCols(
-        PDO $pdo,
-        string $filterTable,
-        string $safeTable,
-        array $cols,
-    ): string {
-        $wanted = [
-            'id', 'module_id', 'name', 'label', 'is_default', 'is_system',
-            'scope', 'owner', 'created_by', 'special_access',
-        ];
-        $present = array_values(array_filter($wanted, static fn(string $c): bool => isset($cols[$c])));
-        $exprs = array_map(static fn(string $c): string => SqlIdentifierValidator::quote($c), $present);
-        $exprs[] = (new CoOwnerSnapshotColumn())->selectOrNull($pdo, $filterTable, $safeTable);
-
-        return implode(', ', $exprs);
     }
 
     /**

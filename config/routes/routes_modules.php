@@ -10,16 +10,20 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Bootstrap\Configurator\ExtensionConfigFileLocator;
 use App\Core\Bootstrap\Configurator\ModuleDiRegistry;
+use App\Core\Api\Middleware\ApiTokenMiddleware;
+use App\Core\Dashboard\Presentation\Api\DashboardApiController;
+use App\Core\Dashboard\Presentation\Htmx\DashboardHtmxController;
+use App\Core\Dashboard\Presentation\Web\DashboardWebController;
 use App\Core\Router\AppRouterFactory;
 use App\Core\Seo\Presentation\Web\TierWebManifestResponder;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Tier\Presentation\Web\ServerInstancesWebController;
-use App\Modules\About\Presentation\Web\AboutLicensesWebController;
-use App\Modules\About\Presentation\Web\AboutRequirementsWebController;
-use App\Modules\Calendar\Presentation\Web\CalendarRsvpWebController;
-use App\Modules\Pdf\Presentation\Web\DocumentVerificationWebController;
-use App\Modules\User\Presentation\Middleware\AuthenticatedOnlyMiddleware;
-use App\Modules\User\Tickets\Presentation\Web\Controller\TicketCsatController;
+use App\Modules\Panel\Server\About\Presentation\Web\AboutLicensesWebController;
+use App\Modules\Panel\Server\About\Presentation\Web\AboutRequirementsWebController;
+use App\Modules\Workspace\Desk\Calendar\Presentation\Web\CalendarRsvpWebController;
+use App\Modules\Panel\System\Pdf\Presentation\Web\DocumentVerificationWebController;
+use App\Modules\Workspace\Start\Users\Presentation\Middleware\AuthenticatedOnlyMiddleware;
+use App\Modules\Workspace\Support\Tickets\Presentation\Web\Controller\TicketCsatController;
 use Yiisoft\Router\Route;
 
 $rootDir = dirname(__DIR__, 2);
@@ -29,6 +33,7 @@ $activeProfile = AppRouterFactory::currentLoadingTier()
     ?? (defined('AMMONLY_APP_PROFILE') ? (string) AMMONLY_APP_PROFILE : (string) $envProfile);
 
 $coreRouteFiles = array_unique([
+    ...(glob($rootDir . '/src/Modules/*/*/*/Config/routes.php') ?: []),
     ...(glob($rootDir . '/src/Modules/*/*/Config/routes.php') ?: []),
     ...(glob($rootDir . '/src/Modules/*/Config/routes.php') ?: []),
 ]);
@@ -82,7 +87,7 @@ return [
         ->action([CalendarRsvpWebController::class, 'downloadIcs'])
         ->name('web_calendar_rsvp_download'),
 
-    Route::methods(['GET', 'POST'], '/helpdesk/csat/{token:[a-zA-Z0-9]+}')
+    Route::methods(['GET', 'POST'], '/workspace/csat/{token:[a-zA-Z0-9]+}')
         ->action([TicketCsatController::class, 'handle'])
         ->name('web_ticket_csat_survey'),
 
@@ -135,6 +140,54 @@ return [
         ->middleware(AuthenticatedOnlyMiddleware::class)
         ->action([ServerInstancesWebController::class, 'index'])
         ->name('web_admin_server_instances'),
+
+    Route::get('/dashboard')
+        ->middleware(AuthenticatedOnlyMiddleware::class)
+        ->action([DashboardWebController::class, 'actionIndex']),
+
+    Route::get('/htmx/dashboard/widget/current-events')
+        ->middleware(AuthenticatedOnlyMiddleware::class)
+        ->action([DashboardHtmxController::class, 'widgetCurrentEvents']),
+
+    Route::get('/htmx/dashboard/widget/overdue-events')
+        ->middleware(AuthenticatedOnlyMiddleware::class)
+        ->action([DashboardHtmxController::class, 'widgetOverdueEvents']),
+
+    Route::get('/htmx/dashboard/widget-picker')
+        ->middleware(AuthenticatedOnlyMiddleware::class)
+        ->action([DashboardHtmxController::class, 'widgetPickerButton']),
+
+    Route::post('/htmx/dashboard/widget/toggle')
+        ->middleware(AuthenticatedOnlyMiddleware::class)
+        ->action([DashboardHtmxController::class, 'toggleWidget']),
+
+    Route::get('/htmx/dashboard/event-modal/{id:\d+}')
+        ->middleware(AuthenticatedOnlyMiddleware::class)
+        ->action([DashboardHtmxController::class, 'eventModal']),
+
+    Route::get('/api/v1/dashboard/widgets')
+        ->middleware(ApiTokenMiddleware::class)
+        ->action([DashboardApiController::class, 'actionWidgets']),
+
+    Route::post('/api/v1/dashboard/widgets/toggle')
+        ->middleware(ApiTokenMiddleware::class)
+        ->action([DashboardApiController::class, 'actionToggle']),
+
+    Route::get('/api/v1/dashboard/widgets/current-events')
+        ->middleware(ApiTokenMiddleware::class)
+        ->action([DashboardApiController::class, 'actionCurrentEvents']),
+
+    Route::get('/api/v1/dashboard/widgets/overdue-events')
+        ->middleware(ApiTokenMiddleware::class)
+        ->action([DashboardApiController::class, 'actionOverdueEvents']),
+
+    Route::get('/api/v1/dashboard/events/{id:\d+}')
+        ->middleware(ApiTokenMiddleware::class)
+        ->action([DashboardApiController::class, 'actionEventDetails']),
+
+    Route::post('/api/v1/dashboard/events/{id:\d+}/action')
+        ->middleware(ApiTokenMiddleware::class)
+        ->action([DashboardApiController::class, 'actionEventAction']),
 
     ...$moduleRoutes,
 ];

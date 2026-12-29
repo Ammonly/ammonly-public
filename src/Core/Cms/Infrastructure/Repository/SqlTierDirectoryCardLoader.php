@@ -157,7 +157,7 @@ final readonly class SqlTierDirectoryCardLoader
         if (!$this->tier->hasCapability('company_isolation') || $actorCompanyId === null || $actorCompanyId <= 0) {
             return null;
         }
-        if ($table === AppTier::helpdesk()->moduleTable('companies')) {
+        if ($table === $this->tier->moduleTable('companies')) {
             return 'id';
         }
 

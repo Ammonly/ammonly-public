@@ -13,6 +13,7 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Exception\PrefixNotFoundException;
 use App\Core\Engine\Domain\Model\PrefixMetadata;
 use App\Core\Engine\Domain\Repository\SeriesAwarePrefixRepositoryInterface;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use DateTimeImmutable;
 use InvalidArgumentException;
@@ -38,7 +39,7 @@ final readonly class SqlPrefixRepository implements SeriesAwarePrefixRepositoryI
      * SqlPrefixRepository constructor.
      *
      * @param PDO         $pdo         Database connection.
-     * @param string|null $tablePrefix Database table prefix (`p_`, `h_`, `c_`, or `s_`).
+     * @param string|null $tablePrefix Database table prefix.
      */
     public function __construct(
         private PDO $pdo,
@@ -46,9 +47,11 @@ final readonly class SqlPrefixRepository implements SeriesAwarePrefixRepositoryI
     ) {
         $prefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         if (!TierRegistry::isValidPrefix((string) ($prefix))) {
-            throw new InvalidArgumentException(
-                sprintf('Invalid tier table prefix "%s". Expected one of p_, h_, c_, s_.', $prefix)
-            );
+            throw new InvalidArgumentException(sprintf(
+                'Invalid tier table prefix "%s". Expected one of: %s.',
+                (string) $prefix,
+                implode(', ', TierRegistry::prefixes())
+            ));
         }
         $this->tablePrefix = $prefix;
     }
@@ -215,7 +218,10 @@ final readonly class SqlPrefixRepository implements SeriesAwarePrefixRepositoryI
                 return 0;
             }
             $quotedTarget = SqlIdentifierValidator::quote($tableName);
-            $maxStmt = $this->pdo->query("SELECT COALESCE(MAX(`id`), 0) FROM {$quotedTarget}");
+            $isMysqlTx = strtolower((string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) === 'mysql'
+                && $this->pdo->inTransaction();
+            $lockSuffix = $isMysqlTx ? self::SQL_FOR_UPDATE : '';
+            $maxStmt = $this->pdo->query("SELECT COALESCE(MAX(`id`), 0) FROM {$quotedTarget}{$lockSuffix}");
             return $maxStmt !== false ? (int) $maxStmt->fetchColumn() : 0;
         } catch (\PDOException) {
             return 0;
@@ -357,14 +363,6 @@ final readonly class SqlPrefixRepository implements SeriesAwarePrefixRepositoryI
 
     private function seriesCountersTableExists(): bool
     {
-        $table = $this->tablePrefix . 'core_prefix_series_counters';
-        $isSqlite = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
-        $sql = $isSqlite
-            ? "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = :t LIMIT 1"
-            : 'SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t LIMIT 1';
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([':t' => $table]);
-
-        return $stmt->fetchColumn() !== false;
+        return SqlTableSchemaHelper::tableExists($this->pdo, $this->tablePrefix . 'core_prefix_series_counters');
     }
 }

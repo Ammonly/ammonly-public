@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Exception\ValidationException;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Model\UiTypeId;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Domain\Service\FieldDefinitionUiTypeValidatorInterface;
 use App\Core\Engine\Domain\Service\PhysicalFieldColumnSynchronizerInterface;
@@ -61,7 +62,7 @@ final readonly class SystemFieldsLifecycleHandler
         $data['is_sortable'] = $data['is_sortable'] ?? 1;
         $data['is_filterable'] = $data['is_filterable'] ?? 1;
         $data['is_system'] = $data['is_system'] ?? 0;
-        if ((int) ($data['uitype_id'] ?? 0) === 6013 && !isset($data['is_global_search'])) {
+        if ((int) ($data['uitype_id'] ?? 0) === UiTypeId::Tags->value && !isset($data['is_global_search'])) {
             $data['is_global_search'] = 1;
         }
     }
@@ -194,7 +195,7 @@ final readonly class SystemFieldsLifecycleHandler
 
         $uitypeId = (int) ($data['uitype_id'] ?? $snapshot['uitype_id'] ?? 0);
         $compFields = $input['composite_fields'] ?? $data['composite_fields'] ?? null;
-        if ($uitypeId === 1010 && is_array($compFields)) {
+        if ($uitypeId === UiTypeId::VirtualComposite->value && is_array($compFields)) {
             $cleanComp = array_values(array_filter(array_map('trim', array_map('strval', $compFields))));
             if ($cleanComp !== []) {
                 $rules['composite_fields'] = $cleanComp;

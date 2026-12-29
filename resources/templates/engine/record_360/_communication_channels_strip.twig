@@ -35,7 +35,7 @@
 {% set can_send_mail = can_view_mail and acts.can_send_email|default(can_view('module', 'webmail')) %}
 
 {% set phone_candidates = [] %}
-{% for pk in ['phone', 'mobile', 'work_phone'] %}
+{% for pk in ['phone', 'mobile', 'work_phone', 'secondary_phone'] %}
     {% if mod_name != '' and can_field(mod_name, pk, 'read') %}
         {% set pv = (record[pk]|default('')) ~ '' %}
         {% if pv|trim != '' and (pv|trim not in phone_candidates) %}
@@ -50,7 +50,10 @@
 {% set can_view_phone = (not has_cap_map or ch.phone|default(false)) and (
     primary_phone != ''
     or (can_view_cal and mod_name != ''
-        and (can_field(mod_name, 'phone', 'read') or can_field(mod_name, 'mobile', 'read')))
+        and (can_field(mod_name, 'phone', 'read')
+            or can_field(mod_name, 'mobile', 'read')
+            or can_field(mod_name, 'work_phone', 'read')
+            or can_field(mod_name, 'secondary_phone', 'read')))
 ) %}
 {% set cal_call_url = cal_modal_url ~ '&event_type=call' %}
 
@@ -167,7 +170,7 @@
     {% if can_view_phone %}
         <div class="engine-r360-channel-card"
              {% if can_view_cal %}
-                 data-r360-channel-filter="calendar"
+                 data-r360-channel-filter="call"
                  role="button"
                  tabindex="0"
                  aria-pressed="false"
@@ -182,14 +185,17 @@
                     </div>
                     <div class="d-flex align-items-center gap-1 min-w-0">
                         <span class="engine-r360-kpi-value fw-bold text-body"
-                              title="{{ primary_phone|e('html_attr') }}">
-                            {{ phone_candidates|length }}
+                              id="r360-ch-cnt-{{ record_id|e('html_attr') }}-call"
+                              data-r360-channel-count="call"
+                              {% if primary_phone != '' %}title="{{ primary_phone|e('html_attr') }}"{% endif %}>
+                            {{- counts.call|default(0) -}}
                         </span>
                         {% if primary_phone != '' %}
+                            {% set dial_lbl = ('Call'|trans('app')|default('Call')) ~ ': ' ~ primary_phone %}
                             <a href="tel:{{ primary_phone|e('html_attr') }}"
                                class="engine-r360-phone-dial-link text-success text-decoration-none"
-                               title="{{ ('Call'|trans('app')|default('Call')) ~ ': ' ~ primary_phone }}"
-                               aria-label="{{ ('Call'|trans('app')|default('Call')) ~ ': ' ~ primary_phone }}">
+                               title="{{ dial_lbl|e('html_attr') }}"
+                               aria-label="{{ dial_lbl|e('html_attr') }}">
                                 <i class="bi bi-telephone-outbound" aria-hidden="true"></i>
                             </a>
                         {% endif %}

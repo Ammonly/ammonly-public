@@ -8,18 +8,16 @@ namespace App\Core\Api\Application\Security;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Api\Domain\Repository\RecordLockPolicyRepositoryInterface;
+use App\Core\Api\Infrastructure\Repository\SqlRecordLockPolicyRepository;
 use App\Core\Engine\Application\Dto\AbstractPicklistValueDto;
 use App\Core\Engine\Domain\Model\FieldMetadata;
-use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
-use PDOException;
 
 /**
  * Loads and caches module field exemptions (`is_editable_when_locked`) and picklist option lock
@@ -52,16 +50,21 @@ final class DeclarativeRecordLockPolicyLoader implements ResettableCacheInterfac
     /** @var array<string, mixed>|null */
     private static ?array $bootstrapConfig = null;
 
+    private readonly ?RecordLockPolicyRepositoryInterface $repository;
+    private readonly int $sourceCacheId;
     private readonly string $tablePrefix;
 
     public function __construct(
-        private readonly ?PDO $pdo = null,
+        PDO|RecordLockPolicyRepositoryInterface|null $pdo = null,
         ?string $tablePrefix = null,
     ) {
+        $rawPdo = $pdo instanceof PDO ? $pdo : null;
+        $this->repository = $pdo instanceof PDO ? new SqlRecordLockPolicyRepository($pdo) : $pdo;
+        $this->sourceCacheId = $pdo !== null ? spl_object_id($pdo) : 0;
         $candidate = trim((string) ($tablePrefix ?? ''));
         $resolved = $candidate !== ''
             ? rtrim($candidate, '_') . '_'
-            : (new TierPrefixResolver(pdo: $pdo))->resolvePrefix();
+            : (new TierPrefixResolver(pdo: $rawPdo))->resolvePrefix();
         $this->tablePrefix = TierRegistry::isValidPrefix($resolved) ? $resolved : AppTier::panel()->prefix();
     }
 
@@ -124,57 +127,18 @@ final class DeclarativeRecordLockPolicyLoader implements ResettableCacheInterfac
     /** @return ModuleLockMeta */
     private function loadModuleLockMetaFromDb(string $moduleName): array
     {
-        $meta = ['picklist_fields' => [], 'editable_when_locked' => []];
-        if ($this->pdo === null || !SqlModuleCatalogReader::isRealDriver($this->pdo)) {
-            return $meta;
+        if ($this->repository === null || !$this->repository->isRealDriver()) {
+            return ['picklist_fields' => [], 'editable_when_locked' => []];
         }
-        $cacheKey = spl_object_id($this->pdo) . ':' . $this->tablePrefix . ':' . $moduleName;
+        $cacheKey = $this->sourceCacheId . ':' . $this->tablePrefix . ':' . $moduleName;
         $cached = BoundedLruMap::get(self::$moduleMetaCache, $cacheKey);
         if (is_array($cached)) {
             return $cached;
         }
-        $this->populateDbModuleLockMeta($this->pdo, $moduleName, $meta);
+        $meta = $this->repository->fetchModuleLockMeta($this->tablePrefix, $moduleName);
         BoundedLruMap::put(self::$moduleMetaCache, $cacheKey, $meta, self::MAX_CACHE_ENTRIES, self::class);
 
         return $meta;
-    }
-
-    /** @param ModuleLockMeta $meta */
-    private function populateDbModuleLockMeta(PDO $pdo, string $moduleName, array &$meta): void
-    {
-        $fTbl = $this->tablePrefix . 'core_field_records';
-        $mTbl = $this->tablePrefix . 'core_module_records';
-        $fCols = SqlTableSchemaHelper::getTableColumns($pdo, $fTbl);
-        $mCols = SqlTableSchemaHelper::getTableColumns($pdo, $mTbl);
-        if (!isset($fCols['module_id'], $fCols['field_key'], $fCols['picklist_id'], $mCols['id'], $mCols['name'])) {
-            return;
-        }
-        $hasExemptCol = isset($fCols['is_editable_when_locked']);
-        $selExempt = $hasExemptCol ? ', f.`is_editable_when_locked`' : '';
-        $qf = SqlIdentifierValidator::quote($fTbl);
-        $qm = SqlIdentifierValidator::quote($mTbl);
-        try {
-            $stmt = $pdo->prepare(
-                "SELECT f.`field_key`, f.`picklist_id`{$selExempt} FROM {$qf} f "
-                . "INNER JOIN {$qm} m ON m.`id` = f.`module_id` WHERE LOWER(m.`name`) = :mod"
-            );
-            $stmt->execute([':mod' => $moduleName]);
-            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-                $key = (string) ($row['field_key'] ?? '');
-                if ($key === '') {
-                    continue;
-                }
-                if ($hasExemptCol && !empty($row['is_editable_when_locked'])) {
-                    $meta['editable_when_locked'][$key] = true;
-                }
-                $pid = (int) ($row['picklist_id'] ?? 0);
-                if ($pid > 0 && $key !== 'special_access') {
-                    $meta['picklist_fields'][$key] = ['picklist_id' => $pid, 'picklist_name' => $key];
-                }
-            }
-        } catch (PDOException $e) {
-            error_log('[DeclarativeRecordLockPolicyLoader] meta query error: ' . $e->getMessage());
-        }
     }
 
     /**
@@ -202,46 +166,23 @@ final class DeclarativeRecordLockPolicyLoader implements ResettableCacheInterfac
     private function loadPicklistPolicies(int $picklistId, string $picklistName): array
     {
         $defaults = self::loadBootstrapPolicies($picklistName);
-        if ($this->pdo === null || $picklistId <= 0 || !SqlModuleCatalogReader::isRealDriver($this->pdo)) {
+        if ($this->repository === null || $picklistId <= 0 || !$this->repository->isRealDriver()) {
             return $defaults;
         }
-        $cacheKey = spl_object_id($this->pdo) . ':' . $this->tablePrefix . ':pk:' . $picklistId;
+        $cacheKey = $this->sourceCacheId . ':' . $this->tablePrefix . ':pk:' . $picklistId;
         $cached = BoundedLruMap::get(self::$optionPolicyCache, $cacheKey);
         if (is_array($cached)) {
             return $cached;
         }
-        $this->overlayDbPicklistPolicies($this->pdo, $picklistId, $defaults);
+        foreach ($this->repository->fetchPicklistPolicyRows($this->tablePrefix, $picklistId) as $row) {
+            $valKey = strtolower(trim((string) ($row['value'] ?? '')));
+            if ($valKey !== '') {
+                $defaults[$valKey] = self::hydrateDbPolicyRow($row, $defaults[$valKey] ?? null);
+            }
+        }
         BoundedLruMap::put(self::$optionPolicyCache, $cacheKey, $defaults, self::MAX_CACHE_ENTRIES, self::class);
 
         return $defaults;
-    }
-
-    /** @param array<string, OptionLockPolicy> $policies */
-    private function overlayDbPicklistPolicies(PDO $pdo, int $picklistId, array &$policies): void
-    {
-        $vTbl = $this->tablePrefix . 'core_picklist_value_records';
-        $vCols = SqlTableSchemaHelper::getTableColumns($pdo, $vTbl);
-        if (!isset($vCols['picklist_id'], $vCols['value'], $vCols['locks_record_edit'])) {
-            return;
-        }
-        $qv = SqlIdentifierValidator::quote($vTbl);
-        $hasMeta = isset($vCols['meta_json']) ? ', `meta_json`' : '';
-        try {
-            $stmt = $pdo->prepare(
-                "SELECT `value`, `locks_record_edit`, `is_lock_irreversible`, `required_transition_action`, "
-                . "`unlock_action`, `lock_exempt_fields_json`{$hasMeta} FROM {$qv} WHERE `picklist_id` = :pid"
-            );
-            $stmt->execute([':pid' => $picklistId]);
-            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-                $valKey = strtolower(trim((string) ($row['value'] ?? '')));
-                if ($valKey === '') {
-                    continue;
-                }
-                $policies[$valKey] = self::hydrateDbPolicyRow($row, $policies[$valKey] ?? null);
-            }
-        } catch (PDOException $e) {
-            error_log('[DeclarativeRecordLockPolicyLoader] picklist query error: ' . $e->getMessage());
-        }
     }
 
     /**

@@ -35,6 +35,7 @@ final class TwigLoaderPathRegistrar implements ResettableCacheInterface
     private const string SUBPATH_VIEWS = '/views';
     private const string SUBPATH_OVERLAY = '/overlay';
     private const string SUBPATH_PROFILES = '/profiles/';
+    private const string GLOB_MODULE_VIEWS_3 = '/*/*/*/Resources/views';
     private const string GLOB_MODULE_VIEWS_2 = '/*/*/Resources/views';
     private const string GLOB_MODULE_VIEWS_1 = '/*/Resources/views';
 
@@ -153,7 +154,7 @@ final class TwigLoaderPathRegistrar implements ResettableCacheInterface
             self::appendRealDir($templatePaths, $base . self::PATH_THEMES_TABLER);
             self::appendRealDir($templatePaths, $base . self::PATH_RESOURCES_TEMPLATES);
             self::appendRealDir($themeRoots, $base . self::PATH_RESOURCES_THEMES);
-            self::appendRealDir($themeRoots, $base . self::PATH_RESOURCES_TEMPLATES . '/shop/themes');
+            self::appendRealDir($themeRoots, $base . self::PATH_RESOURCES_TEMPLATES . '/cms/themes');
         }
 
         return [array_values(array_unique($templatePaths)), array_values(array_unique($themeRoots))];
@@ -236,6 +237,7 @@ final class TwigLoaderPathRegistrar implements ResettableCacheInterface
         foreach ($roots as $modRoot) {
             array_push(
                 $dirs,
+                ...(glob($modRoot . self::GLOB_MODULE_VIEWS_3, GLOB_ONLYDIR) ?: []),
                 ...(glob($modRoot . self::GLOB_MODULE_VIEWS_2, GLOB_ONLYDIR) ?: []),
                 ...(glob($modRoot . self::GLOB_MODULE_VIEWS_1, GLOB_ONLYDIR) ?: []),
             );

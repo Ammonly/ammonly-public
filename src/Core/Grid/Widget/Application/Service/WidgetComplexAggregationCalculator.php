@@ -14,8 +14,8 @@ use App\Core\Engine\Domain\Model\FilterMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
-use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
-use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Core\Grid\Widget\Domain\Repository\WidgetAggregationQueryRepositoryInterface;
+use App\Core\Grid\Widget\Infrastructure\Repository\SqlWidgetAggregationQueryRepository;
 use PDO;
 
 /**
@@ -28,13 +28,18 @@ final readonly class WidgetComplexAggregationCalculator
     private const string SQL_WHERE_PREFIX = 'WHERE ';
     public const int MAX_FILTER_SERIES_CEILING = 50;
 
+    private WidgetAggregationQueryRepositoryInterface $repository;
+
     public function __construct(
-        private PDO $pdo,
+        PDO|WidgetAggregationQueryRepositoryInterface $pdo,
         private MetadataRepositoryInterface $metadataRepository,
         private WidgetDimensionResolver $dimensionResolver,
         private WidgetChartPayloadFormatter $formatter,
         private WidgetAggregationQueryBuilder $queryBuilder
     ) {
+        $this->repository = $pdo instanceof WidgetAggregationQueryRepositoryInterface
+            ? $pdo
+            : new SqlWidgetAggregationQueryRepository($pdo);
     }
 
     /**
@@ -127,9 +132,7 @@ final readonly class WidgetComplexAggregationCalculator
             . "FROM {$safeTable} AS {$safeAlias} "
             . "{$finalWhere} GROUP BY `grp`, `split` ORDER BY `grp` ASC LIMIT 500";
 
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($queryParams);
-        $rows = (array) $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $rows = $this->repository->executeAggregationQuery($sql, $queryParams);
 
         [$distinctPrimary, $distinctSecondary, $matrix] = $this->formatter->buildTwoDimensionalMatrix($rows);
         $palette = $this->formatter->resolvePalette((string) ($params['palette'] ?? 'default'));
@@ -188,10 +191,8 @@ final readonly class WidgetComplexAggregationCalculator
         $rawFilterIds = (array) (
             $params['filter_ids'] ?? $params['combine_filters'] ?? $params['multi_filter_combine'] ?? []
         );
-        $maxSeries = RuntimeSettingResolver::getInt(
-            'widget.max_filter_series',
-            $this->pdo,
-            TierRegistry::extractTablePrefix($module->tableName),
+        $maxSeries = $this->repository->resolveMaxFilterSeries(
+            $module->tableName,
             self::MAX_FILTER_SERIES_CEILING
         );
         $filterIds = array_slice(
@@ -335,9 +336,7 @@ final readonly class WidgetComplexAggregationCalculator
             . "FROM {$safeTable} AS {$safeAlias} "
             . "{$finalWhere} GROUP BY `grp` ORDER BY `val` DESC LIMIT 50";
 
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($queryParams);
-        $rows = (array) $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $rows = $this->repository->executeAggregationQuery($sql, $queryParams);
 
         $dataMap = [];
         foreach ($rows as $r) {

@@ -17,7 +17,7 @@ use Psr\Http\Message\ServerRequestInterface;
  * Declarative contract for a module's primary workspace ("Primary Module Workspace" / `module_workspace`).
  *
  * Allows specialized modules (e.g. `dashboard`, `about_licenses`, `taxes`, `discounts`, `currencies`,
- * `inventory`, `data_mapping`, `server_instances`, `sync_monitor`, `account_lockouts`, `maps`, `webmail`)
+ * `line_items`, `data_mapping`, `server_instances`, `sync_monitor`, `account_lockouts`, `maps`, `webmail`)
  * to supply their interior Twig partial and domain view context while the central engine handles
  * authentication, CBAC `PermissionGuard`, `VisibilityAccessEvaluator`, `MenuRouteContext`,
  * `#1080` `ViewTemplateResolverService`, `PositionManager` (`?tp=1`), and `X-Ammonly-Surface` swaps.

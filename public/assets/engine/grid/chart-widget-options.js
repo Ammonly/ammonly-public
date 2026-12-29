@@ -60,11 +60,7 @@
         }
         return isSlice ? "Click slice to drill down to record list" : "Click bar to drill down to record list";
     }
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+    const escapeHtml = (val) => globalThis.AmmonlyUtils.escapeHtml(val);
     function sanitizeAvatarUrl(rawUrl) {
         if (typeof rawUrl !== "string") return "";
         const u = rawUrl.trim();
@@ -211,18 +207,12 @@
         };
 
         let seriesType = "bar";
-        if (isScatter) {
-            seriesType = "scatter";
-        } else if (isLine) {
-            seriesType = "line";
-        }
+        if (isScatter) seriesType = "scatter";
+        else if (isLine) seriesType = "line";
 
         let symbolSize;
-        if (isScatter) {
-            symbolSize = 12;
-        } else if (isLine) {
-            symbolSize = 6;
-        }
+        if (isScatter) symbolSize = 12;
+        else if (isLine) symbolSize = 6;
 
         const seriesList = datasets.map((ds) => {
             const seriesDef = {

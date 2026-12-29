@@ -13,16 +13,27 @@ use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
 use App\Core\Tier\Domain\Model\TierDescriptor;
 
 /**
- * Pure Domain Registry auto-discovering core and extension architectural tier descriptors.
+ * Pure Domain Registry loading declarative tiers from `config/tiers.php` and extension manifests.
  */
 final class TierRegistry implements ResettableCacheInterface
 {
+    private const string TIERS_CONFIG_REL_PATH = '/config/tiers.php';
+
     private static ?string $configuredRootDir = null;
 
     /** @var array<string, array<string, TierDescriptor>> */
     private static array $descriptorsByRoot = [];
 
-    public static function resetMemoryState(): void { self::$descriptorsByRoot = []; }
+    public static function resetMemoryState(): void
+    {
+        self::$descriptorsByRoot = [];
+        TierManifestModuleDiscoverer::resetMemoryState();
+    }
+
+    public static function defaultRepositoryRoot(): string
+    {
+        return rtrim(str_replace('\\', '/', dirname(__DIR__, 5)), '/');
+    }
 
     /** Overrides the active workspace root directory (for isolated tests and CLI runners). */
     public static function setRootDir(?string $rootDir): void
@@ -31,7 +42,7 @@ final class TierRegistry implements ResettableCacheInterface
         self::$configuredRootDir = ($rootDir !== null && trim($rootDir) !== '')
             ? rtrim(str_replace('\\', '/', $rootDir), '/')
             : null;
-        self::$descriptorsByRoot = [];
+        self::resetMemoryState();
     }
 
     public static function getRootDir(?string $explicitRootDir = null): string
@@ -43,11 +54,11 @@ final class TierRegistry implements ResettableCacheInterface
             return self::$configuredRootDir;
         }
 
-        return rtrim(str_replace('\\', '/', dirname(__DIR__, 5)), '/');
+        return self::defaultRepositoryRoot();
     }
 
     /**
-     * Returns all discovered tier descriptors (core + extension tiers), keyed by tier slug and sorted by ID.
+     * Returns all discovered tier descriptors (declarative `config/tiers.php` + extension tiers), sorted by ID.
      *
      * @return array<string, TierDescriptor>
      */
@@ -59,47 +70,49 @@ final class TierRegistry implements ResettableCacheInterface
         }
 
         RuntimeMemoryRegistry::register(self::class);
-        $baseline = self::baselineCoreDescriptors();
+        $hasOwnTiersConfig = is_file($root . self::TIERS_CONFIG_REL_PATH);
+        $baseline = $hasOwnTiersConfig ? self::loadTiersConfigDescriptors($root, $root) : self::loadRepoBaseline();
         $coreReservedNames = TierDescriptorValidator::collectReservedCoreNames($baseline);
         $discovered = $baseline;
-        foreach (self::collectManifestFiles($root) as $manifestFile) {
+
+        foreach (self::collectManifestFiles($root, !$hasOwnTiersConfig) as $manifestFile) {
             $loaded = self::loadManifestArray($manifestFile);
             if ($loaded !== null) {
-                $merged = self::inheritBaselineDefaultsIfOmitted($loaded, $baseline);
+                $merged = self::enrichManifestDefaults($loaded, $manifestFile, $root, $baseline);
                 $desc = TierDescriptor::fromManifestArray($merged, $manifestFile, $root);
-                TierDescriptorValidator::assertValidExtensionIdentity($desc, $loaded, $coreReservedNames);
+                TierDescriptorValidator::assertValidExtensionIdentity($desc, $merged, $coreReservedNames);
                 $discovered[$desc->name] = $desc;
             }
         }
         TierDescriptorValidator::assertNoCollisions($discovered);
-
         uasort($discovered, static fn(TierDescriptor $a, TierDescriptor $b): int => $a->id <=> $b->id);
         self::$descriptorsByRoot[$root] = $discovered;
 
         return $discovered;
     }
 
-    /**
-     * Discovers only manifests physically present under `$rootDir` (`profiles/<tier>/install.php`
-     * and `extensions/<ext>/tiers/<tier>/install.php`), without synthesizing absent core directories.
-     *
-     * @return array<string, TierDescriptor>
-     */
+    /** @return array<string, TierDescriptor> Discovers manifests physically present under `$rootDir`. */
     public static function discoverPhysical(string $rootDir): array
     {
         $root = self::getRootDir($rootDir);
-        $coreReservedNames = TierDescriptorValidator::collectReservedCoreNames(self::baselineCoreDescriptors());
-        $discovered = [];
-        foreach (self::collectManifestFiles($root) as $manifestFile) {
+        $hasOwnTiersConfig = is_file($root . self::TIERS_CONFIG_REL_PATH);
+        $baseline = $hasOwnTiersConfig ? self::loadTiersConfigDescriptors($root, $root) : self::loadRepoBaseline();
+        $coreReservedNames = TierDescriptorValidator::collectReservedCoreNames($baseline);
+        $discovered = $hasOwnTiersConfig ? $baseline : [];
+        $repoRoot = self::defaultRepositoryRoot();
+
+        foreach (self::collectManifestFiles($root, !$hasOwnTiersConfig) as $manifestFile) {
             $loaded = self::loadManifestArray($manifestFile);
             if ($loaded !== null) {
-                $desc = TierDescriptor::fromManifestArray($loaded, $manifestFile, $root);
-                TierDescriptorValidator::assertValidExtensionIdentity($desc, $loaded, $coreReservedNames);
+                $enriched = TierManifestModuleDiscoverer::enrichManifestModules(
+                    $loaded, $manifestFile, $root, $repoRoot
+                );
+                $desc = TierDescriptor::fromManifestArray($enriched, $manifestFile, $root);
+                TierDescriptorValidator::assertValidExtensionIdentity($desc, $enriched, $coreReservedNames);
                 $discovered[$desc->name] = $desc;
             }
         }
         TierDescriptorValidator::assertNoCollisions($discovered);
-
         uasort($discovered, static fn(TierDescriptor $a, TierDescriptor $b): int => $a->id <=> $b->id);
 
         return $discovered;
@@ -111,19 +124,12 @@ final class TierRegistry implements ResettableCacheInterface
         if ($clean === '') {
             return null;
         }
-
         $all = self::all($rootDir);
-        $matched = $all[$clean] ?? null;
-        if ($matched === null) {
-            foreach ($all as $desc) {
-                if (in_array($clean, $desc->aliases, true)) {
-                    $matched = $desc;
-                    break;
-                }
-            }
-        }
 
-        return $matched;
+        return $all[$clean] ?? array_find(
+            $all,
+            static fn(TierDescriptor $d): bool => in_array($clean, $d->aliases, true)
+        );
     }
 
     public static function findByPrefix(string $prefix, ?string $rootDir = null): ?TierDescriptor
@@ -134,24 +140,15 @@ final class TierRegistry implements ResettableCacheInterface
         }
         $normalized = rtrim($trimmed, '_') . '_';
 
-        foreach (self::all($rootDir) as $desc) {
-            if ($desc->prefix === $normalized) {
-                return $desc;
-            }
-        }
-
-        return null;
+        return array_find(
+            self::all($rootDir),
+            static fn(TierDescriptor $d): bool => $d->prefix === $normalized
+        );
     }
 
     public static function findById(int $id, ?string $rootDir = null): ?TierDescriptor
     {
-        foreach (self::all($rootDir) as $desc) {
-            if ($desc->id === $id) {
-                return $desc;
-            }
-        }
-
-        return null;
+        return array_find(self::all($rootDir), static fn(TierDescriptor $d): bool => $d->id === $id);
     }
 
     /** @return list<string> Canonical table prefixes across all registered tiers. */
@@ -163,23 +160,22 @@ final class TierRegistry implements ResettableCacheInterface
         )));
     }
 
-    /** @return list<string> Canonical table prefixes strictly for non-Panel workload tiers. */
+    /** @return list<string> Canonical table prefixes strictly for non-control-plane workload tiers. */
     public static function workloadPrefixes(?string $rootDir = null): array
     {
         return array_keys(self::workloadPrefixIdMap($rootDir));
     }
 
-    /** Resolves the primary control-plane tier descriptor dynamically by capability (never hardcoded slug). */
+    /** Resolves the primary control-plane tier descriptor dynamically by capability. */
     public static function controlPlaneDescriptor(?string $rootDir = null): ?TierDescriptor
     {
         $all = self::all($rootDir);
-        foreach ($all as $desc) {
-            if ($desc->hasCapability('control_plane') || $desc->preset === 'control_plane') {
-                return $desc;
-            }
-        }
+        $matched = array_find(
+            $all,
+            static fn(TierDescriptor $d): bool => $d->hasCapability('control_plane') || $d->preset === 'control_plane'
+        );
 
-        return $all !== [] ? reset($all) : null;
+        return $matched ?? ($all !== [] ? reset($all) : null);
     }
 
     /** @return array<string, int> Map of workload tier table prefix => numeric tier ID (excluding control-plane). */
@@ -196,9 +192,19 @@ final class TierRegistry implements ResettableCacheInterface
     }
 
     /** @return list<string> Canonical tier slugs across all registered tiers. */
-    public static function names(?string $rootDir = null): array
+    public static function names(?string $rootDir = null): array { return array_keys(self::all($rootDir)); }
+
+    /** @return list<string> Canonical tier slugs strictly for non-control-plane workload tiers. */
+    public static function workloadNames(?string $rootDir = null): array
     {
-        return array_keys(self::all($rootDir));
+        return array_values(array_map(
+            static fn(TierDescriptor $d): string => $d->name,
+            array_filter(
+                self::all($rootDir),
+                static fn(TierDescriptor $d): bool => !$d->hasCapability('control_plane')
+                    && $d->preset !== 'control_plane'
+            )
+        ));
     }
 
     public static function isValidPrefix(string $prefix, ?string $rootDir = null): bool
@@ -206,16 +212,54 @@ final class TierRegistry implements ResettableCacheInterface
         return in_array($prefix, self::prefixes($rootDir), true);
     }
 
-    public static function extractTablePrefix(string $tableName, ?string $rootDir = null): ?string
+    /**
+     * Parses a physical SQL table name (`t1_..t100000_` or custom prefix) using longest-prefix matching.
+     *
+     * @return array{prefix: string, bare: string, tier: ?TierDescriptor}|null
+     */
+    public static function parseTableName(string $tableName, ?string $rootDir = null): ?array
     {
-        $lower = strtolower(trim($tableName));
-        foreach ($lower !== '' ? self::prefixes($rootDir) : [] as $prefix) {
-            if (str_starts_with($lower, $prefix)) {
-                return $prefix;
+        $trimmed = trim($tableName);
+        if ($trimmed === '') {
+            return null;
+        }
+        $lower = strtolower($trimmed);
+        $descriptors = array_values(self::all($rootDir));
+        usort(
+            $descriptors,
+            static fn(TierDescriptor $a, TierDescriptor $b): int => strlen($b->prefix) <=> strlen($a->prefix)
+        );
+        $resolved = null;
+        foreach ($descriptors as $desc) {
+            if (str_starts_with($lower, $desc->prefix)) {
+                $bare = substr($trimmed, strlen($desc->prefix));
+                if ($bare !== '' && preg_match('/^\w+$/', $bare) === 1) {
+                    $resolved = ['prefix' => $desc->prefix, 'bare' => $bare, 'tier' => $desc];
+                    break;
+                }
             }
         }
+        if ($resolved === null && preg_match('/^(t[1-9]\d*_)(\w+)$/i', $trimmed, $m) === 1) {
+            $pfx = strtolower($m[1]);
+            $resolved = ['prefix' => $pfx, 'bare' => $m[2], 'tier' => self::findByPrefix($pfx, $rootDir)];
+        }
 
-        return null;
+        return $resolved;
+    }
+
+    public static function extractTablePrefix(string $tableName, ?string $rootDir = null): ?string
+    {
+        $parsed = self::parseTableName($tableName, $rootDir);
+        if ($parsed !== null && ($parsed['tier'] !== null || self::isValidPrefix($parsed['prefix'], $rootDir))) {
+            return $parsed['prefix'];
+        }
+        $lower = strtolower(trim($tableName));
+        $prefixes = self::prefixes($rootDir);
+        usort($prefixes, static fn(string $a, string $b): int => strlen($b) <=> strlen($a));
+
+        return $lower !== ''
+            ? array_find($prefixes, static fn(string $p): bool => str_starts_with($lower, $p))
+            : null;
     }
 
     public static function replaceTablePrefix(string $tableName, string $targetPrefix, ?string $rootDir = null): string
@@ -251,10 +295,9 @@ final class TierRegistry implements ResettableCacheInterface
     {
         $cleanMod = strtolower(trim($moduleName));
         foreach ($cleanMod !== '' ? self::extensionTierModuleDirs($rootDir, $tierName) : [] as $modsDir) {
-            foreach ([$modsDir . '/*/*/Config/module.php', $modsDir . '/*/Config/module.php'] as $pattern) {
-                foreach (glob($pattern) ?: [] as $manifestFile) {
-                    $loaded = self::loadManifestArray($manifestFile);
-                    if (is_array($loaded) && strtolower(trim((string) ($loaded['name'] ?? ''))) === $cleanMod) {
+            foreach (['/*/*/*/Config/module.php', '/*/*/Config/module.php', '/*/Config/module.php'] as $depth) {
+                foreach (glob($modsDir . $depth) ?: [] as $manifestFile) {
+                    if (TierManifestModuleDiscoverer::extractManifestModuleSlug($manifestFile) === $cleanMod) {
                         return true;
                     }
                 }
@@ -264,27 +307,69 @@ final class TierRegistry implements ResettableCacheInterface
         return false;
     }
 
+    /** @return array<string, TierDescriptor> */
+    private static function loadRepoBaseline(): array
+    {
+        return self::loadTiersConfigDescriptors(self::defaultRepositoryRoot(), self::defaultRepositoryRoot());
+    }
+
+    /** @return array<string, TierDescriptor> */
+    private static function loadTiersConfigDescriptors(string $configRoot, string $discoveryRoot): array
+    {
+        $file = $configRoot . self::TIERS_CONFIG_REL_PATH;
+        $raw = is_file($file) ? self::loadManifestArray($file) : null;
+        $repoRoot = self::defaultRepositoryRoot();
+        $out = [];
+        foreach (is_array($raw) ? $raw : [] as $key => $entry) {
+            if (!is_array($entry)) {
+                continue;
+            }
+            if (!isset($entry['name']) && is_string($key) && $key !== '') {
+                $entry['name'] = $key;
+            }
+            $enriched = TierManifestModuleDiscoverer::enrichManifestModules($entry, $file, $discoveryRoot, $repoRoot);
+            $desc = TierDescriptor::fromManifestArray($enriched, $file, $discoveryRoot);
+            $out[$desc->name] = $desc;
+        }
+
+        return $out;
+    }
+
     /**
      * @param array<string, mixed>          $loaded
      * @param array<string, TierDescriptor> $baseline
      * @return array<string, mixed>
      */
-    private static function inheritBaselineDefaultsIfOmitted(array $loaded, array $baseline): array
-    {
+    private static function enrichManifestDefaults(
+        array $loaded,
+        string $manifestFile,
+        string $root,
+        array $baseline,
+    ): array {
         $base = $baseline[strtolower(trim((string) ($loaded['name'] ?? '')))] ?? null;
         if ($base !== null) {
+            $loaded['id'] ??= $base->id;
+            $loaded['prefix'] ??= $base->prefix;
             $loaded['modules'] ??= $base->modules;
             $loaded['capabilities'] ??= $base->capabilities;
         }
 
-        return $loaded;
+        return TierManifestModuleDiscoverer::enrichManifestModules(
+            $loaded,
+            $manifestFile,
+            $root,
+            self::defaultRepositoryRoot()
+        );
     }
 
     /** @return list<string> */
-    private static function collectManifestFiles(string $root): array
+    private static function collectManifestFiles(string $root, bool $includeProfiles): array
     {
+        $patterns = $includeProfiles
+            ? [$root . '/profiles/*/install.php', $root . '/extensions/*/tiers/*/install.php']
+            : [$root . '/extensions/*/tiers/*/install.php'];
         $files = [];
-        foreach ([$root . '/profiles/*/install.php', $root . '/extensions/*/tiers/*/install.php'] as $pattern) {
+        foreach ($patterns as $pattern) {
             foreach (glob($pattern) ?: [] as $file) {
                 if (is_file($file) && !is_link($file)) {
                     $files[] = str_replace('\\', '/', $file);
@@ -302,86 +387,5 @@ final class TierRegistry implements ResettableCacheInterface
         $loaded = (static fn(string $f): mixed => include $f)($filePath);
 
         return is_array($loaded) ? $loaded : null;
-    }
-
-    /**
-     * Built-in baseline definitions ensuring core tiers remain resolvable even in synthetic temp directories.
-     *
-     * @return array<string, TierDescriptor>
-     */
-    private static function baselineCoreDescriptors(): array
-    {
-        return [
-            'panel' => TierDescriptor::fromManifestArray([
-                'id' => 1, 'name' => 'panel', 'label' => 'Management Panel', 'display_name' => 'Panel',
-                'prefix' => 'p_', 'preset' => 'control_plane', 'icon' => 'bi bi-hdd-rack', 'route' => '/panel',
-                'aliases' => ['admin', 'platform'],
-                'capabilities' => ['control_plane', 'multi_tier_management', 'admin'],
-                'modules' => [
-                    'about_libraries', 'about_licenses', 'about_requirements', 'account_lockouts', 'automation_cron',
-                    'automation_queue', 'categories', 'checklist', 'currencies', 'dashboard', 'data_mapping',
-                    'discounts', 'impersonation', 'integrations', 'ksef_sync_logs', 'layout_widgets', 'logs_ai_chat',
-                    'logs_api', 'logs_audit_actions', 'logs_audit_create', 'logs_audit_delete', 'logs_audit_guest',
-                    'logs_audit_read', 'logs_audit_update', 'logs_auth', 'logs_cron', 'logs_sessions', 'mail_queue',
-                    'mail_reputation', 'mail_reputation_events', 'mail_servers', 'mail_smtp', 'mail_templates',
-                    'maps', 'notifications', 'pdf_templates', 'server_dns', 'server_instances', 'settings_parameters',
-                    'shop_categories', 'shop_inquiries', 'shop_pages', 'shop_payment_methods', 'shop_shipping_methods',
-                    'sso_providers',
-                    'sync_monitor', 'sync_profiles', 'system_access', 'system_actions', 'system_api',
-                    'system_debugging', 'system_fields', 'system_filters', 'system_languages', 'system_menu',
-                    'system_modules', 'system_picklists', 'system_prefixes', 'system_profiles', 'system_record_views',
-                    'system_relations_1m', 'system_relations_grid', 'system_relations_mm', 'system_sections',
-                    'system_sharing', 'system_structure', 'system_tags', 'system_uitypes', 'system_updates',
-                    'system_widgets', 'taxes', 'user_mailboxes', 'user_password_resets',
-                    'users', 'view_templates', 'workflows',
-                ],
-                'description' => 'Global Panel Management Console: administration, identity, and topology',
-            ]),
-            'helpdesk' => TierDescriptor::fromManifestArray([
-                'id' => 2, 'name' => 'helpdesk', 'label' => 'Customer Helpdesk', 'display_name' => 'Helpdesk',
-                'prefix' => 'h_', 'preset' => 'workload', 'icon' => 'bi bi-headset', 'route' => '/helpdesk',
-                'aliases' => ['tenant'],
-                'capabilities' => ['workload', 'helpdesk', 'tickets', 'support', 'company_isolation'],
-                'modules' => [
-                    'categories', 'comments', 'companies', 'contracts', 'dashboard', 'documents', 'emails',
-                    'invoices', 'knowledge_base', 'mail_reputation', 'mail_reputation_events',
-                    'notifications', 'process_targets', 'sold_items', 'tickets', 'work_time',
-                ],
-                'description' => 'Customer Service & Helpdesk Portal: ticketing, communication, and support',
-            ]),
-            'crm' => TierDescriptor::fromManifestArray([
-                'id' => 3, 'name' => 'crm', 'label' => 'SaaS CRM', 'display_name' => 'CRM',
-                'prefix' => 'c_', 'preset' => 'workload', 'icon' => 'bi bi-building', 'route' => '/crm',
-                'aliases' => ['user', 'client'],
-                'capabilities' => [
-                    'workload', 'crm', 'sales', 'commerce_catalog', 'sales_conversions', 'dav', 'impersonation_target',
-                ],
-                'modules' => [
-                    'bank_accounts', 'calendar', 'carts', 'categories', 'comments', 'companies', 'contacts',
-                    'contracts', 'cost_invoices', 'dashboard', 'dav', 'digitals', 'documents', 'emails', 'forms',
-                    'inquiries', 'inventory', 'invoice_payments', 'invoices', 'knowledge_base', 'mail_reputation',
-                    'mail_reputation_events', 'maps', 'notifications', 'opportunities', 'orders',
-                    'partners', 'pricing_lookup', 'process_targets', 'products', 'proforma_invoices', 'project_stages',
-                    'project_tasks', 'projects', 'quotes', 'reviews', 'services', 'sold_items', 'suppliers', 'tickets',
-                    'user_mailboxes', 'webmail', 'work_time',
-                ],
-                'description' => 'End-User SaaS CRM Business Application: sales, operations, and inventory',
-            ]),
-            'shop' => TierDescriptor::fromManifestArray([
-                'id' => 4, 'name' => 'shop', 'label' => 'Storefront & E-commerce', 'display_name' => 'Shop',
-                'prefix' => 's_', 'preset' => 'storefront', 'icon' => 'bi bi-shop', 'route' => '/shop',
-                'aliases' => ['store', 'ecommerce'],
-                'capabilities' => ['workload', 'shop', 'storefront'],
-                'modules' => [
-                    'categories', 'dashboard', 'mail_reputation', 'mail_reputation_events', 'notifications',
-                    'shop_banners', 'shop_cart', 'shop_catalog', 'shop_categories', 'shop_checkout',
-                    'shop_companies', 'shop_complaints', 'shop_contacts', 'shop_digital_deliveries',
-                    'shop_forms', 'shop_inquiries', 'shop_invoices', 'shop_orders', 'shop_pages',
-                    'shop_products', 'shop_quotes', 'shop_returns', 'shop_reviews', 'shop_services',
-                    'shop_settings', 'shop_tickets',
-                ],
-                'description' => 'Online E-commerce Storefront: catalog, cart, checkout, B2B/B2C purchasing',
-            ]),
-        ];
     }
 }

@@ -9,6 +9,7 @@ namespace App\Core\Installer\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Module\Application\Service\ExtensionPackageManagerService;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
@@ -56,8 +57,9 @@ final readonly class ExtensionRecordInstallerService
         $summary = $manager->installBaselinePackages(
             $packagesRoot, $templateFilter, $languageFilter, $userId, $profile
         );
+        $this->stampExtensionPackageOrigins($pdo, $targetPrefix);
 
-        if (empty($options['_defer_physical_sync']) && $targetPrefix === AppTier::panel()->prefix()) {
+        if (empty($options['_defer_physical_sync']) && $targetPrefix === AppTier::controlPlane()->prefix()) {
             TierPhysicalTableSynchronizer::syncExtensionPackageTables($pdo);
         }
 
@@ -74,6 +76,22 @@ final readonly class ExtensionRecordInstallerService
         return $summary;
     }
 
+    private function stampExtensionPackageOrigins(PDO $pdo, string $prefix): void
+    {
+        foreach (['core_language_records', 'core_view_template_records'] as $suffix) {
+            $table = $prefix . $suffix;
+            if (!$this->tableExists($pdo, $table) || !SqlTableSchemaHelper::hasColumn($pdo, $table, 'origin')) {
+                continue;
+            }
+            $qTable = SqlIdentifierValidator::quote($table);
+            try {
+                $pdo->exec("UPDATE {$qTable} SET `origin` = 'extension' WHERE `origin` IS NULL OR `origin` = ''");
+            } catch (PDOException $e) {
+                error_log('[ExtensionRecordInstallerService] Origin stamp skipped: ' . $e->getMessage());
+            }
+        }
+    }
+
     private function resolveTargetPrefix(PDO $pdo, string $prefix): ?string
     {
         return $this->hasExtensionTables($pdo, $prefix) ? $prefix : null;
@@ -87,23 +105,7 @@ final readonly class ExtensionRecordInstallerService
 
     private function tableExists(PDO $pdo, string $tableName): bool
     {
-        if (!SqlIdentifierValidator::isValid($tableName)) {
-            return false;
-        }
-
-        try {
-            $sql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
-                ? "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = :t LIMIT 1"
-                : 'SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t LIMIT 1';
-            $stmt = $pdo->prepare($sql);
-            $stmt->execute([':t' => $tableName]);
-
-            return $stmt->fetchColumn() !== false;
-        } catch (PDOException $e) {
-            error_log('[ExtensionRecordInstallerService] Table probe failed: ' . $e->getMessage());
-
-            return false;
-        }
+        return SqlIdentifierValidator::isValid($tableName) && SqlTableSchemaHelper::tableExists($pdo, $tableName);
     }
 
     /**

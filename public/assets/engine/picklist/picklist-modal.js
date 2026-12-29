@@ -15,11 +15,12 @@
     let currentDeletingId = null;
     let initialLockState = { locks_record_edit: 0, is_lock_irreversible: 0 };
 
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+    const escapeHtml = (val) => {
+        if (globalThis.AmmonlyUtils?.escapeHtml) return globalThis.AmmonlyUtils.escapeHtml(val);
+        const box = { innerHTML: "" };
+        globalThis.AmmonlyDom.setChildren(box, [String(val ?? "")]);
+        return box.innerHTML;
+    };
 
     function clearAndAppend(el, nodes) {
         if (!el) return;
@@ -245,16 +246,19 @@
         };
     }
 
-    function hideModalById(id) {
-        const modalEl = byId(id);
-        if (modalEl && globalThis.bootstrap) globalThis.bootstrap.Modal.getInstance(modalEl)?.hide();
+    function showToastNotification(title, message, isSuccess = true) {
+        const type = isSuccess ? 'success' : 'danger';
+        (globalThis.AmmonlyUtils?.showToast || globalThis.showToast)?.(type, message, title);
     }
-
+    const getBadgeClass = (color) => globalThis.AmmonlyPicklistIconPicker?.getBadgeClass?.(color) || 'bg-secondary-lt';
+    const hideModalById = (id) => { const m = byId(id); if (m) globalThis.bootstrap?.Modal?.getInstance?.(m)?.hide(); };
     function toggleSaveButtonState(btnSave, isSaving) {
         if (!btnSave) return;
         btnSave.disabled = isSaving;
-        const icon = isSaving ? 'spinner-border spinner-border-sm' : 'bi bi-check-lg';
-        setButtonIconLabel(btnSave, icon, __t(isSaving ? "Saving..." : "Save"));
+        setButtonIconLabel(
+            btnSave, isSaving ? 'spinner-border spinner-border-sm' : 'bi bi-check-lg',
+            __t(isSaving ? "Saving..." : "Save")
+        );
     }
 
     async function handleSaveValue(picklistId, csrfToken, onSuccess) {
@@ -368,21 +372,6 @@
                 setButtonIconLabel(btnDelete, 'bi bi-trash', __t("Reassign and delete"));
             }
         }
-    }
-
-    function showToastNotification(title, message, isSuccess = true) {
-        const type = isSuccess ? 'success' : 'danger';
-        if (globalThis.AmmonlyUtils?.showToast) {
-            globalThis.AmmonlyUtils.showToast(type, message, title);
-        } else if (typeof globalThis.showToast === 'function') {
-            globalThis.showToast(type, message, title);
-        }
-    }
-
-    function getBadgeClass(color) {
-        return globalThis.AmmonlyPicklistIconPicker?.getBadgeClass
-            ? globalThis.AmmonlyPicklistIconPicker.getBadgeClass(color)
-            : 'bg-secondary-lt';
     }
 
     globalThis.AmmonlyPicklistModal = {

@@ -11,16 +11,14 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\DatabaseErrorSanitizer;
 use App\Core\Engine\Application\Dto\ChangeRecordPasswordDto;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Service\RecordPasswordApplicationService;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Domain\Repository\AuditRepositoryInterface;
-use App\Core\Engine\Domain\Repository\RecordPasswordRepositoryInterface;
-use App\Core\Engine\Infrastructure\Factory\EnginePresentationWiringFactory;
+use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Security\Password\CompromisedPasswordValidatorInterface;
-use App\Core\Security\Password\PasswordTimingEqualizer;
 use App\Core\Security\StepUp\ReAuthenticationService;
 use App\Core\Security\StepUp\ReAuthenticationServiceInterface;
-use App\Modules\User\Domain\Repository\UserPasswordTargetInspectorInterface;
+use App\Modules\Workspace\Start\Users\Domain\Repository\UserPasswordTargetInspectorInterface;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Exception;
@@ -38,37 +36,31 @@ final readonly class RecordPasswordApiController
 {
     use ApiResponseTrait;
 
-    private const int MIN_PASSWORD_LENGTH = 12;
-    private const int MAX_PASSWORD_LENGTH = 128;
-
-    private ?RecordPasswordRepositoryInterface $passwordRepository;
-    private CompromisedPasswordValidatorInterface $compromisedValidator;
+    private RecordPasswordApplicationService $passwordService;
     private RequestValidationService $validationService;
-    private ?UserPasswordTargetInspectorInterface $targetInspector;
     private RecordPasswordAuthorizationPolicy $authPolicy;
-    private ?\App\Modules\Security\Application\Service\AccountLockoutManager $lockoutManager;
 
     public function __construct(
         private ResponseFactoryInterface $factory,
         ?object $repoOrPdo = null,
         ?CompromisedPasswordValidatorInterface $compromisedValidator = null,
-        private ?AuditRepositoryInterface $auditRepo = null,
+        ?object $auditRepo = null,
         ?RequestValidationService $validationService = null,
         ?PermissionGuard $permissionGuard = null,
         private ?SessionInterface $session = null,
         ?UserPasswordTargetInspectorInterface $targetInspector = null,
-        private ?ReAuthenticationServiceInterface $reAuthService = null
+        private ?ReAuthenticationServiceInterface $reAuthService = null,
     ) {
-        $this->passwordRepository = EnginePresentationWiringFactory::resolveRecordPasswordRepository($repoOrPdo);
-        $this->compromisedValidator = $compromisedValidator
-            ?? EnginePresentationWiringFactory::createHibpValidator($repoOrPdo);
+        $this->passwordService = RecordPasswordApplicationService::fromWiring(
+            $repoOrPdo,
+            $compromisedValidator,
+            $auditRepo,
+            $targetInspector
+        );
         $this->validationService = $validationService ?? new RequestValidationService();
-        $this->targetInspector = $targetInspector
-            ?? EnginePresentationWiringFactory::resolveUserPasswordTargetInspector($repoOrPdo);
-        $this->lockoutManager = EnginePresentationWiringFactory::resolveAccountLockoutManager($repoOrPdo);
         $this->authPolicy = new RecordPasswordAuthorizationPolicy(
             $permissionGuard,
-            $this->passwordRepository,
+            $this->passwordService->getPasswordRepository(),
             $this->session,
             $reAuthService
         );
@@ -79,7 +71,7 @@ final readonly class RecordPasswordApiController
         ServerRequestInterface $request,
         string $module,
         int $id,
-        PermissionContext $context
+        PermissionContext $context,
     ): ResponseInterface {
         $resolved = $this->resolveAuthorizedTargetModule($request, $module, $id, $context, true);
 
@@ -92,15 +84,15 @@ final readonly class RecordPasswordApiController
         ServerRequestInterface $request,
         string $effectiveModule,
         int $id,
-        PermissionContext $context
+        PermissionContext $context,
     ): ResponseInterface {
         $valResult = $this->validationService->validateRequest($request, ChangeRecordPasswordDto::class);
         /** @var ChangeRecordPasswordDto $dto */
         $dto = $valResult->dto ?? new ChangeRecordPasswordDto();
 
-        $validationError = $this->validatePasswordPolicy($dto->newPassword, $dto->confirmPassword);
+        $validationError = $this->passwordService->validatePasswordPolicy($dto->newPassword, $dto->confirmPassword);
         if ($validationError !== null) {
-            $hibpMeta = $this->resolveHibpIntegrationMetadata();
+            $hibpMeta = $this->passwordService->resolveHibpIntegrationMetadata();
             return $this->jsonResponse([
                 'error'          => $validationError,
                 'compromised'    => str_contains($validationError, 'data breach'),
@@ -121,30 +113,31 @@ final readonly class RecordPasswordApiController
         string $effectiveModule,
         int $id,
         PermissionContext $context,
-        ChangeRecordPasswordDto $dto
+        ChangeRecordPasswordDto $dto,
     ): ?ResponseInterface {
-        if ($this->passwordRepository === null) {
+        if (!$this->passwordService->hasPasswordRepository()) {
             return $this->jsonResponse(['error' => 'Database connection unavailable.'], 500);
         }
         $actorId = max(0, $context->actorUserId);
-        $identifier = 'actor:' . $actorId;
-        if ($actorId > 0 && $this->lockoutManager?->checkActiveLockout($identifier, $actorId) !== null) {
+        if ($this->passwordService->isActorLockedOut($actorId)) {
             return $this->jsonResponse([
                 'error' => 'Account is temporarily locked due to multiple failed password attempts.',
             ], 423);
         }
         $isSelf = $this->authPolicy->isSelfTarget($effectiveModule, $id, $context);
         $verified = $isSelf
-            ? ($dto->currentPassword !== ''
-                && $this->passwordRepository->verifyCurrentPassword($effectiveModule, $id, $dto->currentPassword))
+            ? $this->passwordService->verifySelfCurrentPassword($effectiveModule, $id, $dto->currentPassword)
             : $this->authPolicy->verifyOperatorCredentials($context, $dto->currentPassword, $dto->mfaCode);
         $shouldRecordFailure = $isSelf
             || $this->session === null
             || !$this->reAuthService instanceof ReAuthenticationService;
         if (!$verified && $shouldRecordFailure && $actorId > 0 && $dto->currentPassword !== '') {
-            $ip = \App\Core\Security\Http\ClientIpResolver::fromEnvironment()->resolve($request);
-            $this->lockoutManager?->logAndEvaluateFailedPasswordCheck(
-                $identifier, $ip, $request->getHeaderLine('User-Agent'), $actorId, $context->actorTierId
+            $ip = ClientIpResolver::fromEnvironment()->resolve($request);
+            $this->passwordService->recordFailedPasswordCheck(
+                $actorId,
+                $ip,
+                $request->getHeaderLine('User-Agent'),
+                $context->actorTierId
             );
         }
 
@@ -160,7 +153,7 @@ final readonly class RecordPasswordApiController
         ServerRequestInterface $request,
         string $module,
         int $id,
-        PermissionContext $context
+        PermissionContext $context,
     ): ResponseInterface {
         $resolved = $this->resolveAuthorizedTargetModule($request, $module, $id, $context, false);
         if ($resolved instanceof ResponseInterface) {
@@ -172,26 +165,26 @@ final readonly class RecordPasswordApiController
         $dto = $valResult->dto ?? new ChangeRecordPasswordDto();
         $password = $dto->password !== '' ? $dto->password : $dto->newPassword;
 
-        if (mb_strlen($password, 'UTF-8') < self::MIN_PASSWORD_LENGTH) {
+        if (mb_strlen($password, 'UTF-8') < RecordPasswordApplicationService::MIN_PASSWORD_LENGTH) {
             return $this->jsonResponse([
                 'valid'       => false,
                 'compromised' => false,
                 'error'       => sprintf(
                     'Password must be at least %d characters long according to security standards.',
-                    self::MIN_PASSWORD_LENGTH
+                    RecordPasswordApplicationService::MIN_PASSWORD_LENGTH
                 ),
             ], 422);
         }
 
-        $isCompromised = $this->compromisedValidator->isCompromised($password);
+        $isCompromised = $this->passwordService->isCompromised($password);
 
         return $this->jsonResponse([
             'valid'       => !$isCompromised,
             'compromised' => $isCompromised,
-            'integration' => $this->resolveHibpIntegrationMetadata(),
+            'integration' => $this->passwordService->resolveHibpIntegrationMetadata(),
             'message'     => $isCompromised
-                ? 'The chosen password has appeared in a data breach. ' .
-                  'In accordance with OWASP ASVS and NIST SP 800-63B, please choose a different password.'
+                ? 'The chosen password has appeared in a data breach. '
+                    . 'In accordance with OWASP ASVS and NIST SP 800-63B, please choose a different password.'
                 : 'Password is secure and has not been detected in known data breaches (Have I Been Pwned).',
         ], 200);
     }
@@ -201,7 +194,7 @@ final readonly class RecordPasswordApiController
         string $module,
         int $id,
         PermissionContext $context,
-        bool $isMutation
+        bool $isMutation,
     ): string|ResponseInterface {
         try {
             $effectiveModule = $this->authPolicy->resolveEffectiveTargetModule($request, $module, $context);
@@ -216,7 +209,7 @@ final readonly class RecordPasswordApiController
         string $module,
         int $id,
         PermissionContext $context,
-        bool $isMutation
+        bool $isMutation,
     ): ?ResponseInterface {
         $isSupported = in_array($module, RecordPasswordAuthorizationPolicy::SUPPORTED_MODULES, true);
         if ($context->actorUserId <= 0 || !$isSupported) {
@@ -232,92 +225,36 @@ final readonly class RecordPasswordApiController
         }
 
         $targetTier = $this->authPolicy->resolveTargetTier($module);
-        $target = $this->targetInspector?->inspectTarget($targetTier, $id);
+        $target = $this->passwordService->inspectTarget($targetTier, $id);
         $error = $this->authPolicy->checkAuthorization($module, $id, $context, $target)
             ?? ($isMutation ? $this->authPolicy->checkAccountMutationPolicy($targetTier, $id, $target) : null);
 
         return $error !== null ? $this->jsonResponse(['error' => $error], 403) : null;
     }
 
-    private function validatePasswordPolicy(string $newPassword, string $confirmPassword): ?string
-    {
-        $length = mb_strlen($newPassword, 'UTF-8');
-
-        return match (true) {
-            $newPassword === '' || $confirmPassword === '' => 'All password fields are required.',
-            $length < self::MIN_PASSWORD_LENGTH => sprintf(
-                'Password must be at least %d characters long according to security standards.',
-                self::MIN_PASSWORD_LENGTH
-            ),
-            $length > self::MAX_PASSWORD_LENGTH => sprintf(
-                'Password cannot exceed %d characters.',
-                self::MAX_PASSWORD_LENGTH
-            ),
-            $newPassword !== $confirmPassword => 'New password and confirmation do not match.',
-            $this->compromisedValidator->isCompromised($newPassword)
-                => 'The chosen password has appeared in a data breach. Please choose a different password.',
-            default => null,
-        };
-    }
-
-    /** @return array{id: int|null, name: string, url: string} */
-    private function resolveHibpIntegrationMetadata(): array
-    {
-        return $this->targetInspector?->resolveHibpIntegrationMetadata() ?? [
-            'id'   => null,
-            'name' => 'Have I Been Pwned - Pwned Passwords',
-            'url'  => '/automation/integrations',
-        ];
-    }
-
     private function performDatabasePasswordUpdate(
         string $module,
         int $id,
         string $newPassword,
-        PermissionContext $context
+        PermissionContext $context,
     ): ResponseInterface {
-        $hash = PasswordTimingEqualizer::hash($newPassword);
         $isSelf = $this->authPolicy->isSelfTarget($module, $id, $context);
-        $retainSessionToken = ($isSelf && $this->session !== null && $this->session->getId() !== '')
-            ? $this->session->getId()
-            : null;
-
         try {
-            if (
-                $this->passwordRepository === null
-                || !$this->passwordRepository->updatePassword($module, $id, $hash, $retainSessionToken)
-            ) {
+            if (!$this->passwordService->updatePasswordAndAudit(
+                $module,
+                $id,
+                $newPassword,
+                $isSelf,
+                $this->session,
+                $context
+            )) {
                 return $this->jsonResponse(['error' => 'Record not found.'], 404);
             }
-            if ($isSelf && $this->session !== null) {
-                $this->session->regenerateId();
-                $this->session->set('password_fingerprint', hash('sha256', $hash));
-            }
-            $this->auditPasswordChange($module, $id, $context);
 
             return $this->jsonResponse(['success' => true, 'message' => 'Password updated successfully.'], 200);
         } catch (Exception $e) {
             return $this->jsonResponse(['error' => DatabaseErrorSanitizer::sanitizeServerException($e)], 500);
         }
-    }
-
-    private function auditPasswordChange(string $module, int $id, PermissionContext $context): void
-    {
-        if ($this->auditRepo !== null) {
-            try {
-                $this->auditRepo->logUpdate(
-                    $module,
-                    $id,
-                    ['password_hash' => ['old' => '(previous)', 'new' => '(updated)']],
-                    $context
-                );
-                return;
-            } catch (Exception $e) {
-                error_log('Audit repository logging failed: ' . $e->getMessage());
-            }
-        }
-
-        $this->passwordRepository?->logPasswordAudit($module, $id, $context);
     }
 
     /** @param array<string, mixed> $payload */

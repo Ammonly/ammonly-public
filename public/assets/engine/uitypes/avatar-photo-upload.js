@@ -15,9 +15,7 @@
     let activeContextProvider = null;
 
     function resolveTierApiPrefix() {
-        const raw = typeof globalThis.AmmonlyUtils?.resolveBasePath === "function"
-            ? globalThis.AmmonlyUtils.resolveBasePath()
-            : (document.body?.dataset?.basePath ?? "");
+        const raw = globalThis.AmmonlyUtils.resolveBasePath();
         const trimmed = String(raw ?? "").trim();
         const cleanBase = SQL_PREFIX_RE.test(trimmed) ? "" : trimmed;
         const slug = cleanBase.split("/").filter(Boolean).join("/");
@@ -167,19 +165,14 @@
     }
 
     function uploadPhotoToServer(file, btnEl) {
-        const origText = btnEl.innerHTML;
-        btnEl.disabled = true;
-        btnEl.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span> ${__t("Uploading...")}`;
+        const dom = globalThis.AmmonlyDom;
+        dom.setButtonBusy(btnEl, __t("Uploading..."));
 
         const formData = new FormData();
         formData.append("photo", file);
         const uploadUrl = buildUploadTarget(formData);
 
-        const csrfToken = globalThis.AmmonlyApiClient?.getCsrfToken?.()
-            || document.querySelector('meta[name="csrf-token"]')?.getAttribute?.("content")
-            || document.querySelector('meta[name="csrf-token"]')?.content
-            || document.querySelector('input[name="_csrf"]')?.value
-            || "";
+        const csrfToken = globalThis.AmmonlyApiClient?.getCsrfToken?.() || "";
         const headers = csrfToken ? { "X-CSRF-Token": csrfToken } : {};
 
         globalThis.AmmonlyApiClient.raw(uploadUrl, {
@@ -190,8 +183,7 @@
         })
             .then((res) => res.json().then((data) => ({ ok: res.ok, status: res.status, data })))
             .then(({ ok, status, data }) => {
-                btnEl.disabled = false;
-                btnEl.innerHTML = origText;
+                dom.restoreButton(btnEl);
                 const uploadedUrl = data?.data?.avatar_url || data?.avatar_url;
                 if (ok && uploadedUrl) {
                     resetUploadState();
@@ -206,8 +198,7 @@
                 }
             })
             .catch((err) => {
-                btnEl.disabled = false;
-                btnEl.innerHTML = origText;
+                dom.restoreButton(btnEl);
                 console.error("[AvatarPhotoUpload] Upload error", err);
                 (globalThis.AmmonlyUtils?.showToast || globalThis.showToast)?.(
                     "danger",

@@ -324,7 +324,7 @@ if ($persisted !== true) {
             <p class="text-secondary mb-3">
                 Your response has been successfully recorded and processed by the system.
             </p>
-            <div class="small text-muted">You can now safely close this browser tab.</div>
+            <div class="small text-body-secondary">You can now safely close this browser tab.</div>
         </main>
     </div>
 </body>

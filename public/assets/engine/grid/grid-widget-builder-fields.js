@@ -17,12 +17,15 @@
         else n.textContent = "";
     }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    function withTierParam(url) {
-        return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(url) : url;
+    const withTierParam = (url) => globalThis.AmmonlyUtils.prefixPath(url);
+    const escapeHtml = (v) => globalThis.AmmonlyUtils.escapeHtml(v);
+    function resetSelectWithPlaceholder(selectEl, labelText) {
+        clearDomNode(selectEl);
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = labelText;
+        selectEl.appendChild(opt);
     }
-    const escapeHtml = (v) => String(v ?? "")
-        .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
     let cachedFieldsData = null;
 
     /**
@@ -43,7 +46,7 @@
             if (!json.status || !Array.isArray(json.data.sources)) return;
 
             const desiredMod = preselectedModule && preselectedModule !== "dashboard" ? preselectedModule : "";
-            selectEl.innerHTML = '<option value="">' + __t("-- Select source module --") + '</option>';
+            resetSelectWithPlaceholder(selectEl, __t("-- Select source module --"));
             json.data.sources.forEach((src) => {
                 const opt = document.createElement("option");
                 opt.value = src.name;
@@ -133,7 +136,7 @@
         if (!filterSelect) {
             return;
         }
-        filterSelect.innerHTML = '<option value="">' + __t("All records (unfiltered)") + '</option>';
+        resetSelectWithPlaceholder(filterSelect, __t("All records (unfiltered)"));
         for (const f of (filters || [])) {
             const opt = document.createElement("option");
             opt.value = f.id;
@@ -168,7 +171,7 @@
             appendGroupingFieldOptions(groupSelect, data, true);
         }
         if (splitSelect) {
-            splitSelect.innerHTML = '<option value="">' + __t("-- Select series field --") + '</option>';
+            resetSelectWithPlaceholder(splitSelect, __t("-- Select series field --"));
             appendGroupingFieldOptions(splitSelect, data, false);
         }
     }
@@ -238,17 +241,18 @@
         clearDomNode(combineContainer);
         const filterList = filters || [];
         if (filterList.length === 0) {
-            combineContainer.innerHTML = '<span class="text-muted small">' + __t("No filters in this module.") +
-                '</span>';
+            globalThis.AmmonlyDom.setChildren(combineContainer, [
+                globalThis.AmmonlyDom.el("span", "text-muted small", [__t("No filters in this module.")]),
+            ]);
             return;
         }
         for (const f of filterList) {
             const wrap = document.createElement("label");
             wrap.className = "form-check form-check-inline m-0";
-            wrap.innerHTML = `
+            globalThis.AmmonlyDom.setSanitizedHtml(wrap, `
                 <input type="checkbox" class="form-check-input check-combine-filter" value="${escapeHtml(f.id)}">
                 <span class="form-check-label small">${escapeHtml(f.label)}</span>
-            `;
+            `);
             wrap.querySelector("input")?.addEventListener("change", () => {
                 root.AmmonlyWidgetBuilderPreview?.triggerLivePreview();
             });
@@ -266,7 +270,7 @@
             const col = document.createElement("div");
             const k = f.key || f.name;
             col.className = "col-6 col-md-4";
-            col.innerHTML = `
+            globalThis.AmmonlyDom.setSanitizedHtml(col, `
                 <label class="form-check m-0">
                     <input type="checkbox"
                            class="form-check-input check-list-column"
@@ -276,7 +280,7 @@
                         ${escapeHtml(f.label)}
                     </span>
                 </label>
-            `;
+            `);
             columnsContainer.appendChild(col);
         });
     }
@@ -284,7 +288,7 @@
     function populateGeoSourceDropdown(geoSourceSelect, geoSourceHint, geoSources) {
         clearDomNode(geoSourceSelect);
         if (geoSources.length === 0) {
-            geoSourceSelect.innerHTML = '<option value="">' + __t("-- No geo sources in this module --") + '</option>';
+            resetSelectWithPlaceholder(geoSourceSelect, __t("-- No geo sources in this module --"));
             if (geoSourceHint) {
                 geoSourceHint.textContent =
                     __t("Neither this module nor its related modules have GPS coordinates.");
@@ -317,7 +321,7 @@
         }
 
         if (mapTitleSelect) {
-            mapTitleSelect.innerHTML = '<option value="">' + __t("-- Default record name field --") + '</option>';
+            resetSelectWithPlaceholder(mapTitleSelect, __t("-- Default record name field --"));
             for (const f of (data.categorical_fields || [])) {
                 const opt = document.createElement("option");
                 const k = f.key || f.name;

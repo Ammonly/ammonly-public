@@ -102,7 +102,7 @@
         const fieldLabel = ctx.columnLabels?.[ctx.key] || ctx.key;
         editBtn.title = `Edit ${fieldLabel}`;
         editBtn.setAttribute("aria-label", `Edit ${fieldLabel} for record #${ctx.record.id}`);
-        editBtn.innerHTML = '<i class="bi bi-pencil-fill" aria-hidden="true"></i>';
+        globalThis.AmmonlyDom.setChildren(editBtn, [globalThis.AmmonlyDom.icon("bi bi-pencil-fill")]);
 
         wrapper.appendChild(valBox);
         wrapper.appendChild(editBtn);

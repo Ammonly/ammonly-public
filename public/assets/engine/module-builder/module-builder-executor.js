@@ -32,6 +32,7 @@
     }
 
     function resetCreationSteps() {
+        const dom = globalThis.AmmonlyDom;
         for (let i = 1; i <= 5; i++) {
             const stepEl = document.getElementById(`step-status-${i}`);
             if (stepEl) {
@@ -39,7 +40,7 @@
                 const badge = stepEl.querySelector(".status-badge");
                 if (icon) {
                     icon.className = "creation-step-icon pending";
-                    icon.innerHTML = `<i class="bi bi-${i}-circle"></i>`;
+                    dom.setChildren(icon, [dom.icon(`bi bi-${i}-circle`)]);
                 }
                 if (badge) {
                     badge.className = "badge bg-secondary-subtle text-secondary small status-badge";
@@ -50,13 +51,16 @@
     }
 
     function setStepActive(stepIdx) {
+        const dom = globalThis.AmmonlyDom;
         const stepEl = document.getElementById(`step-status-${stepIdx}`);
         if (stepEl) {
             const icon = stepEl.querySelector(".creation-step-icon");
             const badge = stepEl.querySelector(".status-badge");
             if (icon) {
                 icon.className = "creation-step-icon in-progress";
-                icon.innerHTML = '<span class="spinner-border spinner-border-sm" role="status"></span>';
+                dom.setChildren(icon, [
+                    dom.el("span", { className: "spinner-border spinner-border-sm", role: "status" }),
+                ]);
             }
             if (badge) {
                 badge.className = "badge bg-primary-subtle text-primary small status-badge";
@@ -66,13 +70,14 @@
     }
 
     function setStepCompleted(stepIdx) {
+        const dom = globalThis.AmmonlyDom;
         const stepEl = document.getElementById(`step-status-${stepIdx}`);
         if (stepEl) {
             const icon = stepEl.querySelector(".creation-step-icon");
             const badge = stepEl.querySelector(".status-badge");
             if (icon) {
                 icon.className = "creation-step-icon completed";
-                icon.innerHTML = '<i class="bi bi-check-lg text-white"></i>';
+                dom.setChildren(icon, [dom.icon("bi bi-check-lg text-white")]);
             }
             if (badge) {
                 badge.className = "badge bg-success-subtle text-success small status-badge";

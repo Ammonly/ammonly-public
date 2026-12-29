@@ -9,6 +9,7 @@ namespace App\Core\Template\Application\Service\Renderer;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Format\Application\Service\QrCodeGeneratorService;
+use App\Core\Settings\Application\Service\DefaultCurrencyResolver;
 use App\Core\Tier\Application\Service\AppUrlResolver;
 use App\Shared\Http\SafeUriParser;
 
@@ -74,7 +75,7 @@ final readonly class TemplateCodeRenderer
         string $recipient,
         float|int|string $amount,
         string $title,
-        string $currency = 'PLN'
+        string $currency = ''
     ): string {
         $cleanAccount = preg_replace('/[^0-9A-Za-z]/', '', $account) ?? '';
         $amountFloat = is_numeric($amount) ? (float)$amount : 0.0;
@@ -170,11 +171,16 @@ final readonly class TemplateCodeRenderer
 
     private function formatCurrency(float|int|string|null $amount, string $currency): string
     {
+        $effectiveCurrency = trim($currency) !== ''
+            ? trim($currency)
+            : DefaultCurrencyResolver::resolveBootstrapDefault('');
         if ($this->currencyFormatter !== null) {
-            return ($this->currencyFormatter)($amount, $currency);
+            return ($this->currencyFormatter)($amount, $effectiveCurrency);
         }
 
-        $val = is_numeric($amount) ? (float)$amount : 0.0;
-        return number_format($val, 2, ',', ' ') . ' ' . $currency;
+        $val = is_numeric($amount) ? (float) $amount : 0.0;
+        $formatted = number_format($val, 2, ',', ' ');
+
+        return $effectiveCurrency !== '' ? ($formatted . ' ' . $effectiveCurrency) : $formatted;
     }
 }

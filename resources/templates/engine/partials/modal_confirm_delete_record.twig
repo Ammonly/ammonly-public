@@ -1,0 +1,148 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/modal_confirm_delete_record.twig
+  @description Shared confirmation modal for record deletion (Move to Trash / Permanent Delete)
+               displaying structured record identity and key authorized field attributes.
+#}
+{% types {
+    module?: 'object|null',
+    record?: 'iterable',
+    record_id?: 'int|string|null',
+    record_title?: 'string|null',
+    fields?: 'iterable'
+} %}
+{% set mod_obj = module|default(null) %}
+{% set mod_name = mod_obj ? (mod_obj.name|default('')) : '' %}
+{% set mod_raw_label = mod_obj ? (mod_obj.label|default(mod_name)) : '' %}
+{% set mod_label = mod_raw_label != '' ? (mod_raw_label|trans('module')|default(mod_raw_label)) : '' %}
+{% set mod_icon = mod_obj ? (mod_obj.iconClass|default('bi bi-box-seam')) : 'bi bi-box-seam' %}
+{% set rec_map = record|default({}) %}
+{% set rec_id = record_id|default(null) %}
+{% set has_initial_record = rec_id is not null and (rec_id ~ '') != '' %}
+{% set raw_lifecycle = rec_map.special_access ?? rec_map.record_status ?? 1 %}
+{% set is_in_trash = (raw_lifecycle ~ '') == '3' %}
+{% set resolved_title = (record_title|default('')|trim != '')
+    ? (record_title|trim)
+    : (has_initial_record ? ('#' ~ rec_id) : '') %}
+{% set modal_hdr_title = is_in_trash
+    ? ('confirm_delete_permanent_title'|trans('action')|default('Confirm permanent record deletion'))
+    : ('confirm_delete_title'|trans('action')|default('Confirm record deletion')) %}
+{% set modal_prompt = is_in_trash
+    ? ('confirm_delete_permanent_prompt'|trans('action')
+        |default('Are you sure you want to permanently delete this record? This operation cannot be undone.'))
+    : ('confirm_delete_prompt'|trans('action')
+        |default('Are you sure you want to move this record to trash?')) %}
+{% set submit_lbl = is_in_trash
+    ? ('delete_permanently'|trans('action')|default('Delete permanently'))
+    : ('move_to_trash'|trans('action')|default('Move to trash')) %}
+
+{% embed 'shared/components/modal.twig' with {
+    id: 'confirm-delete-record-modal',
+    title: modal_hdr_title,
+    title_id: 'confirm-delete-record-modal-title',
+    title_span_id: 'confirm-delete-record-modal-title-text',
+    icon: 'bi-exclamation-triangle-fill',
+    icon_color: 'danger',
+    header_variant: 'danger',
+    body_class: 'py-3 px-4',
+    save_id: 'btn-confirm-delete-record-submit',
+    save_variant: 'danger',
+    save_icon: is_in_trash ? 'bi-trash-fill' : 'bi-trash',
+    save_label: submit_lbl,
+    cancel_label: 'cancel'|trans('action')|default('Cancel')
+} only %}
+    {% block body %}
+        <p class="mb-2 text-body" id="confirm-delete-record-modal-text">
+            {{- modal_prompt -}}
+        </p>
+        <div class="p-3 rounded-2 bg-body-tertiary border border-secondary-subtle mt-2{{
+                 has_initial_record ? '' : ' d-none' }}"
+             id="confirm-delete-record-summary"
+             data-module-name="{{ mod_name|e('html_attr') }}"
+             data-module-label="{{ mod_label|e('html_attr') }}"
+             data-module-icon="{{ mod_icon|e('html_attr') }}">
+            {% if has_initial_record %}
+                <div class="hstack justify-content-between align-items-center flex-wrap gap-2">
+                    {% if mod_label != '' %}
+                        <span class="badge bg-secondary-subtle text-secondary-emphasis
+                                     border border-secondary-subtle hstack gap-1">
+                            <i class="{{ mod_icon|e('html_attr') }}" aria-hidden="true"></i>
+                            <span>{{ mod_label }}</span>
+                        </span>
+                    {% endif %}
+                    <div class="hstack gap-1 ms-auto">
+                        {% if is_in_trash %}
+                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+                                {{- 'record_in_trash'|trans('action')|default('In trash') -}}
+                            </span>
+                        {% endif %}
+                        <span class="badge bg-danger-subtle text-danger-emphasis
+                                     border border-danger-subtle font-monospace">
+                            ID: #{{ rec_id }}
+                        </span>
+                    </div>
+                </div>
+                <div class="fw-semibold text-body mt-2 text-break">
+                    {{- resolved_title -}}
+                </div>
+
+                {% set skip_keys = [
+                    'id', 'special_access', 'record_status', 'is_system',
+                    'is_favorite', 'is_pinned', 'avatar', 'avatar_url', 'logo', 'logo_url'
+                ] %}
+                {% set skip_uitypes = [
+                    'password', 'password_creator', 'rich_text', 'html_editor',
+                    'code_editor', 'json_editor', 'avatar_picker', 'logo_thumbnail'
+                ] %}
+                {% set shown_count = 0 %}
+                {% for f in fields|default([]) %}
+                    {% set fk = f.fieldKey|default('') %}
+                    {% set ui = f.uitypeName|default('') %}
+                    {% set is_secret = ('password' in fk) or ('secret' in fk) or ('token' in fk)
+                        or ('hash' in fk) or ('api_key' in fk) or ('private_key' in fk)
+                        or f.isEncrypted|default(false) %}
+                    {% if shown_count < 5
+                        and fk != ''
+                        and fk not in skip_keys
+                        and ui not in skip_uitypes
+                        and not is_secret
+                        and (mod_name == '' or can_field(mod_name, fk, 'read')) %}
+                        {% set raw_disp = rec_map[fk ~ '_display'] ?? rec_map[fk ~ '_label'] ?? rec_map[fk] ?? null %}
+                        {% if raw_disp is not iterable
+                            and raw_disp is not same as(null)
+                            and raw_disp is not same as(false) %}
+                            {% set disp_txt = (raw_disp is same as(true)
+                                ? ('yes'|trans('app')|default('Yes'))
+                                : (raw_disp ~ ''))|trim %}
+                            {% if disp_txt != ''
+                                and disp_txt != '-'
+                                and disp_txt != '—'
+                                and disp_txt != resolved_title
+                                and disp_txt|length <= 160
+                                and not (disp_txt starts with '<')
+                                and not (disp_txt starts with '{')
+                                and not (disp_txt starts with '[') %}
+                                {% if shown_count == 0 %}
+                                    <div class="vstack gap-1 mt-2 pt-2 border-top border-secondary-subtle">
+                                {% endif %}
+                                <div class="d-flex justify-content-between align-items-baseline gap-3 small">
+                                    <span class="text-body-secondary flex-shrink-0">
+                                        {{- f.label|trans('field')|default(f.label) -}}:
+                                    </span>
+                                    <span class="text-body fw-medium text-end text-break">
+                                        {{- disp_txt -}}
+                                    </span>
+                                </div>
+                                {% set shown_count = shown_count + 1 %}
+                            {% endif %}
+                        {% endif %}
+                    {% endif %}
+                {% endfor %}
+                {% if shown_count > 0 %}
+                    </div>
+                {% endif %}
+            {% endif %}
+        </div>
+    {% endblock %}
+{% endembed %}

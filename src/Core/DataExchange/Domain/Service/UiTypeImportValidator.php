@@ -11,13 +11,10 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Domain\Contract\FieldPatternEvaluatorInterface;
 use App\Core\Engine\Domain\Contract\UiTypeImportValidatorLookupInterface;
 use App\Core\Engine\Domain\Model\FieldMetadata;
+use App\Core\Engine\Domain\Model\UiTypeId;
 use App\Shared\Domain\Validation\PhoneNumberParserService;
 
-/**
- * Strict validator and normalizer enforcing UiType contracts and data integrity during imports.
- *
- * @package App\Core\DataExchange\Domain\Service
- */
+/** Strict validator and normalizer enforcing UiType contracts and data integrity during imports. */
 final readonly class UiTypeImportValidator
 {
     private const int DEFAULT_STRING_MAX_LENGTH = 255;
@@ -39,13 +36,7 @@ final readonly class UiTypeImportValidator
         $this->dateNormalizer = $dateNormalizer ?? new ImportDateNormalizer();
     }
 
-    /**
-     * Validates and normalizes raw input value according to field UiType specifications.
-     *
-     * @param mixed         $rawValue Incoming raw value from CSV/XLSX.
-     * @param FieldMetadata $field    Target field metadata contract.
-     * @return array{valid: bool, value: mixed, error: string|null} Validation result tuple.
-     */
+    /** @return array{valid: bool, value: mixed, error: string|null} */
     public function validateAndNormalize(mixed $rawValue, FieldMetadata $field): array
     {
         $stringVal = is_scalar($rawValue) ? trim((string) $rawValue) : '';
@@ -66,20 +57,26 @@ final readonly class UiTypeImportValidator
 
         return $registeredValidator !== null
             ? $registeredValidator->validateAndNormalize($stringVal, $field)
-            : match ($field->uitypeName) {
-            'email_input'                      => $this->validateEmail($stringVal, $field),
-            'phone_input'                      => $this->validatePhone($stringVal, $field),
-            'url_input'                        => $this->validateUrl($stringVal, $field),
-            'integer_number', 'user_reference' => $this->validateInteger($stringVal, $field),
-            'bigint_number'                    => $this->validateBigInteger($stringVal, $field),
-            'currency_amount', 'currency_input', 'decimal_number' =>
-                $this->validateDecimal($stringVal, $field),
-            'date_picker'                      => $this->dateNormalizer->validateDate($stringVal, $field),
-            'datetime_picker'                  => $this->dateNormalizer->validateDateTime($stringVal, $field),
-            'boolean_toggle'                   => $this->validateBoolean($stringVal, $field),
-            'single_select', 'picklist'        => $this->validatePicklist($stringVal, $field),
-            'multi_select', '6015'             => $this->validateMultiPicklist($stringVal, $field),
-            default                            => $this->validateString($stringVal, $field),
+            : $this->dispatchBuiltInValidation($stringVal, $field);
+    }
+
+    /** @return array{valid: bool, value: mixed, error: string|null} */
+    private function dispatchBuiltInValidation(string $stringVal, FieldMetadata $field): array
+    {
+        return match (UiTypeId::tryFromSlugOrCode($field->uitypeName)) {
+            UiTypeId::EmailInput                             => $this->validateEmail($stringVal, $field),
+            UiTypeId::PhoneInput                             => $this->validatePhone($stringVal, $field),
+            UiTypeId::UrlInput                               => $this->validateUrl($stringVal, $field),
+            UiTypeId::IntegerNumber, UiTypeId::UserReference => $this->validateInteger($stringVal, $field),
+            UiTypeId::BigIntNumber                           => $this->validateBigInteger($stringVal, $field),
+            UiTypeId::CurrencyAmount, UiTypeId::DecimalNumber => $this->validateDecimal($stringVal, $field),
+            UiTypeId::DatePicker                             => $this->dateNormalizer->validateDate($stringVal, $field),
+            UiTypeId::DateTimePicker                         =>
+                $this->dateNormalizer->validateDateTime($stringVal, $field),
+            UiTypeId::BooleanToggle                          => $this->validateBoolean($stringVal, $field),
+            UiTypeId::SingleSelect                           => $this->validatePicklist($stringVal, $field),
+            UiTypeId::MultiSelect                            => $this->validateMultiPicklist($stringVal, $field),
+            default                                          => $this->validateString($stringVal, $field),
         };
     }
 
@@ -224,11 +221,12 @@ final readonly class UiTypeImportValidator
     /** @return array{valid: bool, value: mixed, error: string|null} */
     private function validateDecimal(string $value, FieldMetadata $field): array
     {
-        $clean = str_replace(
-            [' ', self::NBSP, "z\u{0142}", 'PLN', '$', '€', 'EUR', '£', 'GBP', 'CHF', '%'],
+        $stripped = (string) preg_replace(
+            '/(?:^\s*(?:[A-Z]{3}|\p{Sc})\s*|\s*(?:[A-Z]{3}|\p{Sc}|z\x{0142})\s*$)/u',
             '',
             $value
         );
+        $clean = str_replace([' ', self::NBSP, '%'], '', $stripped);
 
         if (preg_match('/^-?\d{1,3}(\.\d{3})+,\d+$/', $clean) === 1) {
             $clean = str_replace('.', '', $clean);
@@ -366,16 +364,12 @@ final readonly class UiTypeImportValidator
 
         $actualLen = mb_strlen($clean);
         if ($actualLen > $maxLen) {
-            return [
-                'valid' => false,
-                'value' => null,
-                'error' => sprintf(
-                    "Value in '%s' exceeds maximum length (%d chars, max is %d).",
-                    $field->label,
-                    $actualLen,
-                    $maxLen
-                ),
-            ];
+            $err = sprintf(
+                "Value in '%s' exceeds maximum length (%d chars, max is %d).",
+                $field->label, $actualLen, $maxLen
+            );
+
+            return ['valid' => false, 'value' => null, 'error' => $err];
         }
 
         return ['valid' => true, 'value' => $clean, 'error' => null];

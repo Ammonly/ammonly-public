@@ -83,7 +83,8 @@ final readonly class TierTopologyService
 
         return array_values(array_filter(
             $all,
-            static fn(TierTopologyDto $dto): bool => $dto->tierId !== 1 && !$dto->isActive
+            static fn(TierTopologyDto $dto): bool =>
+                !(AppTier::tryFromTierId($dto->tierId)?->isControlPlane() ?? false) && !$dto->isActive
         ));
     }
 

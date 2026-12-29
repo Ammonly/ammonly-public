@@ -19,8 +19,8 @@ use App\Core\Engine\Application\Service\SharedEmailsAutocompleteService;
 use App\Core\Engine\Presentation\Api\SharedEmailsAutocompleteApiController;
 use App\Core\Sharing\Application\Service\SharingFieldPolicyService;
 use App\Core\Sharing\Presentation\Api\SharingPolicyApiController;
-use App\Modules\User\Infrastructure\Repository\SqlUserRepository;
-use App\Modules\User\Infrastructure\Repository\UserIdentityRepository;
+use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserRepository;
+use App\Modules\Workspace\Start\Users\Infrastructure\Repository\UserIdentityRepository;
 use PDO;
 use Psr\Container\ContainerInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
@@ -29,6 +29,9 @@ use Yiisoft\Di\ServiceProviderInterface;
 use Yiisoft\Security\PasswordHasher;
 use Yiisoft\Session\SessionInterface;
 use Yiisoft\User\CurrentUser;
+use App\Modules\Workspace\Start\Users\Application\Service\UserMfaDeviceServiceInterface;
+use App\Modules\Workspace\Start\Users\Application\Service\UserMfaDeviceService;
+use App\Modules\Panel\Security\AccountLockouts\Infrastructure\Repository\SqlAccountLockoutRepository;
 
 /**
  * SecurityServiceProvider.
@@ -140,18 +143,18 @@ final class SecurityServiceProvider implements ServiceProviderInterface
         SqlUserRepository $userRepo,
     ): \App\Core\Security\StepUp\ReAuthenticationServiceInterface {
         $mfaSvc = null;
-        if ($c->has(\App\Modules\User\Application\Service\UserMfaDeviceServiceInterface::class)) {
-            $mfaSvc = $c->get(\App\Modules\User\Application\Service\UserMfaDeviceServiceInterface::class);
+        if ($c->has(\App\Modules\Workspace\Start\Users\Application\Service\UserMfaDeviceServiceInterface::class)) {
+            $mfaSvc = $c->get(UserMfaDeviceServiceInterface::class);
         } elseif ($c->has(PDO::class)) {
-            $mfaSvc = new \App\Modules\User\Application\Service\UserMfaDeviceService($c->get(PDO::class), $userRepo);
+            $mfaSvc = new UserMfaDeviceService($c->get(PDO::class), $userRepo);
         }
-        $lockout = $c->has(\App\Modules\Security\Application\Service\AccountLockoutManager::class)
-            ? $c->get(\App\Modules\Security\Application\Service\AccountLockoutManager::class)
+        $lockout = $c->has(\App\Modules\Panel\Security\AccountLockouts\Application\Service\AccountLockoutManager::class)
+            ? $c->get(\App\Modules\Panel\Security\AccountLockouts\Application\Service\AccountLockoutManager::class)
             : null;
         if ($lockout === null && $c->has(PDO::class)) {
             $pdo = $c->get(PDO::class);
-            $lockout = new \App\Modules\Security\Application\Service\AccountLockoutManager(
-                new \App\Modules\Security\Infrastructure\Repository\SqlAccountLockoutRepository($pdo),
+            $lockout = new \App\Modules\Panel\Security\AccountLockouts\Application\Service\AccountLockoutManager(
+                new SqlAccountLockoutRepository($pdo),
                 $userRepo,
                 new \App\Core\Settings\Infrastructure\Repository\SqlSettingsRepository($pdo)
             );

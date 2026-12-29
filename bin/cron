@@ -12,9 +12,8 @@ define('AMMONLY_APP', true);
  *
  * Executed every minute per tier via Linux Crontab:
  *   * * * * * php /var/www/ammonly/bin/cron --tier=panel >/dev/null 2>&1
- *   * * * * * php /var/www/ammonly/bin/cron --tier=helpdesk >/dev/null 2>&1
- *   * * * * * php /var/www/ammonly/bin/cron --tier=crm >/dev/null 2>&1
- *   * * * * * php /var/www/ammonly/bin/cron --tier=shop >/dev/null 2>&1
+ *   * * * * * php /var/www/ammonly/bin/cron --tier=workspace >/dev/null 2>&1
+ *   * * * * * php /var/www/ammonly/bin/cron --tier=cms >/dev/null 2>&1
  *
  * @package App\Bin
  */
@@ -29,7 +28,7 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Service\MaintenanceModeLockService;
-use App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository;
+use App\Modules\Panel\Identity\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
 use Nyholm\Psr7\Factory\Psr17Factory;
 

@@ -59,7 +59,7 @@ final readonly class AccessWebController
             return $this->forbiddenResponse();
         }
 
-        $html = $this->twig->render('@Security/index.twig', [
+        $html = $this->twig->render('@Access/index.twig', [
             'matrix'     => $this->accessManager->getModuleMatrix($scope),
             'structures' => $this->directory->getActiveStructures(),
             'users'      => $this->directory->getUsersForScope($scope),
@@ -105,7 +105,7 @@ final readonly class AccessWebController
             }
         }
 
-        $html = $this->twig->render('@Security/partials/rules_drawer.twig', [
+        $html = $this->twig->render('@Access/partials/rules_drawer.twig', [
             'module_name' => $moduleName,
             'access_id'   => $accessId ?? 1,
             'rules'       => $rules,

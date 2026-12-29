@@ -89,6 +89,6 @@ final readonly class SessionMutationCsrfGuardMiddleware implements MiddlewareInt
 
         return (int) $this->session->get('user_id', 0) > 0
             || is_array($this->session->get('user'))
-            || (int) $this->session->get('shop_customer_id', 0) > 0;
+            || (int) $this->session->get('cms_customer_id', 0) > 0;
     }
 }

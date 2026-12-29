@@ -8,14 +8,12 @@ namespace App\Core\Session\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Session\Domain\Repository\SessionSettingQueryRepositoryInterface;
+use App\Core\Session\Infrastructure\Repository\SqlSessionSettingQueryRepository;
 use App\Core\Settings\Domain\Repository\SettingsRepositoryInterface;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
-use PDOException;
 
 /**
  * Single authoritative source of truth for session idle timeout, warning lead, and absolute lifetime (#662).
@@ -26,7 +24,7 @@ use PDOException;
 final readonly class SessionLifetimePolicyResolver
 {
     public const string KEY_IDLE_TIMEOUT = 'session_idle_timeout';
-    public const string KEY_STOREFRONT_IDLE_TIMEOUT = 'shop.session_idle_timeout';
+    public const string KEY_STOREFRONT_IDLE_TIMEOUT = 'cms.session_idle_timeout';
     public const string KEY_LEGACY_LIFETIME = 'session_lifetime_seconds';
     public const string KEY_ABSOLUTE_LIFETIME = 'session_absolute_lifetime_seconds';
     public const string KEY_WARNING_LEAD = 'session_warning_lead_seconds';
@@ -40,7 +38,7 @@ final readonly class SessionLifetimePolicyResolver
     public const int MAX_WARNING_LEAD_SECONDS = 600;
 
     public static function resolveIdleTimeout(
-        ?PDO $pdo,
+        PDO|SessionSettingQueryRepositoryInterface|null $pdo,
         string $prefix,
         ?SettingsRepositoryInterface $settingsRepository = null,
     ): int {
@@ -48,29 +46,32 @@ final readonly class SessionLifetimePolicyResolver
         if ($fromRepo > 0) {
             return min(self::MAX_IDLE_TIMEOUT_SECONDS, $fromRepo);
         }
-        $fromPdo = $pdo !== null ? self::resolvePositiveIdleFromPdo($pdo, $prefix) : 0;
-        if ($fromPdo > 0) {
-            return min(self::MAX_IDLE_TIMEOUT_SECONDS, $fromPdo);
+        $fromSource = $pdo !== null ? self::resolvePositiveIdleFromSource($pdo, $prefix) : 0;
+        if ($fromSource > 0) {
+            return min(self::MAX_IDLE_TIMEOUT_SECONDS, $fromSource);
         }
 
         return min(self::MAX_IDLE_TIMEOUT_SECONDS, self::resolveBootstrapIdleDefault($prefix));
     }
 
     public static function resolveWarningLeadSeconds(
-        ?PDO $pdo,
+        PDO|SessionSettingQueryRepositoryInterface|null $pdo,
         string $prefix,
         ?int $effectiveIdleSeconds = null,
         ?SettingsRepositoryInterface $settingsRepository = null,
     ): int {
         $idle = $effectiveIdleSeconds ?? self::resolveIdleTimeout($pdo, $prefix, $settingsRepository);
         $configured = $settingsRepository?->getInt(self::KEY_WARNING_LEAD, 0) ?? 0;
-        if ($configured <= 0 && $pdo !== null) {
+        if ($configured <= 0 && $pdo instanceof PDO) {
             $configured = RuntimeSettingResolver::getInt(
                 self::KEY_WARNING_LEAD,
                 $pdo,
                 $prefix,
                 maxBound: self::MAX_WARNING_LEAD_SECONDS
             );
+        } elseif ($configured <= 0 && $pdo instanceof SessionSettingQueryRepositoryInterface) {
+            $direct = $pdo->findPositiveTierSettingInt($prefix, self::KEY_WARNING_LEAD);
+            $configured = $direct > 0 ? min(self::MAX_WARNING_LEAD_SECONDS, $direct) : 0;
         }
         $rawLead = $configured > 0
             ? $configured
@@ -81,30 +82,29 @@ final readonly class SessionLifetimePolicyResolver
     }
 
     public static function resolveAbsoluteLifetime(
-        ?PDO $pdo,
+        PDO|SessionSettingQueryRepositoryInterface|null $pdo,
         string $prefix,
         ?SettingsRepositoryInterface $settingsRepository = null,
     ): int {
         $configured = $settingsRepository?->getInt(self::KEY_ABSOLUTE_LIFETIME, 0) ?? 0;
-        if ($configured > 0) {
-            return min(self::MAX_ABSOLUTE_LIFETIME_SECONDS, $configured);
-        }
-        if ($pdo !== null) {
-            return RuntimeSettingResolver::getInt(
+        if ($configured <= 0 && $pdo instanceof PDO) {
+            $configured = RuntimeSettingResolver::getInt(
                 self::KEY_ABSOLUTE_LIFETIME,
                 $pdo,
                 $prefix,
                 maxBound: self::MAX_ABSOLUTE_LIFETIME_SECONDS
             );
+        } elseif ($configured <= 0 && $pdo instanceof SessionSettingQueryRepositoryInterface) {
+            $configured = $pdo->findPositiveTierSettingInt($prefix, self::KEY_ABSOLUTE_LIFETIME);
         }
-
-        return min(
-            self::MAX_ABSOLUTE_LIFETIME_SECONDS,
-            RuntimeSettingResolver::getBootstrapInt(
+        $effective = $configured > 0
+            ? $configured
+            : RuntimeSettingResolver::getBootstrapInt(
                 self::KEY_ABSOLUTE_LIFETIME,
                 self::DEFAULT_ABSOLUTE_LIFETIME_SECONDS
-            )
-        );
+            );
+
+        return min(self::MAX_ABSOLUTE_LIFETIME_SECONDS, $effective);
     }
 
     private static function resolvePositiveIdleFromRepo(?SettingsRepositoryInterface $repo): int
@@ -117,48 +117,25 @@ final readonly class SessionLifetimePolicyResolver
         return $idle > 0 ? $idle : $repo->getInt(self::KEY_LEGACY_LIFETIME, 0);
     }
 
-    private static function resolvePositiveIdleFromPdo(PDO $pdo, string $prefix): int
-    {
-        if (self::isStorefrontPrefix($prefix)) {
-            $directIdle = self::queryDirectTierSetting($pdo, $prefix, self::KEY_IDLE_TIMEOUT);
+    private static function resolvePositiveIdleFromSource(
+        PDO|SessionSettingQueryRepositoryInterface $source,
+        string $prefix,
+    ): int {
+        $settingQuery = $source instanceof PDO ? new SqlSessionSettingQueryRepository($source) : $source;
+        if (self::isStorefrontPrefix($prefix) || !$source instanceof PDO) {
+            $directIdle = $settingQuery->findPositiveTierSettingInt($prefix, self::KEY_IDLE_TIMEOUT);
 
             return $directIdle > 0
                 ? $directIdle
-                : self::queryDirectTierSetting($pdo, $prefix, self::KEY_LEGACY_LIFETIME);
+                : $settingQuery->findPositiveTierSettingInt($prefix, self::KEY_LEGACY_LIFETIME);
         }
-        $rawIdle = RuntimeSettingResolver::getString(self::KEY_IDLE_TIMEOUT, $pdo, $prefix, '');
+        $rawIdle = RuntimeSettingResolver::getString(self::KEY_IDLE_TIMEOUT, $source, $prefix, '');
         if (is_numeric($rawIdle) && (int) $rawIdle > 0) {
             return (int) $rawIdle;
         }
-        $rawLegacy = RuntimeSettingResolver::getString(self::KEY_LEGACY_LIFETIME, $pdo, $prefix, '');
+        $rawLegacy = RuntimeSettingResolver::getString(self::KEY_LEGACY_LIFETIME, $source, $prefix, '');
 
         return is_numeric($rawLegacy) && (int) $rawLegacy > 0 ? (int) $rawLegacy : 0;
-    }
-
-    private static function queryDirectTierSetting(PDO $pdo, string $prefix, string $key): int
-    {
-        $normPrefix = rtrim(strtolower(trim($prefix)), '_') . '_';
-        $table = SqlIdentifierValidator::assertIdentifier($normPrefix . 'core_settings_records');
-        $cols = SqlModuleCatalogReader::isRealDriver($pdo) ? SqlTableSchemaHelper::getTableColumns($pdo, $table) : [];
-        if (!isset($cols['setting_key'], $cols['setting_value'])) {
-            return 0;
-        }
-        $where = isset($cols['special_access'])
-            ? '`setting_key` = :k AND `special_access` = 1'
-            : '`setting_key` = :k';
-        try {
-            $stmt = $pdo->prepare("SELECT `setting_value` FROM `{$table}` WHERE {$where} LIMIT 1");
-            $stmt->execute([':k' => $key]);
-            $val = $stmt->fetchColumn();
-            $stmt->closeCursor();
-
-            return ($val !== false && is_numeric(trim((string) $val)) && (int) trim((string) $val) > 0)
-                ? (int) trim((string) $val)
-                : 0;
-        } catch (PDOException $e) {
-            error_log('[SessionLifetimePolicyResolver] Direct tier setting read failed: ' . $e->getMessage());
-            return 0;
-        }
     }
 
     private static function resolveBootstrapIdleDefault(string $prefix): int
@@ -177,6 +154,6 @@ final readonly class SessionLifetimePolicyResolver
     {
         $normPrefix = rtrim(strtolower(trim($prefix)), '_') . '_';
 
-        return AppTier::tryFromPrefix($normPrefix)?->isStorefront() === true;
+        return AppTier::tryFromPrefix($normPrefix)?->hasCapability('cms') === true;
     }
 }

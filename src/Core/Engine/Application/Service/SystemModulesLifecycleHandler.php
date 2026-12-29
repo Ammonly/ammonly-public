@@ -31,7 +31,7 @@ use PDO;
 final readonly class SystemModulesLifecycleHandler
 {
     private const string DEFAULT_ICON = 'bi-box-seam';
-    private const string DEFAULT_TIER = 'crm';
+    private const string DEFAULT_TIER = 'workspace';
 
     private PhysicalTableManager $tableManager;
     private ModuleSchemaPersistenceManager $schemaManager;
@@ -130,14 +130,9 @@ final readonly class SystemModulesLifecycleHandler
      */
     private function resolveTierMetadata(string $rawTier): array
     {
-        $tier = strtolower(trim($rawTier));
+        $resolved = AppTier::tryFromProfile(strtolower(trim($rawTier))) ?? AppTier::workspace();
 
-        return match ($tier) {
-            'panel'    => ['panel', 1, AppTier::panel()->prefix()],
-            'helpdesk' => ['helpdesk', 2, AppTier::helpdesk()->prefix()],
-            'shop'     => ['shop', 4, AppTier::shop()->prefix()],
-            default    => [self::DEFAULT_TIER, 3, AppTier::crm()->prefix()],
-        };
+        return [$resolved->value, $resolved->tierId(), $resolved->prefix()];
     }
 
     /** @param array<string, mixed> $data */

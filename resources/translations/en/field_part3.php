@@ -78,6 +78,8 @@ return [
     'page_link' => 'Page Link',
     'Parameter' => 'Parameter',
     'Parameters (JSON)' => 'Parameters',
+    'Parcel Locker Size' => 'Parcel Locker Size',
+    'parcel_locker_size' => 'Parcel Locker Size',
     'Parent' => 'Parent',
     'Parent Category' => 'Parent',
     'Parent Comment' => 'Parent',

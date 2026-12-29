@@ -164,4 +164,4 @@ body {
 .engine-h-36 { height: 36px; }
 .engine-min-w-140 { min-width: 140px; }
 .engine-w-210 { width: 210px; }
-.engine-z-1070 { z-index: 1070; }
+.engine-z-1070 { z-index: var(--am-z-floating); }

@@ -38,7 +38,7 @@ final readonly class QueryParameterGuardMiddleware implements MiddlewareInterfac
     private const array STRUCTURAL_SQL_KEYS = ['sort', 'sortColumn', 'order', 'dir', 'groupBy'];
     private const array ALLOWED_SORT_DIRECTIONS = ['asc', 'desc', 'ASC', 'DESC'];
     private const array ALLOWED_SESSION_COOKIES = [
-        'ammonly_panel_sess', 'ammonly_helpdesk_sess', 'ammonly_crm_sess', 'ammonly_shop_sess',
+        'ammonly_panel_sess', 'ammonly_workspace_sess', 'ammonly_cms_sess',
     ];
     private const array UI_PREFERENCE_KEYS = [
         'theme', 'ui_theme', 'theme_mode', 'device', 'ui_mode', 'font_size', 'lang', 'locale',

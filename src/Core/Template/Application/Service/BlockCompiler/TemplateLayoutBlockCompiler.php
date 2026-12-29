@@ -170,7 +170,7 @@ final class TemplateLayoutBlockCompiler
             'name'
         );
         $format = (string)($block->props['format'] ?? 'text');
-        $currency = TemplateBlockSanitizer::sanitizeCurrency((string)($block->props['currency'] ?? 'PLN'));
+        $currency = TemplateBlockSanitizer::sanitizeCurrency((string)($block->props['currency'] ?? ''));
         $default = (string)($block->props['default'] ?? '-');
         $fontSize = TemplateBlockSanitizer::sanitizeCssLength(
             (string)($block->props['font_size'] ?? '10pt'),

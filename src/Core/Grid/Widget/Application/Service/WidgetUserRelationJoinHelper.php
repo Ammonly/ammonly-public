@@ -8,24 +8,22 @@ namespace App\Core\Grid\Widget\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Grid\Widget\Domain\Repository\WidgetAggregationQueryRepositoryInterface;
+use App\Core\Grid\Widget\Infrastructure\Repository\SqlWidgetAggregationQueryRepository;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use InvalidArgumentException;
 use PDO;
 
 /**
  * Resolves safe 1-hop same-tier `{prefix}mod_users_records` relation dimensions for widget aggregations.
- *
- * Supports keys shaped like `rel:user_id.structure_id`, `rel:user_id.profile_id`, `rel:user_id.company_id`,
- * `rel:user_id.account_type`, and `rel:user_id.is_mfa_enabled` with strict CBAC field checks and Helpdesk
- * `company_id` isolation.
  *
  * @package App\Core\Grid\Widget\Application\Service
  */
@@ -82,13 +80,14 @@ final readonly class WidgetUserRelationJoinHelper
      * }
      */
     public static function resolveJoinSpec(
-        PDO $pdo,
+        PDO|WidgetAggregationQueryRepositoryInterface $pdo,
         ModuleMetadata $module,
         array $fields,
         string $fieldKey,
         PermissionContext $context,
         ?PermissionGuard $guard,
     ): array {
+        $repo = self::resolveRepository($pdo);
         [$fkCol, $userAttr] = self::parseDimensionKey($fieldKey);
         if ($guard === null || !$guard->canField($context, $module->name, $fkCol, 'read')) {
             throw new InvalidArgumentException(sprintf('Access denied to relation column "%s".', $fkCol));
@@ -98,7 +97,7 @@ final readonly class WidgetUserRelationJoinHelper
             $fields,
             static fn(FieldMetadata $f): bool => $f->fieldKey === $fkCol || $f->columnExpression === $fkCol
         );
-        if (!$hasFkField && !SqlTableSchemaHelper::hasColumn($pdo, $module->tableName, $fkCol)) {
+        if (!$hasFkField && !$repo->hasTableColumn($module->tableName, $fkCol)) {
             throw new InvalidArgumentException(sprintf('Column "%s" does not exist on "%s".', $fkCol, $module->name));
         }
 
@@ -107,7 +106,7 @@ final readonly class WidgetUserRelationJoinHelper
             throw new InvalidArgumentException(sprintf('Access denied to user attribute "%s".', $userAttr));
         }
         $usersTable = $tierPrefix . 'mod_users_records';
-        $userCols = SqlTableSchemaHelper::getTableColumns($pdo, $usersTable);
+        $userCols = $repo->getTableColumns($usersTable);
         if (!isset($userCols[$userAttr])) {
             throw new InvalidArgumentException(
                 sprintf('User attribute "%s" is unavailable in "%s".', $userAttr, $usersTable)
@@ -122,7 +121,7 @@ final readonly class WidgetUserRelationJoinHelper
         }
         $joinParams = [];
         if (
-            $context->actorTierId === AppTier::from('helpdesk')->tierId()
+            TierAccessPolicy::hasCompanyIsolationForContext($context)
             && $context->actorCompanyId !== null
             && $context->actorCompanyId > 0
             && isset($userCols['company_id'])
@@ -132,8 +131,8 @@ final readonly class WidgetUserRelationJoinHelper
         }
 
         return [
-            'join_sql'    => "LEFT JOIN {$quotedUsers} AS `_u_rel` ON " . implode(' AND ', $joinConds),
-            'expr'        => "`_u_rel`.`{$userAttr}`",
+            'join_sql' => "LEFT JOIN {$quotedUsers} AS `_u_rel` ON " . implode(' AND ', $joinConds),
+            'expr' => "`_u_rel`.`{$userAttr}`",
             'join_params' => $joinParams,
             'target_attr' => $userAttr,
             'tier_prefix' => $tierPrefix,
@@ -147,20 +146,21 @@ final readonly class WidgetUserRelationJoinHelper
      * @return list<string>
      */
     public static function resolveBatchLabels(
-        PDO $pdo,
+        PDO|WidgetAggregationQueryRepositoryInterface $pdo,
         string $tierPrefix,
         string $targetAttr,
         array $rawValues,
         PermissionContext $context,
     ): array {
+        $repo = self::resolveRepository($pdo);
         $panelCoreProfileRecordsTable = AppTier::panel()->coreTable('profile_records');
         $lookup = match ($targetAttr) {
-            'structure_id'   => self::fetchLookupMap($pdo, $tierPrefix . 'mod_structure_records', 'name', $rawValues),
-            'profile_id'     => self::fetchLookupMap($pdo, $panelCoreProfileRecordsTable, 'label', $rawValues),
-            'company_id'     => self::fetchCompanyMap($pdo, $tierPrefix, $rawValues, $context),
+            'structure_id' => self::fetchLookupMap($repo, $tierPrefix . 'mod_structure_records', 'name', $rawValues),
+            'profile_id' => self::fetchLookupMap($repo, $panelCoreProfileRecordsTable, 'label', $rawValues),
+            'company_id' => self::fetchCompanyMap($repo, $tierPrefix, $rawValues, $context),
             'is_mfa_enabled' => ['1' => 'MFA Enabled', '0' => 'Password Only'],
-            'account_type'   => ['b2b' => 'B2B', 'b2c' => 'B2C'],
-            default          => [],
+            'account_type' => ['b2b' => 'B2B', 'b2c' => 'B2C'],
+            default => [],
         };
 
         $labels = [];
@@ -175,26 +175,18 @@ final readonly class WidgetUserRelationJoinHelper
      * @param list<string> $rawValues
      * @return array<string, string>
      */
-    private static function fetchLookupMap(PDO $pdo, string $table, string $labelCol, array $rawValues): array
-    {
+    private static function fetchLookupMap(
+        WidgetAggregationQueryRepositoryInterface $repo,
+        string $table,
+        string $labelCol,
+        array $rawValues,
+    ): array {
         $ids = array_values(array_unique(array_filter($rawValues, static fn(string $v): bool => ctype_digit($v))));
-        if ($ids === [] || !SqlTableSchemaHelper::hasColumn($pdo, $table, $labelCol)) {
+        if ($ids === []) {
             return [];
         }
 
-        $quotedTable = SqlIdentifierValidator::quote($table);
-        $quotedCol = SqlIdentifierValidator::quote($labelCol);
-        $placeholders = implode(', ', array_fill(0, count($ids), '?'));
-        $stmt = $pdo->prepare("SELECT `id`, {$quotedCol} AS `lbl` FROM {$quotedTable} WHERE `id` IN ({$placeholders})");
-        $stmt->execute(array_map('intval', $ids));
-        /** @var list<array{id: int|string, lbl: string}> $rows */
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
-        $map = [];
-        foreach ($rows as $row) {
-            $map[(string) $row['id']] = (string) $row['lbl'];
-        }
-
-        return $map;
+        return $repo->fetchLookupLabelMap($table, $labelCol, array_map('intval', $ids));
     }
 
     /**
@@ -202,18 +194,19 @@ final readonly class WidgetUserRelationJoinHelper
      * @return array<string, string>
      */
     private static function fetchCompanyMap(
-        PDO $pdo,
+        WidgetAggregationQueryRepositoryInterface $repo,
         string $tierPrefix,
         array $rawValues,
         PermissionContext $context,
     ): array {
         $ids = array_values(array_unique(array_filter($rawValues, static fn(string $v): bool => ctype_digit($v))));
-        if ($context->actorTierId === AppTier::from('helpdesk')->tierId() && $context->actorCompanyId !== null) {
+        $isIsolated = TierAccessPolicy::hasCompanyIsolationForContext($context);
+        if ($isIsolated && $context->actorCompanyId !== null) {
             $cid = $context->actorCompanyId;
             $ids = array_values(array_filter($ids, static fn(string $id): bool => (int) $id === $cid));
         }
 
-        return self::fetchLookupMap($pdo, $tierPrefix . 'mod_companies_records', 'name', $ids);
+        return self::fetchLookupMap($repo, $tierPrefix . 'mod_companies_records', 'name', $ids);
     }
 
     private static function isTargetUserAttributePermitted(
@@ -238,11 +231,15 @@ final readonly class WidgetUserRelationJoinHelper
 
     private static function resolveModuleTierPrefix(ModuleMetadata $module): string
     {
-        $extracted = TierRegistry::extractTablePrefix($module->tableName);
-        if ($extracted !== null) {
-            return $extracted;
-        }
+        return TierRegistry::extractTablePrefix($module->tableName)
+            ?? (new TierPrefixResolver())->resolvePrefix();
+    }
 
-        return (new TierPrefixResolver())->resolvePrefix();
+    private static function resolveRepository(
+        PDO|WidgetAggregationQueryRepositoryInterface $pdo,
+    ): WidgetAggregationQueryRepositoryInterface {
+        return $pdo instanceof WidgetAggregationQueryRepositoryInterface
+            ? $pdo
+            : new SqlWidgetAggregationQueryRepository($pdo);
     }
 }

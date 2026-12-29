@@ -1,0 +1,330 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/record_360/_modal_relation_list.twig
+  @description Server-paginated, sortable, searchable Relation List Modal DataGrid partial
+               (`GET /htmx/record-360/{module}/{id}/relations/{targetModule}/modal`).
+#}
+{% set base = current_base|default('') %}
+{% set rel_lbl = relation_label|trans('module')|default(relation_label) %}
+{% set prim_lbl = primary_column_label|default('Name')|trans('field')|default(primary_column_label|default('Name')) %}
+{% set full_modal_url = (base and not (modal_path starts with base)) ? (base ~ modal_path) : modal_path %}
+{% set full_create_url = (base and not (create_url starts with base)) ? (base ~ create_url) : create_url %}
+{% set full_list_url = (base and not (module_list_url starts with base))
+    ? (base ~ module_list_url) : module_list_url %}
+{% set lbl_close = 'close'|trans('action')|default('Close') %}
+{% set lbl_search = 'r360_rel_modal_search_placeholder'|trans('app')|default('Search related records...') %}
+{% set lbl_flt_all = 'r360_block_filter_all'|trans('app')|default('All records') %}
+{% set lbl_st_all = 'r360_block_status_all'|trans('app')|default('All statuses') %}
+{% set lbl_per_page = 'records_per_page'|trans('app')|default('Records per page') %}
+{% set lbl_open_mod = 'r360_open_module_view'|trans('app')|default('Open module view') %}
+{% set lbl_empty = (search_query != '' or active_filter_id > 0 or active_status != '')
+    ? ('r360_empty_filtered_block'|trans('app')|default('No records match the active filter.'))
+    : ('r360_empty_relations_title'|trans('app')|default('No related records yet')) %}
+{% set lbl_actions = 'Actions'|trans('app')|default('Actions') %}
+{% set lbl_done = 'r360_mark_done'|trans('app')|default('Mark as completed') %}
+{% set lbl_mail = 'r360_send_email'|trans('app')|default('Send email') %}
+{% set lbl_call = 'r360_call_phone'|trans('app')|default('Call') %}
+{% set lbl_edit = 'r360_edit_record'|trans('app')|default('Edit record') %}
+{% set lbl_open = 'r360_open_full_record'|trans('app')|default('Open full record') %}
+{% set lbl_of = 'of'|trans('app')|default('of') %}
+{% set win_start = page - 2 > 1 ? (page - 2) : 1 %}
+{% set win_end = win_start + 4 < total_pages ? (win_start + 4) : total_pages %}
+{% if win_end - win_start < 4 and win_end - 4 > 1 %}
+    {% set win_start = win_end - 4 %}
+{% endif %}
+
+<div class="modal-content shadow-xl border border-secondary-subtle"
+     data-r360-rel-modal-content="1"
+     data-modal-base-url="{{ full_modal_url|e('html_attr') }}"
+     data-sort-by="{{ sort_by|e('html_attr') }}"
+     data-sort-dir="{{ sort_dir|e('html_attr') }}"
+     data-page="{{ page }}">
+    <div class="modal-header bg-body-tertiary border-bottom py-2 px-3">
+        <div class="hstack gap-2 min-w-0">
+            <span class="avatar avatar-xs bg-primary-lt text-primary rounded flex-shrink-0" aria-hidden="true">
+                <i class="{{ icon_class|default('bi bi-table')|e('html_attr') }}"></i>
+            </span>
+            <h2 class="modal-title h5 m-0 fw-semibold text-truncate">
+                <span>{{ rel_lbl }}</span>
+                {% if parent_title != '' %}
+                    <span class="text-body-secondary fw-normal">— {{ parent_title }}</span>
+                {% endif %}
+            </h2>
+            <span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle
+                         rounded-pill font-monospace flex-shrink-0">
+                {{- total_count -}}
+            </span>
+        </div>
+
+        <div class="hstack gap-2 flex-shrink-0">
+            {% if target_module == 'emails' and can_send_email %}
+                <button type="button"
+                        class="btn btn-sm btn-primary"
+                        data-r360-action="compose-email"
+                        data-presentation="modal"
+                        data-email-to="{{ recipient_email|e('html_attr') }}"
+                        data-module="{{ parent_module|e('html_attr') }}"
+                        data-record-id="{{ parent_record_id|e('html_attr') }}">
+                    <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>
+                    <span>{{ 'r360_add_related'|trans('app')|default('Add') }}</span>
+                </button>
+            {% elseif can_create and target_module != 'comments' %}
+                <button type="button"
+                        class="btn btn-sm btn-primary js-r360-open-modal"
+                        data-modal-url="{{ full_create_url|e('html_attr') }}"
+                        data-target-module="{{ target_module|e('html_attr') }}"
+                        data-prefill-field="{{ prefill_field|e('html_attr') }}"
+                        data-prefill-value="{{ prefill_value|e('html_attr') }}">
+                    <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>
+                    <span>{{ 'r360_add_related'|trans('app')|default('Add') }}</span>
+                </button>
+            {% endif %}
+            {% if full_list_url != '' %}
+                <a href="{{ full_list_url|e('html_attr') }}"
+                   class="btn btn-sm btn-ghost-secondary"
+                   title="{{ lbl_open_mod|e('html_attr') }}"
+                   aria-label="{{ lbl_open_mod|e('html_attr') }}">
+                    <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                </a>
+            {% endif %}
+            <button type="button"
+                    class="btn-close"
+                    data-bs-dismiss="modal"
+                    aria-label="{{ lbl_close|e('html_attr') }}"></button>
+        </div>
+    </div>
+
+    {# DataGrid Filter, Search & Page-Size Toolbar #}
+    <div class="px-3 py-2 border-bottom bg-body d-flex align-items-center justify-content-between gap-2 flex-wrap">
+        <div class="input-group input-group-sm w-auto flex-grow-1">
+            <span class="input-group-text bg-body-tertiary text-body-secondary">
+                <i class="bi bi-search" aria-hidden="true"></i>
+            </span>
+            <input type="search"
+                   class="form-control form-control-sm"
+                   data-r360-modal-role="search"
+                   value="{{ search_query|e('html_attr') }}"
+                   placeholder="{{ lbl_search|e('html_attr') }}"
+                   aria-label="{{ lbl_search|e('html_attr') }}">
+        </div>
+
+        <div class="hstack gap-2 flex-wrap">
+            {% if filters|length > 0 %}
+                {% set lbl_flt_aria = 'r360_block_filter_label'|trans('app')|default('Saved Filter') %}
+                <select class="form-select form-select-sm w-auto"
+                        data-r360-modal-role="filter"
+                        aria-label="{{ lbl_flt_aria|e('html_attr') }}">
+                    <option value="0">{{ lbl_flt_all }}</option>
+                    {% for flt in filters %}
+                        <option value="{{ flt.id }}" {{ flt.id == active_filter_id ? 'selected' : '' }}>
+                            {{- flt.label -}}
+                        </option>
+                    {% endfor %}
+                </select>
+            {% endif %}
+
+            {% if statuses|length > 0 %}
+                <select class="form-select form-select-sm w-auto"
+                        data-r360-modal-role="status"
+                        aria-label="{{ 'r360_block_status_label'|trans('app')|default('Status')|e('html_attr') }}">
+                    <option value="">{{ lbl_st_all }}</option>
+                    {% for st in statuses %}
+                        {% set st_lbl = st.label|trans('picklist')|default(st.label) %}
+                        <option value="{{ st.value|e('html_attr') }}"
+                                {{ st.value == active_status ? 'selected' : '' }}>
+                            {{- st_lbl -}}
+                        </option>
+                    {% endfor %}
+                </select>
+            {% endif %}
+
+            <select class="form-select form-select-sm w-auto"
+                    data-r360-modal-role="per-page"
+                    title="{{ lbl_per_page|e('html_attr') }}"
+                    aria-label="{{ lbl_per_page|e('html_attr') }}">
+                {% for lim in allowed_per_page %}
+                    <option value="{{ lim }}" {{ lim == per_page ? 'selected' : '' }}>{{ lim }}</option>
+                {% endfor %}
+            </select>
+        </div>
+    </div>
+
+    <div class="modal-body p-0">
+        {% if rows|length > 0 %}
+            <div class="table-responsive">
+                <table class="table table-sm table-vcenter table-hover card-table mb-0">
+                    <thead class="bg-body-tertiary">
+                        <tr>
+                            <th>
+                                <button type="button"
+                                        class="engine-r360-rel-modal-th-btn{{
+                                            sort_by == 'primary' ? ' is-sorted' : '' }}"
+                                        data-r360-modal-sort="primary">
+                                    <span>{{ prim_lbl }}</span>
+                                    <i class="bi {{ sort_by == 'primary'
+                                        ? (sort_dir == 'desc' ? 'bi-sort-down' : 'bi-sort-up')
+                                        : 'bi-arrow-down-up opacity-50' }}" aria-hidden="true"></i>
+                                </button>
+                            </th>
+                            {% for col in columns %}
+                                {% set col_lbl = col.label|default(col.key)|trans('field')
+                                    |default(col.label|default(col.key)) %}
+                                {% set col_sorted = sort_by != '' and sort_by == col.key %}
+                                <th class="{{ col.is_numeric|default(false) ? 'text-end' : '' }}">
+                                    <button type="button"
+                                            class="engine-r360-rel-modal-th-btn{{ col_sorted ? ' is-sorted' : '' }}"
+                                            data-r360-modal-sort="{{ col.key|e('html_attr') }}">
+                                        <span>{{ col_lbl }}</span>
+                                        <i class="bi {{ col_sorted
+                                            ? (sort_dir == 'desc' ? 'bi-sort-down' : 'bi-sort-up')
+                                            : 'bi-arrow-down-up opacity-50' }}" aria-hidden="true"></i>
+                                    </button>
+                                </th>
+                            {% endfor %}
+                            <th class="text-end">{{ lbl_actions }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in rows %}
+                            {% set raw_url = item.url|default('') %}
+                            {% set item_url = (raw_url != '' and base != '' and not (raw_url starts with base))
+                                ? (base ~ raw_url) : raw_url %}
+                            {% set raw_edit = item.edit_url|default('') %}
+                            {% set edit_url = (raw_edit != '' and base != '' and not (raw_edit starts with base))
+                                ? (base ~ raw_edit) : raw_edit %}
+                            {% set p_txt = item.primary_text|default(item.title|default('#' ~ item.id|default(0))) %}
+                            {% set st_low = (item.status|default(''))|lower %}
+                            {% set can_done = target_module == 'calendar' and item.can_edit|default(false)
+                                and (item.id|default(0) > 0)
+                                and (st_low not in ['completed', 'done', 'closed', 'cancelled']) %}
+                            <tr data-r360-modal-row="{{ item.id|default(0)|e('html_attr') }}">
+                                <td class="fw-medium">
+                                    <a href="{{ item_url|e('html_attr') }}"
+                                       class="text-body text-decoration-none">
+                                        {{- p_txt -}}
+                                    </a>
+                                </td>
+                                {% for cell in item.secondary_cells|default([]) %}
+                                    {% set is_emp = cell.is_empty|default(false) %}
+                                    {% set is_st = cell.is_status|default(false) %}
+                                    {% set is_pk = is_st or (cell.is_picklist|default(false)) %}
+                                    {% set c_txt = (is_pk and not is_emp)
+                                        ? (cell.text|trans('picklist')|default(cell.text)) : cell.text %}
+                                    <td class="{{ cell.is_numeric|default(false)
+                                        ? 'text-end engine-r360-tabular' : '' }}">
+                                        {% if is_st and not is_emp %}
+                                            <span class="badge bg-secondary-subtle text-secondary-emphasis
+                                                         border border-secondary-subtle rounded-pill">
+                                                {{- c_txt -}}
+                                            </span>
+                                        {% else %}
+                                            <span class="{{ is_emp ? 'text-body-tertiary' : 'text-body-secondary' }}">
+                                                {{- c_txt -}}
+                                            </span>
+                                        {% endif %}
+                                    </td>
+                                {% endfor %}
+                                <td class="text-end text-nowrap">
+                                    <div class="hstack gap-1 justify-content-end">
+                                        {% if can_done %}
+                                            <button type="button"
+                                                    class="btn btn-icon btn-xs btn-ghost-success"
+                                                    data-r360-complete-event="{{ item.id|e('html_attr') }}"
+                                                    title="{{ lbl_done|e('html_attr') }}"
+                                                    aria-label="{{ lbl_done|e('html_attr') }}">
+                                                <i class="bi bi-check2-circle" aria-hidden="true"></i>
+                                            </button>
+                                        {% endif %}
+                                        {% if item.email|default('') != '' and can_send_email %}
+                                            <button type="button"
+                                                    class="btn btn-icon btn-xs btn-ghost-primary"
+                                                    data-r360-action="compose-email"
+                                                    data-presentation="modal"
+                                                    data-email-to="{{ item.email|e('html_attr') }}"
+                                                    data-module="{{ parent_module|e('html_attr') }}"
+                                                    data-record-id="{{ parent_record_id|e('html_attr') }}"
+                                                    title="{{ lbl_mail|e('html_attr') }}"
+                                                    aria-label="{{ lbl_mail|e('html_attr') }}">
+                                                <i class="bi bi-envelope" aria-hidden="true"></i>
+                                            </button>
+                                        {% endif %}
+                                        {% if item.phone|default('') != '' %}
+                                            <a href="tel:{{ item.phone|e('html_attr') }}"
+                                               class="btn btn-icon btn-xs btn-ghost-success"
+                                               title="{{ (lbl_call ~ ': ' ~ item.phone)|e('html_attr') }}"
+                                               aria-label="{{ (lbl_call ~ ': ' ~ item.phone)|e('html_attr') }}">
+                                                <i class="bi bi-telephone" aria-hidden="true"></i>
+                                            </a>
+                                        {% endif %}
+                                        {% if item.can_edit|default(false) and edit_url != '' %}
+                                            <a href="{{ edit_url|e('html_attr') }}"
+                                               class="btn btn-icon btn-xs btn-ghost-primary"
+                                               title="{{ lbl_edit|e('html_attr') }}"
+                                               aria-label="{{ lbl_edit|e('html_attr') }}">
+                                                <i class="bi bi-pencil" aria-hidden="true"></i>
+                                            </a>
+                                        {% endif %}
+                                        {% if item_url != '' %}
+                                            <a href="{{ item_url|e('html_attr') }}"
+                                               class="btn btn-icon btn-xs btn-ghost-secondary"
+                                               title="{{ lbl_open|e('html_attr') }}"
+                                               aria-label="{{ lbl_open|e('html_attr') }}">
+                                                <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                                            </a>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="py-5 px-3 text-center text-body-secondary small" data-r360-modal-role="empty">
+                <i class="bi bi-inbox fs-2 d-block mb-1 opacity-50" aria-hidden="true"></i>
+                <span>{{ lbl_empty }}</span>
+            </div>
+        {% endif %}
+    </div>
+
+    <div class="modal-footer border-top py-2 px-3 bg-body-tertiary justify-content-between flex-wrap gap-2">
+        <span class="small text-body-secondary engine-r360-tabular" data-r360-modal-role="range-info">
+            {% if total_count > 0 %}
+                {{ range_start }}–{{ range_end }} {{ lbl_of }} {{ total_count }}
+            {% else %}
+                0
+            {% endif %}
+        </span>
+
+        <div class="hstack gap-2">
+            {% if total_pages > 1 %}
+                <ul class="pagination pagination-sm m-0">
+                    <li class="page-item{{ page <= 1 ? ' disabled' : '' }}">
+                        <a class="page-link" href="#" data-r360-modal-page="1" aria-label="«">«</a>
+                    </li>
+                    <li class="page-item{{ page <= 1 ? ' disabled' : '' }}">
+                        <a class="page-link" href="#" data-r360-modal-page="{{ page > 1 ? (page - 1) : 1 }}"
+                           aria-label="‹">‹</a>
+                    </li>
+                    {% for p in win_start..win_end %}
+                        <li class="page-item{{ p == page ? ' active' : '' }}">
+                            <a class="page-link" href="#" data-r360-modal-page="{{ p }}">{{ p }}</a>
+                        </li>
+                    {% endfor %}
+                    <li class="page-item{{ page >= total_pages ? ' disabled' : '' }}">
+                        <a class="page-link" href="#"
+                           data-r360-modal-page="{{ page < total_pages ? (page + 1) : total_pages }}"
+                           aria-label="›">›</a>
+                    </li>
+                    <li class="page-item{{ page >= total_pages ? ' disabled' : '' }}">
+                        <a class="page-link" href="#" data-r360-modal-page="{{ total_pages }}" aria-label="»">»</a>
+                    </li>
+                </ul>
+            {% endif %}
+            <button type="button" class="btn btn-sm btn-ghost-secondary" data-bs-dismiss="modal">
+                {{ lbl_close }}
+            </button>
+        </div>
+    </div>
+</div>

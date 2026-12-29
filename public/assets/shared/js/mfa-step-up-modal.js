@@ -25,11 +25,8 @@
 
     function propagateRotatedCsrfToken(token) {
         if (!token || typeof token !== "string" || token.includes("/")) return;
-        const meta = document.querySelector?.('meta[name="csrf-token"]');
-        if (meta && typeof meta.setAttribute === "function") meta.setAttribute("content", token);
-        if (typeof globalThis.AmmonlyCsrf?.updateToken === "function") {
-            globalThis.AmmonlyCsrf.updateToken(token);
-        }
+        globalThis.AmmonlyApiClient?.updateCsrfToken?.(token);
+        globalThis.AmmonlyCsrf?.updateToken?.(token);
     }
 
     function trapDialogFocus(container, ev) {
@@ -61,7 +58,6 @@
     function readCsrfToken() {
         return globalThis.AmmonlyApiClient?.getCsrfToken?.()
             || globalThis.AmmonlyUtils?.getCsrfToken?.()
-            || document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
             || "";
     }
 
@@ -263,7 +259,7 @@
                         method: "POST", credentials: "same-origin",
                         headers: {
                             "Content-Type": "application/json", Accept: "application/json",
-                            "X-CSRF-Token": readCsrfToken(), "X-Requested-With": "XMLHttpRequest",
+                            "X-CSRF-Token": readCsrfToken(),
                         },
                         body: JSON.stringify(body),
                     });

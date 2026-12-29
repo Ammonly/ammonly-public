@@ -12,21 +12,31 @@ use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Repository\EngineKanbanBoardRepositoryInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineKanbanBoardRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\{Application\Policy\TierAccessPolicy, Application\Service\TierPrefixResolver, Domain\Model\AppTier};
 use PDO;
-use PDOException;
 
 /**
  * Enriches Kanban card items with priority badges, relation labels, due date status, and summary badges.
  */
 final readonly class KanbanCardEnricher
 {
+    private ?PDO $pdo;
+    private EngineKanbanBoardRepositoryInterface $repository;
     private string $tablePrefix;
 
-    public function __construct(private PDO $pdo, ?string $tablePrefix = null)
-    {
+    public function __construct(
+        PDO|EngineKanbanBoardRepositoryInterface $pdo,
+        ?string $tablePrefix = null,
+        ?EngineKanbanBoardRepositoryInterface $repository = null,
+    ) {
+        $this->pdo = $pdo instanceof PDO ? $pdo : null;
+        $this->repository = $repository
+            ?? ($pdo instanceof EngineKanbanBoardRepositoryInterface
+                ? $pdo
+                : new SqlEngineKanbanBoardRepository($pdo));
         $resolved = $tablePrefix !== null && TierRegistry::isValidPrefix(trim($tablePrefix))
             ? trim($tablePrefix)
             : trim((new TierPrefixResolver())->resolvePrefix());
@@ -35,26 +45,7 @@ final readonly class KanbanCardEnricher
 
     public function detectPriorityPicklistId(int $moduleId): int
     {
-        if ($moduleId <= 0) {
-            return 0;
-        }
-        $result = 0;
-        try {
-            $table = $this->resolveTable('core_field_records');
-            if (SqlIdentifierValidator::isValid($table)) {
-                $safeTable = SqlIdentifierValidator::quote($table);
-                $sql = "SELECT `picklist_id` FROM {$safeTable} "
-                    . "WHERE `module_id` = :mid AND `field_key` = 'priority' AND `special_access` = 1 LIMIT 1";
-                $stmt = $this->pdo->prepare($sql);
-                $stmt->execute([':mid' => $moduleId]);
-                $val = $stmt->fetchColumn();
-                $result = is_numeric($val) ? (int) $val : 0;
-            }
-        } catch (PDOException $e) {
-            error_log($e->getMessage());
-        }
-
-        return $result;
+        return $this->repository->findPriorityFieldPicklistId($this->tablePrefix, $moduleId);
     }
 
     /**
@@ -63,34 +54,7 @@ final readonly class KanbanCardEnricher
      */
     public function loadPicklistValuesMap(array $picklistIds): array
     {
-        $uniqueIds = array_values(array_unique(array_filter($picklistIds, static fn(int $id): bool => $id > 0)));
-        if ($uniqueIds === []) {
-            return [];
-        }
-        $inClause = implode(',', array_fill(0, count($uniqueIds), '?'));
-        $map = [];
-        try {
-            $table = $this->resolveTable('core_picklist_value_records');
-            if (!SqlIdentifierValidator::isValid($table)) {
-                return [];
-            }
-            $safeTable = SqlIdentifierValidator::quote($table);
-            $sql = "SELECT `picklist_id`, `value`, `label`, COALESCE(`color`, 'secondary') AS `color`, "
-                . "COALESCE(`icon_class`, 'bi bi-tag') AS `icon_class` FROM {$safeTable} "
-                . "WHERE `picklist_id` IN ({$inClause}) AND `is_active` = 1 ORDER BY `sort_order` ASC, `id` ASC";
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute($uniqueIds);
-            while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-                $map[(int) $row['picklist_id']][(string) $row['value']] = [
-                    'label' => (string) $row['label'], 'color' => (string) $row['color'],
-                    'icon_class' => (string) $row['icon_class'],
-                ];
-            }
-        } catch (PDOException $e) {
-            error_log($e->getMessage());
-        }
-
-        return $map;
+        return $this->repository->fetchActivePicklistValuesMap($this->tablePrefix, $picklistIds);
     }
 
     /**
@@ -133,17 +97,14 @@ final readonly class KanbanCardEnricher
         $params = $uniqueIds;
         $inList = implode(',', array_fill(0, count($uniqueIds), '?'));
         $where = [SqlIdentifierValidator::quote($keyCol) . " IN ({$inList})"];
-        if (SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'special_access')) {
+        if ($this->pdo !== null && SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'special_access')) {
             $where[] = '`special_access` = 1';
         }
         if (!$this->appendHelpdeskRelationFilter($table, $field, $context, $guard, $where, $params)) {
             return [];
         }
-        $sql = 'SELECT ' . SqlIdentifierValidator::quote($keyCol) . ' AS `rel_id`, '
-            . SqlIdentifierValidator::quote($labelCol) . ' AS `rel_label` FROM '
-            . SqlIdentifierValidator::quote($table) . ' WHERE ' . implode(' AND ', $where);
 
-        return $this->queryRelationLabelMap($sql, $params);
+        return $this->repository->fetchScopedRelationLabelMap($table, $keyCol, $labelCol, $where, $params);
     }
 
     private function areValidRelationIdentifiers(string $table, string $keyCol, string $labelCol): bool
@@ -171,10 +132,13 @@ final readonly class KanbanCardEnricher
         string $table, array $field, ?PermissionContext $context, ?PermissionGuard $guard,
         array &$where, array &$params,
     ): bool {
-        $helpdesk = AppTier::helpdesk();
-        $isHd = TierRegistry::extractTablePrefix($table) === $helpdesk->prefix()
-            || $context?->actorTierId === $helpdesk->tierId();
-        if (!$isHd || !SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'company_id')) {
+        $isIsolated = TierAccessPolicy::hasCompanyIsolationForTable($table)
+            || ($context !== null && TierAccessPolicy::hasCompanyIsolationForContext($context));
+        if (
+            !$isIsolated
+            || $this->pdo === null
+            || !SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'company_id')
+        ) {
             return true;
         }
         if ($context === null || !$context->isAuthenticated()) {
@@ -193,26 +157,6 @@ final readonly class KanbanCardEnricher
         }
 
         return $allowed;
-    }
-
-    /**
-     * @param list<mixed> $params
-     * @return array<string, string>
-     */
-    private function queryRelationLabelMap(string $sql, array $params): array
-    {
-        $labels = [];
-        try {
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute($params);
-            while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-                $labels[(string) $row['rel_id']] = (string) $row['rel_label'];
-            }
-        } catch (PDOException $e) {
-            error_log($e->getMessage());
-        }
-
-        return $labels;
     }
 
     /**
@@ -376,10 +320,5 @@ final readonly class KanbanCardEnricher
             && $guard !== null
             && $module !== ''
             && $guard->canField($context, $module, $fieldKey, 'read');
-    }
-
-    private function resolveTable(string $suffix): string
-    {
-        return $this->tablePrefix . $suffix;
     }
 }

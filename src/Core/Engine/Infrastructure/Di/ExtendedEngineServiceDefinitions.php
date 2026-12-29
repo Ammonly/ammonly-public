@@ -11,23 +11,23 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Bootstrap\Configurator\ModuleDiKeyAggregator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\HtmxEngineExtendedActionGateway;
-use App\Core\Engine\Application\Service\InventoryApplicationService;
-use App\Core\Engine\Application\Service\InventorySchemaEngine;
+use App\Core\Engine\Application\Service\LineItemsApplicationService;
+use App\Core\Engine\Application\Service\LineItemsSchemaEngine;
 use App\Core\Engine\Application\Service\PostPersistActionRegistry;
 use App\Core\Engine\Application\Service\RecordDuplicateDetectorService;
 use App\Core\Engine\Application\Service\RecordLifecycleHookRegistry;
 use App\Core\Engine\Application\Service\Relation\RelationMmLinkHookRegistry;
 use App\Core\Engine\Application\Service\SharedEmailsAutocompleteService;
 use App\Core\Engine\Application\Service\UniversalRecordMergeService;
-use App\Core\Engine\Domain\Repository\InventoryFieldRepositoryInterface;
-use App\Core\Engine\Domain\Repository\InventoryRecordRepositoryInterface;
+use App\Core\Engine\Domain\Repository\LineItemFieldRepositoryInterface;
+use App\Core\Engine\Domain\Repository\LineItemRecordRepositoryInterface;
 use App\Core\Engine\Domain\Repository\MetadataCacheInvalidatorInterface;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Domain\Repository\RecordSharedEmailRepositoryInterface;
 use App\Core\Engine\Domain\Repository\SharedEmailsAutocompleteRepositoryInterface;
 use App\Core\Engine\Domain\Service\WorkflowEngineInterface;
-use App\Core\Engine\Infrastructure\Repository\SqlInventoryFieldRepository;
-use App\Core\Engine\Infrastructure\Repository\SqlInventoryRecordRepository;
+use App\Core\Engine\Infrastructure\Repository\SqlLineItemFieldRepository;
+use App\Core\Engine\Infrastructure\Repository\SqlLineItemRecordRepository;
 use App\Core\Engine\Infrastructure\Repository\SqlRecordSharedEmailRepository;
 use App\Core\Engine\Infrastructure\Repository\SqlSharedEmailsAutocompleteRepository;
 use App\Core\Engine\Application\Navigation\RecordNavigationService;
@@ -50,7 +50,7 @@ use App\Core\RecordWidget\Application\Service\RecordTimelineAggregatorService;
 use App\Core\Sharing\Application\Service\SharingFieldPolicyService;
 use App\Core\Sharing\Domain\Repository\SharingFieldPolicyRepositoryInterface;
 use App\Core\Sharing\Infrastructure\Repository\SqlSharingFieldPolicyRepository;
-use App\Modules\Integrations\Application\Service\EntityRegistryLookupService;
+use App\Modules\Panel\Automation\Integrations\Application\Service\EntityRegistryLookupService;
 use PDO;
 use Psr\Container\ContainerInterface;
 use Yiisoft\Cache\CacheInterface;
@@ -69,13 +69,13 @@ final class ExtendedEngineServiceDefinitions
     public static function getDefinitions(): array
     {
         return array_merge(
-            self::getActivityAndInventoryDefinitions(),
+            self::getActivityAndLineItemsDefinitions(),
             self::getHookAndCrudSupportDefinitions()
         );
     }
 
     /** @return array<string, mixed> */
-    private static function getActivityAndInventoryDefinitions(): array
+    private static function getActivityAndLineItemsDefinitions(): array
     {
         return [
             RecordTimelineAggregatorService::class => static fn(
@@ -106,28 +106,28 @@ final class ExtendedEngineServiceDefinitions
                 PDO $pdo,
                 PermissionGuard $guard,
             ): UniversalRecordMergeService => new UniversalRecordMergeService($pdo, $guard),
-            SqlInventoryFieldRepository::class => static fn(PDO $pdo): SqlInventoryFieldRepository =>
-                new SqlInventoryFieldRepository($pdo),
-            InventoryFieldRepositoryInterface::class =>
-                static fn(SqlInventoryFieldRepository $r): InventoryFieldRepositoryInterface => $r,
-            SqlInventoryRecordRepository::class => static fn(PDO $pdo): SqlInventoryRecordRepository =>
-                new SqlInventoryRecordRepository($pdo),
-            InventoryRecordRepositoryInterface::class =>
-                static fn(SqlInventoryRecordRepository $r): InventoryRecordRepositoryInterface => $r,
-            InventorySchemaEngine::class => static fn(ContainerInterface $c): InventorySchemaEngine =>
-                new InventorySchemaEngine(
+            SqlLineItemFieldRepository::class => static fn(PDO $pdo): SqlLineItemFieldRepository =>
+                new SqlLineItemFieldRepository($pdo),
+            LineItemFieldRepositoryInterface::class =>
+                static fn(SqlLineItemFieldRepository $r): LineItemFieldRepositoryInterface => $r,
+            SqlLineItemRecordRepository::class => static fn(PDO $pdo): SqlLineItemRecordRepository =>
+                new SqlLineItemRecordRepository($pdo),
+            LineItemRecordRepositoryInterface::class =>
+                static fn(SqlLineItemRecordRepository $r): LineItemRecordRepositoryInterface => $r,
+            LineItemsSchemaEngine::class => static fn(ContainerInterface $c): LineItemsSchemaEngine =>
+                new LineItemsSchemaEngine(
                     $c->get(PDO::class),
                     $c->has(InstanceContextManagerInterface::class)
                         ? $c->get(InstanceContextManagerInterface::class) : null
                 ),
-            InventoryApplicationService::class => static fn(
-                InventoryFieldRepositoryInterface $repo,
+            LineItemsApplicationService::class => static fn(
+                LineItemFieldRepositoryInterface $repo,
                 MetadataRepositoryInterface $meta,
-                InventorySchemaEngine $schemaEngine,
-                InventoryRecordRepositoryInterface $recRepo,
+                LineItemsSchemaEngine $schemaEngine,
+                LineItemRecordRepositoryInterface $recRepo,
                 PermissionGuard $guard,
                 PDO $pdo,
-            ): InventoryApplicationService => new InventoryApplicationService(
+            ): LineItemsApplicationService => new LineItemsApplicationService(
                 $repo,
                 $meta,
                 $schemaEngine,

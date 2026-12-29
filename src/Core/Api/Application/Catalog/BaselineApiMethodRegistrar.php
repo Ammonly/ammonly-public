@@ -29,7 +29,10 @@ final class BaselineApiMethodRegistrar
     public static function registerAll(ApiMethodCatalog $catalog): void
     {
         $allTiers = AppTier::cases();
-        $workTiers = [AppTier::panel(), AppTier::helpdesk(), AppTier::crm()];
+        $workTiers = array_values(array_filter(
+            $allTiers,
+            static fn(AppTier $t): bool => !$t->hasCapability('cms')
+        ));
 
         BaselineCoreMethodRegistrar::register($catalog, $allTiers);
         BaselineEngineMethodRegistrar::register($catalog, $allTiers);

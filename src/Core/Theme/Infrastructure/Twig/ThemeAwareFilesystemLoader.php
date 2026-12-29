@@ -218,7 +218,7 @@ class ThemeAwareFilesystemLoader extends FilesystemLoader
         $candidates = [];
         if ($this->importedTemplatesBasePath !== '' && $baseDir === $this->importedTemplatesBasePath) {
             $mappedStems = match ($rel) {
-                'layouts/admin_main.twig', 'shop/layout.twig' => ['index'],
+                'layouts/admin_main.twig', 'cms/layout.twig' => ['index'],
                 'layouts/popup_window.twig'                   => ['component'],
                 'layouts/error.twig'                          => ['error'],
                 'layouts/guest_auth.twig'                     => ['login', 'index'],
@@ -235,7 +235,9 @@ class ThemeAwareFilesystemLoader extends FilesystemLoader
         $candidates[] = $baseDir . '/' . $theme . '/views/' . $rel;
         $candidates[] = $baseDir . '/' . $theme . '/layouts/' . $rel;
         $candidates[] = $baseDir . '/' . $theme . '/' . $rel;
-        if (str_starts_with($rel, 'shop/')) {
+        if (str_starts_with($rel, 'cms/')) {
+            $candidates[] = $baseDir . '/' . $theme . '/' . substr($rel, 4);
+        } elseif (str_starts_with($rel, 'shop/')) {
             $candidates[] = $baseDir . '/' . $theme . '/' . substr($rel, 5);
         }
 

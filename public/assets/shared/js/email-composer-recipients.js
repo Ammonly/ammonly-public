@@ -12,20 +12,8 @@
 
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
 
-    function localEscapeHtml(value) {
-        if (value === null || value === undefined) {
-            return "";
-        }
-        return String(value)
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
-
     function escapeHtmlSafe(str) {
-        return (globalThis.AmmonlyUtils?.escapeHtml || parser()?.escapeHtml || localEscapeHtml)(str);
+        return (globalThis.AmmonlyUtils?.escapeHtml || parser()?.escapeHtml || ((v) => String(v ?? "")))(str);
     }
 
     function escapeCssAttrValue(val) {
@@ -69,12 +57,15 @@
         const labelEsc = escapeHtmlSafe(displayName);
         const titleEsc = escapeHtmlSafe(tooltipText);
 
-        chip.innerHTML = '<span class="webmail-recipient-chip-avatar">' + initials + '</span>'
+        globalThis.AmmonlyDom.setSanitizedHtml(
+            chip,
+            '<span class="webmail-recipient-chip-avatar">' + initials + '</span>'
             + '<span class="webmail-recipient-chip-label" title="' + titleEsc + '">' + labelEsc + '</span>'
             + '<button type="button" class="webmail-recipient-chip-remove" '
             + '        aria-label="Remove recipient ' + labelEsc + '" title="Remove">'
             + '  <i class="bi bi-x" aria-hidden="true"></i>'
-            + '</button>';
+            + '</button>'
+        );
 
         const removeBtn = chip.querySelector(".webmail-recipient-chip-remove");
         if (removeBtn) {

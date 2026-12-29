@@ -8,8 +8,8 @@
 
 [data-bs-theme="dark"] .engine-descriptive-field-body textarea.form-control {
     background-color: #111827;
-    color: #f8fafc;
-    -webkit-text-fill-color: #f8fafc;
+    color: var(--tblr-body-color);
+    -webkit-text-fill-color: var(--tblr-body-color);
 }
 
 [data-bs-theme="dark"] .engine-descriptive-field-body textarea.form-control:focus {
@@ -145,8 +145,8 @@
 .engine-color-thumbnail-btn {
     border-top-left-radius: 0;
     border-bottom-left-radius: 0;
-    background-color: var(--tblr-bg-forms, #ffffff);
-    color: var(--tblr-body-color, #1e293b);
+    background-color: var(--tblr-bg-surface);
+    color: var(--tblr-body-color);
     flex: 1 1 auto;
     width: 1%;
     min-width: 0;
@@ -156,12 +156,12 @@
 
 [data-bs-theme="dark"] .engine-color-thumbnail-btn {
     background-color: #182433;
-    color: #f1f5f9;
+    color: var(--tblr-body-color);
     border-color: #2b3a4a;
 }
 
 .engine-color-thumbnail-btn:hover:not(:disabled) {
-    background-color: var(--tblr-secondary-bg, #f8fafc);
+    background-color: var(--tblr-bg-surface-secondary);
 }
 
 [data-bs-theme="dark"] .engine-color-thumbnail-btn:hover:not(:disabled) {
@@ -169,11 +169,11 @@
 }
 
 .engine-color-label-display {
-    color: var(--tblr-body-color, #1e293b);
+    color: var(--tblr-body-color);
 }
 
 [data-bs-theme="dark"] .engine-color-label-display {
-    color: #f1f5f9;
+    color: var(--tblr-body-color);
 }
 
 .engine-color-bar-thumb {
@@ -183,11 +183,11 @@
 .engine-color-popover-menu {
     border-radius: 8px;
     box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
-    background-color: var(--tblr-bg-surface, #ffffff);
-    border: 1px solid var(--tblr-border-color, #e2e8f0);
+    background-color: var(--tblr-bg-surface);
+    border: 1px solid var(--tblr-border-color);
     min-width: 250px;
     position: fixed;
-    z-index: 99999;
+    z-index: var(--am-z-studio-top);
 }
 
 [data-bs-theme="dark"] .engine-color-popover-menu {
@@ -217,10 +217,10 @@
 
 /* Reminder Builder Widget (UiType: reminder_builder) */
 .engine-reminder-row {
-    background-color: var(--tblr-card-bg, #ffffff);
+    background-color: var(--tblr-card-bg);
     padding: 4px 6px;
     border-radius: 6px;
-    border: 1px solid var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.1));
+    border: 1px solid var(--tblr-border-color-translucent);
 }
 
 /* Event Attendees Widget (UiType: event_attendees) */
@@ -229,20 +229,20 @@
 }
 
 .engine-attendee-item:hover {
-    background-color: var(--tblr-secondary-bg, #f8fafc);
+    background-color: var(--tblr-bg-surface-secondary);
 }
 
 /* Attendee Autocomplete Dropdown Menu */
 .engine-attendee-autocomplete-menu {
-    background-color: var(--tblr-bg-surface, #ffffff);
-    border: 1px solid var(--tblr-border-color, #dce1e7);
-    color: var(--tblr-body-color, #1e293b);
+    background-color: var(--tblr-bg-surface);
+    border: 1px solid var(--tblr-border-color);
+    color: var(--tblr-body-color);
 }
 
 [data-bs-theme="dark"] .engine-attendee-autocomplete-menu {
     background-color: #182433;
     border-color: rgba(255, 255, 255, 0.15);
-    color: #f1f5f9;
+    color: var(--tblr-body-color);
 }
 
 .engine-attendee-autocomplete-menu .engine-attendee-suggest-item:hover,

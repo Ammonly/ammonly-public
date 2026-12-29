@@ -8,8 +8,7 @@
     'use strict';
 
     function resolveCsrfToken() {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        return meta ? String(meta.getAttribute('content') || '') : '';
+        return String(globalThis.AmmonlyApiClient?.getCsrfToken?.() || '');
     }
 
     function showImportError(alertEl, message) {
@@ -31,12 +30,12 @@
     }
 
     function reloadCurrentView() {
-        const redirector = globalThis.window?.AmmonlySafeRedirector;
-        if (redirector && typeof redirector.reload === 'function') {
-            redirector.reload();
+        const currentUrl = `${globalThis.location?.pathname || '/'}${globalThis.location?.search || ''}`;
+        if (typeof globalThis.AmmonlySafeRedirector?.safeRedirect === 'function') {
+            globalThis.AmmonlySafeRedirector.safeRedirect(currentUrl, '/');
             return;
         }
-        window.location.reload();
+        globalThis.location?.reload?.();
     }
 
     async function handleTemplateImportSubmit(event) {
@@ -55,7 +54,6 @@
                 method: 'POST',
                 headers: {
                     'X-CSRF-Token': resolveCsrfToken(),
-                    'X-Requested-With': 'XMLHttpRequest',
                 },
                 body: new FormData(form),
                 credentials: 'same-origin',

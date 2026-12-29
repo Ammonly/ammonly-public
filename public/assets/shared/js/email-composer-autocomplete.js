@@ -19,18 +19,7 @@
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const activeOpenDropdowns = new Set();
     let globalClickBound = false;
-
-    function localEscapeHtml(value) {
-        if (value === null || value === undefined) {
-            return "";
-        }
-        return String(value)
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
+    const esc = (val) => globalThis.AmmonlyUtils.escapeHtml(val);
 
     function ensureGlobalOutsideClickBound() {
         if (globalClickBound) {
@@ -64,7 +53,6 @@
     function renderDropdown(dropdown, items, onSelect) {
         clearDomNode(dropdown);
         const recModule = root.AmmonlyEmailComposerRecipients;
-        const esc = (val) => (globalThis.AmmonlyUtils?.escapeHtml || recModule?.escapeHtml || localEscapeHtml)(val);
 
         items.forEach(function (item, idx) {
             const btn = document.createElement("div");
@@ -84,7 +72,9 @@
             const badgeCls = esc(typeMeta.badgeClass || "");
             const typeLabelEsc = esc(typeMeta.typeLabel || __t("Contact"));
 
-            btn.innerHTML = '<div class="webmail-recipient-avatar ' + avatarCls + '">' + initials + '</div>'
+            globalThis.AmmonlyDom.setSanitizedHtml(
+                btn,
+                '<div class="webmail-recipient-avatar ' + avatarCls + '">' + initials + '</div>'
                 + '<div class="d-flex flex-column text-truncate me-2">'
                 + '  <div class="d-flex align-items-center gap-1 text-truncate">'
                 + '    <span class="fw-semibold text-truncate small">' + nameEsc + '</span>'
@@ -95,7 +85,8 @@
                 + '  <span class="text-muted small text-truncate">' + emailEsc
                 + (subEsc ? ' <span class="text-secondary opacity-75">(' + subEsc + ')</span>' : "")
                 + '  </span>'
-                + '</div>';
+                + '</div>'
+            );
 
             btn.addEventListener("click", function (e) {
                 e.preventDefault();
@@ -184,7 +175,6 @@
                     const res = await globalThis.AmmonlyApiClient.raw(url, {
                         credentials: "same-origin",
                         headers: {
-                            "X-Requested-With": "XMLHttpRequest",
                             "Accept": "application/json",
                         },
                     });

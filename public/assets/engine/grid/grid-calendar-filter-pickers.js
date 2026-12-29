@@ -32,9 +32,7 @@
         secondary: "#64748b",
     });
 
-    function prefixUrl(rawPath) {
-        return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawPath) : rawPath;
-    }
+    const prefixPath = (rawPath) => globalThis.AmmonlyUtils.prefixPath(rawPath);
 
     async function fetchUsersDirectoryPage(moduleName, state, queryStr = "", page = 1) {
         const utils = root.AmmonlyCalendarUtils;
@@ -55,7 +53,7 @@
             q.set("include_ids", state.selectedUserIds.slice(0, 50).join(","));
         }
 
-        const url = prefixUrl(`/api/v1/engine/${encodeURIComponent(moduleName)}/calendar-users?${q.toString()}`);
+        const url = prefixPath(`/api/v1/engine/${encodeURIComponent(moduleName)}/calendar-users?${q.toString()}`);
         const res = await globalThis.AmmonlyApiClient.raw(url, { headers: { Accept: "application/json" } });
         if (!res.ok) return null;
         const json = await res.json();
@@ -206,7 +204,7 @@
                 try {
                     const q = new URLSearchParams({ limit: "15" });
                     if (query) q.set("search", query);
-                    const url = prefixUrl(`/api/v1/engine/${encodeURIComponent(targetMod)}/list?${q.toString()}`);
+                    const url = prefixPath(`/api/v1/engine/${encodeURIComponent(targetMod)}/list?${q.toString()}`);
                     const res = await globalThis.AmmonlyApiClient.raw(url, { headers: { Accept: "application/json" } });
                     if (!res.ok) return callback();
                     const json = await res.json();

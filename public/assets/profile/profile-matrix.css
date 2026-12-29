@@ -26,7 +26,7 @@
 .profile-matrix__header th {
     position: sticky;
     top: 0;
-    z-index: 10;
+    z-index: var(--am-z-elevated, 10);
     background-color: var(--tblr-bg-surface, var(--tblr-body-bg, #ffffff));
     border-bottom: 2px solid var(--tblr-border-color, #e6e7e9);
     padding: 0.65rem 0.75rem;

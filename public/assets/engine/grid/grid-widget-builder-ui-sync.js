@@ -17,12 +17,7 @@
         else n.textContent = "";
     }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    const escapeHtml = (v) => String(v ?? "")
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;")
-        .replaceAll("'", "&#39;");
+    const escapeHtml = (v) => globalThis.AmmonlyUtils.escapeHtml(v);
     /**
      * Updates dependent UI elements based on the currently chosen chart type.
      */
@@ -166,11 +161,11 @@
             entries.forEach(([optVal, optLabel]) => {
                 const labelWrap = document.createElement("label");
                 labelWrap.className = "form-check form-check-inline m-0";
-                labelWrap.innerHTML = `
+                globalThis.AmmonlyDom.setSanitizedHtml(labelWrap, `
                     <input type="checkbox" class="form-check-input check-picklist-val"
                            value="${escapeHtml(optVal)}" checked>
                     <span class="form-check-label small">${escapeHtml(optLabel || optVal)}</span>
-                `;
+                `);
                 labelWrap.querySelector("input")?.addEventListener("change", () => {
                     root.AmmonlyWidgetBuilderPreview?.triggerLivePreview();
                 });

@@ -11,34 +11,31 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Api\Client\TierApiClientInterface;
 use App\Core\Api\Client\TierApiResponse;
 use App\Core\Api\Domain\Model\ApiPlane;
-use App\Core\Sync\Domain\DTO\SyncIdentityMapPayloadDto;
 use App\Core\Sync\Domain\Model\SyncProfile;
 use App\Core\Sync\Domain\Repository\SyncAuditRepositoryInterface;
 use App\Core\Sync\Domain\Repository\SyncIdentityMapRepositoryInterface;
 use App\Core\Sync\Domain\Repository\SyncProfileRepositoryInterface;
 use App\Core\Sync\Vault\Application\Service\PanelOnDemandHydrationOrchestrator;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Workspace\Desk\Emails\Application\Service\Auth\WebmailPasswordChangeService;
+use App\Modules\Workspace\Desk\Emails\Application\Task\ProcessWebmailPasswordRequestsTask;
 use DomainException;
 use PDO;
 
 /**
  * Strictly One-Way Panel Sync & Control-Plane Hub (`Always Panel -> Tier System API`).
  *
- * Orchestrates cross-tier data synchronization (`Shop <-> CRM`, `CRM <-> Helpdesk`) exclusively
- * from `Panel` by pulling `{source}/system/sync/outbox`, mapping surrogate IDs & payloads,
- * pushing to `{target}/system/sync/inbox` with `Idempotency-Key`, and acknowledging `{source}/system/sync/ack`.
- *
- * @package App\Core\Sync\Application\Service
+ * Orchestrates cross-tier data synchronization exclusively from `Panel` by pulling
+ * `{source}/system/sync/outbox`, mapping surrogate IDs & payloads, pushing batched events
+ * to `{target}/system/sync/inbox` with `Idempotency-Key`, and acknowledging `{source}/system/sync/ack`.
  */
 final readonly class OneWayPanelSyncHubService
 {
-    private const string ENDPOINT_SYNC_INBOX = '/sync/inbox';
-    private const string HTTP_ERROR_PREFIX = 'HTTP ';
-    private const string SYNC_KEY_PREFIX = 'sync-';
-
     private AppTier $executingTier;
+    private ?PDO $panelPdo;
     private FormSubmissionSyncCorrelationRecorder $formCorrelationRecorder;
     private PanelOnDemandHydrationOrchestrator $hydrationOrchestrator;
+    private PanelSyncInboxBatchDispatcher $inboxDispatcher;
 
     public function __construct(
         private TierApiClientInterface $apiClient,
@@ -52,10 +49,16 @@ final readonly class OneWayPanelSyncHubService
         ?PanelOnDemandHydrationOrchestrator $hydrationOrchestrator = null,
     ) {
         $this->executingTier = $executingTier ?? AppTier::from('panel');
+        $this->panelPdo = $panelPdo;
         if (!$this->executingTier->isControlPlane()) {
             throw new DomainException('OneWayPanelSyncHubService may execute exclusively on the Panel tier.');
         }
         $this->formCorrelationRecorder = new FormSubmissionSyncCorrelationRecorder($this->identityMap, $auditRepo);
+        $this->inboxDispatcher = new PanelSyncInboxBatchDispatcher(
+            $this->apiClient,
+            $this->identityMap,
+            $this->transformer
+        );
         $this->hydrationOrchestrator = $hydrationOrchestrator ?? new PanelOnDemandHydrationOrchestrator(
             $this->apiClient,
             $this->identityMap,
@@ -137,19 +140,20 @@ final readonly class OneWayPanelSyncHubService
             return ['pulled' => 0, 'acked' => 0, 'failed' => 0];
         }
 
-        [$ackedUuids, $failedMap] = [[], []];
-        foreach ($rawItems as $item) {
-            $uuid = is_array($item) ? trim((string) ($item['event_uuid'] ?? '')) : '';
-            if ($uuid === '') {
-                continue;
-            }
-            $err = $this->replicateSingleOutboxItem($sourceTier, $targetTier, $profile, $item, $uuid);
-            if ($err === null) {
-                $ackedUuids[] = $uuid;
-            } else {
-                $failedMap[$uuid] = $err;
-            }
-        }
+        [$ackedUuids, $failedMap, $mappedBatch] = $this->partitionOutboxItems(
+            $sourceTier,
+            $targetTier,
+            $profile,
+            $rawItems
+        );
+        $this->inboxDispatcher->dispatchBatch(
+            $sourceTier,
+            $targetTier,
+            $profile,
+            $mappedBatch,
+            $ackedUuids,
+            $failedMap
+        );
 
         $ackRes = $this->apiClient->post(
             $sourceTier,
@@ -173,19 +177,53 @@ final readonly class OneWayPanelSyncHubService
         ];
     }
 
-    /** @param array<string, mixed> $item */
-    private function replicateSingleOutboxItem(
+    /**
+     * @param list<mixed> $rawItems
+     * @return array{0: list<string>, 1: array<string, string>, 2: list<array<string, mixed>>}
+     */
+    private function partitionOutboxItems(
+        AppTier $sourceTier,
+        AppTier $targetTier,
+        SyncProfile $profile,
+        array $rawItems,
+    ): array {
+        [$ackedUuids, $failedMap, $mappedBatch] = [[], [], []];
+        foreach ($rawItems as $item) {
+            $uuid = is_array($item) ? trim((string) ($item['event_uuid'] ?? '')) : '';
+            if ($uuid === '') {
+                continue;
+            }
+            $special = $this->tryReplicateSpecialOutboxItem($sourceTier, $targetTier, $profile, $item, $uuid);
+            if ($special['handled']) {
+                if ($special['error'] === null) {
+                    $ackedUuids[] = $uuid;
+                } else {
+                    $failedMap[$uuid] = $special['error'];
+                }
+                continue;
+            }
+            $prepared = $this->inboxDispatcher->prepareMappedItem($sourceTier, $targetTier, $profile, $item, $uuid);
+            if ($prepared === null) {
+                $ackedUuids[] = $uuid;
+            } else {
+                $mappedBatch[] = $prepared;
+            }
+        }
+
+        return [$ackedUuids, $failedMap, $mappedBatch];
+    }
+
+    /**
+     * @param array<string, mixed> $item
+     * @return array{handled: bool, error: ?string}
+     */
+    private function tryReplicateSpecialOutboxItem(
         AppTier $sourceTier,
         AppTier $targetTier,
         SyncProfile $profile,
         array $item,
         string $uuid,
-    ): ?string {
-        $sourceModule = (string) ($item['module_name'] ?? '');
-        $sourceRecordId = (int) ($item['record_id'] ?? 0);
-        $operation = (string) ($item['operation'] ?? 'upsert');
-        $rawPayload = is_array($item['payload'] ?? null) ? $item['payload'] : [];
-
+    ): array {
         $vaultOutcome = $this->hydrationOrchestrator->tryHandleOutboxEvent(
             $sourceTier,
             $targetTier,
@@ -194,149 +232,90 @@ final readonly class OneWayPanelSyncHubService
             $uuid
         );
         if ($vaultOutcome['handled']) {
-            return $vaultOutcome['error'];
+            return $vaultOutcome;
         }
+        $sourceModule = (string) ($item['module_name'] ?? '');
+        $sourceRecordId = (int) ($item['record_id'] ?? 0);
+        $operation = (string) ($item['operation'] ?? 'upsert');
+        $rawPayload = is_array($item['payload'] ?? null) ? $item['payload'] : [];
 
         return match (true) {
+            $sourceModule === WebmailPasswordChangeService::OUTBOX_MODULE_REQUEST => [
+                'handled' => true,
+                'error'   => (new ProcessWebmailPasswordRequestsTask($this->panelPdo, $this))
+                    ->processClaimedHubEvent($this, $sourceTier, $item, $uuid),
+            ],
             $this->newsletterSync !== null
                 && $sourceRecordId > 0
-                && in_array($sourceModule, ['shop_newsletter', 'newsletter'], true) =>
-                $this->replicateNewsletterOutboxItem($sourceTier, $sourceRecordId, $operation),
-            $sourceModule === 'shop_forms'
-                && $sourceTier->isStorefront()
-                && $targetTier === AppTier::crm()
-                && ($profile->hasModule('shop_forms') || $profile->hasModule('forms')) =>
-                $this->formCorrelationRecorder->replicateViaSystemApi(
-                    $this->apiClient, $sourceTier, $targetTier, $profile,
+                && in_array($sourceModule, ['cms_newsletter', 'newsletter'], true) => [
+                'handled' => true,
+                'error'   => $this->replicateNewsletterOutboxItem($sourceTier, $sourceRecordId, $operation),
+            ],
+            $this->isCmsFormsReplication($sourceModule, $sourceTier, $targetTier, $profile) => [
+                'handled' => true,
+                'error'   => $this->formCorrelationRecorder->replicateViaSystemApi(
+                    $this->apiClient,
+                    $sourceTier,
+                    $targetTier,
+                    $profile,
                     [
-                        'record_id' => $sourceRecordId, 'operation' => $operation,
-                        'payload' => $rawPayload, 'uuid' => $uuid,
+                        'record_id' => $sourceRecordId,
+                        'operation' => $operation,
+                        'payload'   => $rawPayload,
+                        'uuid'      => $uuid,
                     ]
                 ),
-            default => $this->replicateProfileMappedOutboxItem($sourceTier, $targetTier, $profile, $item, $uuid),
+            ],
+            default => ['handled' => false, 'error' => null],
         };
     }
 
-    /** @param array<string, mixed> $item */
-    private function replicateProfileMappedOutboxItem(
+    private function isCmsFormsReplication(
+        string $sourceModule,
         AppTier $sourceTier,
         AppTier $targetTier,
         SyncProfile $profile,
-        array $item,
-        string $uuid,
-    ): ?string {
-        $sourceModule = (string) ($item['module_name'] ?? '');
-        $targetModule = $profile->resolveTargetModule($sourceModule);
-        if ($targetModule === null) {
-            return null;
-        }
-        $payloadHash = isset($item['payload_hash']) && is_string($item['payload_hash']) && $item['payload_hash'] !== ''
-            ? $item['payload_hash']
-            : null;
-
-        return $this->dispatchMappedOutboxItem($sourceTier, $targetTier, $profile, [
-            'source_module'    => $sourceModule,
-            'target_module'    => $targetModule,
-            'source_record_id' => (int) ($item['record_id'] ?? 0),
-            'operation'        => (string) ($item['operation'] ?? 'upsert'),
-            'payload'          => is_array($item['payload'] ?? null) ? $item['payload'] : [],
-            'payload_hash'     => $payloadHash,
-            'uuid'             => $uuid,
-        ]);
-    }
-
-    /**
-     * @param array{
-     *     source_module: string, target_module: string, source_record_id: int,
-     *     operation: string, payload: array<string, mixed>, payload_hash: string|null, uuid: string
-     * } $itemMeta
-     */
-    private function dispatchMappedOutboxItem(
-        AppTier $sourceTier,
-        AppTier $targetTier,
-        SyncProfile $profile,
-        array $itemMeta,
-    ): ?string {
-        $sourceModule = $itemMeta['source_module'];
-        $targetModule = $itemMeta['target_module'];
-        $sourceRecordId = $itemMeta['source_record_id'];
-        $operation = $itemMeta['operation'];
-        $uuid = $itemMeta['uuid'];
-
-        $transformed = $operation === 'delete'
-            ? []
-            : $this->transformer->transform(
-                $sourceModule,
-                $targetModule,
-                $sourceTier->value,
-                $targetTier->value,
-                $itemMeta['payload'],
-                $profile
-            );
-        $existingTargetId = $this->identityMap->resolveTargetId(
-            $sourceTier->value,
-            $sourceModule,
-            $sourceRecordId,
-            $targetTier->value,
-            $targetModule
-        );
-
-        $inboxRes = $this->apiClient->post(
-            $targetTier,
-            self::ENDPOINT_SYNC_INBOX,
-            [
-                'event_uuid'          => $uuid,
-                'source_tier_id'      => $sourceTier->tierId(),
-                'module_name'         => $targetModule,
-                'source_record_id'    => $sourceRecordId,
-                'target_record_id'    => $existingTargetId,
-                'operation'           => $operation,
-                'conflict_resolution' => $profile->conflictResolution->value,
-                'payload'             => $transformed,
-            ],
-            ApiPlane::System,
-            self::SYNC_KEY_PREFIX . $uuid
-        );
-        if (!$inboxRes->isSuccessful()) {
-            return $inboxRes->error ?? (self::HTTP_ERROR_PREFIX . $inboxRes->statusCode);
-        }
-
-        $localId = (int) ($inboxRes->data['local_record_id'] ?? $existingTargetId ?? 0);
-        if ($operation !== 'delete' && $localId > 0) {
-            $hash = hash('sha256', (string) json_encode($transformed, JSON_UNESCAPED_SLASHES));
-            $this->identityMap->recordMapping(new SyncIdentityMapPayloadDto(
-                profileId: $profile->id,
-                sourceTier: $sourceTier->value,
-                sourceModule: $sourceModule,
-                sourceRecordId: $sourceRecordId,
-                targetTier: $targetTier->value,
-                targetModule: $targetModule,
-                targetRecordId: $localId,
-                sourceVersionHash: $itemMeta['payload_hash'] ?? $hash,
-                targetVersionHash: $hash,
-            ));
-        }
-
-        return null;
+    ): bool {
+        return $sourceModule === 'cms_forms'
+            && ($sourceTier->hasCapability('cms') || $sourceTier->descriptor()->exposesGuestPlane())
+            && $targetTier->hasCapability('workspace')
+            && ($profile->hasModule('cms_forms') || $profile->hasModule('forms'));
     }
 
     private function resolveProfileForPair(AppTier $sourceTier, AppTier $targetTier, ?int $profileId): ?SyncProfile
     {
         if ($profileId !== null) {
-            return $this->profileRepo->findById($profileId);
+            $explicit = $this->profileRepo->findById($profileId);
+
+            return ($explicit !== null && $this->profileMatchesPair($explicit, $sourceTier, $targetTier))
+                ? $explicit
+                : null;
         }
         foreach ($this->profileRepo->findAllActive() as $candidate) {
-            if (!$candidate->isActive) {
-                continue;
-            }
-            $forward = $candidate->sourceTier === $sourceTier->value && $candidate->targetTier === $targetTier->value;
-            $reverse = $candidate->sourceTier === $targetTier->value && $candidate->targetTier === $sourceTier->value;
-            if ($forward || $reverse) {
+            if ($candidate->isActive && $this->profileMatchesPair($candidate, $sourceTier, $targetTier)) {
                 return $candidate;
             }
         }
 
-        return $this->profileRepo->findDefaultProfile();
+        return null;
+    }
+
+    private function profileMatchesPair(SyncProfile $profile, AppTier $sourceTier, AppTier $targetTier): bool
+    {
+        $src = AppTier::tryFromProfile($profile->sourceTier)->value ?? strtolower(trim($profile->sourceTier));
+        $tgt = AppTier::tryFromProfile($profile->targetTier)->value ?? strtolower(trim($profile->targetTier));
+        $isForward = $src === $sourceTier->value && $tgt === $targetTier->value;
+        $isReverse = $src === $targetTier->value && $tgt === $sourceTier->value;
+        if (!$isForward && !$isReverse) {
+            return false;
+        }
+
+        return match (true) {
+            $profile->direction === \App\Core\Sync\Domain\Model\SyncDirection::BIDIRECTIONAL => true,
+            $sourceTier->hasCapability('workspace') => $profile->direction->allowsWorkspaceToCms(),
+            $targetTier->hasCapability('workspace') => $profile->direction->allowsCmsToWorkspace(),
+            default => $isForward,
+        };
     }
 
     private function replicateNewsletterOutboxItem(
@@ -347,25 +326,30 @@ final readonly class OneWayPanelSyncHubService
         if ($this->newsletterSync === null) {
             return 'Newsletter sync service unavailable.';
         }
-        $err = null;
-        if ($sourceTier->isStorefront()) {
-            $crmId = $this->newsletterSync->syncShopSubscriptionToCrm($sourceRecordId);
-            if ($crmId === null && $operation !== 'delete') {
-                $detail = $this->newsletterSync->consumeLastSyncError();
-                $err = $detail !== null
-                    ? 'Shop -> CRM newsletter sync failed: ' . $detail
-                    : 'Shop -> CRM newsletter sync deferred.';
-            }
-        } elseif ($sourceTier === AppTier::crm()) {
-            $synced = $this->newsletterSync->syncCrmRecordToShop($sourceRecordId, $operation);
-            if (!$synced && $operation !== 'delete') {
-                $detail = $this->newsletterSync->consumeLastSyncError();
-                $err = $detail !== null
-                    ? 'CRM -> Shop newsletter sync failed: ' . $detail
-                    : 'CRM -> Shop newsletter sync deferred.';
-            }
+        if ($sourceTier->hasCapability('cms') || $sourceTier->descriptor()->exposesGuestPlane()) {
+            $ok = $this->newsletterSync->syncShopSubscriptionToCrm($sourceRecordId) !== null;
+
+            return $this->formatNewsletterSyncError($ok, $operation, 'CMS -> Workspace');
         }
 
-        return $err;
+        return $sourceTier->hasCapability('workspace')
+            ? $this->formatNewsletterSyncError(
+                $this->newsletterSync->syncCrmRecordToShop($sourceRecordId, $operation),
+                $operation,
+                'Workspace -> CMS'
+            )
+            : null;
+    }
+
+    private function formatNewsletterSyncError(bool $ok, string $operation, string $direction): ?string
+    {
+        if ($ok || $operation === 'delete' || $this->newsletterSync === null) {
+            return null;
+        }
+        $detail = $this->newsletterSync->consumeLastSyncError();
+
+        return $detail !== null
+            ? "{$direction} newsletter sync failed: {$detail}"
+            : "{$direction} newsletter sync deferred.";
     }
 }

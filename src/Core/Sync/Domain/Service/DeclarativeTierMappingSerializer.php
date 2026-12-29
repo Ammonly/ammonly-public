@@ -42,8 +42,8 @@ final class DeclarativeTierMappingSerializer
      */
     public function normalizeRules(
         array $rawRules,
-        string $defaultSourceTier = 'crm',
-        string $defaultTargetTier = 'helpdesk',
+        string $defaultSourceTier = 'workspace',
+        string $defaultTargetTier = 'cms',
         string $defaultModule = 'records'
     ): array {
         $normalized = [];
@@ -68,8 +68,8 @@ final class DeclarativeTierMappingSerializer
     /** @param array<int, string|array<string, mixed>|DeclarativeTierMappingRule> $rules */
     public function toJson(
         array $rules,
-        string $sourceTier = 'crm',
-        string $targetTier = 'helpdesk',
+        string $sourceTier = 'workspace',
+        string $targetTier = 'cms',
         string $module = 'records'
     ): string {
         $typedRules = $this->normalizeRules($rules, $sourceTier, $targetTier, $module);
@@ -93,8 +93,8 @@ final class DeclarativeTierMappingSerializer
     /** @param array<int, string|array<string, mixed>|DeclarativeTierMappingRule> $rules */
     public function toXml(
         array $rules,
-        string $sourceTier = 'crm',
-        string $targetTier = 'helpdesk',
+        string $sourceTier = 'workspace',
+        string $targetTier = 'cms',
         string $module = 'records'
     ): string {
         $typedRules = $this->normalizeRules($rules, $sourceTier, $targetTier, $module);
@@ -129,8 +129,8 @@ final class DeclarativeTierMappingSerializer
     public function parseFromString(
         string $content,
         string $format = 'auto',
-        string $defaultSourceTier = 'crm',
-        string $defaultTargetTier = 'helpdesk',
+        string $defaultSourceTier = 'workspace',
+        string $defaultTargetTier = 'cms',
         string $defaultModule = 'records'
     ): array {
         $trimmed = trim($content);

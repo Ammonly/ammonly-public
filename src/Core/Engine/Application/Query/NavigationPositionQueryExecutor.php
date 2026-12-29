@@ -16,6 +16,8 @@ use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\FilterMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Repository\EngineGridQueryExecutionRepositoryInterface;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineGridQueryExecutionRepository;
 use App\Core\Grid\GridRequest;
 use PDO;
 
@@ -27,6 +29,8 @@ final readonly class NavigationPositionQueryExecutor
     private const string FORMAT_FROM_ALIAS = '`%s` `%s`';
     private const string FORMAT_COL_ALIAS = '`%s`.`%s`';
 
+    private EngineGridQueryExecutionRepositoryInterface $queryRepo;
+
     public function __construct(
         private PDO $pdo,
         private RelationResolver $relationResolver,
@@ -34,7 +38,9 @@ final readonly class NavigationPositionQueryExecutor
         private UniversalJoinClauseBuilder $joinBuilder,
         private UniversalOrderClauseBuilder $orderBuilder,
         private QueryStatusCountAggregator $countAggregator,
+        ?EngineGridQueryExecutionRepositoryInterface $queryRepo = null,
     ) {
+        $this->queryRepo = $queryRepo ?? new SqlEngineGridQueryExecutionRepository($this->pdo);
     }
 
     /**
@@ -81,14 +87,8 @@ final readonly class NavigationPositionQueryExecutor
             $offset,
         );
 
-        $stmt = $this->pdo->prepare($idSql);
-        $stmt->execute($ctx['params']);
-        /** @var array<int, int|string> $rows */
-        $rows = $stmt->fetchAll(PDO::FETCH_COLUMN);
-        $stmt->closeCursor();
-
         return [
-            'ids'   => array_map('intval', $rows),
+            'ids'   => $this->queryRepo->fetchIntColumnList($idSql, $ctx['params']),
             'total' => $total,
         ];
     }
@@ -105,6 +105,7 @@ final readonly class NavigationPositionQueryExecutor
             $this->joinBuilder,
             $this->orderBuilder,
             $this->countAggregator,
+            $this->queryRepo,
         );
     }
 
@@ -161,12 +162,7 @@ final readonly class NavigationPositionQueryExecutor
             $params['target_record_id'] = $recordId;
         }
 
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($params);
-        $pos = $stmt->fetchColumn();
-        $stmt->closeCursor();
-
-        return $pos !== false && $pos !== null ? (int) $pos : 0;
+        return $this->queryRepo->fetchIntScalar($sql, $params);
     }
 
     /**

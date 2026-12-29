@@ -63,14 +63,14 @@ final readonly class TierOriginIsolationPolicyEvaluator
         $routing = strtolower(trim((string) ($topology['routing'] ?? 'subdomains')));
         $rawTiers = is_array($topology['enabled_tiers'] ?? null)
             ? $topology['enabled_tiers']
-            : ['panel', 'helpdesk', 'crm', 'shop'];
+            : ['panel', 'workspace', 'cms'];
         $tiers = array_values(array_unique(array_map(
             static fn(mixed $t): string => strtolower(trim((string) $t)),
             $rawTiers
         )));
 
-        $hasShop = in_array('shop', $tiers, true);
-        $hasInternalTier = array_intersect($tiers, ['panel', 'crm', 'helpdesk']) !== [];
+        $hasShop = in_array('cms', $tiers, true) || in_array('shop', $tiers, true);
+        $hasInternalTier = array_intersect($tiers, ['panel', 'workspace']) !== [];
         $useHostPrefix = self::shouldUseHostCookiePrefix($this->pdo, $this->prefix);
         $cookieBadge = ($isHttps && $useHostPrefix) ? '__Host- Cookies' : 'Standard Cookies';
 

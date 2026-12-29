@@ -121,6 +121,7 @@ return [
     'Mini-Cart Indicator' => 'Ikona i podgląd koszyka',
     'Scheduled Notifications Banner' => 'Baner zaplanowanych powiadomień',
     'Notifications Bell' => 'Dzwonek powiadomień',
+    'Task Queue Button' => 'Przycisk kolejki zadań',
     'Featured Products Grid' => 'Siatka polecanych produktów',
     'Categories Tree' => 'Drzewo kategorii',
     'Latest Articles List' => 'Lista najnowszych artykułów',

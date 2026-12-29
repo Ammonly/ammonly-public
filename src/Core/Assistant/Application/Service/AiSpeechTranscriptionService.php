@@ -59,7 +59,7 @@ final readonly class AiSpeechTranscriptionService
 
         [$cleanBase64, $binary] = $this->decodeAndVerifyAudio($dto->audioBase64);
         $normMime = $this->normalizeAudioMime($dto->mimeType, $binary);
-        $locale = preg_replace('/[^a-zA-Z_-]/', '', trim($dto->locale)) ?: 'pl';
+        $locale = preg_replace('/[^a-zA-Z_-]/', '', trim($dto->locale)) ?: 'en';
 
         [$rawText, $durationMs, $tokensUsed] = match ($config->driver) {
             'gemini' => $this->transcribeViaGemini($currentTier, $config, $cleanBase64, $normMime, $locale),
@@ -130,7 +130,7 @@ final readonly class AiSpeechTranscriptionService
         $head4 = substr($bytes, 0, 4);
         $isContainerMagic = in_array($head4, ["\x1A\x45\xDF\xA3", 'OggS', 'fLaC'], true)
             || ($head4 === 'RIFF' && substr($bytes, 8, 4) === 'WAVE')
-            || substr($bytes, 0, 3) === 'ID3'
+            || str_starts_with($bytes, 'ID3')
             || substr($bytes, 4, 4) === 'ftyp';
         if ($isContainerMagic) {
             return true;
@@ -153,7 +153,7 @@ final readonly class AiSpeechTranscriptionService
             $head4 === 'RIFF' => 'audio/wav',
             $head4 === 'fLaC' => 'audio/flac',
             substr($bytes, 4, 4) === 'ftyp' => 'audio/mp4',
-            substr($bytes, 0, 3) === 'ID3' => 'audio/mp3',
+            str_starts_with($bytes, 'ID3') => 'audio/mp3',
             in_array($base, $allowedBase, true) => $base,
             default => self::DEFAULT_AUDIO_MIME,
         };

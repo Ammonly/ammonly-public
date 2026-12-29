@@ -40,10 +40,12 @@
      * @param {HTMLElement} btn Target button.
      */
     function handleCopySuccess(btn) {
-        const originalHtml = btn.innerHTML;
-        btn.innerHTML = '<i class="bi bi-check text-success" aria-hidden="true"></i>';
+        const prevChildren = btn.childNodes ? Array.from(btn.childNodes).map((n) => n.cloneNode?.(true) || n) : [];
+        globalThis.AmmonlyDom.setChildren(btn, [globalThis.AmmonlyDom.icon("bi bi-check text-success")]);
         setTimeout(() => {
-            btn.innerHTML = originalHtml;
+            if (prevChildren.length > 0) {
+                globalThis.AmmonlyDom.setChildren(btn, prevChildren);
+            }
         }, 1500);
 
         if (globalThis.AmmToast && typeof globalThis.AmmToast.info === "function") {

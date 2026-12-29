@@ -9,6 +9,7 @@ namespace App\Core\Module\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Domain\Model\UiTypeId;
 use App\Core\Engine\Infrastructure\Schema\RecordScopeIndex;
 use App\Core\Module\Domain\Contract\ArchetypeModuleManifestInterface;
 use App\Core\Sync\Domain\Policy\SharedRecordPolicy;
@@ -16,9 +17,7 @@ use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 
-/**
- * Service responsible for synthesizing SQL schema, sections, fields, and filters for archetype modules.
- */
+/** Synthesizes SQL schema, sections, fields, and filters for archetype modules. */
 final class ModuleArchetypeCompiler
 {
     private const string SQL_VALUES = "VALUES\n";
@@ -46,14 +45,11 @@ final class ModuleArchetypeCompiler
             "  `id` int(10) unsigned NOT NULL AUTO_INCREMENT",
             "  `name` varchar(255) NOT NULL COMMENT 'Record display name'",
         ];
-
         foreach ($manifest->getDeclaredFields() as $fieldName => $fieldConfig) {
-            if (in_array(strtolower((string) $fieldName), self::RESERVED_COLUMNS, true)) {
-                continue;
+            if (!in_array(strtolower((string) $fieldName), self::RESERVED_COLUMNS, true)) {
+                $columnLines[] = $this->buildColumnDdl((string) $fieldName, $fieldConfig);
             }
-            $columnLines[] = $this->buildColumnDdl((string) $fieldName, $fieldConfig);
         }
-
         $sharedDefault = SharedRecordPolicy::resolveDefaultForTier($this->tablePrefix);
         $auditColumns = [
             "  `status` varchar(32) NOT NULL DEFAULT 'active' COMMENT 'Status'",
@@ -69,19 +65,15 @@ final class ModuleArchetypeCompiler
         ];
 
         $indices = [
-            '  PRIMARY KEY (`id`)',
-            "  KEY `idx_{$cleanModName}_name` (`name`)",
-            "  KEY `idx_{$cleanModName}_status` (`status`)",
-            "  KEY `idx_{$cleanModName}_pinned` (`is_pinned`, `id`)",
-            "  KEY `idx_{$cleanModName}_owner` (`owner`)",
-            "  KEY `idx_{$cleanModName}_created_at` (`created_at`)",
-            "  KEY `idx_{$cleanModName}_shared` (`is_shared`)",
-            '  ' . RecordScopeIndex::keyDefinition($rewrittenTable),
+            '  PRIMARY KEY (`id`)', "  KEY `idx_{$cleanModName}_name` (`name`)",
+            "  KEY `idx_{$cleanModName}_status` (`status`)", "  KEY `idx_{$cleanModName}_pinned` (`is_pinned`, `id`)",
+            "  KEY `idx_{$cleanModName}_owner` (`owner`)", "  KEY `idx_{$cleanModName}_created_at` (`created_at`)",
+            "  KEY `idx_{$cleanModName}_shared` (`is_shared`)", '  ' . RecordScopeIndex::keyDefinition($rewrittenTable),
         ];
 
-        return "CREATE TABLE IF NOT EXISTS {$quotedTable} (\n" .
-            implode(",\n", [...$columnLines, ...$auditColumns, ...$indices]) .
-            "\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n";
+        return "CREATE TABLE IF NOT EXISTS {$quotedTable} (\n"
+            . implode(",\n", [...$columnLines, ...$auditColumns, ...$indices])
+            . "\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n";
     }
 
     /** Compiles baseline section records for form layout and detail view tabs. */
@@ -115,9 +107,7 @@ final class ModuleArchetypeCompiler
         $bId = $moduleId * 100 + 1;
         $dId = $moduleId * 100 + 2;
         $sId = $moduleId * 100 + 3;
-
-        return $header
-            . "({$bId}, {$moduleId}, 'basic', 'Basic', 'bi bi-info-circle', 10, 1, 1, 1, 1, 1),\n"
+        return $header . "({$bId}, {$moduleId}, 'basic', 'Basic', 'bi bi-info-circle', 10, 1, 1, 1, 1, 1),\n"
             . "({$dId}, {$moduleId}, 'description', 'Description', 'bi bi-card-text', 20, 0, 1, 1, 1, 1),\n"
             . "({$sId}, {$moduleId}, 'system', 'System', 'bi bi-gear', 30, 0, 1, 1, 1, 1)" . $footer;
     }
@@ -223,14 +213,16 @@ final class ModuleArchetypeCompiler
             $this->appendBaselineArchetypeFields($declaredFields, $moduleId, $alias, $sort, $layout, $rows);
         }
         if (!isset($declaredFields['created_at'])) {
-            $rows[] = "({$moduleId}, 'created_at', '{$alias}.created_at', 'Created At', 4002, 1, 1, 0, 0, 1, 1, "
+            $dtId = UiTypeId::DateTimePicker->value;
+            $rows[] = "({$moduleId}, 'created_at', '{$alias}.created_at', 'Created At', {$dtId}, 1, 1, 0, 0, 1, 1, "
                 . "{$createdAtSort}, {$secSys}, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1, 1)";
         }
         if (!isset($declaredFields['owner'])) {
             $tier = AppTier::requireFromPrefix($this->tablePrefix);
             $qOwnerMod = $this->quoteSqlLiteral($tier->usersModuleName());
             $qOwnerTbl = $this->quoteSqlLiteral($tier->usersTable());
-            $rows[] = "({$moduleId}, 'owner', '{$alias}.owner', 'Owner', 7004, 1, 1, 1, 0, 1, 0, {$ownerSort}, "
+            $userRefId = UiTypeId::UserReference->value;
+            $rows[] = "({$moduleId}, 'owner', '{$alias}.owner', 'Owner', {$userRefId}, 1, 1, 1, 0, 1, 0, {$ownerSort}, "
                 . "{$secSys}, NULL, {$qOwnerMod}, {$qOwnerTbl}, 'id', 'username', "
                 . 'NULL, NULL, NULL, NULL, NULL, 1, 1, 1)';
         }
@@ -255,17 +247,20 @@ final class ModuleArchetypeCompiler
         array $declaredFields, int $moduleId, string $alias, int &$sort, array $sectionLayout, array &$rows
     ): void {
         if (!isset($declaredFields['name'])) {
-            $rows[] = "({$moduleId}, 'name', '{$alias}.name', 'Name', 1001, 1, 1, 1, 0, 0, 0, 10, "
+            $strId = UiTypeId::StringInput->value;
+            $rows[] = "({$moduleId}, 'name', '{$alias}.name', 'Name', {$strId}, 1, 1, 1, 0, 0, 0, 10, "
                 . "{$sectionLayout['basic']}, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, "
                 . "'Enter name...', 1, 1, 1)";
         }
         if (!isset($declaredFields['status'])) {
-            $rows[] = "({$moduleId}, 'status', '{$alias}.status', 'Status', 6001, 1, 1, 1, 0, 0, 0, {$sort}, "
+            $selId = UiTypeId::SingleSelect->value;
+            $rows[] = "({$moduleId}, 'status', '{$alias}.status', 'Status', {$selId}, 1, 1, 1, 0, 0, 0, {$sort}, "
                 . "{$sectionLayout['basic']}, 51, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'active', NULL, 1, 1, 1)";
             $sort += 10;
         }
         if (!isset($declaredFields['description'])) {
-            $rows[] = "({$moduleId}, 'description', '{$alias}.description', 'Description', 1002, 0, 0, 0, 0, 0, 0, "
+            $txtId = UiTypeId::TextArea->value;
+            $rows[] = "({$moduleId}, 'description', '{$alias}.description', 'Description', {$txtId}, 0, 0, 0, 0, 0, 0, "
                 . "{$sectionLayout['desc_sort']}, {$sectionLayout['desc']}, NULL, NULL, NULL, NULL, NULL, NULL, NULL, "
                 . "NULL, NULL, 'Enter description...', 1, 1, 1)";
         }
@@ -342,7 +337,9 @@ final class ModuleArchetypeCompiler
         if ($raw === null) {
             return 'NULL';
         }
-        return $this->quoteSqlLiteral(is_array($raw) ? (string) json_encode($raw) : (string) $raw);
+        $encoded = is_array($raw) ? (string) json_encode($raw) : (string) $raw;
+
+        return $this->quoteSqlLiteral($encoded);
     }
 
     private function quoteSqlLiteral(string $value): string
@@ -366,27 +363,34 @@ final class ModuleArchetypeCompiler
         $uitype = isset($fieldConfig['uitype']) && is_int($fieldConfig['uitype']) ? $fieldConfig['uitype'] : 0;
 
         return match (true) {
-            $uitype === 1002 || $type === 'text' => "  `{$clean}` text DEFAULT NULL",
-            $uitype === 5001 || $type === 'boolean' || $type === 'bool' => "  `{$clean}` tinyint(1) NOT NULL DEFAULT 0",
-            $uitype === 2001 || $type === 'int' || $type === 'integer' => "  `{$clean}` int(10) DEFAULT NULL",
-            $uitype === 3001 || $type === 'currency' => "  `{$clean}` decimal(15,2) DEFAULT NULL",
-            $uitype === 2002 || $type === 'decimal' || $type === 'float' => "  `{$clean}` decimal(12,2) DEFAULT NULL",
-            $uitype === 4001 || $type === 'date' => "  `{$clean}` date DEFAULT NULL",
-            $uitype === 4002 || $type === 'datetime' => "  `{$clean}` datetime(6) DEFAULT NULL",
-            $uitype === 6009 || $type === 'json' => "  `{$clean}` longtext CHARACTER SET utf8mb4 "
-                . "COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`{$clean}`))",
+            $uitype === UiTypeId::TextArea->value || $type === 'text' => "  `{$clean}` text DEFAULT NULL",
+            $uitype === UiTypeId::BooleanToggle->value || $type === 'boolean' || $type === 'bool'
+                => "  `{$clean}` tinyint(1) NOT NULL DEFAULT 0",
+            $uitype === UiTypeId::IntegerNumber->value || $type === 'int' || $type === 'integer'
+                => "  `{$clean}` int(10) DEFAULT NULL",
+            $uitype === UiTypeId::CurrencyAmount->value || $type === 'currency'
+                => "  `{$clean}` decimal(15,2) DEFAULT NULL",
+            $uitype === UiTypeId::DecimalNumber->value || $type === 'decimal' || $type === 'float'
+                => "  `{$clean}` decimal(12,2) DEFAULT NULL",
+            $uitype === UiTypeId::DatePicker->value || $type === 'date' => "  `{$clean}` date DEFAULT NULL",
+            $uitype === UiTypeId::DateTimePicker->value || $type === 'datetime'
+                => "  `{$clean}` datetime(6) DEFAULT NULL",
+            $uitype === UiTypeId::TreeSelect->value || $type === 'json'
+                => "  `{$clean}` longtext CHARACTER SET utf8mb4 "
+                    . "COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`{$clean}`))",
             default => "  `{$clean}` varchar(255) DEFAULT NULL",
         };
     }
 
     private function resolveDefaultUiType(string $type): int
     {
-        $map = [
-            'text' => 1002, 'integer' => 2001, 'int' => 2001, 'decimal' => 2002, 'float' => 2002,
-            'currency' => 3001, 'date' => 4001, 'datetime' => 4002, 'boolean' => 5001, 'bool' => 5001,
-            'json' => 6009, 'url' => 1007, 'email' => 1003, 'phone' => 1006,
-        ];
-
-        return $map[strtolower($type)] ?? 1001;
+        return match (strtolower($type)) {
+            'text' => UiTypeId::TextArea->value, 'integer', 'int' => UiTypeId::IntegerNumber->value,
+            'decimal', 'float' => UiTypeId::DecimalNumber->value, 'currency' => UiTypeId::CurrencyAmount->value,
+            'date' => UiTypeId::DatePicker->value, 'datetime' => UiTypeId::DateTimePicker->value,
+            'boolean', 'bool' => UiTypeId::BooleanToggle->value, 'json' => UiTypeId::TreeSelect->value,
+            'url' => UiTypeId::UrlInput->value, 'email' => UiTypeId::EmailInput->value,
+            'phone' => UiTypeId::PhoneInput->value, default => UiTypeId::StringInput->value,
+        };
     }
 }

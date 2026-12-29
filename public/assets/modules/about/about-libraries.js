@@ -287,7 +287,7 @@
             const li = document.createElement('li');
             if (p === '...') {
                 li.className = 'page-item disabled';
-                li.innerHTML = '<span class="page-link opacity-50 border-0">…</span>';
+                li.appendChild(globalThis.AmmonlyDom.el('span', 'page-link opacity-50 border-0', ['…']));
             } else {
                 const isActive = p === currentPage;
                 li.className = `page-item ${isActive ? 'active' : ''}`;
@@ -322,9 +322,7 @@
         a.href = '#';
         a.tabIndex = isEnabled ? 0 : -1;
         a.setAttribute('aria-label', type === 'prev' ? __t("Previous page") : __t("Next page"));
-        a.innerHTML = type === 'prev'
-            ? '<i class="bi bi-chevron-left" aria-hidden="true"></i>'
-            : '<i class="bi bi-chevron-right" aria-hidden="true"></i>';
+        a.appendChild(globalThis.AmmonlyDom.icon(type === 'prev' ? 'bi bi-chevron-left' : 'bi bi-chevron-right'));
         if (isEnabled) {
             a.addEventListener('click', (e) => {
                 e.preventDefault();
@@ -342,9 +340,13 @@
         }
         const badge = document.getElementById('libraries-count-badge');
         if (badge) {
-            badge.innerHTML = visible === total
-                ? `<i class="bi bi-box-seam me-1" aria-hidden="true"></i>${total} bibliotek`
-                : `<i class="bi bi-box-seam me-1" aria-hidden="true"></i>${visible} ${__t("of")} ${total} bibliotek`;
+            const countLabel = visible === total
+                ? `${total} bibliotek`
+                : `${visible} ${__t("of")} ${total} bibliotek`;
+            globalThis.AmmonlyDom.setChildren(badge, [
+                globalThis.AmmonlyDom.icon('bi bi-box-seam me-1'),
+                countLabel,
+            ]);
         }
     }
 

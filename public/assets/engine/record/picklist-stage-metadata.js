@@ -20,18 +20,13 @@
     }
 
     function prefixPath(path) {
-        if (typeof globalThis.AmmonlyUtils?.prefixPath === "function") {
-            return globalThis.AmmonlyUtils.prefixPath(path);
+        let scoped = String(byId("picklist-values-card")?.dataset?.basePath || "").trim();
+        while (scoped.endsWith("/")) scoped = scoped.slice(0, -1);
+        const globalBase = globalThis.AmmonlyUtils.resolveBasePath();
+        if (scoped && scoped !== globalBase) {
+            return path.startsWith(`${scoped}/`) || path === scoped ? path : `${scoped}${path}`;
         }
-        const base = document.getElementById("picklist-values-card")?.dataset?.basePath
-            || document.body?.dataset?.basePath
-            || "";
-        if (!base || base === "/" || path.startsWith(base + "/")) {
-            return path;
-        }
-        let cleanBase = String(base);
-        while (cleanBase.endsWith("/")) cleanBase = cleanBase.slice(0, -1);
-        return cleanBase + path;
+        return globalThis.AmmonlyUtils.prefixPath(path);
     }
 
     function parseNullableInt(raw, min, max = null) {

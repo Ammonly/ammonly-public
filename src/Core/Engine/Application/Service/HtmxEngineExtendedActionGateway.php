@@ -12,6 +12,7 @@ use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Repository\SqlTicketExtendedActionsRepository;
@@ -20,7 +21,6 @@ use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
 use App\Core\Sync\Application\Service\RecordSyncAuditService;
 use App\Core\Sync\Application\Service\SyncRecordIdMapperService;
-use App\Core\Sync\Application\Service\TicketEmailSyncBridgeService;
 use App\Core\Sync\Infrastructure\Repository\SqlSyncIdentityMapRepository;
 use LogicException;
 use PDO;
@@ -104,7 +104,7 @@ final class HtmxEngineExtendedActionGateway implements ResettableCacheInterface
         $pdo = $this->requirePdo();
         $idMapper = new SyncRecordIdMapperService(new SqlSyncIdentityMapRepository($pdo), $pdo);
 
-        return new RecordSyncAuditService($pdo, $idMapper, null, new TicketEmailSyncBridgeService($pdo, $idMapper));
+        return new RecordSyncAuditService($pdo, $idMapper);
     }
 
     public function createKbPublisherService(): object
@@ -139,12 +139,12 @@ final class HtmxEngineExtendedActionGateway implements ResettableCacheInterface
         if ($this->pdo === null || !SqlIdentifierValidator::isValid($tableName) || $recordId <= 0) {
             return null;
         }
-        $row = SqlTableSchemaHelper::fetchRecordById($this->pdo, $tableName, $recordId);
-        if ($row === null || !$this->isRecordAccessibleInScope($row, $ctx, $tableName)) {
-            return null;
-        }
+        $cols = array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, $tableName));
+        $row = $cols !== []
+            ? (new RecordSecurityRowReader())->fetch($this->pdo, $tableName, $recordId, $cols)
+            : null;
 
-        return $row;
+        return ($row !== null && $this->isRecordAccessibleInScope($row, $ctx, $tableName)) ? $row : null;
     }
 
     public function resolveActiveTierPrefix(PermissionContext $ctx): ?string
@@ -239,11 +239,12 @@ final class HtmxEngineExtendedActionGateway implements ResettableCacheInterface
                 && $actorCompanyId > 0
                 && (int) $row['company_id'] === $actorCompanyId;
         }
-        if ($accessible && $tableName !== ''
-            && TierRegistry::extractTablePrefix($tableName) !== null
-            && preg_match('/^[a-z][a-z0-9]{0,6}_(?:mod|core)_([a-z0-9_]+)_records$/', $tableName, $m) === 1
-        ) {
-            $accessible = $this->guard->canRecord($ctx, $row + ['module_name' => $m[1]], 'read');
+        $prefix = $tableName !== '' ? TierRegistry::extractTablePrefix($tableName) : null;
+        if ($accessible && $prefix !== null) {
+            $rest = substr($tableName, strlen($prefix));
+            if (preg_match('/^(?:mod|core)_([a-z0-9_]+)_records$/', $rest, $m) === 1) {
+                $accessible = $this->guard->canRecord($ctx, $row + ['module_name' => $m[1]], 'read');
+            }
         }
 
         return $accessible;

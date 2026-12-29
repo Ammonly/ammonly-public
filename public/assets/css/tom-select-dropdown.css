@@ -12,7 +12,7 @@
     border: 1px solid #475569;
     box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.1);
     color: #f1f5f9;
-    z-index: 99999;
+    z-index: var(--am-z-studio-top);
     border-radius: 8px;
     padding: 3px;
     overflow: hidden;
@@ -208,7 +208,7 @@
 .engine-form-field-group.ts-dropdown-open,
 .input-group.ts-dropdown-open,
 .ts-wrapper.dropdown-active {
-    z-index: 1050;
+    z-index: var(--am-z-modal-backdrop);
     position: relative;
 }
 

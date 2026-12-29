@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Domain\Model\ApiKey;
 use App\Core\Security\Http\ClientIpResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use Exception;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -185,19 +186,14 @@ final readonly class IdempotencyMiddleware implements MiddlewareInterface
 
     private function buildScopedCacheKey(ServerRequestInterface $request, string $idempotencyKey): string
     {
-        $tierScope = (string) ($request->getAttribute('tier_id')
-            ?? $request->getAttribute('actor_tier_id')
-            ?? $request->getAttribute('tier')
-            ?? '0');
+        $tier = $this->resolveGuestTier($request);
+        $rawScope = $request->getAttribute('tier_id') ?? $request->getAttribute('actor_tier_id');
+        $tierScope = ($rawScope !== null && is_scalar($rawScope)) ? (string) $rawScope : (string) $tier->tierId();
 
         $apiKey = $request->getAttribute('api_key');
         $actorId = (int) ($request->getAttribute('user_id') ?? 0);
         $authType = (string) ($request->getAttribute('auth_type') ?? 'anon');
-        $cookies = $request->getCookieParams();
-        $guestAnchor = $actorId <= 0
-            ? (':' . ClientIpResolver::fromEnvironment()->resolve($request)
-                . ':' . (string) ($cookies['ammonly_shop_cart'] ?? $cookies['ammonly_shop_sess'] ?? ''))
-            : '';
+        $guestAnchor = $actorId <= 0 ? $this->resolveGuestAnchor($request, $tier) : '';
         $actorScope = $apiKey instanceof ApiKey
             ? 'key:' . $apiKey->id . ':' . $actorId
             : $authType . ':' . $actorId . $guestAnchor;
@@ -208,6 +204,56 @@ final readonly class IdempotencyMiddleware implements MiddlewareInterface
             'sha256',
             implode('|', [$tierScope, $actorScope, strtoupper($request->getMethod()), $normalizedPath, $idempotencyKey])
         );
+    }
+
+    private function resolveGuestAnchor(ServerRequestInterface $request, AppTier $tier): string
+    {
+        $cookies = $request->getCookieParams();
+        $cartToken = (string) ($cookies[AppTier::HOST_COOKIE_PREFIX . 'ammonly_cart_id']
+            ?? $cookies['ammonly_cart_id']
+            ?? '');
+        $sessToken = $this->resolveGuestSessionToken($cookies, $tier);
+        $parts = array_values(array_filter([$cartToken, $sessToken], static fn(string $v): bool => $v !== ''));
+
+        return ':' . ClientIpResolver::fromEnvironment()->resolve($request) . ':' . implode(':', $parts);
+    }
+
+    private function resolveGuestTier(ServerRequestInterface $request): AppTier
+    {
+        $rawId = $request->getAttribute('tier_id') ?? $request->getAttribute('actor_tier_id');
+        $byId = (is_numeric($rawId) && (int) $rawId > 0) ? AppTier::tryFromTierId((int) $rawId) : null;
+        $rawTier = $request->getAttribute('tier');
+        $byAttr = null;
+        if ($rawTier instanceof AppTier) {
+            $byAttr = $rawTier;
+        } elseif (is_string($rawTier)) {
+            $byAttr = AppTier::tryFrom($rawTier);
+        }
+
+        return $byId
+            ?? $byAttr
+            ?? AppTier::fromPath(
+                (string) ($request->getAttribute('tier_normalized_path') ?? $request->getUri()->getPath())
+            );
+    }
+
+    /** @param array<string, mixed> $cookies */
+    private function resolveGuestSessionToken(array $cookies, AppTier $tier): string
+    {
+        $sessName = $tier->sessionCookieName();
+        $direct = (string) ($cookies[AppTier::HOST_COOKIE_PREFIX . $sessName] ?? $cookies[$sessName] ?? '');
+        if ($direct !== '') {
+            return $direct;
+        }
+        foreach (AppTier::cases() as $candidate) {
+            $candName = $candidate->sessionCookieName();
+            $candVal = (string) ($cookies[AppTier::HOST_COOKIE_PREFIX . $candName] ?? $cookies[$candName] ?? '');
+            if ($candVal !== '') {
+                return $candVal;
+            }
+        }
+
+        return '';
     }
 
     private function computePayloadHash(ServerRequestInterface $request): string

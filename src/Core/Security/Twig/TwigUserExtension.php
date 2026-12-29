@@ -10,11 +10,12 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Memory\Domain\Contract\RequestMemoryResettableInterface;
 use App\Core\Security\Middleware\QueryParameterGuardMiddleware;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Template\Infrastructure\Twig\AbstractAttributeTwigExtension;
 use App\Core\Theme\Domain\Contract\UiPreferencesContract;
-use App\Modules\User\Application\Service\UiModeResolver;
-use App\Modules\User\Application\Service\UserImpersonationService;
-use App\Modules\User\Domain\Repository\UserRepositoryInterface;
+use App\Modules\Workspace\Start\Users\Application\Service\UiModeResolver;
+use App\Modules\Workspace\Start\Users\Application\Service\UserImpersonationService;
+use App\Modules\Workspace\Start\Users\Domain\Repository\UserRepositoryInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Twig\Attribute\AsTwigFunction;
 use Twig\Extension\GlobalsInterface;
@@ -55,9 +56,7 @@ final class TwigUserExtension extends AbstractAttributeTwigExtension implements
         $this->impersonationService = $impersonationService;
     }
 
-    /**
-     * Binds request-scoped sanitized UI preference attributes from PSR-7 request (zero superglobal reads).
-     */
+    /** Binds request-scoped sanitized UI preference attributes from PSR-7 request (zero superglobal reads). */
     public function bindRequest(ServerRequestInterface $request): void
     {
         $this->resetRequestMemory();
@@ -69,17 +68,11 @@ final class TwigUserExtension extends AbstractAttributeTwigExtension implements
 
             return;
         }
-
         $this->requestQueryParams = $request->getQueryParams();
         $this->requestCookieParams = $request->getCookieParams();
     }
 
-    /**
-     * Explicitly binds sanitized query and cookie preference arrays for the active request.
-     *
-     * @param array<string, mixed> $queryParams
-     * @param array<string, mixed> $cookieParams
-     */
+    /** @param array<string, mixed> $queryParams @param array<string, mixed> $cookieParams */
     public function setUiPreferenceContext(array $queryParams, array $cookieParams): void
     {
         $this->requestQueryParams = $queryParams;
@@ -111,25 +104,25 @@ final class TwigUserExtension extends AbstractAttributeTwigExtension implements
             }
         }
 
-        return $this->resolveShopCustomerUser();
+        return $this->resolveCmsCustomerUser();
     }
 
     /** @return array<string, mixed> */
-    private function resolveShopCustomerUser(): array
+    private function resolveCmsCustomerUser(): array
     {
         if ($this->session === null) {
             return [];
         }
-        $cust = $this->session->get('shop_customer');
+        $cust = $this->session->get('cms_customer');
         if (is_array($cust) && !empty($cust['id'])) {
             return $cust;
         }
-        $custId = (int) ($this->session->get('shop_customer_id') ?? 0);
-        $name = (string) $this->session->get('shop_customer_name', '');
+        $custId = (int) ($this->session->get('cms_customer_id') ?? 0);
+        $name = (string) $this->session->get('cms_customer_name', '');
 
         return $custId > 0 ? [
             'id' => $custId, 'name' => $name, 'username' => $name,
-            'email' => (string) $this->session->get('shop_customer_email', ''),
+            'email' => (string) $this->session->get('cms_customer_email', ''),
         ] : [];
     }
 
@@ -201,18 +194,18 @@ final class TwigUserExtension extends AbstractAttributeTwigExtension implements
         }
         $profile['timezone'] = !empty($profile['timezone'])
             ? (string) $profile['timezone']
-            : 'Europe/Warsaw';
+            : RuntimeSettingResolver::getString('timezone', null, null, 'UTC');
 
         return $profile;
     }
 
     #[AsTwigFunction('current_user_timezone')]
-    public function getCurrentUserTimezone(string $fallback = 'Europe/Warsaw'): string
+    public function getCurrentUserTimezone(string $fallback = 'UTC'): string
     {
         $profile = $this->getCurrentUserProfile();
         $tz = trim((string) ($profile['timezone'] ?? ''));
 
-        return $tz !== '' ? $tz : $fallback;
+        return $tz !== '' ? $tz : RuntimeSettingResolver::getString('timezone', null, null, $fallback);
     }
 
     #[AsTwigFunction('is_impersonating')]
@@ -247,51 +240,37 @@ final class TwigUserExtension extends AbstractAttributeTwigExtension implements
         return $this->impersonationService->hasAnyImpersonationRights($userId);
     }
 
-    /**
-     * @return array<int, array{id: int, username: string, email: string, is_superuser: bool, label: string}>
-     */
+    /** @return array<int, array{id: int, username: string, email: string, is_superuser: bool, label: string}> */
     #[AsTwigFunction('impersonatable_users')]
     public function getImpersonatableUsers(): array
     {
-        if ($this->isImpersonating()) {
-            return [];
-        }
-
-        $user = $this->getCurrentUser();
-        $userId = (int) ($user['id'] ?? 0);
-        if ($userId <= 0 || $this->impersonationService === null) {
+        $userId = (int) ($this->getCurrentUser()['id'] ?? 0);
+        if ($this->isImpersonating() || $userId <= 0 || $this->impersonationService === null) {
             return [];
         }
 
         return $this->impersonationService->getSwitchableUsersFor($userId);
     }
 
-    /**
-     * @return array<int, array{id: int, username: string, email: string, is_superuser: bool, label: string}>
-     */
+    /** @return array<int, array{id: int, username: string, email: string, is_superuser: bool, label: string}> */
     #[AsTwigFunction('user_impersonation_targets')]
     public function getUserImpersonationTargets(int $userId): array
     {
         if ($userId <= 0 || $this->impersonationService === null) {
             return [];
         }
-
         $targetIds = $this->impersonationService->getGrantsForUser($userId);
 
         return $targetIds !== [] ? $this->impersonationService->findUsersByIds($targetIds) : [];
     }
 
-    /**
-     * @return array<int, array{id: int, username: string, email: string, is_superuser: bool, label: string}>
-     */
+    /** @return array<int, array{id: int, username: string, email: string, is_superuser: bool, label: string}> */
     #[AsTwigFunction('user_impersonation_sources')]
     public function getUserImpersonationSources(int $targetUserId): array
     {
-        if ($targetUserId <= 0 || $this->impersonationService === null) {
-            return [];
-        }
-
-        return $this->impersonationService->getActorsForTargetUser($targetUserId);
+        return ($targetUserId > 0 && $this->impersonationService !== null)
+            ? $this->impersonationService->getActorsForTargetUser($targetUserId)
+            : [];
     }
 
     /** {@inheritdoc} */
@@ -378,16 +357,10 @@ final class TwigUserExtension extends AbstractAttributeTwigExtension implements
     }
 
     #[AsTwigFunction('is_mobile_mode')]
-    public function isMobileMode(): bool
-    {
-        return $this->getUserUiMode() === UiModeResolver::MODE_MOBILE;
-    }
+    public function isMobileMode(): bool { return $this->getUserUiMode() === UiModeResolver::MODE_MOBILE; }
 
     #[AsTwigFunction('is_tablet_mode')]
-    public function isTabletMode(): bool
-    {
-        return $this->getUserUiMode() === UiModeResolver::MODE_TABLET;
-    }
+    public function isTabletMode(): bool { return $this->getUserUiMode() === UiModeResolver::MODE_TABLET; }
 
     #[AsTwigFunction('is_desktop_mode')]
     public function isDesktopMode(): bool

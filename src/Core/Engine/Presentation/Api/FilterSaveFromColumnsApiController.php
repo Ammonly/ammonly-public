@@ -10,11 +10,10 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\FieldVisibilityPolicyInterface;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Service\FilterViewCustomizationService;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
-use App\Core\Engine\Domain\Repository\UserSavedFilterCreatorInterface;
 use App\Core\Engine\Presentation\Api\Dto\SaveFilterFromColumnsRequestDto;
 use App\Core\Engine\Presentation\Api\Support\FilterCustomizationGuard;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
@@ -26,7 +25,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
 /**
- * Persists active DataGrid column filters as a named reusable filter view across all 4 tiers.
+ * Persists active DataGrid column filters as a named reusable filter view across all tiers.
  *
  * @package App\Core\Engine\Presentation\Api
  */
@@ -34,19 +33,25 @@ final readonly class FilterSaveFromColumnsApiController
 {
     use ApiResponseTrait;
 
+    private FilterViewCustomizationService $customizationService;
     private FilterCustomizationGuard $accessGuard;
     private RequestValidationService $validationService;
 
     public function __construct(
-        private MetadataRepositoryInterface $metadataRepo,
-        private UserSavedFilterCreatorInterface $filterCreator,
+        object $metadataRepo,
+        ?object $filterCreator,
         private ResponseFactoryInterface $factory,
         private ?PermissionGuard $guard = null,
-        private ?FieldVisibilityPolicyInterface $securityPolicy = null,
+        ?FieldVisibilityPolicyInterface $securityPolicy = null,
         ?RequestValidationService $validationService = null,
     ) {
+        $this->customizationService = FilterViewCustomizationService::fromSources(
+            $metadataRepo,
+            $filterCreator,
+            $securityPolicy
+        );
         $psr17 = $this->factory instanceof Psr17Factory ? $this->factory : new Psr17Factory();
-        $this->accessGuard = new FilterCustomizationGuard($this->metadataRepo, $psr17, $this->guard);
+        $this->accessGuard = new FilterCustomizationGuard($this->customizationService, $psr17, $this->guard);
         $this->validationService = $validationService ?? new RequestValidationService();
     }
 
@@ -82,30 +87,37 @@ final readonly class FilterSaveFromColumnsApiController
         SaveFilterFromColumnsRequestDto $dto,
         PermissionContext $ctx,
     ): ResponseInterface {
-        $allFields = $this->metadataRepo->findFields($module->id);
-        $permittedFields = $this->securityPolicy !== null
-            ? $this->securityPolicy->filterVisibleFieldsByProfile($module->name, $allFields, $ctx)
-            : $allFields;
-
+        $permittedFields = $this->customizationService->findPermittedFields($module->id, $module->name, $ctx);
         $conditions = $this->buildConditionsFromColumns($dto->columnFilters ?? [], $permittedFields);
         if ($conditions === []) {
             return $this->jsonError($this->factory, 'At least one active column filter is required.', 422);
         }
 
-        $visibleFields = $this->resolveVisibleFields($module, $dto->sourceFilterId, $permittedFields, $ctx);
+        $visibleFields = $this->customizationService->resolveInheritedVisibleFields(
+            $module,
+            $dto->sourceFilterId,
+            $permittedFields,
+            $ctx
+        );
         $canSharePublic = $this->guard !== null && (
             $this->guard->canView($ctx, 'system_filters', 'system_filters')
             || $this->guard->canAction($ctx, 'manage_grid_tabs', $module->name)
         );
         $scope = ($dto->isShared && $canSharePublic) ? 'public' : 'private';
 
-        $newId = $this->filterCreator->createSavedFilter($module->id, $dto->label, $visibleFields, $conditions, [
-            'actor_user_id' => $ctx->actorUserId,
-            'scope'         => $scope,
-            'sort_by'       => $dto->sortBy ?? 'id',
-            'sort_order'    => $dto->sortOrder ?? 'DESC',
-        ]);
-        $this->accessGuard->invalidateFilterMetadata($module->id, $newId, $ctx->actorUserId);
+        $newId = $this->customizationService->createSavedFilter(
+            $module->id,
+            $dto->label,
+            $visibleFields,
+            $conditions,
+            [
+                'actor_user_id' => $ctx->actorUserId,
+                'scope'         => $scope,
+                'sort_by'       => $dto->sortBy ?? 'id',
+                'sort_order'    => $dto->sortOrder ?? 'DESC',
+            ],
+            $ctx->actorUserId
+        );
 
         return $this->jsonSuccess($this->factory, [
             'id'     => $newId,
@@ -169,42 +181,5 @@ final readonly class FilterSaveFromColumnsApiController
             'operator' => $isExactField ? 'eq' : 'contains',
             'value'    => $val,
         ];
-    }
-
-    /**
-     * @param array<int, FieldMetadata> $permittedFields
-     * @return list<string>
-     */
-    private function resolveVisibleFields(
-        ModuleMetadata $module,
-        ?int $sourceFilterId,
-        array $permittedFields,
-        PermissionContext $ctx,
-    ): array {
-        $permittedKeys = [];
-        foreach ($permittedFields as $f) {
-            if ($f->isVisibleInList()) {
-                $permittedKeys[$f->fieldKey] = true;
-            }
-        }
-
-        if ($sourceFilterId !== null && $sourceFilterId > 0) {
-            try {
-                $baseFilter = $this->metadataRepo->findFilter($module->id, $sourceFilterId, $ctx->actorUserId);
-                $inherited = array_values(array_filter(
-                    $baseFilter->visibleFields,
-                    static fn(string $k): bool => isset($permittedKeys[$k])
-                ));
-                if ($inherited !== []) {
-                    return $inherited;
-                }
-            } catch (Exception $e) {
-                error_log('[FilterSaveFromColumns] Base filter fallback: ' . $e->getMessage());
-            }
-        }
-
-        $defaults = array_slice(array_keys($permittedKeys), 0, 8);
-
-        return $defaults !== [] ? $defaults : ['id'];
     }
 }

@@ -60,6 +60,95 @@ final readonly class SqlSyncIdentityMapRepository implements SyncIdentityMapRepo
         return $resolved;
     }
 
+    /**
+     * Returns target record IDs linked to `$sourceModule` in either stored direction (newest first).
+     *
+     * Replaces the dropped physical `crm_*_id` / `shop_*_id` correlation columns (ADR-0048 Decision 4).
+     *
+     * @return list<int>
+     */
+    public function findLinkedTargetIds(
+        string $sourceTier,
+        string $sourceModule,
+        string $targetTier,
+        string $targetModule,
+        int $limit = 50,
+    ): array {
+        $table = SyncTierTableResolver::resolveAccessibleTable($this->pdo, self::TABLE_IDENTITY_MAP);
+        if ($table === null) {
+            return [];
+        }
+        $sql = 'SELECT CASE WHEN `source_tier` = :st0 AND `source_module` = :sm0 '
+            . 'THEN `target_record_id` ELSE `source_record_id` END AS `linked_id` '
+            . "FROM `{$table}` WHERE " . self::bidirectionalPairSql('', 'p')
+            . ' ORDER BY `id` DESC LIMIT ' . max(1, min(500, $limit));
+        try {
+            $stmt = $this->pdo->prepare($sql);
+            $stmt->execute([':st0' => $sourceTier, ':sm0' => $sourceModule]
+                + self::pairParams('p', $sourceTier, $sourceModule, $targetTier, $targetModule));
+            $ids = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+
+            return array_values(array_unique(array_filter($ids, static fn(int $id): bool => $id > 0)));
+        } catch (PDOException $e) {
+            error_log(self::LOG_PREFIX . 'findLinkedTargetIds failed: ' . $e->getMessage());
+
+            return [];
+        }
+    }
+
+    /**
+     * Builds a single-query `NOT EXISTS` anti-join excluding source rows already mapped to the target module.
+     *
+     * `$qualifiedIdExpr` MUST be table-qualified (e.g. "`t3_mod_x`.`id`"); returns `null` when the identity
+     * map is not visible to this connection so callers fall back to their legacy predicate.
+     *
+     * @return array{sql: string, params: array<string, string>}|null
+     */
+    public function buildUnmappedSourceClause(
+        string $qualifiedIdExpr,
+        string $sourceTier,
+        string $sourceModule,
+        string $targetTier,
+        string $targetModule,
+    ): ?array {
+        $table = SyncTierTableResolver::resolveAccessibleTable($this->pdo, self::TABLE_IDENTITY_MAP);
+        if ($table === null || preg_match('/^`\w+`\.`\w+`$/', $qualifiedIdExpr) !== 1) {
+            return null;
+        }
+        $sql = "NOT EXISTS (SELECT 1 FROM `{$table}` `um` WHERE "
+            . '(`um`.`source_tier` = :um_st AND `um`.`source_module` = :um_sm '
+            . "AND `um`.`source_record_id` = {$qualifiedIdExpr} "
+            . 'AND `um`.`target_tier` = :um_tt AND `um`.`target_module` = :um_tm) '
+            . 'OR (`um`.`target_tier` = :um_st2 AND `um`.`target_module` = :um_sm2 '
+            . "AND `um`.`target_record_id` = {$qualifiedIdExpr} "
+            . 'AND `um`.`source_tier` = :um_tt2 AND `um`.`source_module` = :um_tm2))';
+
+        return ['sql' => $sql, 'params' => [
+            ':um_st' => $sourceTier, ':um_sm' => $sourceModule, ':um_tt' => $targetTier, ':um_tm' => $targetModule,
+            ':um_st2' => $sourceTier, ':um_sm2' => $sourceModule, ':um_tt2' => $targetTier,
+            ':um_tm2' => $targetModule,
+        ]];
+    }
+
+    private static function bidirectionalPairSql(string $alias, string $p): string
+    {
+        $a = $alias !== '' ? "`{$alias}`." : '';
+
+        return "(({$a}`source_tier` = :{$p}st AND {$a}`source_module` = :{$p}sm "
+            . "AND {$a}`target_tier` = :{$p}tt AND {$a}`target_module` = :{$p}tm) "
+            . "OR ({$a}`source_tier` = :{$p}tt2 AND {$a}`source_module` = :{$p}tm2 "
+            . "AND {$a}`target_tier` = :{$p}st2 AND {$a}`target_module` = :{$p}sm2))";
+    }
+
+    /** @return array<string, string> */
+    private static function pairParams(string $p, string $st, string $sm, string $tt, string $tm): array
+    {
+        return [
+            ":{$p}st" => $st, ":{$p}sm" => $sm, ":{$p}tt" => $tt, ":{$p}tm" => $tm,
+            ":{$p}st2" => $st, ":{$p}sm2" => $sm, ":{$p}tt2" => $tt, ":{$p}tm2" => $tm,
+        ];
+    }
+
     public function findMapping(
         string $sourceTier,
         string $sourceModule,

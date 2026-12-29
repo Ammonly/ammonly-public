@@ -23,22 +23,16 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Presentation\Api\CentralEngineApiController;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\User\BrowserExtension\Application\Service\{
-    BrowserExtensionAiEnricherService,
-    BrowserExtensionContactImportService,
-    BrowserExtensionPackageBuilderService,
-    BrowserExtensionSessionStateService,
-};
-use App\Modules\User\BrowserExtension\Infrastructure\Repository\{
-    SqlBrowserExtensionCandidateLookup,
-    SqlBrowserExtensionPairingRepository,
-};
-use App\Modules\User\BrowserExtension\Infrastructure\Service\RuntimeBrowserExtensionFeaturePolicy;
-use App\Modules\User\BrowserExtension\Presentation\Api\{
-    BrowserExtensionAiApiController,
-    BrowserExtensionApiController,
-    BrowserExtensionSessionAuthorizer,
-};
+use App\Modules\Workspace\Directory\BrowserExtension\Application\Service\BrowserExtensionAiEnricherService;
+use App\Modules\Workspace\Directory\BrowserExtension\Application\Service\BrowserExtensionContactImportService;
+use App\Modules\Workspace\Directory\BrowserExtension\Application\Service\BrowserExtensionPackageBuilderService;
+use App\Modules\Workspace\Directory\BrowserExtension\Application\Service\BrowserExtensionSessionStateService;
+use App\Modules\Workspace\Directory\BrowserExtension\Infrastructure\Repository\SqlBrowserExtensionCandidateLookup;
+use App\Modules\Workspace\Directory\BrowserExtension\Infrastructure\Repository\SqlBrowserExtensionPairingRepository;
+use App\Modules\Workspace\Directory\BrowserExtension\Infrastructure\Service\RuntimeBrowserExtensionFeaturePolicy;
+use App\Modules\Workspace\Directory\BrowserExtension\Presentation\Api\BrowserExtensionAiApiController;
+use App\Modules\Workspace\Directory\BrowserExtension\Presentation\Api\BrowserExtensionApiController;
+use App\Modules\Workspace\Directory\BrowserExtension\Presentation\Api\BrowserExtensionSessionAuthorizer;
 use Exception;
 use Psr\Http\Message\ResponseFactoryInterface;
 use ReflectionObject;

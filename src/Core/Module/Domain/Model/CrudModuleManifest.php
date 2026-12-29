@@ -89,7 +89,8 @@ final readonly class CrudModuleManifest implements CrudModuleManifestInterface, 
         private array $requirements = [],
         private bool $isConfiguration = false,
         private array $assets = [],
-        private array $uitypes = []
+        private array $uitypes = [],
+        private ?string $pack = null
     ) {
     }
 
@@ -206,6 +207,11 @@ final readonly class CrudModuleManifest implements CrudModuleManifestInterface, 
     public function getTier(): string
     {
         return $this->tier;
+    }
+
+    public function getPack(): ?string
+    {
+        return $this->pack;
     }
 
     public function getDescription(): ?string

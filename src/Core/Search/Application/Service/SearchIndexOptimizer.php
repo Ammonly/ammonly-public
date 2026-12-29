@@ -8,10 +8,11 @@ namespace App\Core\Search\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\FallbackPdoResolver;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
+use App\Core\Search\Domain\Repository\SearchIndexRepositoryInterface;
 use App\Core\Search\Infrastructure\Repository\SearchIndexMetadataInspector;
+use App\Core\Search\Infrastructure\Repository\SqlSearchIndexRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use Exception;
 use PDO;
@@ -29,18 +30,31 @@ final readonly class SearchIndexOptimizer
     private const string INDEX_PREFIX_SEARCH = 'idx_srch';
     private const string INDEX_PREFIX_FULLTEXT = 'idx_ft';
 
+    private ?PDO $pdo;
     private SearchIndexMetadataInspector $inspector;
+    private SearchIndexRepositoryInterface $repository;
 
     public function __construct(
-        private PDO $pdo,
+        PDO|SearchIndexRepositoryInterface $pdo,
         ?SearchIndexMetadataInspector $inspector = null,
+        ?SearchIndexRepositoryInterface $repository = null,
     ) {
-        $this->inspector = $inspector ?? new SearchIndexMetadataInspector($this->pdo);
+        $this->pdo = $pdo instanceof PDO ? $pdo : null;
+        $this->inspector = $inspector ?? new SearchIndexMetadataInspector($this->pdo ?? new PDO('sqlite::memory:'));
+        $this->repository = $repository ?? (
+            $pdo instanceof SearchIndexRepositoryInterface
+                ? $pdo
+                : new SqlSearchIndexRepository($pdo, $this->inspector)
+        );
     }
 
     /** @return list<string> */
     public function getIndexedColumns(string $tableName): array
     {
+        if (!SqlIdentifierValidator::isValid($tableName)) {
+            return [];
+        }
+
         return $this->inspector->getIndexedColumns($tableName);
     }
 
@@ -78,32 +92,9 @@ final readonly class SearchIndexOptimizer
         if (!SqlIdentifierValidator::isValid($tableName) || !SqlIdentifierValidator::isValid($columnName)) {
             return false;
         }
+        $idxName = SqlSearchIndexRepository::buildColumnIndexName(self::INDEX_PREFIX_SEARCH, $tableName, $columnName);
 
-        $ddlPdo = FallbackPdoResolver::resolveSchemaAdminConnection($this->pdo) ?? $this->pdo;
-        $driver = (string) $ddlPdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-        $idxName = $this->buildIndexName(self::INDEX_PREFIX_SEARCH, $tableName, $columnName);
-        $qIdx = SqlIdentifierValidator::quote($idxName);
-        $qTable = SqlIdentifierValidator::quote($tableName);
-        $qCol = SqlIdentifierValidator::quote($columnName);
-        $created = false;
-
-        try {
-            if ($driver === 'sqlite') {
-                $ddlPdo->exec("CREATE INDEX IF NOT EXISTS {$qIdx} ON {$qTable} ({$qCol})");
-                $created = true;
-            } else {
-                $colType = $this->inspector->resolveMysqlColumnType($ddlPdo, $tableName, $columnName);
-                if ($this->isBtreeSearchableMysqlType($colType)) {
-                    $spec = $this->isFullKeyMysqlType($colType) ? $qCol : "{$qCol}(64)";
-                    $ddlPdo->exec("CREATE INDEX {$qIdx} ON {$qTable} ({$spec})");
-                    $created = true;
-                }
-            }
-        } catch (Exception $e) {
-            error_log('[SearchIndexOptimizer] ensureIndex failed: ' . $e->getMessage());
-        }
-
-        return $created;
+        return $this->repository->createSearchIndex($tableName, $columnName, $idxName);
     }
 
     /** Drops search-managed B-Tree and FULLTEXT indexes for a table column. */
@@ -112,31 +103,10 @@ final readonly class SearchIndexOptimizer
         if (!SqlIdentifierValidator::isValid($tableName) || !SqlIdentifierValidator::isValid($columnName)) {
             return false;
         }
+        $idxName = SqlSearchIndexRepository::buildColumnIndexName(self::INDEX_PREFIX_SEARCH, $tableName, $columnName);
+        $ftName = SqlSearchIndexRepository::buildColumnIndexName(self::INDEX_PREFIX_FULLTEXT, $tableName, $columnName);
 
-        $ddlPdo = FallbackPdoResolver::resolveSchemaAdminConnection($this->pdo) ?? $this->pdo;
-        $idxName = $this->buildIndexName(self::INDEX_PREFIX_SEARCH, $tableName, $columnName);
-        $ftName = $this->buildIndexName(self::INDEX_PREFIX_FULLTEXT, $tableName, $columnName);
-        $qTable = SqlIdentifierValidator::quote($tableName);
-
-        try {
-            if ((string) $ddlPdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
-                $ddlPdo->exec('DROP INDEX IF EXISTS ' . SqlIdentifierValidator::quote($idxName));
-            } else {
-                $existingIndexes = $this->inspector->fetchMysqlIndexField($tableName, 'Key_name', $ddlPdo);
-                foreach ([$idxName, $ftName] as $candidate) {
-                    if (in_array($candidate, $existingIndexes, true)) {
-                        $qCandidate = SqlIdentifierValidator::quote($candidate);
-                        $ddlPdo->exec("DROP INDEX {$qCandidate} ON {$qTable}");
-                    }
-                }
-            }
-
-            return true;
-        } catch (Exception $e) {
-            error_log('[SearchIndexOptimizer] dropIndex failed: ' . $e->getMessage());
-
-            return false;
-        }
+        return $this->repository->dropSearchIndexes($tableName, $idxName, $ftName);
     }
 
     /** Synchronizes database index for a single field definition when is_global_search is toggled or saved. */
@@ -186,7 +156,7 @@ final readonly class SearchIndexOptimizer
             }
         }
 
-        return (new SearchFulltextIndexManager($this->pdo))->synchronize($tableName, array_values($columns));
+        return (new SearchFulltextIndexManager($this->repository))->synchronize($tableName, array_values($columns));
     }
 
     /** Synchronizes database indexes for all fields marked with is_global_search = 1. */
@@ -200,9 +170,13 @@ final readonly class SearchIndexOptimizer
         $createdCount = 0;
         try {
             $tableColumnsMap = $this->inspector->collectGlobalSearchTableColumns($prefix);
-            if ((string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' && $tableColumnsMap !== []) {
-                $createdCount = $this->synchronizeMysqlBulkIndexes($tableColumnsMap);
-                $manager = new SearchFulltextIndexManager($this->pdo);
+            $isMysql = $this->pdo !== null && (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+            if ($isMysql && $tableColumnsMap !== []) {
+                $createdCount = $this->repository->synchronizeMysqlBulkBtreeIndexes(
+                    $tableColumnsMap,
+                    self::INDEX_PREFIX_SEARCH
+                );
+                $manager = new SearchFulltextIndexManager($this->repository);
                 foreach ($tableColumnsMap as $table => $cols) {
                     $manager->synchronize((string) $table, array_values($cols));
                 }
@@ -223,93 +197,5 @@ final readonly class SearchIndexOptimizer
         }
 
         return $createdCount;
-    }
-
-    /** @param array<string, array<string, string>> $tableColumnsMap */
-    private function synchronizeMysqlBulkIndexes(array $tableColumnsMap): int
-    {
-        $ddlPdo = FallbackPdoResolver::resolveSchemaAdminConnection($this->pdo) ?? $this->pdo;
-        [$indexedMap, $columnTypesMap] = $this->inspector->preloadMysqlMetadata($ddlPdo);
-        $createdCount = 0;
-
-        foreach ($tableColumnsMap as $table => $cols) {
-            $existing = $indexedMap[$table] ?? $this->getIndexedColumns($table);
-            $tCols = $columnTypesMap[$table] ?? null;
-            [$addClauses, $addedCols] = $this->buildMysqlBulkAddClauses($ddlPdo, $table, $cols, $existing, $tCols);
-            if ($addClauses === []) {
-                continue;
-            }
-            try {
-                $ddlPdo->exec(sprintf(
-                    'ALTER TABLE %s %s',
-                    SqlIdentifierValidator::quote($table),
-                    implode(', ', $addClauses)
-                ));
-                $createdCount += count($addedCols);
-            } catch (Exception) {
-                foreach ($addedCols as $col) {
-                    $createdCount += $this->createIndex($table, $col) ? 1 : 0;
-                }
-            }
-        }
-
-        return $createdCount;
-    }
-
-    /**
-     * @param array<string, string>      $cols
-     * @param list<string>               $existing
-     * @param array<string, string>|null $tCols
-     * @return array{0: list<string>, 1: list<string>}
-     */
-    private function buildMysqlBulkAddClauses(PDO $ddl, string $tbl, array $cols, array $existing, ?array $tCols): array
-    {
-        $addClauses = [];
-        $addedCols = [];
-        foreach ($cols as $col) {
-            if (
-                !SqlIdentifierValidator::isValid($col)
-                || in_array($col, $existing, true)
-                || ($tCols !== null && !isset($tCols[$col]))
-            ) {
-                continue;
-            }
-            $colType = $tCols[$col] ?? $this->inspector->resolveMysqlColumnType($ddl, $tbl, $col);
-            if (!$this->isBtreeSearchableMysqlType($colType)) {
-                continue;
-            }
-            $qIdx = SqlIdentifierValidator::quote($this->buildIndexName(self::INDEX_PREFIX_SEARCH, $tbl, $col));
-            $qCol = SqlIdentifierValidator::quote($col);
-            $keySpec = $this->isFullKeyMysqlType($colType) ? $qCol : "{$qCol}(64)";
-            $addClauses[] = "ADD INDEX {$qIdx} ({$keySpec})";
-            $addedCols[] = $col;
-        }
-
-        return [$addClauses, $addedCols];
-    }
-
-    private function buildIndexName(string $prefix, string $tableName, string $columnName): string
-    {
-        $safeTable = SqlIdentifierValidator::assertIdentifier($tableName, 'table_name');
-        $safeCol = SqlIdentifierValidator::assertIdentifier($columnName, 'column_name');
-        $name = sprintf('%s_%s_%s', $prefix, substr(hash('sha256', $safeTable), 0, 6), substr($safeCol, 0, 40));
-
-        return SqlIdentifierValidator::assertIdentifier($name, 'index_name');
-    }
-
-    private function isBtreeSearchableMysqlType(string $colType): bool
-    {
-        return $colType !== ''
-            && !str_starts_with($colType, 'json')
-            && !str_contains($colType, 'blob')
-            && preg_match('/^(?:tiny|medium|long)?text\b/', $colType) !== 1;
-    }
-
-    private function isFullKeyMysqlType(string $colType): bool
-    {
-        $pattern = '/^(int|bigint|smallint|tinyint|mediumint|decimal|numeric|float|double|date|time|year|enum)/';
-
-        return (bool) preg_match($pattern, $colType)
-            || (preg_match('/^(?:var)?char\((\d+)\)/', $colType, $m) && ((int) $m[1]) <= 255);
     }
 }

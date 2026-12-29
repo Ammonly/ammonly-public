@@ -48,7 +48,6 @@
             return;
         }
 
-        const originalText = button ? button.innerHTML : "";
         if (button) {
             button.disabled = true;
         }
@@ -79,7 +78,6 @@
         } finally {
             if (button) {
                 button.disabled = false;
-                button.innerHTML = originalText;
             }
         }
     }

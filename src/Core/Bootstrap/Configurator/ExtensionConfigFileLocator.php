@@ -106,7 +106,11 @@ final readonly class ExtensionConfigFileLocator
     private static function globNonSymlinkFiles(string $modRoot, string $filenamePattern): array
     {
         $collected = [];
-        foreach (['/*/*/Config/' . $filenamePattern, '/*/Config/' . $filenamePattern] as $subPattern) {
+        foreach ([
+            '/*/*/*/Config/' . $filenamePattern,
+            '/*/*/Config/' . $filenamePattern,
+            '/*/Config/' . $filenamePattern,
+        ] as $subPattern) {
             $matches = glob($modRoot . $subPattern) ?: [];
             natsort($matches);
             foreach ($matches as $match) {
@@ -127,10 +131,13 @@ final readonly class ExtensionConfigFileLocator
         $patterns = [
             $extDir . '/Config/' . $fileName,
             $extDir . '/overlay/Config/' . $fileName,
+            $extDir . '/overlay/Modules/*/*/*/Config/' . $fileName,
             $extDir . '/overlay/Modules/*/*/Config/' . $fileName,
             $extDir . '/overlay/Modules/*/Config/' . $fileName,
+            $extDir . '/src/Modules/*/*/*/Config/' . $fileName,
             $extDir . '/src/Modules/*/*/Config/' . $fileName,
             $extDir . '/src/Modules/*/Config/' . $fileName,
+            $extDir . '/Modules/*/*/*/Config/' . $fileName,
             $extDir . '/Modules/*/*/Config/' . $fileName,
             $extDir . '/Modules/*/Config/' . $fileName,
         ];

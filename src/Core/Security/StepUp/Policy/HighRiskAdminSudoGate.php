@@ -11,7 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\StepUp\Middleware\SudoModeMiddleware;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
-use App\Modules\Profiles\Domain\Repository\ProfileMfaPermissionRepositoryInterface;
+use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfileMfaPermissionRepositoryInterface;
 use Closure;
 use PDO;
 use Psr\Http\Message\ResponseInterface;

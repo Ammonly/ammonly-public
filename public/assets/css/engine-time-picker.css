@@ -24,10 +24,10 @@
 /* Floating Popover Container */
 .engine-time-picker-popover {
     position: absolute;
-    z-index: 1070;
+    z-index: var(--am-z-floating);
     width: 290px;
-    background: var(--tblr-bg-surface, #ffffff);
-    border: 1px solid var(--tblr-border-color, #e6e8eb);
+    background: var(--tblr-bg-surface);
+    border: 1px solid var(--tblr-border-color);
     border-radius: 12px;
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
     padding: 12px;
@@ -57,7 +57,7 @@
         transform: translateX(-50%);
         width: min(340px, calc(100vw - 32px));
         box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35);
-        z-index: 1090;
+        z-index: var(--am-z-fullscreen);
     }
 }
 
@@ -79,8 +79,8 @@
     padding: 4px 12px;
     border-radius: 8px;
     border: 1px solid transparent;
-    background: var(--tblr-bg-surface-secondary, #f8fafc);
-    color: var(--tblr-body-color, #1e293b);
+    background: var(--tblr-bg-surface-secondary);
+    color: var(--tblr-body-color);
     cursor: pointer;
     font-family: var(--tblr-font-monospace, monospace);
     transition: all 0.15s ease-in-out;
@@ -100,7 +100,7 @@
 .engine-time-picker__colon {
     font-size: 1.75rem;
     font-weight: 700;
-    color: var(--tblr-secondary, #64748b);
+    color: var(--tblr-secondary);
     animation: engineTimePickerBlink 1.5s infinite;
 }
 
@@ -118,7 +118,7 @@
     height: 160px;
     overflow: hidden;
     margin: 8px 0;
-    background: var(--tblr-bg-surface-secondary, #f8fafc);
+    background: var(--tblr-bg-surface-secondary);
     border-radius: 8px;
 }
 
@@ -153,7 +153,7 @@
     top: 0;
     background: linear-gradient(
         to bottom,
-        var(--tblr-bg-surface-secondary, #f8fafc) 25%,
+        var(--tblr-bg-surface-secondary) 25%,
         transparent
     );
 }
@@ -162,7 +162,7 @@
     bottom: 0;
     background: linear-gradient(
         to top,
-        var(--tblr-bg-surface-secondary, #f8fafc) 25%,
+        var(--tblr-bg-surface-secondary) 25%,
         transparent
     );
 }
@@ -190,7 +190,7 @@
     justify-content: center;
     font-size: 1.15rem;
     font-weight: 500;
-    color: var(--tblr-secondary, #64748b);
+    color: var(--tblr-secondary);
     scroll-snap-align: center;
     cursor: pointer;
     font-family: var(--tblr-font-monospace, monospace);
@@ -222,9 +222,9 @@
     font-size: 0.75rem;
     padding: 3px 7px;
     border-radius: 6px;
-    border: 1px solid var(--tblr-border-color, #e6e8eb);
-    background: var(--tblr-bg-surface-secondary, #f8fafc);
-    color: var(--tblr-body-color, #1e293b);
+    border: 1px solid var(--tblr-border-color);
+    background: var(--tblr-bg-surface-secondary);
+    color: var(--tblr-body-color);
     cursor: pointer;
     font-family: var(--tblr-font-monospace, monospace);
     transition: all 0.12s ease-in-out;
@@ -260,10 +260,10 @@
 /* Framer-Style Modern Date & Time Picker Card + 3-Axis Input Widgets */
 .engine-dt-popover {
     position: absolute;
-    z-index: 1075;
+    z-index: calc(var(--am-z-floating) + 5);
     width: 316px;
-    background: var(--tblr-bg-surface, #ffffff);
-    border: 1px solid var(--tblr-border-color, #e6e8eb);
+    background: var(--tblr-bg-surface);
+    border: 1px solid var(--tblr-border-color);
     border-radius: 14px;
     box-shadow: 0 16px 40px rgba(15, 23, 42, 0.18);
     padding: 12px;
@@ -279,7 +279,7 @@
         bottom: 14px;
         transform: translateX(-50%);
         width: min(390px, calc(100vw - 24px));
-        z-index: 1095;
+        z-index: calc(var(--am-z-fullscreen) + 5);
     }
 }
 .engine-dt-body { display: flex; gap: 10px; align-items: stretch; }
@@ -294,7 +294,7 @@
 .engine-dt-weekdays span {
     font-size: 0.7rem;
     font-weight: 600;
-    color: var(--tblr-secondary, #64748b);
+    color: var(--tblr-secondary);
     padding: 2px 0 4px;
 }
 
@@ -303,7 +303,7 @@
     border: 1px solid transparent;
     border-radius: 8px;
     background: transparent;
-    color: var(--tblr-body-color, #1e293b);
+    color: var(--tblr-body-color);
     font-size: 0.82rem;
     font-weight: 500;
     cursor: pointer;

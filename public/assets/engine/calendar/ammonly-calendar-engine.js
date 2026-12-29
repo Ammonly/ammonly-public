@@ -13,21 +13,19 @@
  */
 (() => {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const dom = globalThis.AmmonlyDom;
     const instances = new WeakMap();
 
-    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
-        ? globalThis.AmmonlyUtils.escapeHtml(val)
-        : String(val ?? "").replace(/[&<>"']/g, (c) => (
-            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
-        ));
+    function prefixPath(rawPath) {
+        if (globalThis.AmmonlyUtils?.prefixPath) return globalThis.AmmonlyUtils.prefixPath(rawPath);
+        let base = String(document.body?.dataset?.basePath || "");
+        while (base.endsWith("/")) base = base.slice(0, -1);
+        return base && !rawPath.startsWith(`${base}/`) ? `${base}${rawPath}` : rawPath;
+    }
 
     function sanitizeHref(url) {
         const raw = typeof url === "string" ? url.trim() : "";
-        if (raw.startsWith("/") && !raw.startsWith("//")) {
-            const prefix = globalThis.AmmonlyUtils?.resolveBasePath?.() || document.body?.dataset?.basePath || "";
-            return prefix && !raw.startsWith(prefix + "/") ? `${prefix}${raw}` : raw;
-        }
-        return "#";
+        return raw.startsWith("/") && !raw.startsWith("//") ? prefixPath(raw) : "#";
     }
 
     function formatMonthBounds(year, monthZeroBased) {
@@ -42,8 +40,7 @@
     }
 
     function buildEventsEndpoint(state, bounds) {
-        const prefix = globalThis.AmmonlyUtils?.resolveBasePath?.() || document.body?.dataset?.basePath || "";
-        const base = `${prefix}/api/v1/engine/${encodeURIComponent(state.targetModule)}/calendar-events`;
+        const base = prefixPath(`/api/v1/engine/${encodeURIComponent(state.targetModule)}/calendar-events`);
         const params = new URLSearchParams({ start: bounds.start, end: bounds.end });
         if (state.parentModule && state.parentRecordId) {
             params.set("parent_module", state.parentModule);
@@ -56,9 +53,11 @@
 
     function renderEventsAgenda(bodyEl, events) {
         if (!Array.isArray(events) || events.length === 0) {
-            bodyEl.innerHTML = `<div class="text-center text-secondary py-4 small">`
-                + `<i class="bi bi-calendar-x fs-2 d-block mb-1 opacity-50"></i>`
-                + `${escapeHtml(__t("No scheduled items in this period"))}</div>`;
+            dom.emptyState(bodyEl, {
+                icon: "bi bi-calendar-x fs-2 d-block mb-1 opacity-50",
+                message: __t("No scheduled items in this period"),
+                className: "text-center text-secondary py-4 small",
+            });
             return;
         }
         const grouped = new Map();
@@ -68,29 +67,27 @@
             grouped.get(day).push(ev);
         });
 
+        const rowCls = "list-group-item list-group-item-action py-2 px-3 "
+            + "d-flex align-items-center justify-content-between gap-2";
         const sections = [];
         for (const [day, items] of grouped.entries()) {
             const rows = items.map((ev) => {
-                const title = ev.title || ev.subject || `#${ev.id || ""}`;
+                const title = String(ev.title || ev.subject || `#${ev.id || ""}`);
                 const modSlug = encodeURIComponent(ev.module || bodyEl.dataset?.targetModule || "item");
                 const fallbackPath = `/${modSlug}/${encodeURIComponent(ev.id || "")}`;
                 const href = sanitizeHref(ev.url || fallbackPath);
                 const timePart = String(ev.start || "").substring(11, 16);
-                const rowCls = "list-group-item list-group-item-action py-2 px-3 "
-                    + "d-flex align-items-center justify-content-between gap-2";
-                return `<a href="${escapeHtml(href)}" class="${rowCls}">`
-                    + `<span class="fw-medium text-truncate">${escapeHtml(title)}</span>`
-                    + `<span class="badge bg-primary-subtle text-primary">${escapeHtml(timePart || day)}</span>`
-                    + `</a>`;
-            }).join("");
-            sections.push(
-                `<div class="mb-2">`
-                + `<div class="small fw-semibold text-secondary px-1 mb-1">${escapeHtml(day)}</div>`
-                + `<div class="list-group list-group-flush border rounded">${rows}</div>`
-                + `</div>`
-            );
+                return dom.el("a", { href, className: rowCls }, [
+                    dom.el("span", "fw-medium text-truncate", [title]),
+                    dom.el("span", "badge bg-primary-subtle text-primary", [timePart || day]),
+                ]);
+            });
+            sections.push(dom.el("div", "mb-2", [
+                dom.el("div", "small fw-semibold text-secondary px-1 mb-1", [day]),
+                dom.el("div", "list-group list-group-flush border rounded", rows),
+            ]));
         }
-        bodyEl.innerHTML = sections.join("");
+        dom.setChildren(bodyEl, sections);
     }
 
     async function refreshCalendar(state) {
@@ -108,15 +105,14 @@
             });
             const json = await res.json().catch(() => ({}));
             let rawList = [];
-            if (Array.isArray(json?.data)) {
-                rawList = json.data;
-            } else if (Array.isArray(json)) {
-                rawList = json;
-            }
+            if (Array.isArray(json?.data)) rawList = json.data;
+            else if (Array.isArray(json)) rawList = json;
             if (countEl) { countEl.textContent = String(rawList.length); }
             renderEventsAgenda(bodyEl, rawList);
         } catch (err) {
-            bodyEl.innerHTML = `<div class="alert alert-danger m-2 small">${escapeHtml(err.message || "Error")}</div>`;
+            dom.emptyState(bodyEl, {
+                variant: "danger", message: err.message || "Error", className: "m-2 small",
+            });
         }
     }
 

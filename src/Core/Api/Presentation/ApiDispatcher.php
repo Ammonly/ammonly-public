@@ -28,7 +28,7 @@ use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Presentation\Api\{
     CentralEngineApiController, FilterColumnsApiController, GridWidgetApiController,
-    GridWidgetManagementApiController, InventoryFieldsApiController, KanbanApiController,
+    GridWidgetManagementApiController, LineItemFieldsApiController, KanbanApiController,
     MediaUploadApiControllerInterface, PicklistValuesApiController, SalesConversionApiController,
 };
 use App\Core\Instance\Presentation\Api\InstanceContextApiController;
@@ -49,25 +49,40 @@ use App\Core\Tier\{
     Presentation\Api\ServerInstancesApiController,
 };
 use App\Core\Translation\Presentation\Api\{LanguageTranslationsApiController, TranslationApiController};
-use App\Modules\{
-    About\Presentation\Api\AboutLicensesApiController, About\Presentation\Api\AboutRequirementsApiController,
-    Admin\SystemApi\Presentation\Api\SystemApiInspectorController, Automation\Presentation\Api\WorkflowApiController,
-    Comments\Presentation\Api\CommentsApiController, Currencies\Presentation\Api\CurrenciesApiController,
-    Dashboard\Presentation\Api\DashboardApiControllerInterface, Dav\Presentation\Api\DavDeviceApiController,
-    Discount\Presentation\Api\DiscountRatesApiController, Documents\Presentation\Api\DocumentApiController,
-    Inventory\Presentation\Api\InventoryItemsApiController, Mail\Presentation\Api\MailApiController,
-    Mail\Presentation\Api\WebmailApiController, Mail\Presentation\Api\WebmailEventsApiController,
-    Map\Presentation\Api\MapApiController, Menu\Presentation\Api\MenuApiController,
-    Pdf\Presentation\Api\PdfApiController, Profiles\Domain\Repository\ProfileMfaPermissionRepositoryInterface,
-    Profiles\Presentation\Api\ProfilePermissionApiController, Projects\Presentation\Api\ProjectGanttApiController,
-    Security\Presentation\Api\SsoProviderManagementApiController, Structure\Presentation\Api\OwnershipApiController,
-    Structure\Presentation\Api\StructureApiController, Tax\Presentation\Api\TaxCalculateApiController,
-    Tax\Presentation\Api\TaxGroupsApiController, Tax\Presentation\Api\TaxRatesApiController,
-    Tax\Presentation\Api\TaxRulesApiController, User\Invoices\Presentation\Api\InvoicesApiController,
-    User\Presentation\Api\AuthApiController, User\Presentation\Api\LocaleApiController,
-    User\Presentation\Api\MfaApiController, User\Presentation\Api\UserProfileApiController,
-    User\Presentation\Api\WebAuthnApiController, User\PricingLookup\Presentation\Api\UserPricingLookupApiController,
-};
+use App\Modules\Panel\Server\About\Presentation\Api\AboutLicensesApiController;
+use App\Modules\Panel\Server\About\Presentation\Api\AboutRequirementsApiController;
+use App\Modules\Panel\Identity\SystemApi\Presentation\Api\SystemApiInspectorController;
+use App\Modules\Panel\Automation\Workflows\Presentation\Api\WorkflowApiController;
+use App\Modules\Workspace\Start\Comments\Presentation\Api\CommentsApiController;
+use App\Modules\Panel\Finance\Currencies\Presentation\Api\CurrenciesApiController;
+use App\Core\Dashboard\Presentation\Api\DashboardApiControllerInterface;
+use App\Modules\Workspace\Desk\Dav\Presentation\Api\DavDeviceApiController;
+use App\Modules\Panel\Finance\Discounts\Presentation\Api\DiscountRatesApiController;
+use App\Modules\Workspace\Desk\Documents\Presentation\Api\DocumentApiController;
+use App\Modules\Workspace\Start\LineItems\Presentation\Api\LineItemsApiController;
+use App\Modules\Workspace\Desk\Emails\Presentation\Api\MailApiController;
+use App\Modules\Workspace\Desk\Emails\Presentation\Api\WebmailApiController;
+use App\Modules\Workspace\Desk\Emails\Presentation\Api\WebmailEventsApiController;
+use App\Modules\Workspace\Desk\Maps\Presentation\Api\MapApiController;
+use App\Modules\Panel\System\Menu\Presentation\Api\MenuApiController;
+use App\Modules\Panel\System\Pdf\Presentation\Api\PdfApiController;
+use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfileMfaPermissionRepositoryInterface;
+use App\Modules\Panel\Identity\Profiles\Presentation\Api\ProfilePermissionApiController;
+use App\Modules\Workspace\Projects\Projects\Presentation\Api\ProjectGanttApiController;
+use App\Modules\Panel\Security\SsoProviders\Presentation\Api\SsoProviderManagementApiController;
+use App\Modules\Panel\Identity\Structure\Presentation\Api\OwnershipApiController;
+use App\Modules\Panel\Identity\Structure\Presentation\Api\StructureApiController;
+use App\Modules\Panel\Finance\Taxes\Presentation\Api\TaxCalculateApiController;
+use App\Modules\Panel\Finance\Taxes\Presentation\Api\TaxGroupsApiController;
+use App\Modules\Panel\Finance\Taxes\Presentation\Api\TaxRatesApiController;
+use App\Modules\Panel\Finance\Taxes\Presentation\Api\TaxRulesApiController;
+use App\Modules\Workspace\Accounting\Invoices\Presentation\Api\InvoicesApiController;
+use App\Modules\Workspace\Start\Users\Presentation\Api\AuthApiController;
+use App\Modules\Workspace\Start\Users\Presentation\Api\LocaleApiController;
+use App\Modules\Workspace\Start\Users\Presentation\Api\MfaApiController;
+use App\Modules\Workspace\Start\Users\Presentation\Api\UserProfileApiController;
+use App\Modules\Workspace\Start\Users\Presentation\Api\WebAuthnApiController;
+use App\Modules\Workspace\Catalog\PricingLookup\Presentation\Api\UserPricingLookupApiController;
 use App\Shared\Infrastructure\Http\ApiJsonResponder;
 use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 use Psr\SimpleCache\CacheInterface;
@@ -121,9 +136,9 @@ readonly class ApiDispatcher
         protected ?TaxRulesApiController $taxRulesApi = null,
         protected ?TaxCalculateApiController $taxCalculateApi = null,
         protected ?DiscountRatesApiController $discountsApi = null,
-        protected ?InventoryFieldsApiController $inventoryFieldsApi = null,
+        protected ?LineItemFieldsApiController $inventoryFieldsApi = null,
         protected ?CurrenciesApiController $currenciesApi = null,
-        protected ?InventoryItemsApiController $inventoryItemsApi = null,
+        protected ?LineItemsApiController $inventoryItemsApi = null,
         protected ?LanguageTranslationsApiController $languageTranslationsApi = null,
         protected ?DataExchangeApiController $dataExchangeApi = null,
         protected ?ModuleBuilderApiController $moduleBuilderApi = null,

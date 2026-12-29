@@ -65,15 +65,28 @@ final readonly class CorePlaneMethodGenerator
     private const string SCOPE_SESSION_MFA = 'session:mfa';
     private const string SCOPE_ENGINE_READ = 'engine:read';
     private const string SCOPE_MEDIA_WRITE = 'media:write';
+    private const string SCOPE_USER_READ = 'user:read';
 
     /** @var list<array{0:string,1:string,2:string,3:string,4:string,5:string,6?:bool}> */
     private const array BASE_USER_SPECS = [
-        ['user.me.read', 'GET', '/api/v1/user/me', 'user', 'authenticated', 'user:read'],
+        ['user.me.read', 'GET', '/api/v1/user/me', 'user', 'authenticated', self::SCOPE_USER_READ],
         ['user.preferences.update', 'PUT', '/api/v1/user/preferences', 'user', 'authenticated', 'user:write'],
-        ['user.menu.read', 'GET', '/api/v1/user/menu', 'user', 'authenticated', 'user:read'],
+        ['user.menu.read', 'GET', '/api/v1/user/menu', 'user', 'authenticated', self::SCOPE_USER_READ],
         [
             'user.notifications.list', 'GET', '/api/v1/user/notifications',
             'notifications', 'authenticated', 'notifications:read',
+        ],
+        [
+            'user.notifications.read', 'POST', '/api/v1/user/notifications/read',
+            'notifications', 'authenticated', 'notifications:write',
+        ],
+        [
+            'user.notifications.read_all', 'POST', '/api/v1/user/notifications/read-all',
+            'notifications', 'authenticated', 'notifications:write',
+        ],
+        [
+            'user.tasks.list', 'GET', '/api/v1/user/tasks',
+            'automation_queue', 'authenticated', self::SCOPE_USER_READ,
         ],
         ['user.auth.logout', 'POST', '/api/v1/user/auth/logout', 'auth', 'session_only', 'session:auth'],
         ['user.auth.sudo', 'POST', '/api/v1/user/auth/sudo', 'auth', 'session_only', 'session:sudo'],
@@ -203,21 +216,21 @@ final readonly class CorePlaneMethodGenerator
             );
         }
 
-        $isStorefront = TierAccessPolicy::hasCapability($tier, 'storefront');
-        $ordMod = $isStorefront ? $this->pickActive($active, 'shop_orders', 'orders') : null;
+        $isStorefront = TierAccessPolicy::hasCapability($tier, 'cms');
+        $ordMod = $isStorefront ? $this->pickActive($active, 'cms_orders', 'orders') : null;
         if ($ordMod !== null) {
             $methods[] = $this->usr(
-                'user.shop.account.orders',
+                'user.cms.account.orders',
                 'GET',
-                '/api/v1/user/shop/account/orders',
+                '/api/v1/user/cms/account/orders',
                 $ordMod,
                 $tier,
                 'view'
             );
             $methods[] = $this->usr(
-                'user.shop.account.order.detail',
+                'user.cms.account.order.detail',
                 'GET',
-                '/api/v1/user/shop/account/orders/{id}',
+                '/api/v1/user/cms/account/orders/{id}',
                 $ordMod,
                 $tier,
                 'view'
@@ -238,18 +251,19 @@ final readonly class CorePlaneMethodGenerator
             $methods[] = $this->gstCap($s[0], $s[1], $s[2], 'core', $tier, 'public');
         }
 
-        $isStorefront = TierAccessPolicy::hasCapability($tier, 'storefront');
+        $isStorefront = TierAccessPolicy::hasCapability($tier, 'cms');
         $isSupportTier = TierAccessPolicy::hasCapability($tier, 'support')
-            || TierAccessPolicy::hasCapability($tier, 'company_isolation');
+            || TierAccessPolicy::hasCapability($tier, 'company_isolation')
+            || TierAccessPolicy::hasCapability($tier, 'workspace');
         $hasCsat = $isSupportTier && isset($active['tickets']);
         $hasRsvp = !$isStorefront
             && !TierAccessPolicy::canManageSystemMetadata($tier)
             && isset($active['calendar']);
         if ($hasCsat) {
             $methods[] = $this->gstCap(
-                'guest.helpdesk.csat',
+                'guest.workspace.csat',
                 'POST',
-                '/api/v1/guest/helpdesk/csat/{token}',
+                '/api/v1/guest/workspace/csat/{token}',
                 'tickets',
                 $tier,
                 'public'
@@ -257,9 +271,9 @@ final readonly class CorePlaneMethodGenerator
         }
         if ($hasRsvp) {
             $methods[] = $this->gstCap(
-                'guest.crm.calendar.rsvp',
+                'guest.workspace.calendar.rsvp',
                 'POST',
-                '/api/v1/guest/crm/calendar/rsvp/{token}',
+                '/api/v1/guest/workspace/calendar/rsvp/{token}',
                 'calendar',
                 $tier,
                 'public'
@@ -278,38 +292,38 @@ final readonly class CorePlaneMethodGenerator
     private function generateShopGuestMethods(AppTier $tier, array $active): array
     {
         $groups = [
-            [$this->pickActive($active, 'shop_products', 'products'), [
-                ['guest.shop.catalog', 'GET', '/api/v1/guest/shop/catalog', 'public', false],
-                ['guest.shop.product', 'GET', '/api/v1/guest/shop/products/{slug}', 'public', false],
-                ['guest.shop.categories', 'GET', '/api/v1/guest/shop/categories', 'public', false],
+            [$this->pickActive($active, 'cms_products', 'products'), [
+                ['guest.cms.catalog', 'GET', '/api/v1/guest/cms/catalog', 'public', false],
+                ['guest.cms.product', 'GET', '/api/v1/guest/cms/products/{slug}', 'public', false],
+                ['guest.cms.categories', 'GET', '/api/v1/guest/cms/categories', 'public', false],
             ]],
-            [$this->pickActive($active, 'shop_pages', 'cms_pages'), [
-                ['guest.shop.page', 'GET', '/api/v1/guest/shop/pages/{slug}', 'public', false],
-                ['guest.shop.position', 'GET', '/api/v1/guest/shop/positions/{position}', 'public', false],
+            [$this->pickActive($active, 'cms_pages', 'cms_pages'), [
+                ['guest.cms.page', 'GET', '/api/v1/guest/cms/pages/{slug}', 'public', false],
+                ['guest.cms.position', 'GET', '/api/v1/guest/cms/positions/{position}', 'public', false],
             ]],
-            [$this->pickActive($active, 'shop_carts', 'carts'), [
-                ['guest.shop.cart.read', 'GET', '/api/v1/guest/shop/cart', 'view', false],
-                ['guest.shop.cart.item.add', 'POST', '/api/v1/guest/shop/cart/items', 'create', false],
-                ['guest.shop.cart.item.update', 'PUT', '/api/v1/guest/shop/cart/items/{itemId}', 'edit', false],
-                ['guest.shop.cart.item.remove', 'DELETE', '/api/v1/guest/shop/cart/items/{itemId}', 'delete', false],
+            [$this->pickActive($active, 'cms_carts', 'carts'), [
+                ['guest.cms.cart.read', 'GET', '/api/v1/guest/cms/cart', 'view', false],
+                ['guest.cms.cart.item.add', 'POST', '/api/v1/guest/cms/cart/items', 'create', false],
+                ['guest.cms.cart.item.update', 'PUT', '/api/v1/guest/cms/cart/items/{itemId}', 'edit', false],
+                ['guest.cms.cart.item.remove', 'DELETE', '/api/v1/guest/cms/cart/items/{itemId}', 'delete', false],
             ]],
-            [$this->pickActive($active, 'shop_orders', 'orders'), [
-                ['guest.shop.checkout', 'POST', '/api/v1/guest/shop/checkout', 'create', true],
-                ['guest.shop.order.track', 'GET', '/api/v1/guest/shop/orders/{orderNumber}', 'view', false],
+            [$this->pickActive($active, 'cms_orders', 'orders'), [
+                ['guest.cms.checkout', 'POST', '/api/v1/guest/cms/checkout', 'create', true],
+                ['guest.cms.order.track', 'GET', '/api/v1/guest/cms/orders/{orderNumber}', 'view', false],
                 [
-                    'guest.shop.webhook.payment', 'POST',
-                    '/api/v1/guest/shop/webhooks/payment/{provider}', 'public', false,
+                    'guest.cms.webhook.payment', 'POST',
+                    '/api/v1/guest/cms/webhooks/payment/{provider}', 'public', false,
                 ],
             ]],
-            [$this->pickActive($active, 'shop_forms', 'forms'), [
-                ['guest.shop.newsletter.subscribe', 'POST', '/api/v1/guest/shop/newsletter/subscribe', 'public', false],
-                ['guest.shop.newsletter.confirm', 'POST', '/api/v1/guest/shop/newsletter/confirm', 'public', false],
+            [$this->pickActive($active, 'cms_forms', 'forms'), [
+                ['guest.cms.newsletter.subscribe', 'POST', '/api/v1/guest/cms/newsletter/subscribe', 'public', false],
+                ['guest.cms.newsletter.confirm', 'POST', '/api/v1/guest/cms/newsletter/confirm', 'public', false],
                 [
-                    'guest.shop.newsletter.unsubscribe', 'POST',
-                    '/api/v1/guest/shop/newsletter/unsubscribe', 'public', false,
+                    'guest.cms.newsletter.unsubscribe', 'POST',
+                    '/api/v1/guest/cms/newsletter/unsubscribe', 'public', false,
                 ],
-                ['guest.shop.leads.submit', 'POST', '/api/v1/guest/shop/lead-inquiry/submit', 'public', false],
-                ['guest.shop.forms.submit', 'POST', '/api/v1/guest/shop/forms/{slug}/submit', 'public', false],
+                ['guest.cms.leads.submit', 'POST', '/api/v1/guest/cms/lead-inquiry/submit', 'public', false],
+                ['guest.cms.forms.submit', 'POST', '/api/v1/guest/cms/forms/{slug}/submit', 'public', false],
             ]],
         ];
 

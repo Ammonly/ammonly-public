@@ -17,7 +17,9 @@ use App\Core\Sync\Vault\Application\Policy\TierResidencyPolicy;
 use App\Core\Sync\Vault\Domain\Contract\WriteOnlyIntakeRepositoryInterface;
 use App\Core\Sync\Vault\Domain\Model\WriteOnlyIntakeReceipt;
 use App\Core\Sync\Vault\Infrastructure\Repository\SqlWriteOnlyIntakeRepository;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 
 /**
@@ -50,7 +52,7 @@ final readonly class SqlCmsFormSubmissionRepository implements CmsFormSubmission
         ?TierResidencyPolicy $residencyPolicy = null,
         ?WriteOnlyIntakeRepositoryInterface $writeOnlyRepo = null,
     ) {
-        $this->tier = $tier ?? AppTier::shop();
+        $this->tier = $tier ?? self::resolveDefaultCmsTier();
         $this->residencyPolicy = $residencyPolicy ?? new TierResidencyPolicy($this->pdo);
         $this->writeOnlyRepo = $writeOnlyRepo ?? new SqlWriteOnlyIntakeRepository($this->pdo, $this->tier);
     }
@@ -101,7 +103,7 @@ final readonly class SqlCmsFormSubmissionRepository implements CmsFormSubmission
     {
         $formKey = trim((string) ($record['form_key'] ?? 'cms_form')) ?: 'cms_form';
         $pageId = isset($record['page_id']) && (int) $record['page_id'] > 0 ? (int) $record['page_id'] : null;
-        $moduleSlug = $this->tier->isStorefront() ? 'shop_forms' : 'forms';
+        $moduleSlug = $this->tier->hasCapability('cms') ? 'cms_forms' : 'forms';
         $isOnDemand = $this->residencyPolicy->isOnDemandTier($this->tier, $this->pdo);
 
         if ($isOnDemand) {
@@ -329,6 +331,17 @@ final readonly class SqlCmsFormSubmissionRepository implements CmsFormSubmission
             (new SqlCoreSyncOutboxRepository($this->pdo, $this->tier))
                 ->enqueue($moduleSlug, $recordId, 'create', $payload + ['id' => $recordId], $uuid);
         }
+    }
+
+    private static function resolveDefaultCmsTier(): AppTier
+    {
+        foreach (TierRegistry::all() as $desc) {
+            if ($desc->hasCapability('cms')) {
+                return AppTier::from($desc->name);
+            }
+        }
+
+        return (new TierPrefixResolver())->resolveTier();
     }
 
     private static function generateUuidV4(): string

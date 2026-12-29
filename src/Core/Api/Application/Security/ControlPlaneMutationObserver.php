@@ -19,7 +19,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Admin\SystemApi\Infrastructure\Repository\SqlSecurityConfigVersionRepository;
+use App\Modules\Panel\Identity\SystemApi\Infrastructure\Repository\SqlSecurityConfigVersionRepository;
 use PDO;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -250,7 +250,10 @@ final readonly class ControlPlaneMutationObserver
             return $resolved;
         }
         $detected = $resolved;
-        foreach ([AppTier::shop(), AppTier::crm(), AppTier::helpdesk()] as $candidate) {
+        foreach (AppTier::cases() as $candidate) {
+            if ($candidate->isControlPlane()) {
+                continue;
+            }
             $table = $candidate->prefix() . 'core_security_config_versions';
             if (SqlTableSchemaHelper::getTableColumns($pdo, $table) !== []) {
                 $detected = $candidate;

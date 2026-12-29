@@ -9,14 +9,11 @@ namespace App\Core\Engine\Presentation\Api;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Dto\TagValueDto;
-use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Service\EngineModuleCatalogLookupService;
 use App\Core\Engine\Application\Service\TagCatalogService;
-use App\Core\Engine\Domain\Exception\ModuleNotFoundException;
-use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Infrastructure\Factory\EnginePresentationWiringFactory;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
@@ -44,6 +41,7 @@ final readonly class TagValuesApiController
 
     private TagCatalogService $service;
     private RequestValidationService $validationService;
+    private EngineModuleCatalogLookupService $moduleLookup;
 
     public function __construct(
         object $serviceOrPdo,
@@ -52,7 +50,7 @@ final readonly class TagValuesApiController
         ?RequestValidationService $validationService = null,
         private ?PermissionGuard $permissionGuard = null,
         private ?PermissionContextFactory $contextFactory = null,
-        private ?MetadataRepositoryInterface $metadataRepo = null,
+        ?object $metadataRepo = null,
     ) {
         $prefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->service = EnginePresentationWiringFactory::resolveTagCatalogService(
@@ -61,6 +59,7 @@ final readonly class TagValuesApiController
             $this->permissionGuard
         );
         $this->validationService = $validationService ?? new RequestValidationService();
+        $this->moduleLookup = EngineModuleCatalogLookupService::fromSource($metadataRepo);
     }
 
     /** Lists all tag values for a specific tag group (`/api/v1/engine/tags/{id}/values`). */
@@ -264,23 +263,7 @@ final readonly class TagValuesApiController
 
     private function isTargetModuleAuthorized(int $moduleId, PermissionContext $ctx, string $mode): bool
     {
-        if ($this->permissionGuard === null || $moduleId <= 0) {
-            return false;
-        }
-        if ($this->metadataRepo === null) {
-            return true;
-        }
-        $authorized = false;
-        try {
-            $module = $this->metadataRepo->findModuleById($moduleId);
-            CrossTierBoundaryGuard::assertModuleTierBoundary($module->name, $ctx);
-            $authorized = $this->permissionGuard->canView($ctx, 'module', $module->name)
-                && ($mode !== 'edit' || $this->permissionGuard->canAction($ctx, 'edit', $module->name));
-        } catch (ModuleNotFoundException|PermissionDeniedException) {
-            $authorized = false;
-        }
-
-        return $authorized;
+        return $this->moduleLookup->isModuleAuthorizedForMode($moduleId, $ctx, $this->permissionGuard, $mode);
     }
 
     private function resolveContext(

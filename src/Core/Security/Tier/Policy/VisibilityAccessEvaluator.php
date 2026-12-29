@@ -23,21 +23,21 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 final readonly class VisibilityAccessEvaluator
 {
     public const array VALID_LEVELS = [
-        StorefrontViewAccessPolicy::ACCESS_GUEST,
-        StorefrontViewAccessPolicy::ACCESS_GUEST_ONLY,
-        StorefrontViewAccessPolicy::ACCESS_PUBLIC,
-        StorefrontViewAccessPolicy::ACCESS_AUTHENTICATED,
-        StorefrontViewAccessPolicy::ACCESS_B2B_ONLY,
-        StorefrontViewAccessPolicy::ACCESS_PRIVATE,
+        CmsViewAccessPolicy::ACCESS_GUEST,
+        CmsViewAccessPolicy::ACCESS_GUEST_ONLY,
+        CmsViewAccessPolicy::ACCESS_PUBLIC,
+        CmsViewAccessPolicy::ACCESS_AUTHENTICATED,
+        CmsViewAccessPolicy::ACCESS_B2B_ONLY,
+        CmsViewAccessPolicy::ACCESS_PRIVATE,
     ];
 
-    private StorefrontViewAccessPolicy $audiencePolicy;
+    private CmsViewAccessPolicy $audiencePolicy;
 
     public function __construct(
-        ?StorefrontViewAccessPolicy $audiencePolicy = null,
+        ?CmsViewAccessPolicy $audiencePolicy = null,
         private ?PermissionGuard $permissionGuard = null,
     ) {
-        $this->audiencePolicy = $audiencePolicy ?? new StorefrontViewAccessPolicy();
+        $this->audiencePolicy = $audiencePolicy ?? new CmsViewAccessPolicy();
     }
 
     /**
@@ -54,7 +54,7 @@ final readonly class VisibilityAccessEvaluator
         ?string $targetModule = null,
     ): bool {
         $mergedContext = $this->enrichContext($context, $permissionContext);
-        $rawViewAccess = $entity['view_access'] ?? StorefrontViewAccessPolicy::ACCESS_GUEST;
+        $rawViewAccess = $entity['view_access'] ?? CmsViewAccessPolicy::ACCESS_GUEST;
         $allowed = (is_string($rawViewAccess) || is_array($rawViewAccess))
             && $this->audiencePolicy->canAccess($rawViewAccess, $mergedContext, $entity);
 

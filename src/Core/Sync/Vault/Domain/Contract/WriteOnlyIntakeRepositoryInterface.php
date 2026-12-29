@@ -23,7 +23,7 @@ interface WriteOnlyIntakeRepositoryInterface
     /**
      * Atomically inserts an ephemeral intake row and enqueues its outbox sync event.
      *
-     * @param string               $moduleName Canonical module slug (e.g. `shop_newsletter`, `shop_leads`).
+     * @param string               $moduleName Canonical module slug (e.g. `cms_newsletter`, `cms_leads`).
      * @param array<string, mixed> $payload    Validated column => scalar value map.
      * @param string               $operation  Outbox operation (`create`, `upsert`, `quote_sign`, `submit_form`).
      */

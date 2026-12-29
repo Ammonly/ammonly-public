@@ -20,7 +20,7 @@ use App\Core\Assistant\Infrastructure\Repository\SqlAiChatAuditLogger;
 use App\Core\Assistant\Infrastructure\Repository\SqlAiThreadAndProposalRepository;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Profiles\Domain\Repository\ProfileMfaPermissionRepositoryInterface;
+use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfileMfaPermissionRepositoryInterface;
 use Exception;
 use PDO;
 use Yiisoft\Session\SessionInterface;
@@ -342,7 +342,7 @@ final readonly class AiProposalConfirmationService
      */
     private function executeSelectedFollowUps(AppTier $tier, int $aiUserId, array $followUps, string $summary): array
     {
-        if (!in_array('create_calendar_followup', $followUps, true) || $tier->isStorefront()) {
+        if (!in_array('create_calendar_followup', $followUps, true) || $tier->hasCapability('cms')) {
             return [];
         }
         $startTs = strtotime('+1 day 09:00:00');

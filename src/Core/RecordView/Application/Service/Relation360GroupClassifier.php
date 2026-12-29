@@ -254,10 +254,12 @@ final readonly class Relation360GroupClassifier
     {
         $tMod = (string) ($rel['target_module'] ?? '');
         $fk = (string) ($rel['target_field_key'] ?? '');
+        $isMm = strtoupper((string) ($rel['relation_type'] ?? '1:M')) === 'M:M';
         $route = rtrim((string) ($rel['route_url'] ?? ('/' . $tMod)), '/');
-        $fkSuffix = $fk !== '' ? ('&' . rawurlencode($fk) . '=' . $parentId) : '';
-        $rel['create_url'] = $route . '/create?modal=1' . $fkSuffix;
-        $rel['list_url'] = $route . ($fk !== '' ? ('?' . rawurlencode($fk) . '=' . $parentId) : '');
+        $mmCreate = '&source_module=' . rawurlencode($parentMod) . '&source_id=' . $parentId;
+        $fkCreate = $fk !== '' ? ('&' . rawurlencode($fk) . '=' . $parentId) : '';
+        $rel['create_url'] = $route . '/create?modal=1' . ($isMm ? $mmCreate : $fkCreate);
+        $rel['list_url'] = $route . ((!$isMm && $fk !== '') ? ('?' . rawurlencode($fk) . '=' . $parentId) : '');
         $rel['parent_module'] = $parentMod;
 
         return $rel;

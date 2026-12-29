@@ -8,16 +8,15 @@ namespace App\Core\Tier\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
-use Exception;
+use App\Core\Tier\Domain\Repository\TierSearchPolicyRepositoryInterface;
+use App\Core\Tier\Infrastructure\Repository\SqlTierSearchPolicyRepository;
 use PDO;
 use Psr\Http\Message\ServerRequestInterface;
 
 /**
  * Per-tier search engine indexing gate enforcing fail-closed `noindex` policies
- * across `panel`, `helpdesk`, `crm`, and `shop` based on `<prefix>core_tiers.is_search_indexable`.
+ * across `panel`, `workspace`, and `cms` based on `<prefix>core_tiers.is_search_indexable`.
  *
  * @package App\Core\Tier\Application\Service
  */
@@ -26,6 +25,9 @@ final class TierSearchIndexingPolicy
     public const string NOINDEX_DIRECTIVE = 'noindex, nofollow, noarchive, nosnippet';
     public const string REQUEST_FRAME_ORIGINS_ATTR = 'cms_allowed_frame_origins';
 
+    private readonly ?TierSearchPolicyRepositoryInterface $repository;
+    private readonly ?PDO $fallbackPdo;
+
     /** @var array<string, bool> */
     private array $tierCache = [];
 
@@ -33,9 +35,15 @@ final class TierSearchIndexingPolicy
      * @param array<string, bool> $explicitOverrides Optional tier code => indexable overrides.
      */
     public function __construct(
-        private readonly ?PDO $pdo = null,
+        PDO|TierSearchPolicyRepositoryInterface|null $source = null,
         private readonly array $explicitOverrides = [],
     ) {
+        $this->fallbackPdo = $source instanceof PDO ? $source : null;
+        $this->repository = match (true) {
+            $source instanceof TierSearchPolicyRepositoryInterface => $source,
+            $source instanceof PDO => new SqlTierSearchPolicyRepository($source),
+            default => null,
+        };
     }
 
     public function clearCache(): void
@@ -56,9 +64,7 @@ final class TierSearchIndexingPolicy
             return $this->tierCache[$tier->value];
         }
 
-        $result = $this->pdo instanceof PDO
-            ? $this->queryTierIndexableFlag($tier->prefix() . 'core_tiers', $tier->tierId())
-            : false;
+        $result = $this->repository?->readTierSearchIndexingFlag($tier);
 
         return $this->tierCache[$tier->value] = ($result === true);
     }
@@ -93,7 +99,7 @@ final class TierSearchIndexingPolicy
                 : null
         );
 
-        return $fromPath ?? (new TierPrefixResolver(pdo: $this->pdo))->resolveTier($path);
+        return $fromPath ?? (new TierPrefixResolver(pdo: $this->fallbackPdo))->resolveTier($path);
     }
 
     private function resolveAttributeTier(ServerRequestInterface $request): ?AppTier
@@ -118,32 +124,5 @@ final class TierSearchIndexingPolicy
         }
 
         return null;
-    }
-
-    private function queryTierIndexableFlag(string $tableName, int $tierId): ?bool
-    {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $tableName);
-        if ($cols !== [] && !isset($cols['is_search_indexable'])) {
-            return false;
-        }
-
-        try {
-            $quoted = SqlIdentifierValidator::quote($tableName);
-            $stmt = $this->pdo?->prepare(
-                "SELECT `is_search_indexable`, `is_active`, `special_access` FROM {$quoted} WHERE `id` = :id LIMIT 1"
-            );
-            $row = ($stmt !== false && $stmt !== null && $stmt->execute([':id' => $tierId]))
-                ? $stmt->fetch(PDO::FETCH_ASSOC)
-                : false;
-
-            return is_array($row)
-                ? (((int) ($row['is_active'] ?? 1)) === 1
-                    && ((int) ($row['special_access'] ?? 1)) === 1
-                    && ((int) ($row['is_search_indexable'] ?? 0)) === 1)
-                : null;
-        } catch (Exception $e) {
-            error_log('[TierSearchIndexingPolicy] Flag lookup failed: ' . $e->getMessage());
-            return null;
-        }
     }
 }

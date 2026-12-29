@@ -10,154 +10,171 @@
 
 (function () {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const UI = globalThis.AmmonlyUiTypes?.ID || {};
+    const uid = (key, fb) => UI[key] || fb;
 
     const UITYPE_CATALOG = [
         {
-            id: 1001, name: "string_input", category: "text", icon: "bi bi-input-cursor-text",
+            id: uid("STRING_INPUT", 1001), name: "string_input", category: "text", icon: "bi bi-input-cursor-text",
             title: "Short text", desc: "Single-line text input (up to 255 characters)"
         },
         {
-            id: 1002, name: "text_area", category: "text", icon: "bi bi-card-text",
+            id: uid("TEXT_AREA", 1002), name: "text_area", category: "text", icon: "bi bi-card-text",
             title: "Long text / Note", desc: "Multi-line text area for descriptions and notes"
         },
         {
-            id: 6001, name: "single_select", category: "picklist", icon: "bi bi-list-ul",
+            id: uid("SINGLE_SELECT", 6001), name: "single_select", category: "picklist", icon: "bi bi-list-ul",
             title: "Single Select (Picklist)", desc: "Dropdown list with custom values and badge colors"
         },
         {
-            id: 7001, name: "entity_reference", category: "relation", icon: "bi bi-link-45deg",
+            id: uid("ENTITY_REFERENCE", 7001), name: "entity_reference", category: "relation", icon: "bi bi-link-45deg",
             title: "Entity Reference (1:M)", desc: "Relation to a record in another module (e.g. Company)"
         },
         {
-            id: 5001, name: "boolean_toggle", category: "special", icon: "bi bi-toggle-on",
+            id: uid("BOOLEAN_TOGGLE", 5001), name: "boolean_toggle", category: "special", icon: "bi bi-toggle-on",
             title: "Boolean YES / NO toggle", desc: "Logical true/false switch control"
         },
         {
-            id: 4001, name: "date_picker", category: "datetime", icon: "bi bi-calendar-date",
+            id: uid("DATE_PICKER", 4001), name: "date_picker", category: "datetime", icon: "bi bi-calendar-date",
             title: "Date", desc: "Calendar date selector (YYYY-MM-DD)"
         },
         {
-            id: 4002, name: "datetime_picker", category: "datetime", icon: "bi bi-calendar2-week",
+            id: uid("DATETIME_PICKER", 4002), name: "datetime_picker", category: "datetime",
+            icon: "bi bi-calendar2-week",
             title: "Date & Time", desc: "Date and time selector with hours and minutes"
         },
         {
-            id: 2001, name: "integer_number", category: "number", icon: "bi bi-123",
+            id: uid("INTEGER_NUMBER", 2001), name: "integer_number", category: "number", icon: "bi bi-123",
             title: "Integer", desc: "Whole number value without decimals"
         },
         {
-            id: 2002, name: "decimal_number", category: "number", icon: "bi bi-calculator",
+            id: uid("DECIMAL_NUMBER", 2002), name: "decimal_number", category: "number", icon: "bi bi-calculator",
             title: "Decimal number", desc: "Numeric value with decimal precision"
         },
         {
-            id: 3001, name: "currency_amount", category: "number", icon: "bi bi-cash-coin",
+            id: uid("CURRENCY_AMOUNT", 3001), name: "currency_amount", category: "number", icon: "bi bi-cash-coin",
             title: "Currency Amount", desc: "Financial value with currency formatting"
         },
         {
-            id: 1003, name: "email_input", category: "text", icon: "bi bi-envelope-at",
+            id: uid("EMAIL_INPUT", 1003), name: "email_input", category: "text", icon: "bi bi-envelope-at",
             title: "Email Address", desc: "Email address input with format validation"
         },
         {
-            id: 1006, name: "phone_input", category: "text", icon: "bi bi-telephone",
+            id: uid("PHONE_INPUT", 1006), name: "phone_input", category: "text", icon: "bi bi-telephone",
             title: "Phone Number", desc: "Telephone number input with prefix support"
         },
         {
-            id: 1007, name: "url_input", category: "text", icon: "bi bi-globe2",
+            id: uid("URL_INPUT", 1007), name: "url_input", category: "text", icon: "bi bi-globe2",
             title: "URL / Website", desc: "Website link or external resource address"
         },
         {
-            id: 6015, name: "multi_select", category: "picklist", icon: "bi bi-ui-checks",
+            id: uid("MULTI_SELECT", 6015), name: "multi_select", category: "picklist", icon: "bi bi-ui-checks",
             title: "Multi-Select Picklist", desc: "Multi-choice dropdown list bound to a dictionary picklist"
         },
         {
-            id: 6013, name: "tags", category: "picklist", icon: "bi bi-tags-fill",
+            id: uid("TAGS", 6013), name: "tags", category: "picklist", icon: "bi bi-tags-fill",
             title: "Tags (Multi-Labels)", desc: "Color-coded tags assigned to records"
         },
         {
-            id: 8001, name: "badge_status", category: "picklist", icon: "bi bi-patch-check",
+            id: uid("BADGE_STATUS", 8001), name: "badge_status", category: "picklist", icon: "bi bi-patch-check",
             title: "Status / Highlighted Badge", desc: "Color status badge backed by a picklist"
         },
         {
-            id: 7005, name: "relation_1m_picklist", category: "picklist", icon: "bi bi-collection",
-            title: "1:M Picklist Relation", desc: "Selection from a linked dictionary catalog"
+            id: uid("RELATION_1M_PICKLIST", 7005), name: "relation_1m_picklist", category: "picklist",
+            icon: "bi bi-collection", title: "1:M Picklist Relation", desc: "Selection from a linked dictionary catalog"
         },
         {
-            id: 6009, name: "tree_select", category: "picklist", icon: "bi bi-diagram-2",
+            id: uid("TREE_SELECT", 6009), name: "tree_select", category: "picklist", icon: "bi bi-diagram-2",
             title: "Tree Structure Select", desc: "Hierarchical category or structure selector"
         },
         {
-            id: 7004, name: "user_reference", category: "relation", icon: "bi bi-person-badge",
+            id: uid("USER_REFERENCE", 7004), name: "user_reference", category: "relation", icon: "bi bi-person-badge",
             title: "User Reference", desc: "Reference to a system user account"
         },
         {
-            id: 7002, name: "autocomplete", category: "relation", icon: "bi bi-search-heart",
+            id: uid("AUTOCOMPLETE", 7002), name: "autocomplete", category: "relation", icon: "bi bi-search-heart",
             title: "Record Autocomplete", desc: "Dynamic search and link to related record"
         },
         {
-            id: 7003, name: "module_reference", category: "relation", icon: "bi bi-box",
+            id: uid("MODULE_REFERENCE", 7003), name: "module_reference", category: "relation", icon: "bi bi-box",
             title: "Module Reference", desc: "System module selector dropdown"
         },
         {
-            id: 7007, name: "relation_1m", category: "relation", icon: "bi bi-diagram-3",
+            id: uid("RELATION_1M", 7007), name: "relation_1m", category: "relation", icon: "bi bi-diagram-3",
             title: "1:M Direct Entity Relation", desc: "Direct 1:M entity reference bound to a target module"
         },
         {
-            id: 7008, name: "relation_polymorphic", category: "relation", icon: "bi bi-shuffle",
-            title: "Polymorphic Relation", desc: "Link to a record across multiple target modules"
+            id: uid("RELATION_POLYMORPHIC", 7008), name: "relation_polymorphic", category: "relation",
+            icon: "bi bi-shuffle", title: "Polymorphic Relation",
+            desc: "Link to a record across multiple target modules"
         },
         {
-            id: 1005, name: "autonumber", category: "text", icon: "bi bi-hash",
+            id: uid("AUTONUMBER", 1005), name: "autonumber", category: "text", icon: "bi bi-hash",
             title: "Autonumber / Signature", desc: "Auto-incrementing document or record code"
         },
         {
-            id: 1008, name: "password_input", category: "text", icon: "bi bi-key",
+            id: uid("PASSWORD_INPUT", 1008), name: "password_input", category: "text", icon: "bi bi-key",
             title: "Password / Secret", desc: "Masked password or secret key input"
         },
         {
-            id: 1004, name: "ip_address", category: "text", icon: "bi bi-hdd-network",
+            id: uid("IP_ADDRESS", 1004), name: "ip_address", category: "text", icon: "bi bi-hdd-network",
             title: "IP Address", desc: "IPv4 or IPv6 network address"
         },
         {
-            id: 2003, name: "bigint_number", category: "number", icon: "bi bi-infinity",
+            id: uid("BIGINT_NUMBER", 2003), name: "bigint_number", category: "number", icon: "bi bi-infinity",
             title: "Big integer", desc: "64-bit integer for counters and large identifiers"
         },
         {
-            id: 9001, name: "star_rating", category: "number", icon: "bi bi-star-half",
+            id: uid("STAR_RATING", 9001), name: "star_rating", category: "number", icon: "bi bi-star-half",
             title: "Star Rating (1-5)", desc: "Interactive 1 to 5 star rating selector"
         },
         {
-            id: 6006, name: "timezone", category: "datetime", icon: "bi bi-clock-history",
-            title: "Timezone", desc: "IANA timezone selector (e.g. Europe/Warsaw)"
+            id: uid("TIMEZONE", 6006), name: "timezone", category: "datetime", icon: "bi bi-clock-history",
+            title: "Timezone", desc: "IANA timezone selector (e.g. UTC)"
         },
         {
-            id: 5002, name: "favorite", category: "special", icon: "bi bi-star",
+            id: uid("FAVORITE", 5002), name: "favorite", category: "special", icon: "bi bi-star",
             title: "Favorite (Star)", desc: "Quick star toggle for marking favorite records"
         },
         {
-            id: 5003, name: "pin", category: "special", icon: "bi bi-pin-angle",
+            id: uid("PIN", 5003), name: "pin", category: "special", icon: "bi bi-pin-angle",
             title: "Record Pin", desc: "Pin record to the top of DataGrid lists"
         },
         {
-            id: 6005, name: "color_picker", category: "special", icon: "bi bi-palette",
+            id: uid("COLOR_PICKER", 6005), name: "color_picker", category: "special", icon: "bi bi-palette",
             title: "Color Picker", desc: "HEX color picker with preset palette"
         },
         {
-            id: 6002, name: "icon_picker", category: "special", icon: "bi bi-emoji-smile",
+            id: uid("ICON_PICKER", 6002), name: "icon_picker", category: "special", icon: "bi bi-emoji-smile",
             title: "Icon Picker", desc: "Visual Bootstrap Icons catalog selector"
         },
         {
-            id: 1010, name: "virtual_composite", category: "special", icon: "bi bi-layers",
+            id: uid("VIRTUAL_COMPOSITE", 1010), name: "virtual_composite", category: "special", icon: "bi bi-layers",
             title: "Virtual composite field", desc: "Combines multiple fields into one virtual column"
         },
         {
-            id: 7011, name: "virtual_relation_omnibox", category: "relation", icon: "bi bi-diagram-3",
-            title: "Virtual relation omnibox", desc: "Unified multi-module relation search across polymorphic slots"
+            id: uid("VIRTUAL_RELATION_OMNIBOX", 7011), name: "virtual_relation_omnibox", category: "relation",
+            icon: "bi bi-diagram-3", title: "Virtual relation omnibox",
+            desc: "Unified multi-module relation search across polymorphic slots"
         }
     ];
 
-    const PICKLIST_UITYPE_IDS = new Set([6001, 6015, 7005, 6009, 8001]);
-    const RELATION_UITYPE_IDS = new Set([7001, 7002, 7003, 7004, 7007, 7008, 7011]);
-    const COMPOSITE_UITYPE_IDS = new Set([1010]);
-    const NO_PLACEHOLDER_IDS = new Set([5001, 5002, 5003, 6001, 6002, 6005, 6009, 6015, 7005, 8001, 9001, 1010]);
+    const PICKLIST_UITYPE_IDS = new Set([
+        uid("SINGLE_SELECT", 6001), uid("MULTI_SELECT", 6015), uid("RELATION_1M_PICKLIST", 7005),
+        uid("TREE_SELECT", 6009), uid("BADGE_STATUS", 8001),
+    ]);
+    const RELATION_UITYPE_IDS = new Set([
+        uid("ENTITY_REFERENCE", 7001), uid("AUTOCOMPLETE", 7002), uid("MODULE_REFERENCE", 7003),
+        uid("USER_REFERENCE", 7004), uid("RELATION_1M", 7007), uid("RELATION_POLYMORPHIC", 7008),
+        uid("VIRTUAL_RELATION_OMNIBOX", 7011),
+    ]);
+    const COMPOSITE_UITYPE_IDS = new Set([uid("VIRTUAL_COMPOSITE", 1010)]);
+    const NO_PLACEHOLDER_IDS = new Set([
+        uid("BOOLEAN_TOGGLE", 5001), uid("FAVORITE", 5002), uid("PIN", 5003), uid("SINGLE_SELECT", 6001),
+        uid("ICON_PICKER", 6002), uid("COLOR_PICKER", 6005), uid("TREE_SELECT", 6009),
+        uid("MULTI_SELECT", 6015), uid("RELATION_1M_PICKLIST", 7005), uid("BADGE_STATUS", 8001),
+        uid("STAR_RATING", 9001), uid("VIRTUAL_COMPOSITE", 1010),
+    ]);
 
     function mapServerCategory(rawCategory, id) {
         const cat = String(rawCategory || "").toLowerCase();

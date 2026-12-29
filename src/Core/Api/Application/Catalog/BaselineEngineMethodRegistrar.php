@@ -369,7 +369,7 @@ final class BaselineEngineMethodRegistrar
             AppTier::cases(),
             static fn(AppTier $t): bool => !\App\Core\Tier\Application\Policy\TierAccessPolicy::canManageSystemMetadata(
                 $t
-            ) && !\App\Core\Tier\Application\Policy\TierAccessPolicy::hasCapability($t, 'storefront')
+            ) && !\App\Core\Tier\Application\Policy\TierAccessPolicy::hasCapability($t, 'cms')
         ));
         foreach ([
             ['engine.documents.folders.tree', 'GET', '/api/v1/documents/folders'],

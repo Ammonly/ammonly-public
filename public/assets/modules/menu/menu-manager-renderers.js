@@ -11,15 +11,7 @@
 (() => {
     const tr = (key, params = null) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(key, params) ?? key;
 
-    const escapeHtml = (str) => {
-        if (typeof globalThis.AmmonlyUtils?.escapeHtml === "function") {
-            return globalThis.AmmonlyUtils.escapeHtml(str);
-        }
-        if (str === null || str === undefined) return "";
-        return String(str)
-            .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;").replaceAll("'", "&#039;");
-    };
+    const escapeHtml = (str) => globalThis.AmmonlyUtils.escapeHtml(str);
 
     const sanitizeIconClass = (raw, fallback = "bi bi-app") => {
         const val = String(raw || "").trim();
@@ -28,7 +20,6 @@
 
     const TYPE_LABELS = { view: "View", link: "Link", group: "Group", header: "Section", divider: "Divider" };
     const SECTION_TYPE_LABELS = { header: "Category", group: "Group" };
-    const TIER_NAMES = { 1: "Platform", 2: "Helpdesk", 3: "CRM", 4: "Shop" };
     const dynamicTemplateLabels = {};
 
     function populatePicklistSelect(selectId, items) {
@@ -98,7 +89,7 @@
         const textEl = document.getElementById("current-tier-indicator-text");
         const summaryEl = document.getElementById("current-tier-stats-summary");
 
-        const rawTierName = TIER_NAMES[tierId];
+        const rawTierName = globalThis.AmmonlyUtils?.getTierMeta?.(tierId)?.label || "";
         const tierName = rawTierName ? tr(rawTierName) : `${tr("Tier")} ${tierId}`;
         if (badgeEl) badgeEl.textContent = tierName;
         if (textEl) textEl.textContent = tr("Active menu: {tier} (Tier {id})", { tier: tierName, id: tierId });
@@ -169,7 +160,7 @@
             ? `<span class="badge bg-info-subtle text-info border border-info-subtle ms-1">${tplText}</span>` : "";
         const safeLabel = escapeHtml(tr(String(item.label || "")));
 
-        row.innerHTML = `
+        globalThis.AmmonlyDom.setSanitizedHtml(row, `
             <div class="d-flex align-items-center gap-2 flex-grow-1 overflow-hidden min-w-0">
                 <span class="item-drag-handle" title="${escapeHtml(tr("Drag to reorder"))}" aria-hidden="true">
                     <i class="bi bi-grip-vertical"></i>
@@ -208,7 +199,7 @@
                         <i class="bi bi-trash3"></i>
                     </button>
                 </div>
-            </div>`;
+            </div>`);
         return row;
     }
 
@@ -226,7 +217,7 @@
         const safeSecType = escapeHtml(tr(SECTION_TYPE_LABELS[section.type] || section.type || "Group"));
         const safeTitle = escapeHtml(tr(String(section.label || "")));
 
-        card.innerHTML = `
+        globalThis.AmmonlyDom.setSanitizedHtml(card, `
             <div class="menu-section-header d-flex align-items-center justify-content-between gap-2">
                 <div class="d-flex align-items-center gap-2">
                     <span class="section-drag-handle" title="${escapeHtml(tr("Drag section"))}" aria-hidden="true">
@@ -272,7 +263,7 @@
             <div class="menu-section-body">
                 <div class="menu-items-sortable-list d-flex flex-column gap-1"
                      data-section-id="${Number(secId)}"></div>
-            </div>`;
+            </div>`);
 
         const listEl = card.querySelector(".menu-items-sortable-list");
         items.forEach((item) => listEl.appendChild(buildItemRow(item, secId)));
@@ -299,12 +290,12 @@
         toastEl.setAttribute("role", "alert");
         toastEl.setAttribute("aria-live", "assertive");
         toastEl.setAttribute("aria-atomic", "true");
-        toastEl.innerHTML = `<div class="d-flex align-items-center">
+        globalThis.AmmonlyDom.setSanitizedHtml(toastEl, `<div class="d-flex align-items-center">
             <div class="toast-body d-flex align-items-center gap-2">
-                <i class="bi ${iconClass} fs-5"></i><span class="js-toast-msg"></span>
+                <i class="bi ${iconClass} fs-5" aria-hidden="true"></i><span class="js-toast-msg"></span>
             </div>
             <button type="button" class="btn-close btn-close-white me-2 m-auto"
-                    data-bs-dismiss="toast" aria-label="${escapeHtml(tr("Close"))}"></button></div>`;
+                    data-bs-dismiss="toast" aria-label="${escapeHtml(tr("Close"))}"></button></div>`);
         const msgSpan = toastEl.querySelector(".js-toast-msg");
         if (msgSpan) msgSpan.textContent = String(message ?? "");
         container.appendChild(toastEl);
@@ -322,7 +313,7 @@
         const isEntityTarget = [
             "single_article", "landing_page", "contact_card", "cms_form", "directory_cards",
             "category_blog", "category_tree_hub", "category_list", "category_faq",
-            "shop_category", "shop_product", "menu_alias",
+            "cms_category", "cms_product", "menu_alias",
         ].includes(targetType);
         document.getElementById("item-editor-module-wrap")
             ?.classList.toggle("d-none", targetType !== "module_view");

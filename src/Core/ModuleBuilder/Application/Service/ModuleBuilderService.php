@@ -9,13 +9,13 @@ namespace App\Core\ModuleBuilder\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Application\Security\ControlPlaneMutationObserver;
+use App\Core\Concurrency\Application\Service\DistributedLockService;
 use App\Core\Database\MultiDbRouter;
-use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\ModuleBuilder\Domain\Model\ModuleDefinitionDto;
-use App\Core\ModuleBuilder\Infrastructure\Repository\SqlModuleCatalogIdAllocator;
+use App\Core\ModuleBuilder\Domain\Repository\ModuleSchemaRepositoryInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use Closure;
@@ -25,12 +25,11 @@ use PDO;
 /** Core Application Service orchestrating atomic module creation, schema evolution, and queries. */
 final class ModuleBuilderService implements ModuleBuilderServiceInterface
 {
-    public const int CUSTOM_MODULE_ID_FLOOR = 10_000;
-
     private readonly string $tablePrefix;
     private readonly PhysicalTableManager $tableManager;
     private readonly ModuleBuilderQueryService $queryService;
     private readonly ModuleSchemaPersistenceManager $schemaManager;
+    private readonly ModuleSchemaRepositoryInterface $schemaRepository;
     private readonly ModuleProvisioningService $provisioningService;
     private readonly ModuleDefinitionValidator $definitionValidator;
 
@@ -50,6 +49,7 @@ final class ModuleBuilderService implements ModuleBuilderServiceInterface
         $this->tableManager = $tableManager ?? new PhysicalTableManager($this->pdo, $this->tablePrefix, $router);
         $this->queryService = $queryService ?? new ModuleBuilderQueryService($this->pdo, $this->tablePrefix);
         $this->schemaManager = $schemaManager ?? new ModuleSchemaPersistenceManager($this->pdo, $this->tablePrefix);
+        $this->schemaRepository = $this->schemaManager->repository();
         $this->provisioningService = $provisioningService
             ?? new ModuleProvisioningService($this->pdo, $this->tablePrefix, $router);
         $this->definitionValidator = $definitionValidator
@@ -74,10 +74,21 @@ final class ModuleBuilderService implements ModuleBuilderServiceInterface
 
             $persistMetadata = function () use ($basic, $activeTier, $normalized, $now, $userId): int {
                 $this->pdo->beginTransaction();
-                $moduleId = $this->insertModuleCatalogRow($basic, $activeTier, $now, $userId);
+                $moduleId = $this->schemaRepository->insertModuleCatalogRow(
+                    $basic,
+                    $activeTier->value,
+                    $activeTier->tierId(),
+                    $now,
+                    $userId
+                );
                 $secMap = $this->schemaManager->insertSections($moduleId, $normalized->sections, $userId, $now);
                 $this->schemaManager->insertFields(
-                    $moduleId, $normalized->fields, $secMap, $basic->tableAlias, $userId, $now
+                    $moduleId,
+                    $normalized->fields,
+                    $secMap,
+                    $basic->tableAlias,
+                    $userId,
+                    $now
                 );
                 $this->schemaManager->insertFilters($moduleId, $normalized->filters, $userId, $now);
                 $this->schemaManager->insertRelations($moduleId, $normalized->relations, $userId, $now);
@@ -89,7 +100,7 @@ final class ModuleBuilderService implements ModuleBuilderServiceInterface
             };
             $isMysql = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
             $moduleId = $isMysql
-                ? (int) \App\Core\Concurrency\Application\Service\DistributedLockService::createMysql($this->pdo)
+                ? (int) DistributedLockService::createMysql($this->pdo)
                     ->executeSynchronized('module_id_alloc:' . $this->tablePrefix, $persistMetadata, 10)
                 : $persistMetadata();
             $createdPhysicalTable = null;
@@ -112,7 +123,7 @@ final class ModuleBuilderService implements ModuleBuilderServiceInterface
     public function updateModule(
         int $moduleId,
         ModuleDefinitionDto $definition,
-        ?PermissionContext $context = null
+        ?PermissionContext $context = null,
     ): void {
         $this->assertModulePermission($context, 'edit');
         $lockedDefinition = $this->definitionValidator->loadLockedDefinitionForUpdate($moduleId, $definition);
@@ -128,12 +139,19 @@ final class ModuleBuilderService implements ModuleBuilderServiceInterface
 
         $this->pdo->beginTransaction();
         try {
-            $this->updateModuleCatalogRow($moduleId, $basic, $activeTier, $now);
+            $this->schemaRepository->updateModuleCatalogRow($moduleId, $basic, $activeTier->value, $now);
             $secMap = $this->schemaManager->syncSections($moduleId, $definition->sections, $userId, $now);
             $this->schemaManager->syncFields(
-                $moduleId, $definition->fields, $secMap, $basic->tableAlias, $userId, $now
+                $moduleId,
+                $definition->fields,
+                $secMap,
+                $basic->tableAlias,
+                $userId,
+                $now
             );
-            $this->syncDefaultFilterIfPresent($moduleId, $definition, $now);
+            if (!empty($definition->filters)) {
+                $this->schemaRepository->updateDefaultFilter($moduleId, $definition->filters[0], $now);
+            }
             $this->pdo->commit();
         } catch (Exception $e) {
             if ($this->pdo->inTransaction()) {
@@ -196,94 +214,6 @@ final class ModuleBuilderService implements ModuleBuilderServiceInterface
         return $this->queryService->getBuilderMetadata();
     }
 
-    private function insertModuleCatalogRow(
-        \App\Core\ModuleBuilder\Domain\Model\ModuleBasicInfoDto $basic,
-        AppTier $activeTier,
-        string $now,
-        int $userId,
-    ): int {
-        $catalogTable = SqlIdentifierValidator::quote($this->tablePrefix . 'core_module_records');
-        $allocatedId = SqlModuleCatalogIdAllocator::nextCustomModuleId(
-            $this->pdo,
-            $this->tablePrefix,
-            self::CUSTOM_MODULE_ID_FLOOR
-        );
-
-        $sql = "INSERT INTO {$catalogTable} "
-            . '(id, type, name, label, route_url, api_endpoint, icon_class, version, is_active, '
-            . 'has_list, has_grid, has_calendar, has_kanban, has_gantt, default_view, '
-            . 'default_create_mode, create_presentation_mode, description, table_name, '
-            . 'table_alias, primary_key, allowed_hosts, tier, special_access, created_at, '
-            . 'updated_at, created_by, owner) '
-            . 'VALUES (:id, :type, :name, :label, :route, :api, :icon, :ver, 1, '
-            . ':has_list, :has_grid, :has_cal, :has_kan, :has_gantt, :def_view, '
-            . ':def_create, :pres_mode, :desc, :table, :alias, :pk, :hosts, :tier, '
-            . ':special, :created_at, :updated_at, :uid_cby, :uid_owner)';
-        $stmt = $this->pdo->prepare($sql);
-        $tierVal = $activeTier->value;
-        $stmt->execute([
-            ':id' => $allocatedId, ':type' => $basic->type, ':name' => $basic->name, ':label' => $basic->label,
-            ':route' => $basic->routeUrl, ':api' => "/api/v1/{$tierVal}/user/engine/{$basic->name}",
-            ':icon' => $basic->iconClass, ':ver' => $basic->version,
-            ':has_list' => in_array('list', $basic->supportedViews, true) ? 1 : 0,
-            ':has_grid' => in_array('grid', $basic->supportedViews, true) ? 1 : 0,
-            ':has_cal' => in_array('calendar', $basic->supportedViews, true) ? 1 : 0,
-            ':has_kan' => in_array('kanban', $basic->supportedViews, true) ? 1 : 0,
-            ':has_gantt' => in_array('gantt', $basic->supportedViews, true) ? 1 : 0,
-            ':def_view' => $basic->defaultView, ':def_create' => $basic->defaultCreateMode,
-            ':pres_mode' => $basic->createPresentationMode, ':desc' => $basic->description,
-            ':table' => $basic->tableName, ':alias' => $basic->tableAlias, ':pk' => 'id',
-            ':hosts' => json_encode([1]), ':tier' => $tierVal,
-            ':special' => $basic->specialAccess, ':created_at' => $now, ':updated_at' => $now,
-            ':uid_cby' => $userId, ':uid_owner' => $userId,
-        ]);
-
-        return $allocatedId;
-    }
-
-    private function updateModuleCatalogRow(
-        int $moduleId,
-        \App\Core\ModuleBuilder\Domain\Model\ModuleBasicInfoDto $basic,
-        AppTier $activeTier,
-        string $now,
-    ): void {
-        $stmt = $this->pdo->prepare(
-            "UPDATE {$this->tablePrefix}core_module_records SET label = :label, icon_class = :icon, "
-            . 'default_view = :def_view, default_create_mode = :def_create, '
-            . 'create_presentation_mode = :pres_mode, has_list = :has_list, has_grid = :has_grid, '
-            . 'has_calendar = :has_cal, has_kanban = :has_kan, has_gantt = :has_gantt, '
-            . 'description = :desc, tier = :tier, updated_at = :updated_at WHERE id = :id'
-        );
-        $stmt->execute([
-            ':label' => $basic->label, ':icon' => $basic->iconClass, ':def_view' => $basic->defaultView,
-            ':def_create' => $basic->defaultCreateMode, ':pres_mode' => $basic->createPresentationMode,
-            ':has_list' => in_array('list', $basic->supportedViews, true) ? 1 : 0,
-            ':has_grid' => in_array('grid', $basic->supportedViews, true) ? 1 : 0,
-            ':has_cal' => in_array('calendar', $basic->supportedViews, true) ? 1 : 0,
-            ':has_kan' => in_array('kanban', $basic->supportedViews, true) ? 1 : 0,
-            ':has_gantt' => in_array('gantt', $basic->supportedViews, true) ? 1 : 0,
-            ':desc' => $basic->description, ':tier' => $activeTier->value,
-            ':updated_at' => $now, ':id' => $moduleId,
-        ]);
-    }
-
-    private function syncDefaultFilterIfPresent(int $moduleId, ModuleDefinitionDto $definition, string $now): void
-    {
-        if (empty($definition->filters)) {
-            return;
-        }
-        $flt = $definition->filters[0];
-        $uFlt = $this->pdo->prepare(
-            "UPDATE {$this->tablePrefix}core_filter_records SET visible_fields = :vis, "
-            . 'default_sort = :sort, default_order = :ord, updated_at = :upd '
-            . 'WHERE module_id = :mid AND is_default = 1'
-        );
-        $uFlt->execute([
-            ':vis' => json_encode($flt->visibleFields), ':sort' => $flt->defaultSort,
-            ':ord' => $flt->defaultOrder, ':upd' => $now, ':mid' => $moduleId,
-        ]);
-    }
-
     private function dropCreatedTableSafely(string $tableName): void
     {
         try {
@@ -318,6 +248,7 @@ final class ModuleBuilderService implements ModuleBuilderServiceInterface
     ): void {
         if ($this->apiCompilerNotifier !== null) {
             ($this->apiCompilerNotifier)($id, $act, $name, $targetTier, $ctx);
+
             return;
         }
 

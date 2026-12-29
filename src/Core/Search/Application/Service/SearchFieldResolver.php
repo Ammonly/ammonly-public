@@ -14,7 +14,7 @@ use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\ModuleBuilder\Domain\Service\UiTypeMetadataCatalog;
-use App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
+use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
 
 /**
  * Resolves and filters searchable fields for modules according to DB field/UIType metadata and CBAC.

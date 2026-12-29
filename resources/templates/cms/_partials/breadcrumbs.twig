@@ -3,7 +3,7 @@
   @file resources/templates/cms/_partials/breadcrumbs.twig
   @description Universal 4-Tier breadcrumb trail for CMS articles, blog categories, hubs, and directory views.
 #}
-{% set rootPath = base_path is defined and base_path is not null ? base_path : '/shop' %}
+{% set rootPath = base_path is defined and base_path is not null ? base_path : '/cms' %}
 {% set homeHref = rootPath != '' ? rootPath : '/' %}
 {% set crumbs = breadcrumbs|default([]) %}
 <nav aria-label="{{ 'breadcrumbs_label'|trans('cms')|default('Breadcrumb navigation')|e('html_attr') }}"
@@ -24,7 +24,7 @@
                 |default('storefront' in (active_tier_capabilities|default(['storefront']))) %}
             {% set tier_code = active_tier|default('') %}
             {% set fallback_root_lbl = is_storefront
-                ? ('breadcrumb_store'|trans('shop')|default('Store'))
+                ? ('breadcrumb_store'|trans('cms')|default('Store'))
                 : ((active_tier_display_name|default('')) != ''
                     ? active_tier_display_name
                     : (tier_code != '' ? (tier_code|capitalize) : 'Workspace')) %}

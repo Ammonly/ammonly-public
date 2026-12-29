@@ -93,15 +93,13 @@
 
     function handleDragStart(e) {
         const target = e.target instanceof Element ? e.target : null;
-        if (!target) {
-            return;
-        }
+        if (!target) return;
         const messageRow = target.closest(".webmail-message-row");
         if (messageRow) {
             startMessageDrag(e, messageRow);
             return;
         }
-        const folderItem = target.closest(".webmail-folder-item");
+        const folderItem = target.closest(".webmail-folder-item[draggable='true']");
         if (folderItem && !target.closest(".webmail-folder-actions")) {
             startFolderDrag(e, folderItem);
             return;
@@ -314,23 +312,13 @@
     function handleDrop(e) {
         clearAccountHoverExpandTimer();
         const target = e.target instanceof Element ? e.target : null;
-        if (!target) {
-            return;
-        }
-
+        if (!target) return;
         const raw = e.dataTransfer.getData("application/json");
         let data = activeDragPayload;
         if (!data && raw) {
-            try {
-                data = JSON.parse(raw);
-            } catch {
-                return;
-            }
+            try { data = JSON.parse(raw); } catch { return; }
         }
-        if (!data) {
-            return;
-        }
-
+        if (!data) return;
         if (data.type === "account") {
             const targetGroup = target.closest(".webmail-account-group");
             if (targetGroup) {
@@ -341,20 +329,12 @@
             }
             return;
         }
-
         const folderRow = target.closest(".webmail-folder-row");
-        if (!folderRow) {
-            return;
-        }
-
+        if (!folderRow) return;
         e.preventDefault();
         e.stopPropagation();
-
-        if (data.type === "folder") {
-            handleFolderDrop(folderRow, data);
-        } else {
-            handleMessagesDrop(folderRow, data);
-        }
+        if (data.type === "folder") handleFolderDrop(folderRow, data);
+        else handleMessagesDrop(folderRow, data);
     }
 
     function initWebmailDragDrop() {

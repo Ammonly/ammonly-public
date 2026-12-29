@@ -15,6 +15,7 @@ use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Tier\Domain\Model\AppTier;
 
 /**
  * Centralizes `knowledge_base` record-level audience (`visibility_scope`) and lifecycle (`article_status`)
@@ -58,7 +59,7 @@ final readonly class KnowledgeBaseVisibilityPolicy
         }
 
         $safeAlias = SqlIdentifierValidator::assertIdentifier($module->tableAlias);
-        $isExternalTier = in_array($context->actorTierId, [2, 4], true);
+        $isExternalTier = self::isExternalPortalOrCmsTier($context->actorTierId);
         if ($isExternalTier && $hasScope) {
             $pPub = ":{$paramPrefix}_scope_pub";
             $pPor = ":{$paramPrefix}_scope_portal";
@@ -103,7 +104,7 @@ final readonly class KnowledgeBaseVisibilityPolicy
         if ($module->name !== self::MODULE_NAME) {
             return;
         }
-        $isExternalTier = in_array($context->actorTierId, [2, 4], true);
+        $isExternalTier = self::isExternalPortalOrCmsTier($context->actorTierId);
         if ($isExternalTier && array_key_exists(self::COL_SCOPE, $snapshot)) {
             $scope = strtolower(trim((string) ($snapshot[self::COL_SCOPE] ?? '')));
             if (!in_array($scope, self::PORTAL_SCOPES, true)) {
@@ -125,5 +126,12 @@ final readonly class KnowledgeBaseVisibilityPolicy
                 (int) ($snapshot['id'] ?? 0)
             ));
         }
+    }
+
+    private static function isExternalPortalOrCmsTier(int $actorTierId): bool
+    {
+        $tier = $actorTierId > 0 ? AppTier::tryFromTierId($actorTierId) : null;
+
+        return $tier !== null && ($tier->hasCapability('cms') || $tier->hasCapability('company_isolation'));
     }
 }

@@ -4,13 +4,13 @@
 
 /**
  * @file translations/pl/catalog.js
- * @description Polish UI labels and lexical dictionaries for Ammonly CRM Contact Capture extension.
+ * @description Polish UI labels and lexical dictionaries for Ammonly Workspace Capture extension.
  */
 (function (root) {
     root.AmmonlyExtensionCatalogs = root.AmmonlyExtensionCatalogs || {};
     root.AmmonlyExtensionCatalogs.pl = {
         ui: {
-            app_title: "Ammonly — Przechwytywanie Kontaktów",
+            app_title: "Ammonly Workspace Capture",
             tab_capture: "Dodaj kontakt",
             tab_queue: "Kolejka offline",
             tab_security: "Bezpieczeństwo",
@@ -26,10 +26,10 @@
             btn_parse_raw: "Rozmapuj na sekcje kontaktu",
             sec_basic: "1. Moduł docelowy i tożsamość",
             lbl_target_entity: "Moduł docelowy",
-            entity_contacts: "Kontakt (CRM)",
-            entity_companies: "Firma (CRM)",
-            entity_opportunities: "Szansa sprzedaży / Lead (CRM)",
-            entity_tickets: "Zgłoszenie serwisowe (Helpdesk)",
+            entity_contacts: "Kontakt (Workspace)",
+            entity_companies: "Firma (Workspace)",
+            entity_opportunities: "Szansa sprzedaży / Lead (Workspace)",
+            entity_tickets: "Zgłoszenie serwisowe (Workspace)",
             sec_contact: "2. Dane kontaktowe",
             sec_address: "3. Adres",
             sec_notes: "4. Opis i tagi",
@@ -59,12 +59,13 @@
             unassigned_hint: "Wykryte frazy (kliknij pole formularza, a potem frazę, aby przypisać):",
             btn_save_queue: "Zapisz w zaszyfrowanej kolejce offline",
             btn_clear_form: "Wyczyść formularz",
-            queue_empty: "Kolejka offline jest pusta. Kontakty czekają zaszyfrowane do wejścia w CRM.",
+            queue_empty: "Kolejka offline jest pusta. Kontakty czekają zaszyfrowane do otwarcia Workspace.",
             btn_clear_queue: "Wyczyść wszystkie dane z wtyczki",
             confirm_clear_queue: "Czy na pewno bezpowrotnie usunąć wszystkie zapisane kontakty z pamięci wtyczki?",
             sec_status_title: "Konfiguracja parowania Zero-Auth",
-            sec_status_desc: "Klucz nie daje dostępu do logowania w CRM. Zaczytanie działa wyłącznie po zalogowaniu.",
-            lbl_crm_origin: "Powiązana domena CRM",
+            sec_status_desc:
+                "Klucz nie daje dostępu do logowania w Workspace. Import działa wyłącznie po zalogowaniu.",
+            lbl_crm_origin: "Powiązana domena Workspace",
             lbl_pairing_id: "Identyfikator parowania",
             lbl_pairing_key: "Bezpieczny klucz parowania",
             btn_toggle_key: "Pokaż / Ukryj klucz",

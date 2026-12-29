@@ -10,7 +10,7 @@
 .gridstack-workspace-card {
     min-height: calc(100vh - 210px);
     min-height: calc(100dvh - 210px);
-    background-color: var(--tblr-card-bg, #ffffff);
+    background-color: var(--tblr-card-bg);
     border-radius: var(--tblr-border-radius, 8px);
     border: 1px solid var(--tblr-border-color);
     width: 100%;
@@ -22,7 +22,7 @@
 }
 
 [data-bs-theme="dark"] .gridstack-workspace-card {
-    background-color: var(--tblr-card-bg, #1e293b);
+    background-color: var(--tblr-card-bg);
     border-color: rgba(255, 255, 255, 0.08);
 }
 
@@ -61,8 +61,8 @@
 
 .grid-stack > .grid-stack-item > .grid-stack-item-content,
 .grid-stack-item-content {
-    background: var(--tblr-card-bg, #ffffff);
-    border: 1px solid var(--tblr-border-color, rgba(0, 0, 0, 0.1));
+    background: var(--tblr-card-bg);
+    border: 1px solid var(--tblr-border-color);
     border-radius: 8px;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
     overflow: hidden;
@@ -72,11 +72,6 @@
     width: 100%;
     position: relative;
     inset: 0;
-}
-
-.grid-stack > .grid-stack-item:has(.dropdown-menu.show) > .grid-stack-item-content,
-.grid-stack > .grid-stack-item.widget-dropdown-open > .grid-stack-item-content {
-    overflow: visible;
 }
 
 [data-bs-theme="dark"] .grid-stack-item-content {
@@ -109,7 +104,7 @@
     height: 16px;
     right: 14px;
     bottom: 14px;
-    z-index: 90;
+    z-index: calc(var(--am-z-panel) - 10);
     cursor: se-resize;
     transform: none;
     border: none;
@@ -262,10 +257,10 @@ body#wcag-app .grid-stack-item.ui-resizable-resizing > .ui-resizable-se {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border: 1px solid var(--tblr-border-color, #e2e8f0);
+    border: 1px solid var(--tblr-border-color);
     border-radius: var(--tblr-border-radius, 6px) var(--tblr-border-radius, 6px) 0 0;
-    background-color: var(--tblr-card-bg, #ffffff);
-    color: var(--tblr-secondary-color, #64748b);
+    background-color: var(--tblr-card-bg);
+    color: var(--tblr-secondary-color);
     text-decoration: none;
     -webkit-appearance: none;
     appearance: none;
@@ -292,7 +287,7 @@ body#wcag-app .grid-stack-item.ui-resizable-resizing > .ui-resizable-se {
     color: var(--tblr-primary, #206bc4);
     background-color: var(--am-tier-accent-soft, rgba(32, 107, 196, 0.08));
     border-color: var(--am-tier-accent-border, var(--tblr-primary, #206bc4));
-    border-bottom-color: var(--tblr-border-color, #e2e8f0);
+    border-bottom-color: var(--tblr-border-color);
     text-decoration: none;
 }
 

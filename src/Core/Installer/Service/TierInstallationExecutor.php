@@ -63,7 +63,7 @@ final class TierInstallationExecutor implements TierInstallationExecutorInterfac
             . "==================================================\n\n";
 
         $pdo = $this->prepareDatabaseConnection($dbConfig, $dbname, $tierIndex === 0, $options);
-        if (!in_array($profile, ['panel', 'helpdesk', 'crm', 'shop'], true)) {
+        if (!in_array($profile, ['panel', 'workspace', 'cms'], true)) {
             (new DeclarativeSchemaSynchronizer($pdo, $this->rootDir))->fix([$prefix]);
         }
         $this->importDatasets($context->datasetImporter, $pdo, $profile, $prefix, $options, $tierIndex === 0);
@@ -192,12 +192,11 @@ final class TierInstallationExecutor implements TierInstallationExecutorInterfac
         $dbPdo->exec('SET FOREIGN_KEY_CHECKS = 0;');
         try {
             foreach (['VIEW' => 'DROP VIEW IF EXISTS', 'BASE TABLE' => 'DROP TABLE IF EXISTS'] as $type => $cmd) {
-                $stmt = $dbPdo->query("SHOW FULL TABLES WHERE Table_type = '{$type}'");
+                $items = \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::listTables($dbPdo, $type);
                 $quoted = [];
-                foreach ($stmt !== false ? $stmt->fetchAll(PDO::FETCH_COLUMN) : [] as $item) {
-                    $safe = (string) $item;
-                    if (SqlIdentifierValidator::isValid($safe) && $this->isAmmonlyTableOrView($safe)) {
-                        $quoted[] = SqlIdentifierValidator::quote($safe);
+                foreach ($items as $item) {
+                    if (SqlIdentifierValidator::isValid($item) && $this->isAmmonlyTableOrView($item)) {
+                        $quoted[] = SqlIdentifierValidator::quote($item);
                     }
                 }
                 foreach (array_chunk($quoted, 60) as $chunk) {
@@ -370,12 +369,11 @@ final class TierInstallationExecutor implements TierInstallationExecutorInterfac
 
     private function isAmmonlyTableOrView(string $name): bool
     {
-        $panelPrefix = AppTier::panel()->prefix();
-        $helpdeskPrefix = AppTier::helpdesk()->prefix();
-        $crmPrefix = AppTier::crm()->prefix();
-        $shopPrefix = AppTier::shop()->prefix();
         $prefixes = array_values(array_unique([
-            $panelPrefix, $helpdeskPrefix, $crmPrefix, $shopPrefix, 'a_', 'u_', 'ammonly_',
+            AppTier::panel()->prefix(),
+            AppTier::workspace()->prefix(),
+            AppTier::cms()->prefix(),
+            'ammonly_',
             ...TierRegistry::prefixes($this->rootDir),
         ]));
         $group = implode('|', array_map(static fn(string $p): string => preg_quote($p, '/'), $prefixes));

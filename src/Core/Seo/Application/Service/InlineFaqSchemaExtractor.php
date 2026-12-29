@@ -8,6 +8,10 @@ namespace App\Core\Seo\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
+use App\Core\Memory\Domain\Support\BoundedLruMap;
+use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
+
 /**
  * Safe deterministic extractor of inline `FAQPage` Schema.org `@graph` nodes from sanitized article HTML.
  *
@@ -15,8 +19,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
  * `faq_section_headings` from `resources/translations/<locale>/cms.php`) and requires at least 2 valid Q&A pairs
  * so code spoilers or prose `<details>` never trigger false-positive `FAQPage` markup.
  */
-final class InlineFaqSchemaExtractor
+final class InlineFaqSchemaExtractor implements ResettableCacheInterface
 {
+    public const string APCU_EPOCH_KEY = 'ammonly_inline_faq_headings_epoch';
+    private const int MAX_HEADINGS_CACHE_ENTRIES = 8;
+    private const int APCU_TTL_SECONDS = 300;
     private const array DEFAULT_FAQ_HEADINGS = [
         'faq',
         'frequently asked questions',
@@ -25,8 +32,24 @@ final class InlineFaqSchemaExtractor
         'q&a',
     ];
 
-    /** @var list<string>|null */
-    private static ?array $cachedLocalizedHeadings = null;
+    /** @var array<string, list<string>> */
+    private static array $headingsCache = [];
+
+    public static function resetMemoryState(): void
+    {
+        self::$headingsCache = [];
+        self::bumpApcuEpoch();
+    }
+
+    public static function bumpApcuEpoch(): void
+    {
+        if (!self::isApcuEnabled() || !function_exists('apcu_store')) {
+            return;
+        }
+        $raw = function_exists('apcu_fetch') ? apcu_fetch(self::APCU_EPOCH_KEY) : false;
+        $cur = is_numeric($raw) && (int) $raw > 0 ? (int) $raw : 1;
+        apcu_store(self::APCU_EPOCH_KEY, $cur + 1, 86400);
+    }
 
     /**
      * Extracts a `FAQPage` `@graph` node when `>= 2` valid Q&A pairs exist inside an explicit FAQ `<h2>` section.
@@ -119,12 +142,47 @@ final class InlineFaqSchemaExtractor
      */
     private static function resolveAllowedFaqHeadings(): array
     {
-        if (self::$cachedLocalizedHeadings !== null) {
-            return self::$cachedLocalizedHeadings;
+        $transRoot = dirname(__DIR__, 5) . '/resources/translations';
+        $cached = BoundedLruMap::get(self::$headingsCache, $transRoot);
+        if (is_array($cached)) {
+            return $cached;
         }
 
+        $apcuKey = self::resolveApcuKey($transRoot);
+        $apcuCached = self::readApcuHeadings($apcuKey);
+        if ($apcuCached !== null) {
+            RuntimeMemoryRegistry::register(self::class);
+            BoundedLruMap::put(
+                self::$headingsCache,
+                $transRoot,
+                $apcuCached,
+                self::MAX_HEADINGS_CACHE_ENTRIES,
+                self::class
+            );
+
+            return $apcuCached;
+        }
+
+        $headings = self::loadLocalizedFaqHeadings($transRoot);
+        self::writeApcuHeadings($apcuKey, $headings);
+        RuntimeMemoryRegistry::register(self::class);
+        BoundedLruMap::put(
+            self::$headingsCache,
+            $transRoot,
+            $headings,
+            self::MAX_HEADINGS_CACHE_ENTRIES,
+            self::class
+        );
+
+        return $headings;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function loadLocalizedFaqHeadings(string $transRoot): array
+    {
         $headings = self::DEFAULT_FAQ_HEADINGS;
-        $transRoot = dirname(__DIR__, 5) . '/resources/translations';
         foreach (glob($transRoot . '/*/cms.php') ?: [] as $file) {
             $catalog = include $file;
             if (!is_array($catalog) || !isset($catalog['faq_section_headings'])) {
@@ -138,7 +196,43 @@ final class InlineFaqSchemaExtractor
             }
         }
 
-        return self::$cachedLocalizedHeadings = $headings;
+        return $headings;
+    }
+
+    private static function isApcuEnabled(): bool
+    {
+        return PHP_SAPI !== 'cli' && function_exists('apcu_enabled') && apcu_enabled();
+    }
+
+    private static function resolveApcuKey(string $transRoot): ?string
+    {
+        if (!self::isApcuEnabled()) {
+            return null;
+        }
+        $rawEpoch = function_exists('apcu_fetch') ? apcu_fetch(self::APCU_EPOCH_KEY) : false;
+        $epoch = is_numeric($rawEpoch) && (int) $rawEpoch > 0 ? (int) $rawEpoch : 1;
+
+        return 'ammonly_inline_faq_headings_v1:' . $epoch . ':' . substr(hash('sha256', $transRoot), 0, 12);
+    }
+
+    /** @return list<string>|null */
+    private static function readApcuHeadings(?string $apcuKey): ?array
+    {
+        if ($apcuKey === null || !function_exists('apcu_fetch')) {
+            return null;
+        }
+        $hit = false;
+        $val = apcu_fetch($apcuKey, $hit);
+
+        return ($hit && is_array($val)) ? array_values(array_map('strval', $val)) : null;
+    }
+
+    /** @param list<string> $headings */
+    private static function writeApcuHeadings(?string $apcuKey, array $headings): void
+    {
+        if ($apcuKey !== null && function_exists('apcu_store')) {
+            apcu_store($apcuKey, $headings, self::APCU_TTL_SECONDS);
+        }
     }
 
     /**

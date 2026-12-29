@@ -9,33 +9,28 @@ namespace App\Core\Theme\Domain\Contract;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
 use App\Core\Security\Http\ClientIpResolver;
-use App\Core\Tier\Domain\{Model\AppTier, Service\TierRegistry};
+use App\Core\Tier\Domain\Model\{AppTier, TrustedTierHostPolicy};
+use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Shared\Http\SafeUriParser;
 use BackedEnum;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
-use Yiisoft\Session\SessionInterface;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-/**
- * Central contract and strict OWASP ASVS 5.0 tier-isolated whitelist validator for UI preferences.
- */
+/** Pure-domain contract and strict OWASP ASVS 5.0 tier-isolated whitelist validator for UI preferences. */
 final class UiPreferencesContract implements ResettableCacheInterface
 {
-    public const array ALLOWED_TIERS = ['panel', 'helpdesk', 'crm', 'shop'];
     public const array ALLOWED_THEMES = ['tabler', 'wcag'];
     public const array ALLOWED_THEME_MODES = ['light', 'dark'];
     public const array ALLOWED_DEVICES = ['desktop', 'tablet', 'mobile'];
     public const array ALLOWED_FONT_SIZES = ['small', 'normal', 'large'];
-    public const array ALLOWED_LOCALES = ['pl', 'en'];
+    public const array ALLOWED_LOCALES = ['en', 'pl'];
     public const array ALLOWED_COOKIE_CONSENTS = ['essential', 'functional', 'all'];
-
     public const string DEFAULT_TIER = 'panel';
     public const string DEFAULT_THEME = 'tabler';
     public const string DEFAULT_THEME_MODE = 'light';
     public const string DEFAULT_DEVICE = 'desktop';
     public const string DEFAULT_FONT_SIZE = 'normal';
-    public const string DEFAULT_LOCALE = 'pl';
+    public const string DEFAULT_LOCALE = 'en';
     public const string SESSION_THEME = 'app_theme';
     public const string SESSION_THEME_MODE = 'app_theme_mode';
     public const string SESSION_DEVICE = 'user_ui_mode';
@@ -51,7 +46,7 @@ final class UiPreferencesContract implements ResettableCacheInterface
 
     /** @var array<string, list<string>> */
     private static array $dynamicTierThemes = [];
-    /** @var (callable(string): bool)|null Optional host trust verifier override for tests. */
+    /** @var (callable(string): bool)|null */
     private static mixed $hostTrustVerifier = null;
 
     public static function resetMemoryState(): void
@@ -64,6 +59,12 @@ final class UiPreferencesContract implements ResettableCacheInterface
     {
         RuntimeMemoryRegistry::register(self::class);
         self::$hostTrustVerifier = $verifier;
+    }
+    public static function isHostTrustedForTier(string $host): bool
+    {
+        return self::$hostTrustVerifier !== null
+            ? (bool) (self::$hostTrustVerifier)($host)
+            : TrustedTierHostPolicy::isHostTrusted($host);
     }
     /** @param list<string> $themeSlugs */
     public static function registerTierAllowedThemes(AppTier|string $tier, array $themeSlugs): void
@@ -81,16 +82,12 @@ final class UiPreferencesContract implements ResettableCacheInterface
     /** @return list<string> */
     public static function getAllowedThemesForTier(AppTier|string|null $tier = null): array
     {
-        if ($tier === null) {
-            return self::ALLOWED_THEMES;
-        }
-        return self::$dynamicTierThemes[self::resolveTierName($tier)] ?? self::ALLOWED_THEMES;
+        return $tier === null
+            ? self::ALLOWED_THEMES
+            : (self::$dynamicTierThemes[self::resolveTierName($tier)] ?? self::ALLOWED_THEMES);
     }
     /** @return list<string> */
-    public static function allowedTiers(): array
-    {
-        return TierRegistry::names();
-    }
+    public static function allowedTiers(): array { return TierRegistry::names(); }
     public static function isValidTier(mixed $v): bool
     {
         return is_string($v) && $v !== ''
@@ -134,74 +131,35 @@ final class UiPreferencesContract implements ResettableCacheInterface
         return self::DEFAULT_TIER;
     }
 
-    public static function resolveTier(
-        ?ServerRequestInterface $request = null, ?SessionInterface $session = null,
-    ): string {
+    public static function resolveTier(?object $request = null, ?object $session = null): string
+    {
         unset($session);
         $prof = defined('AMMONLY_APP_PROFILE') ? strtolower(trim((string) AMMONLY_APP_PROFILE)) : '';
         return self::resolveTierFromAttributes($request) ?? self::resolveTierFromUriAndHost($request)
             ?? (self::isValidTier($prof) ? $prof : null) ?? self::DEFAULT_TIER;
     }
 
-    private static function resolveTierFromAttributes(?ServerRequestInterface $request): ?string
-    {
-        $a = $request?->getAttribute('tier');
-        $attrVal = ($a instanceof AppTier || $a instanceof BackedEnum) ? $a->value : $a;
-        if (is_string($attrVal) && self::isValidTier($attrVal)) {
-            return $attrVal;
-        }
-        $cleanBase = is_string($b = $request?->getAttribute('base_path')) ? strtolower(trim($b, '/')) : '';
-        return self::isValidTier($cleanBase) ? $cleanBase : null;
-    }
-
-    private static function resolveTierFromUriAndHost(?ServerRequestInterface $request): ?string
-    {
-        $rawPath = $request !== null ? $request->getUri()->getPath() : (string) ($_SERVER['REQUEST_URI'] ?? '');
-        $pathTier = self::extractTierFromPath(\App\Shared\Http\SafeUriParser::extractPath($rawPath, ''));
-        if ($pathTier !== null) {
-            return $pathTier;
-        }
-        $ipResolver = ClientIpResolver::fromEnvironment();
-        $rawHost = $request !== null ? $ipResolver->resolveHost($request) : $ipResolver->resolveServerHost($_SERVER);
-        return ($rawHost !== '' && self::isHostTrusted($rawHost)) ? self::extractTierFromHost($rawHost) : null;
-    }
-
-    private static function isHostTrusted(string $host): bool
-    {
-        if (self::$hostTrustVerifier !== null) {
-            return (bool) (self::$hostTrustVerifier)($host);
-        }
-        return (new \App\Shared\Infrastructure\Security\TrustedDomainService())->isHostTrusted($host);
-    }
-
-    /** Builds the tier-isolated cookie / storage key name: `ammonly_{tier}_{key}`. */
     public static function cookieName(string $baseKey, string $tier = self::DEFAULT_TIER): string
     {
         return UiPreferenceCookieWriter::cookieName($baseKey, $tier);
     }
-
     /** @param array<string, mixed> $cookies */
     public static function readTierCookie(array $cookies, string $baseKey, string $tier = self::DEFAULT_TIER): ?string
     {
-        $val = $cookies[self::cookieName($baseKey, $tier)] ?? null;
-        return is_string($val) ? $val : null;
+        return is_string($val = $cookies[self::cookieName($baseKey, $tier)] ?? null) ? $val : null;
     }
-
     public static function resolveThemeForTier(AppTier|string $tier, mixed ...$candidates): string
     {
         $allowed = self::getAllowedThemesForTier($tier);
         return self::resolveFromWhitelist($allowed, $allowed[0] ?? self::DEFAULT_THEME, $candidates);
     }
-
     public static function resolveTheme(mixed ...$candidates): string
     {
         if (isset($candidates[0]) && $candidates[0] instanceof AppTier) {
-            $tier = array_shift($candidates);
-            return self::resolveThemeForTier($tier, ...$candidates);
+            return self::resolveThemeForTier(array_shift($candidates), ...$candidates);
         }
         return self::resolveFromWhitelist(self::ALLOWED_THEMES, self::DEFAULT_THEME, $candidates);
     }
-
     public static function resolveThemeMode(mixed ...$candidates): string
     {
         return self::resolveFromWhitelist(self::ALLOWED_THEME_MODES, self::DEFAULT_THEME_MODE, $candidates);
@@ -214,7 +172,6 @@ final class UiPreferencesContract implements ResettableCacheInterface
     {
         return self::resolveFromWhitelist(self::ALLOWED_FONT_SIZES, self::DEFAULT_FONT_SIZE, $candidates);
     }
-
     /** @param list<string> $allowedLocales */
     public static function resolveLocale(array $allowedLocales = self::ALLOWED_LOCALES, mixed ...$candidates): string
     {
@@ -227,11 +184,8 @@ final class UiPreferencesContract implements ResettableCacheInterface
     }
 
     public static function buildSetCookieHeader(
-        string $name,
-        string $value,
-        bool $isSecure = false,
-        int $maxAge = self::COOKIE_TTL_SECONDS,
-        ?string $tier = null
+        string $name, string $value, bool $isSecure = false,
+        int $maxAge = self::COOKIE_TTL_SECONDS, ?string $tier = null,
     ): string {
         return UiPreferenceCookieWriter::buildSetCookieHeader($name, $value, $isSecure, $maxAge, $tier);
     }
@@ -245,13 +199,15 @@ final class UiPreferencesContract implements ResettableCacheInterface
      * @return array{theme: string, theme_mode: string, ui_mode: string, font_size: string, locale: string}
      */
     public static function resolveGuestPreferences(
-        ?ServerRequestInterface $request, ?SessionInterface $session,
-        string $fallbackDevice = self::DEFAULT_DEVICE, array $allowedLocales = []
+        ?object $request, ?object $session, string $fallbackDevice = self::DEFAULT_DEVICE, array $allowedLocales = [],
     ): array {
         $t = self::resolveTier($request, $session);
-        [$q, $c] = [$request?->getQueryParams() ?? [], $request?->getCookieParams() ?? []];
+        $q = ($request !== null && method_exists($request, 'getQueryParams')) ? (array) $request->getQueryParams() : [];
+        $c = ($request !== null && method_exists($request, 'getCookieParams'))
+            ? (array) $request->getCookieParams() : [];
         $rc = static fn(string $k): ?string => self::readTierCookie($c, $k, $t);
-        $sg = static fn(string $k): mixed => $session?->get($k);
+        $sg = static fn(string $k): mixed => ($session !== null && method_exists($session, 'get'))
+            ? $session->get($k) : null;
         $qLoc = $q['lang'] ?? ($q['locale'] ?? null);
         $rawSLoc = (string) ($sg(self::SESSION_LOCALE) ?? ($rc(self::COOKIE_LOCALE) ?? ''));
         $sLoc = ($rawSLoc === '' || self::isValidLocale($rawSLoc, $allowedLocales)) ? $rawSLoc : '';
@@ -271,13 +227,10 @@ final class UiPreferencesContract implements ResettableCacheInterface
      * @return array{theme: string, theme_mode: string, ui_mode: string, font_size: string, locale: string}
      */
     public static function resolveSubmittedPreferences(
-        ServerRequestInterface $request,
-        ?SessionInterface $session,
-        string $fallbackDevice = self::DEFAULT_DEVICE,
-        array $allowedLocales = []
+        object $request, ?object $session, string $fallbackDevice = self::DEFAULT_DEVICE, array $allowedLocales = [],
     ): array {
         $tier = self::resolveTier($request, $session);
-        $b = (array) $request->getParsedBody();
+        $b = method_exists($request, 'getParsedBody') ? (array) $request->getParsedBody() : [];
         $g = self::resolveGuestPreferences($request, $session, $fallbackDevice, $allowedLocales);
         $loc = $b['locale'] ?? null;
         return [
@@ -290,12 +243,9 @@ final class UiPreferencesContract implements ResettableCacheInterface
     }
 
     /** @param array<string, string> $prefs */
-    public static function storeInSession(
-        ?SessionInterface $session,
-        array $prefs,
-        AppTier|string|null $tier = null
-    ): void {
-        if ($session === null) {
+    public static function storeInSession(?object $session, array $prefs, AppTier|string|null $tier = null): void
+    {
+        if ($session === null || !method_exists($session, 'set')) {
             return;
         }
         $raw = $prefs['theme'] ?? null;
@@ -309,13 +259,15 @@ final class UiPreferencesContract implements ResettableCacheInterface
         }
     }
 
-    public static function persistQueryOverrides(?ServerRequestInterface $request, ?SessionInterface $session): void
+    public static function persistQueryOverrides(?object $request, ?object $session): void
     {
-        if ($request === null || $session === null) {
+        $okObj = $request !== null && $session !== null
+            && method_exists($request, 'getQueryParams') && method_exists($session, 'set');
+        if (!$okObj) {
             return;
         }
         $tier = self::resolveTier($request, $session);
-        $q = $request->getQueryParams();
+        $q = (array) $request->getQueryParams();
         $map = [
             self::SESSION_THEME      => [self::isValidTheme($t = $q['theme'] ?? ($q['ui_theme'] ?? null), $tier), $t],
             self::SESSION_DEVICE     => [self::isValidDevice($d = $q['device'] ?? ($q['ui_mode'] ?? null)), $d],
@@ -329,35 +281,79 @@ final class UiPreferencesContract implements ResettableCacheInterface
         }
     }
 
-    public static function appendQueryOverrideCookies(
-        ResponseInterface $response,
-        ?ServerRequestInterface $request,
-        ?string $tier = null
-    ): ResponseInterface {
-        if ($request === null) {
+    /**
+     * @template TResponse of object
+     * @param TResponse $response
+     * @return TResponse
+     */
+    public static function appendQueryOverrideCookies(object $response, ?object $request, ?string $tier = null): object
+    {
+        if ($request === null || !method_exists($response, 'withAddedHeader')) {
             return $response;
         }
         $t = $tier !== null ? self::resolveTierName($tier) : self::resolveTier($request);
-        $q = $request->getQueryParams();
-        $sec = ClientIpResolver::isHttps($request);
+        $q = method_exists($request, 'getQueryParams') ? (array) $request->getQueryParams() : [];
+        $sec = ClientIpResolver::isServerHttps(UiPreferenceCookieWriter::extractRequestServerMap($request));
         foreach (UiPreferenceCookieWriter::collectQueryOverrideCookieHeaders($q, $t, $sec) as $hdr) {
+            /** @var TResponse $response */
             $response = $response->withAddedHeader('Set-Cookie', $hdr);
         }
         return $response;
     }
 
-    /** @param array<string, string> $prefs */
+    /**
+     * @template TResponse of object
+     * @param TResponse             $response
+     * @param array<string, string> $prefs
+     * @return TResponse
+     */
     public static function appendAllPreferenceCookies(
-        ResponseInterface $response,
-        array $prefs,
-        bool $isSecure = false,
-        string $tier = self::DEFAULT_TIER
-    ): ResponseInterface {
+        object $response, array $prefs, bool $isSecure = false, string $tier = self::DEFAULT_TIER,
+    ): object {
+        if (!method_exists($response, 'withAddedHeader')) {
+            return $response;
+        }
         $t = self::resolveTierName($tier);
         foreach (UiPreferenceCookieWriter::collectAllPreferenceCookieHeaders($prefs, $t, $isSecure) as $h) {
+            /** @var TResponse $response */
             $response = $response->withAddedHeader('Set-Cookie', $h);
         }
         return $response;
+    }
+
+    public static function extractTierFromPath(string $path): ?string
+    {
+        $n = '/' . ltrim(strtolower($path), '/');
+        $n = str_starts_with($n, '/api/v1/') ? '/' . substr($n, 8) : $n;
+        $seg = explode('/', ltrim($n, '/'), 2)[0] ?? '';
+        return self::isValidTier($seg) ? $seg : null;
+    }
+
+    private static function resolveTierFromAttributes(?object $request): ?string
+    {
+        $a = ($request !== null && method_exists($request, 'getAttribute')) ? $request->getAttribute('tier') : null;
+        $attrVal = ($a instanceof AppTier || $a instanceof BackedEnum) ? $a->value : $a;
+        if (is_string($attrVal) && self::isValidTier($attrVal)) {
+            return $attrVal;
+        }
+        $b = ($request !== null && method_exists($request, 'getAttribute'))
+            ? $request->getAttribute('base_path') : null;
+        $cleanBase = is_string($b) ? strtolower(trim($b, '/')) : '';
+        return self::isValidTier($cleanBase) ? $cleanBase : null;
+    }
+
+    private static function resolveTierFromUriAndHost(?object $request): ?string
+    {
+        $rawPath = UiPreferenceCookieWriter::extractRawPath($request);
+        $pathTier = self::extractTierFromPath(SafeUriParser::extractPath($rawPath, ''));
+        if ($pathTier !== null) {
+            return $pathTier;
+        }
+        $rawHost = ClientIpResolver::fromEnvironment()->resolveServerHost(
+            $request !== null ? UiPreferenceCookieWriter::extractRequestServerMap($request) : $_SERVER
+        );
+        return ($rawHost !== '' && self::isHostTrustedForTier($rawHost))
+            ? AppTier::tryFromHost($rawHost)?->value : null;
     }
 
     /** @param list<string> $allowed @param array<int|string, mixed> $candidates */
@@ -369,16 +365,5 @@ final class UiPreferencesContract implements ResettableCacheInterface
             }
         }
         return $default;
-    }
-    private static function extractTierFromPath(string $path): ?string
-    {
-        $n = '/' . ltrim(strtolower($path), '/');
-        $n = str_starts_with($n, '/api/v1/') ? '/' . substr($n, 8) : $n;
-        $seg = explode('/', ltrim($n, '/'), 2)[0] ?? '';
-        return self::isValidTier($seg) ? $seg : null;
-    }
-    private static function extractTierFromHost(string $host): ?string
-    {
-        return AppTier::tryFromHost($host)?->value;
     }
 }

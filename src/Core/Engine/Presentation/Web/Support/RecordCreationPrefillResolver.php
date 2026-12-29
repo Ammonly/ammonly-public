@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Model\UiTypeId;
 use App\Core\Engine\Presentation\Api\CentralEngineApiController;
 use App\Core\Security\Sanitizer\HtmlSanitizerService;
 
@@ -359,7 +360,7 @@ final readonly class RecordCreationPrefillResolver
             $uitypeId = (int) ($field['uitype_id'] ?? 0);
             $uitypeName = (string) ($field['uitype_name'] ?? $field['uitype'] ?? '');
 
-            return in_array($uitypeId, [1017, 1018, 1019], true)
+            return $uitypeId === UiTypeId::EditorFullscreen->value
                 || in_array($uitypeName, ['editor_fullscreen', 'editor', 'rich_text'], true);
         }
 

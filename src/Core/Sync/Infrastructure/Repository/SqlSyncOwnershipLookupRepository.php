@@ -96,7 +96,7 @@ final readonly class SqlSyncOwnershipLookupRepository
      */
     public function findRelatedEntityOwnership(string $tier, string $entityKind, int $entityId): array
     {
-        $prefix = (AppTier::tryFromProfile(strtolower(trim($tier))) ?? AppTier::from('crm'))->prefix();
+        $prefix = (AppTier::tryFromProfile(strtolower(trim($tier))) ?? AppTier::from('workspace'))->prefix();
         $table = match ($entityKind) {
             'company'  => "{$prefix}mod_companies_records",
             'contact'  => "{$prefix}mod_contacts_records",
@@ -134,7 +134,7 @@ final readonly class SqlSyncOwnershipLookupRepository
      */
     public function fetchContactPersons(string $tier, int $contactId): array
     {
-        $prefix = (AppTier::tryFromProfile(strtolower(trim($tier))) ?? AppTier::from('crm'))->prefix();
+        $prefix = (AppTier::tryFromProfile(strtolower(trim($tier))) ?? AppTier::from('workspace'))->prefix();
         $table = "{$prefix}mod_contacts_records";
         $cols = ($this->pdo !== null && $contactId > 0)
             ? SqlTableSchemaHelper::getTableColumns($this->pdo, $table)
@@ -163,12 +163,12 @@ final readonly class SqlSyncOwnershipLookupRepository
      */
     public function fetchCrmTicketLinkedContacts(int $crmTicketId): array
     {
-        $crmPrefix = AppTier::crm()->prefix();
-        $crmRelationTicketsContactsRecordsTable = AppTier::crm()->relationTable('tickets_contacts_records');
+        $crmPrefix = AppTier::workspace()->prefix();
+        $crmRelationTicketsContactsRecordsTable = AppTier::workspace()->relationTable('tickets_contacts_records');
         $hasTables = $this->pdo !== null
             && $crmTicketId > 0
             && SqlTableSchemaHelper::getTableColumns($this->pdo, $crmRelationTicketsContactsRecordsTable) !== []
-            && SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::crm()->moduleTable('contacts')) !== [];
+            && SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::workspace()->moduleTable('contacts')) !== [];
         if (!$hasTables || $this->pdo === null) {
             return [];
         }
@@ -200,7 +200,7 @@ final readonly class SqlSyncOwnershipLookupRepository
      */
     public function fetchCompanyPerson(string $tier, int $companyId): ?array
     {
-        $prefix = (AppTier::tryFromProfile(strtolower(trim($tier))) ?? AppTier::from('crm'))->prefix();
+        $prefix = (AppTier::tryFromProfile(strtolower(trim($tier))) ?? AppTier::from('workspace'))->prefix();
         $table = "{$prefix}mod_companies_records";
         $cols = ($this->pdo !== null && $companyId > 0)
             ? SqlTableSchemaHelper::getTableColumns($this->pdo, $table)
@@ -232,8 +232,8 @@ final readonly class SqlSyncOwnershipLookupRepository
         if ($configuredFallback > 0 || $this->pdo === null) {
             return $configuredFallback > 0 ? $configuredFallback : 1;
         }
-        $tierObj = AppTier::tryFromProfile(strtolower(trim($targetTier))) ?? AppTier::from('crm');
-        $settingId = $tierObj === AppTier::from('crm') ? $this->resolveDefaultCrmOwnerSetting() : 0;
+        $tierObj = AppTier::tryFromProfile(strtolower(trim($targetTier))) ?? AppTier::from('workspace');
+        $settingId = $tierObj === AppTier::from('workspace') ? $this->resolveDefaultCrmOwnerSetting() : 0;
         if ($settingId > 0) {
             return $settingId;
         }
@@ -243,14 +243,14 @@ final readonly class SqlSyncOwnershipLookupRepository
 
     private function resolveDefaultCrmOwnerSetting(): int
     {
-        $crmPrefix = AppTier::crm()->prefix();
+        $crmPrefix = AppTier::workspace()->prefix();
         $panelPrefix = AppTier::panel()->prefix();
-        $crmRaw = RuntimeSettingResolver::getString('sync.default_crm_owner_id', $this->pdo, $crmPrefix, '');
+        $crmRaw = RuntimeSettingResolver::getString('sync.default_workspace_owner_id', $this->pdo, $crmPrefix, '');
         if (is_numeric($crmRaw) && (int) $crmRaw > 0) {
             return (int) $crmRaw;
         }
 
-        $panelRaw = RuntimeSettingResolver::getString('sync.default_crm_owner_id', $this->pdo, $panelPrefix, '');
+        $panelRaw = RuntimeSettingResolver::getString('sync.default_workspace_owner_id', $this->pdo, $panelPrefix, '');
 
         return (is_numeric($panelRaw) && (int) $panelRaw > 0) ? (int) $panelRaw : 0;
     }

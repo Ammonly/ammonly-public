@@ -4,7 +4,8 @@
 
 /**
  * @file mapper/heuristic-contact-parser.js
- * @description Self-contained zero-AI algorithmic contact field mapper for Ammonly CRM (`c_mod_contacts_records`).
+ * @description Self-contained zero-AI algorithmic contact field mapper for Ammonly Workspace
+ * (`t2_mod_contacts_records`).
  * Classifies emails, phones, Polish NIP checksums, streets/apartments, companies, job titles, names, and notes.
  */
 (function (root) {

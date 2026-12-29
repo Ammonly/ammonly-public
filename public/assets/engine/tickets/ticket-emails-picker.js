@@ -9,6 +9,7 @@
  */
 
 (function () {
+    const dom = globalThis.AmmonlyDom;
     let pickerSearchDebounceTimer = null;
 
     /**
@@ -17,11 +18,7 @@
      * @returns {string} CSRF token.
      */
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
-        || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+        || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     /**
      * Opens the email picker modal dialog to select candidate emails.
@@ -47,14 +44,16 @@
             return;
         }
 
-        contentEl.innerHTML = `
-            <div class="p-5 text-center text-secondary">
-                <div class="spinner-border spinner-border-sm text-primary mb-2" role="status">
-                    <span class="visually-hidden">Loading...</span>
-                </div>
-                <div class="small">Loading available email messages...</div>
-            </div>
-        `;
+        dom.setChildren(contentEl, [
+            dom.el('div', 'p-5 text-center text-secondary', [
+                dom.el(
+                    'div',
+                    { className: 'spinner-border spinner-border-sm text-primary mb-2', attrs: { role: 'status' } },
+                    [dom.el('span', 'visually-hidden', ['Loading...'])]
+                ),
+                dom.el('div', 'small', ['Loading available email messages...']),
+            ]),
+        ]);
 
         const modal = globalThis.bootstrap?.Modal?.getOrCreateInstance(modalEl);
         modal?.show();
@@ -62,25 +61,23 @@
         try {
             const url = `/htmx/engine/tickets/${ticketId}/emails/picker`;
             const res = await globalThis.AmmonlyApiClient.raw(url, {
-                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                headers: {},
             });
 
             if (res.ok) {
-                contentEl.innerHTML = await res.text();
+                dom.swapServerFragment(contentEl, await res.text(), { dispatchAfterSwap: false });
             } else {
-                contentEl.innerHTML = `
-                    <div class="modal-body p-4 text-center text-danger">
-                        Failed to load available messages (${Number(res.status)}).
-                    </div>
-                `;
+                dom.setChildren(contentEl, [
+                    dom.el('div', 'modal-body p-4 text-center text-danger', [
+                        `Failed to load available messages (${Number(res.status)}).`,
+                    ]),
+                ]);
             }
         } catch (err) {
             console.error('Failed to load email picker:', err);
-            contentEl.innerHTML = `
-                <div class="modal-body p-4 text-center text-danger">
-                    Server connection error.
-                </div>
-            `;
+            dom.setChildren(contentEl, [
+                dom.el('div', 'modal-body p-4 text-center text-danger', ['Server connection error.']),
+            ]);
         }
     }
 
@@ -113,10 +110,10 @@
             try {
                 const url = `/htmx/engine/tickets/${ticketId}/emails/picker?q=${encodeURIComponent(q)}`;
                 const res = await globalThis.AmmonlyApiClient.raw(url, {
-                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                    headers: {},
                 });
                 if (res.ok) {
-                    contentEl.innerHTML = await res.text();
+                    dom.swapServerFragment(contentEl, await res.text(), { dispatchAfterSwap: false });
                     const newInput = contentEl.querySelector('.input-ticket-email-picker-search');
                     if (newInput) {
                         newInput.focus();
@@ -180,7 +177,6 @@
                 headers: {
                     'Content-Type': 'application/json',
                     'X-CSRF-Token': getCsrfToken(),
-                    'X-Requested-With': 'XMLHttpRequest',
                 },
                 body: JSON.stringify({ email_id: Number.parseInt(emailId, 10) }),
             });
@@ -193,7 +189,7 @@
                 const updatedHtml = await res.text();
                 const panel = document.getElementById('ticket-linked-emails-panel');
                 if (panel) {
-                    panel.outerHTML = updatedHtml;
+                    dom.replaceServerFragment(panel, updatedHtml, { dispatchAfterSwap: false });
                 }
             } else {
                 (globalThis.AmmonlyUtils?.showToast || globalThis.showToast)?.(

@@ -80,7 +80,7 @@
     font-size: 0.75rem;
     backdrop-filter: blur(4px);
     opacity: 0.95;
-    z-index: 1000;
+    z-index: var(--am-z-dropdown, 1000);
 }
 
 .admin-map-marker-popup .leaflet-popup-content-wrapper {

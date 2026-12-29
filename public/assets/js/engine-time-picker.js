@@ -40,13 +40,14 @@
         popoverEl.setAttribute("role", "dialog");
         popoverEl.setAttribute("aria-label", "Time picker selector");
 
-        popoverEl.innerHTML = `
+        const esc = (s) => globalThis.AmmonlyUtils?.escapeHtml?.(s) ?? String(s ?? "");
+        globalThis.AmmonlyDom.setSanitizedHtml(popoverEl, `
             <div class="engine-time-picker__header">
                 <button type="button" class="engine-time-picker__digit-btn js-digit-hour is-active"
-                        data-unit="hour" title="${__t("Select hour")}">08</button>
+                        data-unit="hour" title="${esc(__t("Select hour"))}">08</button>
                 <span class="engine-time-picker__colon">:</span>
                 <button type="button" class="engine-time-picker__digit-btn js-digit-minute"
-                        data-unit="minute" title="${__t("Select minutes")}">00</button>
+                        data-unit="minute" title="${esc(__t("Select minutes"))}">00</button>
             </div>
             <div class="engine-time-picker__wheels">
                 <div class="engine-time-picker__lens"></div>
@@ -65,11 +66,15 @@
                 <button type="button" class="engine-time-picker__chip" data-time="17:00">17:00</button>
             </div>
             <div class="engine-time-picker__footer">
-                <button type="button" class="btn btn-sm btn-ghost-secondary js-time-btn-clear">${__t("Clear")}</button>
-                <button type="button" class="btn btn-sm btn-ghost-primary js-time-btn-now">${__t("Now")}</button>
-                <button type="button" class="btn btn-sm btn-primary js-time-btn-apply px-3">${__t("Apply")}</button>
+                <button type="button" class="btn btn-sm btn-ghost-secondary js-time-btn-clear">
+                    ${esc(__t("Clear"))}
+                </button>
+                <button type="button" class="btn btn-sm btn-ghost-primary js-time-btn-now">${esc(__t("Now"))}</button>
+                <button type="button" class="btn btn-sm btn-primary js-time-btn-apply px-3">
+                    ${esc(__t("Apply"))}
+                </button>
             </div>
-        `;
+        `);
 
         document.body.appendChild(popoverEl);
         populateWheels();
@@ -83,17 +88,25 @@
         const minWheel = popoverEl.querySelector(".js-wheel-minutes");
         if (!hourWheel || !minWheel) return;
 
-        let hoursHtml = "";
+        const hourNodes = [];
         for (let h = 0; h < 24; h++) {
-            hoursHtml += `<div class="engine-time-wheel__item" data-val="${h}">${pad2(h)}</div>`;
+            hourNodes.push(globalThis.AmmonlyDom.el("div", {
+                className: "engine-time-wheel__item",
+                dataset: { val: h },
+                textContent: pad2(h),
+            }));
         }
-        hourWheel.innerHTML = hoursHtml;
+        globalThis.AmmonlyDom.setChildren(hourWheel, hourNodes);
 
-        let minsHtml = "";
+        const minNodes = [];
         for (let m = 0; m < 60; m++) {
-            minsHtml += `<div class="engine-time-wheel__item" data-val="${m}">${pad2(m)}</div>`;
+            minNodes.push(globalThis.AmmonlyDom.el("div", {
+                className: "engine-time-wheel__item",
+                dataset: { val: m },
+                textContent: pad2(m),
+            }));
         }
-        minWheel.innerHTML = minsHtml;
+        globalThis.AmmonlyDom.setChildren(minWheel, minNodes);
     }
 
     /** Scrolls wheel column to target index. */

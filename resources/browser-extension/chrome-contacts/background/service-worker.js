@@ -16,7 +16,7 @@ const extApi = globalThis.browser || globalThis.chrome;
 const STORAGE_QUEUE_KEY = "ammonly_encrypted_queue_v1";
 const STORAGE_PENDING_DRAFT_KEY = "ammonly_pending_draft_v1";
 const STORAGE_PAIRING_KEY = "ammonly_pairing_config_v1";
-const BRIDGE_SCRIPT_ID = "ammonly-crm-bridge";
+const BRIDGE_SCRIPT_ID = "ammonly-workspace-bridge";
 const RETENTION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const RETENTION_ALARM = "ammonly-queue-retention-sweep";
 const MAX_SNIP_BYTES = 512 * 1024;
@@ -33,11 +33,9 @@ function trimTrailingSlashes(raw) {
     while (s.endsWith("/")) s = s.slice(0, -1);
     return s;
 }
-
 function isValidHttpsOrigin(origin) {
     return typeof origin === "string" && HTTPS_ORIGIN_RE.test(trimTrailingSlashes(origin));
 }
-
 function isValidPairingConfig(cfg) {
     const idOk = typeof cfg?.pairing_id === "string" && cfg.pairing_id.length >= 12;
     const keyOk = typeof cfg?.pairing_key === "string" && cfg.pairing_key.length >= 16;
@@ -48,21 +46,18 @@ function isValidStoredWrappedConfig(cfg) {
     const wrapOk = typeof cfg?.wrapped_pairing_key?.iv === "string" && typeof cfg.wrapped_pairing_key.ct === "string";
     return Boolean(idOk && wrapOk && isValidHttpsOrigin(cfg.crm_origin));
 }
-
 function isPrivilegedExtensionSender(sender) {
     if (!sender || typeof sender !== "object" || sender.tab) return false;
     if (extApi.runtime?.id && sender.id && sender.id !== extApi.runtime.id) return false;
     const extBaseUrl = typeof extApi.runtime?.getURL === "function" ? extApi.runtime.getURL("") : "";
     return !(sender.url && extBaseUrl && !String(sender.url).startsWith(extBaseUrl));
 }
-
 function senderMatchesPairedOrigin(sender, expectedOrigin) {
     if (!expectedOrigin || (sender?.frameId !== undefined && sender.frameId !== 0)) return false;
     const rawSenderUrl = sender?.url || sender?.tab?.url || "";
     try { return !rawSenderUrl || new URL(String(rawSenderUrl)).origin === expectedOrigin; }
     catch { return false; }
 }
-
 function toPublicPairingView(cfg, privileged) {
     if (!cfg) return null;
     if (!privileged) return { crm_origin: cfg.crm_origin };
@@ -107,19 +102,20 @@ async function ensureBridgeContentScript(crmOrigin) {
     catch (err) { console.debug("[AmmonlySW] Unregister prior bridge skipped:", err); }
     try {
         await extApi.scripting.registerContentScripts([{
-            id: BRIDGE_SCRIPT_ID, matches: [matchPattern], js: ["content/crm-bridge.js"],
+            id: BRIDGE_SCRIPT_ID, matches: [matchPattern], js: ["content/workspace-bridge.js"],
             runAt: "document_idle", allFrames: false, persistAcrossSessions: true,
         }]);
-    } catch (err) { console.warn("[AmmonlySW] Unable to register dynamic CRM bridge:", err); }
+    } catch (err) { console.warn("[AmmonlySW] Unable to register dynamic Workspace bridge:", err); }
     try {
         for (const tab of (await extApi.tabs.query({ url: matchPattern })) || []) {
             if (tab?.id) {
-                await extApi.scripting.executeScript({ target: { tabId: tab.id }, files: ["content/crm-bridge.js"] });
+                await extApi.scripting.executeScript({
+                    target: { tabId: tab.id }, files: ["content/workspace-bridge.js"],
+                });
             }
         }
     } catch (err) { console.debug("[AmmonlySW] Active tab bridge injection skipped:", err); }
 }
-
 async function saveRuntimePairingConfig(config) {
     if (!isValidPairingConfig(config)) return { ok: false, reason: "INVALID_CONFIG" };
     const vault = globalThis.AmmonlyWebCryptoVault;
@@ -127,19 +123,16 @@ async function saveRuntimePairingConfig(config) {
     await ensureBridgeContentScript(preconfigCache.crm_origin);
     return { ok: true, config: toPublicPairingView(preconfigCache, true) };
 }
-
 async function readRawEnvelopes() {
     const data = await extApi.storage.local.get([STORAGE_QUEUE_KEY]);
     return Array.isArray(data?.[STORAGE_QUEUE_KEY]) ? data[STORAGE_QUEUE_KEY] : [];
 }
-
 async function writeRawEnvelopes(envelopes) {
     await extApi.storage.local.set({ [STORAGE_QUEUE_KEY]: envelopes });
     const count = envelopes.length;
     await extApi.action?.setBadgeText?.({ text: count > 0 ? String(count) : "" });
     if (count > 0) await extApi.action?.setBadgeBackgroundColor?.({ color: "#206bc4" });
 }
-
 async function sweepExpiredEnvelopes() {
     const cutoff = Date.now() - RETENTION_TTL_MS;
     const current = await readRawEnvelopes();
@@ -214,7 +207,6 @@ async function blobToDataUrl(blob) {
     for (const byte of bytes) bin += String.fromCodePoint(byte);
     return `data:${blob.type || "image/png"};base64,${globalThis.btoa(bin)}`;
 }
-
 function computeCropBounds(bitmap, rect) {
     const dpr = Number(rect?.dpr || 1);
     const sx = rect ? Math.max(0, Math.round(rect.x * dpr)) : 0;
@@ -357,7 +349,6 @@ async function initializeExtensionRuntime() {
     if (cfg?.crm_origin) await ensureBridgeContentScript(cfg.crm_origin);
     await writeRawEnvelopes(await readRawEnvelopes());
 }
-
 extApi.runtime.onInstalled.addListener(() => {
     initializeExtensionRuntime().catch((err) => console.warn("[AmmonlySW] Init error:", err));
 });
@@ -367,7 +358,6 @@ extApi.runtime.onStartup?.addListener(() => {
 extApi.alarms?.onAlarm.addListener((alarm) => {
     if (alarm.name === RETENTION_ALARM) sweepExpiredEnvelopes().catch((e) => console.warn("[AmmonlySW] Sweep:", e));
 });
-
 extApi.contextMenus?.onClicked.addListener(async (info, tab) => {
     if (info.menuItemId !== "ammonly-capture-selection" || !info.selectionText) return;
     await extApi.storage.local.set({
@@ -378,7 +368,6 @@ extApi.contextMenus?.onClicked.addListener(async (info, tab) => {
     if (tab?.windowId && extApi.sidePanel?.open) await extApi.sidePanel.open({ windowId: tab.windowId });
     else if (globalThis.browser?.sidebarAction?.open) await globalThis.browser.sidebarAction.open();
 });
-
 extApi.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     const type = msg && typeof msg === "object" ? msg.type : "";
     const handler = MESSAGE_DISPATCH_MAP[type];
@@ -387,8 +376,7 @@ extApi.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         sendResponse({ ok: false, reason: "FORBIDDEN_SENDER" });
         return false;
     }
-    handler(msg, sender)
-        .then(sendResponse)
+    handler(msg, sender).then(sendResponse)
         .catch((err) => sendResponse({ ok: false, matched: false, err: String(err) }));
     return true;
 });

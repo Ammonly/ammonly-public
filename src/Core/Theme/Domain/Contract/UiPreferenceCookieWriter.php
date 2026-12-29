@@ -129,4 +129,42 @@ final readonly class UiPreferenceCookieWriter
 
         return $headers;
     }
+
+    /** Extracts raw request path from an untyped PSR-7-compatible request object or `$_SERVER`. */
+    public static function extractRawPath(?object $request): string
+    {
+        if ($request === null) {
+            return (string) ($_SERVER['REQUEST_URI'] ?? '');
+        }
+        $uri = method_exists($request, 'getUri') ? $request->getUri() : null;
+
+        return (is_object($uri) && method_exists($uri, 'getPath')) ? (string) $uri->getPath() : '';
+    }
+
+    /**
+     * Synthesizes a server parameter map from an untyped PSR-7-compatible request object for `ClientIpResolver`.
+     *
+     * @return array<string, mixed>
+     */
+    public static function extractRequestServerMap(object $request): array
+    {
+        /** @var array<string, mixed> $server */
+        $server = method_exists($request, 'getServerParams') ? (array) $request->getServerParams() : [];
+        foreach (method_exists($request, 'getHeaders') ? (array) $request->getHeaders() : [] as $hdr => $values) {
+            $key = 'HTTP_' . strtoupper(str_replace('-', '_', (string) $hdr));
+            $joined = implode(', ', array_map('strval', (array) $values));
+            $server[$key] = ($server[$key] ?? '') !== '' ? $server[$key] : $joined;
+        }
+        $uri = method_exists($request, 'getUri') ? $request->getUri() : null;
+        if (is_object($uri)) {
+            if (empty($server['HTTP_HOST']) && method_exists($uri, 'getHost')) {
+                $server['HTTP_HOST'] = (string) $uri->getHost();
+            }
+            if (method_exists($uri, 'getScheme') && strtolower((string) $uri->getScheme()) === 'https') {
+                $server['REQUEST_SCHEME'] = 'https';
+            }
+        }
+
+        return $server;
+    }
 }

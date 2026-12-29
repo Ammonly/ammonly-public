@@ -17,8 +17,11 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Model\RelationGridMetadata;
 use App\Core\Engine\Domain\Model\WidgetMetadata;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Grid\Widget\Application\Security\GridWidgetAccessGuard;
+use App\Core\Grid\Widget\Domain\Repository\GridTabsRepositoryInterface;
+use App\Core\Grid\Widget\Domain\Repository\WidgetPlacementRepositoryInterface;
+use App\Core\Grid\Widget\Infrastructure\Repository\SqlGridTabsRepository;
+use App\Core\Grid\Widget\Infrastructure\Repository\SqlWidgetPlacementRepository;
 use App\Core\Grid\Widget\WidgetRegistryInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use DomainException;
@@ -36,30 +39,40 @@ final readonly class WidgetPlacementManagementService
     private const int DEFAULT_TILE_WIDTH = 4;
     private const int DEFAULT_TILE_HEIGHT = 4;
     private const string MSG_RELATION_NOT_FOUND = 'Widget relation not found.';
-    private const string TABLE_RELATION_GRID = 'core_relation_grid_records';
-    private const string TABLE_WIDGET_RECORDS = 'core_widget_records';
     private const string DEFAULT_MODULE = 'dashboard';
 
+    private WidgetPlacementRepositoryInterface $placementRepository;
+    private ?GridTabsRepositoryInterface $tabsRepository;
     private WidgetPlacementPersistenceServiceInterface $persistenceService;
     private HiddenWidgetQueryServiceInterface $hiddenWidgetQuery;
     private string $tablePrefix;
 
     public function __construct(
-        private MetadataRepositoryInterface         $metadataRepository,
-        private WidgetRegistryInterface             $widgetRegistry,
-        private PDO                                 $pdo,
-        private ?PermissionGuard                    $guard = null,
+        private MetadataRepositoryInterface $metadataRepository,
+        private WidgetRegistryInterface $widgetRegistry,
+        PDO|WidgetPlacementRepositoryInterface $pdo,
+        private ?PermissionGuard $guard = null,
         ?WidgetPlacementPersistenceServiceInterface $persistenceService = null,
-        ?HiddenWidgetQueryServiceInterface          $hiddenWidgetQuery = null,
-        ?string                                     $tablePrefix = null
+        ?HiddenWidgetQueryServiceInterface $hiddenWidgetQuery = null,
+        ?string $tablePrefix = null,
     ) {
         $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->tablePrefix = SqlIdentifierValidator::assertIdentifier($resolvedPrefix, 'table_prefix');
+        $this->placementRepository = $pdo instanceof WidgetPlacementRepositoryInterface
+            ? $pdo
+            : new SqlWidgetPlacementRepository($pdo, $this->tablePrefix);
+        $this->tabsRepository = $pdo instanceof PDO ? new SqlGridTabsRepository($pdo) : null;
         $this->persistenceService = $persistenceService ?? new WidgetPlacementPersistenceService(
-            $this->metadataRepository, $this->pdo, $this->guard, $this->tablePrefix
+            $this->metadataRepository,
+            $this->placementRepository,
+            $this->guard,
+            $this->tablePrefix
         );
         $this->hiddenWidgetQuery = $hiddenWidgetQuery ?? new HiddenWidgetQueryService(
-            $this->metadataRepository, $this->pdo, $this->tablePrefix, $this->guard
+            $this->metadataRepository,
+            $this->placementRepository,
+            $this->tablePrefix,
+            $this->guard
         );
     }
 
@@ -73,7 +86,7 @@ final readonly class WidgetPlacementManagementService
     public function createWidgetPlacement(
         array $data,
         PermissionContext $context,
-        ServerRequestInterface $request
+        ServerRequestInterface $request,
     ): array {
         $guard = $this->assertAuthenticatedWithGuard($context);
         $accessGuard = new GridWidgetAccessGuard($guard);
@@ -103,16 +116,34 @@ final readonly class WidgetPlacementManagementService
         $uniqueRelName = 'rel_' . $targetModule->name . '_' . time() . '_' . random_int(100, 999);
         $rawTabId = isset($data['tab_id']) ? (int) $data['tab_id'] : 0;
         $tabId = $rawTabId > 0 ? $rawTabId : null;
-        if ($tabId !== null) {
-            $accessGuard->assertTargetTabWritable($this->pdo, $this->tablePrefix, $tabId, $targetModule, $context);
+        if ($tabId !== null && $this->tabsRepository !== null) {
+            $accessGuard->assertTargetTabWritable(
+                $this->tabsRepository,
+                $this->tablePrefix,
+                $tabId,
+                $targetModule,
+                $context
+            );
         }
         $def['owner'] = $userId;
         $placement = ['pos_y' => $nextY, 'width' => $width, 'height' => $height];
         $newRelationId = $this->persistenceService->insertRelationGridRecord(
-            $uniqueRelName, $targetModule->id, $newWidgetId, $placement, $def, $userId, $tabId
+            $uniqueRelName,
+            $targetModule->id,
+            $newWidgetId,
+            $placement,
+            $def,
+            $userId,
+            $tabId
         );
         $relation = $this->persistenceService->findOrBuildCreatedRelation(
-            $targetModule, $newRelationId, $newWidgetId, $uniqueRelName, $placement, $def, $tabId
+            $targetModule,
+            $newRelationId,
+            $newWidgetId,
+            $uniqueRelName,
+            $placement,
+            $def,
+            $tabId
         );
         $html = $this->widgetRegistry->renderWidget($relation, $request, $context);
 
@@ -131,25 +162,13 @@ final readonly class WidgetPlacementManagementService
     public function deleteWidgetPlacement(int $relationId, PermissionContext $context): void
     {
         $this->assertAuthenticatedWithGuard($context);
-        $relTable = $this->quotedRelationTable();
-        $widgetTable = $this->quotedWidgetTable();
-        $row = $this->fetchPlacementOwnershipRow($relationId, $relTable);
-
+        $row = $this->fetchPlacementOwnershipRow($relationId);
         if (!$this->canManagePlacement($row, $context, 'delete')) {
             throw new PermissionDeniedException('Forbidden: You lack permission to delete this widget.');
         }
 
         $widgetId = (int) ($row['widget_id'] ?? 0);
-        $wStmt = $this->pdo->prepare("SELECT `is_system` FROM {$widgetTable} WHERE `id` = :id");
-        $wStmt->execute([':id' => $widgetId]);
-        $wRow = $wStmt->fetch(PDO::FETCH_ASSOC);
-        $isSystem = (int) ($wRow['is_system'] ?? 1);
-
-        $this->pdo->prepare("DELETE FROM {$relTable} WHERE `id` = :id")->execute([':id' => $relationId]);
-        if ($isSystem === 0) {
-            $this->pdo->prepare("DELETE FROM {$widgetTable} WHERE `id` = :id")->execute([':id' => $widgetId]);
-        }
-
+        $this->placementRepository->deletePlacementAndCustomWidget($relationId, $widgetId);
         $this->metadataRepository->clearCache();
     }
 
@@ -161,15 +180,12 @@ final readonly class WidgetPlacementManagementService
     public function hideWidgetPlacement(int $relationId, PermissionContext $context): void
     {
         $this->assertAuthenticatedWithGuard($context);
-        $relTable = $this->quotedRelationTable();
-        $row = $this->fetchPlacementOwnershipRow($relationId, $relTable);
-
+        $row = $this->fetchPlacementOwnershipRow($relationId);
         if (!$this->canManagePlacement($row, $context, 'edit')) {
             throw new PermissionDeniedException('Forbidden: You lack permission to hide this widget.');
         }
 
-        $this->pdo->prepare("UPDATE {$relTable} SET `is_active` = 0 WHERE `id` = :id")
-            ->execute([':id' => $relationId]);
+        $this->placementRepository->hidePlacement($relationId);
         $this->metadataRepository->clearCache();
     }
 
@@ -193,39 +209,20 @@ final readonly class WidgetPlacementManagementService
     public function restoreWidgetPlacement(
         int $relationId,
         PermissionContext $context,
-        ServerRequestInterface $request
+        ServerRequestInterface $request,
     ): array {
         $this->assertAuthenticatedWithGuard($context);
-        $relTable = $this->quotedRelationTable();
-        $widgetTable = $this->quotedWidgetTable();
-        $relRaw = $this->tablePrefix . self::TABLE_RELATION_GRID;
-        $privCols = (SqlTableSchemaHelper::hasColumn($this->pdo, $relRaw, 'is_private') ? ', r.`is_private`' : '')
-            . (SqlTableSchemaHelper::hasColumn($this->pdo, $relRaw, 'is_shared') ? ', r.`is_shared`' : '');
-        $stmt = $this->pdo->prepare("
-            SELECT r.`id`, r.`name`, r.`label`, r.`module_id`, r.`widget_id`,
-                   r.`pos_x`, r.`pos_y`, r.`width`, r.`height`, r.`widget_params`,
-                   r.`created_by`, r.`owner`{$privCols},
-                   w.`name` AS `widget_name`, w.`category`, w.`description`, w.`handler_class`
-            FROM {$relTable} r
-            LEFT JOIN {$widgetTable} w ON w.`id` = r.`widget_id`
-            WHERE r.`id` = :id
-            LIMIT 1
-        ");
-        $stmt->execute([':id' => $relationId]);
-        /** @var array<string, mixed>|false $row */
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!$row) {
+        $row = $this->placementRepository->findRestorablePlacementRow($relationId);
+        if ($row === null) {
             throw new DomainException(self::MSG_RELATION_NOT_FOUND, 404);
         }
-
         if (!$this->canManagePlacement($row, $context, 'edit')) {
             throw new PermissionDeniedException('Forbidden: You lack permission to restore this widget.');
         }
 
         $moduleId = (int) $row['module_id'];
         $nextY = $this->persistenceService->resolveNextGridstackY($moduleId);
-        $this->pdo->prepare("UPDATE {$relTable} SET `is_active` = 1, `pos_y` = :pos_y WHERE `id` = :id")
-            ->execute([':pos_y' => $nextY, ':id' => $relationId]);
+        $this->placementRepository->activateRestoredPlacement($relationId, $nextY);
         $this->metadataRepository->clearCache();
 
         $restoredRelation = $this->resolveRestoredRelation($relationId, $moduleId, $nextY, $row);
@@ -233,30 +230,21 @@ final readonly class WidgetPlacementManagementService
 
         return [
             'relation_id' => $relationId,
-            'name'        => (string) $row['name'],
-            'label'       => (string) $row['label'],
-            'pos_x'       => (int) $row['pos_x'],
-            'pos_y'       => $nextY,
-            'width'       => (int) $row['width'],
-            'height'      => (int) $row['height'],
-            'tile_html'   => $html,
+            'name' => (string) $row['name'],
+            'label' => (string) $row['label'],
+            'pos_x' => (int) $row['pos_x'],
+            'pos_y' => $nextY,
+            'width' => (int) $row['width'],
+            'height' => (int) $row['height'],
+            'tile_html' => $html,
         ];
     }
 
     /** @return array<string, mixed> */
-    private function fetchPlacementOwnershipRow(int $relationId, string $relTable): array
+    private function fetchPlacementOwnershipRow(int $relationId): array
     {
-        $relRaw = $this->tablePrefix . self::TABLE_RELATION_GRID;
-        $privCols = (SqlTableSchemaHelper::hasColumn($this->pdo, $relRaw, 'is_private') ? ', `is_private`' : '')
-            . (SqlTableSchemaHelper::hasColumn($this->pdo, $relRaw, 'is_shared') ? ', `is_shared`' : '');
-        $stmt = $this->pdo->prepare(
-            "SELECT `id`, `module_id`, `widget_id`, `owner`, `created_by`{$privCols} "
-            . "FROM {$relTable} WHERE `id` = :id LIMIT 1"
-        );
-        $stmt->execute([':id' => $relationId]);
-        /** @var array<string, mixed>|false $row */
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!$row) {
+        $row = $this->placementRepository->findPlacementOwnershipRow($relationId);
+        if ($row === null) {
             throw new DomainException(self::MSG_RELATION_NOT_FOUND, 404);
         }
 
@@ -268,7 +256,7 @@ final readonly class WidgetPlacementManagementService
         int $relationId,
         int $moduleId,
         int $nextY,
-        array $row
+        array $row,
     ): RelationGridMetadata {
         $relations = $this->metadataRepository->findGridRelationsByModule($moduleId);
         $existing = array_find($relations, static fn(RelationGridMetadata $r): bool => $r->id === $relationId);
@@ -353,15 +341,5 @@ final readonly class WidgetPlacementManagementService
                 static fn($mod): bool => $mod->id === $moduleId
             );
         }
-    }
-
-    private function quotedRelationTable(): string
-    {
-        return SqlIdentifierValidator::quote($this->tablePrefix . self::TABLE_RELATION_GRID);
-    }
-
-    private function quotedWidgetTable(): string
-    {
-        return SqlIdentifierValidator::quote($this->tablePrefix . self::TABLE_WIDGET_RECORDS);
     }
 }

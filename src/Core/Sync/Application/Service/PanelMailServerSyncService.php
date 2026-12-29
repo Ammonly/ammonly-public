@@ -54,7 +54,7 @@ final readonly class PanelMailServerSyncService
         ];
         $hub = $this->oneWayHub ?? OneWayPanelSyncHubService::fromPanelPdo($this->pdo);
 
-        foreach ([AppTier::from('crm'), AppTier::from('helpdesk')] as $targetTier) {
+        foreach ([AppTier::from('workspace')] as $targetTier) {
             $this->dispatchToWorkloadTier($hub, $targetTier, $syncOp, $recordId, $payload);
         }
     }
@@ -71,7 +71,10 @@ final readonly class PanelMailServerSyncService
         int $recordId,
         array $record = [],
     ): array {
-        if (!$targetTier->isWorkloadTier() || $targetTier->isStorefront()) {
+        if (!$targetTier->isWorkloadTier()
+            || $targetTier->hasCapability('cms')
+            || $targetTier->descriptor()->exposesGuestPlane()
+        ) {
             throw new DomainException(sprintf(
                 'Target tier [%s] does not accept mail_servers synchronization.',
                 $targetTier->value

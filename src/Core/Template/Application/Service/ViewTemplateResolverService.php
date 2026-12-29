@@ -14,18 +14,18 @@ use App\Core\Template\Infrastructure\Repository\SqlViewTemplateRepository;
 use PDO;
 
 /**
- * Resolves the active ViewTemplate, physical package Twig hierarchy, and Style Preset for Engine, CMS, and Shop routes.
+ * Resolves the active ViewTemplate, physical package Twig hierarchy, and Style Preset for Engine and CMS routes.
  * @phpstan-type ResolvedViewTpl array{template_id: int|null, code: string, twig_template: string, layout_mode: string,
  *     sidebar_position: string, widgets_enabled: bool, style_config: array<string, mixed>}
- * @phpstan-type ResolvedStorefrontTheme array{template_id: int|null, code: string, name: string, package_code: string,
+ * @phpstan-type ResolvedCmsTheme array{template_id: int|null, code: string, name: string, package_code: string,
  *     theme_slug: string|null, version_hash: string, is_active: bool, twig_template: string, layout_mode: string,
  *     sidebar_position: string, widgets_enabled: bool, style_config: array<string, mixed>}
  */
 final class ViewTemplateResolverService implements ResettableCacheInterface
 {
-    public const string STOREFRONT_THEME_TYPE = 'storefront_theme';
-    private const array MASTER_THEME_TYPES = ['storefront_theme', 'tier_shell'];
-    private const string DEFAULT_LAYOUT_TWIG = 'shop/layout.twig';
+    public const string CMS_THEME_TYPE = 'cms_theme';
+    private const array MASTER_THEME_TYPES = ['cms_theme', 'tier_shell'];
+    private const string DEFAULT_LAYOUT_TWIG = 'cms/layout.twig';
     private static int $globalGeneration = 0;
     private int $cacheGeneration = 0;
     private const string TWIG_TEMPLATE_PATTERN = '/^(@[a-z0-9_-]+\/)?[a-z0-9_\/-]+\.twig$/i';
@@ -34,20 +34,18 @@ final class ViewTemplateResolverService implements ResettableCacheInterface
     private const array DEFAULT_TWIG_MAP = [
         'list' => 'engine/grid.twig', 'detail' => 'engine/detail.twig', 'form' => 'engine/edit.twig',
         'tree' => 'engine/workspace_board.twig', 'dashboard' => 'dashboard/index.twig',
-        'storefront_theme' => self::DEFAULT_LAYOUT_TWIG, 'single_article' => 'shop/page.twig',
-        'landing_page' => 'cms/landing_page.twig', 'category_blog' => 'shop/cms/category_blog.twig',
-        'category_list' => 'shop/cms/category_list.twig', 'category_tree_hub' => 'shop/cms/category_tree_hub.twig',
-        'category_faq' => 'cms/category_faq.twig', 'featured_articles' => 'shop/cms/featured_articles.twig',
+        'cms_theme' => self::DEFAULT_LAYOUT_TWIG, 'single_article' => 'cms/page.twig',
+        'landing_page' => 'cms/landing_page.twig', 'category_blog' => 'cms/category_blog.twig',
+        'category_list' => 'cms/category_list.twig', 'category_tree_hub' => 'cms/category_tree_hub.twig',
+        'category_faq' => 'cms/category_faq.twig', 'featured_articles' => 'cms/featured_articles.twig',
         'tagged_items' => 'cms/tagged_items.twig', 'archived_articles' => 'cms/archived_articles.twig',
         'contact_card' => 'cms/contact_card.twig', 'cms_form' => 'cms/cms_form.twig',
-        'directory_cards' => 'cms/directory_cards.twig',
-        'smart_search' => 'shop/search.twig', 'shop_home' => 'shop/home.twig',
-        'shop_catalog' => 'shop/catalog.twig', 'shop_category' => 'shop/category.twig',
-        'shop_product' => 'shop/product.twig', 'shop_service' => 'shop/service.twig',
-        'shop_services' => 'shop/services.twig',
-        'shop_cart' => 'shop/cart.twig', 'shop_checkout' => 'shop/checkout.twig',
-        'shop_order_confirmation' => 'shop/order_confirmation.twig', 'shop_orders' => 'shop/account/orders.twig',
-        'shop_account' => 'shop/account/dashboard.twig',
+        'directory_cards' => 'cms/directory_cards.twig', 'smart_search' => 'cms/search.twig',
+        'cms_home' => 'cms/home.twig', 'cms_catalog' => 'cms/catalog.twig', 'cms_category' => 'cms/category.twig',
+        'cms_product' => 'cms/product.twig', 'cms_service' => 'cms/service.twig', 'cms_services' => 'cms/services.twig',
+        'cms_cart' => 'cms/cart.twig', 'cms_checkout' => 'cms/checkout.twig',
+        'cms_order_confirmation' => 'cms/order_confirmation.twig', 'cms_orders' => 'cms/account/orders.twig',
+        'cms_account' => 'cms/account/dashboard.twig',
     ];
 
     private const array DEFAULT_STYLE_CONFIG = [
@@ -56,7 +54,7 @@ final class ViewTemplateResolverService implements ResettableCacheInterface
     ];
 
     private readonly SqlViewTemplateRepository $repository;
-    private readonly StorefrontPackageTemplateResolver $packageResolver;
+    private readonly CmsPackageTemplateResolver $packageResolver;
 
     /** @var array<string, array<string, mixed>> */
     private array $resolvedCache = [];
@@ -71,16 +69,16 @@ final class ViewTemplateResolverService implements ResettableCacheInterface
 
     public function __construct(
         PDO|SqlViewTemplateRepository|null $repositoryOrPdo = null,
-        ?StorefrontPackageTemplateResolver $packageResolver = null
+        ?CmsPackageTemplateResolver $packageResolver = null
     ) {
         $this->repository = $repositoryOrPdo instanceof SqlViewTemplateRepository
             ? $repositoryOrPdo : new SqlViewTemplateRepository($repositoryOrPdo);
-        $this->packageResolver = $packageResolver ?? new StorefrontPackageTemplateResolver();
+        $this->packageResolver = $packageResolver ?? new CmsPackageTemplateResolver();
         $this->cacheGeneration = self::$globalGeneration;
         RuntimeMemoryRegistry::register(self::class);
     }
 
-    public function getPackageResolver(): StorefrontPackageTemplateResolver { return $this->packageResolver; }
+    public function getPackageResolver(): CmsPackageTemplateResolver { return $this->packageResolver; }
 
     public function getRepository(): SqlViewTemplateRepository { return $this->repository; }
 
@@ -94,7 +92,7 @@ final class ViewTemplateResolverService implements ResettableCacheInterface
             return $this->resolvedCache[$cacheKey];
         }
 
-        $fallbackTwig = self::DEFAULT_TWIG_MAP[$targetType] ?? 'shop/page.twig';
+        $fallbackTwig = self::DEFAULT_TWIG_MAP[$targetType] ?? 'cms/page.twig';
         $row = ($explicitTemplateId !== null && $explicitTemplateId > 0)
             ? $this->repository->findActiveById($explicitTemplateId)
             : null;
@@ -110,8 +108,8 @@ final class ViewTemplateResolverService implements ResettableCacheInterface
         if ($row === null) {
             $fullTypes = [
                 'list', 'form', 'tree', 'dashboard',
-                'shop_order_confirmation', 'featured_articles', 'shop_home',
-                'landing_page', 'tagged_items', 'directory_cards', self::STOREFRONT_THEME_TYPE,
+                'cms_order_confirmation', 'featured_articles', 'cms_home',
+                'landing_page', 'tagged_items', 'directory_cards', self::CMS_THEME_TYPE,
             ];
             $fallbackLayout = in_array($targetType, $fullTypes, true) ? 'full_width' : 'two_columns_8_4';
             $resolvedFallbackTwig = $isAuthEngineType
@@ -130,7 +128,7 @@ final class ViewTemplateResolverService implements ResettableCacheInterface
             ? $this->packageResolver->resolve($rawTwig, $themePkg, $themePreset, $parentPkg)
             : $rawTwig;
         $layoutMode = (string) ($row['layout_mode'] ?? 'two_columns_8_4');
-        $isMaster = $targetType === self::STOREFRONT_THEME_TYPE;
+        $isMaster = $targetType === self::CMS_THEME_TYPE;
         $styleConfig = $this->buildStyleConfig($row, $layoutMode, $baseStyle, $isMaster);
         $sidePos = (string) ($styleConfig['sidebar_position'] ?? $this->resolveSidebarPosition($layoutMode));
 
@@ -141,7 +139,7 @@ final class ViewTemplateResolverService implements ResettableCacheInterface
         ];
     }
 
-    /** @return ResolvedStorefrontTheme */
+    /** @return ResolvedCmsTheme */
     public function resolveStorefrontTheme(
         ?int $explicitId = null,
         ?string $explicitCode = null,
@@ -151,14 +149,14 @@ final class ViewTemplateResolverService implements ResettableCacheInterface
         $cacheKey = '__theme__:' . (string) ($explicitId ?? 0) . ':'
             . trim((string) $explicitCode) . ':' . ($allowDraftPreview ? '1' : '0');
         if (isset($this->resolvedCache[$cacheKey])) {
-            /** @var ResolvedStorefrontTheme */
+            /** @var ResolvedCmsTheme */
             return $this->resolvedCache[$cacheKey];
         }
 
-        $row = $this->findStorefrontThemeRow($explicitId, $explicitCode, $allowDraftPreview);
+        $row = $this->findCmsThemeRow($explicitId, $explicitCode, $allowDraftPreview);
         if ($row === null) {
             return $this->resolvedCache[$cacheKey] = [
-                'template_id' => null, 'code' => 'default_storefront_theme', 'name' => 'Default Storefront Theme',
+                'template_id' => null, 'code' => 'default_cms_theme', 'name' => 'Default CMS Theme',
                 'package_code' => 'custom', 'theme_slug' => null, 'version_hash' => 'default', 'is_active' => true,
                 'twig_template' => self::DEFAULT_LAYOUT_TWIG, 'layout_mode' => 'full_width',
                 'sidebar_position' => 'none', 'widgets_enabled' => true, 'style_config' => self::DEFAULT_STYLE_CONFIG,
@@ -177,11 +175,11 @@ final class ViewTemplateResolverService implements ResettableCacheInterface
             . ':' . (string) ($row['style_config_json'] ?? '') . ($cssDigest !== '' ? ':' . $cssDigest : '');
 
         return $this->resolvedCache[$cacheKey] = [
-            'template_id' => (int) $row['id'], 'code' => (string) ($row['code'] ?? 'default_storefront_theme'),
-            'name' => (string) ($row['name'] ?? 'Storefront Theme'), 'package_code' => $packageCode,
-            'theme_slug' => StorefrontPackageTemplateResolver::normalizeThemeSlug($packageCode, $preset),
+            'template_id' => (int) $row['id'], 'code' => (string) ($row['code'] ?? 'default_cms_theme'),
+            'name' => (string) ($row['name'] ?? 'CMS Theme'), 'package_code' => $packageCode,
+            'theme_slug' => CmsPackageTemplateResolver::normalizeThemeSlug($packageCode, $preset),
             'version_hash' => substr(hash('sha256', $verSeed), 0, 10),
-            'is_active' => ((int) ($row['is_active'] ?? 1)) === 1 && ((int) ($row['special_access'] ?? 1)) === 1,
+            'is_active' => ((int) ($row['special_access'] ?? 1)) === 1,
             'twig_template' => $rawTwig === self::DEFAULT_LAYOUT_TWIG
                 ? $this->packageResolver->resolve($rawTwig, $packageCode, $preset) : $rawTwig,
             'layout_mode' => $layoutMode, 'sidebar_position' => $this->resolveSidebarPosition($layoutMode),
@@ -190,35 +188,31 @@ final class ViewTemplateResolverService implements ResettableCacheInterface
     }
 
     /**
-     * @return list<array{
-     *     id: int, code: string, theme_slug: string, name: string,
-     *     label: string, package_code: string, is_default: bool
-     * }>
+     * @return list<array{id: int, code: string, theme_slug: string, name: string,
+     *     label: string, package_code: string, is_default: bool}>
      */
     public function listStorefrontThemes(): array
     {
         $rows = $this->repository->findAllActiveShells()
-            ?: $this->repository->findAllActiveByType(self::STOREFRONT_THEME_TYPE);
+            ?: $this->repository->findAllActiveByType(self::CMS_THEME_TYPE);
 
-        return array_values(array_map($this->mapStorefrontThemeItem(...), $rows));
+        return array_values(array_map($this->mapCmsThemeItem(...), $rows));
     }
 
     /**
      * @param array<string, mixed> $row
-     * @return array{
-     *     id: int, code: string, theme_slug: string, name: string,
-     *     label: string, package_code: string, is_default: bool
-     * }
+     * @return array{id: int, code: string, theme_slug: string, name: string,
+     *     label: string, package_code: string, is_default: bool}
      */
-    private function mapStorefrontThemeItem(array $row): array
+    private function mapCmsThemeItem(array $row): array
     {
         $code = (string) ($row['code'] ?? '');
         $pkg = trim((string) ($row['package_code'] ?? 'custom')) ?: 'custom';
         $rawJson = is_string($row['style_config_json'] ?? null) ? $row['style_config_json'] : '';
         $style = $rawJson !== '' ? json_decode($rawJson, true) : null;
         $preset = is_array($style) && is_string($style['preset'] ?? null) ? $style['preset'] : null;
-        $isWcag = $code === 'shop_theme_wcag_aaa' || $pkg === 'template_storefront_wcag';
-        $slug = $isWcag ? 'wcag' : (StorefrontPackageTemplateResolver::normalizeThemeSlug($pkg, $preset) ?? $code);
+        $isWcag = $code === 'cms_theme_wcag_aaa' || $pkg === 'template_cms_wcag';
+        $slug = $isWcag ? 'wcag' : (CmsPackageTemplateResolver::normalizeThemeSlug($pkg, $preset) ?? $code);
         $fallbackName = $code !== '' ? $code : 'Theme';
         $fullName = trim((string) ($row['name'] ?? $fallbackName));
         $short = trim(explode('—', $fullName, 2)[0]);
@@ -253,7 +247,7 @@ final class ViewTemplateResolverService implements ResettableCacheInterface
     }
 
     /** @return array<string, mixed>|null */
-    private function findStorefrontThemeRow(?int $explicitId, ?string $explicitCode, bool $allowDraft): ?array
+    private function findCmsThemeRow(?int $explicitId, ?string $explicitCode, bool $allowDraft): ?array
     {
         if ($explicitId !== null && $explicitId > 0) {
             $byId = $allowDraft
@@ -273,7 +267,7 @@ final class ViewTemplateResolverService implements ResettableCacheInterface
         }
 
         return $this->repository->findDefaultActiveShell()
-            ?? $this->repository->findDefaultActiveByType(self::STOREFRONT_THEME_TYPE);
+            ?? $this->repository->findDefaultActiveByType(self::CMS_THEME_TYPE);
     }
 
     /** @return array<string, mixed>|null */
@@ -283,8 +277,8 @@ final class ViewTemplateResolverService implements ResettableCacheInterface
         foreach ($this->repository->findAllActiveShells() as $row) {
             $code = strtolower((string) ($row['code'] ?? ''));
             $pkg = strtolower((string) ($row['package_code'] ?? ''));
-            $isWcag = $needle === 'wcag' && ($code === 'shop_theme_wcag_aaa' || $pkg === 'template_storefront_wcag');
-            $slug = StorefrontPackageTemplateResolver::normalizeThemeSlug($pkg);
+            $isWcag = $needle === 'wcag' && ($code === 'cms_theme_wcag_aaa' || $pkg === 'template_cms_wcag');
+            $slug = CmsPackageTemplateResolver::normalizeThemeSlug($pkg);
             if ($isWcag || $code === $needle || $slug === $needle) {
                 return $row;
             }
@@ -296,14 +290,14 @@ final class ViewTemplateResolverService implements ResettableCacheInterface
     /** @return array{0: array<string, mixed>, 1: string|null, 2: string|null} */
     private function resolveInheritedThemeMeta(string $targetType): array
     {
-        if ($targetType === self::STOREFRONT_THEME_TYPE || !isset(self::DEFAULT_TWIG_MAP[$targetType])) {
+        if ($targetType === self::CMS_THEME_TYPE || !isset(self::DEFAULT_TWIG_MAP[$targetType])) {
             return [self::DEFAULT_STYLE_CONFIG, null, null];
         }
         $theme = null;
         if ($this->activeRequestTheme !== null && ($this->activeRequestTheme['template_id'] ?? null) !== null) {
             $theme = $this->activeRequestTheme;
         } elseif (($this->repository->findDefaultActiveShell()
-            ?? $this->repository->findDefaultActiveByType(self::STOREFRONT_THEME_TYPE)) !== null
+            ?? $this->repository->findDefaultActiveByType(self::CMS_THEME_TYPE)) !== null
         ) {
             $theme = $this->resolveStorefrontTheme();
         }
@@ -343,7 +337,7 @@ final class ViewTemplateResolverService implements ResettableCacheInterface
         if (isset($row['style_config_json']) && trim((string) $row['style_config_json']) !== '') {
             $decoded = json_decode((string) $row['style_config_json'], true);
             if (is_array($decoded)) {
-                $styleConfig = array_merge($styleConfig, StorefrontStyleTokenCompiler::sanitizeStyleConfig($decoded));
+                $styleConfig = array_merge($styleConfig, CmsStyleTokenCompiler::sanitizeStyleConfig($decoded));
             }
         }
 
@@ -368,12 +362,12 @@ final class ViewTemplateResolverService implements ResettableCacheInterface
         $container = trim((string) ($row['container_width'] ?? ''));
         $jsonSize = is_string($styleConfig['container_size'] ?? null)
             ? strtolower(trim($styleConfig['container_size'])) : '';
-        $hasCanon = in_array($jsonSize, StorefrontStyleTokenCompiler::CANONICAL_CONTAINER_SIZES, true);
+        $hasCanon = in_array($jsonSize, CmsStyleTokenCompiler::CANONICAL_CONTAINER_SIZES, true);
         if ($container !== '' && !$hasCanon && ($isMasterTheme || $container !== 'container-xl')) {
             $styleConfig['container_size'] = $container;
         }
         foreach (['color_primary', 'color_accent'] as $colorKey) {
-            $normHex = StorefrontColorTokenResolver::normalizeHexColor($row[$colorKey] ?? null);
+            $normHex = CmsColorTokenResolver::normalizeHexColor($row[$colorKey] ?? null);
             if ($normHex !== null) {
                 $styleConfig[$colorKey] = $normHex;
             }

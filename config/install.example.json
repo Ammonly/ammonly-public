@@ -7,11 +7,11 @@
     "base_domain": "company.local",
     "enabled_tiers": [
       "panel",
-      "crm"
+      "workspace"
     ],
     "tier_domains": {
       "panel": "panel.company.local",
-      "crm": "crm.company.local"
+      "workspace": "workspace.company.local"
     }
   },
   "security": {

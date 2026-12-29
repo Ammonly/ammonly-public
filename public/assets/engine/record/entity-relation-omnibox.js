@@ -1,18 +1,12 @@
 /** @license For full copyright and license information, please see the LICENSE.md file. */
 "use strict";
-/** @file entity-relation-omnibox.js - Multi-Module Omnibox (UIType 7011) search, pills, cascade, inline edit. */
+/** @file entity-relation-omnibox.js - Multi-Module Omnibox search, pills, cascade, inline edit. */
 (function () {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const debounceTimers = new WeakMap();
     const PILL_CLS = "badge bg-primary-subtle text-primary-emphasis border border-primary-subtle "
         + "d-inline-flex align-items-center gap-1 fw-medium engine-omnibox-pill";
-    function prefixUrl(rawUrl) {
-        if (!rawUrl) return "";
-        if (globalThis.AmmonlyUtils?.prefixPath) return globalThis.AmmonlyUtils.prefixPath(rawUrl);
-        const m = /^\/(panel|helpdesk|crm|shop)(?=\/|$)/i.exec(String(globalThis.location?.pathname || ""));
-        const tier = document.body?.dataset?.basePath || (m ? `/${m[1].toLowerCase()}` : "");
-        return tier && rawUrl.startsWith("/") && !rawUrl.startsWith(`${tier}/`) ? `${tier}${rawUrl}` : rawUrl;
-    }
+    const prefixPath = (rawUrl) => (rawUrl ? globalThis.AmmonlyUtils.prefixPath(rawUrl) : "");
 
     function parseSlotsMeta(box) {
         try {
@@ -53,16 +47,13 @@
     }
 
     function buildBadgeContent(node, iconCls, moduleLabel, labelText) {
-        const icon = document.createElement("i");
-        icon.className = iconCls || "bi bi-link-45deg";
+        const icon = Object.assign(document.createElement("i"), { className: iconCls || "bi bi-link-45deg" });
         icon.setAttribute("aria-hidden", "true");
-        const modSpan = document.createElement("span");
-        modSpan.className = "opacity-75";
-        modSpan.textContent = `${moduleLabel}:`;
-        const lblSpan = document.createElement("span");
-        lblSpan.className = "text-truncate";
-        lblSpan.textContent = labelText;
-        node.append(icon, modSpan, lblSpan);
+        node.append(
+            icon,
+            Object.assign(document.createElement("span"), { className: "opacity-75", textContent: `${moduleLabel}:` }),
+            Object.assign(document.createElement("span"), { className: "text-truncate", textContent: labelText })
+        );
     }
     function createPillElement(item, removable) {
         const pill = document.createElement("span");
@@ -97,8 +88,8 @@
 
     function fetchRecordSummary(moduleName, recordId) {
         if (!globalThis.AmmonlyApiClient?.raw || !moduleName || !recordId) return Promise.resolve(null);
-        return globalThis.AmmonlyApiClient.raw(prefixUrl(`/api/v1/engine/${moduleName}/${recordId}`), {
-            headers: { "Accept": "application/json", "X-Requested-With": "XMLHttpRequest" }
+        return globalThis.AmmonlyApiClient.raw(prefixPath(`/api/v1/engine/${moduleName}/${recordId}`), {
+            headers: { "Accept": "application/json" }
         })
             .then((res) => (res.ok ? res.json() : null))
             .then((json) => json?.data?.record || json?.data || null)
@@ -222,14 +213,14 @@
     function queryOmniboxOptions(box, query) {
         const rawUrl = box.dataset.autocompleteUrl || "";
         if (!rawUrl || query.length < 2 || !globalThis.AmmonlyApiClient?.raw) { closeDropdown(box); return; }
-        const base = prefixUrl(rawUrl);
+        const base = prefixPath(rawUrl);
         const sep = base.includes("?") ? "&" : "?";
         const ctxParty = encodeURIComponent(readSlotValue(box, "related_party_ref"));
         const ctxProc = encodeURIComponent(readSlotValue(box, "process_ref"));
         const url = `${base}${sep}q=${encodeURIComponent(query)}&limit=20`
             + (ctxParty ? `&context_party=${ctxParty}` : "") + (ctxProc ? `&context_process=${ctxProc}` : "");
         globalThis.AmmonlyApiClient.raw(url, {
-            headers: { "Accept": "application/json", "X-Requested-With": "XMLHttpRequest" }
+            headers: { "Accept": "application/json" }
         })
             .then((res) => res.json())
             .then((json) => renderDropdownItems(box, json?.data?.items || []))
@@ -266,7 +257,7 @@
         pills.forEach((p) => {
             const node = document.createElement(p.linkable ? "a" : "span");
             node.className = `${PILL_CLS} text-decoration-none`;
-            if (p.linkable) node.href = prefixUrl(`/${encodeURIComponent(p.module)}/${encodeURIComponent(p.id)}`);
+            if (p.linkable) node.href = prefixPath(`/${encodeURIComponent(p.module)}/${encodeURIComponent(p.id)}`);
             buildBadgeContent(node, p.icon, p.moduleLabel, p.label);
             displayBox.appendChild(node);
         });
@@ -284,15 +275,17 @@
         displayBox?.classList.add("d-none");
         editor.classList.remove("d-none");
         row.classList.add("engine-detail-inline-active");
-        const actions = document.createElement("div");
-        actions.className = "engine-detail-inline-actions";
-        actions.innerHTML = '<button type="button" class="btn btn-sm btn-icon btn-success js-inline-save">'
-            + '<i class="bi bi-check2 fs-5" aria-hidden="true"></i></button>'
-            + '<button type="button" class="btn btn-sm btn-icon btn-ghost-secondary js-inline-cancel">'
-            + '<i class="bi bi-x-lg fs-6" aria-hidden="true"></i></button>';
+        const dom = globalThis.AmmonlyDom;
+        const saveBtn = dom.el(
+            "button", { type: "button", className: "btn btn-sm btn-icon btn-success js-inline-save" },
+            [dom.icon("bi bi-check2 fs-5")]
+        );
+        const cancelBtn = dom.el(
+            "button", { type: "button", className: "btn btn-sm btn-icon btn-ghost-secondary js-inline-cancel" },
+            [dom.icon("bi bi-x-lg fs-6")]
+        );
+        const actions = dom.el("div", "engine-detail-inline-actions", [saveBtn, cancelBtn]);
         row.appendChild(actions);
-        const saveBtn = actions.querySelector(".js-inline-save");
-        const cancelBtn = actions.querySelector(".js-inline-cancel");
         editor.querySelector(".js-omnibox-search-input")?.focus();
         const finish = () => {
             closeDropdown(editor);
@@ -310,15 +303,14 @@
         saveBtn.addEventListener("click", async () => {
             const payload = Object.fromEntries(inputs.map((inp) => [inp.dataset.slotKey, inp.value]));
             saveBtn.disabled = true;
-            const csrf = globalThis.AmmonlyApiClient?.getCsrfToken?.()
-                || document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
-            const url = prefixUrl(`/htmx/engine/${encodeURIComponent(moduleName)}/${encodeURIComponent(recordId)}`);
+            const csrf = globalThis.AmmonlyApiClient?.getCsrfToken?.() || "";
+            const url = prefixPath(`/htmx/engine/${encodeURIComponent(moduleName)}/${encodeURIComponent(recordId)}`);
             try {
                 const res = await globalThis.AmmonlyApiClient.raw(url, {
                     method: "PUT",
                     headers: {
                         "Content-Type": "application/json", "Accept": "application/json",
-                        "X-CSRF-Token": csrf, "X-Requested-With": "XMLHttpRequest"
+                        "X-CSRF-Token": csrf
                     },
                     body: JSON.stringify(payload)
                 });
@@ -344,12 +336,10 @@
         const nextIdx = step > 0 ? (curIdx + 1) % opts.length : prevIdx;
         opts.forEach((o, i) => o.classList.toggle("active", i === nextIdx));
     }
-
     function triggerActiveDropdownOption(opts) {
         const curIdx = opts.findIndex((o) => o.classList.contains("active"));
         (opts[curIdx >= 0 ? curIdx : 0])?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     }
-
     function handleOmniboxKeydown(e) {
         const input = e.target?.closest?.(".js-omnibox-search-input");
         const box = input?.closest(".engine-relation-omnibox");
@@ -357,14 +347,11 @@
         if (!input || !box || !dd) return;
         const opts = Array.from(dd.querySelectorAll(".dropdown-item"));
         if ((e.key === "ArrowDown" || e.key === "ArrowUp") && opts.length > 0) {
-            e.preventDefault();
-            stepActiveDropdownOption(opts, e.key === "ArrowDown" ? 1 : -1);
+            e.preventDefault(); stepActiveDropdownOption(opts, e.key === "ArrowDown" ? 1 : -1);
         } else if (e.key === "Enter" && dd.classList.contains("show") && opts.length > 0) {
-            e.preventDefault();
-            triggerActiveDropdownOption(opts);
-        } else if (e.key === "Escape") {
-            closeDropdown(box);
-        } else if (e.key === "Backspace" && input.value === "") {
+            e.preventDefault(); triggerActiveDropdownOption(opts);
+        } else if (e.key === "Escape") closeDropdown(box);
+        else if (e.key === "Backspace" && input.value === "") {
             const last = Array.from(box.querySelectorAll(".js-omnibox-pill")).at(-1);
             if (last?.dataset?.slotKey) removeSlotPill(box, last.dataset.slotKey);
         }

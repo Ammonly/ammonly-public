@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineGridQueryExecutionRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sharing\Domain\Model\SharingFieldPolicy;
 use PDO;
@@ -206,12 +207,11 @@ final readonly class SparseOwnerScopeResolver
             ? [$tierId, $context->actorUserId, $module->name]
             : [$context->actorUserId, $module->name];
         $limit = self::ALLOW_RULE_CAP + 1;
-        $stmt = $pdo->prepare(
+        $rows = (new SqlEngineGridQueryExecutionRepository($pdo))->fetchAssocRows(
             "SELECT `owner_type`, `owner_id` FROM {$qAcc} "
-            . "WHERE {$where}`user_id` = ? AND `module_name` = ? AND `can_read` = 1 AND `is_deny` = 0 LIMIT {$limit}"
+            . "WHERE {$where}`user_id` = ? AND `module_name` = ? AND `can_read` = 1 AND `is_deny` = 0 LIMIT {$limit}",
+            $binds
         );
-        $stmt->execute($binds);
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         return count($rows) > self::ALLOW_RULE_CAP ? null : $this->partitionAllowRuleRows($rows, $hasOwnerType);
     }
@@ -261,11 +261,10 @@ final readonly class SparseOwnerScopeResolver
         };
         $ph = implode(', ', array_fill(0, count($owners), '?'));
         $limit = self::VECTOR_FETCH_LIMIT;
-        $stmt = $pdo->prepare(
-            "SELECT {$qPk} FROM {$qTable} WHERE {$statusSql} AND `owner` IN ({$ph}){$typeSql} LIMIT {$limit}"
+        $ids = (new SqlEngineGridQueryExecutionRepository($pdo))->fetchIntColumnList(
+            "SELECT {$qPk} FROM {$qTable} WHERE {$statusSql} AND `owner` IN ({$ph}){$typeSql} LIMIT {$limit}",
+            $owners
         );
-        $stmt->execute($owners);
-        $ids = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
 
         return count($ids) >= self::VECTOR_FETCH_LIMIT ? null : $ids;
     }
@@ -299,9 +298,10 @@ final readonly class SparseOwnerScopeResolver
         }
 
         $limit = self::VECTOR_FETCH_LIMIT;
-        $stmt = $pdo->prepare("SELECT `record_id` FROM {$qCo} WHERE {$where} LIMIT {$limit}");
-        $stmt->execute($binds);
-        $ids = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+        $ids = (new SqlEngineGridQueryExecutionRepository($pdo))->fetchIntColumnList(
+            "SELECT `record_id` FROM {$qCo} WHERE {$where} LIMIT {$limit}",
+            $binds
+        );
 
         return count($ids) >= self::VECTOR_FETCH_LIMIT ? null : $ids;
     }
@@ -316,16 +316,12 @@ final readonly class SparseOwnerScopeResolver
         }
         $qShared = SqlIdentifierValidator::quote($sharedTable);
         $limit = self::VECTOR_FETCH_LIMIT;
-        if (str_ends_with($sharedTable, '_shared')) {
-            $stmt = $pdo->prepare("SELECT `record_id` FROM {$qShared} WHERE `email` = ? LIMIT {$limit}");
-            $stmt->execute([$normEmail]);
-        } else {
-            $stmt = $pdo->prepare(
-                "SELECT `record_id` FROM {$qShared} WHERE `email` = ? AND `module_name` = ? LIMIT {$limit}"
-            );
-            $stmt->execute([$normEmail, $module->name]);
-        }
-        $ids = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+        $isDedicated = str_ends_with($sharedTable, '_shared');
+        $sql = $isDedicated
+            ? "SELECT `record_id` FROM {$qShared} WHERE `email` = ? LIMIT {$limit}"
+            : "SELECT `record_id` FROM {$qShared} WHERE `email` = ? AND `module_name` = ? LIMIT {$limit}";
+        $binds = $isDedicated ? [$normEmail] : [$normEmail, $module->name];
+        $ids = (new SqlEngineGridQueryExecutionRepository($pdo))->fetchIntColumnList($sql, $binds);
 
         return count($ids) >= self::VECTOR_FETCH_LIMIT ? null : $ids;
     }

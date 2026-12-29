@@ -5,14 +5,14 @@
   @description Calendar event RSVP attendance confirmation response page.
 #}
 <!DOCTYPE html>
-<html lang="{{ lang|default('pl') }}">
+<html lang="{{ lang|default('en')|e('html_attr') }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
     <meta name="description" content="Ammonly Calendar Event RSVP Attendance Confirmation">
     <title>{{ 'RSVP Confirmation'|trans('calendar')|default('RSVP Confirmation') }} - Ammonly</title>
-    <link rel="stylesheet" href="/assets/vendor/tabler/tabler.min.css">
-    <link rel="stylesheet" href="/assets/css/tabler-custom.css">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/tabler/tabler.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/ammonly/ammonly.min.css') }}">
 </head>
 <body class="bg-body-tertiary min-vh-100 d-flex flex-column justify-content-center align-items-center py-4">
     <main class="container rsvp-confirmation-container">

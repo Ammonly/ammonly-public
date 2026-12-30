@@ -8,29 +8,28 @@ namespace App\Modules\Workspace\Desk\Emails\Presentation\Htmx;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Application\Security\PermissionContextFactory;
-use App\Core\Engine\Application\Security\PermissionGuard;
+use Twig\Environment as TwigEnvironment;
+use App\Core\Engine\Application\Security\{PermissionContextFactory, PermissionGuard};
+use App\Modules\Workspace\Desk\Emails\Application\Contract\{
+    EmailContextAssociationServiceInterface, EmailContextWorkspaceResolverInterface
+};
+use App\Modules\Workspace\Desk\Emails\Application\Service\{
+    WebmailAuthService, WebmailFolderService, WebmailMessageService
+};
+use App\Modules\Workspace\Desk\Emails\Application\Service\Auth\{
+    WebmailOAuth2TokenService, WebmailPasswordChangeService
+};
+use App\Modules\Workspace\Desk\Emails\Application\Service\Compose\{
+    WebmailAttachmentStagingService, WebmailCalendarInviteEnricher, WebmailDocumentAttachmentEnricher,
+    WebmailTemplateLookupService
+};
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 use App\Modules\Panel\Automation\Integrations\Application\Service\EmailSecurityScanner;
-use App\Modules\Workspace\Desk\Emails\Application\Contract\EmailContextAssociationServiceInterface;
-use App\Modules\Workspace\Desk\Emails\Application\Contract\EmailContextWorkspaceResolverInterface;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Compose\WebmailAttachmentStagingService;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Compose\WebmailCalendarInviteEnricher;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Compose\WebmailDocumentAttachmentEnricher;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Compose\WebmailTemplateLookupService;
-use App\Modules\Workspace\Desk\Emails\Application\Service\WebmailAuthService;
-use App\Modules\Workspace\Desk\Emails\Application\Service\WebmailFolderService;
-use App\Modules\Workspace\Desk\Emails\Application\Service\WebmailMessageService;
+use App\Modules\Panel\System\Pdf\Application\Service\PdfGeneratorServiceInterface;
+use App\Modules\Workspace\Desk\Emails\Application\Service\Security\WebmailMfaAccessGuard;
 use App\Modules\Workspace\Desk\Emails\Domain\Contract\WebmailSenderServiceInterface;
 use App\Modules\Workspace\Desk\Emails\Presentation\Security\WebmailPermissionAuthorizer;
-use App\Modules\Panel\System\Pdf\Application\Service\PdfGeneratorServiceInterface;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
-use Twig\Environment as TwigEnvironment;
 use Yiisoft\User\CurrentUser;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Auth\WebmailOAuth2TokenService;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Auth\WebmailPasswordChangeService;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Security\WebmailMfaAccessGuard;
 
 /**
  * Webmail HTMX Partial Swapping Controller.

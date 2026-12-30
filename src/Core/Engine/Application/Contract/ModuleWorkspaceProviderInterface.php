@@ -8,7 +8,7 @@ namespace App\Core\Engine\Application\Contract;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Cms\Domain\Model\CmsMenuRouteNode;
+use App\Core\Content\Domain\Model\CmsMenuRouteNode;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use Psr\Http\Message\ServerRequestInterface;

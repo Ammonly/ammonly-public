@@ -192,7 +192,9 @@
 
             if (!resp.ok) {
                 const errData = await resp.json().catch(() => ({}));
-                throw new Error(errData.error || `${__t("Server error (")}${resp.status})`);
+                throw new Error(
+                    globalThis.AmmonlyApiClient.extractError(errData, `${__t("Server error (")}${resp.status})`)
+                );
             }
 
             input.dataset.originalVal = newValue;

@@ -8,15 +8,18 @@ namespace App\Core\Seo\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Cms\Domain\Contract\RichMediaIntegrationProviderInterface;
-use App\Core\Cms\Infrastructure\Repository\SqlRichMediaIntegrationRepository;
+use App\Core\Content\Domain\Contract\RichMediaIntegrationProviderInterface;
+use App\Core\Content\Infrastructure\Repository\SqlRichMediaIntegrationRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Security\Http\SsrfGuard;
+use App\Core\Security\Http\SsrfPinnedHttpClient;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Application\Service\TierSearchIndexingPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 use Closure;
+use InvalidArgumentException;
 use PDO;
+use UnexpectedValueException;
 
 /**
  * Tier-agnostic batched `IndexNow` Search Engine Ping Service driven strictly by `#80 Integrations`
@@ -83,24 +86,17 @@ final readonly class IndexNowPingService
     /** @param array<string, mixed> $payload */
     private function sendHttpJson(string $endpoint, array $payload): int
     {
-        $ch = curl_init($endpoint);
-        if ($ch === false) {
+        try {
+            $client = new SsrfPinnedHttpClient(
+                allowPrivate: false,
+                timeoutSeconds: 4,
+                dnsResolver: $this->dnsResolver,
+            );
+
+            return $client->postJson($endpoint, $payload, ['User-Agent' => 'Ammonly/2.0'])['status'];
+        } catch (InvalidArgumentException|UnexpectedValueException) {
             return 0;
         }
-        $curlOpts = SsrfGuard::buildPinnedCurlOptions($endpoint, false, $this->dnsResolver);
-        $curlOpts[CURLOPT_POST] = true;
-        $curlOpts[CURLOPT_POSTFIELDS] = (string) json_encode($payload, JSON_UNESCAPED_SLASHES);
-        $curlOpts[CURLOPT_HTTPHEADER] = [
-            'Content-Type: application/json',
-            'User-Agent: Ammonly/2.0',
-        ];
-        $curlOpts[CURLOPT_TIMEOUT] = 4;
-        $curlOpts[CURLOPT_CONNECTTIMEOUT] = 2;
-        curl_setopt_array($ch, $curlOpts);
-        $raw = curl_exec($ch);
-        $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-
-        return $raw === false ? 0 : $status;
     }
 
     private function isTargetTierIndexable(): bool

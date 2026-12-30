@@ -1,0 +1,50 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+<section class="shop-contact-plugin shop-surface-card p-4 rounded-4 my-4">
+    <h3 class="h5 fw-bold shop-text-heading mb-3">{{ title }}</h3>
+    <form action="/cms/contact/submit"
+          method="POST"
+          hx-post="/cms/contact/submit"
+          hx-target="closest .shop-contact-plugin"
+          hx-swap="outerHTML"
+          data-shop-htmx-form
+          {%- if pow_challenge is not null %} data-pow-challenge="{{ pow_challenge|json_encode(15) }}"{% endif %}>
+        {% if csrf_token != '' %}
+            <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        {% endif %}
+        <input type="hidden" name="pow_payload" value="">
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label small fw-bold" for="cf-name">{{ labels.name }} *</label>
+                <input type="text" id="cf-name" name="name" class="form-control shop-input" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small fw-bold" for="cf-email">{{ labels.email }} *</label>
+                <input type="email" id="cf-email" name="email" class="form-control shop-input" required>
+            </div>
+            <div class="col-12">
+                <label class="form-label small fw-bold" for="cf-subj">{{ labels.subject }} *</label>
+                <input type="text" id="cf-subj" name="subject" class="form-control shop-input" required>
+            </div>
+            <div class="col-12">
+                <label class="form-label small fw-bold" for="cf-msg">{{ labels.message }} *</label>
+                <textarea id="cf-msg" name="message" class="form-control shop-input" rows="4" required></textarea>
+            </div>
+            <div class="col-12">
+                <div class="form-check">
+                    <input class="form-check-input"
+                           type="checkbox"
+                           id="cf-priv"
+                           name="privacy_accepted"
+                           value="1"
+                           required>
+                    <label class="form-check-label extra-small shop-text-muted" for="cf-priv">
+                        <a href="{{ privacy_href }}" class="text-info">{{ labels.consent }}</a>
+                    </label>
+                </div>
+            </div>
+            <div class="col-12 text-end">
+                <button type="submit" class="btn btn-primary-glow rounded-pill px-4">{{ labels.submit }}</button>
+            </div>
+        </div>
+    </form>
+</section>

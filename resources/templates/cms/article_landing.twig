@@ -19,7 +19,12 @@
 <div class="{{ containerClass|e('html_attr') }} {{ padCls }}">
     <article class="shop-surface-card shop-hud-frame p-4 p-lg-5 rounded-4">
         <header class="text-center mx-auto mb-5">
+            {% set is_editorial_landing = page.schemaType|default('') in [
+                'Article', 'BlogPosting', 'NewsArticle', 'TechArticle'
+            ] %}
+            {% if is_editorial_landing or (page.publishUp is defined and page.publishUp) %}
             <div class="d-inline-flex flex-wrap align-items-center justify-content-center gap-2 mb-3">
+                {% if is_editorial_landing %}
                 <span class="shop-hud-chip">
                     <i class="bi bi-clock" aria-hidden="true"></i>
                     <span>
@@ -28,12 +33,14 @@
                         }) -}}
                     </span>
                 </span>
+                {% endif %}
                 {% if page.publishUp is defined and page.publishUp %}
                     <span class="extra-small shop-text-muted tabular-nums">
                         {{ page.publishUp|localized_date }}
                     </span>
                 {% endif %}
             </div>
+            {% endif %}
             <h1 class="display-5 fw-extrabold shop-text-heading mb-3">{{ page.title|e('html') }}</h1>
             {% if page.excerpt %}
                 <p class="lead shop-text-muted mb-0 mx-auto">{{ page.excerpt|e('html') }}</p>

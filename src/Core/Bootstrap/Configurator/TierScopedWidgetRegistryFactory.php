@@ -41,10 +41,10 @@ use App\Modules\Panel\Security\AccountLockouts\Presentation\Widgets\LockoutActiv
 use App\Modules\Panel\Security\AccountLockouts\Presentation\Widgets\LockoutBreakdownChartWidgetRenderer;
 use App\Modules\Panel\Security\AccountLockouts\Presentation\Widgets\LockoutSecurityKpiWidgetRenderer;
 use App\Modules\Panel\Security\AccountLockouts\Presentation\Widgets\LockoutTimelineChartWidgetRenderer;
-use App\Modules\Cms\Start\Settings\Application\Service\CmsDashboardAnalyticsService;
-use App\Modules\Cms\Start\Settings\Infrastructure\Repository\SqlCmsDashboardAnalyticsRepository;
-use App\Modules\Cms\Start\Settings\Presentation\Widgets\CmsConversionFunnelWidgetRenderer;
-use App\Modules\Cms\Start\Settings\Presentation\Widgets\CmsZeroResultSearchWidgetRenderer;
+use App\Core\Content\Settings\Application\Service\CmsDashboardAnalyticsService;
+use App\Core\Content\Settings\Infrastructure\Repository\SqlTierDashboardAnalyticsRepository;
+use App\Core\Content\Settings\Presentation\Widgets\CmsConversionFunnelWidgetRenderer;
+use App\Core\Content\Settings\Presentation\Widgets\CmsZeroResultSearchWidgetRenderer;
 use PDO;
 use Twig\Environment as TwigEnvironment;
 
@@ -77,7 +77,7 @@ final readonly class TierScopedWidgetRegistryFactory implements TierScopedWidget
         );
         $authStatsRepo = new SqlAdminAuthStatisticsRepository($pdo, $prefix);
         $cmsAnalytics = new CmsDashboardAnalyticsService(
-            new SqlCmsDashboardAnalyticsRepository($pdo)
+            new SqlTierDashboardAnalyticsRepository($pdo)
         );
         $activeGuard = $guard ?? new PermissionGuard(
             new \App\Core\Access\Infrastructure\Repository\SqlAccessRepository($pdo, tablePrefix: $prefix),

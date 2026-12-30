@@ -1,0 +1,28 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+<div class="d-inline-flex align-items-center gap-2 ammonly-plugin-shop-b2b">
+    {% if show_price_mode_toggle %}
+        <button type="button"
+                class="shop-action-pill d-none d-md-inline-flex align-items-center gap-1 py-1 px-2 extra-small fw-bold"
+                data-shop-price-mode-toggle
+                aria-pressed="{{ is_net_active ? 'true' : 'false' }}"
+                title="{{ toggle_label }}"
+                aria-label="{{ toggle_label }}">
+            <i class="bi bi-calculator" aria-hidden="true"></i>
+            <span data-price-mode-label
+                  data-gross-label="{{ gross_label }}"
+                  data-net-label="{{ net_label }}">{{ is_net_active ? net_label : gross_label }}</span>
+        </button>
+    {% endif %}
+    {% if show_currency_select and currencies is not empty %}
+        {% set select_cls = 'form-select form-select-sm shop-action-pill d-none d-xl-inline-block '
+            ~ 'w-auto py-1 px-2 extra-small fw-bold' %}
+        <select class="{{ select_cls }}"
+                data-shop-currency-select
+                title="{{ currency_label }}"
+                aria-label="{{ currency_label }}">
+            {% for cur in currencies %}
+                <option value="{{ cur.code }}" data-rate="{{ cur.rate_formatted }}">{{ cur.code }}</option>
+            {% endfor %}
+        </select>
+    {% endif %}
+</div>

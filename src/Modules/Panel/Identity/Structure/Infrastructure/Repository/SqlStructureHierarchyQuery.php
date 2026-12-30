@@ -9,6 +9,7 @@ namespace App\Modules\Panel\Identity\Structure\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Domain\Model\SpecialAccess;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -105,9 +106,10 @@ final readonly class SqlStructureHierarchyQuery
     {
         try {
             $safeTable = SqlIdentifierValidator::quote($tableName);
+            $available = SpecialAccess::AVAILABLE;
             // 1. Highest priority: Root level active node (parent_id IS NULL) with configured logo
             $sqlRoot = "SELECT logo FROM {$safeTable}
-                        WHERE status = 'active' AND special_access = 1
+                        WHERE status = 'active' AND special_access = {$available}
                           AND parent_id IS NULL
                           AND logo IS NOT NULL
                           AND logo != ''
@@ -121,7 +123,7 @@ final readonly class SqlStructureHierarchyQuery
 
             // 2. Secondary priority: Any active node with configured logo closest to root
             $sqlAny = "SELECT logo FROM {$safeTable}
-                       WHERE status = 'active' AND special_access = 1
+                       WHERE status = 'active' AND special_access = {$available}
                          AND logo IS NOT NULL
                          AND logo != ''
                        ORDER BY parent_id ASC, sort_order ASC, id ASC

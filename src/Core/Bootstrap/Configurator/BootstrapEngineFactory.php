@@ -10,23 +10,35 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Navigation\RecordNavigationService;
 use App\Core\Engine\Application\Persistence\UniversalPersistenceManager;
-use App\Core\Engine\Application\Query\{RelationResolver, UniversalQueryBuilder};
-use App\Core\Engine\Application\Registry\{UiTypeRegistry, UiTypeRegistryFactory};
+use App\Core\Engine\Application\Query\RelationResolver;
+use App\Core\Engine\Application\Query\UniversalQueryBuilder;
+use App\Core\Engine\Application\Registry\UiTypeRegistry;
+use App\Core\Engine\Application\Registry\UiTypeRegistryFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Application\Service\{
-    HierarchyService, PrefixGeneratorService, RecordFavoriteService,
-    RecordPinService, RelationMmManager, UniversalCrudCollaborators,
-    UniversalCrudService, UniversalCrudServiceInterface,
-};
+use App\Core\Engine\Application\Service\HierarchyService;
+use App\Core\Engine\Application\Service\PrefixGeneratorService;
+use App\Core\Engine\Application\Service\RecordFavoriteService;
+use App\Core\Engine\Application\Service\RecordPinService;
+use App\Core\Engine\Application\Service\RelationMmManager;
+use App\Core\Engine\Application\Service\UniversalCrudCollaborators;
+use App\Core\Engine\Application\Service\UniversalCrudService;
+use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Core\Engine\Application\Transformer\DefaultTransformersFactory;
-use App\Core\Engine\Application\Validator\{UiTypeValidator, UniversalValidationEngine};
+use App\Core\Engine\Application\Validator\UiTypeValidator;
+use App\Core\Engine\Application\Validator\UniversalValidationEngine;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
-use App\Core\Engine\Infrastructure\Repository\{SqlFilterUserColumnsRepository, SqlPrefixRepository};
-use App\Core\Engine\Presentation\Api\{
-    CentralEngineApiController, FilterColumnsApiController, GridWidgetApiController,
-    GridWidgetManagementApiController, KanbanApiController, MediaUploadApiController,
-    ModuleFieldsApiController, ModuleRelationsApiController, PicklistValuesApiController, RelationMmApiController,
-};
+use App\Core\Engine\Infrastructure\Repository\SqlFilterUserColumnsRepository;
+use App\Core\Engine\Infrastructure\Repository\SqlPrefixRepository;
+use App\Core\Engine\Presentation\Api\CentralEngineApiController;
+use App\Core\Engine\Presentation\Api\FilterColumnsApiController;
+use App\Core\Engine\Presentation\Api\GridWidgetApiController;
+use App\Core\Engine\Presentation\Api\GridWidgetManagementApiController;
+use App\Core\Engine\Presentation\Api\KanbanApiController;
+use App\Core\Engine\Presentation\Api\MediaUploadApiController;
+use App\Core\Engine\Presentation\Api\ModuleFieldsApiController;
+use App\Core\Engine\Presentation\Api\ModuleRelationsApiController;
+use App\Core\Engine\Presentation\Api\PicklistValuesApiController;
+use App\Core\Engine\Presentation\Api\RelationMmApiController;
 use App\Core\Engine\Presentation\Web\CentralEngineWebController;
 use App\Core\Translation\Presentation\Api\LanguageTranslationsApiController;
 use App\Modules\Panel\Server\About\Presentation\Web\AboutRequirementsWebController;
@@ -202,7 +214,7 @@ final readonly class BootstrapEngineFactory
             $permissionGuard
         ));
         $lifecycleHooks->register(new \App\Core\Settings\Application\Hook\SettingsParametersCrudLifecycleHook());
-        $lifecycleHooks->register(new \App\Modules\Cms\Start\Pages\Application\Hook\CmsContentVersionLifecycleHook(
+        $lifecycleHooks->register(new \App\Core\Content\Pages\Application\Hook\CmsContentVersionLifecycleHook(
             $context->pdo
         ));
         $lifecycleHooks->register(new WorkflowCrudLifecycleHook(

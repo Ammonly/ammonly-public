@@ -1,0 +1,195 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/cms/account/invoices.twig
+  @description Customer Portal BOLA- and lease-isolated VAT invoices list with mobile cards,
+               linked order references, PDF downloads, and KSeF FA(3) XML export.
+  @var array invoices
+#}
+{% extends 'cms/layout.twig' %}
+{% import 'cms/macros/ui.twig' as ui %}
+
+{% block title %}
+    {{- 'account_invoices_title'|trans('cms')|default('Invoices & Tax Documents') -}}
+{% endblock %}
+
+{% block content %}
+{% set acc_base = base_path ?? shop_base ?? '/cms' %}
+{% set home_href = acc_base != '' ? acc_base : '/' %}
+{% set inv_list = invoices|default([]) %}
+{% set def_curr = base_currency|default(storefront_config.currency|default('')) %}
+<div class="container-xl py-4 py-md-5">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+        <div>
+            <nav aria-label="breadcrumb" class="d-none d-sm-block">
+                <ol class="breadcrumb mb-2">
+                    <li class="breadcrumb-item">
+                        <a href="{{ home_href|e('html_attr') }}">
+                            {{- 'breadcrumb_store'|trans('cms')|default('Store') -}}
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item">
+                        <a href="{{ acc_base|e('html_attr') }}/account">
+                            {{- 'account_breadcrumb'|trans('cms')|default('Account') -}}
+                        </a>
+                    </li>
+                    <li class="breadcrumb-item active" aria-current="page">
+                        {{- 'account_invoices_nav'|trans('cms')|default('Invoices') -}}
+                    </li>
+                </ol>
+            </nav>
+            <h1 class="h2 fw-extrabold shop-text-heading mb-1">
+                {{- 'account_invoices_title'|trans('cms')|default('Invoices & Tax Documents') -}}
+            </h1>
+            <p class="shop-text-muted small mb-0">
+                {{- 'account_invoices_subtitle'|trans('cms')|default(
+                    'Download VAT invoices and KSeF structured e-invoice documents issued for your orders.'
+                ) -}}
+            </p>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-12 col-lg-3">
+            {% include 'cms/account/_sidebar.twig' with {'active_nav': 'invoices'} %}
+        </div>
+
+        <div class="col-12 col-lg-9">
+            <section class="shop-surface-card overflow-hidden">
+                {% if inv_list is empty %}
+                    <div class="p-4">
+                        {{ ui.empty_state({
+                            'icon': 'receipt-cutoff',
+                            'title': 'account_invoices_empty_title'|trans('cms')|default('No invoices issued yet'),
+                            'text': 'account_invoices_empty_desc'|trans('cms')
+                                |default('VAT invoices appear here automatically once an order is invoiced.'),
+                            'cta_label': 'my_orders_nav'|trans('cms')|default('My orders'),
+                            'cta_href': acc_base ~ '/account/orders'
+                        }) }}
+                    </div>
+                {% else %}
+                    <div class="d-md-none p-3 d-flex flex-column gap-3">
+                        {% for inv in inv_list %}
+                            {% set i_curr = inv.currency|default(def_curr) %}
+                            {% set oid = inv.order_id|default(0) %}
+                            {% set card_actions = [] %}
+                            {% if oid > 0 %}
+                                {% set card_actions = card_actions|merge([{
+                                    'label': 'order_download_pdf'|trans('cms')|default('PDF'),
+                                    'href': acc_base ~ '/account/orders/' ~ oid ~ '/pdf',
+                                    'variant': 'primary',
+                                    'icon': 'file-earmark-pdf'
+                                }]) %}
+                                {% if inv.ksef_number|default('') != '' %}
+                                    {% set card_actions = card_actions|merge([{
+                                        'label': 'KSeF XML',
+                                        'href': acc_base ~ '/account/orders/' ~ oid ~ '/ksef.xml',
+                                        'variant': 'secondary',
+                                        'icon': 'filetype-xml'
+                                    }]) %}
+                                {% endif %}
+                            {% endif %}
+                            {% include 'cms/account/_record_card.twig' with {
+                                'title': inv.invoice_number,
+                                'title_href': oid > 0 ? (acc_base ~ '/account/orders/' ~ oid) : '',
+                                'mono_title': true,
+                                'subtitle': inv.issue_date|default(''),
+                                'badge_label': inv.payment_status|default('paid')|upper,
+                                'badge_kind': inv.payment_status|default('paid') == 'paid' ? 'featured' : 'neutral',
+                                'pairs': [
+                                    {
+                                        'label': 'th_total'|trans('cms')|default('Total'),
+                                        'value': (inv.grand_total|default(0)|user_number(2))
+                                            ~ (i_curr != '' ? (' ' ~ i_curr) : ''),
+                                        'strong': true
+                                    },
+                                    {
+                                        'label': 'order_col'|trans('cms')|default('Order'),
+                                        'value': inv.order_number|default(oid > 0 ? ('#' ~ oid) : '--'),
+                                        'mono': true
+                                    }
+                                ],
+                                'actions': card_actions
+                            } %}
+                        {% endfor %}
+                    </div>
+
+                    <div class="d-none d-md-block table-responsive">
+                        <table class="table table-hover align-middle mb-0 small">
+                            <thead>
+                                <tr>
+                                    <th class="ps-4">
+                                        {{- 'account_invoice_no_col'|trans('cms')|default('Invoice No.') -}}
+                                    </th>
+                                    <th>{{ 'account_invoice_date_col'|trans('cms')|default('Issue Date') }}</th>
+                                    <th>{{ 'order_col'|trans('cms')|default('Order') }}</th>
+                                    <th class="text-end">{{ 'th_total'|trans('cms')|default('Total') }}</th>
+                                    <th class="text-end pe-4"></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for inv in inv_list %}
+                                    {% set i_curr = inv.currency|default(def_curr) %}
+                                    {% set oid = inv.order_id|default(0) %}
+                                    <tr>
+                                        <td class="ps-4 font-monospace fw-semibold">
+                                            {{ inv.invoice_number|e('html') }}
+                                            {% if inv.ksef_number|default('') != '' %}
+                                                <div class="extra-small shop-text-muted">
+                                                    KSeF: {{ inv.ksef_number|e('html') }}
+                                                </div>
+                                            {% endif %}
+                                        </td>
+                                        <td class="tabular-nums text-nowrap">{{ inv.issue_date|default('--') }}</td>
+                                        <td class="font-monospace">
+                                            {% if oid > 0 %}
+                                                <a href="{{ (acc_base ~ '/account/orders/' ~ oid)|e('html_attr') }}">
+                                                    {{- inv.order_number|default('#' ~ oid) -}}
+                                                </a>
+                                            {% else %}
+                                                --
+                                            {% endif %}
+                                        </td>
+                                        <td class="text-end fw-bold tabular-nums text-nowrap">
+                                            {{- inv.grand_total|default(0)|user_number(2) -}}
+                                            {%- if i_curr != '' %} {{ i_curr }}{% endif -%}
+                                        </td>
+                                        <td class="text-end pe-4 text-nowrap">
+                                            {% if oid > 0 %}
+                                                {{ ui.button('order_download_pdf'|trans('cms')|default('PDF'), {
+                                                    'variant': 'secondary',
+                                                    'size': 'sm',
+                                                    'href': acc_base ~ '/account/orders/' ~ oid ~ '/pdf',
+                                                    'icon': 'file-earmark-pdf'
+                                                }) }}
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {% if total_pages|default(1) > 1 %}
+                        <nav class="p-3 border-top shop-border-subtle d-flex justify-content-between align-items-center"
+                             aria-label="{{ ('account_invoices_title'|trans('cms')
+                                 |default('Invoices & Tax Documents'))|e('html_attr') }}">
+                            <span class="small shop-text-muted tabular-nums">
+                                {{ current_page|default(1) }} / {{ total_pages }}
+                            </span>
+                            <div class="d-flex gap-1">
+                                {% for p in 1..total_pages %}
+                                    <a href="{{ acc_base|e('html_attr') }}/account/invoices?page={{ p }}"
+                                       class="shop-btn shop-btn--sm {{ p == current_page|default(1)
+                                           ? 'shop-btn--primary' : 'shop-btn--ghost' }}">
+                                        {{- p -}}
+                                    </a>
+                                {% endfor %}
+                            </div>
+                        </nav>
+                    {% endif %}
+                {% endif %}
+            </section>
+        </div>
+    </div>
+</div>
+{% endblock %}

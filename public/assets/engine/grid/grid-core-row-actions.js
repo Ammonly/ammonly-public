@@ -270,7 +270,7 @@
                 fetchDate();
             } else {
                 const json = await res.json();
-                notifyToast('danger', json.error || __t("Failed to change status"));
+                notifyToast('danger', globalThis.AmmonlyApiClient.extractError(json, __t("Failed to change status")));
             }
         } catch {
             notifyToast('danger', __t("Network error while changing status"));
@@ -309,7 +309,10 @@
                 notifyToast('success', __t('Default record updated'));
                 fetchDate();
             } else {
-                notifyToast('danger', json?.error || json?.message || __t('Failed to set default record'));
+                notifyToast(
+                    'danger',
+                    globalThis.AmmonlyApiClient.extractError(json, __t('Failed to set default record'))
+                );
             }
         } catch {
             notifyToast('danger', __t('Network error while updating default record'));

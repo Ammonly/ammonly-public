@@ -49,15 +49,16 @@ final readonly class CmsInquiryWorkspacePayloadBuilder
         $rawSubject = trim((string) ($shopChat['subject'] ?? ''));
         $subject = mb_substr($rawSubject !== '' ? $rawSubject : ('Inquiry ' . $number), 0, 255);
         $normEmail = mb_strtolower(trim((string) ($shopChat['customer_email'] ?? '')));
-        $defaultSource = (string) ($meta['default_source'] ?? 'cms_pdp');
+        $defaultSource = self::normalizeWorkspaceInquirySource((string) ($meta['default_source'] ?? 'shop_pdp'));
         $defaultPriority = (string) ($meta['default_priority'] ?? 'medium');
-        $resolvedSource = $existingCrm['inquiry_source'] ?? ($shopChat['source'] ?? $defaultSource);
+        $rawSource = (string) ($existingCrm['inquiry_source'] ?? ($shopChat['source'] ?? $defaultSource));
+        $resolvedSource = self::normalizeWorkspaceInquirySource($rawSource, $defaultSource);
 
         return [
             'inquiry_number'       => (string) ($existingCrm['inquiry_number'] ?? $number),
             'subject'              => $subject,
             'inquiry_status'       => $this->mapShopStatusToCrm($shopChat, $existingCrm, $messages, $meta),
-            'inquiry_source'       => (string) $resolvedSource,
+            'inquiry_source'       => $resolvedSource,
             'inquiry_priority'     => (string) ($existingCrm['inquiry_priority'] ?? $defaultPriority),
             'contact_id'           => $crmEntityIds['contact_id'] ?? ($existingCrm['contact_id'] ?? null),
             'company_id'           => $crmEntityIds['company_id'] ?? ($existingCrm['company_id'] ?? null),
@@ -148,6 +149,17 @@ final readonly class CmsInquiryWorkspacePayloadBuilder
         }
 
         return $existingCrm !== null ? $crmStatus : $defaultNew;
+    }
+
+    public static function normalizeWorkspaceInquirySource(string $raw, string $fallback = 'shop_pdp'): string
+    {
+        return match (strtolower(trim($raw))) {
+            'shop_pdp', 'cms_pdp', 'pdp', 'product_chat'                       => 'shop_pdp',
+            'shop_portal', 'cms_portal', 'portal', 'customer_portal'           => 'shop_portal',
+            'shop_b2b_lead', 'cms_b2b_lead', 'b2b_lead', 'contact_form'        => 'shop_b2b_lead',
+            'manual', 'email', 'phone'                                         => strtolower(trim($raw)),
+            default                                                            => $fallback,
+        };
     }
 
     /** @param list<array<string, mixed>> $messages */

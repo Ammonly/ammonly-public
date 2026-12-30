@@ -1,0 +1,17 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% set is_labeled = variant|default('default') == 'labeled' %}
+{% set btn_cls = is_labeled
+    ? 'btn btn-sm btn-ghost-secondary gap-1'
+    : 'btn btn-icon btn-ghost-secondary rounded-circle' %}
+<button class="{{ btn_cls }} ammonly-plugin-sidebar-collapse"
+        type="button"
+        id="btn-toggle-main-sidebar"
+        data-bs-toggle="tooltip"
+        data-bs-placement="right"
+        title="{{ label|default('Collapse or expand sidebar') }}"
+        aria-label="{{ label|default('Collapse or expand sidebar') }}">
+    <i class="bi bi-layout-sidebar-inset fs-3 text-body" aria-hidden="true"></i>
+    {%- if is_labeled -%}
+        <span class="small fw-medium">{{ label|default('Collapse or expand sidebar') }}</span>
+    {%- endif -%}
+</button>

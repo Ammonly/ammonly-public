@@ -8,23 +8,19 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Exception;
+use PDO;
 use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Engine\Application\Dto\ConversionRequestDto;
-use App\Core\Engine\Application\Dto\ConversionResultDto;
+use App\Core\Engine\Application\Dto\{ConversionRequestDto, ConversionResultDto};
 use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Domain\Exception\PermissionDeniedException;
-use App\Core\Engine\Domain\Exception\RecordConversionException;
-use App\Core\Engine\Domain\Exception\RecordNotFoundException;
+use App\Core\Engine\Domain\Exception\{PermissionDeniedException, RecordConversionException, RecordNotFoundException};
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
-use App\Core\Engine\Infrastructure\Repository\SqlConversionMappingRepository;
-use App\Core\Engine\Infrastructure\Repository\SqlEngineBulkAndConversionRepository;
+use App\Core\Engine\Infrastructure\Repository\{SqlConversionMappingRepository, SqlEngineBulkAndConversionRepository};
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
-use Exception;
-use PDO;
 use Psr\Log\LoggerInterface;
 
 /**

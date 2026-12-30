@@ -175,6 +175,13 @@
                             </tbody>
                         </table>
                     </div>
+
+                    {% include 'cms/account/_pagination_bar.twig' with {
+                        'page_url_prefix': acc_base ~ '/account/inquiries',
+                        'current_page': current_page|default(1),
+                        'total_pages': total_pages|default(1),
+                        'aria_label': 'account_inquiries_title'|trans('cms')|default('My inquiries')
+                    } only %}
                 {% endif %}
             </section>
         </div>

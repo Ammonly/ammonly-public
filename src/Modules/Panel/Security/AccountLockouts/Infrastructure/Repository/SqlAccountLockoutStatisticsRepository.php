@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\FallbackPdoResolver;
+use App\Core\Engine\Domain\Model\SpecialAccess;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Panel\Security\AccountLockouts\Domain\Repository\AccountLockoutStatisticsRepositoryInterface;
@@ -73,7 +74,7 @@ final readonly class SqlAccountLockoutStatisticsRepository implements AccountLoc
                         ELSE 0
                     END), 0) AS unlocked_by_user_30d
                 FROM `{$lockoutTable}`
-                WHERE special_access = 1";
+                WHERE special_access = " . SpecialAccess::AVAILABLE;
 
         $row = [
             'active_lockouts'       => 0,
@@ -120,7 +121,7 @@ final readonly class SqlAccountLockoutStatisticsRepository implements AccountLoc
                     COALESCE(SUM(CASE WHEN lockout_type = 'ip_abuse' THEN 1 ELSE 0 END), 0) AS ip_abuse,
                     COALESCE(SUM(CASE WHEN lockout_type = 'manual_admin' THEN 1 ELSE 0 END), 0) AS manual_admin
                 FROM `{$lockoutTable}`
-                WHERE special_access = 1{$whereCutoff}
+                WHERE special_access = " . SpecialAccess::AVAILABLE . "{$whereCutoff}
                 GROUP BY day_bucket
                 ORDER BY day_bucket ASC
                 LIMIT 366";
@@ -175,7 +176,7 @@ final readonly class SqlAccountLockoutStatisticsRepository implements AccountLoc
                         ELSE 0
                     END), 0) AS expired_count
                 FROM `{$lockoutTable}`
-                WHERE special_access = 1{$whereCutoff}";
+                WHERE special_access = " . SpecialAccess::AVAILABLE . "{$whereCutoff}";
 
         $params = [':now_active' => $now, ':now_exp' => $now];
         if ($cutoffDate !== null && $cutoffDate !== '') {
@@ -273,7 +274,7 @@ final readonly class SqlAccountLockoutStatisticsRepository implements AccountLoc
                     COALESCE(u.special_access, 1) AS user_special_access
                 FROM `{$lockoutTable}` AS l
                 LEFT JOIN `{$usersTable}` AS u ON u.id = l.subject_id
-                WHERE l.special_access = 1
+                WHERE l.special_access = " . SpecialAccess::AVAILABLE . "
                   AND l.status = 'active'
                   AND (l.locked_until IS NULL OR l.locked_until > :now_active)
                 ORDER BY l.locked_at DESC

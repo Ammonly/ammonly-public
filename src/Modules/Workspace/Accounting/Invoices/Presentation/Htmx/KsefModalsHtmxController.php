@@ -86,6 +86,26 @@ final readonly class KsefModalsHtmxController
         return $this->htmlResponse($html, 200);
     }
 
+    /** GET /htmx/ksef/cost-import-modal?module=cost_invoices */
+    public function costInvoiceImportModal(ServerRequestInterface $request): ResponseInterface
+    {
+        $ctx = $this->resolveContext($request);
+        $canImport = $ctx->isAuthenticated()
+            && $this->permissionGuard !== null
+            && $this->permissionGuard->canAction($ctx, 'create', 'cost_invoices');
+        if (!$canImport) {
+            return $this->htmlResponse('', 403);
+        }
+
+        $html = $this->twig->render('engine/modals/modal_cost_invoice_import.twig', [
+            'module_name' => 'cost_invoices',
+            'max_batch_files' => 20,
+            'max_file_mb' => 10,
+        ]);
+
+        return $this->htmlResponse($html, 200);
+    }
+
     private function resolveContext(ServerRequestInterface $request): PermissionContext
     {
         $attr = $request->getAttribute('permission_context');

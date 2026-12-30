@@ -1,0 +1,175 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/record_360/_timeline_channels_bar.twig
+  @description Unified single-row 360° Timeline channel blocks bar replacing the former 3 separate rows.
+               Strict canonical channel order: All -> Notes -> Emails -> Calendar -> Documents -> Changes.
+#}
+{% types {
+    record_id: 'int|string',
+    counts: 'iterable',
+    tl_total: 'int',
+    unread_cnt: 'int',
+    sup_note: 'bool',
+    sup_mail: 'bool',
+    sup_cal: 'bool',
+    sup_doc: 'bool',
+    sup_audit: 'bool',
+    lbl_mark_read: 'string',
+    lbl_all_read: 'string'
+} %}
+{% set read_lbl = unread_cnt > 0 ? lbl_mark_read : lbl_all_read %}
+<div class="d-flex align-items-stretch gap-2">
+    <div class="engine-r360-channels-grid engine-r360-channels-grid--unified flex-grow-1 min-w-0"
+         data-r360-channels-strip="1"
+         role="toolbar"
+         aria-label="{{ 'r360_timeline_title'|trans('app')|default('Unified 360° Timeline')|e('html_attr') }}">
+
+        {# 0. All Activity #}
+        <button type="button"
+                class="engine-r360-channel-card active"
+                data-r360-timeline-filter="all"
+                data-r360-channel-filter="all"
+                aria-pressed="true">
+            <span class="engine-r360-kpi-icon bg-secondary-lt text-secondary" aria-hidden="true">
+                <i class="bi bi-layers"></i>
+            </span>
+            <span class="min-w-0 text-start">
+                <span class="d-block engine-r360-kpi-label text-body-secondary text-truncate">
+                    {{ 'r360_filter_all'|trans('app')|default('All') }}
+                </span>
+                <span class="d-inline-flex align-items-center gap-1">
+                    <span class="engine-r360-kpi-value fw-bold text-body"
+                          id="r360-ch-cnt-{{ record_id|e('html_attr') }}-all"
+                          data-r360-channel-count="all">{{ tl_total }}</span>
+                    <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle
+                                 rounded-pill font-monospace fs-xs{{ unread_cnt > 0 ? '' : ' d-none' }}"
+                          data-r360-role="timeline-unread-badge">
+                        +<span data-r360-role="timeline-unread-count">{{ unread_cnt }}</span>
+                    </span>
+                </span>
+            </span>
+        </button>
+
+        {# 1. Notes (Notatki) #}
+        {% if sup_note or counts.comment|default(0) > 0 %}
+            <button type="button"
+                    class="engine-r360-channel-card"
+                    data-r360-timeline-filter="comment"
+                    data-r360-channel-filter="comment"
+                    aria-pressed="false">
+                <span class="engine-r360-kpi-icon bg-primary-lt text-primary" aria-hidden="true">
+                    <i class="bi bi-chat-left-text"></i>
+                </span>
+                <span class="min-w-0 text-start">
+                    <span class="d-block engine-r360-kpi-label text-body-secondary text-truncate">
+                        {{ 'r360_filter_notes'|trans('app')|default('Notes') }}
+                    </span>
+                    <span class="engine-r360-kpi-value fw-bold text-body"
+                          id="r360-ch-cnt-{{ record_id|e('html_attr') }}-comment"
+                          data-r360-tab-count="comment"
+                          data-r360-channel-count="comment">{{ counts.comment|default(0) }}</span>
+                </span>
+            </button>
+        {% endif %}
+
+        {# 2. Emails (Maile) #}
+        {% if sup_mail or counts.email|default(0) > 0 %}
+            <button type="button"
+                    class="engine-r360-channel-card"
+                    data-r360-timeline-filter="email"
+                    data-r360-channel-filter="email"
+                    aria-pressed="false">
+                <span class="engine-r360-kpi-icon bg-azure-lt text-azure" aria-hidden="true">
+                    <i class="bi bi-envelope"></i>
+                </span>
+                <span class="min-w-0 text-start">
+                    <span class="d-block engine-r360-kpi-label text-body-secondary text-truncate">
+                        {{ 'r360_filter_emails'|trans('app')|default('Emails') }}
+                    </span>
+                    <span class="engine-r360-kpi-value fw-bold text-body"
+                          id="r360-ch-cnt-{{ record_id|e('html_attr') }}-email"
+                          data-r360-tab-count="email"
+                          data-r360-channel-count="email">{{ counts.email|default(0) }}</span>
+                </span>
+            </button>
+        {% endif %}
+
+        {# 3. Calendar (Kalendarz — unified, zero phone/task split) #}
+        {% if sup_cal or counts.calendar|default(0) > 0 %}
+            <button type="button"
+                    class="engine-r360-channel-card"
+                    data-r360-timeline-filter="calendar"
+                    data-r360-channel-filter="calendar"
+                    aria-pressed="false">
+                <span class="engine-r360-kpi-icon bg-warning-lt text-warning" aria-hidden="true">
+                    <i class="bi bi-calendar3"></i>
+                </span>
+                <span class="min-w-0 text-start">
+                    <span class="d-block engine-r360-kpi-label text-body-secondary text-truncate">
+                        {{ 'r360_filter_calendar'|trans('app')|default('Calendar') }}
+                    </span>
+                    <span class="engine-r360-kpi-value fw-bold text-body"
+                          id="r360-ch-cnt-{{ record_id|e('html_attr') }}-calendar"
+                          data-r360-tab-count="calendar"
+                          data-r360-channel-count="calendar">{{ counts.calendar|default(0) }}</span>
+                </span>
+            </button>
+        {% endif %}
+
+        {# 4. Documents (Dokumenty) #}
+        {% if sup_doc or counts.document|default(0) > 0 %}
+            <button type="button"
+                    class="engine-r360-channel-card"
+                    data-r360-timeline-filter="document"
+                    data-r360-channel-filter="document"
+                    aria-pressed="false">
+                <span class="engine-r360-kpi-icon bg-purple-lt text-purple" aria-hidden="true">
+                    <i class="bi bi-file-earmark-richtext"></i>
+                </span>
+                <span class="min-w-0 text-start">
+                    <span class="d-block engine-r360-kpi-label text-body-secondary text-truncate">
+                        {{ 'r360_filter_documents'|trans('app')|default('Documents') }}
+                    </span>
+                    <span class="engine-r360-kpi-value fw-bold text-body"
+                          id="r360-ch-cnt-{{ record_id|e('html_attr') }}-document"
+                          data-r360-tab-count="document"
+                          data-r360-channel-count="document">{{ counts.document|default(0) }}</span>
+                </span>
+            </button>
+        {% endif %}
+
+        {# 5. Changes (Zmiany) #}
+        {% if sup_audit or counts.audit|default(0) > 0 %}
+            <button type="button"
+                    class="engine-r360-channel-card"
+                    data-r360-timeline-filter="audit"
+                    data-r360-channel-filter="audit"
+                    aria-pressed="false">
+                <span class="engine-r360-kpi-icon bg-secondary-lt text-secondary" aria-hidden="true">
+                    <i class="bi bi-clock-history"></i>
+                </span>
+                <span class="min-w-0 text-start">
+                    <span class="d-block engine-r360-kpi-label text-body-secondary text-truncate">
+                        {{ 'r360_filter_audit'|trans('app')|default('Changes') }}
+                    </span>
+                    <span class="engine-r360-kpi-value fw-bold text-body"
+                          id="r360-ch-cnt-{{ record_id|e('html_attr') }}-audit"
+                          data-r360-tab-count="audit"
+                          data-r360-channel-count="audit">{{ counts.audit|default(0) }}</span>
+                </span>
+            </button>
+        {% endif %}
+    </div>
+
+    <button type="button"
+            class="btn btn-icon btn-sm align-self-center flex-shrink-0 {{ unread_cnt > 0
+                ? 'btn-outline-primary' : 'btn-ghost-secondary opacity-75' }}"
+            data-r360-action="mark-timeline-read"
+            data-label-unread="{{ lbl_mark_read|e('html_attr') }}"
+            data-label-read="{{ lbl_all_read|e('html_attr') }}"
+            title="{{ read_lbl|e('html_attr') }}"
+            aria-label="{{ read_lbl|e('html_attr') }}">
+        <i class="bi bi-check2-all" aria-hidden="true"></i>
+    </button>
+</div>

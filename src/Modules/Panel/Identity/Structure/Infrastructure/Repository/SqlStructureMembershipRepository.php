@@ -8,15 +8,16 @@ namespace App\Modules\Panel\Identity\Structure\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Exception;
+use InvalidArgumentException;
+use PDO;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Domain\Model\SpecialAccess;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Panel\Identity\Structure\Domain\Repository\StructureMembershipRepositoryInterface;
-use Exception;
-use InvalidArgumentException;
-use PDO;
 
 /**
  * SQL Implementation of Structure Membership Repository with PDO-scoped bounded LRU and APCu caches.
@@ -255,8 +256,9 @@ final class SqlStructureMembershipRepository implements StructureMembershipRepos
                            COALESCE(u.last_name, ''))), ''), u.username) AS full_name
                     FROM `{$userTable}` AS u
                     INNER JOIN `{$relTable}` AS rel ON rel.user_id = u.id
-                    WHERE rel.structure_id = :sid AND u.status = 'active' AND u.special_access = 1
-                    ORDER BY u.id ASC";
+                    WHERE rel.structure_id = :sid AND u.status = 'active'
+                      AND u.special_access = " . SpecialAccess::AVAILABLE . '
+                    ORDER BY u.id ASC';
             $stmt = $this->pdo->prepare($sql);
             $stmt->execute([':sid' => $structureId]);
             $result = $stmt->fetchAll(PDO::FETCH_ASSOC);

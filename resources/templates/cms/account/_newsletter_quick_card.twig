@@ -84,7 +84,7 @@
                         name="quick_subscribe_default"
                         value="1"
                         data-shop-newsletter-quick-sub="1"
-                        class="btn btn-sm btn-shop-primary rounded-pill px-4">
+                        class="shop-btn shop-btn--primary shop-btn--sm rounded-pill px-4">
                     <i class="bi bi-envelope-plus me-1" aria-hidden="true"></i>
                     <span>
                         {{- 'account_newsletter_quick_subscribe_btn'|trans('cms')
@@ -92,7 +92,7 @@
                     </span>
                 </button>
             {% endif %}
-            <button type="submit" class="btn btn-sm btn-outline-primary rounded-pill px-3">
+            <button type="submit" class="shop-btn shop-btn--secondary shop-btn--sm rounded-pill px-3">
                 <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>
                 <span>
                     {{- 'privacy_newsletter_save_btn'|trans('cms')|default('Save Category Preferences') -}}
@@ -103,7 +103,7 @@
                         name="unsubscribe_all"
                         value="1"
                         data-shop-newsletter-unsub-all="1"
-                        class="btn btn-sm btn-outline-danger rounded-pill px-3">
+                        class="shop-btn shop-btn--danger shop-btn--sm rounded-pill px-3">
                     <i class="bi bi-envelope-x me-1" aria-hidden="true"></i>
                     <span>
                         {{- 'privacy_newsletter_unsub_all_btn'|trans('cms')|default('Unsubscribe from All') -}}

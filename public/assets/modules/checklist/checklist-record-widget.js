@@ -17,7 +17,7 @@
             });
             if (msgs.length > 0) return msgs.join(" ");
         }
-        return String(json?.message || json?.error || t("Operation failed.", "Operation failed."));
+        return globalThis.AmmonlyApiClient.extractError(json, t("Operation failed.", "Operation failed."));
     }
 
     async function sendJsonRequest(url, method, payload) {

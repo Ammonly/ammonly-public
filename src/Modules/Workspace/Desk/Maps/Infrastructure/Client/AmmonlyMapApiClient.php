@@ -8,12 +8,11 @@ namespace App\Modules\Workspace\Desk\Maps\Infrastructure\Client;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Security\Http\SsrfGuard;
-use App\Modules\Workspace\Desk\Maps\Domain\Model\GeoPoint;
-use App\Modules\Workspace\Desk\Maps\Domain\Model\RouteResultDto;
-use App\Modules\Workspace\Desk\Maps\Domain\Repository\MapApiClientInterface;
 use Exception;
 use PDO;
+use App\Modules\Workspace\Desk\Maps\Domain\Model\{GeoPoint, RouteResultDto};
+use App\Core\Security\Http\SsrfGuard;
+use App\Modules\Workspace\Desk\Maps\Domain\Repository\MapApiClientInterface;
 
 /**
  * Ammonly Maps Engine HTTP Client Implementation.

@@ -8,9 +8,10 @@ namespace App\Modules\Workspace\Start\Users\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Audit\Domain\Model\{SecurityEventSeverity, SecurityEventType};
+use App\Modules\Workspace\Start\Users\Domain\Model\{AuthAttemptLog, AuthFailureReason};
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 use App\Core\Audit\Application\Service\SecurityAuditLoggerInterface;
-use App\Core\Audit\Domain\Model\SecurityEventSeverity;
-use App\Core\Audit\Domain\Model\SecurityEventType;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
 use App\Core\Security\Csrf\YiiSessionCsrfTokenManager;
 use App\Core\Security\Http\ClientIpResolver;
@@ -19,11 +20,6 @@ use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Workspace\Start\Users\Application\Identity\UserIdentity;
-use App\Modules\Workspace\Start\Users\Domain\Model\AuthAttemptLog;
-use App\Modules\Workspace\Start\Users\Domain\Model\AuthFailureReason;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Session\SessionInterface;
 use Yiisoft\User\CurrentUser;
 

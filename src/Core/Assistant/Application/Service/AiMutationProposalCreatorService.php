@@ -69,7 +69,9 @@ final readonly class AiMutationProposalCreatorService
         $module = strtolower(trim((string) ($mutation['module'] ?? '')));
         $method = strtoupper(trim((string) ($mutation['http_method'] ?? 'POST')));
         $payload = DefaultAiSchemaFactory::extractMergedPayload($mutation);
-        $mutation['payload'] = $payload;
+        $displayPayload = $payload;
+        unset($displayPayload[AiCostInvoiceChatInterceptorService::VERIFIED_META_KEY]);
+        $mutation['payload'] = $displayPayload;
 
         try {
             $targetTier = $this->policyGuard->assertOperationPermitted(
@@ -78,7 +80,7 @@ final readonly class AiMutationProposalCreatorService
                 $method,
                 $module,
                 isset($mutation['target_tier']) ? (string) $mutation['target_tier'] : null,
-                $payload
+                $displayPayload
             );
             $recordId = isset($mutation['record_id']) && (int) $mutation['record_id'] > 0
                 ? (int) $mutation['record_id']
@@ -88,7 +90,7 @@ final readonly class AiMutationProposalCreatorService
                 $module,
                 $method,
                 $recordId,
-                $payload
+                $displayPayload
             );
             $snapshotHash = $targetDiff['snapshot_hash'];
         } catch (AiCopilotException $denied) {
@@ -146,7 +148,7 @@ final readonly class AiMutationProposalCreatorService
             'changes'           => $targetDiff['changes'],
             'confirmation_mode' => $confirmMode,
             'summary'           => $summary,
-            'payload'           => $payload,
+            'payload'           => $displayPayload,
             'uitype_info'       => $enriched['uitype_info'],
             'warnings'          => $enriched['warnings'],
             'follow_ups'        => $enriched['follow_ups'],

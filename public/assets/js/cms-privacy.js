@@ -258,7 +258,8 @@
             syncFromSnapshot(data.privacy, { applyTheme: Boolean(cfg.applyTheme) });
             showStatus(t(okKey, okFallback), "success");
         } else {
-            showStatus(String(data?.error || t("privacy_save_error", "Unable to save privacy settings.")), "error");
+            const fallback = t("privacy_save_error", "Unable to save privacy settings.");
+            showStatus(globalThis.AmmonlyApiClient.extractError(data, fallback), "error");
         }
         return data;
     }

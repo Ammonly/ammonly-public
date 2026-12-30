@@ -157,7 +157,7 @@
                 body: JSON.stringify(spec.payload),
             });
             const json = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(json.error || json.message || `HTTP ${res.status}`);
+            if (!res.ok) throw new Error(globalThis.AmmonlyApiClient.extractError(json, `HTTP ${res.status}`));
             hideBootstrapModal("modal-grid-tab-editor");
             const createdId = json?.data?.id || idVal;
             if (!spec.isUpdate && createdId) {
@@ -186,7 +186,7 @@
             });
             const json = await res.json().catch(() => ({}));
             if (!res.ok) {
-                throw new Error(json.error || json.message || `HTTP ${res.status}`);
+                throw new Error(globalThis.AmmonlyApiClient.extractError(json, `HTTP ${res.status}`));
             }
             const moduleName = resolveActiveModuleName(triggerEl);
             const fallbackUrl = moduleName === "dashboard"
@@ -257,7 +257,7 @@
             });
             const json = await res.json().catch(() => ({}));
             if (!res.ok) {
-                throw new Error(json.error || json.message || `HTTP ${res.status}`);
+                throw new Error(globalThis.AmmonlyApiClient.extractError(json, `HTTP ${res.status}`));
             }
             hideBootstrapModal("modal-move-widget-tab");
             const activeMod = resolveActiveModuleName(null);

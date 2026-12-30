@@ -227,6 +227,8 @@ refresh_docker_tier_after_hotfix() {
             up -d --build "app_${tier}"
     fi
     docker exec ammonly_ingress nginx -s reload >/dev/null 2>&1 || true
+    docker image prune -f >/dev/null 2>&1 || true
+    docker builder prune -f --filter "until=168h" >/dev/null 2>&1 || true
 }
 
 if [ -n "$HOTFIX_TARGET" ]; then

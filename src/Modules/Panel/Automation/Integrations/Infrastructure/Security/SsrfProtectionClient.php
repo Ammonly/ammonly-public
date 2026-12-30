@@ -9,16 +9,19 @@ namespace App\Modules\Panel\Automation\Integrations\Infrastructure\Security;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Http\SsrfGuard;
+use App\Core\Security\Http\SsrfPinnedHttpClient;
 use App\Modules\Panel\Automation\Integrations\Domain\Exception\IntegrationNetworkException;
 use App\Shared\Http\SafeUriParser;
 use Closure;
 use InvalidArgumentException;
+use UnexpectedValueException;
 
 /**
- * OWASP ASVS v4.0.3 & NIST SP 800-53 compliant HTTP client with SSRF protection.
+ * OWASP ASVS v4.0.3 & NIST SP 800-53 compliant HTTP client adapter for Integrations.
  *
- * Delegates IPv4/IPv6 validation, transition-range filtering, and DNS-rebinding pinning
- * (`CURLOPT_RESOLVE`, `CURLOPT_FOLLOWLOCATION => false`, `CURLOPT_PROTOCOLS`) to `SsrfGuard`.
+ * Delegates all outbound cURL execution, DNS-rebinding IP pinning (`CURLOPT_RESOLVE`),
+ * TLS verification, CRLF header validation, and bounded response buffering to the central
+ * `SsrfPinnedHttpClient`, mapping transport failures to `IntegrationNetworkException`.
  */
 final class SsrfProtectionClient implements SsrfProtectionClientInterface
 {
@@ -60,7 +63,7 @@ final class SsrfProtectionClient implements SsrfProtectionClientInterface
     }
 
     /**
-     * Executes an outbound HTTP request with SSRF validation, DNS pinning, and strict timeout limits.
+     * Executes an outbound HTTP request via `SsrfPinnedHttpClient` with strict timeout limits.
      *
      * @param string                $url     Target API endpoint.
      * @param string                $method  HTTP method ('GET', 'POST', etc.).
@@ -79,61 +82,32 @@ final class SsrfProtectionClient implements SsrfProtectionClientInterface
         int $timeout = 3
     ): array {
         $this->assertAndResolveUrl($url);
-        $pinnedOptions = SsrfGuard::buildPinnedCurlOptions($url, false, $this->dnsResolver);
 
-        $ch = curl_init();
-        if ($ch === false) {
-            throw new IntegrationNetworkException('Failed to initialize cURL handle');
-        }
+        $upperMethod = strtoupper($method);
+        $effectiveBody = ($body !== null && $upperMethod !== 'GET') ? $body : null;
+        $client = new SsrfPinnedHttpClient(
+            allowPrivate: false,
+            timeoutSeconds: max(1, min($timeout, 10)),
+            maxResponseBytes: self::MAX_RESPONSE_BYTES,
+            dnsResolver: $this->dnsResolver,
+        );
 
-        $formattedHeaders = [];
-        foreach ($headers as $key => $val) {
-            $formattedHeaders[] = "{$key}: {$val}";
-        }
-
-        $responseBody = '';
-        $sizeExceeded = false;
-        curl_setopt_array($ch, $pinnedOptions + [
-            CURLOPT_URL            => $url,
-            CURLOPT_RETURNTRANSFER => false,
-            CURLOPT_CUSTOMREQUEST  => strtoupper($method),
-            CURLOPT_HTTPHEADER     => $formattedHeaders,
-            CURLOPT_TIMEOUT        => max(1, min($timeout, 10)),
-            CURLOPT_CONNECTTIMEOUT => 2,
-            CURLOPT_SSL_VERIFYPEER => true,
-            CURLOPT_SSL_VERIFYHOST => 2,
-            CURLOPT_WRITEFUNCTION  => static function (mixed $curl, string $chunk) use (
-                &$responseBody,
-                &$sizeExceeded
-            ): int {
-                $len = $curl !== false ? strlen($chunk) : 0;
-                if (strlen($responseBody) + $len > self::MAX_RESPONSE_BYTES) {
-                    $sizeExceeded = true;
-                    return 0;
-                }
-                $responseBody .= $chunk;
-                return $len;
-            },
-        ]);
-
-        if ($body !== null && strtoupper($method) !== 'GET') {
-            curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
-        }
-
-        $ok = curl_exec($ch);
-        $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $curlError = curl_error($ch);
-
-        if ($sizeExceeded) {
-            throw new IntegrationNetworkException('Integration API response exceeded maximum allowed size');
-        }
-        if ($ok === false) {
-            throw new IntegrationNetworkException("Integration API connection error: {$curlError}");
+        try {
+            $response = $client->request($upperMethod, $url, $headers, $effectiveBody);
+        } catch (UnexpectedValueException $e) {
+            if (str_contains($e->getMessage(), 'exceeded max size limit')) {
+                throw new IntegrationNetworkException(
+                    'Integration API response exceeded maximum allowed size',
+                    0,
+                    $e
+                );
+            }
+            throw new IntegrationNetworkException("Integration API connection error: {$e->getMessage()}", 0, $e);
         }
 
         return [
-            'status' => $httpCode,
-            'body'   => $responseBody,
+            'status' => $response['status'],
+            'body'   => $response['body'],
         ];
     }
 

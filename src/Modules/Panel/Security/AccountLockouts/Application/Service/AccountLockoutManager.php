@@ -8,20 +8,18 @@ namespace App\Modules\Panel\Security\AccountLockouts\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use DateTimeImmutable;
+use App\Modules\Panel\Security\AccountLockouts\Domain\Exception\{
+    InactiveAccountCannotBeUnlockedException, SecurityLockoutException, UnauthorizedUnlockException
+};
+use App\Modules\Panel\Security\AccountLockouts\Domain\Model\{AccountLockout, LockoutType};
+use App\Modules\Workspace\Start\Users\Domain\Model\{AuthAttemptLog, AuthFailureReason};
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Settings\Domain\Repository\SettingsRepositoryInterface;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Panel\Security\AccountLockouts\Domain\Exception\InactiveAccountCannotBeUnlockedException;
-use App\Modules\Panel\Security\AccountLockouts\Domain\Exception\SecurityLockoutException;
-use App\Modules\Panel\Security\AccountLockouts\Domain\Exception\UnauthorizedUnlockException;
-use App\Modules\Panel\Security\AccountLockouts\Domain\Model\AccountLockout;
-use App\Modules\Panel\Security\AccountLockouts\Domain\Model\LockoutType;
 use App\Modules\Panel\Security\AccountLockouts\Domain\Repository\AccountLockoutRepositoryInterface;
-use App\Modules\Workspace\Start\Users\Domain\Model\AuthAttemptLog;
-use App\Modules\Workspace\Start\Users\Domain\Model\AuthFailureReason;
 use App\Modules\Workspace\Start\Users\Domain\Repository\UserRepositoryInterface;
-use DateTimeImmutable;
 
 /** Coordinates adaptive lockout evaluation, threshold enforcement, and administrative unlocking. */
 final readonly class AccountLockoutManager

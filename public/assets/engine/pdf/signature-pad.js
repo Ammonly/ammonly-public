@@ -192,5 +192,4 @@
         initSignaturePads();
     }
     document.addEventListener?.("htmx:afterSwap", initSignaturePads);
-    document.body?.addEventListener?.("htmx:afterSwap", initSignaturePads);
 })();

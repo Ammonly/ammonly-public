@@ -8,16 +8,14 @@ namespace App\Core\Sync\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Sync\Domain\Repository\SyncAuditRepositoryInterface;
-use App\Core\Sync\Domain\Repository\SyncIdentityMapRepositoryInterface;
-use App\Core\Sync\Domain\Service\CmsReviewWorkspacePayloadBuilder;
-use App\Core\Sync\Infrastructure\Repository\SqlCmsCustomerSyncHelper;
-use App\Core\Sync\Infrastructure\Repository\SqlCmsReviewSyncRepository;
-use App\Core\Sync\Infrastructure\Repository\SqlCmsSalesSyncSchemaInspector;
-use App\Core\Sync\Infrastructure\Repository\SqlSyncAuditRepository;
-use App\Core\Sync\Infrastructure\Repository\SqlSyncIdentityMapRepository;
 use PDO;
 use PDOException;
+use App\Core\Sync\Domain\Repository\{SyncAuditRepositoryInterface, SyncIdentityMapRepositoryInterface};
+use App\Core\Sync\Domain\Service\CmsReviewWorkspacePayloadBuilder;
+use App\Core\Sync\Infrastructure\Repository\{
+    SqlCmsCustomerSyncHelper, SqlCmsReviewSyncRepository, SqlCmsSalesSyncSchemaInspector, SqlSyncAuditRepository,
+    SqlSyncIdentityMapRepository
+};
 
 /**
  * Bidirectional Storefront Product Reviews <-> CRM Marketing `#104 reviews` Synchronization Service.

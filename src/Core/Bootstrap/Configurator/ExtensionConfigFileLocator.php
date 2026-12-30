@@ -11,17 +11,24 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Tier\Domain\Service\TierRegistry;
 
 /**
- * Discovers extension configuration files (`di.php`, `routes.php`, `*ServiceProvider.php`) across
- * package-level and overlay module directories while enforcing symlink rejection, tier/profile scoping,
+ * Discovers extension and core configuration files (`di.php`, `routes.php`, `*ServiceProvider.php`) across
+ * package-level, module, and independent plugin directories while enforcing symlink rejection, tier scoping,
  * and deterministic `release` < `<slug>` < `custom` cascade ordering.
  *
  * @package App\Core\Bootstrap\Configurator
  */
 final readonly class ExtensionConfigFileLocator
 {
+    private const array CORE_CONFIG_SUBPATHS = [
+        '/src/Modules/*/*/*/Config/',
+        '/src/Modules/*/*/Config/',
+        '/src/Modules/*/Config/',
+        '/src/Plugins/*/*/Config/',
+    ];
+
     /**
-     * Collects package-level (`Config/<file>`, `overlay/Config/<file>`) and module-level config files across
-     * all discovered extensions in `release` -> `<slug>` -> `custom` precedence order, filtered by `$activeProfile`.
+     * Collects package-level (`Config/<file>`, `overlay/Config/<file>`), module-level, and plugin-level config files
+     * across all discovered extensions in `release` -> `<slug>` -> `custom` precedence order, filtered by profile.
      *
      * @return list<string>
      */
@@ -30,36 +37,115 @@ final readonly class ExtensionConfigFileLocator
         ?string $activeProfile,
         string $fileName,
     ): array {
+        $extDirs = ExtensionClassOverlayAutoloader::mergeOrderedExtensionDirs($basePath);
+        $apcuKey = self::buildExtensionApcuKey($basePath, $activeProfile, $fileName, $extDirs);
+        $cached = self::fetchApcuFileList($apcuKey);
+        if ($cached !== null) {
+            return $cached;
+        }
+
         $collected = [];
         $seen = [];
+        foreach ($extDirs as $extDir) {
+            self::appendAllowedCandidates(
+                self::collectSingleExtensionFiles($extDir, $fileName),
+                $activeProfile,
+                $seen,
+                $collected
+            );
+        }
+        self::appendAllowedCandidates(
+            self::collectTierModuleFiles($basePath, $activeProfile, $fileName),
+            $activeProfile,
+            $seen,
+            $collected
+        );
+        if ($apcuKey !== null) {
+            apcu_store($apcuKey, $collected, 300);
+        }
 
-        foreach (ExtensionClassOverlayAutoloader::mergeOrderedExtensionDirs($basePath) as $extDir) {
-            foreach (self::collectSingleExtensionFiles($extDir, $fileName) as $candidate) {
-                $norm = str_replace('\\', '/', $candidate);
-                if (isset($seen[$norm])) {
-                    continue;
-                }
-                if (!ModuleDiRegistry::isModuleAllowedForProfile(dirname($candidate), $activeProfile)) {
-                    continue;
-                }
+        return $collected;
+    }
+
+    /**
+     * @param list<string>        $candidates
+     * @param array<string, bool> $seen
+     * @param list<string>        $collected
+     */
+    private static function appendAllowedCandidates(
+        array $candidates,
+        ?string $activeProfile,
+        array &$seen,
+        array &$collected,
+    ): void {
+        foreach ($candidates as $candidate) {
+            $norm = str_replace('\\', '/', $candidate);
+            $allowed = !isset($seen[$norm])
+                && ModuleDiRegistry::isModuleAllowedForProfile(dirname($candidate), $activeProfile);
+            if ($allowed) {
                 $seen[$norm] = true;
                 $collected[] = $candidate;
             }
         }
+    }
 
-        foreach (self::collectTierModuleFiles($basePath, $activeProfile, $fileName) as $tierModFile) {
-            $norm = str_replace('\\', '/', $tierModFile);
-            if (isset($seen[$norm])) {
-                continue;
-            }
-            if (!ModuleDiRegistry::isModuleAllowedForProfile(dirname($tierModFile), $activeProfile)) {
-                continue;
-            }
-            $seen[$norm] = true;
-            $collected[] = $tierModFile;
+    /** @return list<string>|null */
+    private static function fetchApcuFileList(?string $apcuKey): ?array
+    {
+        if ($apcuKey === null) {
+            return null;
         }
+        $hit = false;
+        $cached = apcu_fetch($apcuKey, $hit);
 
-        return $collected;
+        /** @var list<string>|null */
+        return ($hit && is_array($cached)) ? $cached : null;
+    }
+
+    /** @param list<string> $extDirs */
+    private static function buildExtensionApcuKey(
+        string $basePath,
+        ?string $activeProfile,
+        string $fileName,
+        array $extDirs,
+    ): ?string {
+        $enabled = PHP_SAPI !== 'cli'
+            && function_exists('apcu_fetch')
+            && function_exists('apcu_store')
+            && (function_exists('apcu_enabled')
+                ? apcu_enabled()
+                : filter_var((string) ini_get('apc.enabled'), FILTER_VALIDATE_BOOLEAN));
+        if (!$enabled) {
+            return null;
+        }
+        $extRoot = rtrim(str_replace('\\', '/', $basePath), '/') . '/extensions';
+        $mtimes = [is_dir($extRoot) ? (int) filemtime($extRoot) : 0];
+        foreach ($extDirs as $dir) {
+            $mtimes[] = is_dir($dir) ? (int) filemtime($dir) : 0;
+        }
+        $raw = implode('|', [$basePath, (string) $activeProfile, $fileName, implode(',', $mtimes)]);
+
+        return 'ammonly:ext_cfg:v1:' . hash('sha256', $raw);
+    }
+
+    /**
+     * Collects core `src/Modules` and `src/Plugins` configuration files (`di.php`, `*ServiceProvider.php`).
+     *
+     * @return list<string>
+     */
+    public static function collectCoreConfigFiles(string $basePath, string $filenamePattern): array
+    {
+        $root = rtrim(str_replace('\\', '/', $basePath), '/');
+        $found = [];
+        foreach (self::CORE_CONFIG_SUBPATHS as $subPath) {
+            foreach (self::resolvePatternNonSymlinkFiles($root . $subPath . $filenamePattern) as $file) {
+                $found[$file] = true;
+            }
+        }
+        $files = array_keys($found);
+        natsort($files);
+
+        return array_values($files);
     }
 
     /**
@@ -91,10 +177,9 @@ final readonly class ExtensionConfigFileLocator
     {
         $found = [];
         foreach ($moduleRoots as $modRoot) {
-            if (is_link($modRoot)) {
-                continue;
+            if (!is_link($modRoot)) {
+                $found = [...$found, ...self::globNonSymlinkFiles($modRoot, $filenamePattern)];
             }
-            $found = [...$found, ...self::globNonSymlinkFiles($modRoot, $filenamePattern)];
         }
 
         return array_values(array_unique($found));
@@ -106,17 +191,9 @@ final readonly class ExtensionConfigFileLocator
     private static function globNonSymlinkFiles(string $modRoot, string $filenamePattern): array
     {
         $collected = [];
-        foreach ([
-            '/*/*/*/Config/' . $filenamePattern,
-            '/*/*/Config/' . $filenamePattern,
-            '/*/Config/' . $filenamePattern,
-        ] as $subPattern) {
-            $matches = glob($modRoot . $subPattern) ?: [];
-            natsort($matches);
-            foreach ($matches as $match) {
-                if (!is_link(dirname($match)) && !is_link($match) && is_file($match)) {
-                    $collected[] = $match;
-                }
+        foreach (['/*/*/*/Config/', '/*/*/Config/', '/*/Config/'] as $subPrefix) {
+            foreach (self::resolvePatternNonSymlinkFiles($modRoot . $subPrefix . $filenamePattern) as $match) {
+                $collected[] = $match;
             }
         }
 
@@ -134,12 +211,12 @@ final readonly class ExtensionConfigFileLocator
             $extDir . '/overlay/Modules/*/*/*/Config/' . $fileName,
             $extDir . '/overlay/Modules/*/*/Config/' . $fileName,
             $extDir . '/overlay/Modules/*/Config/' . $fileName,
-            $extDir . '/src/Modules/*/*/*/Config/' . $fileName,
-            $extDir . '/src/Modules/*/*/Config/' . $fileName,
-            $extDir . '/src/Modules/*/Config/' . $fileName,
+            ...(array_map(static fn(string $sub): string => $extDir . $sub . $fileName, self::CORE_CONFIG_SUBPATHS)),
             $extDir . '/Modules/*/*/*/Config/' . $fileName,
             $extDir . '/Modules/*/*/Config/' . $fileName,
             $extDir . '/Modules/*/Config/' . $fileName,
+            $extDir . '/overlay/Plugins/*/*/Config/' . $fileName,
+            $extDir . '/Plugins/*/*/Config/' . $fileName,
         ];
         $candidates = [];
         foreach ($patterns as $pattern) {

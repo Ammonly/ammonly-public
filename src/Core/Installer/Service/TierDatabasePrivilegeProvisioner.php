@@ -8,12 +8,12 @@ namespace App\Core\Installer\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Exception;
+use PDO;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Installer\InstallerException;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
-use Exception;
-use PDO;
 
 /**
  * Provisions least-privilege database access per application tier (`usr_panel`, `usr_workspace`, `usr_cms`)

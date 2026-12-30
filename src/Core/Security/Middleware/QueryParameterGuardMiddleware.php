@@ -8,17 +8,14 @@ namespace App\Core\Security\Middleware;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
+use Psr\Http\Server\{MiddlewareInterface, RequestHandlerInterface};
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Theme\Domain\Contract\UiPreferencesContract;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Infrastructure\Http\ApiJsonResponder;
 use Nyholm\Psr7\Factory\Psr17Factory;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
-use Psr\Http\Server\MiddlewareInterface;
-use Psr\Http\Server\RequestHandlerInterface;
 
 /**
  * Enterprise Layer-1 Query Parameter & Cookie Ingress Guard Middleware.

@@ -28,11 +28,21 @@ return [
     'has_kanban' => 1,
     'kanban_field_name' => 'invoice_status',
     'assets' => [
+        'supports_cost_invoice_import' => true,
         'supports_ksef_sync' => true,
         'supports_ksef_qr_scan' => true,
         'ksef_inbound_sync' => true,
-        'grid_scripts' => ['/assets/engine/ksef/ksef-modals.js'],
-        'detail_scripts' => ['/assets/engine/ksef/ksef-modals.js'],
+        'grid_scripts' => [
+            '/assets/engine/ksef/ksef-modals.js',
+            '/assets/engine/ksef/cost-invoice-import.js',
+        ],
+        'detail_scripts' => [
+            '/assets/engine/ksef/ksef-modals.js',
+            '/assets/engine/ksef/cost-invoice-import.js',
+        ],
+        'edit_scripts' => [
+            '/assets/engine/ksef/cost-invoice-import.js',
+        ],
     ],
     'prefix' => [
         'code' => 'CINV',

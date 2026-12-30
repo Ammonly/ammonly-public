@@ -14,6 +14,7 @@ use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Workspace\Accounting\Invoices\Application\Service\Fa3XmlParserService;
 use App\Modules\Workspace\Accounting\Invoices\Application\Service\Fa3XsdValidatorService;
 use App\Modules\Workspace\Accounting\Invoices\Infrastructure\Ksef\Security\KsefCryptographyService;
+use App\Shared\Domain\Validation\KsefNumberValidator;
 use PDO;
 
 /**
@@ -141,8 +142,28 @@ final class LocalMockKsefTransport implements KsefTransportInterface
                 => $this->handleSessionClose(rawurldecode($m[1])),
             $verb === 'GET' && preg_match('#^/v2/sessions/([^/]+)/upo/([^/]+)$#', $path, $m) === 1
                 => $this->buildUpoResponse(rawurldecode($m[1]), rawurldecode($m[2])),
+            $verb === 'GET' && preg_match('#^/v2/invoices/ksef/([^/]+)$#', $path, $m) === 1
+                => $this->handleGetInvoiceByKsefNumber(rawurldecode($m[1])),
             default => $this->respond(404, ['title' => 'Unknown KSeF v2 mock endpoint: ' . $path]),
         };
+    }
+
+    /** @return array{status: int, body: array<string, mixed>, duration_ms: int} */
+    private function handleGetInvoiceByKsefNumber(string $ksefNumber): array
+    {
+        $needle = strtoupper(trim($ksefNumber));
+        foreach ($this->storedInvoices as $item) {
+            $storedNo = strtoupper(trim((string) ($item['ksef_number'] ?? $item['ksefNumber'] ?? '')));
+            if ($storedNo !== '' && $storedNo === $needle) {
+                return $this->respond(200, [
+                    'ksefNumber' => (string) ($item['ksef_number'] ?? $ksefNumber),
+                    'fa3_xml' => (string) ($item['fa3_xml'] ?? ''),
+                    'invoiceXml' => (string) ($item['fa3_xml'] ?? ''),
+                ]);
+            }
+        }
+
+        return $this->respond(404, ['title' => 'Mock KSeF invoice not found: ' . $ksefNumber]);
     }
 
     /** @return array{status: int, body: array<string, mixed>, duration_ms: int} */
@@ -230,10 +251,8 @@ final class LocalMockKsefTransport implements KsefTransportInterface
         }
         $seq = $this->sequence++;
         $invRef = gmdate('Ymd') . '-MOCK-EE-' . str_pad((string) $seq, 6, '0', STR_PAD_LEFT);
-        $rndA = strtoupper(bin2hex(random_bytes(3)));
-        $rndB = strtoupper(bin2hex(random_bytes(3)));
-        $chk = strtoupper(substr(hash('sha256', $xml), 0, 2));
-        $ksefNo = sprintf('%s-%s-%s-%s-%s', $sellerNip, gmdate('Ymd'), $rndA, $rndB, $chk);
+        $techHex = strtoupper(bin2hex(random_bytes(6)));
+        $ksefNo = KsefNumberValidator::generate($sellerNip, gmdate('Ymd'), $techHex);
 
         $this->sessions[$sessionRef]['invoices'][$invRef] = ['ksefNumber' => $ksefNo];
         $this->registerMockInvoice(

@@ -8,13 +8,31 @@
  * @package Ammonly\Engine\Assets
  */
 
-/* Single-Line Filter Strip ("All" text + icon-only channel tabs) */
+/* Single-Line Filter Strip & Contextual Inline Quick-Composer (200-450px) */
 .engine-r360-tab-pills--nowrap {
     display: flex; flex-wrap: nowrap; align-items: center; overflow-x: auto; max-width: 100%;
     scrollbar-width: thin;
 }
 .engine-r360-tab-btn--icon { padding: 0.24rem 0.5rem; flex-shrink: 0; }
 .engine-r360-tl-action-modal { z-index: calc(var(--am-z-toast, 1080) + 5); }
+
+.engine-r360-inline-composer {
+    max-height: 460px; overflow-y: auto; padding: 0.6rem 0.75rem;
+    border-bottom: 1px solid var(--tblr-border-color);
+    background-color: var(--tblr-bg-surface-secondary);
+}
+.engine-r360-composer-textarea { min-height: 52px; max-height: 180px; resize: vertical; }
+.engine-r360-composer-dropzone {
+    display: flex; align-items: center; justify-content: center; gap: 0.5rem;
+    min-height: 60px; padding: 0.5rem 0.75rem; margin: 0; cursor: pointer;
+    border: 1.5px dashed var(--tblr-border-color); border-radius: 7px;
+    background-color: var(--tblr-bg-surface);
+    transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+.engine-r360-composer-dropzone:is(:hover, :focus-within, .is-dragover) {
+    border-color: var(--tblr-primary, #206bc4);
+    background-color: rgba(32, 107, 196, 0.05);
+}
 
 /* Full-Width Timeline Stream & Preview/Inline Category Badges */
 .engine-r360-timeline-feed { display: flex; flex-direction: column; gap: 0.45rem; }
@@ -126,6 +144,14 @@
 }
 
 /* Dark Mode Overrides */
+:is([data-bs-theme="dark"], .theme-dark) .engine-r360-inline-composer {
+    border-bottom-color: rgba(148, 163, 184, 0.2);
+    background-color: rgba(255, 255, 255, 0.03);
+}
+:is([data-bs-theme="dark"], .theme-dark) .engine-r360-composer-dropzone {
+    border-color: rgba(148, 163, 184, 0.3);
+    background-color: rgba(15, 23, 42, 0.35);
+}
 :is([data-bs-theme="dark"], .theme-dark) .engine-r360-tl-card--read {
     background-color: rgba(255, 255, 255, 0.025);
     border-color: rgba(255, 255, 255, 0.075);
@@ -181,6 +207,12 @@
 }
 
 /* WCAG High Contrast Overrides */
+:root[data-theme="wcag"] .engine-r360-inline-composer {
+    background-color: #ffffff; color: #000000; border-bottom: 2px solid #000000;
+}
+:root[data-theme="wcag"] .engine-r360-composer-dropzone {
+    background-color: #ffffff; color: #000000; border: 2px dashed #000000;
+}
 :root[data-theme="wcag"] :is(.engine-r360-tl-icon, .engine-r360-tl-inline-icon) {
     background-color: #ffffff; color: #000000; border: 2px solid #000000;
 }

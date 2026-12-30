@@ -146,7 +146,8 @@
         container.addEventListener("click", function (ev) {
             const target = ev.target instanceof Element ? ev.target.closest("[data-command]") : null;
             const cmd = target?.getAttribute("data-command");
-            if (cmd === "dirLtr" || cmd === "dirRtl") {
+            if ((cmd === "dirLtr" || cmd === "dirRtl") && !ev.__ammonlyComposeDirHandled) {
+                ev.__ammonlyComposeDirHandled = true;
                 ev.preventDefault();
                 applyParagraphDirection(editor, cmd === "dirRtl" ? "rtl" : "ltr");
             }

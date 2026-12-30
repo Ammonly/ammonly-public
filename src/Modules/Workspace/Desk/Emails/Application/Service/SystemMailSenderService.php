@@ -15,6 +15,7 @@ use App\Core\Security\Http\SsrfGuard;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Template\Application\Service\TemplateCompilerService;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Modules\Workspace\Desk\Emails\Application\Service\Security\EmailSpoofAndBidiGuard;
 use App\Modules\Workspace\Desk\Emails\Application\Service\Security\MailboxSecretCipher;
 use App\Modules\Workspace\Desk\Emails\Domain\Repository\MailInfrastructureProbeRepositoryInterface;
 use App\Modules\Workspace\Desk\Emails\Infrastructure\Repository\SqlMailInfrastructureProbeRepository;
@@ -96,9 +97,11 @@ final readonly class SystemMailSenderService implements SystemMailSenderServiceI
         ?string $textBody = null,
         array $headers = []
     ): bool {
-        if (filter_var($recipientEmail, FILTER_VALIDATE_EMAIL) === false) {
+        $normalizedRecipient = (new EmailSpoofAndBidiGuard())->validateTransportEmail($recipientEmail);
+        if ($normalizedRecipient === null) {
             throw new InvalidArgumentException(sprintf('Invalid recipient email address: "%s".', $recipientEmail));
         }
+        $recipientEmail = $normalizedRecipient;
 
         EmailHeaderSanitizer::assertSafeHeader($recipientEmail, 'recipient_email');
         EmailHeaderSanitizer::assertSafeHeader($recipientName, 'recipient_name');

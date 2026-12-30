@@ -1,0 +1,17 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+<section class="shop-pricing-matrix">
+    {% set is_net = effective_price_mode|default('gross') == 'net' %}
+    {% for p in plans %}
+        <article class="shop-card p-4">
+            <h3>{{ p.name }}</h3>
+            {% if p.is_custom_price %}
+                <strong>{{ p.custom_price_text }}</strong>
+            {% else %}
+                <strong data-price-gross="{{ p.price_gross_base }}"
+                        data-price-net="{{ p.price_net_base }}">
+                    {{- is_net ? p.formatted_net : p.formatted_gross -}}
+                </strong>
+            {% endif %}
+        </article>
+    {% endfor %}
+</section>

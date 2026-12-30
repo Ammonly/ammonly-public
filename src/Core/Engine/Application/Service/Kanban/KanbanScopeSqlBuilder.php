@@ -11,18 +11,19 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Dto\EngineViewScopeDto;
 use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
-use App\Core\Engine\Application\Query\Clause\Filter\{CoOwnerClauseBuilder, SecurityFilterClauseBuilder};
-use App\Core\Engine\Application\Security\{PermissionGuard, Support\CompanyIsolationKeyPolicy};
-use App\Core\Engine\Domain\{
-    Model\ModuleMetadata,
-    Model\PermissionContext,
-    Model\UiTypeId,
-    Policy\SecretUiTypePolicy,
-    Repository\EngineKanbanBoardRepositoryInterface,
-};
+use App\Core\Engine\Application\Query\Clause\Filter\CoOwnerClauseBuilder;
+use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Security\Support\CompanyIsolationKeyPolicy;
+use App\Core\Engine\Domain\Model\ModuleMetadata;
+use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Model\UiTypeId;
+use App\Core\Engine\Domain\Policy\SecretUiTypePolicy;
+use App\Core\Engine\Domain\Repository\EngineKanbanBoardRepositoryInterface;
 use App\Core\Engine\Infrastructure\Repository\SqlEngineKanbanBoardRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\Tier\{Application\Policy\TierAccessPolicy, Domain\Service\TierRegistry};
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 
 /** Builds tier-isolated SQL `WHERE` predicates, parent-record BOLA checks, and `group_by` validation for Kanban. */

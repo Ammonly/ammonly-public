@@ -8,7 +8,7 @@ namespace App\Modules\Panel\System\Menu\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Cms\Domain\Model\MenuPresentationParamsDto;
+use App\Core\Content\Domain\Model\MenuPresentationParamsDto;
 use App\Core\Engine\Application\Service\ContextualOrderingService;
 use App\Core\Engine\Application\Service\NestedSetTreeService;
 use App\Core\Engine\Domain\Model\PermissionContext;

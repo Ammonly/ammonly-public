@@ -8,26 +8,26 @@ namespace App\Modules\Workspace\Desk\Emails\Application\Service\Compose;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\{Application\Security\PermissionGuard, Domain\Model\PermissionContext};
+use App\Shared\Infrastructure\Filesystem\{SafeDirectory, SafeFile};
+use Exception;
+use InvalidArgumentException;
+use Psr\Http\Message\{ServerRequestInterface, UploadedFileInterface};
 use App\Core\Security\Sanitizer\{GlobalInputSanitizer, HtmlSanitizerService};
+use App\Modules\Panel\System\Pdf\Application\Service\{PdfExportAccessPolicy, PdfGeneratorServiceInterface};
+use App\Modules\Workspace\Desk\Emails\Domain\Repository\{
+    MailRepositoryInterface, MailTemplateRepositoryInterface, WebmailRecipientLookupRepositoryInterface
+};
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\Validation\FileValidatorService;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Template\Application\Service\TemplateVariableResolverInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Modules\Panel\System\Pdf\Domain\Repository\PdfTemplateRepositoryInterface;
 use App\Modules\Workspace\Desk\Documents\Application\Service\DocumentFileValidator;
 use App\Modules\Workspace\Desk\Emails\Application\Service\WebmailAuthServiceInterface;
 use App\Modules\Workspace\Desk\Emails\Domain\Model\UserMailbox;
-use App\Modules\Workspace\Desk\Emails\Domain\Repository\MailRepositoryInterface;
-use App\Modules\Workspace\Desk\Emails\Domain\Repository\MailTemplateRepositoryInterface;
-use App\Modules\Workspace\Desk\Emails\Domain\Repository\WebmailRecipientLookupRepositoryInterface;
-use App\Modules\Panel\System\Pdf\Application\Service\PdfExportAccessPolicy;
-use App\Modules\Panel\System\Pdf\Application\Service\PdfGeneratorServiceInterface;
-use App\Modules\Panel\System\Pdf\Domain\Repository\PdfTemplateRepositoryInterface;
-use App\Shared\Infrastructure\Filesystem\{SafeDirectory, SafeFile};
 use App\Shared\Utils\JsonArrayHelper;
-use Exception;
-use InvalidArgumentException;
-use Psr\Http\Message\{ServerRequestInterface, UploadedFileInterface};
 
 /** Handles staging, preloading, and persisting attachments for webmail compose. */
 readonly class WebmailAttachmentStagingService

@@ -302,10 +302,7 @@ final readonly class SieveVacationBlockCompiler
 
     private function normalizeAddress(string $mailboxEmail): string
     {
-        $norm = (new EmailSpoofAndBidiGuard())->normalizeAddressForTransport($mailboxEmail);
-        $candidate = $norm !== '' ? $norm : trim($mailboxEmail);
-
-        return filter_var($candidate, FILTER_VALIDATE_EMAIL, FILTER_FLAG_EMAIL_UNICODE) !== false ? $candidate : '';
+        return (new EmailSpoofAndBidiGuard())->validateTransportEmail($mailboxEmail) ?? '';
     }
 
     private function stripControlChars(string $value): string

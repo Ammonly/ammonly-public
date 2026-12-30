@@ -1,0 +1,46 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% if switcher_variant|default('default') == 'segmented_pills' %}
+    <div class="d-inline-flex align-items-center gap-1 ammonly-plugin-tier-pills"
+         role="group"
+         aria-label="Tier Switcher">
+        {% for tier in tier_items|default([]) %}
+            <button type="button"
+                    class="{{ tier.active ? 'btn btn-sm btn-primary active' : 'btn btn-sm btn-ghost-secondary' }}"
+                    data-switch-tier="{{ tier.value }}"
+                    data-tier-id="{{ tier.id }}"
+                    aria-pressed="{{ tier.active ? 'true' : 'false' }}">
+                <i class="{{ tier.icon }} me-1" aria-hidden="true"></i><span>{{ tier.label }}</span>
+            </button>
+        {% endfor %}
+    </div>
+{% elseif switcher_variant|default('default') == 'portal_launcher' %}
+    <nav class="d-inline-flex align-items-center gap-1 ammonly-plugin-tier-portals" aria-label="Tier Portals">
+        {% for tier in tier_items|default([]) %}
+            <a href="{{ tier.route }}"
+               class="{{ tier.active ? 'btn btn-sm btn-outline-primary active' : 'btn btn-sm btn-ghost-secondary' }}"
+               {{- tier.active ? ' aria-current="page"' : '' }}>
+                <i class="{{ tier.icon }} me-1" aria-hidden="true"></i><span>{{ tier.label }}</span>
+            </a>
+        {% endfor %}
+    </nav>
+{% else %}
+    {% set sel_cls = switcher_variant|default('default') == 'compact'
+        ? 'form-select form-select-sm w-auto'
+        : 'form-select form-select-sm sidebar-tier-select min-w-0' %}
+    <div class="sidebar-tier-switcher-wrap d-flex align-items-center gap-2 min-w-0">
+        <i class="{{ active_tier_icon|default('bi bi-layers') }} text-secondary flex-shrink-0 sidebar-tier-icon"
+           aria-hidden="true"></i>
+        <select id="sidebar-tier-switcher"
+                class="{{ sel_cls }}"
+                data-action="switch-admin-tier"
+                title="Tier"
+                aria-label="Tier">
+            {% for tier in tier_items|default([]) %}
+                <option value="{{ tier.value }}"
+                    {{- ' ' }}data-tier-id="{{ tier.id }}"
+                    {{- ' ' }}data-tier-prefix="{{ tier.prefix }}"
+                    {{- tier.active ? ' selected' : '' }}>{{ tier.label }}</option>
+            {% endfor %}
+        </select>
+    </div>
+{% endif %}

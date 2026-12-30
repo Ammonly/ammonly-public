@@ -8,13 +8,11 @@ namespace App\Core\ModuleBuilder\Domain\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\ModuleBuilder\Domain\Model\{
-    ModuleBasicInfoDto,
-    ModuleFieldDto,
-    ModuleFilterDto,
-    ModuleRelationDto,
-    ModuleSectionDto,
-};
+use App\Core\ModuleBuilder\Domain\Model\ModuleBasicInfoDto;
+use App\Core\ModuleBuilder\Domain\Model\ModuleFieldDto;
+use App\Core\ModuleBuilder\Domain\Model\ModuleFilterDto;
+use App\Core\ModuleBuilder\Domain\Model\ModuleRelationDto;
+use App\Core\ModuleBuilder\Domain\Model\ModuleSectionDto;
 
 /**
  * Persistence contract for module catalog rows, sections, fields, filters, and 1:M relation records.

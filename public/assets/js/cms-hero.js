@@ -164,44 +164,51 @@
             });
         });
     }
+    function bindHeroAnnouncementSlides(bar) {
+        if (bar.dataset?.announcementSlidesBound === "1") return;
+        const slides = Array.from(bar.querySelectorAll?.("[data-announcement-slide]") || []);
+        if (slides.length < 2) return;
+        if (bar.dataset) bar.dataset.announcementSlidesBound = "1";
+        let idx = 0;
+        const show = (next) => {
+            idx = ((next % slides.length) + slides.length) % slides.length;
+            slides.forEach((s, i) => { s.hidden = i !== idx; s.classList?.toggle("is-active", i === idx); });
+        };
+        bar.querySelector?.("[data-announcement-prev]")?.addEventListener("click", () => show(idx - 1));
+        bar.querySelector?.("[data-announcement-next]")?.addEventListener("click", () => show(idx + 1));
+        const rotateMs = Math.max(1500, Number.parseInt(bar.dataset?.rotateMs || "5000", 10) || 5000);
+        if (!isReducedMotionPreferred()) {
+            if (bar._announcementTimer) clearInterval(bar._announcementTimer);
+            bar._announcementTimer = setInterval(() => {
+                if (bar.isConnected === false) { clearInterval(bar._announcementTimer); return; }
+                show(idx + 1);
+            }, rotateMs);
+        }
+    }
     function initAnnouncementBars() {
         const doc = globalThis.document;
         if (!doc?.querySelectorAll) return;
+        if (typeof globalThis.AmmonlyShopHeaderV2?.bindAnnouncementBars === "function") {
+            globalThis.AmmonlyShopHeaderV2.bindAnnouncementBars(doc);
+            return;
+        }
         doc.querySelectorAll("[data-announcement-bar]").forEach((bar) => {
-            if (bar.dataset?.announcementBound === "1") return;
-            if (bar.dataset) bar.dataset.announcementBound = "1";
             const key = `ammonly_bar_dismissed_${bar.dataset?.announcementBar || "default"}`;
             try {
                 if (globalThis.sessionStorage?.getItem(key) === "1" || globalThis.localStorage?.getItem(key) === "1") {
                     bar.hidden = true; bar.classList?.add("d-none"); return;
                 }
             } catch (err) { globalThis.console?.debug?.("[shop-hero] storage read skipped", err); }
-            bar.querySelector?.("[data-announcement-dismiss]")?.addEventListener("click", () => {
-                bar.hidden = true; bar.classList?.add("d-none");
-                try { globalThis.sessionStorage?.setItem(key, "1"); } catch (err) {
-                    globalThis.console?.debug?.("[shop-hero] sessionStorage write skipped", err);
-                }
-                try { globalThis.localStorage?.setItem(key, "1"); } catch (err) {
-                    globalThis.console?.debug?.("[shop-hero] localStorage write skipped", err);
-                }
-            });
-            const slides = Array.from(bar.querySelectorAll?.("[data-announcement-slide]") || []);
-            if (slides.length < 2) return;
-            let idx = 0;
-            const show = (next) => {
-                idx = ((next % slides.length) + slides.length) % slides.length;
-                slides.forEach((s, i) => { s.hidden = i !== idx; s.classList?.toggle("is-active", i === idx); });
-            };
-            bar.querySelector?.("[data-announcement-prev]")?.addEventListener("click", () => show(idx - 1));
-            bar.querySelector?.("[data-announcement-next]")?.addEventListener("click", () => show(idx + 1));
-            const rotateMs = Math.max(1500, Number.parseInt(bar.dataset?.rotateMs || "5000", 10) || 5000);
-            if (!isReducedMotionPreferred()) {
-                if (bar._announcementTimer) clearInterval(bar._announcementTimer);
-                bar._announcementTimer = setInterval(() => {
-                    if (bar.isConnected === false) { clearInterval(bar._announcementTimer); return; }
-                    show(idx + 1);
-                }, rotateMs);
+            if (bar.dataset?.announcementDismissBound !== "1") {
+                if (bar.dataset) bar.dataset.announcementDismissBound = "1";
+                bar.querySelector?.("[data-announcement-dismiss]")?.addEventListener("click", () => {
+                    bar.hidden = true; bar.classList?.add("d-none");
+                    const logSkip = (e) => globalThis.console?.debug?.("[shop-hero] storage write skipped", e);
+                    try { globalThis.sessionStorage?.setItem(key, "1"); } catch (e) { logSkip(e); }
+                    try { globalThis.localStorage?.setItem(key, "1"); } catch (e) { logSkip(e); }
+                });
             }
+            bindHeroAnnouncementSlides(bar);
         });
     }
     function initCountdowns() {

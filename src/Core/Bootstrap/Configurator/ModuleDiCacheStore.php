@@ -23,11 +23,11 @@ final class ModuleDiCacheStore
     private const int JSON_MAX_DEPTH = 16;
 
     /** @var list<string> Allowed relative directory prefixes under base path for cached DI files. */
-    private const array ALLOWED_DI_PREFIXES = ['src/Modules/', 'extensions/'];
+    private const array ALLOWED_DI_PREFIXES = ['src/Modules/', 'src/Plugins/', 'extensions/'];
 
     /** Strict allowlist for cached ServiceProvider class names. */
     private const string ALLOWED_PROVIDER_REGEX =
-        '/\AApp\\\\(?:Modules|Custom|Extensions|Core)\\\\(?:[A-Za-z_]\w*\\\\)*[A-Za-z_]\w*ServiceProvider\z/';
+        '/\AApp\\\\(?:Modules|Plugins|Custom|Extensions|Core)\\\\(?:[A-Za-z_]\w*\\\\)*[A-Za-z_]\w*ServiceProvider\z/';
 
     public static function resolveCacheFile(string $basePath, string $profileSuffix): ?string
     {
@@ -74,20 +74,57 @@ final class ModuleDiCacheStore
      */
     public static function read(string $cacheFile, string $basePath): ?array
     {
-        $raw = ($cacheFile !== '' && !is_link($cacheFile) && is_file($cacheFile))
-            ? SafeDirectory::readFileQuietly($cacheFile)
-            : null;
-        $meta = ($raw !== null && $raw !== '') ? self::decodeJsonMeta($raw) : null;
-        if ($meta === null) {
+        if ($cacheFile === '' || is_link($cacheFile) || !is_file($cacheFile)) {
             return null;
         }
+        $apcuKey = self::buildApcuCacheKey($cacheFile, $basePath);
+        $cached = self::fetchFromApcu($apcuKey);
+        if ($cached !== null) {
+            return $cached;
+        }
 
-        $diFiles = self::validateDiFiles($meta['di_files'], $basePath);
-        $providers = self::validateProviders($meta['providers']);
-
-        return ($diFiles !== null && $providers !== null)
+        $raw = SafeDirectory::readFileQuietly($cacheFile);
+        $meta = ($raw !== null && $raw !== '') ? self::decodeJsonMeta($raw) : null;
+        $diFiles = $meta !== null ? self::validateDiFiles($meta['di_files'], $basePath) : null;
+        $providers = $meta !== null ? self::validateProviders($meta['providers']) : null;
+        $validated = ($diFiles !== null && $providers !== null)
             ? ['di_files' => $diFiles, 'providers' => $providers]
             : null;
+        if ($validated !== null && $apcuKey !== null) {
+            apcu_store($apcuKey, $validated, 300);
+        }
+
+        return $validated;
+    }
+
+    /** @return array{di_files: list<string>, providers: list<class-string>}|null */
+    private static function fetchFromApcu(?string $apcuKey): ?array
+    {
+        if ($apcuKey === null) {
+            return null;
+        }
+        $hit = false;
+        $cached = apcu_fetch($apcuKey, $hit);
+
+        /** @var array{di_files: list<string>, providers: list<class-string>}|null */
+        return ($hit && is_array($cached) && is_array($cached['di_files'] ?? null)) ? $cached : null;
+    }
+
+    private static function buildApcuCacheKey(string $cacheFile, string $basePath): ?string
+    {
+        $enabled = PHP_SAPI !== 'cli'
+            && function_exists('apcu_fetch')
+            && function_exists('apcu_store')
+            && (function_exists('apcu_enabled')
+                ? apcu_enabled()
+                : filter_var((string) ini_get('apc.enabled'), FILTER_VALIDATE_BOOLEAN));
+        if (!$enabled) {
+            return null;
+        }
+        $mtime = (int) (filemtime($cacheFile) ?: 0);
+        $fsize = (int) (filesize($cacheFile) ?: 0);
+
+        return 'ammonly:mod_di:v1:' . hash('sha256', $basePath . '|' . $cacheFile) . ':' . $mtime . ':' . $fsize;
     }
 
     /** @return array{di_files: array<mixed>, providers: array<mixed>}|null */

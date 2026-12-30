@@ -196,6 +196,7 @@ return [
     'RECORD SUMMARY' => 'RECORD SUMMARY',
     'Record Trigger' => 'Record Trigger',
     'Record widgets' => 'Record widgets',
+    'Record Details' => 'Record Details',
     'record_details' => 'Record Details',
     'record_list' => 'Records',
     'Recurrence end date' => 'Recurrence end date',

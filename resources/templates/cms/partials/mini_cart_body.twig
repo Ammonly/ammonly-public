@@ -238,12 +238,11 @@
                                         {{ csrf_field() }}
                                         <input type="hidden" name="product_id" value="{{ cs.id }}">
                                         <input type="hidden" name="quantity" value="1">
-                                        {% set add_cart_lbl = ('add_to_cart'|trans('cms')
-                                            |default('Add to cart'))|e('html_attr') %}
+                                        {% set add_cart_lbl = 'add_to_cart'|trans('cms')|default('Add to cart') %}
                                         <button type="submit"
                                                 class="shop-btn shop-btn--secondary shop-btn--sm shop-btn--icon"
-                                                title="{{ add_cart_lbl }}"
-                                                aria-label="{{ add_cart_lbl }}">
+                                                title="{{ add_cart_lbl|e('html_attr') }}"
+                                                aria-label="{{ add_cart_lbl|e('html_attr') }}">
                                             <i class="bi bi-plus-lg" aria-hidden="true"></i>
                                         </button>
                                     </form>

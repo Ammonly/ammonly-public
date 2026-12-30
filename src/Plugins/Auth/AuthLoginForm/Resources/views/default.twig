@@ -1,0 +1,10 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+<form action="{{ clean_base_path|default('') }}/login"
+      method="POST"
+      id="login-form"
+      class="ammonly-plugin-login-form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token|default('') }}">
+    <input type="text" id="input-email" name="email" class="form-control mb-2" required>
+    <input type="password" id="input-password" name="password" class="form-control mb-3" required>
+    <button type="submit" id="btn-login-submit" class="btn btn-primary w-100">Sign in</button>
+</form>

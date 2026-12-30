@@ -19,10 +19,7 @@ use PDO;
 
 /**
  * SQL Repository managing `{prefix}core_ephemeral_leases`, `{prefix}core_ephemeral_lease_records`,
- * and live session-table verification (`{prefix}mod_user_sessions` + `{prefix}logs_user_auth_records`)
- * on `On-Demand` tiers.
- *
- * @package App\Core\Sync\Vault\Infrastructure\Repository
+ * and live session-table verification on `On-Demand` tiers.
  */
 final readonly class SqlOnDemandLeaseRepository
 {
@@ -35,21 +32,10 @@ final readonly class SqlOnDemandLeaseRepository
         . 'r.`source_module`, r.`source_record_id`, r.`title`, r.`content_json`, '
         . 'r.`vault_relative_path`, r.`mime_type`, r.`file_size_bytes` FROM ';
 
-    public function __construct(
-        private PDO $pdo,
-    ) {
-    }
+    public function __construct(private PDO $pdo) {}
 
-    /**
-     * Verifies that `$actorId` exists, is active (`special_access = 1`), has a valid login record
-     * in `{prefix}logs_user_auth_records` when `$authLogId` is supplied, and does not have an ended
-     * row in `{prefix}mod_user_sessions`. Returns normalized email on success or `null` (fail-close).
-     */
     public function verifyActiveUserAndSession(
-        AppTier $tier,
-        int $actorId,
-        ?int $authLogId,
-        string $rawSessionId,
+        AppTier $tier, int $actorId, ?int $authLogId, string $rawSessionId,
     ): ?string {
         $email = $this->fetchActiveUserEmail($tier, $actorId);
         if ($email === null) {
@@ -345,5 +331,57 @@ final readonly class SqlOnDemandLeaseRepository
         $b[8] = chr((ord($b[8]) & 0x3f) | 0x80);
 
         return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($b), 4));
+    }
+
+    /**
+     * Issues a short-lived `ready` Grace-Window lease for a newly placed order on an `On-Demand` tier.
+     */
+    public function registerPostCheckoutGraceWindowLease(
+        AppTier $tier,
+        int $orderId,
+        string $orderNumber,
+        int $ttlSeconds,
+    ): void {
+        $leasesTable = $tier->coreTable('ephemeral_leases');
+        $recsTable = $tier->coreTable('ephemeral_lease_records');
+        $ordersTable = $tier->moduleTable('orders');
+        $ready = $orderId > 0
+            && SqlTableSchemaHelper::tableExists($this->pdo, $leasesTable)
+            && SqlTableSchemaHelper::tableExists($this->pdo, $recsTable)
+            && SqlTableSchemaHelper::tableExists($this->pdo, $ordersTable);
+        if (!$ready) {
+            return;
+        }
+
+        $leaseUuid = $this->generateUuidV4();
+        $expTs = time() + max(60, $ttlSeconds);
+        $nowMicro = gmdate(self::TS_MICRO);
+        $expMicro = gmdate(self::TS_MICRO, $expTs);
+        $expSec = gmdate('Y-m-d H:i:s', $expTs);
+        $qLeases = SqlIdentifierValidator::quote($leasesTable);
+        $qRecs = SqlIdentifierValidator::quote($recsTable);
+
+        $this->pdo->prepare(
+            "INSERT INTO {$qLeases} (`lease_uuid`, `principal_type`, `actor_id`, `grant_selector`, `grant_kind`, "
+            . '`session_id_hash`, `status`, `hydrated_at`, `expires_at`, `special_access`, `created_at`, `updated_at`) '
+            . "VALUES (:lu, 'dedicated_link', NULL, :gs, 'order_tracking', :sh, 'ready', :hyd, :exp, 1, :now, :now2)"
+        )->execute([
+            ':lu'  => $leaseUuid,
+            ':gs'  => mb_substr('grace:' . $orderId, 0, 32),
+            ':sh'  => hash('sha256', 'order_grace:' . $orderId . ':' . $orderNumber),
+            ':hyd' => $nowMicro, ':exp' => $expMicro, ':now' => $nowMicro, ':now2' => $nowMicro,
+        ]);
+        $this->pdo->prepare(
+            "INSERT INTO {$qRecs} (`lease_uuid`, `module_name`, `record_id`, `expires_at`, `created_at`) "
+            . "VALUES (:lu, 'orders', :rid, :exp, :now)"
+        )->execute([':lu' => $leaseUuid, ':rid' => $orderId, ':exp' => $expMicro, ':now' => $nowMicro]);
+
+        $ordCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $ordersTable);
+        if (isset($ordCols['is_ephemeral'], $ordCols['ephemeral_expires_at'])) {
+            $qOrders = SqlIdentifierValidator::quote($ordersTable);
+            $this->pdo->prepare(
+                "UPDATE {$qOrders} SET `is_ephemeral` = 1, `ephemeral_expires_at` = :exp WHERE `id` = :oid"
+            )->execute([':exp' => $expSec, ':oid' => $orderId]);
+        }
     }
 }

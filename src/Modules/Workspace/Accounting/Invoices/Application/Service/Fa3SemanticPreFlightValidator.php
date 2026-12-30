@@ -8,15 +8,12 @@ namespace App\Modules\Workspace\Accounting\Invoices\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Modules\Workspace\Accounting\Invoices\Domain\Enum\{BuyerEntityType, InvoiceKind, MarginProcedure};
+use Brick\Math\{BigDecimal, RoundingMode};
 use App\Core\Settings\Application\Service\DefaultCurrencyResolver;
-use App\Modules\Workspace\Accounting\Invoices\Domain\Enum\BuyerEntityType;
-use App\Modules\Workspace\Accounting\Invoices\Domain\Enum\InvoiceKind;
-use App\Modules\Workspace\Accounting\Invoices\Domain\Enum\MarginProcedure;
 use App\Modules\Workspace\Accounting\Invoices\Domain\Exception\InvoiceDomainException;
 use App\Modules\Workspace\Accounting\Invoices\Domain\Service\Fa3TaxCodeNormalizer;
 use App\Shared\Domain\Validation\TaxIdentifierValidator;
-use Brick\Math\BigDecimal;
-use Brick\Math\RoundingMode;
 
 /**
  * Validates statutory Polish VAT Act and KSeF FA(3) v1-0E semantic invariants prior to approval or XML emission.

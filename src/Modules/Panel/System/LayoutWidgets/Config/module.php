@@ -24,6 +24,12 @@ return [
     'pack' => 'System',
     'is_panel_managed' => true,
     'allowed_profiles' => ['panel'],
+    'assets' => [
+        'include_on_control_plane' => true,
+        'shell_scripts'            => [
+            '/assets/engine/record/layout-widget-position-helper.js',
+        ],
+    ],
     'menu' => [
         'parent' => 'group_navigation',
         'parent_label' => 'Navigation & Appearance',

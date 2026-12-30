@@ -17,7 +17,9 @@ use App\Core\Assistant\Application\Security\AiOutputAndPromptSanitizer;
 use App\Core\Assistant\Application\Security\AiSchemaPolicyGuard;
 use App\Core\Assistant\Application\Service\AiAdminManagementService;
 use App\Core\Assistant\Application\Service\AiChatOrchestratorService;
+use App\Core\Assistant\Application\Service\AiCostInvoiceChatInterceptorService;
 use App\Core\Assistant\Application\Service\AiFormPrefillResolverService;
+use App\Core\Assistant\Application\Service\AiMutationProposalCreatorService;
 use App\Core\Assistant\Application\Service\AiPreflightEnricherService;
 use App\Core\Assistant\Application\Service\AiProposalConfirmationService;
 use App\Core\Assistant\Application\Service\AiQuotaAndCircuitBreakerService;
@@ -42,6 +44,8 @@ use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Application\Service\TierTopologyService;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfileMfaPermissionRepositoryInterface;
+use App\Modules\Workspace\Accounting\CostInvoices\Application\Service\AiCostInvoiceDocumentExtractor;
+use App\Modules\Workspace\Accounting\CostInvoices\Application\Service\CostInvoiceIntakeOrchestrator;
 use Exception;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -94,39 +98,28 @@ final readonly class AiCopilotApiFactory
             $speechCtrl = new AiSpeechApiController($speechService, $factory);
             $profileRepo = $guard->getProfileRepository();
             $mfaRepo = $profileRepo instanceof ProfileMfaPermissionRepositoryInterface ? $profileRepo : null;
+            $proposalCreator = new AiMutationProposalCreatorService(
+                $policyGuard, $preflight, $sanitizer, $threadRepo, $auditLogger, $limits
+            );
+            $aiDocExtractor = new AiCostInvoiceDocumentExtractor(
+                $availabilityGate, $quotaService, $limits, new PinnedCurlJsonTransport(), auditLogger: $auditLogger
+            );
+            $invoiceInterceptor = new AiCostInvoiceChatInterceptorService(
+                new CostInvoiceIntakeOrchestrator($pdo, $guard, $aiDocExtractor),
+                $proposalCreator, $policyGuard, $sanitizer, $threadRepo, $auditLogger
+            );
 
             $orchestrator = new AiChatOrchestratorService(
-                availabilityGate: $availabilityGate,
-                policyGuard: $policyGuard,
-                contextCompiler: $compiler,
-                sanitizer: $sanitizer,
-                llmGateway: $llmGateway,
-                preflightService: $preflight,
-                threadRepo: $threadRepo,
-                auditLogger: $auditLogger,
-                apiClient: $client,
-                limitsConfig: $limits,
-                session: $session,
-                workspaceBuilder: $workspaceBuilder
+                $availabilityGate, $policyGuard, $compiler, $sanitizer, $llmGateway, $preflight,
+                $threadRepo, $auditLogger, $client, $limits, $session, $proposalCreator, null,
+                $workspaceBuilder, $invoiceInterceptor
             );
             $confirmationService = new AiProposalConfirmationService(
-                $pdo,
-                $threadRepo,
-                $availabilityGate,
-                $policyGuard,
-                $preflight,
-                $client,
-                $auditLogger,
-                $mfaRepo,
+                $pdo, $threadRepo, $availabilityGate, $policyGuard, $preflight, $client, $auditLogger, $mfaRepo,
                 $session
             );
             $adminService = new AiAdminManagementService(
-                $integRepo,
-                $threadRepo,
-                $auditLogger,
-                $llmGateway,
-                new TierAiUserProvisioner($pdo, $guard),
-                $compiler
+                $integRepo, $threadRepo, $auditLogger, $llmGateway, new TierAiUserProvisioner($pdo, $guard), $compiler
             );
 
             $activeNodeTier = (new TierPrefixResolver(pdo: $pdo))->resolveTier();

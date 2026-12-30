@@ -8,8 +8,7 @@ namespace App\Core\Updater\Security;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Updater\Contract\KeyRingInterface;
-use App\Core\Updater\Contract\PackageEnvelopeVerifierInterface;
+use App\Core\Updater\Contract\{KeyRingInterface, PackageEnvelopeVerifierInterface};
 use App\Core\Updater\Dto\KeyRingEntryDto;
 use App\Core\Updater\Exception\UpdaterException;
 use App\Core\Updater\Security\Algorithm\SignatureAlgorithmRegistry;

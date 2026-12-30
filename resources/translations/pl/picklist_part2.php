@@ -152,4 +152,10 @@ return [
     'Locker Size A' => 'Gabaryt A',
     'Locker Size B' => 'Gabaryt B',
     'Locker Size C' => 'Gabaryt C',
+    'Internal' => 'Wewnętrzny',
+    'internal' => 'Wewnętrzny',
+    'External' => 'Zewnętrzny',
+    'external' => 'Zewnętrzny',
+    'External Link' => 'Link',
+    'link' => 'Link',
 ];

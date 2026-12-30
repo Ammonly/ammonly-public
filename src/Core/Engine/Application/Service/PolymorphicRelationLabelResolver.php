@@ -8,17 +8,15 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Exception;
+use PDO;
+use App\Core\Engine\Domain\Model\{FieldMetadata, ModuleMetadata, PermissionContext};
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Transformer\PolymorphicRelationTransformer;
-use App\Core\Engine\Domain\Model\FieldMetadata;
-use App\Core\Engine\Domain\Model\ModuleMetadata;
-use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Tier\Domain\Service\TierRegistry;
-use Exception;
-use PDO;
 
 /**
  * Resolves and caches human-readable display labels for polymorphic relation references.

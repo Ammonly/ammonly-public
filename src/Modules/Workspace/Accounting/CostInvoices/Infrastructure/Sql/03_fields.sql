@@ -16,7 +16,7 @@ VALUES
 (72, 7201, 'invoice_status', 'cinv.invoice_status', 'Approval Status', 6001,
  1, 1, 1, 0, 0, 0, 40, 371, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'verification', NULL, 1, 1, 1),
 (72, 7201, 'acquisition_source', 'cinv.acquisition_source', 'Acquisition Source', 6001,
- 1, 1, 0, 0, 0, 0, 45, 385, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'manual', NULL, 1, 1, 1),
+ 1, 1, 0, 0, 0, 1, 45, 385, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'manual_upload', NULL, 1, 1, 1),
 (72, 7201, 'seller_nip', 'cinv.seller_nip', 'Supplier Tax ID (NIP)', 1001,
  1, 1, 1, 0, 0, 0, 50, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1, 1),
 (72, 7201, 'seller_name', 'cinv.seller_name', 'Supplier Name', 1001,
@@ -46,9 +46,9 @@ VALUES
 (72, 7201, 'cost_category', 'cinv.cost_category', 'Accounting Cost Category', 1001,
  1, 1, 0, 0, 0, 0, 90, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1, 1),
 (72, 7202, 'currency', 'cinv.currency', 'Currency', 1001,
- 1, 1, 0, 0, 0, 1, 10, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1, 1),
+ 1, 1, 0, 0, 0, 0, 10, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1, 1),
 (72, 7202, 'exchange_rate', 'cinv.exchange_rate', 'Exchange Rate', 2002,
- 1, 0, 0, 0, 0, 1, 15, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '1.000000', NULL, 1, 1, 1),
+ 1, 0, 0, 0, 0, 0, 15, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '1.000000', NULL, 1, 1, 1),
 (72, 7202, 'subtotal', 'cinv.subtotal', 'Total Net', 3001,
  1, 1, 0, 0, 0, 1, 20, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '0.00', NULL, 1, 1, 1),
 (72, 7202, 'tax_total', 'cinv.tax_total', 'Total VAT', 3001,
@@ -116,19 +116,31 @@ ON DUPLICATE KEY UPDATE
     `sort_order`        = VALUES(`sort_order`);
 
 UPDATE `t1_core_field_records`
+SET `hidden_views` = NULL
+WHERE `module_id` = 72
+  AND `field_key` IN ('currency', 'exchange_rate');
+
+UPDATE `t1_core_field_records`
 SET `hidden_views` = 'create,edit'
 WHERE `module_id` = 72
   AND `field_key` IN (
-      'internal_number', 'currency', 'exchange_rate', 'subtotal', 'tax_total', 'grand_total',
-      'paid_amount', 'remaining_amount', 'payment_status', 'payments', 'ksef_number', 'received_at'
+      'internal_number', 'acquisition_source', 'subtotal', 'tax_total', 'grand_total',
+      'paid_amount', 'remaining_amount', 'payment_status', 'payments',
+      'ksef_number', 'ksef_subject_role', 'received_at'
+  );
+
+UPDATE `t1_core_field_records`
+SET `hidden_views` = 'list'
+WHERE `module_id` = 72
+  AND `field_key` IN (
+      'supplier_bank_account_id', 'seller_iban', 'is_split_payment_p18a'
   );
 
 UPDATE `t1_core_field_records`
 SET `hidden_views` = 'list,detail,create,edit'
 WHERE `module_id` = 72
   AND `field_key` IN (
-      'acquisition_source', 'structure_id', 'company_id', 'corrected_cost_invoice_id', 'contract_id',
-      'supplier_bank_account_id', 'seller_iban', 'is_split_payment_p18a', 'ksef_subject_role', 'expected_xml_sha256'
+      'structure_id', 'company_id', 'corrected_cost_invoice_id', 'contract_id', 'expected_xml_sha256'
   );
 
 INSERT INTO `t2_core_line_item_field_records`

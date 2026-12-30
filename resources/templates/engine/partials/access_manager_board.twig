@@ -7,6 +7,12 @@
 #}
 {% set current_base = base_path|default('') %}
 {% set contextual_route = module.routeUrl|default('/system/access') %}
+{% set is_rec_view = record_view_mode|default(false) %}
+{% set bound_access_id = access_record_id|default(record_id|default(0)) %}
+{% set bound_access_row = access_record_row|default(record|default({})) %}
+{% set bound_access_name = bound_access_row.name|default(record_title|default('')) %}
+{% set available_tiers = admin_all_tiers() %}
+{% set active_admin_tier = admin_active_tier() %}
 {% if current_base and not (contextual_route starts with current_base) %}
     {% set route_suffix = contextual_route starts with '/' ? contextual_route : ('/' ~ contextual_route) %}
     {% set contextual_route = current_base ~ route_suffix %}
@@ -14,15 +20,19 @@
 {% set can_edit_access = can_action('edit', 'system_access') or can_tool('access') %}
 <article id="view-tree-container-{{ module.name|e('html_attr') }}"
          class="card shadow-sm border border-secondary-subtle engine-view-tree-card mb-3 {{
-             module.defaultView != 'tree' ? 'd-none' : '' }}"
+             (not is_rec_view and module.defaultView != 'tree') ? 'd-none' : '' }}"
          data-route-url="{{ contextual_route|e('html_attr') }}"
          data-can-edit="{{ can_edit_access ? '1' : '0' }}"
+         data-record-view-mode="{{ is_rec_view ? '1' : '0' }}"
+         data-record-id="{{ bound_access_id|e('html_attr') }}"
+         data-record-name="{{ bound_access_name|e('html_attr') }}"
          aria-label="{{ 'access_manager'|trans('access')|default('Data Access Management') }}">
 
-    {# 1. Header Toolbar with Access Definition Selector, Search & Actions #}
+    {# 1. Header Toolbar with Access Definition / Matrix Header, Tier Selector, Search & Actions #}
     <header class="card-header bg-body-tertiary py-2 px-3 border-bottom d-flex align-items-center
                    justify-content-between flex-wrap gap-2 engine-tree-toolbar">
         <div class="d-flex align-items-center gap-2 flex-wrap">
+            {% if not is_rec_view %}
             {# Access Definition Selector #}
             <div class="d-flex align-items-center gap-1 me-2">
                 <label for="access-manager-select"
@@ -38,6 +48,34 @@
                     </option>
                 </select>
             </div>
+            {% else %}
+            <div class="d-flex align-items-center gap-2 me-1">
+                <span class="small fw-semibold text-body d-inline-flex align-items-center gap-1 text-nowrap">
+                    <i class="bi bi-grid-3x3-gap-fill text-primary" aria-hidden="true"></i>
+                    <span>{{ 'access_level_matrix'|trans('access')|default('Access Level Matrix') }}</span>
+                </span>
+                {% if bound_access_row.code|default('') != '' %}
+                    <span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle
+                                 font-monospace">
+                        {{ bound_access_row.code|e('html') }}
+                    </span>
+                {% endif %}
+            </div>
+            {% endif %}
+
+            {% if available_tiers|length > 1 %}
+            <select id="access-manager-tier-filter"
+                    class="form-select form-select-sm w-auto fw-medium shadow-none"
+                    aria-label="{{ 'tier_selection'|trans('access')|default('Tier selection') }}">
+                {% for tier_opt in available_tiers %}
+                    <option value="{{ tier_opt.tierId() }}"
+                            data-tier-code="{{ tier_opt.value|e('html_attr') }}"
+                            {% if tier_opt == active_admin_tier %}selected{% endif %}>
+                        {{ ('tier_' ~ tier_opt.value)|trans('app')|default(tier_opt.displayName()) }}
+                    </option>
+                {% endfor %}
+            </select>
+            {% endif %}
 
             <div class="vr mx-1 d-none d-md-block"></div>
 
@@ -61,11 +99,13 @@
                 <option value="all">{{ 'all_module_types'|trans('access')|default('All Module Types') }}</option>
                 <option value="crud">{{ 'crud_modules'|trans('access')|default('CRUD Modules') }}</option>
                 <option value="dynamic">{{ 'dynamic_modules'|trans('access')|default('Dynamic Modules') }}</option>
+                <option value="log">{{ 'audit_logs'|trans('access')|default('Event Logs (Audit)') }}</option>
             </select>
         </div>
 
         {# Header Actions (Details, Recompile & Refresh) #}
         <div class="d-flex align-items-center gap-1">
+            {% if not is_rec_view %}
             <a href="{{ contextual_route|e('html_attr') }}"
                id="btn-access-open-record"
                class="btn btn-sm btn-outline-primary d-none align-items-center gap-1 shadow-none"
@@ -76,6 +116,7 @@
                     {{ 'details'|trans('action')|default('Details') }}
                 </span>
             </a>
+            {% endif %}
             {% if can_edit_access %}
             <button type="button"
                     id="btn-access-recompile"

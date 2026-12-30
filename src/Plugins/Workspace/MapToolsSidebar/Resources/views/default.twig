@@ -1,0 +1,11 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% set side_key = side|default('right') %}
+<section class="ammonly-map-sidebar ammonly-map-sidebar--plugin ammonly-map-sidebar--{{ side_key }}"
+         id="ammonly-map-sidebar"
+         data-map-sidebar-side="{{ side_key }}"
+         aria-label="{{ title|default('Map Tools & Navigation') }}">
+    <div class="ammonly-map-sidebar__header">
+        <span class="fw-semibold">{{ title|default('Map Tools & Navigation') }}</span>
+    </div>
+    <div class="ammonly-map-sidebar__content"></div>
+</section>

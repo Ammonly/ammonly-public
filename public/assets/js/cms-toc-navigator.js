@@ -39,6 +39,10 @@
     }
 
     function initContextualBackLinks(root) {
+        if (typeof globalThis.AmmonlyShopStorefrontUi?.initContextualBackLinks === "function") {
+            globalThis.AmmonlyShopStorefrontUi.initContextualBackLinks(root);
+            return;
+        }
         const links = root.querySelectorAll('a[data-cms-back="1"]');
         for (const link of links) {
             if (link.dataset.cmsBackBound === "1") continue;

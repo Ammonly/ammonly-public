@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS `t2_mod_document_folders_records` (
 CREATE TABLE IF NOT EXISTS `t2_mod_documents_records` (
   `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
   `document_name` varchar(255) NOT NULL,
-  `document_type` varchar(64) NOT NULL DEFAULT 'document',
+  `document_type` varchar(64) NOT NULL DEFAULT 'internal',
   `document_status` varchar(64) NOT NULL DEFAULT 'draft',
   `folder_id` int(10) unsigned DEFAULT NULL,
   `expiry_date` date DEFAULT NULL,

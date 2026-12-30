@@ -8,25 +8,28 @@ namespace App\Core\Bootstrap;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Api\Infrastructure\Repository\SqlApiKeyRepository;
-use App\Core\Audit\Presentation\Middleware\GuestActivityAuditMiddleware;
+use PDO;
+use Psr\Http\Message\{ResponseInterface, ServerRequestInterface};
+use Psr\Http\Server\{MiddlewareInterface, RequestHandlerInterface};
 use App\Core\Bootstrap\Configurator\{
-    ApplicationContainerBuilder, BootstrapRouteDispatcher, CoreEnvironmentInitializer, HttpMiddlewarePipelineFactory,
-    RouteDispatcherOptionsBuilder, SecuritySubsystemInitializer, SessionSecurityValidator,
+    ApplicationContainerBuilder, BootstrapRouteDispatcher, CoreEnvironmentInitializer,
+    HttpMiddlewarePipelineFactory, RouteDispatcherOptionsBuilder, SecuritySubsystemInitializer,
+    SessionSecurityValidator
 };
 use App\Core\Bootstrap\Provider\{
     CommerceBootstrapProvider, CoreFeaturesBootstrapProvider, CoreServicesBootstrapProvider,
-    DashboardBootstrapProvider, EngineComponentsBootstrapProvider, ImpersonationBootstrapProvider,
+    DashboardBootstrapProvider, EngineComponentsBootstrapProvider, ImpersonationBootstrapProvider
 };
+use App\Core\Security\Middleware\{
+    GlobalAuthenticationMiddleware, InputSanitizerMiddleware, QueryParameterGuardMiddleware,
+    SecurityHeadersMiddleware, SessionSecurityMiddleware
+};
+use App\Core\Api\Infrastructure\Repository\SqlApiKeyRepository;
+use App\Core\Audit\Presentation\Middleware\GuestActivityAuditMiddleware;
 use App\Core\Diagnostics\ServerTimingMiddleware;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Presentation\Api\CentralEngineApiController;
 use App\Core\Format\Application\Service\UserNumberFormatService;
-use App\Core\Security\Middleware\GlobalAuthenticationMiddleware;
-use App\Core\Security\Middleware\InputSanitizerMiddleware;
-use App\Core\Security\Middleware\QueryParameterGuardMiddleware;
-use App\Core\Security\Middleware\SecurityHeadersMiddleware;
-use App\Core\Security\Middleware\SessionSecurityMiddleware;
 use App\Core\Template\Application\Service\HtmlMinifierService;
 use App\Core\Template\Presentation\Middleware\HtmlMinifierMiddleware;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -38,12 +41,7 @@ use App\Modules\Panel\Server\Debugging\Domain\Service\Contract\TierDebugConfigur
 use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserRepository;
 use App\Shared\Http\ActiveHttpRequestContext;
 use Nyholm\Psr7\Factory\Psr17Factory;
-use PDO;
 use Psr\Container\ContainerInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
-use Psr\Http\Server\MiddlewareInterface;
-use Psr\Http\Server\RequestHandlerInterface;
 use Yiisoft\Session\SessionInterface;
 use Yiisoft\User\CurrentUser;
 

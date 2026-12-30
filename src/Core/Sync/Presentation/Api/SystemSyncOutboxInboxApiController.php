@@ -8,24 +8,21 @@ namespace App\Core\Sync\Presentation\Api;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Api\Domain\Model\ApiKey;
-use App\Core\Api\Domain\Model\ApiPlane;
+use DomainException;
+use App\Core\Api\Domain\Model\{ApiKey, ApiPlane};
+use App\Core\Sync\Application\DTO\{
+    CommerceSystemSyncDto, MailServerSystemSyncDto, NewsletterSystemSyncDto, SyncHubBatchPayloadDto,
+    SyncHubPayloadDto, SyncOutboxAckDto
+};
+use App\Core\Sync\Application\Service\{
+    CommerceSystemSyncEndpointService, LocalTierSyncOutboxInboxService, NewsletterSystemSyncEndpointService,
+    PanelMailServerSyncService
+};
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 use App\Core\Api\Presentation\Controller\AbstractTierApiController;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use DomainException;
-use App\Core\Sync\Application\DTO\MailServerSystemSyncDto;
-use App\Core\Sync\Application\DTO\NewsletterSystemSyncDto;
-use App\Core\Sync\Application\DTO\SyncHubBatchPayloadDto;
-use App\Core\Sync\Application\DTO\SyncHubPayloadDto;
-use App\Core\Sync\Application\DTO\SyncOutboxAckDto;
-use App\Core\Sync\Application\Service\LocalTierSyncOutboxInboxService;
-use App\Core\Sync\Application\Service\NewsletterSystemSyncEndpointService;
-use App\Core\Sync\Application\Service\PanelMailServerSyncService;
 use App\Core\Tier\Domain\Model\AppTier;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
 
 /**
  * System-Plane REST API Controller for One-Way Panel Hub Synchronization:
@@ -50,6 +47,7 @@ final readonly class SystemSyncOutboxInboxApiController extends AbstractTierApiC
         ?PermissionGuard $permissionGuard = null,
         private ?PanelMailServerSyncService $mailServerSyncService = null,
         private ?NewsletterSystemSyncEndpointService $newsletterSyncApiService = null,
+        private ?CommerceSystemSyncEndpointService $commerceSyncApiService = null,
     ) {
         parent::__construct($responseFactory, $permissionGuard);
     }
@@ -174,55 +172,77 @@ final readonly class SystemSyncOutboxInboxApiController extends AbstractTierApiC
 
     public function pullNewsletter(ServerRequestInterface $request): ResponseInterface
     {
-        $denied = $this->authorizeAndVerifyNewsletterTier($request, $tier);
-        if ($denied !== null || $tier === null || $this->newsletterSyncApiService === null) {
-            return $denied ?? $this->jsonError($this->responseFactory, 'Newsletter sync unavailable.', 503);
-        }
-
-        return $this->jsonSuccess(
-            $this->responseFactory,
-            $this->newsletterSyncApiService->handlePullQuery($tier, $request->getQueryParams())
-        );
+        $denied = $this->authorizeWorkloadSyncEndpoint($request, $tier, $this->newsletterSyncApiService, 'newsletter');
+        return ($denied !== null || $tier === null || $this->newsletterSyncApiService === null)
+            ? ($denied ?? $this->jsonError($this->responseFactory, 'Newsletter sync unavailable.', 503))
+            : $this->jsonSuccess(
+                $this->responseFactory,
+                $this->newsletterSyncApiService->handlePullQuery($tier, $request->getQueryParams())
+            );
     }
 
     public function syncNewsletter(ServerRequestInterface $request): ResponseInterface
     {
-        $denied = $this->authorizeAndVerifyNewsletterTier($request, $tier);
+        $denied = $this->authorizeWorkloadSyncEndpoint($request, $tier, $this->newsletterSyncApiService, 'newsletter');
         if ($denied !== null || $tier === null || $this->newsletterSyncApiService === null) {
             return $denied ?? $this->jsonError($this->responseFactory, 'Newsletter sync unavailable.', 503);
         }
-
         $val = $this->validateDto($request, NewsletterSystemSyncDto::class);
         if (!$val->isValid || !$val->dto instanceof NewsletterSystemSyncDto || !$val->dto->hasValidPayload()) {
             return $val->errors !== []
                 ? $this->jsonValidation($this->responseFactory, $val->errors)
                 : $this->jsonError($this->responseFactory, 'Invalid newsletter sync payload.', 422);
         }
-
         return $this->jsonSuccess(
             $this->responseFactory,
             $this->newsletterSyncApiService->handleInboundMutation($tier, $val->dto)
         );
     }
 
-    private function authorizeAndVerifyNewsletterTier(
-        ServerRequestInterface $request,
-        ?AppTier &$tier,
+    public function pullCommerce(ServerRequestInterface $request): ResponseInterface
+    {
+        $denied = $this->authorizeWorkloadSyncEndpoint($request, $tier, $this->commerceSyncApiService, 'commerce');
+        return ($denied !== null || $tier === null || $this->commerceSyncApiService === null)
+            ? ($denied ?? $this->jsonError($this->responseFactory, 'Commerce sync unavailable.', 503))
+            : $this->jsonSuccess(
+                $this->responseFactory,
+                $this->commerceSyncApiService->handlePullQuery($tier, $request->getQueryParams())
+            );
+    }
+
+    public function syncCommerce(ServerRequestInterface $request): ResponseInterface
+    {
+        $denied = $this->authorizeWorkloadSyncEndpoint($request, $tier, $this->commerceSyncApiService, 'commerce');
+        if ($denied !== null || $tier === null || $this->commerceSyncApiService === null) {
+            return $denied ?? $this->jsonError($this->responseFactory, 'Commerce sync unavailable.', 503);
+        }
+        $val = $this->validateDto($request, CommerceSystemSyncDto::class);
+        if (!$val->isValid || !$val->dto instanceof CommerceSystemSyncDto || !$val->dto->hasValidPayload()) {
+            return $val->errors !== []
+                ? $this->jsonValidation($this->responseFactory, $val->errors)
+                : $this->jsonError($this->responseFactory, 'Invalid commerce sync payload.', 422);
+        }
+        return $this->jsonSuccess(
+            $this->responseFactory,
+            $this->commerceSyncApiService->handleInboundMutation($tier, $val->dto)
+        );
+    }
+
+    private function authorizeWorkloadSyncEndpoint(
+        ServerRequestInterface $request, ?AppTier &$tier, ?object $service, string $domain,
     ): ?ResponseInterface {
         $denied = $this->authorizeAndResolveTier($request, $tier);
         if ($denied !== null || $tier === null) {
             return $denied ?? $this->jsonError($this->responseFactory, self::ERR_MISSING_TIER, 403);
         }
-        if (
-            !$tier->hasCapability('workspace')
-            && !$tier->hasCapability('cms')
-            && !$tier->descriptor()->exposesGuestPlane()
-        ) {
-            return $this->jsonError($this->responseFactory, 'Forbidden: Invalid target tier for newsletter.', 403);
+        $validTier = $tier->hasCapability('workspace')
+            || $tier->hasCapability('cms')
+            || $tier->descriptor()->exposesGuestPlane();
+        if (!$validTier) {
+            return $this->jsonError($this->responseFactory, "Forbidden: Invalid target tier for {$domain}.", 403);
         }
-
-        return $this->newsletterSyncApiService === null
-            ? $this->jsonError($this->responseFactory, 'Newsletter sync service unavailable.', 503)
+        return $service === null
+            ? $this->jsonError($this->responseFactory, ucfirst($domain) . ' sync service unavailable.', 503)
             : null;
     }
 
@@ -292,34 +312,25 @@ final readonly class SystemSyncOutboxInboxApiController extends AbstractTierApiC
         if (!$val->isValid || !$val->dto instanceof SyncOutboxAckDto) {
             return [[], [], $this->jsonValidation($this->responseFactory, $val->errors)];
         }
-
         $acked = $val->dto->validatedAckedUuids();
         $failed = $val->dto->validatedFailedMap();
-
+        $errMsg = 'acked_uuids and failed keys must be valid RFC 4122 UUIDs.';
         return ($acked === null || $failed === null)
-            ? [[], [], $this->jsonError(
-                $this->responseFactory,
-                'acked_uuids and failed keys must be valid RFC 4122 UUIDs.',
-                422
-            )]
+            ? [[], [], $this->jsonError($this->responseFactory, $errMsg, 422)]
             : [$acked, $failed, null];
     }
 
     private function authorizeAndResolveTier(ServerRequestInterface $request, ?AppTier &$tier): ?ResponseInterface
     {
         $tier = null;
-        $authFailure = $this->authorizeSystemSyncPlane($request);
-        if ($authFailure !== null) {
+        if (($authFailure = $this->authorizeSystemSyncPlane($request)) !== null) {
             return $authFailure;
         }
-
         $attr = $request->getAttribute('app_tier');
         if (!$attr instanceof AppTier) {
             return $this->jsonError($this->responseFactory, self::ERR_MISSING_TIER, 403);
         }
-
         $tier = $attr;
-
         return null;
     }
 
@@ -331,45 +342,33 @@ final readonly class SystemSyncOutboxInboxApiController extends AbstractTierApiC
         if ($this->isVerifiedPanelSubrequest($request)) {
             return null;
         }
-
         $authType = $request->getAttribute('auth_type');
-
         return (is_string($authType) && trim($authType) === 'token')
             ? $this->authorizeTokenCaller($request)
             : $this->resolveNonTokenSyncPlaneError($request, $authType);
     }
 
-    private function resolveNonTokenSyncPlaneError(
-        ServerRequestInterface $request,
-        mixed $authType,
-    ): ResponseInterface {
+    private function resolveNonTokenSyncPlaneError(ServerRequestInterface $request, mixed $authType): ResponseInterface
+    {
         $ctx = $request->getAttribute('permission_context');
         if ($ctx instanceof PermissionContext && $ctx->isAuthenticated()) {
             return $this->jsonError($this->responseFactory, self::ERR_FORBIDDEN, 403);
         }
-
-        return $this->buildUnauthenticatedOrForbiddenResponse($request->getAttribute('issuer_tier'), $authType);
+        $hasCallerHint = $request->getAttribute('issuer_tier') !== null
+            || (is_string($authType) && trim($authType) !== '');
+        return $this->jsonError(
+            $this->responseFactory,
+            $hasCallerHint ? self::ERR_FORBIDDEN : self::ERR_UNAUTHENTICATED,
+            $hasCallerHint ? 403 : 401
+        );
     }
 
     private function isVerifiedPanelSubrequest(ServerRequestInterface $request): bool
     {
         $issuer = $request->getAttribute('issuer_tier');
         $isPanelIssuer = $issuer === AppTier::panel() || $issuer === AppTier::panel()->value;
-        $isVerified = $request->getAttribute('tier_signature_verified') === true
-            || $request->getAttribute('internal_subrequest') === true;
-
-        return $isPanelIssuer && $isVerified;
-    }
-
-    private function buildUnauthenticatedOrForbiddenResponse(mixed $issuer, mixed $authType): ResponseInterface
-    {
-        $hasCallerHint = $issuer !== null || (is_string($authType) && trim($authType) !== '');
-
-        return $this->jsonError(
-            $this->responseFactory,
-            $hasCallerHint ? self::ERR_FORBIDDEN : self::ERR_UNAUTHENTICATED,
-            $hasCallerHint ? 403 : 401
-        );
+        return $isPanelIssuer && ($request->getAttribute('tier_signature_verified') === true
+            || $request->getAttribute('internal_subrequest') === true);
     }
 
     private function authorizeTokenCaller(ServerRequestInterface $request): ?ResponseInterface

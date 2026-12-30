@@ -8,24 +8,20 @@ namespace App\Modules\Workspace\Desk\Emails\Presentation\Api;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Application\Security\PermissionContextFactory;
-use App\Core\Engine\Application\Security\PermissionGuard;
+use Exception;
+use App\Core\Engine\Application\Security\{PermissionContextFactory, PermissionGuard};
+use App\Modules\Workspace\Desk\Emails\Application\Service\{
+    WebmailAuthService, WebmailFolderService, WebmailMessageService, WebmailRecipientSearchService,
+    WebmailSyncService
+};
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Modules\Panel\Identity\Structure\Application\Service\OrganizationDomainService;
 use App\Modules\Workspace\Desk\Emails\Application\Service\Security\WebmailMfaAccessGuard;
-use App\Modules\Workspace\Desk\Emails\Application\Service\WebmailAuthService;
-use App\Modules\Workspace\Desk\Emails\Application\Service\WebmailFolderService;
-use App\Modules\Workspace\Desk\Emails\Application\Service\WebmailMessageService;
-use App\Modules\Workspace\Desk\Emails\Application\Service\WebmailRecipientSearchService;
-use App\Modules\Workspace\Desk\Emails\Application\Service\WebmailSyncService;
 use App\Modules\Workspace\Desk\Emails\Domain\Contract\WebmailSenderServiceInterface;
 use App\Modules\Workspace\Desk\Emails\Domain\Exception\WebmailAuthException;
-use App\Modules\Panel\Identity\Structure\Application\Service\OrganizationDomainService;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
-use Exception;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\User\CurrentUser;
 
 /**

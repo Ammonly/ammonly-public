@@ -1,0 +1,36 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% set is_compact = variant|default('default') == 'compact' %}
+{% if is_wcag|default(false) %}
+    {% set btn_cls = 'btn wcag-a11y-btn fw-bold d-inline-flex align-items-center gap-1 flex-shrink-0' %}
+{% elseif is_shop|default(false) %}
+    {% set btn_cls = 'shop-btn shop-btn--ghost shop-action-pill d-inline-flex align-items-center gap-1 flex-shrink-0' %}
+{% elseif is_compact %}
+    {% set btn_cls = 'btn btn-icon btn-ghost-secondary rounded-circle position-relative flex-shrink-0' %}
+{% else %}
+    {% set btn_cls = 'btn btn-sm btn-ghost-secondary rounded-pill d-inline-flex align-items-center '
+        ~ 'gap-1 px-2 position-relative flex-shrink-0' %}
+{% endif %}
+<button type="button"
+        id="btn-topbar-ai-copilot"
+        class="{{ btn_cls }}"
+        data-bs-toggle="offcanvas"
+        data-bs-target="#aiCopilotDrawer"
+        aria-controls="aiCopilotDrawer"
+        data-ai-assistants-count="{{ assistant_count|default(1) }}"
+        title="{{ label|default('AI Copilot') }}"
+        aria-label="{{ label|default('AI Copilot') }}">
+    {% if is_wcag|default(false) %}
+        <i class="bi bi-stars" aria-hidden="true"></i>
+        {%- if not is_compact -%}<span>{{ label|default('AI Copilot') }}</span>{%- endif -%}
+    {% elseif is_shop|default(false) %}
+        <i class="bi bi-stars" aria-hidden="true"></i>
+        {%- if not is_compact -%}
+            <span class="d-none d-xl-inline fw-semibold">{{ label|default('AI Copilot') }}</span>
+        {%- endif -%}
+    {% elseif is_compact %}
+        <i class="bi bi-stars fs-3 text-primary" aria-hidden="true"></i>
+    {% else %}
+        <i class="bi bi-stars fs-4 text-primary" aria-hidden="true"></i>
+        <span class="badge bg-primary-lt text-primary-emphasis fw-semibold d-none d-xl-inline-block">AI</span>
+    {% endif %}
+</button>

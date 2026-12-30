@@ -190,25 +190,34 @@
         }
     }
 
+    function resolveToggleInput(btn) {
+        const raw = String(btn.dataset?.target || btn.getAttribute?.("data-target") || "").trim();
+        if (!raw) return null;
+        const id = raw.startsWith("#") ? raw.slice(1) : raw;
+        return document.getElementById?.(id) || document.querySelector?.(raw) || null;
+    }
+
+    function handleTogglePasswordClick(e) {
+        if (e.__ammonlyPasswordToggled) return;
+        const btn = e.target?.closest?.(".js-btn-toggle-password, .btn-toggle-password");
+        const input = btn ? resolveToggleInput(btn) : null;
+        if (!btn || !input) return;
+        e.__ammonlyPasswordToggled = true;
+        e.preventDefault?.();
+        const isPass = (input.getAttribute?.("type") || input.type) === "password";
+        const nextType = isPass ? "text" : "password";
+        input.type = nextType;
+        input.setAttribute?.("type", nextType);
+        btn.setAttribute?.("aria-pressed", isPass ? "true" : "false");
+        const icon = btn.querySelector?.("i");
+        icon?.classList?.toggle("bi-eye", !isPass);
+        icon?.classList?.toggle("bi-eye-slash", isPass);
+    }
+
     function bindTogglePassword() {
-        document.addEventListener("click", (e) => {
-            const btn = e.target.closest(".js-btn-toggle-password, .btn-toggle-password");
-            if (!btn) {
-                return;
-            }
-            e.preventDefault();
-            const input = btn.dataset.target ? document.querySelector(btn.dataset.target) : null;
-            if (!input) {
-                return;
-            }
-            const isPass = input.type === "password";
-            input.type = isPass ? "text" : "password";
-            const icon = btn.querySelector("i");
-            if (icon) {
-                icon.classList.toggle("bi-eye", !isPass);
-                icon.classList.toggle("bi-eye-slash", isPass);
-            }
-        });
+        if (document.__ammonlyCreatorToggleBound) return;
+        document.__ammonlyCreatorToggleBound = true;
+        document.addEventListener("click", handleTogglePasswordClick);
     }
 
     function applyPasswordToInputs(btn, newPassword) {
@@ -361,6 +370,10 @@
      */
     function initPasswordCreator() {
         bindTogglePassword();
+        if (document.__ammonlyPasswordCreatorBound) {
+            return;
+        }
+        document.__ammonlyPasswordCreatorBound = true;
         bindGeneratePassword();
         bindCopyPassword();
         bindHibpCheckButton();

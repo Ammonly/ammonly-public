@@ -140,4 +140,36 @@ return [
     'invoice_section_after_correction' => '2. Po korekcie',
     'invoice_section_before_correction' => '1. Przed korektą',
     'invoice_section_correction_change' => '3. Zmiana (różnica)',
+    'Import Cost Invoices' => 'Importuj faktury kosztowe',
+    'cost_import_modal_title' => 'Import faktur kosztowych (XML, PDF, skany, zdjęcia)',
+    'cost_import_dropzone_title' => 'Upuść pliki faktur tutaj lub kliknij, aby wybrać z dysku',
+    'cost_import_dropzone_hint' =>
+        'Obsługiwane: XML (FA(1..3), FA_RR, Peppol UBL, CII), PDF ZUGFeRD/Factur-X, PDF, skany, PNG, JPEG, WebP.',
+    'cost_import_local_first_badge' => 'Lokalny parser XML w pierwszej kolejności — AI API tylko dla PDF i obrazów',
+    'cost_import_dedup_badge' => 'Automatyczna blokada duplikatów (łącznie z fakturami z KSeF)',
+    'cost_import_queue_heading' => 'Kolejka importu',
+    'cost_import_start_btn' => 'Rozpocznij import faktur',
+    'cost_import_clear_btn' => 'Wyczyść kolejkę',
+    'cost_import_status_queued' => 'W kolejce',
+    'cost_import_status_processing' => 'Odczytywanie...',
+    'cost_import_status_created' => 'Utworzono szkic (Weryfikacja)',
+    'cost_import_status_duplicate' => 'Pominięto duplikat',
+    'cost_import_status_failed' => 'Błąd',
+    'cost_import_open_draft_btn' => 'Weryfikuj szkic',
+    'cost_import_open_existing_btn' => 'Otwórz istniejącą',
+    'cost_import_method_local_xml' => 'Lokalny XML',
+    'cost_import_method_local_pdf' => 'XML z PDF',
+    'cost_import_method_ai' => 'AI Vision / OCR',
+    'cost_import_summary_done' =>
+        'Zakończono import: utworzono %created%, pominięto duplikatów %duplicates%, błędów %failed%.',
+    'cost_verification_tab_label' => 'Dokument źródłowy i weryfikacja',
+    'cost_verification_low_confidence_alert' =>
+        'Sprawdź wyróżnione pola odczytane z niższą pewnością przed akceptacją faktury:',
+    'cost_verification_potential_dup_alert' =>
+        'Wykryto podobną fakturę (ten sam dostawca, data i kwota). Zweryfikuj przed zatwierdzeniem.',
+    'cost_verification_whitelist_alert' =>
+        'Polski rachunek IBAN dostawcy nie został jeszcze potwierdzony na Białej Liście podatników VAT MF.',
+    'cost_verification_create_supplier_btn' => 'Utwórz dostawcę z faktury (1 kliknięciem)',
+    'cost_verification_supplier_created' => 'Utworzono dostawcę i powiązano z fakturą kosztową.',
+    'cost_verification_no_document' => 'Do tej faktury kosztowej nie załączono pliku PDF ani skanu.',
 ];

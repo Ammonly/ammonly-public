@@ -1,0 +1,28 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+<section class="shop-testimonials shop-testimonials--{{ variant }}"
+         {%- if is_carousel %} data-testimonials-carousel="1"{% endif %}>
+    {% if title != '' %}
+        <h3 class="shop-widget-title">{{ title }}</h3>
+    {% endif %}
+    <div class="shop-testimonials__track" data-testimonial-track>
+        {% for it in items %}
+            <article class="shop-card shop-testimonial-card" data-testimonial-item="{{ loop.index0 }}">
+                <div class="shop-testimonial-card__rating">
+                    <span class="shop-stars"
+                          data-value="{{ it.rating_str }}"
+                          role="img"
+                          aria-label="Rated {{ it.rating_str }} out of 5">
+                        <span class="shop-stars__icons" aria-hidden="true"></span>
+                    </span>
+                </div>
+                <blockquote class="shop-testimonial-card__quote">{{ it.quote }}</blockquote>
+                <footer class="shop-testimonial-card__author">
+                    <strong>{{ it.author }}</strong>
+                    {% if it.role != '' %}
+                        <span>{{ it.role }}</span>
+                    {% endif %}
+                </footer>
+            </article>
+        {% endfor %}
+    </div>
+</section>

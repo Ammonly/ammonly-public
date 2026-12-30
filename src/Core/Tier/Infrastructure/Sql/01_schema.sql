@@ -58,7 +58,7 @@ INSERT IGNORE INTO `t1_core_tiers` (
 ),
 (
     3, 'cms', 'CMS', 't3_', 'cms', 'production',
-    'local', 'local_active', 'persistent', '/cms', '/api/v1/cms', '/cms/api',
+    'local', 'local_active', 'on_demand', '/cms', '/api/v1/cms', '/cms/api',
     'Public CMS & E-Commerce Application: pages, catalog, cart, and customer orders',
     30, 1
 );
@@ -68,22 +68,22 @@ CREATE TABLE IF NOT EXISTS `t3_core_tiers` LIKE `t1_core_tiers`;
 
 INSERT IGNORE INTO `t2_core_tiers` (
     `id`, `code`, `name`, `prefix`, `subdomain_prefix`, `environment`,
-    `topology_mode`, `pairing_status`, `web_url`, `api_base_url`, `api_doc_url`,
+    `topology_mode`, `pairing_status`, `residency_mode`, `web_url`, `api_base_url`, `api_doc_url`,
     `description`, `sort_order`, `is_search_indexable`, `special_access`
 ) VALUES (
     2, 'workspace', 'Workspace', 't2_', 'workspace', 'production',
-    'local', 'local_active', '/workspace', '/api/v1/workspace', '/workspace/api',
+    'local', 'local_active', 'persistent', '/workspace', '/api/v1/workspace', '/workspace/api',
     'Operational Workspace Business Application: sales, projects, support, and accounting',
     20, 0, 1
 );
 
 INSERT IGNORE INTO `t3_core_tiers` (
     `id`, `code`, `name`, `prefix`, `subdomain_prefix`, `environment`,
-    `topology_mode`, `pairing_status`, `web_url`, `api_base_url`, `api_doc_url`,
+    `topology_mode`, `pairing_status`, `residency_mode`, `web_url`, `api_base_url`, `api_doc_url`,
     `description`, `sort_order`, `is_search_indexable`, `special_access`
 ) VALUES (
     3, 'cms', 'CMS', 't3_', 'cms', 'production',
-    'local', 'local_active', '/cms', '/api/v1/cms', '/cms/api',
+    'local', 'local_active', 'on_demand', '/cms', '/api/v1/cms', '/cms/api',
     'Public CMS & E-Commerce Application: pages, catalog, cart, and customer orders',
     30, 0, 1
 );

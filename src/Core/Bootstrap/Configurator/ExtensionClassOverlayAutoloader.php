@@ -22,9 +22,11 @@ final class ExtensionClassOverlayAutoloader implements ResettableCacheInterface
     public const string EXTENSIONS_SUBDIR = '/extensions';
     public const string SLUG_CUSTOM = 'custom';
     public const string SLUG_RELEASE = 'release';
+    public const string ENV_SAFE_MODE = 'AMMONLY_EXTENSION_SAFE_MODE';
 
     private const string APP_PREFIX = 'App\\';
     private const string APP_MODULES_PREFIX = 'App\\Modules\\';
+    private const string APP_PLUGINS_PREFIX = 'App\\Plugins\\';
     private const string APP_CUSTOM_PREFIX = 'App\\Custom\\';
     private const string SAFE_FQCN_PATTERN =
         '/\AApp\\\(?:[A-Za-z_\x80-\xff]\w*\\\)*[A-Za-z_\x80-\xff]\w*\z/';
@@ -80,15 +82,31 @@ final class ExtensionClassOverlayAutoloader implements ResettableCacheInterface
         }
     }
 
+    /**
+     * Returns true when `AMMONLY_EXTENSION_SAFE_MODE=1` disables `extensions/custom` and third-party overlays
+     * so broken custom code never prevents administrative recovery in `panel`.
+     */
+    public static function isSafeModeEnabled(): bool
+    {
+        $raw = getenv(self::ENV_SAFE_MODE);
+        if ($raw === false || $raw === '') {
+            $raw = $_ENV[self::ENV_SAFE_MODE] ?? ($_SERVER[self::ENV_SAFE_MODE] ?? '');
+        }
+        $norm = strtolower(trim((string) $raw));
+
+        return in_array($norm, ['1', 'true', 'yes', 'on'], true);
+    }
+
     private static function buildExtCacheKey(string $normBase): string
     {
+        $safeFlag = self::isSafeModeEnabled() ? ':safe1' : ':safe0';
         $extRoot = $normBase . self::EXTENSIONS_SUBDIR;
         if (is_link($extRoot) || !is_dir($extRoot)) {
-            return $normBase . ':0';
+            return $normBase . ':0' . $safeFlag;
         }
         $mtime = @filemtime($extRoot);
 
-        return $normBase . ':' . (string) ($mtime !== false ? $mtime : 1);
+        return $normBase . ':' . (string) ($mtime !== false ? $mtime : 1) . $safeFlag;
     }
 
     /**
@@ -103,16 +121,17 @@ final class ExtensionClassOverlayAutoloader implements ResettableCacheInterface
         if (is_link($extRoot) || !is_dir($extRoot)) {
             return [];
         }
-        $cacheKey = $normBase . ':' . (string) (@filemtime($extRoot) ?: 1);
+        $safeMode = self::isSafeModeEnabled();
+        $cacheKey = $normBase . ':' . (string) (@filemtime($extRoot) ?: 1) . ($safeMode ? ':safe1' : ':safe0');
         if (isset(self::$orderedDirsCache[$cacheKey])) {
             return self::$orderedDirsCache[$cacheKey];
         }
 
-        return self::$orderedDirsCache[$cacheKey] = self::scanOrderedExtensionSubdirs($extRoot);
+        return self::$orderedDirsCache[$cacheKey] = self::scanOrderedExtensionSubdirs($extRoot, $safeMode);
     }
 
     /** @return list<string> */
-    private static function scanOrderedExtensionSubdirs(string $extRoot): array
+    private static function scanOrderedExtensionSubdirs(string $extRoot, bool $safeMode = false): array
     {
         $entries = scandir($extRoot);
         if (!is_array($entries)) {
@@ -125,6 +144,9 @@ final class ExtensionClassOverlayAutoloader implements ResettableCacheInterface
         foreach ($entries as $entry) {
             $candidate = $extRoot . '/' . $entry;
             if (!self::isValidSubdirEntry($entry, $candidate)) {
+                continue;
+            }
+            if ($safeMode && $entry !== self::SLUG_RELEASE) {
                 continue;
             }
             match ($entry) {
@@ -216,6 +238,8 @@ final class ExtensionClassOverlayAutoloader implements ResettableCacheInterface
             self::appendCandidateMapping($roots, self::APP_PREFIX, $extDir . '/src');
             self::appendCandidateMapping($roots, self::APP_MODULES_PREFIX, $extDir . '/overlay/Modules');
             self::appendCandidateMapping($roots, self::APP_MODULES_PREFIX, $extDir . '/Modules');
+            self::appendCandidateMapping($roots, self::APP_PLUGINS_PREFIX, $extDir . '/overlay/Plugins');
+            self::appendCandidateMapping($roots, self::APP_PLUGINS_PREFIX, $extDir . '/Plugins');
             if (basename($extDir) === self::SLUG_CUSTOM) {
                 self::appendCandidateMapping($roots, self::APP_CUSTOM_PREFIX, $extDir);
             }

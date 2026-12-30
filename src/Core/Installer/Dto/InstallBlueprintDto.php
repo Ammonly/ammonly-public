@@ -8,8 +8,8 @@ namespace App\Core\Installer\Dto;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Installer\Service\DockerTierManifestResolver;
 use InvalidArgumentException;
+use App\Core\Installer\Service\DockerTierManifestResolver;
 use Yiisoft\Validator\Rule\Regex;
 
 /**

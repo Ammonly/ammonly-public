@@ -154,8 +154,10 @@ final readonly class Relation360RowProjector
             'route_url'        => $route,
             'icon_class'       => (string) ($def['target_icon'] ?? 'bi bi-folder2-open'),
             'relation_type'    => $relType,
+            'is_mm'            => $relType === 'M:M',
             'target_field_key' => $fkKey,
             'can_create'       => $this->canCreateInRelation($def, $relType, $targetMod, $context, $guard),
+            'can_link'         => $this->canLinkInRelation($def, $relType, $targetMod, $context, $guard),
             'total_count'      => count($authorized),
             'total_amount'     => $hasAmount ? round($totalAmount, 2) : null,
             'total_hours'      => $hasHours ? round($totalHours, 2) : null,
@@ -176,6 +178,21 @@ final readonly class Relation360RowProjector
             || ($relType === 'M:M' && in_array('link', $allowedRaw, true));
 
         return $allowsCreate && $guard->canAction($context, 'create', $targetMod);
+    }
+
+    /** @param array<string, mixed> $def */
+    private function canLinkInRelation(
+        array $def, string $relType, string $targetMod, PermissionContext $context, PermissionGuard $guard,
+    ): bool {
+        if ($relType !== 'M:M') {
+            return false;
+        }
+        $allowedRaw = json_decode((string) ($def['allowed_actions'] ?? '[]'), true);
+        $allowsLink = is_array($allowedRaw)
+            && (in_array('select', $allowedRaw, true) || in_array('link', $allowedRaw, true));
+        $canEditParent = (bool) ($def['_can_edit_parent'] ?? true);
+
+        return $allowsLink && $canEditParent && $guard->canView($context, 'module', $targetMod);
     }
 
     /**

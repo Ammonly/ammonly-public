@@ -309,7 +309,10 @@
 
             const json = await res.json();
             if (!json.success) {
-                showCreateModalError(errorAlert, json.error || __t("Error while creating field."));
+                showCreateModalError(
+                    errorAlert,
+                    globalThis.AmmonlyApiClient.extractError(json, __t("Error while creating field."))
+                );
                 return;
             }
             if (modalEl && globalThis.bootstrap?.Modal) {

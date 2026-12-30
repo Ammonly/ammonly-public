@@ -1,0 +1,53 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% set eyebrow = slide.badge_lead|default('') != '' ? slide.badge_lead : 'Atelier Curated Edition' %}
+{% set tag = slide.badge_tag|default('') != '' ? ' — ' ~ slide.badge_tag : '' %}
+<section class="ammonly-hero shop-hero-editorial"
+         id="{{ hero_id|default('ammonlyHero') }}"
+         data-hero-variant="editorial_lookbook">
+    <div class="container-xl">
+        <div class="shop-editorial-hero-grid">
+            <div class="shop-editorial-hero-copy">
+                <div class="shop-editorial-eyebrow">
+                    <span>{{ eyebrow ~ tag }}</span>
+                </div>
+                <h1 class="hero-title shop-editorial-headline">
+                    {{- slide.title_lead|default('') }}
+                    <em class="shop-editorial-accent">{{ slide.title_accent|default('') }}</em>
+                </h1>
+                <p class="hero-subtitle shop-editorial-lead">{{ slide.subtitle|default('') }}</p>
+                <div class="hero-actions">
+                    {% if slide.primary_label|default('') != '' %}
+                        <a href="{{ slide.primary_url|default('#') }}" class="shop-btn shop-btn--primary shop-btn--lg">
+                            <span>{{ slide.primary_label }}</span>
+                        </a>
+                    {% endif %}
+                    {% if slide.secondary_label|default('') != '' %}
+                        <a href="{{ slide.secondary_url|default('#') }}" class="shop-btn shop-btn--ghost shop-btn--lg">
+                            <span>{{ slide.secondary_label }}</span>
+                        </a>
+                    {% endif %}
+                </div>
+                {% if slide.suppliers_summary|default('') != '' %}
+                    <div class="shop-editorial-provenance">
+                        <span class="shop-editorial-rule"></span>
+                        <span>{{ slide.partner_title|default('') }} · {{ slide.suppliers_summary }}</span>
+                    </div>
+                {% endif %}
+            </div>
+            <div class="shop-editorial-hero-portrait">
+                <a href="{{ slide.prod_url|default('#') }}" class="shop-editorial-frame">
+                    <div class="shop-editorial-img-box">
+                        <img src="{{ slide.prod_img|default('') }}"
+                             alt="{{ slide.prod_name|default('') }}"
+                             width="640"
+                             height="820"
+                             class="shop-editorial-img">
+                    </div>
+                    <div class="shop-editorial-placard">
+                        <strong class="shop-editorial-prod-title">{{ slide.prod_name|default('') }}</strong>
+                    </div>
+                </a>
+            </div>
+        </div>
+    </div>
+</section>

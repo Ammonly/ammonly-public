@@ -16,6 +16,15 @@
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
         || globalThis.AmmonlyUtils?.getCsrfToken?.();
+    const prefixHtmxUrl = (rawPath) =>
+        (globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawPath) : rawPath);
+    const refresh360Surface = () => {
+        const nav = globalThis.AmmonlySurfaceNavigator;
+        const curUrl = (globalThis.location?.pathname || "/") + (globalThis.location?.search || "");
+        if (document.getElementById?.("ammonly-workspace-outlet") && typeof nav?.navigateWorkspace === "function") {
+            nav.navigateWorkspace(curUrl, { pushHistory: false, skipDirtyCheck: true });
+        } else globalThis.location?.reload?.();
+    };
 
     async function handleOpenPickerClick(event) {
         const btn = event.target.closest('.btn-open-mm-picker');
@@ -23,6 +32,7 @@
             return;
         }
         event.preventDefault();
+        event.stopPropagation?.();
 
         const sourceModule = btn.dataset.sourceModule || '';
         const sourceId = btn.dataset.sourceId || '';
@@ -53,7 +63,7 @@
         modal?.show();
 
         try {
-            const url = `/htmx/engine/${sourceModule}/${sourceId}/relations/${targetModule}/picker`;
+            const url = prefixHtmxUrl(`/htmx/engine/${sourceModule}/${sourceId}/relations/${targetModule}/picker`);
             const res = await globalThis.AmmonlyApiClient.raw(url, {
                 headers: {}
             });
@@ -118,7 +128,9 @@
 
         try {
             const qs = params.toString();
-            const url = `/htmx/engine/${sourceModule}/${sourceId}/relations/${targetModule}/picker?${qs}`;
+            const url = prefixHtmxUrl(
+                `/htmx/engine/${sourceModule}/${sourceId}/relations/${targetModule}/picker?${qs}`
+            );
             const res = await globalThis.AmmonlyApiClient.raw(url, {
                 headers: {}
             });
@@ -229,47 +241,36 @@
      * @param {Event} event Click event.
      * @returns {Promise<void>}
      */
+    function applyLinkedFragmentAndCloseModal(targetModule, updatedHtml) {
+        const container = document.getElementById(`relation-mm-content-${targetModule}`);
+        if (container) {
+            dom.swapServerFragment(container, updatedHtml, { dispatchAfterSwap: false });
+        }
+        const modalEl = document.getElementById('modal-relation-mm-picker');
+        globalThis.bootstrap?.Modal?.getInstance?.(modalEl)?.hide?.();
+        if (!container && document.querySelector?.('[data-r360-workspace="1"]')) {
+            refresh360Surface();
+        }
+    }
+
     async function handlePickItemClick(event) {
         const btn = event.target.closest('.btn-pick-mm-item');
-        if (!btn) {
-            return;
-        }
+        if (!btn) return;
         event.preventDefault();
 
-        const sourceModule = btn.dataset.sourceModule || '';
-        const sourceId = btn.dataset.sourceId || '';
-        const targetModule = btn.dataset.targetModule || '';
-        const targetId = btn.dataset.targetId || '';
-
-        if (!sourceModule || !sourceId || !targetModule || !targetId) {
-            return;
-        }
+        const { sourceModule = '', sourceId = '', targetModule = '', targetId = '' } = btn.dataset;
+        if (!sourceModule || !sourceId || !targetModule || !targetId) return;
 
         dom.setButtonBusy(btn, '');
-
         try {
-            const url = `/htmx/engine/${sourceModule}/${sourceId}/relations/${targetModule}/link`;
+            const url = prefixHtmxUrl(`/htmx/engine/${sourceModule}/${sourceId}/relations/${targetModule}/link`);
             const res = await globalThis.AmmonlyApiClient.raw(url, {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-Token': getCsrfToken()
-                },
-                body: JSON.stringify({ target_id: targetId })
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken() },
+                body: JSON.stringify({ target_id: targetId }),
             });
-
             if (res.ok) {
-                const updatedHtml = await res.text();
-                const container = document.getElementById(`relation-mm-content-${targetModule}`);
-                if (container) {
-                    dom.swapServerFragment(container, updatedHtml, { dispatchAfterSwap: false });
-                }
-
-                const modalEl = document.getElementById('modal-relation-mm-picker');
-                if (modalEl) {
-                    const modal = globalThis.bootstrap?.Modal?.getInstance(modalEl);
-                    modal?.hide();
-                }
+                applyLinkedFragmentAndCloseModal(targetModule, await res.text());
             } else {
                 dom.restoreButton(btn);
                 notifyToast('danger', __t('An error occurred while linking record.'));

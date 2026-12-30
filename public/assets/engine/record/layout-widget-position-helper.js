@@ -145,28 +145,54 @@
     ];
 
     const CANONICAL_BLOCK_CLASSES = [
-        ["App\\Core\\Layout\\Domain\\Block\\CustomHtmlWidgetBlock", "Custom HTML (Core)"],
-        ["App\\Modules\\Cms\\Presentation\\Block\\CustomHtmlWidgetBlock", "Custom HTML (Storefront)"],
-        ["App\\Modules\\Cms\\Presentation\\Block\\HeroBannerWidgetBlock", "Storefront Hero Banner"],
-        ["App\\Modules\\Cms\\Presentation\\Block\\FeaturePillarsWidgetBlock", "Storefront Trust Pillars"],
-        ["App\\Modules\\Cms\\Presentation\\Block\\PromoBannerWidgetBlock", "Storefront Promo Banner"],
-        ["App\\Modules\\Cms\\Presentation\\Block\\AnnouncementBarWidgetBlock", "Storefront Announcement Bar"],
-        ["App\\Modules\\Menu\\Presentation\\Block\\NavigationMenuBlock", "Navigation Menu"],
-        ["App\\Core\\Search\\Presentation\\Block\\GlobalSearchPluginBlock", "Global Search Bar"],
-        ["App\\Core\\Translation\\Presentation\\Block\\LanguageSwitcherPluginBlock", "Language Switcher"],
-        ["App\\Modules\\Admin\\ViewTemplates\\Presentation\\Block\\AccessibilityControlsPluginBlock", "A11y Controls"],
-        ["App\\Modules\\Cms\\Presentation\\Block\\FeaturedProductsWidgetBlock", "Featured Products"],
-        ["App\\Modules\\Cms\\Presentation\\Block\\CategoriesTreeWidgetBlock", "Categories Tree"],
-        ["App\\Modules\\Cms\\Presentation\\Block\\PricingComparisonWidgetBlock", "Pricing & Plan Comparison Matrix"],
-        ["App\\Modules\\Cms\\Presentation\\Block\\LatestArticlesWidgetBlock", "Latest Articles"],
-        ["App\\Modules\\Cms\\Presentation\\Block\\NewsletterPluginBlock", "Newsletter Subscription"],
-        ["App\\Modules\\Cms\\Presentation\\Block\\ContactFormPluginBlock", "Contact Form"],
-        ["App\\Core\\Analytics\\Presentation\\Block\\GoogleTagPluginBlock", "Google Tag / Tag Manager (<head>)"],
-        ["App\\Modules\\Calendar\\Presentation\\Block\\CalendarFilterSidebarPluginBlock", "Calendar Filter Sidebar"],
-        ["App\\Modules\\Documents\\Presentation\\Block\\DocumentFoldersTreePluginBlock", "Document Folders Tree"],
-        ["App\\Modules\\Map\\Presentation\\Block\\MapToolsSidebarPluginBlock", "Maps Tools & Routing Sidebar"],
+        ["App\\Plugins\\Content\\CustomHtml\\Presentation\\Block\\CustomHtmlWidgetBlock", "Custom HTML"],
+        ["App\\Plugins\\Content\\HeroBanner\\Presentation\\Block\\HeroBannerWidgetBlock", "Storefront Hero Banner"],
+        ["App\\Plugins\\Content\\FeaturePillars\\Presentation\\Block\\FeaturePillarsWidgetBlock", "Trust Pillars"],
+        ["App\\Plugins\\Content\\PromoBanner\\Presentation\\Block\\PromoBannerWidgetBlock", "Promo Banner"],
+        ["App\\Plugins\\Content\\AnnouncementBar\\Presentation\\Block\\AnnouncementBarWidgetBlock", "Announcement Bar"],
+        ["App\\Plugins\\Navigation\\NavigationMenu\\Presentation\\Block\\NavigationMenuBlock", "Navigation Menu"],
+        ["App\\Plugins\\Shell\\GlobalSearch\\Presentation\\Block\\GlobalSearchPluginBlock", "Global Search Bar"],
         [
-            "App\\Modules\\Admin\\ViewTemplates\\Presentation\\Block\\WorkspaceBreadcrumbsPluginBlock",
+            "App\\Plugins\\Shell\\LanguageSwitcher\\Presentation\\Block\\LanguageSwitcherPluginBlock",
+            "Language Switcher",
+        ],
+        [
+            "App\\Plugins\\Shell\\AccessibilityControls\\Presentation\\Block\\AccessibilityControlsPluginBlock",
+            "A11y Controls",
+        ],
+        [
+            "App\\Plugins\\Commerce\\FeaturedProducts\\Presentation\\Block\\FeaturedProductsWidgetBlock",
+            "Featured Products",
+        ],
+        [
+            "App\\Plugins\\Navigation\\CategoriesTree\\Presentation\\Block\\CategoriesTreeWidgetBlock",
+            "Categories Tree",
+        ],
+        [
+            "App\\Plugins\\Commerce\\PricingComparison\\Presentation\\Block\\PricingComparisonWidgetBlock",
+            "Pricing & Plan Comparison Matrix",
+        ],
+        [
+            "App\\Plugins\\Content\\LatestArticles\\Presentation\\Block\\LatestArticlesWidgetBlock",
+            "Latest Articles",
+        ],
+        ["App\\Plugins\\Forms\\Newsletter\\Presentation\\Block\\NewsletterPluginBlock", "Newsletter Subscription"],
+        ["App\\Plugins\\Forms\\ContactForm\\Presentation\\Block\\ContactFormPluginBlock", "Contact Form"],
+        ["App\\Plugins\\Seo\\GoogleTag\\Presentation\\Block\\GoogleTagPluginBlock", "Google Tag / Tag Manager"],
+        [
+            "App\\Plugins\\Workspace\\CalendarFilterSidebar\\Presentation\\Block\\CalendarFilterSidebarPluginBlock",
+            "Calendar Filter Sidebar",
+        ],
+        [
+            "App\\Plugins\\Workspace\\DocumentFoldersTree\\Presentation\\Block\\DocumentFoldersTreePluginBlock",
+            "Document Folders Tree",
+        ],
+        [
+            "App\\Plugins\\Workspace\\MapToolsSidebar\\Presentation\\Block\\MapToolsSidebarPluginBlock",
+            "Maps Tools & Routing Sidebar",
+        ],
+        [
+            "App\\Plugins\\Navigation\\WorkspaceBreadcrumbs\\Presentation\\Block\\WorkspaceBreadcrumbsPluginBlock",
             "Workspace Breadcrumbs & View Switcher",
         ],
     ];
@@ -274,7 +300,7 @@
             setFieldValue(findInput(scope, "view_access"), "guest");
             setFieldValue(
                 findInput(scope, "block_class"),
-                "App\\Core\\Analytics\\Presentation\\Block\\GoogleTagPluginBlock"
+                "App\\Plugins\\Seo\\GoogleTag\\Presentation\\Block\\GoogleTagPluginBlock"
             );
             const showTitleEl = findInput(scope, "show_title");
             if (showTitleEl && "checked" in showTitleEl) showTitleEl.checked = false;

@@ -8,83 +8,76 @@ namespace App\Core\Api\Presentation;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 use App\Core\Access\Presentation\Api\{AccessApiController, AccessDefinitionApiController};
 use App\Core\Api\Domain\Model\{ApiPlane, ResolvedApiRouteContext};
 use App\Core\Api\Middleware\{
     ApiExtractionQuotaMiddleware, ApiLoggingMiddleware, ApiPayloadGuardMiddleware, ApiTokenMiddleware,
-    CorsMiddleware, IdempotencyMiddleware, RequestIdMiddleware, StepUpSudoMiddleware,
-    ThreePlaneGatewayMiddleware, TierApiGatewayMiddleware,
+    CorsMiddleware, IdempotencyMiddleware, RequestIdMiddleware, StepUpSudoMiddleware, ThreePlaneGatewayMiddleware,
+    TierApiGatewayMiddleware
 };
 use App\Core\Api\Presentation\Controller\GuestPreAuthPreferencesApiController;
 use App\Core\Api\Presentation\Group\{
     CommerceApiRouteGroup, ControlPlaneSystemApiRouteGroup, EngineApiRouteGroup, InvoicesApiRouteGroup,
-    SystemApiRouteGroup,
+    SystemApiRouteGroup
 };
 use App\Core\Api\Presentation\Support\ApiDispatcherGroupAssembler;
 use App\Core\Audit\Presentation\Api\AuditApiController;
 use App\Core\Cron\Presentation\Api\CronApiController;
+use App\Core\Dashboard\Presentation\Api\DashboardApiControllerInterface;
 use App\Core\DataExchange\Presentation\Api\DataExchangeApiController;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Presentation\Api\{
     CentralEngineApiController, FilterColumnsApiController, GridWidgetApiController,
-    GridWidgetManagementApiController, LineItemFieldsApiController, KanbanApiController,
-    MediaUploadApiControllerInterface, PicklistValuesApiController, SalesConversionApiController,
+    GridWidgetManagementApiController, KanbanApiController, LineItemFieldsApiController,
+    MediaUploadApiControllerInterface, PicklistValuesApiController, SalesConversionApiController
 };
 use App\Core\Instance\Presentation\Api\InstanceContextApiController;
 use App\Core\Layout\Presentation\Api\LayoutApiController;
 use App\Core\ModuleBuilder\Presentation\Api\ModuleBuilderApiController;
 use App\Core\Preference\Presentation\Api\UserPreferencesApiController;
 use App\Core\Search\Presentation\Api\{GlobalSearchApiController, SearchSettingsApiController};
-use App\Core\Security\{
-    Middleware\CsrfMiddleware, Middleware\RateLimiterMiddleware,
-    StepUp\Exception\MfaStepUpRequiredException, StepUp\Http\MfaStepUpResponseBuilder,
-    StepUp\Middleware\SudoModeMiddleware, StepUp\Policy\HighRiskAdminSudoGate,
-    StepUp\Policy\ProfileMfaStepUpEnforcer, StepUp\Presentation\Api\SudoApiController,
-};
+use App\Core\Security\Middleware\{CsrfMiddleware, RateLimiterMiddleware};
+use App\Core\Security\StepUp\Exception\MfaStepUpRequiredException;
+use App\Core\Security\StepUp\Http\MfaStepUpResponseBuilder;
+use App\Core\Security\StepUp\Middleware\SudoModeMiddleware;
+use App\Core\Security\StepUp\Policy\{HighRiskAdminSudoGate, ProfileMfaStepUpEnforcer};
+use App\Core\Security\StepUp\Presentation\Api\SudoApiController;
 use App\Core\Settings\Presentation\Api\SettingsApiController;
 use App\Core\Sync\Application\Service\SyncExecutionContext;
-use App\Core\Tier\{
-    Domain\Model\AppTier, Presentation\Api\ClusterNodeHandshakeApiController,
-    Presentation\Api\ServerInstancesApiController,
-};
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Presentation\Api\{ClusterNodeHandshakeApiController, ServerInstancesApiController};
 use App\Core\Translation\Presentation\Api\{LanguageTranslationsApiController, TranslationApiController};
-use App\Modules\Panel\Server\About\Presentation\Api\AboutLicensesApiController;
-use App\Modules\Panel\Server\About\Presentation\Api\AboutRequirementsApiController;
-use App\Modules\Panel\Identity\SystemApi\Presentation\Api\SystemApiInspectorController;
 use App\Modules\Panel\Automation\Workflows\Presentation\Api\WorkflowApiController;
-use App\Modules\Workspace\Start\Comments\Presentation\Api\CommentsApiController;
 use App\Modules\Panel\Finance\Currencies\Presentation\Api\CurrenciesApiController;
-use App\Core\Dashboard\Presentation\Api\DashboardApiControllerInterface;
-use App\Modules\Workspace\Desk\Dav\Presentation\Api\DavDeviceApiController;
 use App\Modules\Panel\Finance\Discounts\Presentation\Api\DiscountRatesApiController;
-use App\Modules\Workspace\Desk\Documents\Presentation\Api\DocumentApiController;
-use App\Modules\Workspace\Start\LineItems\Presentation\Api\LineItemsApiController;
-use App\Modules\Workspace\Desk\Emails\Presentation\Api\MailApiController;
-use App\Modules\Workspace\Desk\Emails\Presentation\Api\WebmailApiController;
-use App\Modules\Workspace\Desk\Emails\Presentation\Api\WebmailEventsApiController;
-use App\Modules\Workspace\Desk\Maps\Presentation\Api\MapApiController;
-use App\Modules\Panel\System\Menu\Presentation\Api\MenuApiController;
-use App\Modules\Panel\System\Pdf\Presentation\Api\PdfApiController;
+use App\Modules\Panel\Finance\Taxes\Presentation\Api\{
+    TaxCalculateApiController, TaxGroupsApiController, TaxRatesApiController, TaxRulesApiController
+};
 use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfileMfaPermissionRepositoryInterface;
 use App\Modules\Panel\Identity\Profiles\Presentation\Api\ProfilePermissionApiController;
-use App\Modules\Workspace\Projects\Projects\Presentation\Api\ProjectGanttApiController;
+use App\Modules\Panel\Identity\Structure\Presentation\Api\{OwnershipApiController, StructureApiController};
+use App\Modules\Panel\Identity\SystemApi\Presentation\Api\SystemApiInspectorController;
 use App\Modules\Panel\Security\SsoProviders\Presentation\Api\SsoProviderManagementApiController;
-use App\Modules\Panel\Identity\Structure\Presentation\Api\OwnershipApiController;
-use App\Modules\Panel\Identity\Structure\Presentation\Api\StructureApiController;
-use App\Modules\Panel\Finance\Taxes\Presentation\Api\TaxCalculateApiController;
-use App\Modules\Panel\Finance\Taxes\Presentation\Api\TaxGroupsApiController;
-use App\Modules\Panel\Finance\Taxes\Presentation\Api\TaxRatesApiController;
-use App\Modules\Panel\Finance\Taxes\Presentation\Api\TaxRulesApiController;
+use App\Modules\Panel\Server\About\Presentation\Api\{AboutLicensesApiController, AboutRequirementsApiController};
+use App\Modules\Panel\System\Menu\Presentation\Api\MenuApiController;
+use App\Modules\Panel\System\Pdf\Presentation\Api\PdfApiController;
 use App\Modules\Workspace\Accounting\Invoices\Presentation\Api\InvoicesApiController;
-use App\Modules\Workspace\Start\Users\Presentation\Api\AuthApiController;
-use App\Modules\Workspace\Start\Users\Presentation\Api\LocaleApiController;
-use App\Modules\Workspace\Start\Users\Presentation\Api\MfaApiController;
-use App\Modules\Workspace\Start\Users\Presentation\Api\UserProfileApiController;
-use App\Modules\Workspace\Start\Users\Presentation\Api\WebAuthnApiController;
 use App\Modules\Workspace\Catalog\PricingLookup\Presentation\Api\UserPricingLookupApiController;
+use App\Modules\Workspace\Desk\Dav\Presentation\Api\DavDeviceApiController;
+use App\Modules\Workspace\Desk\Documents\Presentation\Api\DocumentApiController;
+use App\Modules\Workspace\Desk\Emails\Presentation\Api\{
+    MailApiController, WebmailApiController, WebmailEventsApiController
+};
+use App\Modules\Workspace\Desk\Maps\Presentation\Api\MapApiController;
+use App\Modules\Workspace\Projects\Projects\Presentation\Api\ProjectGanttApiController;
+use App\Modules\Workspace\Start\Comments\Presentation\Api\CommentsApiController;
+use App\Modules\Workspace\Start\LineItems\Presentation\Api\LineItemsApiController;
+use App\Modules\Workspace\Start\Users\Presentation\Api\{
+    AuthApiController, LocaleApiController, MfaApiController, UserProfileApiController, WebAuthnApiController
+};
 use App\Shared\Infrastructure\Http\ApiJsonResponder;
-use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 use Psr\SimpleCache\CacheInterface;
 use Yiisoft\Cache\ArrayCache;
 use Yiisoft\Session\SessionInterface;

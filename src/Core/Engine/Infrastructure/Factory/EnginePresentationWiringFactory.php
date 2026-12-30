@@ -8,59 +8,47 @@ namespace App\Core\Engine\Infrastructure\Factory;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Service\TierRegistry;
+use InvalidArgumentException;
+use PDO;
 use App\Core\Action\Application\Service\ActionRegistryService;
 use App\Core\Action\Infrastructure\Repository\SqlActionRepository;
 use App\Core\Api\Application\Service\EngineModuleTierGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Application\Service\BulkActionService;
+use App\Core\Engine\Application\Service\{
+    BulkActionService, HtmxEngineExtendedActionGateway, KanbanBoardQueryService, KanbanStatusTransitionService,
+    ModuleFieldCreationService, ModuleFieldReorderService, PicklistLockPolicyAuditService,
+    PicklistValuePersistenceHelper, RecordEmailLinkService, RecordFavoriteService, RecordPinService,
+    TagCatalogService, UniversalCrudService
+};
 use App\Core\Engine\Application\Service\Calendar\UniversalScopedCalendarQueryService;
-use App\Core\Engine\Application\Service\HtmxEngineExtendedActionGateway;
-use App\Core\Engine\Application\Service\Kanban\KanbanProcessBoardEnricher;
-use App\Core\Engine\Application\Service\Kanban\KanbanProcessMoveService;
-use App\Core\Engine\Application\Service\KanbanBoardQueryService;
-use App\Core\Engine\Application\Service\KanbanStatusTransitionService;
-use App\Core\Engine\Application\Service\ModuleFieldCreationService;
-use App\Core\Engine\Application\Service\ModuleFieldReorderService;
-use App\Core\Engine\Application\Service\PicklistLockPolicyAuditService;
-use App\Core\Engine\Application\Service\PicklistValuePersistenceHelper;
-use App\Core\Engine\Application\Service\RecordEmailLinkService;
-use App\Core\Engine\Application\Service\RecordFavoriteService;
-use App\Core\Engine\Application\Service\RecordPinService;
-use App\Core\Engine\Application\Service\TagCatalogService;
-use App\Core\Engine\Application\Service\UniversalCrudService;
-use App\Core\Engine\Domain\Repository\AuditRepositoryInterface;
-use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
-use App\Core\Engine\Domain\Repository\ModuleFieldsRepositoryInterface;
-use App\Core\Engine\Domain\Repository\ModuleRelationsRepositoryInterface;
-use App\Core\Engine\Domain\Repository\PicklistValueRepositoryInterface;
-use App\Core\Engine\Domain\Repository\RecordPasswordRepositoryInterface;
+use App\Core\Engine\Application\Service\Kanban\{KanbanProcessBoardEnricher, KanbanProcessMoveService};
+use App\Core\Engine\Domain\Repository\{
+    AuditRepositoryInterface, MetadataRepositoryInterface, ModuleFieldsRepositoryInterface,
+    ModuleRelationsRepositoryInterface, PicklistValueRepositoryInterface, RecordPasswordRepositoryInterface
+};
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
-use App\Core\Engine\Infrastructure\Repository\SqlAuditRepository;
-use App\Core\Engine\Infrastructure\Repository\SqlModuleFieldsRepository;
-use App\Core\Engine\Infrastructure\Repository\SqlModuleRelationsRepository;
-use App\Core\Engine\Infrastructure\Repository\SqlPicklistValueRepository;
-use App\Core\Engine\Infrastructure\Repository\SqlRecordPasswordRepository;
-use App\Core\Grid\Widget\Application\Service\GridTabsQueryService;
-use App\Core\Grid\Widget\Application\Service\GridTabsQueryServiceInterface;
-use App\Core\Grid\Widget\Application\Service\GridWidgetLayoutManager;
+use App\Core\Engine\Infrastructure\Repository\{
+    SqlAuditRepository, SqlModuleFieldsRepository, SqlModuleRelationsRepository, SqlPicklistValueRepository,
+    SqlRecordPasswordRepository
+};
 use App\Core\Grid\Widget\WidgetRegistry;
+use App\Core\Grid\Widget\Application\Service\{
+    GridTabsQueryService, GridTabsQueryServiceInterface, GridWidgetLayoutManager
+};
 use App\Core\Preference\Domain\Repository\UserPreferenceRepositoryInterface;
 use App\Core\RecordView\Application\Service\RecordViewDetailStateResolver;
-use App\Core\Security\Password\CompromisedPasswordValidatorInterface;
-use App\Core\Security\Password\HibpCompromisedPasswordValidator;
+use App\Core\Security\Password\{CompromisedPasswordValidatorInterface, HibpCompromisedPasswordValidator};
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Modules\Panel\Automation\Checklist\Application\Service\ChecklistDetailViewResolver;
 use App\Modules\Panel\Automation\Checklist\Domain\Repository\ChecklistRepositoryInterface;
 use App\Modules\Panel\Automation\Checklist\Infrastructure\Repository\SqlChecklistRepository;
 use App\Modules\Panel\Automation\Queue\Domain\Repository\QueueRepositoryInterface;
 use App\Modules\Panel\Automation\Queue\Infrastructure\Repository\SqlQueueRepository;
-use App\Modules\Workspace\Start\Users\Domain\Repository\UserPasswordTargetInspectorInterface;
-use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserPasswordTargetInspector;
-use InvalidArgumentException;
-use PDO;
-use Yiisoft\Session\SessionInterface;
 use App\Modules\Panel\Security\AccountLockouts\Application\Service\AccountLockoutManager;
 use App\Modules\Panel\Security\AccountLockouts\Infrastructure\Repository\SqlAccountLockoutRepository;
+use App\Modules\Workspace\Start\Users\Domain\Repository\UserPasswordTargetInspectorInterface;
+use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserPasswordTargetInspector;
+use Yiisoft\Session\SessionInterface;
 
 /**
  * Infrastructure Wiring Factory isolating legacy PDO / concrete SQL repository instantiation

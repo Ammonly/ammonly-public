@@ -267,7 +267,8 @@
 
             const json = await response.json();
             if (!response.ok) {
-                notifyToast("danger", json.error || __t("Error while registering device."));
+                const errMsg = globalThis.AmmonlyApiClient.extractError(json, __t("Error while registering device."));
+                notifyToast("danger", errMsg);
                 return;
             }
 

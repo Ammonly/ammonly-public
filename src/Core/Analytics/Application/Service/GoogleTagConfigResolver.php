@@ -10,8 +10,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Analytics\Domain\Contract\GoogleTagSettingsProviderInterface;
 use App\Core\Analytics\Domain\Model\GoogleTagConfig;
-use App\Core\Cms\Domain\Contract\RichMediaIntegrationProviderInterface;
-use App\Core\Cms\Infrastructure\Repository\SqlRichMediaIntegrationRepository;
+use App\Core\Content\Domain\Contract\RichMediaIntegrationProviderInterface;
+use App\Core\Content\Infrastructure\Repository\SqlRichMediaIntegrationRepository;
 use App\Core\Security\Http\IpAddressClassifier;
 use App\Core\Security\Http\SsrfGuard;
 use App\Shared\Http\SafeUriParser;
@@ -217,13 +217,6 @@ final readonly class GoogleTagConfigResolver
 
     private function toBool(mixed $value): bool
     {
-        if (is_bool($value)) {
-            return $value;
-        }
-        if (is_int($value) || is_float($value)) {
-            return (int) $value === 1;
-        }
-
-        return is_string($value) && in_array(strtolower(trim($value)), ['1', 'true', 'yes', 'on'], true);
+        return \App\Shared\Utils\ScalarNormalizer::toBool($value);
     }
 }

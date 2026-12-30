@@ -1,0 +1,42 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+<section class="shop-shipping-matrix shop-surface-card p-4 rounded-4 my-3">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <h3 class="h6 fw-bold shop-text-heading m-0">
+            <i class="bi bi-truck text-info me-2" aria-hidden="true"></i>{{ ship_title }}
+        </h3>
+        {% if free_banner != '' %}
+            <span class="badge bg-success-subtle text-success rounded-pill px-3 py-1.5">{{ free_banner }}</span>
+        {% endif %}
+    </div>
+    <div class="table-responsive mb-3">
+        <table class="table table-sm align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>{{ col_method }}</th>
+                    <th>{{ col_eta }}</th>
+                    <th class="text-end">{{ col_cost }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for sm in shipping_rows %}
+                    <tr>
+                        <td class="fw-semibold shop-text-heading">{{ sm.label }}</td>
+                        <td class="shop-text-muted">{{ sm.eta }}</td>
+                        <td class="text-end fw-bold tabular-nums shop-text-heading">{{ sm.fee }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="pt-2 border-top">
+        <h4 class="extra-small text-uppercase fw-bold shop-text-muted mb-2">{{ pay_title }}</h4>
+        <ul class="list-unstyled d-flex flex-wrap gap-3 mb-0">
+            {% for pm in payment_items %}
+                <li class="d-flex align-items-center gap-2 small shop-text-body">
+                    <i class="bi bi-check-circle-fill text-success" aria-hidden="true"></i>
+                    <span>{{ pm }}</span>
+                </li>
+            {% endfor %}
+        </ul>
+    </div>
+</section>

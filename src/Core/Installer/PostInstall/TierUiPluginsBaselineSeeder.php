@@ -8,38 +8,18 @@ namespace App\Core\Installer\PostInstall;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\{
-    Analytics\Presentation\Block\GoogleTagPluginBlock, Assistant\Presentation\Block\AiCopilotLauncherPluginBlock,
-    Database\Security\SqlIdentifierValidator, Engine\Infrastructure\Schema\SqlTableSchemaHelper,
-    Installer\Contract\PostInstallHookInterface,
-    Search\Presentation\Block\GlobalSearchPluginBlock,
-    Tier\Domain\Model\AppTier, Tier\Domain\Service\TierRegistry, Tier\Presentation\Block\TierSwitcherPluginBlock,
-    Translation\Presentation\Block\LanguageSwitcherPluginBlock,
+use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Installer\Contract\PostInstallHookInterface;
+use App\Core\Plugin\Application\Service\UnifiedPluginRegistry;
+use App\Core\Tier\Domain\Model\{AppTier, TierCapability};
+use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Plugins\Commerce\{
+    CartIndicator\Presentation\Block\CartIndicatorPluginBlock,
+    CmsB2bControls\Presentation\Block\CmsB2bControlsPluginBlock,
 };
-use App\Modules\Cms\Start\Settings\Presentation\Block\{
-    CartIndicatorPluginBlock, CmsAccountMenuPluginBlock, CmsB2bControlsPluginBlock,
-    CmsBrandPluginBlock, StoreIdentityWidgetBlock,
-};
-use App\Modules\Panel\Automation\Queue\Presentation\Block\TaskQueuePluginBlock;
-use App\Modules\Panel\Server\About\Presentation\Block\SystemFooterStatusPluginBlock;
-use App\Modules\Panel\Start\Notifications\Presentation\Block\{
-    NotificationBannerPluginBlock, NotificationsBellPluginBlock,
-};
-use App\Modules\Panel\System\Menu\Presentation\Block\{MobileBottomNavPluginBlock, NavigationMenuBlock};
-use App\Modules\Panel\System\ViewTemplates\Presentation\Block\{
-    AccessibilityControlsPluginBlock, BrandIdentityPluginBlock, DeviceModeSwitcherPluginBlock,
-    GuestTemplateSwitcherPluginBlock, SidebarCollapseTogglePluginBlock, WorkspaceBreadcrumbsPluginBlock,
-};
-use App\Modules\Workspace\Desk\Calendar\Presentation\Block\{
-    CalendarFilterSidebarPluginBlock, CalendarQuickActionPluginBlock,
-};
-use App\Modules\Workspace\Desk\Documents\Presentation\Block\DocumentFoldersTreePluginBlock;
-use App\Modules\Workspace\Desk\Maps\Presentation\Block\{MapsQuickActionPluginBlock, MapToolsSidebarPluginBlock};
-use App\Modules\Workspace\Desk\Webmail\Presentation\Block\WebmailQuickActionPluginBlock;
-use App\Modules\Workspace\Start\Comments\Presentation\Block\MentionsQuickActionPluginBlock;
-use App\Modules\Workspace\Start\Users\Presentation\Block\{
-    AuthLoginFormPluginBlock, ImpersonationSwitcherPluginBlock, LogoutActionPluginBlock, TierShowcasePluginBlock,
-};
+use App\Plugins\Content\StoreIdentity\Presentation\Block\StoreIdentityWidgetBlock;
+use App\Plugins\Shell\GlobalSearch\Presentation\Block\GlobalSearchPluginBlock;
 use PDO;
 use PDOException;
 
@@ -67,15 +47,18 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
         $tierName = strtolower(trim((string) ($tierConfig['name'] ?? '')));
         $resolvedTier = $tierName !== '' ? AppTier::tryFromProfile($tierName) : AppTier::tryFromPrefix($prefix);
         if ($tierName === '') { $tierName = $resolvedTier !== null ? $resolvedTier->value : 'panel'; }
-        [$isCms, $isControlPlane] = $this->resolveTierCapabilities($resolvedTier, $tierName, $prefix);
+        [$isWebShell, $isControlPlane, $caps] = $this->resolveTierCapabilities(
+            $resolvedTier, $tierName, $prefix, $tierConfig
+        );
         try {
             if (!SqlTableSchemaHelper::tableExists($pdo, $prefix . 'core_layout_widgets')) { return; }
             $moduleIds = $this->loadModuleIdMap($pdo, $prefix, $tierName);
             $activeModules = $moduleIds !== [] ? $moduleIds : $this->fallbackActiveModules($tierName, $isControlPlane);
-            $definitions = $isCms ? $this->buildCmsPlugins()
+            $definitions = $isWebShell ? $this->buildCmsPlugins($caps)
                 : $this->buildWorkspacePlugins($isControlPlane, $activeModules);
             $this->upsertMissingPlugins($pdo, $prefix, $definitions, $moduleIds);
-            if ($isCms) { $this->repairLegacyCmsBrandPlugin($pdo, $prefix); }
+            $this->syncLegacyCorePluginClasses($pdo, $prefix, $definitions);
+            if ($isWebShell) { $this->repairLegacyCmsBrandPlugin($pdo, $prefix); }
             elseif ($moduleIds !== []) { $this->pruneInactiveModuleShellPlugins($pdo, $prefix, $moduleIds); }
         } catch (PDOException $e) {
             error_log('[TierUiPluginsBaselineSeeder] Skipped for ' . $prefix . ': ' . $e->getMessage());
@@ -104,16 +87,28 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
         $pdo->exec("DELETE FROM {$table} WHERE `widget_key` IN ({$inSql})");
     }
 
-    /** @return array{0: bool, 1: bool} */
-    private function resolveTierCapabilities(?AppTier $tier, string $tierName, string $prefix): array
-    {
-        $desc = TierRegistry::descriptor($tierName) ?? TierRegistry::findByPrefix($prefix);
-        if ($desc !== null) {
-            return [$desc->exposesGuestPlane(),
-                $desc->hasCapability('multi_tier_management') || $desc->hasCapability('control_plane')];
-        }
-        return $tier !== null ? [$tier->descriptor()->exposesGuestPlane(), $tier->supportsMultiTierManagement()]
-            : [false, false];
+    /**
+     * @param array<string, mixed> $tierConfig
+     * @return array{0: bool, 1: bool, 2: list<string>}
+     */
+    private function resolveTierCapabilities(
+        ?AppTier $tier, string $tierName, string $prefix, array $tierConfig = []
+    ): array {
+        $desc = TierRegistry::descriptor($tierName) ?? TierRegistry::findByPrefix($prefix) ?? $tier?->descriptor();
+        $rawCaps = is_array($tierConfig['capabilities'] ?? null)
+            ? array_values(array_filter($tierConfig['capabilities'], 'is_string'))
+            : [];
+        $caps = $desc !== null
+            ? $desc->capabilities
+            : TierCapability::expandCapabilities((string) ($tierConfig['preset'] ?? ''), $rawCaps);
+        $isControlPlane = in_array('multi_tier_management', $caps, true) || in_array('control_plane', $caps, true);
+        $isBackoffice = $isControlPlane || in_array('workspace', $caps, true);
+        $hasWebCap = in_array(TierCapability::ContentPublishing->value, $caps, true)
+            || in_array(TierCapability::CommerceStorefront->value, $caps, true)
+            || in_array(TierCapability::SelfServicePortal->value, $caps, true)
+            || ($desc?->exposesGuestPlane() ?? false);
+
+        return [!$isBackoffice && $hasWebCap, $isControlPlane, $caps];
     }
 
     /** @return array<string, int> */
@@ -140,7 +135,6 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
             : (($row['is_active'] ?? null) === null || (int) $row['is_active'] !== 0);
         return $active && (($row['tier_id'] ?? null) === null || (int) $row['tier_id'] === $targetTierId);
     }
-
     /** @return list<array<string, mixed>> */
     private function fetchModuleCatalogRows(PDO $pdo, string $modulesTable): array
     {
@@ -156,30 +150,53 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
         error_log('[TierUiPluginsBaselineSeeder] Module catalog lookup skipped: ' . $errMsg);
         return [];
     }
-
     private function repairLegacyCmsBrandPlugin(PDO $pdo, string $prefix): void
     {
         $table = SqlIdentifierValidator::quote($prefix . 'core_layout_widgets');
-        $stmt = $pdo->prepare("UPDATE {$table} SET `block_class` = :newClass, `widget_type` = 'storefront_brand' "
-            . "WHERE `widget_key` = 'ui_shop_brand_identity' AND `block_class` = :oldClass");
-        $stmt->execute([':newClass' => CmsBrandPluginBlock::class,
-            ':oldClass' => StoreIdentityWidgetBlock::class]);
         $pdo->exec("UPDATE {$table} SET `position_code` = 'header-prefs' WHERE `widget_key` IN "
             . "('ui_shop_language_switcher', 'ui_shop_accessibility_controls', 'ui_shop_b2b_controls') "
             . "AND `position_code` = 'status'");
     }
-
-    /**
-     * @param list<array<string, mixed>> $definitions
-     * @param array<string, int>         $moduleIds
-     */
+    /** @param list<array<string, mixed>> $definitions */
+    private function syncLegacyCorePluginClasses(PDO $pdo, string $prefix, array $definitions): void
+    {
+        $table = SqlIdentifierValidator::quote($prefix . 'core_layout_widgets');
+        $rowsStmt = $pdo->query("SELECT `widget_key`, `widget_type`, `block_class` FROM {$table}");
+        if ($rowsStmt === false) { return; }
+        $byKey = [];
+        foreach ($definitions as $def) {
+            if (($def['bclass'] ?? '') !== '') { $byKey[(string) $def['wkey']] = $def; }
+        }
+        $registry = UnifiedPluginRegistry::forProject(TierRegistry::getRootDir());
+        $updFull = $pdo->prepare(
+            "UPDATE {$table} SET `block_class` = :bclass, `title` = :title WHERE `widget_key` = :k"
+        );
+        $updCls = $pdo->prepare("UPDATE {$table} SET `block_class` = :bclass WHERE `widget_key` = :k");
+        if ($updFull === false || $updCls === false) { return; }
+        foreach ($rowsStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $cls = (string) ($row['block_class'] ?? '');
+            $isLegacy = str_starts_with($cls, 'App\\Modules\\') || str_starts_with($cls, 'App\\Core\\')
+                || $cls === StoreIdentityWidgetBlock::class;
+            if (!$isLegacy) { continue; }
+            $wkey = (string) ($row['widget_key'] ?? '');
+            if (isset($byKey[$wkey])) {
+                $updFull->execute([
+                    ':bclass' => $byKey[$wkey]['bclass'], ':title' => $byKey[$wkey]['title'], ':k' => $wkey,
+                ]);
+            } elseif (($manifest = $registry->findByKey((string) ($row['widget_type'] ?? ''))) !== null
+                && $manifest->blockClass !== ''
+            ) {
+                $updCls->execute([':bclass' => $manifest->blockClass, ':k' => $wkey]);
+            }
+        }
+    }
+    /** @param list<array<string, mixed>> $definitions @param array<string, int> $moduleIds */
     private function upsertMissingPlugins(PDO $pdo, string $prefix, array $definitions, array $moduleIds): void
     {
         $table = SqlIdentifierValidator::quote($prefix . 'core_layout_widgets');
         $existingStmt = $pdo->query("SELECT `widget_key` FROM {$table}");
         $existingKeys = array_fill_keys(
-            array_map('strval', $existingStmt !== false ? $existingStmt->fetchAll(PDO::FETCH_COLUMN) : []),
-            true
+            array_map('strval', $existingStmt !== false ? $existingStmt->fetchAll(PDO::FETCH_COLUMN) : []), true
         );
         $this->backfillMissingOwnerModuleIds($pdo, $table, $definitions, $moduleIds, $existingKeys);
         $missing = array_values(array_filter(
@@ -201,11 +218,7 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
         }
     }
 
-    /**
-     * @param array<string, mixed> $def
-     * @param array<string, int>   $moduleIds
-     * @return array<string, mixed>
-     */
+    /** @param array<string, mixed> $def @param array<string, int> $moduleIds @return array<string, mixed> */
     private static function buildPluginInsertParams(array $def, array $moduleIds, bool $hasActive): array
     {
         $modName = is_string($def['mod_name'] ?? null) ? $def['mod_name'] : '';
@@ -219,10 +232,8 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
             ':special_access' => $isActive,
         ];
         if ($hasActive) { $params[':active'] = $isActive; }
-
         return $params;
     }
-
     /** @param list<array<string, mixed>> $definitions @param array<string, int> $moduleIds */
     private function backfillMissingOwnerModuleIds(
         PDO $pdo, string $table, array $definitions, array $moduleIds, array $existingKeys,
@@ -265,133 +276,124 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
         $access = (string) ($spec[0] ?? self::ACCESS_AUTH);
         $sort = (int) ($spec[1] ?? 10);
         unset($spec[0], $spec[1]);
+        $resolvedClass = $bclass !== ''
+            ? $bclass
+            : (UnifiedPluginRegistry::forProject(TierRegistry::getRootDir())->findByKey($wtype)->blockClass ?? '');
 
         return ['wkey' => $wkey, 'mod_name' => $modName, 'wtype' => $wtype, 'title' => $title,
-            'pos' => $pos, 'bclass' => $bclass, 'access' => $access, 'sort' => $sort, ...$spec];
+            'pos' => $pos, 'bclass' => $resolvedClass, 'access' => $access, 'sort' => $sort, ...$spec];
     }
-
     /** @param array<string, int> $moduleIds @return list<array<string, mixed>> */
     private function buildWorkspacePlugins(bool $isControlPlane, array $moduleIds): array
     {
         [$g, $a, $top, $st] = [self::ACCESS_GUEST_ONLY, self::ACCESS_AUTH, self::POS_TOPBAR, self::POS_STATUS];
-        $plugins = [
-            self::def('ui_guest_language_switcher', 'system_languages', 'language_switcher',
-                'Guest Language Switcher', $top, LanguageSwitcherPluginBlock::class, [$g, 10]),
-            self::def('ui_guest_accessibility_controls', 'view_templates', 'a11y_controls',
-                'Guest Font & Contrast Controls', $top, AccessibilityControlsPluginBlock::class, [$g, 20]),
-            self::def('ui_guest_template_switcher', 'view_templates', 'template_switcher',
-                'Guest Shell Template Switcher', $top, GuestTemplateSwitcherPluginBlock::class, [$g, 30]),
-            self::def('ui_guest_device_mode', 'view_templates', 'device_mode_switcher',
-                'Guest Device Mode Selector', $top, DeviceModeSwitcherPluginBlock::class, [$g, 40]),
-            self::def('ui_guest_tier_showcase', 'users', 'tier_showcase', 'Login Workspace Showcase',
-                'login-showcase', TierShowcasePluginBlock::class, [$g, 10, 'theme' => 'tabler']),
-            self::def('ui_guest_auth_login_form', 'users', 'auth_login_form',
-                'Authentication Sign-In Form', 'login', AuthLoginFormPluginBlock::class, [$g, 10]),
-            self::def('ui_shell_brand_identity', 'view_templates', 'brand_identity',
-                'Application Brand Identity & Logo', 'brand', BrandIdentityPluginBlock::class, [$a, 10]),
-            self::def('ui_shell_navigation_menu', 'system_menu', 'navigation_menu', 'Primary Navigation Menu',
-                'sidebar-left', NavigationMenuBlock::class, [$a, 10, 'variant' => 'default']),
-            self::def('ui_shell_global_search', 'system_modules', 'global_search',
-                'Global Search Bar', 'search', GlobalSearchPluginBlock::class, [$a, 10]),
-            self::def('ui_shell_ai_copilot', 'integrations', 'ai_copilot_launcher',
-                'AI Copilot Assistant', 'search', AiCopilotLauncherPluginBlock::class, [$a, 20]),
-            self::def('ui_shell_breadcrumbs', 'view_templates', 'breadcrumbs',
-                'Workspace Breadcrumbs & View Switcher', 'breadcrumbs', WorkspaceBreadcrumbsPluginBlock::class,
-                [$a, 10, 'chrome' => 'raw']),
-            self::def('ui_shell_impersonation_switcher', 'impersonation', 'impersonation_switcher',
-                'User Impersonation Switcher', $st, ImpersonationSwitcherPluginBlock::class, [$a, 10]),
+        $base = [
+            ['ui_guest_language_switcher', 'system_languages', 'language_switcher', 'Guest Language', $top, [$g, 10]],
+            ['ui_guest_accessibility_controls', 'view_templates', 'a11y_controls', 'Guest Contrast', $top, [$g, 20]],
+            ['ui_guest_template_switcher', 'view_templates', 'template_switcher', 'Guest Template', $top, [$g, 30]],
+            ['ui_guest_device_mode', 'view_templates', 'device_mode_switcher', 'Guest Device Mode', $top, [$g, 40]],
+            ['ui_guest_tier_showcase', 'users', 'tier_showcase', 'Showcase',
+                'login-showcase', [$g, 10, 'theme' => 'tabler']],
+            ['ui_guest_auth_login_form', 'users', 'auth_login_form', 'Sign-In Form', 'login', [$g, 10]],
+            ['ui_shell_brand_identity', 'view_templates', 'brand_identity', 'Brand Identity & Logo', 'brand', [$a, 10]],
+            ['ui_shell_navigation_menu', 'system_menu', 'navigation_menu', 'Navigation Menu',
+                'sidebar-left', [$a, 10, 'variant' => 'default']],
+            ['ui_shell_global_search', 'system_modules', 'global_search', 'Global Search Bar', 'search', [$a, 10]],
+            ['ui_shell_ai_copilot', 'integrations', 'ai_copilot_launcher', 'AI Copilot Assistant', 'search', [$a, 20]],
+            ['ui_shell_breadcrumbs', 'view_templates', 'breadcrumbs', 'Workspace Breadcrumbs',
+                'breadcrumbs', [$a, 10, 'chrome' => 'raw']],
+            ['ui_shell_impersonation_switcher', 'impersonation', 'impersonation_switcher',
+                'Impersonation', $st, [$a, 10]],
         ];
         if ($isControlPlane) {
-            $plugins[] = self::def('ui_shell_tier_switcher', 'server_instances', 'tier_switcher',
-                'Global Tier Context Switcher', 'sidebar-bottom', TierSwitcherPluginBlock::class, [$a, 10]);
+            $base[] = ['ui_shell_tier_switcher', 'server_instances', 'tier_switcher',
+                'Tier Switcher', 'sidebar-bottom', [$a, 10]];
         }
-        return array_merge($plugins, $this->buildModuleGatedWorkspacePlugins($moduleIds), [
-            self::def('ui_shell_notification_banner', 'notifications', 'notification_banner',
-                'Active Scheduled Notifications Banner', 'below-top', NotificationBannerPluginBlock::class, [$a, 5]),
-            self::def('ui_shell_task_queue', 'automation_queue', 'task_queue_button',
-                'Background Task Queue', $st, TaskQueuePluginBlock::class, [$a, 55]),
-            self::def('ui_shell_notifications_bell', 'notifications', 'notifications_bell',
-                'Notifications Bell', $st, NotificationsBellPluginBlock::class, [$a, 60]),
-            self::def('ui_shell_logout_action', 'users', 'logout_action',
-                'Sign Out Action Button', $st, LogoutActionPluginBlock::class, [$a, 80]),
-            self::def('ui_shell_footer_status', 'about_licenses', 'system_footer_status',
-                'System Footer Status & Version', 'footer', SystemFooterStatusPluginBlock::class, [$a, 10]),
-            self::def('ui_sidebar_collapse_toggle', 'view_templates', 'sidebar_collapse_toggle',
-                'Sidebar Collapse Toggle Button', 'sidebar-bottom', SidebarCollapseTogglePluginBlock::class, [$a, 20]),
-            self::def('ui_mobile_bottom_nav', 'system_menu', 'mobile_bottom_nav',
-                'Mobile Bottom Navigation Dock', 'mobile-nav', MobileBottomNavPluginBlock::class, [$a, 10]),
-            self::def('ui_shell_google_tag', 'layout_widgets', 'google_tag', 'Google Tag / Tag Manager',
-                'head-scripts', GoogleTagPluginBlock::class, [$a, 1, 'ptype' => 'seo', 'chrome' => 'raw',
-                    'active' => 0]),
-        ]);
+        $tail = [
+            ['ui_shell_notification_banner', 'notifications', 'notification_banner',
+                'Notifications Banner', 'below-top', [$a, 5]],
+            ['ui_shell_task_queue', 'automation_queue', 'task_queue_button', 'Background Task Queue', $st, [$a, 55]],
+            ['ui_shell_notifications_bell', 'notifications', 'notifications_bell', 'Notifications Bell', $st, [$a, 60]],
+            ['ui_shell_logout_action', 'users', 'logout_action', 'Sign Out Action Button', $st, [$a, 80]],
+            ['ui_shell_footer_status', 'about_licenses', 'system_footer_status', 'Footer Status', 'footer', [$a, 10]],
+            ['ui_sidebar_collapse_toggle', 'view_templates', 'sidebar_collapse_toggle',
+                'Sidebar Collapse', 'sidebar-bottom', [$a, 20]],
+            ['ui_mobile_bottom_nav', 'system_menu', 'mobile_bottom_nav', 'Mobile Bottom Nav', 'mobile-nav', [$a, 10]],
+            ['ui_shell_google_tag', 'layout_widgets', 'google_tag', 'Google Tag',
+                'head-scripts', [$a, 1, 'ptype' => 'seo', 'chrome' => 'raw', 'active' => 0]],
+        ];
+        $mapSpec = static fn(array $r): array => self::def($r[0], $r[1], $r[2], $r[3], $r[4], '', $r[5]);
+
+        return [
+            ...array_map($mapSpec, $base),
+            ...$this->buildModuleGatedWorkspacePlugins($moduleIds),
+            ...array_map($mapSpec, $tail),
+        ];
     }
 
     /** @param array<string, int> $moduleIds @return list<array<string, mixed>> */
     private function buildModuleGatedWorkspacePlugins(array $moduleIds): array
     {
-        [$a, $gated] = [self::ACCESS_AUTH, []];
-        if (isset($moduleIds['webmail'])) {
-            $gated[] = self::def('ui_shell_quick_webmail', 'webmail', 'quick_webmail',
-                'Webmail Quick Action', self::POS_STATUS, WebmailQuickActionPluginBlock::class, [$a, 20]);
-        }
-        if (isset($moduleIds['comments'])) {
-            $gated[] = self::def('ui_shell_quick_mentions', 'comments', 'quick_mentions',
-                'Mentions (@) Quick Action', self::POS_STATUS, MentionsQuickActionPluginBlock::class, [$a, 30]);
-        }
+        $gated = [];
+        $a = self::ACCESS_AUTH;
+        if (isset($moduleIds['webmail'])) { $gated[] = self::def('ui_shell_quick_webmail', 'webmail',
+            'quick_webmail', 'Webmail Quick Action', self::POS_STATUS, '', [$a, 20]); }
+        if (isset($moduleIds['comments'])) { $gated[] = self::def('ui_shell_quick_mentions', 'comments',
+            'quick_mentions', 'Mentions (@) Quick Action', self::POS_STATUS, '', [$a, 30]); }
         if (isset($moduleIds['maps'])) {
             $gated[] = self::def('ui_shell_quick_maps', 'maps', 'quick_maps',
-                'Maps Quick Action', self::POS_STATUS, MapsQuickActionPluginBlock::class, [$a, 40]);
-            $gated[] = self::def('ui_maps_tools_sidebar', 'maps', 'map_tools_sidebar', 'Map Tools & Navigation',
-                self::POS_SIDEBAR_RIGHT, MapToolsSidebarPluginBlock::class, [$a, 30, 'chrome' => 'raw']);
+                'Maps Quick Action', self::POS_STATUS, '', [$a, 40]);
+            $gated[] = self::def('ui_maps_tools_sidebar', 'maps', 'map_tools_sidebar',
+                'Map Tools & Navigation', self::POS_SIDEBAR_RIGHT, '', [$a, 30, 'chrome' => 'raw']);
         }
         if (isset($moduleIds['calendar'])) {
             $gated[] = self::def('ui_shell_quick_calendar', 'calendar', 'quick_calendar',
-                'Calendar Quick Action', self::POS_STATUS, CalendarQuickActionPluginBlock::class, [$a, 50]);
+                'Calendar Quick Action', self::POS_STATUS, '', [$a, 50]);
             $gated[] = self::def('ui_calendar_filter_sidebar', 'calendar', 'calendar_filter_sidebar',
-                'Calendar Filters', self::POS_SIDEBAR_RIGHT, CalendarFilterSidebarPluginBlock::class,
-                [$a, 10, 'chrome' => 'raw']);
+                'Calendar Filters', self::POS_SIDEBAR_RIGHT, '', [$a, 10, 'chrome' => 'raw']);
         }
-        if (isset($moduleIds['documents'])) {
-            $sort = isset($moduleIds['calendar']) ? 20 : 10;
-            $gated[] = self::def('ui_documents_folder_tree', 'documents', 'document_folders_tree', 'Document Folders',
-                self::POS_SIDEBAR_RIGHT, DocumentFoldersTreePluginBlock::class, [$a, $sort, 'chrome' => 'raw']);
-        }
-
+        if (isset($moduleIds['documents'])) { $gated[] = self::def('ui_documents_folder_tree', 'documents',
+            'document_folders_tree', 'Document Folders', self::POS_SIDEBAR_RIGHT, '',
+            [$a, isset($moduleIds['calendar']) ? 20 : 10, 'chrome' => 'raw']); }
         return $gated;
     }
-
-    /** @return list<array<string, mixed>> */
-    private function buildCmsPlugins(): array
+    /** @param list<string> $caps @return list<array<string, mixed>> */
+    private function buildCmsPlugins(array $caps = []): array
     {
-        [$g, $nb] = [self::ACCESS_GUEST, NotificationBannerPluginBlock::class];
-        [$b2b, $ac] = [CmsB2bControlsPluginBlock::class, AiCopilotLauncherPluginBlock::class];
-        $am = CmsAccountMenuPluginBlock::class;
-        return [
-            self::def('ui_shop_notification_banner', 'notifications', 'notification_banner',
-                'CMS Scheduled Notifications Bar', 'announcement-bar', $nb, [$g, 1]),
-            self::def('ui_shop_brand_identity', 'view_templates', 'storefront_brand',
-                'CMS Brand Logo', 'brand', CmsBrandPluginBlock::class, [$g, 10]),
-            self::def('ui_shop_navigation_menu', 'system_menu', 'navigation_menu', 'CMS Primary Menu',
-                'menu', NavigationMenuBlock::class, [$g, 10, 'variant' => 'horizontal_navbar']),
-            self::def('ui_shop_search_box', 'layout_widgets', 'search_box',
-                'CMS Catalog Search', 'search', GlobalSearchPluginBlock::class, [$g, 10]),
-            self::def('ui_shop_language_switcher', 'system_languages', 'language_switcher',
-                'CMS Language Switcher', 'header-prefs', LanguageSwitcherPluginBlock::class, [$g, 10]),
-            self::def('ui_shop_accessibility_controls', 'view_templates', 'a11y_controls',
-                'CMS Accessibility Controls', 'header-prefs', AccessibilityControlsPluginBlock::class, [$g, 30]),
-            self::def('ui_shop_template_switcher', 'view_templates', 'template_switcher',
-                'CMS Template Switcher', 'header-prefs', GuestTemplateSwitcherPluginBlock::class, [$g, 35]),
-            self::def('ui_shop_b2b_controls', 'layout_widgets', 'b2b_controls',
-                'CMS B2B Net/Gross & Currencies', 'header-prefs', $b2b, [$g, 20]),
-            self::def('ui_shop_ai_copilot', 'layout_widgets', 'ai_copilot_launcher',
-                'CMS AI Copilot', self::POS_STATUS, $ac, [self::ACCESS_AUTH, 25]),
-            self::def('ui_shop_account_menu', 'layout_widgets', 'account_menu',
-                'CMS Customer Account Menu', self::POS_STATUS, $am, [$g, 30]),
-            self::def('ui_shop_cart_indicator', 'layout_widgets', 'cart_indicator',
-                'CMS Mini-Cart Indicator', self::POS_STATUS, CartIndicatorPluginBlock::class, [$g, 40]),
-            self::def('ui_shop_google_tag', 'layout_widgets', 'google_tag', 'Google Tag / Tag Manager',
-                'head-scripts', GoogleTagPluginBlock::class, [$g, 1, 'ptype' => 'seo', 'chrome' => 'raw',
-                    'active' => 0]),
+        $hasGuest = $caps === [] || in_array(TierCapability::GuestAccess->value, $caps, true);
+        $hasCommerce = $caps === [] || in_array(TierCapability::CommerceStorefront->value, $caps, true);
+        $hasB2b = $caps === [] || $hasCommerce || in_array(TierCapability::B2bCommerce->value, $caps, true);
+        $hasAccount = $caps === [] || !$hasGuest
+            || in_array(TierCapability::SelfServicePortal->value, $caps, true)
+            || in_array(TierCapability::PublicRegistration->value, $caps, true);
+        $vis = $hasGuest ? self::ACCESS_GUEST : self::ACCESS_AUTH;
+        $rows = [
+            ['ui_shop_notification_banner', 'notifications', 'notification_banner', 'Notifications Bar',
+                'announcement-bar', '', [$vis, 1]],
+            ['ui_shop_brand_identity', 'view_templates', 'storefront_brand', 'Brand Logo', 'brand', '', [$vis, 10]],
+            ['ui_shop_navigation_menu', 'system_menu', 'navigation_menu', 'Primary Menu',
+                'menu', '', [$vis, 10, 'variant' => 'horizontal_navbar']],
+            ['ui_shop_search_box', 'layout_widgets', 'search_box', 'Catalog Search',
+                'search', GlobalSearchPluginBlock::class, [$vis, 10]],
+            ['ui_shop_language_switcher', 'system_languages', 'language_switcher',
+                'Language Switcher', 'header-prefs', '', [$vis, 10]],
+            ['ui_shop_accessibility_controls', 'view_templates', 'a11y_controls',
+                'Accessibility Controls', 'header-prefs', '', [$vis, 30]],
+            ['ui_shop_template_switcher', 'view_templates', 'template_switcher',
+                'Template Switcher', 'header-prefs', '', [$vis, 35]],
+            ['ui_shop_ai_copilot', 'layout_widgets', 'ai_copilot_launcher',
+                'AI Copilot', self::POS_STATUS, '', [self::ACCESS_AUTH, 25]],
+            ['ui_shop_google_tag', 'layout_widgets', 'google_tag', 'Google Tag',
+                'head-scripts', '', [$vis, 1, 'ptype' => 'seo', 'chrome' => 'raw', 'active' => 0]],
         ];
+        if ($hasB2b) { $rows[] = ['ui_shop_b2b_controls', 'layout_widgets', 'b2b_controls',
+            'B2B Controls', 'header-prefs', CmsB2bControlsPluginBlock::class, [$vis, 20]]; }
+        if ($hasAccount) { $rows[] = ['ui_shop_account_menu', 'layout_widgets', 'account_menu',
+            'Account Menu', self::POS_STATUS, '', [$vis, 30]]; }
+        if ($hasCommerce) { $rows[] = ['ui_shop_cart_indicator', 'layout_widgets', 'cart_indicator',
+            'Mini-Cart Indicator', self::POS_STATUS, CartIndicatorPluginBlock::class, [$vis, 40]]; }
+        return array_map(
+            static fn(array $r): array => self::def($r[0], $r[1], $r[2], $r[3], $r[4], $r[5], $r[6]), $rows
+        );
     }
 }

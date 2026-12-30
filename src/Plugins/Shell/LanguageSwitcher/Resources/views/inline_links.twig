@@ -1,0 +1,11 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+<nav class="shop-lang-switcher d-inline-flex align-items-center gap-1" aria-label="Language switcher">
+    {% for link in links|default([]) %}
+        {% set act_cls = link.active ? ' active fw-bold text-primary' : ' text-secondary' %}
+        <a href="{{ link.href }}"
+           class="btn btn-sm btn-link text-decoration-none px-2{{ act_cls }}"
+           hreflang="{{ link.hreflang }}"
+           aria-label="Switch language to {{ link.code }}"
+           title="Switch language to {{ link.code }}">{{ link.short }}</a>
+    {% endfor %}
+</nav>

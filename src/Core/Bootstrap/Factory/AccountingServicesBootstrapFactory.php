@@ -9,6 +9,13 @@ namespace App\Core\Bootstrap\Factory;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Application\Security\BusinessRecordStateLockGuard;
+use App\Core\Assistant\Application\Security\AiChatAvailabilityGate;
+use App\Core\Assistant\Application\Security\AiOutputAndPromptSanitizer;
+use App\Core\Assistant\Application\Service\AiQuotaAndCircuitBreakerService;
+use App\Core\Assistant\Application\Service\AiRuntimeLimitsConfig;
+use App\Core\Assistant\Infrastructure\Llm\PinnedCurlJsonTransport;
+use App\Core\Assistant\Infrastructure\Repository\SqlAiChatAuditLogger;
+use App\Core\Assistant\Infrastructure\Repository\SqlAiIntegrationRepository;
 use App\Core\Concurrency\Application\Service\DistributedLockService;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
@@ -19,6 +26,9 @@ use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Infrastructure\Repository\SqlPrefixRepository;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Panel\Automation\Integrations\Infrastructure\Currency\TierExchangeRatesProviderResolver;
+use App\Modules\Workspace\Accounting\CostInvoices\Application\Service\AiCostInvoiceDocumentExtractor;
+use App\Modules\Workspace\Accounting\CostInvoices\Application\Service\CostInvoiceIntakeOrchestrator;
+use App\Modules\Workspace\Accounting\CostInvoices\Presentation\Api\CostInvoiceImportApiController;
 use App\Modules\Workspace\Accounting\InvoicePayments\Application\Service\InvoicePaymentSettlementService;
 use App\Modules\Workspace\Accounting\Invoices\Application\Service\AccountingDocumentVisualizationService;
 use App\Modules\Workspace\Accounting\Invoices\Application\Service\DocumentCounterpartySnapshotService;
@@ -110,6 +120,24 @@ final readonly class AccountingServicesBootstrapFactory
             responseFactory: $psr17,
             counterpartySnapshotService: $partyRolesSvc,
         );
+        $aiLimits = new AiRuntimeLimitsConfig($pdo);
+        $aiExtractor = new AiCostInvoiceDocumentExtractor(
+            new AiChatAvailabilityGate($pdo, new SqlAiIntegrationRepository($pdo), $permissionGuard, $aiLimits),
+            new AiQuotaAndCircuitBreakerService($aiLimits, $pdo),
+            $aiLimits,
+            new PinnedCurlJsonTransport(),
+            auditLogger: new SqlAiChatAuditLogger($pdo, new AiOutputAndPromptSanitizer($aiLimits)),
+        );
+        $costImportApi = new CostInvoiceImportApiController(
+            new CostInvoiceIntakeOrchestrator(
+                $pdo, $permissionGuard, $aiExtractor, metadataRepository: $metadataRepo,
+                workspacePrefix: $workspacePrefix, prefixGenerator: $prefixGen
+            ),
+            $contextFactory,
+            $permissionGuard,
+            $validation,
+            $psr17,
+        );
 
         return new InvoicesApiController(
             conversionService: new OrderToInvoiceConversionService(
@@ -137,6 +165,7 @@ final readonly class AccountingServicesBootstrapFactory
             validationService: $validation,
             responseFactory: $psr17,
             accountingApi: $accountingApi,
+            costImportApi: $costImportApi,
         );
     }
 

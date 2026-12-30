@@ -1,0 +1,46 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% if is_wcag|default(false) %}
+    <a href="{{ href|default('/notifications') }}"
+       id="btn-topbar-notifications"
+       {%- if is_authenticated|default(false) %}
+           data-bs-toggle="offcanvas"
+           data-bs-target="#user-notifications-drawer"
+           aria-controls="user-notifications-drawer"
+           hx-get="{{ drawer_url|default('/htmx/notifications/drawer') }}"
+           hx-target="#user-notifications-drawer-body"
+           hx-swap="innerHTML"
+       {%- endif %}
+       class="btn wcag-a11y-btn fw-bold d-inline-flex align-items-center gap-1"
+       title="{{ label|default('Notifications') }}"
+       aria-label="{{ label|default('Notifications') }}">
+        <i class="bi bi-bell-fill" aria-hidden="true"></i>
+        <span>{{ label|default('Notifications') }}</span>
+        {%- if unread_count|default(0) > 0 -%}
+            <span id="topbar-notifications-badge"
+                  class="badge bg-red text-white rounded-pill topbar-action-badge">{{ unread_badge }}</span>
+        {%- endif -%}
+    </a>
+{% else %}
+    <a href="{{ href|default('/notifications') }}"
+       class="btn btn-icon btn-ghost-secondary rounded-circle position-relative"
+       id="btn-topbar-notifications"
+       {%- if is_authenticated|default(false) %}
+           data-bs-toggle="offcanvas"
+           data-bs-target="#user-notifications-drawer"
+           aria-controls="user-notifications-drawer"
+           hx-get="{{ drawer_url|default('/htmx/notifications/drawer') }}"
+           hx-target="#user-notifications-drawer-body"
+           hx-swap="innerHTML"
+       {%- else %}
+           data-bs-toggle="tooltip"
+           data-bs-placement="bottom"
+       {%- endif %}
+       title="{{ label|default('Notifications') }}"
+       aria-label="{{ label|default('Notifications') }}">
+        <i class="bi bi-bell fs-3 text-body" aria-hidden="true"></i>
+        {%- if unread_count|default(0) > 0 -%}
+            <span id="topbar-notifications-badge"
+                  class="badge bg-red text-white rounded-pill topbar-action-badge">{{ unread_badge }}</span>
+        {%- endif -%}
+    </a>
+{% endif %}

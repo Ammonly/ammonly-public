@@ -81,7 +81,7 @@ return [
                 . '"hero_variant":"editorial_lookbook","card_variant":"minimal_gallery",'
                 . '"footer_variant":"editorial_minimal","default_chrome":"editorial_box",'
                 . '"font_heading":"serif","font_body":"sans","radius_scale":"sharp",'
-                . '"density":"spacious","button_style":"outline","show_topbar":true,"show_header":true,'
+                . '"density":"spacious","button_style":"outline","show_topbar":false,"show_header":true,'
                 . '"show_breadcrumbs":true,"show_stepper":true,"show_free_shipping_bar":true,'
                 . '"show_trust_badges":true,"show_footer":true}',
             'widgets_enabled' => 1,

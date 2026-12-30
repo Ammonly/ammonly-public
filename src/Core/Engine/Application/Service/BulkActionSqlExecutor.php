@@ -8,23 +8,21 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use DateTimeImmutable;
+use Exception;
+use InvalidArgumentException;
+use PDO;
+use App\Core\Engine\Domain\Model\{ModuleMetadata, PermissionContext, SpecialAccess};
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Query\Clause\Filter\CoOwnerClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Security\Support\CompanyIsolationKeyPolicy;
-use App\Core\Engine\Domain\Model\ModuleMetadata;
-use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Domain\Model\SpecialAccess;
 use App\Core\Engine\Infrastructure\Repository\SqlEngineBulkAndConversionRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use DateTimeImmutable;
-use Exception;
-use InvalidArgumentException;
-use PDO;
 
 /** Executes low-level SQL updates, status mutations, and hard deletes for bulk operations. */
 final class BulkActionSqlExecutor implements ResettableCacheInterface

@@ -8,8 +8,7 @@ namespace App\Core\Api\Application\Catalog;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Api\Domain\Model\ApiAccessLevel;
-use App\Core\Api\Domain\Model\ApiMethodDefinition;
+use App\Core\Api\Domain\Model\{ApiAccessLevel, ApiMethodDefinition};
 use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 

@@ -86,6 +86,7 @@
         document.addEventListener("change", function (e) {
             const target = e.target;
             if (!target || !target.classList.contains("engine-polymorphic-module-select")) return;
+            if (target.tagName === "INPUT" && target.type === "hidden") return;
 
             const group = target.closest(".engine-polymorphic-group");
             if (!group) return;
@@ -123,7 +124,8 @@
             ) || document;
             const targetPane = formScope.querySelector(targetSelector)
                 || document.querySelector(targetSelector);
-            if (!targetPane) return;
+            if (!targetPane || e.__ammonlySectionTabHandled) return;
+            e.__ammonlySectionTabHandled = true;
 
             e.preventDefault();
 

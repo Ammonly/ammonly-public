@@ -65,7 +65,7 @@
 
         const json = await resp.json();
         if (!resp.ok || (!json.status && !json.success)) {
-            throw new Error(json.error || json.message || `HTTP ${resp.status}`);
+            throw new Error(globalThis.AmmonlyApiClient.extractError(json, `HTTP ${resp.status}`));
         }
         return json;
     }

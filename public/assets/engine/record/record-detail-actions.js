@@ -85,7 +85,8 @@
                 notify("success", result.message || __t("Account lockout unlocked successfully."));
                 globalThis.setTimeout(() => globalThis.location?.reload(), 400);
             } else {
-                notify("danger", result.error || result.message || __t("Failed to unlock account lockout."));
+                const fb = __t("Failed to unlock account lockout.");
+                notify("danger", globalThis.AmmonlyApiClient.extractError(result, fb));
             }
         } catch {
             notify("danger", __t("An error occurred while communicating with the server."));
@@ -121,7 +122,7 @@
                 notify("success", result?.message || __t("Status updated successfully."));
                 globalThis.setTimeout?.(() => globalThis.location?.reload?.(), 250);
             } else {
-                notify("danger", result?.error || result?.message || __t("Failed to update status."));
+                notify("danger", globalThis.AmmonlyApiClient.extractError(result, __t("Failed to update status.")));
             }
         } catch {
             notify("danger", __t("An error occurred while communicating with the server."));
@@ -151,7 +152,7 @@
                 notify("success", result?.message || __t("Workflow executed successfully."));
                 globalThis.setTimeout?.(() => globalThis.location?.reload?.(), 350);
             } else {
-                notify("danger", result?.error || result?.message || __t("Failed to execute workflow."));
+                notify("danger", globalThis.AmmonlyApiClient.extractError(result, __t("Failed to execute workflow.")));
             }
         } catch {
             notify("danger", __t("An error occurred while communicating with the server."));
@@ -205,7 +206,7 @@
                     notify("success", __t("Conversion completed successfully."));
                 }
             } else {
-                notify("danger", result?.error || result?.message || __t("Record conversion failed."));
+                notify("danger", globalThis.AmmonlyApiClient.extractError(result, __t("Record conversion failed.")));
             }
         } catch {
             notify("danger", __t("An error occurred while communicating with the server."));

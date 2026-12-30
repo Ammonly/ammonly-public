@@ -34,11 +34,13 @@ extensions/<slug>/
 ├── Config/
 │   ├── extension.php                       # Package tier scope (`['profiles' => ['workspace', 'panel']]`)
 │   ├── di.php                              # Yii3 DI, RecordEventListenerRegistry & SyncTargetHandler bindings
-│   └── routes.php                          # Custom versioned /api/v1/* and web Route / Group definitions
+│   ├── routes.php                          # Custom versioned /api/v1/* and web Route / Group definitions
+│   └── api.php                             # Declarative custom OpenAPI 3.1 endpoints & API key scopes
 ├── overlay/
-│   ├── Modules/<Tier>/<Pack>/<Module>/     # Custom modules (Config/module.php + Infrastructure/Sql/*.sql)
+│   ├── Modules/<Tier>/<Pack>/<Module>/     # Custom modules (module.php) or additive Core overlays (module.extend.php)
+│   ├── Plugins/<Group>/<Plugin>/           # Independent Page Plugins (plugin.php) or additive overlays (plugin.extend.php)
 │   ├── resources/
-│   │   ├── templates/                      # Scoped Twig template overrides resolved before core templates
+│   │   ├── templates/                      # Scoped Twig overrides (including plugins/<key>/<variant>.twig)
 │   │   └── translations/{en,pl}/           # Sharded translation packs (<400 lines per file)
 │   └── sql/<tier>/01_*.sql                 # Additive DDL reconciled by DeclarativeSchemaSynchronizer
 └── tiers/<custom-tier>/
@@ -143,11 +145,13 @@ php bin/clear-cache
      list (discovery fails closed on all tiers, including `cms`, when missing or empty), and attach
      `AuthenticatedOnlyMiddleware::class` to private web routes so administrative endpoints are never exposed to
      guests on `cms`.
-   - **Controllers & Public Webhooks**: Register custom controllers in `Config/di.php` (especially classes under
-     `App\Modules\*`; standalone controllers may also use `App\Custom\*`). Inbound partner webhooks without API tokens
-     run on `/api/v1/integrations/<slug>` (`64 KB` Guest-plane cap) only when explicitly allowlisted in
-     `security.public_integration_webhook_paths` (extension handlers remain responsible for HMAC/signature checks;
-     dynamic extension `/api/v1/*` routes do not mutate the compiled core `ApiMethodCatalog` OpenAPI spec).
+   - **Controllers, OpenAPI (`Config/api.php`) & Public Webhooks**: Register custom controllers in `Config/di.php`
+     (classes under `App\Modules\*`, `App\Plugins\*`, or `App\Custom\*`). To register custom `/api/v1/*` routes in the
+     compiled OpenAPI 3.1 specification and enforce Bearer API key `scopes` + tier guards automatically, declare them
+     in `extensions/<slug>/Config/api.php` (or module-level `Config/api.php`) returning a list of endpoint specs
+     (`method_code`, `http_method`, `route_pattern`, `module_name`, `required_scope`, `allowed_tiers`), loaded by
+     `ExtensionApiMethodRegistrar`. Inbound partner webhooks without API tokens run on `/api/v1/integrations/<slug>`
+     (`64 KB` Guest-plane cap) only when allowlisted in `security.public_integration_webhook_paths`.
 6. **Extension Runner API (`extensions/<slug>/extension.php` & `WorkspaceExtensionBridge`)**:
    Each extension directory may provide `extension.php` returning an array with optional keys:
    `runner_class` (FQCN implementing static hook methods), `config_file`, `cli_script`, and `auto_overlay` (bool).
@@ -164,6 +168,27 @@ php bin/clear-cache
    - `getAnalyticalReports(string $rootDir, string $tierName, string $tablePrefix): list<mixed>`
    - `getMigrationSourcePlugins(PDO $targetPdo, string $rootDir): list<ExternalMigrationPluginInterface>`
    Non-security hooks log exceptions via `error_log()` and continue loading remaining extensions.
-7. **AI Builder Playbooks**:
-   See `AGENTS.md` and `.agents/skills/*/SKILL.md` for step-by-step templates covering modules, fields, CBAC profiles,
-   workflows, PDF/email templates, CMS & E-Commerce blocks, and cluster deployment.
+7. **Independent Page Plugins (`Plugins/<Group>/<Plugin>/`) & Additive `.extend.php` Overlays**:
+   - **Independent Plugin Architecture**: Page and layout plugins are decoupled from CRUD modules and live in
+     `src/Plugins/<Group>/<Plugin>/` (`origin = 'core'`) or `extensions/<slug>/overlay/Plugins/<Group>/<Plugin>/`
+     (`origin = 'custom' | 'extension'`). Each package declares `Config/plugin.php` (mandatory non-empty `profiles`
+     for non-core origins, `key`, `block_class`, `variants`, `cache` with `vary_by`, `parameters` backed by `UITypes`
+     + optional `params_dto`, `shortcode`, and on-demand `assets`), pure Twig views in `Resources/views/<variant>.twig`
+     (overridable via `extensions/custom/resources/templates/plugins/<key>/<variant>.twig`), and optional `Config/di.php`
+     / `Config/routes.php` / `Resources/translations/{en,pl}/`.
+   - **Additive Overlays (`Config/plugin.extend.php` & `Config/module.extend.php`)**: To add custom parameters, Twig
+     variants, on-demand CSS/JS assets, actions, or `90_custom_*.sql` columns to an existing Core plugin or Core module
+     **without** copying PHP classes or shadowing base `01..05_*.sql` datasets, place `Config/plugin.extend.php` or
+     `Config/module.extend.php` inside the matching `extensions/custom/overlay/{Plugins,Modules}/...` directory.
+8. **Scaffolding CLI, Validation & Emergency Safe-Mode (`AMMONLY_EXTENSION_SAFE_MODE=1`)**:
+   - Scaffold and validate custom plugins, modules, and API declarations via CLI:
+     ```bash
+     php bin/yii make:plugin Commerce RoiCalculator --profiles=cms,workspace --shortcode
+     php bin/yii make:module workspace Sales Warranties
+     php bin/yii extension:validate
+     ```
+   - Set `AMMONLY_EXTENSION_SAFE_MODE=1` in the environment to temporarily bypass `extensions/custom/` and third-party
+     extension overlays (while preserving official `extensions/release/` hotfixes) for administrative recovery.
+9. **AI Builder Playbooks**:
+   See `AGENTS.md` and `.agents/skills/*/SKILL.md` for step-by-step templates covering modules, independent page
+   plugins, fields, CBAC profiles, workflows, PDF/email templates, CMS & E-Commerce blocks, and cluster deployment.

@@ -9,9 +9,11 @@ namespace App\Modules\Panel\System\Menu\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Engine\Application\Service\{ContextualOrderingService, NestedSetTreeService};
+use App\Core\Engine\Application\Service\ContextualOrderingService;
+use App\Core\Engine\Application\Service\NestedSetTreeService;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\Tier\{Application\Service\TierPrefixResolver, Domain\Model\AppTier};
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Panel\System\Menu\Domain\Repository\MenuManagementRepositoryInterface;
 use Exception;
 use InvalidArgumentException;

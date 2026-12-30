@@ -10,12 +10,13 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Shared\Infrastructure\Security\TrustedDomainService;
 use App\Core\Security\Tier\Contract\TierAuthenticationPolicyInterface;
-use App\Core\Security\Tier\Policy\CmsAuthenticationPolicy;
+use App\Core\Security\Tier\Policy\CapabilityDrivenTierAuthenticationPolicy;
 use App\Core\Security\Tier\Policy\PanelAuthenticationPolicy;
 use App\Core\Security\Tier\Policy\WorkloadTierAuthenticationPolicy;
 use App\Core\Security\Tier\Policy\WorkspaceAuthenticationPolicy;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Model\TierCapability;
 use Psr\Http\Message\ServerRequestInterface;
 
 /**
@@ -45,12 +46,26 @@ final class TierAuthenticationPolicyRegistry
             $this->register($policy);
         }
 
-        // Initialize default policies if none registered
+        // Initialize default policies dynamically from registered tiers and capabilities
         if (empty($this->policies)) {
             $this->register(new PanelAuthenticationPolicy());
-            $this->register(new WorkspaceAuthenticationPolicy());
-            $this->register(new CmsAuthenticationPolicy());
+            foreach (AppTier::cases() as $tier) {
+                if (!$tier->isControlPlane()) {
+                    $this->register($this->createDefaultWorkloadPolicy($tier));
+                }
+            }
         }
+    }
+
+    private function createDefaultWorkloadPolicy(AppTier $tier): TierAuthenticationPolicyInterface
+    {
+        if (TierCapability::hasAnyWebFeature($tier)) {
+            return new CapabilityDrivenTierAuthenticationPolicy($tier);
+        }
+
+        return $tier->hasCapability('workspace')
+            ? new WorkspaceAuthenticationPolicy()
+            : new WorkloadTierAuthenticationPolicy($tier);
     }
 
     public function register(TierAuthenticationPolicyInterface $policy): void
@@ -60,10 +75,16 @@ final class TierAuthenticationPolicyRegistry
 
     public function get(AppTier $tier): TierAuthenticationPolicyInterface
     {
-        return $this->policies[$tier->value]
-            ?? ($tier->isControlPlane()
-                ? new PanelAuthenticationPolicy()
-                : new WorkloadTierAuthenticationPolicy($tier));
+        if (isset($this->policies[$tier->value])) {
+            return $this->policies[$tier->value];
+        }
+        if ($tier->isControlPlane()) {
+            return new PanelAuthenticationPolicy();
+        }
+
+        return TierCapability::hasAnyWebFeature($tier)
+            ? new CapabilityDrivenTierAuthenticationPolicy($tier)
+            : new WorkloadTierAuthenticationPolicy($tier);
     }
 
     public function resolvePolicy(ServerRequestInterface $request): TierAuthenticationPolicyInterface

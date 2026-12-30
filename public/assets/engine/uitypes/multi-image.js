@@ -223,7 +223,8 @@
                         syncInput();
                         renderGallery();
                     } else if (data?.error) {
-                        notifyToast("danger", String(data.error));
+                        const fb = __t("File upload error.");
+                        notifyToast("danger", globalThis.AmmonlyApiClient.extractError(data, fb));
                     }
                 })
                 .catch(function (err) {

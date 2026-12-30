@@ -8,11 +8,11 @@ namespace App\Core\Sync\Vault\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use PDO;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Vault\Application\Policy\TierResidencyPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
-use PDO;
 
 /**
  * SQL Data-Access Helper for `PostSyncEvictionService` on `On-Demand` Tiers.

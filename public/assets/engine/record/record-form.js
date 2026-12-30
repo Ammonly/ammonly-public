@@ -194,9 +194,10 @@
         }
         const scope = btn.closest(".engine-fields-mode-container, form, .card") || document;
         const pane = scope.querySelector(targetSel) || document.querySelector(targetSel);
-        if (!pane) {
+        if (!pane || e.__ammonlySectionTabHandled) {
             return;
         }
+        e.__ammonlySectionTabHandled = true;
         btn.closest(".nav")?.querySelectorAll(".nav-link").forEach((link) => {
             link.classList.toggle("active", link === btn);
             link.setAttribute("aria-selected", link === btn ? "true" : "false");

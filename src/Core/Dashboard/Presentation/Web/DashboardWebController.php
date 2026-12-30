@@ -8,8 +8,8 @@ namespace App\Core\Dashboard\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Cms\Application\Service\MenuRouteContextResolver;
-use App\Core\Cms\Domain\Model\CmsMenuRouteNode;
+use App\Core\Content\Application\Service\MenuRouteContextResolver;
+use App\Core\Content\Domain\Model\CmsMenuRouteNode;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;

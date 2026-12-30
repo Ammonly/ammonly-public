@@ -8,11 +8,11 @@ namespace App\Shared\Infrastructure\Http;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Throwable;
 use App\Core\Database\Security\DatabaseErrorSanitizer;
-use App\Core\Engine\Domain\Exception\ModuleNotFoundException;
-use App\Core\Engine\Domain\Exception\PermissionDeniedException;
-use App\Core\Engine\Domain\Exception\RecordNotFoundException;
-use App\Core\Engine\Domain\Exception\ValidationException;
+use App\Core\Engine\Domain\Exception\{
+    ModuleNotFoundException, PermissionDeniedException, RecordNotFoundException, ValidationException
+};
 use App\Core\Error\CentralErrorHandler;
 use App\Core\Instance\Domain\Exception\RemoteInstanceApiException;
 use App\Core\Security\StepUp\Exception\MfaStepUpRequiredException;
@@ -20,11 +20,7 @@ use App\Core\Security\StepUp\Http\MfaStepUpResponseBuilder;
 use App\Core\Tier\Application\Service\AppUrlResolver;
 use App\Modules\Panel\Identity\Structure\Domain\Exception\StructureReassignRequiredException;
 use Nyholm\Psr7\Factory\Psr17Factory;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
-use Psr\Http\Message\StreamFactoryInterface;
-use Throwable;
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface, StreamFactoryInterface};
 use Yiisoft\DataResponse\DataResponseFactory;
 use Yiisoft\DataResponse\Formatter\JsonDataResponseFormatter;
 

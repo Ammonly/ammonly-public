@@ -8,9 +8,10 @@ namespace App\Core\Tier\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Closure;
+use UnexpectedValueException;
+use App\Core\Tier\Application\DTO\{ClusterHandshakeRequestDto, ClusterJoinTokenPayloadDto};
 use App\Core\Security\Http\SsrfGuard;
-use App\Core\Tier\Application\DTO\ClusterHandshakeRequestDto;
-use App\Core\Tier\Application\DTO\ClusterJoinTokenPayloadDto;
 use App\Core\Tier\Domain\Contract\ClusterCryptoProviderInterface;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Repository\ClusterTierRegistryRepositoryInterface;
@@ -18,8 +19,6 @@ use App\Core\Tier\Infrastructure\Crypto\NativeClusterCryptoProvider;
 use App\Core\Tier\Infrastructure\Repository\SqlClusterTierRegistryRepository;
 use App\Shared\Http\SafeUriParser;
 use App\Shared\Infrastructure\Config\InstanceConfigPaths;
-use Closure;
-use UnexpectedValueException;
 
 /**
  * Manages local node asymmetric identity (`storage/cluster/node_identity.*`), one-time Join Tokens,

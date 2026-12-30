@@ -36,7 +36,9 @@ final readonly class KsefV2SessionClient
     {
         $certRes = $this->transport->sendJson($baseUrl, 'GET', '/v2/security/public-key-certificates');
         $this->assertHttpSuccess($certRes, '/v2/security/public-key-certificates');
-        $publicKeyPem = (string) ($certRes['body']['certificates'][0]['publicKeyPem'] ?? '');
+        $certs = is_array($certRes['body']['certificates'] ?? null) ? $certRes['body']['certificates'] : [];
+        $tokenPublicKeyPem = $this->selectCertificatePemByUsage($certs, 'KsefTokenEncryption');
+        $symmetricPublicKeyPem = $this->selectCertificatePemByUsage($certs, 'SymmetricKeyEncryption');
 
         $chalRes = $this->transport->sendJson($baseUrl, 'POST', '/v2/auth/challenge');
         $this->assertHttpSuccess($chalRes, '/v2/auth/challenge');
@@ -44,7 +46,7 @@ final readonly class KsefV2SessionClient
         $challenge = (string) ($chalRes['body']['challenge'] ?? '');
 
         $encryptedToken = base64_encode(
-            $this->crypto->encryptRsaOaepSha256($apiToken . '|' . $timestampMs, $publicKeyPem)
+            $this->crypto->encryptRsaOaepSha256($apiToken . '|' . $timestampMs, $tokenPublicKeyPem)
         );
         $tokRes = $this->transport->sendJson($baseUrl, 'POST', '/v2/auth/ksef-token', [], [
             'challenge' => $challenge,
@@ -66,7 +68,104 @@ final readonly class KsefV2SessionClient
             'metadata' => $redeemRes['body'],
         ]);
 
-        return [$accessToken, $publicKeyPem];
+        return [$accessToken, $symmetricPublicKeyPem];
+    }
+
+    /**
+     * Queries inbound purchase metadata across the requested KSeF subject roles and hydrates XML when omitted.
+     *
+     * @param list<string> $subjectTypes
+     * @return list<array<string, mixed>>
+     */
+    public function queryInboundInvoicesForRoles(string $baseUrl, string $accessToken, array $subjectTypes): array
+    {
+        $roles = array_values(array_intersect($subjectTypes, ['Subject2', 'Subject3', 'SubjectAuthorized']));
+        if ($roles === []) {
+            $roles = ['Subject2'];
+        }
+        $items = [];
+        foreach ($roles as $role) {
+            $queryRes = $this->transport->sendJson(
+                $baseUrl,
+                'POST',
+                '/v2/invoices/query/metadata',
+                ['Authorization' => self::BEARER_PREFIX . $accessToken],
+                ['subjectType' => $role]
+            );
+            $this->assertHttpSuccess($queryRes, '/v2/invoices/query/metadata');
+            foreach (is_array($queryRes['body']['invoices'] ?? null) ? $queryRes['body']['invoices'] : [] as $row) {
+                if (is_array($row)) {
+                    $items[] = $this->hydrateInboundMetadataRow($row, $role, $baseUrl, $accessToken);
+                }
+            }
+        }
+
+        return $items;
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private function hydrateInboundMetadataRow(
+        array $row,
+        string $role,
+        string $baseUrl,
+        string $accessToken,
+    ): array {
+        $ksefNo = trim((string) ($row['ksef_number'] ?? $row['ksefNumber'] ?? ''));
+        if ($ksefNo !== '' && empty($row['ksef_number'])) {
+            $row['ksef_number'] = $ksefNo;
+        }
+        if (empty($row['fa3_xml']) && $ksefNo !== '') {
+            $row['fa3_xml'] = $this->fetchInvoiceXmlByKsefNumber($baseUrl, $accessToken, $ksefNo);
+        }
+        $row['subject_type'] = $row['subject_type'] ?? $role;
+
+        return $row;
+    }
+
+    /**
+     * Downloads a single structured invoice XML by its 35-character KSeF number (`GET /v2/invoices/ksef/{ksefNumber}`).
+     */
+    public function fetchInvoiceXmlByKsefNumber(string $baseUrl, string $accessToken, string $ksefNumber): string
+    {
+        $safeKsefNo = $this->encodeSafeRef($ksefNumber, 'ksef_number');
+        $path = "/v2/invoices/ksef/{$safeKsefNo}";
+        $res = $this->transport->sendJson(
+            $baseUrl,
+            'GET',
+            $path,
+            ['Authorization' => self::BEARER_PREFIX . $accessToken]
+        );
+        $this->assertHttpSuccess($res, $path);
+        $body = $res['body'];
+
+        return trim((string) ($body['fa3_xml'] ?? $body['invoiceXml'] ?? $body['xml'] ?? ''));
+    }
+
+    /** @param list<mixed> $certificates */
+    private function selectCertificatePemByUsage(array $certificates, string $requiredUsage): string
+    {
+        $fallbackPem = '';
+        foreach ($certificates as $cert) {
+            if (!is_array($cert)) {
+                continue;
+            }
+            $pem = trim((string) ($cert['publicKeyPem'] ?? $cert['certificate'] ?? ''));
+            if ($pem === '') {
+                continue;
+            }
+            if ($fallbackPem === '') {
+                $fallbackPem = $pem;
+            }
+            $usages = is_array($cert['usage'] ?? null) ? $cert['usage'] : [];
+            if (in_array($requiredUsage, $usages, true)) {
+                return $pem;
+            }
+        }
+
+        return $fallbackPem;
     }
 
     /** @param array{aes_key: string, iv: string} $sessionMaterial */

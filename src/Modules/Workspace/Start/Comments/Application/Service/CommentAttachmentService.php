@@ -8,19 +8,18 @@ namespace App\Modules\Workspace\Start\Comments\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Exception;
+use PDO;
+use App\Core\Tier\Application\Service\{TierPrefixResolver, TierStoragePathResolver};
 use App\Core\Security\Path\SafeStoragePathResolver;
 use App\Core\Security\Sanitizer\SvgXmlSanitizerServiceInterface;
 use App\Core\Security\Validation\FileValidatorService;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
-use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Core\Tier\Application\Service\TierStoragePathResolver;
 use App\Modules\Workspace\Start\Comments\Domain\Exception\CommentAttachmentException;
 use App\Modules\Workspace\Start\Comments\Domain\Model\CommentAttachment;
 use App\Modules\Workspace\Start\Comments\Domain\Repository\CommentRepositoryInterface;
 use App\Modules\Workspace\Start\Comments\Infrastructure\Factory\CommentRepositoryFactory;
 use App\Shared\Infrastructure\Filesystem\SafeFile;
-use Exception;
-use PDO;
 use Psr\Http\Message\UploadedFileInterface;
 
 /**

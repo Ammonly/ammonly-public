@@ -157,10 +157,24 @@ body.has-pdp-sticky-bar {
     padding-bottom: calc(5.25rem + var(--shop-mobile-nav-h, 0px) + env(safe-area-inset-bottom, 0px));
 }
 
+@media (max-width: 991.98px) {
+    body.shop-has-mobile-bottom-nav .pdp-sticky-bar,
+    body:has(.shop-mobile-bottom-nav) .pdp-sticky-bar {
+        bottom: calc(var(--shop-mobile-nav-h, 3.75rem) + env(safe-area-inset-bottom, 0px));
+    }
+}
+
 @media (max-width: 767.98px) {
-    .pdp-sticky-bar { bottom: var(--shop-mobile-nav-h, 0px); }
     .pdp-sticky-bar__thumb { display: none; }
 }
+
+@media (max-width: 575.98px) {
+    .pdp-sticky-bar__inner { flex-direction: column; align-items: stretch; gap: var(--shop-space-2); }
+    .pdp-sticky-bar__variant { display: none; }
+    .pdp-sticky-bar__buy { justify-content: space-between; width: 100%; }
+}
+
+.pdp-inquiry-drawer #pdp-inquiry-variant-chip { max-width: 100%; white-space: normal; text-align: start; }
 
 /* 3. Collapsible B2B <details> Modules */
 .pdp-b2b-stack { display: flex; flex-direction: column; gap: var(--shop-space-2); margin-top: var(--shop-space-4); }
@@ -326,10 +340,7 @@ body.has-pdp-sticky-bar {
     border-radius: var(--shop-radius-pill);
 }
 
-.pdp-rating-progress::-webkit-progress-bar {
-    background: var(--shop-border);
-    border-radius: var(--shop-radius-pill);
-}
+.pdp-rating-progress::-webkit-progress-bar { background: var(--shop-border); border-radius: var(--shop-radius-pill); }
 .pdp-rating-progress::-webkit-progress-value {
     background: var(--shop-color-rating);
     border-radius: var(--shop-radius-pill);

@@ -102,6 +102,8 @@ final class ModuleExtensionTabCatalog
             'App\\Modules\\Panel\\System\\Pdf\\Domain\\Extension\\PdfExtensionTabProvider',
             'App\\Modules\\Workspace\\Projects\\Projects\\Domain\\Extension\\ProjectsExtensionTabProvider',
             'App\\Modules\\Workspace\\Desk\\Documents\\Domain\\Extension\\DocumentsExtensionTabProvider',
+            'App\\Modules\\Workspace\\Accounting\\CostInvoices\\Domain\\Extension\\'
+                . 'CostInvoiceVerificationExtensionTabProvider',
             'App\\Modules\\Panel\\Identity\\Structure\\Domain\\Extension\\StructureExtensionTabProvider',
             'App\\Modules\\Workspace\\Start\\Users\\Domain\\Extension\\UserExtensionTabProvider',
             'App\\Modules\\Workspace\\Marketing\\Inquiries\\Domain\\Extension\\InquiriesExtensionTabProvider',

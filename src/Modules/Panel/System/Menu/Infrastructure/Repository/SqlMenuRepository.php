@@ -9,6 +9,7 @@ namespace App\Modules\Panel\System\Menu\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Domain\Model\SpecialAccess;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
@@ -229,7 +230,7 @@ final class SqlMenuRepository implements MenuRepositoryInterface, ResettableCach
         }
         $whereParts = [];
         if ($hasSpecialAccess) {
-            $whereParts[] = 'special_access = 1';
+            $whereParts[] = 'special_access = ' . SpecialAccess::AVAILABLE;
         }
         if ($hasIsActive) {
             $whereParts[] = 'is_active = 1';

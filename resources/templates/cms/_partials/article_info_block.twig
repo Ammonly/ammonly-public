@@ -20,7 +20,11 @@
     ? (eff.showModifiedDate and mod_date)
     : (mod_date and (not pub_date or mod_date != pub_date)) %}
 {% set show_auth = (eff is null or eff.showAuthor) and page.authorName|default('') != '' %}
-{% set show_read = (eff is null or eff.showReadingTime) and reading_time_minutes|default(0) > 0 %}
+{% set non_editorial_schemas = ['ContactPage', 'AboutPage', 'FAQPage', 'WebPage'] %}
+{% set is_non_editorial = (page.schemaType is defined and page.schemaType in non_editorial_schemas) %}
+{% set show_read = (not is_non_editorial)
+    and (eff is null or eff.showReadingTime)
+    and reading_time_minutes|default(0) > 0 %}
 {% set show_hits = (eff is null ? (pos == 'below') : eff.showHits) and page.hits is defined %}
 
 {% if show_cat or show_pub or show_mod or show_auth or show_read or show_hits %}

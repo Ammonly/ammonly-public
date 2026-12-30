@@ -8,17 +8,17 @@ namespace App\Core\Api\Factory;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Assistant\Application\Security\{AiChatAvailabilityGate, AiOutputAndPromptSanitizer};
-use App\Core\Assistant\Application\Service\{
-    AiFormPrefillResolverService,
-    AiQuotaAndCircuitBreakerService,
-    AiRuntimeLimitsConfig,
-    AiSpeechTranscriptionService,
-    AiVisionExtractionService,
-    LlmGatewayService,
-};
+use App\Core\Assistant\Application\Security\AiChatAvailabilityGate;
+use App\Core\Assistant\Application\Security\AiOutputAndPromptSanitizer;
+use App\Core\Assistant\Application\Service\AiFormPrefillResolverService;
+use App\Core\Assistant\Application\Service\AiQuotaAndCircuitBreakerService;
+use App\Core\Assistant\Application\Service\AiRuntimeLimitsConfig;
+use App\Core\Assistant\Application\Service\AiSpeechTranscriptionService;
+use App\Core\Assistant\Application\Service\AiVisionExtractionService;
+use App\Core\Assistant\Application\Service\LlmGatewayService;
 use App\Core\Assistant\Infrastructure\Llm\PinnedCurlJsonTransport;
-use App\Core\Assistant\Infrastructure\Repository\{SqlAiChatAuditLogger, SqlAiIntegrationRepository};
+use App\Core\Assistant\Infrastructure\Repository\SqlAiChatAuditLogger;
+use App\Core\Assistant\Infrastructure\Repository\SqlAiIntegrationRepository;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Presentation\Api\CentralEngineApiController;
 use App\Core\Tier\Application\Service\TierPrefixResolver;

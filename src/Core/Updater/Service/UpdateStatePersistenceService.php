@@ -8,24 +8,24 @@ namespace App\Core\Updater\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Asset\YiiAssetManager;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Core\Tier\Domain\Model\AppTier;
-use App\Core\Translation\Infrastructure\Source\TranslationSourceStamp;
-use App\Core\Updater\{
-    Domain\Repository\SystemVersionRepositoryInterface, Dto\UpdateManifestDto, Exception\UpdaterException,
-    Infrastructure\Repository\SqlSystemPatchRepository, Infrastructure\Repository\SqlSystemVersionRepository,
-    Security\KeyRing\TufKeyringPersistenceHelper,
-};
-use App\Shared\Infrastructure\Config\InstanceConfigPaths;
 use Exception;
 use FilesystemIterator;
 use PDO;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
-use Yiisoft\Files\FileHelper;
 use ZipArchive;
+use App\Core\Updater\Infrastructure\Repository\{SqlSystemPatchRepository, SqlSystemVersionRepository};
+use App\Core\Asset\YiiAssetManager;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Translation\Infrastructure\Source\TranslationSourceStamp;
+use App\Core\Updater\Domain\Repository\SystemVersionRepositoryInterface;
+use App\Core\Updater\Dto\UpdateManifestDto;
+use App\Core\Updater\Exception\UpdaterException;
+use App\Core\Updater\Security\KeyRing\TufKeyringPersistenceHelper;
+use App\Shared\Infrastructure\Config\InstanceConfigPaths;
+use Yiisoft\Files\FileHelper;
 
 /**
  * Manages tier-isolated package staging, manifest inspection, single-source DB version state, and cache purging.

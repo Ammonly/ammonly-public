@@ -14,6 +14,7 @@ use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Exception\RecordNotFoundException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Workspace\Accounting\CostInvoices\Presentation\Api\CostInvoiceImportApiController;
 use App\Modules\Workspace\Accounting\Invoices\Application\DTO\CreateInvoiceCorrectionDto;
 use App\Modules\Workspace\Accounting\Invoices\Application\DTO\GenerateInvoiceFromOrderDto;
 use App\Modules\Workspace\Accounting\Invoices\Application\DTO\InvoiceStatusTransitionDto;
@@ -57,6 +58,7 @@ final readonly class InvoicesApiController
         private RequestValidationService $validationService = new RequestValidationService(),
         ?ResponseFactoryInterface $responseFactory = null,
         private ?AccountingKsefApiController $accountingApi = null,
+        private ?CostInvoiceImportApiController $costImportApi = null,
     ) {
         $this->responseFactory = $responseFactory ?? new Psr17Factory();
     }
@@ -64,6 +66,11 @@ final readonly class InvoicesApiController
     public function accounting(): ?AccountingKsefApiController
     {
         return $this->accountingApi;
+    }
+
+    public function costImport(): ?CostInvoiceImportApiController
+    {
+        return $this->costImportApi;
     }
 
     /** POST /api/v1/orders/{id}/generate-invoice */

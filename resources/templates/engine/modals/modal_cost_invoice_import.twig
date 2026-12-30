@@ -1,0 +1,144 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/modals/modal_cost_invoice_import.twig
+  @description Multi-file Cost Invoice Import modal (Local XML / ZUGFeRD PDF first -> AI Vision fallback)
+               with live queue progress and 4-layer duplicate blocking.
+#}
+{% types {
+    module_name: 'string',
+    max_batch_files: 'int',
+    max_file_mb: 'int',
+} %}
+<div class="modal fade"
+     id="modal-cost-invoice-import"
+     tabindex="-1"
+     data-ksef-auto-show="1"
+     data-cost-import-auto-show="1"
+     data-max-files="{{ max_batch_files|default(20) }}"
+     data-max-file-mb="{{ max_file_mb|default(10) }}"
+     data-lbl-queued="{{ 'cost_import_status_queued'|trans('invoices')|default('Queued')|e('html_attr') }}"
+     data-lbl-processing="{{ 'cost_import_status_processing'|trans('invoices')|default('Reading...')|e('html_attr') }}"
+     data-lbl-created="{{ 'cost_import_status_created'|trans('invoices')|default('Draft Ready')|e('html_attr') }}"
+     data-lbl-duplicate="{{ 'cost_import_status_duplicate'|trans('invoices')
+         |default('Duplicate Skipped')|e('html_attr') }}"
+     data-lbl-failed="{{ 'cost_import_status_failed'|trans('invoices')|default('Failed')|e('html_attr') }}"
+     data-lbl-open-draft="{{ 'cost_import_open_draft_btn'|trans('invoices')|default('Verify Draft')|e('html_attr') }}"
+     data-lbl-open-existing="{{ 'cost_import_open_existing_btn'|trans('invoices')
+         |default('Open Existing')|e('html_attr') }}"
+     data-lbl-method-xml="{{ 'cost_import_method_local_xml'|trans('invoices')|default('Local XML')|e('html_attr') }}"
+     data-lbl-method-pdf="{{ 'cost_import_method_local_pdf'|trans('invoices')
+         |default('Embedded XML (PDF)')|e('html_attr') }}"
+     data-lbl-method-ai="{{ 'cost_import_method_ai'|trans('invoices')|default('AI Vision / OCR')|e('html_attr') }}"
+     data-lbl-summary="{{ 'cost_import_summary_done'|trans('invoices')
+         |default('Import finished: %created% created, %duplicates% duplicates skipped, %failed% failed.')
+         |e('html_attr') }}"
+     aria-labelledby="modal-cost-invoice-import-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header border-bottom py-3">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="avatar avatar-sm bg-primary-lt text-primary rounded" aria-hidden="true">
+                        <i class="bi bi-file-earmark-plus-fill fs-4"></i>
+                    </span>
+                    <h5 class="modal-title fw-semibold m-0" id="modal-cost-invoice-import-title">
+                        {{ 'cost_import_modal_title'|trans('invoices')
+                            |default('Import Purchase & Cost Invoices (XML, PDF, Scans, Photos)') }}
+                    </h5>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+
+            <div class="modal-body py-3 px-4 vstack gap-3">
+                <div class="d-flex flex-wrap gap-2">
+                    <span class="badge bg-success-subtle text-success-emphasis d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-cpu" aria-hidden="true"></i>
+                        {{ 'cost_import_local_first_badge'|trans('invoices')
+                            |default('Local XML Parser first — AI API used only for unstructured PDFs & images') }}
+                    </span>
+                    <span class="badge bg-primary-subtle text-primary-emphasis d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-shield-check" aria-hidden="true"></i>
+                        {{ 'cost_import_dedup_badge'|trans('invoices')
+                            |default('Automatic duplicate protection (including KSeF records)') }}
+                    </span>
+                </div>
+
+                <label class="w-100 border border-dashed rounded-3 p-4 text-center bg-body-tertiary cursor-pointer mb-0"
+                       id="cost-invoice-import-dropzone"
+                       for="input-cost-invoice-files">
+                    <input type="file"
+                           id="input-cost-invoice-files"
+                           class="d-none"
+                           multiple
+                           accept=".xml,.pdf,.png,.jpg,.jpeg,.webp,application/xml,text/xml,application/pdf,image/*">
+                    <i class="bi bi-cloud-arrow-up-fill fs-1 text-primary d-block mb-1" aria-hidden="true"></i>
+                    <span class="fw-semibold d-block text-body">
+                        {{ 'cost_import_dropzone_title'|trans('invoices')
+                            |default('Drop invoice files here or click to browse') }}
+                    </span>
+                    <span class="small text-body-secondary d-block mt-1">
+                        {{ 'cost_import_dropzone_hint'|trans('invoices')
+                            |default('Accepted: XML (FA, Peppol UBL, CII), ZUGFeRD PDF, PDF scans, PNG, JPEG, WebP.') }}
+                    </span>
+                </label>
+
+                <div id="cost-invoice-import-progress-wrap" class="d-none">
+                    <progress id="cost-invoice-import-progress" class="w-100" value="0" max="100"></progress>
+                </div>
+
+                <div id="cost-invoice-import-summary" class="alert d-none mb-0 small" role="status"></div>
+
+                <div class="card border-secondary-subtle shadow-none">
+                    <div class="card-header py-2 px-3 d-flex align-items-center justify-content-between">
+                        <span class="fw-semibold small">
+                            {{ 'cost_import_queue_heading'|trans('invoices')|default('Import Queue') }}
+                            (<span id="cost-invoice-queue-count">0</span>)
+                        </span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-vcenter card-table m-0">
+                            <thead>
+                                <tr>
+                                    <th>{{ 'File name'|trans|default('File name') }}</th>
+                                    <th>{{ 'Method'|trans|default('Method') }}</th>
+                                    <th>{{ 'Status'|trans|default('Status') }}</th>
+                                    <th class="text-end">{{ 'Actions'|trans|default('Actions') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody id="cost-invoice-import-queue-tbody">
+                                <tr id="cost-invoice-queue-empty-row">
+                                    <td colspan="4" class="text-center text-body-secondary py-3 small">
+                                        {{ 'cost_import_dropzone_title'|trans('invoices')
+                                            |default('Drop invoice files here or click to browse') }}
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer border-top py-2.5 px-3 bg-body-tertiary d-flex justify-content-between">
+                <button type="button"
+                        class="btn btn-sm btn-outline-secondary"
+                        id="btn-cost-invoice-clear-queue">
+                    {{ 'cost_import_clear_btn'|trans('invoices')|default('Clear Queue') }}
+                </button>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-ghost-secondary" data-bs-dismiss="modal">
+                        {{ 'close'|trans('action')|default('Close') }}
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
+                            id="btn-cost-invoice-start-import"
+                            disabled>
+                        <i class="bi bi-play-fill" aria-hidden="true"></i>
+                        <span>{{ 'cost_import_start_btn'|trans('invoices')
+                            |default('Import Selected Invoices') }}</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

@@ -8,22 +8,22 @@ namespace App\Modules\Workspace\Desk\Emails\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Security\Encryption\EncryptionServiceInterface;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Connection\WebmailConnectionManager;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Connection\WebmailConnectionManagerInterface;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Folder\WebmailFolderCacheManager;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Folder\WebmailFolderMutationService;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Folder\WebmailFolderOrganizer;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Folder\WebmailFolderQuotaService;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Folder\WebmailFolderTreeBuilder;
-use App\Modules\Workspace\Desk\Emails\Domain\Contract\MailProtocolDriverInterface;
-use App\Modules\Workspace\Desk\Emails\Domain\Contract\MailProtocolDriverRegistryInterface;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\MailFolderDto;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\UserMailbox;
-use App\Modules\Workspace\Desk\Emails\Domain\Repository\MailRepositoryInterface;
-use App\Modules\Workspace\Desk\Emails\Domain\Service\SpecialFolderPathResolver;
 use PDO;
 use Exception;
+use App\Modules\Workspace\Desk\Emails\Application\Service\Connection\{
+    WebmailConnectionManager, WebmailConnectionManagerInterface
+};
+use App\Modules\Workspace\Desk\Emails\Application\Service\Folder\{
+    WebmailFolderCacheManager, WebmailFolderMutationService, WebmailFolderOrganizer, WebmailFolderQuotaService,
+    WebmailFolderTreeBuilder
+};
+use App\Modules\Workspace\Desk\Emails\Domain\Contract\{
+    MailProtocolDriverInterface, MailProtocolDriverRegistryInterface
+};
+use App\Modules\Workspace\Desk\Emails\Domain\Model\{MailFolderDto, UserMailbox};
+use App\Core\Security\Encryption\EncryptionServiceInterface;
+use App\Modules\Workspace\Desk\Emails\Domain\Repository\MailRepositoryInterface;
+use App\Modules\Workspace\Desk\Emails\Domain\Service\SpecialFolderPathResolver;
 use Yiisoft\Cache\CacheInterface;
 
 /**

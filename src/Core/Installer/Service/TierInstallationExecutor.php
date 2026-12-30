@@ -63,7 +63,7 @@ final class TierInstallationExecutor implements TierInstallationExecutorInterfac
             . "==================================================\n\n";
 
         $pdo = $this->prepareDatabaseConnection($dbConfig, $dbname, $tierIndex === 0, $options);
-        if (!in_array($profile, ['panel', 'workspace', 'cms'], true)) {
+        if (TierRegistry::descriptor($profile)->isExtensionTier ?? true) {
             (new DeclarativeSchemaSynchronizer($pdo, $this->rootDir))->fix([$prefix]);
         }
         $this->importDatasets($context->datasetImporter, $pdo, $profile, $prefix, $options, $tierIndex === 0);
@@ -75,6 +75,7 @@ final class TierInstallationExecutor implements TierInstallationExecutorInterfac
             TierPhysicalTableSynchronizer::synchronize($pdo);
             (new SearchIndexOptimizer($pdo))->synchronizeAllGlobalSearchIndexes($prefix);
         }
+        (new WorkloadDictionarySqlApplier($pdo))->syncCoreManifestAssets($prefix, $profile, $this->rootDir);
         ModuleAssetPublisher::publishAll($this->rootDir, $profile);
         (new InstanceConfigWriter())->ensureSecurityAppKey($this->rootDir, AppSecretKeyResolver::resolveMasterKey());
         echo $this->provisioner->formatSummary(

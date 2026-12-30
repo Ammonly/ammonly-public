@@ -8,6 +8,8 @@ namespace App\Core\Engine\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use InvalidArgumentException;
+use PDO;
 use App\Core\Database\Repository\CompanyScopedRepositoryTrait;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Repository\LineItemRecordRepositoryInterface;
@@ -15,8 +17,6 @@ use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
-use InvalidArgumentException;
-use PDO;
 
 /**
  * Concrete SQL repository for persisting line items in dynamic line-item tables with batch optimization.
@@ -314,6 +314,11 @@ final class SqlLineItemRecordRepository implements LineItemRecordRepositoryInter
             'purchase_cost'          => (float) ($item['purchase_cost'] ?? 0.0),
             'margin_percent'         => (float) ($item['margin_percent'] ?? 0.0),
             'margin_amount'          => (float) ($item['margin_amount'] ?? 0.0),
+            'calculation_basis'      => (string) ($item['calculation_basis'] ?? 'net'),
+            'is_mpp_annex15'         => !empty($item['is_mpp_annex15']) ? 1 : 0,
+            'exchange_rate'          => (float) ($item['exchange_rate'] ?? 1.0),
+            'unit_price_gross'       => (float) ($item['unit_price_gross'] ?? 0.0),
+            'paid_amount'            => (float) ($item['paid_amount'] ?? 0.0),
             'currency'               => (string) ($item['currency'] ?? ''),
             'currency_rate_date'     => self::strOrNull($item['currency_rate_date'] ?? null),
             'currency_table_no'      => self::strOrNull($item['currency_table_no'] ?? null),

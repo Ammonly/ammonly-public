@@ -24,6 +24,13 @@ return [
     'pack' => 'System',
     'is_panel_managed' => true,
     'allowed_profiles' => ['panel'],
+    'assets' => [
+        'include_on_control_plane' => true,
+        'shell_scripts'            => [
+            '/assets/engine/record/template-style-helper.js',
+            '/assets/engine/record/template-import-modal.js',
+        ],
+    ],
     'menu' => [
         'parent' => 'navigation',
         'parent_label' => 'Navigation & Appearance',

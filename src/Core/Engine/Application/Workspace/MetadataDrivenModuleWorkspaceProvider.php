@@ -8,7 +8,7 @@ namespace App\Core\Engine\Application\Workspace;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Cms\Domain\Model\CmsMenuRouteNode;
+use App\Core\Content\Domain\Model\CmsMenuRouteNode;
 use App\Core\Engine\Application\Contract\ModuleWorkspaceProviderInterface;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;

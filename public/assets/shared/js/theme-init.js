@@ -320,8 +320,11 @@
 
     function initMainSidebarToggle(isCurrentlyCollapsed) {
         const toggleBtn = document.getElementById("btn-toggle-main-sidebar");
-        if (!toggleBtn) {
+        if (!toggleBtn || toggleBtn.dataset?.sidebarToggleBound === "1") {
             return;
+        }
+        if (toggleBtn.dataset) {
+            toggleBtn.dataset.sidebarToggleBound = "1";
         }
         const updateBtnLabel = function (collapsed) {
             const label = collapsed ? "Expand full menu" : "Collapse menu to icon bar";

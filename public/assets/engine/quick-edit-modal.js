@@ -300,8 +300,11 @@
 
             const json = await res.json();
             if (!res.ok || json.success === false) {
-                const errMsg = json?.error || json?.message || json?.invalid_params?.[activeContext.fieldKey]
-                    || "Failed to save field changes.";
+                const fieldErr = json?.invalid_params?.[activeContext.fieldKey];
+                const errMsg = globalThis.AmmonlyApiClient.extractError(
+                    json,
+                    fieldErr || "Failed to save field changes."
+                );
                 showQuickEditAlert(alertBox, errMsg);
                 return;
             }

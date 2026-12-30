@@ -8,11 +8,11 @@ namespace App\Core\Api\Application\Compiler;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use InvalidArgumentException;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Security\Cryptography\AppSecretKeyResolver;
 use App\Core\Security\Path\SafeStoragePathResolver;
 use App\Shared\Infrastructure\Filesystem\SafeDirectory;
-use InvalidArgumentException;
 
 /**
  * Signs, verifies, and atomically persists compiled API manifests (`0600`) as non-executable

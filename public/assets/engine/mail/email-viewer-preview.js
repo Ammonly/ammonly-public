@@ -22,6 +22,12 @@
         if (!text) {
             return false;
         }
+        if (global.AmmonlyUtils?.copyToClipboard) {
+            const ok = await global.AmmonlyUtils.copyToClipboard(text);
+            if (ok) {
+                return true;
+            }
+        }
 
         try {
             if (global.navigator?.clipboard?.writeText) {

@@ -10,7 +10,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
-use App\Core\Engine\Application\Security\{PermissionGuard, Support\CompanyIsolationKeyPolicy};
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Security\Support\CompanyIsolationKeyPolicy;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Policy\TierAccessPolicy;
@@ -75,12 +76,15 @@ final readonly class Relation360RecordQueryHelper
         $safeLimit = max(10, min(2000, (int) ($reqScope['limit'] ?? 100)));
         $srcId = (int) ($srcModule['id'] ?? 0);
         $srcType = strtolower(trim((string) ($srcModule['type'] ?? 'crud')));
+        $srcTable = $this->catalog->resolvePhysicalTable($pdo, $prefix, $moduleName, $srcModule);
+        $canEditParent = $this->canEditParentRecord($pdo, $srcTable, $moduleName, $recordId, $context, $guard);
         $scope = [
-            'module_name' => $moduleName,
-            'module_id'   => $srcId,
-            'record_id'   => $recordId,
-            'module_type' => $srcType,
-            'query_limit' => $safeLimit,
+            'module_name'     => $moduleName,
+            'module_id'       => $srcId,
+            'record_id'       => $recordId,
+            'module_type'     => $srcType,
+            'query_limit'     => $safeLimit,
+            'can_edit_parent' => $canEditParent,
         ];
         $seenTargets = [];
         $relations = $this->hydrateAll1mRelations(
@@ -364,5 +368,18 @@ final readonly class Relation360RecordQueryHelper
         return $context->actorCompanyId !== null
             && $context->actorCompanyId > 0
             && CompanyIsolationKeyPolicy::recordBelongsToCompany($mod, $row, $context->actorCompanyId);
+    }
+
+    private function canEditParentRecord(
+        PDO $pdo, ?string $srcTable, string $mod, int $recordId, PermissionContext $ctx, PermissionGuard $guard,
+    ): bool {
+        if ($recordId <= 0 || !$guard->canAction($ctx, 'edit', $mod)) {
+            return false;
+        }
+        $row = $srcTable !== null ? (new RecordSecurityRowReader())->fetch($pdo, $srcTable, $recordId) : null;
+
+        return $row === null || (
+            (int) ($row['is_locked'] ?? 0) !== 1 && $guard->canRecord($ctx, $row + ['module_name' => $mod], 'edit')
+        );
     }
 }

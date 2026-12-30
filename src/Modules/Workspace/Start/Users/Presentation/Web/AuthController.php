@@ -8,20 +8,17 @@ namespace App\Modules\Workspace\Start\Users\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Twig\Environment as TwigEnvironment;
 use App\Core\Security\Http\LoginErrorCodeAllowlist;
 use App\Core\Security\Sso\Application\Service\SsoPublicProviderCatalogService;
 use App\Core\Template\Application\Service\TierShellTemplateResolver;
 use App\Core\Theme\Domain\Contract\UiPreferencesContract;
-use App\Modules\Workspace\Start\Users\Application\DTO\LoginRequestDto;
-use App\Modules\Workspace\Start\Users\Application\DTO\WebMfaVerifyRequestDto;
+use App\Modules\Workspace\Start\Users\Application\DTO\{LoginRequestDto, WebMfaVerifyRequestDto};
 use App\Modules\Workspace\Start\Users\Application\Service\UiModeResolver;
 use App\Modules\Workspace\Start\Users\Presentation\Api\AuthApiController;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use App\Shared\Utils\JsonArrayHelper;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
-use Twig\Environment as TwigEnvironment;
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 use Yiisoft\Session\SessionInterface;
 use Yiisoft\User\CurrentUser;
 

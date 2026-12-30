@@ -8,28 +8,27 @@ namespace App\Core\AnalyticalReports\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use PDO;
+use App\Core\AnalyticalReports\Domain\Model\{
+    AnalyticalReportDefinition, AnalyticalReportResult, ReportColumnDefinition
+};
+use App\Core\AnalyticalReports\Infrastructure\Repository\{
+    SqlAnalyticalReportQueryExecutor, SqlReportParameterOptionsResolver
+};
+use App\Core\Engine\Application\Security\{CrossTierBoundaryGuard, PermissionGuard};
+use App\Core\Engine\Domain\Exception\{ModuleNotFoundException, PermissionDeniedException};
 use App\Core\AnalyticalReports\Application\Contract\AnalyticalReportEngineInterface;
 use App\Core\AnalyticalReports\Domain\Exception\AnalyticalReportNotFoundException;
-use App\Core\AnalyticalReports\Domain\Model\AnalyticalReportDefinition;
-use App\Core\AnalyticalReports\Domain\Model\AnalyticalReportResult;
-use App\Core\AnalyticalReports\Domain\Model\ReportColumnDefinition;
 use App\Core\AnalyticalReports\Domain\Service\ReportSummaryCalculator;
 use App\Core\AnalyticalReports\Infrastructure\Query\SqlAnalyticalReportQueryCompiler;
-use App\Core\AnalyticalReports\Infrastructure\Repository\SqlAnalyticalReportQueryExecutor;
-use App\Core\AnalyticalReports\Infrastructure\Repository\SqlReportParameterOptionsResolver;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\DataExchange\Application\Security\DataExchangeCapabilityPolicy;
-use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
-use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Security\Support\CompanyIsolationKeyPolicy;
-use App\Core\Engine\Domain\Exception\ModuleNotFoundException;
-use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use PDO;
 
 /** Parameterized Analytical Reports Execution Engine (`AnalyticalReports`). */
 final readonly class AnalyticalReportEngine implements AnalyticalReportEngineInterface

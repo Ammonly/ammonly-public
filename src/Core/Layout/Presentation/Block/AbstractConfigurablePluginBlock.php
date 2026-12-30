@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Layout\Domain\Contract\ConfigurableBlockInterface;
 use Exception;
 use Twig\Environment as TwigEnvironment;
+use Twig\Loader\FilesystemLoader;
 use Yiisoft\Translator\TranslatorInterface;
 
 /**
@@ -102,6 +103,69 @@ abstract readonly class AbstractConfigurablePluginBlock implements ConfigurableB
     protected function isShop(array $options): bool
     {
         return $this->isStorefrontSurface($options);
+    }
+
+    /**
+     * Renders a plugin Twig view supporting custom/theme overrides, `@Plugin_<key>/<variant>.twig`,
+     * and local `Resources/views/` rendering when `$this->twig` does not expose `@Plugin_<key>`.
+     *
+     * @param array<string, mixed> $viewData
+     */
+    protected function renderPluginTemplate(
+        string $pluginKey,
+        array $viewData,
+        ?string $themeTemplate = null,
+        ?string $localViewsDir = null,
+    ): string {
+        $this->ensurePluginNamespaceOnTwigLoader($pluginKey, $localViewsDir);
+        $variant = (string) ($viewData['variant'] ?? $viewData['display_variant'] ?? 'default');
+        $candidates = array_values(array_unique(array_filter([
+            "plugins/{$pluginKey}/{$variant}.twig",
+            "plugins/{$pluginKey}/default.twig",
+            $themeTemplate,
+            "@Plugin_{$pluginKey}/{$variant}.twig",
+            "@Plugin_{$pluginKey}/default.twig",
+        ])));
+        foreach ($candidates as $tpl) {
+            $rendered = $this->renderBlockTemplate($tpl, $viewData);
+            if ($rendered !== null) {
+                return $rendered;
+            }
+        }
+
+        return $localViewsDir !== null ? $this->renderStandalonePluginView($localViewsDir, $variant, $viewData) : '';
+    }
+
+    private function ensurePluginNamespaceOnTwigLoader(string $pluginKey, ?string $localViewsDir): void
+    {
+        if ($this->twig === null || $localViewsDir === null || !is_dir($localViewsDir)) {
+            return;
+        }
+        $loader = $this->twig->getLoader();
+        $ns = 'Plugin_' . $pluginKey;
+        if ($loader instanceof FilesystemLoader && !in_array($ns, $loader->getNamespaces(), true)) {
+            $loader->addPath($localViewsDir, $ns);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $viewData
+     */
+    private function renderStandalonePluginView(string $viewsDir, string $variant, array $viewData): string
+    {
+        $file = is_file($viewsDir . '/' . $variant . '.twig') ? $variant . '.twig' : 'default.twig';
+        if (!is_dir($viewsDir) || !is_file($viewsDir . '/' . $file)) {
+            return '';
+        }
+        $rendered = '';
+        try {
+            $env = new TwigEnvironment(new FilesystemLoader($viewsDir), ['autoescape' => 'html']);
+            $rendered = trim($env->render($file, $viewData));
+        } catch (Exception $e) {
+            error_log("[AbstractConfigurablePluginBlock] Standalone view {$file} failed: " . $e->getMessage());
+        }
+
+        return $rendered;
     }
 
     /**

@@ -12,11 +12,13 @@ use App\Core\Cache\Service\RuntimeCachePurgerService;
 use App\Core\Engine\Application\Service\MetadataCompilerService;
 use App\Core\Installer\Dto\TierInstallDefinition;
 use App\Core\Module\Application\Service\ModuleAutoRegistrar;
+use App\Core\Plugin\Infrastructure\Persistence\SqlPluginPicklistSynchronizer;
 use App\Core\Tier\Application\Service\TierStoragePathResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Model\TierDescriptor;
 use App\Core\Tier\Domain\Service\TierRegistry;
-use App\Core\Updater\Service\{DeclarativeSchemaSynchronizer, ExtensionSqlDiscovery};
+use App\Core\Updater\Service\DeclarativeSchemaSynchronizer;
+use App\Core\Updater\Service\ExtensionSqlDiscovery;
 use Exception;
 use PDO;
 
@@ -88,6 +90,7 @@ final readonly class ExtensionOverlayProvisioner
             $prefix = $tierDef->prefix;
             ModuleAutoRegistrar::install($pdo, $this->rootDir, $profile, 1, $prefix, [], true);
             $sqlFilesImported += $this->importTierOverlaySql($importer, $pdo, $profile, $prefix);
+            (new SqlPluginPicklistSynchronizer($pdo))->synchronizeForTier($this->rootDir, $prefix, $profile);
             WorkspaceExtensionBridge::runOverlayForTier($pdo, $this->rootDir, $profile, $prefix, $options);
             ModuleAssetPublisher::publishAll($this->rootDir, $profile);
         }

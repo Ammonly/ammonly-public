@@ -303,7 +303,9 @@
                 }),
             });
             const json = await res.json().catch(() => ({}));
-            if (!res.ok || !json?.data?.id) throw new Error(json?.error || `HTTP ${res.status}`);
+            if (!res.ok || !json?.data?.id) {
+                throw new Error(globalThis.AmmonlyApiClient.extractError(json, `HTTP ${res.status}`));
+            }
             root.bootstrap?.Modal?.getInstance(document.getElementById("modal-save-column-filter"))?.hide();
             const basePath = globalThis.location?.pathname || "/";
             root.AmmonlySafeRedirector?.safeRedirect?.(`${basePath}?filter=${encodeURIComponent(json.data.id)}`, "/");

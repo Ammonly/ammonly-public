@@ -9,8 +9,11 @@ namespace App\Core\Module\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Installer\Service\{SqlPrefixTransformerService, SqlStatementSplitter, TierDmlPrefixGuard};
-use App\Core\Memory\Domain\{Contract\ResettableCacheInterface, Support\RuntimeMemoryRegistry};
+use App\Core\Installer\Service\SqlPrefixTransformerService;
+use App\Core\Installer\Service\SqlStatementSplitter;
+use App\Core\Installer\Service\TierDmlPrefixGuard;
+use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
+use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
 use App\Core\Module\Domain\Repository\DeferredRelationsRepositoryInterface;
 use App\Core\Module\Infrastructure\Repository\SqlDeferredRelationsRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;

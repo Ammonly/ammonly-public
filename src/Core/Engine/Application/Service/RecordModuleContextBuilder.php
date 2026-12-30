@@ -8,18 +8,15 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use PDOException;
+use App\Core\Engine\Application\Security\{CrossTierBoundaryGuard, PermissionGuard};
+use App\Core\Engine\Domain\Exception\PermissionDeniedException;
+use App\Core\Engine\Domain\Model\{FieldMetadata, ModuleMetadata, PermissionContext};
+use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
-use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
-use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Domain\Exception\PermissionDeniedException;
-use App\Core\Engine\Domain\Model\FieldMetadata;
-use App\Core\Engine\Domain\Model\ModuleMetadata;
-use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Modules\Panel\Automation\Checklist\Domain\Repository\ChecklistRepositoryInterface;
 use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
-use PDOException;
 
 /**
  * Builds module context including extension tabs, MM relations, and lookup options for UI rendering.

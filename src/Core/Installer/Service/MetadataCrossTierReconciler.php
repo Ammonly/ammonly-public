@@ -8,13 +8,17 @@ namespace App\Core\Installer\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Api\{Application\Compiler\TierApiCompilerService, Application\Service\EngineModuleTierGuard};
+use App\Core\Api\Application\Compiler\TierApiCompilerService;
+use App\Core\Api\Application\Service\EngineModuleTierGuard;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Metadata\BootstrapModuleCatalogConfig;
 use App\Core\Installer\PostInstall\TierApiMethodsPostInstallHook;
-use App\Core\Module\Application\Service\{ModuleAutoRegistrar, ModuleRegistrar};
+use App\Core\Module\Application\Service\ModuleAutoRegistrar;
+use App\Core\Module\Application\Service\ModuleRegistrar;
 use App\Core\Sync\Domain\Policy\SharedRecordPolicy;
-use App\Core\Tier\Domain\{Model\AppTier, Model\TierDescriptor, Service\TierRegistry};
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Model\TierDescriptor;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use Exception;
 use PDO;
 use PDOException;

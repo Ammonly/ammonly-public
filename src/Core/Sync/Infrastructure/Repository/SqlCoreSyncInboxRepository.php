@@ -173,4 +173,21 @@ final readonly class SqlCoreSyncInboxRepository
 
         return is_array($row) ? $row : null;
     }
+
+    public function createBatchSavepoint(int $index): void
+    {
+        $this->pdo->exec('SAVEPOINT sp_sync_inbox_' . max(0, $index));
+    }
+
+    public function releaseBatchSavepoint(int $index): void
+    {
+        $this->pdo->exec('RELEASE SAVEPOINT sp_sync_inbox_' . max(0, $index));
+    }
+
+    public function rollbackToBatchSavepoint(int $index): void
+    {
+        $name = 'sp_sync_inbox_' . max(0, $index);
+        $this->pdo->exec('ROLLBACK TO SAVEPOINT ' . $name);
+        $this->pdo->exec('RELEASE SAVEPOINT ' . $name);
+    }
 }

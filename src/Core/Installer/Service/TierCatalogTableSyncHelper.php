@@ -11,7 +11,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Metadata\BootstrapModuleCatalogConfig;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
-use App\Core\Tier\Domain\{Model\AppTier, Service\TierRegistry};
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 use PDOException;
 
@@ -302,7 +303,7 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
         }
         $isCustom = $isWorkload && ($desc !== null
             ? $desc->isExtensionTier
-            : !in_array($tierName, ['panel', 'workspace', 'cms'], true));
+            : !in_array($tierName, TierRegistry::names(), true));
         if ($isCustom) {
             $clauses[] = "`target_tiers` = 'panel,workspace,cms'";
             if (str_contains($cols, '`category`')) {

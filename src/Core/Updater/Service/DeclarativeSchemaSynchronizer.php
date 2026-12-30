@@ -39,6 +39,8 @@ final class DeclarativeSchemaSynchronizer
         $this->constraintComparator = new SchemaConstraintDriftComparator($this->pdo, $this->introspector);
     }
 
+    public function getPdo(): PDO { return $this->pdo; }
+
     /** @return list<string> */
     public function collectCanonicalSqlFiles(): array { return $this->discoverCanonicalSqlFiles(); }
 
@@ -57,6 +59,7 @@ final class DeclarativeSchemaSynchronizer
             $root . '/src/Modules/*/Infrastructure/Sql/*.sql',
             $root . '/src/Modules/*/*/Infrastructure/Sql/*.sql',
             $root . '/src/Modules/*/*/*/Infrastructure/Sql/*.sql',
+            $root . '/src/Plugins/*/*/Infrastructure/Sql/*.sql',
         ];
 
         $discovered = [];

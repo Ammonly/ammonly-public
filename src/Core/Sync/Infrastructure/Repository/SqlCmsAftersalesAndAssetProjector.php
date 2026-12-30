@@ -11,7 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Application\Service\CmsComplaintTicketSyncService;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Cms\Ecommerce\Checkout\Infrastructure\Repository\SqlCmsCheckoutLogisticsRepository;
+use App\Core\Commerce\Checkout\Infrastructure\Repository\SqlTierCheckoutLogisticsRepository;
 use PDO;
 
 /**
@@ -189,7 +189,7 @@ final readonly class SqlCmsAftersalesAndAssetProjector
             if (isset($existingKeys[$key])) {
                 continue;
             }
-            $lic = SqlCmsCheckoutLogisticsRepository::allocateDocumentNumber($cmsPdo, 'digitals');
+            $lic = SqlTierCheckoutLogisticsRepository::allocateDocumentNumber($cmsPdo, 'digitals');
             $cmsPdo->prepare(
                 "INSERT INTO `{$digitalsTbl}` (`order_id`, `customer_id`, `digital_name`, "
                 . '`license_key`, `download_url`, `special_access`) VALUES (:oid, :cid, :nm, :lic, :url, 1)'

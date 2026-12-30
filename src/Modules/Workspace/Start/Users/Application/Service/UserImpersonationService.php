@@ -8,6 +8,9 @@ namespace App\Modules\Workspace\Start\Users\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use InvalidArgumentException;
+use App\Modules\Workspace\Start\Users\Domain\Repository\{UserImpersonationRepositoryInterface, UserRepositoryInterface};
+use App\Modules\Workspace\Start\Users\Infrastructure\Repository\{SqlUserImpersonationRepository, SqlUserRepository};
 use App\Core\Database\FallbackPdoResolver;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -17,11 +20,6 @@ use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Workspace\Start\Users\Domain\Model\User;
-use App\Modules\Workspace\Start\Users\Domain\Repository\UserImpersonationRepositoryInterface;
-use App\Modules\Workspace\Start\Users\Domain\Repository\UserRepositoryInterface;
-use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserImpersonationRepository;
-use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserRepository;
-use InvalidArgumentException;
 
 /**
  * Service for managing user impersonation rules, fail-closed CBAC checks, and grant configuration.

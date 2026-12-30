@@ -8,22 +8,21 @@ namespace App\Modules\Panel\Automation\Workflows\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Exception;
+use InvalidArgumentException;
+use LogicException;
+use App\Modules\Panel\Automation\Workflows\Application\DTO\{AbortWorkflowRequestDto, RunWorkflowRequestDto};
+use App\Modules\Panel\Automation\Workflows\Domain\Model\{Workflow, WorkflowExecutionMode};
+use App\Modules\Panel\Automation\Workflows\Domain\Repository\{
+    WorkflowRepositoryInterface, WorkflowRunLifecycleRepositoryInterface
+};
 use App\Core\Concurrency\Application\Service\DistributedLockService;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Sync\Application\Service\WorkflowCrossTierSyncExecutor;
-use App\Modules\Panel\Automation\Workflows\Application\DTO\AbortWorkflowRequestDto;
-use App\Modules\Panel\Automation\Workflows\Application\DTO\RunWorkflowRequestDto;
 use App\Modules\Panel\Automation\Workflows\Domain\Exception\WorkflowAbortedException;
-use App\Modules\Panel\Automation\Workflows\Domain\Model\Workflow;
-use App\Modules\Panel\Automation\Workflows\Domain\Model\WorkflowExecutionMode;
-use App\Modules\Panel\Automation\Workflows\Domain\Repository\WorkflowRepositoryInterface;
-use App\Modules\Panel\Automation\Workflows\Domain\Repository\WorkflowRunLifecycleRepositoryInterface;
-use Exception;
-use InvalidArgumentException;
-use LogicException;
 
 /**
  * Coordinates workflow execution mode switching, CBAC capability evaluation, immediate/dry-run execution,

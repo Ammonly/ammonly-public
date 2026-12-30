@@ -8,10 +8,10 @@ namespace App\Modules\Panel\Automation\Workflows\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Modules\Panel\Automation\Workflows\Domain\Model\Workflow;
-use App\Modules\Panel\Automation\Workflows\Domain\Service\WorkflowBlueprintCatalog;
 use InvalidArgumentException;
 use SimpleXMLElement;
+use App\Modules\Panel\Automation\Workflows\Domain\Model\Workflow;
+use App\Modules\Panel\Automation\Workflows\Domain\Service\WorkflowBlueprintCatalog;
 
 /** n8n-Inspired Declarative Workflow Package Serializer (JSON & XML Import/Export, PinData, Blueprints). */
 final readonly class WorkflowPackageSerializer

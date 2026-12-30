@@ -91,10 +91,14 @@ final readonly class DockerComposeStackReconciler
         array $envLines,
         array $networkLines,
     ): array {
+        $waitCmd = $safeTier === 'panel'
+            ? '(php /var/www/html/bin/yii sync:panel-watch-outbox --duration=55 --interval-ms=1200 || sleep 5)'
+                . ' & wait $!'
+            : 'sleep 60 & wait $!';
         $loopCmd = sprintf(
-            "trap 'exit 0' TERM INT; while true; do php /var/www/html/bin/cron --tier=%s || true; "
-            . 'sleep 60 & wait $!; done',
-            $safeTier
+            "trap 'exit 0' TERM INT; while true; do php /var/www/html/bin/cron --tier=%s || true; %s; done",
+            $safeTier,
+            $waitCmd
         );
 
         return [

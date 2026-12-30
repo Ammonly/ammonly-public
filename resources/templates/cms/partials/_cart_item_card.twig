@@ -79,14 +79,20 @@
                             {% for ck, cv in v %}
                                 {% if ck not in hidden_attr_keys and cv is not null and cv is not same as('')
                                       and cv is not same as(false) %}
+                                    {% set ck_tr = ('attr_' ~ ck)|trans('cms') %}
+                                    {% set ck_lbl = ck_tr != ('attr_' ~ ck)
+                                        ? ck_tr : (ck|replace({'_': ' '})|capitalize) %}
                                     <span class="shop-badge shop-badge--neutral">
-                                        {{- ck|e('html') }}: {{ cv|e('html') -}}
+                                        {{- ck_lbl }}: {{ cv -}}
                                     </span>
                                 {% endif %}
                             {% endfor %}
                         {% elseif v is not null and v is not same as('') and v is not same as(false) %}
+                            {% set k_tr = ('attr_' ~ k)|trans('cms') %}
+                            {% set k_lbl = k_tr != ('attr_' ~ k)
+                                ? k_tr : (k|replace({'_': ' '})|capitalize) %}
                             <span class="shop-badge shop-badge--neutral">
-                                {{- k|e('html') }}: {{ v|e('html') -}}
+                                {{- k_lbl }}: {{ v -}}
                             </span>
                         {% endif %}
                     {% endif %}

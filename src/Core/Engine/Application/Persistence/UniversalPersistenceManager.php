@@ -10,20 +10,19 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\Support\RecordCapabilityEvaluator;
 use App\Core\Engine\Application\Transformer\SharedEmailsTransformer;
-use App\Core\Engine\Domain\Exception\{PermissionDeniedException, RecordNotFoundException};
-use App\Core\Engine\Domain\Model\{FieldMetadata, ModuleMetadata, PermissionContext};
-use App\Core\Engine\Domain\Repository\{
-    EngineRecordPersistenceRepositoryInterface,
-    RecordCoOwnerRepositoryInterface,
-    RecordSharedEmailRepositoryInterface
-};
-use App\Core\Engine\Infrastructure\Repository\{
-    CoOwnerTableResolver,
-    CoOwnerTableWriter,
-    SqlEngineRecordPersistenceRepository,
-    SqlRecordCoOwnerRepository,
-    SqlRecordSharedEmailRepository
-};
+use App\Core\Engine\Domain\Exception\PermissionDeniedException;
+use App\Core\Engine\Domain\Exception\RecordNotFoundException;
+use App\Core\Engine\Domain\Model\FieldMetadata;
+use App\Core\Engine\Domain\Model\ModuleMetadata;
+use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Repository\EngineRecordPersistenceRepositoryInterface;
+use App\Core\Engine\Domain\Repository\RecordCoOwnerRepositoryInterface;
+use App\Core\Engine\Domain\Repository\RecordSharedEmailRepositoryInterface;
+use App\Core\Engine\Infrastructure\Repository\CoOwnerTableResolver;
+use App\Core\Engine\Infrastructure\Repository\CoOwnerTableWriter;
+use App\Core\Engine\Infrastructure\Repository\SqlEngineRecordPersistenceRepository;
+use App\Core\Engine\Infrastructure\Repository\SqlRecordCoOwnerRepository;
+use App\Core\Engine\Infrastructure\Repository\SqlRecordSharedEmailRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Service\TierRegistry;

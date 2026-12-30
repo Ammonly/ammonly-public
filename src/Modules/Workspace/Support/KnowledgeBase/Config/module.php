@@ -26,6 +26,12 @@ return [
     'tier'             => 'workspace',
     'pack' => 'Support',
     'allowed_profiles' => ['workspace'],
+    'assets' => [
+        'shell_scripts' => [
+            '/assets/js/cms-content-enhancer.js',
+            '/assets/js/cms-toc-navigator.js',
+        ],
+    ],
     'access_mode'      => 'public_read',
     'has_list'         => 1,
     'has_grid'         => 1,

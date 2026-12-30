@@ -37,6 +37,13 @@ CREATE TABLE IF NOT EXISTS `t2_mod_cost_invoices_records` (
   `paid_amount` decimal(19,2) NOT NULL DEFAULT 0.00,
   `remaining_amount` decimal(19,2) NOT NULL DEFAULT 0.00,
   `is_split_payment_p18a` tinyint(1) unsigned NOT NULL DEFAULT 0,
+  `source_file_sha256` char(64) DEFAULT NULL COMMENT 'SHA-256 of original uploaded PDF/image/XML file',
+  `dedup_business_key` varchar(191) DEFAULT NULL COMMENT 'Canonical normalized <TAX_ID>|<KIND>|<INV_NO> key',
+  `potential_duplicate_of_id` int(10) unsigned DEFAULT NULL,
+  `extraction_method` varchar(32) DEFAULT NULL
+    COMMENT 'local_xml_fa3, local_xml_fa2, local_xml_ubl, local_xml_cii, local_pdf_zugferd, ai_vision, ksef_api',
+  `extraction_metadata_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
+    CHECK (json_valid(`extraction_metadata_json`)),
   `expected_xml_sha256` char(64) DEFAULT NULL COMMENT 'Expected digest from QR KOD I before seller offline upload',
   `xml_sha256_hex` char(64) DEFAULT NULL,
   `fa3_xml` longtext DEFAULT NULL,
@@ -61,6 +68,9 @@ CREATE TABLE IF NOT EXISTS `t2_mod_cost_invoices_records` (
   KEY `idx_cost_inv_contract` (`contract_id`),
   KEY `idx_cost_inv_corrected` (`corrected_cost_invoice_id`),
   KEY `idx_cost_inv_expected_hash` (`expected_xml_sha256`),
+  KEY `idx_cost_inv_file_sha256` (`source_file_sha256`, `special_access`),
+  KEY `idx_cost_inv_xml_sha256` (`xml_sha256_hex`, `special_access`),
+  KEY `idx_cost_inv_dedup_key` (`dedup_business_key`, `special_access`, `invoice_status`),
   KEY `idx_cost_inv_status` (`invoice_status`, `payment_status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

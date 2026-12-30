@@ -1,0 +1,41 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+<section class="shop-home-section shop-merch-widget shop-merch-widget--{{ variant }}">
+    {% if title != '' %}
+        <h2 class="shop-section-head__title">{{ title }}</h2>
+    {% endif %}
+    <ul class="nav shop-merch-tabs" id="{{ widget_id }}-tabs" data-merch-tabs role="tablist">
+        {% for tab in tabs %}
+            {% set tab_id = widget_id ~ '-tab-' ~ tab.key %}
+            {% set pane_id = widget_id ~ '-pane-' ~ tab.key %}
+            {% set btn_cls = loop.first
+                ? 'shop-btn shop-btn--sm shop-btn--primary active'
+                : 'shop-btn shop-btn--sm shop-btn--ghost' %}
+            <li class="nav-item" role="presentation">
+                <button class="{{ btn_cls }}"
+                        id="{{ tab_id }}"
+                        data-bs-toggle="tab"
+                        data-bs-target="#{{ pane_id }}"
+                        type="button"
+                        role="tab"
+                        aria-selected="{{ loop.first ? 'true' : 'false' }}">{{ tab.label }}</button>
+            </li>
+        {% endfor %}
+    </ul>
+    <div class="tab-content">
+        {% for tab in tabs %}
+            {% set pane_id = widget_id ~ '-pane-' ~ tab.key %}
+            <div class="tab-pane fade{{ loop.first ? ' show active' : '' }}" id="{{ pane_id }}" role="tabpanel">
+                <div class="{{ variant == 'carousel' ? 'shop-scroller__track' : 'shop-merch-grid' }}">
+                    {% for p in tab.normalized_items %}
+                        <div class="product-card-slot">
+                            <article class="shop-card shop-mini-product-card">
+                                <a href="{{ p.href }}" class="shop-mini-product-card__link">{{ p.name }}</a>
+                                <span class="tabular-nums">{{ p.price }}</span>
+                            </article>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+</section>

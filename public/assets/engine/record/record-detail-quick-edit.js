@@ -117,7 +117,7 @@
             });
             const json = await res.json();
             if (!res.ok || json.success === false) {
-                notify("danger", json?.error || json?.message || __t("Failed to update field."));
+                notify("danger", globalThis.AmmonlyApiClient.extractError(json, __t("Failed to update field.")));
                 globalThis.AmmonlyDom.restoreButton(saveBtn);
                 return null;
             }

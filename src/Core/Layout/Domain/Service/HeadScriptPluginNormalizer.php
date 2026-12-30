@@ -19,7 +19,8 @@ final readonly class HeadScriptPluginNormalizer
     public const string POSITION_HEAD_SCRIPTS = 'head-scripts';
     public const string POSITION_BODY_START = 'body-start';
     public const string WIDGET_TYPE_GOOGLE_TAG = 'google_tag';
-    public const string GOOGLE_TAG_BLOCK_FQCN = 'App\\Core\\Analytics\\Presentation\\Block\\GoogleTagPluginBlock';
+    public const string GOOGLE_TAG_BLOCK_FQCN =
+        'App\\Plugins\\Seo\\GoogleTag\\Presentation\\Block\\GoogleTagPluginBlock';
 
     /**
      * Returns true when `$positionCode` renders inside HTML `<head>` and must never be wrapped

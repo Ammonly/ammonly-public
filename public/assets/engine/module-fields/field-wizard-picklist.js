@@ -292,7 +292,7 @@
                 const json = await res.json().catch(() => null);
                 if (!res.ok || json?.success === false) {
                     remaining.push(delId);
-                    errors.push(json?.error || `HTTP ${res.status}`);
+                    errors.push(globalThis.AmmonlyApiClient.extractError(json, `HTTP ${res.status}`));
                 }
             } catch (err) {
                 remaining.push(delId);
@@ -327,7 +327,7 @@
         });
         const json = await res.json().catch(() => null);
         if (!res.ok || json?.success === false) {
-            throw new Error(json?.error || json?.message || `HTTP ${res.status}`);
+            throw new Error(globalThis.AmmonlyApiClient.extractError(json, `HTTP ${res.status}`));
         }
     }
 

@@ -36,13 +36,6 @@ final class InquiriesReplyRequestDto
 
     private static function toBool(mixed $value): bool
     {
-        if (is_bool($value)) {
-            return $value;
-        }
-        if (is_int($value)) {
-            return $value === 1;
-        }
-
-        return in_array(strtolower(trim((string) $value)), ['1', 'true', 'yes', 'on'], true);
+        return \App\Shared\Utils\ScalarNormalizer::toBool($value);
     }
 }

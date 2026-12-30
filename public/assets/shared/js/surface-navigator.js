@@ -79,11 +79,17 @@
         return !(typeof root.matchMedia === "function" && root.matchMedia("(prefers-reduced-motion: reduce)").matches);
     }
 
-    function hasUnsavedDirtyForm(scopeEl) {
+    async function hasUnsavedDirtyForm(scopeEl) {
         const dirtyForm = (scopeEl || root.document)?.querySelector?.('form[data-amm-dirty="1"]');
-        if (!dirtyForm || typeof root.confirm !== "function") return false;
+        if (!dirtyForm) return false;
         const msg = (root.AmmonlyUtils?.t || ((s) => s))("You have unsaved changes. Discard changes and continue?");
-        if (!root.confirm(msg)) return true;
+        let confirmed = true;
+        if (typeof root.AmmonlyModal?.confirm === "function") {
+            confirmed = await root.AmmonlyModal.confirm(msg);
+        } else if (typeof root["confirm"] === "function") {
+            confirmed = Boolean(root["confirm"](msg));
+        }
+        if (!confirmed) return true;
         dirtyForm.dataset.ammDirty = "0";
         return false;
     }
@@ -252,7 +258,7 @@
         if (!safeUrl) return false;
         const outlet = doc?.getElementById?.("ammonly-workspace-outlet");
         if (!outlet) { root.AmmonlySafeRedirector?.safeRedirect(safeUrl, "/"); return false; }
-        if (options.skipDirtyCheck !== true && hasUnsavedDirtyForm(outlet)) return false;
+        if (options.skipDirtyCheck !== true && (await hasUnsavedDirtyForm(outlet))) return false;
         const curUrl = currentRelativeUrl();
         if (options.recordReturnContext === true) {
             pushReturnContext({ url: curUrl, module: options.sourceModule || "", scrollY: Number(root.scrollY || 0) });
@@ -272,7 +278,8 @@
         if (!safeUrl) return false;
         const drawer = ensureDrawerElement();
         if (!drawer) return navigateWorkspace(safeUrl, options);
-        if (options.skipDirtyCheck !== true && drawer.classList?.contains("show") && hasUnsavedDirtyForm(drawer)) {
+        const shouldGuardDrawer = options.skipDirtyCheck !== true && drawer.classList?.contains("show");
+        if (shouldGuardDrawer && (await hasUnsavedDirtyForm(drawer))) {
             return false;
         }
         if (options.triggerEl) lastDrawerTriggerEl = options.triggerEl;

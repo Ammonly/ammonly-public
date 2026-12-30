@@ -8,17 +8,14 @@ namespace App\Core\Access\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Access\Domain\Model\AccessRule;
-use App\Core\Access\Domain\Model\AccessRuleType;
-use App\Core\Access\Domain\Model\ModuleAccessLevel;
-use App\Core\Access\Domain\Repository\AccessRepositoryInterface;
-use App\Core\Access\Domain\Repository\ActorAccessRulesBatchLoaderInterface;
+use InvalidArgumentException;
+use PDO;
+use App\Core\Access\Domain\Model\{AccessRule, AccessRuleType, ModuleAccessLevel};
+use App\Core\Access\Domain\Repository\{AccessRepositoryInterface, ActorAccessRulesBatchLoaderInterface};
 use App\Core\Access\Infrastructure\Compiler\AccessRuleCompiler;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
-use InvalidArgumentException;
-use PDO;
 
 /**
  * SQL Implementation of Access Control Repository.

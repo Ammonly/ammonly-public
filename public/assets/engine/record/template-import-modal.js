@@ -63,7 +63,10 @@
             });
 
             if (!response.ok || !payload.success) {
-                showImportError(alertEl, payload.error || 'Template import failed.');
+                showImportError(
+                    alertEl,
+                    globalThis.AmmonlyApiClient.extractError(payload, 'Template import failed.')
+                );
                 return;
             }
             reloadCurrentView();

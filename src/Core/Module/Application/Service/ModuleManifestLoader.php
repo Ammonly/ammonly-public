@@ -8,12 +8,11 @@ namespace App\Core\Module\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Module\Domain\Model\{ArchetypeModuleManifest, CrudModuleManifest};
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Module\Domain\Contract\ExtensionManifestInterface;
 use App\Core\Module\Domain\Exception\InvalidManifestException;
-use App\Core\Module\Domain\Model\ArchetypeModuleManifest;
-use App\Core\Module\Domain\Model\CrudModuleManifest;
 use App\Core\Tier\Domain\Service\TierRegistry;
 
 /**

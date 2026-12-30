@@ -11,7 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Application\Service\SyncExecutionContext;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Cms\Ecommerce\Customer\Infrastructure\Repository\SqlCmsCustomerEmailVerificationRepository;
+use App\Core\Security\Identity\ActorEmailVerificationInspector;
 use PDO;
 
 /** Inbound `Workspace -> CMS` read-model projector for `#45 Companies`, `#47 Contacts`, and `#70 Sales Invoices`. */
@@ -275,7 +275,7 @@ final readonly class SqlCmsCompanyAndInvoiceProjector
         }
 
         if ($cmsCompId !== null && $wsAccess === 1 && $isShared && $this->repo->tableExists($cmsUsersTable)) {
-            $verGuard = SqlCmsCustomerEmailVerificationRepository
+            $verGuard = ActorEmailVerificationInspector
                 ::buildVerifiedUserSqlPredicate($cmsPdo, "`{$cmsUsersTable}`");
             $uCols = SqlTableSchemaHelper::getTableColumns($cmsPdo, $cmsUsersTable);
             $b2bVerSet = isset($uCols['b2b_membership_verified']) ? ', `b2b_membership_verified` = 1' : '';

@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use Yiisoft\Hydrator\Attribute\Parameter\Trim;
 use Yiisoft\Validator\EmptyCondition\WhenNull;
+use Yiisoft\Validator\Rule\Callback;
 use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Length;
 
@@ -40,13 +41,13 @@ final readonly class UpdateAccessDefinitionDto
         )]
         public ?string $status = null,
         #[Trim]
-        #[In(UpdateModuleAccessLevelDto::ALLOWED_SCOPES, skipOnEmpty: true)]
+        #[Callback([UpdateModuleAccessLevelDto::class, 'validateScope'], skipOnEmpty: true)]
         public ?string $tier = null,
         #[Trim]
-        #[In(UpdateModuleAccessLevelDto::ALLOWED_SCOPES, skipOnEmpty: true)]
+        #[Callback([UpdateModuleAccessLevelDto::class, 'validateScope'], skipOnEmpty: true)]
         public ?string $level = null,
         #[Trim]
-        #[In(UpdateModuleAccessLevelDto::ALLOWED_SCOPES, skipOnEmpty: true)]
+        #[Callback([UpdateModuleAccessLevelDto::class, 'validateScope'], skipOnEmpty: true)]
         public ?string $scope = null,
     ) {
     }

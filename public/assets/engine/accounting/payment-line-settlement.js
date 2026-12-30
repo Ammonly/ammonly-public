@@ -216,7 +216,10 @@
                 globalThis.setTimeout(() => globalThis.location?.reload(), 300);
             } else {
                 const codeMsg = Array.isArray(json?.codes) ? json.codes.join(" ") : "";
-                toast("danger", codeMsg || json?.error || __t("Failed to allocate payment."));
+                toast(
+                    "danger",
+                    codeMsg || globalThis.AmmonlyApiClient.extractError(json, __t("Failed to allocate payment."))
+                );
             }
         } catch {
             toast("danger", __t("An error occurred while saving payment allocations."));
@@ -314,7 +317,10 @@
             if (resp.ok && json?.success && json.data) {
                 renderSettlementModal(paymentId, json.data);
             } else {
-                toast("danger", json?.error || __t("Could not load settleable documents."));
+                toast(
+                    "danger",
+                    globalThis.AmmonlyApiClient.extractError(json, __t("Could not load settleable documents."))
+                );
             }
         } catch {
             toast("danger", __t("An error occurred while loading settleable documents."));

@@ -240,11 +240,27 @@ body {
 }
 
 /* 5. Base typography, fluid headings & mobile word-wrap guard */
+html {
+    overflow-x: clip;
+}
+
 body {
+    overflow-x: clip;
     font-family: var(--shop-font-body);
     font-size: var(--shop-fs-base);
     line-height: var(--shop-lh-base);
     text-rendering: optimizeLegibility;
+}
+
+@media (max-width: 991.98px), (pointer: coarse) {
+    input.form-control,
+    select.form-select,
+    input.shop-input,
+    select.shop-input,
+    .shop-chip,
+    .shop-view-toggle-btn {
+        min-height: var(--shop-tap-min);
+    }
 }
 
 :is(h1, h2, h3, h4, h5, h6, .shop-display-heading, .card-title) {

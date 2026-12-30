@@ -8,25 +8,24 @@ namespace App\Modules\Workspace\Accounting\Invoices\Application\Hook;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use PDO;
 use App\Core\Api\Application\Security\BusinessRecordStateLockGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Contract\RecordLifecycleHookInterface;
 use App\Core\Engine\Domain\Event\RecordLifecycleHookContext;
-use App\Core\Engine\Domain\Exception\PermissionDeniedException;
-use App\Core\Engine\Domain\Exception\ValidationException;
+use App\Core\Engine\Domain\Exception\{PermissionDeniedException, ValidationException};
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Settings\Application\Service\DefaultCurrencyResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Workspace\Accounting\Invoices\Application\Security\InvoiceRecordAuthorizationGuard;
-use App\Modules\Workspace\Accounting\Invoices\Application\Service\DocumentCounterpartySnapshotService;
-use App\Modules\Workspace\Accounting\Invoices\Application\Service\InvoicePartySnapshotResolver;
+use App\Modules\Workspace\Accounting\Invoices\Application\Service\{
+    DocumentCounterpartySnapshotService, InvoicePartySnapshotResolver
+};
 use App\Modules\Workspace\Accounting\Invoices\Domain\Enum\InvoiceStatus;
 use App\Modules\Workspace\Accounting\Invoices\Domain\Exception\InvoiceDomainException;
 use App\Modules\Workspace\Accounting\Invoices\Domain\Policy\ImmutableInvoiceGuard;
 use App\Modules\Workspace\Accounting\Invoices\Infrastructure\Repository\SqlInvoicePersistenceRepository;
-use Brick\Math\BigDecimal;
-use Brick\Math\RoundingMode;
-use PDO;
+use Brick\Math\{BigDecimal, RoundingMode};
 
 /**
  * Enforces fiscal draft creation (`DRAFT-*` without gapless series consumption `#423`),

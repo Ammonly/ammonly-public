@@ -21,7 +21,8 @@ use App\Core\Engine\Domain\Repository\EngineKanbanSignalsRepositoryInterface;
 use App\Core\Engine\Infrastructure\Metadata\SqlPicklistSemanticsRepository;
 use App\Core\Engine\Infrastructure\Repository\SqlEngineKanbanSignalsRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\Tier\{Application\Policy\TierAccessPolicy, Domain\Model\AppTier};
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**

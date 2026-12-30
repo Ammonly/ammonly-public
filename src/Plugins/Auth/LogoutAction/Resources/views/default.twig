@@ -1,0 +1,24 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+<form action="{{ base_path|default('') }}/logout" method="POST" class="d-inline m-0 p-0">
+    <input type="hidden" name="_csrf" value="{{ csrf_token|default('') }}">
+    {% if is_wcag|default(false) or variant|default('default') == 'labeled' %}
+        <button type="submit"
+                id="btn-topbar-logout"
+                class="btn btn-ghost-dark border-0 rounded-1 px-3 py-1 fw-bold"
+                title="{{ label|default('Sign out') }}"
+                aria-label="{{ label|default('Sign out') }}">
+            <i class="bi bi-box-arrow-right me-1" aria-hidden="true"></i>
+            <span>{{ label|default('Sign out') }}</span>
+        </button>
+    {% else %}
+        <button type="submit"
+                id="btn-topbar-logout"
+                class="btn btn-icon btn-ghost-secondary rounded-circle btn-topbar-logout d-none d-sm-inline-flex"
+                data-bs-toggle="tooltip"
+                data-bs-placement="bottom"
+                title="{{ label|default('Sign out') }}"
+                aria-label="{{ label|default('Sign out') }}">
+            <i class="bi bi-box-arrow-right fs-3 text-body" aria-hidden="true"></i>
+        </button>
+    {% endif %}
+</form>

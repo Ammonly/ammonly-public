@@ -9,9 +9,9 @@ namespace App\Modules\Panel\Automation\Workflows\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
-use App\Core\Engine\Domain\{
-    Exception\WorkflowValidationException, Model\PermissionContext, Service\WorkflowEngineInterface
-};
+use App\Core\Engine\Domain\Exception\WorkflowValidationException;
+use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Service\WorkflowEngineInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\Panel\Automation\Workflows\Application\Security\WorkflowGraphDefinitionGuard;
 use App\Modules\Panel\Automation\Workflows\Application\Security\WorkflowOwnerContextResolver;

@@ -12,7 +12,8 @@ use App\Core\Api\Application\Service\EngineModuleTierGuard;
 use App\Core\Engine\Infrastructure\Metadata\BootstrapModuleCatalogConfig;
 use App\Core\Installer\PostInstall\ProfilePermissionsPostInstallHook;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
-use App\Core\Tier\Domain\{Model\AppTier, Service\TierRegistry};
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 
 /** Synchronizes physical per-tier metadata and configuration tables across all registered tiers. */
@@ -87,10 +88,23 @@ final class TierPhysicalTableSynchronizer implements ResettableCacheInterface
                     );
                 }
             }
-            if ($isMysql) { WorkloadDictionarySqlApplier::applyPostSyncProfileCapabilities($pdo, dirname(__DIR__, 4)); }
+            if ($isMysql) { self::applyPostSyncAssetsAndCapabilities($pdo, $liveMap); }
         } finally {
             if ($isMysql) { $pdo->exec('SET FOREIGN_KEY_CHECKS = 1;'); }
         }
+    }
+
+    /** @param array<string, bool> $liveMap */
+    private static function applyPostSyncAssetsAndCapabilities(PDO $pdo, array $liveMap): void
+    {
+        $rootDir = dirname(__DIR__, 4);
+        $applier = new WorkloadDictionarySqlApplier($pdo);
+        foreach (TierRegistry::all($rootDir) as $tName => $tDesc) {
+            if (isset($liveMap[$tDesc->prefix . 'core_module_records'])) {
+                $applier->syncCoreManifestAssets($tDesc->prefix, $tName, $rootDir);
+            }
+        }
+        WorkloadDictionarySqlApplier::applyPostSyncProfileCapabilities($pdo, $rootDir);
     }
 
     /** Upserts 2-step language and record-view package rows from Control Plane into workload tier tables. */

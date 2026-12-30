@@ -12,6 +12,7 @@
     "use strict";
 
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const extractApiErr = (res, fb) => globalThis.AmmonlyApiClient?.extractError?.(res, __t(fb)) || __t(fb);
     const askConfirm = (msg) => (globalThis.AmmonlyModal?.confirm
         ? globalThis.AmmonlyModal.confirm(msg)
         : Promise.resolve(typeof globalThis["confirm"] !== "function" || Boolean(globalThis["confirm"](msg))));
@@ -57,7 +58,7 @@
                 globalThis.AmmonlyDom.emptyState(container, {
                     variant: "danger",
                     className: "py-2 mb-0",
-                    message: `${__t("Failed to load device list:")} ${result.message || __t("Server error.")}`,
+                    message: `${__t("Failed to load device list:")} ${extractApiErr(result, "Server error.")}`,
                 });
                 return;
             }
@@ -209,7 +210,7 @@
 
             const result = await response.json();
             if (!response.ok || !result.success) {
-                showToast(result.message || __t("Failed to set default device."), "danger");
+                showToast(extractApiErr(result, "Failed to set default device."), "danger");
                 return;
             }
 
@@ -249,7 +250,7 @@
 
             const result = await response.json();
             if (!response.ok || !result.success) {
-                showToast(result.message || __t("Failed to remove device."), "danger");
+                showToast(extractApiErr(result, "Failed to remove device."), "danger");
                 return;
             }
 
@@ -280,7 +281,7 @@
             });
             const result = await response.json();
             if (!response.ok || !result.success) {
-                showToast(result.error || result.message || __t("Failed to regenerate recovery codes."), "danger");
+                showToast(extractApiErr(result, "Failed to regenerate recovery codes."), "danger");
                 return;
             }
             const codes = result.data?.recovery_codes || [];
@@ -317,8 +318,11 @@
      */
     function initMfaManagement() {
         const modal = document.getElementById("modal-mfa-management");
-        if (!modal) {
+        if (!modal || modal.dataset?.mfaBound === "1") {
             return;
+        }
+        if (modal.dataset) {
+            modal.dataset.mfaBound = "1";
         }
 
         modal.addEventListener("show.bs.modal", () => {

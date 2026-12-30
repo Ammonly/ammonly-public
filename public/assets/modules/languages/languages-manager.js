@@ -265,7 +265,9 @@
             });
             const data = await resp.json().catch(() => ({}));
             if (!resp.ok) {
-                throw new Error(data.error || __t("An error occurred while adding translation."));
+                throw new Error(
+                    globalThis.AmmonlyApiClient.extractError(data, __t("An error occurred while adding translation."))
+                );
             }
             if (elements.addModalEl && globalThis.bootstrap?.Modal) {
                 globalThis.bootstrap.Modal.getInstance(elements.addModalEl)?.hide();

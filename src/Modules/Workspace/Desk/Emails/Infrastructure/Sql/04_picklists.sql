@@ -17,8 +17,8 @@ INSERT INTO `t1_core_picklist_value_records`
 (`id`, `picklist_id`, `value`, `label`, `sort_order`, `color`, `icon_class`,
  `is_default`, `is_editable`, `is_active`, `created_by`, `owner`)
 VALUES
-(16501, 165, 'inbound', 'Incoming', 10, 'info', 'bi bi-arrow-down-left', 1, 1, 1, 1, 1),
-(16502, 165, 'outbound', 'Outgoing', 20, 'primary', 'bi bi-arrow-up-right', 0, 1, 1, 1, 1),
+(16501, 165, 'inbound', 'Incoming', 10, 'info', 'bi bi-envelope-arrow-down', 1, 1, 1, 1, 1),
+(16502, 165, 'outbound', 'Outgoing', 20, 'primary', 'bi bi-envelope-arrow-up', 0, 1, 1, 1, 1),
 
 (16601, 166, 'received', 'Received', 10, 'success', 'bi bi-envelope-check', 1, 1, 1, 1, 1),
 (16602, 166, 'sent', 'Sent', 20, 'primary', 'bi bi-send-check', 0, 1, 1, 1, 1),

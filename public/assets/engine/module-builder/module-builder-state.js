@@ -87,7 +87,7 @@
         const response = await globalThis.AmmonlyApiClient.raw(url, options);
         const data = await response.json().catch(() => ({}));
         if (!response.ok) {
-            const msg = data.message || data.error || `HTTP Error ${response.status}`;
+            const msg = globalThis.AmmonlyApiClient.extractError(data, `HTTP Error ${response.status}`);
             const err = new Error(msg);
             err.data = data;
             throw err;

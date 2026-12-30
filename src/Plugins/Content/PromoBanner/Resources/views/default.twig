@@ -1,0 +1,71 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% if tiles is not empty %}
+    <section class="shop-promo-tiles shop-promo-tiles--cols-{{ tile_cols }}">
+        {% for t in tiles %}
+            <article class="shop-card shop-promo-tile">
+                {% if t.image_url != '' %}
+                    <div class="shop-promo-tile__media">
+                        <img src="{{ t.image_url }}"
+                             alt="{{ t.title }}"
+                             width="640"
+                             height="360"
+                             class="shop-promo-tile__img">
+                    </div>
+                {% endif %}
+                <div class="shop-promo-tile__body">
+                    {% if t.badge != '' %}
+                        <span class="shop-badge shop-badge--sale">{{ t.badge }}</span>
+                    {% endif %}
+                    <h3 class="shop-promo-tile__title">{{ t.title }}</h3>
+                    {% if t.description != '' %}
+                        <p class="shop-promo-tile__desc">{{ t.description }}</p>
+                    {% endif %}
+                    {% if t.cta_label != '' %}
+                        <a href="{{ t.cta_url }}" class="shop-btn shop-btn--primary shop-btn--sm">{{ t.cta_label }}</a>
+                    {% endif %}
+                </div>
+            </article>
+        {% endfor %}
+    </section>
+{% else %}
+    <section class="shop-promo-banner shop-promo-banner--{{ variant }}">
+        <div class="shop-promo-banner__grid{{ image_url != '' ? ' shop-promo-banner__grid--media' : '' }}">
+            <div class="shop-promo-banner__copy">
+                <div class="shop-promo-banner__meta">
+                    {% if badge != '' %}
+                        <span class="shop-badge shop-badge--featured">{{ badge }}</span>
+                    {% endif %}
+                    {% if countdown_until != '' %}
+                        <span class="shop-promo-countdown tabular-nums"
+                              data-countdown-until="{{ countdown_until }}">
+                            <span data-countdown-display>--:--:--</span>
+                        </span>
+                    {% endif %}
+                </div>
+                <h3 class="shop-promo-banner__title">{{ title }}</h3>
+                <p class="shop-promo-banner__desc">{{ description }}</p>
+                {% if bullets is not empty %}
+                    <ul class="shop-promo-banner__bullets">
+                        {% for b in bullets %}
+                            <li><i class="bi bi-check-circle-fill" aria-hidden="true"></i> {{ b }}</li>
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+                {% if cta_label != '' %}
+                    <div class="shop-promo-banner__actions">
+                        <a href="{{ cta_url }}" class="shop-btn shop-btn--primary">{{ cta_label }}</a>
+                    </div>
+                {% endif %}
+            </div>
+            {% if image_url != '' %}
+                <div class="shop-promo-banner__media">
+                    <img src="{{ image_url }}"
+                         alt="{{ image_alt }}"
+                         width="640"
+                         height="400"
+                         class="shop-promo-banner__img">
+                </div>
+            {% endif %}
+        </div>
+    </section>
+{% endif %}

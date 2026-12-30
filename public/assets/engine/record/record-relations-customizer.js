@@ -13,14 +13,17 @@
     });
     const delReqHeaders = () => ({ Accept: "application/json", "X-CSRF-Token": csrfHeader() });
 
+    function resolveScopedTier(el, host = null) {
+        return String(el?.dataset?.tier || host?.dataset?.tier || document.body?.dataset?.managedTier || "").trim();
+    }
     function prefixPath(rawPath, el) {
         let scoped = String(el?.dataset?.basePath || "").trim();
         while (scoped.endsWith("/")) scoped = scoped.slice(0, -1);
-        const globalBase = globalThis.AmmonlyUtils.resolveBasePath();
+        const globalBase = globalThis.AmmonlyUtils?.resolveBasePath?.() || "";
         if (scoped && scoped !== globalBase) {
             return rawPath.startsWith(`${scoped}/`) || rawPath === scoped ? rawPath : `${scoped}${rawPath}`;
         }
-        return globalThis.AmmonlyUtils.prefixPath(rawPath);
+        return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawPath) : rawPath;
     }
     function refreshSurface() {
         const nav = globalThis.AmmonlySurfaceNavigator;
@@ -193,32 +196,58 @@
         const host = workspaceEl || drawer.closest?.('[data-r360-workspace="1"]') || drawer;
         const mod = encodeURIComponent(drawer.dataset.module || host.dataset?.module || "");
         const slug = encodeURIComponent(drawer.dataset.viewSlug || host.dataset?.viewSlug || "summary_360");
+        const tier = resolveScopedTier(drawer, host);
         const relList = drawer.querySelector?.('[data-r360-role="relation-blocks-list"]');
         const sysList = drawer.querySelector?.('[data-r360-role="system-blocks-list"]');
         const archSelect = drawer.querySelector?.('[data-r360-role="archetype-select"]');
+        const hideEmptyToggle = drawer.querySelector?.('[data-r360-role="hide-empty-relations"]');
         let blocksLoaded = false, loadPromise = null;
+
+        const renderLoadError = () => {
+            if (!relList) return;
+            relList.textContent = "";
+            const errCls = "py-2 px-3 text-center small text-danger d-flex flex-column align-items-center gap-2";
+            const box = mkEl("div", errCls);
+            box.appendChild(mkEl("span", "", __t("Failed to load view configuration.")));
+            const retry = mkEl("button", "btn btn-xs btn-outline-primary js-r360-cust-retry", __t("Retry"));
+            retry.type = "button";
+            retry.addEventListener("click", () => {
+                relList.textContent = "";
+                relList.appendChild(mkEl("div", "py-2 px-3 text-center text-body-secondary small", __t("loading")));
+                return loadPalette();
+            });
+            box.appendChild(retry);
+            relList.appendChild(box);
+        };
 
         const loadPalette = () => {
             if (blocksLoaded || !mod || !globalThis.AmmonlyApiClient?.raw) return Promise.resolve();
             if (loadPromise) return loadPromise;
+            const blocksUrl = prefixPath(`/api/v1/engine/${mod}/record-views/${slug}/blocks`, host);
             loadPromise = (async () => {
-                const res = await globalThis.AmmonlyApiClient.raw(
-                    prefixPath(`/api/v1/engine/${mod}/record-views/${slug}/blocks`, host), { method: "GET" }
-                );
-                if (!res.ok) return;
-                const json = await res.json();
-                blocksLoaded = true;
-                if (archSelect && json?.data?.layout_archetype) archSelect.value = json.data.layout_archetype;
-                if (relList) relList.textContent = "";
-                if (sysList) sysList.textContent = "";
-                const hlSet = new Set(json?.data?.highlighted_relations || []);
-                const ovSet = new Set(json?.data?.overflow_relations || []);
-                (json?.data?.blocks || []).forEach((b) => {
-                    if (b.category === "relation") relList?.appendChild(buildRelationBlockRow(b, hlSet, ovSet));
-                    else if (b.category === "system") sysList?.appendChild(buildRelationBlockRow(b, hlSet, ovSet));
-                });
-                if (relList) syncMoveButtonStates(relList, ".js-r360-block-move");
-                mountSortable(relList, ".js-r360-drag-handle", ".js-r360-block-move");
+                try {
+                    const reqInit = tier ? { method: "GET", tier } : { method: "GET" };
+                    const res = await globalThis.AmmonlyApiClient.raw(blocksUrl, reqInit);
+                    if (!res?.ok) { renderLoadError(); return; }
+                    const json = await res.json();
+                    blocksLoaded = true;
+                    if (archSelect && json?.data?.layout_archetype) archSelect.value = json.data.layout_archetype;
+                    if (hideEmptyToggle && json?.data?.hide_empty_relations !== undefined) {
+                        hideEmptyToggle.checked = Boolean(json.data.hide_empty_relations);
+                    }
+                    if (relList) relList.textContent = "";
+                    if (sysList) sysList.textContent = "";
+                    const hlSet = new Set(json?.data?.highlighted_relations || []);
+                    const ovSet = new Set(json?.data?.overflow_relations || []);
+                    (json?.data?.blocks || []).forEach((b) => {
+                        if (b.category === "relation") relList?.appendChild(buildRelationBlockRow(b, hlSet, ovSet));
+                        else if (b.category === "system") sysList?.appendChild(buildRelationBlockRow(b, hlSet, ovSet));
+                    });
+                    if (relList) syncMoveButtonStates(relList, ".js-r360-block-move");
+                    mountSortable(relList, ".js-r360-drag-handle", ".js-r360-block-move");
+                } catch {
+                    renderLoadError();
+                }
             })().finally(() => { loadPromise = null; });
             return loadPromise;
         };
@@ -231,6 +260,7 @@
         drawer.addEventListener?.("show.bs.offcanvas", loadPalette);
 
         const endpoint = prefixPath(`/api/v1/engine/${mod}/record-views/${slug}/preferences`, host);
+        const tierOpt = tier ? { tier } : {};
         drawer.querySelector?.('[data-r360-role="save-preferences"]')?.addEventListener("click", async () => {
             const hiddenBlocks = [], pinnedRelations = [], highlightedRelations = [], overflowRelations = [];
             (drawer.querySelectorAll?.("[data-block-key]") || []).forEach((row) => {
@@ -246,18 +276,19 @@
                 }
             });
             const ok = await sendPreferenceRequest(drawer, endpoint, {
-                method: "PUT", headers: jsonReqHeaders(),
+                method: "PUT", headers: jsonReqHeaders(), ...tierOpt,
                 body: JSON.stringify({
                     layout_archetype: archSelect?.value || "workspace_three_column",
                     pinned_relations: pinnedRelations, highlighted_relations: highlightedRelations,
                     overflow_relations: overflowRelations, hidden_blocks: hiddenBlocks,
+                    hide_empty_relations: hideEmptyToggle ? Boolean(hideEmptyToggle.checked) : true,
                 }),
             }, "Record view layout saved.", "Failed to save view layout.");
             if (ok) refreshSurface();
         });
         drawer.querySelector?.('[data-r360-role="reset-preferences"]')?.addEventListener("click", async () => {
             const ok = await sendPreferenceRequest(drawer, `${endpoint}?scope=relations`, {
-                method: "DELETE", headers: delReqHeaders(),
+                method: "DELETE", headers: delReqHeaders(), ...tierOpt,
             }, "Default record view layout restored.", "Failed to save view layout.");
             if (ok) refreshSurface();
         });

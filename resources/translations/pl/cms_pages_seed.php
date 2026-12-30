@@ -126,9 +126,6 @@ return [
         . '<a href="/cms/account/complaints">Panel Klienta → Reklamacje</a>.</p>'
         . '</div>',
 
-    'seed_widget_announcement_json' => '{"pill_text":"B2C & B2B","pill_icon":"bi bi-stars",'
-        . '"message":"Darmowa dostawa standardowa dla zamówień od 250 PLN","message_icon":"bi bi-truck",'
-        . '"cta_label":"Przeglądaj katalog","cta_url":"/cms/products"}',
     'seed_widget_hero_json' => '{"badge_lead":"Sklep Internetowy & Portal B2B","badge_tag":"B2C & B2B",'
         . '"title_lead":"Produkty i usługi","title_accent":"zintegrowane z CRM",'
         . '"subtitle":"Szybka realizacja zamówień, automatyczne faktury VAT, bieżące stany magazynowe i ceny B2B.",'

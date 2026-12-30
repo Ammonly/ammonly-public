@@ -311,8 +311,6 @@ final class PreUpdateCheckService
 
     private function formatBytes(int $bytes): string
     {
-        $mib = round($bytes / 1048576, 1);
-
-        return $mib . ' MiB';
+        return \App\Shared\Utils\ScalarNormalizer::formatBinaryBytes($bytes, false);
     }
 }

@@ -7,6 +7,58 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.1.1] - 2026-12-29 (Early Public Preview — Not for Production)
+
+> [!WARNING]
+> **Early Public Preview (`v0.1.1`) — Testing & Evaluation Only (Not for Production):**
+> Supports both clean fresh installations and sequential in-place upgrades from `v0.1.0` via the single universal
+> archive `ammonly-v0.1.1.zip`. Upgrades from `0.0.x` (`<= v0.0.24`) remain unsupported and cryptographically blocked
+> (`min_upgrade_version: "0.1.0"`).
+
+### Added
+
+- **Hybrid Local-XML & AI Cost Invoice Import (`#607`)**: Added multi-file purchase invoice intake (`cost_invoices`)
+  across REST API v1, HTMX import modal, and AI Copilot with local-first parsing (KSeF FA(1..3)/FA_RR(1), Peppol BIS
+  3.0 UBL 2.1/PEF, UN/CEFACT CII, embedded ZUGFeRD/Factur-X XML, EPC QR), `SsrfGuard`-pinned multimodal AI fallback,
+  4-layer transactional `FOR UPDATE` deduplication, CIRFMF CRC-8 KSeF validation, 1-click supplier/IBAN creation, and
+  split-screen verification.
+- **Independent `src/Plugins` Architecture & `.extend.php` Overlays**: Extracted the standalone plugin layer with
+  `PageAssetCollector`, custom OpenAPI registration, and CLI tooling.
+- **Unified On-Demand CMS Residency & Record 360 Enhancements**: Unified batched vault hydration, active-lease push,
+  delta catalog sync, shared circuit breaker, unified Record 360 timeline channels, inline quick-composer, relation
+  collapse, and tier customizer.
+
+### Security
+
+- **Updater `min_upgrade_version` Floor Against Foreign Ledgers (`#724`)**: Added `ManifestMinUpgradeFloorGuard`
+  (preloaded prior to file swap) to fail closed when no active tier version exists while the database contains a
+  foreign `*core_system_version` ledger, enforced across `PostUpdateFinalizerService`, `SystemUpdateConsoleCommand`,
+  and `InstallationModeDetector`.
+- **Auth Idle Timeout Monitor & UI CSRF/401 Hardening (`#723`)**: Deduplicated `.btn-toggle-password` listeners, raised
+  default `panel`/`workspace` `session_idle_timeout` to `1800s`, wired `session-idle-monitor.js` against
+  `/api/v1/auth/session-status` and `/api/v1/auth/session-keepalive`, enforced CSRF rotation and `401` expiry handling
+  in `AmmonlyApiClient.raw()` and HTMX hooks, and replaced remaining blocking `confirm()` dialogs.
+
+### Fixed
+
+- **CMS Storefront, Forms & Cross-Host Sync (`#719`, `#720`, `#721`, `#722`)**: Excluded digital and
+  electronic-parcel products from `Cart::hasPhysicalItems()`; emitted Proof-of-Work challenge and `pow_payload` in
+  `contact_form.twig` including HTTP `422` re-renders; replicated `cms_orders`, `cms_inquiries`, and `cms_carts` over
+  signed `/api/v1/system/sync/commerce` endpoints; and recovered from Twig errors in visitor-selected child themes via
+  `ThemeRenderFallbackService`.
+- **CMS Portal, Mobile UX, Access Board & Same-Tier Impersonation**: Refreshed post-hydration B2B session flags,
+  enabled portal invoices/inquiries routes, pagination, shipping address selection, language switcher, SSR wishlist
+  badge, PL i18n, and mobile sticky bar/tap targets; restored `/system/access/{id}`; enabled workspace same-tier
+  impersonation; and used portable loopback TCP socket pairs in IMAP prober tests (`#725`).
+
+### Changed
+
+- **Centralization & Dependency Upgrades**: Consolidated multi-tier content, portal, and commerce subsystems in
+  `src/Core`, centralized ratchet guards, SSRF HTTP, scalar utils, and JS support, and upgraded Composer dependencies
+  (including Yii3 DB 2.1, Egulias 4.0.7, Sabre, and PHPUnit 13.5.7).
+
+---
+
 ## [0.1.0] - 2026-12-27 (Early Public Preview — Clean-Install 3-Tier Baseline, Not for Production)
 
 > [!WARNING]

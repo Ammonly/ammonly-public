@@ -8,9 +8,12 @@ namespace App\Core\Bootstrap\Configurator;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use PDO;
+use PDOException;
+use App\Core\Audit\Domain\Model\{SecurityEventSeverity, SecurityEventType};
+use App\Modules\Workspace\Start\Users\Domain\Model\{AuthAttemptLog, AuthFailureReason, User};
+use App\Modules\Workspace\Start\Users\Infrastructure\Repository\{SqlSessionSubjectReader, SqlUserRepository};
 use App\Core\Audit\Application\Service\SecurityAuditLoggerInterface;
-use App\Core\Audit\Domain\Model\SecurityEventSeverity;
-use App\Core\Audit\Domain\Model\SecurityEventType;
 use App\Core\Memory\Domain\Contract\RequestMemoryResettableInterface;
 use App\Core\Security\Csrf\YiiSessionCsrfTokenManager;
 use App\Core\Security\Http\ClientIpResolver;
@@ -22,15 +25,8 @@ use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Workspace\Start\Users\Application\Service\ImpersonationSessionManager;
-use App\Modules\Workspace\Start\Users\Domain\Model\AuthAttemptLog;
-use App\Modules\Workspace\Start\Users\Domain\Model\AuthFailureReason;
-use App\Modules\Workspace\Start\Users\Domain\Model\User;
 use App\Modules\Workspace\Start\Users\Domain\Repository\UserRepositoryInterface;
-use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlSessionSubjectReader;
-use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserRepository;
 use App\Modules\Workspace\Start\Users\Presentation\Web\Identity;
-use PDO;
-use PDOException;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Session\SessionInterface;
 use Yiisoft\User\CurrentUser;
@@ -49,8 +45,9 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
         'admin_active_tier', YiiSessionCsrfTokenManager::SESSION_CSRF_KEY, '_csrf_token', 'csrf_token',
     ];
 
-    /** @var list<string> CMS customer session keys purged on idle timeout or tier mismatch. */
+    /** @var list<string> Portal / external actor session keys purged on idle timeout or tier mismatch. */
     private const array CLEARED_CMS_CUSTOMER_KEYS = [
+        'portal_actor', 'portal_actor_id',
         'cms_customer', 'cms_customer_id', 'cms_customer_email', 'cms_customer_name',
         'auth_tier_id', 'user_type', 'auth_log_id', 'auth_method', 'last_activity',
     ];
@@ -84,7 +81,10 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
             }
             return;
         }
-        if ($this->session->has('cms_customer_id') || $this->session->has('cms_customer')) {
+        if (array_any(
+            ['portal_actor_id', 'portal_actor', 'cms_customer_id', 'cms_customer'],
+            fn(string $k): bool => $this->session->has($k)
+        )) {
             $this->validateCmsCustomerIdleTimeout($this->resolveRequestTier($request), $request);
             return;
         }

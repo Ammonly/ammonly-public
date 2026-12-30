@@ -25,7 +25,6 @@ use Yiisoft\Validator\Rule\Required;
 final readonly class UpdateModuleAccessLevelDto
 {
     public const array ALLOWED_LEVELS = ['public_read', 'public_edit', 'public_delete', 'private'];
-    public const array ALLOWED_SCOPES = ['panel', 'workspace', 'cms', '1', '2', '3'];
 
     public function __construct(
         #[Data('module_name')]

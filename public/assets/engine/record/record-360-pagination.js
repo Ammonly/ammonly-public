@@ -30,21 +30,23 @@
         return globalThis.AmmonlyUtils.prefixPath(rawPath);
     }
 
+    function resolveScopedTier(el) {
+        return String(el?.dataset?.tier || document.body?.dataset?.managedTier || "").trim();
+    }
     function persistPreferencePatch(workspaceEl, patch) {
         if (!workspaceEl || !globalThis.AmmonlyApiClient?.raw) return;
         const mod = encodeURIComponent(workspaceEl.dataset?.module || "");
         const slug = encodeURIComponent(workspaceEl.dataset?.viewSlug || "summary_360");
         if (!mod) return;
-        globalThis.AmmonlyApiClient.raw(
-            prefixPath(`/api/v1/engine/${mod}/record-views/${slug}/preferences`, workspaceEl),
-            {
-                method: "PUT",
-                headers: {
-                    "Content-Type": "application/json", Accept: "application/json", "X-CSRF-Token": csrfToken(),
-                },
-                body: JSON.stringify(patch),
-            }
-        ).catch?.((err) => globalThis.AmmonlyDebug?.(err));
+        const tier = resolveScopedTier(workspaceEl), tierOpt = tier ? { tier } : {};
+        const url = prefixPath(`/api/v1/engine/${mod}/record-views/${slug}/preferences`, workspaceEl);
+        globalThis.AmmonlyApiClient.raw(url, {
+            method: "PUT", ...tierOpt,
+            headers: {
+                "Content-Type": "application/json", Accept: "application/json", "X-CSRF-Token": csrfToken(),
+            },
+            body: JSON.stringify(patch),
+        }).catch?.((err) => globalThis.AmmonlyDebug?.(err));
     }
 
     function collectBlockConfigsWithUpdate(workspaceEl, targetMod, nextLimit) {

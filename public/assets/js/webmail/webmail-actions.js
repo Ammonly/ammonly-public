@@ -57,7 +57,14 @@
             || "/htmx/mail/messages/action";
         globalThis.AmmonlyApiClient.raw(actionUrl, {
             method: "POST", headers: { "X-CSRF-Token": getCsrf() }, body: formData
-        }).then(function () {
+        }).then(async function (res) {
+            if (!res || !res.ok) {
+                const json = await res?.json?.().catch(() => null);
+                const msg = globalThis.AmmonlyApiClient?.extractError?.(json, __t("Request could not be completed."))
+                    || __t("Request could not be completed.");
+                (globalThis.AmmonlyUtils?.showToast || root.showToast)?.("danger", msg);
+                return;
+            }
             if (affectsActivePreview) {
                 root.AmmonlyWebmailMessages?.renderEmptyPreviewPlaceholder?.();
             }
@@ -68,6 +75,8 @@
     }
 
     function initBulkMessageActions() {
+        if (document.__ammonlyWebmailBulkBound) return;
+        document.__ammonlyWebmailBulkBound = true;
         document.addEventListener("change", function (e) {
             if (e.target.id === "webmail-select-all-page") {
                 handleBulkSelectAll(e.target.checked);
@@ -266,6 +275,8 @@
     }
 
     function initWebmailActionDelegation() {
+        if (document.__ammonlyWebmailDelegationBound) return;
+        document.__ammonlyWebmailDelegationBound = true;
         document.addEventListener("click", function (e) {
             if (e.target.closest("[data-stop-propagation='true']")) {
                 e.stopPropagation();
@@ -274,7 +285,9 @@
             const cmdBtn = e.target.closest("[data-command]");
             if (cmdBtn) {
                 e.preventDefault();
-                handleCommandButton(cmdBtn);
+                if (!e.__ammonlyComposeDirHandled) {
+                    handleCommandButton(cmdBtn);
+                }
                 return;
             }
 
@@ -304,25 +317,42 @@
         });
     }
 
+    function resolveWebmailPasswordInput(btn) {
+        const raw = String(btn.getAttribute?.("data-target") || btn.dataset?.target || "").trim();
+        if (!raw) return null;
+        const id = raw.startsWith("#") ? raw.slice(1) : raw;
+        return document.getElementById?.(id) || document.querySelector?.(raw) || null;
+    }
+
+    function applyWebmailToggleIcon(icon, isRevealing) {
+        if (!icon) return;
+        if (icon.classList) {
+            icon.classList.toggle("bi-eye", !isRevealing);
+            icon.classList.toggle("bi-eye-slash", isRevealing);
+            return;
+        }
+        icon.className = isRevealing ? "bi bi-eye-slash text-primary" : "bi bi-eye";
+    }
+
+    function handleWebmailPasswordToggle(e) {
+        if (e.__ammonlyPasswordToggled) return;
+        const btn = e.target?.closest?.(".btn-toggle-password");
+        const input = btn ? resolveWebmailPasswordInput(btn) : null;
+        if (!btn || !input) return;
+        e.__ammonlyPasswordToggled = true;
+        e.preventDefault?.();
+        const isPassword = (input.getAttribute?.("type") || input.type) === "password";
+        const nextType = isPassword ? "text" : "password";
+        input.type = nextType;
+        input.setAttribute?.("type", nextType);
+        btn.setAttribute?.("aria-pressed", isPassword ? "true" : "false");
+        applyWebmailToggleIcon(btn.querySelector?.("i"), isPassword);
+    }
+
     function initPasswordToggle() {
-        document.addEventListener("click", function (e) {
-            const btn = e.target.closest(".btn-toggle-password");
-            if (!btn) {
-                return;
-            }
-            e.preventDefault();
-            const targetId = btn.getAttribute("data-target");
-            const input = targetId ? document.getElementById(targetId) : null;
-            if (!input) {
-                return;
-            }
-            const isPassword = input.getAttribute("type") === "password";
-            input.setAttribute("type", isPassword ? "text" : "password");
-            const icon = btn.querySelector("i");
-            if (icon) {
-                icon.className = isPassword ? "bi bi-eye-slash text-primary" : "bi bi-eye";
-            }
-        });
+        if (document.__ammonlyWebmailToggleBound) return;
+        document.__ammonlyWebmailToggleBound = true;
+        document.addEventListener("click", handleWebmailPasswordToggle);
     }
 
     root.AmmonlyWebmailActions = {

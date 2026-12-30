@@ -34,6 +34,7 @@ final readonly class OneWayPanelSyncHubService
     private AppTier $executingTier;
     private ?PDO $panelPdo;
     private FormSubmissionSyncCorrelationRecorder $formCorrelationRecorder;
+    private PanelCommerceOutboxReplicator $commerceReplicator;
     private PanelOnDemandHydrationOrchestrator $hydrationOrchestrator;
     private PanelSyncInboxBatchDispatcher $inboxDispatcher;
 
@@ -54,6 +55,12 @@ final readonly class OneWayPanelSyncHubService
             throw new DomainException('OneWayPanelSyncHubService may execute exclusively on the Panel tier.');
         }
         $this->formCorrelationRecorder = new FormSubmissionSyncCorrelationRecorder($this->identityMap, $auditRepo);
+        $this->commerceReplicator = new PanelCommerceOutboxReplicator(
+            $this->apiClient,
+            $this->identityMap,
+            $auditRepo,
+            $panelPdo
+        );
         $this->inboxDispatcher = new PanelSyncInboxBatchDispatcher(
             $this->apiClient,
             $this->identityMap,
@@ -71,13 +78,18 @@ final readonly class OneWayPanelSyncHubService
     {
         $root = $basePath ?? dirname(__DIR__, 5);
         $panel = AppTier::from('panel');
+        $localSystemClient = new \App\Core\Sync\Infrastructure\Client\LocalSystemPlaneSubRequestApiClient(
+            $panelPdo,
+            $panel
+        );
         $client = new \App\Core\Api\Client\ClusterAwareTierApiClient(
             $panel,
-            null,
+            $localSystemClient,
             new \App\Core\Tier\Application\Service\TierTopologyService($panelPdo),
             new \App\Core\Tier\Application\Service\ClusterPeerKeyStore($root),
             new \App\Core\Security\Cryptography\TierCryptographicSigner(),
-            $root
+            $root,
+            actorSigner: \App\Core\Security\Cryptography\ActorTokenRuntimeFactory::createForTier($panel, $root)
         );
         $identityMap = new \App\Core\Sync\Infrastructure\Repository\SqlSyncIdentityMapRepository($panelPdo);
 
@@ -233,6 +245,10 @@ final readonly class OneWayPanelSyncHubService
         );
         if ($vaultOutcome['handled']) {
             return $vaultOutcome;
+        }
+        $commerceOutcome = $this->commerceReplicator->tryReplicate($sourceTier, $targetTier, $profile, $item);
+        if ($commerceOutcome['handled']) {
+            return $commerceOutcome;
         }
         $sourceModule = (string) ($item['module_name'] ?? '');
         $sourceRecordId = (int) ($item['record_id'] ?? 0);

@@ -105,7 +105,7 @@ return [
                         'public_answer', 'is_public_faq', 'requester_email',
                     ],
                     'metadata' => [
-                        'default_source'           => 'cms_pdp',
+                        'default_source'           => 'shop_pdp',
                         'default_priority'         => 'medium',
                         'default_workspace_status' => 'new',
                         'default_cms_status'       => 'open',

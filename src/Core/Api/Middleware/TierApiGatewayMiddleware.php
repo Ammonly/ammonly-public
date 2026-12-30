@@ -8,23 +8,17 @@ namespace App\Core\Api\Middleware;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Domain\Model\{ApiPlane, ResolvedApiRouteContext};
+use App\Core\Security\Cryptography\{
+    ActorTokenSigner, NonceCacheInterface, TierSignaturePayload, TierSignatureValidator
+};
+use App\Core\Tier\Application\Service\{RequestTierResolver, TierResolutionResult};
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
+use Psr\Http\Server\{MiddlewareInterface, RequestHandlerInterface};
 use App\Core\Api\Application\Compiler\GatewayActorManifestEnricher;
 use App\Core\Api\Application\Service\TierApiAuthorizationService;
-use App\Core\Api\Domain\Model\ApiPlane;
-use App\Core\Api\Domain\Model\ResolvedApiRouteContext;
-use App\Core\Security\Cryptography\ActorTokenSigner;
-use App\Core\Security\Cryptography\NonceCacheInterface;
-use App\Core\Security\Cryptography\TierSignaturePayload;
-use App\Core\Security\Cryptography\TierSignatureValidator;
-use App\Core\Tier\Application\Service\RequestTierResolver;
-use App\Core\Tier\Application\Service\TierResolutionResult;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
-use Psr\Http\Server\MiddlewareInterface;
-use Psr\Http\Server\RequestHandlerInterface;
 
 /** Enterprise Tier API Gateway Middleware enforcing per-tier access, signatures, and actor attribution. */
 final readonly class TierApiGatewayMiddleware implements MiddlewareInterface
@@ -72,10 +66,8 @@ final readonly class TierApiGatewayMiddleware implements MiddlewareInterface
             return $validationResult;
         }
 
-        $enrichedRequest = $validationResult;
-
-        return $enrichedRequest
-            ->withUri($enrichedRequest->getUri()->withPath($resolution->normalizedPath))
+        return $validationResult
+            ->withUri($validationResult->getUri()->withPath($resolution->normalizedPath))
             ->withAttribute('app_tier', $targetTier)
             ->withAttribute('tier_id', $targetTier->tierId())
             ->withAttribute('tier_normalized_path', $resolution->normalizedPath);
@@ -91,11 +83,7 @@ final readonly class TierApiGatewayMiddleware implements MiddlewareInterface
 
         if ($sigHeader !== '' || $tierHeader !== '') {
             $cryptoResult = $this->verifyCryptographicSignature(
-                $request,
-                $resolution->normalizedPath,
-                $targetTier,
-                $tierHeader,
-                $sigHeader
+                $request, $resolution->normalizedPath, $targetTier, $tierHeader, $sigHeader
             );
             if ($cryptoResult instanceof ResponseInterface) {
                 return $cryptoResult;
@@ -225,23 +213,14 @@ final readonly class TierApiGatewayMiddleware implements MiddlewareInterface
 
         $grantedScopes = $request->getAttribute('scopes');
         $scopesList = is_array($grantedScopes) ? $grantedScopes : null;
-        $issuerTierAttr = $request->getAttribute('issuer_tier');
-        $verifiedPanelIssuer = ($issuerTierAttr instanceof AppTier
-            && $issuerTierAttr->isControlPlane()
-            && $request->getAttribute('tier_signature_verified') === true)
-            ? AppTier::panel()
-            : null;
+        $issuerAttr = $request->getAttribute('issuer_tier');
+        $verifiedPanelIssuer = ($issuerAttr instanceof AppTier && $issuerAttr->isControlPlane()
+            && $request->getAttribute('tier_signature_verified') === true) ? AppTier::panel() : null;
         $resolved = $request->getAttribute(ResolvedApiRouteContext::ATTRIBUTE_NAME);
         $catalogPath = $resolved instanceof ResolvedApiRouteContext
-            ? $resolved->normalizedHandlerPath
-            : $normalizedPath;
+            ? $resolved->normalizedHandlerPath : $normalizedPath;
         $authError = $this->checkAuthorization(
-            $targetTier,
-            $request->getMethod(),
-            $catalogPath,
-            $scopesList,
-            $verifiedPanelIssuer,
-            $request
+            $targetTier, $request->getMethod(), $catalogPath, $scopesList, $verifiedPanelIssuer, $request
         );
         if ($authError !== null) {
             return $authError;
@@ -282,11 +261,8 @@ final readonly class TierApiGatewayMiddleware implements MiddlewareInterface
                 ->withAttribute('user_id', 1)
                 ->withAttribute('scopes', ['system', '*'])
                 ->withAttribute('user', [
-                    'id'           => 1,
-                    'username'     => 'panel_control_plane',
-                    'email'        => 'system@internal.invalid',
-                    'is_superuser' => true,
-                    'is_active'    => true,
+                    'id' => 1, 'username' => 'panel_control_plane',
+                    'email' => 'system@internal.invalid', 'is_superuser' => true, 'is_active' => true,
                 ]);
         }
 
@@ -341,37 +317,45 @@ final readonly class TierApiGatewayMiddleware implements MiddlewareInterface
         }
 
         $payload = TierSignaturePayload::fromRaw(
-            $request->getMethod(),
-            $normalizedPath,
-            (int) $request->getHeaderLine('X-Timestamp'),
-            $request->getHeaderLine('X-Nonce'),
-            (string) $request->getBody(),
-            $request->getUri()->getQuery(),
-            $request->getHeaderLine('X-Actor-Token')
+            $request->getMethod(), $normalizedPath, (int) $request->getHeaderLine('X-Timestamp'),
+            $request->getHeaderLine('X-Nonce'), (string) $request->getBody(),
+            $request->getUri()->getQuery(), $request->getHeaderLine('X-Actor-Token')
         );
 
         $verification = $this->signatureValidator->verifyForTarget($issuerTier, $targetTier, $payload, $sigHeader);
-        if (!$verification->isValid) {
-            return $this->jsonError(
-                $this->responseFactory,
-                $verification->errorMessage,
-                $verification->httpStatus
-            );
-        }
 
-        return null;
+        return !$verification->isValid
+            ? $this->jsonError($this->responseFactory, $verification->errorMessage, $verification->httpStatus)
+            : null;
     }
 
     private function resolveTierError(TierResolutionResult $resolution): ?ResponseInterface
     {
         if ($resolution->isError()) {
-            $msg = $resolution->reason ?? 'Target architectural tier is required.';
-            return $this->jsonError($this->responseFactory, $msg, 400);
+            return $this->jsonError(
+                $this->responseFactory,
+                $resolution->reason ?? 'Target architectural tier is required.',
+                400
+            );
         }
 
         return $resolution->tier === null
             ? $this->jsonError($this->responseFactory, 'Unable to resolve target architectural tier.', 400)
             : null;
+    }
+
+    private function resolveControlPlaneManagedTier(ServerRequestInterface $request, AppTier $tier): ?AppTier
+    {
+        $isSessionUser = $request->getAttribute('api_key') === null
+            && ((int) ($request->getAttribute('user_id') ?? 0) > 0 || is_array($request->getAttribute('user')));
+        if (!$tier->isControlPlane() || !$isSessionUser) {
+            return null;
+        }
+        $q = $request->getQueryParams();
+        $raw = $q['tier'] ?? $q['level'] ?? $request->getHeaderLine('X-Admin-Tier');
+        $candidate = is_string($raw) && trim($raw) !== '' ? AppTier::tryFromProfile(trim($raw)) : null;
+
+        return ($candidate !== null && $candidate !== $tier) ? $candidate : null;
     }
 
     /** @param list<string>|null $grantedScopes */
@@ -380,9 +364,18 @@ final readonly class TierApiGatewayMiddleware implements MiddlewareInterface
         ?array $grantedScopes = null, ?AppTier $issuerTier = null,
         ?ServerRequestInterface $request = null,
     ): ?ResponseInterface {
-        $res = $issuerTier !== null
-            ? $this->authorizationService->authorize($tier, $httpMethod, $normalizedPath, $grantedScopes, $issuerTier)
-            : $this->authorizationService->authorize($tier, $httpMethod, $normalizedPath, $grantedScopes);
+        $managedTier = ($issuerTier === null && $request !== null)
+            ? $this->resolveControlPlaneManagedTier($request, $tier)
+            : null;
+        $res = match (true) {
+            $managedTier !== null => $this->authorizationService->authorize(
+                $tier, $httpMethod, $normalizedPath, $grantedScopes, null, $managedTier
+            ),
+            $issuerTier !== null => $this->authorizationService->authorize(
+                $tier, $httpMethod, $normalizedPath, $grantedScopes, $issuerTier
+            ),
+            default => $this->authorizationService->authorize($tier, $httpMethod, $normalizedPath, $grantedScopes),
+        };
         $isExt = $request?->getAttribute('extension_api_route_matched') === true;
         if ($res->errorCode === 'API_METHOD_UNKNOWN' && $isExt) {
             return null;

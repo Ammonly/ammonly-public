@@ -1,0 +1,59 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% if is_wcag|default(false) %}
+    <a href="{{ target_href|default('/dashboard') }}"
+       class="d-flex align-items-center gap-2 text-decoration-none ammonly-brand-link"
+       id="sidebar-brand-link"
+       title="{{ app_name|default('Ammonly Admin') }}"
+       aria-label="{{ app_name|default('Ammonly Admin') }}">
+        <span class="p-1 fw-bold"><i class="bi bi-shield-check fs-4" aria-hidden="true"></i></span>
+        <span class="fw-bold fs-5">{{ app_name|default('Ammonly Admin') }}</span>
+    </a>
+{% else %}
+    {% set show_text = variant|default('default') not in ['compact_icon', 'logo_only'] %}
+    {% set resolved_role = user_role|default('') != '' ? user_role : default_role_name|default('User') %}
+    {% set title_text = user_name|default('') != '' ? user_name : app_name|default('Ammonly Admin') %}
+    {% set sub_text = user_name|default('') != '' ? resolved_role : sub_label|default('') %}
+    {% set wrap_card = show_text and not (tier|default('panel') in ['cms', 'shop']) %}
+    {% if wrap_card %}
+        <div class="ammonly-sidebar-user-card d-flex align-items-center justify-content-between gap-2 w-100">
+    {% endif %}
+    <a href="{{ target_href|default('/dashboard') }}"
+       class="ammonly-brand-link"
+       id="sidebar-brand-link"
+       title="{{ app_name|default('Ammonly Admin') }}"
+       aria-label="{{ app_name|default('Ammonly Admin') }}">
+        {% if logo_url|default(null) %}
+            <span class="ammonly-brand-logo-wrap is-custom-logo">
+                <img src="{{ logo_url }}"
+                     alt="{{ app_name|default('Ammonly Admin') }}"
+                     height="28"
+                     class="ammonly-brand-logo-img sidebar-brand-logo">
+            </span>
+        {% else %}
+            {% set b_cls = badge_cls|default('bg-indigo-lt text-indigo') %}
+            <span class="ammonly-brand-logo-wrap sidebar-brand-icon {{ b_cls }}">
+                <i class="bi {{ icon_cls|default('bi-shield-lock') }} fs-4" aria-hidden="true"></i>
+            </span>
+        {% endif %}
+        {% if show_text %}
+            <span class="ammonly-brand-text sidebar-brand-text">
+                <span class="ammonly-brand-title">{{ title_text }}</span>
+                {%- if variant|default('default') != 'horizontal_bar' -%}
+                    <span class="ammonly-brand-subtitle">{{ sub_text }}</span>
+                {%- endif -%}
+            </span>
+        {% endif %}
+    </a>
+    {% if wrap_card %}
+        <button type="button"
+                class="btn btn-icon btn-sm btn-ghost-secondary rounded-circle sidebar-user-settings-btn"
+                id="btn-brand-user-profiles"
+                data-bs-toggle="modal"
+                data-bs-target="#modal-user-profiles"
+                title="{{ settings_label|default('Open profile settings') }}"
+                aria-label="{{ settings_label|default('Open profile settings') }}">
+            <i class="bi bi-gear fs-4" aria-hidden="true"></i>
+        </button>
+        </div>
+    {% endif %}
+{% endif %}

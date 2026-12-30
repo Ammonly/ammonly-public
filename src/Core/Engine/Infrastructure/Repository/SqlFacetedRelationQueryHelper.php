@@ -8,17 +8,16 @@ namespace App\Core\Engine\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Service\TierRegistry;
+use Exception;
+use PDO;
+use App\Core\Engine\Domain\Model\{FieldMetadata, ModuleMetadata, PermissionContext};
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Domain\Model\FieldMetadata;
-use App\Core\Engine\Domain\Model\ModuleMetadata;
-use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\Tier\{Application\Policy\TierAccessPolicy, Domain\Model\AppTier};
-use Exception;
-use PDO;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 
 /**
  * Builds and executes security-scoped relational, user, and structure faceted option queries

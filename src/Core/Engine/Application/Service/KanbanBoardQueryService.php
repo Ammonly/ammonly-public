@@ -10,25 +10,27 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Dto\EngineViewScopeDto;
-use App\Core\Engine\Application\Persistence\{CoOwnerSnapshotColumn, RecordSecurityRowReader};
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
-use App\Core\Engine\Application\Security\{
-    CrossTierBoundaryGuard, PermissionGuard, Support\CompanyIsolationKeyPolicy,
-};
-use App\Core\Engine\Application\Service\Kanban\{
-    KanbanCardEnricher, KanbanCardPayloadBuilder, KanbanModuleConfigResolver,
-    KanbanScopeSqlBuilder, KanbanSummaryFieldResolver
-};
+use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Security\Support\CompanyIsolationKeyPolicy;
+use App\Core\Engine\Application\Service\Kanban\KanbanCardEnricher;
+use App\Core\Engine\Application\Service\Kanban\KanbanCardPayloadBuilder;
+use App\Core\Engine\Application\Service\Kanban\KanbanModuleConfigResolver;
+use App\Core\Engine\Application\Service\Kanban\KanbanScopeSqlBuilder;
+use App\Core\Engine\Application\Service\Kanban\KanbanSummaryFieldResolver;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\EngineKanbanBoardRepositoryInterface;
 use App\Core\Engine\Infrastructure\Repository\SqlEngineKanbanBoardRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
-use App\Core\Tier\{
-    Application\Policy\TierAccessPolicy, Application\Service\TierPrefixResolver,
-    Domain\Model\AppTier, Domain\Service\TierRegistry
-};
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use Exception;
 use PDO;
 

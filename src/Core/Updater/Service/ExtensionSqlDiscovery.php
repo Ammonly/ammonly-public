@@ -37,6 +37,9 @@ final class ExtensionSqlDiscovery
                 $patterns[] = "{$root}/extensions/*/tiers/{$tier}/Modules/{$depthGlob}/Infrastructure/Sql/*.sql";
             }
         }
+        $patterns[] = "{$root}/extensions/*/src/Plugins/*/*/Infrastructure/Sql/*.sql";
+        $patterns[] = "{$root}/extensions/*/overlay/Plugins/*/*/Infrastructure/Sql/*.sql";
+        $patterns[] = "{$root}/extensions/*/Plugins/*/*/Infrastructure/Sql/*.sql";
         foreach ($tierTokens as $tier) {
             $patterns[] = "{$root}/extensions/*/tiers/{$tier}/sql/*.sql";
             $patterns[] = "{$root}/extensions/*/overlay/sql/{$tier}/*.sql";

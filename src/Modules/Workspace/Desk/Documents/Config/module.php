@@ -24,6 +24,15 @@ return [
     'tier' => 'workspace',
     'pack' => 'Desk',
     'allowed_profiles' => ['workspace'],
+    'assets' => [
+        'include_on_control_plane' => true,
+        'shell_scripts'            => [
+            '/assets/engine/documents/document-utils.js',
+            '/assets/engine/documents/document-bulk-dropzone.js',
+            '/assets/engine/documents/document-versions.js',
+            '/assets/engine/documents/document-dropzone.js',
+        ],
+    ],
     'prefix' => array (
       'code' => 'DOC',
       'field_key' => 'document_name',

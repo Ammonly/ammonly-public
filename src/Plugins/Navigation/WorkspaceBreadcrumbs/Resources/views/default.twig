@@ -1,0 +1,22 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% set home_link_cls = 'engine-breadcrumb-link text-decoration-none d-inline-flex align-items-center'
+    ~ ' engine-breadcrumb-home-link' %}
+<div class="engine-breadcrumbs-bar d-flex align-items-center justify-content-between w-100">
+    <nav aria-label="breadcrumb" class="d-inline-flex align-items-center">
+        <ol class="breadcrumb m-0 p-0 d-inline-flex align-items-center small gap-1">
+            <li class="breadcrumb-item d-inline-flex align-items-center">
+                <a href="{{ home_href|default('/dashboard') }}"
+                   class="{{ home_link_cls }}"
+                   title="{{ home_title|default('Home') }}">
+                    <i class="bi bi-house-door" aria-hidden="true"></i>
+                    <span class="visually-hidden">{{ home_title|default('Home') }}</span>
+                </a>
+            </li>
+            <li class="breadcrumb-item active d-inline-flex align-items-center fw-semibold text-body"
+                aria-current="page">
+                <i class="{{ module_icon|default('bi bi-grid') }} me-1" aria-hidden="true"></i>
+                <span>{{ module_label|default('Dashboard') }}</span>
+            </li>
+        </ol>
+    </nav>
+</div>

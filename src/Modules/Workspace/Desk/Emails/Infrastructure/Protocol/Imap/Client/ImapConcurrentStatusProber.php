@@ -8,13 +8,11 @@ namespace App\Modules\Workspace\Desk\Emails\Infrastructure\Protocol\Imap\Client;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Modules\Workspace\Desk\Emails\Application\Service\Encoding\MailCharsetConverter;
-use App\Modules\Workspace\Desk\Emails\Application\Service\MimeDecoderService;
-use App\Modules\Workspace\Desk\Emails\Domain\Exception\WebmailProtocolException;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\MailFolderStatusDto;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\MailServer;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\UserMailbox;
 use Exception;
+use App\Modules\Workspace\Desk\Emails\Domain\Model\{MailFolderStatusDto, MailServer, UserMailbox};
+use App\Modules\Workspace\Desk\Emails\Application\Service\MimeDecoderService;
+use App\Modules\Workspace\Desk\Emails\Application\Service\Encoding\MailCharsetConverter;
+use App\Modules\Workspace\Desk\Emails\Domain\Exception\WebmailProtocolException;
 
 /**
  * Multiplexed Non-Blocking `stream_select()` IMAP `STATUS` Prober (`O(1)` Wall-Clock Multi-Mailbox Sync).

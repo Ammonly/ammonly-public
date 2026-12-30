@@ -21,6 +21,14 @@ return [
     'tier' => 'cms',
     'pack' => 'Start',
     'allowed_profiles' => ['panel', 'cms'],
+    'assets' => [
+        'include_on_control_plane' => true,
+        'shell_scripts'            => [
+            '/assets/engine/record/cms-form-helper.js',
+            '/assets/js/cms-content-enhancer.js',
+            '/assets/js/cms-toc-navigator.js',
+        ],
+    ],
     'menu' => [
         'parent' => 'navigation',
         'parent_label' => 'Navigation & Appearance',

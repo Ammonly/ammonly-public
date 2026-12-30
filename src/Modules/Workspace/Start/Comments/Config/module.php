@@ -24,6 +24,15 @@ return [
     'tier' => 'workspace',
     'pack' => 'Start',
     'allowed_profiles' => ['workspace'],
+    'assets' => [
+        'workload_only' => true,
+        'shell_scripts' => [
+            '/assets/modules/comments/comments-caret.js',
+            '/assets/modules/comments/comments-editor.js',
+            '/assets/modules/comments/comments-autocomplete.js',
+            '/assets/modules/comments/comments-timeline.js',
+        ],
+    ],
     'dependencies' => array (
     ),
     'permissions' => array (

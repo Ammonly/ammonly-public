@@ -8,8 +8,8 @@ namespace App\Modules\Workspace\Desk\Emails\Infrastructure\Protocol\Imap\Client;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Modules\Workspace\Desk\Emails\Domain\Exception\WebmailProtocolException;
 use InvalidArgumentException;
+use App\Modules\Workspace\Desk\Emails\Domain\Exception\WebmailProtocolException;
 
 /**
  * High-Performance Pure PHP Stream Socket IMAP Client (RFC 3501 / TLS 1.3 / Pipelining).

@@ -19,22 +19,22 @@
         {{ render_plugin(
             'ui_guest_language_switcher',
             {'position_code': 'topbar'},
-            'App\\Core\\Translation\\Presentation\\Block\\LanguageSwitcherPluginBlock'
+            'App\\Plugins\\Shell\\LanguageSwitcher\\Presentation\\Block\\LanguageSwitcherPluginBlock'
         ) }}
         {{ render_plugin(
             'ui_guest_accessibility_controls',
             {'position_code': 'topbar'},
-            'App\\Modules\\Panel\\System\\ViewTemplates\\Presentation\\Block\\AccessibilityControlsPluginBlock'
+            'App\\Plugins\\Shell\\AccessibilityControls\\Presentation\\Block\\AccessibilityControlsPluginBlock'
         ) }}
         {{ render_plugin(
             'ui_guest_template_switcher',
             {'position_code': 'topbar'},
-            'App\\Modules\\Panel\\System\\ViewTemplates\\Presentation\\Block\\GuestTemplateSwitcherPluginBlock'
+            'App\\Plugins\\Shell\\GuestTemplateSwitcher\\Presentation\\Block\\GuestTemplateSwitcherPluginBlock'
         ) }}
         {{ render_plugin(
             'ui_guest_device_mode',
             {'position_code': 'topbar'},
-            'App\\Modules\\Panel\\System\\ViewTemplates\\Presentation\\Block\\DeviceModeSwitcherPluginBlock'
+            'App\\Plugins\\Shell\\DeviceModeSwitcher\\Presentation\\Block\\DeviceModeSwitcherPluginBlock'
         ) }}
     </div>
 </header>

@@ -1,0 +1,35 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+<section class="shop-lookbook shop-lookbook--{{ variant }}" data-lookbook-widget>
+    {% if title != '' %}
+        <h3 class="shop-widget-title">{{ title }}</h3>
+    {% endif %}
+    <div class="shop-lookbook__stage">
+        <img src="{{ image_url }}"
+             alt="{{ image_alt }}"
+             width="1200"
+             height="720"
+             loading="lazy"
+             class="shop-lookbook__img">
+        {% for s in hotspots %}
+            {% set pop_id = widget_id ~ '-spot-' ~ loop.index0 %}
+            <div class="shop-lookbook-pin shop-hs-x-{{ s.x_step }} shop-hs-y-{{ s.y_step }}" data-lookbook-pin>
+                <button type="button"
+                        class="shop-lookbook-pin__btn"
+                        data-hotspot-btn
+                        aria-expanded="false"
+                        aria-controls="{{ pop_id }}"
+                        aria-label="{{ s.title }}"
+                        title="{{ s.title }}">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                </button>
+                <div id="{{ pop_id }}" class="shop-card shop-lookbook-popover" data-hotspot-popover hidden>
+                    <strong class="shop-lookbook-popover__title">{{ s.title }}</strong>
+                    {% if s.price != '' %}
+                        <span class="shop-lookbook-popover__price tabular-nums">{{ s.price }}</span>
+                    {% endif %}
+                    <a href="{{ s.url }}" class="shop-btn shop-btn--primary shop-btn--sm">View item</a>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+</section>

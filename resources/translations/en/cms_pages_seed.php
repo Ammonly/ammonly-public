@@ -121,9 +121,6 @@ return [
         . '<a href="/cms/account/complaints">Customer Account → Complaints</a>.</p>'
         . '</div>',
 
-    'seed_widget_announcement_json' => '{"pill_text":"B2C & B2B","pill_icon":"bi bi-stars",'
-        . '"message":"Free standard delivery on orders from 250 PLN","message_icon":"bi bi-truck",'
-        . '"cta_label":"Explore Catalog","cta_url":"/cms/products"}',
     'seed_widget_hero_json' => '{"badge_lead":"Online Store & B2B Portal","badge_tag":"B2C & B2B",'
         . '"title_lead":"Products & Services","title_accent":"Integrated with CRM",'
         . '"subtitle":"Fast order fulfillment, automated VAT invoicing, real-time stock, and B2B pricing.",'

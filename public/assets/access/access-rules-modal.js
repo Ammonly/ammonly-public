@@ -16,7 +16,7 @@
 
     function getCurrentScope() {
         const table = document.getElementById("accessMatrixTable");
-        return table?.dataset.scope || "admin";
+        return table?.dataset.scope || getCurrentTierCode() || "panel";
     }
 
     function getCurrentAccessId() {
@@ -168,7 +168,10 @@
                         globalThis.AmmonlyAccessManager?.refreshMatrix?.();
                         openRulesModal(moduleName, moduleLabel, accessId);
                     } else {
-                        showToast(data.error || __t("Failed to delete rule."), "danger");
+                        showToast(
+                            globalThis.AmmonlyApiClient.extractError(data, __t("Failed to delete rule.")),
+                            "danger"
+                        );
                     }
                 } catch (err) {
                     console.error("Delete rule error:", err);
@@ -201,7 +204,8 @@
                         "success"
                     );
                 } else {
-                    showToast(data.error || __t("Error recalculating module permissions."), "danger");
+                    const fb = __t("Error recalculating module permissions.");
+                    showToast(globalThis.AmmonlyApiClient.extractError(data, fb), "danger");
                 }
             } catch (err) {
                 console.error("Module recompile error:", err);
@@ -216,12 +220,14 @@
             const { accessId, payload } = buildAccessRulePayload(form, moduleName);
 
             try {
+                const tierCode = getCurrentTierCode();
                 const res = await globalThis.AmmonlyApiClient.raw(`/api/v1/access-definitions/${accessId}/rules`, {
                     method: "POST",
                     headers: {
                         "Content-Type": "application/json",
                         "Accept": "application/json",
                         "X-CSRF-Token": getCsrfToken(),
+                        ...(tierCode ? { "X-Admin-Tier": tierCode } : {}),
                     },
                     body: JSON.stringify(payload),
                 });
@@ -230,7 +236,7 @@
                     globalThis.AmmonlyAccessManager?.refreshMatrix?.();
                     openRulesModal(moduleName, moduleLabel, accessId);
                 } else {
-                    showToast(data.error || __t("Failed to save rule."), "danger");
+                    showToast(globalThis.AmmonlyApiClient.extractError(data, __t("Failed to save rule.")), "danger");
                 }
             } catch (err) {
                 console.error("Access rule submit error:", err);
@@ -265,11 +271,15 @@
 
         try {
             const currentScope = getCurrentScope();
+            const tierCode = getCurrentTierCode();
             const drawerUrl = `/system/access/rules-drawer?module=${encodeURIComponent(moduleName)}`
                 + `&scope=${encodeURIComponent(currentScope)}`
                 + `&access_id=${encodeURIComponent(String(accessId))}`;
             const res = await globalThis.AmmonlyApiClient.raw(drawerUrl, {
-                headers: { "Accept": "text/html" },
+                headers: {
+                    "Accept": "text/html",
+                    ...(tierCode ? { "X-Admin-Tier": tierCode } : {}),
+                },
             });
             if (!res.ok) {
                 renderModalError(contentEl, __t("Error loading module rules."));

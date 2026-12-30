@@ -8,39 +8,44 @@ namespace App\Core\Bootstrap\Provider;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Access\Application\Service\{
-    AccessConsoleDirectoryService, AccessDefinitionService, AccessManagerService,
-};
+use App\Core\Access\Application\Service\AccessConsoleDirectoryService;
+use App\Core\Access\Application\Service\AccessDefinitionService;
+use App\Core\Access\Application\Service\AccessManagerService;
 use App\Core\Access\Domain\Repository\AccessRepositoryInterface;
 use App\Core\Access\Infrastructure\Cache\CachedAccessRepository;
 use App\Core\Access\Infrastructure\Repository\SqlAccessRepository;
-use App\Core\Access\Presentation\Api\{AccessApiController, AccessDefinitionApiController};
+use App\Core\Access\Presentation\Api\AccessApiController;
+use App\Core\Access\Presentation\Api\AccessDefinitionApiController;
 use App\Core\Access\Presentation\Web\AccessWebController;
 use App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
-use App\Core\Engine\Application\Security\{PermissionContextFactory, PermissionGuard};
+use App\Core\Engine\Application\Security\PermissionContextFactory;
+use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
-use App\Core\Instance\Application\Service\{InstanceContextManager, InstanceContextManagerInterface};
+use App\Core\Instance\Application\Service\InstanceContextManager;
+use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
 use App\Core\Preference\Infrastructure\Repository\SqlUserPreferenceRepository;
-use App\Core\Search\Application\Service\{
-    GlobalSearchService, SearchFieldResolver, SearchModuleResolver, SearchQueryParser,
-};
+use App\Core\Search\Application\Service\GlobalSearchService;
+use App\Core\Search\Application\Service\SearchFieldResolver;
+use App\Core\Search\Application\Service\SearchModuleResolver;
+use App\Core\Search\Application\Service\SearchQueryParser;
 use App\Core\Search\Infrastructure\Repository\SqlSearchRepository;
-use App\Core\Search\Presentation\Api\{GlobalSearchApiController, SearchSettingsApiController};
+use App\Core\Search\Presentation\Api\GlobalSearchApiController;
+use App\Core\Search\Presentation\Api\SearchSettingsApiController;
 use App\Core\Sharing\Application\Service\SharingFieldPolicyService;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Panel\Identity\Profiles\Application\Service\ProfilePermissionService;
 use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
-use App\Modules\Panel\Identity\Profiles\Infrastructure\Repository\{
-    CachedProfilePermissionRepository, SqlProfilePermissionRepository,
-};
+use App\Modules\Panel\Identity\Profiles\Infrastructure\Repository\CachedProfilePermissionRepository;
+use App\Modules\Panel\Identity\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository;
 use App\Modules\Panel\Identity\Profiles\Presentation\Api\ProfilePermissionApiController;
-use App\Modules\Panel\Identity\Structure\Application\Service\{StructureReassignmentService, StructureTreeBuilder};
-use App\Modules\Panel\Identity\Structure\Infrastructure\Repository\{
-    SqlStructureMembershipRepository, SqlStructureRepository,
-};
-use App\Modules\Panel\Identity\Structure\Presentation\Api\{OwnershipApiController, StructureApiController};
+use App\Modules\Panel\Identity\Structure\Application\Service\StructureReassignmentService;
+use App\Modules\Panel\Identity\Structure\Application\Service\StructureTreeBuilder;
+use App\Modules\Panel\Identity\Structure\Infrastructure\Repository\SqlStructureMembershipRepository;
+use App\Modules\Panel\Identity\Structure\Infrastructure\Repository\SqlStructureRepository;
+use App\Modules\Panel\Identity\Structure\Presentation\Api\OwnershipApiController;
+use App\Modules\Panel\Identity\Structure\Presentation\Api\StructureApiController;
 use App\Modules\Panel\System\Menu\Domain\Repository\MenuRepositoryInterface;
 use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserRepository;
 use Nyholm\Psr7\Factory\Psr17Factory;

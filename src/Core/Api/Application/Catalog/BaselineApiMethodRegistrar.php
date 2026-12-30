@@ -86,5 +86,7 @@ final class BaselineApiMethodRegistrar
             accessLevel: ApiAccessLevel::Authenticated,
             allowedTiers: $allTiers
         ));
+
+        ExtensionApiMethodRegistrar::registerAll($catalog);
     }
 }

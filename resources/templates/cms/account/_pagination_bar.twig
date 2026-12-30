@@ -1,0 +1,28 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/cms/account/_pagination_bar.twig
+  @description Compact accessible pagination footer for Customer Portal list views.
+  @var string $page_url_prefix
+  @var int $current_page
+  @var int $total_pages
+  @var string $aria_label
+#}
+{% if total_pages|default(1) > 1 %}
+    {% set sep = '?' in page_url_prefix ? '&' : '?' %}
+    <nav class="p-3 border-top shop-border-subtle d-flex justify-content-between align-items-center"
+         aria-label="{{ aria_label|default('Pagination')|e('html_attr') }}">
+        <span class="small shop-text-muted tabular-nums">
+            {{- current_page|default(1) }} / {{ total_pages -}}
+        </span>
+        <div class="d-flex flex-wrap gap-1">
+            {% for p in 1..total_pages %}
+                {% set p_href = page_url_prefix ~ sep ~ 'page=' ~ p %}
+                <a href="{{ p_href|e('html_attr') }}"
+                   class="shop-btn shop-btn--sm {{ p == current_page|default(1)
+                       ? 'shop-btn--primary' : 'shop-btn--ghost' }}">
+                    {{- p -}}
+                </a>
+            {% endfor %}
+        </div>
+    </nav>
+{% endif %}

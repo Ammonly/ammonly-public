@@ -146,7 +146,7 @@ final readonly class SqlDocumentRepository implements DocumentRepositoryInterfac
             'INSERT INTO %s (`document_name`, `document_type`, `document_status`, `extension`, ' .
             '`current_version`, `company_id`, `project_id`, `special_access`, ' .
             '`created_by`, `owner`, `created_at`, `updated_at`) ' .
-            "VALUES (:name, 'file', 'draft', :ext, '1.0', :cid, :pid, 1, :cby, :owner, :cat, :uat)",
+            "VALUES (:name, 'internal', 'draft', :ext, '1.0', :cid, :pid, 1, :cby, :owner, :cat, :uat)",
             $table
         );
 

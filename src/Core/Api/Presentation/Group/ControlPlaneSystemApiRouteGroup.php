@@ -37,6 +37,7 @@ final readonly class ControlPlaneSystemApiRouteGroup
     private const string PATH_SYNC_ACK = '/api/v1/system/sync/ack';
     private const string PATH_SYNC_MAIL_SERVERS = '/api/v1/system/mail-servers/sync';
     private const string PATH_SYNC_NEWSLETTER = '/api/v1/system/sync/newsletter';
+    private const string PATH_SYNC_COMMERCE = '/api/v1/system/sync/commerce';
     private const string PATH_VAULT_QUERY = '/api/v1/system/vault/query';
     private const string PATH_VAULT_VERIFY_GRANT = '/api/v1/system/vault/verify-grant';
     private const string PATH_VAULT_PUBLIC_FAQ = '/api/v1/system/vault/public-faq';
@@ -76,6 +77,7 @@ final readonly class ControlPlaneSystemApiRouteGroup
             self::PATH_SYNC_ACK,
             self::PATH_SYNC_MAIL_SERVERS,
             self::PATH_SYNC_NEWSLETTER,
+            self::PATH_SYNC_COMMERCE,
         ];
         if ($this->syncOutboxInboxApi === null || !in_array($path, $syncPaths, true)) {
             return null;
@@ -101,6 +103,10 @@ final readonly class ControlPlaneSystemApiRouteGroup
                 => $this->syncOutboxInboxApi->pullNewsletter($req),
             $path === self::PATH_SYNC_NEWSLETTER && $method === 'PUT'
                 => $this->syncOutboxInboxApi->syncNewsletter($req),
+            $path === self::PATH_SYNC_COMMERCE && $method === 'GET'
+                => $this->syncOutboxInboxApi->pullCommerce($req),
+            $path === self::PATH_SYNC_COMMERCE && $method === 'PUT'
+                => $this->syncOutboxInboxApi->syncCommerce($req),
             default => null,
         };
     }

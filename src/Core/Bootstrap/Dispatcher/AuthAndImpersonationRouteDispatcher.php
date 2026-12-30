@@ -154,7 +154,7 @@ final readonly class AuthAndImpersonationRouteDispatcher implements ModuleRouteD
 
     private function dispatchImpersonateUserRoute(int $id, ServerRequestInterface $request): ResponseInterface
     {
-        if ($this->impersonationWebController === null || !$this->isControlPlaneTier($request)) {
+        if ($this->impersonationWebController === null) {
             return $this->psr17Factory->createResponse(404);
         }
         if (strtoupper($request->getMethod()) !== 'POST') {

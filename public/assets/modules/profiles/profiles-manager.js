@@ -102,7 +102,8 @@
                 globalThis.AmmonlyProfilesRenderers?.updateTierCounts(cachedMatrix);
                 renderMatrixTable();
             } else {
-                notifyToast("danger", json.error || __t("Failed to load permissions."));
+                const fb = __t("Failed to load permissions.");
+                notifyToast("danger", globalThis.AmmonlyApiClient.extractError(json, fb));
             }
         } catch {
             notifyToast("danger", __t("Server connection error while fetching matrix."));
@@ -169,7 +170,7 @@
                 notifyToast("success", okMsg);
                 return true;
             }
-            notifyToast("danger", json.error || errMsg);
+            notifyToast("danger", globalThis.AmmonlyApiClient.extractError(json, errMsg));
         } catch {
             notifyToast("danger", connErrMsg);
         }

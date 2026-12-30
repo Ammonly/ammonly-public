@@ -8,43 +8,40 @@ namespace App\Core\Sync\Config;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Application\Security\PermissionContextFactory;
-use App\Core\Engine\Application\Security\PermissionGuard;
+use PDO;
+use App\Core\Engine\Application\Security\{PermissionContextFactory, PermissionGuard};
 use App\Core\Sync\Application\Handler\{
     CmsCartSyncTargetHandler, CmsErpMirrorSyncTargetHandler, CmsInquirySyncTargetHandler,
-    CmsNewsletterSyncTargetHandler, CmsOrderSyncTargetHandler, CmsReviewSyncTargetHandler,
+    CmsNewsletterSyncTargetHandler, CmsOrderSyncTargetHandler, CmsReviewSyncTargetHandler
 };
 use App\Core\Sync\Application\Listener\SyncRecordLifecycleListener;
 use App\Core\Sync\Application\Service\{
-    WorkspaceIdentityResolverService, CmsOrderWorkspaceSyncService,
-    CmsSyncOutboxService, SyncActorRegistryService, SyncChangeJournalService, SyncEligibilityGuard,
-    SyncHandlerRegistry, SyncIdentityOwnershipBridgeService, SyncOrchestratorService,
-    SyncApiExecutionService, SyncOrchestratorServiceInterface, SyncPayloadTransformer, SyncQueueProcessor,
-    SyncRecordIdMapperService, WorkflowNewsletterSyncService,
+    CmsOrderWorkspaceSyncService, CmsSyncOutboxService, OneWayPanelSyncHubService, SyncActorRegistryService,
+    SyncApiExecutionService, SyncChangeJournalService, SyncEligibilityGuard, SyncHandlerRegistry,
+    SyncIdentityOwnershipBridgeService, SyncOrchestratorService, SyncOrchestratorServiceInterface,
+    SyncPayloadTransformer, SyncQueueProcessor, SyncRecordIdMapperService, WorkflowNewsletterSyncService,
+    WorkspaceIdentityResolverService
 };
 use App\Core\Sync\Application\Task\SyncQueueWorkerTask;
 use App\Core\Sync\Domain\Repository\{
-    DeclarativeSyncCatalogReaderInterface, RecordSyncAuditRepositoryInterface, CmsOrderSyncRepositoryInterface,
-SyncActorRepositoryInterface, SyncAuditRepositoryInterface,
-    SyncChangeJournalRepositoryInterface, SyncIdentityMapRepositoryInterface,
-    SyncIdentityOwnershipRepositoryInterface, SyncProfileRepositoryInterface, SyncQueueRepositoryInterface,
-    SyncTopologyRepositoryInterface, WorkflowCrossTierRepositoryInterface,
-    WorkflowNewsletterSyncRepositoryInterface,
+    CmsOrderSyncRepositoryInterface, DeclarativeSyncCatalogReaderInterface, RecordSyncAuditRepositoryInterface,
+    SyncActorRepositoryInterface, SyncAuditRepositoryInterface, SyncChangeJournalRepositoryInterface,
+    SyncIdentityMapRepositoryInterface, SyncIdentityOwnershipRepositoryInterface, SyncProfileRepositoryInterface,
+    SyncQueueRepositoryInterface, SyncTopologyRepositoryInterface, WorkflowCrossTierRepositoryInterface,
+    WorkflowNewsletterSyncRepositoryInterface
 };
-use App\Core\Sync\Domain\Service\{CmsOrderWorkspacePayloadBuilder, CmsOrderStatusSyncMapper};
+use App\Core\Sync\Domain\Service\{CmsOrderStatusSyncMapper, CmsOrderWorkspacePayloadBuilder};
 use App\Core\Sync\Infrastructure\Client\ClusterSyncPeerClientFactory;
 use App\Core\Sync\Infrastructure\Repository\{
-    HttpCmsOrderSyncRepository, HttpWorkflowNewsletterSyncRepository, SqlNewsletterSystemSyncRepository,
-    SqlRecordSyncAuditRepository, SqlCmsCustomerSyncHelper, SqlCmsOrderSyncRepository,
-SqlSyncActorRepository, SqlSyncAuditRepository,
-    SqlSyncChangeJournalRepository, SqlSyncIdentityMapRepository, SqlSyncIdentityOwnershipRepository,
-    SqlSyncProfileRepository, SqlSyncQueueRepository, SqlSyncTopologyRepository,
-    SqlWorkflowCrossTierRepository, SqlWorkflowNewsletterSyncRepository,
+    HttpCmsOrderSyncRepository, HttpWorkflowNewsletterSyncRepository, SqlCmsCustomerSyncHelper,
+    SqlCmsOrderSyncRepository, SqlNewsletterSystemSyncRepository, SqlRecordSyncAuditRepository,
+    SqlSyncActorRepository, SqlSyncAuditRepository, SqlSyncChangeJournalRepository, SqlSyncIdentityMapRepository,
+    SqlSyncIdentityOwnershipRepository, SqlSyncProfileRepository, SqlSyncQueueRepository,
+    SqlSyncTopologyRepository, SqlWorkflowCrossTierRepository, SqlWorkflowNewsletterSyncRepository
 };
 use App\Core\Sync\Presentation\Api\SyncApiController;
 use App\Core\Sync\Presentation\Cli\{SyncQueueWorkerConsoleCommand, SyncRecordConsoleCommand};
 use App\Core\Tier\Domain\Model\AppTier;
-use PDO;
 use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Yiisoft\Cache\CacheInterface;
@@ -138,10 +135,21 @@ final class SyncModuleServiceProvider implements ServiceProviderInterface
             CmsOrderSyncRepositoryInterface::class =>
                 static function (ContainerInterface $c): CmsOrderSyncRepositoryInterface {
                     $peerFactory = $c->get(ClusterSyncPeerClientFactory::class);
+                    $sys = $c->has(\App\Core\Api\Client\TierApiClientInterface::class)
+                        ? $c->get(\App\Core\Api\Client\TierApiClientInterface::class)
+                        : null;
+                    [$wsUrl] = $peerFactory->resolveEndpointAndToken(AppTier::from('workspace'));
+                    [$cmsUrl] = $peerFactory->resolveEndpointAndToken(AppTier::from('cms'));
+                    $wsClient = ($sys !== null && $wsUrl !== '')
+                        ? $sys
+                        : $peerFactory->createOptionalForTier(AppTier::from('workspace'));
+                    $cmsClient = ($sys !== null && $cmsUrl !== '')
+                        ? $sys
+                        : $peerFactory->createOptionalForTier(AppTier::from('cms'));
                     return new HttpCmsOrderSyncRepository(
                         $c->get(SqlCmsOrderSyncRepository::class),
-                        $peerFactory->createOptionalForTier(AppTier::from('workspace')),
-                        $peerFactory->createOptionalForTier(AppTier::from('cms'))
+                        $wsClient,
+                        $cmsClient
                     );
                 },
             SqlWorkflowNewsletterSyncRepository::class => static fn(PDO $pdo): SqlWorkflowNewsletterSyncRepository
@@ -186,6 +194,10 @@ final class SyncModuleServiceProvider implements ServiceProviderInterface
                     null,
                     $c->has(PDO::class) ? $c->get(PDO::class) : null
                 ),
+            OneWayPanelSyncHubService::class => static fn(ContainerInterface $c): ?OneWayPanelSyncHubService
+                => $c->has(PDO::class)
+                    ? OneWayPanelSyncHubService::fromPanelPdo($c->get(PDO::class))
+                    : null,
             CmsOrderStatusSyncMapper::class => static fn(ContainerInterface $c): CmsOrderStatusSyncMapper
                 => new CmsOrderStatusSyncMapper($c->get(DeclarativeSyncCatalogReaderInterface::class)),
             CmsOrderWorkspacePayloadBuilder::class => static fn(ContainerInterface $c): CmsOrderWorkspacePayloadBuilder

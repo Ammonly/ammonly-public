@@ -24,7 +24,7 @@ return [
     'api_endpoint'     => '/api/v1/engine/system_record_views/list',
     'icon_class'       => $recordViewIcon,
     'description'      => 'Declarative and custom workspace views for single-record detail pages',
-    'actions' => [
+    'permissions' => [
         'access' => 'Access system_record_views module',
         'create' => 'Create system_record_views record',
         'edit'   => 'Edit system_record_views record',

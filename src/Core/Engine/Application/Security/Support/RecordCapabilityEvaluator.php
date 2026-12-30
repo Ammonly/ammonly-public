@@ -8,13 +8,13 @@ namespace App\Core\Engine\Application\Security\Support;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Closure;
 use App\Core\Access\Domain\Repository\AccessRepositoryInterface;
 use App\Core\Engine\Application\Transformer\SharedEmailsTransformer;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Sharing\Application\Service\SharingFieldPolicyService;
 use App\Core\Sharing\Domain\Model\SharingFieldPolicy;
-use Closure;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 
 /**
  * Evaluates record-level authorization across ownership, co-ownership, `shared_with` emails,

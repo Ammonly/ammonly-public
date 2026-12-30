@@ -8,16 +8,15 @@ namespace App\Modules\Panel\Automation\Checklist\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use PDO;
+use PDOException;
+use App\Modules\Panel\Automation\Checklist\Domain\Model\{ChecklistItemDefinition, ChecklistRelationRecord};
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Model\UiTypeId;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Service\TierRegistry;
-use App\Modules\Panel\Automation\Checklist\Domain\Model\ChecklistItemDefinition;
-use App\Modules\Panel\Automation\Checklist\Domain\Model\ChecklistRelationRecord;
 use App\Modules\Panel\Automation\Checklist\Domain\Repository\ChecklistRepositoryInterface;
-use PDO;
-use PDOException;
 
 /** PDO repository for Checklist definitions and persistent execution relations. */
 final readonly class SqlChecklistRepository implements ChecklistRepositoryInterface

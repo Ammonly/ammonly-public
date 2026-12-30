@@ -9,6 +9,7 @@ namespace App\Modules\Workspace\Start\Comments\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Domain\Model\SpecialAccess;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\Workspace\Start\Comments\Domain\Repository\CommentHierarchyRollupRepositoryInterface;
@@ -137,7 +138,7 @@ final readonly class SqlCommentHierarchyRollupRepository implements CommentHiera
     private function specialAccessClause(string $table): string
     {
         return SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'special_access')
-            ? ' AND special_access = 1'
+            ? ' AND special_access = ' . SpecialAccess::AVAILABLE
             : '';
     }
 }

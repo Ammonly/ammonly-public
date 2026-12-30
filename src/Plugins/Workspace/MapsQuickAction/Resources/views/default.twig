@@ -1,0 +1,20 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% if is_wcag|default(false) %}
+    <a href="{{ href }}"
+       id="btn-topbar-maps"
+       class="btn wcag-a11y-btn fw-bold d-inline-flex align-items-center gap-1"
+       title="{{ label }}"
+       aria-label="{{ label }}">
+        <i class="bi bi-geo-alt-fill" aria-hidden="true"></i><span>{{ label }}</span>
+    </a>
+{% else %}
+    <a href="{{ href }}"
+       class="btn btn-icon btn-ghost-secondary rounded-circle position-relative d-none d-lg-inline-flex"
+       id="btn-topbar-maps"
+       data-bs-toggle="tooltip"
+       data-bs-placement="bottom"
+       data-bs-title="{{ label }}"
+       aria-label="{{ label }}">
+        <i class="bi bi-geo-alt fs-3 text-body" aria-hidden="true"></i>
+    </a>
+{% endif %}

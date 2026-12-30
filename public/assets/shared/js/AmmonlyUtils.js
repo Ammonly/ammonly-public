@@ -32,11 +32,22 @@
         if (!bodyHeaders) return '';
         try { return JSON.parse(bodyHeaders)['X-CSRF-Token'] || ''; } catch { return ''; }
     }
+    function pickObjectErrorText(obj) {
+        const nested = obj.error && typeof obj.error === 'object' ? obj.error.message : obj.error;
+        for (const cand of [nested, obj.message]) {
+            if (typeof cand === 'string' && cand !== '') return cand;
+        }
+        return '';
+    }
+    function extractError(val, fallback = '') {
+        if (typeof val === 'string') return val || fallback;
+        if (val && typeof val === 'object') return pickObjectErrorText(val) || fallback;
+        const scalar = val === null || val === undefined ? '' : String(val);
+        return scalar || fallback;
+    }
     const KNOWN_TOAST_TYPES = new Set(['success', 'danger', 'warning', 'info', 'error']);
     function normalizeToastTuple(arg1, arg2, arg3) {
-        const s1 = typeof arg1 === 'string' ? arg1 : String(arg1 ?? '');
-        const s2 = typeof arg2 === 'string' ? arg2 : String(arg2 ?? '');
-        const s3 = typeof arg3 === 'string' ? arg3 : String(arg3 ?? '');
+        const s1 = extractError(arg1), s2 = extractError(arg2), s3 = extractError(arg3);
         const l1 = s1.toLowerCase(), l2 = s2.toLowerCase();
         if (KNOWN_TOAST_TYPES.has(l1) && s2 !== '') {
             return { type: l1 === 'error' ? 'danger' : l1, message: s2, title: s3 };
@@ -67,7 +78,7 @@
         };
     }
     async function copyToClipboard(text) {
-        if (!navigator.clipboard) return false;
+        if (!text || !navigator.clipboard) return false;
         try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
     }
 
@@ -371,7 +382,7 @@
         ? globalThis.AmmonlyModal.confirm(input) : Promise.resolve(true));
 
     const AmmonlyUtils = Object.freeze({
-        escapeHtml, getCsrfToken, showToast, debounce, copyToClipboard, confirm: confirmAction,
+        escapeHtml, extractError, getCsrfToken, showToast, debounce, copyToClipboard, confirm: confirmAction,
         getTierCatalog: collectTierCatalog, getTierMeta, tierHasCapability, extractTierFromPath,
         resolveActiveTierSlug, isValidTierSlug, resolveTierSlug, resolveTierId, resolveTierPrefix,
         resolveTierBasePath, resolveBasePath, prefixPath, prefixApiPath, markSessionExpired, isSessionExpired,

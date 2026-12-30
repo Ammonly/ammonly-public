@@ -8,7 +8,7 @@ namespace App\Core\Seo\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Cms\Domain\Contract\PageNodeInterface;
+use App\Core\Content\Domain\Contract\PageNodeInterface;
 
 /**
  * Tier-agnostic Schema.org JSON-LD `@graph` Builder for CMS & Knowledge Base Pages (`TechArticle` / `Article`,

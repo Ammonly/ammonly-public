@@ -176,7 +176,7 @@
 
     function extractWizardSaveError(json) {
         const firstErr = json.errors ? Object.values(json.errors)[0] : null;
-        return String(json.error || firstErr || __t("Failed to save field definition."));
+        return globalThis.AmmonlyApiClient.extractError(json, firstErr || __t("Failed to save field definition."));
     }
 
     function finalizeWizardSaveSuccess(savedData) {

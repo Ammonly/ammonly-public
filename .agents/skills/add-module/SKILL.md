@@ -149,7 +149,39 @@ Register metadata in `t1_core_*` (control plane catalog; automatically synchroni
 
 ---
 
-## 4. Activate the Module Live via CLI
+## 4. Extending an Existing Core Module Additively (`Config/module.extend.php`)
+
+To add custom actions, cron tasks, settings, or on-demand CSS/JS assets (`'assets' => ['scripts' => [...],
+'styles' => [...], 'shell_scripts' => [...]]`) and extra SQL (`Infrastructure/Sql/90_custom_fields.sql`) to an existing
+Core module **without** copying or shadowing its base `Config/module.php` and `01..05_*.sql` dataset, create
+`extensions/custom/overlay/Modules/<Tier>/<Pack>/<CoreModule>/Config/module.extend.php`:
+
+```php
+<?php
+
+declare(strict_types=1);
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+return [
+    'name' => 'invoices',
+    'profiles' => ['workspace'],
+    'assets' => [
+        'scripts' => ['js/invoice-margin-badge.js'],
+    ],
+];
+```
+
+---
+
+## 5. Scaffold, Validate & Activate Live via CLI
+
+You can scaffold a complete `origin = 'custom'` module skeleton and validate all extension manifests automatically:
+
+```bash
+php bin/yii make:module workspace Operations FleetVehicles
+php bin/yii extension:validate
+```
 
 No custom controller code is needed for standard `crud` modules — `CentralEngineWebController` and
 `CentralEngineApiController` (`/api/v1/engine/fleet_vehicles`) serve Web, HTMX, Kanban, Calendar, and REST API

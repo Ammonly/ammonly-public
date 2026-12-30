@@ -63,7 +63,7 @@ final readonly class CmsOrderWorkspacePayloadBuilder
             'order_number'       => $orderNumber,
             'order_status'       => $crmStatus,
             'category'           => $this->statusMapper->resolveOrderCategory($hasProducts, $hasServices),
-            'order_source'       => 'cms_sync',
+            'order_source'       => 'shop_sync',
             'company_id'         => $crmCmpId,
             'account_id'         => $crmCntId,
             'delivery_date'      => date('Y-m-d', strtotime('+3 days')),

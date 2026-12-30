@@ -88,23 +88,39 @@
     border-color: rgba(245, 159, 0, 0.55); box-shadow: 0 2px 8px rgba(245, 159, 0, 0.09);
 }
 
-/* Communication Channels Strip (Above Unified 360° Timeline) */
-.engine-r360-channels-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
-@media (max-width: 1279.98px) { .engine-r360-channels-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Unified Single-Row 360° Channel Blocks */
+.engine-r360-channels-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.45rem; }
+.engine-r360-channels-grid--unified {
+    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+    gap: 0.38rem;
+}
+@media (max-width: 1279.98px) {
+    .engine-r360-channels-grid:not(.engine-r360-channels-grid--unified) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@media (max-width: 767.98px) {
+    .engine-r360-channels-grid--unified { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 479.98px) {
+    .engine-r360-channels-grid--unified { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .engine-r360-channel-card {
-    display: flex; align-items: center; justify-content: space-between; gap: 0.25rem; padding: 0.45rem 0.5rem;
-    border-radius: 9px; background-color: var(--tblr-bg-surface); cursor: pointer;
+    display: flex; align-items: center; justify-content: flex-start; gap: 0.4rem; padding: 0.38rem 0.48rem;
+    border-radius: 8px; background-color: var(--tblr-bg-surface); cursor: pointer; text-align: left;
     border: 1px solid var(--tblr-border-color-translucent);
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
     transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
 }
-.engine-r360-channel-card .engine-r360-kpi-icon { width: 28px; height: 28px; border-radius: 7px; font-size: 0.88rem; }
+.engine-r360-channel-card .engine-r360-kpi-icon { width: 26px; height: 26px; border-radius: 6px; font-size: 0.84rem; }
 .engine-r360-channel-card .engine-r360-kpi-label {
-    font-size: 0.75rem; font-weight: 600; text-transform: none; letter-spacing: 0; line-height: 1.15;
+    font-size: 0.72rem; font-weight: 600; text-transform: none; letter-spacing: 0; line-height: 1.15;
 }
+.engine-r360-channel-card .engine-r360-kpi-value { font-size: 0.92rem; line-height: 1.2; }
 .engine-r360-channel-card:hover, .engine-r360-channel-card.active {
-    border-color: var(--tblr-primary, #206bc4); background-color: rgba(32, 107, 196, 0.04);
+    border-color: var(--tblr-primary, #206bc4); background-color: rgba(32, 107, 196, 0.06);
 }
+.engine-r360-channel-card:focus-visible { outline: 2px solid var(--tblr-primary, #206bc4); outline-offset: 1px; }
 .engine-r360-phone-dial-link {
     display: inline-flex; align-items: center; justify-content: center;
     width: 22px; height: 22px; border-radius: 6px; font-size: 0.78rem;
@@ -354,6 +370,11 @@
 :root[data-theme="wcag"] .engine-r360-row-action-btn:is(:hover, :focus-visible) {
     background-color: #003e8a; color: #ffffff; outline: 2px solid #000000;
 }
-:root[data-theme="wcag"] :is(.engine-r360-tab-btn.active, .engine-r360-mobile-tab.active) {
+:root[data-theme="wcag"] :is(.engine-r360-tab-btn.active, .engine-r360-mobile-tab.active,
+    .engine-r360-channel-card.active) {
     background-color: #003e8a; color: #ffffff;
+}
+:root[data-theme="wcag"] .engine-r360-channel-card.active
+:is(.engine-r360-kpi-label, .engine-r360-kpi-value) {
+    color: #ffffff;
 }

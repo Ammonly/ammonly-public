@@ -8,11 +8,8 @@ namespace App\Core\Engine\Application\Dto;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Yiisoft\Validator\Rule\{In, Integer, Length, Required};
 use Yiisoft\Hydrator\Attribute\Parameter\Data;
-use Yiisoft\Validator\Rule\In;
-use Yiisoft\Validator\Rule\Integer;
-use Yiisoft\Validator\Rule\Length;
-use Yiisoft\Validator\Rule\Required;
 
 /**
  * Abstract Base Data Transfer Object for picklist values.

@@ -12,7 +12,8 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
-use App\Core\Tier\{Application\Policy\TierAccessPolicy, Domain\Model\AppTier};
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
+use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 use PDO;
 

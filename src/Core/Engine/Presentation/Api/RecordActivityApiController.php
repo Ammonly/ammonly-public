@@ -8,18 +8,18 @@ namespace App\Core\Engine\Presentation\Api;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Application\Dto\{MarkTimelineReadRequestDto, PostQuickNoteRequestDto};
-use App\Core\Engine\Application\Security\{CrossTierBoundaryGuard, PermissionGuard};
+use App\Core\Engine\Application\Dto\MarkTimelineReadRequestDto;
+use App\Core\Engine\Application\Dto\PostQuickNoteRequestDto;
+use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
+use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\RecordWidget\Application\Service\{
-    CalendarQuickRescheduleService,
-    GtdFollowupCadenceService,
-    RecordHealthScoreCalculator,
-    RecordMentionNoteService,
-    RecordTimelineAggregatorService,
-    RecordTimelineReadStateService
-};
+use App\Core\RecordWidget\Application\Service\CalendarQuickRescheduleService;
+use App\Core\RecordWidget\Application\Service\GtdFollowupCadenceService;
+use App\Core\RecordWidget\Application\Service\RecordHealthScoreCalculator;
+use App\Core\RecordWidget\Application\Service\RecordMentionNoteService;
+use App\Core\RecordWidget\Application\Service\RecordTimelineAggregatorService;
+use App\Core\RecordWidget\Application\Service\RecordTimelineReadStateService;
 use App\Core\Security\Http\SafeRedirectPathNormalizer;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;

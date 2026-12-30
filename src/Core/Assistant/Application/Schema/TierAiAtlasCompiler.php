@@ -8,19 +8,16 @@ namespace App\Core\Assistant\Application\Schema;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use PDO;
+use App\Core\Engine\Domain\Model\{ModuleMetadata, PermissionContext, UiTypeId};
+use App\Core\Memory\Domain\Support\{BoundedLruMap, RuntimeMemoryRegistry};
 use App\Core\Assistant\Domain\Model\AiHardPolicy;
 use App\Core\Assistant\Infrastructure\Repository\SqlAiAtlasMetadataReader;
 use App\Core\Engine\Application\Query\Clause\Filter\RelativeDateFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Domain\Model\ModuleMetadata;
-use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Domain\Model\UiTypeId;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
-use App\Core\Memory\Domain\Support\BoundedLruMap;
-use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
 use App\Core\Security\Path\SafeStoragePathResolver;
 use App\Core\Tier\Domain\Model\AppTier;
-use PDO;
 
 /**
  * Compiles and caches a compact System & Engine API Atlas for the active `$tier` and `PermissionContext`.

@@ -6,11 +6,12 @@ declare(strict_types=1);
 
 namespace App\Core\Installer\Service;
 
+use InvalidArgumentException;
 use App\Core\Bootstrap\Configurator\ExtensionClassOverlayAutoloader;
 use App\Core\Installer\InstallerException;
+use App\Core\Plugin\Infrastructure\Asset\PluginAssetDiscovery;
 use App\Core\Tier\Application\Policy\ProfileAllowListMatcher;
 use App\Shared\Infrastructure\Filesystem\SafeDirectory;
-use InvalidArgumentException;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
@@ -28,17 +29,22 @@ final readonly class ModuleAssetPublisher
     }
 
     /**
-     * Publishes assets for a given module path and target module name.
+     * Publishes assets for a given module or plugin path into `public/assets/{$targetSubdir}/{$moduleName}`.
      */
-    public function publish(string $moduleSourceDir, string $moduleName, bool $pruneOrphaned = true): int
-    {
+    public function publish(
+        string $moduleSourceDir,
+        string $moduleName,
+        bool $pruneOrphaned = true,
+        string $targetSubdir = 'modules',
+    ): int {
         $this->assertValidModuleName($moduleName);
+        $this->assertValidModuleName($targetSubdir);
         if (is_link($moduleSourceDir) || is_link($this->publicAssetsBasePath)) {
             throw new InstallerException('Refusing to publish module assets across symlinked root directories.');
         }
 
         $realSourceDir = $this->resolveValidatedSourceDir($moduleSourceDir);
-        $realModulesRoot = $realSourceDir !== null ? $this->ensureSafeModulesRoot() : null;
+        $realModulesRoot = $realSourceDir !== null ? $this->ensureSafeTargetRoot($targetSubdir) : null;
         if ($realSourceDir === null || $realModulesRoot === null) {
             return 0;
         }
@@ -135,44 +141,51 @@ final readonly class ModuleAssetPublisher
         }
     }
 
-    /** Discovers all modules in src/Modules and extensions/*, filters by profile, and publishes their assets. */
+    /** Discovers all modules and plugins in src/ and extensions/, filters by profile, and publishes their assets. */
     public static function publishAll(string $rootDir, string $profile): int
     {
         $publisher = new self($rootDir . '/public/assets');
-        $coreDirs = array_unique([
-            ...(glob($rootDir . '/src/Modules/*/*/*', GLOB_ONLYDIR) ?: []),
-            ...(glob($rootDir . '/src/Modules/*/*', GLOB_ONLYDIR) ?: []),
-            ...(glob($rootDir . '/src/Modules/*', GLOB_ONLYDIR) ?: []),
-        ]);
-        $extDirs = [];
-        foreach (ExtensionClassOverlayAutoloader::mergeOrderedExtensionDirs($rootDir) as $extRoot) {
-            foreach (['/src/Modules', '/overlay/Modules', '/Modules'] as $modSub) {
-                array_push(
-                    $extDirs,
-                    ...(glob($extRoot . $modSub . '/*/*/*', GLOB_ONLYDIR) ?: []),
-                    ...(glob($extRoot . $modSub . '/*/*', GLOB_ONLYDIR) ?: []),
-                    ...(glob($extRoot . $modSub . '/*', GLOB_ONLYDIR) ?: []),
-                );
-            }
-        }
         $totalPublished = 0;
         $publishedCoreModules = [];
-        foreach ($coreDirs as $mDir) {
+        foreach (self::globModuleDirs($rootDir . '/src/Modules') as $mDir) {
             $modName = self::resolvePublishableModuleName($mDir, $profile);
             if ($modName !== null) {
                 $totalPublished += $publisher->publish($mDir, $modName, true);
                 $publishedCoreModules[$modName] = true;
             }
         }
-        foreach (array_unique($extDirs) as $mDir) {
+        foreach (self::collectExtensionModuleDirs($rootDir) as $mDir) {
             $modName = self::resolvePublishableModuleName($mDir, $profile);
             if ($modName !== null) {
                 $totalPublished += $publisher->publish($mDir, $modName, !isset($publishedCoreModules[$modName]));
             }
         }
-        $totalPublished += $publisher->publishGlobalOverlayAssets($rootDir);
+        $totalPublished += PluginAssetDiscovery::publishAll($publisher, $rootDir, $profile);
 
-        return $totalPublished;
+        return $totalPublished + $publisher->publishGlobalOverlayAssets($rootDir);
+    }
+
+    /** @return list<string> */
+    private static function globModuleDirs(string $modulesRoot): array
+    {
+        return array_values(array_unique([
+            ...(glob($modulesRoot . '/*/*/*', GLOB_ONLYDIR) ?: []),
+            ...(glob($modulesRoot . '/*/*', GLOB_ONLYDIR) ?: []),
+            ...(glob($modulesRoot . '/*', GLOB_ONLYDIR) ?: []),
+        ]));
+    }
+
+    /** @return list<string> */
+    private static function collectExtensionModuleDirs(string $rootDir): array
+    {
+        $extDirs = [];
+        foreach (ExtensionClassOverlayAutoloader::mergeOrderedExtensionDirs($rootDir) as $extRoot) {
+            foreach (['/src/Modules', '/overlay/Modules', '/Modules'] as $modSub) {
+                array_push($extDirs, ...self::globModuleDirs($extRoot . $modSub));
+            }
+        }
+
+        return array_values(array_unique($extDirs));
     }
 
     private function publishGlobalOverlayAssets(string $rootDir): int
@@ -221,24 +234,22 @@ final readonly class ModuleAssetPublisher
         }
     }
 
-    private function ensureSafeModulesRoot(): ?string
+    private function ensureSafeTargetRoot(string $targetSubdir = 'modules'): ?string
     {
         $base = rtrim($this->publicAssetsBasePath, '/\\');
         if (!is_dir($base)) {
-            self::invokeQuietly(static fn(): bool => mkdir($base, 0755, true));
-            self::invokeQuietly(static fn(): bool => chmod($base, 0755));
+            SafeDirectory::ensure($base, 0755);
         }
         $realBase = realpath($base);
         if ($realBase === false) {
             return null;
         }
-        $modulesRoot = $realBase . DIRECTORY_SEPARATOR . 'modules';
+        $modulesRoot = $realBase . DIRECTORY_SEPARATOR . $targetSubdir;
         if (is_link($modulesRoot)) {
-            throw new InstallerException('Refusing to publish assets into symlinked modules directory.');
+            throw new InstallerException("Refusing to publish assets into symlinked {$targetSubdir} directory.");
         }
         if (!is_dir($modulesRoot)) {
-            self::invokeQuietly(static fn(): bool => mkdir($modulesRoot, 0755, true));
-            self::invokeQuietly(static fn(): bool => chmod($modulesRoot, 0755));
+            SafeDirectory::ensure($modulesRoot, 0755);
         }
         $realModulesRoot = realpath($modulesRoot);
 
@@ -286,18 +297,14 @@ final readonly class ModuleAssetPublisher
             return null;
         }
         if (!is_dir($target)) {
-            self::invokeQuietly(static fn(): bool => mkdir($target, 0755, true));
-            self::invokeQuietly(static fn(): bool => chmod($target, 0755));
+            SafeDirectory::ensure($target, 0755);
         }
-        $realSource = realpath($source);
-        $realTarget = realpath($target);
-        if ($realSource === false || $realTarget === false) {
-            return null;
-        }
-        $insideBounds = $this->isPathInside($realSource, $realSourceRoot, true)
+        [$realSource, $realTarget] = [realpath($source), realpath($target)];
+        $valid = $realSource !== false && $realTarget !== false
+            && $this->isPathInside($realSource, $realSourceRoot, true)
             && $this->isPathInside($realTarget, $realTargetRoot);
 
-        return $insideBounds ? [$realSource, $realTarget] : null;
+        return $valid ? [$realSource, $realTarget] : null;
     }
 
     private function isBlockedAssetFilename(string $filename): bool
@@ -307,17 +314,13 @@ final readonly class ModuleAssetPublisher
 
     private function isPathInside(string $candidateRealPath, string $rootRealPath, bool $allowEqual = false): bool
     {
-        $normalizedCandidate = rtrim(str_replace('\\', '/', $candidateRealPath), '/');
-        $normalizedRoot = rtrim(str_replace('\\', '/', $rootRealPath), '/');
+        $cand = rtrim(str_replace('\\', '/', $candidateRealPath), '/');
+        $root = rtrim(str_replace('\\', '/', $rootRealPath), '/');
         if (DIRECTORY_SEPARATOR === '\\') {
-            $normalizedCandidate = strtolower($normalizedCandidate);
-            $normalizedRoot = strtolower($normalizedRoot);
-        }
-        if ($allowEqual && $normalizedCandidate === $normalizedRoot) {
-            return true;
+            [$cand, $root] = [strtolower($cand), strtolower($root)];
         }
 
-        return str_starts_with($normalizedCandidate, $normalizedRoot . '/');
+        return ($allowEqual && $cand === $root) || str_starts_with($cand, $root . '/');
     }
 
     private function copyFileIfChanged(string $srcPath, string $dstPath): void
@@ -373,13 +376,12 @@ final readonly class ModuleAssetPublisher
     private function inspectTargetEntry(
         string $sourceRoot, string $targetRoot, string $relPath, array &$files, array &$folders,
     ): void {
-        $normalizedRel = str_replace('/', DIRECTORY_SEPARATOR, $relPath);
-        $srcPath = $sourceRoot . DIRECTORY_SEPARATOR . $normalizedRel;
-        $dstPath = $targetRoot . DIRECTORY_SEPARATOR . $normalizedRel;
+        $normRel = str_replace('/', DIRECTORY_SEPARATOR, $relPath);
+        $srcPath = $sourceRoot . DIRECTORY_SEPARATOR . $normRel;
+        $dstPath = $targetRoot . DIRECTORY_SEPARATOR . $normRel;
         if (is_link($dstPath)) {
             return;
         }
-
         if (is_dir($dstPath)) {
             $this->collectOrphanedEntries($sourceRoot, $targetRoot, $relPath, $files, $folders);
             if (is_link($srcPath) || !is_dir($srcPath)) {
@@ -387,9 +389,9 @@ final readonly class ModuleAssetPublisher
             }
             return;
         }
-
-        $isBlocked = $this->isBlockedAssetFilename(basename($dstPath));
-        if (is_file($dstPath) && ($isBlocked || is_link($srcPath) || !is_file($srcPath))) {
+        $blockedOrMissing = $this->isBlockedAssetFilename(basename($dstPath))
+            || is_link($srcPath) || !is_file($srcPath);
+        if (is_file($dstPath) && $blockedOrMissing) {
             $files[] = $relPath;
         }
     }

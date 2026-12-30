@@ -103,6 +103,7 @@
                             </div>
                         </div>
                         <input class="form-check-input mt-1" type="checkbox" id="cookieOptFunctional"
+                               data-consent-toggle="functional"
                                {% if consent_state.functional|default(false) %}checked{% endif %}>
                     </div>
                     <div class="d-flex align-items-start justify-content-between gap-3 pb-3 border-bottom">
@@ -117,6 +118,7 @@
                             </div>
                         </div>
                         <input class="form-check-input mt-1" type="checkbox" id="cookieOptAnalytics"
+                               data-consent-toggle="analytics"
                                {% if consent_state.analytics|default(false) %}checked{% endif %}>
                     </div>
                     <div class="d-flex align-items-start justify-content-between gap-3">
@@ -131,6 +133,7 @@
                             </div>
                         </div>
                         <input class="form-check-input mt-1" type="checkbox" id="cookieOptMarketing"
+                               data-consent-toggle="marketing"
                                {% if consent_state.marketing|default(false) %}checked{% endif %}>
                     </div>
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top">

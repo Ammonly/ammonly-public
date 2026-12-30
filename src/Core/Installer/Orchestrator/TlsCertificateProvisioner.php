@@ -311,17 +311,7 @@ final readonly class TlsCertificateProvisioner
         if ($this->port80BoundProbe !== null) {
             return (bool) ($this->port80BoundProbe)();
         }
-        $sock = InstallerFileSystemHelper::invokeQuietly(static function (): mixed {
-            $errno = 0;
-            $errstr = '';
 
-            return fsockopen('127.0.0.1', 80, $errno, $errstr, 0.15);
-        });
-        if (is_resource($sock)) {
-            fclose($sock);
-            return true;
-        }
-
-        return false;
+        return InstallerFileSystemHelper::isLocalPortBound(80, 0.15);
     }
 }

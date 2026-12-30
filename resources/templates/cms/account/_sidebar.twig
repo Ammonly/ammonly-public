@@ -6,8 +6,10 @@
   @var string active_nav
   @var \App\Modules\Cms\Ecommerce\Customer\Domain\Model\ShopCustomer|null customer
 #}
-{% set acc_base = base_path ?? shop_base ?? '/cms' %}
+{% set acc_base = tier_base_path ?? base_path ?? shop_base ?? '/cms' %}
 {% set acc_home = acc_base != '' ? acc_base : '/' %}
+{% set acc_caps = active_tier_capabilities|default(['commerce_storefront']) %}
+{% set acc_has_commerce = 'commerce_storefront' in acc_caps or 'cms' in acc_caps %}
 {% set active_item = active_nav|default('dashboard') %}
 {% set sidebar_cart_cnt = cart_count|default(cart_items_count|default(0)) %}
 {% set is_tickets_active = active_item in ['tickets', 'returns', 'complaints'] %}
@@ -26,6 +28,14 @@
         'icon': 'bi-box-seam',
         'label': 'my_orders_nav'|trans('cms')|default('My orders'),
         'active': active_item == 'orders',
+        'badge': 0
+    },
+    {
+        'key': 'invoices',
+        'href': acc_base ~ '/account/invoices',
+        'icon': 'bi-receipt-cutoff',
+        'label': 'account_invoices_nav'|trans('cms')|default('Invoices'),
+        'active': active_item == 'invoices',
         'badge': 0
     },
     {
@@ -147,6 +157,10 @@
 {% endif %}
 {% if not eff_acc_wl %}
     {% set nav_items = nav_items|filter(it => not (it.is_wishlist|default(false))) %}
+{% endif %}
+{% if not acc_has_commerce %}
+    {% set nav_items = nav_items|filter(it => not (it.is_wishlist|default(false))
+        and (it.key|default('') != 'cart') and not ((it.href|default('')) ends with '/cart')) %}
 {% endif %}
 {% set is_b2b_actor = is_b2b|default(false)
     or (customer is defined and customer and customer.isB2b is defined and customer.isB2b) %}

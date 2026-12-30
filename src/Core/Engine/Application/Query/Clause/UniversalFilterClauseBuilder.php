@@ -8,20 +8,20 @@ namespace App\Core\Engine\Application\Query\Clause;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Tier\Application\Policy\TierAccessPolicy;
-use App\Core\Database\Security\SqlParameterSanitizer;
-use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
-use App\Core\Engine\Application\Query\Clause\Filter\GridConditionClauseBuilder;
-use App\Core\Engine\Application\Query\Clause\Filter\LetterFilterClauseBuilder;
-use App\Core\Engine\Application\Query\Clause\Filter\RelationalFilterClauseBuilder;
-use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
-use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Application\Security\Support\CompanyIsolationKeyPolicy;
-use App\Core\Engine\Application\Security\Support\KnowledgeBaseVisibilityPolicy;
-use App\Core\Engine\Domain\Model\{FieldMetadata, FilterMetadata, ModuleMetadata, PermissionContext, SpecialAccess};
-use App\Core\Grid\GridRequest;
 use PDO;
+use App\Core\Database\Security\{SqlIdentifierValidator, SqlParameterSanitizer};
+use App\Core\Engine\Application\Query\Clause\Filter\{
+    GridConditionClauseBuilder, LetterFilterClauseBuilder, RelationalFilterClauseBuilder,
+    SecurityFilterClauseBuilder
+};
+use App\Core\Engine\Application\Security\Support\{
+    CompanyIsolationKeyPolicy, KnowledgeBaseVisibilityPolicy, TierVisibilityAndLeaseFilterPolicy
+};
+use App\Core\Engine\Domain\Model\{FieldMetadata, FilterMetadata, ModuleMetadata, PermissionContext, SpecialAccess};
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Grid\GridRequest;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 
 /**
  * Constructs SQL WHERE clauses, advanced filter rules, cross-column search, and security predicates for DataGrid.
@@ -41,6 +41,7 @@ final readonly class UniversalFilterClauseBuilder implements UniversalFilterClau
     private GridConditionClauseBuilder $conditionBuilder;
     private LetterFilterClauseBuilder $letterFilterBuilder;
     private ?PermissionGuard $guard;
+    private ?PDO $pdo;
 
     /** @param array<int, FieldMetadata>|null $securityFieldsOverride */
     public function __construct(
@@ -53,6 +54,7 @@ final readonly class UniversalFilterClauseBuilder implements UniversalFilterClau
         private ?array $securityFieldsOverride = null,
     ) {
         $relBuilder = $relationalBuilder ?? new RelationalFilterClauseBuilder();
+        $this->pdo = $pdo;
         $this->securityBuilder = $securityBuilder ?? new SecurityFilterClauseBuilder(null, null, $pdo);
         $this->conditionBuilder = $conditionBuilder ?? new GridConditionClauseBuilder($relBuilder, pdo: $pdo);
         $this->guard = $guard;
@@ -65,6 +67,7 @@ final readonly class UniversalFilterClauseBuilder implements UniversalFilterClau
         return new self(
             securityBuilder: $this->securityBuilder,
             conditionBuilder: $this->conditionBuilder,
+            pdo: $this->pdo,
             guard: $this->guard,
             letterFilterBuilder: $this->letterFilterBuilder,
             securityFieldsOverride: $securityFields,
@@ -227,6 +230,8 @@ final readonly class UniversalFilterClauseBuilder implements UniversalFilterClau
         $this->appendHelpdeskCompanyCondition($module, $context, $fields, $conditions, $p, ':_hd_company_id');
         (new KnowledgeBaseVisibilityPolicy($this->guard, $this->securityBuilder))
             ->appendSqlConditions($module, $fields, $context, $conditions, $p, '_kb');
+        (new TierVisibilityAndLeaseFilterPolicy($this->pdo, $this->guard))
+            ->appendSqlConditions($module, $fields, $context, $conditions, $p, '_tvl');
         if ($applyOwner) {
             $conditions[] = $this->securityBuilder->buildOwnerCondition(
                 $module, $context, $p, $accessCol ?? 'special_access'
@@ -317,6 +322,8 @@ final readonly class UniversalFilterClauseBuilder implements UniversalFilterClau
         );
         (new KnowledgeBaseVisibilityPolicy($this->guard, $this->securityBuilder))
             ->appendSqlConditions($module, $securityFields, $context, $conditions, $params, '_kb_cnt');
+        (new TierVisibilityAndLeaseFilterPolicy($this->pdo, $this->guard))
+            ->appendSqlConditions($module, $securityFields, $context, $conditions, $params, '_tvl_cnt');
         if ($applyOwner) {
             $conditions[] = $this->securityBuilder->buildStatusCountsOwnerCondition(
                 $module, $context, $params, $accessCol ?? 'special_access'

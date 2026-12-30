@@ -8,10 +8,8 @@ namespace App\Core\DataExchange\Domain\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Domain\Contract\FieldPatternEvaluatorInterface;
-use App\Core\Engine\Domain\Contract\UiTypeImportValidatorLookupInterface;
-use App\Core\Engine\Domain\Model\FieldMetadata;
-use App\Core\Engine\Domain\Model\UiTypeId;
+use App\Core\Engine\Domain\Contract\{FieldPatternEvaluatorInterface, UiTypeImportValidatorLookupInterface};
+use App\Core\Engine\Domain\Model\{FieldMetadata, UiTypeId};
 use App\Shared\Domain\Validation\PhoneNumberParserService;
 
 /** Strict validator and normalizer enforcing UiType contracts and data integrity during imports. */

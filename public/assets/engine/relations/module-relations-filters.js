@@ -311,7 +311,7 @@
             } else {
                 (globalThis.AmmonlyUtils?.showToast || globalThis.showToast)?.(
                     'danger',
-                    json.error || __t("Error while deleting filter.")
+                    globalThis.AmmonlyApiClient.extractError(json, __t("Error while deleting filter."))
                 );
             }
         } catch (err) {

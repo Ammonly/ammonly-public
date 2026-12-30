@@ -8,7 +8,14 @@ namespace App\Modules\Panel\Identity\Structure\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Exception;
+use InvalidArgumentException;
+use PDO;
+use App\Modules\Panel\Identity\Structure\Domain\Repository\{
+    StructureMembershipRepositoryInterface, StructureRepositoryInterface
+};
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Domain\Model\SpecialAccess;
 use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Infrastructure\Repository\CoOwnerTableWriter;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
@@ -16,11 +23,6 @@ use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Panel\Identity\Structure\Domain\Model\StructureNode;
-use App\Modules\Panel\Identity\Structure\Domain\Repository\StructureMembershipRepositoryInterface;
-use App\Modules\Panel\Identity\Structure\Domain\Repository\StructureRepositoryInterface;
-use Exception;
-use InvalidArgumentException;
-use PDO;
 
 /**
  * SQL Implementation of Structure Repository with bounded LRU and epoch-invalidated APCu caching.
@@ -288,7 +290,8 @@ final class SqlStructureRepository implements StructureRepositoryInterface, Rese
             $coSelect = (new CoOwnerSnapshotColumn())->selectOrNull($this->pdo, $rawTable, $quoted);
             $stmt = $this->pdo->query(
                 'SELECT ' . self::SELECT_COLS . ", {$coSelect} FROM {$quoted} "
-                . "WHERE status = 'active' AND special_access = 1 ORDER BY sort_order ASC, id ASC"
+                . "WHERE status = 'active' AND special_access = " . SpecialAccess::AVAILABLE
+                . ' ORDER BY sort_order ASC, id ASC'
             );
             /** @var list<array<string, mixed>> $rows */
             $rows = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];

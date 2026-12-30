@@ -11,20 +11,18 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Transformer\DefaultTransformersFactory;
 use App\Core\Engine\Application\Transformer\UiTypeTransformerInterface;
-use App\Core\Engine\Application\Validator\Type\{
-    DateTimeUiTypeValidator,
-    NumericUiTypeValidator,
-    SecurityUiTypeValidator,
-    SelectionUiTypeValidator,
-    StructuredUiTypeValidator,
-    TextualUiTypeValidator,
-};
-use App\Core\Engine\Domain\Contract\{
-    UiTypeDefinitionInterface,
-    UiTypeImportValueValidatorInterface,
-    UiTypeValueValidatorInterface,
-};
-use App\Core\Engine\Domain\Model\{FieldMetadata, PermissionContext, UiTypeId};
+use App\Core\Engine\Application\Validator\Type\DateTimeUiTypeValidator;
+use App\Core\Engine\Application\Validator\Type\NumericUiTypeValidator;
+use App\Core\Engine\Application\Validator\Type\SecurityUiTypeValidator;
+use App\Core\Engine\Application\Validator\Type\SelectionUiTypeValidator;
+use App\Core\Engine\Application\Validator\Type\StructuredUiTypeValidator;
+use App\Core\Engine\Application\Validator\Type\TextualUiTypeValidator;
+use App\Core\Engine\Domain\Contract\UiTypeDefinitionInterface;
+use App\Core\Engine\Domain\Contract\UiTypeImportValueValidatorInterface;
+use App\Core\Engine\Domain\Contract\UiTypeValueValidatorInterface;
+use App\Core\Engine\Domain\Model\FieldMetadata;
+use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Model\UiTypeId;
 use App\Core\Format\Application\Service\UserNumberFormatService;
 use Yiisoft\Validator\{Validator, ValidatorInterface};
 

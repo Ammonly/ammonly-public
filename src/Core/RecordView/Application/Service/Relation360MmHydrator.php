@@ -158,6 +158,9 @@ final readonly class Relation360MmHydrator
             'target_module_label' => $targetRow['label'] ?? '',
             'target_route_url'    => $targetRow['route_url'] ?? '',
             'target_icon'         => $targetRow['icon_class'] ?? 'bi bi-link-45deg',
+            '_parent_module'      => $sourceModule,
+            '_parent_id'          => $recordId,
+            '_can_edit_parent'    => (bool) ($sourceScope['can_edit_parent'] ?? true),
             '_max_items'          => $qLim,
         ]);
 

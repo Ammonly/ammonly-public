@@ -101,7 +101,10 @@
                 const td = document.createElement("td");
                 td.colSpan = 7;
                 td.className = "text-center py-4 text-danger";
-                td.textContent = json?.error || __t("Failed to load picklist values.");
+                td.textContent = globalThis.AmmonlyApiClient.extractError(
+                    json,
+                    __t("Failed to load picklist values.")
+                );
                 tr.appendChild(td);
                 tbody.replaceChildren(tr);
                 return;

@@ -15,7 +15,6 @@ use App\Modules\Workspace\Desk\Dav\Domain\Model\DavResource;
 use App\Modules\Workspace\Desk\Dav\Domain\Repository\DavClientInterface;
 use Closure;
 use InvalidArgumentException;
-use SimpleXMLElement;
 
 /**
  * High-performance HTTP cURL DAV Client.
@@ -104,7 +103,10 @@ XML;
 
         $etag = $this->extractHeaderValue($response['headers'], 'etag');
         $contentType = $this->extractHeaderValue($response['headers'], 'content-type');
-        $uid = basename($resourceUrl, (str_contains($contentType, 'vcard') ? '.vcf' : '.ics'));
+        $uid = (new DavMultiStatusXmlParser())->extractUidFromUri(
+            $resourceUrl,
+            !str_contains(strtolower($contentType), 'vcard')
+        );
 
         return new DavResource($uid, trim($etag, '"'), $response['body'], $contentType, $resourceUrl);
     }
@@ -217,7 +219,8 @@ XML;
     }
 
     /**
-     * Parses RFC 2518 / RFC 4791 Multi-Status XML response into DavResource collection.
+     * Parses RFC 2518 / RFC 4791 Multi-Status XML response into DavResource collection
+     * using streaming `Sabre\Xml` Clark-notation deserialization and RFC 3986 `Sabre\Uri` resolution.
      *
      * @param string $xmlContent Raw Multi-Status XML payload.
      * @param string $collectionUrl Base collection URL.
@@ -226,107 +229,7 @@ XML;
      */
     private function parseMultiStatusResponse(string $xmlContent, string $collectionUrl, bool $isCalendar): array
     {
-        $xml = $this->loadMultiStatusXml($xmlContent);
-        unset($xmlContent);
-        if ($xml === null) {
-            return [];
-        }
-
-        $xml->registerXPathNamespace('d', 'DAV:');
-        $responses = $xml->xpath('//d:response');
-        if (!is_array($responses)) {
-            unset($xml);
-            return [];
-        }
-
-        $collectionPath = rtrim(\App\Shared\Http\SafeUriParser::extractPath($collectionUrl, ''), '/');
-        $resources = [];
-
-        foreach ($responses as $resp) {
-            $item = $this->parseDavResponseItem($resp, $collectionPath, $isCalendar);
-            if ($item !== null) {
-                $resources[$item->uid] = $item;
-            }
-        }
-        unset($responses, $xml);
-
-        return $resources;
-    }
-
-    /**
-     * Parses XML string into SimpleXMLElement or returns null on failure.
-     */
-    private function loadMultiStatusXml(string $xmlContent): ?SimpleXMLElement
-    {
-        if (trim($xmlContent) === '') {
-            return null;
-        }
-
-        $xml = simplexml_load_string(
-            $xmlContent,
-            SimpleXMLElement::class,
-            LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING
-        );
-        return $xml !== false ? $xml : null;
-    }
-
-    /**
-     * Parses a single DAV response XML element into a DavResource object.
-     */
-    private function parseDavResponseItem(
-        SimpleXMLElement $resp,
-        string $collectionPath,
-        bool $isCalendar
-    ): ?DavResource {
-        $dav = $resp->children('DAV:');
-        $href = (string) ($dav->href ?? '');
-        if ($href === '' || rtrim($href, '/') === $collectionPath) {
-            return null;
-        }
-
-        $props = $this->extractDavProps($dav, $isCalendar);
-        $cleanEtag = trim($props['etag'], '"');
-        $uid = basename($href, $isCalendar ? '.ics' : '.vcf');
-        $mime = $isCalendar ? 'text/calendar; charset=utf-8' : 'text/vcard; charset=utf-8';
-
-        return new DavResource($uid, $cleanEtag, $props['data'], $mime, $href);
-    }
-
-    /**
-     * Extracts etag and payload data from DAV propstat elements.
-     *
-     * @return array{etag: string, data: string}
-     */
-    private function extractDavProps(SimpleXMLElement $dav, bool $isCalendar): array
-    {
-        $etag = '';
-        $data = '';
-
-        foreach ($dav->propstat as $propstat) {
-            $davChildren = $propstat->children('DAV:');
-            $statusLine = trim((string) ($davChildren->status ?? ''));
-            if ($statusLine !== '' && !str_contains($statusLine, ' 200 ')) {
-                continue;
-            }
-            $prop = $davChildren->prop;
-            if ($prop === null) {
-                continue;
-            }
-
-            $parsedEtag = (string) ($prop->children('DAV:')->getetag ?? '');
-            if ($parsedEtag !== '') {
-                $etag = $parsedEtag;
-            }
-            $ns = $isCalendar ? 'urn:ietf:params:xml:ns:caldav' : 'urn:ietf:params:xml:ns:carddav';
-            $field = $isCalendar ? 'calendar-data' : 'address-data';
-            $child = $prop->children($ns);
-            $parsedData = (string) ($child->{$field} ?? '');
-            if ($parsedData !== '') {
-                $data = $parsedData;
-            }
-        }
-
-        return ['etag' => $etag, 'data' => $data];
+        return (new DavMultiStatusXmlParser())->parseMultiStatus($xmlContent, $collectionUrl, $isCalendar);
     }
 
     /**

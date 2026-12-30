@@ -8,21 +8,22 @@ namespace App\Modules\Workspace\Desk\Emails\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Modules\Workspace\Desk\Emails\Application\Contract\EmailContextAssociationServiceInterface;
-use App\Modules\Workspace\Desk\Emails\Application\Contract\EmailContextWorkspaceResolverInterface;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Association\EmailAssociationRecordAuthorizer;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Association\EmailContextWorkspaceResolver;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Association\EmailPolymorphicRelationBridge;
-use App\Modules\Workspace\Desk\Emails\Domain\Contract\WebmailMessageServiceInterface;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\MailMessageDetailDto;
-use App\Modules\Workspace\Desk\Emails\Domain\Repository\EmailAssociationRepositoryInterface;
-use App\Modules\Workspace\Desk\Emails\Infrastructure\Repository\SqlEmailAssociationRepository;
-use App\Modules\Workspace\Desk\Emails\Infrastructure\Repository\SqlEmailOpportunityLinkRepository;
 use Exception;
 use PDO;
+use App\Core\{
+    Engine\Application\Security\PermissionGuard, Engine\Domain\Model\PermissionContext,
+    Tier\Application\Service\TierPrefixResolver,
+};
+use App\Modules\Workspace\Desk\Emails\{
+    Application\Contract\EmailContextAssociationServiceInterface,
+    Application\Contract\EmailContextWorkspaceResolverInterface,
+    Application\Service\Association\EmailAssociationRecordAuthorizer,
+    Application\Service\Association\EmailContextWorkspaceResolver,
+    Application\Service\Association\EmailPolymorphicRelationBridge,
+    Domain\Contract\WebmailMessageServiceInterface, Domain\Model\MailMessageDetailDto,
+    Domain\Repository\EmailAssociationRepositoryInterface, Infrastructure\Repository\SqlEmailAssociationRepository,
+    Infrastructure\Repository\SqlEmailOpportunityLinkRepository,
+};
 
 /** Automatically links email messages with CRM entities via unified `UIType 7008` / `_relations` storage. */
 final readonly class EmailContextAssociationService implements EmailContextAssociationServiceInterface

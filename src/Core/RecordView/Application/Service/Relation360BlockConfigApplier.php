@@ -35,6 +35,7 @@ final readonly class Relation360BlockConfigApplier
     ): array {
         $expanded = is_array($viewConfig['expanded_blocks'] ?? null) ? $viewConfig['expanded_blocks'] : [];
         $overflow = is_array($viewConfig['overflow_relations'] ?? null) ? $viewConfig['overflow_relations'] : [];
+        $hideEmpty = (bool) ($viewConfig['hide_empty_relations'] ?? true);
         $blockCfgs = is_array($viewConfig['relation_block_configs'] ?? null)
             ? $viewConfig['relation_block_configs'] : [];
         $defLim = max(3, min(25, RuntimeSettingResolver::getInt(
@@ -42,7 +43,7 @@ final readonly class Relation360BlockConfigApplier
         )));
         $rawAllowed = RuntimeSettingResolver::getIntList('record_360_relation_allowed_limits', $pdo, $prefix);
         $ctx = [
-            'expanded' => $expanded, 'overflow' => $overflow,
+            'expanded' => $expanded, 'overflow' => $overflow, 'hide_empty' => $hideEmpty,
             'default_limit' => $defLim, 'base_limits' => $rawAllowed !== [] ? $rawAllowed : [3, 5, 10, 15, 25],
         ];
         $enriched = [];
@@ -60,7 +61,10 @@ final readonly class Relation360BlockConfigApplier
 
     /**
      * @param array<string, mixed> $rel @param array<string, mixed> $meta @param array<string, mixed> $rawCfg
-     * @param array{expanded: list<string>, overflow: list<string>, default_limit: int, base_limits: list<int>} $ctx
+     * @param array{
+     *     expanded: list<string>, overflow: list<string>, hide_empty: bool,
+     *     default_limit: int, base_limits: list<int>
+     * } $ctx
      * @return array<string, mixed>
      */
     private function enrichSingleBlock(array $rel, string $tMod, array $meta, array $rawCfg, array $ctx): array
@@ -122,13 +126,17 @@ final readonly class Relation360BlockConfigApplier
             'visible_fields' => array_slice($f['visible_fields'] ?? [], 0, 3),
         ], $filters);
 
+        $isEmptyCollapse = $ctx['hide_empty'] && $rel['unfiltered_count'] === 0 && !$isFiltered;
+        $isManualOverflow = in_array($tMod, $ctx['overflow'], true);
+
         return array_merge($rel, [
             'items' => array_slice($projectedAll, 0, $limit), 'paged_items' => $projectedAll,
             'page_limit' => $limit, 'default_limit' => $defLim, 'allowed_limits' => $allowedLimits,
             'primary_column_label' => $primaryLabel, 'display_columns' => $projection['display_columns'],
             'show_controls' => $showControls, 'sort_by' => $sortBy, 'sort_dir' => $sortDir,
             'is_expanded' => in_array('relation:' . $tMod, $ctx['expanded'], true),
-            'is_overflow' => in_array($tMod, $ctx['overflow'], true),
+            'is_overflow' => $isManualOverflow || $isEmptyCollapse,
+            'is_empty_collapse' => $isEmptyCollapse,
             'has_custom_config' => $isFiltered || $limit !== $defLim || $explicitCols !== []
                 || $showControls || $sortBy !== '',
             'active_config' => $activeCfg,

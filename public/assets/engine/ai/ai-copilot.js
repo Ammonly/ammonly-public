@@ -244,7 +244,10 @@
             setBusyState(ctx, true);
             try {
                 const res = await ctx.apiPost("/ai/chat/messages", payload);
-                const errMsg = res.json?.error || tr("request_failed", "Request could not be completed.");
+                const errMsg = globalThis.AmmonlyApiClient.extractError(
+                    res.json,
+                    tr("request_failed", "Request could not be completed.")
+                );
                 if (res.ok && res.json.data) await renderResponseArtifacts(ctx, res.json.data);
                 else renderAssistantTurn(ctx, errMsg);
             } finally { setBusyState(ctx, false); }

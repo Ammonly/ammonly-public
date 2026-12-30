@@ -1,0 +1,42 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+<section class="shop-pillars shop-pillars--{{ variant }}">
+    {% if title != '' %}
+        <h3 class="shop-widget-title">{{ title }}</h3>
+    {% endif %}
+    {% if variant == 'usp_bar' %}
+        <ul class="shop-usp-strip">
+            {% for p in pillars %}
+                <li class="shop-usp-strip__item">
+                    <span class="shop-pillar__icon" aria-hidden="true">
+                        <i class="{{ p.icon }}"></i>
+                    </span>
+                    <div class="shop-usp-strip__copy">
+                        <strong class="shop-pillar__title">{{ p.title }}</strong>
+                        {% if p.description != '' %}
+                            <span class="shop-pillar__desc">{{ p.description }}</span>
+                        {% endif %}
+                    </div>
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <div class="row g-3 shop-pillars__grid">
+            {% for p in pillars %}
+                <div class="{{ col_class }}">
+                    <article class="shop-card shop-pillar-card">
+                        <div class="shop-pillar__icon" aria-hidden="true">
+                            <i class="{{ p.icon }}"></i>
+                        </div>
+                        <div class="shop-pillar__body">
+                            {% if p.badge != '' %}
+                                <span class="shop-badge shop-badge--neutral">{{ p.badge }}</span>
+                            {% endif %}
+                            <h4 class="shop-pillar__title">{{ p.title }}</h4>
+                            <p class="shop-pillar__desc">{{ p.description }}</p>
+                        </div>
+                    </article>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+</section>

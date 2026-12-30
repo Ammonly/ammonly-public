@@ -8,35 +8,25 @@ namespace App\Modules\Panel\Server\Updates\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use PDO;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Installer\Service\TierPhysicalTableSynchronizer;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Contract\KeyRingInterface;
-use App\Core\Updater\Domain\Model\SystemPatchRecordDto;
-use App\Core\Updater\Domain\Model\SystemVersionRecordDto;
+use App\Core\Updater\Domain\Model\{SystemPatchRecordDto, SystemVersionRecordDto};
 use App\Core\Updater\Domain\Service\SystemSerialNumberGenerator;
-use App\Core\Updater\Dto\StagedHotfixPreviewDto;
-use App\Core\Updater\Dto\StagedUpdatePreviewDto;
+use App\Core\Updater\Dto\{StagedHotfixPreviewDto, StagedUpdatePreviewDto};
 use App\Core\Updater\Exception\UpdaterException;
-use App\Core\Updater\Infrastructure\Repository\SqlSystemPatchRepository;
-use App\Core\Updater\Infrastructure\Repository\SqlSystemVersionRepository;
+use App\Core\Updater\Infrastructure\Repository\{SqlSystemPatchRepository, SqlSystemVersionRepository};
 use App\Core\Updater\Security\KeyRing\JsonFileKeyRing;
-use App\Core\Updater\Service\ChunkedUpdateUploadService;
-use App\Core\Updater\Service\DeclarativeSchemaSynchronizer;
-use App\Core\Updater\Service\FileIntegrityVerifierService;
-use App\Core\Updater\Service\HotfixManagerService;
-use App\Core\Updater\Service\PostUpdateFinalizerService;
-use App\Core\Updater\Service\PreUpdateCheckService;
-use App\Core\Updater\Service\RemotePatchFetcherService;
-use App\Core\Updater\Service\StagedPackageInspectorService;
-use App\Core\Updater\Service\SystemVersionBaselineRepairService;
-use App\Core\Updater\Service\TwoPhaseUpdateCoordinatorService;
-use App\Core\Updater\Service\UpdateManagerService;
-use App\Core\Updater\Service\UpdateReadinessDiagnosticsService;
-use App\Core\Updater\Service\UpdateStatePersistenceService;
+use App\Core\Updater\Service\{
+    ChunkedUpdateUploadService, DeclarativeSchemaSynchronizer, FileIntegrityVerifierService, HotfixManagerService,
+    PostUpdateFinalizerService, PreUpdateCheckService, RemotePatchFetcherService, StagedPackageInspectorService,
+    SystemVersionBaselineRepairService, TwoPhaseUpdateCoordinatorService, UpdateManagerService,
+    UpdateReadinessDiagnosticsService, UpdateStatePersistenceService
+};
 use App\Modules\Panel\Server\Updates\Domain\Contract\SystemUpdatesServiceInterface;
 use App\Modules\Panel\Server\Updates\Infrastructure\Repository\SqlTierSerialNumberRepository;
-use PDO;
 
 /**
  * Application service orchestrating per-tier release updates (List 1) and manual versionless hotfixes (List 2).

@@ -8,8 +8,9 @@ namespace App\Modules\Panel\Automation\SyncProfiles\Presentation\Htmx;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Application\Security\PermissionContextFactory;
-use App\Core\Engine\Application\Security\PermissionGuard;
+use Twig\Environment as TwigEnvironment;
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
+use App\Core\Engine\Application\Security\{PermissionContextFactory, PermissionGuard};
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Sync\Domain\Model\SyncProfile;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -17,10 +18,6 @@ use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Panel\Automation\SyncProfiles\Application\DTO\AddSyncModulePairRequestDto;
 use App\Modules\Panel\Automation\SyncProfiles\Application\Service\SyncProfileStudioService;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
-use Twig\Environment as TwigEnvironment;
 
 /** HTMX Controller for the 4-Step Synchronization Profile Configuration Studio (`#1061`). */
 final readonly class SyncProfilesHtmxController

@@ -19,7 +19,7 @@
                     {{ render_plugin(
                         'ui_brand_identity',
                         {},
-                        'App\\Modules\\Panel\\System\\ViewTemplates\\Presentation\\Block\\BrandIdentityPluginBlock'
+                        'App\\Plugins\\Shell\\BrandIdentity\\Presentation\\Block\\BrandIdentityPluginBlock'
                     ) }}
                 {% endif %}
 
@@ -48,14 +48,14 @@
                     {{ render_plugin(
                         'ui_sidebar_tier_switcher',
                         {},
-                        'App\\Core\\Tier\\Presentation\\Block\\TierSwitcherPluginBlock'
+                        'App\\Plugins\\Shell\\TierSwitcher\\Presentation\\Block\\TierSwitcherPluginBlock'
                     ) }}
                 </div>
                 <div class="sidebar-bottom-right flex-shrink-0">
                     {{ render_plugin(
                         'ui_sidebar_collapse_toggle',
                         {},
-                        'App\\Modules\\Panel\\System\\ViewTemplates\\Presentation\\'
+                        'App\\Plugins\\Shell\\SidebarCollapseToggle\\Presentation\\'
                             ~ 'Block\\SidebarCollapseTogglePluginBlock'
                     ) }}
                 </div>

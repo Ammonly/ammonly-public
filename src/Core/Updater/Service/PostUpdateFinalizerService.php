@@ -9,14 +9,17 @@ namespace App\Core\Updater\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Service\MetadataCompilerService;
-use App\Core\Installer\Service\{
-    ExtensionOverlayProvisioner, MetadataCatalogSyncService, ModuleAssetPublisher, TierPhysicalTableSynchronizer
-};
-use App\Core\Tier\{Application\Service\TierStoragePathResolver, Domain\Model\AppTier, Domain\Service\TierRegistry};
-use App\Core\Updater\{
-    Dto\SchemaDriftItemDto, Dto\UpdateManifestDto, Exception\UpdaterException,
-    Infrastructure\Repository\SqlSystemPatchRepository, Infrastructure\Repository\SqlSystemVersionRepository
-};
+use App\Core\Installer\Service\ExtensionOverlayProvisioner;
+use App\Core\Installer\Service\MetadataCatalogSyncService;
+use App\Core\Installer\Service\ModuleAssetPublisher;
+use App\Core\Installer\Service\TierPhysicalTableSynchronizer;
+use App\Core\Tier\Application\Service\TierStoragePathResolver;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Core\Updater\Dto\SchemaDriftItemDto;
+use App\Core\Updater\Dto\UpdateManifestDto;
+use App\Core\Updater\Exception\UpdaterException;
+use App\Core\Updater\Infrastructure\Repository\SqlSystemPatchRepository;
 use Exception;
 use PDO;
 use RuntimeException;
@@ -183,28 +186,8 @@ final class PostUpdateFinalizerService
 
     private function assertManifestMinUpgradeFloor(): void
     {
-        $manifestFile = rtrim($this->projectRoot, '/\\') . '/manifest.json';
-        $canInspect = $this->pdo !== null && !is_link($manifestFile)
-            && is_file($manifestFile) && is_readable($manifestFile);
-        if (!$canInspect) {
-            return;
-        }
-        $raw = (string) @file_get_contents($manifestFile);
-        $data = $raw !== '' && json_validate($raw) ? json_decode($raw, true) : null;
-        $manifest = is_array($data) ? UpdateManifestDto::fromArray($data) : null;
-        $minUpgrade = $manifest !== null ? ltrim(trim((string) $manifest->minUpgradeVersion), 'vV') : '';
-        if ($manifest === null || $minUpgrade === '') {
-            return;
-        }
-        $tier = AppTier::tryFromProfile($this->profile) ?? AppTier::from('panel');
-        $installed = (new SqlSystemVersionRepository($this->pdo, $tier->prefix()))->findCurrentVersion();
-        $normInstalled = ltrim(trim((string) $installed), 'vV');
-        if ($normInstalled !== '' && version_compare($normInstalled, $minUpgrade, '<')) {
-            throw new UpdaterException(sprintf(
-                'In-place upgrade from version %s to %s is not supported (minimum upgrade baseline is %s; '
-                . '0.0.x instances cannot be migrated). Perform a clean fresh installation of %s.',
-                (string) $installed, $manifest->version, $minUpgrade, $manifest->version
-            ));
+        if ($this->pdo !== null) {
+            (new ManifestMinUpgradeFloorGuard($this->pdo, $this->projectRoot, $this->profile))->assertSatisfied();
         }
     }
 

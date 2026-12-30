@@ -98,7 +98,11 @@
                     }
                 }
             } else {
-                renderStatusRow(tbody, result?.error || __t('Error while loading picklist values.'), 'text-danger');
+                const errMsg = globalThis.AmmonlyApiClient.extractError(
+                    result,
+                    __t('Error while loading picklist values.')
+                );
+                renderStatusRow(tbody, errMsg, 'text-danger');
             }
         } catch (renderErr) {
             console.error('Failed to render picklist values:', renderErr);

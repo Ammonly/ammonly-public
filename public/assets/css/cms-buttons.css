@@ -178,7 +178,7 @@
     width: 100%;
 }
 
-@media (pointer: coarse) {
+@media (max-width: 991.98px), (pointer: coarse) {
     :is(
         .shop-btn, .btn-shop-primary, .btn-shop-ghost, .btn-shop-contrast,
         .btn-primary-glow, .btn-glass, .btn-quick-add, .btn-quick-add-compact

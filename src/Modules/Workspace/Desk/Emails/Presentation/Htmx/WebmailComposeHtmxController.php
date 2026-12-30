@@ -8,23 +8,22 @@ namespace App\Modules\Workspace\Desk\Emails\Presentation\Htmx;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\{
-    Application\Security\PermissionContextFactory,
-    Application\Security\PermissionGuard,
-    Domain\Model\PermissionContext
-};
+use App\Core\Engine\Application\Security\PermissionContextFactory;
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\Sanitizer\HtmlSanitizerService;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Compose\{
-    WebmailAttachmentStagingService,
-    WebmailCalendarInviteEnricher,
-    WebmailDocumentAttachmentEnricher,
-    WebmailTemplateLookupService
-};
-use App\Modules\Workspace\Desk\Emails\Application\Service\{WebmailAuthService, WebmailMessageService};
+use App\Modules\Workspace\Desk\Emails\Application\Service\Compose\WebmailAttachmentStagingService;
+use App\Modules\Workspace\Desk\Emails\Application\Service\Compose\WebmailCalendarInviteEnricher;
+use App\Modules\Workspace\Desk\Emails\Application\Service\Compose\WebmailDocumentAttachmentEnricher;
+use App\Modules\Workspace\Desk\Emails\Application\Service\Compose\WebmailTemplateLookupService;
+use App\Modules\Workspace\Desk\Emails\Application\Service\WebmailAuthService;
+use App\Modules\Workspace\Desk\Emails\Application\Service\WebmailMessageService;
 use App\Modules\Workspace\Desk\Emails\Domain\Contract\WebmailSenderServiceInterface;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\{MailOutgoingMessageDto, UserMailbox};
+use App\Modules\Workspace\Desk\Emails\Domain\Model\MailOutgoingMessageDto;
+use App\Modules\Workspace\Desk\Emails\Domain\Model\UserMailbox;
 use App\Modules\Workspace\Desk\Emails\Presentation\DTO\WebmailQuickTemplateSaveDto;
-use App\Modules\Panel\System\Pdf\Application\Service\{PdfExportAccessPolicy, PdfGeneratorServiceInterface};
+use App\Modules\Panel\System\Pdf\Application\Service\PdfExportAccessPolicy;
+use App\Modules\Panel\System\Pdf\Application\Service\PdfGeneratorServiceInterface;
 use App\Shared\Infrastructure\Http\HtmxTriggerResponder;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use InvalidArgumentException;

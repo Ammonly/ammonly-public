@@ -12,6 +12,9 @@
     const notifyToast = (type, msg) => (root.AmmonlyUtils?.showToast || root.showToast)?.(type, msg);
     const apiUrl = (path) => (root.AmmonlyUtils?.prefixPath ? root.AmmonlyUtils.prefixPath(path) : path);
     const readCsrf = () => root.AmmonlyUtils?.getCsrfToken?.() || (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "");
+    const askConfirm = (msg) => (typeof root.AmmonlyModal?.confirm === "function"
+        ? root.AmmonlyModal.confirm(msg)
+        : Promise.resolve(typeof root["confirm"] !== "function" || Boolean(root["confirm"](msg))));
     let liveHandshakeToken = "";
 
     function sanitizeDownloadPath(rawUrl) {
@@ -146,7 +149,8 @@
     }
 
     async function handleRevokePairing(id, label) {
-        if (!id || !root.confirm(`${__t("bext_disconnect_confirm", "Revoke pairing for browser")} "${label}"?`)) {
+        const prompt = `${__t("bext_disconnect_confirm", "Revoke pairing for browser")} "${label}"?`;
+        if (!id || !(await askConfirm(prompt))) {
             return;
         }
         try {
@@ -178,8 +182,9 @@
             });
             const json = await res.json();
             if (!res.ok || !json?.data?.download_url) {
-                const errMsg = json?.error?.message || json?.error || "Unable to generate pairing package.";
-                notifyToast("danger", String(errMsg));
+                const errMsg = root.AmmonlyApiClient?.extractError?.(json, "Unable to generate pairing package.")
+                    || "Unable to generate pairing package.";
+                notifyToast("danger", errMsg);
                 return;
             }
             document.getElementById("bext-create-form-section")?.classList.add("d-none");

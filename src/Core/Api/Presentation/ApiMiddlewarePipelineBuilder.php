@@ -8,25 +8,17 @@ namespace App\Core\Api\Presentation;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Api\Middleware\ApiExceptionMiddleware;
-use App\Core\Api\Middleware\ApiExtractionQuotaMiddleware;
-use App\Core\Api\Middleware\ApiLoggingMiddleware;
-use App\Core\Api\Middleware\ApiPayloadGuardMiddleware;
-use App\Core\Api\Middleware\ApiTokenMiddleware;
-use App\Core\Api\Middleware\CorsMiddleware;
-use App\Core\Api\Middleware\IdempotencyMiddleware;
-use App\Core\Api\Middleware\RequestIdMiddleware;
-use App\Core\Api\Middleware\StepUpSudoMiddleware;
-use App\Core\Api\Middleware\ThreePlaneGatewayMiddleware;
-use App\Core\Api\Middleware\TierApiGatewayMiddleware;
+use App\Core\Api\Middleware\{
+    ApiExceptionMiddleware, ApiExtractionQuotaMiddleware, ApiLoggingMiddleware, ApiPayloadGuardMiddleware,
+    ApiTokenMiddleware, CorsMiddleware, IdempotencyMiddleware, RequestIdMiddleware, StepUpSudoMiddleware,
+    ThreePlaneGatewayMiddleware, TierApiGatewayMiddleware
+};
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Security\Middleware\CsrfMiddleware;
-use App\Core\Security\Middleware\InputSanitizerMiddleware;
-use App\Core\Security\Middleware\QueryParameterGuardMiddleware;
-use App\Core\Security\Middleware\RateLimiterMiddleware;
+use App\Core\Security\Middleware\{
+    CsrfMiddleware, InputSanitizerMiddleware, QueryParameterGuardMiddleware, RateLimiterMiddleware
+};
 use App\Shared\Infrastructure\Http\ApiJsonResponder;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\{ResponseInterface, ServerRequestInterface};
 use Psr\Http\Server\RequestHandlerInterface;
 
 /**

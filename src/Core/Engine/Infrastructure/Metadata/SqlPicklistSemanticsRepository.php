@@ -8,15 +8,15 @@ namespace App\Core\Engine\Infrastructure\Metadata;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Service\TierRegistry;
+use InvalidArgumentException;
+use PDO;
+use PDOException;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use InvalidArgumentException;
-use PDO;
-use PDOException;
+use App\Core\Tier\Domain\Service\TierRegistry;
 
 /**
  * Queries picklist option semantics with bounded LRU caching and bootstrap fallbacks.

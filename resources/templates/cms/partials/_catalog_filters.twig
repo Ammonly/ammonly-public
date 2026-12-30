@@ -201,11 +201,17 @@
                     </details>
                 {% endif %}
 
-                {% set flt_curr = base_currency|default(storefront_config.currency|default('')) %}
+                {% set raw_flt_curr = base_currency|default(storefront_config.currency|default('')) %}
+                {% set flt_curr = active_currency|default(raw_flt_curr) %}
                 <details class="shop-facet-group" data-facet-group="price" open>
                     <summary class="shop-facet-summary">
                         <span>
-                            {{- 'price_range_label'|trans('cms', {'currency': flt_curr})|default('Price') -}}
+                            {%- if flt_curr != '' -%}
+                                {{- 'price_range_label'|trans('cms', {'currency': flt_curr})
+                                    |default('Price (' ~ flt_curr ~ '):') -}}
+                            {%- else -%}
+                                {{- 'th_price'|trans('cms')|default('Price:') -}}
+                            {%- endif -%}
                         </span>
                         <i class="bi bi-chevron-down shop-facet-chevron" aria-hidden="true"></i>
                     </summary>

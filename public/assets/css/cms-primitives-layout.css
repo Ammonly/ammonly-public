@@ -93,14 +93,21 @@
 
 /* 2. Sheet (Bootstrap offcanvas skin; bottom sheet on phones) */
 .shop-sheet {
+    --bs-offcanvas-bg: var(--shop-bg-surface);
+    --bs-offcanvas-color: var(--shop-text-primary);
+    --bs-offcanvas-border-color: var(--shop-border);
+    --bs-offcanvas-zindex: var(--shop-z-drawer);
     --tblr-offcanvas-bg: var(--shop-bg-surface);
     --tblr-offcanvas-color: var(--shop-text-primary);
     --tblr-offcanvas-border-color: var(--shop-border);
     --tblr-offcanvas-zindex: var(--shop-z-drawer);
     --tblr-offcanvas-width: min(420px, 100vw);
     --tblr-offcanvas-transition: transform var(--shop-dur-slow) var(--shop-ease-out);
+    z-index: var(--shop-z-drawer);
     display: flex;
     flex-direction: column;
+    color: var(--shop-text-primary);
+    background-color: var(--shop-bg-surface);
 }
 
 .shop-sheet__header {
@@ -245,12 +252,16 @@
     color: var(--shop-text-primary);
     background: var(--shop-bg-surface);
     border-top: 1px solid var(--shop-border);
-    transition: transform var(--shop-dur-base) var(--shop-ease-out);
+    transition: transform var(--shop-dur-base) var(--shop-ease-out),
+        opacity var(--shop-dur-fast) var(--shop-ease-out),
+        visibility var(--shop-dur-base) var(--shop-ease-out);
 }
 
 .shop-sticky-bar.is-hidden {
+    visibility: hidden;
+    opacity: 0;
     pointer-events: none;
-    transform: translateY(calc(100% + 1px));
+    transform: translateY(calc(100% + var(--shop-mobile-nav-h, 4rem) + env(safe-area-inset-bottom, 0px) + 2px));
 }
 
 .shop-sticky-bar__info {

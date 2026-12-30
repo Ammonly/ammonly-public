@@ -36,7 +36,6 @@ use App\Modules\Workspace\Start\Comments\Presentation\Htmx\MentionsHtmxControlle
 use App\Modules\Workspace\Start\Comments\Presentation\Web\CommentAttachmentDownloadWebController as CommentDlWeb;
 use App\Modules\Workspace\Start\Comments\Presentation\Web\MentionsWebController as MentionsWeb;
 use App\Modules\Panel\Finance\Currencies\Presentation\Web\CurrenciesWebController as CurrenciesWeb;
-use App\Core\Dashboard\Presentation\Api\DashboardApiController;
 use App\Core\Dashboard\Presentation\Htmx\DashboardHtmxController as DashHtmx;
 use App\Core\Dashboard\Presentation\Web\DashboardWebController as DashWeb;
 use App\Modules\Panel\System\DataMapping\Presentation\Htmx\DataMappingHtmxController as DataMapHtmx;
@@ -48,7 +47,6 @@ use App\Modules\Workspace\Desk\Documents\Presentation\Web\DocumentDownloadWebCon
 use App\Modules\Workspace\Start\LineItems\Presentation\Htmx\LineItemsHtmxController as InvItemsHtmx;
 use App\Modules\Workspace\Start\LineItems\Presentation\Htmx\LineItemsSettingsHtmxController as InvSetHtmx;
 use App\Modules\Workspace\Start\LineItems\Presentation\Web\LineItemsSettingsWebController as InvSetWeb;
-use App\Modules\Panel\Logs\LogsApi\Presentation\Api\JsErrorLogApiController;
 use App\Modules\Workspace\Desk\Emails\Presentation\Htmx\WebmailHtmxController as WebmailHtmx;
 use App\Modules\Workspace\Desk\Emails\Presentation\Web\MailTemplateWebController as MailTplWeb;
 use App\Modules\Workspace\Desk\Emails\Presentation\Web\WebmailWebController as MailWeb;
@@ -61,15 +59,17 @@ use App\Modules\Panel\System\Pdf\Presentation\Web\PdfWebController as PdfWeb;
 use App\Modules\Workspace\Sales\Quotes\Presentation\Web\QuoteConversionWebController as QuoteConvWeb;
 use App\Modules\Panel\Finance\Taxes\Presentation\Htmx\TaxHtmxController as TaxHtmx;
 use App\Modules\Panel\Finance\Taxes\Presentation\Web\TaxSettingsWebController as TaxWeb;
-use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserRepository;
 use App\Modules\Workspace\Start\Users\Presentation\Middleware\{AuthenticatedOnlyMiddleware, GuestOnlyMiddleware};
 use App\Modules\Workspace\Start\Users\Presentation\Web\{AuthController, ImpersonationWebController as ImpersonationWeb};
-use App\Shared\Http\SafeUriParser;
-use Nyholm\Psr7\Factory\Psr17Factory;
-use Psr\Container\ContainerInterface;
 use Psr\Http\Message\{ResponseInterface, ServerRequestInterface};
 use Twig\Environment as TwigEnvironment;
 use Yiisoft\{Router\UrlMatcherInterface, Session\SessionInterface, User\CurrentUser};
+use App\Core\Dashboard\Presentation\Api\DashboardApiController;
+use App\Modules\Panel\Logs\LogsApi\Presentation\Api\JsErrorLogApiController;
+use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserRepository;
+use App\Shared\Http\SafeUriParser;
+use Nyholm\Psr7\Factory\Psr17Factory;
+use Psr\Container\ContainerInterface;
 
 /** Lightweight orchestrator delegating requests to FastRoute, domain sub-dispatchers, API or CentralEngine. */
 final class BootstrapRouteDispatcher
@@ -297,7 +297,7 @@ final class BootstrapRouteDispatcher
     }
     private function dispatchFastAndStatic(string $path, ServerRequestInterface $request): ?ResponseInterface
     {
-        [$path, $request] = \App\Core\Cms\Application\Service\MenuRouteContextResolver::prepareWebDispatch(
+        [$path, $request] = \App\Core\Content\Application\Service\MenuRouteContextResolver::prepareWebDispatch(
             $path, $request, $this->resolvePdo(), $this->appProfile
         );
         $fastDispatcher = new StaticAndFastRouteDispatcher(
@@ -349,7 +349,7 @@ final class BootstrapRouteDispatcher
 
     private function dispatchWebRoutes(string $path, ServerRequestInterface $request): ResponseInterface
     {
-        [$path, $request] = \App\Core\Cms\Application\Service\MenuRouteContextResolver::prepareWebDispatch(
+        [$path, $request] = \App\Core\Content\Application\Service\MenuRouteContextResolver::prepareWebDispatch(
             $path, $request, $this->resolvePdo(), $this->appProfile
         );
         $fb = $this->resolveDomainFallbackPath($path);

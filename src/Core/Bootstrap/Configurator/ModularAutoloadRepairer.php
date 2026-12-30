@@ -27,9 +27,11 @@ final class ModularAutoloadRepairer
     /**
      * Repairs registered Composer autoloader classmaps and registers module PSR-4 roots.
      *
-     * @param string $basePath Base application filesystem path.
+     * @param string $basePath         Base application filesystem path.
+     * @param bool   $skipClassMapScan When true (e.g. `PHPUNIT_CHILD_PROCESS`), skips `file_exists()` classmap scans
+     *                                 unless Composer's classmap is authoritative.
      */
-    public static function repair(string $basePath): void
+    public static function repair(string $basePath, bool $skipClassMapScan = false): void
     {
         WorkspaceExtensionBridge::ensureAutoloaded($basePath);
 
@@ -43,7 +45,9 @@ final class ModularAutoloadRepairer
             return;
         }
 
-        self::repairClassMap($loader, $basePath);
+        if (!$skipClassMapScan || $loader->isClassMapAuthoritative()) {
+            self::repairClassMap($loader, $basePath);
+        }
         self::registerComposerPsr4($loader, $basePath);
         self::$repaired = true;
     }

@@ -254,7 +254,7 @@ final readonly class WebmailMimeMessageBuilder
 
     private function isValidEmail(string $email): bool
     {
-        return $email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL, FILTER_FLAG_EMAIL_UNICODE) !== false;
+        return $this->addressGuard->isValidTransportEmail($email);
     }
 
     private function normalizeMessageId(?string $raw): ?string

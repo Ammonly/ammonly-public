@@ -37,11 +37,13 @@ When custom domain logic beyond standard CRUD is required:
 2. **Authorization & BOLA Check**:
    Verify `$currentUser->isAuthenticated()`, check API key `scopes`, and enforce `PermissionGuard` (`canView`,
    `canAction`, and `canRecord()` for any ID lookup) before executing business logic.
-3. **Standard JSON Envelope & Extension Route Registration**:
+3. **Standard JSON Envelope, Extension Routes & Declarative OpenAPI (`Config/api.php`)**:
    Return consistent JSON responses (`{"success": true, "data": ...}` or RFC 9457 error envelope with HTTP `400`/`401`/
-   `403`/`404`/`422`). Register custom routes and controllers via `extensions/custom/` (`extension.php` runner
-   `ModuleRouteDispatcherInterface` + `extensions/custom/Config/di.php`) — never edit core `config/routes/*` or
-   `src/Core/Api/*` directly so platform updates stay conflict-free.
+   `403`/`404`/`422`). Register custom routes and controllers in `extensions/custom/Config/routes.php` +
+   `extensions/custom/Config/di.php` (scoped by `extensions/custom/Config/extension.php` `['profiles' => [...]]`), and
+   declare custom endpoints in `extensions/custom/Config/api.php` (`method_code`, `http_method`, `route_pattern`,
+   `module_name`, `required_scope`, `allowed_tiers`) so `ExtensionApiMethodRegistrar` exposes them in the compiled
+   OpenAPI 3.1 catalog and enforces API key scopes automatically. Validate via `php bin/yii extension:validate`.
 
 ---
 

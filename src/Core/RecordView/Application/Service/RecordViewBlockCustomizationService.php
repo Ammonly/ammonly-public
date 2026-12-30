@@ -89,6 +89,7 @@ final readonly class RecordViewBlockCustomizationService
                 'fields_display_mode'    => $effective['fields_display_mode'],
                 'hide_empty_fields'      => $effective['hide_empty_fields'],
                 'hide_header_duplicates' => $effective['hide_header_duplicates'],
+                'hide_empty_relations'   => $effective['hide_empty_relations'],
                 'timeline_limit'         => $effective['timeline_limit'],
                 'has_user_prefs'         => $userPrefs !== [],
                 'blocks'                => array_map(
@@ -143,6 +144,7 @@ final readonly class RecordViewBlockCustomizationService
             'fields_display_mode'    => $sanitized['fields_display_mode'],
             'hide_empty_fields'      => $sanitized['hide_empty_fields'],
             'hide_header_duplicates' => $sanitized['hide_header_duplicates'],
+            'hide_empty_relations'   => $sanitized['hide_empty_relations'],
         ];
         if ($sanitized['timeline_limit'] !== null) {
             $toPersist['timeline_limit'] = $sanitized['timeline_limit'];
@@ -230,7 +232,7 @@ final readonly class RecordViewBlockCustomizationService
                 ]
                 : [
                     'layout_archetype', 'pinned_relations', 'highlighted_relations', 'overflow_relations',
-                    'expanded_blocks', 'relation_block_configs', 'hidden_blocks',
+                    'expanded_blocks', 'relation_block_configs', 'hidden_blocks', 'hide_empty_relations',
                     'display_modes', 'empty_behaviors', 'block_zones',
                 ];
             foreach ($keys as $k) {

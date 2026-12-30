@@ -1,0 +1,37 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% if is_wcag|default(false) %}
+    {% set btn_cls = 'btn wcag-a11y-btn dropdown-toggle d-inline-flex align-items-center gap-1' %}
+    {% set menu_cls = 'dropdown-menu shadow-none border border-2 rounded-1 p-1 auth-lang-menu' %}
+{% elseif is_shop|default(false) %}
+    {% set btn_cls = 'shop-action-pill dropdown-toggle' %}
+    {% set menu_cls = 'dropdown-menu shadow-sm p-1 auth-lang-menu' %}
+{% else %}
+    {% set btn_cls = 'auth-dock-btn dropdown-toggle' %}
+    {% set menu_cls = 'dropdown-menu shadow-sm p-1 auth-lang-menu' %}
+{% endif %}
+<div class="dropdown ammonly-plugin-lang-switcher ammonly-plugin-lang">
+    <button class="{{ btn_cls }}"
+            type="button"
+            id="auth-lang-dropdown"
+            data-bs-toggle="dropdown"
+            aria-expanded="false"
+            title="{{ aria_label|default('Select interface language') }}"
+            aria-label="{{ aria_label|default('Select interface language') }}">
+        <i class="bi bi-translate" aria-hidden="true"></i>
+        <span class="text-uppercase">{{ current_locale|default('en') }}</span>
+    </button>
+    <ul class="{{ menu_cls }}" aria-labelledby="auth-lang-dropdown">
+        {% for lang in languages|default([]) %}
+            {% set item_cls = 'dropdown-item d-flex align-items-center justify-content-between gap-2 p-2'
+                ~ (is_wcag|default(false) ? ' fw-bold' : '')
+                ~ (lang.active ? ' active fw-bold' : '') %}
+            <li>
+                <a class="{{ item_cls }}"
+                   href="{{ lang.href }}"{{ lang.nofollow|default(false) ? ' rel="nofollow"' : '' }}>
+                    <span>{{ lang.label }}</span>
+                    <span class="badge text-uppercase text-secondary">{{ lang.code|upper }}</span>
+                </a>
+            </li>
+        {% endfor %}
+    </ul>
+</div>

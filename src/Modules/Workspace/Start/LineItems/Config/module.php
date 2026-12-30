@@ -25,7 +25,22 @@ return [
     'default_view' => 'list',
     'has_list' => 1,
     'has_grid' => 0,
-    'assets' => ['disable_engine_create' => true],
+    'assets' => [
+        'disable_engine_create' => true,
+        'workload_only'         => true,
+        'also_when_modules'     => ['invoices'],
+        'also_when_capability'  => 'sales',
+        'shell_scripts'         => [
+            '/assets/modules/line-items/line-items-sortable.js',
+            '/assets/modules/line-items/line-items-fullscreen.js',
+            '/assets/modules/line-items/line-items-currency.js',
+            '/assets/modules/line-items/line-items-formatting.js',
+            '/assets/modules/line-items/line-items-catalog-apply.js',
+            '/assets/modules/line-items/line-items-catalog-modal.js',
+            '/assets/modules/line-items/line-items-catalog-suggest.js',
+            '/assets/modules/line-items/line-items-items.js',
+        ],
+    ],
     'menu' => null,
     'dependencies' => [],
     'permissions' => [

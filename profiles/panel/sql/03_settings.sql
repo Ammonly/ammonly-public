@@ -142,7 +142,7 @@ VALUES
 ('timeline_page_limit',         '20',                  'integer', 0, 0,
  'Default timeline entries per page',
  'engine',     'UniversalCrudService::getTimeline()',         1, 1),
-('session_idle_timeout',        '360',                 'integer', 1, 0,
+('session_idle_timeout',        '1800',                'integer', 1, 0,
  'Session idle timeout in seconds (OWASP ASVS 5.0 V7.3.1)',
  'session',    'SessionSecurityValidator::validate()',        1, 1),
 ('session_warning_lead_seconds','60',                  'integer', 1, 0,

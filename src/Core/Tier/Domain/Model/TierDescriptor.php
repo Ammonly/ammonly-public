@@ -122,12 +122,7 @@ final readonly class TierDescriptor
     {
         $rawCaps = self::normalizeLowerStringList((array) ($config['capabilities'] ?? []));
         $preset = self::resolvePreset($config, $rawCaps);
-        $defaultCaps = match ($preset) {
-            'control_plane' => ['control_plane', 'multi_tier_management'],
-            'cms'           => ['workload', 'cms'],
-            default         => ['workload'],
-        };
-        $capabilities = array_values(array_unique([...$defaultCaps, ...$rawCaps]));
+        $capabilities = TierCapability::expandCapabilities($preset, $rawCaps);
         $aliases = array_values(array_filter(
             self::normalizeLowerStringList((array) ($config['aliases'] ?? [])),
             static fn(string $a): bool => $a !== $name
@@ -212,9 +207,8 @@ final readonly class TierDescriptor
      */
     public function exposesGuestPlane(): bool
     {
-        return $this->preset === 'cms'
+        return $this->hasCapability(TierCapability::GuestAccess->value)
             || $this->residencyMode === TierResidencyMode::OnDemand
-            || $this->hasCapability('cms')
             || $this->hasCapability('guest_portal');
     }
 

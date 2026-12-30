@@ -8,20 +8,17 @@ namespace App\Core\Assistant\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Assistant\Application\Schema\DefaultAiSchemaFactory;
-use App\Core\Assistant\Application\Schema\TierAiAtlasCompiler;
-use App\Core\Assistant\Application\Security\AiOutputAndPromptSanitizer;
-use App\Core\Assistant\Application\Security\AiSchemaPolicyGuard;
+use PDO;
+use App\Core\Assistant\Application\Schema\{DefaultAiSchemaFactory, TierAiAtlasCompiler};
+use App\Core\Assistant\Application\Security\{AiOutputAndPromptSanitizer, AiSchemaPolicyGuard};
+use App\Core\Assistant\Domain\Model\{AiHardPolicy, AiIntegrationConfig};
+use App\Core\Assistant\Infrastructure\Repository\{
+    SqlAiAtlasMetadataReader, SqlAiChatAuditLogger, SqlAiThreadAndProposalRepository
+};
 use App\Core\Assistant\Domain\Exception\AiCopilotException;
-use App\Core\Assistant\Domain\Model\AiHardPolicy;
-use App\Core\Assistant\Domain\Model\AiIntegrationConfig;
-use App\Core\Assistant\Infrastructure\Repository\SqlAiAtlasMetadataReader;
-use App\Core\Assistant\Infrastructure\Repository\SqlAiChatAuditLogger;
-use App\Core\Assistant\Infrastructure\Repository\SqlAiThreadAndProposalRepository;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Domain\Model\AppTier;
-use PDO;
 
 /**
  * Builds interactive Live Action Workspace descriptors (`open_ui_action`) so AI Copilot opens

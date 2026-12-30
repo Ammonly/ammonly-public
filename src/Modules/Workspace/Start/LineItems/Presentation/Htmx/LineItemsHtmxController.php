@@ -8,30 +8,23 @@ namespace App\Modules\Workspace\Start\LineItems\Presentation\Htmx;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Exception;
+use Twig\Environment as TwigEnvironment;
+use App\Core\Engine\Application\Security\{PermissionContextFactory, PermissionGuard};
+use App\Core\Engine\Application\Service\{
+    LineItemsApplicationService, LineItemsCalculationService, UniversalCrudService, UniversalCrudServiceInterface
+};
+use App\Core\Engine\Domain\Exception\{ModuleNotFoundException, PermissionDeniedException, RecordNotFoundException};
+use App\Core\Engine\Domain\Model\{ModuleMetadata, PermissionContext};
+use App\Modules\Workspace\Start\LineItems\Application\Service\{
+    LineItemCatalogProvider, LineItemCurrencyResolver, LineItemRecordSynchronizer, LineItemRowHydrator,
+    LineItemViewModelBuilder
+};
+use Psr\Http\Message\{ResponseInterface, ServerRequestInterface};
+use App\Core\Api\Application\Security\BusinessRecordStateLockGuard;
 use App\Shared\Infrastructure\Http\HtmxTriggerResponder;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
-use App\Core\Api\Application\Security\BusinessRecordStateLockGuard;
-use App\Core\Engine\Application\Security\PermissionContextFactory;
-use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Application\Service\LineItemsApplicationService;
-use App\Core\Engine\Application\Service\LineItemsCalculationService;
-use App\Core\Engine\Application\Service\UniversalCrudService;
-use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
-use App\Core\Engine\Domain\Exception\ModuleNotFoundException;
-use App\Core\Engine\Domain\Exception\PermissionDeniedException;
-use App\Core\Engine\Domain\Exception\RecordNotFoundException;
-use App\Core\Engine\Domain\Model\ModuleMetadata;
-use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Modules\Workspace\Start\LineItems\Application\Service\LineItemCatalogProvider;
-use App\Modules\Workspace\Start\LineItems\Application\Service\LineItemCurrencyResolver;
-use App\Modules\Workspace\Start\LineItems\Application\Service\LineItemRecordSynchronizer;
-use App\Modules\Workspace\Start\LineItems\Application\Service\LineItemRowHydrator;
-use App\Modules\Workspace\Start\LineItems\Application\Service\LineItemViewModelBuilder;
-use Exception;
 use Nyholm\Psr7\Factory\Psr17Factory;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
-use Twig\Environment as TwigEnvironment;
 
 /**
  * HTMX controller for interactive line items table in document views (Quotes, Orders, Invoices).

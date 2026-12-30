@@ -21,10 +21,23 @@
      * @param {string} arg3 Third argument (title).
      * @returns {{type: string, message: string, title: string}}
      */
+    function coerceToastText(val) {
+        if (typeof val === 'string') return val;
+        if (val && typeof val === 'object') {
+            if (typeof val.message === 'string' && val.message !== '') return val.message;
+            if (val.error && typeof val.error === 'object' && typeof val.error.message === 'string') {
+                return val.error.message;
+            }
+            if (typeof val.error === 'string') return val.error;
+            return '';
+        }
+        return String(val ?? '');
+    }
+
     function normalizeToastArgs(arg1, arg2, arg3) {
-        const str1 = typeof arg1 === 'string' ? arg1 : String(arg1 || '');
-        const str2 = typeof arg2 === 'string' ? arg2 : String(arg2 || '');
-        const str3 = typeof arg3 === 'string' ? arg3 : String(arg3 || '');
+        const str1 = coerceToastText(arg1);
+        const str2 = coerceToastText(arg2);
+        const str3 = coerceToastText(arg3);
 
         let type;
         let message = '';
@@ -216,11 +229,11 @@
             return;
         }
         root.querySelectorAll('[data-announcement-bar]').forEach((bar) => {
-            if (bar.dataset?.announcementBound === '1') {
+            if (bar.dataset?.announcementDismissBound === '1') {
                 return;
             }
             if (bar.dataset) {
-                bar.dataset.announcementBound = '1';
+                bar.dataset.announcementDismissBound = '1';
             }
             const key = `ammonly_bar_dismissed_${bar.dataset?.announcementBar || 'default'}`;
             if (safeReadBannerFlag(globalThis.sessionStorage, key)
@@ -236,6 +249,7 @@
                 safeWriteBannerFlag(globalThis.localStorage, key);
             });
         });
+        globalThis.AmmonlyShopHeaderV2?.bindAnnouncementBars?.(root);
     }
 
     document.addEventListener('DOMContentLoaded', () => {

@@ -14,11 +14,13 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Model\SessionStepUpState;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Security\Http\ClientIpResolver;
+use App\Core\Security\Identity\TierPortalSessionManager;
 use App\Core\Security\Middleware\ScopeResolverMiddleware;
 use App\Core\Security\StepUp\Policy\HighRiskAdminSudoGate;
 use App\Core\Security\StepUp\Policy\ProfileMfaStepUpEnforcer;
 use App\Core\Security\StepUp\ReAuthenticationService;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Model\TierCapability;
 use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserMfaDeviceRepository;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Session\SessionInterface;
@@ -336,50 +338,11 @@ final readonly class PermissionContextFactory implements ResettableCacheInterfac
                 'id'           => (int) $this->session->get('user_id'),
                 'is_superuser' => (bool) $this->session->get('is_superuser', false),
             ];
-        } elseif ($tier->hasCapability('cms')) {
-            $resolved = $this->resolveCmsCustomerSessionUser($tier);
+        } elseif (TierCapability::hasAnyWebFeature($tier)) {
+            $resolved = TierPortalSessionManager::resolveActorSessionData(null, $this->session, $tier);
         }
 
         return is_array($resolved) ? $resolved : null;
-    }
-
-    /** @return array<string, mixed>|null */
-    private function resolveCmsCustomerSessionUser(AppTier $tier): ?array
-    {
-        if ($this->session === null) {
-            return null;
-        }
-        $cust = $this->session->has('cms_customer') ? $this->session->get('cms_customer') : null;
-        $fallbackId = $this->session->has('cms_customer_id') ? (int) $this->session->get('cms_customer_id') : 0;
-        $custId = match (true) {
-            is_array($cust) && !empty($cust['id']) => (int) $cust['id'],
-            is_object($cust) && isset($cust->id) && is_numeric($cust->id) => (int) $cust->id,
-            default => $fallbackId,
-        };
-        if ($custId <= 0) {
-            return null;
-        }
-
-        $email = match (true) {
-            is_array($cust) => (string) ($cust['email'] ?? ''),
-            is_object($cust) && isset($cust->email) => (string) $cust->email,
-            default => (string) $this->session->get('cms_customer_email', ''),
-        };
-        $username = match (true) {
-            is_array($cust) => (string) ($cust['name'] ?? $cust['email'] ?? ''),
-            is_object($cust) && isset($cust->username) => (string) $cust->username,
-            default => (string) $this->session->get('cms_customer_name', ''),
-        };
-
-        $rawProf = is_array($cust) ? ($cust['profile_id'] ?? 0) : ($cust->profileId ?? 0);
-        $rawAcc = is_array($cust) ? ($cust['access_id'] ?? 0) : ($cust->accessId ?? 0);
-        $profileId = is_numeric($rawProf) && (int) $rawProf > 0 ? (int) $rawProf : 0;
-        $accessId = is_numeric($rawAcc) && (int) $rawAcc > 0 ? (int) $rawAcc : 0;
-
-        return [
-            'id' => $custId, 'email' => $email, 'username' => $username, 'is_superuser' => false,
-            'profile_id' => $profileId, 'access_id' => $accessId, 'tier_id' => $tier->tierId(),
-        ];
     }
 
     private function resolveRequestId(ServerRequestInterface $request): ?string

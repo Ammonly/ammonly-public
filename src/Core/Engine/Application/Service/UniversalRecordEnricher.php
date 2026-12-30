@@ -8,24 +8,23 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Application\Security\PermissionGuard;
+use Exception;
+use PDO;
 use App\Core\Engine\Application\Service\Support\{
-    CanonicalApiValueSerializer, PicklistBadgeMetadataResolver, TreeSelectLabelResolver,
+    CanonicalApiValueSerializer, PicklistBadgeMetadataResolver, TreeSelectLabelResolver
 };
 use App\Core\Engine\Application\Transformer\{
-    PolymorphicRelationTransformer, UiTypeTransformerPipeline,
-    VirtualCompositeTransformer, VirtualRelationOmniboxTransformer,
+    PolymorphicRelationTransformer, UiTypeTransformerPipeline, VirtualCompositeTransformer,
+    VirtualRelationOmniboxTransformer
 };
-use App\Core\Engine\Domain\{
-    Model\FieldMetadata, Model\PermissionContext,
-    Policy\SecretUiTypePolicy, Repository\MetadataRepositoryInterface,
-};
+use App\Core\Engine\Domain\Model\{FieldMetadata, PermissionContext};
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Policy\SecretUiTypePolicy;
+use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Grid\GridResult;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Settings\Domain\Service\SettingsSecretMasker;
 use App\Core\Template\Application\Service\CmsPreviewTokenService;
-use Exception;
-use PDO;
 
 /** Enriches field metadata and transforms raw DB records with tenant- and lifecycle-scoped relation labels. */
 final class UniversalRecordEnricher implements ResettableCacheInterface

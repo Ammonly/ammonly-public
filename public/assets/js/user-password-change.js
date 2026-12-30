@@ -21,6 +21,7 @@
         avatarSuccess: "Profile avatar updated successfully.",
         avatarError: "Failed to update profile avatar.",
         connectionError: "Server connection error. Please try again.",
+        sessionExpired: "Your session has expired. Please log in again.",
     };
 
     /**
@@ -51,29 +52,66 @@
     }
 
     /**
-     * Initializes toggle visibility for password inputs.
+     * Resolves a password input element from `data-target` (`#id` selector or bare `id`).
+     *
+     * @param {HTMLElement} btn Toggle button element.
+     * @returns {HTMLInputElement|null}
+     */
+    function resolvePasswordTarget(btn) {
+        const rawTarget = String(btn.dataset?.target || btn.getAttribute?.("data-target") || "").trim();
+        if (!rawTarget) {
+            return null;
+        }
+        if (rawTarget.startsWith("#")) {
+            return document.getElementById?.(rawTarget.slice(1)) || document.querySelector?.(rawTarget) || null;
+        }
+        return document.getElementById?.(rawTarget) || document.querySelector?.(rawTarget) || null;
+    }
+
+    /**
+     * Toggles a single password input once per click event across co-loaded shell scripts.
+     *
+     * @param {HTMLElement} btn Toggle button element.
+     * @param {Event} [event] Click event.
+     */
+    function togglePasswordVisibility(btn, event) {
+        if (!btn || event?.__ammonlyPasswordToggled) {
+            return;
+        }
+        const input = resolvePasswordTarget(btn);
+        if (!input) {
+            return;
+        }
+        if (event) {
+            event.__ammonlyPasswordToggled = true;
+            event.preventDefault?.();
+        }
+        const isPassword = (input.getAttribute?.("type") || input.type) === "password";
+        const nextType = isPassword ? "text" : "password";
+        input.type = nextType;
+        input.setAttribute?.("type", nextType);
+        btn.setAttribute?.("aria-pressed", isPassword ? "true" : "false");
+
+        const icon = btn.querySelector?.("i");
+        if (icon?.classList) {
+            icon.classList.toggle("bi-eye", !isPassword);
+            icon.classList.toggle("bi-eye-slash", isPassword);
+        }
+    }
+
+    /**
+     * Initializes idempotent delegated toggle visibility for password inputs.
      */
     function initPasswordToggle() {
-        const toggleButtons = document.querySelectorAll(".btn-toggle-password");
-        toggleButtons.forEach((btn) => {
-            btn.addEventListener("click", function () {
-                const targetSelector = btn.dataset.target;
-                if (!targetSelector) {
-                    return;
-                }
-                const input = document.querySelector(targetSelector);
-                if (!input) {
-                    return;
-                }
-                const isPassword = input.getAttribute("type") === "password";
-                input.setAttribute("type", isPassword ? "text" : "password");
-
-                const icon = btn.querySelector("i");
-                if (icon) {
-                    icon.classList.toggle("bi-eye", !isPassword);
-                    icon.classList.toggle("bi-eye-slash", isPassword);
-                }
-            });
+        if (document.__ammonlyPasswordToggleBound) {
+            return;
+        }
+        document.__ammonlyPasswordToggleBound = true;
+        document.addEventListener("click", function (event) {
+            const btn = event.target?.closest?.(".btn-toggle-password, .js-btn-toggle-password");
+            if (btn) {
+                togglePasswordVisibility(btn, event);
+            }
         });
     }
 
@@ -98,6 +136,31 @@
         return null;
     }
 
+    function hideChangePasswordModalSoon() {
+        setTimeout(() => {
+            const modalEl = document.getElementById("modal-change-password");
+            globalThis.bootstrap?.Modal?.getInstance?.(modalEl)?.hide?.();
+        }, 1200);
+    }
+
+    function handlePasswordSubmitError(err, alertBox) {
+        if (err?.status === 401) {
+            globalThis.AmmonlyUtils?.markSessionExpired?.();
+            showAlert(alertBox, t("sessionExpired"), "danger");
+            const loginUrl = globalThis.AmmonlyUtils?.prefixPath?.("/login") || "/login";
+            setTimeout(() => {
+                globalThis.AmmonlySafeRedirector?.safeRedirect?.(loginUrl, "/login");
+            }, 900);
+            return;
+        }
+        if (typeof err?.status === "number" && err.status >= 400) {
+            showAlert(alertBox, err.message || t("passwordError"), "danger");
+            return;
+        }
+        console.error("Password change API error:", err);
+        showAlert(alertBox, t("connectionError"), "danger");
+    }
+
     /**
      * Dispatches password change request to REST API.
      *
@@ -120,48 +183,19 @@
             globalThis.AmmonlyDom.setButtonBusy(submitBtn, t("saving"));
         }
 
-        const csrfToken = (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || "";
-
         try {
-            const response = await globalThis.AmmonlyApiClient.raw("/api/v1/user/change-password", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-CSRF-Token": csrfToken,
-                },
-                body: JSON.stringify({
-                    current_password: currentPass,
-                    new_password: newPass,
-                    confirm_password: confirmPass,
-                }),
+            const data = await globalThis.AmmonlyApiClient.post("/api/v1/user/change-password", {
+                current_password: currentPass,
+                new_password: newPass,
+                confirm_password: confirmPass,
             });
-
-            const data = await response.json();
-            if (!response.ok) {
-                const errorMsg = data.error || data.message || t("passwordError");
-                showAlert(alertBox, errorMsg, "danger");
-                return;
-            }
-
-            showAlert(alertBox, data.message || t("passwordSuccess"), "success");
+            const successMsg = data?.message || t("passwordSuccess");
+            showAlert(alertBox, successMsg, "success");
             form.reset();
-
-            if (globalThis.AmmToast && typeof globalThis.AmmToast.success === "function") {
-                globalThis.AmmToast.success(data.message || t("passwordSuccess"));
-            }
-
-            setTimeout(() => {
-                const modalEl = document.getElementById("modal-change-password");
-                if (modalEl && globalThis.bootstrap?.Modal) {
-                    const inst = globalThis.bootstrap.Modal.getInstance(modalEl);
-                    if (inst) {
-                        inst.hide();
-                    }
-                }
-            }, 1200);
+            globalThis.AmmToast?.success?.(successMsg);
+            hideChangePasswordModalSoon();
         } catch (err) {
-            console.error("Password change API error:", err);
-            showAlert(alertBox, t("connectionError"), "danger");
+            handlePasswordSubmitError(err, alertBox);
         } finally {
             if (submitBtn) {
                 globalThis.AmmonlyDom.restoreButton(submitBtn, [

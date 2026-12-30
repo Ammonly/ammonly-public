@@ -15,6 +15,8 @@ use App\Core\Sync\Infrastructure\Repository\SqlCoreSyncInboxRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlCoreSyncOutboxRepository;
 use App\Core\Sync\Vault\Application\Service\PostSyncEvictionService;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Commerce\Catalog\Infrastructure\Repository\SqlTierCatalogRepository;
+use App\Core\Content\Settings\Infrastructure\Cache\CmsGlobalsDiskCache;
 use DomainException;
 use Exception;
 use PDO;
@@ -30,17 +32,14 @@ final readonly class LocalTierSyncOutboxInboxService
 {
     /** @var list<string> Security/identity columns stripped from generic cross-tier sync payloads. */
     private const array STRIPPED_PRIVILEGE_COLUMNS = [
-        'access_id',
-        'api_key_hash',
-        'auth_mode',
-        'is_ai_agent',
-        'is_superuser',
-        'is_system_account',
-        'mfa_secret',
-        'password_hash',
-        'profile_id',
-        'secret_hash',
-        'totp_secret',
+        'access_id', 'api_key_hash', 'auth_mode', 'is_ai_agent', 'is_superuser', 'is_system_account',
+        'mfa_secret', 'password_hash', 'profile_id', 'secret_hash', 'totp_secret',
+    ];
+
+    /** @var list<string> Public storefront modules triggering globals/category cache invalidation. */
+    private const array CMS_CACHE_MODULES = [
+        'menu', 'cms_menu', 'layout_widgets', 'view_templates', 'pages', 'cms_pages',
+        'categories', 'cms_categories', 'products', 'cms_products', 'services', 'cms_services',
     ];
 
     private LocalTierInboxSpecialEventApplier $specialApplier;
@@ -76,21 +75,15 @@ final readonly class LocalTierSyncOutboxInboxService
         $sourceTierId = max(1, (int) ($body['source_tier_id'] ?? 1));
         $sourceRecordId = max(0, (int) ($body['source_record_id'] ?? 0));
         $targetRecordId = isset($body['target_record_id']) && (int) $body['target_record_id'] > 0
-            ? (int) $body['target_record_id']
-            : null;
+            ? (int) $body['target_record_id'] : null;
         $payloadHash = hash('sha256', (string) json_encode($payload, JSON_UNESCAPED_SLASHES));
-
         $startedTx = $this->beginTransactionIfNeeded();
 
         try {
             $reserved = $inbox->reserveEvent([
-                'event_uuid'       => $uuid,
-                'source_tier_id'   => $sourceTierId,
-                'module_name'      => $normalizedModule,
-                'source_record_id' => $sourceRecordId,
-                'local_record_id'  => $targetRecordId,
-                'operation'        => $operation,
-                'payload_hash'     => $payloadHash,
+                'event_uuid' => $uuid, 'source_tier_id' => $sourceTierId, 'module_name' => $normalizedModule,
+                'source_record_id' => $sourceRecordId, 'local_record_id' => $targetRecordId,
+                'operation' => $operation, 'payload_hash' => $payloadHash,
             ]);
             if (!$reserved) {
                 $this->rollbackIfStarted($startedTx);
@@ -100,29 +93,26 @@ final readonly class LocalTierSyncOutboxInboxService
 
             $correlated = null;
             if (in_array($normalizedModule, ['cms_forms', 'forms'], true) && $tier->hasCapability('workspace')) {
-                $formResult = $this->executeShopFormMutationInContext(
+                $correlated = $this->executeShopFormMutationInContext(
                     $uuid, $targetRecordId, $sourceRecordId, $payload
                 );
-                $localId = (int) ($formResult['form_submission_id'] ?? 0);
-                $correlated = $formResult;
+                $localId = (int) ($correlated['form_submission_id'] ?? 0);
             } else {
                 $localId = $this->executeLocalMutationInContext($tier, $normalizedModule, [
-                    'operation'           => $operation,
-                    'target_record_id'    => $targetRecordId,
-                    'source_record_id'    => $sourceRecordId,
-                    'source_tier_id'      => $sourceTierId,
+                    'operation' => $operation, 'target_record_id' => $targetRecordId,
+                    'source_record_id' => $sourceRecordId, 'source_tier_id' => $sourceTierId,
                     'conflict_resolution' => (string) ($body['conflict_resolution'] ?? 'workspace_wins'),
-                    'payload'             => $payload,
+                    'payload' => $payload,
                 ]);
             }
             $inbox->markApplied($uuid, $localId);
             $this->commitIfStarted($startedTx);
+            if ($tier->hasCapability('cms') && in_array($normalizedModule, self::CMS_CACHE_MODULES, true)) {
+                CmsGlobalsDiskCache::invalidateAll();
+                SqlTierCatalogRepository::resetCategorySnapshotCache();
+            }
 
-            $response = [
-                'event_uuid'      => $uuid,
-                'status'          => 'applied',
-                'local_record_id' => $localId,
-            ];
+            $response = ['event_uuid' => $uuid, 'status' => 'applied', 'local_record_id' => $localId];
             if ($correlated !== null) {
                 $response['correlated_ids'] = $correlated;
             }
@@ -136,29 +126,66 @@ final readonly class LocalTierSyncOutboxInboxService
     }
 
     /**
-     * Applies a validated batch of inbox events in one HTTP round-trip with per-item failure isolation.
+     * Applies a validated batch of inbox events in one HTTP round-trip with per-item SAVEPOINT failure isolation.
      *
      * @param list<SyncHubPayloadDto> $events
      * @return list<array<string, mixed>>
      */
     public function applyInboxBatch(AppTier $tier, array $events): array
     {
-        $results = [];
-        foreach ($events as $dto) {
-            $uuid = trim($dto->eventUuid);
-            try {
-                $results[] = $this->applyInboxEvent($tier, $uuid, trim($dto->moduleName), $dto->toInboxArray());
-            } catch (Exception $e) {
-                $results[] = [
-                    'event_uuid'      => $uuid,
-                    'status'          => 'failed',
-                    'local_record_id' => null,
-                    'error'           => $e->getMessage(),
-                ];
+        $useBatchSavepoints = count($events) > 1 && !$this->pdo->inTransaction();
+        if ($useBatchSavepoints) {
+            $this->pdo->beginTransaction();
+        }
+        $this->specialApplier->beginBatchScope();
+
+        $inboxRepo = new SqlCoreSyncInboxRepository($this->pdo, $tier);
+        try {
+            $results = [];
+            foreach ($events as $idx => $dto) {
+                $results[] = $this->applySingleBatchItem($tier, $inboxRepo, $dto, $idx, $useBatchSavepoints);
             }
+            $this->commitIfStarted($useBatchSavepoints);
+
+            return $results;
+        } catch (Exception $e) {
+            $this->rollbackIfStarted($useBatchSavepoints);
+
+            throw $e;
+        } finally {
+            $this->specialApplier->endBatchScope();
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private function applySingleBatchItem(
+        AppTier $tier,
+        SqlCoreSyncInboxRepository $inboxRepo,
+        SyncHubPayloadDto $dto,
+        int $index,
+        bool $useSavepoint,
+    ): array {
+        $uuid = trim($dto->eventUuid);
+        if ($useSavepoint) {
+            $inboxRepo->createBatchSavepoint($index);
         }
 
-        return $results;
+        try {
+            $applied = $this->applyInboxEvent($tier, $uuid, trim($dto->moduleName), $dto->toInboxArray());
+            if ($useSavepoint) {
+                $inboxRepo->releaseBatchSavepoint($index);
+            }
+
+            return $applied;
+        } catch (Exception $e) {
+            if ($useSavepoint && $this->pdo->inTransaction()) {
+                $inboxRepo->rollbackToBatchSavepoint($index);
+            }
+
+            return [
+                'event_uuid' => $uuid, 'status' => 'failed', 'local_record_id' => null, 'error' => $e->getMessage(),
+            ];
+        }
     }
 
     /**
@@ -175,16 +202,28 @@ final readonly class LocalTierSyncOutboxInboxService
         return $updated;
     }
 
-    private function beginTransactionIfNeeded(): bool {
-        if ($this->pdo->inTransaction()) { return false; }
+    private function beginTransactionIfNeeded(): bool
+    {
+        if ($this->pdo->inTransaction()) {
+            return false;
+        }
         $this->pdo->beginTransaction();
+
         return true;
     }
-    private function commitIfStarted(bool $startedTx): void {
-        if ($startedTx && $this->pdo->inTransaction()) { $this->pdo->commit(); }
+
+    private function commitIfStarted(bool $startedTx): void
+    {
+        if ($startedTx && $this->pdo->inTransaction()) {
+            $this->pdo->commit();
+        }
     }
-    private function rollbackIfStarted(bool $startedTx): void {
-        if ($startedTx && $this->pdo->inTransaction()) { $this->pdo->rollBack(); }
+
+    private function rollbackIfStarted(bool $startedTx): void
+    {
+        if ($startedTx && $this->pdo->inTransaction()) {
+            $this->pdo->rollBack();
+        }
     }
 
     /** @return array{event_uuid: string, status: string, local_record_id: ?int} */
@@ -194,19 +233,14 @@ final readonly class LocalTierSyncOutboxInboxService
         $existing = $inbox->findByEventUuid($uuid);
         $storedHash = is_array($existing) ? (string) ($existing['payload_hash'] ?? '') : '';
         if ($storedHash !== '' && !hash_equals($storedHash, $payloadHash)) {
-            error_log(sprintf(
-                '[LocalTierSyncOutboxInboxService] Payload hash mismatch for reused event UUID %s.',
-                $uuid
-            ));
+            error_log(sprintf('[LocalTierSyncOutboxInboxService] Payload hash mismatch for reused UUID %s.', $uuid));
             throw new DomainException('Idempotency conflict: event UUID already exists with a different payload.', 409);
         }
 
         return [
             'event_uuid'      => $uuid,
             'status'          => 'duplicate',
-            'local_record_id' => isset($existing['local_record_id'])
-                ? (int) $existing['local_record_id']
-                : null,
+            'local_record_id' => isset($existing['local_record_id']) ? (int) $existing['local_record_id'] : null,
         ];
     }
 
@@ -230,12 +264,8 @@ final readonly class LocalTierSyncOutboxInboxService
         SyncExecutionContext::enter($moduleName, $lockId);
         try {
             $special = $this->specialApplier->tryApplySpecialMutation(
-                $tier,
-                $moduleName,
-                $cmd['operation'],
-                $cmd['target_record_id'],
-                $cmd['payload'],
-                $this->crudService !== null
+                $tier, $moduleName, $cmd['operation'], $cmd['target_record_id'],
+                $cmd['payload'], $this->crudService !== null
             );
 
             return $special['handled']
@@ -248,11 +278,8 @@ final readonly class LocalTierSyncOutboxInboxService
 
     /**
      * @param array{
-     *     operation: string,
-     *     target_record_id: ?int,
-     *     source_tier_id: int,
-     *     conflict_resolution: string,
-     *     payload: array<string, mixed>
+     *     operation: string, target_record_id: ?int, source_tier_id: int,
+     *     conflict_resolution: string, payload: array<string, mixed>
      * } $cmd
      */
     private function mutateCrudServiceRecord(AppTier $tier, string $moduleName, array $cmd): ?int
@@ -283,13 +310,8 @@ final readonly class LocalTierSyncOutboxInboxService
             $this->crudService->update($moduleName, $targetRecordId, $tierPayload, $sysCtx);
         } else {
             $resultId = (new SyncDuplicateConflictResolverService($this->pdo))->createOrLinkViaCrud(
-                $this->crudService,
-                $tier,
-                $moduleName,
-                $cleanPayload,
-                $sysCtx,
-                $cmd['source_tier_id'],
-                $cmd['conflict_resolution']
+                $this->crudService, $tier, $moduleName, $cleanPayload,
+                $sysCtx, $cmd['source_tier_id'], $cmd['conflict_resolution']
             );
         }
         $this->specialApplier->bindHydratedRecordToLeaseIfRequested($tier, $moduleName, $resultId, $payload);
@@ -297,10 +319,7 @@ final readonly class LocalTierSyncOutboxInboxService
         return $resultId;
     }
 
-    /**
-     * @param array<string, mixed> $payload
-     * @return array<string, mixed>
-     */
+    /** @param array<string, mixed> $payload @return array<string, mixed> */
     private function stripInternalHydrationKeys(array $payload): array
     {
         unset($payload['_hydration_lease_uuid'], $payload['_ephemeral_expires_at']);
@@ -315,10 +334,9 @@ final readonly class LocalTierSyncOutboxInboxService
             || preg_match(SyncHubPayloadDto::MODULE_PATTERN, $moduleName) !== 1
             || in_array($moduleName, SyncHubPayloadDto::FORBIDDEN_IDENTITY_AND_SECURITY_MODULES, true)
         ) {
-            throw new DomainException(sprintf(
-                'Module [%s] is forbidden for generic cross-tier inbox synchronization.',
-                $moduleName
-            ));
+            throw new DomainException(
+                sprintf('Module [%s] is forbidden for generic cross-tier inbox synchronization.', $moduleName)
+            );
         }
         if (LocalTierInboxSpecialEventApplier::isSpecialSyncableModule($tier, $moduleName)) {
             return;
@@ -328,11 +346,8 @@ final readonly class LocalTierSyncOutboxInboxService
             $row = (new SqlCoreSyncInboxRepository($this->pdo, $tier))->fetchModuleSyncCatalogRow($tier, $moduleName);
         } catch (PDOException $e) {
             error_log('[LocalTierSyncOutboxInboxService] module catalog probe failed: ' . $e->getMessage());
-
             throw new DomainException(
-                sprintf('Unable to verify target module [%s] against tier catalog.', $moduleName),
-                503,
-                $e
+                sprintf('Unable to verify target module [%s] against tier catalog.', $moduleName), 503, $e
             );
         }
 
@@ -350,10 +365,7 @@ final readonly class LocalTierSyncOutboxInboxService
         }
     }
 
-    /**
-     * @param array<string, mixed> $payload
-     * @return array<string, mixed>
-     */
+    /** @param array<string, mixed> $payload @return array<string, mixed> */
     private function sanitizeSyncPayload(array $payload): array
     {
         foreach (self::STRIPPED_PRIVILEGE_COLUMNS as $forbiddenCol) {

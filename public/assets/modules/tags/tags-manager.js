@@ -153,7 +153,7 @@
                 globalThis.AmmonlyDom.emptyState(tbody, {
                     colSpan: 7,
                     className: "text-center py-4 text-danger",
-                    message: json?.error || __t("Failed to load tag values."),
+                    message: globalThis.AmmonlyApiClient.extractError(json, __t("Failed to load tag values.")),
                 });
                 return;
             }
@@ -259,7 +259,7 @@
                 notify("success", nextAvailable ? __t("Tag unblocked.") : __t("Tag blocked."));
                 await loadTagValues();
             } else {
-                notify("danger", json?.error || __t("Failed to update tag access."));
+                notify("danger", globalThis.AmmonlyApiClient.extractError(json, __t("Failed to update tag access.")));
             }
         } catch (err) {
             globalThis.console?.warn?.("[TagsManager] Toggle block error:", err);
@@ -294,7 +294,7 @@
                 globalThis.bootstrap?.Modal?.getInstance(byId("modal-tag-val-edit"))?.hide();
                 await loadTagValues();
             } else if (errAlert) {
-                errAlert.textContent = json?.error || __t("Failed to save tag.");
+                errAlert.textContent = globalThis.AmmonlyApiClient.extractError(json, __t("Failed to save tag."));
                 errAlert.classList.remove("d-none");
             }
         } catch (err) {
@@ -314,7 +314,7 @@
                 globalThis.bootstrap?.Modal?.getInstance(byId("modal-tag-val-delete"))?.hide();
                 await loadTagValues();
             } else {
-                notify("danger", json?.error || __t("Failed to delete tag."));
+                notify("danger", globalThis.AmmonlyApiClient.extractError(json, __t("Failed to delete tag.")));
             }
         } catch (err) {
             globalThis.console?.warn?.("[TagsManager] Delete error:", err);

@@ -214,10 +214,7 @@ final readonly class WebmailSieveScriptBuilder
         if ($target === '' || $action !== 'redirect') {
             return $target !== '' ? $target : null;
         }
-        $norm = (new EmailSpoofAndBidiGuard())->normalizeAddressForTransport($target);
-        $candidate = $norm !== '' ? $norm : $target;
-
-        return filter_var($candidate, FILTER_VALIDATE_EMAIL, FILTER_FLAG_EMAIL_UNICODE) !== false ? $candidate : null;
+        return (new EmailSpoofAndBidiGuard())->validateTransportEmail($target);
     }
 
     /**

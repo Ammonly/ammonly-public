@@ -8,18 +8,18 @@ namespace App\Core\Updater\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Error;
+use Exception;
+use PDO;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Contract\{KeyRingInterface, UpdatePolicyInterface};
 use App\Core\Updater\Domain\Repository\{SystemPatchRepositoryInterface, SystemVersionRepositoryInterface};
 use App\Core\Updater\Dto\{KeyRingEntryDto, StagedHotfixPreviewDto, UpdateManifestDto};
 use App\Core\Updater\Exception\UpdaterException;
 use App\Core\Updater\Infrastructure\Repository\SqlSystemPatchRepository;
-use App\Core\Updater\Security\KeyRing\{KeyRingRotationService, TufKeyringPersistenceHelper};
 use App\Core\Updater\Security\ZipSecurityGuard;
+use App\Core\Updater\Security\KeyRing\{KeyRingRotationService, TufKeyringPersistenceHelper};
 use App\Core\Updater\Validator\ManifestValidator;
-use Error;
-use Exception;
-use PDO;
 
 /**
  * Orchestrates versionless manual hotfix inspection, atomic file application, and rollback on List 2.

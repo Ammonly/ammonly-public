@@ -8,13 +8,10 @@ namespace App\Core\Engine\Infrastructure\Cache;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Domain\Model\FilterMetadata;
-use App\Core\Engine\Domain\Model\ModuleMetadata;
-use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Domain\Model\WidgetMetadata;
-use App\Core\Engine\Domain\Repository\DefaultModuleFilterMaterializerInterface;
-use App\Core\Engine\Domain\Repository\MetadataCacheInvalidatorInterface;
-use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
+use App\Core\Engine\Domain\Model\{FilterMetadata, ModuleMetadata, PermissionContext, WidgetMetadata};
+use App\Core\Engine\Domain\Repository\{
+    DefaultModuleFilterMaterializerInterface, MetadataCacheInvalidatorInterface, MetadataRepositoryInterface
+};
 use App\Core\Memory\Domain\Contract\RequestMemoryResettableInterface;
 
 /**

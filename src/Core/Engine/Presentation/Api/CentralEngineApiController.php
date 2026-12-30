@@ -11,29 +11,20 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Action\Application\Service\ActionRegistryService;
 use App\Core\Api\Application\Service\EngineModuleTierGuard;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
-use App\Core\Engine\Application\Service\BulkActionService;
+use App\Core\Engine\Application\Service\{
+    BulkActionService, HierarchyService, HtmxEngineExtendedActionGateway, RecordEmailLinkService,
+    RecordFavoriteService, RecordModuleContextBuilder, RecordPinService, RelationMmManager, UniversalCrudService
+};
 use App\Core\Engine\Application\Service\Contract\EngineCrudApiInterface;
-use App\Core\Engine\Application\Service\HierarchyService;
-use App\Core\Engine\Application\Service\HtmxEngineExtendedActionGateway;
-use App\Core\Engine\Application\Service\RecordEmailLinkService;
-use App\Core\Engine\Application\Service\RecordFavoriteService;
-use App\Core\Engine\Application\Service\RecordModuleContextBuilder;
-use App\Core\Engine\Application\Service\RecordPinService;
-use App\Core\Engine\Application\Service\RelationMmManager;
-use App\Core\Engine\Application\Service\UniversalCrudService;
-use App\Core\Engine\Domain\Model\FieldMetadata;
-use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Domain\Model\RecordNavigationResult;
+use App\Core\Engine\Domain\Model\{FieldMetadata, PermissionContext, RecordNavigationResult};
 use App\Core\Engine\Infrastructure\Factory\EnginePresentationWiringFactory;
 use App\Core\Grid\GridRequest;
-use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
-use App\Core\Instance\Application\Service\RemoteInstanceEngineGatewayInterface;
+use App\Core\Instance\Application\Service\{InstanceContextManagerInterface, RemoteInstanceEngineGatewayInterface};
 use App\Core\RecordView\Application\DTO\RecordViewResolveQuery;
 use App\Core\RecordView\Domain\Model\ResolvedRecordViewState;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use Nyholm\Psr7\Factory\Psr17Factory;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\{ResponseInterface, ServerRequestInterface};
 use Yiisoft\Session\SessionInterface;
 
 /**

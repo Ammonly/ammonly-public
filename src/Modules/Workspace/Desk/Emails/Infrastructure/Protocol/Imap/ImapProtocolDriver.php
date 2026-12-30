@@ -7,20 +7,20 @@ declare(strict_types=1);
 namespace App\Modules\Workspace\Desk\Emails\Infrastructure\Protocol\Imap;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
-use App\Modules\Workspace\Desk\Emails\Application\Service\Encoding\MailCharsetConverter;
-use App\Modules\Workspace\Desk\Emails\Application\Service\MimeDecoderService;
-use App\Modules\Workspace\Desk\Emails\Domain\Contract\MailProtocolDriverInterface;
-use App\Modules\Workspace\Desk\Emails\Domain\Exception\WebmailProtocolException;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\{MailFolderDto, MailFolderStatusDto, MailMessageDetailDto};
-use App\Modules\Workspace\Desk\Emails\Domain\Model\{MailMessageSummaryDto, MailMimePartDto, MailOutgoingMessageDto};
-use App\Modules\Workspace\Desk\Emails\Domain\Model\{MailSearchCriteriaDto, MailSendResultDto, MailServer, UserMailbox};
-use App\Modules\Workspace\Desk\Emails\Infrastructure\Protocol\Imap\Client\ImapBodyStructureNavigator;
-use App\Modules\Workspace\Desk\Emails\Infrastructure\Protocol\Imap\Client\ImapFolderManager;
-use App\Modules\Workspace\Desk\Emails\Infrastructure\Protocol\Imap\Client\{ImapMessageMutationHandler, ImapMimeParser};
-use App\Modules\Workspace\Desk\Emails\Infrastructure\Protocol\Imap\Client\{ImapResponseParser, ImapSearchResolver};
-use App\Modules\Workspace\Desk\Emails\Infrastructure\Protocol\Imap\Client\ImapSocketClient;
 use Exception;
 use InvalidArgumentException;
+use App\Modules\Workspace\Desk\Emails\Domain\Model\{
+    MailFolderDto, MailFolderStatusDto, MailMessageDetailDto, MailMessageSummaryDto, MailMimePartDto,
+    MailOutgoingMessageDto, MailSearchCriteriaDto, MailSendResultDto, MailServer, UserMailbox
+};
+use App\Modules\Workspace\Desk\Emails\Infrastructure\Protocol\Imap\Client\{
+    ImapBodyStructureNavigator, ImapFolderManager, ImapMessageMutationHandler, ImapMimeParser, ImapResponseParser,
+    ImapSearchResolver, ImapSocketClient
+};
+use App\Modules\Workspace\Desk\Emails\Application\Service\MimeDecoderService;
+use App\Modules\Workspace\Desk\Emails\Application\Service\Encoding\MailCharsetConverter;
+use App\Modules\Workspace\Desk\Emails\Domain\Contract\MailProtocolDriverInterface;
+use App\Modules\Workspace\Desk\Emails\Domain\Exception\WebmailProtocolException;
 
 /**
  * IMAP Protocol Driver Implementation (RFC 3501 / RFC 4959 / RFC 6855 / RFC 9051).

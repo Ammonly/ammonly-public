@@ -33,8 +33,6 @@ use PDO;
  */
 final readonly class KsefV2SynchronizationOrchestrator
 {
-    private const string BEARER_PREFIX = 'Bearer ';
-
     private KsefPurchaseInvoiceImporter $purchaseImporter;
     private KsefV2SessionClient $sessionClient;
 
@@ -194,7 +192,7 @@ final readonly class KsefV2SynchronizationOrchestrator
         $baseUrl = (string) $params['api_url'];
         $apiToken = $this->requireApiToken($integrationRecord, $logId, null, $resolvedEnv);
         [$accessToken] = $this->sessionClient->authenticateKsefToken($baseUrl, $buyerNip, $apiToken, $logId);
-        $items = $this->fetchInboundInvoicesForRoles($baseUrl, $accessToken, $subjectTypes);
+        $items = $this->sessionClient->queryInboundInvoicesForRoles($baseUrl, $accessToken, $subjectTypes);
         [$imported, $skipped] = $this->persistInboundInvoices($items, $logId);
         $this->progressLogger->markCompleted($logId, count($items), $imported, 0);
 
@@ -214,34 +212,6 @@ final readonly class KsefV2SynchronizationOrchestrator
         if (!$allowed) {
             throw PermissionDeniedException::superuserRequired('cost_invoices');
         }
-    }
-
-    /**
-     * @param list<string> $subjectTypes
-     * @return list<array<string, mixed>>
-     */
-    private function fetchInboundInvoicesForRoles(string $baseUrl, string $accessToken, array $subjectTypes): array
-    {
-        $roles = array_values(array_intersect($subjectTypes, ['Subject2', 'Subject3', 'SubjectAuthorized']));
-        if ($roles === []) {
-            $roles = ['Subject2'];
-        }
-        $items = [];
-        foreach ($roles as $role) {
-            $queryRes = $this->transport->sendJson(
-                $baseUrl, 'POST', '/v2/invoices/query/metadata',
-                ['Authorization' => self::BEARER_PREFIX . $accessToken], ['subjectType' => $role]
-            );
-            $this->sessionClient->assertHttpSuccess($queryRes, '/v2/invoices/query/metadata');
-            foreach (is_array($queryRes['body']['invoices'] ?? null) ? $queryRes['body']['invoices'] : [] as $row) {
-                if (is_array($row)) {
-                    $row['subject_type'] = $row['subject_type'] ?? $role;
-                    $items[] = $row;
-                }
-            }
-        }
-
-        return $items;
     }
 
     /**

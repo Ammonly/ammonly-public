@@ -8,6 +8,9 @@ namespace App\Core\Sync\Vault\Application\Policy;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
+use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\Vault\Infrastructure\Repository\SqlTierResidencyLookupRepository;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -22,9 +25,15 @@ use PDO;
  *
  * @package App\Core\Sync\Vault\Application\Policy
  */
-final readonly class TierResidencyPolicy
+final class TierResidencyPolicy implements ResettableCacheInterface
 {
     public const string SETTING_TIER_RESIDENCY_MODE = 'sync.tier_residency_mode';
+
+    /** @var array<string, TierResidencyMode> Request-scoped `(pdoId:tier)` residency cache for HTTP workers. */
+    private static array $resolvedModeCache = [];
+
+    /** @var array<string, TierResidencyMode> Instance-scoped `(pdoId:tier)` residency cache. */
+    private array $instanceModeCache = [];
 
     /**
      * Canonical business/communication module slugs that must NOT rest permanently on an `On-Demand` tier.
@@ -42,10 +51,13 @@ final readonly class TierResidencyPolicy
         'cms_newsletter'            => 'form_submissions',
         'newsletter'                 => 'form_submissions',
         'cms_inquiries'             => 'product_chats',
+        'cms_inquiry'               => 'product_chats',
         'inquiries'                  => 'product_chats',
+        'inquiry'                    => 'product_chats',
         'product_chats'              => 'product_chats',
         'cms_digital_deliveries'    => 'digital_deliveries',
         'digital_deliveries'         => 'digital_deliveries',
+        'digitals'                   => 'digital_deliveries',
         'cms_sold_items'            => 'sold_items',
         'sold_items'                 => 'sold_items',
         'cms_complaints'            => 'complaints',
@@ -53,6 +65,7 @@ final readonly class TierResidencyPolicy
         'cms_returns'               => 'returns',
         'returns'                    => 'returns',
         'cms_tickets'               => 'tickets',
+        'cms_ticket'                => 'tickets',
         'tickets'                    => 'tickets',
         'cms_invoices'              => 'invoices',
         'invoices'                   => 'invoices',
@@ -73,20 +86,39 @@ final readonly class TierResidencyPolicy
     ];
 
     public function __construct(
-        private ?PDO $pdo = null,
+        private readonly ?PDO $pdo = null,
     ) {
+    }
+
+    public static function resetMemoryState(): void
+    {
+        self::$resolvedModeCache = [];
     }
 
     public function resolveMode(AppTier $tier, ?PDO $overridePdo = null): TierResidencyMode
     {
-        if ($tier->isControlPlane()) {
-            return TierResidencyMode::ControlPlane;
+        $pdo = $overridePdo ?? $this->pdo;
+        if ($tier->isControlPlane() || !$pdo instanceof PDO) {
+            return $tier->isControlPlane() ? TierResidencyMode::ControlPlane : $tier->defaultResidencyMode();
+        }
+        $cacheKey = spl_object_id($pdo) . ':' . $tier->value;
+        $useStaticHttpMemo = PHP_SAPI !== 'cli';
+        $cached = $this->instanceModeCache[$cacheKey]
+            ?? ($useStaticHttpMemo ? (self::$resolvedModeCache[$cacheKey] ?? null) : null);
+        if ($cached !== null) {
+            return $cached;
+        }
+        $configured = $this->resolveDatabaseConfiguredMode($tier, $pdo);
+        $hasLeases = $configured === null
+            && SqlTableSchemaHelper::tableExists($pdo, $tier->coreTable('ephemeral_leases'));
+        $resolved = $configured ?? ($hasLeases ? $tier->defaultResidencyMode() : TierResidencyMode::Persistent);
+        $this->instanceModeCache[$cacheKey] = $resolved;
+        if ($useStaticHttpMemo) {
+            RuntimeMemoryRegistry::register(self::class);
+            self::$resolvedModeCache[$cacheKey] = $resolved;
         }
 
-        $pdo = $overridePdo ?? $this->pdo;
-        $configured = $pdo instanceof PDO ? $this->resolveDatabaseConfiguredMode($tier, $pdo) : null;
-
-        return $configured ?? $tier->defaultResidencyMode();
+        return $resolved;
     }
 
     public function isOnDemandTier(AppTier $tier, ?PDO $overridePdo = null): bool
@@ -102,6 +134,8 @@ final readonly class TierResidencyPolicy
         }
         $effective = $tier->isControlPlane() ? TierResidencyMode::ControlPlane : $mode;
         (new SqlTierResidencyLookupRepository($pdo))->updateTierResidencyMode($tier, $effective);
+        $this->instanceModeCache = [];
+        self::resetMemoryState();
     }
 
     public static function isEphemeralBusinessModule(string $moduleName): bool
@@ -229,17 +263,16 @@ final readonly class TierResidencyPolicy
     private function evaluateTierResidencyRow(AppTier $tier, array $row): ?TierResidencyMode
     {
         $rawMode = strtolower(trim((string) ($row['residency_mode'] ?? '')));
-        if (in_array($rawMode, ['on_demand', 'ephemeral', 'ephemeral_on_demand'], true)) {
-            return TierResidencyMode::OnDemand;
-        }
-        if ($rawMode === 'persistent_override') {
-            return TierResidencyMode::Persistent;
-        }
         $topology = strtolower(trim((string) ($row['topology_mode'] ?? 'local')));
+        $remoteOnDemand = $topology === 'remote' && $tier->descriptor()->defaultRemoteResidencyMode()->isOnDemand();
 
-        return ($topology === 'remote' && $tier->descriptor()->defaultRemoteResidencyMode()->isOnDemand())
-            ? TierResidencyMode::OnDemand
-            : null;
+        return match (true) {
+            in_array($rawMode, ['on_demand', 'ephemeral', 'ephemeral_on_demand'], true) => TierResidencyMode::OnDemand,
+            $rawMode === 'persistent_override' => TierResidencyMode::Persistent,
+            $remoteOnDemand => TierResidencyMode::OnDemand,
+            $rawMode === 'persistent' => TierResidencyMode::Persistent,
+            default => null,
+        };
     }
 
     private function resolveFromSyncProfiles(

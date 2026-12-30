@@ -8,15 +8,18 @@ namespace App\Core\Api\Presentation\Group;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Access\Presentation\Api\{AccessApiController, AccessDefinitionApiController};
+use App\Core\Access\Presentation\Api\AccessApiController;
+use App\Core\Access\Presentation\Api\AccessDefinitionApiController;
 use App\Core\Api\Application\Security\ControlPlaneMutationObserver;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\ModuleBuilder\Presentation\Api\ModuleBuilderApiController;
-use App\Core\Search\Presentation\Api\{GlobalSearchApiController, SearchSettingsApiController};
+use App\Core\Search\Presentation\Api\GlobalSearchApiController;
+use App\Core\Search\Presentation\Api\SearchSettingsApiController;
 use App\Core\Sharing\Presentation\Api\SharingPolicyApiController;
 use App\Core\Template\Presentation\Api\ViewTemplateImportApiController;
-use App\Core\Tier\Presentation\Api\{ClusterNodeHandshakeApiController, ServerInstancesApiController};
+use App\Core\Tier\Presentation\Api\ClusterNodeHandshakeApiController;
+use App\Core\Tier\Presentation\Api\ServerInstancesApiController;
 use App\Modules\Panel\Identity\Profiles\Presentation\Api\ProfilePermissionApiController;
 use App\Modules\Panel\Identity\Structure\Presentation\Api\StructureApiController;
 use Nyholm\Psr7\Factory\Psr17Factory;

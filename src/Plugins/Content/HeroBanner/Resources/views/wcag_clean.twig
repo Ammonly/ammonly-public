@@ -1,0 +1,30 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% set eyebrow = slide.badge_lead|default('') != '' ? slide.badge_lead : 'Accessible B2B & B2C Storefront' %}
+<section class="ammonly-hero shop-hero-wcag"
+         id="{{ hero_id|default('ammonlyHero') }}"
+         data-hero-variant="wcag_clean">
+    <div class="container-xl">
+        <div class="shop-wcag-hero-frame">
+            <p class="shop-wcag-hero-eyebrow">{{ eyebrow }}</p>
+            <h1 class="hero-title shop-wcag-hero-title">
+                {{- slide.title_lead|default('') }} {{ slide.title_accent|default('') -}}
+            </h1>
+            <p class="shop-wcag-hero-lead">{{ slide.subtitle|default('') }}</p>
+            <div class="hero-actions">
+                {% if slide.primary_label|default('') != '' %}
+                    <a href="{{ slide.primary_url|default('#') }}" class="shop-btn shop-btn--primary shop-btn--lg">
+                        <span>{{ slide.primary_label }}</span>
+                    </a>
+                {% endif %}
+                {% if slide.secondary_label|default('') != '' %}
+                    <a href="{{ slide.secondary_url|default('#') }}" class="shop-btn shop-btn--secondary shop-btn--lg">
+                        <span>{{ slide.secondary_label }}</span>
+                    </a>
+                {% endif %}
+            </div>
+            <a href="{{ slide.prod_url|default('#') }}" class="shop-wcag-hero-card">
+                <h2 class="shop-wcag-hero-card-title">{{ slide.prod_name|default('') }}</h2>
+            </a>
+        </div>
+    </div>
+</section>

@@ -8,6 +8,8 @@ namespace App\Core\Bootstrap\Provider;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use PDO;
+use Twig\Environment as TwigEnvironment;
 use App\Core\Access\Domain\Repository\AccessRepositoryInterface;
 use App\Core\DataExchange\Domain\Service\UiTypeImportValidator;
 use App\Core\Engine\Application\Navigation\RecordNavigationService;
@@ -16,17 +18,16 @@ use App\Core\Engine\Application\Query\{RelationResolver, UniversalQueryBuilder};
 use App\Core\Engine\Application\Registry\{UiTypeRegistry, UiTypeRegistryFactory};
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\{
-    CrudPostPersistHookDispatcher, HierarchyService, HtmxEngineExtendedActionGateway,
-    PostPersistActionRegistry, PrefixGeneratorService, RecordFavoriteService,
-    RecordLifecycleHookRegistry, RecordPinService, RelationMmManager,
-    UniversalCrudCollaborators, UniversalCrudService, UniversalCrudSubcomponents,
+    CrudPostPersistHookDispatcher, HierarchyService, HtmxEngineExtendedActionGateway, PostPersistActionRegistry,
+    PrefixGeneratorService, RecordFavoriteService, RecordLifecycleHookRegistry, RecordPinService,
+    RelationMmManager, UniversalCrudCollaborators, UniversalCrudService, UniversalCrudSubcomponents
 };
 use App\Core\Engine\Application\Service\Relation\{RelationMmLinkHookRegistry, RelationMmQueryResolver};
 use App\Core\Engine\Application\Transformer\{DefaultTransformersFactory, UiTypeTransformerPipeline};
 use App\Core\Engine\Application\Validator\{UiTypeValidator, UniversalValidationEngine};
 use App\Core\Engine\Domain\DataSource\DynamicDataProviderRegistry;
 use App\Core\Engine\Domain\Repository\{
-    AuditRepositoryInterface, MetadataCacheInvalidatorInterface, MetadataRepositoryInterface,
+    AuditRepositoryInterface, MetadataCacheInvalidatorInterface, MetadataRepositoryInterface
 };
 use App\Core\Engine\Infrastructure\Cache\{PersistentMetadataCache, RequestScopedMetadataCache};
 use App\Core\Engine\Infrastructure\Di\ExtendedEngineServiceDefinitions;
@@ -35,7 +36,7 @@ use App\Core\Engine\Infrastructure\Settings\EngineSettings;
 use App\Core\Engine\Presentation\Api\{
     CentralEngineApiController, EntityRegistryAndDuplicateApiController, ModuleFieldsApiController,
     ModuleRelationsApiController, PicklistValuesApiController, ProcessAnalyticsApiController,
-    RecordActivityApiController, RelationMmApiController,
+    RecordActivityApiController, RelationMmApiController
 };
 use App\Core\Engine\Presentation\Web\CentralEngineWebController;
 use App\Core\Event\SystemEventDispatcher;
@@ -44,28 +45,25 @@ use App\Core\Instance\Application\Service\{InstanceContextManagerInterface, Remo
 use App\Core\ModuleBuilder\Presentation\Web\BuildersHubWebController;
 use App\Core\Tier\Application\Service\TierStoragePathResolver;
 use App\Core\Translation\Presentation\Api\LanguageTranslationsApiController;
+use App\Modules\Panel\Automation\Integrations\Application\Service\EntityRegistryLookupService;
+use App\Modules\Panel\Automation\Workflows\Application\Listener\WorkflowRecordLifecycleListener;
+use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
 use App\Modules\Workspace\Desk\Calendar\Application\Listener\CalendarInvitationRecordListener;
-use App\Modules\Workspace\Desk\Calendar\Application\Service\CalendarIcsGenerator;
-use App\Modules\Workspace\Desk\Calendar\Application\Service\CalendarInvitationService;
-use App\Modules\Workspace\Desk\Calendar\Application\Service\CalendarInvitationServiceInterface;
-use App\Modules\Workspace\Desk\Calendar\Application\Service\CalendarRsvpTokenService;
-use App\Modules\Workspace\Desk\Calendar\Application\Service\InboundCalendarReplyProcessor;
+use App\Modules\Workspace\Desk\Calendar\Application\Service\{
+    CalendarIcsGenerator, CalendarInvitationService, CalendarInvitationServiceInterface, CalendarRsvpTokenService,
+    InboundCalendarReplyProcessor
+};
 use App\Modules\Workspace\Desk\Calendar\Presentation\Web\CalendarRsvpWebController;
 use App\Modules\Workspace\Desk\Dav\Application\Listener\DavSyncRecordListener;
 use App\Modules\Workspace\Desk\Dav\Application\Service\DavQueueDispatcher;
 use App\Modules\Workspace\Desk\Emails\Domain\Repository\MailRepositoryInterface;
 use App\Modules\Workspace\Desk\Maps\Application\Service\MapGeocodingService;
-use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
 use Nyholm\Psr7\Factory\Psr17Factory;
-use PDO;
 use Psr\Container\ContainerInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
-use Twig\Environment as TwigEnvironment;
 use Yiisoft\Aliases\Aliases;
 use Yiisoft\Cache\CacheInterface;
 use Yiisoft\Di\ServiceProviderInterface;
-use App\Modules\Panel\Automation\Workflows\Application\Listener\WorkflowRecordLifecycleListener;
-use App\Modules\Panel\Automation\Integrations\Application\Service\EntityRegistryLookupService;
 
 /** Configures and registers Central Engine domain, persistence, metadata, CRUD, and activity services. */
 final class EngineServiceProvider implements ServiceProviderInterface

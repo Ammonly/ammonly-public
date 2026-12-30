@@ -27,16 +27,24 @@ widgets, publish landing pages / legal terms / blog articles / lead forms, or co
 
 ---
 
-## 2. Layout Positions & Visual Widget Placement (`PositionManager`)
+## 2. Independent Page Plugins (`Plugins/<Group>/<Plugin>/`) & Visual Positions (`PositionManager`)
 
-CMS pages compose dynamic widget slots resolved by `ViewTemplateResolverService`:
-- **Preview Slot Map Live**: Append `?tp=1` to any CMS URL (e.g., `/cms/?tp=1` or `/cms/products?tp=1`) when
-  authenticated with preview privileges to inspect named layout positions (`hero_banner`, `top_promo`, `sidebar_left`,
-  `home_featured`, `footer_columns`, etc.).
-- **Assign or Reorder Widgets (`t3_core_layout_widgets`)**:
-  Insert custom banners, featured category carousels, trust badges, or HTML blocks (`origin = 'custom'`, unique
-  `widget_key`), specifying the target `position_code`, `route_pattern` (`'*'` for all pages or `'/'` for homepage
-  only), `sort_order`, and `special_access = 1`.
+Page and layout plugins are independent packages decoupled from CRUD modules (`src/Plugins/<Group>/<Plugin>/` in Core
+and `extensions/custom/overlay/Plugins/<Group>/<Plugin>/` for custom plugins):
+- **Scaffold & Validate a Custom Page Plugin**:
+  Run `php bin/yii make:plugin Commerce RoiCalculator --profiles=cms --shortcode` and `php bin/yii extension:validate`.
+  Each plugin defines `Config/plugin.php` (`key`, `origin = 'custom'`, mandatory `profiles`, `block_class`, `variants`,
+  `cache` with `vary_by`, `parameters` backed by `UITypes` for automatic `#1081 Plugin Studio` form generation,
+  optional `shortcode`, and on-demand `assets`), plus pure Twig templates in `Resources/views/<variant>.twig`.
+- **Extend Any Core Plugin Additively (`Config/plugin.extend.php`)**:
+  Add custom Twig variants (`extensions/custom/resources/templates/plugins/<key>/<variant>.twig`), extra `UITypes`
+  parameters, or custom CSS/JS assets to any Core plugin via
+  `extensions/custom/overlay/Plugins/<Group>/<CorePlugin>/Config/plugin.extend.php` without copying its PHP class.
+- **Preview Slot Map & Assign Widgets (`t3_core_layout_widgets`)**:
+  Append `?tp=1` to any CMS URL when authenticated with preview privileges to inspect named layout positions
+  (`hero_banner`, `top_promo`, `home_featured`, `footer_columns`), assign plugin instances in `t3_core_layout_widgets`
+  (`origin = 'custom'`, `widget_type = '<plugin_key>'`, `position_code`, `route_pattern`, `special_access = 1`), or
+  embed shortcode-enabled plugins inline inside page content via `{{ plugin:roi_calculator variant="compact" }}`.
 
 ---
 

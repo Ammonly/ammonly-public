@@ -8,6 +8,7 @@
  */
 (() => {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const extractApiErr = (res, fb) => globalThis.AmmonlyApiClient?.extractError?.(res, __t(fb)) || __t(fb);
     const buildStartEnrollBtnChildren = () => [
         globalThis.AmmonlyDom.icon("bi bi-qr-code me-2"),
         " " + __t("Generate QR code and key"),
@@ -83,7 +84,7 @@
 
             const result = await response.json();
             if (!response.ok || !result.success) {
-                showToast(result.message || __t("Error while generating MFA key."), "danger");
+                showToast(extractApiErr(result, "Error while generating MFA key."), "danger");
                 restoreStartEnrollBtn(startBtn);
                 return;
             }
@@ -158,7 +159,7 @@
                 showConfirmEnrollError(
                     errorBox,
                     confirmBtn,
-                    result.message || __t("Invalid TOTP verification code.")
+                    extractApiErr(result, "Invalid TOTP verification code.")
                 );
                 return;
             }

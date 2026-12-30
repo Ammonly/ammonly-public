@@ -18,7 +18,7 @@ return [
     'route_url'        => '/cms/account/returns',
     'api_endpoint'     => '/api/v1/cms/returns',
     'icon_class'       => 'bi bi-arrow-return-left',
-    'description'      => 'CMS consumer returns mirror synchronized with Workspace (disabled for self-service)',
+    'description'      => 'CMS consumer returns mirror synchronized with Workspace (disabled for CMS self-service)',
     'tier'             => 'cms',
     'pack'             => 'Ecommerce',
     'allowed_profiles' => ['cms'],

@@ -80,7 +80,7 @@
             const d = res.json?.data || {};
             statusOut.textContent = res.ok
                 ? `OK (${d.latency_ms || 0} ms)`
-                : String(res.json?.message || res.json?.error || "Connection failed");
+                : globalThis.AmmonlyApiClient.extractError(res.json, "Connection failed");
         });
 
         const btnUser = el(
@@ -156,7 +156,7 @@
             saveBtn.disabled = false;
             statusOut.textContent = res.ok
                 ? `AI User #${res.json?.data?.ai_user_id || ""} linked.`
-                : String(res.json?.message || res.json?.error || "Failed");
+                : globalThis.AmmonlyApiClient.extractError(res.json, "Failed");
             if (res.ok) panel.remove();
         });
 
@@ -173,7 +173,7 @@
         }
         const res = await apiCall(`/integrations/${integrationId}/ai-schema`, "GET");
         if (!res.ok) {
-            statusOut.textContent = String(res.json?.message || res.json?.error || "Access denied");
+            statusOut.textContent = globalThis.AmmonlyApiClient.extractError(res.json, "Access denied");
             return;
         }
         const data = res.json?.data || {};
@@ -196,7 +196,7 @@
             });
             statusOut.textContent = upd.ok
                 ? "AI Schema saved."
-                : String(upd.json?.message || upd.json?.error || "Save failed");
+                : globalThis.AmmonlyApiClient.extractError(upd.json, "Save failed");
             if (upd.ok) panel.remove();
         });
 

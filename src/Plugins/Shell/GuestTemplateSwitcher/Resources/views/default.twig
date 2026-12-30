@@ -1,0 +1,57 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% if use_post_form|default(false) %}
+    {% set sel_cls = is_shop_pill|default(false)
+        ? 'form-select form-select-sm shop-action-pill w-auto py-1 px-2 extra-small fw-bold'
+        : 'form-select form-select-sm' %}
+    <form action="{{ action_url|default('/switch-theme') }}"
+          method="POST"
+          class="d-inline-flex align-items-center gap-1 m-0 ammonly-plugin-template-switcher">
+        <input type="hidden" name="_csrf" value="{{ csrf_token|default('') }}">
+        <input type="hidden" name="return_url" value="{{ return_url|default('/') }}">
+        <select name="theme"
+                class="{{ sel_cls }}"
+                aria-label="{{ label|default('Interface template') }}"
+                data-auto-submit="change">
+            {% for tpl in templates|default([]) %}
+                <option value="{{ tpl.value }}"{{ tpl.selected ? ' selected' : '' }}>{{ tpl.label }}</option>
+            {% endfor %}
+        </select>
+        <noscript><button type="submit"
+                    class="btn btn-sm btn-ghost-secondary"
+                    aria-label="{{ label|default('Interface template') }}">
+                <i class="bi bi-check2" aria-hidden="true"></i>
+            </button></noscript>
+    </form>
+{% elseif is_compact_pill|default(false) and not is_wcag|default(false) %}
+    <div class="ammonly-plugin-template-switcher ammonly-dock-select-pill"
+         title="{{ label|default('Interface template') }}">
+        <i class="bi bi-palette2 text-secondary" aria-hidden="true"></i>
+        <select id="select-ui-theme"
+                name="ui_theme"
+                form="login-form"
+                class="form-select form-select-sm"
+                aria-label="{{ label|default('Interface template') }}">
+            {% for tpl in templates|default([]) %}
+                <option value="{{ tpl.value }}"{{ tpl.selected ? ' selected' : '' }}>{{ tpl.label }}</option>
+            {% endfor %}
+        </select>
+    </div>
+{% else %}
+    {% set sel_cls = is_wcag|default(false)
+        ? 'form-select rounded-2 py-2 ps-3 pe-4 fs-6 fw-bold'
+        : 'form-select form-select-sm' %}
+    <div class="ammonly-plugin-template-switcher">
+        <label for="select-ui-theme" class="form-label small fw-semibold mb-1">
+            {{- label|default('Interface template') -}}
+        </label>
+        <select id="select-ui-theme"
+                name="ui_theme"
+                form="login-form"
+                class="{{ sel_cls }}"
+                aria-label="{{ label|default('Interface template') }}">
+            {% for tpl in templates|default([]) %}
+                <option value="{{ tpl.value }}"{{ tpl.selected ? ' selected' : '' }}>{{ tpl.label }}</option>
+            {% endfor %}
+        </select>
+    </div>
+{% endif %}

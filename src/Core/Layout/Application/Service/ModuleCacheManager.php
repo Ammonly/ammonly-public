@@ -40,13 +40,13 @@ final class ModuleCacheManager
     }
 
     /**
-     * Computes unique cache key depending on cache policy mode and context.
+     * Computes unique cache key depending on cache policy mode, `vary_by` dimensions, and context.
      *
-     * @param string                                          $blockClass Fully qualified block class name.
-     * @param string                                          $variant    Layout variant identifier.
-     * @param array<string, mixed>                            $options    Rendering parameters.
-     * @param array{mode: string, ttl: int, tags: list<string>} $policy   Cache policy.
-     * @param array<string, mixed>                            $context    Runtime context (user_id, user_role).
+     * @param string                                                             $blockClass
+     * @param string                                                             $variant
+     * @param array<string, mixed>                                               $options
+     * @param array{mode: string, ttl: int, tags: list<string>, vary_by?: list<string>} $policy
+     * @param array<string, mixed>                                               $context
      * @return string|null Cache key or null if caching is disabled.
      */
     public function buildKey(
@@ -63,6 +63,10 @@ final class ModuleCacheManager
 
         $cleanOptions = $options;
         unset($cleanOptions['now']);
+        $varyBy = is_array($policy['vary_by'] ?? null) ? $policy['vary_by'] : [];
+        if ($varyBy !== []) {
+            $cleanOptions['__vary'] = $this->extractVaryDimensions($varyBy, $options, $context);
+        }
         $normalized = $this->sanitizeForHash($cleanOptions);
         $encoded = json_encode($normalized, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         $optionsHash = substr(hash('sha256', is_string($encoded) ? $encoded : ''), 0, 10);
@@ -83,8 +87,67 @@ final class ModuleCacheManager
                 (string) ($context['user_role'] ?? 'guest'),
                 $optionsHash
             ),
+            'capability' => sprintf(
+                'blk_%s_%s_c%s_%s',
+                $cleanClass,
+                $variant,
+                $this->hashCapabilityScope($context),
+                $optionsHash
+            ),
             default => sprintf('blk_%s_%s_sh_%s', $cleanClass, $variant, $optionsHash),
         };
+    }
+
+    /**
+     * @param list<string>         $varyBy
+     * @param array<string, mixed> $options
+     * @param array<string, mixed> $context
+     * @return array<string, scalar|null>
+     */
+    private function extractVaryDimensions(array $varyBy, array $options, array $context): array
+    {
+        $visitor = is_array($options['visitor_context'] ?? null) ? $options['visitor_context'] : [];
+        $merged = array_merge($options, $visitor, $context);
+        $dimensions = [];
+        foreach ($varyBy as $dim) {
+            $norm = strtolower(trim((string) $dim));
+            if ($norm !== '') {
+                $dimensions[$norm] = $this->resolveSingleVaryDimension($norm, $merged);
+            }
+        }
+        ksort($dimensions);
+
+        return $dimensions;
+    }
+
+    /** @param array<string, mixed> $merged */
+    private function resolveSingleVaryDimension(string $dim, array $merged): string
+    {
+        $candidate = match ($dim) {
+            'locale', 'language' => $merged['language_code'] ?? $merged['current_locale'] ?? '*',
+            'currency' => $merged['active_currency'] ?? $merged['currency'] ?? 'base',
+            'price_display_mode', 'b2b_price_mode' =>
+                $merged['effective_price_mode'] ?? $merged['price_display_mode'] ?? 'gross',
+            'theme' => $merged['active_theme'] ?? $merged['shop_ui_theme'] ?? 'tabler',
+            'view_access' => (($merged['is_authenticated'] ?? false) ? 'auth' : 'guest')
+                . ':' . (string) ($merged['identity_space'] ?? 'default')
+                . ':' . (is_scalar($merged['view_access'] ?? null) ? (string) $merged['view_access'] : 'guest'),
+            default => $merged[$dim] ?? '',
+        };
+
+        return is_scalar($candidate) ? (string) $candidate : '';
+    }
+
+    /** @param array<string, mixed> $context */
+    private function hashCapabilityScope(array $context): string
+    {
+        $scope = [
+            'auth' => (bool) ($context['is_authenticated'] ?? false),
+            'role' => (string) ($context['user_role'] ?? ''),
+            'caps' => $this->sanitizeForHash($context['capabilities'] ?? ($context['user_permissions'] ?? [])),
+        ];
+
+        return substr(hash('sha256', (string) json_encode($scope, JSON_UNESCAPED_SLASHES)), 0, 8);
     }
 
     /**

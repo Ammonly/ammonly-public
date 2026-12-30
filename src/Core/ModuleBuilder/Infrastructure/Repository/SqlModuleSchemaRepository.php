@@ -10,7 +10,10 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\ModuleBuilder\Domain\Model\{ModuleBasicInfoDto, ModuleFieldDto, ModuleFilterDto, ModuleSectionDto};
+use App\Core\ModuleBuilder\Domain\Model\ModuleBasicInfoDto;
+use App\Core\ModuleBuilder\Domain\Model\ModuleFieldDto;
+use App\Core\ModuleBuilder\Domain\Model\ModuleFilterDto;
+use App\Core\ModuleBuilder\Domain\Model\ModuleSectionDto;
 use App\Core\ModuleBuilder\Domain\Repository\ModuleSchemaRepositoryInterface;
 use PDO;
 use PDOStatement;

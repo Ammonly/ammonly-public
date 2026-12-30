@@ -222,6 +222,7 @@ return [
     'RECORD SUMMARY' => 'ZESTAWIENIE REKORDÓW',
     'Record Trigger' => 'Wyzwalacz rekordu',
     'Record widgets' => 'Widżety rekordu',
+    'Record Details' => 'Szczegóły rekordu',
     'record_details' => 'Szczegóły rekordu',
     'record_list' => 'Rekordy',
     'Recurrence end date' => 'Data zakończenia powtarzania',

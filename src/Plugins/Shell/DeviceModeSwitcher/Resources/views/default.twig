@@ -1,0 +1,35 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% set compact = is_compact_pill|default(false) %}
+{% if compact %}
+    <div class="ammonly-plugin-device-mode ammonly-dock-device-pill"
+         role="radiogroup"
+         aria-label="{{ group_label|default('Device mode') }}">
+        {% for mode in modes|default([]) %}
+            <input type="radio" class="btn-check" name="ui_mode" form="login-form"
+                   id="{{ mode.id }}" value="{{ mode.val }}" autocomplete="off"{{ mode.checked ? ' checked' : '' }}>
+            <label class="ammonly-device-opt{{ mode.checked ? ' is-active' : '' }}"
+                   for="{{ mode.id }}"
+                   title="{{ mode.label }}"
+                   aria-label="{{ mode.label }}">
+                <i class="bi {{ mode.icon }}" aria-hidden="true"></i>
+            </label>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="ammonly-plugin-device-mode">
+        <span class="form-label small fw-semibold mb-1 d-block">{{ group_label|default('Device mode') }}</span>
+        <div class="auth-ui-mode-bar" role="radiogroup" aria-label="{{ group_label|default('Device mode') }}">
+            {% for mode in modes|default([]) %}
+                <input type="radio" class="btn-check" name="ui_mode" form="login-form"
+                       id="{{ mode.id }}" value="{{ mode.val }}" autocomplete="off"{{ mode.checked ? ' checked' : '' }}>
+                <label class="auth-ui-mode-btn"
+                       for="{{ mode.id }}"
+                       title="{{ mode.label }}"
+                       aria-label="{{ mode.label }}">
+                    <i class="bi {{ mode.icon }}" aria-hidden="true"></i>
+                    <span>{{ mode.label }}</span>
+                </label>
+            {% endfor %}
+        </div>
+    </div>
+{% endif %}

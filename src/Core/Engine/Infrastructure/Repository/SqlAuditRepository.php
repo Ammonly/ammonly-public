@@ -8,20 +8,18 @@ namespace App\Core\Engine\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Service\TierRegistry;
-use App\Core\Audit\Application\Service\AuditDataSanitizer;
-use App\Core\Audit\Application\Service\AuditIntegrityService;
+use PDO;
+use App\Core\Audit\Application\Service\{AuditDataSanitizer, AuditIntegrityService};
+use App\Core\Memory\Domain\Support\{BoundedLruMap, RuntimeMemoryRegistry};
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\AuditRepositoryInterface;
 use App\Core\Engine\Infrastructure\Settings\EngineSettings;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
-use App\Core\Memory\Domain\Support\BoundedLruMap;
-use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
 use App\Core\Sync\Vault\Application\Policy\OnDemandAuditRedactionPolicy;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
-use PDO;
+use App\Core\Tier\Domain\Service\TierRegistry;
 
 /**
  * Concrete PDO implementation of AuditRepositoryInterface with NIST SP 800-53 AU-3/AU-9

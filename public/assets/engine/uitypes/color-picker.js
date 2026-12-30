@@ -177,12 +177,14 @@
      */
     function handleSwatchClick(e) {
         const swatch = e.target.closest(".engine-color-swatch-inline, .engine-color-swatch");
-        if (!swatch) {
+        if (!swatch || e.__ammonlyColorSwatchHandled) {
             return;
         }
+        e.__ammonlyColorSwatchHandled = true;
         e.preventDefault();
         const colorVal = swatch.dataset.colorValue;
         const colorHex = swatch.dataset.colorHex || colorVal;
+        const colorLabel = swatch.dataset.colorLabel || colorVal;
         const fKey = swatch.dataset.fieldKey;
 
         if (fKey) {
@@ -195,13 +197,18 @@
             || swatch.parentElement;
         if (container) {
             container.querySelectorAll(".engine-color-swatch-inline, .engine-color-swatch").forEach((s) => {
-                s.classList.remove("active");
+                s.classList.remove("active", "selected", "border-primary");
                 s.setAttribute("aria-pressed", "false");
                 s.querySelector(".engine-swatch-check")?.classList.add("d-none");
             });
             swatch.classList.add("active");
             swatch.setAttribute("aria-pressed", "true");
             swatch.querySelector(".engine-swatch-check")?.classList.remove("d-none");
+            const labelEl = container.querySelector(".engine-color-active-label, .engine-color-active-badge")
+                || (fKey ? document.getElementById(`label-${fKey}`) : null);
+            if (labelEl) {
+                labelEl.textContent = colorLabel;
+            }
         }
     }
 
@@ -312,6 +319,7 @@
         applyColorHexBackgrounds,
         generateHarmoniousPalette,
         hslToHex,
-        renderFreshSwatches
+        renderFreshSwatches,
+        syncCompanionInputs,
     });
 })(globalThis);

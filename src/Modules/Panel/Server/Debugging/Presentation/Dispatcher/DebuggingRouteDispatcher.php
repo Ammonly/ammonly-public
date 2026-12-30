@@ -38,6 +38,77 @@ final readonly class DebuggingRouteDispatcher implements ModuleRouteDispatcherIn
 {
     private const string MODULE_NAME = 'system_debugging';
 
+    /** @var list<array{method: string, pattern: string, cap: string, csrf: bool, action: string}> */
+    private const array HTMX_TIER_ROUTES = [
+        [
+            'method' => 'POST',
+            'pattern' => '#^/htmx/debugging/tier/([a-z0-9_-]+)/level$#i',
+            'cap' => 'change_level',
+            'csrf' => true,
+            'action' => 'changeLevel',
+        ],
+        [
+            'method' => 'POST',
+            'pattern' => '#^/htmx/debugging/tier/([a-z0-9_-]+)/logs/clear$#i',
+            'cap' => 'clear_logs',
+            'csrf' => true,
+            'action' => 'clearLogs',
+        ],
+        [
+            'method' => 'GET',
+            'pattern' => '#^/htmx/debugging/tier/([a-z0-9_-]+)/logs$#i',
+            'cap' => 'view',
+            'csrf' => false,
+            'action' => 'searchLogs',
+        ],
+        [
+            'method' => 'GET',
+            'pattern' => '#^/htmx/debugging/tier/([a-z0-9_-]+)$#i',
+            'cap' => 'view',
+            'csrf' => false,
+            'action' => 'switchTier',
+        ],
+    ];
+
+    /** @var list<array{method: string, pattern: string, cap: string, csrf: bool, action: string}> */
+    private const array API_TIER_ROUTES = [
+        [
+            'method' => 'POST',
+            'pattern' => '#^/api/v1/debugging/tier/([a-z0-9_-]+)/level$#i',
+            'cap' => 'change_level',
+            'csrf' => true,
+            'action' => 'setLevel',
+        ],
+        [
+            'method' => 'POST',
+            'pattern' => '#^/api/v1/debugging/tier/([a-z0-9_-]+)/logs/clear$#i',
+            'cap' => 'clear_logs',
+            'csrf' => true,
+            'action' => 'clearLogs',
+        ],
+        [
+            'method' => 'GET',
+            'pattern' => '#^/api/v1/debugging/tier/([a-z0-9_-]+)/logs/download$#i',
+            'cap' => 'download_logs',
+            'csrf' => false,
+            'action' => 'downloadLog',
+        ],
+        [
+            'method' => 'GET',
+            'pattern' => '#^/api/v1/debugging/tier/([a-z0-9_-]+)/logs$#i',
+            'cap' => 'view',
+            'csrf' => false,
+            'action' => 'getLogs',
+        ],
+        [
+            'method' => 'GET',
+            'pattern' => '#^/api/v1/debugging/tier/([a-z0-9_-]+)$#i',
+            'cap' => 'view',
+            'csrf' => false,
+            'action' => 'getTier',
+        ],
+    ];
+
     public function __construct(
         private ?DebuggingWebController $webController = null,
         private ?DebuggingApiController $apiController = null,
@@ -163,30 +234,7 @@ final readonly class DebuggingRouteDispatcher implements ModuleRouteDispatcherIn
             return null;
         }
 
-        $ctrl = $this->htmxController;
-        $method = strtoupper($request->getMethod());
-
-        return match (true) {
-            (bool) preg_match('#^/htmx/debugging/tier/([a-z0-9_-]+)/level$#i', $path, $m) && $method === 'POST'
-                => $this->executeProtected(
-                    $request,
-                    'change_level',
-                    true,
-                    static fn($req) => $ctrl->changeLevel($req, $m[1])
-                ),
-            (bool) preg_match('#^/htmx/debugging/tier/([a-z0-9_-]+)/logs/clear$#i', $path, $m) && $method === 'POST'
-                => $this->executeProtected(
-                    $request,
-                    'clear_logs',
-                    true,
-                    static fn($req) => $ctrl->clearLogs($req, $m[1])
-                ),
-            (bool) preg_match('#^/htmx/debugging/tier/([a-z0-9_-]+)/logs$#i', $path, $m) && $method === 'GET'
-                => $this->executeProtected($request, 'view', false, static fn($req) => $ctrl->searchLogs($req, $m[1])),
-            (bool) preg_match('#^/htmx/debugging/tier/([a-z0-9_-]+)$#i', $path, $m) && $method === 'GET'
-                => $this->executeProtected($request, 'view', false, static fn($req) => $ctrl->switchTier($req, $m[1])),
-            default => null,
-        };
+        return $this->dispatchTierRouteTable(self::HTMX_TIER_ROUTES, $this->htmxController, $path, $request);
     }
 
     private function dispatchApi(string $path, ServerRequestInterface $request): ?ResponseInterface
@@ -196,38 +244,38 @@ final readonly class DebuggingRouteDispatcher implements ModuleRouteDispatcherIn
         }
 
         $ctrl = $this->apiController;
-        $method = strtoupper($request->getMethod());
+        if ($path === '/api/v1/debugging/tiers' && strtoupper($request->getMethod()) === 'GET') {
+            return $this->executeProtected($request, 'view', false, static fn($req) => $ctrl->listTiers($req));
+        }
 
-        return match (true) {
-            $path === '/api/v1/debugging/tiers' && $method === 'GET'
-                => $this->executeProtected($request, 'view', false, static fn($req) => $ctrl->listTiers($req)),
-            (bool) preg_match('#^/api/v1/debugging/tier/([a-z0-9_-]+)/level$#i', $path, $m) && $method === 'POST'
-                => $this->executeProtected(
+        return $this->dispatchTierRouteTable(self::API_TIER_ROUTES, $ctrl, $path, $request);
+    }
+
+    /**
+     * @param list<array{method: string, pattern: string, cap: string, csrf: bool, action: string}> $routes
+     */
+    private function dispatchTierRouteTable(
+        array $routes,
+        object $controller,
+        string $path,
+        ServerRequestInterface $request,
+    ): ?ResponseInterface {
+        $method = strtoupper($request->getMethod());
+        foreach ($routes as $route) {
+            if ($method === $route['method'] && preg_match($route['pattern'], $path, $m) === 1) {
+                $action = $route['action'];
+                $tierSlug = $m[1];
+
+                return $this->executeProtected(
                     $request,
-                    'change_level',
-                    true,
-                    static fn($req) => $ctrl->setLevel($req, $m[1])
-                ),
-            (bool) preg_match('#^/api/v1/debugging/tier/([a-z0-9_-]+)/logs/clear$#i', $path, $m) && $method === 'POST'
-                => $this->executeProtected(
-                    $request,
-                    'clear_logs',
-                    true,
-                    static fn($req) => $ctrl->clearLogs($req, $m[1])
-                ),
-            (bool) preg_match('#^/api/v1/debugging/tier/([a-z0-9_-]+)/logs/download$#i', $path, $m) && $method === 'GET'
-                => $this->executeProtected(
-                    $request,
-                    'download_logs',
-                    false,
-                    static fn($req) => $ctrl->downloadLog($req, $m[1])
-                ),
-            (bool) preg_match('#^/api/v1/debugging/tier/([a-z0-9_-]+)/logs$#i', $path, $m) && $method === 'GET'
-                => $this->executeProtected($request, 'view', false, static fn($req) => $ctrl->getLogs($req, $m[1])),
-            (bool) preg_match('#^/api/v1/debugging/tier/([a-z0-9_-]+)$#i', $path, $m) && $method === 'GET'
-                => $this->executeProtected($request, 'view', false, static fn($req) => $ctrl->getTier($req, $m[1])),
-            default => null,
-        };
+                    $route['cap'],
+                    $route['csrf'],
+                    static fn(ServerRequestInterface $req): ResponseInterface => $controller->{$action}($req, $tierSlug)
+                );
+            }
+        }
+
+        return null;
     }
 
     /**

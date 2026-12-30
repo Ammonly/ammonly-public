@@ -133,7 +133,7 @@
             .then(async (res) => {
                 const data = await res.json();
                 if (!res.ok) {
-                    throw new Error(data.message || data.error || "Failed to upload files.");
+                    throw new Error(globalThis.AmmonlyApiClient.extractError(data, "Failed to upload files."));
                 }
                 return data;
             })

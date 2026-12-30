@@ -8,34 +8,29 @@ namespace App\Modules\Workspace\Accounting\Invoices\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use DateTimeImmutable;
+use Exception;
 use App\Core\Api\Application\Security\BusinessRecordStateLockGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\PrefixGeneratorService;
-use App\Core\Engine\Domain\Exception\PermissionDeniedException;
-use App\Core\Engine\Domain\Exception\RecordNotFoundException;
-use App\Core\Engine\Domain\Model\FieldMetadata;
-use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Exception\{PermissionDeniedException, RecordNotFoundException};
+use App\Core\Engine\Domain\Model\{FieldMetadata, PermissionContext};
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Modules\Workspace\Accounting\InvoicePayments\Application\Service\InvoicePaymentSettlementService;
 use App\Modules\Workspace\Accounting\Invoices\Application\Security\InvoiceRecordAuthorizationGuard;
-use App\Modules\Workspace\Accounting\Invoices\Domain\Enum\CalculationBasis;
-use App\Modules\Workspace\Accounting\Invoices\Domain\Enum\InvoiceKind;
-use App\Modules\Workspace\Accounting\Invoices\Domain\Enum\InvoiceStatus;
-use App\Modules\Workspace\Accounting\Invoices\Domain\Enum\MarginProcedure;
+use App\Modules\Workspace\Accounting\Invoices\Domain\Enum\{
+    CalculationBasis, InvoiceKind, InvoiceStatus, MarginProcedure
+};
 use App\Modules\Workspace\Accounting\Invoices\Domain\Event\InvoiceIssuedEvent;
 use App\Modules\Workspace\Accounting\Invoices\Domain\Exception\InvoiceDomainException;
 use App\Modules\Workspace\Accounting\Invoices\Domain\Policy\ImmutableInvoiceGuard;
 use App\Modules\Workspace\Accounting\Invoices\Domain\Repository\InvoicePersistenceRepositoryInterface;
-use App\Modules\Workspace\Accounting\Invoices\Domain\Service\AdvanceOrderAllocationCalculator;
-use App\Modules\Workspace\Accounting\Invoices\Domain\Service\CorrectionComparisonCalculator;
-use App\Modules\Workspace\Accounting\Invoices\Domain\Service\InvoiceTaxSummaryCalculator;
-use App\Modules\Workspace\Accounting\Invoices\Domain\ValueObject\InvoiceLineCalculationInput;
-use App\Modules\Workspace\Accounting\Invoices\Domain\ValueObject\InvoiceTaxSummaryResult;
+use App\Modules\Workspace\Accounting\Invoices\Domain\Service\{
+    AdvanceOrderAllocationCalculator, CorrectionComparisonCalculator, InvoiceTaxSummaryCalculator
+};
+use App\Modules\Workspace\Accounting\Invoices\Domain\ValueObject\{InvoiceLineCalculationInput, InvoiceTaxSummaryResult};
 use App\Modules\Workspace\Accounting\Invoices\Infrastructure\Repository\SqlInvoicePersistenceRepository;
-use Brick\Math\BigDecimal;
-use Brick\Math\RoundingMode;
-use DateTimeImmutable;
-use Exception;
+use Brick\Math\{BigDecimal, RoundingMode};
 use Psr\EventDispatcher\EventDispatcherInterface;
 
 /**

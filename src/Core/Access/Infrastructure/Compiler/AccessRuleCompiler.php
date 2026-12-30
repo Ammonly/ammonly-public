@@ -8,6 +8,11 @@ namespace App\Core\Access\Infrastructure\Compiler;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Exception;
+use Generator;
+use InvalidArgumentException;
+use PDO;
+use PDOStatement;
 use App\Core\Access\Domain\Model\AccessRule;
 use App\Core\Access\Infrastructure\Repository\AccessRuleEntityHydrator;
 use App\Core\Database\Security\SqlIdentifierValidator;
@@ -15,11 +20,6 @@ use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
-use Exception;
-use Generator;
-use InvalidArgumentException;
-use PDO;
-use PDOStatement;
 
 /**
  * Compiles access rules into materialized ownership lookup tables using bounded streaming chunks,

@@ -8,10 +8,10 @@ namespace App\Core\Sync\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use PDO;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Domain\Repository\SyncIdentityMapRepositoryInterface;
 use App\Core\Tier\Domain\Model\AppTier;
-use PDO;
 
 /**
  * Cross-tier SQL persistence adapter synchronizing unified CMS customer tickets, returns,

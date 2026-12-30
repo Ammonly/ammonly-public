@@ -92,14 +92,14 @@ final readonly class RecordTimelineEntryFormatter
             $badgeColor = 'danger';
         }
 
-        $isCall = in_array(strtolower($eventType), ['call', 'phone'], true);
+        $customIcon = TimelinePicklistIconResolver::normalizeTimelineIcon((string) ($row['_type_icon'] ?? ''));
 
         return [
             'id'                   => 'calendar:' . $id,
             'raw_id'               => $id,
             'type'                 => 'calendar',
-            'sub_type'             => $isCall ? 'call' : '',
-            'icon'                 => $this->resolveCalendarIcon($eventType, $done),
+            'sub_type'             => '',
+            'icon'                 => $customIcon !== '' ? $customIcon : $this->resolveCalendarIcon($eventType),
             'badge_color'          => $badgeColor,
             'title'                => trim((string) ($row['subject'] ?? '')) ?: 'Activity',
             'summary'              => trim($eventType . ' · ' . $status),
@@ -177,12 +177,14 @@ final readonly class RecordTimelineEntryFormatter
         $dt = trim((string) ($row['dt'] ?? $row['created_at'] ?? ''));
         $created = trim((string) ($row['created_at'] ?? $dt));
         $authorId = (int) ($row['created_by'] ?? $row['owner'] ?? 0);
+        $customIcon = TimelinePicklistIconResolver::normalizeTimelineIcon((string) ($row['_type_icon'] ?? ''));
+        $defaultIcon = $direction === 'outbound' ? 'bi-envelope-arrow-up' : 'bi-envelope-arrow-down';
 
         return [
             'id'                   => 'email:' . $id,
             'raw_id'               => $id,
             'type'                 => 'email',
-            'icon'                 => $direction === 'outbound' ? 'bi-send-check-fill' : 'bi-envelope-paper-fill',
+            'icon'                 => $customIcon !== '' ? $customIcon : $defaultIcon,
             'badge_color'          => 'azure',
             'title'                => trim((string) ($row['subject'] ?? '')) ?: 'Email Message',
             'summary'              => $fromEmail,
@@ -221,6 +223,7 @@ final readonly class RecordTimelineEntryFormatter
         $version = trim((string) ($row['current_version'] ?? ''));
         $docType = trim((string) ($row['document_type'] ?? ''));
         $docStatus = trim((string) ($row['document_status'] ?? ''));
+        $linkUrl = trim((string) ($row['link_url'] ?? ''));
         $expiryDate = substr(trim((string) ($row['expiry_date'] ?? '')), 0, 10);
         $plainDesc = $this->extractPlainText((string) ($row['description'] ?? ''), self::PREVIEW_MAX_CHARS);
         $verBadge = $version !== '' ? ('v' . ltrim($version, 'vV')) : '';
@@ -228,12 +231,15 @@ final readonly class RecordTimelineEntryFormatter
         $updated = trim((string) ($row['updated_at'] ?? ''));
         $occurred = $created !== '' ? $created : $updated;
         $authorId = (int) ($row['created_by'] ?? $row['owner'] ?? 0);
+        $customIcon = TimelinePicklistIconResolver::normalizeTimelineIcon((string) ($row['_type_icon'] ?? ''));
 
         return [
             'id'                   => 'document:' . $id,
             'raw_id'               => $id,
             'type'                 => 'document',
-            'icon'                 => $this->resolveDocumentIcon($ext),
+            'icon'                 => $customIcon !== ''
+                ? $customIcon
+                : $this->resolveDocumentFallbackIcon($docType, $ext),
             'badge_color'          => 'purple',
             'title'                => trim((string) ($row['document_name'] ?? '')) ?: ('Document #' . $id),
             'summary'              => implode(' · ', array_values(array_filter([$ext, $verBadge, $docStatus]))),
@@ -241,6 +247,7 @@ final readonly class RecordTimelineEntryFormatter
             'doc_version'          => $version,
             'doc_type'             => $docType,
             'doc_status'           => $docStatus,
+            'link_url'             => $linkUrl,
             'expiry_date'          => $expiryDate !== '0000-00-00' ? $expiryDate : '',
             'snippet'              => $this->truncateText($plainDesc, self::SNIPPET_MAX_CHARS),
             'preview_body'         => $plainDesc,
@@ -326,16 +333,25 @@ final readonly class RecordTimelineEntryFormatter
         return substr($s, 0, 10) === substr($e, 0, 10) ? ($s . ' – ' . substr($e, 11, 5)) : ($s . ' – ' . $e);
     }
 
-    private function resolveCalendarIcon(string $eventType, bool $done): string
+    private function resolveCalendarIcon(string $eventType): string
     {
-        if ($done) {
-            return 'bi-check2-circle';
-        }
-
         return match (strtolower($eventType)) {
-            'call', 'phone' => 'bi-telephone-outbound-fill',
-            'meeting'       => 'bi-people-fill',
-            default         => 'bi-calendar-event-fill',
+            'call', 'phone' => 'bi-telephone',
+            'meeting'       => 'bi-people',
+            'task'          => 'bi-check2-square',
+            'presentation'  => 'bi-display',
+            'review'        => 'bi-clipboard-check',
+            default         => 'bi-calendar-event',
+        };
+    }
+
+    private function resolveDocumentFallbackIcon(string $docType, string $ext): string
+    {
+        return match (strtolower($docType)) {
+            'internal' => 'bi-file-earmark-lock',
+            'external' => 'bi-file-earmark-arrow-up',
+            'link'     => 'bi-link-45deg',
+            default    => $this->resolveDocumentIcon($ext),
         };
     }
 

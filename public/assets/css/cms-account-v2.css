@@ -8,6 +8,7 @@
 
 /* 1. Mobile Horizontal Scrollable Account Pill Tabs (< 992px) */
 .shop-account-mobile-tabs {
+    position: relative;
     margin-inline: calc(var(--shop-space-1) * -1);
 }
 
@@ -15,11 +16,20 @@
     display: flex;
     align-items: center;
     gap: var(--shop-space-2);
-    padding: var(--shop-space-1);
+    padding: var(--shop-space-1) var(--shop-space-4) var(--shop-space-1) var(--shop-space-1);
+    scroll-padding-inline: var(--shop-space-4);
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scroll-snap-type: x proximity;
     scrollbar-width: thin;
+    -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 1.75rem), transparent 100%);
+    mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 1.75rem), transparent 100%);
+}
+
+@media (max-width: 575.98px) {
+    main nav[aria-label="breadcrumb"]:has(a[href*="/account"]) {
+        display: none;
+    }
 }
 
 .shop-account-pill {

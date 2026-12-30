@@ -1,0 +1,59 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% if is_shop|default(false) %}
+    <div class="d-inline-flex align-items-center gap-1 ammonly-plugin-a11y-controls ammonly-plugin-a11y-shop">
+        <button type="button"
+                class="shop-action-pill shop-theme-toggle"
+                id="btn-shop-theme-toggle"
+                data-shop-theme-toggle="1"
+                aria-pressed="{{ is_dark|default(false) ? 'true' : 'false' }}"
+                title="{{ mode_label|default('Toggle light or dark mode') }}"
+                aria-label="{{ mode_label|default('Toggle light or dark mode') }}">
+            <i class="bi {{ is_dark|default(false) ? 'bi-sun-fill' : 'bi-moon-stars-fill' }}" aria-hidden="true"></i>
+        </button>
+    </div>
+{% else %}
+    {% set btn_base = is_wcag|default(false) ? 'btn wcag-a11y-btn fw-bold' : 'auth-dock-btn' %}
+    {% set dec_cls = btn_base ~ (is_wcag ? '' : ' rounded-end-0 px-2') ~ (cur_font == 'small' ? ' is-active' : '') %}
+    {% set rst_cls = btn_base ~ (is_wcag ? '' : ' rounded-0 border-start-0 border-end-0 px-2')
+        ~ (cur_font == 'normal' ? ' is-active' : '') %}
+    {% set inc_cls = btn_base ~ (is_wcag ? '' : ' rounded-start-0 px-2') ~ (cur_font == 'large' ? ' is-active' : '') %}
+    <div class="d-inline-flex align-items-center gap-2 ammonly-plugin-a11y-controls">
+        <div class="btn-group auth-font-group" role="group" aria-label="{{ scale_label|default('Font size') }}">
+            <button type="button"
+                    class="{{ dec_cls }}"
+                    id="wcag-font-dec"
+                    title="{{ dec_label|default('Decrease font size') }}"
+                    aria-label="{{ dec_label|default('Decrease font size') }}">A-</button>
+            <button type="button"
+                    class="{{ rst_cls }}"
+                    id="wcag-font-reset"
+                    title="{{ reset_label|default('Reset font size') }}"
+                    aria-pressed="{{ cur_font == 'normal' ? 'true' : 'false' }}"
+                    aria-label="{{ reset_label|default('Reset font size') }}">A</button>
+            <button type="button"
+                    class="{{ inc_cls }}"
+                    id="wcag-font-inc"
+                    title="{{ inc_label|default('Increase font size') }}"
+                    aria-label="{{ inc_label|default('Increase font size') }}">A+</button>
+        </div>
+        {% if is_wcag|default(false) %}
+            <button type="button"
+                    class="btn wcag-a11y-btn fw-bold d-inline-flex align-items-center gap-1"
+                    id="wcag-contrast-toggle"
+                    title="{{ mode_label|default('Toggle high contrast') }}"
+                    aria-pressed="{{ is_dark|default(false) ? 'true' : 'false' }}"
+                    aria-label="{{ mode_label|default('Toggle high contrast') }}">
+                <i class="bi bi-circle-half" aria-hidden="true"></i>
+                <span>{{ mode_label|default('Toggle high contrast') }}</span>
+            </button>
+        {% else %}
+            <button type="button"
+                    class="auth-dock-btn"
+                    id="btn-auth-theme-toggle"
+                    title="{{ mode_label|default('Toggle light or dark mode') }}"
+                    aria-label="{{ mode_label|default('Toggle light or dark mode') }}">
+                <i class="bi bi-moon-stars-fill" aria-hidden="true"></i>
+            </button>
+        {% endif %}
+    </div>
+{% endif %}

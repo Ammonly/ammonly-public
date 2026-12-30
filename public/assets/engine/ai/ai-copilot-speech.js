@@ -191,7 +191,8 @@
                 const prefix = baseText ? `${baseText.trimEnd()} ` : "";
                 cfg.onTranscript(`${prefix}${text}`, true);
             }
-            setMicVisual(micBtn, false, res.ok ? "" : String(res.json?.error || failMsg));
+            const errText = res.ok ? "" : globalThis.AmmonlyApiClient.extractError(res.json, failMsg);
+            setMicVisual(micBtn, false, errText);
         };
 
         const transcribeRecordedChunks = async (chunks, usedMime, micBtn, baseText) => {

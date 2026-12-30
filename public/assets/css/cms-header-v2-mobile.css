@@ -230,16 +230,17 @@
 @media (max-width: 991.98px) {
     :root {
         scroll-padding-top: calc(var(--shop-header-h, 4.5rem) + 3.75rem);
-        scroll-padding-bottom: calc(var(--shop-mobile-nav-h, 4rem) + env(safe-area-inset-bottom) + 1.25rem);
+        scroll-padding-bottom: calc(var(--shop-mobile-nav-h, 4rem) + env(safe-area-inset-bottom) + 1.5rem);
     }
-    body.shop-has-mobile-bottom-nav {
-        padding-bottom: calc(var(--shop-mobile-nav-h) + var(--shop-space-4) + env(safe-area-inset-bottom));
+    body.shop-has-mobile-bottom-nav,
+    body:has(.shop-mobile-bottom-nav) {
+        padding-bottom: calc(var(--shop-mobile-nav-h, 4rem) + var(--shop-space-7) + env(safe-area-inset-bottom));
     }
-    body.shop-has-mobile-bottom-nav #store-toast-container {
-        bottom: calc(var(--shop-mobile-nav-h) + var(--shop-space-3) + env(safe-area-inset-bottom));
+    body:is(.shop-has-mobile-bottom-nav, :has(.shop-mobile-bottom-nav)) #store-toast-container {
+        bottom: calc(var(--shop-mobile-nav-h, 4rem) + var(--shop-space-3) + env(safe-area-inset-bottom));
     }
-    body.shop-has-mobile-bottom-nav #shopCookieBanner.shop-cookie-banner {
-        bottom: calc(var(--shop-mobile-nav-h) + var(--shop-space-2) + env(safe-area-inset-bottom));
+    body:is(.shop-has-mobile-bottom-nav, :has(.shop-mobile-bottom-nav)) #shopCookieBanner.shop-cookie-banner {
+        bottom: calc(var(--shop-mobile-nav-h, 4rem) + var(--shop-space-2) + env(safe-area-inset-bottom));
     }
 }
 

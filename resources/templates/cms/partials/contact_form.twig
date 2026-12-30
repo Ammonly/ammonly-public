@@ -6,6 +6,7 @@
   @var string|null ticket_ref Generated ticket reference number (e.g. INQ-00012).
   @var string|null error_msg Validation error message on HTTP 422.
   @var array form_data Submitted field values for sticky error recovery.
+  @var array<string, mixed>|null pow_challenge Optional stateless Proof-of-Work challenge payload.
 #}
 {% set cf_base = base_path ?? shop_base ?? '/cms' %}
 {% set sf_cfg = storefront_config|default({}) %}
@@ -13,6 +14,7 @@
 {% set privacy_href = sf_cfg.privacy_url|default(priv_fb)|safe_storefront_url(priv_fb) %}
 {% set submit_url = cf_base ~ '/contact/submit' %}
 {% set fd = form_data|default({}) %}
+{% set eff_pow = (pow_challenge is defined and pow_challenge is iterable) ? pow_challenge : shop_pow_challenge() %}
 <section class="shop-contact-plugin shop-surface-card p-4 rounded-4 my-4"
          aria-labelledby="shop-contact-form-heading">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 pb-3 border-bottom">
@@ -67,8 +69,12 @@
               hx-post="{{ submit_url|e('html_attr') }}"
               hx-target="closest .shop-contact-plugin"
               hx-swap="outerHTML"
-              data-shop-htmx-form>
+              data-shop-htmx-form
+              {% if eff_pow is iterable %}
+              data-pow-challenge="{{ eff_pow|json_encode(15)|e('html_attr') }}"
+              {% endif %}>
             {{ csrf_field() }}
+            <input type="hidden" name="pow_payload" value="">
             <div class="d-none" aria-hidden="true">
                 <input type="text" name="website" value="" tabindex="-1" autocomplete="off">
             </div>

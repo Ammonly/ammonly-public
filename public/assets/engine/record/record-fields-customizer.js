@@ -13,6 +13,10 @@
     });
     const delReqHeaders = () => ({ Accept: "application/json", "X-CSRF-Token": csrfHeader() });
 
+    function resolveScopedTier(el) {
+        const ws = el?.closest?.('[data-r360-workspace="1"]');
+        return String(el?.dataset?.tier || ws?.dataset?.tier || document.body?.dataset?.managedTier || "").trim();
+    }
     function prefixPath(rawPath, el) {
         let scoped = String(el?.dataset?.basePath || "").trim();
         while (scoped.endsWith("/")) scoped = scoped.slice(0, -1);
@@ -320,12 +324,13 @@
         const mod = encodeURIComponent(drawer.dataset?.module || "");
         const slug = encodeURIComponent(drawer.dataset?.viewSlug || "summary_360");
         const ctxMode = drawer.dataset?.viewContext || "detail";
+        const tier = resolveScopedTier(drawer), tierOpt = tier ? { tier } : {};
         const endpoint = prefixPath(`/api/v1/engine/${mod}/record-views/${slug}/preferences`, drawer);
         drawer.querySelector?.('[data-fld-cust-role="save"]')?.addEventListener("click", async () => {
             if (!mod) return;
             const payload = collectFieldsPayload(drawer);
             const ok = await sendPreferenceRequest(drawer, endpoint, {
-                method: "PUT", headers: jsonReqHeaders(), body: JSON.stringify(payload),
+                method: "PUT", headers: jsonReqHeaders(), ...tierOpt, body: JSON.stringify(payload),
             }, "r360_fields_saved", "r360_fields_save_error");
             if (!ok) return;
             const liveApplied = ctxMode === "create"
@@ -335,7 +340,7 @@
         drawer.querySelector?.('[data-fld-cust-role="reset"]')?.addEventListener("click", async () => {
             if (!mod) return;
             const ok = await sendPreferenceRequest(drawer, `${endpoint}?scope=fields`, {
-                method: "DELETE", headers: delReqHeaders(),
+                method: "DELETE", headers: delReqHeaders(), ...tierOpt,
             }, "r360_fields_reset", "r360_fields_save_error");
             if (!ok) return;
             if (ctxMode === "create") {

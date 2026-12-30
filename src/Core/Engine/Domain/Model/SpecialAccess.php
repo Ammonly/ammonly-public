@@ -46,6 +46,8 @@ final class SpecialAccess
      *
      * @param int $status Status code to validate.
      * @return bool True if valid special access code.
+     *
+     * @phpstan-pure
      */
     public static function isValid(int $status): bool
     {
@@ -62,6 +64,8 @@ final class SpecialAccess
      *
      * @param int $status Status integer code.
      * @return string Label descriptor.
+     *
+     * @phpstan-pure
      */
     public static function getLabel(int $status): string
     {
@@ -79,6 +83,8 @@ final class SpecialAccess
      *
      * @param int $status Status integer code.
      * @return string Bootstrap icon CSS class.
+     *
+     * @phpstan-pure
      */
     public static function getIcon(int $status): string
     {
@@ -96,6 +102,8 @@ final class SpecialAccess
      *
      * @param int $status Status integer code.
      * @return string Bootstrap color class prefix.
+     *
+     * @phpstan-pure
      */
     public static function getBadgeColor(int $status): string
     {
@@ -112,6 +120,8 @@ final class SpecialAccess
      * Returns all valid special access status codes.
      *
      * @return list<int> List of status codes.
+     *
+     * @phpstan-pure
      */
     public static function all(): array
     {

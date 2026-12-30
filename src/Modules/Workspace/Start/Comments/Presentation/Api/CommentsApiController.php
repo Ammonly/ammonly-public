@@ -10,16 +10,15 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\DatabaseErrorSanitizer;
 use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
-use App\Core\Engine\{Application\Security\PermissionGuard, Domain\Model\PermissionContext};
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Search\Application\Service\GlobalSearchServiceInterface;
 use App\Modules\Workspace\Start\Comments\Application\DTO\CreateCommentDto;
-use App\Modules\Workspace\Start\Comments\Application\Service\{
-    CommentAccessAndAuthorService,
-    CommentMentionsQueryService,
-    CommentMentionsQueryServiceInterface,
-    CommentService,
-    CommentServiceInterface,
-};
+use App\Modules\Workspace\Start\Comments\Application\Service\CommentAccessAndAuthorService;
+use App\Modules\Workspace\Start\Comments\Application\Service\CommentMentionsQueryService;
+use App\Modules\Workspace\Start\Comments\Application\Service\CommentMentionsQueryServiceInterface;
+use App\Modules\Workspace\Start\Comments\Application\Service\CommentService;
+use App\Modules\Workspace\Start\Comments\Application\Service\CommentServiceInterface;
 use App\Modules\Workspace\Start\Comments\Domain\Model\CommentFilterScope;
 use App\Shared\Infrastructure\{Http\ApiResponseTrait, Validation\RequestValidationService};
 use Exception;

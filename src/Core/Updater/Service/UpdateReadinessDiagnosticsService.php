@@ -335,9 +335,7 @@ final readonly class UpdateReadinessDiagnosticsService
 
     private function formatBytes(int $bytes): string
     {
-        return $bytes >= 1_073_741_824
-            ? round($bytes / 1_073_741_824, 1) . ' GiB'
-            : round($bytes / 1_048_576, 1) . ' MiB';
+        return \App\Shared\Utils\ScalarNormalizer::formatBinaryBytes($bytes, true);
     }
 
     /**

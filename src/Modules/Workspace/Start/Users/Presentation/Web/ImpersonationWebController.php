@@ -48,7 +48,7 @@ final readonly class ImpersonationWebController
         private ResponseFactoryInterface         $responseFactory,
         private ?TwigEnvironment                 $twig = null,
         private ?InstanceContextManagerInterface $instanceContextManager = null,
-        string                                   $appProfile = 'panel',
+        private string                           $appProfile = 'panel',
         ?SecurityAuditLoggerInterface            $securityAuditLogger = null,
         ?ImpersonationSessionManager             $sessionManager = null,
         ?ImpersonationPanelService               $panelService = null,
@@ -108,7 +108,7 @@ final readonly class ImpersonationWebController
         $this->sessionManager->switchSessionIdentity($currentUserSession, $targetUser, $targetContext, $request);
         $this->rotateCsrfToken();
 
-        return $this->createRedirect(self::ROUTE_DASHBOARD);
+        return $this->createRedirect($this->resolveDashboardRedirectUrl($request));
     }
 
     private function validateImpersonateInput(
@@ -141,9 +141,23 @@ final readonly class ImpersonationWebController
             return $targetContext;
         }
 
+        $activeTier = $request->getAttribute('active_tier')
+            ?? $request->getAttribute('app_tier')
+            ?? $request->getAttribute('tier');
+        $resolvedAttr = match (true) {
+            $activeTier instanceof AppTier => $activeTier->value,
+            is_string($activeTier) => trim($activeTier),
+            default => '',
+        };
+        if ($resolvedAttr !== '') {
+            return $resolvedAttr;
+        }
+
+        $fallbackTier = AppTier::tryFromProfile($this->appProfile)->value ?? 'panel';
+
         return ($this->instanceContextManager !== null && $this->instanceContextManager->isRemote())
             ? 'workspace'
-            : 'panel';
+            : $fallbackTier;
     }
 
     /**
@@ -155,7 +169,24 @@ final readonly class ImpersonationWebController
             $this->rotateCsrfToken();
         }
 
-        return $this->createRedirect(self::ROUTE_DASHBOARD);
+        return $this->createRedirect($this->resolveDashboardRedirectUrl($request));
+    }
+
+    private function resolveDashboardRedirectUrl(ServerRequestInterface $request): string
+    {
+        $baseAttr = $request->getAttribute('base_path');
+        if (is_string($baseAttr) && trim($baseAttr) !== '') {
+            return rtrim(trim($baseAttr), '/') . self::ROUTE_DASHBOARD;
+        }
+        $uriPath = $request->getUri()->getPath();
+        foreach (AppTier::cases() as $tier) {
+            $prefix = '/' . $tier->folderName();
+            if (str_starts_with($uriPath, $prefix . '/')) {
+                return $prefix . self::ROUTE_DASHBOARD;
+            }
+        }
+
+        return self::ROUTE_DASHBOARD;
     }
 
     private function rotateCsrfToken(): void

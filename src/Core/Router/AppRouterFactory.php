@@ -136,8 +136,10 @@ final class AppRouterFactory implements ResettableCacheInterface
     private static function resolveDispatchCacheKey(string $routesDir, string $tierSlug): string
     {
         if (!isset(self::$routeSignatureByTier[$tierSlug])) {
+            $coreRoot = dirname($routesDir, 2);
             $trackedFiles = [
                 ...(glob($routesDir . '/routes*.php') ?: []),
+                ...ExtensionConfigFileLocator::collectCoreConfigFiles($coreRoot, 'routes.php'),
                 ...ExtensionConfigFileLocator::collectExtensionFiles(
                     TierRegistry::getRootDir(),
                     $tierSlug,

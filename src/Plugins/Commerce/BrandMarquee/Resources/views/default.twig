@@ -1,0 +1,22 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+<section class="shop-brand-marquee shop-brand-marquee--{{ variant }}">
+    {% if title != '' %}
+        <h3 class="shop-widget-title">{{ title }}</h3>
+    {% endif %}
+    <div class="{{ variant == 'grid' ? 'shop-brand-marquee__grid' : 'shop-brand-marquee__scroller' }}">
+        {% for b in brands %}
+            <a href="{{ b.href }}" class="shop-card shop-brand-tile">
+                {% if b.logo_url != '' %}
+                    <img src="{{ b.logo_url }}"
+                         alt="{{ b.name }}"
+                         width="140"
+                         height="48"
+                         loading="lazy"
+                         class="shop-brand-tile__logo">
+                {% else %}
+                    <span class="shop-brand-tile__name">{{ b.name }}</span>
+                {% endif %}
+            </a>
+        {% endfor %}
+    </div>
+</section>

@@ -1,0 +1,102 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% macro render_nodes(nodes) %}
+    {% import _self as tree_macros %}
+    {% for cat in nodes|default([]) %}
+        {% set is_act = cat.is_active|default(false) %}
+        {% set link_cls = 'shop-cat-tree__link' ~ (is_act ? ' is-active fw-semibold' : '') %}
+        {% set sub_cats = cat.children|default([]) %}
+        {% set arts = cat.articles|default([]) %}
+        {% set has_nested = (sub_cats is not empty) or (arts is not empty) %}
+        <li class="shop-cat-tree__item">
+            {% if has_nested %}
+                <details class="shop-cat-tree__details"{{ cat.is_open|default(false) ? ' open' : '' }}>
+                    <summary class="shop-cat-tree__summary">
+                        <a href="{{ cat.url|default('') }}"
+                           class="{{ link_cls }}"{{ is_act ? ' aria-current="page"' : '' }}>
+                            <span>
+                                {%- if cat.icon_class|default('') != '' -%}
+                                    <i class="{{ cat.icon_class }} me-1.5" aria-hidden="true"></i>
+                                {%- endif -%}
+                                {{- cat.name|default('') -}}
+                            </span>
+                            {%- if cat.show_count|default(false) -%}
+                                <span class="shop-badge shop-badge--neutral tabular-nums">
+                                    {{- cat.count|default(0) -}}
+                                </span>
+                            {%- endif -%}
+                        </a>
+                    </summary>
+                    <ul class="shop-cat-tree__children">
+                        {{ tree_macros.render_nodes(sub_cats) }}
+                        {% for art in arts %}
+                            {% set art_act = art.is_active|default(false) %}
+                            {% set art_cls = 'shop-cat-tree__link shop-cat-tree__link--article'
+                                ~ (art_act ? ' is-active fw-semibold' : '') %}
+                            <li class="shop-cat-tree__article-item">
+                                <a href="{{ art.url|default('') }}"
+                                   class="{{ art_cls }}"{{ art_act ? ' aria-current="page"' : '' }}>
+                                    <span>{{ art.title|default('') }}</span>
+                                </a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </details>
+            {% else %}
+                <a href="{{ cat.url|default('') }}"
+                   class="{{ link_cls }}"{{ is_act ? ' aria-current="page"' : '' }}>
+                    <span>
+                        {%- if cat.icon_class|default('') != '' -%}
+                            <i class="{{ cat.icon_class }} me-1.5" aria-hidden="true"></i>
+                        {%- endif -%}
+                        {{- cat.name|default('') -}}
+                    </span>
+                    {%- if cat.show_count|default(false) -%}
+                        <span class="shop-badge shop-badge--neutral tabular-nums">{{ cat.count|default(0) }}</span>
+                    {%- endif -%}
+                </a>
+            {% endif %}
+        </li>
+    {% endfor %}
+{% endmacro %}
+{% import _self as tree_macros %}
+
+{% if variant|default('default') == 'tiles' %}
+    <section class="shop-cat-tiles">
+        {% if not wrapped_by_chrome|default(false) and title|default('') != '' %}
+            <h3 class="shop-widget-title">{{ title }}</h3>
+        {% endif %}
+        <div class="shop-cat-tiles__grid">
+            {% for cat in categories|default([]) %}
+                <a href="{{ cat.url|default('') }}" class="shop-card shop-cat-tile">
+                    <div class="shop-cat-tile__media">
+                        <img src="{{ cat.image_url|default('') }}"
+                             alt="{{ cat.name|default('') }}"
+                             width="320"
+                             height="200"
+                             loading="lazy"
+                             class="shop-cat-tile__img">
+                    </div>
+                    <div class="shop-cat-tile__body">
+                        <strong class="shop-cat-tile__name">{{ cat.name|default('') }}</strong>
+                        {%- if cat.show_count|default(false) -%}
+                            <span class="shop-badge shop-badge--neutral tabular-nums">{{ cat.count|default(0) }}</span>
+                        {%- endif -%}
+                    </div>
+                </a>
+            {% endfor %}
+        </div>
+    </section>
+{% elseif wrapped_by_chrome|default(false) %}
+    <ul class="shop-cat-tree shop-cat-tree--{{ variant|default('default') }}">
+        {{ tree_macros.render_nodes(categories) }}
+    </ul>
+{% else %}
+    <section class="shop-card shop-cat-tree-card">
+        {% if title|default('') != '' %}
+            <h3 class="shop-widget-title">{{ title }}</h3>
+        {% endif %}
+        <ul class="shop-cat-tree shop-cat-tree--{{ variant|default('default') }}">
+            {{ tree_macros.render_nodes(categories) }}
+        </ul>
+    </section>
+{% endif %}

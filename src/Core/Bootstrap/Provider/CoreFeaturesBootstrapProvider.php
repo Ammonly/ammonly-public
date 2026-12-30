@@ -9,52 +9,68 @@ namespace App\Core\Bootstrap\Provider;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator;
-use App\Core\Engine\Application\Security\{ModuleAccessAuthorizer, PermissionContextFactory};
+use App\Core\Engine\Application\Security\ModuleAccessAuthorizer;
+use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Service\UniversalCrudService;
 use App\Core\Engine\Infrastructure\Repository\SqlRecordCoOwnerRepository;
 use App\Core\Security\Encryption\AesGcmEncryptionService;
 use App\Core\Storage\Application\Service\TierFileStorageService;
-use App\Core\Template\Application\Service\{
-    Enricher\TemplateCounterpartyEnricher, TemplateCompilerService, TemplateVariableResolver,
-};
-use App\Core\Tier\Application\Service\{AdminTierContextService, TierPrefixResolver};
+use App\Core\Template\Application\Service\Enricher\TemplateCounterpartyEnricher;
+use App\Core\Template\Application\Service\TemplateCompilerService;
+use App\Core\Template\Application\Service\TemplateVariableResolver;
+use App\Core\Tier\Application\Service\AdminTierContextService;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\Panel\Automation\Queue\Infrastructure\Repository\SqlQueueRepository;
 use App\Modules\Panel\Identity\Structure\Application\Service\OrganizationDomainService;
-use App\Modules\Panel\System\Pdf\Application\Service\{
-    DocumentVerificationService, PdfFilenameGenerator, PdfGeneratorService, PdfGeneratorServiceInterface,
-    PdfQueueApplicationService, PdfSignatureService, PdfTemplateApplicationService,
-};
+use App\Modules\Panel\System\Pdf\Application\Service\DocumentVerificationService;
+use App\Modules\Panel\System\Pdf\Application\Service\PdfFilenameGenerator;
+use App\Modules\Panel\System\Pdf\Application\Service\PdfGeneratorService;
+use App\Modules\Panel\System\Pdf\Application\Service\PdfGeneratorServiceInterface;
+use App\Modules\Panel\System\Pdf\Application\Service\PdfQueueApplicationService;
+use App\Modules\Panel\System\Pdf\Application\Service\PdfSignatureService;
+use App\Modules\Panel\System\Pdf\Application\Service\PdfTemplateApplicationService;
 use App\Modules\Panel\System\Pdf\Application\Task\ProcessPdfQueueTask;
 use App\Modules\Panel\System\Pdf\Domain\Repository\PdfTemplateRepositoryInterface;
 use App\Modules\Panel\System\Pdf\Infrastructure\Driver\ChromiumRendererDriver;
-use App\Modules\Panel\System\Pdf\Infrastructure\Repository\{
-    SqlDocumentVerificationRepository, SqlPdfQueueRepository, SqlPdfTemplateRepository,
-    SqlPdfTemplateVersionRepository,
-};
+use App\Modules\Panel\System\Pdf\Infrastructure\Repository\SqlDocumentVerificationRepository;
+use App\Modules\Panel\System\Pdf\Infrastructure\Repository\SqlPdfQueueRepository;
+use App\Modules\Panel\System\Pdf\Infrastructure\Repository\SqlPdfTemplateRepository;
+use App\Modules\Panel\System\Pdf\Infrastructure\Repository\SqlPdfTemplateVersionRepository;
 use App\Modules\Panel\System\Pdf\Presentation\Api\PdfApiController;
-use App\Modules\Panel\System\Pdf\Presentation\Htmx\{
-    PdfHtmxController, PdfQueueHtmxController, PdfSignatureHtmxController,
-};
-use App\Modules\Panel\System\Pdf\Presentation\Web\{DocumentVerificationWebController, PdfWebController};
-use App\Modules\Workspace\Desk\Emails\Application\Service\{
-    Association\EmailContextWorkspaceResolver, Auth\WebmailOAuth2TokenService, EmailContextAssociationService,
-    MailDateFormatService, MailHtmlSanitizer, MailTemplateBuilderService, Security\SmimeCryptoService,
-    WebmailAuthService, WebmailFolderService, WebmailSenderService, WebmailSyncService,
-};
+use App\Modules\Panel\System\Pdf\Presentation\Htmx\PdfHtmxController;
+use App\Modules\Panel\System\Pdf\Presentation\Htmx\PdfQueueHtmxController;
+use App\Modules\Panel\System\Pdf\Presentation\Htmx\PdfSignatureHtmxController;
+use App\Modules\Panel\System\Pdf\Presentation\Web\DocumentVerificationWebController;
+use App\Modules\Panel\System\Pdf\Presentation\Web\PdfWebController;
+use App\Modules\Workspace\Desk\Emails\Application\Service\Association\EmailContextWorkspaceResolver;
+use App\Modules\Workspace\Desk\Emails\Application\Service\Auth\WebmailOAuth2TokenService;
+use App\Modules\Workspace\Desk\Emails\Application\Service\EmailContextAssociationService;
+use App\Modules\Workspace\Desk\Emails\Application\Service\MailDateFormatService;
+use App\Modules\Workspace\Desk\Emails\Application\Service\MailHtmlSanitizer;
+use App\Modules\Workspace\Desk\Emails\Application\Service\MailTemplateBuilderService;
+use App\Modules\Workspace\Desk\Emails\Application\Service\Security\SmimeCryptoService;
+use App\Modules\Workspace\Desk\Emails\Application\Service\WebmailAuthService;
+use App\Modules\Workspace\Desk\Emails\Application\Service\WebmailFolderService;
+use App\Modules\Workspace\Desk\Emails\Application\Service\WebmailSenderService;
+use App\Modules\Workspace\Desk\Emails\Application\Service\WebmailSyncService;
 use App\Modules\Workspace\Desk\Emails\Config\WebmailPresentationBootstrapFactory;
 use App\Modules\Workspace\Desk\Emails\Infrastructure\Protocol\MailProtocolDriverRegistry;
-use App\Modules\Workspace\Desk\Emails\Infrastructure\Repository\{SqlMailRepository, SqlMailTemplateRepository};
-use App\Modules\Workspace\Desk\Emails\Presentation\Api\{WebmailApiController, WebmailEventsApiController};
+use App\Modules\Workspace\Desk\Emails\Infrastructure\Repository\SqlMailRepository;
+use App\Modules\Workspace\Desk\Emails\Infrastructure\Repository\SqlMailTemplateRepository;
+use App\Modules\Workspace\Desk\Emails\Presentation\Api\WebmailApiController;
+use App\Modules\Workspace\Desk\Emails\Presentation\Api\WebmailEventsApiController;
 use App\Modules\Workspace\Desk\Emails\Presentation\Htmx\WebmailHtmxController;
-use App\Modules\Workspace\Desk\Emails\Presentation\Web\{MailTemplateWebController, WebmailWebController};
-use App\Modules\Workspace\Desk\Maps\Application\Service\{
-    IpGeolocationService, MapGeocodingService, MapModalApplicationService, MapRoutingService,
-};
+use App\Modules\Workspace\Desk\Emails\Presentation\Web\MailTemplateWebController;
+use App\Modules\Workspace\Desk\Emails\Presentation\Web\WebmailWebController;
+use App\Modules\Workspace\Desk\Maps\Application\Service\IpGeolocationService;
+use App\Modules\Workspace\Desk\Maps\Application\Service\MapGeocodingService;
+use App\Modules\Workspace\Desk\Maps\Application\Service\MapModalApplicationService;
+use App\Modules\Workspace\Desk\Maps\Application\Service\MapRoutingService;
 use App\Modules\Workspace\Desk\Maps\Infrastructure\Client\AmmonlyMapApiClient;
 use App\Modules\Workspace\Desk\Maps\Infrastructure\GeoIp\MaxMindMmdbReader;
-use App\Modules\Workspace\Desk\Maps\Infrastructure\Provider\{
-    AmmonlyLocalMapProvider, MapTilerMapProvider, SmartMapLoadBalancer,
-};
+use App\Modules\Workspace\Desk\Maps\Infrastructure\Provider\AmmonlyLocalMapProvider;
+use App\Modules\Workspace\Desk\Maps\Infrastructure\Provider\MapTilerMapProvider;
+use App\Modules\Workspace\Desk\Maps\Infrastructure\Provider\SmartMapLoadBalancer;
 use App\Modules\Workspace\Desk\Maps\Infrastructure\Repository\SqlMapRecordRepository;
 use App\Modules\Workspace\Desk\Maps\Presentation\Api\MapApiController;
 use App\Modules\Workspace\Desk\Maps\Presentation\Htmx\MapHtmxController;

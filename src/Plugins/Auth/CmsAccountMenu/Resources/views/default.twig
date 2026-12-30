@@ -1,0 +1,10 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+<a href="/cms/login"
+   class="shop-action-pill d-inline-flex align-items-center gap-2 text-decoration-none ammonly-plugin-shop-account"
+   title="{{ account_label|default('Customer account menu') }}"
+   aria-label="{{ account_label|default('Customer account menu') }}">
+    <i class="bi bi-person-circle fs-5" aria-hidden="true"></i>
+    {%- if variant|default('default') != 'icon_only' -%}
+        <span class="d-none d-md-inline">Account</span>
+    {%- endif -%}
+</a>

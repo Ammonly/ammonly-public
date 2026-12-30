@@ -321,7 +321,7 @@
                 fetchDate?.();
             } else {
                 const json = await res.json();
-                notifyToast?.("danger", json.error || __t("Failed to delete record"));
+                notifyToast?.("danger", globalThis.AmmonlyApiClient.extractError(json, __t("Failed to delete record")));
             }
         } catch {
             notifyToast?.("danger", __t("Network error while deleting"));

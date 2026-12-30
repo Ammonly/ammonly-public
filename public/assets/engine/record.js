@@ -120,7 +120,7 @@
             const json = await res.json();
             (globalThis.AmmonlyUtils?.showToast || globalThis.showToast)?.(
                 'danger',
-                json.error || __t("Failed to delete record")
+                globalThis.AmmonlyApiClient.extractError(json, __t("Failed to delete record"))
             );
             confirmDeleteBtn.disabled = false;
         } catch (err) {

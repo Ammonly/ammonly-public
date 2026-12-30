@@ -16,8 +16,8 @@
     : 'btn-icon p-0 border-0 bg-transparent rounded-circle' %}
 <span class="ammonly-status-group--account ammonly-plugin-user-profile d-inline-flex align-items-center gap-1">
     <button type="button"
-            class="btn btn-sm btn-warning text-dark fw-bold rounded-pill px-2 py-0.5 d-none"
-            id="btn-bext-topbar-pending"
+            class="btn btn-sm btn-warning text-dark fw-bold rounded-pill px-2 py-0.5 d-none js-bext-topbar-pending"
+            id="btn-bext-launcher-pending"
             data-bs-toggle="modal"
             data-bs-target="#modal-browser-extension-import"
             title="{{ 'bext_open_import_modal'|trans('app')
@@ -25,7 +25,7 @@
             aria-label="{{ 'bext_open_import_modal'|trans('app')
                 |default('Review pending contacts from browser extension')|e('html_attr') }}">
         <i class="bi bi-puzzle-fill me-1" aria-hidden="true"></i>
-        <span id="bext-topbar-pending-count">0</span>
+        <span id="bext-launcher-pending-count" class="js-bext-topbar-pending-count">0</span>
     </button>
     <button type="button"
             class="btn {{ btn_cls }} topbar-profiles-btn"

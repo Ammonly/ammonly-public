@@ -93,7 +93,10 @@
                 .then(async (resp) => {
                     const json = await resp.json();
                     if (!resp.ok || json.success === false) {
-                        const msg = json.error || json.message || __t("Tag has been blocked by the administrator.");
+                        const msg = globalThis.AmmonlyApiClient.extractError(
+                            json,
+                            __t("Tag has been blocked by the administrator.")
+                        );
                         notify("danger", msg);
                         callback();
                         return;

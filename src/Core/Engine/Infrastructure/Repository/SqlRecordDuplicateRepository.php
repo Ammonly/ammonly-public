@@ -8,16 +8,14 @@ namespace App\Core\Engine\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Service\TierRegistry;
-use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
-use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
-use App\Core\Engine\Domain\Model\FieldMetadata;
-use App\Core\Engine\Domain\Model\UiTypeId;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\Tier\Application\Service\TierPrefixResolver;
 use PDO;
 use PDOException;
+use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\{CoOwnerSnapshotColumn, RecordSecurityRowReader};
+use App\Core\Engine\Domain\Model\{FieldMetadata, UiTypeId};
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Service\TierRegistry;
 
 /**
  * Infrastructure SQL repository executing duplicate-detection read queries strictly within the active tier.

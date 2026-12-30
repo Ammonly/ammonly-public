@@ -1,0 +1,40 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+<section class="ammonly-hero shop-hero-bento"
+         id="{{ hero_id|default('ammonlyHero') }}"
+         data-hero-variant="bento_mosaic">
+    <div class="container-xl">
+        <div class="shop-bento-hero-grid">
+            <div class="shop-bento-tile shop-bento-tile--main">
+                <h1 class="hero-title shop-bento-headline">
+                    {{- slide.title_lead|default('') }}
+                    <span class="shop-hero-accent">{{ slide.title_accent|default('') }}</span>
+                </h1>
+                <p class="hero-subtitle shop-bento-subtitle">{{ slide.subtitle|default('') }}</p>
+                <div class="hero-actions">
+                    {% if slide.primary_label|default('') != '' %}
+                        <a href="{{ slide.primary_url|default('#') }}" class="shop-btn shop-btn--primary">
+                            <span>{{ slide.primary_label }}</span>
+                        </a>
+                    {% endif %}
+                    {% if slide.secondary_label|default('') != '' %}
+                        <a href="{{ slide.secondary_url|default('#') }}" class="shop-btn shop-btn--ghost">
+                            <span>{{ slide.secondary_label }}</span>
+                        </a>
+                    {% endif %}
+                </div>
+                {% if categories|default([]) is not empty %}
+                    <div class="shop-bento-cat-row">
+                        {% for cat in categories %}
+                            <a href="{{ cat.href }}" class="shop-bento-cat-chip">
+                                <span>{{ cat.categoryName }}</span>
+                            </a>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </div>
+            <div class="shop-bento-tile shop-bento-tile--spotlight">
+                <h2 class="shop-bento-spotlight-title">{{ slide.prod_name|default('') }}</h2>
+            </div>
+        </div>
+    </div>
+</section>

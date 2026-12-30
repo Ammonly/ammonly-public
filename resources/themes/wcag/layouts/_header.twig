@@ -32,7 +32,7 @@
                     {{ render_plugin(
                         'ui_brand_identity',
                         {'display_variant': 'horizontal_bar'},
-                        'App\\Modules\\Panel\\System\\ViewTemplates\\Presentation\\Block\\BrandIdentityPluginBlock'
+                        'App\\Plugins\\Shell\\BrandIdentity\\Presentation\\Block\\BrandIdentityPluginBlock'
                     ) }}
                 {% endif %}
             </div>
@@ -48,12 +48,12 @@
                     {{ render_plugin(
                         'ui_global_search',
                         {},
-                        'App\\Core\\Search\\Presentation\\Block\\GlobalSearchPluginBlock'
+                        'App\\Plugins\\Shell\\GlobalSearch\\Presentation\\Block\\GlobalSearchPluginBlock'
                     ) }}
                     {{ render_plugin(
                         'ui_shell_ai_copilot',
                         {},
-                        'App\\Core\\Assistant\\Presentation\\Block\\AiCopilotLauncherPluginBlock'
+                        'App\\Plugins\\Shell\\AiCopilotLauncher\\Presentation\\Block\\AiCopilotLauncherPluginBlock'
                     ) }}
                 </div>
             {% endif %}
@@ -78,7 +78,7 @@
                 {{ render_plugin(
                     'ui_logout_action',
                     {},
-                    'App\\Modules\\Workspace\\Start\\Users\\Presentation\\Block\\LogoutActionPluginBlock'
+                    'App\\Plugins\\Auth\\LogoutAction\\Presentation\\Block\\LogoutActionPluginBlock'
                 ) }}
             {% endif %}
         </div>

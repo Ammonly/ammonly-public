@@ -8,47 +8,50 @@ namespace App\Core\Bootstrap\Configurator;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Access\Domain\Repository\AccessRepositoryInterface;
-use App\Core\Access\Infrastructure\{Cache\CachedAccessRepository, Repository\SqlAccessRepository};
+use PDO;
+use Twig\Environment as TwigEnvironment;
+use Yiisoft\Assets\{AssetLoader, AssetManager};
+use Yiisoft\Session\{Session, SessionInterface};
 use App\Core\Audit\Application\Service\{
     AuditDataSanitizer, AuditIntegrityService, AuditRetentionService, SecurityAuditLogger
 };
-use App\Core\Audit\{Infrastructure\Repository\SqlSecurityAuditRepository, Presentation\Api\AuditApiController};
-use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\{PermissionContextFactory, PermissionGuard};
-use App\Core\Installer\Service\InstallerReleaseVersionResolver;
-use App\Core\Memory\Domain\{Contract\ResettableCacheInterface, Support\BoundedLruMap, Support\RuntimeMemoryRegistry};
-use App\Core\Profile\{
-    Application\Service\ProfileManager, Domain\Model\Profile, Infrastructure\Repository\FilesystemProfileRegistry
-};
+use App\Core\Memory\Domain\Support\{BoundedLruMap, RuntimeMemoryRegistry};
 use App\Core\Security\Csrf\{CsrfTokenManagerInterface, TwigCsrfExtension, YiiSessionCsrfTokenManager};
 use App\Core\Security\Middleware\{
-    CsrfMiddleware, InputSanitizerMiddleware, QueryParameterGuardMiddleware, SecurityHeadersMiddleware
+    CsrfMiddleware, HostOnlySessionMiddleware, InputSanitizerMiddleware, QueryParameterGuardMiddleware,
+    SecurityHeadersMiddleware
 };
-use App\Core\Settings\Domain\Service\TierPriceDisplayModeResolver;
+use App\Core\Security\Twig\{TwigPermissionExtension, TwigUserExtension};
+use App\Modules\Panel\Identity\Profiles\Infrastructure\Repository\{
+    CachedProfilePermissionRepository, SqlProfilePermissionRepository
+};
+use App\Modules\Workspace\Start\Users\Infrastructure\Repository\{SqlUserImpersonationRepository, SqlUserRepository};
+use App\Core\Access\Domain\Repository\AccessRepositoryInterface;
+use App\Core\Access\Infrastructure\Cache\CachedAccessRepository;
+use App\Core\Access\Infrastructure\Repository\SqlAccessRepository;
+use App\Core\Audit\Infrastructure\Repository\SqlSecurityAuditRepository;
+use App\Core\Audit\Presentation\Api\AuditApiController;
+use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Installer\Service\InstallerReleaseVersionResolver;
+use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
+use App\Core\Profile\Application\Service\ProfileManager;
+use App\Core\Profile\Domain\Model\Profile;
+use App\Core\Profile\Infrastructure\Repository\FilesystemProfileRegistry;
 use App\Core\Security\Path\SafeStoragePathResolver;
+use App\Core\Security\Tier\Service\TierOriginIsolationPolicyEvaluator;
 use App\Core\Session\Infrastructure\Handler\SqlSessionHandler;
+use App\Core\Settings\Domain\Service\TierPriceDisplayModeResolver;
 use App\Core\Sharing\Application\Service\SharingFieldPolicyService;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Infrastructure\Repository\SqlSystemVersionRepository;
 use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
-use App\Modules\Panel\Identity\Profiles\Infrastructure\Repository\CachedProfilePermissionRepository;
-use App\Modules\Panel\Identity\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository;
-use App\Core\Security\Tier\Service\TierOriginIsolationPolicyEvaluator;
 use App\Modules\Panel\Identity\Structure\Infrastructure\Repository\SqlStructureRepository;
 use App\Modules\Workspace\Start\Users\Application\Service\UserImpersonationService;
-use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserImpersonationRepository;
-use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserRepository;
-use App\Core\Security\Twig\{TwigPermissionExtension, TwigUserExtension};
 use Nyholm\Psr7\Factory\Psr17Factory;
-use PDO;
-use Twig\Environment as TwigEnvironment;
 use Yiisoft\Aliases\Aliases;
-use Yiisoft\Assets\{AssetLoader, AssetManager};
 use Yiisoft\Cache\CacheInterface;
-use App\Core\Security\Middleware\HostOnlySessionMiddleware;
-use Yiisoft\Session\{Session, SessionInterface};
 
 /**
  * Initializes session management, CSRF protection, security headers, audit services, and Twig environment.

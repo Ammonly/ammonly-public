@@ -8,26 +8,24 @@ namespace App\Modules\Workspace\Accounting\Invoices\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use DateTimeImmutable;
 use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Domain\Exception\PermissionDeniedException;
-use App\Core\Engine\Domain\Exception\RecordNotFoundException;
+use App\Core\Engine\Application\Transformer\CounterpartyRolesTransformer;
+use App\Core\Engine\Domain\Exception\{PermissionDeniedException, RecordNotFoundException};
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Panel\Automation\Integrations\Domain\Contract\ExchangeRatesProviderInterface;
-use App\Core\Engine\Application\Transformer\CounterpartyRolesTransformer;
 use App\Modules\Workspace\Accounting\Invoices\Application\Security\InvoiceRecordAuthorizationGuard;
-use App\Modules\Workspace\Accounting\Invoices\Domain\Enum\CalculationBasis;
-use App\Modules\Workspace\Accounting\Invoices\Domain\Enum\InvoiceKind;
-use App\Modules\Workspace\Accounting\Invoices\Domain\Enum\InvoiceStatus;
-use App\Modules\Workspace\Accounting\Invoices\Domain\Enum\MarginProcedure;
+use App\Modules\Workspace\Accounting\Invoices\Domain\Enum\{
+    CalculationBasis, InvoiceKind, InvoiceStatus, MarginProcedure
+};
 use App\Modules\Workspace\Accounting\Invoices\Domain\Exception\InvoiceDomainException;
 use App\Modules\Workspace\Accounting\Invoices\Domain\Repository\InvoicePersistenceRepositoryInterface;
-use App\Modules\Workspace\Accounting\Invoices\Domain\Service\AdvanceOrderAllocationCalculator;
-use App\Modules\Workspace\Accounting\Invoices\Domain\Service\InvoiceTaxSummaryCalculator;
+use App\Modules\Workspace\Accounting\Invoices\Domain\Service\{
+    AdvanceOrderAllocationCalculator, InvoiceTaxSummaryCalculator
+};
 use App\Modules\Workspace\Accounting\Invoices\Domain\ValueObject\InvoiceLineCalculationInput;
-use Brick\Math\BigDecimal;
-use Brick\Math\RoundingMode;
-use DateTimeImmutable;
+use Brick\Math\{BigDecimal, RoundingMode};
 
 /**
  * Converts CRM Sales Orders (`#69`) into Draft Sales Invoices (`#70`) exclusively on the CRM tier,

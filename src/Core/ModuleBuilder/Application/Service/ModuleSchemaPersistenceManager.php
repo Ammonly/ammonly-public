@@ -10,7 +10,10 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Model\UiTypeId;
 use App\Core\ModuleBuilder\Domain\Exception\ModuleBuilderException;
-use App\Core\ModuleBuilder\Domain\Model\{ModuleFieldDto, ModuleFilterDto, ModuleRelationDto, ModuleSectionDto};
+use App\Core\ModuleBuilder\Domain\Model\ModuleFieldDto;
+use App\Core\ModuleBuilder\Domain\Model\ModuleFilterDto;
+use App\Core\ModuleBuilder\Domain\Model\ModuleRelationDto;
+use App\Core\ModuleBuilder\Domain\Model\ModuleSectionDto;
 use App\Core\ModuleBuilder\Domain\Repository\ModuleSchemaRepositoryInterface;
 use App\Core\ModuleBuilder\Domain\Service\UiTypeMetadataCatalog;
 use App\Core\ModuleBuilder\Infrastructure\Repository\SqlModuleSchemaRepository;

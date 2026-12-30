@@ -1,0 +1,26 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+<section class="shop-flash-sale shop-flash-sale--{{ variant }}">
+    <div class="shop-flash-sale__header">
+        <div class="shop-flash-sale__copy">
+            <h3 class="shop-flash-sale__title">{{ title }}</h3>
+            {% if subtitle != '' %}
+                <p class="shop-flash-sale__sub">{{ subtitle }}</p>
+            {% endif %}
+        </div>
+        <div class="shop-flash-sale__ticker" data-countdown-until="{{ deadline }}">
+            <span class="shop-flash-sale__clock tabular-nums" data-countdown-display>--:--:--</span>
+        </div>
+        {% if cta_label != '' %}
+            <a href="{{ cta_url }}" class="shop-btn shop-btn--primary">{{ cta_label }}</a>
+        {% endif %}
+    </div>
+    {% if variant != 'compact' and product_links is not empty %}
+        <div class="shop-flash-sale__products">
+            {% for p in product_links %}
+                <article class="shop-card shop-mini-product-card">
+                    <a href="{{ p.href }}" class="shop-mini-product-card__link">{{ p.name }}</a>
+                </article>
+            {% endfor %}
+        </div>
+    {% endif %}
+</section>

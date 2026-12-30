@@ -15,11 +15,11 @@ INSERT INTO `t3_core_layout_widgets` (
     ('ui_shop_notification_banner', 1050, 'ui_shell', 'notification_banner',
      'CMS Scheduled Notifications Bar', 0, 'h6',
      'announcement-bar', '*', 'inline_bar', 'raw',
-     'App\\Modules\\Panel\\Start\\Notifications\\Presentation\\Block\\NotificationBannerPluginBlock',
+     'App\\Plugins\\Shell\\NotificationBanner\\Presentation\\Block\\NotificationBannerPluginBlock',
      NULL, '*', 'guest', 'all', NULL, 1, 1, 1, 1, 1),
     ('storefront_hero_main_en', 1081, 'layout_block', 'hero_banner', 'CMS Hero Banner', 0, 'h1',
      'hero-banner', '*', 'default', 'raw',
-     'App\\Modules\\Cms\\Start\\Banners\\Presentation\\Block\\HeroBannerWidgetBlock',
+     'App\\Plugins\\Content\\HeroBanner\\Presentation\\Block\\HeroBannerWidgetBlock',
      CONCAT(
          '{"badge_lead":"Online Store & B2B Portal","badge_tag":"B2C & B2B",',
          '"title_lead":"Products & Services","title_accent":"Integrated with Workspace",',
@@ -32,7 +32,7 @@ INSERT INTO `t3_core_layout_widgets` (
      'en', 'guest', 'selected', '4110', 1, 1, 1, 1, 1),
     ('storefront_home_pillars_en', 1081, 'layout_block', 'feature_pillars', 'CMS Trust Pillars', 0, 'h3',
      'home-top', '*', 'card', 'raw',
-     'App\\Modules\\Cms\\Start\\Settings\\Presentation\\Block\\FeaturePillarsWidgetBlock',
+     'App\\Plugins\\Content\\FeaturePillars\\Presentation\\Block\\FeaturePillarsWidgetBlock',
      CONCAT(
          '{"columns":4,"pillars":[',
          '{"icon":"bi bi-truck","title":"Fast Fulfillment","description":"Tracked courier & locker dispatch"},',
@@ -44,7 +44,7 @@ INSERT INTO `t3_core_layout_widgets` (
      'en', 'guest', 'selected', '4110', 1, 1, 1, 1, 1),
     ('storefront_footer_about_en', 1081, 'layout_block', 'custom_html', 'About Our Store & Contact', 0, 'h6',
      'footer-about', '*', 'default', 'raw',
-     'App\\Modules\\Cms\\Start\\Settings\\Presentation\\Block\\CustomHtmlWidgetBlock',
+     'App\\Plugins\\Content\\CustomHtml\\Presentation\\Block\\CustomHtmlWidgetBlock',
      CONCAT(
          '{"html":"<p class=\\"small shop-text-muted lh-base mb-3\\">',
          'Modern B2C &amp; B2B online store powered by Ammonly CMS &amp; Workspace with automated invoicing, ',
@@ -53,21 +53,26 @@ INSERT INTO `t3_core_layout_widgets` (
      'en', 'guest', 'all', NULL, 1, 1, 1, 1, 1),
     ('ui_shop_google_tag', 1081, 'seo', 'google_tag', 'Google Tag / Tag Manager', 0, 'h6',
      'head-scripts', '*', 'default', 'raw',
-     'App\\Core\\Analytics\\Presentation\\Block\\GoogleTagPluginBlock',
+     'App\\Plugins\\Seo\\GoogleTag\\Presentation\\Block\\GoogleTagPluginBlock',
      '{"tag_id":"","loader_mode":"auto","consent_mode":1,"render_noscript":1}',
      '*', 'guest', 'all', NULL, 1, 0, 1, 1, 1),
     ('ui_shop_newsletter_widget', 146, 'commerce', 'newsletter', 'CMS Newsletter Subscription', 0, 'h3',
      'home-bottom', '*', 'inline', 'raw',
-     'App\\Modules\\Cms\\Start\\Forms\\Presentation\\Block\\NewsletterPluginBlock',
+     'App\\Plugins\\Forms\\Newsletter\\Presentation\\Block\\NewsletterPluginBlock',
      '{"campaign_names":"Store News","form_fields":"","source":"cms_plugin"}',
      '*', 'guest', 'all', NULL, 10, 0, 1, 1, 1),
     ('ui_shop_b2b_lead_modal', 146, 'commerce', 'b2b_lead_modal', 'B2B Lead & Partner Inquiry Modal', 0, 'h3',
      'debug', '*', 'default', 'raw',
-     'App\\Modules\\Cms\\Start\\Forms\\Presentation\\Block\\B2bLeadModalPluginBlock',
+     'App\\Plugins\\Forms\\B2bLeadModal\\Presentation\\Block\\B2bLeadModalPluginBlock',
      CONCAT(
          '{"form_key":"partner_application","lead_type":"partner",',
          '"campaign_public_name":"","show_message":1,"show_newsletter":0}'
      ),
      '*', 'guest', 'all', NULL, 11, 0, 1, 1, 1)
 ON DUPLICATE KEY UPDATE
-    `owner_module_id` = VALUES(`owner_module_id`);
+    `owner_module_id` = VALUES(`owner_module_id`),
+    `block_class` = IF(
+        `block_class` LIKE 'App\\\\Modules\\\\%' OR `block_class` LIKE 'App\\\\Core\\\\%',
+        VALUES(`block_class`),
+        `block_class`
+    );

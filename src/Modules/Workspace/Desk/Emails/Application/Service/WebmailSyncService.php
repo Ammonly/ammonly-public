@@ -15,20 +15,14 @@ use App\Modules\Workspace\Desk\Emails\Application\Service\Auth\WebmailOAuth2Toke
 use App\Modules\Workspace\Desk\Emails\Application\Service\Folder\WebmailFolderCacheManagerInterface;
 use App\Modules\Workspace\Desk\Emails\Application\Service\Message\WebmailMessageCacheManager;
 use App\Modules\Workspace\Desk\Emails\Application\Service\Security\MailboxSecretCipher;
-use App\Modules\Workspace\Desk\Emails\Domain\Contract\{
-    MailProtocolDriverInterface,
-    MailProtocolDriverRegistryInterface
-};
-use App\Modules\Workspace\Desk\Emails\Domain\Model\{
-    MailFolderStatusDto,
-    MailSearchCriteriaDto,
-    MailServer,
-    UserMailbox
-};
-use App\Modules\Workspace\Desk\Emails\Domain\Repository\{
-    MailRepositoryInterface,
-    WebmailMailboxSettingsRepositoryInterface
-};
+use App\Modules\Workspace\Desk\Emails\Domain\Contract\MailProtocolDriverInterface;
+use App\Modules\Workspace\Desk\Emails\Domain\Contract\MailProtocolDriverRegistryInterface;
+use App\Modules\Workspace\Desk\Emails\Domain\Model\MailFolderStatusDto;
+use App\Modules\Workspace\Desk\Emails\Domain\Model\MailSearchCriteriaDto;
+use App\Modules\Workspace\Desk\Emails\Domain\Model\MailServer;
+use App\Modules\Workspace\Desk\Emails\Domain\Model\UserMailbox;
+use App\Modules\Workspace\Desk\Emails\Domain\Repository\MailRepositoryInterface;
+use App\Modules\Workspace\Desk\Emails\Domain\Repository\WebmailMailboxSettingsRepositoryInterface;
 use App\Modules\Workspace\Desk\Emails\Infrastructure\Protocol\Imap\Client\ImapConcurrentStatusProber;
 use App\Modules\Workspace\Desk\Emails\Infrastructure\Protocol\Imap\ImapProtocolDriver;
 use App\Modules\Workspace\Desk\Emails\Infrastructure\Repository\SqlWebmailMailboxSettingsRepository;

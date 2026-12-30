@@ -10,10 +10,12 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Instance\Infrastructure\Client\RemoteInstanceApiClientInterface;
-use App\Core\Settings\Domain\Repository\{SettingsCatalogRepositoryInterface, SettingsRepositoryInterface};
-use App\Core\Settings\Domain\Service\{
-    SettingConstraintCatalog, SettingsSecretMasker, SettingValueValidator, TierPriceDisplayModeResolver
-};
+use App\Core\Settings\Domain\Repository\SettingsCatalogRepositoryInterface;
+use App\Core\Settings\Domain\Repository\SettingsRepositoryInterface;
+use App\Core\Settings\Domain\Service\SettingConstraintCatalog;
+use App\Core\Settings\Domain\Service\SettingsSecretMasker;
+use App\Core\Settings\Domain\Service\SettingValueValidator;
+use App\Core\Settings\Domain\Service\TierPriceDisplayModeResolver;
 use App\Core\Settings\Infrastructure\Provider\SqlSettingOptionsProvider;
 use App\Core\Settings\Infrastructure\Repository\SqlSettingsCatalogRepository;
 use App\Core\Settings\Infrastructure\Repository\SqlSettingsRepository;

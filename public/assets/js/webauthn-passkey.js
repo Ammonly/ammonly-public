@@ -118,7 +118,9 @@
         });
         const body = await response.json();
         if (!response.ok || body?.success === false) {
-            const error = new Error(body?.error || body?.message || "WebAuthn ceremony request failed.");
+            const error = new Error(
+                globalThis.AmmonlyApiClient.extractError(body, "WebAuthn ceremony request failed.")
+            );
             error.status = response.status;
             error.payload = body;
             throw error;

@@ -8,15 +8,12 @@ namespace App\Modules\Workspace\Desk\Emails\Infrastructure\Protocol\Imap\Client;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Modules\Workspace\Desk\Emails\Application\Service\Encoding\{MailCharsetConverter, Rfc2231ParameterDecoder};
+use App\Modules\Workspace\Desk\Emails\Domain\Model\{MailAttachmentDto, MailMessageDetailDto, MailMessageSummaryDto};
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Encoding\MailCharsetConverter;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Encoding\Rfc2231ParameterDecoder;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Formatter\PlainTextAndMarkdownMailFormatter;
 use App\Modules\Workspace\Desk\Emails\Application\Service\MimeDecoderService;
+use App\Modules\Workspace\Desk\Emails\Application\Service\Formatter\PlainTextAndMarkdownMailFormatter;
 use App\Modules\Workspace\Desk\Emails\Domain\Contract\MimeDecoderInterface;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\MailAttachmentDto;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\MailMessageDetailDto;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\MailMessageSummaryDto;
 
 /**
  * @phpstan-type MimeParseBuffers array{

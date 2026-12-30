@@ -9,15 +9,16 @@ namespace App\Core\Installer\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Cache\Service\RuntimeCachePurgerService;
-use App\Core\Installer\PostInstall\{
-    BuiltInApiAccountsPostInstallHook, ProfilePermissionsPostInstallHook,
-    TierApiMethodsPostInstallHook, TierUiPluginsBaselineSeeder,
-};
-use App\Core\Tier\Domain\{Model\AppTier, Service\TierRegistry};
-use App\Core\Updater\{
-    Security\KeyRing\KeyRingRotationService, Service\CustomOriginMetadataGuard,
-    Service\SystemVersionBaselineRepairService,
-};
+use App\Core\Installer\PostInstall\BuiltInApiAccountsPostInstallHook;
+use App\Core\Installer\PostInstall\ProfilePermissionsPostInstallHook;
+use App\Core\Installer\PostInstall\TierApiMethodsPostInstallHook;
+use App\Core\Installer\PostInstall\TierUiPluginsBaselineSeeder;
+use App\Core\Plugin\Infrastructure\Persistence\SqlPluginPicklistSynchronizer;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Core\Updater\Security\KeyRing\KeyRingRotationService;
+use App\Core\Updater\Service\CustomOriginMetadataGuard;
+use App\Core\Updater\Service\SystemVersionBaselineRepairService;
 use Exception;
 use InvalidArgumentException;
 use PDO;
@@ -123,6 +124,8 @@ final class MetadataCatalogSyncService
                 );
             }
             if (isset($existingTables[$tierCfg['prefix'] . 'core_layout_widgets'])) {
+                (new SqlPluginPicklistSynchronizer($this->pdo))
+                    ->synchronizeForTier($this->projectRoot, $tierCfg['prefix'], $profile, $existingTables);
                 (new TierUiPluginsBaselineSeeder())->execute($this->pdo, $tierCfg['prefix'], $tierCfg, []);
             }
         }
@@ -208,7 +211,15 @@ final class MetadataCatalogSyncService
             ->resolve($prefix, $existingTables, $allSqlFiles);
         $applied += $applier->apply($panelDictionaries, $prefix, $driver, $existingTables);
         $applied += $applier->applySynthesizedMetas($dataset['synthesized_metas'], $prefix, $driver, $existingTables);
+        $tierRepairs += $applier->syncCoreManifestAssetsAndPicklists(
+            $prefix, $profile, $this->projectRoot, $existingTables
+        );
         $this->originGuard->restoreAndStampOrigin($prefix, $customSnapshot, $existingTables, 'core');
+        if (isset($existingTables[$prefix . 'core_action_records'])) {
+            $this->executeAffected(
+                "DELETE FROM `{$prefix}core_action_records` WHERE TRIM(`name`) = '' AND `is_system` = 0"
+            );
+        }
         $tierRepairs += $catalogReconciler->reconcileRetiredSystemPicklists($prefix, $existingTables);
         $tierRepairs += $this->retiredTableGuard->reconcileTier(
             $prefix, $existingTables, $this->lastPreservedRetiredTables
@@ -300,6 +311,7 @@ final class MetadataCatalogSyncService
         $targetTbl = strtolower($m[1]);
         $hasOnDup = !$missingOnly && preg_match('/\s+ON\s+DUPLICATE\s+KEY\s+UPDATE\s+/is', $trimmed) === 1;
         $syncModOwner = $driver !== 'sqlite' && $hasOnDup && !$isProfileSql
+            && str_starts_with($targetTbl, AppTier::panel()->prefix())
             && str_ends_with($targetTbl, 'core_picklist_records')
             && preg_match('/`?module_id`?\s*=\s*VALUES\s*\(\s*`?module_id`?\s*\)/i', $trimmed) === 1;
         $stripped = trim((string) preg_replace('/\s+ON\s+DUPLICATE\s+KEY\s+UPDATE\s+.*$/is', '', $trimmed));
@@ -347,10 +359,10 @@ final class MetadataCatalogSyncService
     {
         $prefix = TierRegistry::extractTablePrefix($tableName, $this->projectRoot);
         $suffix = $prefix !== null ? substr($tableName, strlen($prefix)) : $tableName;
-        $isPanelPicklist = !$isProfileSql && $prefix === AppTier::panel()->prefix()
+        $isPicklistSync = !$isProfileSql
             && ($suffix === 'core_picklist_records' || $suffix === 'core_picklist_value_records');
         $allow = $isProfileSql ? self::UPSERTABLE_METADATA_SUFFIXES : self::MODULE_SAFE_UPSERT_SUFFIXES;
-        return $isPanelPicklist || in_array($suffix, $allow, true);
+        return $isPicklistSync || in_array($suffix, $allow, true);
     }
     private function extractTargetTable(string $sql): ?string
     {

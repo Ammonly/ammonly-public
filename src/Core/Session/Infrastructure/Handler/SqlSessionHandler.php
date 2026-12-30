@@ -8,13 +8,6 @@ namespace App\Core\Session\Infrastructure\Handler;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Exception\SystemConfigurationException;
-use App\Core\Security\Encryption\AesGcmEncryptionService;
-use App\Core\Security\Http\ClientIpResolver;
-use App\Core\Session\Application\Policy\PassiveSessionRequestMatcher;
-use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 use InvalidArgumentException;
 use PDO;
@@ -22,6 +15,13 @@ use PDOException;
 use SessionHandlerInterface;
 use SessionIdInterface;
 use SessionUpdateTimestampHandlerInterface;
+use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Exception\SystemConfigurationException;
+use App\Core\Security\Encryption\AesGcmEncryptionService;
+use App\Core\Security\Http\ClientIpResolver;
+use App\Core\Session\Application\Policy\PassiveSessionRequestMatcher;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 
 /** PDO-backed session handler storing tier-isolated sessions in `{prefix}mod_user_sessions`. */
 class SqlSessionHandler implements SessionHandlerInterface, SessionIdInterface, SessionUpdateTimestampHandlerInterface

@@ -1,0 +1,12 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+<button type="button"
+        class="btn btn-icon p-0 border-0 bg-transparent rounded-circle topbar-profiles-btn"
+        id="btn-topbar-user-profiles"
+        data-bs-toggle="modal"
+        data-bs-target="#modal-user-profiles"
+        title="{{ avatar_aria|default('User profile: User') }}"
+        aria-label="{{ avatar_aria|default('User profile: User') }}">
+    <span class="avatar avatar-sm rounded-circle topbar-avatar-ring bg-primary-subtle text-primary">
+        {{- avatar_init|default('U') -}}
+    </span>
+</button>

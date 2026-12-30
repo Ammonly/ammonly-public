@@ -1,0 +1,45 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+<section class="shop-media-split shop-media-split--{{ variant }}{{ is_reversed ? ' shop-media-split--reversed' : '' }}">
+    <div class="shop-media-split__grid">
+        <div class="shop-media-split__media">
+            {% if video_url != '' %}
+                <video class="shop-media-split__video"
+                       controls
+                       muted
+                       playsinline
+                       preload="metadata"
+                       {%- if image_url != '' %} poster="{{ image_url }}"{% endif %}>
+                    <source src="{{ video_url }}">
+                </video>
+            {% elseif image_url != '' %}
+                <img src="{{ image_url }}"
+                     alt="{{ media_alt }}"
+                     width="720"
+                     height="540"
+                     loading="lazy"
+                     class="shop-media-split__img">
+            {% endif %}
+        </div>
+        <div class="shop-media-split__copy">
+            {% if eyebrow != '' %}
+                <span class="shop-section-head__eyebrow">{{ eyebrow }}</span>
+            {% endif %}
+            {% if title != '' %}
+                <h3 class="shop-media-split__title">{{ title }}</h3>
+            {% endif %}
+            {% if body != '' %}
+                <p class="shop-media-split__body">{{ body }}</p>
+            {% endif %}
+            {% if bullets is not empty %}
+                <ul class="shop-media-split__bullets">
+                    {% for b in bullets %}
+                        <li>{{ b }}</li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+            {% if cta_label != '' %}
+                <a href="{{ cta_url }}" class="shop-btn shop-btn--primary">{{ cta_label }}</a>
+            {% endif %}
+        </div>
+    </div>
+</section>

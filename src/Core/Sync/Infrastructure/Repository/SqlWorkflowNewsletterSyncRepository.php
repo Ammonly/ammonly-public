@@ -8,12 +8,12 @@ namespace App\Core\Sync\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use PDO;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Domain\Repository\WorkflowNewsletterSyncRepositoryInterface;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Panel\Automation\Workflows\Application\Service\Dag\WorkflowNewsletterLifecycleActionHandler;
 use App\Modules\Panel\Automation\Workflows\Domain\Model\WorkflowExecutionContext;
-use PDO;
 
 /**
  * MariaDB and SQLite implementation of WorkflowNewsletterSyncRepositoryInterface for `event_uuid` ledgers.

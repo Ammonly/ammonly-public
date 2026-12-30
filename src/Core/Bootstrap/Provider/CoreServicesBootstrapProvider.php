@@ -12,7 +12,8 @@ use App\Core\Access\Domain\Repository\AccessRepositoryInterface;
 use App\Core\Action\Application\Service\ActionRegistryService;
 use App\Core\Action\Infrastructure\Repository\SqlActionRepository;
 use App\Core\Action\Presentation\Twig\ActionTwigExtension;
-use App\Core\Bootstrap\Configurator\{SecurityAndTemplateConfigurator, TranslationAndMenuConfigurator};
+use App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator;
+use App\Core\Bootstrap\Configurator\TranslationAndMenuConfigurator;
 use App\Core\Bootstrap\Support\LazyServiceProxyFactory as LazyProxy;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\UniversalCrudService;
@@ -23,7 +24,8 @@ use App\Core\Format\Presentation\Twig\NumberFormatTwigExtension;
 use App\Core\Instance\Application\Service\InstanceContextManager;
 use App\Core\Instance\Presentation\Api\InstanceContextApiController;
 use App\Core\Instance\Presentation\Twig\TwigInstanceContextExtension;
-use App\Core\Preference\Application\Command\{ResetUserPreferencesHandler, SaveUserPreferenceHandler};
+use App\Core\Preference\Application\Command\ResetUserPreferencesHandler;
+use App\Core\Preference\Application\Command\SaveUserPreferenceHandler;
 use App\Core\Preference\Domain\Service\ConfigurationCascadeResolver;
 use App\Core\Preference\Infrastructure\Repository\SqlUserPreferenceRepository;
 use App\Core\Preference\Presentation\Api\UserPreferencesApiController;
@@ -36,22 +38,26 @@ use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfilePermissionRepos
 use App\Modules\Panel\Security\AccountLockouts\Application\Service\AccountLockoutManager;
 use App\Modules\Panel\Security\AccountLockouts\Infrastructure\Repository\SqlAccountLockoutRepository;
 use App\Modules\Panel\System\Pdf\Presentation\Api\PdfApiController;
-use App\Modules\Panel\System\Pdf\Presentation\Htmx\{
-    PdfHtmxController, PdfQueueHtmxController, PdfSignatureHtmxController,
-};
-use App\Modules\Panel\System\Pdf\Presentation\Web\{DocumentVerificationWebController, PdfWebController};
-use App\Modules\Workspace\Desk\Dav\Application\Service\{DavAccountResolver, DavDeviceOnboardingService};
+use App\Modules\Panel\System\Pdf\Presentation\Htmx\PdfHtmxController;
+use App\Modules\Panel\System\Pdf\Presentation\Htmx\PdfQueueHtmxController;
+use App\Modules\Panel\System\Pdf\Presentation\Htmx\PdfSignatureHtmxController;
+use App\Modules\Panel\System\Pdf\Presentation\Web\DocumentVerificationWebController;
+use App\Modules\Panel\System\Pdf\Presentation\Web\PdfWebController;
+use App\Modules\Workspace\Desk\Dav\Application\Service\DavAccountResolver;
+use App\Modules\Workspace\Desk\Dav\Application\Service\DavDeviceOnboardingService;
 use App\Modules\Workspace\Desk\Dav\Infrastructure\Config\AppleMobileConfigGenerator;
 use App\Modules\Workspace\Desk\Dav\Infrastructure\Repository\SqlDavDeviceRepository;
 use App\Modules\Workspace\Desk\Dav\Presentation\Api\DavDeviceApiController;
 use App\Modules\Workspace\Desk\Dav\Presentation\Web\DavSetupWebController;
-use App\Modules\Workspace\Desk\Emails\Application\Service\{MailSenderService, MailTemplateRenderer};
+use App\Modules\Workspace\Desk\Emails\Application\Service\MailSenderService;
+use App\Modules\Workspace\Desk\Emails\Application\Service\MailTemplateRenderer;
 use App\Modules\Workspace\Desk\Emails\Infrastructure\Repository\SqlMailRepository;
-use App\Modules\Workspace\Desk\Emails\Presentation\Api\{
-    MailApiController, WebmailApiController, WebmailEventsApiController,
-};
+use App\Modules\Workspace\Desk\Emails\Presentation\Api\MailApiController;
+use App\Modules\Workspace\Desk\Emails\Presentation\Api\WebmailApiController;
+use App\Modules\Workspace\Desk\Emails\Presentation\Api\WebmailEventsApiController;
 use App\Modules\Workspace\Desk\Emails\Presentation\Htmx\WebmailHtmxController;
-use App\Modules\Workspace\Desk\Emails\Presentation\Web\{MailTemplateWebController, WebmailWebController};
+use App\Modules\Workspace\Desk\Emails\Presentation\Web\MailTemplateWebController;
+use App\Modules\Workspace\Desk\Emails\Presentation\Web\WebmailWebController;
 use App\Modules\Workspace\Desk\Maps\Presentation\Api\MapApiController;
 use App\Modules\Workspace\Desk\Maps\Presentation\Htmx\MapHtmxController;
 use App\Modules\Workspace\Desk\Maps\Presentation\Web\MapWebController;

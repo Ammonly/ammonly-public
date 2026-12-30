@@ -8,8 +8,8 @@ namespace App\Core\Engine\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Domain\Repository\RecordCoOwnerRepositoryInterface;
 use PDO;
+use App\Core\Engine\Domain\Repository\RecordCoOwnerRepositoryInterface;
 
 /**
  * SqlRecordCoOwnerRepository.

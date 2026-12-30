@@ -69,6 +69,7 @@
                  data-tier="{{ active_tier_slug|e('html_attr') }}"
                  data-base-path="{{ base_path|default('')|e('html_attr') }}"
                  data-can-edit="{{ can_edit_plugin ? '1' : '0' }}"
+                 data-parameter-schema="{{ arch.parameter_schema|default({})|json_encode(15)|e('html_attr') }}"
                  data-initial-params="{{ plugin_params|json_encode(15)|e('html_attr') }}"
                  aria-label="{{ 'Visual Block Builder'|trans('app')|default('Visual Block Builder') }}">
             <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
@@ -117,6 +118,7 @@
                  data-base-path="{{ base_path|default('')|e('html_attr') }}"
                  data-can-edit="{{ can_edit_plugin ? '1' : '0' }}"
                  data-config-fields="{{ arch.config_fields|default([])|json_encode(15)|e('html_attr') }}"
+                 data-parameter-schema="{{ arch.parameter_schema|default({})|json_encode(15)|e('html_attr') }}"
                  data-initial-params="{{ plugin_params|json_encode(15)|e('html_attr') }}"
                  aria-label="{{ 'Plugin Placement & Display Settings'|trans('app')
                      |default('Plugin Placement & Display Settings') }}">
@@ -237,7 +239,9 @@
                         </div>
                     </div>
 
-                    {% if arch.config_fields|default([]) is not empty %}
+                    {% set has_param_controls = (arch.config_fields|default([]) is not empty)
+                        or (arch.parameter_schema|default({}) is not empty) %}
+                    {% if has_param_controls %}
                         <hr class="my-3">
                         <div class="row g-2 js-plugin-dynamic-params"></div>
                     {% endif %}

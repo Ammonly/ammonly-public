@@ -14,17 +14,24 @@
     {% if axis_specs is not empty %}
         <div id="pdp-variant-axes" class="mb-3">
             {% for ax in axis_specs %}
+                {% set ax_tr_key = 'attr_' ~ ax.name %}
+                {% set ax_tr = ax_tr_key|trans('cms') %}
+                {% set ax_human = ax.name|replace({'_': ' '})|capitalize %}
+                {% set has_db_lbl = ax.label is defined and ax.label != ''
+                    and ax.label != ax.name and ax.label != ax_human %}
+                {% set ax_lbl = has_db_lbl ? ax.label
+                    : (ax_tr != ax_tr_key ? ax_tr : (ax.label|default(ax_human))) %}
                 {% set sel_val = active_var and active_var.attributes[ax.name] is defined
                     ? active_var.attributes[ax.name]
                     : (ax.options[0].value|default('')) %}
                 <div class="pdp-axis-group" data-axis-group="{{ ax.name|e('html_attr') }}">
                     <div class="pdp-axis-label">
-                        <span>{{ ax.name|e('html') }}:</span>
+                        <span>{{ ax_lbl }}:</span>
                         <strong data-axis-selected-label="{{ ax.name|e('html_attr') }}">
-                            {{- sel_val|e('html') -}}
+                            {{- sel_val -}}
                         </strong>
                     </div>
-                    <div class="pdp-axis-options" role="radiogroup" aria-label="{{ ax.name|e('html_attr') }}">
+                    <div class="pdp-axis-options" role="radiogroup" aria-label="{{ ax_lbl|e('html_attr') }}">
                         {% for opt in ax.options %}
                             {% set is_sel = opt.value == sel_val %}
                             {% if ax.is_color and (opt.swatch_image or opt.swatch_color) %}

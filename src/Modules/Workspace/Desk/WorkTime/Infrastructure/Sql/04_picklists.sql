@@ -33,12 +33,12 @@ VALUES
 (604, 120, 'vacation', 'Vacation Leave', 50, 'success', 'bi bi-sun', 0, 1, 1, 1),
 (605, 120, 'unpaid_leave', 'Unpaid Leave', 60, 'dark', 'bi bi-calendar-x', 0, 1, 1, 1),
 (606, 120, 'sick_leave', 'Sick Leave', 70, 'danger', 'bi bi-bandaid', 0, 1, 1, 1),
-(9755, 120, 'implementation', 'Implementation / Dev', 12, 'indigo', 'bi bi-code-slash', 0, 1, 1, 1),
-(9756, 120, 'consultation', 'IT Consultation', 14, 'azure', 'bi bi-headset', 0, 1, 1, 1),
-(9757, 120, 'analysis_audit', 'Analysis & Security Audit', 16, 'purple', 'bi bi-shield-check', 0, 1, 1, 1),
-(9758, 120, 'maintenance_sla', 'SLA Maintenance', 18, 'teal', 'bi bi-hdd-network', 0, 1, 1, 1),
-(9759, 120, 'emergency_24_7', 'Emergency 24/7 Intervention', 22, 'danger', 'bi bi-lightning-fill', 0, 1, 1, 1),
-(9760, 120, 'training', 'Customer Training', 24, 'green', 'bi bi-mortarboard', 0, 1, 1, 1),
+(9755, 120, 'implementation', 'Implementation', 15, 'primary', 'bi bi-box-arrow-in-down', 0, 1, 1, 1),
+(9756, 120, 'consultation', 'Consultation', 16, 'info', 'bi bi-chat-dots', 0, 1, 1, 1),
+(9757, 120, 'analysis_audit', 'Analysis & Audit', 17, 'azure', 'bi bi-search', 0, 1, 1, 1),
+(9758, 120, 'maintenance_sla', 'SLA Maintenance', 18, 'teal', 'bi bi-shield-check', 0, 1, 1, 1),
+(9759, 120, 'emergency_24_7', 'Emergency 24/7', 25, 'danger', 'bi bi-lightning-charge', 0, 1, 1, 1),
+(9760, 120, 'training', 'Training', 28, 'purple', 'bi bi-mortarboard', 0, 1, 1, 1),
 
 -- Picklist 215: work_time_billing_status
 (9750, 215, 'unbilled', 'Unbilled', 10, 'secondary', 'bi bi-hourglass', 1, 1, 1, 1),

@@ -8,23 +8,18 @@ namespace App\Core\Grid\Widget\Application;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Engine\Application\Query\Clause\UniversalFilterClauseBuilder;
-use App\Core\Engine\Application\Query\RelationResolver;
-use App\Core\Engine\Application\Query\UniversalQueryBuilder;
-use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Domain\Model\FieldMetadata;
-use App\Core\Engine\Domain\Model\FilterMetadata;
-use App\Core\Engine\Domain\Model\ModuleMetadata;
-use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
-use App\Core\Grid\GridRequest;
-use App\Core\Grid\Widget\Application\Service\SavedFilterWidgetResolver;
-use App\Core\Grid\Widget\Application\Service\WidgetDimensionResolver;
-use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 use InvalidArgumentException;
 use PDO;
+use App\Core\Engine\Application\Query\{RelationResolver, UniversalQueryBuilder};
+use App\Core\Engine\Domain\Model\{FieldMetadata, FilterMetadata, ModuleMetadata, PermissionContext};
+use App\Core\Grid\Widget\Application\Service\{SavedFilterWidgetResolver, WidgetDimensionResolver};
+use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Query\Clause\UniversalFilterClauseBuilder;
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
+use App\Core\Grid\GridRequest;
+use App\Core\Tier\Domain\Model\AppTier;
 
 /**
  * Executes saved-filter mini-list queries for `FilterMiniListWidget` with strict tier scoping,

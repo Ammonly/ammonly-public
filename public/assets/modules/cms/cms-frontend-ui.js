@@ -154,11 +154,27 @@
         }
     }
 
+    function initAccountMobileTabsScroll(root) {
+        const tracks = root.querySelectorAll('.shop-account-mobile-tabs__track');
+        for (const track of tracks) {
+            const activePill = track.querySelector('.shop-account-pill.is-active');
+            if (!(activePill instanceof HTMLElement) || track.clientWidth <= 0) {
+                continue;
+            }
+            const targetLeft = activePill.offsetLeft
+                - Math.max(0, (track.clientWidth - activePill.offsetWidth) / 2);
+            if (targetLeft > 4) {
+                track.scrollLeft = Math.round(targetLeft);
+            }
+        }
+    }
+
     function initStorefrontUi(root) {
         const scope = root instanceof Element || root instanceof Document ? root : document;
         initAccessibleTabs(scope);
         initGallerySwitchers(scope);
         initContextualBackLinks(scope);
+        initAccountMobileTabsScroll(scope);
     }
 
     if (document.readyState === 'loading') {
@@ -173,5 +189,5 @@
         initStorefrontUi(evt.target || document);
     });
 
-    globalThis.AmmonlyShopStorefrontUi = { initStorefrontUi, activateTab };
+    globalThis.AmmonlyShopStorefrontUi = { initStorefrontUi, initContextualBackLinks, activateTab };
 })();

@@ -151,7 +151,29 @@ final readonly class ModulePlaneMethodGenerator
             $this->buildDef($ctx, "engine.{$mod}.merge", 'POST', "{$base}/{id}/merge", 'edit'),
             $this->buildDef($ctx, "engine.{$mod}.import.analyze", 'POST', "{$base}/import/analyze", 'create'),
             $this->buildDef($ctx, "engine.{$mod}.import.execute", 'POST', "{$base}/import/execute", 'create'),
-        ]);
+        ], !$ctx['tier']->hasCapability('cms') ? [
+            $this->buildDef(
+                $ctx,
+                "engine.{$mod}.record_views.blocks",
+                'GET',
+                "{$base}/record-views/{slug}/blocks",
+                'view'
+            ),
+            $this->buildDef(
+                $ctx,
+                "engine.{$mod}.record_views.preferences.save",
+                'PUT',
+                "{$base}/record-views/{slug}/preferences",
+                'view'
+            ),
+            $this->buildDef(
+                $ctx,
+                "engine.{$mod}.record_views.preferences.reset",
+                'DELETE',
+                "{$base}/record-views/{slug}/preferences",
+                'view'
+            ),
+        ] : []);
     }
 
     /**

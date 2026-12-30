@@ -8,13 +8,11 @@ namespace App\Core\Engine\Application\Security;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Domain\Model\{ModuleMetadata, PermissionContext, RecordStatus};
 use App\Core\Access\Domain\Model\ModuleAccessLevel;
 use App\Core\Access\Domain\Repository\AccessRepositoryInterface;
 use App\Core\Engine\Application\Security\Support\TierScopedSuperuserGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
-use App\Core\Engine\Domain\Model\ModuleMetadata;
-use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Domain\Model\RecordStatus;
 use App\Core\Security\StepUp\Policy\ProfileMfaStepUpEnforcer;
 use App\Core\Sharing\Application\Service\SharingFieldPolicyService;
 use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;

@@ -8,14 +8,19 @@
   @var string|null $denial_reason
 #}
 {% set poll_base = base_path ?? shop_base ?? '/cms' %}
-{% set poll_url = poll_base ~ '/vault/hydration-status'
-    ~ (lease_uuid ? '?lease=' ~ (lease_uuid|e('url')) : '') %}
+{% set cur_attempt = poll_attempt|default(1) %}
+{% set next_attempt = cur_attempt + 1 %}
+{% set poll_interval_ms = cur_attempt <= 6 ? 1500 : (cur_attempt <= 12 ? 3000 : 5000) %}
+{% set poll_query = lease_uuid
+    ? ('?lease=' ~ (lease_uuid|e('url')) ~ '&attempt=' ~ next_attempt)
+    : ('?attempt=' ~ next_attempt) %}
+{% set poll_url = poll_base ~ '/vault/hydration-status' ~ poll_query %}
 
 {% if hydration_status == 'pending' %}
     <div id="on-demand-hydration-banner"
          class="card border-0 shadow-sm"
          hx-get="{{ poll_url|e('html_attr') }}"
-         hx-trigger="every 1500ms"
+         hx-trigger="every {{ poll_interval_ms }}ms"
          hx-swap="outerHTML"
          role="status"
          aria-live="polite">
@@ -28,7 +33,8 @@
                     </h2>
                     <p class="text-body-secondary small mb-0">
                         {{ 'vault_hydration_pending_desc'|trans('cms')|default(
-                            'Your data is fetched on demand and cleared automatically after your session ends.'
+                            'Your data is fetched on demand and cleared automatically after your session ends. '
+                            ~ 'Synchronization may take 1–3 minutes.'
                         ) }}
                     </p>
                 </div>

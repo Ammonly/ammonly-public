@@ -50,11 +50,16 @@ final readonly class GatewayActorManifestEnricher
     ): ServerRequestInterface|ResponseInterface {
         $tierManifest = $this->tierCompiler->loadOrCompile($targetTier);
         $targetModule = $this->extractEngineModuleName($catalogPath);
-        if ($targetModule !== null && $tierManifest->isDisabledModule($targetModule)) {
+        $managedTier = $this->resolveManagedTier($request, $targetTier);
+        $useManagedManifest = $managedTier !== null
+            && $targetModule !== null
+            && !$tierManifest->hasActiveModule($targetModule);
+        $moduleManifest = $useManagedManifest ? $this->tierCompiler->loadOrCompile($managedTier) : $tierManifest;
+        if ($targetModule !== null && $moduleManifest->isDisabledModule($targetModule)) {
             $msg = sprintf(
                 'Endpoint unavailable: Module "%s" is disabled on tier "%s".',
                 $targetModule,
-                $targetTier->value
+                $moduleManifest->tier->value
             );
 
             return $this->jsonError($this->responseFactory, $msg, 404, ['code' => 'MODULE_API_DISABLED']);
@@ -198,6 +203,18 @@ final readonly class GatewayActorManifestEnricher
 
         return $tierManifest->matchEndpoint($plane, $method, $rawPath) !== null
             || $tierManifest->matchEndpoint($plane, $method, $catalogPath) !== null;
+    }
+
+    private function resolveManagedTier(ServerRequestInterface $request, AppTier $targetTier): ?AppTier
+    {
+        if (!$targetTier->isControlPlane() || $request->getAttribute('api_key') !== null) {
+            return null;
+        }
+        $q = $request->getQueryParams();
+        $raw = $q['tier'] ?? $q['level'] ?? $request->getHeaderLine('X-Admin-Tier');
+        $tier = is_string($raw) && trim($raw) !== '' ? AppTier::tryFromProfile(trim($raw)) : null;
+
+        return ($tier !== null && $tier !== $targetTier) ? $tier : null;
     }
 
     private function extractEngineModuleName(string $catalogPath): ?string

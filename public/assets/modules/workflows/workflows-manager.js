@@ -35,12 +35,13 @@
         return (!base || url.startsWith(base + "/")) ? url : base + url;
     }
 
-    async function apiJson(url, method = "GET", body = null) {
+    async function apiJson(url, method = "GET", body = null, extraHeaders = {}) {
         const csrf = getCsrfToken();
         const headers = {
             "Accept": "application/json",
             ...(csrf ? { "X-CSRF-Token": csrf } : {}),
             ...(body !== null ? { "Content-Type": "application/json" } : {}),
+            ...extraHeaders,
         };
         const payload = body !== null ? JSON.stringify(body) : undefined;
         const res = await globalThis.AmmonlyApiClient.raw(prefixApiUrl(url), { method, headers, body: payload });
@@ -151,8 +152,15 @@
         }
         if (pollTimer !== null) { return; }
         pollTimer = setInterval(async () => {
+            if (globalThis.AmmonlyUtils?.isSessionExpired?.()) { syncStatusPolling(false); return; }
             if (currentWorkflowId <= 0) { return; }
-            const { ok, json } = await apiJson(`/api/v1/workflows/${currentWorkflowId}/status`);
+            const { ok, status, json } = await apiJson(
+                `/api/v1/workflows/${currentWorkflowId}/status`,
+                "GET",
+                null,
+                { "X-Ammonly-Session-Touch": "passive" }
+            );
+            if (status === 401 || status === 403) { syncStatusPolling(false); return; }
             if (!ok || !json?.data) { return; }
             currentCapabilities = json.data.capabilities || currentCapabilities;
             renderExecutionModeButtons(json.data.execution_mode || currentMode, currentCapabilities.can_change_mode);
@@ -266,7 +274,8 @@
             { execution_mode: targetMode }
         );
         if (!ok) {
-            notify("danger", json?.error || json?.message || "Failed to update execution mode.");
+            const fb = "Failed to update execution mode.";
+            notify("danger", globalThis.AmmonlyApiClient.extractError(json, fb));
             return;
         }
         renderExecutionModeButtons(targetMode, true);
@@ -291,7 +300,7 @@
         const { ok, json } = await apiJson(`/api/v1/workflows/${currentWorkflowId}/run`, "POST", options);
         renderRunAndAbortControls(null, currentCapabilities);
         if (!ok) {
-            notify("danger", json?.error || json?.message || "Workflow execution failed.");
+            notify("danger", globalThis.AmmonlyApiClient.extractError(json, "Workflow execution failed."));
             return;
         }
         notify("success", options.dry_run ? "Dry-run completed successfully." : "Workflow executed successfully.");
@@ -308,7 +317,7 @@
         const force = Boolean(currentActiveRun.is_stale);
         const { ok, json } = await apiJson(`/api/v1/workflows/${currentWorkflowId}/abort`, "POST", { force });
         if (!ok) {
-            notify("danger", json?.error || json?.message || "Failed to request workflow abort.");
+            notify("danger", globalThis.AmmonlyApiClient.extractError(json, "Failed to request workflow abort."));
             return;
         }
         const finalStatus = json?.data?.status || "abort_requested";

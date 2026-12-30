@@ -69,6 +69,11 @@ class ThemeAwareFilesystemLoader extends FilesystemLoader
         return $this->themeContext;
     }
 
+    public function getShellSlugOverride(): ?string
+    {
+        return $this->shellSlugOverride;
+    }
+
     public function setShellSlugOverride(?string $slug): void
     {
         $clean = $slug !== null ? strtolower(trim($slug)) : '';
@@ -79,7 +84,21 @@ class ThemeAwareFilesystemLoader extends FilesystemLoader
         if ($this->shellSlugOverride !== $normalized) {
             $this->shellSlugOverride = $normalized;
             $this->resolvedCache = [];
+            $this->cache = [];
+            $this->errorCache = [];
         }
+    }
+
+    public function getCacheKey(string $name): string
+    {
+        $path = $this->findTemplate($name);
+        if ($path === null) {
+            return '';
+        }
+
+        return ($this->shellSlugOverride ?? $this->themeContext->getActiveTheme())
+            . ':' . $this->themeContext->getActiveVersion()
+            . ':' . $path;
     }
 
     /**

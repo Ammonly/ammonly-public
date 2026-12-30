@@ -28,7 +28,7 @@
     }
     function extractModalServerError(json) {
         return json?.invalid_params || json?.errors || json?.data?.invalid_params || json?.data?.errors
-            || json?.error || json?.message || __t("An error occurred while saving the record.");
+            || globalThis.AmmonlyApiClient.extractError(json, __t("An error occurred while saving the record."));
     }
     function canSubmitModalForm(form, alertBox) {
         if (Validation()?.checkModalLinkRequirement && !Validation().checkModalLinkRequirement(form, alertBox)) {

@@ -8,23 +8,19 @@ namespace App\Core\Engine\Application\Service\Calendar;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Service\TierRegistry;
+use PDO;
+use App\Core\Engine\Application\Persistence\{CoOwnerSnapshotColumn, RecordSecurityRowReader};
+use App\Core\Engine\Domain\Exception\{ModuleNotFoundException, PermissionDeniedException};
+use App\Core\Engine\Domain\Model\{FilterMetadata, ModuleMetadata, PermissionContext};
 use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
-use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Query\Clause\UniversalFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Domain\Exception\ModuleNotFoundException;
-use App\Core\Engine\Domain\Exception\PermissionDeniedException;
-use App\Core\Engine\Domain\Model\FilterMetadata;
-use App\Core\Engine\Domain\Model\ModuleMetadata;
-use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Grid\GridRequest;
 use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
-use PDO;
+use App\Core\Tier\Domain\Service\TierRegistry;
 
 /**
  * Enforces tier-prefix boundaries, parent-record BOLA, and Helpdesk company isolation for calendar/work-time queries.

@@ -8,33 +8,29 @@ namespace App\Core\Updater\Command;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Exception;
+use PDO;
+use Symfony\Component\Console\{
+    Command\Command, Input\InputArgument, Input\InputInterface, Input\InputOption, Output\OutputInterface,
+    Style\SymfonyStyle,
+};
 use App\Core\Database\FallbackPdoResolver;
 use App\Core\Installer\Service\{MetadataCatalogSyncService, TierPhysicalTableSynchronizer};
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Exception\UpdaterException;
 use App\Core\Updater\Security\KeyRing\JsonFileKeyRing;
 use App\Core\Updater\Service\{
-    DeclarativeSchemaSynchronizer, PostUpdateFinalizerService, PreUpdateCheckService,
-    UpdateManagerService, UpdateStatePersistenceService,
-};
-use Exception;
-use PDO;
-use Symfony\Component\Console\{
-    Command\Command, Input\InputArgument, Input\InputInterface, Input\InputOption,
-    Output\OutputInterface, Style\SymfonyStyle,
+    DeclarativeSchemaSynchronizer, ManifestMinUpgradeFloorGuard, PostUpdateFinalizerService, PreUpdateCheckService,
+    UpdateManagerService, UpdateStatePersistenceService
 };
 
-/**
- * Console command for applying platform updates and auditing/healing database schema drift.
- */
+/** Console command for applying platform updates and auditing/healing database schema drift. */
 final class SystemUpdateConsoleCommand extends Command
 {
     public function __construct(
-        private readonly string $projectRoot,
-        private readonly ?UpdateManagerService $updateManager = null,
+        private readonly string $projectRoot, private readonly ?UpdateManagerService $updateManager = null,
         private readonly ?DeclarativeSchemaSynchronizer $schemaSynchronizer = null,
-        private readonly ?PreUpdateCheckService $preUpdateCheck = null,
-        private readonly ?PDO $pdo = null,
+        private readonly ?PreUpdateCheckService $preUpdateCheck = null, private readonly ?PDO $pdo = null,
     ) {
         parent::__construct('system:update');
     }
@@ -183,17 +179,22 @@ final class SystemUpdateConsoleCommand extends Command
             $io->error('DeclarativeSchemaSynchronizer is not configured with a database connection.');
             return Command::FAILURE;
         }
+        $profile = trim((string) $input->getOption('profile'));
+        if (!$this->assertDatabaseMeetsManifestFloor($synchronizer->getPdo(), $profile, $io)) {
+            return Command::FAILURE;
+        }
         $result = $synchronizer->fix();
-        if ($result['failed'] > 0) {
+        $failed = $result['failed'] > 0;
+        if ($failed) {
             $io->error(sprintf(
                 'Schema self-healing finished with %d applied and %d failed statement(s).',
                 $result['applied'], $result['failed']
             ));
-            return Command::FAILURE;
+        } else {
+            $io->success(sprintf('Successfully applied %d schema self-healing statement(s).', $result['applied']));
         }
-        $io->success(sprintf('Successfully applied %d schema self-healing statement(s).', $result['applied']));
 
-        return Command::SUCCESS;
+        return $failed ? Command::FAILURE : Command::SUCCESS;
     }
 
     private function runMetadataSync(InputInterface $input, SymfonyStyle $io): int
@@ -208,6 +209,9 @@ final class SystemUpdateConsoleCommand extends Command
             return Command::FAILURE;
         }
         $profile = trim((string) $input->getOption('profile'));
+        if (!$this->assertDatabaseMeetsManifestFloor($pdo, $profile, $io)) {
+            return Command::FAILURE;
+        }
         $report = (new MetadataCatalogSyncService($pdo, $this->projectRoot))
             ->sync($profile !== '' ? $profile : null, purgeCache: true);
         $io->success(sprintf(
@@ -218,11 +222,20 @@ final class SystemUpdateConsoleCommand extends Command
         return Command::SUCCESS;
     }
 
+    private function assertDatabaseMeetsManifestFloor(PDO $pdo, string $profile, SymfonyStyle $io): bool
+    {
+        try {
+            (new ManifestMinUpgradeFloorGuard($pdo, $this->projectRoot, $profile !== '' ? $profile : 'panel'))
+                ->assertSatisfied();
+            return true;
+        } catch (UpdaterException $e) {
+            $io->error($e->getMessage());
+            return false;
+        }
+    }
+
     private function resolveDbAdminPassword(
-        InputInterface $input,
-        SymfonyStyle $io,
-        string $adminUser,
-        bool $force,
+        InputInterface $input, SymfonyStyle $io, string $adminUser, bool $force,
     ): ?string {
         $cliPass = (string) $input->getOption('db-admin-pass');
         if ($cliPass !== '') {
@@ -231,7 +244,6 @@ final class SystemUpdateConsoleCommand extends Command
                 . 'Prefer the AMMONLY_DB_ADMIN_PASS environment variable or interactive hidden prompt.'
             );
         }
-
         $envPass = $this->readEnvString('AMMONLY_DB_ADMIN_PASS');
         $fallbackPass = $cliPass !== '' ? $cliPass : null;
         $resolved = $envPass !== '' ? $envPass : $fallbackPass;
@@ -241,16 +253,13 @@ final class SystemUpdateConsoleCommand extends Command
             );
             $resolved = (is_string($prompted) && $prompted !== '') ? $prompted : null;
         }
-
         return $resolved;
     }
 
     private function readEnvString(string $key): string
     {
         foreach ([$_ENV[$key] ?? null, $_SERVER[$key] ?? null, getenv($key) ?: null] as $candidate) {
-            if (is_string($candidate) && $candidate !== '') {
-                return $candidate;
-            }
+            if (is_string($candidate) && $candidate !== '') { return $candidate; }
         }
         return '';
     }
@@ -258,8 +267,7 @@ final class SystemUpdateConsoleCommand extends Command
     private function resolvePackagePath(string $packageArg): string
     {
         return (str_starts_with($packageArg, '/') || preg_match('/^[A-Za-z]:[\\\\\/]/', $packageArg))
-            ? $packageArg
-            : $this->projectRoot . '/' . ltrim($packageArg, '/\\');
+            ? $packageArg : $this->projectRoot . '/' . ltrim($packageArg, '/\\');
     }
 
     private function validateAndConfirm(SymfonyStyle $io, string $packagePath, string $profile, bool $force): ?int
@@ -279,24 +287,16 @@ final class SystemUpdateConsoleCommand extends Command
     }
 
     private function performUpdate(
-        string $packagePath,
-        string $profile,
-        SymfonyStyle $io,
-        ?string $adminUser = null,
-        ?string $adminPass = null,
-        bool $allowUnsupportedJump = false,
+        string $packagePath, string $profile, SymfonyStyle $io,
+        ?string $adminUser = null, ?string $adminPass = null, bool $allowUnsupportedJump = false,
     ): int {
         try {
             $manager = $this->updateManager ?? $this->createDefaultUpdateManager($profile, $adminUser, $adminPass);
             $auditCtx = $allowUnsupportedJump ? ['allow_unsupported_jump' => true] : [];
-            $result = $manager->update(
-                $packagePath,
-                static function (string $step, string $msg) use ($io): void {
-                    $io->writeln(sprintf('  <comment>[%s]</comment> %s', $step, $msg));
-                },
-                null,
-                $auditCtx
+            $progress = static fn(string $s, string $m) => $io->writeln(
+                sprintf('  <comment>[%s]</comment> %s', $s, $m)
             );
+            $result = $manager->update($packagePath, $progress, null, $auditCtx);
             $io->newLine();
             $summary = [
                 sprintf('Update to version %s completed successfully!', $result['to_version']),

@@ -11,10 +11,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Installer\Contract\PostInstallHookInterface;
-use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Cms\Start\Banners\Presentation\Block\HeroBannerWidgetBlock;
-use App\Modules\Cms\Start\Settings\Presentation\Block\CustomHtmlWidgetBlock;
-use App\Modules\Cms\Start\Settings\Presentation\Block\FeaturePillarsWidgetBlock;
+use App\Core\Tier\Domain\Model\{AppTier, TierCapability};
+use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Plugins\Content\CustomHtml\Presentation\Block\CustomHtmlWidgetBlock;
+use App\Plugins\Content\FeaturePillars\Presentation\Block\FeaturePillarsWidgetBlock;
+use App\Plugins\Content\HeroBanner\Presentation\Block\HeroBannerWidgetBlock;
 use PDO;
 use PDOException;
 
@@ -64,21 +65,36 @@ final readonly class CmsBaselinePostInstallHook implements PostInstallHookInterf
     {
         unset($options);
         $tierName = strtolower(trim((string) ($tierConfig['name'] ?? '')));
-        if ($prefix !== AppTier::cms()->prefix() && $tierName !== 'cms') {
+        $desc = ($tierName !== '' ? TierRegistry::descriptor($tierName) : null)
+            ?? TierRegistry::findByPrefix($prefix);
+        $rawCaps = is_array($tierConfig['capabilities'] ?? null)
+            ? array_values(array_filter($tierConfig['capabilities'], 'is_string'))
+            : [];
+        $caps = $desc !== null
+            ? $desc->capabilities
+            : TierCapability::expandCapabilities((string) ($tierConfig['preset'] ?? ''), $rawCaps);
+        $isContentWebTier = in_array(TierCapability::ContentPublishing->value, $caps, true)
+            && !in_array('control_plane', $caps, true)
+            && !in_array('workspace', $caps, true);
+        if (!$isContentWebTier) {
             return;
         }
 
-        $safePrefix = SqlIdentifierValidator::isValid(rtrim($prefix, '_')) ? $prefix : AppTier::cms()->prefix();
+        $fallbackPrefix = $desc !== null ? $desc->prefix : AppTier::cms()->prefix();
+        $safePrefix = SqlIdentifierValidator::isValid(rtrim($prefix, '_')) ? $prefix : $fallbackPrefix;
+        $tierRoute = $desc !== null
+            ? $desc->route
+            : ('/' . ltrim((string) ($tierConfig['route'] ?? $tierName), '/'));
+        $defaultAccess = in_array(TierCapability::GuestAccess->value, $caps, true) ? 'guest' : 'authenticated';
 
         try {
-            $plCatalog = $this->loadSeedCatalog('pl');
-            $enCatalog = $this->loadSeedCatalog('en');
+            $plCatalog = $this->loadSeedCatalog('pl', $tierRoute);
+            $enCatalog = $this->loadSeedCatalog('en', $tierRoute);
 
-            $this->seedPagesForLocale($pdo, $safePrefix, 'pl', $plCatalog);
-            $this->seedPagesForLocale($pdo, $safePrefix, 'en', $enCatalog);
+            $this->seedPagesForLocale($pdo, $safePrefix, 'pl', $plCatalog, $defaultAccess);
+            $this->seedPagesForLocale($pdo, $safePrefix, 'en', $enCatalog, $defaultAccess);
             $this->bindMenuEntityIds($pdo, $safePrefix);
-            $this->seedPolishBaselineWidgets($pdo, $safePrefix, $plCatalog);
-            $this->seedBaselineNotifications($pdo, $safePrefix, ['en' => $enCatalog, 'pl' => $plCatalog]);
+            $this->seedPolishBaselineWidgets($pdo, $safePrefix, $plCatalog, $defaultAccess);
         } catch (PDOException $e) {
             error_log('[CmsBaselinePostInstallHook] Baseline seed skipped: ' . $e->getMessage());
         }
@@ -87,7 +103,7 @@ final readonly class CmsBaselinePostInstallHook implements PostInstallHookInterf
     /**
      * @return array<string, string>
      */
-    private function loadSeedCatalog(string $locale): array
+    private function loadSeedCatalog(string $locale, string $tierRoute = '/cms'): array
     {
         $localeDir = rtrim($this->translationsDir, '/\\') . '/' . $locale;
         $files = [$localeDir . '/cms_pages_seed.php'];
@@ -109,7 +125,7 @@ final readonly class CmsBaselinePostInstallHook implements PostInstallHookInterf
             }
             foreach ($raw as $k => $v) {
                 if (is_string($k) && is_string($v)) {
-                    $out[$k] = str_replace('/assets/images/shop/', '/assets/images/cms/', $v);
+                    $out[$k] = self::normalizeSeedValue($v, $tierRoute);
                 }
             }
         }
@@ -117,11 +133,21 @@ final readonly class CmsBaselinePostInstallHook implements PostInstallHookInterf
         return $out;
     }
 
+    private static function normalizeSeedValue(string $value, string $tierRoute): string
+    {
+        $normalized = str_replace('/assets/images/shop/', '/assets/images/cms/', $value);
+
+        return ($tierRoute !== '' && $tierRoute !== '/cms')
+            ? str_replace('/cms/', rtrim($tierRoute, '/') . '/', $normalized)
+            : $normalized;
+    }
+
     /**
      * @param array<string, string> $catalog
      */
-    private function seedPagesForLocale(PDO $pdo, string $prefix, string $locale, array $catalog): void
-    {
+    private function seedPagesForLocale(
+        PDO $pdo, string $prefix, string $locale, array $catalog, string $viewAccess = 'guest'
+    ): void {
         if ($catalog === []) {
             return;
         }
@@ -142,7 +168,7 @@ final readonly class CmsBaselinePostInstallHook implements PostInstallHookInterf
             . '`sort_order`, `special_access`, `created_by`, `owner`'
             . self::SQL_VALUES_KEYWORD
             . ':title, :name, :slug, :lang, :assoc, 10, '
-            . "'none', 'guest', :schema, :featured, :sort, "
+            . "'none', :view_access, :schema, :featured, :sort, "
             . ":content, :excerpt, :meta_title, :meta_desc, 'active', {$activeValSql}"
             . ':sort_order, 1, 1, 1)'
         );
@@ -163,19 +189,20 @@ final readonly class CmsBaselinePostInstallHook implements PostInstallHookInterf
             }
 
             $insertStmt->execute([
-                ':title'      => $title,
-                ':name'       => $title,
-                ':slug'       => $slug,
-                ':lang'       => $locale,
-                ':assoc'      => $def['assoc'],
-                ':schema'     => $def['schema'],
-                ':featured'   => $def['featured'],
-                ':sort'       => $def['sort'],
-                ':content'    => $content,
-                ':excerpt'    => $excerpt,
-                ':meta_title' => $title,
-                ':meta_desc'  => $excerpt,
-                ':sort_order' => $def['sort'],
+                ':title'       => $title,
+                ':name'        => $title,
+                ':slug'        => $slug,
+                ':lang'        => $locale,
+                ':assoc'       => $def['assoc'],
+                ':view_access' => $viewAccess,
+                ':schema'      => $def['schema'],
+                ':featured'    => $def['featured'],
+                ':sort'        => $def['sort'],
+                ':content'     => $content,
+                ':excerpt'     => $excerpt,
+                ':meta_title'  => $title,
+                ':meta_desc'   => $excerpt,
+                ':sort_order'  => $def['sort'],
             ]);
         }
     }
@@ -212,8 +239,9 @@ final readonly class CmsBaselinePostInstallHook implements PostInstallHookInterf
     /**
      * @param array<string, string> $plCatalog
      */
-    private function seedPolishBaselineWidgets(PDO $pdo, string $prefix, array $plCatalog): void
-    {
+    private function seedPolishBaselineWidgets(
+        PDO $pdo, string $prefix, array $plCatalog, string $viewAccess = 'guest'
+    ): void {
         if ($plCatalog === []) {
             return;
         }
@@ -298,55 +326,9 @@ final readonly class CmsBaselinePostInstallHook implements PostInstallHookInterf
                 ':bclass'  => $w['bclass'],
                 ':params'  => $w['params'],
                 ':lang'    => 'pl',
-                ':access'  => 'guest',
+                ':access'  => $viewAccess,
                 ':assign'  => $w['assign'],
                 ':menus'   => $w['menus'],
-            ]);
-        }
-    }
-
-    /**
-     * @param array<string, array<string, string>> $catalogsByLocale
-     */
-    private function seedBaselineNotifications(PDO $pdo, string $prefix, array $catalogsByLocale): void
-    {
-        $rawTable = $prefix . 'mod_notifications_records';
-        $cols = SqlTableSchemaHelper::getTableColumns($pdo, $rawTable);
-        if (!isset($cols['language_code'], $cols['display_mode'], $cols['message'])) {
-            return;
-        }
-
-        $safeTable = SqlIdentifierValidator::quote($rawTable);
-        $check = $pdo->prepare(
-            "SELECT `id` FROM {$safeTable} WHERE `display_mode` = 'banner' AND `language_code` = :lang LIMIT 1"
-        );
-        $insert = $pdo->prepare(
-            "INSERT INTO {$safeTable} ("
-            . '`title`, `type`, `display_mode`, `pill_text`, `message`, `cta_label`, `target_url`, '
-            . '`language_code`, `view_access`, `sort_order`, `is_read`, `status`, `special_access`, '
-            . '`created_by`, `owner`'
-            . self::SQL_VALUES_KEYWORD
-            . ":title, 'promo', 'banner', :pill, :msg, :cta, :url, :lang, 'guest', 10, 0, 'active', 1, 1, 1)"
-        );
-
-        foreach ($catalogsByLocale as $locale => $catalog) {
-            $rawJson = $catalog['seed_widget_announcement_json'] ?? '';
-            $decoded = $rawJson !== '' ? json_decode($rawJson, true) : null;
-            if (!is_array($decoded) || trim((string) ($decoded['message'] ?? '')) === '') {
-                continue;
-            }
-            $check->execute([':lang' => $locale]);
-            if ($check->fetchColumn() !== false) {
-                continue;
-            }
-            $msg = trim((string) $decoded['message']);
-            $insert->execute([
-                ':title' => mb_substr($msg, 0, 180),
-                ':pill'  => trim((string) ($decoded['pill_text'] ?? '')),
-                ':msg'   => $msg,
-                ':cta'   => trim((string) ($decoded['cta_label'] ?? '')),
-                ':url'   => trim((string) ($decoded['cta_url'] ?? '/cms/products')),
-                ':lang'  => $locale,
             ]);
         }
     }

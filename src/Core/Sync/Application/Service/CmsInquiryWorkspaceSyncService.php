@@ -8,9 +8,13 @@ namespace App\Core\Sync\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Client\TierApiClientInterface;
+use App\Core\Sync\Domain\Repository\CmsInquirySyncRepositoryInterface;
 use App\Core\Sync\Domain\Repository\SyncAuditRepositoryInterface;
 use App\Core\Sync\Domain\Repository\SyncIdentityMapRepositoryInterface;
 use App\Core\Sync\Domain\Service\CmsInquiryWorkspacePayloadBuilder;
+use App\Core\Sync\Infrastructure\Client\CommercePeerHttpGateway;
+use App\Core\Sync\Infrastructure\Repository\HttpCmsInquirySyncRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlCmsCustomerSyncHelper;
 use App\Core\Sync\Infrastructure\Repository\SqlCmsInquirySyncRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlCmsSalesSyncSchemaInspector;
@@ -33,7 +37,7 @@ final readonly class CmsInquiryWorkspaceSyncService implements InquirySyncNotifi
     private CmsSalesSyncAuditRecorder $auditRecorder;
 
     public function __construct(
-        private SqlCmsInquirySyncRepository $repository,
+        private CmsInquirySyncRepositoryInterface $repository,
         private SqlCmsSalesSyncSchemaInspector $schema,
         private WorkspaceIdentityResolverService $identityResolver,
         ?SyncIdentityMapRepositoryInterface $identityMap = null,
@@ -45,22 +49,37 @@ final readonly class CmsInquiryWorkspaceSyncService implements InquirySyncNotifi
         $this->auditRecorder = $auditRecorder ?? new CmsSalesSyncAuditRecorder($identityMap, $auditRepository);
     }
 
-    public static function createFromPdo(PDO $pdo): self
-    {
-                $helper = new SqlCmsCustomerSyncHelper($pdo, null);
+    public static function createFromPdo(
+        PDO $pdo,
+        ?TierApiClientInterface $systemApiClient = null,
+        ?string $basePath = null,
+        ?SyncIdentityMapRepositoryInterface $identityMap = null,
+        ?SyncAuditRepositoryInterface $auditRepository = null,
+    ): self {
+        $helper = new SqlCmsCustomerSyncHelper($pdo, null);
         $schema = new SqlCmsSalesSyncSchemaInspector($pdo, $helper);
-        $identityMap = new SqlSyncIdentityMapRepository($pdo);
+        $idMap = $identityMap ?? new SqlSyncIdentityMapRepository($pdo);
+        $sqlRepo = new SqlCmsInquirySyncRepository($pdo, $schema);
+        [, $wsClient, $cmsClient] = CommercePeerHttpGateway::resolvePanelClients($pdo, $systemApiClient, $basePath);
+        $repo = ($wsClient !== null || $cmsClient !== null)
+            ? new HttpCmsInquirySyncRepository($sqlRepo, $wsClient, $cmsClient, $idMap)
+            : $sqlRepo;
 
         return new self(
-            new SqlCmsInquirySyncRepository($pdo, $schema),
+            $repo,
             $schema,
-            new WorkspaceIdentityResolverService($pdo, null, $identityMap),
-            $identityMap,
-            new SqlSyncAuditRepository($pdo),
+            new WorkspaceIdentityResolverService($pdo, null, $idMap),
+            $idMap,
+            $auditRepository ?? new SqlSyncAuditRepository($pdo),
             null,
             new CmsInquiryWorkspacePayloadBuilder(),
             new SyncOwnershipResolverService($pdo)
         );
+    }
+
+    public function getRepository(): CmsInquirySyncRepositoryInterface
+    {
+        return $this->repository;
     }
 
     public function notifyInquiryUpdated(int $crmInquiryId, ?int $crmMessageId = null): void
@@ -151,9 +170,10 @@ final readonly class CmsInquiryWorkspaceSyncService implements InquirySyncNotifi
         $existingCrm = $existingCrmId !== null ? $this->repository->findCrmInquiryById($existingCrmId) : null;
         $messages = $this->repository->fetchShopChatMessages($shopChatId);
         [$crmCompanyId, $crmContactId] = $this->resolveCrmIdentity($shopChat);
-        $crmProductId = $this->schema->resolveCrmProductId(
-            isset($shopChat['product_id']) ? (int) $shopChat['product_id'] : null
-        );
+        $productId = isset($shopChat['product_id']) ? (int) $shopChat['product_id'] : null;
+        $productSku = is_string($shopChat['_product_sku'] ?? null) ? $shopChat['_product_sku'] : null;
+        $crmProductId = $this->schema->resolveCrmProductId($productId)
+            ?? $this->repository->resolveRemoteCrmProductId($productId, $productSku);
 
         $resolvedOwn = $this->ownershipResolver?->resolveTargetOwnership(
             'cms', 'workspace', 'cms_inquiries', 'inquiries', $shopChat,
@@ -316,6 +336,10 @@ final readonly class CmsInquiryWorkspaceSyncService implements InquirySyncNotifi
     private function resolveCrmIdentity(array $shopChat): array
     {
         [$first, $last] = $this->payloadBuilder->resolveNames($shopChat);
+        $remoteParty = $this->repository->resolveRemoteCrmParty($shopChat, $first, $last);
+        if ($remoteParty !== null) {
+            return [$remoteParty['workspace_company_id'], $remoteParty['workspace_contact_id']];
+        }
         $resolved = (new CmsSalesIdentityBridge($this->schema, $this->identityResolver))->resolveCompanyAndContact(
             isset($shopChat['company_id']) ? (int) $shopChat['company_id'] : null,
             isset($shopChat['contact_id']) ? (int) $shopChat['contact_id'] : null,

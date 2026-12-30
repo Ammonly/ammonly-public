@@ -8,25 +8,24 @@ namespace App\Core\Security\Sso\Infrastructure;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Access\{
-    Application\Service\DefaultUserRoleAssignmentResolver, Infrastructure\Compiler\AccessRuleCompiler
-};
-use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\Security\{
-    Password\PasswordTimingEqualizer, Sso\Domain\Repository\FederatedIdentityRepositoryInterface
-};
-use App\Core\Session\Infrastructure\Handler\SessionLifecycleArchiver;
-use App\Core\Tier\{Application\Service\TierPrefixResolver, Domain\Model\AppTier};
-use App\Modules\Workspace\Start\Users\Domain\Model\User;
-use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserColumnCapabilityInspector;
-use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserRepository;
-use App\Modules\Workspace\Start\Users\Infrastructure\Repository\UserEntityHydrator;
 use Exception;
 use InvalidArgumentException;
 use PDO;
 use PDOException;
 use UnexpectedValueException;
+use App\Modules\Workspace\Start\Users\Infrastructure\Repository\{
+    SqlUserColumnCapabilityInspector, SqlUserRepository, UserEntityHydrator
+};
+use App\Core\Access\Application\Service\DefaultUserRoleAssignmentResolver;
+use App\Core\Access\Infrastructure\Compiler\AccessRuleCompiler;
+use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Security\Password\PasswordTimingEqualizer;
+use App\Core\Security\Sso\Domain\Repository\FederatedIdentityRepositoryInterface;
+use App\Core\Session\Infrastructure\Handler\SessionLifecycleArchiver;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Workspace\Start\Users\Domain\Model\User;
 
 /** Multi-tier SQL repository for federated identity links and Just-In-Time (JIT) user provisioning. */
 final readonly class SqlFederatedIdentityRepository implements FederatedIdentityRepositoryInterface

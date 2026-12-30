@@ -67,6 +67,14 @@
                             } %}
                         {% endfor %}
                     </div>
+
+                    {% include 'cms/account/_pagination_bar.twig' with {
+                        'page_url_prefix': acc_base ~ '/account/contracts',
+                        'current_page': current_page|default(1),
+                        'total_pages': total_pages|default(1),
+                        'aria_label': 'portal_sla_heading'|trans('cms')
+                            |default('Active SLA Contracts & Support Hours')
+                    } only %}
                 {% endif %}
 
                 {% if crm_projects|default([]) is not empty %}
@@ -104,8 +112,9 @@
                                id="appt-subject"
                                name="subject"
                                required
-                               class="form-control form-control-sm shop-input"
-                               placeholder="Onboarding / Audit">
+                               class="form-control shop-input"
+                               placeholder="{{ ('portal_appt_subject_placeholder'|trans('cms')
+                                   |default('Onboarding / Technical Audit'))|e('html_attr') }}">
                     </div>
                     <div class="col-md-4">
                         <label class="form-label extra-small fw-bold" for="appt-start">
@@ -120,7 +129,6 @@
                     <div class="col-md-3">
                         {{ ui.button('portal_book_slot_btn'|trans('cms')|default('Reserve Slot'), {
                             'variant': 'primary',
-                            'size': 'sm',
                             'type': 'submit',
                             'block': true
                         }) }}

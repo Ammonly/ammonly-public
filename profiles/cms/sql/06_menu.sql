@@ -50,8 +50,8 @@ INSERT INTO `t3_core_menu_records` (
      'public', 'use_default', 'cms_cart', 'Carts', 'view', 'cms_cart', NULL, 21, 'nav_cart', '/cms/cart',
      'bi bi-cart3', 8, 1, 1, 1),
 (4230, 4200, 3, 23, 24, 'cms-navigation/sales/invoices', 3, 'cms_user', '*', 'assoc_menu_cms_invoices', 0,
-     'public', 'use_default', 'cms_invoices', 'Invoices', 'view', 'module_view', NULL, 1, 'Invoices',
-     '/cms/account/invoices', 'bi bi-receipt-cutoff', 3, 0, 1, 1),
+     'public', 'use_default', 'cms_invoices', 'Invoices', 'view', 'module_view', NULL, 1, 'account_invoices_nav',
+     '/cms/account/invoices', 'bi bi-receipt-cutoff', 3, 1, 1, 1),
 (4300, 4010, 2, 26, 31, 'cms-navigation/customers', 3, 'sidebar_main', '*', NULL, 0, 'guest', 'use_default',
      'cms_clients_group', 'Customers', 'group', 'group', NULL, NULL, 'Customers', NULL,
      'bi bi-people', 3, 1, 1, 1),
@@ -188,3 +188,7 @@ ON DUPLICATE KEY UPDATE
   `route_url`        = VALUES(`route_url`),
   `icon_class`       = VALUES(`icon_class`),
   `sort_order`       = VALUES(`sort_order`);
+
+UPDATE `t3_core_menu_records`
+SET `label` = 'account_invoices_nav', `is_active` = 1
+WHERE `id` = 4230 AND `label` = 'Invoices';

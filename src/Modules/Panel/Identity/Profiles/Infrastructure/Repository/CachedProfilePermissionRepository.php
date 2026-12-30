@@ -8,13 +8,12 @@ namespace App\Modules\Panel\Identity\Profiles\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Modules\Panel\Identity\Profiles\Domain\Model\{FieldPermissionType, PermissionProfile, ProfileModulePermission};
+use App\Modules\Panel\Identity\Profiles\Domain\Repository\{
+    ProfileMfaPermissionRepositoryInterface, ProfilePermissionRepositoryInterface
+};
 use App\Core\Memory\Domain\Contract\RequestMemoryResettableInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Modules\Panel\Identity\Profiles\Domain\Model\FieldPermissionType;
-use App\Modules\Panel\Identity\Profiles\Domain\Model\PermissionProfile;
-use App\Modules\Panel\Identity\Profiles\Domain\Model\ProfileModulePermission;
-use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfileMfaPermissionRepositoryInterface;
-use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
 use Yiisoft\Cache\CacheInterface;
 
 /**

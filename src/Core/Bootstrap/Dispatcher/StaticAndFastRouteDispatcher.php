@@ -8,34 +8,30 @@ namespace App\Core\Bootstrap\Dispatcher;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Closure;
+use PDO;
+use Twig\Environment as TwigEnvironment;
+use App\Core\Engine\Application\Security\{PermissionContextFactory, PermissionGuard};
+use App\Core\Security\Middleware\{CsrfMiddleware, PermissionContextMiddleware};
+use App\Modules\Panel\Server\About\Presentation\Web\{AboutLicensesWebController, AboutRequirementsWebController};
+use Psr\Http\Message\{ResponseInterface, ServerRequestInterface};
 use App\Core\Api\Presentation\Web\OpenApiDocController;
-use App\Core\Engine\Application\Security\PermissionContextFactory;
-use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Router\AppRouterFactory;
 use App\Core\Security\Http\WebRouteRateLimiter;
-use App\Core\Security\Middleware\CsrfMiddleware;
-use App\Core\Security\Middleware\PermissionContextMiddleware;
 use App\Core\Seo\Presentation\Web\TierWebManifestResponder;
 use App\Core\Tier\Application\Service\TierTopologyService;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Presentation\Api\ServerInstancesApiController;
 use App\Core\Tier\Presentation\Web\ServerInstancesWebController;
-use App\Modules\Panel\Server\About\Presentation\Web\AboutLicensesWebController;
-use App\Modules\Panel\Server\About\Presentation\Web\AboutRequirementsWebController;
-use App\Modules\Workspace\Desk\Calendar\Presentation\Web\CalendarRsvpWebController;
 use App\Modules\Panel\Logs\LogsApi\Presentation\Api\JsErrorLogApiController;
 use App\Modules\Panel\System\Pdf\Presentation\Web\DocumentVerificationWebController;
+use App\Modules\Workspace\Desk\Calendar\Presentation\Web\CalendarRsvpWebController;
 use App\Modules\Workspace\Start\Users\Presentation\Middleware\AuthenticatedOnlyMiddleware;
 use App\Modules\Workspace\Support\Tickets\Application\Service\TicketCsatSurveyService;
 use App\Modules\Workspace\Support\Tickets\Presentation\Web\Controller\TicketCsatController;
-use Closure;
 use Nyholm\Psr7\Factory\Psr17Factory;
-use PDO;
 use Psr\Container\ContainerInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
-use Twig\Environment as TwigEnvironment;
 use Yiisoft\Router\Route;
 
 /**

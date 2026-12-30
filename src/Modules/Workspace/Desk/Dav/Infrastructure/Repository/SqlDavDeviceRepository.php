@@ -9,6 +9,7 @@ namespace App\Modules\Workspace\Desk\Dav\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Domain\Model\SpecialAccess;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -259,7 +260,7 @@ final readonly class SqlDavDeviceRepository implements DavDeviceRepositoryInterf
 
         $conditions = ['u.id = d.user_id'];
         if (SqlTableSchemaHelper::hasColumn($this->pdo, $usersTable, self::COL_SPECIAL_ACCESS)) {
-            $conditions[] = 'u.special_access = 1';
+            $conditions[] = 'u.special_access = ' . SpecialAccess::AVAILABLE;
         }
         if (SqlTableSchemaHelper::hasColumn($this->pdo, $usersTable, 'status')) {
             $conditions[] = "u.status = 'active'";

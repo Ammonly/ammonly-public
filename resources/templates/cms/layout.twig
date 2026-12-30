@@ -33,21 +33,29 @@
 {% set show_search = (layout_cfg.show_search ?? true) and not ((layout_cfg.show_search ?? true) is same as('false')) %}
 {% set raw_lng = layout_cfg.show_language_switcher ?? true %}
 {% set show_lang = raw_lng and not (raw_lng is same as('false')) %}
-{% set show_cart = (layout_cfg.show_cart ?? true) and not ((layout_cfg.show_cart ?? true) is same as('false')) %}
-{% set show_account = (layout_cfg.show_account ?? true)
+{% set tier_caps = active_tier_capabilities|default([
+    'guest_access', 'public_registration', 'content_publishing',
+    'commerce_storefront', 'b2b_commerce', 'self_service_portal', 'shared_grants'
+]) %}
+{% set has_commerce_cap = 'commerce_storefront' in tier_caps or 'cms' in tier_caps %}
+{% set has_portal_cap = 'self_service_portal' in tier_caps
+    or 'public_registration' in tier_caps or 'cms' in tier_caps %}
+{% set show_cart = has_commerce_cap and (layout_cfg.show_cart ?? true)
+    and not ((layout_cfg.show_cart ?? true) is same as('false')) %}
+{% set show_account = has_portal_cap and (layout_cfg.show_account ?? true)
     and not ((layout_cfg.show_account ?? true) is same as('false')) %}
 {% set raw_cfg_wl = sf_cfg.wishlist_enabled ?? (wishlist_enabled ?? true) %}
 {% set raw_tpl_wl = layout_cfg.show_wishlist ?? true %}
-{% set show_wishlist = (raw_cfg_wl and not (raw_cfg_wl is same as('false')))
+{% set show_wishlist = has_commerce_cap and (raw_cfg_wl and not (raw_cfg_wl is same as('false')))
     and (raw_tpl_wl and not (raw_tpl_wl is same as('false'))) %}
 {% set raw_mob_nav = layout_cfg.show_mobile_bottom_nav ?? true %}
 {% set show_mob_nav = (not is_min_hdr) and raw_mob_nav and not (raw_mob_nav is same as('false')) %}
-{% set shop_base = base_path ?? shop_base ?? '/cms' %}
+{% set shop_base = tier_base_path ?? base_path ?? shop_base ?? '/cms' %}
 {% set shop_tier = active_tier|default(((shop_base|trim('/'))|split('/')|first)|default('cms')) %}
 {% set cms_tier_meta = {
     'slug': shop_tier, 'id': active_tier_id|default(0), 'prefix': active_tier_prefix|default(''),
     'basePath': shop_base, 'folder': ((shop_base|trim('/'))|split('/')|first)|default(shop_tier),
-    'capabilities': active_tier_capabilities|default(['workload', 'cms'])
+    'capabilities': tier_caps
 } %}
 {% set cms_tier_contract = {'active': cms_tier_meta, 'tiers': registered_tiers|default({(shop_tier): cms_tier_meta})} %}
 {% set eff_base_curr_ctx = base_currency|default(sf_cfg.currency|default('')) %}
@@ -107,18 +115,20 @@
     {{ render_position('head-scripts', 'shop', head_pos_ctx) }}
     <meta name="theme-color" content="{{ theme_mode == 'dark' ? '#0b0f17' : '#f7f8fa' }}">
     {{ csrf_meta()|raw }}
-    {% set probe_title = page_title|default('Online Store') %}
+    {% set probe_title = (page_title|default('Online Store'))|replace({'&amp;': '&'}) %}
     {% set plain_blk_title = (block('title')|trim)|replace({
-        '&amp;': '&', '&quot;': '"', '&#039;': "'", '&lt;': '<', '&gt;': '>'
+        '&amp;amp;': '&', '&amp;': '&', '&quot;': '"', '&#039;': "'", '&lt;': '<', '&gt;': '>'
     }) %}
     {% set brand_fb = (app_name|default('Ammonly Store'))|split(' - ')|first %}
-    {% set brand_short = (sf_cfg.brand_name|default(sf_cfg.company_name|default(brand_fb)))|trim %}
+    {% set brand_short = (sf_cfg.brand_name|default(sf_cfg.company_name|default(brand_fb)))|trim|replace({
+        '&amp;': '&', '&quot;': '"', '&#039;': "'"
+    }) %}
     {% set append_brand = brand_short != ''
         and (brand_short|lower not in plain_blk_title|lower)
         and ((plain_blk_title|length + brand_short|length + 3) <= 60) %}
     <title>
-        {%- block title -%}{{ probe_title|e('html') }}{%- endblock -%}
-        {%- if append_brand %} - {{ brand_short|e('html') }}{% endif -%}
+        {%- block title -%}{{ probe_title }}{%- endblock -%}
+        {%- if append_brand %} - {{ brand_short }}{% endif -%}
     </title>
     {% set web_manifest_file = constant('App\\Core\\Seo\\Presentation\\Web\\TierWebManifestResponder::FILE_NAME') %}
     <link rel="manifest" href="{{ shop_base|e('html_attr') }}/{{ web_manifest_file|e('html_attr') }}">
@@ -177,6 +187,7 @@
       data-shop-footer="{{ footer_variant|e('html_attr') }}" data-app-tier="{{ shop_tier|e('html_attr') }}"
       data-ammonly-tiers='{{ cms_tier_contract|json_encode(15)|e("html_attr") }}'
       data-base-path="{{ shop_base|e('html_attr') }}" data-base-currency="{{ eff_base_curr|e('html_attr') }}"
+      data-wishlist-count="{{ wishlist_count|default(0)|e('html_attr') }}"
       data-price-display-setting="{{ eff_price_setting|e('html_attr') }}"
       data-price-display-default="{{ def_price_mode|e('html_attr') }}"
       data-price-display="{{ act_price_mode|e('html_attr') }}"

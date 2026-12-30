@@ -107,7 +107,8 @@
                 btn.disabled = false;
                 if (!body?.success) {
                     updateStepVisuals(3, true);
-                    setAlertMessage(alertEl, 'danger', body?.error || 'KSeF synchronization failed.');
+                    const errMsg = globalThis.AmmonlyApiClient.extractError(body, 'KSeF synchronization failed.');
+                    setAlertMessage(alertEl, 'danger', errMsg);
                     return;
                 }
                 updateStepVisuals(4, false);
@@ -176,7 +177,10 @@
                 btn.disabled = false;
                 if (!body?.success) {
                     boxEl.className = 'alert alert-danger mb-0 small';
-                    txtEl.textContent = body?.error || 'Invalid or unverifiable KSeF QR code.';
+                    txtEl.textContent = globalThis.AmmonlyApiClient.extractError(
+                        body,
+                        'Invalid or unverifiable KSeF QR code.'
+                    );
                     linkWrap?.classList.add('d-none');
                     return;
                 }

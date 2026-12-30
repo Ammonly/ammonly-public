@@ -8,9 +8,8 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use Brick\Math\BigDecimal;
-use Brick\Math\RoundingMode;
 use InvalidArgumentException;
+use Brick\Math\{BigDecimal, RoundingMode};
 
 /**
  * Calculator for inventory line item margins, markups, discounts, and base currency conversions.

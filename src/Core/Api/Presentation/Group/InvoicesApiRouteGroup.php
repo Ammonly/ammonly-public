@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Modules\Workspace\Accounting\CostInvoices\Presentation\Api\CostInvoiceImportApiController;
 use App\Modules\Workspace\Accounting\Invoices\Presentation\Api\AccountingKsefApiController;
 use App\Modules\Workspace\Accounting\Invoices\Presentation\Api\InvoicesApiController;
 use App\Shared\Infrastructure\Http\ApiJsonResponder;
@@ -33,6 +34,8 @@ final readonly class InvoicesApiRouteGroup
     private const string ROUTE_PRO_CONVERT = '/api/v1/proforma-invoices/{id}/convert';
     private const string ROUTE_PRO_VIS = '/api/v1/proforma-invoices/{id}/visualization';
     private const string ROUTE_COST_VIS = '/api/v1/cost-invoices/{id}/visualization';
+    private const string ROUTE_COST_IMPORT = '/api/v1/cost-invoices/import';
+    private const string ROUTE_COST_SUPPLIER = '/api/v1/cost-invoices/{id}/create-supplier';
     private const string ROUTE_PAY_ALLOC = '/api/v1/invoice-payments/{id}/allocate';
     private const string ROUTE_PAY_DOCS = '/api/v1/invoice-payments/{id}/settleable-documents';
     private const string ROUTE_KSEF_READY = '/api/v1/ksef/readiness';
@@ -64,7 +67,26 @@ final readonly class InvoicesApiRouteGroup
         $scoped = $req->withAttribute('permission_context', $ctx);
 
         return $this->dispatchCoreInvoices($path, $scoped, $ctx)
+            ?? $this->dispatchCostInvoiceImports($path, $scoped, $this->invoicesApi->costImport())
             ?? $this->dispatchAccountingSuite($path, $scoped, $this->invoicesApi->accounting());
+    }
+
+    private function dispatchCostInvoiceImports(
+        string $path,
+        ServerRequestInterface $req,
+        ?CostInvoiceImportApiController $costImport,
+    ): ?ResponseInterface {
+        if ($costImport === null || strtoupper($req->getMethod()) !== 'POST') {
+            return null;
+        }
+        $m = [];
+
+        return match (true) {
+            $path === self::ROUTE_COST_IMPORT => $costImport->importBatch($req),
+            preg_match('#^/api/v1/cost-invoices/(\d+)/create-supplier$#', $path, $m) === 1
+                => $costImport->createSupplier($req->withAttribute('id', (int) $m[1])),
+            default => null,
+        };
     }
 
     private function matchesHandledPrefix(string $path): bool
@@ -156,6 +178,8 @@ final readonly class InvoicesApiRouteGroup
             self::ROUTE_PRO_CONVERT,
             self::ROUTE_PRO_VIS,
             self::ROUTE_COST_VIS,
+            self::ROUTE_COST_IMPORT,
+            self::ROUTE_COST_SUPPLIER,
             self::ROUTE_PAY_ALLOC,
             self::ROUTE_PAY_DOCS,
             self::ROUTE_KSEF_READY,

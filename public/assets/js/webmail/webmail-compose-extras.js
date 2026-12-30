@@ -226,6 +226,11 @@
         });
         if (autosaveTimer) clearInterval(autosaveTimer);
         autosaveTimer = setInterval(() => {
+            if (globalThis.AmmonlyUtils?.isSessionExpired?.()) {
+                clearInterval(autosaveTimer);
+                autosaveTimer = null;
+                return;
+            }
             const draftBtn = document.getElementById("webmail-compose-save-draft-btn");
             if (!draftBtn || !isDirtyDraft || !root.htmx) return;
             isDirtyDraft = false;

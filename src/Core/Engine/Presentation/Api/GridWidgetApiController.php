@@ -8,26 +8,26 @@ namespace App\Core\Engine\Presentation\Api;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Security\DatabaseErrorSanitizer;
-use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Application\Service\GridWidgetRuntimeOrchestrator;
+use App\Shared\Infrastructure\Http\{ApiJsonResponder, ApiResponseTrait};
+use Exception;
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
+use Twig\Environment as TwigEnvironment;
 use App\Core\Engine\Domain\Exception\{ModuleNotFoundException, PermissionDeniedException};
 use App\Core\Engine\Domain\Model\{PermissionContext, RelationGridMetadata};
 use App\Core\Engine\Presentation\Api\Dto\{
     ResetGridLayoutRequestDto, SaveGridPositionsRequestDto, SaveGridWidgetParamsRequestDto
 };
-use App\Core\Grid\Widget\Application\Security\GridWidgetAccessGuard;
 use App\Core\Grid\Widget\Application\Service\{
     GridTabsQueryService, GridTabsQueryServiceInterface, GridWidgetLayoutManager, WidgetTierContextResolver
 };
 use App\Core\Grid\Widget\Domain\Model\{GridTabDto, WidgetTierScope};
+use App\Core\Database\Security\DatabaseErrorSanitizer;
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Service\GridWidgetRuntimeOrchestrator;
 use App\Core\Grid\Widget\WidgetRegistry;
+use App\Core\Grid\Widget\Application\Security\GridWidgetAccessGuard;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Shared\Infrastructure\Http\{ApiJsonResponder, ApiResponseTrait};
 use App\Shared\Infrastructure\Validation\RequestValidationService;
-use Exception;
-use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
-use Twig\Environment as TwigEnvironment;
 use Yiisoft\Translator\TranslatorInterface;
 
 /** Grid Widget REST API Controller serving GRID layout metadata, tile HTML rendering, and preference updates. */

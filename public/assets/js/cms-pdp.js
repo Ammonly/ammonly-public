@@ -17,6 +17,10 @@
         || globalThis.AmmonlyApiClient?.getCsrfToken?.()
         || globalThis.AmmonlyUtils?.getCsrfToken?.()
         || '';
+    const resolveTierApiPrefix = () => {
+        const raw = (document.documentElement?.dataset?.tier || document.body?.dataset?.appTier || 'cms').trim();
+        return `/api/v1/${/^[a-z0-9_-]+$/i.test(raw) ? raw.toLowerCase() : 'cms'}`;
+    };
 
     document.addEventListener('DOMContentLoaded', () => {
         initQuantityButtons();
@@ -220,7 +224,7 @@
         const isLoggedIn = offcanvas.dataset.loggedIn === '1';
         if (!structured) {
             return {
-                url: `/api/v1/cms/products/${productId}/chat/start`,
+                url: `${resolveTierApiPrefix()}/products/${productId}/chat/start`,
                 payload: {
                     email: val(refs.email),
                     name: val(refs.name) || offcanvas.dataset.guestLabel || __t('Customer'),
@@ -229,7 +233,7 @@
             };
         }
         return {
-            url: `/api/v1/cms/products/${productId}/inquiry`,
+            url: `${resolveTierApiPrefix()}/products/${productId}/inquiry`,
             payload: {
                 first_name: val(refs.firstName), last_name: val(refs.lastName), email: val(refs.email),
                 phone: val(refs.phone), subject: val(refs.subject), message: text,
@@ -265,7 +269,7 @@
         const { ok, json } = await postShopJson(url, payload);
         if (!ok) {
             const fallback = structured ? 'Error starting inquiry.' : 'Error starting chat.';
-            showChatStatus(refs.status, json.error || json.message || __t(fallback));
+            showChatStatus(refs.status, globalThis.AmmonlyApiClient.extractError(json, __t(fallback)));
             return null;
         }
         const inqNo = json.data?.inquiry_number || json.inquiry_number || '';
@@ -313,7 +317,7 @@
         const fetchMessages = async () => {
             if (!activeToken) return;
             try {
-                const url = `/api/v1/cms/products/${productId}/chat/messages`;
+                const url = `${resolveTierApiPrefix()}/products/${productId}/chat/messages`;
                 const res = await globalThis.AmmonlyApiClient.raw(url, {
                     credentials: 'same-origin',
                     headers: {
@@ -345,11 +349,14 @@
                     hidePreThread();
                 } else {
                     const { ok, json } = await postShopJson(
-                        `/api/v1/cms/products/${productId}/chat/message`,
+                        `${resolveTierApiPrefix()}/products/${productId}/chat/message`,
                         { thread_token: activeToken, message: text }
                     );
                     if (!ok) {
-                        showChatStatus(refs.status, json.error || json.message || __t('Error sending message.'));
+                        showChatStatus(
+                            refs.status,
+                            globalThis.AmmonlyApiClient.extractError(json, __t('Error sending message.'))
+                        );
                         return;
                     }
                 }

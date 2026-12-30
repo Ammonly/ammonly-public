@@ -174,6 +174,50 @@ final class TranslationSourceStamp
         return hash('xxh3', implode("\n", $state));
     }
 
+    /**
+     * Discovers modular and independent-plugin translation files across Core and `extensions` for a category/locale.
+     *
+     * @return list<string>
+     */
+    public static function discoverComponentTranslationFiles(
+        string $modulesBasePath,
+        string $category,
+        string $locale,
+    ): array {
+        if ($modulesBasePath === '' || !is_dir($modulesBasePath)) {
+            return [];
+        }
+        $tail = "/Resources/translations/{$locale}/{$category}.php";
+        $files = [];
+        foreach (self::buildComponentPatterns($modulesBasePath, $tail) as $pattern) {
+            array_push($files, ...(glob($pattern) ?: []));
+        }
+
+        return array_values(array_unique($files));
+    }
+
+    /** @return list<string> */
+    private static function buildComponentPatterns(string $modulesBasePath, string $tail): array
+    {
+        $depths = ['/*/*/*', '/*/*', '/*'];
+        $projectRoot = dirname($modulesBasePath, 2);
+        $patterns = array_map(static fn(string $d): string => $modulesBasePath . $d . $tail, $depths);
+        $patterns[] = $projectRoot . '/src/Plugins/*/*' . $tail;
+
+        foreach (ExtensionClassOverlayAutoloader::mergeOrderedExtensionDirs($projectRoot) as $extDir) {
+            foreach (['/src/Modules', '/overlay/Modules', '/Modules'] as $modSub) {
+                foreach ($depths as $d) {
+                    $patterns[] = $extDir . $modSub . $d . $tail;
+                }
+            }
+            foreach (['/src/Plugins', '/overlay/Plugins', '/Plugins'] as $plugSub) {
+                $patterns[] = $extDir . $plugSub . '/*/*' . $tail;
+            }
+        }
+
+        return $patterns;
+    }
+
     /** @return list<string> */
     private function sourceFilePatterns(): array
     {
@@ -184,25 +228,14 @@ final class TranslationSourceStamp
         if ($this->modulesBasePath === '' || !is_dir($this->modulesBasePath)) {
             return $patterns;
         }
-        $tail = '/Resources/translations/*/*.php';
+        $projectRoot = dirname($this->modulesBasePath, 2);
         array_push(
             $patterns,
-            $this->modulesBasePath . '/*/*/*' . $tail,
-            $this->modulesBasePath . '/*/*' . $tail,
-            $this->modulesBasePath . '/*' . $tail
+            ...self::buildComponentPatterns($this->modulesBasePath, '/Resources/translations/*/*.php')
         );
-        $projectRoot = dirname($this->modulesBasePath, 2);
         foreach (ExtensionClassOverlayAutoloader::mergeOrderedExtensionDirs($projectRoot) as $ext) {
             $patterns[] = $ext . '/resources/translations/*/*.php';
             $patterns[] = $ext . '/overlay/resources/translations/*/*.php';
-            foreach (['/src/Modules', '/overlay/Modules', '/Modules'] as $modules) {
-                array_push(
-                $patterns,
-                $ext . $modules . '/*/*/*' . $tail,
-                $ext . $modules . '/*/*' . $tail,
-                $ext . $modules . '/*' . $tail
-            );
-            }
         }
 
         return $patterns;

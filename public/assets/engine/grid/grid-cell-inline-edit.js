@@ -114,8 +114,7 @@
 
         const json = await res.json();
         if (!res.ok || json.success === false) {
-            const msg = json?.error || json?.message || "Failed to update field.";
-            throw new Error(msg);
+            throw new Error(globalThis.AmmonlyApiClient.extractError(json, "Failed to update field."));
         }
         return json;
     }

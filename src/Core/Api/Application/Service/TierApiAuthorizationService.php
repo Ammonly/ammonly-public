@@ -47,6 +47,7 @@ class TierApiAuthorizationService
         string $normalizedPath,
         ?array $grantedScopes = null,
         ?AppTier $issuerTier = null,
+        ?AppTier $managedTier = null,
     ): TierApiAuthResult {
         $definition = $this->catalog->match($httpMethod, $normalizedPath);
 
@@ -59,7 +60,7 @@ class TierApiAuthorizationService
             );
         }
 
-        $accessError = $this->checkTierAndModuleAccess($definition, $tier, $normalizedPath, $issuerTier)
+        $accessError = $this->checkTierAndModuleAccess($definition, $tier, $normalizedPath, $issuerTier, $managedTier)
             ?? $this->checkGrantedScopes($definition, $grantedScopes, $issuerTier);
         if ($accessError !== null) {
             return $accessError;
@@ -103,32 +104,56 @@ class TierApiAuthorizationService
         AppTier $tier,
         string $normalizedPath,
         ?AppTier $issuerTier = null,
+        ?AppTier $managedTier = null,
     ): ?TierApiAuthResult {
-        $isMethodAllowed = $definition->isAllowedForTier($tier)
-            || ($issuerTier !== null && $issuerTier->isControlPlane() && $definition->isAllowedForTier($issuerTier));
-        if (!$isMethodAllowed) {
-            $status = $definition->isPanelOnly ? 404 : 403;
+        $managed = ($managedTier !== null && $tier->isControlPlane() && $managedTier !== $tier) ? $managedTier : null;
+        if (!$this->isMethodPermitted($definition, $tier, $issuerTier, $managed)) {
             return TierApiAuthResult::forbidden(
                 'TIER_METHOD_FORBIDDEN',
                 sprintf('Method [%s] is not authorized for tier [%s].', $definition->methodCode, $tier->value),
-                $status
+                $definition->isPanelOnly ? 404 : 403
             );
         }
 
-        if ($definition->isModuleScoped) {
-            $moduleName = $this->moduleGuard->extractModuleNameFromPath($normalizedPath);
-            $isModuleAllowed = $moduleName === null || ($issuerTier !== null
-                ? $this->moduleGuard->isModuleAllowedForTier($tier, $moduleName, $issuerTier)
-                : $this->moduleGuard->isModuleAllowedForTier($tier, $moduleName));
-            if (!$isModuleAllowed) {
-                return TierApiAuthResult::forbidden(
-                    'TIER_MODULE_FORBIDDEN',
-                    sprintf('Module [%s] is not accessible in tier [%s].', $moduleName, $tier->value),
-                    403
-                );
-            }
+        $modName = $definition->isModuleScoped ? $this->moduleGuard->extractModuleNameFromPath($normalizedPath) : null;
+        if ($modName !== null && !$this->isModulePermitted($modName, $tier, $issuerTier, $managed)) {
+            return TierApiAuthResult::forbidden(
+                'TIER_MODULE_FORBIDDEN',
+                sprintf('Module [%s] is not accessible in tier [%s].', $modName, $tier->value),
+                403
+            );
         }
 
         return null;
+    }
+
+    private function isMethodPermitted(
+        ApiMethodDefinition $definition,
+        AppTier $tier,
+        ?AppTier $issuerTier,
+        ?AppTier $managedTier,
+    ): bool {
+        if ($definition->isAllowedForTier($tier)) {
+            return true;
+        }
+        if ($issuerTier !== null && $issuerTier->isControlPlane() && $definition->isAllowedForTier($issuerTier)) {
+            return true;
+        }
+
+        return $managedTier !== null && $definition->isAllowedForTier($managedTier);
+    }
+
+    private function isModulePermitted(
+        string $moduleName,
+        AppTier $tier,
+        ?AppTier $issuerTier,
+        ?AppTier $managedTier,
+    ): bool {
+        $allowedOnPrimary = $issuerTier !== null
+            ? $this->moduleGuard->isModuleAllowedForTier($tier, $moduleName, $issuerTier)
+            : $this->moduleGuard->isModuleAllowedForTier($tier, $moduleName);
+
+        return $allowedOnPrimary
+            || ($managedTier !== null && $this->moduleGuard->isModuleAllowedForTier($managedTier, $moduleName, $tier));
     }
 }

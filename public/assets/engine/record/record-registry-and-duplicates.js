@@ -55,7 +55,11 @@
             globalThis.showToast?.("success", __t("Entity details populated from registry."));
             return json.data;
         }
-        globalThis.showToast?.("warning", json?.error || __t("No matching entity found in active registries."));
+        const warnMsg = globalThis.AmmonlyApiClient.extractError(
+            json,
+            __t("No matching entity found in active registries.")
+        );
+        globalThis.showToast?.("warning", warnMsg);
         return json?.data || null;
     }
 

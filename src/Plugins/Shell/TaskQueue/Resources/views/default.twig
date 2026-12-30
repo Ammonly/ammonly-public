@@ -1,0 +1,39 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% if is_wcag|default(false) %}
+    <button type="button"
+            id="btn-topbar-task-queue"
+            class="btn wcag-a11y-btn fw-bold d-inline-flex align-items-center gap-1"
+            data-bs-toggle="offcanvas"
+            data-bs-target="#user-task-queue-drawer"
+            aria-controls="user-task-queue-drawer"
+            hx-get="{{ drawer_url|default('/htmx/tasks/drawer') }}"
+            hx-target="#user-task-queue-drawer-body"
+            hx-swap="innerHTML"
+            title="{{ label|default('Task queue') }}"
+            aria-label="{{ label|default('Task queue') }}">
+        <i class="bi bi-layers-fill" aria-hidden="true"></i>
+        <span>{{ label|default('Task queue') }}</span>
+        {%- if active_count|default(0) > 0 -%}
+            <span id="topbar-task-queue-badge"
+                  class="badge bg-primary text-white rounded-pill topbar-action-badge">{{ active_badge }}</span>
+        {%- endif -%}
+    </button>
+{% else %}
+    <button type="button"
+            id="btn-topbar-task-queue"
+            class="btn btn-icon btn-ghost-secondary rounded-circle position-relative"
+            data-bs-toggle="offcanvas"
+            data-bs-target="#user-task-queue-drawer"
+            aria-controls="user-task-queue-drawer"
+            hx-get="{{ drawer_url|default('/htmx/tasks/drawer') }}"
+            hx-target="#user-task-queue-drawer-body"
+            hx-swap="innerHTML"
+            title="{{ label|default('Task queue') }}"
+            aria-label="{{ label|default('Task queue') }}">
+        <i class="bi bi-layers fs-3 text-body" aria-hidden="true"></i>
+        {%- if active_count|default(0) > 0 -%}
+            <span id="topbar-task-queue-badge"
+                  class="badge bg-primary text-white rounded-pill topbar-action-badge">{{ active_badge }}</span>
+        {%- endif -%}
+    </button>
+{% endif %}

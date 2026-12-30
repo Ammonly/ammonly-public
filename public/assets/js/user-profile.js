@@ -60,6 +60,12 @@
      * @param {string} textToCopy String to write to clipboard.
      */
     function copyToClipboard(btn, textToCopy) {
+        if (globalThis.AmmonlyUtils?.copyToClipboard) {
+            globalThis.AmmonlyUtils.copyToClipboard(textToCopy).then((ok) => {
+                if (ok) handleCopySuccess(btn);
+            });
+            return;
+        }
         if (!navigator.clipboard) {
             console.warn("Clipboard API not available in current environment");
             return;
@@ -77,6 +83,10 @@
      * Initializes generic copy to clipboard buttons.
      */
     function initCopyButtons() {
+        if (document.__ammonlyProfileCopyBound) {
+            return;
+        }
+        document.__ammonlyProfileCopyBound = true;
         document.addEventListener("click", function (event) {
             const btn = event.target.closest("[data-copy-target]");
             if (!btn) {
@@ -177,9 +187,12 @@
 
         const closeProfile = () => dismissProfilePanel(profilePanelEl);
         const triggers = document.querySelectorAll(
-            "#btn-open-user-profiles, #btn-topbar-profiles, #btn-topbar-user-profiles, #btn-mobile-user-settings"
+            "#btn-open-user-profiles, #btn-topbar-profiles, #btn-topbar-user-profiles, "
+            + "#btn-brand-user-profiles, #btn-mobile-user-settings, .topbar-profiles-btn, .sidebar-user-settings-btn"
         );
         triggers.forEach((btn) => {
+            if (btn.dataset?.profileTriggerBound === "1") return;
+            if (btn.dataset) btn.dataset.profileTriggerBound = "1";
             btn.addEventListener("click", () => {
                 hideMobileSidebarIfOpen();
                 if (btn.dataset.bsToggle === "modal" && globalThis.bootstrap?.Modal) {
@@ -192,6 +205,8 @@
         profilePanelEl
             .querySelectorAll('[data-bs-dismiss="modal"], [data-bs-dismiss="offcanvas"]')
             .forEach((closeBtn) => {
+                if (closeBtn.dataset?.profileCloseBound === "1") return;
+                if (closeBtn.dataset) closeBtn.dataset.profileCloseBound = "1";
                 closeBtn.addEventListener("click", closeProfile);
             });
     }
@@ -206,9 +221,10 @@
     function bindChildModalTrigger(triggerBtnId, modalId, profilePanelEl) {
         const btn = document.getElementById(triggerBtnId);
         const modalEl = document.getElementById(modalId);
-        if (!btn || !modalEl) {
+        if (!btn || !modalEl || btn.dataset?.childModalBound === "1") {
             return;
         }
+        if (btn.dataset) btn.dataset.childModalBound = "1";
 
         const closeChild = () => dismissProfilePanel(modalEl);
         btn.addEventListener("click", function () {
@@ -220,6 +236,8 @@
         });
 
         modalEl.querySelectorAll('[data-bs-dismiss="modal"]').forEach((dismissBtn) => {
+            if (dismissBtn.dataset?.childCloseBound === "1") return;
+            if (dismissBtn.dataset) dismissBtn.dataset.childCloseBound = "1";
             dismissBtn.addEventListener("click", closeChild);
         });
     }

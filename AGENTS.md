@@ -20,9 +20,11 @@ Ammonly runs **3 built-in isolated application tiers** (declared in `config/tier
 
 ### Non-Negotiable Platform Conventions for Customizations
 1. **Isolated Client Extension Directories (`extensions/custom/` & `extensions/release/`)**:
-   - Place all permanent custom modules, Twig view overrides (`resources/templates/`, `resources/themes/`), DI service
-     overrides (`Config/di.php`), PHP class overrides (`src/`), SQL overlays (`overlay/sql/<tier>/`), and custom assets
-     (`public/assets/`) inside **`extensions/custom/`** — updates NEVER touch or overwrite `extensions/custom/`.
+   - Place all permanent custom modules (`overlay/Modules/<Tier>/<Pack>/<Module>/`), independent page plugins
+     (`overlay/Plugins/<Group>/<Plugin>/`), additive Core overlays (`Config/module.extend.php`,
+     `Config/plugin.extend.php`), custom OpenAPI specs (`Config/api.php`), Twig view overrides (`resources/templates/`,
+     `resources/themes/`), DI service overrides (`Config/di.php`), SQL overlays (`overlay/sql/<tier>/`), and custom
+     assets (`public/assets/`) inside **`extensions/custom/`** — updates NEVER touch or overwrite `extensions/custom/`.
    - Place temporary workarounds awaiting the next official Ammonly release inside **`extensions/release/`** (mirroring
      the exact same structure) — Ammonly automatically archives and cleans `extensions/release/` upon a successful
      version upgrade so temporary fixes never shadow new upstream releases.
@@ -49,6 +51,11 @@ Ammonly runs **3 built-in isolated application tiers** (declared in `config/tier
 Run these commands in the application root after creating or modifying modules, fields, templates, or translations:
 
 ```bash
+# Scaffold a new custom Page Plugin or CRUD Module and validate all extension manifests:
+php bin/yii make:plugin Commerce RoiCalculator --profiles=cms,workspace --shortcode
+php bin/yii make:module workspace Operations FleetVehicles
+php bin/yii extension:validate
+
 # Check and apply declarative SQL table/column/index changes without dropping data:
 php bin/yii system:update --check-schema
 php bin/yii system:update --fix-schema

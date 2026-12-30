@@ -11,7 +11,6 @@
 
 {% block title %}
     {{- 'account_dashboard_title'|trans('cms')|default('Customer Dashboard') -}}
-    {{ ' - ' ~ app_name|default('Ammonly Store')|e('html') }}
 {% endblock %}
 
 {% block content %}
@@ -225,7 +224,7 @@
                         <span>{{ 'account_recent_orders'|trans('cms')|default('Recent orders') }}</span>
                     </h2>
                     {{ ui.button('account_view_all'|trans('cms')|default('View all'), {
-                        'variant': 'link',
+                        'variant': 'ghost',
                         'size': 'sm',
                         'href': acc_base ~ '/account/orders',
                         'icon_after': 'arrow-right'
@@ -236,7 +235,7 @@
                     <div class="p-4">
                         {{ ui.empty_state({
                             'icon': 'inbox',
-                            'title': 'account_recent_orders'|trans('cms')|default('Recent orders'),
+                            'title': 'account_no_orders_title'|trans('cms')|default('No orders placed yet'),
                             'text': 'account_no_orders_desc'|trans('cms')
                                 |default('You have not placed any orders in our store yet.'),
                             'cta_label': 'go_to_catalog'|trans('cms')|default('Go to catalog'),

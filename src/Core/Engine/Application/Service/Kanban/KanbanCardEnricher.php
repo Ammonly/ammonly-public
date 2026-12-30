@@ -15,7 +15,9 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\EngineKanbanBoardRepositoryInterface;
 use App\Core\Engine\Infrastructure\Repository\SqlEngineKanbanBoardRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\Tier\{Application\Policy\TierAccessPolicy, Application\Service\TierPrefixResolver, Domain\Model\AppTier};
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**

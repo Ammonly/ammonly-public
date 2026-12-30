@@ -9,26 +9,20 @@ namespace App\Core\Grid\Widget\Application;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Engine\Application\{
-    Query\Clause\UniversalFilterClauseBuilder,
-    Security\CrossTierBoundaryGuard,
-    Security\PermissionGuard,
-};
-use App\Core\Engine\Domain\{
-    Model\FieldMetadata,
-    Model\FilterMetadata,
-    Model\ModuleMetadata,
-    Model\PermissionContext,
-    Repository\MetadataRepositoryInterface,
-};
-use App\Core\Grid\Widget\Application\Service\{
-    WidgetAggregationQueryBuilder,
-    WidgetChartPayloadFormatter,
-    WidgetChartUserMetadataResolver,
-    WidgetComplexAggregationCalculator,
-    WidgetDimensionResolver,
-    WidgetUserRelationJoinHelper,
-};
+use App\Core\Engine\Application\Query\Clause\UniversalFilterClauseBuilder;
+use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Model\FieldMetadata;
+use App\Core\Engine\Domain\Model\FilterMetadata;
+use App\Core\Engine\Domain\Model\ModuleMetadata;
+use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
+use App\Core\Grid\Widget\Application\Service\WidgetAggregationQueryBuilder;
+use App\Core\Grid\Widget\Application\Service\WidgetChartPayloadFormatter;
+use App\Core\Grid\Widget\Application\Service\WidgetChartUserMetadataResolver;
+use App\Core\Grid\Widget\Application\Service\WidgetComplexAggregationCalculator;
+use App\Core\Grid\Widget\Application\Service\WidgetDimensionResolver;
+use App\Core\Grid\Widget\Application\Service\WidgetUserRelationJoinHelper;
 use App\Core\Grid\Widget\Domain\Repository\WidgetAggregationQueryRepositoryInterface;
 use App\Core\Grid\Widget\Infrastructure\Repository\SqlWidgetAggregationQueryRepository;
 use Exception;

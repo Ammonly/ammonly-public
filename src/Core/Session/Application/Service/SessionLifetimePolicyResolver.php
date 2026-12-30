@@ -28,7 +28,7 @@ final readonly class SessionLifetimePolicyResolver
     public const string KEY_LEGACY_LIFETIME = 'session_lifetime_seconds';
     public const string KEY_ABSOLUTE_LIFETIME = 'session_absolute_lifetime_seconds';
     public const string KEY_WARNING_LEAD = 'session_warning_lead_seconds';
-    public const int DEFAULT_IDLE_TIMEOUT_SECONDS = 360;
+    public const int DEFAULT_IDLE_TIMEOUT_SECONDS = 1800;
     public const int DEFAULT_STOREFRONT_IDLE_TIMEOUT_SECONDS = 1800;
     public const int MAX_IDLE_TIMEOUT_SECONDS = 604_800;
     public const int DEFAULT_ABSOLUTE_LIFETIME_SECONDS = 43_200;

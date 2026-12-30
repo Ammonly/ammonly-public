@@ -12,21 +12,22 @@ use App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Service\UniversalCrudService;
 use App\Core\Search\Application\Service\GlobalSearchService;
-use App\Modules\Workspace\Desk\Calendar\Application\Service\{
-    CalendarIcsGenerator, CalendarInvitationService, CalendarRsvpTokenService,
-};
+use App\Modules\Workspace\Desk\Calendar\Application\Service\CalendarIcsGenerator;
+use App\Modules\Workspace\Desk\Calendar\Application\Service\CalendarInvitationService;
+use App\Modules\Workspace\Desk\Calendar\Application\Service\CalendarRsvpTokenService;
 use App\Modules\Workspace\Desk\Calendar\Presentation\Web\CalendarRsvpWebController;
 use App\Modules\Workspace\Desk\Emails\Infrastructure\Repository\SqlMailRepository;
-use App\Modules\Workspace\Start\Comments\Application\Service\{
-    CommentAttachmentService, CommentHierarchyRollupService, CommentMentionParserService,
-    CommentMentionsQueryService, CommentService,
-};
+use App\Modules\Workspace\Start\Comments\Application\Service\CommentAttachmentService;
+use App\Modules\Workspace\Start\Comments\Application\Service\CommentHierarchyRollupService;
+use App\Modules\Workspace\Start\Comments\Application\Service\CommentMentionParserService;
+use App\Modules\Workspace\Start\Comments\Application\Service\CommentMentionsQueryService;
+use App\Modules\Workspace\Start\Comments\Application\Service\CommentService;
 use App\Modules\Workspace\Start\Comments\Infrastructure\Repository\SqlCommentRepository;
 use App\Modules\Workspace\Start\Comments\Presentation\Api\CommentsApiController;
-use App\Modules\Workspace\Start\Comments\Presentation\Htmx\{CommentsHtmxController, MentionsHtmxController};
-use App\Modules\Workspace\Start\Comments\Presentation\Web\{
-    CommentAttachmentDownloadWebController, MentionsWebController,
-};
+use App\Modules\Workspace\Start\Comments\Presentation\Htmx\CommentsHtmxController;
+use App\Modules\Workspace\Start\Comments\Presentation\Htmx\MentionsHtmxController;
+use App\Modules\Workspace\Start\Comments\Presentation\Web\CommentAttachmentDownloadWebController;
+use App\Modules\Workspace\Start\Comments\Presentation\Web\MentionsWebController;
 use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserRepository;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PDO;

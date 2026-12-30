@@ -8,12 +8,12 @@ namespace App\Core\Sync\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Exception;
+use PDO;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Application\Service\SyncExecutionContext;
 use App\Core\Tier\Domain\Model\AppTier;
-use Exception;
-use PDO;
 
 /**
  * Tier-local Outbox Repository (`{prefix}core_sync_outbox`) for One-Way Panel Hub Synchronization.

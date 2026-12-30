@@ -66,6 +66,16 @@ final readonly class LocalTierInboxSpecialEventApplier
         return $this->projectionRepo->recordExistsInTable($tier, $moduleName, $recordId);
     }
 
+    public function beginBatchScope(): void
+    {
+        $this->projectionRepo->beginBatchScope();
+    }
+
+    public function endBatchScope(): void
+    {
+        $this->projectionRepo->endBatchScope();
+    }
+
     /** @param array<string, mixed> $payload */
     public function bindHydratedRecordToLeaseIfRequested(
         AppTier $tier,

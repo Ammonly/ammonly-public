@@ -26,4 +26,5 @@ return [
     'default_view' => 'tree',
     'has_list' => 0,
     'has_grid' => 0,
+    'has_tree' => true,
 ];

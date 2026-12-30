@@ -13,7 +13,7 @@ use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\Application\Service\SyncExecutionContext;
 use App\Core\Sync\Application\Service\WorkspaceIdentityResolverService;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Cms\Ecommerce\Customer\Infrastructure\Repository\SqlCmsCustomerEmailVerificationRepository;
+use App\Core\Security\Identity\ActorEmailVerificationInspector;
 use PDO;
 
 /**
@@ -37,7 +37,7 @@ final readonly class SqlCmsCustomerIdentitySyncRepository
         $canSync = $cmsUserId > 0
             && $this->repo->tableExists($cmsUsersTbl)
             && $this->repo->tableExists(AppTier::workspace()->moduleTable('contacts'))
-            && SqlCmsCustomerEmailVerificationRepository::isCustomerEmailVerified($cmsPdo, $cmsUserId, $cmsPrefix);
+            && ActorEmailVerificationInspector::isCustomerEmailVerified($cmsPdo, $cmsUserId, $cmsPrefix);
         if (!$canSync) {
             return null;
         }

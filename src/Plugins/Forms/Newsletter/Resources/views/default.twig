@@ -1,0 +1,79 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% if variant == 'announcement_bar' %}
+    <div class="shop-newsletter-announcement">
+        <span class="shop-badge shop-badge--featured">{{ badge }}</span>
+        <span class="shop-newsletter-announcement__text">{{ text }}</span>
+    </div>
+{% elseif variant == 'support_hotline' %}
+    <div class="shop-card shop-support-hotline">
+        <div class="shop-support-hotline__head">
+            <span class="shop-pillar__icon" aria-hidden="true"><i class="bi bi-headset"></i></span>
+            <div>
+                <strong class="shop-support-hotline__title">{{ title }}</strong>
+                <div class="shop-support-hotline__sub">{{ subtitle }}</div>
+            </div>
+        </div>
+        <a href="{{ link_url }}" class="shop-btn shop-btn--secondary shop-btn--sm shop-btn--block">
+            <i class="bi bi-envelope" aria-hidden="true"></i><span>{{ link_label }}</span>
+        </a>
+    </div>
+{% else %}
+    <div id="{{ container_id }}"
+         class="cms-plugin-newsletter cms-plugin-newsletter--{{ variant }}"
+         aria-live="polite">
+        <h3 class="shop-widget-title">{{ title }}</h3>
+        <p class="shop-text-muted small mb-3">{{ subtitle }}</p>
+        <form action="{{ action_url }}"
+              method="POST"
+              hx-post="{{ action_url }}"
+              hx-target="#{{ container_id }}"
+              hx-swap="innerHTML">
+            {% if csrf_token != '' %}
+                <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+            {% endif %}
+            <input type="hidden" name="source" value="shop_plugin">
+            <input type="hidden" name="language_code" value="{{ current_locale }}">
+            <div class="d-none" aria-hidden="true">
+                <input type="text" name="website_url" value="" tabindex="-1" autocomplete="off">
+            </div>
+            {% if non_email_fields is not empty %}
+                <div class="row g-2 mb-2">
+                    {% for f in non_email_fields %}
+                        <div class="{{ non_email_col_cls }}">
+                            <input type="{{ f.input_type }}"
+                                   name="{{ f.input_name }}"
+                                   maxlength="{{ f.max_length }}"
+                                   autocomplete="{{ f.autocomplete }}"
+                                   class="form-control form-control-sm shop-input"
+                                   placeholder="{{ f.label }}"
+                                   aria-label="{{ f.label }}"
+                                   {%- if f.required %} required{% endif %}>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+            <div class="shop-newsletter-input-row mb-2">
+                <input type="email"
+                       name="email"
+                       class="form-control shop-input"
+                       placeholder="{{ email_placeholder }}"
+                       aria-label="{{ title }}"
+                       required>
+                <button type="submit" class="shop-btn shop-btn--primary">{{ button_label }}</button>
+            </div>
+            {% for cmp in campaigns %}
+                {% set input_id = container_id ~ '-cmp-' ~ loop.index0 %}
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox"
+                           {{- ' ' }}name="campaigns[]" id="{{ input_id }}" value="{{ cmp }}"
+                           {%- if single_campaign %} required{% endif %}>
+                    <label class="form-check-label extra-small shop-text-muted"
+                           for="{{ input_id }}">{{ campaign_labels[cmp]|default(cmp) }}</label>
+                </div>
+            {% endfor %}
+            <div class="extra-small">
+                <a href="{{ unsub_url }}" class="shop-text-muted text-decoration-underline">{{ unsub_label }}</a>
+            </div>
+        </form>
+    </div>
+{% endif %}

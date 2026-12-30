@@ -8,7 +8,7 @@ namespace App\Core\Sync\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Sync\Infrastructure\Repository\SqlCmsCartSyncRepository;
+use App\Core\Sync\Domain\Repository\CmsCartSyncRepositoryInterface;
 use App\Core\Sync\Infrastructure\Repository\SqlCmsSalesSyncSchemaInspector;
 
 /**
@@ -20,7 +20,7 @@ use App\Core\Sync\Infrastructure\Repository\SqlCmsSalesSyncSchemaInspector;
 final readonly class CmsCartIdentityResolver
 {
     public function __construct(
-        private SqlCmsCartSyncRepository $repository,
+        private CmsCartSyncRepositoryInterface $repository,
         private SqlCmsSalesSyncSchemaInspector $schema,
         private WorkspaceIdentityResolverService $identityResolver,
         private CmsSalesSyncAuditRecorder $auditRecorder,
@@ -41,7 +41,8 @@ final readonly class CmsCartIdentityResolver
     public function resolveCartIdentity(array $shopCart): array
     {
         $userId = isset($shopCart['user_id']) ? (int) $shopCart['user_id'] : 0;
-        $user = $userId > 0 ? $this->schema->findShopUserSummary($userId) : null;
+        $preloadedUser = is_array($shopCart['_user_summary'] ?? null) ? $shopCart['_user_summary'] : null;
+        $user = $preloadedUser ?? ($userId > 0 ? $this->schema->findShopUserSummary($userId) : null);
         $rawEmail = (string) ($shopCart['customer_email'] ?? '');
         $email = WorkspaceIdentityResolverService::normalizeEmail(
             $rawEmail !== '' ? $rawEmail : (string) ($user['email'] ?? '')
@@ -59,15 +60,17 @@ final readonly class CmsCartIdentityResolver
             $identification = 'email_captured';
         }
 
-        $resolved = (new CmsSalesIdentityBridge($this->schema, $this->identityResolver))->resolveCompanyAndContact(
-            isset($shopCart['company_id']) ? (int) $shopCart['company_id'] : null,
-            isset($shopCart['contact_id']) ? (int) $shopCart['contact_id'] : null,
-            $first,
-            $last,
-            $email,
-            isset($user['phone']) ? (string) $user['phone'] : null,
-            $user
-        );
+        $remoteParty = $this->repository->resolveRemoteCrmParty($shopCart, $first, $last, $email, $user);
+        $resolved = $remoteParty ?? (new CmsSalesIdentityBridge($this->schema, $this->identityResolver))
+            ->resolveCompanyAndContact(
+                isset($shopCart['company_id']) ? (int) $shopCart['company_id'] : null,
+                isset($shopCart['contact_id']) ? (int) $shopCart['contact_id'] : null,
+                $first,
+                $last,
+                $email,
+                isset($user['phone']) ? (string) $user['phone'] : null,
+                $user
+            );
 
         return [
             'identification_type'  => $identification,

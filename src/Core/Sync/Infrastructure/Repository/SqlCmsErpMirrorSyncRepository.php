@@ -8,15 +8,15 @@ namespace App\Core\Sync\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use PDO;
+use PDOException;
+use PDOStatement;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Application\Service\SyncExecutionContext;
 use App\Core\Sync\Domain\DTO\SyncIdentityMapPayloadDto;
 use App\Core\Sync\Infrastructure\Security\CmsToWorkspaceCorrelationOwnershipGuard;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Utils\JsonArrayHelper;
-use PDO;
-use PDOException;
-use PDOStatement;
 
 /**
  * Outbound CMS -> Workspace persistence adapter and cross-tier identity/natural-key mapper for

@@ -75,11 +75,11 @@ SET `assets_json` = JSON_COMPACT(
 WHERE `name` IN ('forms', 'cms_forms');
 
 INSERT INTO `t1_mod_sync_profiles_records`
-(`id`, `name`, `source_tier`, `target_tier`, `direction`, `conflict_resolution`, `is_active`,
+(`id`, `name`, `source_tier`, `target_tier`, `direction`, `conflict_resolution`, `residency_mode`, `is_active`,
  `sync_interval_minutes`, `description`, `special_access`, `created_by`, `owner`)
 VALUES
-(2, 'Default Synchronization Workspace <-> CMS', 'workspace', 'cms', 'bidirectional', 'workspace_wins', 1, 15,
- CONCAT('Automatic bidirectional exchange of catalog, customers, carts, ',
+(2, 'Default Synchronization Workspace <-> CMS', 'workspace', 'cms', 'bidirectional', 'workspace_wins', 'on_demand', 1,
+ 15, CONCAT('Automatic bidirectional exchange of catalog, customers, carts, ',
         'inquiries, orders, complaints, and newsletter between Workspace and CMS'),
  1, 1, 1)
 ON DUPLICATE KEY UPDATE
@@ -88,6 +88,7 @@ ON DUPLICATE KEY UPDATE
     `target_tier`           = VALUES(`target_tier`),
     `direction`             = VALUES(`direction`),
     `conflict_resolution`   = VALUES(`conflict_resolution`),
+    `residency_mode`        = VALUES(`residency_mode`),
     `is_active`             = VALUES(`is_active`),
     `sync_interval_minutes` = VALUES(`sync_interval_minutes`),
     `description`           = VALUES(`description`);

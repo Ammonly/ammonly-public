@@ -107,7 +107,7 @@ final class RuntimeMemoryCleaner
         'App\\Modules\\Panel\\Identity\\Profiles\\Application\\Service\\ProfileMatrixCompiler',
         'App\\Modules\\Panel\\Identity\\Profiles\\Infrastructure\\Repository\\SqlProfileActionPermissionRepository',
         'App\\Modules\\Panel\\Identity\\Profiles\\Infrastructure\\Repository\\SqlProfilePermissionRepository',
-        'App\\Modules\\Cms\\Start\\Settings\\Presentation\\Dispatcher\\CmsApiRouteDispatcher',
+        'App\\Core\\Content\\Settings\\Presentation\\Dispatcher\\CmsApiRouteDispatcher',
         'App\\Modules\\Workspace\\Start\\LineItems\\Application\\Service\\LineItemCatalogProvider',
         'App\\Modules\\Workspace\\Desk\\Emails\\Application\\Service\\WebmailCircuitBreakerService',
         'App\\Modules\\Panel\\Identity\\Structure\\Application\\Service\\OrganizationDomainService',

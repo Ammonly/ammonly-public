@@ -8,18 +8,15 @@ namespace App\Modules\Workspace\Desk\Emails\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use PDO;
+use PDOException;
+use App\Modules\Workspace\Desk\Emails\Domain\Model\{MailQueueItem, MailServer, MailSmtp, MailTemplate, UserMailbox};
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\RecordWidget\Application\Service\RecordTimelineReadStateService;
-use App\Core\Tier\{Application\Service\TierPrefixResolver, Domain\Model\AppTier};
-use App\Modules\Workspace\Desk\Emails\Domain\Model\MailQueueItem;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\MailServer;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\MailSmtp;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\MailTemplate;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\UserMailbox;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Workspace\Desk\Emails\Domain\Repository\MailRepositoryInterface;
-use PDO;
-use PDOException;
 
 /** SQL Implementation of Mail Repository Interface (explicit columns, zero SELECT *). */
 final readonly class SqlMailRepository implements MailRepositoryInterface

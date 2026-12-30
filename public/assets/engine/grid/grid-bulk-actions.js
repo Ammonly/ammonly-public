@@ -134,7 +134,7 @@
 
             const json = await resp.json();
             if (!resp.ok || !json.success) {
-                throw new Error(json.error || `HTTP ${resp.status}`);
+                throw new Error(globalThis.AmmonlyApiClient.extractError(json, `HTTP ${resp.status}`));
             }
 
             // 1. Immediately close the bulk edit modal if open

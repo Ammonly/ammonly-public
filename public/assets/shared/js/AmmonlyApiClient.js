@@ -152,26 +152,36 @@
         return null;
     }
 
-    /**
-     * Normalizes any error payload (`{error: {code, message, details}}`, `{error: "..."}`,
-     * `{message: "..."}`, plain text) into a localized human readable string (never "[object Object]").
-     */
-    function extractErrorMessage(payload, response) {
-        const translate = (s) => (typeof globalThis.AmmonlyUtils?.t === "function" ? globalThis.AmmonlyUtils.t(s) : s);
-        const fallback = `HTTP ${response.status}${response.statusText ? ": " + response.statusText : ""}`;
-        if (payload && typeof payload === "object") {
-            const err = payload.error;
-            if (err && typeof err === "object" && typeof err.message === "string" && err.message !== "") {
-                return translate(err.message);
-            }
-            if (typeof payload.message === "string" && payload.message !== "") {
-                return translate(payload.message);
-            }
-            if (typeof err === "string" && err !== "") {
-                return translate(err);
-            }
+    function isGuestAuthEndpoint(url) {
+        return /\/(?:auth\/login|login|mfa\/verify|webauthn\/authenticate|guest\/)/i.test(String(url || ""));
+    }
+
+    function pickPayloadErrorString(obj) {
+        const nested = obj.error && typeof obj.error === "object" ? obj.error.message : obj.error;
+        for (const cand of [nested, obj.message]) {
+            if (typeof cand === "string" && cand !== "") return cand;
         }
-        return fallback;
+        return "";
+    }
+
+    /**
+     * Normalizes any error payload (`{error: {code, message}}`, `{error: "..."}`, `{message: "..."}`,
+     * `{code, message}`, or plain string) into a localized human-readable string (never "[object Object]").
+     */
+    function resolvePayloadErrorText(payload, fallback = "") {
+        const translate = (s) => (typeof globalThis.AmmonlyUtils?.t === "function" ? globalThis.AmmonlyUtils.t(s) : s);
+        let raw = "";
+        if (typeof payload === "string") raw = payload.trim();
+        else if (payload && typeof payload === "object") raw = pickPayloadErrorString(payload);
+        const chosen = raw || fallback;
+        return chosen ? translate(chosen) : "";
+    }
+
+    function extractErrorMessage(payload, response) {
+        const fallback = `HTTP ${response.status}${response.statusText ? ": " + response.statusText : ""}`;
+        return payload && typeof payload === "object"
+            ? resolvePayloadErrorText(payload, fallback)
+            : fallback;
     }
 
     function buildHttpError(payload, response) {
@@ -183,13 +193,18 @@
         return error;
     }
 
-    function handleResponseSideEffects(response, payload) {
+    function applyRawTransportSideEffects(response, url) {
         const rotatedCsrf = response?.headers?.get?.("X-CSRF-Token");
-        if (rotatedCsrf) {
-            updateCsrfTokenInDom(rotatedCsrf);
-        }
-        if (response?.status === 401) {
+        if (rotatedCsrf) updateCsrfTokenInDom(rotatedCsrf);
+        if (response?.status === 401 && !isGuestAuthEndpoint(url)) {
             globalThis.AmmonlyUtils?.markSessionExpired?.();
+        }
+        return response;
+    }
+
+    function handleResponseSideEffects(response, payload, url = "") {
+        applyRawTransportSideEffects(response, url);
+        if (response?.status === 401) {
             return;
         }
         if (response?.status === 409 && extractErrorCode(payload) === "TIER_CONTEXT_CHANGED") {
@@ -249,24 +264,19 @@
             const options = { method, headers, credentials: init.credentials || "same-origin" };
             if (!SAFE_METHODS.has(method)) {
                 const body = encodeBody(init.body, headers);
-                if (body !== undefined) {
-                    options.body = body;
-                }
+                if (body !== undefined) options.body = body;
             }
-            if (init.signal) {
-                options.signal = init.signal;
-            }
-            if (init.keepalive) {
-                options.keepalive = true;
-            }
-            if (init.cache) {
-                options.cache = init.cache;
-            }
-            if (init.redirect) {
-                options.redirect = init.redirect;
-            }
+            if (init.signal) options.signal = init.signal;
+            if (init.keepalive) options.keepalive = true;
+            if (init.cache) options.cache = init.cache;
+            if (init.redirect) options.redirect = init.redirect;
             const fetchFn = globalThis.fetch || (typeof fetch === "function" ? fetch : null);
-            return fetchFn(resolveEndpoint(endpoint), options);
+            const resolvedUrl = resolveEndpoint(endpoint);
+            const pending = fetchFn(resolvedUrl, options);
+            if (init.skipSideEffects || !pending) return pending;
+            return typeof pending.then === "function"
+                ? pending.then((res) => applyRawTransportSideEffects(res, resolvedUrl))
+                : applyRawTransportSideEffects(pending, resolvedUrl);
         }
 
         /** Generic request dispatcher with response parsing and error normalization (throws on non-2xx). */
@@ -285,9 +295,10 @@
                 accept: options.accept || defaultAccept,
                 keepalive: options.keepalive,
                 tier: options.tier,
+                skipSideEffects: true,
             });
             const payload = await parseBody(response, options.responseType || "json");
-            handleResponseSideEffects(response, payload);
+            handleResponseSideEffects(response, payload, endpoint);
             if (!response.ok) {
                 throw buildHttpError(payload, response);
             }
@@ -341,13 +352,7 @@
             return this.request(endpoint, options.method || "POST", params, headers, options);
         }
 
-        /**
-         * Fetches an HTML fragment (HTMX partials, modals). Throws on non-2xx.
-         *
-         * @param {string} endpoint Target URL.
-         * @param {{method?: string, body?: any, headers?: Record<string, string>, signal?: AbortSignal}} [init={}]
-         * @returns {Promise<string>}
-         */
+        /** Fetches an HTML fragment (HTMX partials, modals). Throws on non-2xx. */
         static fetchHtml(endpoint, init = {}) {
             return this.request(
                 endpoint,
@@ -358,11 +363,7 @@
             );
         }
 
-        /**
-         * Fetches a binary payload (downloads, previews). Throws on non-2xx.
-         *
-         * @returns {Promise<Blob>}
-         */
+        /** Fetches a binary payload (downloads, previews). Throws on non-2xx. */
         static fetchBlob(endpoint, init = {}) {
             return this.request(
                 endpoint,
@@ -371,6 +372,11 @@
                 init.headers || {},
                 { signal: init.signal, responseType: "blob", accept: init.accept || ACCEPT_ANY, tier: init.tier }
             );
+        }
+
+        /** Extracts localized human-readable error message from any API payload or error object. */
+        static extractError(payload, fallback = "") {
+            return resolvePayloadErrorText(payload, fallback);
         }
 
         /** Exposed for unit tests and shared error rendering. */

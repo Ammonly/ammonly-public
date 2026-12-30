@@ -128,8 +128,8 @@ VALUES
 (1081, 'block_class', 'lwdg.block_class', 'Handler Block Class', 1001,
  1, 1, 1, 0, 0, 0, 30, 108106, NULL, NULL,
  NULL, NULL, NULL, NULL, NULL, NULL,
- 'App\\Core\\Layout\\Domain\\Block\\CustomHtmlWidgetBlock',
- 'App\\Modules\\Panel\\System\\Menu\\Presentation\\Block\\NavigationMenuBlock',
+ 'App\\Plugins\\Content\\CustomHtml\\Presentation\\Block\\CustomHtmlWidgetBlock',
+ 'App\\Plugins\\Navigation\\NavigationMenu\\Presentation\\Block\\NavigationMenuBlock',
  1, 1, 1),
 
 -- Section 108103: System Information
@@ -164,4 +164,5 @@ ON DUPLICATE KEY UPDATE
     `section_id` = VALUES(`section_id`),
     `picklist_id` = VALUES(`picklist_id`),
     `default_value` = VALUES(`default_value`),
+    `placeholder` = VALUES(`placeholder`),
     `sort_order` = VALUES(`sort_order`);

@@ -11,12 +11,13 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Workspace\Accounting\CostInvoices\Domain\Service\CostInvoiceDeduplicationKeyBuilder;
+use App\Modules\Workspace\Accounting\CostInvoices\Infrastructure\Repository\SqlCostInvoiceSupplierMatcherRepository;
 use App\Modules\Workspace\Accounting\Invoices\Application\Service\Fa3XmlParserService;
 use App\Modules\Workspace\Accounting\Invoices\Application\Service\Fa3XsdValidatorService;
 use App\Modules\Workspace\Accounting\Invoices\Infrastructure\Ksef\Security\KsefCryptographyService;
 use DateTimeImmutable;
 use PDO;
-use PDOException;
 
 /**
  * Persists KSeF Subject2 / Subject3 inbound purchase FA(3) XML documents into `#72 c_mod_cost_invoices_records`
@@ -73,10 +74,11 @@ final readonly class KsefPurchaseInvoiceImporter
 
         $sellerNip = (string) ($parsed['seller']['nip'] ?? ($entry['seller_nip'] ?? ''));
         $supplierId = $this->matchSupplierIdByNip($sellerNip);
-        $stubId = $this->findOfflineStubIdByDigest($shaHex, $shaB64Url);
         $values = $this->buildCostInvoiceColumnValues(
             $entry, $parsed, $xml, $shaHex, $shaB64Url, $sellerNip, $supplierId
         );
+        $stubId = $this->findOfflineStubIdByDigest($shaHex, $shaB64Url)
+            ?? $this->findPreImportedDuplicateId((string) ($values['dedup_business_key'] ?? ''), $shaHex);
         if ($stubId !== null) {
             $this->updateCostInvoiceRow($stubId, $values);
             $this->replaceCostInventoryLines($stubId, $parsed['lines'], (string) ($parsed['currency'] ?? ''));
@@ -139,6 +141,15 @@ final readonly class KsefPurchaseInvoiceImporter
             'grand_total' => $gross,
             'remaining_amount' => $gross,
             'is_split_payment_p18a' => !empty($parsed['is_split_payment_p18a']) ? 1 : 0,
+            'dedup_business_key' => CostInvoiceDeduplicationKeyBuilder::buildBusinessKey(
+                $sellerNip,
+                (string) ($parsed['invoice_number'] ?? ''),
+                (string) ($parsed['invoice_kind'] ?? 'VAT'),
+                (string) ($parsed['seller']['name'] ?? ''),
+                (string) ($parsed['issue_date'] ?? ''),
+                $gross
+            ),
+            'extraction_method' => 'ksef_api',
             'fa3_xml' => $xml,
             'xml_sha256_hex' => $shaHex,
             'expected_xml_sha256' => $shaB64Url,
@@ -296,6 +307,40 @@ final readonly class KsefPurchaseInvoiceImporter
         return $val !== false ? (int) $val : null;
     }
 
+    private function findPreImportedDuplicateId(string $businessKey, string $shaHex): ?int
+    {
+        $table = $this->crmPrefix . 'mod_cost_invoices_records';
+        $liveCols = $this->pdo !== null ? SqlTableSchemaHelper::getTableColumns($this->pdo, $table) : [];
+        if ($this->pdo === null || $liveCols === []) {
+            return null;
+        }
+        $conds = [];
+        $params = [];
+        if ($businessKey !== '' && isset($liveCols['dedup_business_key'])) {
+            $conds[] = '`dedup_business_key` = :bkey';
+            $params[':bkey'] = $businessKey;
+        }
+        if ($shaHex !== '' && isset($liveCols['xml_sha256_hex'])) {
+            $conds[] = 'LOWER(`xml_sha256_hex`) = :sha';
+            $params[':sha'] = strtolower($shaHex);
+        }
+        if ($conds === []) {
+            return null;
+        }
+        $access = isset($liveCols['special_access']) ? '`special_access` = 1 AND ' : '';
+        $sql = sprintf(
+            "SELECT `id` FROM `%s` WHERE %s`ksef_number` IS NULL AND (%s) LIMIT 1",
+            $table,
+            $access,
+            implode(' OR ', $conds)
+        );
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+        $found = $stmt->fetchColumn();
+
+        return $found !== false ? (int) $found : null;
+    }
+
     private function findOfflineStubIdByDigest(string $shaHex, string $shaB64Url): ?int
     {
         $table = $this->crmPrefix . 'mod_cost_invoices_records';
@@ -331,27 +376,11 @@ final readonly class KsefPurchaseInvoiceImporter
 
     private function matchSupplierIdByNip(string $nip): ?int
     {
-        $normalized = strtoupper(trim((string) preg_replace('/[^A-Za-z0-9]/', '', $nip)));
-        $digitsOnly = (string) preg_replace('/^[A-Z]{2}/', '', $normalized);
-        if ($this->pdo === null || $digitsOnly === '') {
+        if ($this->pdo === null || trim($nip) === '') {
             return null;
         }
-        $supTable = $this->crmPrefix . 'mod_suppliers_records';
-        $liveCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $supTable);
-        $accessSql = isset($liveCols['special_access']) ? '`special_access` = 1 AND ' : '';
-        try {
-            $stmt = $this->pdo->prepare(
-                "SELECT `id` FROM `{$supTable}` WHERE {$accessSql}"
-                . 'REPLACE(REPLACE(UPPER(`tax_identifier`), \'-\', \'\'), \' \', \'\') IN (:nip, :norm) LIMIT 1'
-            );
-            $stmt->execute([':nip' => $digitsOnly, ':norm' => $normalized]);
-            $found = $stmt->fetchColumn();
 
-            return $found !== false ? (int) $found : null;
-        } catch (PDOException $e) {
-            error_log('[KsefPurchaseInvoiceImporter] Supplier lookup skipped: ' . $e->getMessage());
-
-            return null;
-        }
+        return (new SqlCostInvoiceSupplierMatcherRepository($this->pdo, null, $this->crmPrefix))
+            ->findSupplierIdByTaxId($nip);
     }
 }

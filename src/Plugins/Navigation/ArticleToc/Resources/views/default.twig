@@ -1,0 +1,24 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+<nav aria-label="{{ title }}"
+     class="cms-plugin-toc {{ box_class }}"
+     data-toc-mode="{{ toc_mode }}"
+     data-toc-progress="{{ toc_progress }}"
+     data-toc-collapsible="{{ collapsible }}">
+    {% if show_title %}
+        <{{ heading_tag }} class="h6 fw-bold text-uppercase tracking-wide text-body-secondary mb-2">
+            <i class="bi bi-list-nested me-2 text-info" aria-hidden="true"></i>{{ title }}
+        </{{ heading_tag }}>
+    {% endif %}
+    <ol class="list-unstyled mb-0">
+        {% for heading in headings|default([]) %}
+            {% set indent_cls = heading.level >= 3 ? ' ps-3 small' : ' fw-semibold' %}
+            {% set link_cls = 'shop-tree-link text-body text-decoration-none'
+                ~ ' d-inline-flex align-items-center gap-2 px-2 py-1 rounded-2' %}
+            <li class="py-1{{ indent_cls }}" data-toc-level="{{ heading.level }}">
+                <a href="#{{ heading.id }}" class="{{ link_cls }}">
+                    <i class="bi bi-hash text-info small" aria-hidden="true"></i><span>{{ heading.text }}</span>
+                </a>
+            </li>
+        {% endfor %}
+    </ol>
+</nav>

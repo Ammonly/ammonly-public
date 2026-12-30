@@ -8,12 +8,11 @@ namespace App\Core\RecordView\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use PDO;
+use App\Core\RecordWidget\Application\Service\{RecordTimelineAggregatorService, RecordTimelineRollupResolver};
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\RecordWidget\Application\Service\RecordTimelineAggregatorService;
-use App\Core\RecordWidget\Application\Service\RecordTimelineRollupResolver;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
-use PDO;
 
 /**
  * Coordinates 3-Column & 4-Zone 360° Record Workspaces (`hero`, `pinned_relation_cards`,
@@ -28,6 +27,7 @@ final readonly class Relation360PortfolioHydrator
     private Relation360BlockConfigApplier $blockConfigApplier;
     private Record360CommunicationCapabilityResolver $capabilityResolver;
     private Record360LineItemsSummaryHydrator $lineItemsHydrator;
+    private Record360InlineComposerContextBuilder $composerBuilder;
 
     public function __construct(
         ?Relation360RecordQueryHelper $queryHelper = null,
@@ -46,6 +46,7 @@ final readonly class Relation360PortfolioHydrator
         $this->capabilityResolver = $capabilityResolver ?? new Record360CommunicationCapabilityResolver();
         $this->lineItemsHydrator = $lineItemsHydrator
             ?? new Record360LineItemsSummaryHydrator(null, $this->queryHelper);
+        $this->composerBuilder = new Record360InlineComposerContextBuilder();
     }
 
     /** @param array<string, mixed> $record @return array<string, mixed> */
@@ -76,19 +77,17 @@ final readonly class Relation360PortfolioHydrator
 
         return [
             'module_name' => $moduleName, 'record_id' => $recordId, 'view_slug' => $slug,
-            ...$this->extractLayoutViewFlags($viewConfig),
-            'zones_hydrated' => false, 'capabilities' => $caps, 'line_items_summary' => $lineSummary,
+            ...$this->extractLayoutViewFlags($viewConfig), 'zones_hydrated' => false, 'capabilities' => $caps,
+            'line_items_summary' => $lineSummary,
             'hero' => $this->heroAndRail->buildHeroSummary(
                 $safeRecord, $viewConfig, $owner, $parentLinks, $health, $kpis
             ),
             'module_relation_blocks' => [], 'pinned_relation_cards' => [],
             'portfolio_groups' => [], 'quick_create_pills' => [],
             'right_rail' => $this->buildRightRailMeta($moduleName, $recordId, $caps, [], []),
-            'timeline' => [
-                'entries' => [], 'counts' => ['all' => 0],
-                'per_page' => 10, 'default_limit' => 10, 'allowed_limits' => [5, 10, 15, 25, 50],
-            ],
-            'can_post_comment' => (bool) ($caps['actions']['can_comment'] ?? false),
+            'timeline' => ['entries' => [], 'counts' => ['all' => 0],
+                'per_page' => 10, 'default_limit' => 10, 'allowed_limits' => [5, 10, 15, 25, 50]],
+            'inline_composer' => [], 'can_post_comment' => (bool) ($caps['actions']['can_comment'] ?? false),
             'timeline_actions' => $caps['actions'],
         ];
     }
@@ -145,6 +144,7 @@ final readonly class Relation360PortfolioHydrator
         return [
             'module_name' => $moduleName, 'record_id' => $recordId, ...$this->extractLayoutViewFlags($viewConfig),
             'timeline' => $timeline, 'capabilities' => $caps,
+            'inline_composer' => $this->composerBuilder->build($pdo, $prefix, $caps, $context, $guard),
             'can_post_comment' => (bool) ($caps['actions']['can_comment'] ?? false),
             'timeline_actions' => $caps['actions'], 'hx_oob' => true,
         ];
@@ -211,6 +211,7 @@ final readonly class Relation360PortfolioHydrator
         return [
             'module_name' => $moduleName, 'record_id' => $recordId, 'capabilities' => $caps,
             'hidden_blocks' => $hidden, 'expanded_blocks' => $expanded,
+            'hide_empty_relations' => (bool) ($viewCfg['hide_empty_relations'] ?? true),
             'module_relation_blocks' => $moduleBlocks, 'pinned_relation_cards' => $moduleBlocks,
             'portfolio_groups' => [], 'quick_create_pills' => [],
             'right_rail' => $this->buildRightRailMeta(
@@ -250,19 +251,17 @@ final readonly class Relation360PortfolioHydrator
         $tlLimit = isset($viewConfig['timeline_limit']) && is_numeric($viewConfig['timeline_limit'])
             ? (int) $viewConfig['timeline_limit'] : null;
         $timeline = $this->timelineResolver->resolveUnifiedTimeline(
-            new RecordTimelineAggregatorService($pdo, $prefix, $guard),
-            $prefix, $moduleName, $recordId, $context, $relations,
-            ['rollup_modules' => $rollupMods, 'per_page' => $tlLimit]
+            new RecordTimelineAggregatorService($pdo, $prefix, $guard), $prefix, $moduleName, $recordId, $context,
+            $relations, ['rollup_modules' => $rollupMods, 'per_page' => $tlLimit]
         );
-        $upcomingTasks = $caps['channels']['calendar']
-            ? $this->heroAndRail->extractUpcomingAndOverdueTasks($relations) : [];
-        $peopleAndOrgs = $this->heroAndRail->extractStakeholders($parentLinks, $relations);
+        $tasks = $caps['channels']['calendar'] ? $this->heroAndRail->extractUpcomingAndOverdueTasks($relations) : [];
+        $people = $this->heroAndRail->extractStakeholders($parentLinks, $relations);
         [$groups, $pills] = $this->groupClassifier->classifyPortfolioGroups($moduleName, $recordId, $relations);
         $rawBlocks = $this->groupClassifier->buildModuleRelationBlocks($moduleName, $recordId, $relations, $viewConfig);
         $moduleBlocks = $this->blockConfigApplier->apply($pdo, $prefix, $rawBlocks, $viewConfig, $context, $guard);
-        $health = $this->heroAndRail->computeActivityHealth($upcomingTasks, $timeline['entries']);
+        $health = $this->heroAndRail->computeActivityHealth($tasks, $timeline['entries']);
         $kpis = $this->heroAndRail->buildHeroKpis(
-            $safeRecord, $viewConfig, $relations, $upcomingTasks, $timeline['counts']['all']
+            $safeRecord, $viewConfig, $relations, $tasks, $timeline['counts']['all']
         );
 
         return [
@@ -274,10 +273,12 @@ final readonly class Relation360PortfolioHydrator
             'module_relation_blocks' => $moduleBlocks, 'pinned_relation_cards' => $moduleBlocks,
             'portfolio_groups' => $groups, 'quick_create_pills' => $pills,
             'right_rail' => $this->buildRightRailMeta(
-                $moduleName, $recordId, $caps, $upcomingTasks, $peopleAndOrgs, $this->resolveRailLimit($pdo, $prefix)
+                $moduleName, $recordId, $caps, $tasks, $people, $this->resolveRailLimit($pdo, $prefix)
             ),
             'can_send_email' => $caps['channels']['email'] && $guard->canView($context, 'module', 'webmail'),
-            'timeline' => $timeline, 'can_post_comment' => (bool) ($caps['actions']['can_comment'] ?? false),
+            'timeline' => $timeline,
+            'inline_composer' => $this->composerBuilder->build($pdo, $prefix, $caps, $context, $guard),
+            'can_post_comment' => (bool) ($caps['actions']['can_comment'] ?? false),
             'timeline_actions' => $caps['actions'],
         ];
     }
@@ -367,6 +368,7 @@ final readonly class Relation360PortfolioHydrator
             'fields_display_mode' => is_string($cfg['fields_display_mode'] ?? null) ? $cfg['fields_display_mode'] : '',
             'hide_empty_fields' => !empty($cfg['hide_empty_fields']),
             'hide_header_duplicates' => (bool) ($cfg['hide_header_duplicates'] ?? true),
+            'hide_empty_relations' => (bool) ($cfg['hide_empty_relations'] ?? true),
             'highlighted_relations' => $arr('highlighted_relations'),
             'overflow_relations' => $arr('overflow_relations'), 'expanded_blocks' => $arr('expanded_blocks'),
         ];
@@ -378,10 +380,7 @@ final readonly class Relation360PortfolioHydrator
         $idle = ['state' => 'idle', 'label' => 'No Next Step', 'color' => 'secondary', 'icon' => 'bi bi-circle'];
         return [
             'module_name' => $moduleName, 'record_id' => $recordId, 'view_slug' => 'summary_360',
-            'layout_archetype' => 'workspace_three_column', 'hidden_blocks' => [], 'pinned_fields' => [],
-            'visible_fields' => [], 'has_explicit_visible_fields' => false, 'highlighted_fields' => [],
-            'fields_display_mode' => '', 'hide_empty_fields' => false, 'hide_header_duplicates' => true,
-            'highlighted_relations' => [], 'zones_hydrated' => false,
+            ...$this->extractLayoutViewFlags([]), 'zones_hydrated' => false,
             'capabilities' => $this->capabilityResolver->emptyCapabilities($moduleName), 'line_items_summary' => null,
             'hero' => ['status' => '', 'progress' => null, 'owner' => null, 'parent_links' => [],
                 'health' => $idle, 'kpis' => [], 'email' => '', 'phone' => ''],
@@ -391,7 +390,7 @@ final readonly class Relation360PortfolioHydrator
                 'calendar_deep_url' => '/calendar', 'people_and_orgs' => []],
             'timeline' => ['entries' => [], 'counts' => ['all' => 0],
                 'per_page' => 10, 'default_limit' => 10, 'allowed_limits' => [5, 10, 15, 25, 50]],
-            'can_post_comment' => false, 'timeline_actions' => [],
+            'inline_composer' => [], 'can_post_comment' => false, 'timeline_actions' => [],
         ];
     }
 }

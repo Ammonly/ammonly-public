@@ -8,10 +8,12 @@ namespace App\Core\Installer\Orchestrator;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Installer\{
-    Contract\ShellCommandRunnerInterface, Dto\InstallBlueprintDto, Infrastructure\NativeShellCommandRunner,
-    InstallerException, Service\DockerTierManifestResolver, Service\InstallerFileSystemHelper,
-};
+use App\Core\Installer\Contract\ShellCommandRunnerInterface;
+use App\Core\Installer\Dto\InstallBlueprintDto;
+use App\Core\Installer\Infrastructure\NativeShellCommandRunner;
+use App\Core\Installer\InstallerException;
+use App\Core\Installer\Service\DockerTierManifestResolver;
+use App\Core\Installer\Service\InstallerFileSystemHelper;
 use Closure;
 
 /**

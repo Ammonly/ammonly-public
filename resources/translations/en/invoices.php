@@ -140,4 +140,36 @@ return [
     'invoice_section_after_correction' => '2. After Correction',
     'invoice_section_before_correction' => '1. Before Correction',
     'invoice_section_correction_change' => '3. Change (Difference)',
+    'Import Cost Invoices' => 'Import Cost Invoices',
+    'cost_import_modal_title' => 'Import Purchase & Cost Invoices (XML, PDF, Scans, Photos)',
+    'cost_import_dropzone_title' => 'Drop invoice files here or click to browse',
+    'cost_import_dropzone_hint' =>
+        'Accepted: XML (FA(1..3), FA_RR, Peppol UBL, CII), hybrid PDF (ZUGFeRD/Factur-X), PDF scans, PNG, JPEG, WebP.',
+    'cost_import_local_first_badge' => 'Local XML Parser first — AI API used only for unstructured PDFs & images',
+    'cost_import_dedup_badge' => 'Automatic duplicate protection (including KSeF records)',
+    'cost_import_queue_heading' => 'Import Queue',
+    'cost_import_start_btn' => 'Import Selected Invoices',
+    'cost_import_clear_btn' => 'Clear Queue',
+    'cost_import_status_queued' => 'Queued',
+    'cost_import_status_processing' => 'Reading...',
+    'cost_import_status_created' => 'Draft Ready (In Verification)',
+    'cost_import_status_duplicate' => 'Duplicate Skipped',
+    'cost_import_status_failed' => 'Failed',
+    'cost_import_open_draft_btn' => 'Verify Draft',
+    'cost_import_open_existing_btn' => 'Open Existing',
+    'cost_import_method_local_xml' => 'Local XML',
+    'cost_import_method_local_pdf' => 'Embedded XML (PDF)',
+    'cost_import_method_ai' => 'AI Vision / OCR',
+    'cost_import_summary_done' =>
+        'Import finished: %created% created, %duplicates% duplicates skipped, %failed% failed.',
+    'cost_verification_tab_label' => 'Source Document & Verification',
+    'cost_verification_low_confidence_alert' =>
+        'Please review highlighted fields read with lower confidence before approving this invoice:',
+    'cost_verification_potential_dup_alert' =>
+        'Potential similar invoice detected (same supplier, date, and amount). Verify before approval.',
+    'cost_verification_whitelist_alert' =>
+        'Supplier Polish IBAN has not been confirmed on the MF VAT White List yet.',
+    'cost_verification_create_supplier_btn' => 'Create Supplier from Invoice (1-Click)',
+    'cost_verification_supplier_created' => 'Supplier created and linked to this purchase invoice.',
+    'cost_verification_no_document' => 'No scanned PDF or source file is attached to this purchase invoice.',
 ];

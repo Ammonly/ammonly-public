@@ -127,6 +127,7 @@
         const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
         const errorId = (/Error ID[:\s]+([a-f0-9]{8,24})/i.exec(responseText) || [])[1] || '';
         const statusFallbacks = {
+            401: __t('Your session has expired. Please log in again.'),
             403: __t('Access denied. You do not have permission to perform this action.'),
             404: __t('The requested resource was not found.'),
             405: __t('This action is not allowed.'),
@@ -177,12 +178,13 @@
         const xhr = detail?.xhr;
         if (!xhr) return;
         const status = xhr.status;
+        if (status === 401) globalThis.AmmonlyUtils?.markSessionExpired?.();
         const responseText = (xhr.responseText || '').trim();
         const isForm422 = status === 422 && (responseText.startsWith('<') || responseText.startsWith('{'));
         if (status < 400 || detail.shouldSwap || isForm422) return;
         if (status === 403 && isHandledStepUp403(xhr, responseText)) return;
         const { message, errorId } = extractHtmxErrorDetails(status, responseText);
-        if (detail.target && status !== 403 && responseText !== '') {
+        if (detail.target && status !== 403 && status !== 401 && responseText !== '') {
             renderSafeHtmxErrorAlert(detail.target, message, errorId);
         } else if (typeof globalThis.showToast === 'function') {
             globalThis.showToast(errorId ? `${message} (Error ID: ${errorId})` : message, 'danger');
@@ -264,19 +266,20 @@
             }
         });
 
-        onHtmxEvent(document.body, 'htmx:afterRequest', 'htmx:after:request', function (event) {
-            const elt = event.detail?.elt;
+        const unlockHtmxElement = function (event) {
+            const elt = event?.detail?.elt;
             if (!elt) return;
             const unlock = (b) => {
                 b.disabled = false;
                 b.classList.remove('disabled');
                 b.removeAttribute('data-htmx-locked');
             };
-            if (elt.hasAttribute('data-htmx-locked')) {
-                unlock(elt);
-            } else if (elt.tagName === 'FORM') {
-                elt.querySelectorAll('[data-htmx-locked="true"]').forEach(unlock);
-            }
+            if (elt.hasAttribute?.('data-htmx-locked')) unlock(elt);
+            else if (elt.tagName === 'FORM') elt.querySelectorAll('[data-htmx-locked="true"]').forEach(unlock);
+        };
+        onHtmxEvent(document.body, 'htmx:afterRequest', 'htmx:after:request', unlockHtmxElement);
+        ['htmx:sendError', 'htmx:sendAbort', 'htmx:timeout'].forEach((evtName) => {
+            document.body.addEventListener(evtName, unlockHtmxElement);
         });
 
         onHtmxEvent(document.body, 'htmx:afterOnLoad', 'htmx:after:swap', function (event) {

@@ -364,7 +364,11 @@
                 setNote("small text-success fw-semibold mt-2", tr("proposal_executed", "Confirmed."));
             } else {
                 btnApprove.disabled = btnReject.disabled = false;
-                setNote("small text-danger mt-2", String(res.json?.error || tr("request_failed", "Execution failed.")));
+                const failText = globalThis.AmmonlyApiClient.extractError(
+                    res.json,
+                    tr("request_failed", "Execution failed.")
+                );
+                setNote("small text-danger mt-2", failText);
             }
         });
         btnReject.addEventListener("click", async () => {

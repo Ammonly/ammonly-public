@@ -1,0 +1,382 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/record_360/_timeline_inline_composer.twig
+  @description Compact contextual inline quick-composer (`200-450px`) displayed below the 360° channel blocks
+               (`all`/`comment` -> Note, `email` -> Email, `calendar` -> Event, `document` -> Document).
+#}
+{% types {
+    record_id: 'int|string', mod_name: 'string', current_base: 'string', composer: 'iterable',
+    can_note: 'bool', can_pin_note: 'bool', can_mail: 'bool', can_cal: 'bool', can_doc: 'bool',
+    mail_to: 'string', cal_fld: 'string', cal_val: 'string', doc_fld: 'string'
+} %}
+{% set mailboxes = composer.mailboxes|default([]) %}
+{% set cal_types = composer.calendar_types|default([]) %}
+{% set cal_fields = composer.calendar_fields|default({}) %}
+{% set doc_types = composer.document_types|default([]) %}
+{% set doc_fields = composer.document_fields|default({}) %}
+{% set cal_modal_url = current_base ~ '/calendar/create?modal=1&source_module='
+    ~ (mod_name|url_encode) ~ '&source_id=' ~ (record_id|url_encode) %}
+{% set doc_modal_url = current_base ~ '/documents/create?modal=1&source_module='
+    ~ (mod_name|url_encode) ~ '&source_id=' ~ (record_id|url_encode) %}
+{% set rid = record_id|e('html_attr') %}
+
+{% if can_note or can_mail or can_cal or can_doc %}
+<div class="engine-r360-inline-composer{{ not can_note ? ' d-none' : '' }}"
+     data-r360-inline-composer="1"
+     data-prefill-cal-field="{{ cal_fld|e('html_attr') }}"
+     data-prefill-doc-field="{{ doc_fld|e('html_attr') }}"
+     data-prefill-ref-value="{{ cal_val|e('html_attr') }}">
+
+    {# 1. Note Inline Form (shown on `all` and `comment`) #}
+    {% if can_note %}
+        <div class="engine-r360-composer-pane" data-r360-composer-pane="comment">
+            <div class="position-relative">
+                <label class="visually-hidden" for="r360-ic-note-{{ rid }}">
+                    {{ 'r360_note_content_label'|trans('app')|default('Note content') }}
+                </label>
+                <textarea id="r360-ic-note-{{ rid }}"
+                          class="form-control form-control-sm engine-r360-composer-textarea"
+                          rows="2" maxlength="10000" data-r360-composer-note="content"
+                          placeholder="{{ 'r360_inline_note_placeholder'|trans('app')
+                              |default('Write a note (use @username to mention, Ctrl+Enter to save)...')
+                              |e('html_attr') }}"></textarea>
+                <div class="list-group shadow-sm mt-1 d-none position-absolute w-100 z-3"
+                     data-r360-composer-note="mentions"></div>
+            </div>
+            <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mt-2">
+                <div class="d-flex align-items-center gap-2">
+                    {% if can_pin_note %}
+                        <div class="form-check form-switch m-0">
+                            <input class="form-check-input" type="checkbox"
+                                   id="r360-ic-pin-{{ rid }}" data-r360-composer-note="pin">
+                            <label class="form-check-label fs-xs text-body-secondary" for="r360-ic-pin-{{ rid }}">
+                                {{ 'r360_pin_note_short'|trans('app')|default('Pin to top') }}
+                            </label>
+                        </div>
+                    {% endif %}
+                </div>
+                <div class="hstack gap-1">
+                    {% set lbl_full_note = 'r360_open_full_editor'|trans('app')|default('Full editor') %}
+                    <button type="button" class="btn btn-xs btn-ghost-secondary" data-r360-action="open-note-modal"
+                            title="{{ lbl_full_note|e('html_attr') }}" aria-label="{{ lbl_full_note|e('html_attr') }}">
+                        <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" class="btn btn-xs btn-primary" data-r360-composer-submit="comment">
+                        <i class="bi bi-chat-left-text me-1" aria-hidden="true"></i>
+                        <span>{{ 'r360_save_note'|trans('app')|default('Add Note') }}</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+
+    {# 2. Email Inline Form (shown on `email`) #}
+    {% if can_mail %}
+        <div class="engine-r360-composer-pane d-none" data-r360-composer-pane="email">
+            {% if mailboxes|length == 0 %}
+                <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap py-1">
+                    <span class="small text-body-secondary">
+                        <i class="bi bi-envelope-exclamation text-warning me-1" aria-hidden="true"></i>
+                        {{ 'No mailboxes configured.'|trans('app')|default('No mailboxes configured.') }}
+                    </span>
+                    <button type="button"
+                            class="btn btn-xs btn-outline-primary"
+                            data-r360-action="compose-email"
+                            data-presentation="modal"
+                            data-email-to="{{ mail_to|e('html_attr') }}"
+                            data-module="{{ mod_name|e('html_attr') }}"
+                            data-record-id="{{ rid }}">
+                        <i class="bi bi-envelope-plus me-1" aria-hidden="true"></i>
+                        <span>{{ 'Send Email'|trans('app')|default('Send Email') }}</span>
+                    </button>
+                </div>
+            {% else %}
+                <div class="vstack gap-2">
+                    <div class="row g-2 align-items-center">
+                        <div class="col-12 col-sm-5">
+                            <label class="visually-hidden" for="r360-ic-mbox-{{ rid }}">
+                                {{ 'r360_mail_from'|trans('app')|default('From') }}
+                            </label>
+                            <select id="r360-ic-mbox-{{ rid }}"
+                                    class="form-select form-select-sm"
+                                    data-r360-composer-email="mailbox">
+                                {% for mb in mailboxes %}
+                                    <option value="{{ mb.id }}" {{ mb.is_default ? 'selected' : '' }}>
+                                        {{ mb.label }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-12 col-sm-7">
+                            <div class="input-group input-group-sm">
+                                <label class="input-group-text fs-xs text-body-secondary"
+                                       for="r360-ic-mailto-{{ rid }}">
+                                    {{ 'r360_mail_to'|trans('app')|default('To') }}
+                                </label>
+                                <input type="email"
+                                       id="r360-ic-mailto-{{ rid }}"
+                                       class="form-control form-control-sm"
+                                       data-r360-composer-email="to"
+                                       value="{{ mail_to|e('html_attr') }}"
+                                       placeholder="email@example.com">
+                                <button type="button"
+                                        class="btn btn-outline-secondary fs-xs px-2"
+                                        data-r360-composer-email="toggle-cc">
+                                    {{ 'CC'|trans('app')|default('CC') }}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="d-none" data-r360-composer-email="cc-wrap">
+                        <label class="visually-hidden" for="r360-ic-mailcc-{{ rid }}">CC</label>
+                        <input type="text"
+                               id="r360-ic-mailcc-{{ rid }}"
+                               class="form-control form-control-sm"
+                               data-r360-composer-email="cc"
+                               placeholder="{{ 'CC'|trans('app')|default('CC')|e('html_attr') }}: a@example.com">
+                    </div>
+                    <div>
+                        <label class="visually-hidden" for="r360-ic-mailsubj-{{ rid }}">
+                            {{ 'Subject'|trans('field')|default('Subject') }}
+                        </label>
+                        <input type="text"
+                               id="r360-ic-mailsubj-{{ rid }}"
+                               class="form-control form-control-sm"
+                               data-r360-composer-email="subject"
+                               placeholder="{{ 'Subject'|trans('field')|default('Subject')|e('html_attr') }}">
+                    </div>
+                    <div>
+                        <label class="visually-hidden" for="r360-ic-mailbody-{{ rid }}">
+                            {{ 'Content'|trans('field')|default('Content') }}
+                        </label>
+                        <textarea id="r360-ic-mailbody-{{ rid }}"
+                                  class="form-control form-control-sm engine-r360-composer-textarea"
+                                  rows="3"
+                                  data-r360-composer-email="body"
+                                  placeholder="{{ 'r360_inline_email_placeholder'|trans('app')
+                                      |default('Write email message...')|e('html_attr') }}"></textarea>
+                    </div>
+                    <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+                        <button type="button"
+                                class="btn btn-xs btn-ghost-secondary"
+                                data-r360-composer-email="open-full">
+                            <i class="bi bi-arrows-angle-expand me-1" aria-hidden="true"></i>
+                            <span>{{ 'r360_full_mail_editor'|trans('app')|default('Full editor / Templates') }}</span>
+                        </button>
+                        <button type="button"
+                                class="btn btn-xs btn-primary"
+                                data-r360-composer-submit="email">
+                            <i class="bi bi-send me-1" aria-hidden="true"></i>
+                            <span>{{ 'Send'|trans('action')|default('Send') }}</span>
+                        </button>
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    {# 3. Calendar Inline Form (shown on `calendar`) #}
+    {% if can_cal %}
+        <div class="engine-r360-composer-pane d-none" data-r360-composer-pane="calendar">
+            <div class="vstack gap-2">
+                <div class="row g-2">
+                    <div class="{{ cal_types|length > 0 ? 'col-12 col-sm-8' : 'col-12' }}">
+                        <label class="visually-hidden" for="r360-ic-calsubj-{{ rid }}">
+                            {{ 'Subject'|trans('field')|default('Subject') }}
+                        </label>
+                        <input type="text"
+                               id="r360-ic-calsubj-{{ rid }}"
+                               class="form-control form-control-sm"
+                               data-r360-composer-cal="subject"
+                               placeholder="{{ 'r360_inline_cal_subject_ph'|trans('app')
+                                   |default('Event or task subject...')|e('html_attr') }}">
+                    </div>
+                    {% if cal_types|length > 0 %}
+                        <div class="col-12 col-sm-4">
+                            <label class="visually-hidden" for="r360-ic-caltype-{{ rid }}">
+                                {{ 'Event Type'|trans('field')|default('Event Type') }}
+                            </label>
+                            <select id="r360-ic-caltype-{{ rid }}"
+                                    class="form-select form-select-sm"
+                                    data-r360-composer-cal="event-type">
+                                {% for ct in cal_types %}
+                                    <option value="{{ ct.value|e('html_attr') }}" {{ ct.is_default ? 'selected' : '' }}>
+                                        {{ trans_option(ct.label, ct.value) }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    {% endif %}
+                </div>
+                <div class="row g-2 align-items-center">
+                    <div class="col-12 col-sm-5">
+                        <label class="visually-hidden" for="r360-ic-calstart-{{ rid }}">
+                            {{ 'Start Date'|trans('field')|default('Start Date') }}
+                        </label>
+                        <input type="datetime-local"
+                               id="r360-ic-calstart-{{ rid }}"
+                               class="form-control form-control-sm"
+                               data-r360-composer-cal="start">
+                    </div>
+                    <div class="col-12 col-sm-5">
+                        <label class="visually-hidden" for="r360-ic-calend-{{ rid }}">
+                            {{ 'End Date'|trans('field')|default('End Date') }}
+                        </label>
+                        <input type="datetime-local"
+                               id="r360-ic-calend-{{ rid }}"
+                               class="form-control form-control-sm"
+                               data-r360-composer-cal="end">
+                    </div>
+                    {% if cal_fields.is_all_day|flag(true) %}
+                        <div class="col-12 col-sm-2">
+                            <div class="form-check m-0">
+                                <input class="form-check-input"
+                                       type="checkbox"
+                                       id="r360-ic-calallday-{{ rid }}"
+                                       data-r360-composer-cal="all-day">
+                                <label class="form-check-label fs-xs text-body-secondary text-nowrap"
+                                       for="r360-ic-calallday-{{ rid }}">
+                                    {{ 'All Day'|trans('field')|default('All Day') }}
+                                </label>
+                            </div>
+                        </div>
+                    {% endif %}
+                </div>
+                {% if cal_fields.description|flag(true) %}
+                    <div>
+                        <label class="visually-hidden" for="r360-ic-caldesc-{{ rid }}">
+                            {{ 'Description'|trans('field')|default('Description') }}
+                        </label>
+                        <textarea id="r360-ic-caldesc-{{ rid }}"
+                                  class="form-control form-control-sm engine-r360-composer-textarea"
+                                  rows="2"
+                                  data-r360-composer-cal="description"
+                                  placeholder="{{ 'r360_inline_cal_desc_ph'|trans('app')
+                                      |default('Optional agenda or note...')|e('html_attr') }}"></textarea>
+                    </div>
+                {% endif %}
+                <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+                    <button type="button"
+                            class="btn btn-xs btn-ghost-secondary js-r360-open-modal"
+                            data-modal-url="{{ cal_modal_url|e('html_attr') }}"
+                            data-target-module="calendar"
+                            data-prefill-field="{{ cal_fld|e('html_attr') }}"
+                            data-prefill-value="{{ cal_val|e('html_attr') }}">
+                        <i class="bi bi-arrows-angle-expand me-1" aria-hidden="true"></i>
+                        <span>{{ 'r360_full_calendar_form'|trans('app')|default('Full form / Schedule') }}</span>
+                    </button>
+                    <button type="button"
+                            class="btn btn-xs btn-primary"
+                            data-r360-composer-submit="calendar">
+                        <i class="bi bi-calendar-plus me-1" aria-hidden="true"></i>
+                        <span>{{ 'r360_schedule_activity'|trans('app')|default('Schedule Activity') }}</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+
+    {# 4. Document Inline Form (shown on `document`) #}
+    {% if can_doc %}
+        <div class="engine-r360-composer-pane d-none" data-r360-composer-pane="document">
+            <div class="vstack gap-2">
+                <div class="row g-2">
+                    <div class="{{ doc_types|length > 0 ? 'col-12 col-sm-8' : 'col-12' }}">
+                        <label class="visually-hidden" for="r360-ic-docname-{{ rid }}">
+                            {{ 'Name'|trans('field')|default('Name') }}
+                        </label>
+                        <input type="text"
+                               id="r360-ic-docname-{{ rid }}"
+                               class="form-control form-control-sm"
+                               data-r360-composer-doc="name"
+                               placeholder="{{ 'Enter document name'|trans('field')
+                                   |default('Enter document name')|e('html_attr') }}">
+                    </div>
+                    {% if doc_types|length > 0 %}
+                        <div class="col-12 col-sm-4">
+                            <label class="visually-hidden" for="r360-ic-doctype-{{ rid }}">
+                                {{ 'Document Type'|trans('field')|default('Document Type') }}
+                            </label>
+                            <select id="r360-ic-doctype-{{ rid }}"
+                                    class="form-select form-select-sm"
+                                    data-r360-composer-doc="type">
+                                {% for dt in doc_types %}
+                                    <option value="{{ dt.value|e('html_attr') }}" {{ dt.is_default ? 'selected' : '' }}>
+                                        {{ trans_option(dt.label, dt.value) }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    {% endif %}
+                </div>
+
+                <div data-r360-composer-doc="file-wrap">
+                    <label class="engine-r360-composer-dropzone"
+                           for="r360-ic-docfiles-{{ rid }}"
+                           data-r360-composer-doc="dropzone">
+                        <i class="bi bi-cloud-arrow-up text-primary fs-5" aria-hidden="true"></i>
+                        <span class="small text-body-secondary"
+                              data-r360-composer-doc="file-label"
+                              data-default-label="{{ 'r360_inline_doc_drop_hint'|trans('app')
+                                  |default('Drop file(s) here or click to browse')|e('html_attr') }}">
+                            {{ 'r360_inline_doc_drop_hint'|trans('app')
+                                |default('Drop file(s) here or click to browse') }}
+                        </span>
+                        <input type="file"
+                               id="r360-ic-docfiles-{{ rid }}"
+                               class="visually-hidden"
+                               multiple
+                               data-r360-composer-doc="files">
+                    </label>
+                </div>
+
+                {% if doc_fields.link_url|flag(true) %}
+                    <div class="d-none" data-r360-composer-doc="link-wrap">
+                        <label class="visually-hidden" for="r360-ic-doclink-{{ rid }}">
+                            {{ 'External Link'|trans('field')|default('External Link') }}
+                        </label>
+                        <input type="url"
+                               id="r360-ic-doclink-{{ rid }}"
+                               class="form-control form-control-sm"
+                               data-r360-composer-doc="link-url"
+                               placeholder="https://...">
+                    </div>
+                {% endif %}
+
+                {% if doc_fields.description|flag(true) %}
+                    <div>
+                        <label class="visually-hidden" for="r360-ic-docdesc-{{ rid }}">
+                            {{ 'Description'|trans('field')|default('Description') }}
+                        </label>
+                        <textarea id="r360-ic-docdesc-{{ rid }}"
+                                  class="form-control form-control-sm engine-r360-composer-textarea"
+                                  rows="2"
+                                  data-r360-composer-doc="description"
+                                  placeholder="{{ 'r360_inline_doc_desc_ph'|trans('app')
+                                      |default('Optional short description...')|e('html_attr') }}"></textarea>
+                    </div>
+                {% endif %}
+
+                <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+                    <button type="button"
+                            class="btn btn-xs btn-ghost-secondary js-r360-open-modal"
+                            data-modal-url="{{ doc_modal_url|e('html_attr') }}"
+                            data-target-module="documents"
+                            data-prefill-field="{{ doc_fld|e('html_attr') }}"
+                            data-prefill-value="{{ cal_val|e('html_attr') }}">
+                        <i class="bi bi-arrows-angle-expand me-1" aria-hidden="true"></i>
+                        <span>{{ 'r360_full_document_form'|trans('app')|default('Full form') }}</span>
+                    </button>
+                    <button type="button"
+                            class="btn btn-xs btn-primary"
+                            data-r360-composer-submit="document">
+                        <i class="bi bi-file-earmark-plus me-1" aria-hidden="true"></i>
+                        <span>{{ 'r360_add_document'|trans('app')|default('Add Document') }}</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+</div>
+{% endif %}

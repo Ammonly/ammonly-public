@@ -19,6 +19,7 @@
         passwordError: "Failed to change password.",
         avatarSuccess: "Profile avatar updated successfully.",
         avatarError: "Failed to update profile avatar.",
+        sessionExpired: "Session expired. Please sign in again.",
         connectionError: "Server connection error. Please try again.",
     };
 
@@ -135,7 +136,14 @@
 
             const data = await response.json();
             if (!response.ok) {
-                showAlert(alertBox, data.error || t("avatarError"), "danger");
+                const errMsg = response.status === 401
+                    ? t("sessionExpired")
+                    : (globalThis.AmmonlyApiClient?.extractError?.(data, t("avatarError")) || t("avatarError"));
+                showAlert(alertBox, errMsg, "danger");
+                if (response.status === 401 && typeof globalThis.AmmonlySafeRedirector?.safeRedirect === "function") {
+                    const loginPath = globalThis.AmmonlyUtils?.prefixPath?.("/login") || "/login";
+                    setTimeout(() => globalThis.AmmonlySafeRedirector.safeRedirect(loginPath, loginPath), 900);
+                }
                 return;
             }
 
@@ -156,6 +164,12 @@
      */
     function initAvatarSelector() {
         document.querySelectorAll(".btn-avatar-choice").forEach((btn) => {
+            if (btn.dataset?.avatarBound === "1") {
+                return;
+            }
+            if (btn.dataset) {
+                btn.dataset.avatarBound = "1";
+            }
             btn.addEventListener("click", function () {
                 const avatarUrl = this.dataset.avatarUrl;
                 if (avatarUrl) {

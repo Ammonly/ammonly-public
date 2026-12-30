@@ -12,6 +12,7 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Installer\Contract\PostInstallHookInterface;
 use App\Core\Installer\Service\TierCatalogTableSyncHelper;
+use App\Core\Session\Application\Service\SessionLifetimePolicyResolver;
 use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
@@ -26,9 +27,11 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
     private const string SQL_INSERT = 'INSERT INTO';
     private const string DRIVER_SQLITE = 'sqlite';
     private const string TABLE_MODULES = 'core_module_records';
-    private const string CMS_CUSTOMER_MODULES_SQL = "('cms_orders', 'cms_cart', 'cms_checkout', "
+    private const string CMS_CUSTOMER_MODULES_SQL = "('cms_orders', 'cms_invoices', 'cms_cart', 'cms_checkout', "
         . "'cms_inquiries', 'cms_newsletter', 'cms_product_chats', 'cms_tickets', "
         . "'cms_returns', 'cms_complaints')";
+    private const string CMS_CUSTOMER_EDITABLE_MODULES_SQL = "('cms_orders', 'cms_cart', 'cms_inquiries', "
+        . "'cms_product_chats', 'cms_tickets', 'cms_returns', 'cms_complaints')";
     private const string SQL_SETTINGS_COLS = '(`category`, `setting_key`, `setting_value`, '
         . '`value_type`, `description`, `is_system`, `created_by`, `owner`) VALUES ';
 
@@ -116,7 +119,9 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
             . '(:cat, :skey, :sval, :vtype, :descr, 1, 1, 1)'
         );
         if ($stmt === false) { return; }
-        $defaultIdleTimeout = $isCms ? '1800' : '360';
+        $defaultIdleTimeout = (string) ($isCms
+            ? SessionLifetimePolicyResolver::DEFAULT_STOREFRONT_IDLE_TIMEOUT_SECONDS
+            : SessionLifetimePolicyResolver::DEFAULT_IDLE_TIMEOUT_SECONDS);
         $defaults = [
             ['general', 'default_landing_route', '/dashboard', 'string', 'Default authenticated landing route'],
             ['appearance', 'default_theme_guest', $defaultTheme, 'string', 'Default guest shell theme'],
@@ -186,7 +191,7 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
                 . '`can_edit` = VALUES(`can_edit`), `can_delete` = 0, `module_id` = VALUES(`module_id`), '
                 . '`tier_id` = VALUES(`tier_id`)';
             $pdo->exec("{$verb} {$profileModulesTable} {$cols} SELECT 3, `id`, `name`, {$tierId}, 1, 1, "
-                . "CASE WHEN `name` IN ('cms_orders', 'cms_cart') THEN 1 ELSE 0 END, 0 "
+                . 'CASE WHEN `name` IN ' . self::CMS_CUSTOMER_EDITABLE_MODULES_SQL . ' THEN 1 ELSE 0 END, 0 '
                 . "FROM {$modulesTable} WHERE {$activePred} AND `name` IN " . self::CMS_CUSTOMER_MODULES_SQL
                 . $dupCust);
         }
@@ -302,7 +307,7 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
                 "{$verb} `{$pMod}` {$cols} SELECT 2, `id`, `name`, {$tierExpr}, 1, 0, 0, 0 {$mFrom}",
             ];
             if (self::isCmsCatalogTarget($prefix, $tierId)) {
-                $editExpr = "CASE WHEN `name` IN ('cms_orders', 'cms_cart') THEN 1 ELSE 0 END";
+                $editExpr = 'CASE WHEN `name` IN ' . self::CMS_CUSTOMER_EDITABLE_MODULES_SQL . ' THEN 1 ELSE 0 END';
                 $batch[] = "{$verb} `{$pMod}` {$cols} SELECT 3, `id`, `name`, {$tierExpr}, 1, 1, {$editExpr}, 0 "
                     . "{$mFrom} AND `name` IN " . self::CMS_CUSTOMER_MODULES_SQL;
             }

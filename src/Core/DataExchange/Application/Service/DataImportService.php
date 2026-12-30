@@ -8,33 +8,27 @@ namespace App\Core\DataExchange\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use DomainException;
+use Exception;
+use InvalidArgumentException;
+use PDO;
 use App\Core\Database\MultiDbRouter;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Database\Transaction\SqlTransactionManager;
 use App\Core\DataExchange\Application\Security\DataExchangeCapabilityPolicy;
 use App\Core\DataExchange\Domain\Contract\ModulePackageExportProviderInterface;
-use App\Core\DataExchange\Domain\Model\ImportMappingConfig;
-use App\Core\DataExchange\Domain\Model\ImportResultDto;
+use App\Core\DataExchange\Domain\Model\{ImportMappingConfig, ImportResultDto};
 use App\Core\DataExchange\Domain\Service\ImportRowNormalizer;
 use App\Core\DataExchange\Infrastructure\Persistence\SqlImportDeduplicationLookup;
-use App\Core\DataExchange\Infrastructure\Reader\CsvTabularStreamReader;
-use App\Core\DataExchange\Infrastructure\Reader\JsonXmlTabularStreamReader;
-use App\Core\DataExchange\Infrastructure\Reader\TabularStreamReaderInterface;
-use App\Core\DataExchange\Infrastructure\Reader\XlsxTabularStreamReader;
+use App\Core\DataExchange\Infrastructure\Reader\{
+    CsvTabularStreamReader, JsonXmlTabularStreamReader, TabularStreamReaderInterface, XlsxTabularStreamReader
+};
 use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Application\Service\NestedSetBatchDeferralContext;
-use App\Core\Engine\Application\Service\UniversalCrudService;
-use App\Core\Engine\Domain\Exception\PermissionDeniedException;
-use App\Core\Engine\Domain\Exception\ValidationException;
-use App\Core\Engine\Domain\Model\FieldMetadata;
-use App\Core\Engine\Domain\Model\ModuleMetadata;
-use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Application\Service\{NestedSetBatchDeferralContext, UniversalCrudService};
+use App\Core\Engine\Domain\Exception\{PermissionDeniedException, ValidationException};
+use App\Core\Engine\Domain\Model\{FieldMetadata, ModuleMetadata, PermissionContext};
 use App\Core\Memory\Application\Service\RuntimeMemoryCleaner;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use DomainException;
-use Exception;
-use InvalidArgumentException;
-use PDO;
 
 /**
  * Application service orchestrating chunked, bounded-memory tabular data imports with mandatory CBAC checks.

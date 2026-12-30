@@ -1,0 +1,66 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+<div class="shop-announcement-bar shop-announcement-bar--{{ variant }}"
+     data-announcement-bar="{{ bar_id }}"
+     data-rotate-ms="{{ rotate_ms }}">
+    <div class="container-xl shop-announcement-bar__inner">
+        <div class="shop-announcement-bar__main">
+            {% if pill_text != '' %}
+                <span class="shop-badge shop-badge--featured shop-announcement-pill">
+                    <i class="{{ pill_icon }}" aria-hidden="true"></i> {{ pill_text }}
+                </span>
+            {% endif %}
+            {% for m in messages %}
+                <div class="shop-announcement-slide{{ loop.first ? ' is-active' : '' }}"
+                     data-announcement-slide="{{ loop.index0 }}"
+                     {%- if not loop.first %} hidden{% endif %}>
+                    {% if m.url != '' and m.cta_label == '' %}
+                        <a href="{{ m.url }}" class="shop-announcement-msg">
+                            <i class="{{ m.icon }}" aria-hidden="true"></i> {{ m.text }}
+                        </a>
+                    {% else %}
+                        <span class="shop-announcement-msg">
+                            <i class="{{ m.icon }}" aria-hidden="true"></i> {{ m.text }}
+                            {%- if m.url != '' and m.cta_label != '' %}
+                                <a href="{{ m.url }}" class="shop-announcement-cta">{{ m.cta_label }}</a>
+                            {%- endif %}
+                        </span>
+                    {% endif %}
+                </div>
+            {% endfor %}
+            {% if countdown_until != '' %}
+                <span class="shop-announcement-countdown tabular-nums"
+                      data-countdown-until="{{ countdown_until }}">
+                    <span data-countdown-display>--:--:--</span>
+                </span>
+            {% endif %}
+            {% if shipping_progress is not null %}
+                <div class="shop-announcement-shipping">
+                    <span>{{ shipping_progress.label }}</span>
+                    <progress class="shop-announcement-progress"
+                              value="{{ shipping_progress.percent }}"
+                              max="100"></progress>
+                </div>
+            {% endif %}
+        </div>
+        <div class="shop-announcement-bar__aside">
+            {% if variant != 'compact' and right_badges is not empty %}
+                <div class="shop-announcement-badges">
+                    {% for b in right_badges %}
+                        <span class="shop-announcement-badge">
+                            <i class="{{ b.icon }}" aria-hidden="true"></i> {{ b.text }}
+                        </span>
+                    {% endfor %}
+                </div>
+            {% endif %}
+            {% if dismissible %}
+                <button type="button"
+                        class="shop-announcement-dismiss"
+                        data-announcement-dismiss
+                        aria-label="{{ dismiss_label }}"
+                        title="{{ dismiss_label }}">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </button>
+            {% endif %}
+        </div>
+    </div>
+</div>

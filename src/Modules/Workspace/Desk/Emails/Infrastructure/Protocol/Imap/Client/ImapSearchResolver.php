@@ -8,12 +8,10 @@ namespace App\Modules\Workspace\Desk\Emails\Infrastructure\Protocol\Imap\Client;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Modules\Workspace\Desk\Emails\Application\Service\MimeDecoderService;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\MailMessageSummaryDto;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\MailMimePartDto;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\MailSearchCriteriaDto;
 use DateTimeImmutable;
 use Exception;
+use App\Modules\Workspace\Desk\Emails\Domain\Model\{MailMessageSummaryDto, MailMimePartDto, MailSearchCriteriaDto};
+use App\Modules\Workspace\Desk\Emails\Application\Service\MimeDecoderService;
 
 /**
  * Enterprise IMAP Search, Sorting & UID Resolution Engine.

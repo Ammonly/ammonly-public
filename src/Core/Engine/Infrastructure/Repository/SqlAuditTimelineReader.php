@@ -8,12 +8,12 @@ namespace App\Core\Engine\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Exception;
+use PDO;
 use App\Core\Api\Application\Security\ApiFieldProjectionGuard;
 use App\Core\Audit\Application\Service\AuditDataSanitizer;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Tier\Domain\Model\AppTier;
-use Exception;
-use PDO;
 
 /**
  * Queries, counts, and paginates audit timeline events directly in SQL, pushing profile field-level allowlists

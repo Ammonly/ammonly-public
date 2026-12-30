@@ -256,6 +256,18 @@ VALUES
  51, 'blue', 'bi bi-distribute-horizontal', 0, 1, 1, 1, 1),
 (130652, 1306, 'modal', 'MODAL', 'Modal Dialog Trigger & Popup',
  52, 'purple', 'bi bi-window-stack', 0, 1, 1, 1, 1),
+(130653, 1306, 'compact_icons', 'CMP_ICNS', 'Compact Icons Group', 53, 'teal', 'bi bi-universal-access', 0, 1, 1, 1, 1),
+(130654, 1306, 'expanded_wcag', 'EXP_WCAG', 'Expanded WCAG Bar', 54, 'yellow', 'bi bi-universal-access', 0, 1, 1, 1, 1),
+(130655, 1306, 'storefront', 'STOREFRT', 'Storefront Inline Search', 55, 'green', 'bi bi-search', 0, 1, 1, 1, 1),
+(130656, 1306, 'dropdown', 'DROPDOWN', 'Dropdown Menu Selector', 56, 'blue', 'bi bi-menu-down', 0, 1, 1, 1, 1),
+(130657, 1306, 'inline_links', 'INL_LNKS', 'Inline Hreflang Links', 57, 'cyan', 'bi bi-translate', 0, 1, 1, 1, 1),
+(130658, 1306, 'segmented_pills', 'SEG_PILL', 'Segmented Action Pills', 58, 'indigo', 'bi bi-capsule', 0, 1, 1, 1, 1),
+(130659, 1306, 'portal_launcher', 'PRT_LNCH', 'Portal Navigation Links', 59, 'indigo', 'bi bi-layers', 0, 1, 1, 1, 1),
+(130660, 1306, 'standard', 'STANDARD', 'Standard Inline Trail', 60, 'gray', 'bi bi-signpost-split', 0, 1, 1, 1, 1),
+(130661, 1306, 'navbar_horizontal', 'NAV_HORZ', 'Horizontal Navbar Links', 61, 'blue', 'bi bi-list', 0, 1, 1, 1, 1),
+(130662, 1306, 'sidebar_pills', 'SIDE_PIL', 'Vertical Sidebar List', 62, 'blue', 'bi bi-compass', 0, 1, 1, 1, 1),
+(130663, 1306, 'quick_pills', 'QCK_PILL', 'Quick Pill Links', 63, 'cyan', 'bi bi-capsule-pill', 0, 1, 1, 1, 1),
+(130664, 1306, 'hero_large', 'HERO_LRG', 'Large Hero Search Input', 64, 'green', 'bi bi-search', 0, 1, 1, 1, 1),
 
 -- Picklist 1307: layout_plugin_type (Plugin Category)
 (130701, 1307, 'layout_block', 'BLOCK', 'Layout Content Block', 1, 'green', 'bi bi-bricks', 1, 1, 1, 1, 1),
@@ -362,7 +374,13 @@ VALUES
 (130862, 1308, 'cms_form', 'CMS_FORM', 'CMS Interactive Form',
  62, 'teal', 'bi bi-ui-checks-grid', 0, 1, 1, 1, 1),
 (130863, 1308, 'task_queue_button', 'TASK_QUE', 'Task Queue Button',
- 63, 'blue', 'bi bi-layers', 0, 1, 1, 1, 1)
+ 63, 'blue', 'bi bi-layers', 0, 1, 1, 1, 1),
+(130864, 1308, 'cms_breadcrumbs', 'CMS_BRDC', 'CMS Page Breadcrumbs',
+ 64, 'gray', 'bi bi-signpost-split', 0, 1, 1, 1, 1),
+(130865, 1308, 'cms_navigation_menu', 'CMS_NAVM', 'CMS Page Navigation Links',
+ 65, 'blue', 'bi bi-compass', 0, 1, 1, 1, 1),
+(130866, 1308, 'sidebar_menu', 'SIDE_MNU', 'Sidebar Accordion Menu', 66, 'blue', 'bi bi-layout-sidebar', 0, 1, 1, 1, 1),
+(130867, 1308, 'product_inquiry', 'PRD_INQR', 'Product B2B Inquiry Card', 67, 'teal', 'bi bi-headset', 0, 1, 1, 1, 1)
 ON DUPLICATE KEY UPDATE
     `value`      = VALUES(`value`),
     `short_code` = VALUES(`short_code`),

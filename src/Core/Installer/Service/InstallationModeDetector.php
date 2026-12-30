@@ -8,21 +8,25 @@ namespace App\Core\Installer\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\FallbackPdoResolver;
-use App\Core\Tier\Domain\Model\AppTier;
-use App\Core\Updater\{
-    Command\SystemUpdateConsoleCommand, Contract\KeyRingInterface, Dto\KeyRingEntryDto, Dto\UpdateManifestDto,
-    Exception\UpdaterException, Security\KeyRing\JsonFileKeyRing, Security\KeyRing\KeyRingRotationService,
-    Security\KeyRing\TufKeyringPersistenceHelper, Security\ZipSecurityGuard, Service\DatabaseBackupService,
-    Service\DeclarativeSchemaSynchronizer, Service\MaintenanceModeLockService, Service\PostUpdateFinalizerService,
-    Service\UpdateStatePersistenceService, Validator\ManifestValidator,
-};
-use App\Shared\Infrastructure\Config\InstanceConfigPaths;
 use Exception;
 use PDO;
 use Symfony\Component\Console\{Input\ArrayInput, Output\ConsoleOutput, Output\OutputInterface};
-use Yiisoft\Files\FileHelper;
 use ZipArchive;
+use App\Core\Updater\Dto\{KeyRingEntryDto, UpdateManifestDto};
+use App\Core\Updater\Security\KeyRing\{JsonFileKeyRing, KeyRingRotationService, TufKeyringPersistenceHelper};
+use App\Core\Updater\Service\{
+    DatabaseBackupService, DeclarativeSchemaSynchronizer, MaintenanceModeLockService, ManifestMinUpgradeFloorGuard,
+    PostUpdateFinalizerService, UpdateStatePersistenceService
+};
+use App\Core\Database\FallbackPdoResolver;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Updater\Command\SystemUpdateConsoleCommand;
+use App\Core\Updater\Contract\KeyRingInterface;
+use App\Core\Updater\Exception\UpdaterException;
+use App\Core\Updater\Security\ZipSecurityGuard;
+use App\Core\Updater\Validator\ManifestValidator;
+use App\Shared\Infrastructure\Config\InstanceConfigPaths;
+use Yiisoft\Files\FileHelper;
 
 /**
  * Automatically detects fresh installation vs in-place upgrade of an already installed Ammonly instance.
@@ -157,10 +161,7 @@ final readonly class InstallationModeDetector
         return $effectiveRing;
     }
 
-    /**
-     * @param ModeDetection        $detection
-     * @param array<string, mixed> $options
-     */
+    /** @param ModeDetection $detection @param array<string, mixed> $options */
     public function handleInstalledInstanceAction(array $detection, array $options, ?OutputInterface $out = null): int
     {
         if ($detection['mode'] === self::MODE_PACKAGE_UPGRADE && $detection['package_path'] !== null) {
@@ -170,20 +171,40 @@ final readonly class InstallationModeDetector
             return $this->runUnpackedInPlaceReconciliation($detection, $options);
         }
         if ($detection['mode'] === self::MODE_ALREADY_UP_TO_DATE) {
-            $ver = $detection['installed_version'] ?? $detection['manifest_version'] ?? 'current';
-            echo sprintf(
-                "[AUTO-DETECT] Ammonly is already installed and up to date (v%s).\n"
-                . "To apply a signed release upgrade, pass the release archive:\n"
-                . "  ./install.sh /path/to/ammonly-v<next>.zip\n",
-                $ver
-            );
-            $exitCode = 0;
+            $floorErr = $this->resolveInstalledDatabaseFloorError($options);
+            if ($floorErr !== null) {
+                fwrite(STDERR, 'Error: In-place upgrade blocked — ' . $floorErr . "\n");
+                $exitCode = 1;
+            } else {
+                $ver = $detection['installed_version'] ?? $detection['manifest_version'] ?? 'current';
+                echo sprintf(
+                    "[AUTO-DETECT] Ammonly is already installed and up to date (v%s).\n"
+                    . "To apply a signed release upgrade, pass the release archive:\n"
+                    . "  ./install.sh /path/to/ammonly-v<next>.zip\n",
+                    $ver
+                );
+                $exitCode = 0;
+            }
         } else {
             fwrite(STDERR, "Error: System is already installed (config/settings/installed.php). Re-install blocked.\n");
             $exitCode = 1;
         }
 
         return $exitCode;
+    }
+
+    /** @param array<string, mixed> $options */
+    private function resolveInstalledDatabaseFloorError(array $options): ?string
+    {
+        $pdo = $this->pdo ?? FallbackPdoResolver::resolveDefaultConnection();
+        if ($pdo === null) { return null; }
+        try {
+            (new ManifestMinUpgradeFloorGuard($pdo, $this->rootDir, $this->resolveActiveProfile($options)))
+                ->assertSatisfied();
+            return null;
+        } catch (UpdaterException $e) {
+            return $e->getMessage();
+        }
     }
 
     /** @param array<string, mixed> $options */
@@ -213,10 +234,7 @@ final readonly class InstallationModeDetector
         return $cmd->run($input, $out ?? new ConsoleOutput());
     }
 
-    /**
-     * @param ModeDetection        $detection
-     * @param array<string, mixed> $options
-     */
+    /** @param ModeDetection $detection @param array<string, mixed> $options */
     private function runUnpackedInPlaceReconciliation(array $detection, array $options): int
     {
         $manifest = $this->readRootManifest();
@@ -241,34 +259,27 @@ final readonly class InstallationModeDetector
                 ? ['anchor' => null, 'effective' => null]
                 : TufKeyringPersistenceHelper::resolveUnpackedUpgradeKeyRings($this->rootDir);
             $validator = new ManifestValidator(
-                keyRing: $rings['effective'],
-                requireSignature: !$allowUnsigned,
-                allowUnsupportedJump: $allowJump
+                keyRing: $rings['effective'], requireSignature: !$allowUnsigned, allowUnsupportedJump: $allowJump
             );
             $errors = $validator->validate(
                 $manifest, $installedVersion, $state->resolveCurrentEpoch(), $profile, $allowJump
             );
-            $blockError = $this->resolveUnpackedPreconditionError($manifest, $errors);
-            if ($blockError !== null) {
+            if (($blockError = $this->resolveUnpackedPreconditionError($manifest, $errors)) !== null) {
                 fwrite(STDERR, $blockError . "\n");
                 return 1;
             }
-
             echo sprintf(
                 "[AUTO-DETECT] Reconciling unpacked release v%s (from installed v%s) on tier '%s'...\n",
                 $manifest->version, $installedVersion, $profile
             );
             $lock = new MaintenanceModeLockService($this->rootDir);
             $lock->acquire($manifest->version);
-            $dbBackup = null;
-            $sqlBackupPath = null;
+            $dbBackup = null; $sqlBackupPath = null;
             try {
                 if ($pdo !== null) {
-                    $backupDir = rtrim($this->rootDir, '/\\') . '/storage/backups';
-                    $dbBackup = new DatabaseBackupService($pdo, $backupDir);
+                    $dbBackup = new DatabaseBackupService($pdo, rtrim($this->rootDir, '/\\') . '/storage/backups');
                     $sqlBackupPath = $dbBackup->createBackup(
-                        $manifest->version,
-                        DatabaseBackupService::PREFIX_PRE_UPDATE
+                        $manifest->version, DatabaseBackupService::PREFIX_PRE_UPDATE
                     );
                     $sync = new DeclarativeSchemaSynchronizer($pdo, $this->rootDir);
                     (new PostUpdateFinalizerService(
@@ -297,23 +308,18 @@ final readonly class InstallationModeDetector
             fwrite(STDERR, 'Error finalizing in-place upgrade: ' . $e->getMessage() . "\n");
             $exitCode = 1;
         }
-
         return $exitCode;
     }
 
     /** @param list<string> $manifestErrors */
     private function resolveUnpackedPreconditionError(UpdateManifestDto $manifest, array $manifestErrors): ?string
     {
-        if ($manifestErrors !== []) {
-            return 'Error: In-place upgrade blocked — ' . implode('; ', $manifestErrors);
-        }
+        if ($manifestErrors !== []) { return 'Error: In-place upgrade blocked — ' . implode('; ', $manifestErrors); }
         $fileErrors = TufKeyringPersistenceHelper::verifyUnpackedManifestFiles(
             $this->rootDir, $manifest, new ZipSecurityGuard()
         );
-
         return $fileErrors !== []
-            ? 'Error: Unpacked file integrity check failed — ' . implode('; ', $fileErrors)
-            : null;
+            ? 'Error: Unpacked file integrity check failed — ' . implode('; ', $fileErrors) : null;
     }
 
     /** @param array<string, mixed> $options */

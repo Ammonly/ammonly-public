@@ -8,11 +8,11 @@ namespace App\Core\Engine\Infrastructure\Metadata;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use PDO;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
-use PDO;
 
 /**
  * Resolves module autonumber prefixes, routes, and sequential codes from `#34 system_prefixes`

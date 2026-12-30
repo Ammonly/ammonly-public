@@ -15,8 +15,11 @@ use App\Core\Console\Command\CacheClearCommand;
 use App\Core\Console\Command\CronRunCommand;
 use App\Core\Console\Command\DatabaseBackupCommand;
 use App\Core\Console\Command\DataMigrateConsoleCommand;
+use App\Core\Console\Command\ExtensionValidateConsoleCommand;
 use App\Core\Console\Command\InstallRunCommand;
 use App\Core\Console\Command\LogsCleanupCommand;
+use App\Core\Console\Command\MakeModuleConsoleCommand;
+use App\Core\Console\Command\MakePluginConsoleCommand;
 use App\Core\Console\Command\QueueRunCommand;
 use App\Core\Installer\Service\InstallerReleaseVersionResolver;
 use App\Core\Installer\Service\WorkspaceExtensionBridge;
@@ -40,8 +43,11 @@ $commands = [
     new CronRunCommand(null, null, $basePath),
     new DatabaseBackupCommand($basePath),
     new DataMigrateConsoleCommand($basePath),
+    new ExtensionValidateConsoleCommand($basePath),
     new InstallRunCommand($basePath),
     new LogsCleanupCommand($basePath),
+    new MakeModuleConsoleCommand($basePath),
+    new MakePluginConsoleCommand($basePath),
     new QueueRunCommand(null, null, null, $basePath),
     new SyncPanelWatchOutboxConsoleCommand(null, $basePath),
     new SyncQueueWorkerConsoleCommand(null, $basePath),

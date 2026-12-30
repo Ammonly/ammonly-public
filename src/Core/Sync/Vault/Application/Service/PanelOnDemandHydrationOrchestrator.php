@@ -10,11 +10,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Client\TierApiClientInterface;
 use App\Core\Api\Domain\Model\ApiPlane;
-use App\Core\Sync\Domain\DTO\SyncIdentityMapPayloadDto;
 use App\Core\Sync\Domain\Model\SyncProfile;
 use App\Core\Sync\Domain\Repository\SyncAuditRepositoryInterface;
 use App\Core\Sync\Domain\Repository\SyncIdentityMapRepositoryInterface;
 use App\Core\Sync\Vault\Application\Policy\TierResidencyPolicy;
+use App\Core\Sync\Vault\Infrastructure\Repository\SqlControlPlaneActiveLeaseRegistry;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
@@ -52,17 +52,26 @@ final readonly class PanelOnDemandHydrationOrchestrator
 
     private HydrationCircuitBreakerService $circuitBreaker;
     private TierResidencyPolicy $residencyPolicy;
+    private SqlControlPlaneActiveLeaseRegistry $activeLeaseRegistry;
+    private PanelOnDemandProjectionDeliveryService $deliveryService;
 
     public function __construct(
         private TierApiClientInterface $apiClient,
-        private SyncIdentityMapRepositoryInterface $identityMap,
+        SyncIdentityMapRepositoryInterface $identityMap,
         ?PDO $panelPdo = null,
         ?SyncAuditRepositoryInterface $auditRepo = null,
         ?HydrationCircuitBreakerService $circuitBreaker = null,
         ?TierResidencyPolicy $residencyPolicy = null,
+        ?SqlControlPlaneActiveLeaseRegistry $activeLeaseRegistry = null,
     ) {
         $this->circuitBreaker = $circuitBreaker ?? new HydrationCircuitBreakerService($panelPdo, $auditRepo);
         $this->residencyPolicy = $residencyPolicy ?? new TierResidencyPolicy($panelPdo);
+        $this->activeLeaseRegistry = $activeLeaseRegistry ?? new SqlControlPlaneActiveLeaseRegistry($panelPdo);
+        $this->deliveryService = new PanelOnDemandProjectionDeliveryService(
+            $this->apiClient,
+            $identityMap,
+            $this->activeLeaseRegistry
+        );
     }
 
     /**
@@ -102,6 +111,14 @@ final readonly class PanelOnDemandHydrationOrchestrator
             && empty($rawPayload['_hydration_lease_uuid'])
         ) {
             $handled = true;
+            $err = $this->deliveryService->pushToActiveLeasesIfOnline(
+                $sourceTier,
+                $targetTier,
+                $sourceModule,
+                $recordId,
+                $rawPayload,
+                $uuid
+            );
         }
 
         return ['handled' => $handled, 'error' => $err];
@@ -192,74 +209,40 @@ final readonly class PanelOnDemandHydrationOrchestrator
         string $expiresAt,
         array $reqPayload,
     ): ?string {
+        $actorEmail = (string) ($reqPayload['actor_email'] ?? '');
+        $sourceActorId = max(1, (int) ($reqPayload['source_actor_id'] ?? 1));
+        $offset = max(0, (int) ($reqPayload['offset'] ?? 0));
         $vaultRes = $this->apiClient->post($persistentTier, self::ENDPOINT_VAULT_QUERY, [
             'lease_uuid'      => $leaseUuid,
-            'actor_email'     => (string) ($reqPayload['actor_email'] ?? ''),
-            'source_actor_id' => max(1, (int) ($reqPayload['source_actor_id'] ?? 1)),
+            'actor_email'     => $actorEmail,
+            'source_actor_id' => $sourceActorId,
             'modules'         => is_array($reqPayload['modules'] ?? null) ? $reqPayload['modules'] : [],
+            'offset'          => $offset,
         ], ApiPlane::System);
         if (!$vaultRes->isSuccessful()) {
             return $vaultRes->error ?? (self::HTTP_ERR_PREFIX . $vaultRes->statusCode);
         }
 
-        $items = is_array($vaultRes->data['items'] ?? null) ? $vaultRes->data['items'] : [];
-        foreach ($items as $idx => $proj) {
-            if (!is_array($proj)) {
-                continue;
-            }
-            $srcId = max(0, (int) ($proj['source_record_id'] ?? 0));
-            $targetMod = (string) ($proj['target_module'] ?? '');
-            $projUuid = self::deterministicUuid($leaseUuid . ':proj:' . $targetMod . ':' . $srcId . ':' . $idx);
-            $err = $this->pushHydratedBusinessItem(
-                $onDemandTier, $persistentTier, $profile, $projUuid, $leaseUuid, $expiresAt, $proj
+        $items = is_array($vaultRes->data['items'] ?? null) ? array_values($vaultRes->data['items']) : [];
+        $err = $this->deliveryService->deliverBatchedSessionHydration(
+            $onDemandTier,
+            $persistentTier,
+            $profile,
+            $leaseUuid,
+            $expiresAt,
+            $items
+        );
+        if ($err === null) {
+            $this->activeLeaseRegistry->registerActiveSessionLease(
+                $onDemandTier,
+                $leaseUuid,
+                $actorEmail,
+                $sourceActorId,
+                $expiresAt
             );
-            if ($err !== null) {
-                return $err;
-            }
         }
 
-        return $this->pushLeaseStatus($onDemandTier, $leaseUuid, 'ready', null, $expiresAt);
-    }
-
-    /** @param array<string, mixed> $proj */
-    private function pushHydratedBusinessItem(
-        AppTier $onDemandTier,
-        AppTier $persistentTier,
-        SyncProfile $profile,
-        string $projUuid,
-        string $leaseUuid,
-        string $expiresAt,
-        array $proj,
-    ): ?string {
-        $srcMod = (string) ($proj['source_module'] ?? '');
-        $targetMod = (string) ($proj['target_module'] ?? '');
-        $srcId = max(0, (int) ($proj['source_record_id'] ?? 0));
-        $inboxRes = $this->apiClient->post($onDemandTier, self::ENDPOINT_INBOX, [
-            'event_uuid'       => $projUuid,
-            'source_tier_id'   => $persistentTier->tierId(),
-            'module_name'      => 'ephemeral_hydration_projection',
-            'source_record_id' => $srcId,
-            'operation'        => 'upsert',
-            'payload'          => [
-                'target_module'         => $targetMod,
-                'record'                => is_array($proj['record'] ?? null) ? $proj['record'] : [],
-                '_hydration_lease_uuid' => $leaseUuid,
-                '_ephemeral_expires_at' => $expiresAt,
-            ],
-        ], ApiPlane::System, self::SYNC_PREFIX . $projUuid);
-        if (!$inboxRes->isSuccessful()) {
-            return $inboxRes->error ?? (self::HTTP_ERR_PREFIX . $inboxRes->statusCode);
-        }
-        $localId = (int) ($inboxRes->data['local_record_id'] ?? 0);
-        if ($srcId > 0 && $localId > 0 && $srcMod !== '' && $targetMod !== '') {
-            $hash = hash('sha256', (string) json_encode($proj['record'] ?? []));
-            $this->identityMap->recordMapping(new SyncIdentityMapPayloadDto(
-                $profile->id, $persistentTier->value, $srcMod, $srcId,
-                $onDemandTier->value, $targetMod, $localId, $hash, $hash
-            ));
-        }
-
-        return null;
+        return $err;
     }
 
     /** @param array<string, mixed> $reqPayload */
@@ -357,13 +340,6 @@ final readonly class PanelOnDemandHydrationOrchestrator
 
     private static function deterministicUuid(string $seed): string
     {
-        $hex = substr(hash('sha256', $seed), 0, 32);
-        $hex[12] = '4';
-        $hex[16] = dechex((hexdec($hex[16]) & 0x3) | 0x8);
-
-        return sprintf(
-            '%s-%s-%s-%s-%s',
-            substr($hex, 0, 8), substr($hex, 8, 4), substr($hex, 12, 4), substr($hex, 16, 4), substr($hex, 20, 12)
-        );
+        return PanelOnDemandProjectionDeliveryService::deterministicUuid($seed);
     }
 }

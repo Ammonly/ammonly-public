@@ -8,10 +8,14 @@ namespace App\Core\Sync\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Client\TierApiClientInterface;
 use App\Core\Engine\Application\Service\CartConversionNotifierInterface;
+use App\Core\Sync\Domain\Repository\CmsCartSyncRepositoryInterface;
 use App\Core\Sync\Domain\Repository\SyncAuditRepositoryInterface;
 use App\Core\Sync\Domain\Repository\SyncIdentityMapRepositoryInterface;
 use App\Core\Sync\Domain\Service\CmsCartWorkspacePayloadBuilder;
+use App\Core\Sync\Infrastructure\Client\CommercePeerHttpGateway;
+use App\Core\Sync\Infrastructure\Repository\HttpCmsCartSyncRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlDeclarativeSyncProfileReader;
 use App\Core\Sync\Infrastructure\Repository\SqlCmsCartSyncRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlCmsCustomerSyncHelper;
@@ -30,7 +34,7 @@ final readonly class CmsCartWorkspaceSyncService implements CartConversionNotifi
     private CmsCartIdentityResolver $cartIdentityResolver;
 
     public function __construct(
-        private SqlCmsCartSyncRepository $repository,
+        private CmsCartSyncRepositoryInterface $repository,
         private SqlCmsSalesSyncSchemaInspector $schema,
         private WorkspaceIdentityResolverService $identityResolver,
         ?SyncIdentityMapRepositoryInterface $identityMap = null,
@@ -48,22 +52,37 @@ final readonly class CmsCartWorkspaceSyncService implements CartConversionNotifi
         );
     }
 
-    public static function createFromPdo(PDO $pdo): self
-    {
-                $helper = new SqlCmsCustomerSyncHelper($pdo, null);
+    public static function createFromPdo(
+        PDO $pdo,
+        ?TierApiClientInterface $systemApiClient = null,
+        ?string $basePath = null,
+        ?SyncIdentityMapRepositoryInterface $identityMap = null,
+        ?SyncAuditRepositoryInterface $auditRepository = null,
+    ): self {
+        $helper = new SqlCmsCustomerSyncHelper($pdo, null);
         $schema = new SqlCmsSalesSyncSchemaInspector($pdo, $helper);
-        $identityMap = new SqlSyncIdentityMapRepository($pdo);
+        $idMap = $identityMap ?? new SqlSyncIdentityMapRepository($pdo);
+        $sqlRepo = new SqlCmsCartSyncRepository($pdo, $schema);
+        [, $wsClient, $cmsClient] = CommercePeerHttpGateway::resolvePanelClients($pdo, $systemApiClient, $basePath);
+        $repo = ($wsClient !== null || $cmsClient !== null)
+            ? new HttpCmsCartSyncRepository($sqlRepo, $wsClient, $cmsClient, $idMap)
+            : $sqlRepo;
 
         return new self(
-            new SqlCmsCartSyncRepository($pdo, $schema),
+            $repo,
             $schema,
-            new WorkspaceIdentityResolverService($pdo, null, $identityMap),
-            $identityMap,
-            new SqlSyncAuditRepository($pdo),
+            new WorkspaceIdentityResolverService($pdo, null, $idMap),
+            $idMap,
+            $auditRepository ?? new SqlSyncAuditRepository($pdo),
             null,
             new CmsCartWorkspacePayloadBuilder(new SqlDeclarativeSyncProfileReader($pdo)),
             new SyncOwnershipResolverService($pdo)
         );
+    }
+
+    public function getRepository(): CmsCartSyncRepositoryInterface
+    {
+        return $this->repository;
     }
 
     public function notifyCartConverted(
@@ -250,12 +269,18 @@ final readonly class CmsCartWorkspaceSyncService implements CartConversionNotifi
             );
         }
 
+        $skuByKey = $this->indexCartItemSkus($items);
         $invRows = $this->payloadBuilder->buildInventoryRows(
             $items,
             $ownerId,
-            fn(string $type, ?int $id): ?int => $type === 'service'
+            fn(string $type, ?int $id): ?int => ($type === 'service'
                 ? $this->schema->resolveCrmServiceId($id)
-                : $this->schema->resolveCrmProductId($id)
+                : $this->schema->resolveCrmProductId($id))
+                ?? $this->repository->resolveRemoteCrmCatalogItemId(
+                    $type,
+                    $id,
+                    $id !== null ? ($skuByKey[$type . ':' . $id] ?? null) : null
+                )
         );
         SyncExecutionContext::enter('carts', $crmId);
         try {
@@ -272,6 +297,25 @@ final readonly class CmsCartWorkspaceSyncService implements CartConversionNotifi
         $this->finalizeShopToCrmSync($shopCartId, $crmId, $identity, $header, count($invRows), $started);
 
         return $crmId;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $items
+     * @return array<string, string>
+     */
+    private function indexCartItemSkus(array $items): array
+    {
+        $map = [];
+        foreach ($items as $it) {
+            $isSrv = ($it['item_type'] ?? 'product') === 'service';
+            $id = (int) ($isSrv ? ($it['service_id'] ?? 0) : ($it['product_id'] ?? 0));
+            $sku = trim((string) ($it['sku'] ?? ''));
+            if ($id > 0 && $sku !== '') {
+                $map[($isSrv ? 'service:' : 'product:') . $id] = $sku;
+            }
+        }
+
+        return $map;
     }
 
     /** @param array<string, mixed> $header */

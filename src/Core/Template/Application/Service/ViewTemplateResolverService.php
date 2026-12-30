@@ -8,10 +8,10 @@ namespace App\Core\Template\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use PDO;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
 use App\Core\Template\Infrastructure\Repository\SqlViewTemplateRepository;
-use PDO;
 
 /**
  * Resolves the active ViewTemplate, physical package Twig hierarchy, and Style Preset for Engine and CMS routes.

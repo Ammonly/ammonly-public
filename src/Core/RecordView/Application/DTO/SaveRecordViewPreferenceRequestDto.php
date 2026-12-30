@@ -93,6 +93,8 @@ final readonly class SaveRecordViewPreferenceRequestDto
         public ?bool $hideEmptyFields = null,
         #[Data('hide_header_duplicates')]
         public ?bool $hideHeaderDuplicates = null,
+        #[Data('hide_empty_relations')]
+        public ?bool $hideEmptyRelations = null,
         #[Data('timeline_limit')]
         #[Integer(min: 5, max: 100, skipOnEmpty: new WhenNull())]
         public ?int $timelineLimit = null,
@@ -119,6 +121,7 @@ final readonly class SaveRecordViewPreferenceRequestDto
             'fields_display_mode'    => $this->fieldsDisplayMode,
             'hide_empty_fields'      => $this->hideEmptyFields,
             'hide_header_duplicates' => $this->hideHeaderDuplicates,
+            'hide_empty_relations'   => $this->hideEmptyRelations,
             'timeline_limit'         => $this->timelineLimit,
         ];
 

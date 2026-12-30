@@ -8,13 +8,12 @@ namespace App\Core\Updater\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use FilesystemIterator;
+use InvalidArgumentException;
 use App\Core\Security\Validation\FileValidatorService;
 use App\Core\Updater\Exception\UpdaterException;
 use App\Shared\Infrastructure\Filesystem\SafeDirectory;
-use FilesystemIterator;
-use InvalidArgumentException;
-use Psr\Http\Message\StreamInterface;
-use Psr\Http\Message\UploadedFileInterface;
+use Psr\Http\Message\{StreamInterface, UploadedFileInterface};
 use Yiisoft\Files\FileHelper;
 
 /**

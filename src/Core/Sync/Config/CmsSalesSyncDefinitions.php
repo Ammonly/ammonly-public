@@ -8,6 +8,7 @@ namespace App\Core\Sync\Config;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Client\TierApiClientInterface;
 use App\Core\Sync\Application\Handler\CmsCartSyncTargetHandler;
 use App\Core\Sync\Application\Handler\CmsErpMirrorSyncTargetHandler;
 use App\Core\Sync\Application\Handler\CmsInquirySyncTargetHandler;
@@ -19,12 +20,17 @@ use App\Core\Sync\Application\Service\CmsInquiryWorkspaceSyncService;
 use App\Core\Sync\Application\Service\CmsReviewWorkspaceSyncService;
 use App\Core\Sync\Application\Service\CmsSalesSyncAuditRecorder;
 use App\Core\Sync\Application\Task\ReconcileCmsCartsAndInquiriesTask;
+use App\Core\Sync\Domain\Repository\CmsCartSyncRepositoryInterface;
+use App\Core\Sync\Domain\Repository\CmsInquirySyncRepositoryInterface;
 use App\Core\Sync\Domain\Repository\DeclarativeSyncCatalogReaderInterface;
 use App\Core\Sync\Domain\Repository\SyncAuditRepositoryInterface;
 use App\Core\Sync\Domain\Repository\SyncIdentityMapRepositoryInterface;
 use App\Core\Sync\Domain\Service\CmsCartWorkspacePayloadBuilder;
 use App\Core\Sync\Domain\Service\CmsInquiryWorkspacePayloadBuilder;
 use App\Core\Sync\Domain\Service\CmsReviewWorkspacePayloadBuilder;
+use App\Core\Sync\Infrastructure\Client\ClusterSyncPeerClientFactory;
+use App\Core\Sync\Infrastructure\Repository\HttpCmsCartSyncRepository;
+use App\Core\Sync\Infrastructure\Repository\HttpCmsInquirySyncRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlDeclarativeSyncProfileReader;
 use App\Core\Sync\Infrastructure\Repository\SqlCmsCartSyncRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlCmsCustomerSyncHelper;
@@ -68,11 +74,15 @@ final class CmsSalesSyncDefinitions
                     $c->get(PDO::class),
                     $c->get(SqlCmsSalesSyncSchemaInspector::class)
                 ),
+            CmsInquirySyncRepositoryInterface::class =>
+                static fn(ContainerInterface $c): CmsInquirySyncRepositoryInterface => self::buildInquiryRepo($c),
             SqlCmsCartSyncRepository::class => static fn(ContainerInterface $c): SqlCmsCartSyncRepository
                 => new SqlCmsCartSyncRepository(
                     $c->get(PDO::class),
                     $c->get(SqlCmsSalesSyncSchemaInspector::class)
                 ),
+            CmsCartSyncRepositoryInterface::class =>
+                static fn(ContainerInterface $c): CmsCartSyncRepositoryInterface => self::buildCartRepo($c),
             SqlCmsReviewSyncRepository::class => static fn(ContainerInterface $c): SqlCmsReviewSyncRepository
                 => new SqlCmsReviewSyncRepository(
                     $c->get(PDO::class),
@@ -80,7 +90,7 @@ final class CmsSalesSyncDefinitions
                 ),
             CmsInquiryWorkspaceSyncService::class => static fn(ContainerInterface $c): CmsInquiryWorkspaceSyncService
                 => new CmsInquiryWorkspaceSyncService(
-                    $c->get(SqlCmsInquirySyncRepository::class),
+                    $c->get(CmsInquirySyncRepositoryInterface::class),
                     $c->get(SqlCmsSalesSyncSchemaInspector::class),
                     $c->get(WorkspaceIdentityResolverService::class),
                     $c->get(SyncIdentityMapRepositoryInterface::class),
@@ -91,7 +101,7 @@ final class CmsSalesSyncDefinitions
                 ),
             CmsCartWorkspaceSyncService::class => static fn(ContainerInterface $c): CmsCartWorkspaceSyncService
                 => new CmsCartWorkspaceSyncService(
-                    $c->get(SqlCmsCartSyncRepository::class),
+                    $c->get(CmsCartSyncRepositoryInterface::class),
                     $c->get(SqlCmsSalesSyncSchemaInspector::class),
                     $c->get(WorkspaceIdentityResolverService::class),
                     $c->get(SyncIdentityMapRepositoryInterface::class),
@@ -130,6 +140,46 @@ final class CmsSalesSyncDefinitions
     private static function opt(ContainerInterface $c, string $id): mixed
     {
         return $c->has($id) ? $c->get($id) : null;
+    }
+
+    private static function buildInquiryRepo(ContainerInterface $c): CmsInquirySyncRepositoryInterface
+    {
+        [$wsClient, $cmsClient] = self::resolveSystemClients($c);
+
+        return new HttpCmsInquirySyncRepository(
+            $c->get(SqlCmsInquirySyncRepository::class),
+            $wsClient,
+            $cmsClient,
+            $c->has(PDO::class) ? $c->get(SyncIdentityMapRepositoryInterface::class) : null
+        );
+    }
+
+    private static function buildCartRepo(ContainerInterface $c): CmsCartSyncRepositoryInterface
+    {
+        [$wsClient, $cmsClient] = self::resolveSystemClients($c);
+
+        return new HttpCmsCartSyncRepository(
+            $c->get(SqlCmsCartSyncRepository::class),
+            $wsClient,
+            $cmsClient,
+            $c->has(PDO::class) ? $c->get(SyncIdentityMapRepositoryInterface::class) : null
+        );
+    }
+
+    /** @return array{0: ?TierApiClientInterface, 1: ?TierApiClientInterface} */
+    private static function resolveSystemClients(ContainerInterface $c): array
+    {
+        $sys = self::opt($c, TierApiClientInterface::class);
+        if (!$sys instanceof TierApiClientInterface) {
+            return [null, null];
+        }
+        $peerFactory = $c->has(ClusterSyncPeerClientFactory::class)
+            ? $c->get(ClusterSyncPeerClientFactory::class)
+            : new ClusterSyncPeerClientFactory();
+        [$wsUrl] = $peerFactory->resolveEndpointAndToken(\App\Core\Tier\Domain\Model\AppTier::workspace());
+        [$cmsUrl] = $peerFactory->resolveEndpointAndToken(\App\Core\Tier\Domain\Model\AppTier::cms());
+
+        return [$wsUrl !== '' ? $sys : null, $cmsUrl !== '' ? $sys : null];
     }
 
 

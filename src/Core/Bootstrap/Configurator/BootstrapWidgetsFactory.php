@@ -48,10 +48,10 @@ use App\Modules\Panel\Security\AccountLockouts\Presentation\Widgets\LockoutActiv
 use App\Modules\Panel\Security\AccountLockouts\Presentation\Widgets\LockoutBreakdownChartWidgetRenderer;
 use App\Modules\Panel\Security\AccountLockouts\Presentation\Widgets\LockoutSecurityKpiWidgetRenderer;
 use App\Modules\Panel\Security\AccountLockouts\Presentation\Widgets\LockoutTimelineChartWidgetRenderer;
-use App\Modules\Cms\Start\Settings\Application\Service\CmsDashboardAnalyticsService;
-use App\Modules\Cms\Start\Settings\Infrastructure\Repository\SqlCmsDashboardAnalyticsRepository;
-use App\Modules\Cms\Start\Settings\Presentation\Widgets\CmsConversionFunnelWidgetRenderer;
-use App\Modules\Cms\Start\Settings\Presentation\Widgets\CmsZeroResultSearchWidgetRenderer;
+use App\Core\Content\Settings\Application\Service\CmsDashboardAnalyticsService;
+use App\Core\Content\Settings\Infrastructure\Repository\SqlTierDashboardAnalyticsRepository;
+use App\Core\Content\Settings\Presentation\Widgets\CmsConversionFunnelWidgetRenderer;
+use App\Core\Content\Settings\Presentation\Widgets\CmsZeroResultSearchWidgetRenderer;
 
 /**
  * Factory for configuring and instantiating Widgets, Media, and Requirements controllers.
@@ -209,7 +209,7 @@ final readonly class BootstrapWidgetsFactory
         WidgetMapDataService $mapDataService
     ): WidgetRegistry {
         $cmsAnalytics = new CmsDashboardAnalyticsService(
-            new SqlCmsDashboardAnalyticsRepository($context->pdo)
+            new SqlTierDashboardAnalyticsRepository($context->pdo)
         );
 
         $authStatsRepo = new SqlAdminAuthStatisticsRepository($context->pdo, $context->prefix);

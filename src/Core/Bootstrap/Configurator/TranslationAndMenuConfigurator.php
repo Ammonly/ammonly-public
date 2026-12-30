@@ -8,10 +8,11 @@ namespace App\Core\Bootstrap\Configurator;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Asset\TwigAssetExtension;
 use App\Core\Assistant\Application\Security\AiChatAvailabilityGate;
 use App\Core\Assistant\Application\Service\AiRuntimeLimitsConfig;
 use App\Core\Assistant\Infrastructure\Repository\SqlAiIntegrationRepository;
-use App\Core\Assistant\Presentation\Block\AiCopilotLauncherPluginBlock;
+use App\Plugins\Shell\AiCopilotLauncher\Presentation\Block\AiCopilotLauncherPluginBlock;
 use App\Core\Cron\Presentation\Api\CronApiController;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
@@ -19,9 +20,10 @@ use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
 use App\Core\Layout\Application\Service\ModuleChromeRenderer;
 use App\Core\Layout\Application\Service\PositionManager;
-use App\Core\Layout\Domain\Contract\BlockInterface;
 use App\Core\Layout\Presentation\Api\LayoutApiController;
 use App\Core\Layout\Presentation\Twig\TwigPositionExtension;
+use App\Core\Plugin\Application\Service\UnifiedPluginRegistry;
+use App\Core\Plugin\Infrastructure\Container\PluginBlockContainer;
 use App\Core\Settings\Presentation\Api\SettingsApiController;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Presentation\Twig\TwigTierModuleExtension;
@@ -32,17 +34,18 @@ use App\Core\Translation\Presentation\Api\TranslationApiController;
 use App\Core\Translation\Presentation\Twig\TwigTranslationExtension;
 use App\Modules\Panel\System\Menu\Infrastructure\Repository\SqlMenuRepository;
 use App\Modules\Panel\System\Menu\Presentation\Api\MenuApiController;
-use App\Modules\Panel\System\Menu\Presentation\Block\NavigationMenuBlock;
-use App\Modules\Panel\System\Menu\Presentation\Block\SidebarMenuBlock;
 use App\Modules\Panel\System\Menu\Presentation\Twig\TwigMenuExtension;
+use App\Plugins\Navigation\NavigationMenu\Presentation\Block\NavigationMenuBlock;
+use App\Plugins\Navigation\SidebarMenu\Presentation\Block\SidebarMenuBlock;
 use App\Modules\Panel\Start\Notifications\Application\Service\ActiveNotificationFeedService;
 use App\Modules\Panel\Start\Notifications\Infrastructure\Repository\SqlNotificationFeedRepository;
-use App\Modules\Panel\Start\Notifications\Presentation\Block\NotificationBannerPluginBlock;
-use App\Modules\Panel\Start\Notifications\Presentation\Block\NotificationsBellPluginBlock;
 use App\Modules\Panel\Automation\Queue\Application\Service\UserBackgroundTaskFeedService;
-use App\Modules\Panel\Automation\Queue\Presentation\Block\TaskQueuePluginBlock;
+use App\Plugins\Shell\NotificationBanner\Presentation\Block\NotificationBannerPluginBlock;
+use App\Plugins\Shell\NotificationsBell\Presentation\Block\NotificationsBellPluginBlock;
+use App\Plugins\Shell\TaskQueue\Presentation\Block\TaskQueuePluginBlock;
+use App\Modules\Panel\System\LayoutWidgets\Domain\Service\PluginArchetypeRegistry;
 use App\Modules\Panel\System\LayoutWidgets\Presentation\Twig\CmsStudioTwigExtension;
-use App\Modules\Cms\Start\Settings\Presentation\Block\SafeCmsUrlTwigExtension;
+use App\Core\Content\Settings\Presentation\Block\SafeCmsUrlTwigExtension;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PDO;
 use Psr\Container\ContainerInterface;
@@ -200,8 +203,54 @@ final readonly class TranslationAndMenuConfigurator
             static fn(): TwigMenuExtension => new TwigMenuExtension($menuController)
         );
 
-        $trans = $this->translator;
-        $container = $this->createContainer([
+        $container = $this->buildShellPluginContainer($basePath, $appProfile, [
+            'pdo'         => $pdo,
+            'prefix'      => $prefix,
+            'twig'        => $twig,
+            'trans'       => $this->translator,
+            'guard'       => $permissionGuard,
+            'ctxFactory'  => $permissionContextFactory,
+            'tier'        => $activeTier,
+            'menuSource'  => $menuSource,
+            'resolveFeed' => $resolveFeed,
+        ]);
+        $pluginRegistry = UnifiedPluginRegistry::forProject($basePath, $appProfile);
+        PluginArchetypeRegistry::setDefaultCatalog(
+            $appProfile === 'panel' ? UnifiedPluginRegistry::forProject($basePath, null) : $pluginRegistry
+        );
+
+        $this->registerPositionAndCmsExtensions($twig, $tierApiClient, $container, $prefix, $pluginRegistry);
+    }
+
+    /**
+     * @param array<string, mixed> $ctx
+     */
+    private function buildShellPluginContainer(string $basePath, string $appProfile, array $ctx): ContainerInterface
+    {
+        /** @var PDO $pdo */
+        $pdo = $ctx['pdo'];
+        $prefix = (string) $ctx['prefix'];
+        /** @var TwigEnvironment $twig */
+        $twig = $ctx['twig'];
+        /** @var TranslatorInterface $trans */
+        $trans = $ctx['trans'];
+        /** @var PermissionGuard $guard */
+        $guard = $ctx['guard'];
+        /** @var PermissionContextFactory $ctxFactory */
+        $ctxFactory = $ctx['ctxFactory'];
+        /** @var AppTier $activeTier */
+        $activeTier = $ctx['tier'];
+        $menuSource = $ctx['menuSource'];
+        /** @var \Closure(): ActiveNotificationFeedService $resolveFeed */
+        $resolveFeed = $ctx['resolveFeed'];
+
+        return PluginBlockContainer::forTier($basePath, $appProfile, [
+            PDO::class                           => $pdo,
+            TwigEnvironment::class               => $twig,
+            TranslatorInterface::class           => $trans,
+            PermissionGuard::class               => $guard,
+            PermissionContextFactory::class      => $ctxFactory,
+            AppTier::class                       => $activeTier,
             SidebarMenuBlock::class              => static fn(): SidebarMenuBlock =>
                 new SidebarMenuBlock($menuSource, $twig),
             NavigationMenuBlock::class           => static fn(): NavigationMenuBlock =>
@@ -213,15 +262,11 @@ final readonly class TranslationAndMenuConfigurator
             TaskQueuePluginBlock::class          => static fn(): TaskQueuePluginBlock =>
                 new TaskQueuePluginBlock(new UserBackgroundTaskFeedService($pdo, $prefix), $twig, $trans),
             AiCopilotLauncherPluginBlock::class  => static fn(): AiCopilotLauncherPluginBlock =>
-                self::createAiCopilotBlock(
-                    $pdo, $permissionGuard, $permissionContextFactory, $activeTier, $twig, $trans
-                ),
-            \App\Core\Analytics\Presentation\Block\GoogleTagPluginBlock::class =>
-                static fn(): \App\Core\Analytics\Presentation\Block\GoogleTagPluginBlock =>
+                self::createAiCopilotBlock($pdo, $guard, $ctxFactory, $activeTier, $twig, $trans),
+            \App\Plugins\Seo\GoogleTag\Presentation\Block\GoogleTagPluginBlock::class =>
+                static fn(): \App\Plugins\Seo\GoogleTag\Presentation\Block\GoogleTagPluginBlock =>
                     self::createGoogleTagBlock($pdo, $activeTier, $prefix, $twig),
-        ], $twig, $trans);
-
-        $this->registerPositionAndCmsExtensions($twig, $tierApiClient, $container, $prefix);
+        ]);
     }
 
     private static function createGoogleTagBlock(
@@ -229,15 +274,15 @@ final readonly class TranslationAndMenuConfigurator
         \App\Core\Tier\Domain\Model\AppTier $activeTier,
         string $prefix,
         TwigEnvironment $twig,
-    ): \App\Core\Analytics\Presentation\Block\GoogleTagPluginBlock {
-        return new \App\Core\Analytics\Presentation\Block\GoogleTagPluginBlock(
+    ): \App\Plugins\Seo\GoogleTag\Presentation\Block\GoogleTagPluginBlock {
+        return new \App\Plugins\Seo\GoogleTag\Presentation\Block\GoogleTagPluginBlock(
             new \App\Core\Analytics\Application\Service\GoogleTagConfigResolver(
                 new \App\Core\Analytics\Infrastructure\Repository\SqlTierGoogleTagSettingsProvider(
                     $pdo,
                     $activeTier,
                     $prefix
                 ),
-                new \App\Core\Cms\Infrastructure\Repository\SqlRichMediaIntegrationRepository($pdo, $prefix)
+                new \App\Core\Content\Infrastructure\Repository\SqlRichMediaIntegrationRepository($pdo, $prefix)
             ),
             $twig
         );
@@ -248,14 +293,19 @@ final readonly class TranslationAndMenuConfigurator
         ?\App\Core\Api\Client\TierApiClientInterface $tierApiClient,
         \Psr\Container\ContainerInterface $container,
         string $prefix,
+        ?UnifiedPluginRegistry $pluginRegistry = null,
     ): void {
-        $positionManager = new PositionManager(
+        $assetCollector = $twig->hasExtension(TwigAssetExtension::class)
+            ? $twig->getExtension(TwigAssetExtension::class)->getCollector()
+            : null;
+        $assetCollector?->setPluginRegistry($pluginRegistry);
+        $positionManager = (new PositionManager(
             $tierApiClient ?? $this->layoutApiController,
             $container,
             $prefix,
             chromeRenderer: new ModuleChromeRenderer($twig),
-            pluginProvider: $this->layoutApiController
-        );
+            pluginProvider: $this->layoutApiController,
+        ))->setPluginRegistry($pluginRegistry)->setAssetCollector($assetCollector);
         $permExt = $twig->hasExtension(\App\Core\Security\Twig\TwigPermissionExtension::class)
             ? $twig->getExtension(\App\Core\Security\Twig\TwigPermissionExtension::class)
             : null;
@@ -295,102 +345,5 @@ final readonly class TranslationAndMenuConfigurator
             $twig,
             $translator
         );
-    }
-
-    /**
-     * @param array<string, object|\Closure> $services
-     */
-    private function createContainer(
-        array $services,
-        TwigEnvironment $twig,
-        TranslatorInterface $translator,
-    ): ContainerInterface {
-        $resolver = fn(string $id): ?object => $this->instantiateBlock($id, $twig, $translator);
-        $checker = fn(string $id): bool => $this->canInstantiateZeroArgBlock($id);
-
-        return new class($services, $resolver, $checker) implements ContainerInterface {
-            /**
-             * @param array<string, object|\Closure> $services
-             * @param \Closure(string): ?object      $resolver
-             * @param \Closure(string): bool         $checker
-             */
-            public function __construct(
-                private array $services,
-                private readonly \Closure $resolver,
-                private readonly \Closure $checker,
-            ) {
-            }
-
-            public function get(string $id): mixed
-            {
-                if (isset($this->services[$id])) {
-                    if ($this->services[$id] instanceof \Closure) {
-                        $this->services[$id] = ($this->services[$id])();
-                    }
-
-                    return $this->services[$id];
-                }
-                $instance = ($this->resolver)($id);
-                if ($instance !== null) {
-                    $this->services[$id] = $instance;
-                    return $instance;
-                }
-                throw new class("Service not found: {$id}") extends \InvalidArgumentException
-                    implements \Psr\Container\NotFoundExceptionInterface {};
-            }
-
-            public function has(string $id): bool
-            {
-                return isset($this->services[$id]) || ($this->checker)($id);
-            }
-        };
-    }
-
-    private function canInstantiateZeroArgBlock(string $id): bool
-    {
-        if (!class_exists($id) || !is_subclass_of($id, BlockInterface::class)) {
-            return false;
-        }
-        $ref = new \ReflectionClass($id);
-
-        return ($ref->getConstructor()?->getNumberOfRequiredParameters() ?? 0) === 0;
-    }
-
-    private function instantiateBlock(
-        string $id,
-        TwigEnvironment $twig,
-        TranslatorInterface $translator,
-    ): ?object {
-        if (!$this->canInstantiateZeroArgBlock($id)) {
-            return null;
-        }
-        $ref = new \ReflectionClass($id);
-        $ctor = $ref->getConstructor();
-
-        return $ref->newInstanceArgs($ctor !== null ? $this->resolveBlockArgs($ctor, $twig, $translator) : []);
-    }
-
-    /** @return list<mixed> */
-    private function resolveBlockArgs(
-        \ReflectionMethod $ctor,
-        TwigEnvironment $twig,
-        TranslatorInterface $translator,
-    ): array {
-        $args = [];
-        foreach ($ctor->getParameters() as $param) {
-            $type = $param->getType();
-            $typeName = $type instanceof \ReflectionNamedType ? $type->getName() : '';
-            if ($typeName === TwigEnvironment::class) {
-                $args[] = $twig;
-            } elseif ($typeName === TranslatorInterface::class) {
-                $args[] = $translator;
-            } elseif ($param->isDefaultValueAvailable()) {
-                $args[] = $param->getDefaultValue();
-            } else {
-                break;
-            }
-        }
-
-        return $args;
     }
 }

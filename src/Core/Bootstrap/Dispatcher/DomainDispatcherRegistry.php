@@ -28,9 +28,9 @@ use App\Modules\Panel\Security\AccountLockouts\Presentation\Api\AccountLockoutsA
 use App\Modules\Panel\Security\AccountLockouts\Presentation\Htmx\AccountLockoutsHtmxController;
 use App\Modules\Panel\Security\AccountLockouts\Presentation\Web\AccountLockoutsWebController;
 use App\Modules\Panel\Security\AccountLockouts\Presentation\Web\AccountSelfUnlockController;
-use App\Modules\Cms\Ecommerce\Customer\Application\Service\CmsCustomerAccountService;
-use App\Modules\Cms\Ecommerce\Customer\Infrastructure\Repository\SqlCmsCustomerRepository;
-use App\Modules\Cms\Start\Settings\Presentation\Dispatcher\CmsDispatcherFactory;
+use App\Core\Portal\Account\Application\Service\CmsCustomerAccountService;
+use App\Core\Portal\Account\Infrastructure\Repository\SqlTierCustomerRepository;
+use App\Core\Content\Settings\Presentation\Dispatcher\CmsDispatcherFactory;
 use App\Modules\Workspace\Start\Users\Application\Service\UserMfaDeviceService;
 use App\Modules\Workspace\Start\Users\Presentation\Web\SsoWebController;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
@@ -76,7 +76,12 @@ final class DomainDispatcherRegistry implements ResettableCacheInterface
         ];
         if ($d->twig !== null) {
             $dispatchers[] = self::createSecurityLockoutsDispatcher($d);
-            $dispatchers[] = \App\Core\Cms\Presentation\Dispatcher\TierCmsRouteDispatcher::fromRouteDispatcher($d);
+            $vaultDisp = \App\Core\Sync\Vault\Presentation\Dispatcher\TierVaultAndSharedGrantRouteDispatcher
+                ::fromRouteDispatcher($d);
+            if ($vaultDisp !== null) {
+                $dispatchers[] = $vaultDisp;
+            }
+            $dispatchers[] = \App\Core\Content\Presentation\Dispatcher\TierCmsRouteDispatcher::fromRouteDispatcher($d);
         }
         $dispatchers[] = DebuggingDispatcherFactory::create($d);
         $dispatchers[] = SystemUpdatesDispatcherFactory::create($d);
@@ -99,7 +104,7 @@ final class DomainDispatcherRegistry implements ResettableCacheInterface
             new SqlSettingsRepository($pdo, $prefix)
         );
         $reAuth = new ReAuthenticationService($d->userRepository, $mfaService, $lockoutManager);
-        $cmsAccount = new CmsCustomerAccountService(new SqlCmsCustomerRepository($pdo));
+        $cmsAccount = new CmsCustomerAccountService(new SqlTierCustomerRepository($pdo));
         $controller = $assembler !== null
             ? new SsoWebController(
                 $d->psr17Factory, $assembler->orchestrator, $d->currentUser, $d->session,

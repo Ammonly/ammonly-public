@@ -1,0 +1,65 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+<section class="shop-featured-products shop-featured-products--{{ variant }}">
+    {% if title != '' %}
+        <h3 class="shop-widget-title">{{ title }}</h3>
+    {% endif %}
+    {% if variant == 'compact' %}
+        <ul class="shop-compact-product-list">
+            {% for p in normalized_items %}
+                <li class="shop-compact-product-item">
+                    <a href="{{ p.href }}" class="shop-compact-product-link">
+                        <strong>{{ p.name }}</strong> <span class="tabular-nums">{{ p.price }}</span>
+                    </a>
+                </li>
+            {% endfor %}
+        </ul>
+    {% elseif variant == 'carousel' %}
+        <div class="shop-scroller" data-shop-scroller>
+            <div class="shop-scroller__track">
+                {% for p in normalized_items %}
+                    <div class="product-card-slot">
+                        <article class="shop-card shop-mini-product-card">
+                            <a href="{{ p.href }}" class="shop-mini-product-card__media">
+                                <img src="{{ p.image_url }}"
+                                     alt="{{ p.name }}"
+                                     width="320"
+                                     height="320"
+                                     loading="lazy"
+                                     class="shop-mini-product-card__img">
+                            </a>
+                            <div class="shop-mini-product-card__body">
+                                <h4 class="shop-mini-product-card__title">
+                                    <a href="{{ p.href }}">{{ p.name }}</a>
+                                </h4>
+                                <span class="shop-mini-product-card__price tabular-nums">{{ p.price }}</span>
+                            </div>
+                        </article>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+    {% else %}
+        <div class="shop-featured-grid shop-featured-grid--cols-{{ columns }}">
+            {% for p in normalized_items %}
+                <div class="product-card-slot">
+                    <article class="shop-card shop-mini-product-card">
+                        <a href="{{ p.href }}" class="shop-mini-product-card__media">
+                            <img src="{{ p.image_url }}"
+                                 alt="{{ p.name }}"
+                                 width="320"
+                                 height="320"
+                                 loading="lazy"
+                                 class="shop-mini-product-card__img">
+                        </a>
+                        <div class="shop-mini-product-card__body">
+                            <h4 class="shop-mini-product-card__title">
+                                <a href="{{ p.href }}">{{ p.name }}</a>
+                            </h4>
+                            <span class="shop-mini-product-card__price tabular-nums">{{ p.price }}</span>
+                        </div>
+                    </article>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+</section>

@@ -16,6 +16,7 @@ use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Model\TierCapability;
 
 /**
  * Centralizes `knowledge_base` record-level audience (`visibility_scope`) and lifecycle (`article_status`)
@@ -132,6 +133,10 @@ final readonly class KnowledgeBaseVisibilityPolicy
     {
         $tier = $actorTierId > 0 ? AppTier::tryFromTierId($actorTierId) : null;
 
-        return $tier !== null && ($tier->hasCapability('cms') || $tier->hasCapability('company_isolation'));
+        return $tier !== null && (
+            $tier->hasCapability(TierCapability::SelfServicePortal->value)
+            || $tier->hasCapability(TierCapability::GuestAccess->value)
+            || $tier->hasCapability(TierCapability::CompanyIsolation->value)
+        );
     }
 }

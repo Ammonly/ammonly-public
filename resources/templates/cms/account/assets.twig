@@ -179,6 +179,14 @@
                             </tbody>
                         </table>
                     </div>
+
+                    {% include 'cms/account/_pagination_bar.twig' with {
+                        'page_url_prefix': acc_base ~ '/account/assets',
+                        'current_page': current_page|default(1),
+                        'total_pages': total_pages|default(1),
+                        'aria_label': 'portal_sold_items_heading'|trans('cms')
+                            |default('Registered Devices, Serial Numbers & Warranties')
+                    } only %}
                 {% endif %}
             </section>
         </div>

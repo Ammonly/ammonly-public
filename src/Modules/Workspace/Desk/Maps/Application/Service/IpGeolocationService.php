@@ -9,6 +9,7 @@ namespace App\Modules\Workspace\Desk\Maps\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Http\SsrfGuard;
+use App\Core\Security\Http\SsrfPinnedHttpClient;
 use App\Modules\Workspace\Desk\Maps\Domain\Model\IpLocationDto;
 use App\Modules\Workspace\Desk\Maps\Domain\Repository\IpGeoCacheRepositoryInterface;
 use App\Modules\Workspace\Desk\Maps\Domain\Repository\IpGeolocationServiceInterface;
@@ -16,7 +17,9 @@ use App\Modules\Workspace\Desk\Maps\Domain\Repository\MaxMindMmdbReaderInterface
 use App\Modules\Workspace\Desk\Maps\Infrastructure\GeoIp\MaxMindMmdbReader;
 use App\Modules\Workspace\Desk\Maps\Infrastructure\Repository\SqlIpGeoCacheRepository;
 use Exception;
+use InvalidArgumentException;
 use PDO;
+use UnexpectedValueException;
 
 /**
  * Service resolving IP geolocation with SQL persistent cache, MaxMind MMDB, and HTTP fallback.
@@ -243,32 +246,18 @@ final class IpGeolocationService implements IpGeolocationServiceInterface
 
     private function executeSafeCurlGet(string $url): ?string
     {
-        if (!function_exists('curl_init') || !\App\Core\Security\Http\SsrfGuard::isUrlSafe($url, false)) {
+        if (!function_exists('curl_init') || !SsrfGuard::isUrlSafe($url, false)) {
             return null;
         }
 
         try {
-            $pinned = \App\Core\Security\Http\SsrfGuard::buildPinnedCurlOptions($url, false);
-            $ch = curl_init($url);
-        } catch (\InvalidArgumentException) {
-            $pinned = null;
-            $ch = false;
-        }
+            $client = new SsrfPinnedHttpClient(allowPrivate: false, timeoutSeconds: 3);
+            $res = $client->get($url, ['Accept' => 'application/json', 'User-Agent' => 'Ammonly-GeoEngine/1.0']);
 
-        if ($pinned === null || $ch === false) {
+            return $res['body'] !== '' ? $res['body'] : null;
+        } catch (InvalidArgumentException|UnexpectedValueException) {
             return null;
         }
-        curl_setopt_array($ch, $pinned + [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT        => 3,
-            CURLOPT_CONNECTTIMEOUT => 2,
-            CURLOPT_SSL_VERIFYPEER => true,
-            CURLOPT_SSL_VERIFYHOST => 2,
-            CURLOPT_HTTPHEADER     => ['Accept: application/json', 'User-Agent: Ammonly-GeoEngine/1.0'],
-        ]);
-        $res = curl_exec($ch);
-
-        return is_string($res) ? $res : null;
     }
 
     /**

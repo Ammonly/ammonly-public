@@ -9,6 +9,7 @@ namespace App\Modules\Workspace\Start\Comments\Infrastructure\Hydrator;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Domain\Model\SpecialAccess;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -158,7 +159,8 @@ final readonly class CommentRelationHydrator
         }
 
         $placeholders = implode(',', array_fill(0, count($parentIds), '?'));
-        $sql = $this->getSelectCommentsBase() . " WHERE c.id IN ({$placeholders}) AND c.special_access = 1";
+        $sql = $this->getSelectCommentsBase()
+            . " WHERE c.id IN ({$placeholders}) AND c.special_access = " . SpecialAccess::AVAILABLE;
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($parentIds);

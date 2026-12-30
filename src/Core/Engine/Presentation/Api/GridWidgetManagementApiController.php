@@ -11,15 +11,17 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\GridWidgetRuntimeOrchestrator;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
-use App\Core\Engine\Domain\Model\{ModuleMetadata, PermissionContext};
-use App\Core\Engine\Presentation\Api\Dto\{CreateGridWidgetRequestDto, GridWidgetPreviewRequestDto};
-use App\Core\Grid\Widget\Application\Service\{
-    WidgetCatalogDiscoveryService, WidgetDataQueryService,
-    WidgetPlacementManagementService, WidgetTierContextResolver
-};
-use App\Core\Grid\Widget\Application\{
-    WidgetAggregationDataServiceInterface, WidgetListQueryServiceInterface, WidgetMapDataServiceInterface
-};
+use App\Core\Engine\Domain\Model\ModuleMetadata;
+use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Presentation\Api\Dto\CreateGridWidgetRequestDto;
+use App\Core\Engine\Presentation\Api\Dto\GridWidgetPreviewRequestDto;
+use App\Core\Grid\Widget\Application\Service\WidgetCatalogDiscoveryService;
+use App\Core\Grid\Widget\Application\Service\WidgetDataQueryService;
+use App\Core\Grid\Widget\Application\Service\WidgetPlacementManagementService;
+use App\Core\Grid\Widget\Application\Service\WidgetTierContextResolver;
+use App\Core\Grid\Widget\Application\WidgetAggregationDataServiceInterface;
+use App\Core\Grid\Widget\Application\WidgetListQueryServiceInterface;
+use App\Core\Grid\Widget\Application\WidgetMapDataServiceInterface;
 use App\Core\Grid\Widget\Domain\Model\WidgetTierScope;
 use App\Core\Grid\Widget\WidgetRegistry;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;

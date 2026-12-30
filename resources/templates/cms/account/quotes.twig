@@ -82,7 +82,9 @@
                         <div class="extra-small text-uppercase shop-text-muted fw-bold mb-1">
                             {{- 'b2b_active_quotes_kpi'|trans('cms')|default('Commercial Quotes') -}}
                         </div>
-                        <div class="shop-kpi-value tabular-nums">{{ quotes|default([])|length }}</div>
+                        <div class="shop-kpi-value tabular-nums">
+                            {{- quotes_total_count|default(quotes|default([])|length) -}}
+                        </div>
                     </div>
                 </div>
                 <div class="col-6 col-md-4">
@@ -181,6 +183,13 @@
                             </tbody>
                         </table>
                     </div>
+
+                    {% include 'cms/account/_pagination_bar.twig' with {
+                        'page_url_prefix': acc_base ~ '/account/quotes',
+                        'current_page': current_page|default(1),
+                        'total_pages': total_pages|default(1),
+                        'aria_label': 'b2b_quotes_table_heading'|trans('cms')|default('Commercial B2B Quotes (RFQ)')
+                    } only %}
                 {% endif %}
             </section>
 

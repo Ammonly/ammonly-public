@@ -8,25 +8,19 @@ namespace App\Core\Engine\Presentation\Web\Support;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Cms\Application\Service\MenuRouteContextResolver;
-use App\Core\Cms\Domain\Model\CmsMenuRouteNode;
+use App\Core\Asset\ModuleManifestAssetLookup;
+use App\Core\Asset\TwigAssetExtension;
+use App\Core\Content\Application\Service\MenuRouteContextResolver;
+use App\Core\Content\Domain\Model\CmsMenuRouteNode;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Template\Application\Service\ViewTemplateResolverService;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
+use App\Core\Tier\Domain\Service\TierRegistry;
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 use Twig\Environment as TwigEnvironment;
 use Twig\TemplateWrapper;
 
-/**
- * Central HTML & Surface Response Orchestrator for all Engine and Module Workspaces.
- *
- * Unifies:
- * 1. `MenuRouteContext` enrichment (`menu_item_id`, `menu_lineage_ids`, `page_heading`, SEO metadata).
- * 2. `#1080` `ViewTemplateResolverService` resolution (`list`, `tree`, `detail`, `form`, `dashboard`).
- * 3. `X-Ammonly-Surface: workspace | drawer` partial swaps with `X-Ammonly-Assets` head asset diffing.
- */
+/** Central HTML & Surface Response Orchestrator for all Engine and Module Workspaces. */
 final readonly class EngineWebResponseOrchestrator
 {
     public const string HEADER_SURFACE_REQUEST = 'X-Ammonly-Surface';
@@ -48,21 +42,14 @@ final readonly class EngineWebResponseOrchestrator
      * @param array<string, mixed> $viewData
      */
     public function renderSurface(
-        ServerRequestInterface $request,
-        string $defaultTemplate,
-        array $viewData,
-        string $viewType = 'list',
-        ?PermissionContext $context = null,
-        string $contentType = self::HTML_CONTENT_TYPE,
+        ServerRequestInterface $request, string $defaultTemplate, array $viewData,
+        string $viewType = 'list', ?PermissionContext $context = null, string $contentType = self::HTML_CONTENT_TYPE,
     ): ResponseInterface {
         $menuRoute = $this->extractMenuRoute($request);
         [$template, $mergedData] = $this->prepareTemplateAndContext(
-            $defaultTemplate,
-            $viewData,
-            $viewType,
-            $menuRoute,
-            $context
+            $defaultTemplate, $viewData, $viewType, $menuRoute, $context
         );
+        $this->enqueueActiveModuleAssets($mergedData, $context);
 
         $surface = $this->resolveRequestedSurface($request);
         if ($surface !== '') {
@@ -81,10 +68,8 @@ final readonly class EngineWebResponseOrchestrator
     }
 
     public function renderExceptionResponse(
-        \Throwable $exception,
-        ?ServerRequestInterface $request = null,
-        ?PermissionContext $context = null,
-        string $basePath = '',
+        \Throwable $exception, ?ServerRequestInterface $request = null,
+        ?PermissionContext $context = null, string $basePath = '',
     ): ResponseInterface {
         $status = match (true) {
             $exception instanceof \App\Core\Engine\Domain\Exception\ModuleNotFoundException,
@@ -99,11 +84,8 @@ final readonly class EngineWebResponseOrchestrator
     }
 
     public function renderErrorResponse(
-        int $status,
-        \Throwable $exception,
-        ?ServerRequestInterface $request = null,
-        ?PermissionContext $context = null,
-        string $basePath = '',
+        int $status, \Throwable $exception, ?ServerRequestInterface $request = null,
+        ?PermissionContext $context = null, string $basePath = '',
     ): ResponseInterface {
         $isAjax = $this->isAjaxOrModalRequest($request);
         [$isLocked, $heading, $detail] = $this->classifyErrorMessage($status, $exception->getMessage());
@@ -188,11 +170,8 @@ final readonly class EngineWebResponseOrchestrator
      * @return array{0: string, 1: array<string, mixed>}
      */
     private function prepareTemplateAndContext(
-        string $defaultTemplate,
-        array $viewData,
-        string $viewType,
-        ?CmsMenuRouteNode $menuRoute,
-        ?PermissionContext $context,
+        string $defaultTemplate, array $viewData, string $viewType,
+        ?CmsMenuRouteNode $menuRoute, ?PermissionContext $context,
     ): array {
         $menuDefaults = MenuRouteContextResolver::buildTemplateContext($menuRoute, $context);
         $canonicalType = $this->mapCanonicalViewType($viewType);
@@ -250,10 +229,7 @@ final readonly class EngineWebResponseOrchestrator
      * @param array<string, mixed> $mergedData
      */
     private function renderWorkspaceSurface(
-        string $template,
-        array $mergedData,
-        ?CmsMenuRouteNode $menuRoute,
-        string $contentType,
+        string $template, array $mergedData, ?CmsMenuRouteNode $menuRoute, string $contentType,
     ): ResponseInterface {
         $wrapper = $this->twig->load($template);
         if (!$wrapper->hasBlock('content', $mergedData)) {
@@ -281,11 +257,8 @@ final readonly class EngineWebResponseOrchestrator
     /**
      * @param array<string, mixed> $mergedData
      */
-    private function renderDrawerSurface(
-        string $template,
-        array $mergedData,
-        string $contentType,
-    ): ResponseInterface {
+    private function renderDrawerSurface(string $template, array $mergedData, string $contentType): ResponseInterface
+    {
         $wrapper = $this->twig->load($template);
         $headerHtml = $this->twig->render('engine/partials/record_drawer_header.twig', $mergedData);
         $innerHtml = $wrapper->hasBlock('content', $mergedData)
@@ -322,9 +295,34 @@ final readonly class EngineWebResponseOrchestrator
         if ($scriptsHtml !== '' && preg_match_all($scriptSrcRe, $scriptsHtml, $jm)) {
             $js = array_values(array_unique(array_filter(array_map('trim', $jm[1]))));
         }
+        if ($this->twig->hasExtension(TwigAssetExtension::class)) {
+            $ext = $this->twig->getExtension(TwigAssetExtension::class);
+            foreach ($ext->getCollector()->drainUnemittedStyles() as $sPath) { $css[] = $ext->asset($sPath); }
+            foreach ($ext->getCollector()->drainUnemittedScripts() as $jPath) { $js[] = $ext->asset($jPath); }
+            [$css, $js] = [array_values(array_unique($css)), array_values(array_unique($js))];
+        }
         $inlineScripts = $scriptsHtml !== '' ? trim((string) preg_replace($scriptSrcRe, '', $scriptsHtml)) : '';
 
         return [['css' => $css, 'js' => $js], $inlineScripts !== '' ? "\n" . $inlineScripts : ''];
+    }
+
+    /** @param array<string, mixed> $mergedData */
+    private function enqueueActiveModuleAssets(array $mergedData, ?PermissionContext $context): void
+    {
+        $modObj = $mergedData['module'] ?? null;
+        $modName = $modObj instanceof ModuleMetadata
+            ? $modObj->name
+            : (string) ($mergedData['current_module'] ?? '');
+        if (trim($modName) === '') {
+            return;
+        }
+        unset($context);
+        $profile = (string) ($mergedData['active_tier'] ?? ($mergedData['current_level'] ?? 'workspace'));
+        $assets = ModuleManifestAssetLookup::findForModule(TierRegistry::getRootDir(), $profile, $modName);
+        if ($assets !== [] && $this->twig->hasExtension(TwigAssetExtension::class)) {
+            $collector = $this->twig->getExtension(TwigAssetExtension::class)->getCollector();
+            $collector->enqueueModuleAssets($modName, $assets);
+        }
     }
 
     /**
@@ -357,12 +355,8 @@ final readonly class EngineWebResponseOrchestrator
      * @param array{css: list<string>, js: list<string>} $assets
      */
     private function buildSurfaceResponse(
-        string $html,
-        string $surface,
-        array $assets,
-        string $title,
-        int $menuId,
-        string $contentType = self::HTML_CONTENT_TYPE,
+        string $html, string $surface, array $assets, string $title,
+        int $menuId, string $contentType = self::HTML_CONTENT_TYPE,
     ): ResponseInterface {
         $response = $this->htmlResponse($html, $contentType)
             ->withHeader(self::HEADER_SURFACE_RENDERED, $surface)

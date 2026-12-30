@@ -329,9 +329,9 @@
         feedback.classList.remove("d-none");
         feedback.classList.toggle?.("text-success", Boolean(res.ok));
         feedback.classList.toggle?.("text-danger", !res.ok);
+        const fallbackMsg = res.ok ? (box.getAttribute?.("data-saved-msg") || "Saved.") : "Error.";
         feedback.textContent = json?.data?.message
-            || json?.error
-            || (res.ok ? (box.getAttribute?.("data-saved-msg") || "Saved.") : "Error.");
+            || globalScope.AmmonlyApiClient.extractError(json, fallbackMsg);
         return Boolean(res.ok);
     }
 
@@ -356,7 +356,7 @@
                     statusEl.classList.remove("d-none");
                     statusEl.textContent = res.ok
                         ? json?.data?.filename || "Uploaded"
-                        : json?.error || "Upload rejected";
+                        : globalScope.AmmonlyApiClient.extractError(json, "Upload rejected");
                 }
                 if (res.ok && hashEl && json?.data?.download_hash) {
                     hashEl.value = json.data.download_hash;

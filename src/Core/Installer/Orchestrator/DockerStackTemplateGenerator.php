@@ -8,8 +8,11 @@ namespace App\Core\Installer\Orchestrator;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Installer\Dto\{DockerTierDescriptor, InstallBlueprintDto};
-use App\Core\Installer\Service\{DockerTierManifestResolver, InstallerFileSystemHelper, TopologyApiDomainsResolver};
+use App\Core\Installer\Dto\DockerTierDescriptor;
+use App\Core\Installer\Dto\InstallBlueprintDto;
+use App\Core\Installer\Service\DockerTierManifestResolver;
+use App\Core\Installer\Service\InstallerFileSystemHelper;
+use App\Core\Installer\Service\TopologyApiDomainsResolver;
 use App\Core\Updater\Service\DockerComposeStackReconciler;
 
 /**

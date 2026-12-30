@@ -80,7 +80,7 @@ return [
                 . '"header_variant":"floating_pill","hero_variant":"bento_mosaic","card_variant":"bento_tile",'
                 . '"footer_variant":"bento_grid","default_chrome":"bento_tile","font_heading":"display",'
                 . '"font_body":"display","radius_scale":"rounded","density":"comfortable","button_style":"pill",'
-                . '"show_topbar":true,"show_header":true,"show_breadcrumbs":true,"show_stepper":true,'
+                . '"show_topbar":false,"show_header":true,"show_breadcrumbs":true,"show_stepper":true,'
                 . '"show_free_shipping_bar":true,"show_trust_badges":true,"show_footer":true}',
             'widgets_enabled' => 1,
             'wysiwyg_html' => '<div class="tpl-zone tpl-zone--topbar">{{ zone.announcement_bar }}</div>'

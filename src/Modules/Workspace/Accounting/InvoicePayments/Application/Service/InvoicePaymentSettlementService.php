@@ -8,17 +8,16 @@ namespace App\Modules\Workspace\Accounting\InvoicePayments\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use PDO;
+use Brick\Math\{BigDecimal, RoundingMode};
+use App\Core\Engine\Domain\Exception\{PermissionDeniedException, RecordNotFoundException};
+use App\Modules\Workspace\Accounting\InvoicePayments\Infrastructure\Repository\{
+    SqlInvoicePaymentSettlementRepository, SqlPaymentLineAllocationRepository
+};
 use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Domain\Exception\PermissionDeniedException;
-use App\Core\Engine\Domain\Exception\RecordNotFoundException;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Modules\Workspace\Accounting\InvoicePayments\Infrastructure\Repository\SqlInvoicePaymentSettlementRepository;
-use App\Modules\Workspace\Accounting\InvoicePayments\Infrastructure\Repository\SqlPaymentLineAllocationRepository;
 use App\Modules\Workspace\Accounting\Invoices\Application\Security\InvoiceRecordAuthorizationGuard;
 use App\Modules\Workspace\Accounting\Invoices\Domain\Exception\InvoiceDomainException;
-use Brick\Math\BigDecimal;
-use Brick\Math\RoundingMode;
-use PDO;
 
 /**
  * Atomically settles and allocates CRM Payments (`#74`) per document line item across Sales Invoices

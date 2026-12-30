@@ -8,16 +8,20 @@ namespace App\Core\Sync\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Client\TierApiClientInterface;
 use App\Core\Sync\Application\Service\WorkspaceIdentityResolverService;
 use App\Core\Sync\Domain\Repository\CmsOrderSyncRepositoryInterface;
-use App\Core\Sync\Infrastructure\Client\WorkspaceIdentityRemoteClient;
+use App\Core\Sync\Infrastructure\Client\CommerceOrderPeerAdapter;
+use App\Core\Sync\Infrastructure\Client\CommercePeerHttpGateway;
 use App\Core\Sync\Infrastructure\Client\TierRestApiClientInterface;
+use App\Core\Sync\Infrastructure\Client\WorkspaceIdentityRemoteClient;
+use App\Core\Tier\Domain\Model\AppTier;
 
 /**
  * Topology-aware decorator for CmsOrderSyncRepositoryInterface:
- * uses local SQL when both `crm` and `shop` reside on the current database,
- * and bridges remote tier reads/mutations over authenticated `/api/v1/<tier>/engine/*` endpoints
- * when `crm` or `shop` runs on a separate physical server.
+ * uses local SQL when both `workspace` and `cms` reside on the current database,
+ * prefers signed System-Plane `/api/v1/system/sync/commerce` (`TierApiClientInterface`) across cluster hosts,
+ * and retains `TierRestApiClientInterface` support for legacy REST callers.
  */
 final readonly class HttpCmsOrderSyncRepository implements CmsOrderSyncRepositoryInterface
 {
@@ -25,19 +29,35 @@ final readonly class HttpCmsOrderSyncRepository implements CmsOrderSyncRepositor
     private const string ENDPOINT_CRM_CURRENCIES = '/api/v1/workspace/engine/currencies';
     private const string ENDPOINT_SHOP_ORDERS = '/api/v1/cms/engine/cms_orders';
 
+    private ?TierRestApiClientInterface $crmApiClient;
+    private ?TierRestApiClientInterface $shopApiClient;
+    private bool $hasCrmSystem;
+    private bool $hasShopSystem;
+    private CommerceOrderPeerAdapter $peerAdapter;
     private ?WorkspaceIdentityRemoteClient $remoteIdentity;
     private HttpCmsOrderResponseMapper $mapper;
 
     public function __construct(
         private CmsOrderSyncRepositoryInterface $localRepository,
-        private ?TierRestApiClientInterface $crmApiClient = null,
-        private ?TierRestApiClientInterface $shopApiClient = null,
+        TierRestApiClientInterface|TierApiClientInterface|null $crmApiClient = null,
+        TierRestApiClientInterface|TierApiClientInterface|null $shopApiClient = null,
         ?WorkspaceIdentityRemoteClient $remoteIdentity = null,
-        ?HttpCmsOrderResponseMapper $mapper = null
+        ?HttpCmsOrderResponseMapper $mapper = null,
     ) {
-        $this->remoteIdentity = $remoteIdentity
-            ?? ($crmApiClient !== null ? new WorkspaceIdentityRemoteClient($crmApiClient) : null);
+        $this->crmApiClient = $crmApiClient instanceof TierRestApiClientInterface ? $crmApiClient : null;
+        $this->shopApiClient = $shopApiClient instanceof TierRestApiClientInterface ? $shopApiClient : null;
+        $crmSys = $crmApiClient instanceof TierApiClientInterface
+            ? new CommercePeerHttpGateway($crmApiClient, AppTier::workspace())
+            : null;
+        $shopSys = $shopApiClient instanceof TierApiClientInterface
+            ? new CommercePeerHttpGateway($shopApiClient, AppTier::cms())
+            : null;
+        $this->hasCrmSystem = $crmSys !== null;
+        $this->hasShopSystem = $shopSys !== null;
         $this->mapper = $mapper ?? new HttpCmsOrderResponseMapper();
+        $this->peerAdapter = new CommerceOrderPeerAdapter($crmSys, $shopSys, $this->mapper);
+        $this->remoteIdentity = $remoteIdentity
+            ?? ($this->crmApiClient !== null ? new WorkspaceIdentityRemoteClient($this->crmApiClient) : null);
     }
 
     public function hasOrderTables(): bool
@@ -52,25 +72,27 @@ final readonly class HttpCmsOrderSyncRepository implements CmsOrderSyncRepositor
         }
 
         return match ($tier) {
-            'workspace', 'crm' => $this->crmApiClient !== null,
-            'cms', 'shop'      => $this->shopApiClient !== null,
+            'workspace', 'crm' => $this->hasCrmSystem || $this->crmApiClient !== null,
+            'cms', 'shop'      => $this->hasShopSystem || $this->shopApiClient !== null,
             default            => false,
         };
     }
 
     public function resolveOrCreateCrmCompany(string $name, string $vatId, array $cleanData): ?int
     {
-        if ($this->localRepository->canAccessTier('workspace') || $this->remoteIdentity === null) {
+        if ($this->localRepository->canAccessTier('workspace')) {
             return $this->localRepository->resolveOrCreateCrmCompany($name, $vatId, $cleanData);
         }
 
-        return $this->remoteIdentity->resolveOrCreateCompany(
-            $name,
-            $vatId,
-            WorkspaceIdentityResolverService::normalizeVat($vatId),
-            1,
-            WorkspaceIdentityResolverService::stripSensitiveKeys($cleanData)
-        );
+        return $this->hasCrmSystem
+            ? $this->peerAdapter->resolveCompany($name, $vatId, $cleanData)
+            : $this->remoteIdentity?->resolveOrCreateCompany(
+                $name,
+                $vatId,
+                WorkspaceIdentityResolverService::normalizeVat($vatId),
+                1,
+                WorkspaceIdentityResolverService::stripSensitiveKeys($cleanData)
+            );
     }
 
     public function resolveOrCreateCrmContact(
@@ -79,177 +101,185 @@ final readonly class HttpCmsOrderSyncRepository implements CmsOrderSyncRepositor
         string $email,
         ?string $phone,
         ?int $crmCompanyId,
-        array $cleanData
+        array $cleanData,
     ): ?int {
-        if ($this->localRepository->canAccessTier('workspace') || $this->remoteIdentity === null) {
+        if ($this->localRepository->canAccessTier('workspace')) {
             return $this->localRepository->resolveOrCreateCrmContact(
-                $first,
-                $last,
-                $email,
-                $phone,
-                $crmCompanyId,
-                $cleanData
+                $first, $last, $email, $phone, $crmCompanyId, $cleanData
             );
         }
 
-        return $this->remoteIdentity->resolveOrCreateContact(
-            $first,
-            $last,
-            WorkspaceIdentityResolverService::normalizeEmail($email),
-            $phone,
-            $crmCompanyId,
-            1,
-            WorkspaceIdentityResolverService::stripSensitiveKeys($cleanData)
-        );
+        return $this->hasCrmSystem
+            ? $this->peerAdapter->resolveContact($first, $last, $email, $phone)
+            : $this->remoteIdentity?->resolveOrCreateContact(
+                $first,
+                $last,
+                WorkspaceIdentityResolverService::normalizeEmail($email),
+                $phone,
+                $crmCompanyId,
+                1,
+                WorkspaceIdentityResolverService::stripSensitiveKeys($cleanData)
+            );
     }
 
     public function findShopOrderWithLinks(int $shopOrderId): ?array
     {
-        if ($this->localRepository->canAccessTier('cms') || $this->shopApiClient === null) {
-            return $this->localRepository->findShopOrderWithLinks($shopOrderId);
+        if ($this->localRepository->canAccessTier('cms')) {
+            $local = $this->localRepository->findShopOrderWithLinks($shopOrderId);
+
+            return $local !== null ? $this->peerAdapter->enrichWorkspaceCustomerLinks($local) : null;
+        }
+        if ($this->hasShopSystem) {
+            return $this->peerAdapter->fetchShopOrder($shopOrderId);
         }
 
-        $res = $this->shopApiClient->get(self::ENDPOINT_SHOP_ORDERS . "/{$shopOrderId}");
-
-        return $res->isSuccess() ? $this->mapper->unwrapRecord($res->data) : null;
+        return ($this->shopApiClient !== null && ($res = $this->shopApiClient->get(
+            self::ENDPOINT_SHOP_ORDERS . "/{$shopOrderId}"
+        ))->isSuccess()) ? $this->mapper->unwrapRecord($res->data) : null;
     }
 
     public function findShopOrderItemsWithCrmLinks(int $shopOrderId): array
     {
-        if ($this->localRepository->canAccessTier('cms') || $this->shopApiClient === null) {
-            return $this->localRepository->findShopOrderItemsWithCrmLinks($shopOrderId);
+        $crmIsLocal = $this->localRepository->canAccessTier('workspace');
+        if ($this->localRepository->canAccessTier('cms')) {
+            $localItems = $this->localRepository->findShopOrderItemsWithCrmLinks($shopOrderId);
+
+            return $crmIsLocal ? $localItems : $this->peerAdapter->enrichItemsWithRemoteWorkspaceSkus($localItems);
+        }
+        if ($this->hasShopSystem) {
+            return $this->peerAdapter->fetchShopOrderItems($shopOrderId, $crmIsLocal);
         }
 
-        $res = $this->shopApiClient->get('/api/v1/cms/engine/cms_order_items', ['order_id' => $shopOrderId]);
-
-        return $res->isSuccess() ? $this->mapper->unwrapRecordList($res->data) : [];
+        return ($this->shopApiClient !== null && ($res = $this->shopApiClient->get(
+            '/api/v1/cms/engine/cms_order_items',
+            ['order_id' => $shopOrderId]
+        ))->isSuccess()) ? $this->mapper->unwrapRecordList($res->data) : [];
     }
 
     public function findCrmOrderById(int $crmOrderId): ?array
     {
-        if ($this->localRepository->canAccessTier('workspace') || $this->crmApiClient === null) {
+        if ($this->localRepository->canAccessTier('workspace')) {
             return $this->localRepository->findCrmOrderById($crmOrderId);
         }
+        if ($this->hasCrmSystem) {
+            return $this->peerAdapter->fetchCrmOrderById($crmOrderId);
+        }
 
-        $res = $this->crmApiClient->get(self::ENDPOINT_CRM_ORDERS . "/{$crmOrderId}");
-
-        return $res->isSuccess() ? $this->mapper->unwrapRecord($res->data) : null;
+        return ($this->crmApiClient !== null && ($res = $this->crmApiClient->get(
+            self::ENDPOINT_CRM_ORDERS . "/{$crmOrderId}"
+        ))->isSuccess()) ? $this->mapper->unwrapRecord($res->data) : null;
     }
 
     public function findCrmOrderIdByNumber(string $orderNumber): ?int
     {
-        if ($this->localRepository->canAccessTier('workspace') || $this->crmApiClient === null) {
-            return $this->localRepository->findCrmOrderIdByNumber($orderNumber);
-        }
         $normNumber = trim($orderNumber);
-        if ($normNumber === '') {
-            return null;
+        if ($this->localRepository->canAccessTier('workspace') || $normNumber === '') {
+            return $normNumber === '' ? null : $this->localRepository->findCrmOrderIdByNumber($orderNumber);
+        }
+        if ($this->hasCrmSystem) {
+            return $this->peerAdapter->findCrmOrderIdByNumber($normNumber);
         }
 
-        return $this->mapper->findExactRemoteRecordId(
-            $this->crmApiClient,
-            self::ENDPOINT_CRM_ORDERS,
-            ['search' => $normNumber],
-            static fn(array $row): bool => trim((string) ($row['order_number'] ?? '')) === $normNumber
-        );
+        return $this->crmApiClient !== null
+            ? $this->mapper->findExactRemoteRecordId(
+                $this->crmApiClient,
+                self::ENDPOINT_CRM_ORDERS,
+                ['search' => $normNumber],
+                static fn(array $row): bool => trim((string) ($row['order_number'] ?? '')) === $normNumber
+            )
+            : null;
     }
 
     public function findShopOrderForCrmOrder(int $crmOrderId, string $orderNumber, ?int $mappedShopId = null): ?array
     {
-        if ($this->localRepository->canAccessTier('cms') || $this->shopApiClient === null) {
+        if ($this->localRepository->canAccessTier('cms')) {
             return $this->localRepository->findShopOrderForCrmOrder($crmOrderId, $orderNumber, $mappedShopId);
         }
-
-        $resolved = ($mappedShopId !== null && $mappedShopId > 0)
-            ? $this->findShopOrderWithLinks($mappedShopId)
-            : null;
-        if ($resolved === null && trim($orderNumber) !== '') {
-            $normNumber = trim($orderNumber);
-            $res = $this->shopApiClient->get(self::ENDPOINT_SHOP_ORDERS, ['search' => $normNumber]);
-            $list = $res->isSuccess() ? $this->mapper->unwrapRecordList($res->data) : [];
-            foreach ($list as $row) {
-                if (trim((string) ($row['order_number'] ?? '')) === $normNumber) {
-                    $resolved = $row;
-                    break;
-                }
-            }
+        $byId = ($mappedShopId !== null && $mappedShopId > 0) ? $this->findShopOrderWithLinks($mappedShopId) : null;
+        $normNumber = trim($orderNumber);
+        if ($byId !== null || $normNumber === '') {
+            return $byId;
         }
 
-        return $resolved;
+        return $this->hasShopSystem
+            ? $this->peerAdapter->fetchShopOrderByNumber($normNumber)
+            : $this->searchLegacyShopOrderByNumber($normNumber);
     }
 
     public function resolveCrmCurrencyId(string $currencyCode): int
     {
-        if ($this->localRepository->canAccessTier('workspace') || $this->crmApiClient === null) {
+        if ($this->localRepository->canAccessTier('workspace')) {
             return $this->localRepository->resolveCrmCurrencyId($currencyCode);
         }
-
-        $resolved = $this->resolveRemoteCurrencyId(strtoupper(trim($currencyCode)));
-        if ($resolved !== null) {
-            return $resolved;
+        if ($this->hasCrmSystem) {
+            return $this->peerAdapter->resolveCurrencyId($currencyCode);
         }
-        $fallback = $this->localRepository->resolveCrmCurrencyId($currencyCode);
+        $resolved = $this->resolveRemoteCurrencyId(strtoupper(trim($currencyCode)));
 
-        return $fallback > 0 ? $fallback : 1;
+        return $resolved ?? max(1, $this->localRepository->resolveCrmCurrencyId($currencyCode));
     }
 
     public function upsertCrmOrderHeader(array $headerData, ?int $existingCrmOrderId = null): int
     {
-        if ($this->localRepository->canAccessTier('workspace') || $this->crmApiClient === null) {
+        if ($this->localRepository->canAccessTier('workspace')) {
             return $this->localRepository->upsertCrmOrderHeader($headerData, $existingCrmOrderId);
         }
-
-        if ($existingCrmOrderId !== null && $existingCrmOrderId > 0) {
-            $res = $this->crmApiClient->put(self::ENDPOINT_CRM_ORDERS . "/{$existingCrmOrderId}", $headerData);
-            return $res->isSuccess() ? $existingCrmOrderId : 0;
+        if ($this->hasCrmSystem) {
+            return $this->peerAdapter->upsertCrmHeader($headerData, $existingCrmOrderId);
         }
 
-        $res = $this->crmApiClient->post(self::ENDPOINT_CRM_ORDERS, $headerData);
-
-        return $this->mapper->extractRecordId($res->data) ?? 0;
+        return $this->upsertLegacyRestCrmHeader($headerData, $existingCrmOrderId);
     }
 
     public function replaceWorkspaceOrderLineItems(int $workspaceOrderId, array $lineItemRows): int
     {
-        if ($this->localRepository->canAccessTier('workspace') || $this->crmApiClient === null) {
+        if ($this->localRepository->canAccessTier('workspace')) {
             return $this->localRepository->replaceWorkspaceOrderLineItems($workspaceOrderId, $lineItemRows);
         }
+        if ($this->hasCrmSystem) {
+            return $this->peerAdapter->replaceCrmLineItems($workspaceOrderId, $lineItemRows);
+        }
 
-        $res = $this->crmApiClient->put(self::ENDPOINT_CRM_ORDERS . "/{$workspaceOrderId}", [
-            'line_items' => $lineItemRows,
-        ]);
-
-        return $res->isSuccess() ? count($lineItemRows) : 0;
+        return ($this->crmApiClient !== null && $this->crmApiClient->put(
+            self::ENDPOINT_CRM_ORDERS . "/{$workspaceOrderId}",
+            ['line_items' => $lineItemRows]
+        )->isSuccess()) ? count($lineItemRows) : 0;
     }
 
     public function linkShopOrderToCrm(int $shopOrderId, int $crmOrderId): void
     {
-        if ($this->localRepository->canAccessTier('cms') || $this->shopApiClient === null) {
+        if ($this->localRepository->canAccessTier('cms')) {
             $this->localRepository->linkShopOrderToCrm($shopOrderId, $crmOrderId);
         }
     }
 
     public function updateShopOrderStatus(int $shopOrderId, string $newStatus, int $crmOrderId): bool
     {
-        if ($this->localRepository->canAccessTier('cms') || $this->shopApiClient === null) {
+        if ($this->localRepository->canAccessTier('cms')) {
             return $this->localRepository->updateShopOrderStatus($shopOrderId, $newStatus, $crmOrderId);
         }
+        if ($this->hasShopSystem) {
+            return $this->peerAdapter->updateShopStatus($shopOrderId, $newStatus, $crmOrderId);
+        }
 
-        $res = $this->shopApiClient->put(self::ENDPOINT_SHOP_ORDERS . "/{$shopOrderId}", [
-            'status' => $newStatus,
-        ]);
-
-        return $res->isSuccess();
+        return $this->shopApiClient !== null
+            && $this->shopApiClient->put(
+                self::ENDPOINT_SHOP_ORDERS . "/{$shopOrderId}",
+                ['status' => $newStatus]
+            )->isSuccess();
     }
 
     public function findUnsyncedShopOrderIds(int $limit = 100): array
     {
-        if ($this->localRepository->canAccessTier('cms') || $this->shopApiClient === null) {
+        if ($this->localRepository->canAccessTier('cms')) {
             return $this->localRepository->findUnsyncedShopOrderIds($limit);
         }
-        $res = $this->shopApiClient->get(self::ENDPOINT_SHOP_ORDERS, ['limit' => max(1, $limit)]);
+        if ($this->hasShopSystem) {
+            return $this->peerAdapter->findUnsyncedShopOrderIds($limit);
+        }
+        $res = $this->shopApiClient?->get(self::ENDPOINT_SHOP_ORDERS, ['limit' => max(1, $limit)]);
         $ids = [];
-        foreach ($res->isSuccess() ? $this->mapper->unwrapRecordList($res->data) : [] as $row) {
+        foreach (($res !== null && $res->isSuccess()) ? $this->mapper->unwrapRecordList($res->data) : [] as $row) {
             $id = (int) ($row['id'] ?? 0);
             if ($id > 0 && (int) ($row['special_access'] ?? 1) === 1) {
                 $ids[] = $id;
@@ -261,23 +291,25 @@ final readonly class HttpCmsOrderSyncRepository implements CmsOrderSyncRepositor
 
     public function findLinkedOrderPairsForReconciliation(int $limit = 200): array
     {
-        if (
-            ($this->localRepository->canAccessTier('cms') && $this->localRepository->canAccessTier('workspace'))
-            || $this->shopApiClient === null
-            || $this->crmApiClient === null
-        ) {
+        $bothLocal = $this->localRepository->canAccessTier('cms')
+            && $this->localRepository->canAccessTier('workspace');
+        $missingShop = !$this->hasShopSystem && $this->shopApiClient === null;
+        $missingCrm = !$this->hasCrmSystem && $this->crmApiClient === null;
+        if ($bothLocal || $missingShop || $missingCrm) {
             return $this->localRepository->findLinkedOrderPairsForReconciliation($limit);
         }
-        $shopRes = $this->shopApiClient->get(self::ENDPOINT_SHOP_ORDERS, ['limit' => max(1, $limit)]);
-        $crmRes = $this->crmApiClient->get(self::ENDPOINT_CRM_ORDERS, ['limit' => max(1, $limit)]);
-        if (!$shopRes->isSuccess() || !$crmRes->isSuccess()) {
-            return [];
+        if ($this->hasShopSystem && $this->hasCrmSystem) {
+            return $this->peerAdapter->findLinkedOrderPairs($limit);
         }
+        $shopRes = $this->shopApiClient?->get(self::ENDPOINT_SHOP_ORDERS, ['limit' => max(1, $limit)]);
+        $crmRes = $this->crmApiClient?->get(self::ENDPOINT_CRM_ORDERS, ['limit' => max(1, $limit)]);
 
-        return $this->mapper->correlateRemoteOrderPairs(
-            $this->mapper->unwrapRecordList($shopRes->data),
-            $this->mapper->unwrapRecordList($crmRes->data)
-        );
+        return ($shopRes !== null && $crmRes !== null && $shopRes->isSuccess() && $crmRes->isSuccess())
+            ? $this->mapper->correlateRemoteOrderPairs(
+                $this->mapper->unwrapRecordList($shopRes->data),
+                $this->mapper->unwrapRecordList($crmRes->data)
+            )
+            : [];
     }
 
     public function enqueueRetryJob(
@@ -286,11 +318,40 @@ final readonly class HttpCmsOrderSyncRepository implements CmsOrderSyncRepositor
         string $moduleName,
         int $sourceRecordId,
         string $operation,
-        string $errorMessage
+        string $errorMessage,
     ): void {
         $this->localRepository->enqueueRetryJob(
             $sourceTier, $targetTier, $moduleName, $sourceRecordId, $operation, $errorMessage
         );
+    }
+
+    /** @return array<string, mixed>|null */
+    private function searchLegacyShopOrderByNumber(string $normNumber): ?array
+    {
+        $res = $this->shopApiClient?->get(self::ENDPOINT_SHOP_ORDERS, ['search' => $normNumber]);
+        foreach (($res !== null && $res->isSuccess()) ? $this->mapper->unwrapRecordList($res->data) : [] as $row) {
+            if (trim((string) ($row['order_number'] ?? '')) === $normNumber) {
+                return $row;
+            }
+        }
+
+        return null;
+    }
+
+    /** @param array<string, mixed> $headerData */
+    private function upsertLegacyRestCrmHeader(array $headerData, ?int $existingCrmOrderId): int
+    {
+        if ($this->crmApiClient === null) {
+            return 0;
+        }
+        if ($existingCrmOrderId !== null && $existingCrmOrderId > 0) {
+            $res = $this->crmApiClient->put(self::ENDPOINT_CRM_ORDERS . "/{$existingCrmOrderId}", $headerData);
+
+            return $res->isSuccess() ? $existingCrmOrderId : 0;
+        }
+
+        return $this->mapper->extractRecordId($this->crmApiClient->post(self::ENDPOINT_CRM_ORDERS, $headerData)->data)
+            ?? 0;
     }
 
     private function resolveRemoteCurrencyId(string $normalizedCode): ?int

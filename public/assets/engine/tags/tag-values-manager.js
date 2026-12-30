@@ -69,7 +69,7 @@
             if (!resp.ok || !json?.success || !Array.isArray(json.data)) {
                 dom.emptyState(tbody, {
                     colSpan: 7,
-                    message: json?.error || __t("Failed to load tag values."),
+                    message: globalThis.AmmonlyApiClient.extractError(json, __t("Failed to load tag values.")),
                     className: "text-center py-4 text-danger",
                 });
                 return;
@@ -216,7 +216,7 @@
             });
             const json = await resp.json();
             if (!resp.ok || !json?.success) {
-                notify("danger", json?.error || __t("Failed to update tag access."));
+                notify("danger", globalThis.AmmonlyApiClient.extractError(json, __t("Failed to update tag access.")));
                 return;
             }
             notify("success", nextAvailable ? __t("Tag has been unblocked.") : __t("Tag has been blocked."));
@@ -290,7 +290,10 @@
             });
             const json = await resp.json();
             if (!resp.ok || !json?.success) {
-                showTagModalError(errAlert, json?.error || __t("Failed to save tag."));
+                showTagModalError(
+                    errAlert,
+                    globalThis.AmmonlyApiClient.extractError(json, __t("Failed to save tag."))
+                );
                 return;
             }
             root.bootstrap?.Modal?.getInstance(document.getElementById("modal-tag-val-edit"))?.hide();
@@ -326,7 +329,7 @@
             });
             const json = await resp.json();
             if (!resp.ok || !json?.success) {
-                notify("danger", json?.error || __t("Failed to delete tag."));
+                notify("danger", globalThis.AmmonlyApiClient.extractError(json, __t("Failed to delete tag.")));
                 return;
             }
             root.bootstrap?.Modal?.getInstance(document.getElementById("modal-tag-val-delete"))?.hide();

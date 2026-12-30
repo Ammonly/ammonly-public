@@ -9,6 +9,7 @@ namespace App\Core\Database\Security;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use InvalidArgumentException;
+use Yiisoft\Db\Expression\Value\Identifier;
 
 /**
  * Enterprise SQL Identifier Security Validator.
@@ -27,6 +28,8 @@ final readonly class SqlIdentifierValidator
      *
      * @param string $identifier Table or column name to test.
      * @return bool True if valid, false otherwise.
+     *
+     * @phpstan-pure
      */
     public static function isValid(string $identifier): bool
     {
@@ -40,6 +43,8 @@ final readonly class SqlIdentifierValidator
      * @param string $context    Optional descriptive label for error reporting.
      * @return string Validated identifier.
      * @throws InvalidArgumentException If identifier contains illegal characters.
+     *
+     * @phpstan-pure
      */
     public static function assertIdentifier(string $identifier, string $context = 'identifier'): string
     {
@@ -58,6 +63,8 @@ final readonly class SqlIdentifierValidator
      * @param string $identifier Table or column name.
      * @return string Quoted identifier.
      * @throws InvalidArgumentException If identifier contains illegal characters.
+     *
+     * @phpstan-pure
      */
     public static function quote(string $identifier): string
     {
@@ -70,6 +77,8 @@ final readonly class SqlIdentifierValidator
      * @param string $column Column name or alias.column.
      * @return string Quoted column expression.
      * @throws InvalidArgumentException If any part of the identifier is invalid.
+     *
+     * @phpstan-pure
      */
     public static function quoteColumn(string $column): string
     {
@@ -82,11 +91,31 @@ final readonly class SqlIdentifierValidator
     }
 
     /**
+     * Builds a validated Yii3 DB `Identifier` expression (`column` or `alias.column`) for `QueryBuilder`.
+     *
+     * @throws InvalidArgumentException If any segment violates `[a-zA-Z0-9_]{1,64}`.
+     */
+    public static function toYiiIdentifier(string $identifier): Identifier
+    {
+        $parts = explode('.', $identifier, 2);
+        if (count($parts) === 2) {
+            return new Identifier([
+                self::assertIdentifier($parts[0], 'table alias'),
+                self::assertIdentifier($parts[1], 'column'),
+            ]);
+        }
+
+        return new Identifier(self::assertIdentifier($identifier));
+    }
+
+    /**
      * Asserts that a column expression is structurally safe (qualified column or safe virtual composite).
      *
      * @param string $expression Column expression to validate.
      * @return string Validated expression.
      * @throws InvalidArgumentException If expression contains unsafe SQL tokens.
+     *
+     * @phpstan-pure
      */
     public static function assertValidColumnExpression(string $expression): string
     {
@@ -128,6 +157,8 @@ final readonly class SqlIdentifierValidator
      *
      * @param string $expression Column expression to test.
      * @return bool True if valid, false otherwise.
+     *
+     * @phpstan-pure
      */
     public static function isValidColumnExpression(string $expression): bool
     {
@@ -146,6 +177,8 @@ final readonly class SqlIdentifierValidator
      * @param array<int|string, string> $allowedIdentifiers Allowed identifier whitelist.
      * @return string Validated whitelisted identifier.
      * @throws InvalidArgumentException If identifier is malformed or not in whitelist.
+     *
+     * @phpstan-pure
      */
     public static function assertWhitelisted(string $identifier, array $allowedIdentifiers): string
     {
@@ -165,6 +198,8 @@ final readonly class SqlIdentifierValidator
      * @param array<int, string> $identifiers Identifiers to filter.
      * @param array<int|string, string> $allowedIdentifiers Allowed identifier whitelist.
      * @return array<int, string> Filtered safe identifiers.
+     *
+     * @phpstan-pure
      */
     public static function filterWhitelisted(array $identifiers, array $allowedIdentifiers): array
     {

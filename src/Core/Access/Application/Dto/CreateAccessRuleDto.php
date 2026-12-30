@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use Yiisoft\Hydrator\Attribute\Parameter\Data;
 use Yiisoft\Hydrator\Attribute\Parameter\Trim;
 use Yiisoft\Validator\EmptyCondition\WhenNull;
+use Yiisoft\Validator\Rule\Callback;
 use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Integer;
 use Yiisoft\Validator\Rule\Length;
@@ -79,13 +80,13 @@ final readonly class CreateAccessRuleDto
         #[Length(max: 255, skipOnEmpty: true)]
         public ?string $description = null,
         #[Trim]
-        #[In(UpdateModuleAccessLevelDto::ALLOWED_SCOPES, skipOnEmpty: true)]
+        #[Callback([UpdateModuleAccessLevelDto::class, 'validateScope'], skipOnEmpty: true)]
         public ?string $scope = null,
         #[Trim]
-        #[In(UpdateModuleAccessLevelDto::ALLOWED_SCOPES, skipOnEmpty: true)]
+        #[Callback([UpdateModuleAccessLevelDto::class, 'validateScope'], skipOnEmpty: true)]
         public ?string $tier = null,
         #[Trim]
-        #[In(UpdateModuleAccessLevelDto::ALLOWED_SCOPES, skipOnEmpty: true)]
+        #[Callback([UpdateModuleAccessLevelDto::class, 'validateScope'], skipOnEmpty: true)]
         public ?string $level = null,
     ) {
     }
@@ -138,13 +139,6 @@ final readonly class CreateAccessRuleDto
 
     private static function toBool(bool|int|string $value): bool
     {
-        if (is_bool($value)) {
-            return $value;
-        }
-        if (is_int($value)) {
-            return $value === 1;
-        }
-
-        return in_array(strtolower(trim($value)), ['1', 'true', 'yes', 'on'], true);
+        return \App\Shared\Utils\ScalarNormalizer::toBool($value);
     }
 }

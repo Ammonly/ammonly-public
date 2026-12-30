@@ -302,7 +302,10 @@
                 modalInstance?.hide();
                 globalThis.location.reload();
             } else {
-                showToast?.('danger', data.error || __t("Failed to save column layout."));
+                showToast?.(
+                    'danger',
+                    globalThis.AmmonlyApiClient.extractError(data, __t("Failed to save column layout."))
+                );
             }
         } catch (err) {
             console.error('Save columns error:', err);
@@ -324,7 +327,10 @@
                 modalInstance?.hide();
                 globalThis.location.reload();
             } else {
-                showToast?.('danger', data.error || __t("Failed to restore default column layout."));
+                showToast?.(
+                    'danger',
+                    globalThis.AmmonlyApiClient.extractError(data, __t("Failed to restore default column layout."))
+                );
             }
         } catch (err) {
             console.error('Reset columns error:', err);

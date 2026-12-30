@@ -8,15 +8,18 @@ namespace App\Modules\Workspace\Start\Users\Presentation\Api;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Security\Mfa\{ProfileMfaPolicyCheckerInterface, WebAuthn\WebAuthnCeremonyServiceInterface};
+use App\Core\Security\Mfa\ProfileMfaPolicyCheckerInterface;
+use App\Core\Security\Mfa\WebAuthn\WebAuthnCeremonyServiceInterface;
 use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Panel\Security\AccountLockouts\Application\Service\AccountLockoutManager;
 use App\Modules\Workspace\Start\Users\Application\DTO\LoginRequestDto;
-use App\Modules\Workspace\Start\Users\Application\Service\{
-    PasswordResetServiceInterface, UserIdentityAccountService, UserMfaDeviceServiceInterface
-};
-use App\Modules\Workspace\Start\Users\Domain\Model\{AuthAttemptLog, AuthFailureReason, User};
+use App\Modules\Workspace\Start\Users\Application\Service\PasswordResetServiceInterface;
+use App\Modules\Workspace\Start\Users\Application\Service\UserIdentityAccountService;
+use App\Modules\Workspace\Start\Users\Application\Service\UserMfaDeviceServiceInterface;
+use App\Modules\Workspace\Start\Users\Domain\Model\AuthAttemptLog;
+use App\Modules\Workspace\Start\Users\Domain\Model\AuthFailureReason;
+use App\Modules\Workspace\Start\Users\Domain\Model\User;
 use App\Modules\Workspace\Start\Users\Domain\Security\PasswordVerifierInterface;
 use App\Shared\Infrastructure\{Http\ApiResponseTrait, Validation\RequestValidationService};
 use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};

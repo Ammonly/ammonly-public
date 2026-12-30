@@ -8,6 +8,8 @@ namespace App\Modules\Workspace\Desk\Emails\Application\Service\Security;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Egulias\EmailValidator\EmailValidator;
+use Egulias\EmailValidator\Validation\NoRFCWarningsValidation;
 use Spoofchecker;
 
 /**
@@ -26,6 +28,9 @@ final readonly class EmailSpoofAndBidiGuard
 
     /** Control characters other than standard horizontal whitespace/newlines. */
     private const string UNSAFE_CTRL_REGEX = '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]+/';
+
+    /** Maximum RFC 5321 mailbox octets after Punycode domain normalization. */
+    private const int MAX_EMAIL_OCTETS = 254;
 
     /**
      * Strips dangerous Unicode BiDi overrides and ASCII control characters from filenames or headers
@@ -166,6 +171,56 @@ final readonly class EmailSpoofAndBidiGuard
         [$asciiDomain] = $this->normalizeIdnDomain($domain);
 
         return $asciiDomain !== '' ? $local . '@' . $asciiDomain : $clean;
+    }
+
+    /**
+     * Validates and normalizes an outbound/envelope email address under strict RFC 5321/5322 rules
+     * (`NoRFCWarningsValidation`), rejecting CRLF/NUL injection, RFC comments, quoted local parts,
+     * domain literals, TLD-less hosts, and oversized labels while supporting Unicode IDN domains.
+     */
+    public function validateTransportEmail(string $rawEmail): ?string
+    {
+        if (strpbrk($rawEmail, "\r\n\0") !== false) {
+            return null;
+        }
+
+        $normalized = $this->normalizeAddressForTransport($rawEmail);
+        if ($normalized === '' || strlen($normalized) > self::MAX_EMAIL_OCTETS) {
+            return null;
+        }
+
+        return (new EmailValidator())->isValid($normalized, new NoRFCWarningsValidation())
+            ? $normalized
+            : null;
+    }
+
+    /**
+     * Checks whether an email address passes strict transport-safe RFC validation.
+     */
+    public function isValidTransportEmail(string $rawEmail): bool
+    {
+        return $this->validateTransportEmail($rawEmail) !== null;
+    }
+
+    /**
+     * Returns `null` when valid, or a diagnostic human-readable RFC failure reason for logging.
+     */
+    public function describeInvalidTransportEmail(string $rawEmail): ?string
+    {
+        if (strpbrk($rawEmail, "\r\n\0") !== false) {
+            return 'Control or CRLF character detected.';
+        }
+
+        $normalized = $this->normalizeAddressForTransport($rawEmail);
+        if ($normalized === '' || strlen($normalized) > self::MAX_EMAIL_OCTETS) {
+            return 'Empty or oversized email address.';
+        }
+
+        $validator = new EmailValidator();
+
+        return $validator->isValid($normalized, new NoRFCWarningsValidation())
+            ? null
+            : ($validator->getError()?->description() ?? 'RFC 5321/5322 validation failed.');
     }
 
     /**

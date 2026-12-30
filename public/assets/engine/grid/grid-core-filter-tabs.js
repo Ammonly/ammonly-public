@@ -303,7 +303,7 @@
             } else {
                 const json = await res.json();
                 (globalThis.AmmonlyUtils?.showToast || globalThis.showToast)?.(
-                    'danger', json.error || 'Failed to delete filter'
+                    'danger', globalThis.AmmonlyApiClient.extractError(json, 'Failed to delete filter')
                 );
             }
         } catch (err) {

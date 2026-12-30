@@ -10,10 +10,13 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Contract\KeyRingInterface;
-use App\Core\Updater\Dto\{KeyRingEntryDto, UpdateManifestDto};
+use App\Core\Updater\Dto\KeyRingEntryDto;
+use App\Core\Updater\Dto\UpdateManifestDto;
 use App\Core\Updater\Infrastructure\Repository\SqlSystemPatchRepository;
 use App\Core\Updater\Security\Algorithm\SignatureAlgorithmRegistry;
-use App\Core\Updater\Security\KeyRing\{JsonFileKeyRing, KeyRingRotationService, TufKeyringPersistenceHelper};
+use App\Core\Updater\Security\KeyRing\JsonFileKeyRing;
+use App\Core\Updater\Security\KeyRing\KeyRingRotationService;
+use App\Core\Updater\Security\KeyRing\TufKeyringPersistenceHelper;
 use Exception;
 use PDO;
 

@@ -8,18 +8,18 @@ namespace App\Core\Installer\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Cache\Service\RuntimeCachePurgerService;
-use App\Core\Installer\{
-    Contract\ShellCommandRunnerInterface, Dto\TierInstallContext, Dto\TierInstallDefinition,
-    Infrastructure\NativeShellCommandRunner, Orchestrator\BlueprintInstallationCoordinator,
-};
-use App\Core\Tier\{
-    Domain\Model\AppTier, Domain\Service\TierRegistry,
-    Infrastructure\Repository\SqlClusterTierRegistryRepository, Presentation\Cli\ClusterStatusConsoleCommand,
-};
 use App\Shared\Infrastructure\Config\{ApiAuthConfigLoader, InstallerConfigLoader};
 use Exception;
 use PDO;
+use App\Core\Installer\Dto\{TierInstallContext, TierInstallDefinition};
+use App\Core\Cache\Service\RuntimeCachePurgerService;
+use App\Core\Installer\Contract\ShellCommandRunnerInterface;
+use App\Core\Installer\Infrastructure\NativeShellCommandRunner;
+use App\Core\Installer\Orchestrator\BlueprintInstallationCoordinator;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Core\Tier\Infrastructure\Repository\SqlClusterTierRegistryRepository;
+use App\Core\Tier\Presentation\Cli\ClusterStatusConsoleCommand;
 
 /** Runner orchestration service executing unattended, blueprint-driven, and interactive CLI installations. */
 final class CliInstallerRunner

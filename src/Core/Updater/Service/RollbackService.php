@@ -8,10 +8,10 @@ namespace App\Core\Updater\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Error, Exception, ZipArchive;
 use App\Core\Updater\Dto\UpdateManifestDto;
 use App\Core\Updater\Exception\UpdaterException;
 use App\Core\Updater\Security\ZipSecurityGuard;
-use Error, Exception, ZipArchive;
 use Yiisoft\Files\FileHelper;
 
 /** Service managing pre-update file backups and rollback execution upon update failure. */

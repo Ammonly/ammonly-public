@@ -24,7 +24,7 @@
             {{ render_plugin(
                 'ui_brand_identity',
                 {'display_variant': 'compact_icon'},
-                'App\\Modules\\Panel\\System\\ViewTemplates\\Presentation\\Block\\BrandIdentityPluginBlock'
+                'App\\Plugins\\Shell\\BrandIdentity\\Presentation\\Block\\BrandIdentityPluginBlock'
             ) }}
         {% endif %}
         <span class="fw-bold text-truncate mobile-header-title" id="mobile-header-title-text">
@@ -51,12 +51,12 @@
             {{ render_plugin(
                 'ui_global_search',
                 {'display_variant': 'compact'},
-                'App\\Core\\Search\\Presentation\\Block\\GlobalSearchPluginBlock'
+                'App\\Plugins\\Shell\\GlobalSearch\\Presentation\\Block\\GlobalSearchPluginBlock'
             ) }}
             {{ render_plugin(
                 'ui_shell_ai_copilot',
                 {'display_variant': 'compact'},
-                'App\\Core\\Assistant\\Presentation\\Block\\AiCopilotLauncherPluginBlock'
+                'App\\Plugins\\Shell\\AiCopilotLauncher\\Presentation\\Block\\AiCopilotLauncherPluginBlock'
             ) }}
             <button type="button"
                     class="btn btn-icon btn-ghost-secondary rounded-circle mobile-header-btn"

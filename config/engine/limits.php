@@ -33,7 +33,7 @@ return [
     'record_360_relation_allowed_limits'      => [3, 5, 10, 15, 25],
     'widget.max_filter_series'                => 12,
     'newsletter.workflow_batch_limit'         => 500,
-    'session_idle_timeout'                    => 360,
+    'session_idle_timeout'                    => 1800,
     'cms.session_idle_timeout'               => 1800,
     'session_warning_lead_seconds'            => 60,
     'session_absolute_lifetime_seconds'       => 43200,

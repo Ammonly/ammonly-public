@@ -11,6 +11,7 @@ use App\Core\Bootstrap\Configurator\ModuleDiKeyAggregator;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Workspace\Accounting\CostInvoices\Application\Hook\CostInvoiceCrudLifecycleHook;
 use App\Modules\Workspace\Accounting\Invoices\Application\Hook\InvoiceCrudLifecycleHook;
 use App\Modules\Workspace\Accounting\Invoices\Application\Service\KsefModuleReadinessInspector;
 use App\Modules\Workspace\Accounting\Invoices\Infrastructure\Repository\SqlKsefIntegrationConfigReader;
@@ -28,6 +29,10 @@ return [
             stateLockGuard: $c->has(BusinessRecordStateLockGuard::class)
                 ? $c->get(BusinessRecordStateLockGuard::class)
                 : null,
+        ),
+        new CostInvoiceCrudLifecycleHook(
+            $c->has(PDO::class) ? $c->get(PDO::class) : null,
+            $c->has(PermissionGuard::class) ? $c->get(PermissionGuard::class) : null,
         ),
     ],
     KsefModalsHtmxController::class => static function (ContainerInterface $c): ?KsefModalsHtmxController {

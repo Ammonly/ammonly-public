@@ -317,6 +317,26 @@ final class InstallerFileSystemHelper
     }
 
     /**
+     * Checks whether a local loopback TCP port is currently bound.
+     */
+    public static function isLocalPortBound(int $port, float $timeoutSeconds = 0.2): bool
+    {
+        $sock = self::invokeQuietly(static function () use ($port, $timeoutSeconds): mixed {
+            $errno = 0;
+            $errstr = '';
+
+            return fsockopen('127.0.0.1', $port, $errno, $errstr, $timeoutSeconds);
+        });
+        if (is_resource($sock)) {
+            fclose($sock);
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
      * @template T
      * @param callable(): T $operation
      * @return T

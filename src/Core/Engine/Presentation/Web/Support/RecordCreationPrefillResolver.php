@@ -8,10 +8,7 @@ namespace App\Core\Engine\Presentation\Web\Support;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Domain\Model\FieldMetadata;
-use App\Core\Engine\Domain\Model\ModuleMetadata;
-use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Domain\Model\UiTypeId;
+use App\Core\Engine\Domain\Model\{FieldMetadata, ModuleMetadata, PermissionContext, UiTypeId};
 use App\Core\Engine\Presentation\Api\CentralEngineApiController;
 use App\Core\Security\Sanitizer\HtmlSanitizerService;
 

@@ -287,7 +287,7 @@ return [
         'twig_template' => 'cms/layout.twig',
         'style_config_json' => '{"preset":"orbital-pro","theme_mode":"light","container_size":"container-xl",'
             . '"header_variant":"sticky","hero_variant":"orbital_3d","card_variant":"glass_tech",'
-            . '"footer_variant":"columns_card","show_topbar":true,"show_header":true,"show_breadcrumbs":true,'
+            . '"footer_variant":"columns_card","show_topbar":false,"show_header":true,"show_breadcrumbs":true,'
             . '"show_stepper":true,"show_free_shipping_bar":true,"show_trust_badges":true,"show_footer":true}',
         'widgets_enabled' => 1,
         'wysiwyg_html' => '<div class="tpl-zone tpl-zone--topbar">{{ zone.announcement_bar }}</div>'

@@ -8,21 +8,20 @@ namespace App\Core\Layout\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Security\Tier\Policy\CmsViewAccessPolicy;
-use App\Core\Security\Tier\Policy\VisibilityAccessEvaluator;
 use DateTimeImmutable;
 use Exception;
+use App\Core\Security\Tier\Policy\{TierVisibilityAccessPolicy, VisibilityAccessEvaluator};
 
 /**
  * Evaluates CBAC-compliant dynamic display conditions for layout blocks, widgets, and modules.
  */
 final readonly class ModuleDisplayConditionEvaluator
 {
-    private CmsViewAccessPolicy $viewAccessPolicy;
+    private TierVisibilityAccessPolicy $viewAccessPolicy;
 
-    public function __construct(?CmsViewAccessPolicy $viewAccessPolicy = null)
+    public function __construct(?TierVisibilityAccessPolicy $viewAccessPolicy = null)
     {
-        $this->viewAccessPolicy = $viewAccessPolicy ?? new CmsViewAccessPolicy();
+        $this->viewAccessPolicy = $viewAccessPolicy ?? new TierVisibilityAccessPolicy();
     }
 
     /**

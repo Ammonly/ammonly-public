@@ -44,7 +44,7 @@ final readonly class SidebarSsrStateResolver
      */
     public function resolveCookies(array $context, ?ServerRequestInterface $request): array
     {
-        $merged = $_COOKIE;
+        $merged = [];
         if (isset($context['cookies']) && is_array($context['cookies'])) {
             $merged = array_merge($merged, $context['cookies']);
         }

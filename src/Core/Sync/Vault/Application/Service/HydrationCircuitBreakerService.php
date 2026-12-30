@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\Domain\Repository\SyncAuditRepositoryInterface;
+use App\Core\Sync\Vault\Infrastructure\Repository\SqlHydrationCircuitBreakerRepository;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
@@ -35,10 +36,14 @@ final class HydrationCircuitBreakerService
     /** @var array<string, int> Last successful hydration Unix timestamp keyed by `{tier}:{principalKey}`. */
     private array $principalLastHydratedAt = [];
 
+    private readonly SqlHydrationCircuitBreakerRepository $sharedRepository;
+
     public function __construct(
         private readonly ?PDO $panelPdo = null,
         private readonly ?SyncAuditRepositoryInterface $auditRepo = null,
+        ?SqlHydrationCircuitBreakerRepository $sharedRepository = null,
     ) {
+        $this->sharedRepository = $sharedRepository ?? new SqlHydrationCircuitBreakerRepository($this->panelPdo);
     }
 
     /**
@@ -57,12 +62,36 @@ final class HydrationCircuitBreakerService
         $perMinCap = $this->resolvePerMinuteCeiling($profilePerMinOverride);
         $cooldownSec = $this->resolvePrincipalCooldownSeconds();
 
+        $denial = $this->sharedRepository->isPersistentStoreAvailable()
+            ? $this->sharedRepository->evaluateAndRecordShared(
+                $onDemandTier,
+                $principalKey,
+                $cooldownSec,
+                $perMinCap,
+                $now
+            )
+            : $this->evaluateInMemory($onDemandTier, $principalKey, $cooldownSec, $perMinCap, $now);
+
+        if ($denial !== null) {
+            $this->logCircuitBreakerAlert($onDemandTier, $persistentTier, $principalKey, $denial);
+
+            return ['allowed' => false, 'reason' => $denial];
+        }
+
+        return ['allowed' => true, 'reason' => null];
+    }
+
+    private function evaluateInMemory(
+        AppTier $onDemandTier,
+        string $principalKey,
+        int $cooldownSec,
+        int $perMinCap,
+        int $now,
+    ): ?string {
         $compKey = $onDemandTier->value . ':' . strtolower(trim($principalKey));
         $lastTs = $this->principalLastHydratedAt[$compKey] ?? null;
         if ($lastTs !== null && $cooldownSec > 0 && ($now - $lastTs) < $cooldownSec) {
-            $this->logCircuitBreakerAlert($onDemandTier, $persistentTier, $principalKey, 'principal_cooldown');
-
-            return ['allowed' => false, 'reason' => 'principal_cooldown'];
+            return 'principal_cooldown';
         }
 
         $windowStart = $now - 60;
@@ -72,16 +101,15 @@ final class HydrationCircuitBreakerService
         ));
         if (count($recentHits) >= $perMinCap) {
             $this->tierHitsBySlug[$onDemandTier->value] = $recentHits;
-            $this->logCircuitBreakerAlert($onDemandTier, $persistentTier, $principalKey, 'circuit_breaker_open');
 
-            return ['allowed' => false, 'reason' => 'circuit_breaker_open'];
+            return 'circuit_breaker_open';
         }
 
         $recentHits[] = $now;
         $this->tierHitsBySlug[$onDemandTier->value] = $recentHits;
         $this->principalLastHydratedAt[$compKey] = $now;
 
-        return ['allowed' => true, 'reason' => null];
+        return null;
     }
 
     private function resolvePerMinuteCeiling(?int $profileOverride): int

@@ -1,0 +1,16 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+<a href="{{ cart_url }}"
+   id="cart-indicator-btn"
+   data-bs-toggle="offcanvas"
+   data-bs-target="#shopMiniCartOffcanvas"
+   aria-controls="shopMiniCartOffcanvas"
+   class="shop-cart-pill text-decoration-none position-relative d-inline-flex align-items-center {{ gap_class }}"
+   aria-label="{{ label }}"
+   title="{{ label }}">
+    <i class="bi bi-cart3 fs-5 shop-cart-icon" aria-hidden="true"></i>
+    {%- if show_label %}
+        <span class="d-none d-xl-inline fw-semibold">{{ label }}</span>
+    {%- endif -%}
+    <span class="badge bg-danger text-white rounded-pill tabular-nums"
+          id="cart-counter-badge">{{ cart_count }}</span>
+</a>

@@ -298,6 +298,22 @@ final class BaselineCommerceMethodRegistrar
             allowedTiers: $workspaceOnly
         ));
         $catalog->register(new ApiMethodDefinition(
+            'commerce.cost_invoices.import',
+            'POST',
+            '/api/v1/cost-invoices/import',
+            'CostInvoices',
+            accessLevel: ApiAccessLevel::Authenticated,
+            allowedTiers: $workspaceOnly
+        ));
+        $catalog->register(new ApiMethodDefinition(
+            'commerce.cost_invoices.create_supplier',
+            'POST',
+            '/api/v1/cost-invoices/{id}/create-supplier',
+            'CostInvoices',
+            accessLevel: ApiAccessLevel::Authenticated,
+            allowedTiers: $workspaceOnly
+        ));
+        $catalog->register(new ApiMethodDefinition(
             'commerce.invoice_payments.allocate',
             'POST',
             '/api/v1/invoice-payments/{id}/allocate',

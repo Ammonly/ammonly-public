@@ -10,16 +10,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Client\TierApiClientInterface;
 use App\Core\Assistant\Application\Schema\TierAiContextCompiler;
-use App\Core\Assistant\Application\Security\AiChatAttachmentSanitizer;
-use App\Core\Assistant\Application\Security\AiChatAvailabilityGate;
-use App\Core\Assistant\Application\Security\AiOutputAndPromptSanitizer;
-use App\Core\Assistant\Application\Security\AiSchemaPolicyGuard;
-use App\Core\Assistant\Domain\Model\AiHardPolicy;
-use App\Core\Assistant\Domain\Model\AiIntegrationConfig;
-use App\Core\Assistant\Domain\Model\LlmChatAttachment;
-use App\Core\Assistant\Domain\Model\LlmCompletionResult;
-use App\Core\Assistant\Infrastructure\Repository\SqlAiChatAuditLogger;
-use App\Core\Assistant\Infrastructure\Repository\SqlAiThreadAndProposalRepository;
+use App\Core\Assistant\Application\Security\{
+    AiChatAttachmentSanitizer, AiChatAvailabilityGate, AiOutputAndPromptSanitizer, AiSchemaPolicyGuard
+};
+use App\Core\Assistant\Domain\Model\{AiHardPolicy, AiIntegrationConfig, LlmChatAttachment, LlmCompletionResult};
+use App\Core\Assistant\Infrastructure\Repository\{SqlAiChatAuditLogger, SqlAiThreadAndProposalRepository};
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Domain\Model\AppTier;
 use Yiisoft\Session\SessionInterface;
@@ -49,6 +44,7 @@ final readonly class AiChatOrchestratorService
         ?AiMutationProposalCreatorService $proposalCreator = null,
         ?AiBatchQueryExecutorService $batchQueryExecutor = null,
         private ?AiWorkspaceActionBuilderService $workspaceBuilder = null,
+        private ?AiCostInvoiceChatInterceptorService $costInvoiceInterceptor = null,
     ) {
         $this->proposalCreator = $proposalCreator ?? new AiMutationProposalCreatorService(
             $this->policyGuard, $this->preflightService, $this->sanitizer,
@@ -100,17 +96,30 @@ final readonly class AiChatOrchestratorService
             $pageContext['web_clip_tainted'] = true;
         }
         $this->session?->close();
+        $auditPrompt = $attachments !== []
+            ? ($prompt . ' ' . AiChatAttachmentSanitizer::formatAuditSummary($attachments)) : $prompt;
+        $userMeta = $attMeta !== [] ? ['attachments' => $attMeta] : [];
+        if ($this->costInvoiceInterceptor !== null && $attachments !== []) {
+            $intercepted = $this->costInvoiceInterceptor->tryInterceptCostInvoiceTurn(
+                $currentTier, $humanContext, $config, $policy, [
+                    'attachments' => $attachments, 'raw_prompt' => $rawPrompt, 'prompt' => $prompt,
+                    'audit_prompt' => $auditPrompt, 'page_context' => $pageContext, 'locale' => $locale,
+                    'ai_user_id' => $assistantDto->aiUserId, 'corr_id' => $corrId, 'thread' => $thread,
+                    'prior_turns' => $priorTurns, 'user_meta' => $userMeta, 'assistant_dto' => $assistantDto->toArray(),
+                ]
+            );
+            if ($intercepted !== null) {
+                return $intercepted;
+            }
+        }
 
         $req1 = $this->contextCompiler->compileCompletionRequest(
             $config, $humanContext, $prompt, $priorTurns, $pageContext, null, $locale
         );
         [$res1, $env1] = $this->llmGateway->completeStructured($config, $req1, $humanContext->actorUserId);
-        $auditPrompt = $attachments !== []
-            ? ($prompt . ' ' . AiChatAttachmentSanitizer::formatAuditSummary($attachments))
-            : $prompt;
         $turnCtx = [
             'thread' => $thread, 'prior_turns' => $priorTurns, 'prompt' => $prompt, 'audit_prompt' => $auditPrompt,
-            'attachment_meta' => $attMeta, 'user_meta' => $attMeta !== [] ? ['attachments' => $attMeta] : [],
+            'attachment_meta' => $attMeta, 'user_meta' => $userMeta,
             'page_context' => $pageContext, 'locale' => $locale, 'corr_id' => $corrId,
             'assistant_dto' => $assistantDto->toArray(), 'step1_tokens' => $res1->totalTokens,
             'step1_duration' => $res1->durationMs, 'assistant_text' => (string) ($env1['assistant_message'] ?? ''),
@@ -186,12 +195,8 @@ final readonly class AiChatOrchestratorService
      * @return array<string, mixed>
      */
     private function handleQueryIntent(
-        AppTier $currentTier,
-        PermissionContext $humanContext,
-        AiIntegrationConfig $config,
-        AiHardPolicy $policy,
-        array $turnCtx,
-        array $querySpecs,
+        AppTier $currentTier, PermissionContext $humanContext, AiIntegrationConfig $config,
+        AiHardPolicy $policy, array $turnCtx, array $querySpecs,
     ): array {
         /** @var array<string, mixed> $thread */
         $thread = $turnCtx['thread'];
@@ -265,12 +270,8 @@ final readonly class AiChatOrchestratorService
      * @return array<string, mixed>
      */
     private function handleSwitchTierIntent(
-        AppTier $currentTier,
-        PermissionContext $humanContext,
-        AiIntegrationConfig $config,
-        array $turnCtx,
-        LlmCompletionResult $res,
-        array $env,
+        AppTier $currentTier, PermissionContext $humanContext, AiIntegrationConfig $config,
+        array $turnCtx, LlmCompletionResult $res, array $env,
     ): array {
         $rawTarget = is_array($env['switch_tier'] ?? null) ? (string) ($env['switch_tier']['tier'] ?? '') : '';
         $targetTier = AppTier::tryFromProfile(trim($rawTarget));
@@ -300,12 +301,8 @@ final readonly class AiChatOrchestratorService
      * @return array<string, mixed>
      */
     private function finalizeDirectAnswerTurn(
-        AppTier $currentTier,
-        PermissionContext $humanContext,
-        AiIntegrationConfig $config,
-        array $turnCtx,
-        LlmCompletionResult $res,
-        array $env,
+        AppTier $currentTier, PermissionContext $humanContext, AiIntegrationConfig $config,
+        array $turnCtx, LlmCompletionResult $res, array $env,
     ): array {
         /** @var array<string, mixed> $thread */
         $thread = $turnCtx['thread'];

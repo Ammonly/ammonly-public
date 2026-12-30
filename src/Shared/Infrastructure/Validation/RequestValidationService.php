@@ -8,11 +8,9 @@ namespace App\Shared\Infrastructure\Validation;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Security\Sanitizer\GlobalInputSanitizer;
 use Exception;
 use JsonException;
 use LogicException;
-use Psr\Http\Message\ServerRequestInterface;
 use TypeError;
 use Yiisoft\Hydrator\{
     Attribute\Data\DataAttributeInterface, Attribute\Parameter\ParameterAttributeInterface,
@@ -20,8 +18,10 @@ use Yiisoft\Hydrator\{
     AttributeHandling\ResolverFactory\ReflectionAttributeResolverFactory, Hydrator, HydratorInterface,
 };
 use Yiisoft\Hydrator\Validator\{Attribute\ValidateResolver, ValidatedInputInterface, ValidatingHydrator};
-use Yiisoft\Strings\Inflector;
 use Yiisoft\Validator\{Result, Validator, ValidatorInterface};
+use App\Core\Security\Sanitizer\GlobalInputSanitizer;
+use Psr\Http\Message\ServerRequestInterface;
+use Yiisoft\Strings\Inflector;
 
 /**
  * Central Request Validation and Hydration Service.

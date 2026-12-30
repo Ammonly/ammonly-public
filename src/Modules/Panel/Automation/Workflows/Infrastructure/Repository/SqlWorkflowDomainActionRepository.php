@@ -8,15 +8,15 @@ namespace App\Modules\Panel\Automation\Workflows\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use DateTimeImmutable;
+use Exception;
+use PDO;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Mail\Infrastructure\Repository\SqlSystemMailTemplateRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
-use DateTimeImmutable;
-use Exception;
-use PDO;
 
 /**
  * SQL persistence repository for `#65 Workflows` domain lifecycle actions, PDF archiving, and email queueing.
@@ -314,7 +314,7 @@ final readonly class SqlWorkflowDomainActionRepository
         $stmt = $this->pdo->prepare(
             "INSERT INTO {$safeTable} (`document_name`, `document_type`, `document_status`, `extension`, `link_url`, "
             . '`description`, `current_version`, `company_id`, `contact_id`, `special_access`, `created_by`, `owner`) '
-            . "VALUES (:name, 'pdf', 'approved', 'pdf', :url, :desc, '1.0', :comp, :cont, 1, :uid, :owner)"
+            . "VALUES (:name, 'internal', 'accepted', 'pdf', :url, :desc, '1.0', :comp, :cont, 1, :uid, :owner)"
         );
         $stmt->execute([
             ':name' => $documentName, ':url' => $docPath, ':desc' => $description,

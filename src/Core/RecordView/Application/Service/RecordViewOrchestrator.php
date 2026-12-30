@@ -23,6 +23,7 @@ use App\Core\Sync\Application\Service\SyncConditionEvaluator;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Modules\Panel\Automation\Workflows\Application\RecordView\WorkflowConfigurationRecordViewProvider;
+use App\Modules\Panel\Identity\Access\Application\RecordView\AccessConfigurationRecordViewProvider;
 use PDO;
 
 /**
@@ -39,8 +40,8 @@ final readonly class RecordViewOrchestrator
      * Dedicated Panel (`p_`) builder/studio modules that retain specialized 8/12 configuration studios.
      */
     private const array PANEL_DEDICATED_STUDIO_MODULES = [
-        'categories', 'layout_widgets', 'menu', 'modules', 'pages', 'picklists', 'profiles',
-        'cms_categories', 'cms_pages', 'structure', 'sync_profiles', 'system_languages',
+        'access', 'categories', 'layout_widgets', 'menu', 'modules', 'pages', 'picklists', 'profiles',
+        'cms_categories', 'cms_pages', 'structure', 'sync_profiles', 'system_access', 'system_languages',
         'system_menu', 'system_modules', 'system_picklists', 'system_profiles', 'system_structure',
         'system_tags', 'system_users', 'system_widgets', 'system_widgets_layout', 'tags', 'users', 'widgets',
     ];
@@ -66,6 +67,7 @@ final readonly class RecordViewOrchestrator
         $providerMap = [];
         $registered = $customProviders ?? [
             new WorkflowConfigurationRecordViewProvider(),
+            new AccessConfigurationRecordViewProvider(),
             new EmbeddedKanbanRecordViewProvider(),
             new EmbeddedCalendarRecordViewProvider(),
             new Record360WorkspaceViewProvider($pdo, $this->guard, $defaultPrefix),
@@ -192,9 +194,28 @@ final readonly class RecordViewOrchestrator
     ): RecordViewDefinition {
         $prefix = $this->resolveEffectivePrefix($context, $tablePrefix, $level);
         $tier = AppTier::tryFromPrefix($prefix);
+        $actorTier = AppTier::tryFromTierId($context->actorTierId);
+        $isControlPlane = ($tier !== null && $tier->isControlPlane())
+            || ($actorTier !== null && $actorTier->isControlPlane());
         $cleanMod = strtolower(trim($moduleName));
-        $isPanelStudio = ($tier !== null && $tier->isControlPlane())
-            && in_array($cleanMod, self::PANEL_DEDICATED_STUDIO_MODULES, true);
+        if (
+            $isControlPlane
+            && in_array($cleanMod, ['system_access', 'access'], true)
+            && isset($this->providers[AccessConfigurationRecordViewProvider::PROVIDER_KEY])
+        ) {
+            return new RecordViewDefinition(
+                id: 0,
+                viewCode: 'ACC_CONFIGURATION',
+                targetModule: $moduleName,
+                slug: 'configuration',
+                label: 'Data Access Management',
+                iconClass: 'bi bi-shield-lock-fill',
+                viewKind: RecordViewDefinition::KIND_CUSTOM,
+                providerKey: AccessConfigurationRecordViewProvider::PROVIDER_KEY,
+                isDefault: true,
+            );
+        }
+        $isPanelStudio = $isControlPlane && in_array($cleanMod, self::PANEL_DEDICATED_STUDIO_MODULES, true);
         $useFallback = !isset($this->providers[Record360WorkspaceViewProvider::PROVIDER_KEY])
             || ($tier !== null && $tier->hasCapability('cms'))
             || $isPanelStudio;

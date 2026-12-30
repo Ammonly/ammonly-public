@@ -1,0 +1,13 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% if chrome in ['raw', 'none'] %}
+    {{- sanitized_html -}}
+{% elseif wrapped_by_chrome %}
+    <div class="shop-custom-widget-body core-custom-widget-body">{{ sanitized_html }}</div>
+{% else %}
+    <div class="shop-custom-widget core-custom-widget card shop-surface-card border-0 shadow-sm p-3 rounded-4 mb-3">
+        {% if title != '' %}
+            <h3 class="h6 fw-bold shop-text-heading mb-2">{{ title }}</h3>
+        {% endif %}
+        <div class="shop-custom-widget-body core-custom-widget-body">{{ sanitized_html }}</div>
+    </div>
+{% endif %}

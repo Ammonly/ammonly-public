@@ -62,107 +62,21 @@
              data-r360-sort-by="{{ sort_by|e('html_attr') }}"
              data-r360-sort-dir="{{ sort_dir|e('html_attr') }}"
              data-r360-spotlight="{{ is_spotlight ? '1' : '0' }}">
-        <div class="card-header engine-r360-rel-hdr d-flex align-items-center justify-content-between gap-2{{
-            not is_expanded ? ' border-bottom-0' : '' }}">
-            <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1 cursor-pointer js-r360-collapse-trigger"
-                 data-block-key="{{ block_key|e('html_attr') }}">
-                <span class="engine-r360-block-icon engine-r360-block-icon--sm {{ is_spotlight
-                    ? 'bg-warning-lt text-warning' : 'bg-primary-lt text-primary' }}" aria-hidden="true">
-                    <i class="{{ rel.icon_class|default('bi bi-folder2')|e('html_attr') }}"></i>
-                </span>
-                <h2 class="m-0 fw-semibold text-body text-truncate engine-r360-rel-title"
-                    title="{{ rel_label|e('html_attr') }}">
-                    {{ rel_label }}
-                </h2>
-                <span class="engine-r360-count-circle {{ cnt_cls }}">{{ rel_count }}</span>
-                {% if is_spotlight %}
-                    <i class="bi bi-star-fill text-warning fs-xs flex-shrink-0" aria-hidden="true"></i>
-                {% endif %}
-            </div>
-
-            <div class="d-flex align-items-center gap-1 flex-shrink-0">
-                {% if rel_rows|length > 0 %}
-                    {% set ctrl_btn_cls = show_controls ? 'btn-ghost-primary active' : 'btn-ghost-secondary' %}
-                    <button type="button"
-                            class="btn btn-icon btn-xs {{ ctrl_btn_cls }}"
-                            data-r360-rel-controls-toggle="1"
-                            data-target-module="{{ t_mod|e('html_attr') }}"
-                            aria-pressed="{{ show_controls ? 'true' : 'false' }}"
-                            title="{{ ctx.lbl_table_controls|e('html_attr') }}"
-                            aria-label="{{ ctx.lbl_table_controls|e('html_attr') }}">
-                        <i class="bi bi-funnel" aria-hidden="true"></i>
-                    </button>
-                {% endif %}
-                {% if t_mod == 'emails' and ctx.can_mail %}
-                    <button type="button"
-                            class="btn btn-icon btn-xs btn-ghost-primary"
-                            data-r360-action="compose-email"
-                            data-presentation="modal"
-                            data-email-to="{{ ctx.recipient_email|e('html_attr') }}"
-                            data-module="{{ ctx.mod_name|e('html_attr') }}"
-                            data-record-id="{{ ctx.record_id|e('html_attr') }}"
-                            title="{{ ('+ ' ~ rel_label)|e('html_attr') }}"
-                            aria-label="{{ ('+ ' ~ rel_label)|e('html_attr') }}">
-                        <i class="bi bi-plus-lg" aria-hidden="true"></i>
-                    </button>
-                {% elseif t_mod == 'comments' and rel.can_create|default(false) %}
-                    <button type="button"
-                            class="btn btn-icon btn-xs btn-ghost-primary"
-                            data-r360-action="focus-note"
-                            title="{{ ('+ ' ~ rel_label)|e('html_attr') }}"
-                            aria-label="{{ ('+ ' ~ rel_label)|e('html_attr') }}">
-                        <i class="bi bi-plus-lg" aria-hidden="true"></i>
-                    </button>
-                {% elseif t_mod == 'calendar' and rel.can_create|default(false) %}
-                    <button type="button"
-                            class="btn btn-icon btn-xs btn-ghost-primary js-r360-open-modal"
-                            data-modal-url="{{ ctx.cal_add_url|e('html_attr') }}"
-                            data-target-module="calendar"
-                            data-prefill-field="{{ ctx.cal_prefill_field|e('html_attr') }}"
-                            data-prefill-value="{{ ctx.cal_prefill_value|e('html_attr') }}"
-                            title="{{ ('+ ' ~ rel_label)|e('html_attr') }}"
-                            aria-label="{{ ('+ ' ~ rel_label)|e('html_attr') }}">
-                        <i class="bi bi-plus-lg" aria-hidden="true"></i>
-                    </button>
-                {% elseif rel.can_create|default(false) %}
-                    <button type="button"
-                            class="btn btn-icon btn-xs btn-ghost-primary js-r360-open-modal"
-                            data-modal-url="{{ create_href|e('html_attr') }}"
-                            data-target-module="{{ t_mod|e('html_attr') }}"
-                            data-prefill-field="{{ rel.target_field_key|default('')|e('html_attr') }}"
-                            data-prefill-value="{{ ctx.record_id|e('html_attr') }}"
-                            title="{{ ('+ ' ~ rel_label)|e('html_attr') }}"
-                            aria-label="{{ ('+ ' ~ rel_label)|e('html_attr') }}">
-                        <i class="bi bi-plus-lg" aria-hidden="true"></i>
-                    </button>
-                {% endif %}
-                <button type="button"
-                        class="btn btn-xs btn-icon btn-ghost-secondary js-r360-open-relation-modal"
-                        data-relation-modal-url="{{ modal_href|e('html_attr') }}"
-                        data-target-module="{{ t_mod|e('html_attr') }}"
-                        data-relation-label="{{ rel_label|e('html_attr') }}"
-                        title="{{ (ctx.lbl_open_modal ~ ': ' ~ rel_label)|e('html_attr') }}"
-                        aria-label="{{ (ctx.lbl_open_modal ~ ': ' ~ rel_label)|e('html_attr') }}">
-                    <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
-                </button>
-                {% if t_mod == 'calendar' %}
-                    <a href="{{ ctx.cal_deep_href|e('html_attr') }}"
-                       class="btn btn-xs btn-icon btn-ghost-secondary"
-                       title="{{ 'r360_open_calendar'|trans('app')|default('Open in Calendar')|e('html_attr') }}"
-                       aria-label="{{ 'r360_open_calendar'|trans('app')|default('Open in Calendar')|e('html_attr') }}">
-                        <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
-                    </a>
-                {% endif %}
-                <button type="button"
-                        class="btn btn-icon btn-xs btn-ghost-secondary js-r360-collapse-btn"
-                        data-block-key="{{ block_key|e('html_attr') }}"
-                        aria-expanded="{{ is_expanded ? 'true' : 'false' }}"
-                        title="{{ ctx.lbl_toggle|e('html_attr') }}"
-                        aria-label="{{ ctx.lbl_toggle|e('html_attr') }}">
-                    <i class="bi {{ is_expanded ? 'bi-chevron-up' : 'bi-chevron-down' }}" aria-hidden="true"></i>
-                </button>
-            </div>
-        </div>
+        {% include 'engine/record_360/_relation_block_header.twig' with {
+            'rel': rel,
+            'rel_label': rel_label,
+            'rel_count': rel_count,
+            'has_rows': rel_rows|length > 0,
+            'is_spotlight': is_spotlight,
+            'is_expanded': is_expanded,
+            'show_controls': show_controls,
+            't_mod': t_mod,
+            'block_key': block_key,
+            'cnt_cls': cnt_cls,
+            'create_href': create_href,
+            'modal_href': modal_href,
+            'ctx': ctx
+        } only %}
 
         <div class="js-r360-block-body{{ not is_expanded ? ' d-none' : '' }}"
              data-block-body="{{ block_key|e('html_attr') }}">
@@ -328,7 +242,8 @@
     'lbl_sort_by': 'r360_rel_sort_by'|trans('app')|default('Sort by'),
     'lbl_no_search_matches': 'r360_rel_no_search_matches'|trans('app')
         |default('No records match the search query.'),
-    'lbl_open_modal': 'r360_open_relation_modal'|trans('app')|default('Open full list in modal')
+    'lbl_open_modal': 'r360_open_relation_modal'|trans('app')|default('Open full list in modal'),
+    'lbl_link_existing': 'r360_link_existing_record'|trans('app')|default('Select & link existing record')
 } %}
 
 {{ include('engine/record_360/_checklist_right_block.twig', {
@@ -349,7 +264,10 @@
 {% endfor %}
 
 {% if overflow_blocks|length > 0 %}
-    {% set lbl_more = 'r360_more_relations'|trans('app')|default('More') %}
+    {% set non_empty_ov = overflow_blocks|filter(r => r.total_count|default(0) > 0)|values %}
+    {% set lbl_more = (non_empty_ov|length == 0)
+        ? ('r360_empty_relations_toggle'|trans('app')|default('Empty relations'))
+        : ('r360_more_relations'|trans('app')|default('More')) %}
     {% set lbl_less = 'r360_show_less_relations'|trans('app')|default('Show less') %}
     <div class="engine-r360-more-section">
         <button type="button"

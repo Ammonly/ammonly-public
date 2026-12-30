@@ -8,9 +8,7 @@ namespace App\Core\Api\Application\Compiler;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Api\Domain\Model\ApiAccessLevel;
-use App\Core\Api\Domain\Model\ApiMethodDefinition;
-use App\Core\Api\Domain\Model\ApiPlane;
+use App\Core\Api\Domain\Model\{ApiAccessLevel, ApiMethodDefinition, ApiPlane};
 use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 

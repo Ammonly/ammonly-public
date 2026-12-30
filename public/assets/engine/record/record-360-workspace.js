@@ -60,13 +60,10 @@
             if (!markBound(btn)) return;
             btn.addEventListener("click", (e) => {
                 e.stopPropagation?.(); ensureStreamVisibleOnMobile(workspaceEl);
+                selectTimelineFilterByType(workspaceEl, "comment");
+                if (globalThis.AmmonlyRecord360InlineComposer?.focusNoteComposer?.(workspaceEl)) return;
                 const tlCard = workspaceEl.querySelector?.('[data-r360-timeline="1"]');
-                if (globalThis.AmmonlyRecord360TimelineActions?.openNoteModal && tlCard) {
-                    globalThis.AmmonlyRecord360TimelineActions.openNoteModal(workspaceEl, tlCard);
-                } else {
-                    workspaceEl.querySelector?.('[data-r360-role="quick-note-box"]')?.classList?.remove("d-none");
-                    workspaceEl.querySelector?.('[data-r360-role="quick-note-input"]')?.focus?.();
-                }
+                globalThis.AmmonlyRecord360TimelineActions?.openNoteModal?.(workspaceEl, tlCard);
             });
         });
     }
@@ -115,6 +112,19 @@
             }));
         });
     }
+    async function linkMmRecordIfNeeded(workspaceEl, btn, saveResult) {
+        if (btn.dataset.relationType !== "M:M") return;
+        const newId = saveResult?.data?.id || saveResult?.id || null;
+        const srcMod = btn.dataset.sourceModule || workspaceEl.dataset?.module || "";
+        const srcId = btn.dataset.sourceId || workspaceEl.dataset?.recordId || "";
+        const tgtMod = btn.dataset.targetModule || "";
+        if (!newId || !srcMod || !srcId || !tgtMod || !globalThis.AmmonlyApiClient?.raw) return;
+        const linkPath = `/htmx/engine/${encodeURIComponent(srcMod)}/${encodeURIComponent(srcId)}`
+            + `/relations/${encodeURIComponent(tgtMod)}/link`;
+        await globalThis.AmmonlyApiClient.raw(prefixPath(linkPath, workspaceEl), {
+            method: "POST", headers: jsonHeaders(), body: JSON.stringify({ target_id: newId }),
+        });
+    }
     function bindQuickCreateModals(workspaceEl) {
         (workspaceEl.querySelectorAll?.(".js-r360-open-modal") || []).forEach((btn) => {
             if (!markBound(btn)) return;
@@ -126,7 +136,9 @@
                     ? { [btn.dataset.prefillField]: btn.dataset.prefillValue } : null;
                 if (globalThis.AmmonlyGridModals?.openCreateModal) {
                     globalThis.AmmonlyGridModals.openCreateModal(
-                        url, btn.dataset.targetModule || "", refreshWorkspaceView, "create", payload
+                        url, btn.dataset.targetModule || "",
+                        async (res) => { await linkMmRecordIfNeeded(workspaceEl, btn, res); refreshWorkspaceView(); },
+                        "create", payload
                     );
                 } else {
                     const cleanUrl = url.replace("?modal=1&", "?").replace("?modal=1", "");
@@ -140,7 +152,7 @@
         if (txt !== null) el.textContent = txt;
         return el;
     };
-    const ALLOWED_TL_TYPES = new Set(["email", "calendar", "call", "comment", "document", "checklist", "audit"]);
+    const ALLOWED_TL_TYPES = new Set(["email", "calendar", "comment", "document", "checklist", "audit"]);
     function createNoteTimelineNode(content, meta = {}) {
         const row = mkEl("div", "engine-r360-timeline-item engine-r360-timeline-item--comment");
         Object.assign(row.dataset, { r360TimelineType: "comment", r360Unread: "0" });
@@ -230,36 +242,32 @@
         if (!feedEl) return;
         feedEl.querySelector?.('[data-r360-role="timeline-empty"]')?.remove?.();
         const node = createNoteTimelineNode(content, meta);
-        if (feedEl.prepend) feedEl.prepend(node);
-        else feedEl.appendChild(node);
+        if (feedEl.prepend) feedEl.prepend(node); else feedEl.appendChild(node);
         if (countBadge) countBadge.textContent = String((Number.parseInt(countBadge.textContent || "0", 10) || 0) + 1);
         globalThis.AmmonlyRecord360Pagination?.syncTimelinePagination?.(timelineCard, { page: 1 });
-        const tabCnt = timelineCard?.querySelector?.('[data-r360-tab-count="comment"]');
-        if (tabCnt) {
-            tabCnt.textContent = String((Number.parseInt(tabCnt.textContent || "0", 10) || 0) + 1);
-            tabCnt.classList?.remove?.("d-none");
-        }
-        const noteCnt = workspaceEl?.querySelector?.('[data-r360-channel-count="comment"]');
-        if (noteCnt) noteCnt.textContent = String((Number.parseInt(noteCnt.textContent || "0", 10) || 0) + 1);
+        ["all", "comment"].forEach((chKey) => {
+            const cnt = workspaceEl?.querySelector?.(`[data-r360-channel-count="${chKey}"]`);
+            if (cnt) {
+                cnt.textContent = String((Number.parseInt(cnt.textContent || "0", 10) || 0) + 1);
+                cnt.classList?.remove?.("d-none");
+            }
+        });
     }
     function selectTimelineFilterByType(workspaceEl, filterType) {
         const timelineCard = workspaceEl.querySelector?.('[data-r360-timeline="1"]');
         if (!timelineCard) return;
-        const [feedEl, countBadge] = [
-            timelineCard.querySelector?.('[data-r360-role="timeline-feed"]'),
-            timelineCard.querySelector?.('[data-r360-role="timeline-count"]'),
-        ];
+        const feedEl = timelineCard.querySelector?.('[data-r360-role="timeline-feed"]');
+        const countBadge = timelineCard.querySelector?.('[data-r360-role="timeline-count"]');
         (timelineCard.querySelectorAll?.("[data-r360-timeline-filter]") || []).forEach((b) => {
             const isMatch = (b.dataset.r360TimelineFilter || "all") === filterType;
-            b.classList.toggle("active", isMatch);
-            b.setAttribute("aria-pressed", isMatch ? "true" : "false");
+            b.classList.toggle("active", isMatch); b.setAttribute("aria-pressed", isMatch ? "true" : "false");
         });
         (workspaceEl.querySelectorAll?.("[data-r360-channel-filter]") || []).forEach((c) => {
-            const isActive = filterType !== "all" && c.dataset.r360ChannelFilter === filterType;
-            c.classList.toggle("active", isActive);
-            c.setAttribute("aria-pressed", isActive ? "true" : "false");
+            const isActive = (c.dataset.r360ChannelFilter || "all") === filterType;
+            c.classList.toggle("active", isActive); c.setAttribute("aria-pressed", isActive ? "true" : "false");
         });
         syncTimelineContextualActions(timelineCard, filterType);
+        globalThis.AmmonlyRecord360InlineComposer?.syncComposerChannel?.(timelineCard, filterType);
         if (globalThis.AmmonlyRecord360Pagination?.applyTimelineFilterAndPaginate) {
             globalThis.AmmonlyRecord360Pagination.applyTimelineFilterAndPaginate(timelineCard, filterType);
             return;
@@ -267,11 +275,7 @@
         let visible = 0;
         const items = feedEl?.querySelectorAll?.("[data-r360-timeline-type]") || [];
         items.forEach((item) => {
-            const ds = item.dataset || {}, ev = String(ds.r360EventType || "").toLowerCase();
-            const isCall = ds.r360TimelineSubtype === "call"
-                || (ds.r360TimelineType === "calendar" && (ev === "call" || ev === "phone"));
-            const matches = filterType === "all"
-                || (filterType === "call" ? isCall : ds.r360TimelineType === filterType);
+            const matches = filterType === "all" || (item.dataset?.r360TimelineType === filterType);
             item.classList.toggle("d-none", !matches);
             if (matches) visible += 1;
         });
@@ -319,15 +323,16 @@
         });
     }
     function bindChannelStripAndTimeline(workspaceEl) {
-        (workspaceEl.querySelectorAll?.("[data-r360-channel-filter]") || []).forEach((card) => {
-            if (!markBound(card)) return;
-            card.addEventListener("click", (e) => {
-                if (e.target?.closest?.("button, a")) return;
-                const ch = card.dataset.r360ChannelFilter || "all";
-                ensureStreamVisibleOnMobile(workspaceEl);
-                selectTimelineFilterByType(workspaceEl, card.classList.contains("active") ? "all" : ch);
+        (workspaceEl.querySelectorAll?.("[data-r360-channel-filter]:not([data-r360-timeline-filter])") || [])
+            .forEach((card) => {
+                if (!markBound(card)) return;
+                card.addEventListener("click", (e) => {
+                    if (e.target?.closest?.("button, a")) return;
+                    const ch = card.dataset.r360ChannelFilter || "all";
+                    ensureStreamVisibleOnMobile(workspaceEl);
+                    selectTimelineFilterByType(workspaceEl, card.classList.contains("active") ? "all" : ch);
+                });
             });
-        });
         const timelineCard = workspaceEl.querySelector?.('[data-r360-timeline="1"]');
         if (!timelineCard || !markBound(timelineCard)) return;
         (timelineCard.querySelectorAll?.("[data-r360-timeline-filter]") || []).forEach((btn) =>
@@ -335,10 +340,10 @@
                 selectTimelineFilterByType(workspaceEl, btn.dataset.r360TimelineFilter || "all")));
         const feedEl = timelineCard.querySelector?.('[data-r360-role="timeline-feed"]');
         const countBadge = timelineCard.querySelector?.('[data-r360-role="timeline-count"]');
+        const helpers = { prefixPath, jsonHeaders, notifyToast, refreshWorkspaceView, prependNoteToFeed };
         bindFeedPreviewClicks(timelineCard, feedEl);
-        globalThis.AmmonlyRecord360TimelineActions?.mountTimelineActions?.(workspaceEl, timelineCard, {
-            prefixPath, jsonHeaders, notifyToast, refreshWorkspaceView, prependNoteToFeed,
-        });
+        globalThis.AmmonlyRecord360TimelineActions?.mountTimelineActions?.(workspaceEl, timelineCard, helpers);
+        globalThis.AmmonlyRecord360InlineComposer?.mountInlineComposer?.(workspaceEl, timelineCard, helpers);
         bindLegacyQuickNote(workspaceEl, timelineCard, feedEl, countBadge);
     }
     function bindTaskCompletion(workspaceEl) {

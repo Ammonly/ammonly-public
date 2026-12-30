@@ -8,6 +8,7 @@ namespace App\Modules\Workspace\Desk\Maps\Config;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Domain\Model\SpecialAccess;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Workspace\Desk\Maps\Application\Service\IpGeolocationService;
 use App\Modules\Workspace\Desk\Maps\Application\Service\MapGeocodingService;
@@ -198,7 +199,7 @@ final class MapModuleServiceProvider implements ServiceProviderInterface
             $table = AppTier::from('panel')->moduleTable('integrations');
             $stmt = $pdo->prepare(
                 "SELECT status, api_url, api_key, config_parameters FROM `{$table}` "
-                . 'WHERE driver = :driver AND special_access = 1 LIMIT 1'
+                . 'WHERE driver = :driver AND special_access = ' . SpecialAccess::AVAILABLE . ' LIMIT 1'
             );
             $stmt->execute([':driver' => self::GEOCODING_INTEGRATION_DRIVER]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);

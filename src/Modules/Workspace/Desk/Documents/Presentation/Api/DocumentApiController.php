@@ -8,25 +8,21 @@ namespace App\Modules\Workspace\Desk\Documents\Presentation\Api;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException as AccessDeniedException;
-use App\Core\Engine\Domain\Exception\RecordNotFoundException;
-use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Modules\Workspace\Desk\Documents\Application\DTO\CreateDocumentVersionDto;
-use App\Modules\Workspace\Desk\Documents\Application\DTO\DocumentBulkUploadContextDto;
-use App\Modules\Workspace\Desk\Documents\Application\Service\DocumentUploadService;
-use App\Modules\Workspace\Desk\Documents\Application\Service\DocumentVersioningService;
-use App\Modules\Workspace\Desk\Documents\Domain\Exception\DocumentNotFoundException;
-use App\Modules\Workspace\Desk\Documents\Domain\Exception\FileSizeExceededException;
-use App\Modules\Workspace\Desk\Documents\Domain\Exception\InvalidExtensionException;
-use App\Shared\Infrastructure\Http\ApiResponseTrait;
-use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Exception;
 use InvalidArgumentException;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
+use App\Core\Engine\Domain\Exception\RecordNotFoundException;
+use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Modules\Workspace\Desk\Documents\Application\DTO\{CreateDocumentVersionDto, DocumentBulkUploadContextDto};
+use App\Modules\Workspace\Desk\Documents\Application\Service\{DocumentUploadService, DocumentVersioningService};
+use App\Modules\Workspace\Desk\Documents\Domain\Exception\{
+    DocumentNotFoundException, FileSizeExceededException, InvalidExtensionException
+};
+use App\Shared\Infrastructure\Http\ApiResponseTrait;
+use App\Shared\Infrastructure\Validation\RequestValidationService;
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 
 /**
  * REST API controller for document files, bulk drag-and-drop upload, and versioning.

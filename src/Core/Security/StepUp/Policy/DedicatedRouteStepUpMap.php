@@ -269,8 +269,10 @@ final readonly class DedicatedRouteStepUpMap
                 => ['kind' => 'crud', 'module' => 'invoice_payments', 'op' => 'edit'],
             $path === '/api/v1/ksef/sync'
                 => ['kind' => 'crud', 'module' => 'invoices', 'op' => 'edit'],
-            $path === '/api/v1/ksef/qr-verify'
+            $path === '/api/v1/ksef/qr-verify' || $path === '/api/v1/cost-invoices/import'
                 => ['kind' => 'crud', 'module' => 'cost_invoices', 'op' => 'create'],
+            preg_match('#^/api/v1/cost-invoices/\d+/create-supplier$#', $path) === 1
+                => ['kind' => 'crud', 'module' => 'suppliers', 'op' => 'create'],
             preg_match('#^/api/v1/cms/orders/[^/]+$#', $path) === 1
                 => ['kind' => 'crud', 'module' => 'orders', 'op' => $method === 'DELETE' ? 'delete' : 'edit'],
             preg_match('#^/api/v1/cms/(products|services)/\d+/translations/[a-z0-9_-]+$#i', $path, $sm) === 1
@@ -335,7 +337,8 @@ final readonly class DedicatedRouteStepUpMap
     private static function isSignedSystemSyncPath(string $path): bool
     {
         return in_array($path, [
-            '/api/v1/system/sync/inbox', '/api/v1/system/sync/ack', '/api/v1/system/sync/newsletter',
+            '/api/v1/system/sync/inbox', '/api/v1/system/sync/ack',
+            '/api/v1/system/sync/newsletter', '/api/v1/system/sync/commerce',
             '/api/v1/system/mail-servers/sync', '/api/v1/system/cache/purge',
             '/api/v1/system/vault/query', '/api/v1/system/vault/verify-grant',
         ], true);

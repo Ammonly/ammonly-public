@@ -25,4 +25,6 @@ return [
     'allowed_profiles' => ['panel'],
     'has_list' => true,
     'has_grid' => false,
+    'has_tree' => true,
+    'default_view' => 'tree',
 ];

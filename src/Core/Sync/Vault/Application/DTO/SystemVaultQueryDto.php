@@ -42,6 +42,8 @@ final readonly class SystemVaultQueryDto
         public int $perModuleLimit = 25,
         #[Count(max: 20, greaterThanMaxMessage: 'modules list cannot exceed 20 entries.')]
         public array $modules = [],
+        #[Integer(min: 0, max: 10000, greaterThanMaxMessage: 'offset cannot exceed 10000.')]
+        public int $offset = 0,
     ) {
     }
 }

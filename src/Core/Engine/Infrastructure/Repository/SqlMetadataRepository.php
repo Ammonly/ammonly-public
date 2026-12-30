@@ -8,18 +8,18 @@ namespace App\Core\Engine\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Domain\Exception\ModuleNotFoundException;
-use App\Core\Engine\Domain\Model\{FilterMetadata, ModuleMetadata, PermissionContext, WidgetMetadata};
-use App\Core\Engine\Domain\Model\{Relation1mMetadata, RelationGridMetadata, RelationMmMetadata};
+use PDO;
+use App\Core\Engine\Domain\Model\{
+    FilterMetadata, ModuleMetadata, PermissionContext, Relation1mMetadata, RelationGridMetadata,
+    RelationMmMetadata, WidgetMetadata
+};
 use App\Core\Engine\Domain\Repository\{DefaultModuleFilterMaterializerInterface, MetadataRepositoryInterface};
 use App\Core\Engine\Infrastructure\Metadata\{BootstrapModuleCatalogConfig, SqlModuleCatalogReader};
 use App\Core\Engine\Infrastructure\Repository\Loader\{SqlFieldMetadataLoader, SqlFilterMetadataLoader};
+use App\Core\Tier\{Application\Service\TierPrefixResolver, Domain\Model\AppTier, Domain\Service\TierRegistry};
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Exception\ModuleNotFoundException;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Core\Tier\Domain\Model\AppTier;
-use App\Core\Tier\Domain\Service\TierRegistry;
-use PDO;
 
 /** Concrete PDO implementation of MetadataRepositoryInterface. */
 final readonly class SqlMetadataRepository implements

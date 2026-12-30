@@ -134,14 +134,14 @@ final class Record360CommunicationCapabilityResolver implements ResettableCacheI
 
     /**
      * @param array<string, mixed> $scope
-     * @return array{comment: bool, calendar: bool, email: bool, document: bool, phone: bool, audit: bool}
+     * @return array{comment: bool, email: bool, calendar: bool, document: bool, audit: bool}
      */
     private function resolveChannels(PDO $pdo, array $scope, PermissionContext $ctx, PermissionGuard $guard): array
     {
         if ($scope['mod_type'] === 'log') {
             return [
-                'comment' => false, 'calendar' => false, 'email' => false,
-                'document' => false, 'phone' => false, 'audit' => false,
+                'comment' => false, 'email' => false, 'calendar' => false,
+                'document' => false, 'audit' => false,
             ];
         }
 
@@ -159,14 +159,13 @@ final class Record360CommunicationCapabilityResolver implements ResettableCacheI
         $commentOk = $mod !== 'comments' && $commentModOk && $guard->canView($ctx, 'module', 'comments');
         $emailFallback = $allow('emails') || $allow('webmail');
         $emailOk = $this->resolveEmailChannel($pdo, $scope, $emailFallback, $ctx, $guard);
-        $phoneOk = $this->resolvePhoneChannel((string) $scope['phone'], $mod, $calendarOk, $ctx, $guard);
         $auditTbl = $prefix . 'logs_audit_update_records';
         $auditOk = (!$catOk || SqlTableSchemaHelper::tableExists($pdo, $auditTbl))
             && $guard->canView($ctx, 'module', 'logs_audit_update');
 
         return [
-            'comment' => $commentOk, 'calendar' => $calendarOk, 'email' => $emailOk,
-            'document' => $documentOk, 'phone' => $phoneOk, 'audit' => $auditOk,
+            'comment' => $commentOk, 'email' => $emailOk, 'calendar' => $calendarOk,
+            'document' => $documentOk, 'audit' => $auditOk,
         ];
     }
 
@@ -210,21 +209,6 @@ final class Record360CommunicationCapabilityResolver implements ResettableCacheI
             || $this->hasPolymorphicLink($pdo, (string) $scope['prefix'], $mod, 'emails', $catOk);
     }
 
-    private function resolvePhoneChannel(
-        string $phone, string $mod, bool $calendarOk, PermissionContext $ctx, PermissionGuard $guard,
-    ): bool {
-        if ($phone !== '') {
-            return true;
-        }
-
-        return $calendarOk && (
-            $guard->canField($ctx, $mod, 'phone', 'read')
-            || $guard->canField($ctx, $mod, 'mobile', 'read')
-            || $guard->canField($ctx, $mod, 'work_phone', 'read')
-            || $guard->canField($ctx, $mod, 'secondary_phone', 'read')
-        );
-    }
-
     private function hasPolymorphicLink(
         PDO $pdo, string $prefix, string $targetMod, string $sourceMod, bool $catalogExists,
     ): bool {
@@ -237,18 +221,15 @@ final class Record360CommunicationCapabilityResolver implements ResettableCacheI
     }
 
     /**
-     * @param array{comment: bool, calendar: bool, email: bool, document: bool, phone: bool, audit: bool} $channels
-     * @param list<mixed>                                                                                  $hidden
+     * @param array{comment: bool, email: bool, calendar: bool, document: bool, audit: bool} $channels
+     * @param list<mixed>                                                                    $hidden
      */
     private function computeHasCommunicationAxis(array $channels, array $hidden): bool
     {
-        $hasTimelineSource = $channels['comment'] || $channels['calendar']
-            || $channels['email'] || $channels['document'] || $channels['audit'];
-        $timelineVisible = !in_array('system:timeline_360', $hidden, true);
-        $stripVisible = !in_array('system:kpi_strip', $hidden, true)
-            && ($channels['comment'] || $channels['calendar'] || $channels['email'] || $channels['phone']);
+        $hasTimelineSource = $channels['comment'] || $channels['email']
+            || $channels['calendar'] || $channels['document'] || $channels['audit'];
 
-        return ($hasTimelineSource && $timelineVisible) || $stripVisible;
+        return $hasTimelineSource && !in_array('system:timeline_360', $hidden, true);
     }
 
     /**
@@ -294,8 +275,8 @@ final class Record360CommunicationCapabilityResolver implements ResettableCacheI
     }
 
     /**
-     * @param array<string, mixed>                                                                         $scope
-     * @param array{comment: bool, calendar: bool, email: bool, document: bool, phone: bool, audit: bool} $channels
+     * @param array<string, mixed>                                                           $scope
+     * @param array{comment: bool, email: bool, calendar: bool, document: bool, audit: bool} $channels
      * @return array<string, mixed>
      */
     private function buildTimelineActions(
@@ -342,8 +323,8 @@ final class Record360CommunicationCapabilityResolver implements ResettableCacheI
             'has_communication_axis' => false,
             'has_relation_blocks'    => false,
             'channels'               => [
-                'comment' => false, 'calendar' => false, 'email' => false,
-                'document' => false, 'phone' => false, 'audit' => false,
+                'comment' => false, 'email' => false, 'calendar' => false,
+                'document' => false, 'audit' => false,
             ],
             'actions'                => [
                 'can_comment'            => false,

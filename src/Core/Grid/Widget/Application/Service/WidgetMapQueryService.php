@@ -8,20 +8,17 @@ namespace App\Core\Grid\Widget\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Exception;
+use PDO;
+use App\Core\Engine\Application\Security\{CrossTierBoundaryGuard, PermissionGuard};
+use App\Core\Engine\Domain\Model\{FieldMetadata, ModuleMetadata, PermissionContext};
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Query\Clause\UniversalFilterClauseBuilder;
-use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
-use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
-use App\Core\Engine\Domain\Model\FieldMetadata;
-use App\Core\Engine\Domain\Model\ModuleMetadata;
-use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Grid\GridRequest;
 use App\Core\Grid\Widget\Domain\Repository\WidgetMapQueryRepositoryInterface;
 use App\Core\Grid\Widget\Infrastructure\Repository\SqlWidgetMapQueryRepository;
-use Exception;
-use PDO;
 
 /**
  * Executes map point SQL queries for direct and relational geo modules with CBAC/BOLA enforcement.

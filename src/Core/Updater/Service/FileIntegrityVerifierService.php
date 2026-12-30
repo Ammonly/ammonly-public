@@ -10,8 +10,10 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Contract\KeyRingInterface;
-use App\Core\Updater\Dto\{KeyRingEntryDto, UpdateManifestDto};
-use App\Core\Updater\Security\{InstalledTrustChainVerifier, ZipSecurityGuard};
+use App\Core\Updater\Dto\KeyRingEntryDto;
+use App\Core\Updater\Dto\UpdateManifestDto;
+use App\Core\Updater\Security\InstalledTrustChainVerifier;
+use App\Core\Updater\Security\ZipSecurityGuard;
 use Exception;
 use PDO;
 

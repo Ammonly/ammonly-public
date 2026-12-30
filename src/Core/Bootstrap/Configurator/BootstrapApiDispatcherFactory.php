@@ -8,46 +8,38 @@ namespace App\Core\Bootstrap\Configurator;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Api\Infrastructure\Repository\SqlApiKeyRepository;
-use App\Core\Api\Infrastructure\Repository\SqlApiLoggerRepository;
-use App\Core\Api\Middleware\ApiLoggingMiddleware;
-use App\Core\Api\Middleware\ApiPayloadGuardMiddleware;
-use App\Core\Api\Middleware\ApiTokenMiddleware;
-use App\Core\Api\Middleware\CorsMiddleware;
-use App\Core\Api\Middleware\IdempotencyMiddleware;
-use App\Core\Api\Middleware\RequestIdMiddleware;
-use App\Core\Api\Presentation\ApiDispatcher;
-use App\Core\Api\Presentation\ApiPublicRouteResolver;
+use PDO;
+use App\Core\Api\Application\Service\{EngineModuleTierGuard, TierApiAuthorizationService};
+use App\Core\Api\Domain\Service\PayloadSanitizer;
+use App\Core\Api\Infrastructure\Repository\{SqlApiKeyRepository, SqlApiLoggerRepository};
+use App\Core\Api\Middleware\{
+    ApiLoggingMiddleware, ApiPayloadGuardMiddleware, ApiTokenMiddleware, CorsMiddleware, IdempotencyMiddleware,
+    IdentityTierBindingGuard, RequestIdMiddleware, TierApiGatewayMiddleware
+};
+use App\Core\Api\Presentation\{ApiDispatcher, ApiPublicRouteResolver};
 use App\Core\Bootstrap\Support\LazyServiceProxyFactory;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Presentation\Api\CentralEngineApiController;
-use App\Core\Api\Domain\Service\PayloadSanitizer;
 use App\Core\Security\Middleware\RateLimiterMiddleware;
 use App\Core\Security\Sso\Application\SsoBootstrapAssembler;
+use App\Core\Security\StepUp\ReAuthenticationService;
 use App\Core\Security\StepUp\Middleware\SudoModeMiddleware;
 use App\Core\Security\StepUp\Presentation\Api\SudoApiController;
-use App\Core\Security\StepUp\ReAuthenticationService;
 use App\Core\Settings\Infrastructure\Repository\SqlSettingsRepository;
-use App\Core\Api\Application\Service\EngineModuleTierGuard;
-use App\Core\Api\Application\Service\TierApiAuthorizationService;
-use App\Core\Api\Middleware\IdentityTierBindingGuard;
-use App\Core\Api\Middleware\TierApiGatewayMiddleware;
 use App\Core\Tier\Application\Service\RequestTierResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Panel\Automation\Workflows\Infrastructure\Repository\SqlWorkflowRepository;
 use App\Modules\Panel\Security\AccountLockouts\Application\Service\AccountLockoutManager;
 use App\Modules\Panel\Security\AccountLockouts\Infrastructure\Repository\SqlAccountLockoutRepository;
 use App\Modules\Panel\Security\SsoProviders\Presentation\Api\SsoProviderManagementApiController;
-use App\Modules\Workspace\Start\Users\Application\Service\UserMfaDeviceService;
-use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserRepository;
-use App\Modules\Workspace\Start\Users\Presentation\Api\SsoPublicApiController;
-use App\Modules\Workspace\Start\Users\Presentation\Api\WebAuthnApiController;
 use App\Modules\Workspace\Catalog\PricingLookup\Infrastructure\Repository\SqlPricingLookupRepository;
 use App\Modules\Workspace\Catalog\PricingLookup\Presentation\Api\UserPricingLookupApiController;
+use App\Modules\Workspace\Start\Users\Application\Service\UserMfaDeviceService;
+use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserRepository;
+use App\Modules\Workspace\Start\Users\Presentation\Api\{SsoPublicApiController, WebAuthnApiController};
 use Nyholm\Psr7\Factory\Psr17Factory;
-use PDO;
 use Yiisoft\Session\SessionInterface;
 use Yiisoft\User\CurrentUser;
-use App\Modules\Panel\Automation\Workflows\Infrastructure\Repository\SqlWorkflowRepository;
 
 /**
  * Factory responsible for assembling the ApiDispatcher and its middleware pipeline.

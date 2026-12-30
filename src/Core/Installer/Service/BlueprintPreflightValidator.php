@@ -361,17 +361,7 @@ final readonly class BlueprintPreflightValidator
         if ($this->portInUseProbe !== null) {
             return (bool) ($this->portInUseProbe)($port);
         }
-        $sock = InstallerFileSystemHelper::invokeQuietly(static function () use ($port): mixed {
-            $errno = 0;
-            $errstr = '';
 
-            return fsockopen('127.0.0.1', $port, $errno, $errstr, 0.2);
-        });
-        if (is_resource($sock)) {
-            fclose($sock);
-            return true;
-        }
-
-        return false;
+        return InstallerFileSystemHelper::isLocalPortBound($port, 0.2);
     }
 }

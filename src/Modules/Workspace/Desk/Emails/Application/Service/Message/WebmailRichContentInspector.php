@@ -8,8 +8,7 @@ namespace App\Modules\Workspace\Desk\Emails\Application\Service\Message;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Modules\Workspace\Desk\Emails\Domain\Model\MailAttachmentDto;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\MailMessageDetailDto;
+use App\Modules\Workspace\Desk\Emails\Domain\Model\{MailAttachmentDto, MailMessageDetailDto};
 
 /**
  * Inspects parsed email payloads for MDN read-receipt requests, PGP/S/MIME cryptography,

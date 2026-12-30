@@ -30,7 +30,7 @@ final readonly class RecordTimelineRollupResolver
      * @return array{
      *     entries: list<array<string, mixed>>,
      *     counts: array{
-     *         all: int, comment: int, calendar: int, call: int,
+     *         all: int, comment: int, calendar: int,
      *         email: int, document: int, checklist: int, audit: int
      *     },
      *     unread_count: int,
@@ -61,7 +61,6 @@ final readonly class RecordTimelineRollupResolver
             'all'       => 0,
             'comment'   => 0,
             'calendar'  => 0,
-            'call'      => 0,
             'email'     => 0,
             'document'  => 0,
             'checklist' => 0,
@@ -205,11 +204,11 @@ final readonly class RecordTimelineRollupResolver
     /**
      * @param list<array<string, mixed>> $entries
      * @param array{
-     *     all: int, comment: int, calendar: int, call: int,
+     *     all: int, comment: int, calendar: int,
      *     email: int, document: int, checklist: int, audit: int
      * } $counts
      * @return array{
-     *     all: int, comment: int, calendar: int, call: int,
+     *     all: int, comment: int, calendar: int,
      *     email: int, document: int, checklist: int, audit: int
      * }
      */
@@ -220,11 +219,6 @@ final readonly class RecordTimelineRollupResolver
             $type = (string) ($item['type'] ?? '');
             if (array_key_exists($type, $counts)) {
                 $counts[$type]++;
-            }
-            $subType = (string) ($item['sub_type'] ?? '');
-            $eventType = strtolower(trim((string) ($item['event_type'] ?? '')));
-            if ($subType === 'call' || ($type === 'calendar' && in_array($eventType, ['call', 'phone'], true))) {
-                $counts['call']++;
             }
         }
 

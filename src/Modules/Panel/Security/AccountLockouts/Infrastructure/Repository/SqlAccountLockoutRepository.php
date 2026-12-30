@@ -8,25 +8,25 @@ namespace App\Modules\Panel\Security\AccountLockouts\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Security\{SqlIdentifierValidator, SqlParameterSanitizer};
-use App\Core\Engine\Application\Service\SystemLevelResolver;
-use App\Core\Instance\Infrastructure\Client\RemoteInstanceApiClient;
-use App\Core\Tier\Application\Service\{LocalHostingTierResolver, TierPrefixResolver};
-use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Panel\Security\AccountLockouts\Domain\Model\AccountLockout;
-use App\Modules\Panel\Security\AccountLockouts\Domain\Model\LockoutStatus;
-use App\Modules\Panel\Security\AccountLockouts\Domain\Model\LockoutType;
-use App\Modules\Panel\Security\AccountLockouts\Domain\Repository\AccountLockoutRepositoryInterface;
 use Closure;
 use DateTimeImmutable;
 use Exception;
 use PDO;
 use PDOException;
+use App\Core\Database\Security\{SqlIdentifierValidator, SqlParameterSanitizer};
+use App\Core\Engine\Domain\Model\SpecialAccess;
+use App\Core\Tier\Application\Service\{LocalHostingTierResolver, TierPrefixResolver};
+use App\Modules\Panel\Security\AccountLockouts\Domain\Model\{AccountLockout, LockoutStatus, LockoutType};
+use App\Core\Engine\Application\Service\SystemLevelResolver;
+use App\Core\Instance\Infrastructure\Client\RemoteInstanceApiClient;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Panel\Security\AccountLockouts\Domain\Repository\AccountLockoutRepositoryInterface;
 
 /** SQL implementation of AccountLockoutRepositoryInterface. */
 final class SqlAccountLockoutRepository implements AccountLockoutRepositoryInterface
 {
     private const string MICROSECOND_FORMAT = 'Y-m-d H:i:s.u';
+    private const string WHERE_AVAILABLE = 'WHERE special_access = ' . SpecialAccess::AVAILABLE;
     /** Failures of one account under any login spelling; refusals of a locked account / blocked IP do not count. */
     private const string ATTEMPT_SUBJECT_FILTER =
         '(login_identifier = :ident OR user_id = :uid) AND status = 0 AND failure_reason NOT IN (0, 4)';
@@ -67,7 +67,8 @@ final class SqlAccountLockoutRepository implements AccountLockoutRepositoryInter
     public function findById(int $id): ?AccountLockout
     {
         $table = SqlIdentifierValidator::quote($this->tablePrefix . 'sys_account_lockouts');
-        $sql = self::SELECT_COLUMNS_QUERY . "{$table} WHERE id = :id AND special_access = 1 LIMIT 1";
+        $sql = self::SELECT_COLUMNS_QUERY . "{$table} WHERE id = :id AND special_access = "
+            . SpecialAccess::AVAILABLE . ' LIMIT 1';
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([':id' => $id]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -80,8 +81,8 @@ final class SqlAccountLockoutRepository implements AccountLockoutRepositoryInter
         $table = SqlIdentifierValidator::quote($this->tablePrefix . 'sys_account_lockouts');
         $now = (new DateTimeImmutable())->format(self::MICROSECOND_FORMAT);
         $this->expireStaleLockouts($table, $now);
-        $sql = self::SELECT_COLUMNS_QUERY . "{$table} " .
-               "WHERE special_access = 1 AND subject_type = :stype AND subject_id = :sid AND status = 'active' " .
+        $sql = self::SELECT_COLUMNS_QUERY . "{$table} " . self::WHERE_AVAILABLE .
+               " AND subject_type = :stype AND subject_id = :sid AND status = 'active' " .
                'AND (locked_until IS NULL OR locked_until > :now) ORDER BY id DESC LIMIT 1';
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([':stype' => $subjectType, ':sid' => $subjectId, ':now' => $now]);
@@ -95,8 +96,8 @@ final class SqlAccountLockoutRepository implements AccountLockoutRepositoryInter
         $table = SqlIdentifierValidator::quote($this->tablePrefix . 'sys_account_lockouts');
         $now = (new DateTimeImmutable())->format(self::MICROSECOND_FORMAT);
         $this->expireStaleLockouts($table, $now);
-        $sql = self::SELECT_COLUMNS_QUERY . "{$table} " .
-               "WHERE special_access = 1 AND login_identifier = :ident AND status = 'active' " .
+        $sql = self::SELECT_COLUMNS_QUERY . "{$table} " . self::WHERE_AVAILABLE .
+               " AND login_identifier = :ident AND status = 'active' " .
                'AND (locked_until IS NULL OR locked_until > :now) ORDER BY id DESC LIMIT 1';
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([':ident' => $loginIdentifier, ':now' => $now]);
@@ -110,7 +111,8 @@ final class SqlAccountLockoutRepository implements AccountLockoutRepositoryInter
         try {
             $stmt = $this->pdo->prepare(
                 "UPDATE {$quotedTable} SET status = 'expired' "
-                . "WHERE special_access = 1 AND status = 'active' AND locked_until IS NOT NULL AND locked_until <= :now"
+                . self::WHERE_AVAILABLE . " AND status = 'active' "
+                . 'AND locked_until IS NOT NULL AND locked_until <= :now'
             );
             $stmt->execute([':now' => $now]);
         } catch (PDOException $e) {
@@ -232,7 +234,7 @@ final class SqlAccountLockoutRepository implements AccountLockoutRepositoryInter
     /** @return array{0: string, 1: array<string, string>} */
     private function buildFilterWhere(?string $statusFilter, ?string $search): array
     {
-        $clauses = ['special_access = 1'];
+        $clauses = ['special_access = ' . SpecialAccess::AVAILABLE];
         $params = [];
         if ($statusFilter !== null && $statusFilter !== '') {
             $clauses[] = 'status = :status';

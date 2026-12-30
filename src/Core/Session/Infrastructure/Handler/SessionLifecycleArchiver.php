@@ -8,15 +8,13 @@ namespace App\Core\Session\Infrastructure\Handler;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use PDO;
+use App\Core\Security\Http\{ClientCountryResolver, ClientIpResolver, UserAgentTelemetryParser};
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\Security\Http\ClientCountryResolver;
-use App\Core\Security\Http\ClientIpResolver;
-use App\Core\Security\Http\UserAgentTelemetryParser;
 use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
-use PDO;
 
 /**
  * Column-aware session telemetry builder and in-place session archiver for `{prefix}mod_user_sessions`.

@@ -32,9 +32,10 @@
         ) || document;
         const targetPane = formScope.querySelector(targetSelector)
             || document.querySelector(targetSelector);
-        if (!targetPane) {
+        if (!targetPane || e.__ammonlySectionTabHandled) {
             return;
         }
+        e.__ammonlySectionTabHandled = true;
 
         const navList = btn.closest('.nav-pills, .nav-tabs, .nav');
         if (navList) {
@@ -56,27 +57,41 @@
         }
     });
 
+    function resolveSwatchTargetInput(swatch, fieldKey) {
+        if (swatch.dataset.targetInput) {
+            return document.getElementById(swatch.dataset.targetInput);
+        }
+        if (!fieldKey) {
+            return null;
+        }
+        return document.getElementById(`field-${fieldKey}`)
+            || document.querySelector(`input[name="${fieldKey}"]`);
+    }
+
     // Color Swatch Palette click handler (UiType: color_picker)
     document.addEventListener('click', function (e) {
         const swatch = e.target.closest('.engine-color-swatch-inline, .engine-color-swatch');
-        if (!swatch) {
+        if (!swatch || e.__ammonlyColorSwatchHandled) {
             return;
         }
+        e.__ammonlyColorSwatchHandled = true;
         e.preventDefault();
         const colorVal = swatch.dataset.colorValue;
         const colorLabel = swatch.dataset.colorLabel || colorVal;
         const fieldKey = swatch.dataset.fieldKey;
-        let targetInput = null;
-        if (swatch.dataset.targetInput) {
-            targetInput = document.getElementById(swatch.dataset.targetInput);
-        } else if (fieldKey) {
-            targetInput = document.getElementById(`field-${fieldKey}`);
-        }
+        const targetInput = resolveSwatchTargetInput(swatch, fieldKey);
 
         if (targetInput) {
             targetInput.value = colorVal;
             targetInput.dispatchEvent(new Event('change', { bubbles: true }));
             targetInput.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        if (fieldKey) {
+            globalThis.AmmonlyColorPicker?.syncCompanionInputs?.(
+                fieldKey,
+                swatch.dataset.colorHex || colorVal,
+                swatch
+            );
         }
 
         const container = swatch.closest('.engine-color-inline-container')
@@ -103,9 +118,10 @@
     // Segmented Icon Choice Button Group click handler
     document.addEventListener('click', function (e) {
         const btn = e.target.closest('.engine-icon-choice-btn');
-        if (!btn) {
+        if (!btn || e.__ammonlyIconChoiceHandled) {
             return;
         }
+        e.__ammonlyIconChoiceHandled = true;
         e.preventDefault();
         const fieldKey = btn.dataset.fieldKey;
         const value = btn.dataset.value;
@@ -115,7 +131,7 @@
             return;
         }
 
-        const input = group.querySelector(`input[name="${fieldKey}"]`)
+        const input = group.querySelector(`input[name="${fieldKey}"], input[name="${fieldKey}[]"]`)
             || document.getElementById(`field-${fieldKey}`);
         if (input) {
             input.value = value;
@@ -126,12 +142,12 @@
         group.querySelectorAll('.engine-icon-choice-btn').forEach(b => {
             b.classList.remove('active', 'text-white');
             const btnColor = b.dataset.color || 'primary';
-            b.classList.remove(`btn-${btnColor}`);
+            b.classList.remove(`btn-${btnColor}`, `btn-outline-${btnColor}`);
             b.classList.add('btn-ghost-secondary', 'text-body');
             b.setAttribute('aria-pressed', 'false');
         });
 
-        btn.classList.remove('btn-ghost-secondary', 'text-body');
+        btn.classList.remove('btn-ghost-secondary', 'text-body', `btn-outline-${color}`);
         btn.classList.add(`btn-${color}`, 'active', 'text-white');
         btn.setAttribute('aria-pressed', 'true');
     });
@@ -139,9 +155,10 @@
     // Calendar Status Option Button click handler
     document.addEventListener('click', function (e) {
         const optBtn = e.target.closest('.btn-cal-status-opt');
-        if (!optBtn) {
+        if (!optBtn || e.__ammonlyCalStatusHandled) {
             return;
         }
+        e.__ammonlyCalStatusHandled = true;
         e.preventDefault();
         const statusKey = optBtn.dataset.statusKey;
         const statusLabel = optBtn.dataset.statusLabel;

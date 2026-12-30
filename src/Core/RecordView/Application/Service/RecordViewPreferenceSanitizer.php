@@ -91,6 +91,9 @@ final readonly class RecordViewPreferenceSanitizer
             'hide_header_duplicates'      => (bool) (
                 $userPrefs['hide_header_duplicates'] ?? $viewConfig['hide_header_duplicates'] ?? true
             ),
+            'hide_empty_relations'        => (bool) (
+                $userPrefs['hide_empty_relations'] ?? $viewConfig['hide_empty_relations'] ?? true
+            ),
             'timeline_limit'              => $timelineLimit,
         ]);
     }

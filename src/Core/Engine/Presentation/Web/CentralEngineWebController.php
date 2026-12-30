@@ -8,28 +8,28 @@ namespace App\Core\Engine\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Cron\Application\Service\CronActivityQueryService;
+use Psr\Http\Message\{ResponseInterface, ServerRequestInterface};
+use Twig\Environment as TwigEnvironment;
 use App\Core\Engine\Application\RecordTab\{RecordTabBadgeCounterService, RecordTabRegistry};
-use App\Core\Engine\Application\Workspace\ModuleWorkspaceRegistry;
 use App\Core\Engine\Domain\Exception\{ModuleNotFoundException, PermissionDeniedException, RecordNotFoundException};
 use App\Core\Engine\Domain\Model\{ModuleMetadata, PermissionContext, RecordTabDescriptor};
-use App\Core\Engine\Presentation\Api\CentralEngineApiController;
-use App\Core\Engine\Presentation\Service\RecordQuickTransitionContextBuilder;
 use App\Core\Engine\Presentation\Web\Support\{
     CentralModuleWorkspaceRenderer, CrossTierBoardRedirectResolver, EngineWebResponseOrchestrator,
-    RecordCreationPrefillResolver, RecordEditPermissionGuard, RecordTitleResolver,
+    RecordCreationPrefillResolver, RecordEditPermissionGuard, RecordTitleResolver
 };
+use App\Core\Tier\Application\Service\{AdminTierContextService, EffectiveModuleTierResolver, TierPrefixResolver};
+use App\Core\Cron\Application\Service\CronActivityQueryService;
+use App\Core\Engine\Application\Workspace\ModuleWorkspaceRegistry;
+use App\Core\Engine\Presentation\Api\CentralEngineApiController;
+use App\Core\Engine\Presentation\Service\RecordQuickTransitionContextBuilder;
 use App\Core\Grid\GridRequest;
 use App\Core\Instance\Domain\Exception\RemoteInstanceApiException;
 use App\Core\RecordView\Application\DTO\RecordViewResolveQuery;
 use App\Core\RecordWidget\Application\Service\RecordWidgetModuleConfigService;
 use App\Core\Security\Http\SafeReturnUrlResolver;
 use App\Core\Template\Application\Service\ViewTemplateResolverService;
-use App\Core\Tier\Application\Service\{AdminTierContextService, EffectiveModuleTierResolver, TierPrefixResolver};
 use App\Core\Tier\Domain\Model\AppTier;
 use Nyholm\Psr7\Factory\Psr17Factory;
-use Psr\Http\Message\{ResponseInterface, ServerRequestInterface};
-use Twig\Environment as TwigEnvironment;
 use Yiisoft\Session\SessionInterface;
 
 /** Full-page & surface HTML controller serving module workspace, list, detail, create, and edit views. */

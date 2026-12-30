@@ -8,19 +8,19 @@ namespace App\Modules\Workspace\Desk\Maps\Presentation\Api;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
+use App\Core\Engine\Application\Security\{PermissionContextFactory, PermissionGuard};
+use App\Modules\Workspace\Desk\Maps\Application\Service\{
+    MapAccessGuardHelper, MapGeocodingService, MapGpxExportService, MapRoutingService, MapSpatialQueryService,
+    MapTileProxyService
+};
 use App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator;
-use App\Core\Engine\Application\Security\PermissionContextFactory;
-use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Workspace\Desk\Maps\Application\Service\{
-    MapAccessGuardHelper, MapGeocodingService, MapGpxExportService,
-    MapRoutingService, MapSpatialQueryService, MapTileProxyService
-};
-use App\Modules\Workspace\Desk\Maps\Domain\{Model\GeoPoint, Repository\IpGeolocationServiceInterface};
+use App\Modules\Workspace\Desk\Maps\Domain\Model\GeoPoint;
+use App\Modules\Workspace\Desk\Maps\Domain\Repository\IpGeolocationServiceInterface;
 use App\Modules\Workspace\Desk\Maps\Infrastructure\Provider\SmartMapLoadBalancer;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
-use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 
 /**
  * Map REST API Controller with fail-closed authentication, CBAC (`canView` + `geocode` action),

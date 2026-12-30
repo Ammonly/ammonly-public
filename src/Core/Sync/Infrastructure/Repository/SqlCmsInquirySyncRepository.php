@@ -8,6 +8,7 @@ namespace App\Core\Sync\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Sync\Domain\Repository\CmsInquirySyncRepositoryInterface;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
@@ -16,7 +17,7 @@ use PDO;
  *
  * @package App\Core\Sync\Infrastructure\Repository
  */
-final readonly class SqlCmsInquirySyncRepository
+final readonly class SqlCmsInquirySyncRepository implements CmsInquirySyncRepositoryInterface
 {
     private const string SELECT_ID_PREFIX = 'SELECT `id` FROM `';
 
@@ -260,6 +261,20 @@ final readonly class SqlCmsInquirySyncRepository
 
         return (new SqlSyncIdentityMapRepository($this->schema->getPdo()))
             ->findLinkedTargetIds('cms', 'cms_inquiries', 'workspace', 'inquiries', max(1, min(200, $limit)));
+    }
+
+    public function resolveRemoteCrmParty(array $shopChat, string $firstName, string $lastName): ?array
+    {
+        unset($shopChat, $firstName, $lastName);
+
+        return null;
+    }
+
+    public function resolveRemoteCrmProductId(?int $shopProductId, ?string $productSku = null): ?int
+    {
+        unset($shopProductId, $productSku);
+
+        return null;
     }
 
     /** @param array<string, mixed> $crmMsg */

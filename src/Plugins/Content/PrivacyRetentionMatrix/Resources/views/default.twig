@@ -1,0 +1,28 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+<section class="shop-privacy-matrix shop-surface-card p-4 rounded-4 my-4">
+    <h3 class="h6 fw-bold shop-text-heading mb-3">
+        <i class="bi bi-clock-history text-info me-2" aria-hidden="true"></i>{{ title }}
+    </h3>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>{{ h_category }}</th>
+                    <th>{{ h_scope }}</th>
+                    <th>{{ h_retention }}</th>
+                    <th>{{ h_control }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in rows %}
+                    <tr>
+                        <td class="fw-semibold shop-text-heading">{{ r.category }}</td>
+                        <td class="shop-text-muted small">{{ r.scope }}</td>
+                        <td class="fw-bold text-nowrap shop-text-heading">{{ r.retention }}</td>
+                        <td class="small shop-text-body">{{ r.control }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>

@@ -1,0 +1,24 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% if is_wcag|default(false) %}
+    <a href="{{ href }}"
+       id="btn-topbar-mentions"
+       class="btn wcag-a11y-btn fw-bold d-inline-flex align-items-center gap-1"
+       title="{{ label }}"
+       aria-label="{{ label }}">
+        <i class="bi bi-at" aria-hidden="true"></i><span>{{ label }}</span>
+        <span id="topbar-mentions-badge"
+              class="badge bg-red text-white rounded-pill topbar-action-badge d-none"></span>
+    </a>
+{% else %}
+    <a href="{{ href }}"
+       class="btn btn-icon btn-ghost-secondary rounded-circle position-relative d-none d-md-inline-flex"
+       id="btn-topbar-mentions"
+       data-bs-toggle="tooltip"
+       data-bs-placement="bottom"
+       data-bs-title="{{ label }}"
+       aria-label="{{ label }}">
+        <i class="bi bi-at fs-2 text-body" aria-hidden="true"></i>
+        <span id="topbar-mentions-badge"
+              class="badge bg-red text-white rounded-pill topbar-action-badge d-none"></span>
+    </a>
+{% endif %}

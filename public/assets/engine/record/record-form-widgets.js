@@ -28,7 +28,9 @@
 
     function handleColorSwatchClick(e) {
         const swatch = e.target.closest(".engine-color-swatch-inline, .engine-color-swatch");
-        if (!swatch) return;
+        if (!swatch || e.__ammonlyColorSwatchHandled) return;
+        e.__ammonlyColorSwatchHandled = true;
+        e.preventDefault?.();
         const colorVal = swatch.dataset.colorValue;
         const colorLabel = swatch.dataset.colorLabel || colorVal;
         const fieldKey = swatch.dataset.fieldKey;
@@ -41,6 +43,14 @@
         if (input) {
             input.value = colorVal;
             input.dispatchEvent(new Event("change", { bubbles: true }));
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        if (fieldKey) {
+            globalThis.AmmonlyColorPicker?.syncCompanionInputs?.(
+                fieldKey,
+                swatch.dataset.colorHex || colorVal,
+                swatch
+            );
         }
         const container = swatch.closest(".engine-color-inline-container, .engine-color-picker-control")
             || swatch.parentElement;
@@ -48,9 +58,11 @@
             container.querySelectorAll(".engine-swatch-check").forEach((c) => c.classList.add("d-none"));
             container.querySelectorAll(".engine-color-swatch, .engine-color-swatch-inline").forEach((s) => {
                 s.classList.remove("active", "selected", "border-primary");
+                s.setAttribute("aria-pressed", "false");
             });
             swatch.querySelector(".engine-swatch-check")?.classList.remove("d-none");
-            swatch.classList.add("active", "selected", "border-primary");
+            swatch.classList.add("active");
+            swatch.setAttribute("aria-pressed", "true");
             const labelEl = container.querySelector(".engine-color-active-label, .engine-color-active-badge");
             if (labelEl) {
                 labelEl.textContent = colorLabel;
@@ -61,25 +73,31 @@
 
     function handleIconChoiceClick(e) {
         const btn = e.target.closest(".engine-icon-choice-btn");
-        if (!btn) {
+        if (!btn || e.__ammonlyIconChoiceHandled) {
             return;
         }
+        e.__ammonlyIconChoiceHandled = true;
+        e.preventDefault?.();
         const fieldKey = btn.dataset.fieldKey;
         const value = btn.dataset.value;
         const color = btn.dataset.color || "primary";
         const group = btn.closest(".engine-icon-group") || btn.parentElement;
-        const input = group?.querySelector(`input[name="${fieldKey}"], input[name="${fieldKey}[]"]`);
+        const input = group?.querySelector(`input[name="${fieldKey}"], input[name="${fieldKey}[]"]`)
+            || (fieldKey ? document.getElementById(`field-${fieldKey}`) : null);
         if (input) {
             input.value = value;
             input.dispatchEvent(new Event("change", { bubbles: true }));
+            input.dispatchEvent(new Event("input", { bubbles: true }));
         }
         group?.querySelectorAll(".engine-icon-choice-btn").forEach((b) => {
             const btnColor = b.dataset.color || "primary";
-            b.classList.remove(`btn-${btnColor}`, "active");
-            b.classList.add(`btn-outline-${btnColor}`);
+            b.classList.remove(`btn-${btnColor}`, `btn-outline-${btnColor}`, "active", "text-white");
+            b.classList.add("btn-ghost-secondary", "text-body");
+            b.setAttribute("aria-pressed", "false");
         });
-        btn.classList.remove(`btn-outline-${color}`);
-        btn.classList.add(`btn-${color}`, "active");
+        btn.classList.remove("btn-ghost-secondary", "text-body", `btn-outline-${color}`);
+        btn.classList.add(`btn-${color}`, "active", "text-white");
+        btn.setAttribute("aria-pressed", "true");
     }
 
     function handlePriorityAndStatusOptions(e) {
@@ -96,13 +114,16 @@
             return;
         }
         const optBtn = e.target.closest(".btn-cal-status-opt");
-        if (optBtn) {
+        if (optBtn && !e.__ammonlyCalStatusHandled) {
+            e.__ammonlyCalStatusHandled = true;
+            e.preventDefault?.();
             const statusKey = optBtn.dataset.statusKey;
             const form = optBtn.closest("form") || document;
             const statusInput = form.querySelector('input[name="status"], #field-status');
             if (statusInput && statusKey) {
                 statusInput.value = statusKey;
                 statusInput.dispatchEvent(new Event("change", { bubbles: true }));
+                statusInput.dispatchEvent(new Event("input", { bubbles: true }));
             }
             if (CALENDAR_STATUS_MAP[statusKey]) {
                 updateCalendarStatusUI(statusKey);

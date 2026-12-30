@@ -8,16 +8,16 @@ namespace App\Modules\Workspace\Start\Users\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Security\Mfa\WebAuthn\WebAuthnCredentialRepositoryInterface;
-use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Workspace\Start\Users\Domain\Repository\UserMfaDeviceRepositoryInterface;
 use DateTimeImmutable;
 use Exception;
 use InvalidArgumentException;
 use PDO;
 use PDOException;
+use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Security\Mfa\WebAuthn\WebAuthnCredentialRepositoryInterface;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Workspace\Start\Users\Domain\Repository\UserMfaDeviceRepositoryInterface;
 
 /**
  * Tier-isolated SQL repository for user TOTP MFA devices with transactional locking and WebAuthn-aware sync.

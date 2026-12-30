@@ -26,6 +26,7 @@ final readonly class LlmChatAttachment
         public int $sizeBytes,
         public string $base64Data = '',
         public string $textContent = '',
+        public string $rawContent = '',
     ) {
     }
 
@@ -45,7 +46,21 @@ final readonly class LlmChatAttachment
     }
 
     /**
-     * Lightweight metadata persisted in `turns_json` (never stores raw binary base64 in MariaDB).
+     * Returns full original bytes in memory for deterministic local parsers (e.g. KSeF/Peppol XML or ZUGFeRD PDF).
+     */
+    public function rawBytes(): string
+    {
+        if ($this->base64Data !== '') {
+            $decoded = base64_decode($this->base64Data, true);
+
+            return is_string($decoded) ? $decoded : '';
+        }
+
+        return $this->rawContent !== '' ? $this->rawContent : $this->textContent;
+    }
+
+    /**
+     * Lightweight metadata persisted in `turns_json` (never stores raw binary base64 or full XML in MariaDB).
      *
      * @return array{name: string, mime_type: string, kind: string, size_bytes: int}
      */

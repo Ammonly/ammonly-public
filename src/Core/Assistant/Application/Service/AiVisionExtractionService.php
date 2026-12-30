@@ -8,8 +8,7 @@ namespace App\Core\Assistant\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Assistant\Application\Security\AiChatAvailabilityGate;
-use App\Core\Assistant\Application\Security\AiOutputAndPromptSanitizer;
+use App\Core\Assistant\Application\Security\{AiChatAvailabilityGate, AiOutputAndPromptSanitizer};
 use App\Core\Assistant\Domain\Exception\AiCopilotException;
 use App\Core\Assistant\Domain\Model\AiIntegrationConfig;
 use App\Core\Assistant\Infrastructure\Llm\PinnedCurlJsonTransport;

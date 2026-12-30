@@ -42,12 +42,16 @@ final class TwigLoaderPathRegistrar implements ResettableCacheInterface
     /** @var array<string, array<string, string>> */
     private static array $moduleViewDirsCache = [];
 
+    /** @var array<string, array<string, list<string>>> */
+    private static array $pluginViewDirsCache = [];
+
     /** @var array<string, array<string, string>> */
     private static array $templateDirsCache = [];
 
     public static function resetMemoryState(): void
     {
         self::$moduleViewDirsCache = [];
+        self::$pluginViewDirsCache = [];
         self::$templateDirsCache = [];
     }
 
@@ -114,6 +118,7 @@ final class TwigLoaderPathRegistrar implements ResettableCacheInterface
         $loader->addPath($basePath . self::PATH_RESOURCES_TEMPLATES, 'app');
 
         self::registerModuleViewPaths($loader, $basePath, $orderedExtDirs);
+        self::registerPluginViewPaths($loader, $basePath, $orderedExtDirs);
         self::registerTemplateDirPaths($loader, $basePath, $orderedExtDirs);
 
         $twigCachePath = $tierPathResolver->getTwigCachePath($basePath, profile: $activeProfile->name);
@@ -277,6 +282,94 @@ final class TwigLoaderPathRegistrar implements ResettableCacheInterface
 
         foreach (self::$templateDirsCache[$basePath] as $tDir => $namespace) {
             $loader->addPath($tDir, $namespace);
+        }
+    }
+
+    /** @param list<string> $orderedExtDirs */
+    private static function registerPluginViewPaths(
+        FilesystemLoader $loader,
+        string $basePath,
+        array $orderedExtDirs,
+    ): void {
+        if (!isset(self::$pluginViewDirsCache[$basePath])) {
+            self::$pluginViewDirsCache[$basePath] = self::discoverPluginViewMap($basePath, $orderedExtDirs);
+        }
+        foreach (self::$pluginViewDirsCache[$basePath] as $ns => $dirs) {
+            foreach ($dirs as $pDir) {
+                $loader->addPath($pDir, $ns);
+            }
+        }
+    }
+
+    /**
+     * @param list<string> $orderedExtDirs
+     * @return array<string, list<string>>
+     */
+    private static function discoverPluginViewMap(string $basePath, array $orderedExtDirs): array
+    {
+        $roots = [];
+        foreach ($orderedExtDirs as $extDir) {
+            $roots[] = $extDir . self::SUBPATH_OVERLAY . '/Plugins';
+            $roots[] = $extDir . '/src/Plugins';
+            $roots[] = $extDir . '/Plugins';
+        }
+        $roots[] = $basePath . '/src/Plugins';
+
+        $map = [];
+        foreach ($roots as $plugRoot) {
+            foreach (glob($plugRoot . '/*/*/Resources/views', GLOB_ONLYDIR) ?: [] as $vDir) {
+                if (!is_link($vDir)) {
+                    $snake = self::resolvePluginKeyFromViewDir($vDir);
+                    self::appendPluginViewNamespaceDirs($map, $snake, $vDir, $basePath, $orderedExtDirs);
+                }
+            }
+        }
+
+        return $map;
+    }
+
+    private static function resolvePluginKeyFromViewDir(string $viewDir): string
+    {
+        $pluginDir = dirname($viewDir, 2);
+        $pascal = basename($pluginDir);
+        $snake = strtolower((string) preg_replace('/(?<!^)[A-Z]/', '_$0', $pascal));
+        $manifestFile = $pluginDir . '/Config/plugin.php';
+        if (!is_link($manifestFile) && is_file($manifestFile)) {
+            $raw = (static fn(string $f): mixed => include $f)($manifestFile);
+            if (is_array($raw) && is_string($raw['key'] ?? null) && trim($raw['key']) !== '') {
+                return strtolower(trim($raw['key']));
+            }
+        }
+
+        return $snake;
+    }
+
+    /**
+     * @param array<string, list<string>> $map
+     * @param list<string>                $orderedExtDirs
+     */
+    private static function appendPluginViewNamespaceDirs(
+        array &$map,
+        string $snakeKey,
+        string $viewDir,
+        string $basePath,
+        array $orderedExtDirs,
+    ): void {
+        $namespaces = ['Plugin_' . $snakeKey, 'plugin_' . $snakeKey];
+        if (!isset($map[$namespaces[0]])) {
+            $overrideDirs = [];
+            foreach (self::expandExtensionBases($orderedExtDirs) as $extBase) {
+                self::appendRealDir($overrideDirs, $extBase . self::PATH_RESOURCES_TEMPLATES . '/plugins/' . $snakeKey);
+            }
+            self::appendRealDir($overrideDirs, $basePath . self::PATH_RESOURCES_TEMPLATES . '/plugins/' . $snakeKey);
+            foreach ($namespaces as $ns) {
+                $map[$ns] = $overrideDirs;
+            }
+        }
+        foreach ($namespaces as $ns) {
+            if (!in_array($viewDir, $map[$ns], true)) {
+                $map[$ns][] = $viewDir;
+            }
         }
     }
 }

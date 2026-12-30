@@ -8,18 +8,17 @@ namespace App\Core\Installer\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Bootstrap\Configurator\BootstrapRouteDispatcher;
-use App\Core\Bootstrap\Configurator\ExtensionClassOverlayAutoloader;
+use Exception;
+use PDO;
+use App\Core\Bootstrap\Configurator\{BootstrapRouteDispatcher, ExtensionClassOverlayAutoloader};
 use App\Core\Bootstrap\Dispatcher\ModuleRouteDispatcherInterface;
 use App\Core\DataExchange\Domain\Contract\ExternalMigrationPluginInterface;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
-use App\Core\Engine\Domain\Contract\DomainActionHandlerInterface;
-use App\Core\Engine\Domain\Contract\RecordLifecycleHookInterface;
-use App\Core\Engine\Domain\Contract\RecordStateLockPolicyInterface;
+use App\Core\Engine\Domain\Contract\{
+    DomainActionHandlerInterface, RecordLifecycleHookInterface, RecordStateLockPolicyInterface
+};
 use App\Core\Grid\Widget\WidgetRendererInterface;
-use Exception;
-use PDO;
 use Symfony\Component\Console\Command\Command;
 
 /**

@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use Yiisoft\Hydrator\Attribute\Parameter\Data;
 use Yiisoft\Hydrator\Attribute\Parameter\Trim;
+use Yiisoft\Validator\Rule\Callback;
 use Yiisoft\Validator\Rule\Each;
 use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Regex;
@@ -39,13 +40,13 @@ final readonly class UpdateAccessDefinitionModuleDto
         #[Each([new StringValue(), new Regex('/^[\w.-]{1,64}$/')], skipOnEmpty: true)]
         public array $modules = [],
         #[Trim]
-        #[In(UpdateModuleAccessLevelDto::ALLOWED_SCOPES, skipOnEmpty: true)]
+        #[Callback([UpdateModuleAccessLevelDto::class, 'validateScope'], skipOnEmpty: true)]
         public ?string $tier = null,
         #[Trim]
-        #[In(UpdateModuleAccessLevelDto::ALLOWED_SCOPES, skipOnEmpty: true)]
+        #[Callback([UpdateModuleAccessLevelDto::class, 'validateScope'], skipOnEmpty: true)]
         public ?string $level = null,
         #[Trim]
-        #[In(UpdateModuleAccessLevelDto::ALLOWED_SCOPES, skipOnEmpty: true)]
+        #[Callback([UpdateModuleAccessLevelDto::class, 'validateScope'], skipOnEmpty: true)]
         public ?string $scope = null,
     ) {
     }

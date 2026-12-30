@@ -14,17 +14,26 @@ use Twig\Attribute\AsTwigFunction;
 use Yiisoft\Assets\AssetManager;
 
 /**
- * Exposes `asset()` and bundle functions to Twig templates for cache busting and Yii3 AssetManager bundles.
+ * Exposes `asset()`, `PageAssetCollector` on-demand plugin/module asset helpers, and Yii3 bundle functions to Twig.
  *
  * @package App\Core\Asset
  */
 final class TwigAssetExtension extends AbstractAttributeTwigExtension
 {
+    private readonly PageAssetCollector $collector;
+
     public function __construct(
         private readonly AssetManagerInterface $assetManager,
         private readonly ?AssetManager $yiiAssetManager = null,
         private readonly ?CspNonceManagerInterface $cspNonceManager = null,
+        ?PageAssetCollector $collector = null,
     ) {
+        $this->collector = $collector ?? new PageAssetCollector($assetManager);
+    }
+
+    public function getCollector(): PageAssetCollector
+    {
+        return $this->collector;
     }
 
     #[AsTwigFunction('asset')]
@@ -47,14 +56,26 @@ final class TwigAssetExtension extends AbstractAttributeTwigExtension
             : null;
     }
 
+    #[AsTwigFunction('use_plugin_style')]
+    public function usePluginStyle(string $publicPath): void
+    {
+        $this->collector->useStyle($publicPath);
+    }
+
+    #[AsTwigFunction('use_plugin_script')]
+    public function usePluginScript(string $publicPath): void
+    {
+        $this->collector->useScript($publicPath);
+    }
+
     #[AsTwigFunction('render_extension_css', isSafe: ['html'])]
     public function renderExtensionCss(): string
     {
-        $html = '';
+        $html = $this->renderCollectedStylesHtml();
         foreach (['/assets/release/custom.css', '/assets/custom/custom.css'] as $relPath) {
             $url = $this->optionalAsset($relPath);
             if ($url !== null) {
-                $html .= sprintf('<link rel="stylesheet" href="%s">' . "\n", htmlspecialchars($url, ENT_QUOTES));
+                $html .= $this->buildStyleLinkTag($url, null);
             }
         }
 
@@ -64,20 +85,16 @@ final class TwigAssetExtension extends AbstractAttributeTwigExtension
     #[AsTwigFunction('render_extension_js', isSafe: ['html'])]
     public function renderExtensionJs(): string
     {
-        $nonceAttr = '';
-        if ($this->cspNonceManager !== null) {
-            $nonce = htmlspecialchars($this->cspNonceManager->getNonce(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-            $nonceAttr = ' nonce="' . $nonce . '"';
+        $nonceAttr = $this->resolveNonceAttr();
+        $html = $this->renderCollectedStylesHtml();
+        foreach ($this->collector->drainUnemittedScripts() as $scriptPath) {
+            $url = $this->assetManager->getAssetUrl($scriptPath);
+            $html .= $this->buildScriptTag($url, $nonceAttr, $this->assetManager->getAssetIntegrity($scriptPath));
         }
-        $html = '';
         foreach (['/assets/release/custom.js', '/assets/custom/custom.js'] as $relPath) {
             $url = $this->optionalAsset($relPath);
             if ($url !== null) {
-                $html .= sprintf(
-                    '<script%s src="%s" defer></script>' . "\n",
-                    $nonceAttr,
-                    htmlspecialchars($url, ENT_QUOTES)
-                );
+                $html .= $this->buildScriptTag($url, $nonceAttr, null);
             }
         }
 
@@ -103,16 +120,10 @@ final class TwigAssetExtension extends AbstractAttributeTwigExtension
         $html = '';
         foreach ($this->yiiAssetManager->getCssFiles() as $url => $options) {
             $urlStr = (string) $url;
-            $sri = $options['integrity'] ?? $this->assetManager->getAssetIntegrity($urlStr);
-            $sriAttr = '';
-            if (is_string($sri) && $sri !== '') {
-                $sriAttr = sprintf(' integrity="%s" crossorigin="anonymous"', htmlspecialchars($sri, ENT_QUOTES));
-            }
-            $html .= sprintf(
-                '<link rel="stylesheet" href="%s"%s>' . "\n",
-                htmlspecialchars($urlStr, ENT_QUOTES),
-                $sriAttr
-            );
+            $sri = is_string($options['integrity'] ?? null)
+                ? $options['integrity']
+                : $this->assetManager->getAssetIntegrity($urlStr);
+            $html .= $this->buildStyleLinkTag($urlStr, $sri);
         }
 
         return $html;
@@ -125,28 +136,60 @@ final class TwigAssetExtension extends AbstractAttributeTwigExtension
             return '';
         }
 
-        $nonceAttr = '';
-        if ($this->cspNonceManager !== null) {
-            $nonce = htmlspecialchars($this->cspNonceManager->getNonce(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-            $nonceAttr = ' nonce="' . $nonce . '"';
-        }
-
+        $nonceAttr = $this->resolveNonceAttr();
         $html = '';
         foreach ($this->yiiAssetManager->getJsFiles() as $url => $options) {
             $urlStr = (string) $url;
-            $sri = $options['integrity'] ?? $this->assetManager->getAssetIntegrity($urlStr);
-            $sriAttr = '';
-            if (is_string($sri) && $sri !== '') {
-                $sriAttr = sprintf(' integrity="%s" crossorigin="anonymous"', htmlspecialchars($sri, ENT_QUOTES));
-            }
-            $html .= sprintf(
-                '<script%s src="%s"%s defer></script>' . "\n",
-                $nonceAttr,
-                htmlspecialchars($urlStr, ENT_QUOTES),
-                $sriAttr
-            );
+            $sri = is_string($options['integrity'] ?? null)
+                ? $options['integrity']
+                : $this->assetManager->getAssetIntegrity($urlStr);
+            $html .= $this->buildScriptTag($urlStr, $nonceAttr, $sri);
         }
 
         return $html;
+    }
+
+    private function renderCollectedStylesHtml(): string
+    {
+        $html = '';
+        foreach ($this->collector->drainUnemittedStyles() as $stylePath) {
+            $url = $this->assetManager->getAssetUrl($stylePath);
+            $html .= $this->buildStyleLinkTag($url, $this->assetManager->getAssetIntegrity($stylePath));
+        }
+
+        return $html;
+    }
+
+    private function resolveNonceAttr(): string
+    {
+        if ($this->cspNonceManager === null) {
+            return '';
+        }
+        $nonce = htmlspecialchars($this->cspNonceManager->getNonce(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+        return ' nonce="' . $nonce . '"';
+    }
+
+    private function buildStyleLinkTag(string $url, ?string $sri): string
+    {
+        $sriAttr = ($sri !== null && $sri !== '')
+            ? sprintf(' integrity="%s" crossorigin="anonymous"', htmlspecialchars($sri, ENT_QUOTES))
+            : '';
+
+        return sprintf('<link rel="stylesheet" href="%s"%s>' . "\n", htmlspecialchars($url, ENT_QUOTES), $sriAttr);
+    }
+
+    private function buildScriptTag(string $url, string $nonceAttr, ?string $sri): string
+    {
+        $sriAttr = ($sri !== null && $sri !== '')
+            ? sprintf(' integrity="%s" crossorigin="anonymous"', htmlspecialchars($sri, ENT_QUOTES))
+            : '';
+
+        return sprintf(
+            '<script%s src="%s"%s defer></script>' . "\n",
+            $nonceAttr,
+            htmlspecialchars($url, ENT_QUOTES),
+            $sriAttr
+        );
     }
 }

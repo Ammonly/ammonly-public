@@ -1,0 +1,35 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% if variant == 'fallback' %}
+    <a href="{{ fallback_url }}"
+       class="badge bg-secondary-subtle text-secondary-emphasis text-decoration-none px-3 py-2">
+        <i class="bi bi-box-seam me-1" aria-hidden="true"></i>{{ fallback_label }}
+    </a>
+{% elseif variant != 'download_card' %}
+    <a href="{{ release_url|default('#') }}"
+       class="shop-release-badge badge bg-primary-subtle text-primary-emphasis text-decoration-none px-3 py-2">
+        <i class="bi bi-tag-fill me-1" aria-hidden="true"></i>
+        {{- labels.latest|default('Latest release') }}: {{ version_tag }}
+        {{- published_date|default('') != '' ? ' · ' ~ published_date : '' -}}
+    </a>
+{% else %}
+    <section class="shop-card p-4 shop-release-download-card">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <span class="badge bg-primary-subtle text-primary-emphasis tabular-nums">{{ version_tag }}</span>
+            {% if published_date|default('') != '' %}
+                <span class="small text-body-secondary tabular-nums">{{ published_date }}</span>
+            {% endif %}
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            {% for link in asset_links|default([]) %}
+                <a href="{{ link.url }}"
+                   class="btn {{ link.is_primary ? 'btn-shop-primary' : 'btn-shop-ghost' }} btn-sm">{{ link.label }}</a>
+            {% endfor %}
+            <a href="{{ release_url|default('#') }}" class="btn btn-shop-ghost btn-sm">
+                {{- labels.notes|default('Release notes') -}}
+            </a>
+        </div>
+        {% if cli_snippet|default('') != '' %}
+            <pre class="mt-3 mb-0 p-2 rounded bg-body-tertiary"><code>{{ cli_snippet }}</code></pre>
+        {% endif %}
+    </section>
+{% endif %}

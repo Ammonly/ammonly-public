@@ -333,7 +333,7 @@
             } else {
                 (globalThis.AmmonlyUtils?.showToast || globalThis.showToast)?.(
                     'danger',
-                    json.error || __t("Error while deleting picklist.")
+                    globalThis.AmmonlyApiClient.extractError(json, __t("Error while deleting picklist."))
                 );
             }
         } catch (err) {

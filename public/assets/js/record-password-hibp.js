@@ -168,7 +168,8 @@
         } else if (data.valid) {
             setSafeState(els, data.message ? t(data.message) : t("safe"));
         } else if (data.error) {
-            setCompromisedState(els, data.error ? t(data.error) : t("error"));
+            const rawErr = globalThis.AmmonlyApiClient?.extractError?.(data, "") || "";
+            setCompromisedState(els, rawErr ? t(rawErr) : t("error"));
         }
     }
 

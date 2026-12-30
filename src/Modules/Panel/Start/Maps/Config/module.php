@@ -24,5 +24,12 @@ return [
     'default_view' => 'list',
     'has_list' => 0,
     'has_grid' => 0,
+    'assets' => [
+        'shell_scripts'     => [
+            '/assets/modules/map/address-autocomplete.js',
+            '/assets/modules/map/gps-picker.js',
+        ],
+        'also_when_modules' => ['companies', 'contacts'],
+    ],
     'permissions' => ['access' => 'Access maps GIS interface', 'geocode' => 'Geocode addresses'],
 ];

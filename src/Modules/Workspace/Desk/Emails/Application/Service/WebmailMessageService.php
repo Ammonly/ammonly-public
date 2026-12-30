@@ -8,29 +8,27 @@ namespace App\Modules\Workspace\Desk\Emails\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Exception;
+use App\Modules\Workspace\Desk\Emails\Application\Service\Connection\{
+    WebmailConnectionManager, WebmailConnectionManagerInterface
+};
+use App\Modules\Workspace\Desk\Emails\Application\Service\Message\{
+    WebmailMessageCacheManager, WebmailMessageDetailReader, WebmailMessageMutationService,
+    WebmailThreadGroupingService, WebmailTrustedSenderService
+};
+use App\Modules\Workspace\Desk\Emails\Domain\Contract\{
+    MailHtmlSanitizerInterface, MailProtocolDriverInterface, MailProtocolDriverRegistryInterface,
+    WebmailMessageServiceInterface
+};
+use App\Modules\Workspace\Desk\Emails\Domain\Model\{
+    MailFolderStatusDto, MailMessageDetailDto, MailMimePartDto, MailSearchCriteriaDto, UserMailbox
+};
 use App\Core\Engine\Domain\Repository\RecordCoOwnerRepositoryInterface;
 use App\Core\Security\Encryption\EncryptionServiceInterface;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Connection\WebmailConnectionManager;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Connection\WebmailConnectionManagerInterface;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Message\WebmailMessageCacheManager;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Message\WebmailMessageDetailReader;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Message\WebmailMessageMutationService;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Message\WebmailThreadGroupingService;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Message\WebmailTrustedSenderService;
-use App\Modules\Workspace\Desk\Emails\Domain\Contract\MailHtmlSanitizerInterface;
-use App\Modules\Workspace\Desk\Emails\Domain\Contract\MailProtocolDriverInterface;
-use App\Modules\Workspace\Desk\Emails\Domain\Contract\MailProtocolDriverRegistryInterface;
-use App\Modules\Workspace\Desk\Emails\Domain\Contract\WebmailMessageServiceInterface;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\MailFolderStatusDto;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\MailMessageDetailDto;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\MailMimePartDto;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\MailSearchCriteriaDto;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\UserMailbox;
+use App\Modules\Workspace\Desk\Emails\Application\Service\Auth\WebmailOAuth2TokenService;
 use App\Modules\Workspace\Desk\Emails\Domain\Repository\MailRepositoryInterface;
 use App\Modules\Workspace\Start\Users\Infrastructure\Repository\SqlUserRepository;
-use Exception;
 use Yiisoft\Cache\CacheInterface;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Auth\WebmailOAuth2TokenService;
 
 /**
  * Webmail Message Operations Application Service.

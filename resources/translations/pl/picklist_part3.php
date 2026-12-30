@@ -240,4 +240,6 @@ return [
     'Processed & Materialized' => 'Przetworzone i zmaterializowane',
     'Rejected (Spam / Anti-Bot)' => 'Odrzucone (Spam / Anty-Bot)',
     'Rejected (Validation Error)' => 'Odrzucone (Błąd walidacji)',
+    'Structured XML / ZUGFeRD Import' => 'Import ustrukturyzowany XML / ZUGFeRD',
+    'AI PDF / Scan Document Import' => 'Import dokumentu PDF / skanu (AI)',
 ];

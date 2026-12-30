@@ -1,0 +1,35 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/cms/account/access_denied.twig
+  @description Styled 403 access-denied view rendered inside the storefront layout when a profile lacks capability.
+  @var string active_tab
+#}
+{% extends 'cms/layout.twig' %}
+{% import 'cms/macros/ui.twig' as ui %}
+
+{% block title %}
+    {{- 'account_access_denied_title'|trans('cms')|default('Access Restricted') -}}
+{% endblock %}
+
+{% block content %}
+{% set acc_base = base_path ?? shop_base ?? '/cms' %}
+<div class="container-xl py-4 py-md-5">
+    <div class="row g-4">
+        <div class="col-12 col-lg-3">
+            {% include 'cms/account/_sidebar.twig' with {'active_nav': active_tab|default('dashboard')} %}
+        </div>
+        <div class="col-12 col-lg-9">
+            <section class="shop-surface-card p-4 p-md-5">
+                {{ ui.empty_state({
+                    'icon': 'shield-lock',
+                    'title': 'account_access_denied_title'|trans('cms')|default('Access Restricted'),
+                    'text': 'account_access_denied_desc'|trans('cms')
+                        |default('Your current customer profile does not have permission to view this section.'),
+                    'cta_label': 'account_overview'|trans('cms')|default('Account overview'),
+                    'cta_href': acc_base ~ '/account'
+                }) }}
+            </section>
+        </div>
+    </div>
+</div>
+{% endblock %}

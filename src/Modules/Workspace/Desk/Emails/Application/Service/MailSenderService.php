@@ -8,28 +8,23 @@ namespace App\Modules\Workspace\Desk\Emails\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Security\Encryption\AesGcmEncryptionService;
-use App\Core\Security\Encryption\EncryptionException;
-use App\Core\Security\Encryption\EncryptionServiceInterface;
-use App\Core\Security\Path\SafeStoragePathResolver;
-use App\Modules\Workspace\Desk\Emails\Application\Contract\MailSenderServiceInterface;
-use App\Modules\Workspace\Desk\Emails\Domain\Contract\MailProtocolDriverRegistryInterface;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\UserMailbox;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\MailQueueItem;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\MailServer;
-use App\Modules\Workspace\Desk\Emails\Domain\Model\MailSmtp;
-use App\Modules\Workspace\Desk\Emails\Domain\Repository\MailRepositoryInterface;
 use InvalidArgumentException;
 use RuntimeException;
-use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
-use Symfony\Component\Mailer\Transport\TransportInterface;
-use Symfony\Component\Mime\Address;
-use Symfony\Component\Mime\Email;
 use Exception;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Security\EmailSpoofAndBidiGuard;
-use App\Modules\Workspace\Desk\Emails\Infrastructure\Repository\SqlMailRepository;
-use App\Modules\Workspace\Desk\Emails\Application\Service\Security\MailboxSecretCipher;
+use App\Core\Security\Encryption\{AesGcmEncryptionService, EncryptionException, EncryptionServiceInterface};
+use App\Modules\Workspace\Desk\Emails\Application\Service\Security\{EmailSpoofAndBidiGuard, MailboxSecretCipher};
+use App\Modules\Workspace\Desk\Emails\Domain\Model\{MailQueueItem, MailServer, MailSmtp, UserMailbox};
+use Symfony\Component\Mime\{Address, Email};
+use App\Core\Security\Http\SsrfGuard;
+use App\Core\Security\Path\SafeStoragePathResolver;
+use App\Core\Tier\{Application\Service\TierPrefixResolver, Domain\Model\AppTier};
+use App\Modules\Workspace\Desk\Emails\Application\Contract\MailSenderServiceInterface;
 use App\Modules\Workspace\Desk\Emails\Application\Service\Auth\WebmailOAuth2TokenService;
+use App\Modules\Workspace\Desk\Emails\Domain\Contract\MailProtocolDriverRegistryInterface;
+use App\Modules\Workspace\Desk\Emails\Domain\Repository\MailRepositoryInterface;
+use App\Modules\Workspace\Desk\Emails\Infrastructure\Repository\SqlMailRepository;
+use Symfony\Component\Mailer\Transport\TransportInterface;
+use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 
 /**
  * Universal Mail Delivery & Queue Dispatching Service.
@@ -66,9 +61,8 @@ final readonly class MailSenderService implements MailSenderServiceInterface
         string $priority = 'normal',
         string $languageCode = 'en'
     ): int {
-        $normalizedEmail = (new EmailSpoofAndBidiGuard())
-            ->normalizeAddressForTransport($recipientEmail);
-        if (filter_var($normalizedEmail, FILTER_VALIDATE_EMAIL, FILTER_FLAG_EMAIL_UNICODE) === false) {
+        $normalizedEmail = (new EmailSpoofAndBidiGuard())->validateTransportEmail($recipientEmail);
+        if ($normalizedEmail === null) {
             throw new InvalidArgumentException(
                 sprintf('Invalid recipient email address format: "%s".', $recipientEmail)
             );
@@ -112,9 +106,8 @@ final readonly class MailSenderService implements MailSenderServiceInterface
     /** Directly delivers an email item via SMTP transport. */
     public function sendQueueItem(MailQueueItem $item, MailSmtp $smtp): bool
     {
-        $normRecipient = (new \App\Modules\Workspace\Desk\Emails\Application\Service\Security\EmailSpoofAndBidiGuard())
-            ->normalizeAddressForTransport($item->recipientEmail);
-        if (filter_var($normRecipient, FILTER_VALIDATE_EMAIL, FILTER_FLAG_EMAIL_UNICODE) === false) {
+        $normRecipient = (new EmailSpoofAndBidiGuard())->validateTransportEmail($item->recipientEmail);
+        if ($normRecipient === null) {
             throw new InvalidArgumentException(
                 sprintf('Invalid recipient email address format: "%s".', $item->recipientEmail)
             );
@@ -157,7 +150,7 @@ final readonly class MailSenderService implements MailSenderServiceInterface
             $transport->setUsername($smtp->username);
             $prefix = $this->repository instanceof SqlMailRepository
                 ? $this->repository->getTablePrefix()
-                : (new \App\Core\Tier\Application\Service\TierPrefixResolver())->resolvePrefix();
+                : (new TierPrefixResolver())->resolvePrefix();
             try {
                 $plainPass = MailboxSecretCipher::decryptSmtp(
                     $this->encryption,
@@ -340,16 +333,16 @@ final readonly class MailSenderService implements MailSenderServiceInterface
         if (
             $cleanHost === ''
             || preg_match('/^(ssl|tls):\/\//i', $cleanHost) === 1 && ($cleanHost = substr($cleanHost, 6)) === ''
-            || \App\Core\Security\Http\SsrfGuard::isCloudMetadataTarget($cleanHost)
+            || SsrfGuard::isCloudMetadataTarget($cleanHost)
         ) {
-            throw new \InvalidArgumentException('SSRF protection blocked restricted mail server host.');
+            throw new InvalidArgumentException('SSRF protection blocked restricted mail server host.');
         }
 
         $allowPrivate = $this->allowPrivateHosts || $isLoopbackEphemeral;
         try {
-            $pinnedIp = \App\Core\Security\Http\SsrfGuard::resolveAndValidateHost($cleanHost, $allowPrivate);
+            $pinnedIp = SsrfGuard::resolveAndValidateHost($cleanHost, $allowPrivate);
         } catch (InvalidArgumentException) {
-            throw new \InvalidArgumentException('SSRF protection blocked unresolvable or restricted mail server host.');
+            throw new InvalidArgumentException('SSRF protection blocked unresolvable or restricted mail server host.');
         }
 
         return [str_contains($pinnedIp, ':') ? '[' . $pinnedIp . ']' : $pinnedIp, $cleanHost];
@@ -364,18 +357,10 @@ final readonly class MailSenderService implements MailSenderServiceInterface
         }
 
         try {
-            $prefix = (new \App\Core\Tier\Application\Service\TierPrefixResolver(
-                \App\Core\Tier\Domain\Model\AppTier::from('workspace')
-            ))->resolvePrefix();
+            $prefix = (new TierPrefixResolver(AppTier::from('workspace')))->resolvePrefix();
             $secret = $mailbox->isOAuth2()
-                ? (new WebmailOAuth2TokenService($this->encryption))
-                    ->resolveAccessToken($mailbox, $server)
-                : \App\Modules\Workspace\Desk\Emails\Application\Service\Security\MailboxSecretCipher::decrypt(
-                    $this->encryption,
-                    $mailbox->password,
-                    $prefix,
-                    $mailbox->id
-                );
+                ? (new WebmailOAuth2TokenService($this->encryption))->resolveAccessToken($mailbox, $server)
+                : MailboxSecretCipher::decrypt($this->encryption, $mailbox->password, $prefix, $mailbox->id);
             $activeMailbox = $mailbox->withDecryptedPassword($secret);
             $driver = $this->driverRegistry->getDriver($mailbox->protocolType);
             try {

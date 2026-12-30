@@ -13,6 +13,10 @@
      * @returns {void}
      */
     function initLanguageSwitcher() {
+        if (document.__ammonlyLanguageSwitcherBound) {
+            return;
+        }
+        document.__ammonlyLanguageSwitcherBound = true;
         const searchInput = document.getElementById('languageSearchInput');
         const languageList = document.getElementById('languageModalList');
 
@@ -54,7 +58,6 @@
         triggerBtn.classList.add('disabled');
 
         try {
-            const csrfToken = (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || '';
             const rawTier = document.documentElement?.getAttribute('data-tier') || '';
             const tierSeg = /^[a-z][a-z0-9_-]{1,23}$/.test(rawTier) ? ('/' + rawTier) : '';
             const pathname = globalThis.location?.pathname || '';
@@ -67,12 +70,8 @@
                 : (`/api/v1${tierSeg}/user/locale`);
             const response = await globalThis.AmmonlyApiClient.raw(endpoint, {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json',
-                    'X-CSRF-Token': csrfToken
-                },
-                body: JSON.stringify({ locale: locale })
+                headers: { 'Accept': 'application/json' },
+                body: { locale: locale },
             });
 
             if (response.ok) {

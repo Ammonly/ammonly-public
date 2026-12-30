@@ -8,14 +8,13 @@ namespace App\Core\RecordView\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use PDO;
+use App\Core\Engine\Application\Service\{PolymorphicRelationManager, RecordEmailAccessPolicy};
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Application\Service\PolymorphicRelationManager;
-use App\Core\Engine\Application\Service\RecordEmailAccessPolicy;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use PDO;
 
 /**
  * Hydrates `emails` (with shared-mailbox `RecordEmailAccessPolicy`) and `comments` (direct notes,

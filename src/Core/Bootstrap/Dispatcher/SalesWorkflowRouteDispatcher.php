@@ -26,7 +26,7 @@ use Psr\Http\Server\RequestHandlerInterface;
 final readonly class SalesWorkflowRouteDispatcher implements TierRestrictedRouteDispatcherInterface
 {
     private const string PATTERN_HTMX_INQUIRY = '#^/htmx/inquiries/(\d+)/(thread|reply|faq-toggle)$#';
-    private const string PATTERN_HTMX_KSEF_MODAL = '#^/htmx/ksef/(sync-modal|qr-modal)$#';
+    private const string PATTERN_HTMX_KSEF_MODAL = '#^/htmx/ksef/(sync-modal|qr-modal|cost-import-modal)$#';
     private const string PATTERN_WEB_INQUIRY_CONV = '#^/inquiries/(\d+)/convert-to-opportunity$#';
     private const string PATTERN_WEB_CART_CONV =
         '#^/carts/(\d+)/convert/(opportunity|opportunities|quote|quotes|order|orders)$#';
@@ -173,9 +173,11 @@ final readonly class SalesWorkflowRouteDispatcher implements TierRestrictedRoute
 
             public function handle(ServerRequestInterface $req): ResponseInterface
             {
-                return $this->modalAction === 'qr-modal'
-                    ? $this->ctrl->qrScannerModal($req)
-                    : $this->ctrl->syncModal($req);
+                return match ($this->modalAction) {
+                    'qr-modal'          => $this->ctrl->qrScannerModal($req),
+                    'cost-import-modal' => $this->ctrl->costInvoiceImportModal($req),
+                    default             => $this->ctrl->syncModal($req),
+                };
             }
         };
 

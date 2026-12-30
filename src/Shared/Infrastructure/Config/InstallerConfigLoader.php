@@ -14,6 +14,7 @@ use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Shared\Infrastructure\Security\TrustedDomainService;
+use PDO;
 
 /**
  * Aggregates database, domain, and bootstrap integration settings from
@@ -111,6 +112,28 @@ final class InstallerConfigLoader implements ResettableCacheInterface
         $resolved['table_prefix'] = $tier->prefix();
 
         return $resolved;
+    }
+
+    /**
+     * Opens a configured MySQL/MariaDB PDO connection from an `InstallerConfigLoader` DB array.
+     *
+     * @param array<string, mixed> $dbConfig
+     */
+    public static function connectPdo(array $dbConfig): PDO
+    {
+        $host = (string) ($dbConfig['host'] ?? '127.0.0.1');
+        $port = (int) ($dbConfig['port'] ?? 3306);
+        $dbname = (string) ($dbConfig['dbname'] ?? $dbConfig['database'] ?? 'ammonly_dev');
+        $user = (string) ($dbConfig['username'] ?? 'root');
+        $pass = (string) ($dbConfig['password'] ?? '');
+        $charset = (string) ($dbConfig['charset'] ?? 'utf8mb4');
+
+        return new PDO(
+            "mysql:host={$host};port={$port};dbname={$dbname};charset={$charset}",
+            $user,
+            $pass,
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]
+        );
     }
 
     /**

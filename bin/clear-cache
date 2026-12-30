@@ -101,15 +101,7 @@ if ($isUserPrefs) {
 
         foreach ($tiers as $tier) {
             $dbParams = InstallerConfigLoader::resolveTierDbConfig($tier, $fullConfig);
-            $host = (string) ($dbParams['host'] ?? '127.0.0.1');
-            $port = (int) ($dbParams['port'] ?? 3306);
-            $dbname = (string) ($dbParams['dbname'] ?? $dbParams['database'] ?? 'ammonly_dev');
-            $user = (string) ($dbParams['username'] ?? 'root');
-            $pass = (string) ($dbParams['password'] ?? '');
-            $charset = (string) ($dbParams['charset'] ?? 'utf8mb4');
-
-            $dsn = "mysql:host={$host};port={$port};dbname={$dbname};charset={$charset}";
-            $pdo = new PDO($dsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+            $pdo = InstallerConfigLoader::connectPdo($dbParams);
             $tbl = $tier->prefix() . 'core_user_preference_records';
             try {
                 $stmt = $pdo->prepare(

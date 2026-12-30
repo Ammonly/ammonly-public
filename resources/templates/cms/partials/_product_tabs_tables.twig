@@ -39,8 +39,11 @@
                 </td>
             </tr>
             {% for attr in product_attributes|default([]) %}
+                {% set attr_key = 'attr_' ~ (attr.code|default(attr.name|default(''))) %}
+                {% set attr_tr = attr_key|trans('cms') %}
+                {% set attr_lbl = attr_tr != attr_key ? attr_tr : attr.name %}
                 <tr>
-                    <th class="pdp-spec-col">{{ attr.name|e('html') }}:</th>
+                    <th class="pdp-spec-col">{{ attr_lbl|e('html') }}:</th>
                     <td>{{ attr.value|e('html') }}</td>
                 </tr>
             {% endfor %}

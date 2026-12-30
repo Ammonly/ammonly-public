@@ -223,7 +223,7 @@ final readonly class DocumentUploadService
 
             $this->versioningService->createInitialVersion($docId, [
                 'document_name'   => $cleanName,
-                'document_type'   => 'file',
+                'document_type'   => 'internal',
                 'document_status' => 'draft',
                 'extension'       => $ext,
                 'current_version' => '1.0',

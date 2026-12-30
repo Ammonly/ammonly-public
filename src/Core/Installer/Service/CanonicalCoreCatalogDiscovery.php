@@ -10,9 +10,9 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Module\Application\Service\ModuleAutoRegistrar;
 use App\Core\Tier\Domain\Service\TierRegistry;
-use App\Core\Updater\Service\{
-    DeclarativeSchemaSynchronizer, MultiTierSchemaExpansionHelper, SqlTableDefinitionParser,
-};
+use App\Core\Updater\Service\DeclarativeSchemaSynchronizer;
+use App\Core\Updater\Service\MultiTierSchemaExpansionHelper;
+use App\Core\Updater\Service\SqlTableDefinitionParser;
 use PDO;
 
 /**

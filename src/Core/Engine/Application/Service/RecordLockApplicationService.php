@@ -17,7 +17,9 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\EngineRecordCompanionStateRepositoryInterface;
 use App\Core\Engine\Infrastructure\Repository\SqlEngineRecordCompanionStateRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\Tier\{Application\Policy\TierAccessPolicy, Domain\Model\AppTier, Domain\Service\TierRegistry};
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Shared\Utils\JsonArrayHelper;
 use PDO;
 

@@ -8,27 +8,22 @@ namespace App\Modules\Workspace\Start\Users\Presentation\Api;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Security\Mfa\{MfaTicketIssuerInterface, MfaTicketService};
+use App\Core\Security\StepUp\{ReAuthenticationService, ReAuthenticationServiceInterface};
+use App\Modules\Workspace\Start\Users\Application\Service\{
+    UserIdentityAccountService, WebAuthnCredentialManagementService
+};
+use App\Modules\Workspace\Start\Users\Domain\Model\{AuthAttemptLog, AuthFailureReason, User};
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 use App\Core\Security\Csrf\YiiSessionCsrfTokenManager;
-use App\Core\Security\Mfa\MfaTicketIssuerInterface;
-use App\Core\Security\Mfa\MfaTicketService;
 use App\Core\Security\Mfa\WebAuthn\WebAuthnCeremonyServiceInterface;
-use App\Core\Security\StepUp\ReAuthenticationService;
-use App\Core\Security\StepUp\ReAuthenticationServiceInterface;
 use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Panel\Security\AccountLockouts\Application\Service\AccountLockoutManager;
 use App\Modules\Workspace\Start\Users\Application\DTO\WebAuthnAuthVerifyDto;
-use App\Modules\Workspace\Start\Users\Application\Service\UserIdentityAccountService;
-use App\Modules\Workspace\Start\Users\Application\Service\WebAuthnCredentialManagementService;
-use App\Modules\Workspace\Start\Users\Domain\Model\AuthAttemptLog;
-use App\Modules\Workspace\Start\Users\Domain\Model\AuthFailureReason;
-use App\Modules\Workspace\Start\Users\Domain\Model\User;
 use App\Modules\Workspace\Start\Users\Domain\Repository\UserRepositoryInterface;
 use App\Modules\Workspace\Start\Users\Presentation\Web\Identity;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Session\SessionInterface;
 use Yiisoft\User\CurrentUser;
 

@@ -10,14 +10,14 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Domain\Model\TierCompiledManifest;
 use App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator;
-use App\Core\Engine\{
-    Application\Security\PermissionContextFactory,
-    Application\Security\PermissionGuard,
-    Domain\Model\PermissionContext
-};
+use App\Core\Engine\Application\Security\PermissionContextFactory;
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\Cryptography\AppSecretKeyResolver;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
-use App\Core\Tier\{Domain\Model\AppTier, Domain\Model\TierDescriptor, Domain\Service\TierRegistry};
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Model\TierDescriptor;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Shared\Infrastructure\{Config\ApiAuthConfigLoader, Http\ApiJsonResponder};
 use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 

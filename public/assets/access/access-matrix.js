@@ -79,7 +79,7 @@
                 updateKpiCounters();
                 syncColumnHeaderRadios();
             } else {
-                showToast(data.error || "Error saving access level", "danger");
+                showToast(globalThis.AmmonlyApiClient.extractError(data, "Error saving access level"), "danger");
             }
         } catch (err) {
             console.error("Tier radio save error:", err);
@@ -299,7 +299,7 @@
             });
             const data = await res.json();
             if (!data.success) {
-                showToast(data.error || "Error during bulk save", "danger");
+                showToast(globalThis.AmmonlyApiClient.extractError(data, "Error during bulk save"), "danger");
             }
         } catch (err) {
             console.error("Bulk level save error:", err);
@@ -342,7 +342,10 @@
                 if (data.success) {
                     showToast(data.message || "Permissions recalculated successfully!", "success");
                 } else {
-                    showToast(data.error || "Error recalculating permissions.", "danger");
+                    showToast(
+                        globalThis.AmmonlyApiClient.extractError(data, "Error recalculating permissions."),
+                        "danger"
+                    );
                 }
             } catch (err) {
                 console.error("Recompile permissions error:", err);

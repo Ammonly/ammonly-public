@@ -8,11 +8,14 @@ namespace App\Core\Sync\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Client\TierApiClientInterface;
 use App\Core\Sync\Domain\Repository\CmsOrderSyncRepositoryInterface;
 use App\Core\Sync\Domain\Repository\SyncAuditRepositoryInterface;
 use App\Core\Sync\Domain\Repository\SyncIdentityMapRepositoryInterface;
 use App\Core\Sync\Domain\Service\CmsOrderWorkspacePayloadBuilder;
 use App\Core\Sync\Domain\Service\CmsOrderStatusSyncMapper;
+use App\Core\Sync\Infrastructure\Client\CommercePeerHttpGateway;
+use App\Core\Sync\Infrastructure\Repository\HttpCmsOrderSyncRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlCmsCustomerSyncHelper;
 use App\Core\Sync\Infrastructure\Repository\SqlCmsOrderSyncRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlSyncAuditRepository;
@@ -52,14 +55,24 @@ final readonly class CmsOrderWorkspaceSyncService
         );
     }
 
-    public static function createFromPdo(PDO $pdo): self
-    {
-                $helper = new SqlCmsCustomerSyncHelper($pdo, null);
+    public static function createFromPdo(
+        PDO $pdo,
+        ?TierApiClientInterface $systemApiClient = null,
+        ?string $basePath = null,
+        ?SyncIdentityMapRepositoryInterface $identityMap = null,
+        ?SyncAuditRepositoryInterface $auditRepository = null,
+    ): self {
+        $helper = new SqlCmsCustomerSyncHelper($pdo, null);
+        $sqlRepo = new SqlCmsOrderSyncRepository($pdo, $helper);
+        [, $wsClient, $cmsClient] = CommercePeerHttpGateway::resolvePanelClients($pdo, $systemApiClient, $basePath);
+        $repo = ($wsClient !== null || $cmsClient !== null)
+            ? new HttpCmsOrderSyncRepository($sqlRepo, $wsClient, $cmsClient)
+            : $sqlRepo;
 
         return new self(
-            new SqlCmsOrderSyncRepository($pdo, $helper),
-            new SqlSyncIdentityMapRepository($pdo),
-            new SqlSyncAuditRepository($pdo),
+            $repo,
+            $identityMap ?? new SqlSyncIdentityMapRepository($pdo),
+            $auditRepository ?? new SqlSyncAuditRepository($pdo),
             null,
             null,
             new SyncOwnershipResolverService($pdo)

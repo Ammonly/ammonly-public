@@ -9,14 +9,12 @@ namespace App\Core\ModuleBuilder\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\ModuleBuilder\Domain\Exception\ModuleBuilderException;
-use App\Core\ModuleBuilder\Domain\Model\{
-    ModuleBasicInfoDto,
-    ModuleDefinitionDto,
-    ModuleFieldDto,
-    ModuleFilterDto,
-    ModuleRelationDto,
-    ModuleSectionDto,
-};
+use App\Core\ModuleBuilder\Domain\Model\ModuleBasicInfoDto;
+use App\Core\ModuleBuilder\Domain\Model\ModuleDefinitionDto;
+use App\Core\ModuleBuilder\Domain\Model\ModuleFieldDto;
+use App\Core\ModuleBuilder\Domain\Model\ModuleFilterDto;
+use App\Core\ModuleBuilder\Domain\Model\ModuleRelationDto;
+use App\Core\ModuleBuilder\Domain\Model\ModuleSectionDto;
 use App\Core\ModuleBuilder\Domain\Repository\ModuleBuilderCatalogRepositoryInterface;
 use App\Core\ModuleBuilder\Infrastructure\Repository\SqlModuleBuilderCatalogRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;

@@ -8,25 +8,19 @@ namespace App\Core\Security\Sso\Application;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use UnexpectedValueException;
 use App\Core\Security\Http\SafeRedirectPathNormalizer;
 use App\Core\Security\Mfa\MfaTicketIssuerInterface;
-use App\Core\Security\Sso\Domain\Model\FederatedIdentityClaims;
-use App\Core\Security\Sso\Domain\Model\SsoProtocol;
-use App\Core\Security\Sso\Domain\Model\SsoProviderConfig;
-use App\Core\Security\Sso\Domain\Repository\FederatedIdentityRepositoryInterface;
-use App\Core\Security\Sso\Domain\Repository\SsoProviderRepositoryInterface;
+use App\Core\Security\Sso\Domain\Model\{FederatedIdentityClaims, SsoProtocol, SsoProviderConfig};
+use App\Core\Security\Sso\Domain\Repository\{FederatedIdentityRepositoryInterface, SsoProviderRepositoryInterface};
 use App\Core\Security\Sso\Oidc\OidcAuthenticationService;
-use App\Core\Security\Sso\Saml\SamlAssertionValidator;
-use App\Core\Security\Sso\Saml\SamlAuthnRequestBuilder;
-use App\Core\Security\Sso\Saml\SamlMetadataBuilder;
-use App\Core\Security\Sso\Saml\SamlSingleLogoutService;
+use App\Core\Security\Sso\Saml\{
+    SamlAssertionValidator, SamlAuthnRequestBuilder, SamlMetadataBuilder, SamlSingleLogoutService
+};
 use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Workspace\Start\Users\Domain\Model\AuthAttemptLog;
-use App\Modules\Workspace\Start\Users\Domain\Model\AuthFailureReason;
-use App\Modules\Workspace\Start\Users\Domain\Model\User;
+use App\Modules\Workspace\Start\Users\Domain\Model\{AuthAttemptLog, AuthFailureReason, User};
 use App\Modules\Workspace\Start\Users\Domain\Repository\UserRepositoryInterface;
-use UnexpectedValueException;
 
 /**
  * High-level application orchestrator for multi-tier OIDC 1.0 and SAML 2.0 ceremonies,

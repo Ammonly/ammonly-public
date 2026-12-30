@@ -74,7 +74,8 @@ VALUES
  NULL, NULL, NULL, NULL, 'preset', NULL, NULL, 1, 1, 1),
 (1083, 'provider_key', 'rvw.provider_key', 'Workspace Provider Key', 1001, 1, 1, 0, 0, 0, 0, 80, 108302, NULL,
  NULL, NULL, NULL, NULL, NULL, 'workflow_configuration',
- 'Registered workspace providers: embedded_kanban, embedded_calendar, workflow_configuration', 1, 1, 1),
+ 'Registered workspace providers: embedded_kanban, embedded_calendar, workflow_configuration, access_configuration',
+ 1, 1, 1),
 (1083, 'template_path', 'rvw.template_path', 'Custom Template Path', 1001, 1, 1, 0, 0, 0, 0, 85, 108302, NULL,
  NULL, NULL, NULL, NULL, NULL, 'record_views/custom_workspace.html.twig',
  'Optional custom Twig template path override when view_kind is custom', 1, 1, 1),
@@ -216,7 +217,13 @@ VALUES
 (28, 'CRT_360_SUMMARY', 'carts', 'summary_360', '360° View', 'bi bi-bullseye',
  'custom', 'record_360_workspace',
  '{"status_field":"cart_status","amount_field":"grand_total"}',
- 1, 5, 'Unified 360-degree shopping cart workspace with line items, conversions, and timeline', 1, 1, 1)
+ 1, 5, 'Unified 360-degree shopping cart workspace with line items, conversions, and timeline', 1, 1, 1),
+(29, 'ACC_CONFIGURATION', 'system_access', 'configuration', 'Data Access Management', 'bi bi-shield-lock-fill',
+ 'custom', 'access_configuration', NULL, 1, 10,
+ 'Dedicated module access level matrix and declarative record sharing rules console', 1, 1, 1),
+(30, 'ACC_RECORD_DETAILS', 'system_access', 'details', 'Record Details', 'bi bi-card-list',
+ 'preset', NULL, '{}', 0, 20,
+ 'Standard access definition record metadata and ownership details', 1, 1, 1)
 ON DUPLICATE KEY UPDATE
  `slug` = VALUES(`slug`),
  `label` = VALUES(`label`),

@@ -123,7 +123,8 @@ final readonly class ApiControlPlaneServiceFactory
             new LocalTierSyncOutboxInboxService($pdo, $crud),
             null,
             new \App\Core\Sync\Application\Service\PanelMailServerSyncService($pdo),
-            new \App\Core\Sync\Application\Service\NewsletterSystemSyncEndpointService($pdo)
+            new \App\Core\Sync\Application\Service\NewsletterSystemSyncEndpointService($pdo),
+            new \App\Core\Sync\Application\Service\CommerceSystemSyncEndpointService($pdo)
         );
     }
 

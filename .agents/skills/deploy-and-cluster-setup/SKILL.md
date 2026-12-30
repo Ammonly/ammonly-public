@@ -78,10 +78,10 @@ php bin/yii cluster:status
 # Apply an official Ed25519-signed universal Ammonly release archive (auto-detected by ./install.sh or system:update,
 # or upload the same ammonly-vX.Y.Z.zip via /panel/system/updates; upgrade sequentially from baseline >= 0.1.0 —
 # 0.0.x previews require a clean fresh installation of 0.1.0):
-sudo AMMONLY_DB_ADMIN_PASS="YourSchemaAdminPass!" ./install.sh ammonly-v0.1.0.zip --force
+sudo AMMONLY_DB_ADMIN_PASS="YourSchemaAdminPass!" ./install.sh ammonly-v0.1.1.zip --force
 # or via `bin/yii` (also works after `post-install-cleanup.php` removes `install.sh` and `bin/install`):
-php bin/yii system:update ammonly-v0.1.0.zip --force
-php bin/yii system:update ammonly-v0.1.0.zip --profile=panel --force
+php bin/yii system:update ammonly-v0.1.1.zip --force
+php bin/yii system:update ammonly-v0.1.1.zip --profile=panel --force
 ```
 During updates, `ZipSecurityGuard` and `FileOperationsService` automatically protect `config/settings/*.php`,
 `config/updater/keyring.json`, `storage/*`, and permanent client extensions (`extensions/custom/*`,

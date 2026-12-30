@@ -8,7 +8,8 @@ namespace App\Core\Installer\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Module\Application\Service\{ModuleAutoRegistrar, ModuleManifestLoader};
+use App\Core\Module\Application\Service\ModuleAutoRegistrar;
+use App\Core\Module\Application\Service\ModuleManifestLoader;
 use App\Core\Module\Domain\Contract\CrudModuleManifestInterface;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;

@@ -9,11 +9,12 @@ namespace App\Core\RecordWidget\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Engine\Application\Persistence\{CoOwnerSnapshotColumn, RecordSecurityRowReader};
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Service\RecordEmailAccessPolicy;
-use App\Core\Engine\{
-    Application\Security\PermissionGuard, Domain\Model\PermissionContext, Infrastructure\Schema\SqlTableSchemaHelper
-};
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\RecordWidget\Domain\Repository\RecordTimelineQueryRepositoryInterface;
 use App\Core\RecordWidget\Infrastructure\Repository\SqlRecordTimelineQueryRepository;
 use PDO;
@@ -32,6 +33,7 @@ final readonly class RecordTimelineSourceLoader
     private RecordTimelineSecurityFilter $securityFilter;
     private RecordTimelineEntryFormatter $formatter;
     private RecordTimelineAuditLoader $auditLoader;
+    private TimelinePicklistIconResolver $iconResolver;
 
     public function __construct(
         PDO|RecordTimelineQueryRepositoryInterface|null $pdo = null,
@@ -39,6 +41,7 @@ final readonly class RecordTimelineSourceLoader
         ?RecordTimelineEntryFormatter $formatter = null,
         ?RecordTimelineAuditLoader $auditLoader = null,
         ?RecordTimelineQueryRepositoryInterface $queryRepository = null,
+        ?TimelinePicklistIconResolver $iconResolver = null,
     ) {
         $this->pdo = $pdo instanceof PDO ? $pdo : null;
         $this->queryRepository = $queryRepository ?? (
@@ -52,6 +55,7 @@ final readonly class RecordTimelineSourceLoader
             $this->formatter,
             queryRepository: $this->queryRepository
         );
+        $this->iconResolver = $iconResolver ?? new TimelinePicklistIconResolver();
     }
 
     /** @return list<array<string, mixed>> */
@@ -126,11 +130,18 @@ final readonly class RecordTimelineSourceLoader
         );
         $canDesc = $guard->canField($context, self::MOD_CALENDAR, 'description', 'read');
         $canLoc = $guard->canField($context, self::MOD_CALENDAR, 'location', 'read');
+        $canType = $guard->canField($context, self::MOD_CALENDAR, 'event_type', 'read');
+        $iconMap = $this->iconResolver->resolveFieldIconMap(
+            $this->pdo, $prefix, self::MOD_CALENDAR, 'event_type', $context, $guard
+        );
         $canActEdit = $guard->canAction($context, 'edit', self::MOD_CALENDAR);
+        $hidden = array_filter(['description' => !$canDesc, 'location' => !$canLoc, 'event_type' => !$canType]);
 
         return array_map(fn(array $r): array => $this->formatter->formatCalendar(
-            array_diff_key($r, array_filter(['description' => !$canDesc, 'location' => !$canLoc]))
-            + ['_can_edit_entry' => $this->canMutateRow($r, self::MOD_CALENDAR, $canActEdit, $context, $guard)]
+            array_diff_key($r, $hidden) + [
+                '_can_edit_entry' => $this->canMutateRow($r, self::MOD_CALENDAR, $canActEdit, $context, $guard),
+                '_type_icon'      => $iconMap[strtolower(trim((string) ($r['event_type'] ?? '')))] ?? '',
+            ]
         ), $rows);
     }
 
@@ -203,10 +214,17 @@ final readonly class RecordTimelineSourceLoader
              . " WHERE ({$matchClause}) AND `special_access` = 1{$scopeSql} "
              . 'ORDER BY `id` DESC LIMIT 60';
         $canBody = $guard->canField($context, self::MOD_EMAILS, 'body_html', 'read');
-        $hideBody = $canBody ? [] : ['body_html' => true, 'body_text' => true];
+        $canDir = $guard->canField($context, self::MOD_EMAILS, 'direction', 'read');
+        $iconMap = $this->iconResolver->resolveFieldIconMap(
+            $this->pdo, $prefix, self::MOD_EMAILS, 'direction', $context, $guard
+        );
+        $hideCols = array_filter(['body_html' => !$canBody, 'body_text' => !$canBody, 'direction' => !$canDir]);
 
         return array_map(
-            fn(array $r): array => $this->formatter->formatEmail(array_diff_key($r, $hideBody)),
+            fn(array $r): array => $this->formatter->formatEmail(
+                array_diff_key($r, $hideCols)
+                + ['_type_icon' => $iconMap[strtolower(trim((string) ($r['direction'] ?? '')))] ?? '']
+            ),
             $this->safeFetchAll($sql, $params)
         );
     }
@@ -234,8 +252,9 @@ final readonly class RecordTimelineSourceLoader
         }
 
         $optCols = [
-            'document_type', 'document_status', 'current_version', 'extension', 'expiry_date', 'description',
-            'created_by', 'owner', 'updated_at', ...$this->securityColumnsExcept(['created_by', 'owner']),
+            'document_type', 'document_status', 'current_version', 'extension', 'link_url', 'expiry_date',
+            'description', 'created_by', 'owner', 'updated_at',
+            ...$this->securityColumnsExcept(['created_by', 'owner']),
         ];
         $extra = $this->buildOptionalSelectList($cols, array_values(array_unique($optCols)), $table);
         $sql = 'SELECT `id`, `document_name`, `created_at`' . $extra . ' '
@@ -246,13 +265,20 @@ final readonly class RecordTimelineSourceLoader
             $this->safeFetchAll($sql, $params), self::MOD_DOCUMENTS, $context, $guard
         );
         $canDesc = $guard->canField($context, self::MOD_DOCUMENTS, 'description', 'read');
-        $hideDesc = $canDesc ? [] : ['description' => true];
+        $canLink = $guard->canField($context, self::MOD_DOCUMENTS, 'link_url', 'read');
+        $canType = $guard->canField($context, self::MOD_DOCUMENTS, 'document_type', 'read');
+        $iconMap = $this->iconResolver->resolveFieldIconMap(
+            $this->pdo, $prefix, self::MOD_DOCUMENTS, 'document_type', $context, $guard
+        );
+        $hideCols = array_filter(['description' => !$canDesc, 'link_url' => !$canLink, 'document_type' => !$canType]);
         $canActEdit = $guard->canAction($context, 'edit', self::MOD_DOCUMENTS);
 
         return array_map(
             fn(array $r): array => $this->formatter->formatDocument(
-                array_diff_key($r, $hideDesc)
-                + ['_can_edit_entry' => $this->canMutateRow($r, self::MOD_DOCUMENTS, $canActEdit, $context, $guard)]
+                array_diff_key($r, $hideCols) + [
+                    '_can_edit_entry' => $this->canMutateRow($r, self::MOD_DOCUMENTS, $canActEdit, $context, $guard),
+                    '_type_icon'      => $iconMap[strtolower(trim((string) ($r['document_type'] ?? '')))] ?? '',
+                ]
             ),
             $rows
         );

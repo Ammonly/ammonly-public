@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS `t1_core_layout_widgets` (
     `chrome` VARCHAR(32) NOT NULL DEFAULT 'inherited'
         COMMENT 'inherited, none, noCard, card, html5, bordered, hero, well',
     `css_classes` VARCHAR(255) DEFAULT NULL,
-    `block_class` VARCHAR(255) NOT NULL DEFAULT 'App\\Core\\Layout\\Domain\\Block\\CustomHtmlWidgetBlock',
+    `block_class` VARCHAR(255) NOT NULL
+        DEFAULT 'App\\Plugins\\Content\\CustomHtml\\Presentation\\Block\\CustomHtmlWidgetBlock',
     `content_html` LONGTEXT DEFAULT NULL,
     `params_json` LONGTEXT DEFAULT NULL,
     `config_json` LONGTEXT DEFAULT NULL,

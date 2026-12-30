@@ -1,0 +1,14 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+<form action="{{ action_url }}" method="GET" class="cms-plugin-search d-flex" role="search">
+    <div class="{{ group_class }}">
+        <span class="input-group-text shop-input-addon">
+            <i class="bi bi-search" aria-hidden="true"></i>
+        </span>
+        <input type="search"
+               name="q"
+               value="{{ query }}"
+               class="form-control shop-input"
+               placeholder="{{ placeholder }}"
+               aria-label="{{ placeholder }}">
+    </div>
+</form>

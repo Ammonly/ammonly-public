@@ -9,6 +9,7 @@ namespace App\Core\Security\Tier\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 
 /**
@@ -63,7 +64,7 @@ final readonly class TierOriginIsolationPolicyEvaluator
         $routing = strtolower(trim((string) ($topology['routing'] ?? 'subdomains')));
         $rawTiers = is_array($topology['enabled_tiers'] ?? null)
             ? $topology['enabled_tiers']
-            : ['panel', 'workspace', 'cms'];
+            : TierRegistry::names();
         $tiers = array_values(array_unique(array_map(
             static fn(mixed $t): string => strtolower(trim((string) $t)),
             $rawTiers

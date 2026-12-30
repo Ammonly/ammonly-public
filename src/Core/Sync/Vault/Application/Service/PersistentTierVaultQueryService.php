@@ -53,7 +53,8 @@ final readonly class PersistentTierVaultQueryService
             $dto->actorEmail,
             $dto->sourceActorId,
             $dto->perModuleLimit,
-            $modules
+            $modules,
+            $dto->offset
         );
 
         return [

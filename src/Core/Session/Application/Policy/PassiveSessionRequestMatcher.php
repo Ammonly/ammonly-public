@@ -95,8 +95,9 @@ final readonly class PassiveSessionRequestMatcher
         $forceVal = strtolower(trim(is_scalar($queryParams['force'] ?? null) ? (string) $queryParams['force'] : ''));
         $isBackgroundMailPoll = $cleanPath === self::MAIL_CHECK_NEW_PATH
             && !in_array($forceVal, ['1', 'true'], true);
+        $isWorkflowStatusPoll = preg_match('#^/api/v1/workflows/\d+/status$#', $cleanPath) === 1;
 
-        return in_array($cleanPath, self::PASSIVE_GET_PATHS, true) || $isBackgroundMailPoll;
+        return in_array($cleanPath, self::PASSIVE_GET_PATHS, true) || $isBackgroundMailPoll || $isWorkflowStatusPoll;
     }
 
     private static function normalizeApiPath(string $rawPath): string

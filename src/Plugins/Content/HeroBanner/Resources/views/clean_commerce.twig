@@ -1,0 +1,112 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% set prod_name = slide.prod_name|default('') %}
+{% set prod_img = slide.prod_img|default('') %}
+{% set net_val = slide.net_str|default('') %}
+{% set gross_val = slide.gross_str|default('') %}
+{% set display_price = gross_val != '' ? gross_val : net_val %}
+{% set display_tax_lbl = slide.gross_tax_label|default('') != ''
+    ? slide.gross_tax_label
+    : slide.tax_label|default('') %}
+<section class="ammonly-hero shop-hero-clean"
+         id="{{ hero_id|default('ammonlyHero') }}"
+         data-hero-variant="{{ variant_attr|default('clean_commerce') }}">
+    {% if slide.video_url|default('') != '' %}
+        <div class="shop-hero-video-wrap" aria-hidden="true">
+            <video class="shop-hero-video" autoplay muted playsinline loop data-hero-video>
+                <source src="{{ slide.video_url }}">
+            </video>
+        </div>
+    {% endif %}
+    <div class="hero-container">
+        <div class="hero-content">
+            {% if slide.badge_lead|default('') != '' or slide.badge_tag|default('') != '' %}
+                <div class="hero-badge">
+                    <span class="status-dot"></span>
+                    <span class="badge-text">{{ slide.badge_lead|default('') }}</span>
+                    {% if slide.badge_tag|default('') != '' %}
+                        <span class="badge-tag">{{ slide.badge_tag }}</span>
+                    {% endif %}
+                </div>
+            {% endif %}
+            {% if slide.countdown_until|default('') != '' %}
+                <div class="shop-hero-countdown" data-countdown-until="{{ slide.countdown_until }}">
+                    <span class="shop-hero-countdown__timer tabular-nums" data-countdown-display>--:--:--</span>
+                </div>
+            {% endif %}
+            <h1 class="hero-title">
+                {{- slide.title_lead|default('') }}
+                <span class="shop-hero-accent">{{ slide.title_accent|default('') }}</span>
+            </h1>
+            <p class="hero-subtitle">{{ slide.subtitle|default('') }}</p>
+            <div class="hero-actions">
+                {% if slide.primary_label|default('') != '' %}
+                    <a href="{{ slide.primary_url|default('#') }}" class="shop-btn shop-btn--primary shop-btn--lg">
+                        <span>{{ slide.primary_label }}</span>
+                    </a>
+                {% endif %}
+                {% if slide.secondary_label|default('') != '' %}
+                    <a href="{{ slide.secondary_url|default('#') }}" class="shop-btn shop-btn--secondary shop-btn--lg">
+                        <span>{{ slide.secondary_label }}</span>
+                    </a>
+                {% endif %}
+            </div>
+            {% if slide.metrics|default([]) is iterable and slide.metrics|default([]) is not empty %}
+                {% set valid_metrics = [] %}
+                {% for m in slide.metrics %}
+                    {% if m is iterable and m.value|default('') != '' and m.label|default('') != '' %}
+                        {% set valid_metrics = valid_metrics|merge([m]) %}
+                    {% endif %}
+                {% endfor %}
+                {% if valid_metrics is not empty %}
+                    <div class="hero-metrics">
+                        {% for m in valid_metrics %}
+                            {% if not loop.first %}<div class="metric-divider"></div>{% endif %}
+                            <div class="metric-item">
+                                <strong class="tabular-nums">{{ m.value }}</strong>
+                                <span>{{ m.label }}</span>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endif %}
+        </div>
+        {% if prod_name != '' or prod_img != '' %}
+            <div class="hero-visual-stage" id="heroStage">
+                <article class="shop-hero-showcase-card">
+                    {% if prod_img != '' %}
+                        <div class="showcase-image-wrapper">
+                            <img src="{{ prod_img }}"
+                                 alt="{{ prod_name }}"
+                                 width="800"
+                                 height="600"
+                                 class="showcase-img">
+                        </div>
+                    {% endif %}
+                    <div class="showcase-body">
+                        <h3 class="showcase-title">{{ prod_name }}</h3>
+                        {% if display_price != '' %}
+                            <div class="showcase-footer">
+                                <div class="price-block">
+                                    <span class="price-value tabular-nums"
+                                          id="showcasePrice"
+                                          data-net="{{ net_val }}"
+                                          data-gross="{{ gross_val }}">{{ display_price }}</span>
+                                    <span class="price-label" id="showcaseTaxLabel">{{ display_tax_lbl }}</span>
+                                </div>
+                            </div>
+                        {% endif %}
+                        {% if slide.suppliers_summary|default('') != '' %}
+                            <div class="showcase-partner-strip">
+                                <span>{{ slide.partner_title|default('') }}: {{ slide.suppliers_summary }}</span>
+                            </div>
+                        {% endif %}
+                    </div>
+                </article>
+            </div>
+        {% elseif slide.suppliers_summary|default('') != '' %}
+            <div class="showcase-partner-strip">
+                <span>{{ slide.partner_title|default('') }}: {{ slide.suppliers_summary }}</span>
+            </div>
+        {% endif %}
+    </div>
+</section>

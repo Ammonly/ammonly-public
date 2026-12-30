@@ -8,10 +8,10 @@ namespace App\Modules\Workspace\Desk\Emails\Infrastructure\Protocol\Sieve;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Security\Http\SsrfGuard;
-use App\Modules\Workspace\Desk\Emails\Domain\Exception\WebmailProtocolException;
 use Exception;
 use InvalidArgumentException;
+use App\Core\Security\Http\SsrfGuard;
+use App\Modules\Workspace\Desk\Emails\Domain\Exception\WebmailProtocolException;
 
 /**
  * Native RFC 5804 ManageSieve Stream Client (TCP 4190).

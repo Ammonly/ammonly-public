@@ -8,11 +8,11 @@ namespace App\Modules\Workspace\Accounting\Invoices\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use PDO;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Workspace\Accounting\Invoices\Domain\Repository\InvoicePersistenceRepositoryInterface;
-use PDO;
 
 /**
  * Parameterized PDO implementation of InvoicePersistenceRepositoryInterface.

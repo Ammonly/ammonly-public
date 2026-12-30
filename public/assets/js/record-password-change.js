@@ -23,6 +23,7 @@
         passwordSuccess: "Password was successfully updated.",
         passwordError: "Failed to update password.",
         connectionError: "Server connection error. Please try again.",
+        sessionExpired: "Your session has expired. Please log in again.",
         strengthNone: "Strength: None",
         strengthWeak: "Strength: Weak",
         strengthFair: "Strength: Fair",
@@ -164,6 +165,29 @@
         if (modalEl && globalThis.bootstrap?.Modal) globalThis.bootstrap.Modal.getInstance(modalEl)?.hide();
     }
 
+    function handleRecordPasswordApiError(err, alertBox) {
+        if (err?.status === 401) {
+            globalThis.AmmonlyUtils?.markSessionExpired?.();
+            showAlert(alertBox, t("sessionExpired"), "danger");
+            const loginUrl = globalThis.AmmonlyUtils?.prefixPath?.("/login") || "/login";
+            setTimeout(() => {
+                globalThis.AmmonlySafeRedirector?.safeRedirect?.(loginUrl, "/login");
+            }, 900);
+            return;
+        }
+        if (typeof err?.status === "number" && err.status >= 400) {
+            showAlert(alertBox, err.message || t("passwordError"), "danger");
+            if (err.data?.compromised) {
+                const passInput = document.getElementById("input-record-new-password");
+                passInput?.classList?.add("is-invalid");
+                passInput?.focus?.();
+            }
+            return;
+        }
+        console.error("Record password change API error:", err);
+        showAlert(alertBox, t("connectionError"), "danger");
+    }
+
     /** Dispatches administrative password change to REST API. */
     async function submitPasswordApi(opts) {
         const { moduleName, recordId, currentPass, newPass, confirmPass, alertBox, submitBtn, form } = opts;
@@ -172,36 +196,22 @@
             `${encodeURIComponent(moduleName)}/${encodeURIComponent(recordId)}/change-password`
         );
         try {
-            const response = await globalThis.AmmonlyApiClient.raw(endpoint, {
-                method: "POST",
-                body: {
-                    current_password: currentPass, new_password: newPass, confirm_password: confirmPass,
-                },
+            const data = await globalThis.AmmonlyApiClient.post(endpoint, {
+                current_password: currentPass, new_password: newPass, confirm_password: confirmPass,
             });
-            const data = await response.json();
-            if (!response.ok) {
-                showAlert(alertBox, data.error || data.message || t("passwordError"), "danger");
-                if (data.compromised) {
-                    const passInput = document.getElementById("input-record-new-password");
-                    if (passInput) { passInput.classList.add("is-invalid"); passInput.focus?.(); }
-                }
-                return;
-            }
-            showAlert(alertBox, data.message || t("passwordSuccess"), "success");
+            const msg = data?.message || t("passwordSuccess");
+            showAlert(alertBox, msg, "success");
             form?.reset?.();
             updateStrengthMeter("");
             updateConfirmationMatch();
-            if (globalThis.AmmToast && typeof globalThis.AmmToast.success === "function") {
-                globalThis.AmmToast.success(data.message || t("passwordSuccess"));
-            }
+            globalThis.AmmToast?.success?.(msg);
             document.getElementById("btn-timeline-refresh")?.click?.();
             setTimeout(() => {
                 const modalEl = document.getElementById("modal-record-password");
-                if (modalEl && globalThis.bootstrap?.Modal) globalThis.bootstrap.Modal.getInstance(modalEl)?.hide();
+                globalThis.bootstrap?.Modal?.getInstance?.(modalEl)?.hide?.();
             }, 1200);
         } catch (err) {
-            console.error("Record password change API error:", err);
-            showAlert(alertBox, t("connectionError"), "danger");
+            handleRecordPasswordApiError(err, alertBox);
         } finally {
             setSubmitButtonLoading(submitBtn, false);
         }
@@ -305,13 +315,18 @@
         });
 
         document.addEventListener("click", (event) => {
+            if (event.__ammonlyPasswordToggled) return;
             const btn = event.target?.closest?.(".btn-toggle-record-password");
             if (!btn) return;
-            event.preventDefault();
             const input = btn.dataset.target ? document.querySelector(btn.dataset.target) : null;
             if (!input) return;
-            const isPassword = input.getAttribute("type") === "password";
-            input.setAttribute("type", isPassword ? "text" : "password");
+            event.__ammonlyPasswordToggled = true;
+            event.preventDefault();
+            const isPassword = (input.getAttribute?.("type") || input.type) === "password";
+            const nextType = isPassword ? "text" : "password";
+            input.type = nextType;
+            input.setAttribute?.("type", nextType);
+            btn.setAttribute?.("aria-pressed", isPassword ? "true" : "false");
             const icon = btn.querySelector("i");
             if (icon) {
                 icon.classList.toggle("bi-eye", !isPassword);

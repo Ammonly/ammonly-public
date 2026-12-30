@@ -8,6 +8,8 @@ namespace App\Core\Sync\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use PDO;
+use PDOException;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
@@ -15,8 +17,6 @@ use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\Domain\Support\BootstrapSyncCatalogDefaults;
 use App\Core\Sync\Infrastructure\Cache\SyncProfileApcuEpochCache;
 use App\Core\Tier\Domain\Model\AppTier;
-use PDO;
-use PDOException;
 
 /**
  * Low-level SQL query and JSON rule helper for `#1061 sync_profiles` and `#88 tax_rates`

@@ -79,19 +79,19 @@
                         {{ render_plugin(
                             'ui_shop_language_switcher',
                             ctx,
-                            'App\\Core\\Translation\\Presentation\\Block\\LanguageSwitcherPluginBlock'
+                            'App\\Plugins\\Shell\\LanguageSwitcher\\Presentation\\Block\\LanguageSwitcherPluginBlock'
                         ) }}
                         <span class="shop-pref-divider" aria-hidden="true"></span>
                         {{ render_plugin(
                             'ui_shop_b2b_controls',
                             ctx,
-                            'App\\Modules\\Cms\\Start\\Settings\\Presentation\\Block\\StorefrontB2bControlsPluginBlock'
+                            'App\\Plugins\\Commerce\\CmsB2bControls\\Presentation\\Block\\CmsB2bControlsPluginBlock'
                         ) }}
                         <span class="shop-pref-divider" aria-hidden="true"></span>
                         {{ render_plugin(
                             'ui_shop_accessibility_controls',
                             ctx|merge({'display_variant': 'shop_pills'}),
-                            'App\\Modules\\Panel\\System\\ViewTemplates\\Presentation\\'
+                            'App\\Plugins\\Shell\\AccessibilityControls\\Presentation\\'
                                 ~ 'Block\\AccessibilityControlsPluginBlock'
                         ) }}
                     </div>
@@ -125,7 +125,7 @@
                         {{ render_plugin(
                             'ui_shop_brand_identity',
                             ctx,
-                            'App\\Modules\\Cms\\Start\\Settings\\Presentation\\Block\\StorefrontBrandPluginBlock'
+                            'App\\Plugins\\Shell\\CmsBrand\\Presentation\\Block\\CmsBrandPluginBlock'
                         ) }}
                     {% endif %}
                 </div>
@@ -180,7 +180,7 @@
                         {{ render_plugin(
                             'ui_shop_search_box',
                             ctx|merge({'display_variant': 'storefront'}),
-                            'App\\Core\\Search\\Presentation\\Block\\GlobalSearchPluginBlock'
+                            'App\\Plugins\\Shell\\GlobalSearch\\Presentation\\Block\\GlobalSearchPluginBlock'
                         ) }}
                     {% endif %}
                 </div>
@@ -207,18 +207,19 @@
                             {{ render_plugin(
                                 'ui_shop_ai_copilot',
                                 ctx,
-                                'App\\Core\\Assistant\\Presentation\\Block\\AiCopilotLauncherPluginBlock'
+                                'App\\Plugins\\Shell\\AiCopilotLauncher\\Presentation\\'
+                                    ~ 'Block\\AiCopilotLauncherPluginBlock'
                             ) }}
                             {{ render_plugin(
                                 'ui_shop_account_menu',
                                 ctx,
-                                'App\\Modules\\Cms\\Start\\Settings\\Presentation\\Block\\'
-                                    ~ 'StorefrontAccountMenuPluginBlock'
+                                'App\\Plugins\\Auth\\CmsAccountMenu\\Presentation\\'
+                                    ~ 'Block\\CmsAccountMenuPluginBlock'
                             ) }}
                             {{ render_plugin(
                                 'ui_shop_cart_indicator',
                                 ctx,
-                                'App\\Modules\\Cms\\Start\\Settings\\Presentation\\Block\\CartIndicatorPluginBlock'
+                                'App\\Plugins\\Commerce\\CartIndicator\\Presentation\\Block\\CartIndicatorPluginBlock'
                             ) }}
                         {% endif %}
                     </div>
@@ -251,7 +252,7 @@
                     {{ render_plugin(
                         'ui_shop_navigation_menu',
                         ctx|merge({'display_variant': 'horizontal_navbar'}),
-                        'App\\Modules\\Panel\\System\\Menu\\Presentation\\Block\\NavigationMenuBlock'
+                        'App\\Plugins\\Navigation\\NavigationMenu\\Presentation\\Block\\NavigationMenuBlock'
                     ) }}
                 {% endif %}
             </div>

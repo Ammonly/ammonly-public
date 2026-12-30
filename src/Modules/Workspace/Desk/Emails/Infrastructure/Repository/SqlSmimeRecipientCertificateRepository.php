@@ -198,10 +198,8 @@ final readonly class SqlSmimeRecipientCertificateRepository implements SmimeReci
         if (preg_match('/<([^>]+)>/', $trimmed, $m) === 1) {
             $trimmed = trim($m[1]);
         }
-        $normalized = (new EmailSpoofAndBidiGuard())->normalizeAddressForTransport($trimmed);
-        $candidate = $normalized !== '' ? $normalized : $trimmed;
-        $lower = strtolower(trim($candidate));
+        $validated = (new EmailSpoofAndBidiGuard())->validateTransportEmail($trimmed);
 
-        return filter_var($lower, FILTER_VALIDATE_EMAIL, FILTER_FLAG_EMAIL_UNICODE) !== false ? $lower : '';
+        return $validated !== null ? strtolower($validated) : '';
     }
 }

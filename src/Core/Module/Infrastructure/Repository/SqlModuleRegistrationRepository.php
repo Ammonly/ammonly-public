@@ -188,9 +188,16 @@ final readonly class SqlModuleRegistrationRepository implements ModuleRegistrati
 
         $stmt = $this->pdo->prepare($sql);
         foreach ($actions as $act) {
+            if (!is_array($act)) {
+                continue;
+            }
+            $actionName = trim((string) ($act['name'] ?? ''));
+            if ($actionName === '') {
+                continue;
+            }
             $stmt->execute([
                 ':mid' => $moduleId,
-                ':name' => (string) ($act['name'] ?? ''),
+                ':name' => $actionName,
                 ':label' => (string) ($act['label'] ?? ''),
                 ':cat' => (string) ($act['category'] ?? 'grid_bulk'),
                 ':ttype' => (string) ($act['target_type'] ?? 'bulk'),

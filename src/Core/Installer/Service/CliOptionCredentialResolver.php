@@ -8,10 +8,9 @@ namespace App\Core\Installer\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Shared\Infrastructure\Config\{InstanceConfigPaths, InstanceConfigWriter};
 use App\Core\Installer\Wizard\ConsoleWizardPrompter;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Shared\Infrastructure\Config\InstanceConfigPaths;
-use App\Shared\Infrastructure\Config\InstanceConfigWriter;
 
 /**
  * Resolves CLI and environment credentials and persists per-tier runtime database configurations.

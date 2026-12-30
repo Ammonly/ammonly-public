@@ -14,7 +14,10 @@
   @var string ui_theme               Active UI theme ('tabler'|'wcag')
 #}
 {% import 'cms/partials/_mega_menu.twig' as mega_m %}
-{% set base_url = shop_base is defined ? shop_base : (base_path is defined ? base_path : '/cms') %}
+{% set base_url = tier_base_path ?? (shop_base is defined ? shop_base : (base_path is defined ? base_path : '/cms')) %}
+{% set drw_caps = active_tier_capabilities|default(['commerce_storefront', 'public_registration']) %}
+{% set drw_has_commerce = 'commerce_storefront' in drw_caps or 'cms' in drw_caps %}
+{% set drw_has_register = 'public_registration' in drw_caps or 'cms' in drw_caps %}
 {% set active_url = current_path|default('') %}
 {% set active_locale = current_locale|default('en') %}
 {% set is_dark_active = (theme_mode|default('light')) == 'dark' %}
@@ -23,7 +26,7 @@
 {% set drawer_aria = 'hdr_nav_drawer_aria'|trans('cms')|default('Mobile navigation menu') %}
 {% set close_lbl = 'close'|trans('action')|default('Close') %}
 {% set raw_drw_wl = show_wishlist ?? (storefront_config.wishlist_enabled ?? (wishlist_enabled ?? true)) %}
-{% set eff_wl = raw_drw_wl and not (raw_drw_wl is same as('false')) %}
+{% set eff_wl = drw_has_commerce and raw_drw_wl and not (raw_drw_wl is same as('false')) %}
 {% set eff_acct = (show_account ?? true) and not ((show_account ?? true) is same as('false')) %}
 {% set eff_lang = (show_lang ?? true) and not ((show_lang ?? true) is same as('false')) %}
 
@@ -161,7 +164,8 @@
                             {% set d_href = d_raw starts with '/cms/' ? (base_url ~ (d_raw|slice(4)))
                                 : (d_raw == '/cms' ? d_home : d_raw) %}
                             {% set d_is_wl = '/wishlist' in d_href %}
-                            {% if d_href != '' and (not d_is_wl or eff_wl) %}
+                            {% set d_is_cart = d_href ends with '/cart' %}
+                            {% if d_href != '' and (not d_is_wl or eff_wl) and (not d_is_cart or drw_has_commerce) %}
                                 {% set d_key = drw_u.label|default(drw_u.name|default('')) %}
                                 {% set d_lbl = (d_key|trans('cms')) != d_key
                                     ? (d_key|trans('cms')) : ((d_key|trans('menu'))|default(d_key)) %}
@@ -245,10 +249,12 @@
                         <i class="bi bi-person-circle" aria-hidden="true"></i>
                         <span>{{ 'login'|trans('cms')|default('Sign in') }}</span>
                     </a>
+                    {% if drw_has_register %}
                     <a href="{{ (base_url ~ '/register')|safe_storefront_url(base_url)|e('html_attr') }}"
                        class="shop-btn shop-btn--secondary shop-btn--block">
                         <span>{{ 'register'|trans('cms')|default('Register') }}</span>
                     </a>
+                    {% endif %}
                 </div>
                 {% if eff_wl %}
                 <a class="shop-drawer-link mt-2" href="{{ base_url|e('html_attr') }}/account/wishlist">
@@ -278,10 +284,14 @@
                         {{ 'hdr_language_label'|trans('cms')|default('Language') }}
                     </span>
                     <div class="shop-drawer-lang-list">
+                        {% set fallback_lang_path = active_url != ''
+                            ? (active_url starts with base_url ? active_url : (base_url ~ active_url))
+                            : base_url %}
                         {% if language_switcher_urls is defined and language_switcher_urls is not empty %}
                             {% for lang_code, lang_item in language_switcher_urls %}
                                 {% set is_cur_l = active_locale == lang_code %}
-                                {% set safe_l_href = lang_item.url|safe_storefront_url('?lang=' ~ lang_code) %}
+                                {% set safe_l_href = lang_item.url
+                                    |safe_storefront_url(fallback_lang_path ~ '?lang=' ~ lang_code) %}
                                 <a href="{{ safe_l_href|e('html_attr') }}"
                                    class="shop-chip{{ is_cur_l ? ' is-active' : '' }}"
                                    {% if 'lang=' in safe_l_href %}rel="nofollow" {% endif %}
@@ -294,7 +304,7 @@
                                 {% set l_code = lang.code|default('') %}
                                 {% if l_code != '' %}
                                     {% set is_cur_l = active_locale == l_code %}
-                                    <a href="?lang={{ l_code|e('url') }}"
+                                    <a href="{{ fallback_lang_path|e('html_attr') }}?lang={{ l_code|e('url') }}"
                                        rel="nofollow"
                                        class="shop-chip{{ is_cur_l ? ' is-active' : '' }}"
                                        {% if is_cur_l %}aria-current="true"{% endif %}>
@@ -303,10 +313,10 @@
                                 {% endif %}
                             {% endfor %}
                         {% else %}
-                            <a href="?lang=en" rel="nofollow"
+                            <a href="{{ fallback_lang_path|e('html_attr') }}?lang=en" rel="nofollow"
                                class="shop-chip{{ active_locale == 'en' ? ' is-active' : '' }}"
                                {% if active_locale == 'en' %}aria-current="true"{% endif %}>EN</a>
-                            <a href="?lang=pl" rel="nofollow"
+                            <a href="{{ fallback_lang_path|e('html_attr') }}?lang=pl" rel="nofollow"
                                class="shop-chip{{ active_locale == 'pl' ? ' is-active' : '' }}"
                                {% if active_locale == 'pl' %}aria-current="true"{% endif %}>PL</a>
                         {% endif %}

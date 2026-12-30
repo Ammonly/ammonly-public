@@ -253,7 +253,8 @@
     /** Initializes the modal dialog: relocates to body, hydrates lazily, and binds actions. */
     function initPinnedModal() {
         const modalEl = document.getElementById("sidebarPinnedMenuModal");
-        if (!modalEl) return;
+        if (!modalEl || modalEl.dataset?.pinnedBound === "1") return;
+        if (modalEl.dataset) modalEl.dataset.pinnedBound = "1";
         if (modalEl.parentElement !== document.body) {
             document.body.appendChild(modalEl);
         }
@@ -326,7 +327,8 @@
 
     function initTriggerListener() {
         const configBtn = document.getElementById("btn-open-pinned-config");
-        if (!configBtn) return;
+        if (!configBtn || configBtn.dataset?.pinnedTriggerBound === "1") return;
+        if (configBtn.dataset) configBtn.dataset.pinnedTriggerBound = "1";
         function openModal(e) {
             e.stopPropagation();
             e.preventDefault();
@@ -352,13 +354,11 @@
 
             document.getElementById("sidebar-pinned-category-item")?.classList.toggle("d-none", isHidden);
             try {
-                const csrfToken = (globalThis.AmmonlyApiClient?.getCsrfToken?.() || "") || "";
                 const apiUrl = globalThis.AmmonlyUtils?.prefixPath?.("/api/v1/user/pinned-menu")
                     || "/api/v1/user/pinned-menu";
                 await globalThis.AmmonlyApiClient.raw(apiUrl, {
                     method: "POST",
-                    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-                    body: JSON.stringify({ hide_pinned_menu: isHidden }),
+                    body: { hide_pinned_menu: isHidden },
                 });
             } catch (err) {
                 globalThis.AmmonlyDebug?.(err);

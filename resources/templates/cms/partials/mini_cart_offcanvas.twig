@@ -20,8 +20,8 @@
         <button type="button"
                 class="btn-close"
                 data-bs-dismiss="offcanvas"
-                aria-label="{{ 'Close'|trans }}"
-                title="{{ 'Close'|trans }}"></button>
+                aria-label="{{ 'close'|trans('cms')|default('Close')|e('html_attr') }}"
+                title="{{ 'close'|trans('cms')|default('Close')|e('html_attr') }}"></button>
     </div>
     {% include 'cms/partials/mini_cart_body.twig' with {'is_oob': false} %}
 </div>

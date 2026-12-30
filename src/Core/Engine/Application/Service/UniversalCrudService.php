@@ -8,26 +8,28 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Transaction\SqlTransactionManager;
-use App\Core\Tier\Domain\{Model\AppTier, Service\TierRegistry};
-use App\Core\Engine\Application\{Navigation\RecordNavigationServiceInterface, Persistence\UniversalPersistenceManager};
-use App\Core\Engine\Application\{Query\UniversalQueryBuilder, Transformer\UiTypeTransformerPipeline};
-use App\Core\Engine\Application\Validator\UniversalValidationEngine;
+use UnexpectedValueException;
 use App\Core\Engine\Application\Security\{
     CrossTierBoundaryGuard, PermissionGuard, PostHookPayloadSanitizer, TimelineEventFieldFilter
 };
-use App\Core\Engine\Domain\DataSource\DynamicDataProviderRegistry;
 use App\Core\Engine\Domain\Event\{RecordCreatedEvent, RecordDeletedEvent, RecordUpdatedEvent};
 use App\Core\Engine\Domain\Model\{FieldMetadata, ModuleMetadata, PermissionContext, RecordNavigationResult};
 use App\Core\Engine\Domain\Repository\{AuditRepositoryInterface, MetadataRepositoryInterface};
-use App\Core\Engine\Domain\Service\WorkflowEngineInterface;
 use App\Core\Grid\{GridRequest, GridResult};
+use App\Core\Tier\Domain\{Model\AppTier, Service\TierRegistry};
+use App\Core\Database\Transaction\SqlTransactionManager;
+use App\Core\Engine\Application\Navigation\RecordNavigationServiceInterface;
+use App\Core\Engine\Application\Persistence\UniversalPersistenceManager;
+use App\Core\Engine\Application\Query\UniversalQueryBuilder;
+use App\Core\Engine\Application\Transformer\UiTypeTransformerPipeline;
+use App\Core\Engine\Application\Validator\UniversalValidationEngine;
+use App\Core\Engine\Domain\DataSource\DynamicDataProviderRegistry;
+use App\Core\Engine\Domain\Service\WorkflowEngineInterface;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Modules\Panel\Identity\Profiles\Application\Service\ProfilePermissionService;
 use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
-use UnexpectedValueException;
 
 /** Central application service orchestrating all data operations for any module. */
 final readonly class UniversalCrudService implements UniversalCrudServiceInterface, ResettableCacheInterface
@@ -157,7 +159,7 @@ final readonly class UniversalCrudService implements UniversalCrudServiceInterfa
                 $data = $enricher->allocateCreatePrefixes($module, $fields, $data);
                 $id = $this->persistence->insert($module, $data, $context);
                 $enricher->handlePostCreateSideEffects($module, $id, $data, $safeInput, $context);
-                $this->components->polymorphicService->persistPolymorphicRelations(
+                $this->components->polymorphicService->withPermissionContext($context)->persistPolymorphicRelations(
                     $pdo, $module->id, $id, $data, $this->metadata, $fields, $module
                 );
                 $this->runPostPersistHooks($module, $id, $data, null, $context->actorUserId);
@@ -194,7 +196,7 @@ final readonly class UniversalCrudService implements UniversalCrudServiceInterfa
             $this->validator->validate($fields, $data, $module->tableName, $id, $snapshot, $context);
             $computedDiff = $this->persistence->update($module, $id, $data, $fields);
             $this->handlePostUpdateSideEffects($module, $id, $data, $safeInput, $context);
-            $this->components->polymorphicService->persistPolymorphicRelations(
+            $this->components->polymorphicService->withPermissionContext($context)->persistPolymorphicRelations(
                 $this->persistence->getPdo(), $module->id, $id, $data, $this->metadata, $fields, $module
             );
             $this->runPostPersistHooks($module, $id, $data, $snapshot, $context->actorUserId);
@@ -223,7 +225,7 @@ final readonly class UniversalCrudService implements UniversalCrudServiceInterfa
             $this->workflowEngine?->executeBeforeHook($moduleName, 'before_delete', $snapshot, $snapshot, $context);
             $this->persistence->delete($module, $id, $fields);
             $this->components->polymorphicService->removePolymorphicRelations(
-                $this->persistence->getPdo(), $module->id, $id
+                $this->persistence->getPdo(), $module->id, $id, $this->metadata, $context
             );
             if ($module->isFieldDefinitionModule() && (string) ($snapshot['field_key'] ?? '') !== ''
                 && (int) ($snapshot['module_id'] ?? 0) > 0

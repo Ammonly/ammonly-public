@@ -311,7 +311,7 @@
             });
             const json = await res.json();
             if (!res.ok || json.success === false) {
-                showError(json.error || json.message || __t('Failed to save module.'));
+                showError(globalThis.AmmonlyApiClient.extractError(json, __t('Failed to save module.')));
                 return;
             }
             reloadAfterWizardSave();

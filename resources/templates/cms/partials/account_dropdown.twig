@@ -5,8 +5,11 @@
                `.shop-btn` primitives and `shop_base` routing.
 #}
 {% if show_account|flag(true) %}
-{% set base_url = shop_base is defined and shop_base is not null
-    ? shop_base : (base_path is defined and base_path is not null ? base_path : '/cms') %}
+{% set base_url = tier_base_path ?? (shop_base is defined and shop_base is not null
+    ? shop_base : (base_path is defined and base_path is not null ? base_path : '/cms')) %}
+{% set drop_caps = active_tier_capabilities|default(['commerce_storefront', 'public_registration']) %}
+{% set drop_has_commerce = 'commerce_storefront' in drop_caps or 'cms' in drop_caps %}
+{% set drop_has_register = 'public_registration' in drop_caps or 'cms' in drop_caps %}
 {% set acct_lbl = 'account'|trans('cms')|default('Account') %}
 <div class="dropdown">
     <button type="button"
@@ -36,7 +39,7 @@
                     {% set u_cnt = '/tickets' in u_href ? (customer_tickets_count|default(0))
                         : ('/inquiries' in u_href ? (customer_inquiries_count|default(0))
                             : (u_href ends with '/cart' ? drop_cart_cnt : 0)) %}
-                    {% if u_href != '' %}
+                    {% if u_href != '' and (drop_has_commerce or not (u_href ends with '/cart')) %}
                     <li>
                         <a class="dropdown-item d-flex align-items-center justify-content-between"
                            href="{{ u_href|e('html_attr') }}">
@@ -81,6 +84,7 @@
                     {% endif %}
                 </a>
             </li>
+            {% if drop_has_commerce %}
             <li>
                 <a class="dropdown-item d-flex align-items-center justify-content-between"
                    href="{{ base_url|e('html_attr') }}/cart">
@@ -92,6 +96,7 @@
                     {% endif %}
                 </a>
             </li>
+            {% endif %}
             <li>
                 <a class="dropdown-item" href="{{ base_url|e('html_attr') }}/account/profile">
                     {{ 'account_profile_breadcrumb'|trans('cms')|default('Profile') }}
@@ -118,11 +123,13 @@
                     {{ 'login'|trans('cms')|default('Sign in') }}
                 </a>
             </li>
+            {% if drop_has_register %}
             <li>
                 <a class="dropdown-item" href="{{ base_url|e('html_attr') }}/register">
                     {{ 'register'|trans('cms')|default('Register') }}
                 </a>
             </li>
+            {% endif %}
             <li><hr class="dropdown-divider"></li>
             <li>
                 <a class="dropdown-item" href="{{ base_url|e('html_attr') }}/guest/privacy">

@@ -9,7 +9,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 $wcagCmsSchema = '[{"name":"theme_mode","type":"select","label":"WCAG Contrast Polarity",'
     . '"options":[["light","Daylight AAA (Cobalt)"],["dark","High-Contrast Night AAA (Yellow)"]],"default":"light"},'
     . '{"name":"sticky_header","type":"boolean","label":"Sticky Header","default":true},'
-    . '{"name":"show_topbar","type":"boolean","label":"Show Announcement Bar","default":true},'
+    . '{"name":"show_topbar","type":"boolean","label":"Show Announcement Bar","default":false},'
     . '{"name":"show_breadcrumbs","type":"boolean","label":"Show Breadcrumbs","default":true}]';
 
 return [
@@ -83,7 +83,7 @@ return [
                 . '"header_variant":"sticky","hero_variant":"wcag_clean","card_variant":"wcag_accessible",'
                 . '"footer_variant":"wcag_structured","default_chrome":"wcag_frame","font_heading":"sans",'
                 . '"font_body":"sans","radius_scale":"sharp","density":"comfortable","button_style":"solid",'
-                . '"high_contrast":true,"show_topbar":true,"show_header":true,"show_breadcrumbs":true,'
+                . '"high_contrast":true,"show_topbar":false,"show_header":true,"show_breadcrumbs":true,'
                 . '"show_stepper":true,"show_footer":true}',
             'params_schema_json' => $wcagCmsSchema,
             'widgets_enabled' => 1,

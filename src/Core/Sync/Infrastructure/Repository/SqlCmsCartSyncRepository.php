@@ -8,6 +8,7 @@ namespace App\Core\Sync\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Sync\Domain\Repository\CmsCartSyncRepositoryInterface;
 use App\Core\Tier\Domain\Model\AppTier;
 use InvalidArgumentException;
 use PDO;
@@ -20,7 +21,7 @@ use PDOException;
  *
  * @package App\Core\Sync\Infrastructure\Repository
  */
-final readonly class SqlCmsCartSyncRepository
+final readonly class SqlCmsCartSyncRepository implements CmsCartSyncRepositoryInterface
 {
     private const string SELECT_ID_PREFIX = 'SELECT `id` FROM `';
 
@@ -257,6 +258,25 @@ final readonly class SqlCmsCartSyncRepository
         $stmt->execute($map['params'] ?? []);
 
         return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    public function resolveRemoteCrmParty(
+        array $shopCart,
+        string $firstName,
+        string $lastName,
+        string $email,
+        ?array $userSummary = null,
+    ): ?array {
+        unset($shopCart, $firstName, $lastName, $email, $userSummary);
+
+        return null;
+    }
+
+    public function resolveRemoteCrmCatalogItemId(string $itemType, ?int $shopItemId, ?string $sku = null): ?int
+    {
+        unset($itemType, $shopItemId, $sku);
+
+        return null;
     }
 
     /** @param list<string> $wanted */

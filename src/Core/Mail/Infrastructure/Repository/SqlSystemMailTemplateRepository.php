@@ -8,6 +8,8 @@ namespace App\Core\Mail\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Exception;
+use PDO;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
@@ -16,8 +18,6 @@ use App\Core\Settings\Infrastructure\Provider\SqlSettingOptionsProvider;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
-use Exception;
-use PDO;
 
 /**
  * Shared SQL repository resolving localized `#22 mail_templates` (`*_mod_mail_template_records`),

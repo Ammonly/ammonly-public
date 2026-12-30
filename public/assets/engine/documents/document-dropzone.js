@@ -178,9 +178,9 @@
                 return;
             }
             globalThis.AmmonlyApiClient.raw(`/api/v1/documents/${docId}/files`)
-                .then((r) => r.json())
+                .then((r) => (r && r.ok ? r.json() : null))
                 .then((res) => {
-                    if (res.success && Array.isArray(res.data)) {
+                    if (res?.success && Array.isArray(res.data)) {
                         existingFiles = res.data;
                         renderCombinedFiles();
                     }
@@ -221,17 +221,16 @@
                 method: "DELETE",
                 headers: { "X-CSRF-Token": getCsrfToken() },
             })
-                .then((r) => r.json())
-                .then((res) => {
-                    const msg = res.success
+                .then(async (r) => ({ ok: Boolean(r?.ok), body: await r?.json?.().catch(() => ({})) }))
+                .then(({ ok, body }) => {
+                    const isOk = ok && body?.success;
+                    const msg = isOk
                         ? __t("File has been deleted.")
-                        : (res.message || __t("Error while deleting file."));
-                    showToast(msg, res.success ? "success" : "danger");
-                    if (res.success) {
-                        fetchFiles();
-                    }
+                        : globalThis.AmmonlyApiClient.extractError(body, __t("Error while deleting file."));
+                    showToast(msg, isOk ? "success" : "danger");
+                    if (isOk) fetchFiles();
                 })
-                .catch((err) => showToast(err.message, "danger"));
+                .catch((err) => showToast(err.message || __t("Error while deleting file."), "danger"));
         }
 
         async function uploadFilesToDocument(files, overrideDocId) {
@@ -251,7 +250,7 @@
                 });
                 const data = await r.json();
                 if (!r.ok) {
-                    throw new Error(data.message || data.error || __t("File upload error."));
+                    throw new Error(globalThis.AmmonlyApiClient.extractError(data, __t("File upload error.")));
                 }
                 showToast(__t("Files attached successfully."), "success");
                 if (docId) {

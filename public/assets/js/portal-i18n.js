@@ -48,6 +48,8 @@
         meta_authentication: "Uwierzytelnianie:",
         meta_isolation: "Izolacja:",
         meta_database: "Baza danych:",
+        accounts_full_label: "Pe\u0142ne uprawnienia:",
+        accounts_restricted_label: "Ograniczone:",
         footer_copy: "\u00a9 2026 Ammonly. Zintegrowany Wielowarstwowy Ekosystem Chmurowy. "
             + "Wszelkie prawa zastrze\u017cone.",
     });

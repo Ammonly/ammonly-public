@@ -12,6 +12,7 @@ use App\Core\Cron\Domain\Contract\CronTaskInterface;
 use App\Core\Database\FallbackPdoResolver;
 use App\Core\Database\MultiDbRouter;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
+use App\Core\Sync\Application\Service\CmsCatalogReplicationPostProcessor;
 use App\Core\Sync\Application\Service\OneWayPanelSyncHubService;
 use App\Core\Sync\Application\Service\CmsCartWorkspaceSyncService;
 use App\Core\Sync\Application\Service\CmsErpMirrorSyncService;
@@ -57,6 +58,7 @@ final readonly class ReconcileCmsCartsAndInquiriesTask implements CronTaskInterf
 
         $outboxOk = 0;
         $outboxErr = 0;
+        $wsToCmsAcked = 0;
         if ($hub !== null) {
             $cmsOnDemand = $resolvedPdo instanceof PDO
                 && (new TierResidencyPolicy($resolvedPdo))->isOnDemandTier($cmsTier, $resolvedPdo);
@@ -64,6 +66,7 @@ final readonly class ReconcileCmsCartsAndInquiriesTask implements CronTaskInterf
             $c2s = $cmsOnDemand
                 ? ['acked' => 0, 'failed' => 0]
                 : $hub->drainTierOutbox($wsTier, $cmsTier, null, 100);
+            $wsToCmsAcked = $c2s['acked'];
             $outboxOk = $s2c['acked'] + $c2s['acked'];
             $outboxErr = $s2c['failed'] + $c2s['failed'];
             if ($cmsOnDemand) {
@@ -82,7 +85,9 @@ final readonly class ReconcileCmsCartsAndInquiriesTask implements CronTaskInterf
         $mirrorService?->reconcileErpMirrorsBatch(100);
         if ($resolvedPdo instanceof PDO) {
             CmsReviewWorkspaceSyncService::createFromPdo($resolvedPdo)->reconcileBatch(50);
-            (new WorkflowCmsTierReplicator($resolvedPdo))->replicateCatalogOnly(2);
+            if (CmsCatalogReplicationPostProcessor::shouldReconcileCatalogOnCronTick($resolvedPdo, $wsToCmsAcked)) {
+                (new WorkflowCmsTierReplicator($resolvedPdo))->replicateCatalogOnly(2);
+            }
         }
         $durationMs = (int) round((microtime(true) - $started) * 1000);
 

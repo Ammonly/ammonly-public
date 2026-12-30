@@ -1,0 +1,64 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% if variant == 'compact_ssl' %}
+    <div class="shop-trust-compact">
+        <span class="shop-trust-compact__item">
+            <i class="bi bi-shield-lock-fill" aria-hidden="true"></i> {{ labels.ssl }}
+        </span>
+        <span class="shop-trust-compact__item">
+            <i class="bi bi-receipt-cutoff" aria-hidden="true"></i> {{ labels.vat }}
+        </span>
+        <span class="shop-trust-compact__item">
+            <i class="bi bi-arrow-repeat" aria-hidden="true"></i> {{ labels.returns }}
+        </span>
+    </div>
+{% elseif variant == 'post_order_help' %}
+    <div class="shop-card shop-post-order-help">
+        <div class="shop-post-order-help__copy">
+            <strong class="shop-post-order-help__title">
+                <i class="bi bi-headset" aria-hidden="true"></i> {{ labels.post_title }}
+            </strong>
+            <span class="shop-post-order-help__sub">{{ labels.post_subtitle }}</span>
+        </div>
+        <a href="{{ orders_url }}" class="shop-btn shop-btn--secondary shop-btn--sm">{{ labels.track_btn }}</a>
+    </div>
+{% else %}
+    <div class="shop-trust-panel">
+        <div class="shop-trust-list">
+            <div class="shop-trust-list__row">
+                <i class="bi bi-shield-check" aria-hidden="true"></i><span>{{ labels.safe }}</span>
+            </div>
+            <div class="shop-trust-list__row">
+                <i class="bi bi-lightning-charge" aria-hidden="true"></i><span>{{ labels.fast }}</span>
+            </div>
+            {% if support_phone != '' %}
+                <div class="shop-trust-list__row">
+                    <i class="bi bi-telephone" aria-hidden="true"></i>
+                    <span>{{ labels.hotline }} <strong>{{ support_phone }}</strong></span>
+                </div>
+            {% endif %}
+        </div>
+        {% if payment_methods is not empty %}
+            <div class="shop-payment-badges" role="list">
+                {% for pm in payment_methods %}
+                    <span class="shop-payment-badge" role="listitem">
+                        <i class="{{ pm.icon }}" aria-hidden="true"></i> {{ pm.label }}
+                    </span>
+                {% endfor %}
+            </div>
+        {% endif %}
+        {% if cross_sell_items is not empty %}
+            <div class="shop-cross-sell">
+                <div class="shop-cross-sell__grid">
+                    {% for it in cross_sell_items %}
+                        <article class="shop-card shop-cross-sell__card">
+                            <div class="shop-cross-sell__info">
+                                <a href="{{ it.url }}" class="shop-cross-sell__name">{{ it.name }}</a>
+                                <span class="shop-cross-sell__price tabular-nums">{{ it.price }}</span>
+                            </div>
+                        </article>
+                    {% endfor %}
+                </div>
+            </div>
+        {% endif %}
+    </div>
+{% endif %}

@@ -8,18 +8,14 @@ namespace App\Core\Engine\Application\Query\Clause\Filter;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Service\TierRegistry;
-use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Database\Security\SqlParameterSanitizer;
-use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
-use App\Core\Engine\Domain\Model\FieldMetadata;
-use App\Core\Engine\Domain\Model\ModuleMetadata;
-use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Infrastructure\Repository\RecordCompanionTableResolver;
-use App\Core\Grid\DateFilterNormalizer;
-use App\Core\Grid\NumericFilterNormalizer;
-use App\Core\Tier\Application\Service\TierPrefixResolver;
 use PDO;
+use App\Core\Database\Security\{SqlIdentifierValidator, SqlParameterSanitizer};
+use App\Core\Engine\Domain\Model\{FieldMetadata, ModuleMetadata, PermissionContext};
+use App\Core\Grid\{DateFilterNormalizer, NumericFilterNormalizer};
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
+use App\Core\Engine\Infrastructure\Repository\RecordCompanionTableResolver;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Service\TierRegistry;
 
 /** Builds SQL WHERE conditions for advanced filter rules and individual column filters. */
 final readonly class GridConditionClauseBuilder

@@ -8,6 +8,7 @@ namespace App\Core\Updater\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\{TierCapability, TierDescriptor};
 use App\Core\Tier\Domain\Service\TierRegistry;
 
 /**
@@ -52,6 +53,41 @@ final class MultiTierSchemaExpansionHelper
         'carts' => ['mod_carts_line_items'],
         'invoices' => ['mod_invoices_line_items'],
         'cost_invoices' => ['mod_cost_invoices_line_items'],
+    ];
+
+    private const array CAPABILITY_SCOPED_MULTI_TIER_SUFFIXES = [
+        TierCapability::ContentPublishing->value => [
+            'mod_pages_records', 'core_redirect_records', 'core_content_versions', 'mod_categories_records',
+            'mod_form_submissions_records', 'mod_form_submissions_records_co_owners',
+            'mod_form_tokens', 'mod_form_stats_daily',
+        ],
+        TierCapability::CommerceStorefront->value => [
+            'mod_categories_records', 'mod_suppliers_records', 'mod_products_records',
+            'mod_product_attributes_records', 'mod_product_variants_records', 'mod_product_media_records',
+            'mod_price_history_records', 'mod_product_translations_records', 'mod_product_price_tiers_records',
+            'mod_stock_alerts_records', 'mod_search_documents', 'mod_search_synonyms_records',
+            'mod_search_zero_results_records', 'mod_analytics_counters_records', 'mod_reviews_records',
+            'mod_services_records', 'mod_service_translations_records', 'mod_shop_wishlist_records',
+            'mod_cart_records', 'mod_cart_items_records', 'mod_saved_cart_items_records',
+            'mod_ewallet_accounts_records', 'mod_ewallet_ledger_records', 'mod_gift_cards_records',
+            'mod_payment_methods_records', 'mod_shipping_methods_records',
+            'mod_orders_records', 'mod_order_items_records', 'mod_order_payment_transactions_records',
+        ],
+        TierCapability::B2bCommerce->value => [
+            'mod_shared_carts_records', 'mod_b2b_cart_approvals_records', 'mod_b2b_contract_prices_records',
+            'mod_companies_records', 'mod_companies_tags', 'mod_contacts_records', 'mod_contacts_tags',
+            'mod_quotes_records',
+        ],
+        TierCapability::SelfServicePortal->value => [
+            'mod_customer_addresses_records', 'mod_shopping_lists_records', 'mod_shopping_list_items_records',
+            'mod_contracts_records', 'mod_sold_items_records', 'mod_projects_records',
+            'mod_calendar_appointments_records', 'mod_kb_articles_records', 'mod_digital_deliveries_records',
+            'mod_product_chats_records', 'mod_product_chat_messages_records', 'mod_public_product_faq_records',
+            'mod_invoices_records', 'mod_orders_records', 'mod_order_items_records',
+            'mod_order_payment_transactions_records', 'mod_returns_records', 'mod_return_items_records',
+            'mod_complaints_records', 'mod_complaint_items_records', 'mod_complaint_comments_records',
+            'mod_tickets_records', 'mod_ticket_comments_records', 'mod_tickets_tags',
+        ],
     ];
 
     /**
@@ -128,18 +164,32 @@ final class MultiTierSchemaExpansionHelper
             if (!isset($targetSet[$desc->prefix]) || $desc->hasCapability('control_plane')) {
                 continue;
             }
-            foreach (self::MODULE_SCOPED_MULTI_TIER_SUFFIXES as $modName => $suffixes) {
-                $owns = TierRegistry::ownsTierModule($desc->name, $modName, $projectRoot);
-                $allows = $desc->allowsOperationalModule($modName);
-                if ($allows || $owns) {
-                    foreach ($suffixes as $sfx) {
-                        $map[$sfx][] = $desc->prefix;
-                    }
-                }
+            foreach (self::collectDescriptorSuffixes($desc, $projectRoot) as $sfx) {
+                $map[$sfx][] = $desc->prefix;
             }
         }
 
         return $map;
+    }
+
+    /** @return list<string> */
+    private static function collectDescriptorSuffixes(TierDescriptor $desc, string $projectRoot): array
+    {
+        $found = [];
+        foreach (self::MODULE_SCOPED_MULTI_TIER_SUFFIXES as $modName => $suffixes) {
+            if ($desc->allowsOperationalModule($modName)
+                || TierRegistry::ownsTierModule($desc->name, $modName, $projectRoot)
+            ) {
+                array_push($found, ...$suffixes);
+            }
+        }
+        foreach (self::CAPABILITY_SCOPED_MULTI_TIER_SUFFIXES as $capability => $suffixes) {
+            if ($desc->hasCapability($capability)) {
+                array_push($found, ...$suffixes);
+            }
+        }
+
+        return array_values(array_unique($found));
     }
 
     /**

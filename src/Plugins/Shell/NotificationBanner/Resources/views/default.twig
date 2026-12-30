@@ -1,0 +1,79 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% for item in items|default([]) %}
+    {% if is_shop|default(false) %}
+        <div class="shop-announcement-bar py-1.5 px-3"
+             role="region"
+             aria-label="Store announcement"
+             data-announcement-bar="{{ item.bar_key }}">
+            <div class="container-xl shop-announcement-bar__inner">
+                <div class="shop-announcement-bar__main">
+                    {% if item.pill != '' %}
+                        <span class="shop-top-pill">
+                            <i class="bi bi-stars" aria-hidden="true"></i> {{ item.pill }}
+                        </span>
+                    {% endif %}
+                    {% if item.shop_body != '' %}
+                        <span class="shop-announcement-msg">
+                            <i class="{{ item.icon }} me-1 text-info" aria-hidden="true"></i>{{ item.shop_body -}}
+                            {%- if item.cta_url != '' %}
+                                <a href="{{ item.cta_url }}" class="shop-announcement-cta ms-1">
+                                    {{- item.cta_label -}}
+                                    <i class="bi bi-arrow-right-short" aria-hidden="true"></i>
+                                </a>
+                            {%- endif -%}
+                        </span>
+                    {% elseif item.cta_url != '' %}
+                        <a href="{{ item.cta_url }}" class="shop-announcement-cta ms-1">
+                            {{- item.cta_label -}}
+                            <i class="bi bi-arrow-right-short" aria-hidden="true"></i>
+                        </a>
+                    {% endif %}
+                </div>
+                {% if item.dismissible %}
+                    <div class="shop-announcement-bar__aside">
+                        <button type="button"
+                                class="shop-announcement-dismiss"
+                                data-announcement-dismiss
+                                aria-label="{{ dismiss_label|default('Dismiss announcement') }}"
+                                title="{{ dismiss_label|default('Dismiss announcement') }}">
+                            <i class="bi bi-x-lg" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    {% else %}
+        {% set alert_cls = 'alert ' ~ item.alert_variant
+            ~ ' d-flex align-items-center justify-content-between gap-2 py-2 px-3 my-2' %}
+        <div class="{{ alert_cls }}"
+             role="status"
+             data-announcement-bar="{{ item.bar_key }}">
+            <div class="d-flex align-items-center flex-wrap gap-1 small">
+                <i class="{{ item.icon }} me-1" aria-hidden="true"></i>
+                {%- if item.pill != '' -%}
+                    <span class="badge bg-primary-lt text-primary me-2">{{ item.pill }}</span>
+                {%- endif -%}
+                {%- if item.title != '' -%}<strong>{{ item.title }}</strong>{%- endif -%}
+                {%- if item.title != '' and item.message != '' %} — {% endif -%}
+                {%- if item.message != '' -%}{{ item.message }}{%- endif -%}
+            </div>
+            {% if item.cta_url != '' or item.dismissible %}
+                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    {% if item.cta_url != '' %}
+                        <a href="{{ item.cta_url }}"
+                           class="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-0.5 flex-shrink-0">
+                            {{- item.cta_label -}}
+                        </a>
+                    {% endif %}
+                    {% if item.dismissible %}
+                        <button type="button"
+                                class="btn-close position-static"
+                                data-announcement-dismiss
+                                aria-label="{{ dismiss_label|default('Dismiss announcement') }}"
+                                title="{{ dismiss_label|default('Dismiss announcement') }}"></button>
+                    {% endif %}
+                </div>
+            {% endif %}
+        </div>
+    {% endif %}
+{% endfor %}

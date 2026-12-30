@@ -10,11 +10,12 @@
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const expandTimers = new WeakMap();
 
-    function notify(msg, type = "success") {
-        (globalThis.AmmonlyUtils?.showToast || globalThis.showToast)?.(type, msg);
-    }
+    const notify = (msg, type = "success") => (globalThis.AmmonlyUtils?.showToast || globalThis.showToast)?.(type, msg);
     const csrfHeader = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
         || globalThis.AmmonlyUtils?.getCsrfToken?.();
+    function resolveScopedTier(el) {
+        return String(el?.dataset?.tier || document.body?.dataset?.managedTier || "").trim();
+    }
     function prefixPath(rawPath, el) {
         let scoped = String(el?.dataset?.basePath || "").trim();
         while (scoped.endsWith("/")) scoped = scoped.slice(0, -1);
@@ -50,17 +51,16 @@
         const timer = setTimeout(async () => {
             const mod = encodeURIComponent(workspaceEl.dataset?.module || "");
             const slug = encodeURIComponent(workspaceEl.dataset?.viewSlug || "summary_360");
+            const tier = resolveScopedTier(workspaceEl), tierOpt = tier ? { tier } : {};
             if (!mod) return;
-            await globalThis.AmmonlyApiClient.raw(
-                prefixPath(`/api/v1/engine/${mod}/record-views/${slug}/preferences`, workspaceEl),
-                {
-                    method: "PUT",
-                    headers: {
-                        "Content-Type": "application/json", Accept: "application/json", "X-CSRF-Token": csrfHeader(),
-                    },
-                    body: JSON.stringify({ expanded_blocks: collectExpandedBlockKeys(workspaceEl) }),
-                }
-            );
+            const prefUrl = prefixPath(`/api/v1/engine/${mod}/record-views/${slug}/preferences`, workspaceEl);
+            await globalThis.AmmonlyApiClient.raw(prefUrl, {
+                method: "PUT", ...tierOpt,
+                headers: {
+                    "Content-Type": "application/json", Accept: "application/json", "X-CSRF-Token": csrfHeader(),
+                },
+                body: JSON.stringify({ expanded_blocks: collectExpandedBlockKeys(workspaceEl) }),
+            });
         }, 240);
         expandTimers.set(workspaceEl, timer);
     }
@@ -180,11 +180,9 @@
         titleWrap.appendChild(iconAv);
         const modalTitleText = `${__t("r360_block_settings")} — ${blockLabel}`;
         titleWrap.appendChild(mkEl("h2", "modal-title h5 m-0 fw-semibold text-truncate", modalTitleText));
-        const closeX = mkEl("button", "btn-close");
-        closeX.type = "button";
+        const closeX = Object.assign(mkEl("button", "btn-close"), { type: "button" });
         closeX.dataset.bsDismiss = "modal";
-        header.appendChild(titleWrap);
-        header.appendChild(closeX);
+        header.appendChild(titleWrap); header.appendChild(closeX);
 
         const body = mkEl("div", "modal-body p-3 vstack gap-2");
         const filterOpts = [
@@ -232,26 +230,21 @@
         body.appendChild(ctrlSwitch);
 
         const footer = mkEl("div", "modal-footer border-top py-2 px-3 bg-body-tertiary justify-content-between");
-        const resetBtn = mkEl("button", "btn btn-sm btn-ghost-danger", __t("Reset to default"));
-        resetBtn.type = "button";
+        const resetBtn = Object.assign(mkEl("button", "btn btn-sm btn-ghost-danger", __t("Reset to default")), {
+            type: "button",
+        });
         resetBtn.dataset.blkRole = "reset";
         const rightActions = mkEl("div", "hstack gap-2");
-        const cancelBtn = mkEl("button", "btn btn-sm btn-ghost-secondary", __t("Cancel"));
-        cancelBtn.type = "button";
+        const cancelBtn = Object.assign(mkEl("button", "btn btn-sm btn-ghost-secondary", __t("Cancel")), {
+            type: "button",
+        });
         cancelBtn.dataset.bsDismiss = "modal";
-        const saveBtn = mkEl("button", "btn btn-sm btn-primary", __t("Save"));
-        saveBtn.type = "button";
+        const saveBtn = Object.assign(mkEl("button", "btn btn-sm btn-primary", __t("Save")), { type: "button" });
         saveBtn.dataset.blkRole = "save";
-        rightActions.appendChild(cancelBtn);
-        rightActions.appendChild(saveBtn);
-        footer.appendChild(resetBtn);
-        footer.appendChild(rightActions);
-
-        content.appendChild(header);
-        content.appendChild(body);
-        content.appendChild(footer);
-        dialog.appendChild(content);
-        modalEl.appendChild(dialog);
+        rightActions.appendChild(cancelBtn); rightActions.appendChild(saveBtn);
+        footer.appendChild(resetBtn); footer.appendChild(rightActions);
+        content.appendChild(header); content.appendChild(body); content.appendChild(footer);
+        dialog.appendChild(content); modalEl.appendChild(dialog);
         return { modalEl, filterSelect: filterCtrl.select, saveBtn, resetBtn };
     }
 
@@ -290,6 +283,7 @@
 
         const mod = encodeURIComponent(workspaceEl.dataset?.module || "");
         const slug = encodeURIComponent(workspaceEl.dataset?.viewSlug || "summary_360");
+        const tier = resolveScopedTier(workspaceEl), tierOpt = tier ? { tier } : {};
         const endpoint = prefixPath(`/api/v1/engine/${mod}/record-views/${slug}/preferences`, workspaceEl);
         const bsModal = globalThis.bootstrap?.Modal?.getOrCreateInstance?.(modalEl);
         modalEl.addEventListener("hidden.bs.modal", () => modalEl.remove?.());
@@ -313,15 +307,14 @@
             }
             allConfigs[targetMod] = nextEntry;
             const res = await globalThis.AmmonlyApiClient.raw(endpoint, {
-                method: "PUT",
+                method: "PUT", ...tierOpt,
                 headers: {
                     "Content-Type": "application/json", Accept: "application/json", "X-CSRF-Token": csrfHeader(),
                 },
                 body: JSON.stringify({ relation_block_configs: allConfigs }),
             });
             if (!res.ok) { notify(__t("r360_fields_save_error"), "danger"); return; }
-            bsModal?.hide?.();
-            modalEl.remove?.();
+            bsModal?.hide?.(); modalEl.remove?.();
             notify(__t("r360_block_settings_saved"), "success");
             refreshSurface();
         });
@@ -330,7 +323,8 @@
             if (!mod || !globalThis.AmmonlyApiClient?.raw) return;
             const scopeParam = encodeURIComponent(`block:${targetMod}`);
             const res = await globalThis.AmmonlyApiClient.raw(`${endpoint}?scope=${scopeParam}`, {
-                method: "DELETE", headers: { Accept: "application/json", "X-CSRF-Token": csrfHeader() },
+                method: "DELETE", ...tierOpt,
+                headers: { Accept: "application/json", "X-CSRF-Token": csrfHeader() },
             });
             if (!res.ok) { notify(__t("r360_fields_save_error"), "danger"); return; }
             bsModal?.hide?.();

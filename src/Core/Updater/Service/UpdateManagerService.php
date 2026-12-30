@@ -365,6 +365,7 @@ final class UpdateManagerService
         foreach ([
             SubprocessFinalizerBridge::class,
             LegacyInMemoryFinalizerBridge::class,
+            ManifestMinUpgradeFloorGuard::class,
             SubprocessHealthProbeService::class,
             TufKeyringPersistenceHelper::class,
             \App\Core\Updater\Security\InstalledTrustChainVerifier::class,

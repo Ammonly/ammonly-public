@@ -8,23 +8,18 @@ namespace App\Modules\Panel\Automation\Checklist\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
-use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Application\Service\SystemLevelResolver;
-use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
-use App\Core\Engine\Domain\Exception\PermissionDeniedException;
-use App\Core\Engine\Domain\Exception\ValidationException;
+use Closure;
+use App\Core\Engine\Application\Security\{CrossTierBoundaryGuard, PermissionGuard};
+use App\Core\Engine\Application\Service\{SystemLevelResolver, UniversalCrudServiceInterface};
+use App\Core\Engine\Domain\Exception\{PermissionDeniedException, ValidationException};
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Instance\Domain\Model\UserInstance;
-use App\Core\Instance\Infrastructure\Client\RemoteInstanceApiClient;
-use App\Core\Instance\Infrastructure\Client\RemoteInstanceApiClientInterface;
+use App\Core\Instance\Infrastructure\Client\{RemoteInstanceApiClient, RemoteInstanceApiClientInterface};
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Panel\Automation\Checklist\Domain\Model\ChecklistEnforcementMode;
-use App\Modules\Panel\Automation\Checklist\Domain\Model\ChecklistItemDefinition;
+use App\Modules\Panel\Automation\Checklist\Domain\Model\{ChecklistEnforcementMode, ChecklistItemDefinition};
 use App\Modules\Panel\Automation\Checklist\Domain\Repository\ChecklistRepositoryInterface;
 use App\Modules\Panel\Automation\Checklist\Infrastructure\Repository\SqlChecklistModuleCatalogQuery;
-use Closure;
 
 /**
  * Application service backing the visual Checklist Designer (`?view_mode=tree`),

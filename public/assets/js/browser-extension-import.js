@@ -45,14 +45,18 @@
 
     function updatePendingIndicators(count) {
         const safeCount = Math.max(0, Number(count || 0));
-        const setTxt = (id) => { const n = document.getElementById(id); if (n) n.textContent = String(safeCount); };
-        setTxt("bext-topbar-pending-count");
-        setTxt("bext-profile-pending-count");
-        const topBtn = document.getElementById("btn-bext-topbar-pending");
-        if (topBtn) {
-            topBtn.classList.toggle("d-none", safeCount === 0);
-            topBtn.classList.toggle("d-inline-flex", safeCount > 0);
+        for (const id of ["bext-topbar-pending-count", "bext-launcher-pending-count", "bext-profile-pending-count"]) {
+            const n = document.getElementById(id); if (n) n.textContent = String(safeCount);
         }
+        const launcherBtn = document.getElementById("btn-bext-launcher-pending");
+        const fallbackBtn = document.getElementById("btn-bext-topbar-pending");
+        if (launcherBtn && fallbackBtn) {
+            fallbackBtn.classList.add("d-none");
+            fallbackBtn.classList.remove("d-inline-flex");
+        }
+        const activeTopBtn = launcherBtn || fallbackBtn;
+        activeTopBtn?.classList.toggle("d-none", safeCount === 0);
+        activeTopBtn?.classList.toggle("d-inline-flex", safeCount > 0);
         document.getElementById("btn-bext-profile-open-import")?.classList.toggle("d-none", safeCount === 0);
     }
 
@@ -265,7 +269,9 @@
             });
             const json = await res.json();
             if (!res.ok) {
-                showFeedbackBanner(json?.error?.message || "Failed to import contacts.", "danger");
+                const errMsg = root.AmmonlyApiClient?.extractError?.(json, "Failed to import contacts.")
+                    || "Failed to import contacts.";
+                showFeedbackBanner(errMsg, "danger");
                 return;
             }
             await applyImportOutcome(json?.data);
@@ -279,7 +285,10 @@
     async function handlePurgeAllFromExtension() {
         if (!verifiedPairingId) return;
         const promptMsg = __t("bext_confirm_purge_all", "Permanently wipe all queued contacts from extension?");
-        if (!root.confirm(promptMsg)) return;
+        const confirmed = typeof root.AmmonlyModal?.confirm === "function"
+            ? await root.AmmonlyModal.confirm(promptMsg)
+            : (typeof root["confirm"] !== "function" || Boolean(root["confirm"](promptMsg)));
+        if (!confirmed) return;
         try {
             const res = await postJsonApi("/api/v1/user/browser-extension/authorize-purge", {
                 pairing_id: verifiedPairingId, mode: "all", client_item_ids: [],

@@ -10,9 +10,13 @@
 
 (() => {
     const STORAGE_KEY = "ammonly_shop_wishlist_v1";
-    const API_BASE = "/api/v1/cms/account/wishlist";
-    const CART_API = "/api/v1/cms/cart/items";
     const MAX_GUEST_ITEMS = 50;
+    const resolveTierSlug = () => {
+        const raw = (document.documentElement?.dataset?.tier || document.body?.dataset?.appTier || "cms").trim();
+        return /^[a-z0-9_-]+$/i.test(raw) ? raw.toLowerCase() : "cms";
+    };
+    const apiBase = () => `/api/v1/${resolveTierSlug()}/account/wishlist`;
+    const cartApi = () => `/api/v1/${resolveTierSlug()}/cart/items`;
 
     /** @type {Set<number>} */
     let savedIds = new Set();
@@ -171,7 +175,7 @@
         if (guestIds.length === 0) return false;
         mergeInProgress = true;
         try {
-            const res = await apiJson(`${API_BASE}/merge`, "POST", { items: guestIds });
+            const res = await apiJson(`${apiBase()}/merge`, "POST", { items: guestIds });
             if (!res.ok || !res.data?.data) return false;
             writeGuestStorage([]);
             savedIds = new Set(normalizeIds(res.data.data.product_ids));
@@ -199,7 +203,15 @@
                 globalThis.console?.warn?.("Invalid initial wishlist snapshot", err);
             }
         }
-        const res = await apiJson(API_BASE, "GET");
+        if (document.body?.dataset?.wishlistCount === "0") {
+            savedIds = new Set();
+            syncUI();
+            return;
+        }
+        const toggleSel = ".shop-wishlist-btn[data-shop-wishlist-toggle]";
+        const hasToggles = (document.querySelectorAll?.(toggleSel) || []).length > 0;
+        if (!hasToggles && !document.querySelector?.("[data-shop-wishlist-root]")) return;
+        const res = await apiJson(apiBase(), "GET");
         if (res.ok && res.data?.data) {
             savedIds = new Set(normalizeIds(res.data.data.product_ids));
             syncUI();
@@ -227,7 +239,7 @@
         syncUI();
         try {
             const payload = { product_id: productId, variant_id: Math.max(0, variantId) };
-            const res = await apiJson(API_BASE, "POST", payload);
+            const res = await apiJson(apiBase(), "POST", payload);
             if (!res.ok || !res.data?.data) {
                 savedIds = snapshot;
                 syncUI();
@@ -260,7 +272,7 @@
         savedIds.delete(productId);
         syncUI();
         try {
-            const res = await apiJson(`${API_BASE}/${productId}`, "DELETE");
+            const res = await apiJson(`${apiBase()}/${productId}`, "DELETE");
             if (!res.ok || !res.data?.data) {
                 savedIds = snapshot;
                 syncUI();
@@ -283,7 +295,7 @@
         if (pid <= 0) return { added: false, count: null };
         const vid = Number.parseInt(card.dataset?.wishlistVariant || "0", 10);
         const payload = vid > 0 ? { product_id: pid, variant_id: vid, quantity: 1 } : { product_id: pid, quantity: 1 };
-        const res = await apiJson(CART_API, "POST", payload);
+        const res = await apiJson(cartApi(), "POST", payload);
         if (!res.ok) return { added: false, count: null };
         const cnt = res.data?.data?.items_count ?? res.data?.data?.count ?? null;
         return { added: true, count: typeof cnt === "number" ? cnt : null };

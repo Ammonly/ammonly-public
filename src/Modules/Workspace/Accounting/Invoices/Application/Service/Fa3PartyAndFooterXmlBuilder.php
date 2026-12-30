@@ -8,11 +8,11 @@ namespace App\Modules\Workspace\Accounting\Invoices\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Modules\Workspace\Accounting\Invoices\Domain\Enum\BuyerEntityType;
 use DateTimeImmutable;
 use DateTimeZone;
 use DOMDocument;
 use DOMElement;
+use App\Modules\Workspace\Accounting\Invoices\Domain\Enum\BuyerEntityType;
 
 /**
  * Builds KSeF FA(3) XML Header (`Naglowek`), Party (`Podmiot1..3`, `PodmiotUpowazniony`, `Podmiot1K`, `Podmiot2K`),

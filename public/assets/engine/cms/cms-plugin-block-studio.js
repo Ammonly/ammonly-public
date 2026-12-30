@@ -8,87 +8,170 @@
         const out = globalThis.AmmonlyUtils?.t?.(key, fb);
         return typeof out === "string" && out !== "" ? out : fb;
     };
-
+    const mkEl = (tag, props = {}) => Object.assign(document.createElement(tag), props);
+    const mkNode = (tag, className, textContent = "") => mkEl(tag, { className, textContent });
+    const toDefs = (rows) => rows.map(([key, label, type = "text"]) => ({ key, label, type }));
     const SCHEMA_DEFS = {
-        hero_banner: [
-            { key: "badge_lead", label: "Top Badge Lead", type: "text" },
-            { key: "badge_tag", label: "Top Badge Tag", type: "text" },
-            { key: "title_lead", label: "Headline Main", type: "text" },
-            { key: "title_accent", label: "Headline Accent", type: "text" },
-            { key: "subtitle", label: "Subtitle", type: "textarea" },
-            { key: "primary_cta_label", label: "Primary Button Label", type: "text" },
-            { key: "primary_cta_url", label: "Primary Button URL", type: "text" },
-            { key: "secondary_cta_label", label: "Secondary Button Label", type: "text" },
-            { key: "secondary_cta_url", label: "Secondary Button URL", type: "text" },
-        ],
-        promo_banner: [
-            { key: "badge", label: "Badge Label", type: "text" },
-            { key: "title", label: "Banner Headline", type: "text" },
-            { key: "subtitle", label: "Banner Description", type: "textarea" },
-            { key: "cta_label", label: "Button Label", type: "text" },
-            { key: "cta_url", label: "Button URL", type: "text" },
-        ],
-        announcement_bar: [
-            { key: "pill_text", label: "Highlight Pill", type: "text" },
-            { key: "message", label: "Announcement Message", type: "text" },
-            { key: "cta_label", label: "Action Link Label", type: "text" },
-            { key: "cta_url", label: "Action Link URL", type: "text" },
-        ],
-        feature_pillars: [
-            { key: "columns", label: "Columns (2-4)", type: "number" },
-        ],
-        pricing_comparison: [
-            { key: "title", label: "Section Headline", type: "text" },
-            { key: "subtitle", label: "Section Subtitle", type: "textarea" },
-            { key: "billing_period", label: "Billing Period Label", type: "text" },
-            { key: "tax_rate", label: "Tax Rate % (for Net/Gross calc)", type: "number" },
-        ],
+        hero_banner: toDefs([
+            ["badge_lead", "Top Badge Lead"], ["badge_tag", "Top Badge Tag"],
+            ["title_lead", "Headline Main"], ["title_accent", "Headline Accent"], ["subtitle", "Subtitle", "textarea"],
+            ["primary_cta_label", "Primary Button Label"], ["primary_cta_url", "Primary Button URL"],
+            ["secondary_cta_label", "Secondary Button Label"], ["secondary_cta_url", "Secondary Button URL"],
+        ]),
+        promo_banner: toDefs([
+            ["badge", "Badge Label"], ["title", "Banner Headline"], ["subtitle", "Banner Description", "textarea"],
+            ["cta_label", "Button Label"], ["cta_url", "Button URL"],
+        ]),
+        announcement_bar: toDefs([
+            ["pill_text", "Highlight Pill"], ["message", "Announcement Message"],
+            ["cta_label", "Action Link Label"], ["cta_url", "Action Link URL"],
+        ]),
+        feature_pillars: toDefs([["columns", "Columns (2-4)", "number"]]),
+        pricing_comparison: toDefs([
+            ["title", "Section Headline"], ["subtitle", "Section Subtitle", "textarea"],
+            ["billing_period", "Billing Period Label"], ["tax_rate", "Tax Rate % (for Net/Gross calc)", "number"],
+        ]),
     };
-
-    const DYNAMIC_PARAM_LABELS = {
-        menu_location: { label: "Menu Location", type: "text", placeholder: "cms_header / cms_footer" },
-        limit: { label: "Items Limit", type: "number", placeholder: "4" },
-        columns: { label: "Grid Columns", type: "number", placeholder: "4" },
-        mode: { label: "Display Mode (shop / blog / knowledge_base)", type: "text", placeholder: "knowledge_base" },
-        root_category_id: {
-            label: "Start From Category (ID, slug, or active_menu)", type: "text", placeholder: "active_menu",
-        },
-        max_depth: { label: "Max Subcategory Depth (0 = All)", type: "number", placeholder: "0" },
-        show_articles_in_tree: { label: "Show Articles Under Categories (0 / 1)", type: "number", placeholder: "1" },
-        show_counts: { label: "Show Item/Article Counts (0 / 1)", type: "number", placeholder: "1" },
-        show_empty_categories: { label: "Show Empty Categories (0 / 1)", type: "number", placeholder: "1" },
-        expand_mode: { label: "Tree Expand Mode (active_branch / all / collapsed)", type: "text", placeholder: "all" },
-        campaign_names: {
-            label: "Campaign Public Names (comma / semicolon separated)",
-            type: "text", placeholder: "Store News; Product Releases",
-        },
-        form_fields: {
-            label: "Form Fields (key:Label:1; ... or JSON)",
-            type: "text", placeholder: "first_name:First name:1; last_name:Last name:1; email:Email:1",
-        },
-        category_code: { label: "Newsletter Category Code", type: "text", placeholder: "Store News" },
-        tag_id: { label: "Google Tag / Container ID", type: "text", placeholder: "GTM-XXXXXXX or G-XXXXXXXXXX" },
-        loader_mode: { label: "Tag Loader Mode (auto / gtm / gtag)", type: "text", placeholder: "auto" },
-        consent_mode: {
-            label: "Google Consent Mode v2 (1 = GDPR Denied Default, 0 = Off)", type: "number", placeholder: "1",
-        },
-        render_noscript: { label: "Render GTM <noscript> in <body> (0 / 1)", type: "number", placeholder: "1" },
-        data_layer_name: { label: "Custom dataLayer Name (optional)", type: "text", placeholder: "dataLayer" },
-        integration_id: { label: "Override Integration ID (#80 Integrations)", type: "number", placeholder: "21" },
-        default_mode: { label: "TOC Default Mode (scroll / sections)", type: "text", placeholder: "scroll" },
-        min_headings: { label: "Minimum Headings Count", type: "number", placeholder: "2" },
-        show_progress: { label: "Show Reading Progress (0 / 1)", type: "number", placeholder: "1" },
-        collapsible_subheadings: { label: "Collapsible H3 Subsections (0 / 1)", type: "number", placeholder: "1" },
+    const DYNAMIC_PARAM_TUPLES = {
+        menu_location: ["Menu Location", "text", "cms_header / cms_footer"],
+        limit: ["Items Limit", "number", "4"], columns: ["Grid Columns", "number", "4"],
+        mode: ["Display Mode (shop / blog / knowledge_base)", "text", "knowledge_base"],
+        root_category_id: ["Start From Category (ID, slug, or active_menu)", "text", "active_menu"],
+        max_depth: ["Max Subcategory Depth (0 = All)", "number", "0"],
+        show_articles_in_tree: ["Show Articles Under Categories (0 / 1)", "number", "1"],
+        show_counts: ["Show Item/Article Counts (0 / 1)", "number", "1"],
+        show_empty_categories: ["Show Empty Categories (0 / 1)", "number", "1"],
+        expand_mode: ["Tree Expand Mode (active_branch / all / collapsed)", "text", "all"],
+        campaign_names: ["Campaign Public Names (comma / semicolon separated)", "text", "Store News"],
+        form_fields: ["Form Fields (key:Label:1; ... or JSON)", "text", "email:Email:1"],
+        category_code: ["Newsletter Category Code", "text", "Store News"],
+        tag_id: ["Google Tag / Container ID", "text", "GTM-XXXXXXX or G-XXXXXXXXXX"],
+        loader_mode: ["Tag Loader Mode (auto / gtm / gtag)", "text", "auto"],
+        consent_mode: ["Google Consent Mode v2 (1 = GDPR Denied Default, 0 = Off)", "number", "1"],
+        render_noscript: ["Render GTM <noscript> in <body> (0 / 1)", "number", "1"],
+        data_layer_name: ["Custom dataLayer Name (optional)", "text", "dataLayer"],
+        integration_id: ["Override Integration ID (#80 Integrations)", "number", "21"],
+        default_mode: ["TOC Default Mode (scroll / sections)", "text", "scroll"],
+        min_headings: ["Minimum Headings Count", "number", "2"],
+        show_progress: ["Show Reading Progress (0 / 1)", "number", "1"],
+        collapsible_subheadings: ["Collapsible H3 Subsections (0 / 1)", "number", "1"],
     };
-
+    const TEXTAREA_CODES = new Set([
+        "1002", "1010", "1019", "8002", "text_area", "textarea", "editor_fullscreen", "json_display",
+    ]);
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
         || globalThis.AmmonlyUtils?.getCsrfToken?.();
 
     function parseJsonObj(raw) {
         try {
-            const parsed = JSON.parse(String(raw || "{}"));
-            return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+            const p = JSON.parse(String(raw || "{}"));
+            return p && typeof p === "object" && !Array.isArray(p) ? p : {};
         } catch { return {}; }
+    }
+
+    function normalizeOptionsList(rawOpts) {
+        if (Array.isArray(rawOpts)) return rawOpts.map((v) => [String(v), String(v)]);
+        return (rawOpts && typeof rawOpts === "object")
+            ? Object.entries(rawOpts).map(([k, v]) => [String(k), String(v)])
+            : [];
+    }
+
+    function mapUiTypeToControlType(uitype, options) {
+        if (options.length > 0) return "select";
+        const code = String(uitype ?? "1001").toLowerCase();
+        if (["5001", "boolean_toggle", "boolean", "toggle", "checkbox"].includes(code)) return "boolean";
+        if (["6001", "single_select", "select", "picklist"].includes(code)) return "select";
+        if (["2001", "2003", "9001", "integer_number", "integer", "int", "star_rating"].includes(code)) return "int";
+        if (["2002", "3001", "decimal_number", "decimal", "currency_amount", "currency"].includes(code)) return "float";
+        if (TEXTAREA_CODES.has(code)) return "textarea";
+        if (["1007", "url_input", "url"].includes(code)) return "url";
+        if (["6005", "color_picker", "color"].includes(code)) return "color";
+        return "text";
+    }
+
+    function parseSchemaDefsFromManifest(rawSchema) {
+        return Object.entries(parseJsonObj(rawSchema))
+            .filter(([k, spec]) => k !== "pillars" && spec && typeof spec === "object")
+            .map(([key, spec]) => {
+                const options = normalizeOptionsList(spec.options);
+                const fb = DYNAMIC_PARAM_TUPLES[key];
+                const uCode = String(spec.uitype ?? "");
+                return {
+                    key, label: String(spec.label || (fb ? fb[0] : key)),
+                    type: mapUiTypeToControlType(spec.uitype, options), options,
+                    min: spec.min, max: spec.max, maxLength: spec.max_length,
+                    placeholder: String(spec.placeholder ?? (fb ? fb[2] : "")),
+                    defaultVal: spec.default, isIntBool: typeof spec.default === "number",
+                    isJson: uCode === "8002" || uCode === "json_display",
+                };
+            });
+    }
+
+    function resolveBooleanWriteValue(def, isChecked) {
+        if (!def.isIntBool) return isChecked;
+        return isChecked ? 1 : 0;
+    }
+
+    function buildParamFieldNode(def, state, canEdit, colClass, onChange) {
+        if (state[def.key] === undefined && def.defaultVal !== undefined) state[def.key] = def.defaultVal;
+        const col = mkEl("div", { className: def.type === "textarea" ? "col-12" : colClass });
+        if (def.type === "boolean") {
+            col.className = `${colClass} d-flex align-items-end pb-1`;
+            const wrap = mkEl("label", { className: "form-check form-switch mb-0" });
+            const chk = mkEl("input", {
+                type: "checkbox", className: "form-check-input js-plugin-param-control",
+                checked: [true, 1, "1", "true"].includes(state[def.key]), disabled: !canEdit,
+            });
+            chk.dataset.paramKey = def.key;
+            chk.addEventListener("change", () => {
+                state[def.key] = resolveBooleanWriteValue(def, chk.checked);
+                onChange();
+            });
+            wrap.append(chk, mkEl("span", {
+                className: "form-check-label small fw-semibold", textContent: t(def.label, def.label),
+            }));
+            col.appendChild(wrap);
+            return col;
+        }
+        const control = createTypedInputControl(def, state, canEdit, onChange);
+        control.dataset.paramKey = def.key;
+        col.append(mkNode("label", "form-label extra-small fw-semibold mb-1", t(def.label, def.label)), control);
+        return col;
+    }
+
+    function createTypedInputControl(def, state, canEdit, onChange) {
+        if (def.type === "select") {
+            const sel = mkEl("select", {
+                className: "form-select form-select-sm js-plugin-param-control", disabled: !canEdit,
+            });
+            const cur = String(state[def.key] ?? def.defaultVal ?? "");
+            def.options.forEach(([val, text]) => {
+                sel.appendChild(mkEl("option", { value: val, textContent: t(text, text), selected: val === cur }));
+            });
+            sel.value = cur;
+            sel.addEventListener("change", () => { state[def.key] = sel.value; onChange(); });
+            return sel;
+        }
+        const isArea = def.type === "textarea";
+        const isNum = def.type === "int" || def.type === "float" || def.type === "number";
+        const el = mkEl(isArea ? "textarea" : "input", {
+            className: "form-control form-control-sm js-plugin-param-control", disabled: !canEdit,
+        });
+        if (isArea) el.rows = 2;
+        else el.type = isNum ? "number" : def.type;
+        if (def.placeholder) el.placeholder = def.placeholder;
+        if (def.min !== undefined) el.setAttribute("min", String(def.min));
+        if (def.max !== undefined) el.setAttribute("max", String(def.max));
+        if (def.maxLength !== undefined) el.setAttribute("maxlength", String(def.maxLength));
+        const rawVal = state[def.key];
+        el.value = (def.isJson && rawVal && typeof rawVal === "object") ? JSON.stringify(rawVal) : String(rawVal ?? "");
+        el.addEventListener("input", () => {
+            if (def.type === "int" || def.type === "number") state[def.key] = Number.parseInt(el.value || "0", 10);
+            else if (def.type === "float") state[def.key] = Number.parseFloat(el.value || "0");
+            else state[def.key] = el.value;
+            onChange();
+        });
+        return el;
     }
 
     function buildApiUrl(root) {
@@ -107,8 +190,7 @@
             method: "PUT",
             headers: {
                 "Content-Type": "application/json", "Accept": "application/json",
-                "X-CSRF-Token": getCsrfToken(),
-                ...(tier ? { "X-Admin-Tier": tier } : {}),
+                "X-CSRF-Token": getCsrfToken(), ...(tier ? { "X-Admin-Tier": tier } : {}),
             },
             body: JSON.stringify(payload),
         });
@@ -120,8 +202,7 @@
     }
 
     function syncFormParams(jsonStr) {
-        const form = document.getElementById("record-form");
-        const field = form?.querySelector('#field-params_json, [name="params_json"]');
+        const field = document.getElementById("record-form")?.querySelector('#field-params_json, [name="params_json"]');
         if (field && "value" in field) {
             field.value = jsonStr;
             field.dispatchEvent(new Event("change", { bubbles: true }));
@@ -130,113 +211,65 @@
 
     function renderStructuredPreview(container, kind, state) {
         container.replaceChildren();
-        const box = document.createElement("div");
-        box.className = "cms-block-preview-card p-3 rounded border bg-body";
-
+        const box = mkNode("div", "cms-block-preview-card p-3 rounded border bg-body");
         if (kind === "feature_pillars") {
-            const pillars = Array.isArray(state.pillars) ? state.pillars : [];
-            const grid = document.createElement("div");
-            grid.className = "row g-2";
-            pillars.forEach((p) => {
-                const col = document.createElement("div");
-                col.className = "col-6";
-                const tile = document.createElement("div");
-                tile.className = "p-2 border rounded bg-body-tertiary h-100";
-                const ttl = document.createElement("div");
-                ttl.className = "small fw-semibold";
-                ttl.textContent = String(p?.title || "Pillar");
-                const desc = document.createElement("div");
-                desc.className = "extra-small text-secondary";
-                desc.textContent = String(p?.description || "");
-                tile.append(ttl, desc);
-                col.appendChild(tile);
-                grid.appendChild(col);
+            const grid = mkNode("div", "row g-2");
+            (Array.isArray(state.pillars) ? state.pillars : []).forEach((p) => {
+                const col = mkNode("div", "col-6");
+                const tile = mkNode("div", "p-2 border rounded bg-body-tertiary h-100");
+                tile.append(
+                    mkNode("div", "small fw-semibold", String(p?.title || "Pillar")),
+                    mkNode("div", "extra-small text-secondary", String(p?.description || ""))
+                );
+                col.appendChild(tile); grid.appendChild(col);
             });
             box.appendChild(grid);
         } else {
             const badgeText = state.badge_tag || state.badge || state.pill_text || "";
-            if (badgeText) {
-                const badge = document.createElement("span");
-                badge.className = "badge bg-primary-lt text-primary mb-2";
-                badge.textContent = String(badgeText);
-                box.appendChild(badge);
-            }
-            const h = document.createElement("h4");
-            h.className = "h5 fw-bold mb-1";
+            if (badgeText) box.appendChild(mkNode("span", "badge bg-primary-lt text-primary mb-2", String(badgeText)));
             const headMain = state.title_lead || state.title || state.message || "Preview";
-            h.textContent = `${headMain} ${state.title_accent || ""}`.trim();
-            box.appendChild(h);
-            if (state.subtitle) {
-                const p = document.createElement("p");
-                p.className = "small text-secondary mb-2";
-                p.textContent = String(state.subtitle);
-                box.appendChild(p);
-            }
+            box.appendChild(mkNode("h4", "h5 fw-bold mb-1", `${headMain} ${state.title_accent || ""}`.trim()));
+            if (state.subtitle) box.appendChild(mkNode("p", "small text-secondary mb-2", String(state.subtitle)));
             const ctaLbl = state.primary_cta_label || state.cta_label || "";
-            if (ctaLbl) {
-                const btn = document.createElement("span");
-                btn.className = "btn btn-sm btn-primary disabled";
-                btn.textContent = String(ctaLbl);
-                box.appendChild(btn);
-            }
+            if (ctaLbl) box.appendChild(mkNode("span", "btn btn-sm btn-primary disabled", String(ctaLbl)));
         }
         container.appendChild(box);
     }
 
     function renderPillarsEditor(parent, state, canEdit, onChange) {
-        const header = document.createElement("div");
-        header.className = "d-flex align-items-center justify-content-between mt-3 mb-2";
-        const lbl = document.createElement("strong");
-        lbl.className = "small";
-        lbl.textContent = t("Feature Pillar Cards", "Feature Pillar Cards");
-        header.appendChild(lbl);
-
-        const listWrap = document.createElement("div");
-        listWrap.className = "d-flex flex-column gap-2";
-
+        const header = mkNode("div", "d-flex align-items-center justify-content-between mt-3 mb-2");
+        header.appendChild(mkNode("strong", "small", t("Feature Pillar Cards", "Feature Pillar Cards")));
+        const listWrap = mkNode("div", "d-flex flex-column gap-2");
+        const pillarCols = [["icon", "Icon (bi bi-...)"], ["title", "Title"], ["description", "Description"]];
         const rebuild = () => {
             listWrap.replaceChildren();
             if (!Array.isArray(state.pillars)) state.pillars = [];
             state.pillars.forEach((pillar, idx) => {
-                const row = document.createElement("div");
-                row.className = "border rounded p-2 bg-body-tertiary";
-                const g = document.createElement("div");
-                g.className = "row g-2 align-items-center";
-
-                const cols = [
-                    ["icon", "Icon (bi bi-...)", "col-4"],
-                    ["title", "Title", "col-4"],
-                    ["description", "Description", "col-4"],
-                ];
-                cols.forEach(([k, ph, cls]) => {
-                    const col = document.createElement("div");
-                    col.className = cls;
-                    const inp = document.createElement("input");
-                    inp.type = "text"; inp.className = "form-control form-control-sm";
-                    inp.placeholder = ph; inp.value = String(pillar?.[k] || ""); inp.disabled = !canEdit;
+                const row = mkEl("div", { className: "border rounded p-2 bg-body-tertiary" });
+                const g = mkEl("div", { className: "row g-2 align-items-center" });
+                pillarCols.forEach(([k, ph]) => {
+                    const col = mkEl("div", { className: "col-4" });
+                    const inp = mkEl("input", {
+                        type: "text", className: "form-control form-control-sm",
+                        placeholder: ph, value: String(pillar?.[k] || ""), disabled: !canEdit,
+                    });
                     inp.addEventListener("input", () => { state.pillars[idx][k] = inp.value; onChange(); });
                     col.appendChild(inp); g.appendChild(col);
                 });
-
                 row.appendChild(g);
                 if (canEdit) {
-                    const rm = document.createElement("button");
-                    rm.type = "button";
-                    rm.className = "btn btn-xs btn-ghost-danger mt-1";
-                    rm.textContent = t("Remove card", "Remove card");
-                    rm.addEventListener("click", () => {
-                        state.pillars.splice(idx, 1);
-                        rebuild();
-                        onChange();
+                    const rm = mkEl("button", {
+                        type: "button", className: "btn btn-xs btn-ghost-danger mt-1",
+                        textContent: t("Remove card", "Remove card"),
                     });
+                    rm.addEventListener("click", () => { state.pillars.splice(idx, 1); rebuild(); onChange(); });
                     row.appendChild(rm);
                 }
                 listWrap.appendChild(row);
             });
         };
-
         if (canEdit) {
-            const addBtn = Object.assign(document.createElement("button"), {
+            const addBtn = mkEl("button", {
                 type: "button", className: "btn btn-xs btn-outline-primary",
                 textContent: `+ ${t("Add card", "Add card")}`,
             });
@@ -250,6 +283,32 @@
         parent.append(header, listWrap); rebuild();
     }
 
+    function bindSaveAction(btn, canEdit, statusEl, busyKey, doneKey, runSave) {
+        btn?.addEventListener("click", async () => {
+            if (!canEdit) return;
+            btn.disabled = true;
+            if (statusEl) statusEl.textContent = t(busyKey, busyKey);
+            try {
+                await runSave();
+                if (statusEl) statusEl.textContent = t(doneKey, doneKey);
+                globalThis.AmmonlyUtils?.showToast?.("success", t(doneKey, doneKey));
+            } catch (err) {
+                if (statusEl) statusEl.textContent = `${t("Save failed", "Save failed")}: ${err.message}`;
+            } finally { btn.disabled = false; }
+        });
+    }
+
+    function resolveQuickCardDefs(manifestDefs, rawConfigFields) {
+        if (manifestDefs.length > 0) return manifestDefs;
+        let configFields = [];
+        try { configFields = JSON.parse(rawConfigFields || "[]"); } catch { configFields = []; }
+        if (!Array.isArray(configFields)) return [];
+        return configFields.map((key) => {
+            const fb = DYNAMIC_PARAM_TUPLES[key];
+            return { key, label: fb ? fb[0] : key, type: fb ? fb[1] : "text", placeholder: fb ? fb[2] : "" };
+        });
+    }
+
     function initStructuredBlockStudio(root) {
         if (!root || root.dataset.blockStudioBound === "1") return;
         root.dataset.blockStudioBound = "1";
@@ -257,119 +316,63 @@
         const canEdit = root.dataset.canEdit === "1";
         const fieldsWrap = root.querySelector(".js-block-studio-fields");
         const previewWrap = root.querySelector(".js-block-studio-preview");
-        const saveBtn = root.querySelector(".js-block-studio-save");
-        const statusEl = root.querySelector(".js-block-studio-status");
         if (!fieldsWrap || !previewWrap) return;
 
         const state = parseJsonObj(root.dataset.initialParams);
-        const defs = SCHEMA_DEFS[kind] || SCHEMA_DEFS.promo_banner;
-        const row = document.createElement("div");
-        row.className = "row g-2.5";
-
+        const manifestDefs = parseSchemaDefsFromManifest(root.dataset.parameterSchema);
+        const defs = manifestDefs.length > 0 ? manifestDefs : (SCHEMA_DEFS[kind] || SCHEMA_DEFS.promo_banner);
+        const row = mkEl("div", { className: "row g-2.5" });
         const onStateChange = () => {
             renderStructuredPreview(previewWrap, kind, state);
             syncFormParams(JSON.stringify(state));
         };
-
         defs.forEach((def) => {
-            const col = document.createElement("div");
-            col.className = def.type === "textarea" ? "col-12" : "col-12 col-md-6";
-            const lbl = document.createElement("label");
-            lbl.className = "form-label extra-small fw-semibold mb-1";
-            lbl.textContent = t(def.label, def.label);
-            const input = document.createElement(def.type === "textarea" ? "textarea" : "input");
-            if (def.type !== "textarea") input.type = def.type;
-            else input.rows = 2;
-            input.className = "form-control form-control-sm";
-            input.value = String(state[def.key] ?? "");
-            input.disabled = !canEdit;
-            input.addEventListener("input", () => {
-                state[def.key] = def.type === "number" ? Number.parseInt(input.value || "0", 10) : input.value;
-                onStateChange();
-            });
-            col.append(lbl, input);
-            row.appendChild(col);
+            row.appendChild(buildParamFieldNode(def, state, canEdit, "col-12 col-md-6", onStateChange));
         });
         fieldsWrap.appendChild(row);
         if (kind === "feature_pillars") renderPillarsEditor(fieldsWrap, state, canEdit, onStateChange);
         onStateChange();
 
-        saveBtn?.addEventListener("click", async () => {
-            if (!canEdit) return;
-            saveBtn.disabled = true;
-            if (statusEl) statusEl.textContent = t("Saving block...", "Saving block...");
-            try {
-                await putRecord(root, { params_json: JSON.stringify(state) });
-                if (statusEl) statusEl.textContent = t("Block saved.", "Block saved.");
-                globalThis.AmmonlyUtils?.showToast?.("success", t("Plugin block saved.", "Plugin block saved."));
-            } catch (err) {
-                if (statusEl) statusEl.textContent = `${t("Save failed", "Save failed")}: ${err.message}`;
-            } finally { saveBtn.disabled = false; }
-        });
+        bindSaveAction(
+            root.querySelector(".js-block-studio-save"), canEdit, root.querySelector(".js-block-studio-status"),
+            "Saving block...", "Block saved.", () => putRecord(root, { params_json: JSON.stringify(state) })
+        );
     }
 
     function initQuickSettingsCard(root) {
         if (!root || root.dataset.quickCardBound === "1") return;
         root.dataset.quickCardBound = "1";
         const canEdit = root.dataset.canEdit === "1";
-        const saveBtn = root.querySelector(".js-plugin-quick-save");
-        const statusEl = root.querySelector(".js-plugin-quick-status");
         const dynWrap = root.querySelector(".js-plugin-dynamic-params");
         const params = parseJsonObj(root.dataset.initialParams);
+        const defs = resolveQuickCardDefs(
+            parseSchemaDefsFromManifest(root.dataset.parameterSchema),
+            root.dataset.configFields
+        );
 
-        let configFields = [];
-        try { configFields = JSON.parse(root.dataset.configFields || "[]"); } catch { configFields = []; }
-
-        if (dynWrap && Array.isArray(configFields)) {
-            configFields.forEach((key) => {
-                const meta = DYNAMIC_PARAM_LABELS[key] || { label: key, type: "text", placeholder: "" };
-                const col = document.createElement("div");
-                col.className = "col-12 col-md-4";
-                const lbl = document.createElement("label");
-                lbl.className = "form-label extra-small fw-semibold mb-1";
-                lbl.textContent = t(meta.label, meta.label);
-                const inp = document.createElement("input");
-                inp.type = meta.type;
-                inp.className = "form-control form-control-sm";
-                inp.placeholder = meta.placeholder;
-                inp.value = String(params[key] ?? "");
-                inp.disabled = !canEdit;
-                inp.addEventListener("input", () => {
-                    params[key] = meta.type === "number" ? Number.parseInt(inp.value || "0", 10) : inp.value;
-                    syncFormParams(JSON.stringify(params));
-                });
-                col.append(lbl, inp);
-                dynWrap.appendChild(col);
+        if (dynWrap && defs.length > 0) {
+            const onParamChange = () => syncFormParams(JSON.stringify(params));
+            defs.forEach((def) => {
+                dynWrap.appendChild(buildParamFieldNode(def, params, canEdit, "col-12 col-md-4", onParamChange));
             });
         }
 
-        saveBtn?.addEventListener("click", async () => {
-            if (!canEdit) return;
-            const payload = {};
-            root.querySelectorAll(".js-pq-field").forEach((el) => {
-                const key = el.dataset.pqKey;
-                if (!key) return;
-                if (el instanceof HTMLInputElement && el.type === "checkbox") {
-                    payload[key] = el.checked ? 1 : 0;
-                } else if (el instanceof HTMLInputElement && el.type === "number") {
-                    payload[key] = Number.parseInt(el.value || "1", 10);
-                } else if ("value" in el) {
-                    payload[key] = el.value;
-                }
-            });
-            if (Array.isArray(configFields) && configFields.length > 0) {
-                payload.params_json = JSON.stringify(params);
+        bindSaveAction(
+            root.querySelector(".js-plugin-quick-save"), canEdit, root.querySelector(".js-plugin-quick-status"),
+            "Saving settings...", "Plugin settings saved.", () => {
+                const payload = {};
+                root.querySelectorAll(".js-pq-field").forEach((el) => {
+                    const key = el.dataset.pqKey;
+                    if (!key) return;
+                    if (el instanceof HTMLInputElement && el.type === "checkbox") payload[key] = el.checked ? 1 : 0;
+                    else if (el instanceof HTMLInputElement && el.type === "number") {
+                        payload[key] = Number.parseInt(el.value || "1", 10);
+                    } else if ("value" in el) payload[key] = el.value;
+                });
+                if (defs.length > 0) payload.params_json = JSON.stringify(params);
+                return putRecord(root, payload);
             }
-            saveBtn.disabled = true;
-            if (statusEl) statusEl.textContent = t("Saving settings...", "Saving settings...");
-            try {
-                await putRecord(root, payload);
-                if (statusEl) statusEl.textContent = t("Plugin settings saved.", "Plugin settings saved.");
-                globalThis.AmmonlyUtils?.showToast?.("success", t("Plugin settings saved.", "Plugin settings saved."));
-            } catch (err) {
-                if (statusEl) statusEl.textContent = `${t("Save failed", "Save failed")}: ${err.message}`;
-            } finally { saveBtn.disabled = false; }
-        });
+        );
     }
 
     function initAll(scope) {
@@ -382,5 +385,7 @@
     else initAll(document);
     document.addEventListener("htmx:afterSwap", (evt) => initAll(evt.target || document));
 
-    globalThis.AmmonlyCmsPluginBlockStudio = { initAll, initStructuredBlockStudio, initQuickSettingsCard };
+    globalThis.AmmonlyCmsPluginBlockStudio = {
+        initAll, initStructuredBlockStudio, initQuickSettingsCard, parseSchemaDefsFromManifest,
+    };
 })();

@@ -9,6 +9,7 @@ namespace App\Modules\Workspace\Start\Comments\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Domain\Model\SpecialAccess;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Modules\Workspace\Start\Comments\Domain\Model\Comment;
 use App\Modules\Workspace\Start\Comments\Domain\Model\CommentFilterScope;
@@ -62,7 +63,7 @@ final readonly class CommentStreamQueryBuilder
         $scopeSql = $this->queryHelper->buildScopeCondition($scope);
 
         return $this->getSelectCommentsBase()
-            . ' WHERE c.special_access = 1 AND (' . $whereSql . ') ' . $scopeSql
+            . ' WHERE c.special_access = ' . SpecialAccess::AVAILABLE . ' AND (' . $whereSql . ') ' . $scopeSql
             . ' ORDER BY c.is_pinned DESC, c.created_at DESC, c.id DESC'
             . ' LIMIT :limit OFFSET :offset';
     }
@@ -74,7 +75,7 @@ final readonly class CommentStreamQueryBuilder
 
         return 'SELECT c.id, c.target_module, c.target_record_id, c.owner, c.is_pinned, c.is_verified '
             . 'FROM ' . $this->safeCommentsTable . ' c '
-            . 'WHERE c.special_access = 1 AND (' . $whereSql . ') ' . $scopeSql;
+            . 'WHERE c.special_access = ' . SpecialAccess::AVAILABLE . ' AND (' . $whereSql . ') ' . $scopeSql;
     }
 
     public function buildInsertSql(): string
@@ -97,7 +98,7 @@ final readonly class CommentStreamQueryBuilder
             . 'contact_id = :contact_id, process_ref = :process_ref, project_id = :project_id, '
             . 'contract_id = :contract_id, subprocess_ref = :subprocess_ref, ticket_id = :ticket_id, '
             . 'task_id = :task_id, stage_id = :stage_id, owner = :owner, updated_at = :updated_at '
-            . 'WHERE id = :id AND special_access = 1';
+            . 'WHERE id = :id AND special_access = ' . SpecialAccess::AVAILABLE;
     }
 
     /** @return array<string, mixed> */

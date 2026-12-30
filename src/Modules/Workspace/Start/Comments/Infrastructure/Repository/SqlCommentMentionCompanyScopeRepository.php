@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Database\Security\SqlParameterSanitizer;
+use App\Core\Engine\Domain\Model\SpecialAccess;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Workspace\Start\Comments\Domain\Repository\CommentMentionCompanyScopeRepositoryInterface;
@@ -55,7 +56,7 @@ final readonly class SqlCommentMentionCompanyScopeRepository implements CommentM
 
         $safeTable = SqlIdentifierValidator::quote($usersTable);
         $accessSql = SqlTableSchemaHelper::hasColumn($this->pdo, $usersTable, self::COL_SPECIAL_ACCESS)
-            ? ' AND special_access = 1'
+            ? ' AND special_access = ' . SpecialAccess::AVAILABLE
             : '';
         $stmt = $this->pdo->prepare(
             'SELECT company_id FROM ' . $safeTable . ' WHERE id = :id' . $accessSql . ' LIMIT 1'
@@ -99,7 +100,7 @@ final readonly class SqlCommentMentionCompanyScopeRepository implements CommentM
         $where = ['company_id = :cid'];
         $params = [':cid' => $companyId];
         if (SqlTableSchemaHelper::hasColumn($this->pdo, $usersTable, self::COL_SPECIAL_ACCESS)) {
-            $where[] = 'special_access = 1';
+            $where[] = 'special_access = ' . SpecialAccess::AVAILABLE;
         }
         if (SqlTableSchemaHelper::hasColumn($this->pdo, $usersTable, 'status')) {
             $where[] = "status = 'active'";

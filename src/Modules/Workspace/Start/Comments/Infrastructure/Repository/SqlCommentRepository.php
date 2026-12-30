@@ -8,9 +8,11 @@ namespace App\Modules\Workspace\Start\Comments\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\{Application\Security\PermissionGuard, Domain\Model\PermissionContext};
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\RecordWidget\Application\Service\CommentRecordMentionSyncService;
-use App\Core\Tier\{Application\Service\TierPrefixResolver, Domain\Model\AppTier};
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Workspace\Start\Comments\Domain\Model\Comment;
 use App\Modules\Workspace\Start\Comments\Domain\Model\CommentAttachment;
 use App\Modules\Workspace\Start\Comments\Domain\Model\CommentFilterScope;

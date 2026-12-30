@@ -20,7 +20,7 @@ final readonly class Document
      *
      * @param int         $id             Unique record identifier.
      * @param string      $documentName   Title or filename of the document.
-     * @param string      $documentType   Document kind: document, note, or file.
+     * @param string      $documentType   Document kind: internal, external, or link.
      * @param string      $documentStatus Current state: draft, verification, accepted, rejected.
      * @param string|null $expiryDate     Optional validity expiration date (YYYY-MM-DD).
      * @param string|null $extension      File extension or format tag (e.g. pdf, docx).
@@ -44,7 +44,7 @@ final readonly class Document
     public function __construct(
         public int $id,
         public string $documentName,
-        public string $documentType = 'document',
+        public string $documentType = 'internal',
         public string $documentStatus = 'draft',
         public ?string $expiryDate = null,
         public ?string $extension = null,

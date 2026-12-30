@@ -1,0 +1,10 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% set nav_cls = 'mobile-bottom-nav fixed-bottom bg-body border-top shadow-lg'
+    ~ ' d-flex align-items-center justify-content-around z-3 px-2 ammonly-plugin-mobile-nav' %}
+<nav class="{{ nav_cls }}"
+     id="mobile-bottom-navigation"
+     aria-label="{{ nav_aria|default('Mobile navigation') }}">
+    <a href="{{ base_path|default('') }}/dashboard" id="mobile-nav-launcher" class="mobile-nav-item">
+        {{- label_modules|default('Modules') -}}
+    </a>
+</nav>

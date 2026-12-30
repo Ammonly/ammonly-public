@@ -1,0 +1,79 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% set slide_tpl = variant ~ '.twig' %}
+{% if slides|length == 1 %}
+    {% include slide_tpl with {
+        'slide': slides[0],
+        'slide_index': 0,
+        'is_in_slider': false,
+        'hero_id': slider_id|default('ammonlyHero'),
+        'variant_attr': variant_attr|default(variant),
+        'categories': categories|default([]),
+        'shop_base': shop_base|default('/cms')
+    } only %}
+{% elseif slides|length > 1 %}
+    <section class="shop-hero-slider"
+             id="{{ slider_id|default('ammonlyHero') }}"
+             role="region"
+             aria-roledescription="carousel"
+             data-hero-slider="1"
+             data-hero-variant="{{ variant }}"
+             data-autoplay-ms="{{ autoplay_ms|default(6000) }}">
+        <div class="shop-hero-slides" data-hero-track>
+            {% for slide in slides %}
+                <div class="shop-hero-slide{{ loop.first ? ' is-active' : '' }}"
+                     role="group"
+                     aria-roledescription="slide"
+                     data-hero-slide="{{ loop.index0 }}"
+                     {%- if not loop.first %} hidden aria-hidden="true"{% endif %}>
+                    {% include slide_tpl with {
+                        'slide': slide,
+                        'slide_index': loop.index0,
+                        'is_in_slider': true,
+                        'hero_id': (slider_id|default('ammonlyHero')) ~ '-slide-' ~ loop.index0,
+                        'variant_attr': variant_attr|default(variant),
+                        'categories': categories|default([]),
+                        'shop_base': shop_base|default('/cms')
+                    } only %}
+                </div>
+            {% endfor %}
+        </div>
+        <div class="shop-hero-controls">
+            <div class="container-xl shop-hero-controls__inner">
+                <div class="shop-hero-controls__nav">
+                    <button type="button"
+                            class="shop-btn shop-btn--icon shop-btn--secondary"
+                            data-hero-prev
+                            aria-label="Previous slide"
+                            title="Previous slide">
+                        <i class="bi bi-chevron-left"></i>
+                    </button>
+                    <button type="button"
+                            class="shop-btn shop-btn--icon shop-btn--secondary"
+                            data-hero-next
+                            aria-label="Next slide"
+                            title="Next slide">
+                        <i class="bi bi-chevron-right"></i>
+                    </button>
+                    <button type="button"
+                            class="shop-btn shop-btn--icon shop-btn--secondary shop-hero-pause"
+                            data-hero-pause
+                            aria-pressed="false"
+                            aria-label="Pause slideshow"
+                            title="Pause slideshow">
+                        <i class="bi bi-pause-fill"></i>
+                    </button>
+                </div>
+                <div class="shop-hero-dots" role="group">
+                    {% for slide in slides %}
+                        <button type="button"
+                                class="shop-hero-dot{{ loop.first ? ' is-active' : '' }}"
+                                data-hero-dot="{{ loop.index0 }}"
+                                aria-label="Slide {{ loop.index }}"
+                                title="Slide {{ loop.index }}"
+                                {%- if loop.first %} aria-current="true"{% endif %}></button>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </section>
+{% endif %}

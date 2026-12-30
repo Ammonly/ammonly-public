@@ -36,6 +36,12 @@ return [
         'sort_order' => 40,
     ],
     'dependencies' => [],
+    'assets' => [
+        'also_when_modules' => ['logs_ai_chat'],
+        'shell_scripts'     => [
+            '/assets/engine/ai/ai-copilot-admin.js',
+        ],
+    ],
     'permissions' => [
         'access' => 'Access integrations module',
         'create' => 'Create integrations record',

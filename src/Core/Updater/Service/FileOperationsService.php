@@ -8,12 +8,12 @@ namespace App\Core\Updater\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use ZipArchive;
 use App\Core\Updater\Dto\UpdateManifestDto;
 use App\Core\Updater\Exception\UpdaterException;
 use App\Core\Updater\Security\ZipSecurityGuard;
 use App\Shared\Infrastructure\Filesystem\SafeDirectory;
 use Yiisoft\Files\FileHelper;
-use ZipArchive;
 
 /** Service managing atomic file extraction, verification, copy, and deletion for updates. */
 final class FileOperationsService

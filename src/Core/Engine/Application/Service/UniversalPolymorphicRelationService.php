@@ -8,13 +8,12 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Application\Transformer\PolymorphicRelationTransformer;
-use App\Core\Engine\Application\Transformer\TagsTransformer;
-use App\Core\Engine\Domain\Model\FieldMetadata;
-use App\Core\Engine\Domain\Model\ModuleMetadata;
-use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use Exception;
 use PDO;
+use App\Core\Engine\Application\Transformer\{PolymorphicRelationTransformer, TagsTransformer};
+use App\Core\Engine\Domain\Model\{FieldMetadata, ModuleMetadata, PermissionContext};
+use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
+use App\Core\Tier\Domain\Service\TierRegistry;
 
 /**
  * Handles polymorphic foreign key column synchronization, dedicated per-module `_relations` persistence,
@@ -29,9 +28,16 @@ final readonly class UniversalPolymorphicRelationService
 
     private PolymorphicRelationManager $relationManager;
 
-    public function __construct(?PolymorphicRelationManager $relationManager = null)
-    {
+    public function __construct(
+        ?PolymorphicRelationManager $relationManager = null,
+        private ?PermissionContext $activeContext = null,
+    ) {
         $this->relationManager = $relationManager ?? new PolymorphicRelationManager();
+    }
+
+    public function withPermissionContext(?PermissionContext $context): self
+    {
+        return new self($this->relationManager, $context);
     }
 
     /**
@@ -79,11 +85,17 @@ final readonly class UniversalPolymorphicRelationService
         ?array $preloadedFields = null,
         ?ModuleMetadata $preloadedModule = null,
     ): void {
-        $this->syncRecordTagsFromPayload($pdo, $sourceModuleId, $sourceRecordId, $data);
-
         [$srcName, $srcTable] = $preloadedModule !== null
             ? [$preloadedModule->name, $preloadedModule->tableName]
             : $this->resolveSourceModuleIdentity($sourceModuleId, $metadata);
+        $this->syncRecordTagsFromPayload(
+            $pdo,
+            $sourceModuleId,
+            $sourceRecordId,
+            $data,
+            $srcTable,
+            $this->activeContext
+        );
         $srcScope = ['module_name' => $srcName, 'records_table' => $srcTable];
         $polyKeys = $this->discoverPolymorphicFieldKeys($sourceModuleId, $metadata, $preloadedFields);
 
@@ -110,6 +122,7 @@ final readonly class UniversalPolymorphicRelationService
         int $sourceModuleId,
         int $sourceRecordId,
         ?MetadataRepositoryInterface $metadata = null,
+        ?PermissionContext $context = null,
     ): void {
         [$srcName, $srcTable] = $metadata !== null
             ? $this->resolveSourceModuleIdentity($sourceModuleId, $metadata)
@@ -122,9 +135,17 @@ final readonly class UniversalPolymorphicRelationService
             $srcName,
             $srcTable
         );
-        if ($sourceModuleId > 0 && $sourceRecordId > 0) {
+        $effCtx = $context ?? $this->activeContext;
+        if ($sourceModuleId > 0 && $sourceRecordId > 0 && $effCtx !== null) {
             try {
-                (new TagCatalogService($pdo))->syncRecordTags($sourceModuleId, $sourceRecordId, []);
+                $prefix = self::resolveTagTierPrefix($srcTable);
+                (new TagCatalogService($pdo, $prefix))->syncRecordTags(
+                    $sourceModuleId,
+                    $sourceRecordId,
+                    [],
+                    $effCtx->actorUserId > 0 ? $effCtx->actorUserId : 1,
+                    $effCtx
+                );
             } catch (Exception $e) {
                 error_log('[UniversalPolymorphicRelationService] unlinkRecordTags error: ' . $e->getMessage());
             }
@@ -178,58 +199,63 @@ final readonly class UniversalPolymorphicRelationService
     }
 
     /** @param array<string, mixed> $data */
-    private function syncRecordTagsFromPayload(PDO $pdo, int $sourceModuleId, int $sourceRecordId, array $data): void
-    {
-        if (!array_key_exists('tags', $data) || $sourceModuleId <= 0 || $sourceRecordId <= 0) {
+    private function syncRecordTagsFromPayload(
+        PDO $pdo,
+        int $sourceModuleId,
+        int $sourceRecordId,
+        array $data,
+        ?string $srcTable = null,
+        ?PermissionContext $context = null,
+    ): void {
+        if (!array_key_exists('tags', $data) || $sourceModuleId <= 0 || $sourceRecordId <= 0 || $context === null) {
             return;
         }
 
         try {
-            $tagSvc = new TagCatalogService($pdo);
+            $tagSvc = new TagCatalogService($pdo, self::resolveTagTierPrefix($srcTable));
             $labels = (new TagsTransformer())->parseList($data['tags']);
-            $actorId = (int) ($data['created_by'] ?? ($data['owner'] ?? 1));
-            $tagSvc->syncRecordTags($sourceModuleId, $sourceRecordId, $labels, $actorId > 0 ? $actorId : 1);
+            $actorId = (int) ($data['created_by'] ?? ($data['owner'] ?? $context->actorUserId));
+            $tagSvc->syncRecordTags(
+                $sourceModuleId,
+                $sourceRecordId,
+                $labels,
+                $actorId > 0 ? $actorId : 1,
+                $context
+            );
         } catch (Exception $e) {
             error_log('[UniversalPolymorphicRelationService] syncRecordTags error: ' . $e->getMessage());
         }
+    }
+
+    private static function resolveTagTierPrefix(?string $srcTable): ?string
+    {
+        if ($srcTable === null || $srcTable === '') {
+            return null;
+        }
+        $extracted = TierRegistry::extractTablePrefix(strtolower($srcTable));
+
+        return $extracted !== '' ? $extracted : null;
     }
 
     /**
      * @param array{module_name: string|null, records_table: string|null} $srcScope
      */
     private function persistSinglePolymorphicKey(
-        PDO $pdo,
-        int $sourceModuleId,
-        int $sourceRecordId,
-        string $key,
-        mixed $raw,
-        MetadataRepositoryInterface $metadata,
-        array $srcScope,
+        PDO $pdo, int $sourceModuleId, int $sourceRecordId, string $key,
+        mixed $raw, MetadataRepositoryInterface $metadata, array $srcScope,
     ): void {
         $parsed = ($raw === null || $raw === '') ? null : PolymorphicRelationTransformer::parse($raw);
         if ($parsed === null || $parsed['module'] === '' || $parsed['id'] <= 0) {
             $this->relationManager->removeRelation(
-                $pdo,
-                $sourceModuleId,
-                $sourceRecordId,
-                $key,
-                null,
-                $srcScope['module_name'],
-                $srcScope['records_table']
+                $pdo, $sourceModuleId, $sourceRecordId, $key, null,
+                $srcScope['module_name'], $srcScope['records_table']
             );
             return;
         }
-
         try {
             $targetMod = $metadata->findModule($parsed['module']);
             $this->relationManager->saveRelation(
-                $pdo,
-                $sourceModuleId,
-                $sourceRecordId,
-                $key,
-                $targetMod->id,
-                $parsed['id'],
-                $srcScope
+                $pdo, $sourceModuleId, $sourceRecordId, $key, $targetMod->id, $parsed['id'], $srcScope
             );
         } catch (Exception $e) {
             error_log($e->getMessage());

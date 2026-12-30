@@ -1,0 +1,14 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+<nav aria-label="Breadcrumb" class="cms-plugin-breadcrumbs {{ wrapper_class }}">
+    <ol class="breadcrumb mb-0 small">
+        {% for crumb in crumbs|default([]) %}
+            {% if crumb.active %}
+                <li class="breadcrumb-item active shop-text-heading" aria-current="page">{{ crumb.label }}</li>
+            {% else %}
+                <li class="breadcrumb-item">
+                    <a href="{{ crumb.url }}" class="shop-text-muted text-decoration-none">{{ crumb.label }}</a>
+                </li>
+            {% endif %}
+        {% endfor %}
+    </ol>
+</nav>

@@ -8,19 +8,18 @@ namespace App\Core\Sync\Vault\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Exception;
+use PDO;
+use App\Core\Content\Forms\Application\Service\{
+    CmsNewsletterMailerService, CmsNewsletterService, CmsNewsletterTokenService
+};
+use App\Modules\Workspace\Desk\Emails\Application\Service\{SystemMailSenderService, SystemMailSenderServiceInterface};
+use App\Core\Content\Settings\Application\Service\CmsConfigService;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Vault\Application\Security\ShareGrantEnvelopeSigner;
 use App\Core\Sync\Vault\Application\Service\PersistentShareGrantService;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Workspace\Desk\Emails\Application\Service\SystemMailSenderService;
-use App\Modules\Workspace\Desk\Emails\Application\Service\SystemMailSenderServiceInterface;
-use App\Modules\Cms\Start\Settings\Application\Service\CmsConfigService;
-use App\Modules\Cms\Start\Forms\Application\Service\CmsNewsletterMailerService;
-use App\Modules\Cms\Start\Forms\Application\Service\CmsNewsletterService;
-use App\Modules\Cms\Start\Forms\Application\Service\CmsNewsletterTokenService;
-use Exception;
-use PDO;
 
 /**
  * Authoritative `Persistent`-Tier Handler for On-Demand Newsletter Share-Grant Write-Backs.
@@ -382,8 +381,7 @@ final readonly class SqlPersistentNewsletterAndInquiryVaultRepository
     }
     private static function maskEmail(string $email): string
     {
-        $p = explode('@', strtolower(trim($email)), 2);
-        return count($p) === 2 ? substr($p[0], 0, min(2, strlen($p[0]))) . '***@' . $p[1] : '***';
+        return \App\Shared\Utils\ScalarNormalizer::maskEmail($email);
     }
 
     private static function generateUuidV4(): string

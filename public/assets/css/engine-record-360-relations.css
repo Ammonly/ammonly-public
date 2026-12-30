@@ -14,6 +14,26 @@
     line-height: 1.35;
 }
 
+/* Hover/Focus-Gated Header Actions on Fine-Pointer Desktops */
+@media (hover: hover) and (pointer: fine) {
+    .engine-r360-rel-hdr-actions {
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.14s ease;
+    }
+
+    .engine-r360-rel-block:is(:hover, :focus-within, .is-controls-open) .engine-r360-rel-hdr-actions {
+        opacity: 1;
+        pointer-events: auto;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .engine-r360-rel-hdr-actions {
+        transition-duration: 0.01ms;
+    }
+}
+
 /* Toggleable Inline Quick Search & Sortable Sticky Column Header Strip */
 .engine-r360-rel-controls {
     border-bottom: 1px solid var(--tblr-border-color);

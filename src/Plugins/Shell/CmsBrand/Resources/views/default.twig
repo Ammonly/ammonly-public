@@ -1,0 +1,23 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% set img_h = variant|default('default') == 'compact' ? '30' : '38' %}
+<a class="navbar-brand shop-header-brand d-inline-flex align-items-center ammonly-plugin-shop-brand"
+   href="{{ href|default('/cms') }}"
+   aria-label="{{ brand_title|default('Ammonly Store') }}">
+    {% if is_single_logo|default(false) %}
+        <img src="{{ logo_light }}"
+             height="{{ img_h }}"
+             alt="{{ brand_title|default('Ammonly Store') }}"
+             class="shop-brand-logo shop-brand-logo--single">
+    {% else %}
+        <img src="{{ logo_dark }}"
+             width="206"
+             height="{{ img_h }}"
+             alt="{{ brand_title|default('Ammonly Store') }}"
+             class="shop-brand-logo shop-logo-on-dark">
+        <img src="{{ logo_light }}"
+             width="206"
+             height="{{ img_h }}"
+             alt="{{ brand_title|default('Ammonly Store') }}"
+             class="shop-brand-logo shop-logo-on-light">
+    {% endif %}
+</a>

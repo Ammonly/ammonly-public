@@ -1,0 +1,135 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% if show_trigger %}
+    <a href="#lead-modal:{{ form_key }}"
+       data-lead-modal="{{ form_key }}"
+       class="shop-btn shop-btn--primary">{{ trigger_label }}</a>
+{% endif %}
+<div class="modal fade"
+     id="{{ modal_id }}"
+     data-shop-lead-modal="{{ form_key }}"
+     tabindex="-1"
+     aria-labelledby="{{ modal_id }}-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shop-surface-card">
+            <div class="modal-header border-bottom shop-border-subtle">
+                <div>
+                    <h3 class="modal-title h5 fw-bold shop-text-heading mb-1"
+                        id="{{ modal_id }}-title">{{ title }}</h3>
+                    <p class="extra-small shop-text-muted mb-0">{{ subtitle }}</p>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div id="{{ container_id }}" aria-live="polite">
+                    <form action="{{ action_url }}"
+                          method="POST"
+                          hx-post="{{ action_url }}"
+                          hx-target="#{{ container_id }}"
+                          hx-swap="innerHTML">
+                        {% if csrf_token != '' %}
+                            <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                        {% endif %}
+                        <input type="hidden" name="form_key" value="{{ form_key }}">
+                        <input type="hidden" name="lead_type" value="{{ lead_type }}">
+                        <input type="hidden" name="campaign_public_name" value="{{ campaign_public_name }}">
+                        <input type="hidden" name="language_code" value="{{ current_locale }}">
+                        <input type="hidden" name="source_url" value="{{ source_url }}">
+                        <input type="hidden" name="pow_payload" value="">
+                        <div class="d-none" aria-hidden="true">
+                            <input type="text" name="website_url" value="" tabindex="-1" autocomplete="off">
+                        </div>
+                        <div class="row g-3">
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold"
+                                       for="{{ container_id }}-cmp">{{ labels.company }} *</label>
+                                <input type="text"
+                                       id="{{ container_id }}-cmp"
+                                       name="company_name"
+                                       class="form-control shop-input"
+                                       maxlength="191"
+                                       autocomplete="organization"
+                                       required>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold"
+                                       for="{{ container_id }}-fn">{{ labels.full_name }} *</label>
+                                <input type="text"
+                                       id="{{ container_id }}-fn"
+                                       name="full_name"
+                                       class="form-control shop-input"
+                                       maxlength="191"
+                                       autocomplete="name"
+                                       required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold"
+                                       for="{{ container_id }}-ph">{{ labels.phone }} *</label>
+                                <input type="tel"
+                                       id="{{ container_id }}-ph"
+                                       name="phone"
+                                       class="form-control shop-input"
+                                       maxlength="64"
+                                       autocomplete="tel"
+                                       required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold"
+                                       for="{{ container_id }}-em">{{ labels.email }} *</label>
+                                <input type="email"
+                                       id="{{ container_id }}-em"
+                                       name="email"
+                                       class="form-control shop-input"
+                                       maxlength="191"
+                                       autocomplete="email"
+                                       required>
+                            </div>
+                            {% if show_message %}
+                                <div class="col-12">
+                                    <label class="form-label small fw-semibold"
+                                           for="{{ container_id }}-msg">{{ labels.message }}</label>
+                                    <textarea id="{{ container_id }}-msg"
+                                              name="message"
+                                              rows="3"
+                                              maxlength="4000"
+                                              class="form-control shop-input"></textarea>
+                                </div>
+                            {% endif %}
+                            <div class="col-12">
+                                <div class="form-check">
+                                    <input class="form-check-input"
+                                           type="checkbox"
+                                           id="{{ container_id }}-priv"
+                                           name="privacy_accepted"
+                                           value="1"
+                                           required>
+                                    <label class="form-check-label extra-small shop-text-muted"
+                                           for="{{ container_id }}-priv">
+                                        <a href="{{ privacy_href }}"
+                                           class="shop-newsletter-link">{{ labels.privacy }}</a>
+                                    </label>
+                                </div>
+                            </div>
+                            {% if show_newsletter %}
+                                <div class="col-12">
+                                    <div class="form-check">
+                                        <input class="form-check-input"
+                                               type="checkbox"
+                                               id="{{ container_id }}-nwl"
+                                               name="newsletter_opt_in"
+                                               value="1">
+                                        <label class="form-check-label extra-small shop-text-muted"
+                                               for="{{ container_id }}-nwl">{{ labels.newsletter }}</label>
+                                    </div>
+                                </div>
+                            {% endif %}
+                            <div class="col-12 d-grid">
+                                <button type="submit" class="shop-btn shop-btn--primary">{{ button_label }}</button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

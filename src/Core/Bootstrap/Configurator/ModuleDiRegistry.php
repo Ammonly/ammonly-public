@@ -21,6 +21,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
  */
 final class ModuleDiRegistry implements ResettableCacheInterface
 {
+    private const string PROVIDER_GLOB = '*ServiceProvider.php';
+
     /** @var array<string, array<string, mixed>> */
     private static array $memoryCache = [];
     /** @var array<string, list<class-string<ServiceProviderInterface>>> */
@@ -50,7 +52,7 @@ final class ModuleDiRegistry implements ResettableCacheInterface
         ExtensionClassOverlayAutoloader::register($basePath);
         $definitions = [];
         $extProviders = ExtensionConfigFileLocator::collectExtensionFiles(
-            $basePath, $effectiveProfile, '*ServiceProvider.php'
+            $basePath, $effectiveProfile, self::PROVIDER_GLOB
         );
         foreach ($extProviders as $providerFile) {
             $class = self::resolveAndRequireProviderClass($providerFile, $effectiveProfile, true);
@@ -102,7 +104,7 @@ final class ModuleDiRegistry implements ResettableCacheInterface
             }
         }
         $extFiles = ExtensionConfigFileLocator::collectExtensionFiles(
-            $basePath, $effectiveProfile, '*ServiceProvider.php'
+            $basePath, $effectiveProfile, self::PROVIDER_GLOB
         );
         foreach ($extFiles as $file) {
             $class = self::resolveAndRequireProviderClass($file, $effectiveProfile, true);
@@ -225,7 +227,7 @@ final class ModuleDiRegistry implements ResettableCacheInterface
             ? $tier->isControlPlane()
             : ($activeProfile === 'panel' || $activeProfile === 'admin');
         $isCms = $tier !== null
-            ? ($tier->hasCapability('cms') || $tier->hasCapability('storefront'))
+            ? \App\Core\Tier\Domain\Model\TierCapability::hasAnyWebFeature($tier->descriptor())
             : $activeProfile === 'cms';
 
         return !((str_contains($norm, '/Modules/Workspace/') || str_contains($norm, '/Modules/User/')) && !$isWorkspace)
@@ -261,7 +263,7 @@ final class ModuleDiRegistry implements ResettableCacheInterface
 
     private static function resolveProfileManifestPath(string $configDir): ?string
     {
-        $cands = [$configDir . '/module.php', $configDir . '/extension.php'];
+        $cands = [$configDir . '/module.php', $configDir . '/plugin.php', $configDir . '/extension.php'];
         if (strtolower(basename($configDir)) === 'config') {
             $cands[] = dirname($configDir) . '/extension.php';
         }
@@ -290,16 +292,7 @@ final class ModuleDiRegistry implements ResettableCacheInterface
     private static function discoverCoreDiFiles(
         string $basePath, ?string $effectiveProfile, array &$definitions, array &$validDiFiles,
     ): void {
-        $diFiles = array_unique([
-            ...(glob($basePath . '/src/Modules/*/*/*/Config/di.php') ?: []),
-            ...(glob($basePath . '/src/Modules/*/*/Config/di.php') ?: []),
-            ...(glob($basePath . '/src/Modules/*/Config/di.php') ?: []),
-        ]);
-        natsort($diFiles);
-        foreach ($diFiles as $file) {
-            if (is_link($file) || !is_file($file)) {
-                continue;
-            }
+        foreach (ExtensionConfigFileLocator::collectCoreConfigFiles($basePath, 'di.php') as $file) {
             $defs = (static fn(string $f): mixed => include $f)($file);
             if (!is_array($defs) || !self::isCoreDiAllowed($file, $defs, $effectiveProfile)) {
                 continue;
@@ -329,12 +322,7 @@ final class ModuleDiRegistry implements ResettableCacheInterface
     private static function discoverCoreProviderFiles(
         string $basePath, ?string $effectiveProfile, array &$definitions, array &$validProviders,
     ): void {
-        $providerFiles = array_unique([
-            ...(glob($basePath . '/src/Modules/*/*/*/Config/*ServiceProvider.php') ?: []),
-            ...(glob($basePath . '/src/Modules/*/*/Config/*ServiceProvider.php') ?: []),
-            ...(glob($basePath . '/src/Modules/*/Config/*ServiceProvider.php') ?: []),
-        ]);
-        natsort($providerFiles);
+        $providerFiles = ExtensionConfigFileLocator::collectCoreConfigFiles($basePath, self::PROVIDER_GLOB);
         foreach ($providerFiles as $file) {
             $class = self::resolveAndRequireProviderClass($file, $effectiveProfile, false);
             if ($class !== null) {

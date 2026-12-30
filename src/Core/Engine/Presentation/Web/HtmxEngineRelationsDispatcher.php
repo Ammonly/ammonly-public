@@ -8,12 +8,11 @@ namespace App\Core\Engine\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Psr\Http\Message\{ResponseInterface, ServerRequestInterface};
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\Http\SafeRedirectPathNormalizer;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
 
 /**
  * Handles HTMX routing and rendering for module relations, GRID widget relations, and M:M relations.

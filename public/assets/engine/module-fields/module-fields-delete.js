@@ -74,7 +74,7 @@
                     onDeleteSuccess(deletedId);
                 }
             } else {
-                notifyToast('danger', json.error || __t("Failed to delete field."));
+                notifyToast('danger', globalThis.AmmonlyApiClient.extractError(json, __t("Failed to delete field.")));
             }
         } catch (err) {
             console.error('Delete field error:', err);

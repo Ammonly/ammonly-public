@@ -100,7 +100,32 @@
                 ({{ ret.auth_log_retention_days|default(365) }}
                 {{ 'privacy_days_unit'|trans('cms')|default('days') }})
             </div>
-            <div class="table-responsive">
+            <div class="d-md-none d-flex flex-column gap-2">
+                {% for log in pd.recent_auth_logs %}
+                    {% set st_lbl = log.status_key is defined
+                        ? (log.status_key|trans('cms')|default(log.status_default|default('Success')))
+                        : (log.status|default('-')) %}
+                    {% set rs_lbl = log.reason_key is defined
+                        ? (log.reason_key|trans('cms')|default(log.reason_default|default('-')))
+                        : (log.failure_reason|default('-')) %}
+                    {% set st_cls = (log.is_success|default(log.status|default(0) == 1))
+                        ? 'bg-success-subtle text-success-emphasis'
+                        : 'bg-danger-subtle text-danger-emphasis' %}
+                    <div class="p-2.5 rounded-3 border shop-border-subtle extra-small">
+                        <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                            <span class="tabular-nums fw-semibold shop-text-heading">
+                                {{- log.created_at|default('-') -}}
+                            </span>
+                            <span class="badge {{ st_cls }}">{{ st_lbl }}</span>
+                        </div>
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 shop-text-muted">
+                            <span>{{ rs_lbl }}</span>
+                            <span class="font-monospace">{{ log.ip_address|default('-') }}</span>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+            <div class="d-none d-md-block table-responsive">
                 <table class="table table-sm align-middle mb-0 extra-small">
                     <thead>
                         <tr>
@@ -112,15 +137,20 @@
                     </thead>
                     <tbody>
                     {% for log in pd.recent_auth_logs %}
+                        {% set st_lbl = log.status_key is defined
+                            ? (log.status_key|trans('cms')|default(log.status_default|default('Success')))
+                            : (log.status|default('-')) %}
+                        {% set rs_lbl = log.reason_key is defined
+                            ? (log.reason_key|trans('cms')|default(log.reason_default|default('-')))
+                            : (log.failure_reason|default('-')) %}
+                        {% set st_cls = (log.is_success|default(log.status|default(0) == 1))
+                            ? 'bg-success-subtle text-success-emphasis'
+                            : 'bg-danger-subtle text-danger-emphasis' %}
                         <tr>
-                            <td class="text-nowrap">{{ log.created_at|default('-')|e('html') }}</td>
-                            <td>
-                                <span class="badge bg-secondary-subtle">
-                                    {{ log.status|default('-')|e('html') }}
-                                </span>
-                            </td>
-                            <td class="font-monospace">{{ log.ip_address|default('-')|e('html') }}</td>
-                            <td>{{ log.failure_reason|default('-')|e('html') }}</td>
+                            <td class="text-nowrap tabular-nums">{{ log.created_at|default('-') }}</td>
+                            <td><span class="badge {{ st_cls }}">{{ st_lbl }}</span></td>
+                            <td class="font-monospace">{{ log.ip_address|default('-') }}</td>
+                            <td>{{ rs_lbl }}</td>
                         </tr>
                     {% endfor %}
                     </tbody>
@@ -135,7 +165,24 @@
                 ({{ ret.chat_retention_days|default(90) }}
                 {{ 'privacy_days_unit'|trans('cms')|default('days') }})
             </div>
-            <div class="table-responsive">
+            <div class="d-md-none d-flex flex-column gap-2">
+                {% for inq in pd.product_inquiries %}
+                    {% set inq_st = inq.status|default('open') %}
+                    {% set inq_lbl = ('inquiry_status_' ~ inq_st)|trans('cms')|default(inq_st|capitalize) %}
+                    <div class="p-2.5 rounded-3 border shop-border-subtle extra-small">
+                        <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                            <a href="{{ (pv_base ~ '/account/inquiries/' ~ (inq.id|default(0)))|e('html_attr') }}"
+                               class="font-monospace fw-semibold text-decoration-none">
+                                {{- inq.inquiry_number|default('#' ~ inq.id)|e('html') -}}
+                            </a>
+                            <span class="badge bg-secondary-subtle text-body-emphasis">{{ inq_lbl }}</span>
+                        </div>
+                        <div class="shop-text-heading mb-1">{{ inq.subject|default('-')|e('html') }}</div>
+                        <div class="shop-text-muted tabular-nums">{{ inq.last_message_at|default('-')|e('html') }}</div>
+                    </div>
+                {% endfor %}
+            </div>
+            <div class="d-none d-md-block table-responsive">
                 <table class="table table-sm align-middle mb-0 extra-small">
                     <thead>
                         <tr>
@@ -147,6 +194,8 @@
                     </thead>
                     <tbody>
                     {% for inq in pd.product_inquiries %}
+                        {% set inq_st = inq.status|default('open') %}
+                        {% set inq_lbl = ('inquiry_status_' ~ inq_st)|trans('cms')|default(inq_st|capitalize) %}
                         <tr>
                             <td class="font-monospace text-nowrap">
                                 <a href="{{ (pv_base ~ '/account/inquiries/' ~ (inq.id|default(0)))|e('html_attr') }}"
@@ -156,11 +205,11 @@
                             </td>
                             <td>{{ inq.subject|default('-')|e('html') }}</td>
                             <td>
-                                <span class="badge bg-secondary-subtle">
-                                    {{ inq.status|default('open')|e('html') }}
+                                <span class="badge bg-secondary-subtle text-body-emphasis">
+                                    {{- inq_lbl -}}
                                 </span>
                             </td>
-                            <td class="text-nowrap">{{ inq.last_message_at|default('-')|e('html') }}</td>
+                            <td class="text-nowrap tabular-nums">{{ inq.last_message_at|default('-')|e('html') }}</td>
                         </tr>
                     {% endfor %}
                     </tbody>

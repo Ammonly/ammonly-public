@@ -8,11 +8,10 @@ namespace App\Core\Updater\Security\KeyRing;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Updater\Security\{InstalledTrustChainVerifier, ZipSecurityGuard};
 use App\Core\Updater\Contract\KeyRingInterface;
 use App\Core\Updater\Dto\UpdateManifestDto;
 use App\Core\Updater\Exception\UpdaterException;
-use App\Core\Updater\Security\InstalledTrustChainVerifier;
-use App\Core\Updater\Security\ZipSecurityGuard;
 use App\Core\Updater\Service\AtomicFileWriter;
 
 /**

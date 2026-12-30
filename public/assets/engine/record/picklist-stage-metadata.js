@@ -236,7 +236,9 @@
             });
             const result = await resp.json();
             if (!result.success) {
-                showModalError(result.error || __t("An error occurred while saving."));
+                showModalError(
+                    globalThis.AmmonlyApiClient.extractError(result, __t("An error occurred while saving."))
+                );
                 return;
             }
             hideModal();

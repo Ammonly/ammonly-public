@@ -8,12 +8,15 @@ namespace App\Core\Database;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
 use PDO;
 use Psr\SimpleCache\CacheInterface as SimpleCacheInterface;
-use Yiisoft\Cache\ArrayCache;
 use Yiisoft\Db\Cache\SchemaCache;
 use Yiisoft\Db\Connection\ConnectionInterface;
+use Yiisoft\Db\Constraint\ForeignKey;
+use Yiisoft\Db\Expression\Value\UuidValue;
+use Yiisoft\Db\Helper\DbUuidHelper;
 use Yiisoft\Db\Mysql\Connection;
 use Yiisoft\Db\Mysql\Driver;
 
@@ -32,7 +35,7 @@ final readonly class YiiDbConnectionFactory
      *
      * @param array<string, mixed>      $dbParams    Optional explicit database parameters.
      * @param SimpleCacheInterface|null $psrCache    Optional PSR-16 cache for schema caching.
-     * @param string|null               $tablePrefix Optional table prefix (e.g. `p_`, `h_`, `c_`, `s_`).
+     * @param string|null               $tablePrefix Optional table prefix (e.g. `t1_`, `t2_`, `t3_`).
      */
     public static function create(
         array $dbParams = [],
@@ -71,8 +74,7 @@ final readonly class YiiDbConnectionFactory
         $driver = new Driver($dsn, $username, $password, $pdoOptions);
         $driver->charset($charset);
 
-        $schemaCache = new SchemaCache($psrCache ?? new ArrayCache());
-        $connection = new Connection($driver, $schemaCache);
+        $connection = new Connection($driver, new SchemaCache($psrCache));
 
         $resolvedPrefix = $tablePrefix ?? (
             isset($dbParams['table_prefix']) && is_string($dbParams['table_prefix'])
@@ -103,5 +105,36 @@ final readonly class YiiDbConnectionFactory
         $charset = (string) ($dbParams['charset'] ?? 'utf8mb4');
 
         return sprintf('mysql:host=%s;port=%d;dbname=%s;charset=%s', $host, $port, $dbname, $charset);
+    }
+
+    /**
+     * Creates a DBMS-agnostic `UuidValue` expression bound as 16 raw bytes (`BINARY(16)` / `LOB`) on MySQL & MariaDB.
+     *
+     * Accepts canonical 36-char UUIDs, 32-char hex strings, or 16 raw bytes.
+     */
+    public static function uuidValue(string $uuid): UuidValue
+    {
+        return new UuidValue($uuid);
+    }
+
+    /**
+     * Converts a 16-byte `BINARY(16)` value (or 32/36-char UUID representation) into canonical lowercase UUID string.
+     */
+    public static function binaryToUuid(string $bytes): string
+    {
+        return DbUuidHelper::toUuid($bytes);
+    }
+
+    /**
+     * Loads foreign key constraints for a validated table name via Yii3 schema introspection
+     * (compatible with `PDO::ATTR_EMULATE_PREPARES => false` in `yiisoft/db-mysql` 2.1+).
+     *
+     * @return array<string, ForeignKey>
+     */
+    public static function loadTableForeignKeys(ConnectionInterface $connection, string $tableName): array
+    {
+        $safeTable = SqlIdentifierValidator::assertIdentifier($tableName, 'table');
+
+        return $connection->getSchema()->getTableForeignKeys($safeTable);
     }
 }

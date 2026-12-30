@@ -13,8 +13,8 @@ use App\Core\Layout\Application\Service\PositionManager;
 use App\Core\Layout\Domain\Service\HeadScriptPluginNormalizer;
 use App\Core\Security\Twig\TwigPermissionExtension;
 use App\Core\Template\Infrastructure\Twig\AbstractAttributeTwigExtension;
-use Twig\Attribute\AsTwigFunction;
 use Twig\Markup;
+use Twig\Attribute\AsTwigFunction;
 
 /**
  * Twig Extension for Layout Position & UI/CMS Plugin Engine Presentation.

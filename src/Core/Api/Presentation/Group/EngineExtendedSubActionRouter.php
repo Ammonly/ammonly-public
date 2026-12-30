@@ -18,9 +18,9 @@ use App\Core\Engine\Presentation\Api\CentralEngineApiController;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Panel\Automation\Integrations\Application\Service\EntityRegistryLookupService;
-use App\Modules\Cms\Start\Pages\Application\Service\ContentVersionManagerService;
-use App\Modules\Cms\Start\Pages\Infrastructure\Repository\SqlContentVersionRepository;
-use App\Modules\Cms\Start\Pages\Presentation\Api\ContentVersionsApiController;
+use App\Core\Content\Pages\Application\Service\ContentVersionManagerService;
+use App\Core\Content\Pages\Infrastructure\Repository\SqlContentVersionRepository;
+use App\Core\Content\Pages\Presentation\Api\ContentVersionsApiController;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -183,9 +183,9 @@ final readonly class EngineExtendedSubActionRouter
         }
         $effTier = $this->resolveEffectiveStatsTier($req, $ctx, $prefix);
 
-        return (new \App\Modules\Cms\Start\Forms\Presentation\Api\CmsFormStatsApiController(
-            new \App\Core\Cms\Application\Service\CmsFormSubmissionIntakeService(
-                new \App\Core\Cms\Infrastructure\Repository\SqlCmsFormSubmissionRepository($pdo, $effTier),
+        return (new \App\Core\Content\Forms\Presentation\Api\CmsFormStatsApiController(
+            new \App\Core\Content\Application\Service\CmsFormSubmissionIntakeService(
+                new \App\Core\Content\Infrastructure\Repository\SqlTierFormSubmissionRepository($pdo, $effTier),
                 tier: $effTier
             ),
             $this->engineApi->getCrudService(),

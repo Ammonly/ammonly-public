@@ -332,33 +332,13 @@ final class ModularPhpMessageSource implements MessageReaderInterface
     private function discoverModuleTranslationFiles(string $category, string $locale): array
     {
         if (
-            $this->modulesBasePath === ''
-            || !is_dir($this->modulesBasePath)
-            || !TranslationSecurityValidator::isValidCategory($category)
+            !TranslationSecurityValidator::isValidCategory($category)
             || !TranslationSecurityValidator::isValidLocale($locale)
         ) {
             return [];
         }
 
-        $tail = "/Resources/translations/{$locale}/{$category}.php";
-        $files = [
-            ...(glob("{$this->modulesBasePath}/*/*/*{$tail}") ?: []),
-            ...(glob("{$this->modulesBasePath}/*/*{$tail}") ?: []),
-            ...(glob("{$this->modulesBasePath}/*{$tail}") ?: []),
-        ];
-        $projectRoot = dirname($this->modulesBasePath, 2);
-        foreach (ExtensionClassOverlayAutoloader::mergeOrderedExtensionDirs($projectRoot) as $extDir) {
-            foreach (['/src/Modules', '/overlay/Modules', '/Modules'] as $modSub) {
-                array_push(
-                    $files,
-                    ...(glob($extDir . $modSub . '/*/*/*' . $tail) ?: []),
-                    ...(glob($extDir . $modSub . '/*/*' . $tail) ?: []),
-                    ...(glob($extDir . $modSub . '/*' . $tail) ?: []),
-                );
-            }
-        }
-
-        return array_values(array_unique($files));
+        return TranslationSourceStamp::discoverComponentTranslationFiles($this->modulesBasePath, $category, $locale);
     }
 
     /**

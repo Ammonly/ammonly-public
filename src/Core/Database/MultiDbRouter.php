@@ -12,8 +12,6 @@ use App\Core\Exception\DatabaseConnectionException;
 use App\Core\Tier\Domain\Model\AppTier;
 use Closure;
 use PDO;
-use Yiisoft\Cache\ArrayCache;
-use Yiisoft\Db\Cache\SchemaCache;
 use Yiisoft\Db\Connection\ConnectionInterface;
 use Yiisoft\Db\Mysql\Connection as MysqlConnection;
 use Yiisoft\Db\Mysql\Driver as MysqlDriver;
@@ -161,6 +159,9 @@ final class MultiDbRouter
         return self::DEFAULT_WEB_STATEMENT_TIMEOUT_SECONDS;
     }
 
+    /**
+     * @phpstan-pure
+     */
     public function buildStatementTimeoutSql(bool $isMariaDb, int $timeoutSeconds): ?string
     {
         if ($timeoutSeconds <= 0) {
@@ -174,6 +175,8 @@ final class MultiDbRouter
 
     /**
      * Prefixes a standalone `SELECT` query with MariaDB per-statement timeout when applicable.
+     *
+     * @phpstan-pure
      */
     public static function buildSelectWithTimeoutSql(string $selectSql, bool $isMariaDb, int $timeoutSeconds): string
     {
@@ -321,8 +324,7 @@ final class MultiDbRouter
             $this->buildPdoOptions($dsn, $config)
         );
 
-        $schemaCache = new SchemaCache(new ArrayCache());
-        $connection = new MysqlConnection($driver, $schemaCache);
+        $connection = new MysqlConnection($driver);
         $this->yiiConnections[$name] = $connection;
 
         return $connection;

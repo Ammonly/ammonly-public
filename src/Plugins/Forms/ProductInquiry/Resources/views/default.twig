@@ -1,0 +1,31 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+<section class="shop-inquiry-plugin shop-surface-card p-4 rounded-4" data-product-id="{{ product_id }}">
+    <h3 class="h5 fw-bold shop-text-heading mb-3">{{ product_name }}</h3>
+    <form action="/api/v1/cms/products/{{ product_id }}/inquiry"
+          method="POST"
+          class="row g-3"
+          data-shop-inquiry-plugin>
+        {% if csrf_token != '' %}
+            <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        {% endif %}
+        <div class="col-md-6">
+            <label class="form-label small fw-bold">{{ labels.first_name }} *</label>
+            <input type="text" name="first_name" class="form-control shop-input" required minlength="2">
+        </div>
+        <div class="col-md-6">
+            <label class="form-label small fw-bold">{{ labels.last_name }} *</label>
+            <input type="text" name="last_name" class="form-control shop-input" required minlength="2">
+        </div>
+        <div class="col-12">
+            <label class="form-label small fw-bold">{{ labels.email }} *</label>
+            <input type="email" name="email" class="form-control shop-input" required>
+        </div>
+        <div class="col-12">
+            <label class="form-label small fw-bold">{{ labels.message }} *</label>
+            <textarea name="message" class="form-control shop-input" rows="3" required minlength="5"></textarea>
+        </div>
+        <div class="col-12 text-end">
+            <button type="submit" class="btn btn-primary-glow rounded-pill px-4">{{ labels.submit }}</button>
+        </div>
+    </form>
+</section>

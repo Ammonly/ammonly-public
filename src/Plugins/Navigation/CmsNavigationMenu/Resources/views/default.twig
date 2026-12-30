@@ -1,0 +1,64 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% if variant|default('sidebar_pills') == 'navbar_horizontal' %}
+    <ul class="navbar-nav me-auto mb-2 mb-lg-0 gap-lg-1">
+        {% for item in items|default([]) %}
+            {% set act_cls = item.active ? ' active shop-text-heading fw-semibold' : '' %}
+            <li class="nav-item">
+                <a class="nav-link px-3{{ act_cls }}"
+                   href="{{ item.url }}"
+                   {{- item.new_tab ? ' target="_blank" rel="noopener noreferrer"' : '' }}>
+                    {%- if item.icon != '' -%}
+                        <i class="{{ item.icon }} me-1 text-primary" aria-hidden="true"></i>
+                    {%- endif -%}
+                    {{- item.label -}}
+                </a>
+            </li>
+        {% endfor %}
+    </ul>
+{% elseif variant|default('sidebar_pills') == 'footer_links' %}
+    {% if title|default('') != '' %}
+        <h3 class="h6 text-uppercase tracking-wide shop-text-heading fw-bold mb-3">{{ title }}</h3>
+    {% endif %}
+    <ul class="list-unstyled d-flex flex-column gap-2 small mb-0">
+        {% for item in items|default([]) %}
+            <li>
+                <a href="{{ item.url }}"
+                   class="shop-footer-link text-decoration-none"
+                   {{- item.new_tab ? ' target="_blank" rel="noopener noreferrer"' : '' }}>{{ item.label }}</a>
+            </li>
+        {% endfor %}
+    </ul>
+{% elseif variant|default('sidebar_pills') == 'quick_pills' %}
+    <nav aria-label="Quick navigation" class="d-flex flex-wrap gap-2 mb-3">
+        {% for item in items|default([]) %}
+            {% set btn_cls = item.active
+                ? 'btn btn-sm btn-primary rounded-pill'
+                : 'btn btn-sm btn-outline-secondary rounded-pill' %}
+            <a href="{{ item.url }}" class="{{ btn_cls }}">{{ item.label }}</a>
+        {% endfor %}
+    </nav>
+{% else %}
+    <nav aria-label="{{ nav_aria }}" class="card shop-surface-card border-0 rounded-4 mb-3">
+        {% if show_title %}
+            <div class="card-header bg-transparent border-secondary-subtle py-3">
+                <{{ heading_tag }} class="card-title h6 fw-bold mb-0 text-uppercase tracking-wide text-secondary">
+                    <i class="bi bi-compass me-2 text-primary" aria-hidden="true"></i>{{ title }}
+                </{{ heading_tag }}>
+            </div>
+        {% endif %}
+        <div class="list-group list-group-flush">
+            {% for item in items|default([]) %}
+                {% set item_cls = 'list-group-item list-group-item-action bg-transparent shop-border-subtle'
+                    ~ ' d-flex align-items-center justify-content-between py-2 px-3'
+                    ~ (item.active ? ' active bg-primary text-white fw-semibold' : ' shop-text-heading') %}
+                <a href="{{ item.url }}"
+                   class="{{ item_cls }}"
+                   {{- item.active ? ' aria-current="page"' : '' -}}
+                   {{- item.new_tab ? ' target="_blank" rel="noopener noreferrer"' : '' }}>
+                    <span>{{ item.label }}</span>
+                    <i class="bi bi-chevron-right small opacity-75" aria-hidden="true"></i>
+                </a>
+            {% endfor %}
+        </div>
+    </nav>
+{% endif %}

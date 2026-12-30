@@ -8,7 +8,6 @@ namespace App\Core\Sync\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Seo\Application\Service\IndexNowPingService;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\Domain\DTO\SyncIdentityMapPayloadDto;
 use App\Core\Sync\Domain\Repository\WorkflowCrossTierRepositoryInterface;
@@ -16,9 +15,6 @@ use App\Core\Sync\Domain\Service\WorkflowCmsCatalogPayloadBuilder;
 use App\Core\Sync\Infrastructure\Repository\SqlDeclarativeSyncProfileReader;
 use App\Core\Sync\Infrastructure\Repository\SqlSyncProfileQueryHelper;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Cms\Ecommerce\Catalog\Application\Cron\CmsStockAlertNotificationCronJob;
-use App\Modules\Cms\Ecommerce\Catalog\Application\Service\CmsSearchDocumentIndexerService;
-use App\Modules\Cms\Start\Settings\Infrastructure\Repository\SqlCmsDashboardAnalyticsRepository;
 use PDO;
 
 /**
@@ -32,6 +28,9 @@ final class WorkflowCmsTierReplicator
     private readonly WorkflowCmsCatalogPayloadBuilder $payloadBuilder;
     private readonly SqlDeclarativeSyncProfileReader $catalogReader;
     private readonly ?PDO $rawPdo;
+    private int $lastMutatedCount = 0;
+    /** @var list<string> */
+    private array $lastChangedProductSlugs = [];
 
     public function __construct(
         WorkflowCrossTierRepositoryInterface|PDO $pdo,
@@ -69,6 +68,8 @@ final class WorkflowCmsTierReplicator
         int $workflowId = 2, array $skuImageMap = [], array $skuCatSlugMap = []
     ): array {
         return SyncExecutionContext::runSuppressed(function () use ($workflowId, $skuImageMap, $skuCatSlugMap): array {
+            $this->lastMutatedCount = 0;
+            $this->lastChangedProductSlugs = [];
             $run = function () use ($workflowId, $skuImageMap, $skuCatSlugMap): array {
                 $supplierMap = $this->syncSuppliers($workflowId);
                 $categoryMap = $this->syncCategories($workflowId);
@@ -88,34 +89,15 @@ final class WorkflowCmsTierReplicator
             };
             $stats = $this->bridge->runInTransaction($run);
             if ($this->rawPdo instanceof PDO) {
-                $this->runPostReplicationIndexingAndAlerts($this->rawPdo);
+                CmsCatalogReplicationPostProcessor::runPostReplicationSideEffects(
+                    $this->rawPdo,
+                    $this->lastMutatedCount,
+                    $this->lastChangedProductSlugs
+                );
             }
 
             return $stats;
         });
-    }
-
-    private function runPostReplicationIndexingAndAlerts(PDO $cmsPdo): void
-    {
-        $repo = new SqlCmsDashboardAnalyticsRepository($cmsPdo);
-        $saleRows = $repo->fetchActiveSaleProductSlugs();
-        $indexer = new CmsSearchDocumentIndexerService();
-        $indexer->rebuildIndex($cmsPdo);
-        $appUrl = trim((string) (getenv('APP_URL') ?: ($_ENV['APP_URL'] ?? '')));
-        if ($saleRows !== []) {
-            (new CmsStockAlertNotificationCronJob(
-                pdo: $cmsPdo,
-                storeBaseUrl: $appUrl
-            ))->run();
-        }
-        $host = $appUrl !== '' ? (string) parse_url($appUrl, PHP_URL_HOST) : '';
-        if ($host !== '' && $saleRows !== []) {
-            $urls = array_map(
-                static fn(array $r): string => rtrim($appUrl, '/') . '/cms/p/' . rawurlencode($r['slug']),
-                array_slice($saleRows, 0, 50)
-            );
-            (new IndexNowPingService($cmsPdo, tier: AppTier::cms()))->pingUrls($host, $urls);
-        }
     }
 
     /** @return array<int, int> */
@@ -179,6 +161,7 @@ final class WorkflowCmsTierReplicator
             'mod' => 'categories', 'table' => $cmsCategories,
             'cols' => $cmsCols, 'rule' => 'workspace.categories.* > cms.categories.*', 'wf' => $workflowId,
         ];
+        $beforeMutated = $this->lastMutatedCount;
         $map = [];
         foreach ($rows as $row) {
             $wsId = (int) $row['id'];
@@ -198,7 +181,7 @@ final class WorkflowCmsTierReplicator
                 $map[$wsId] = $targetId;
             }
         }
-        if ($map !== [] && in_array('lft', $cmsCols, true)) {
+        if ($map !== [] && $this->lastMutatedCount > $beforeMutated && in_array('lft', $cmsCols, true)) {
             $this->bridge->rebuildCategoryNestedSet();
         }
 
@@ -219,6 +202,7 @@ final class WorkflowCmsTierReplicator
         $writePayload = $this->payloadBuilder->filterUpdatePayload($payload, $existingId);
         $targetId = $this->bridge->upsertRecord($spec['table'], $spec['cols'], $writePayload, $existingId);
         if ($targetId > 0) {
+            $this->lastMutatedCount++;
             $this->correlate($spec['mod'], $wsId, $targetId, $payload, $spec['wf'], $spec['rule']);
         }
 
@@ -302,8 +286,10 @@ final class WorkflowCmsTierReplicator
             'rule'       => "workspace.{$mod}.sales_price > cms.{$mod}.sales_price_gross | @gross_from_tax_rate",
             'cmsCols'    => $this->bridge->getColumns($cmsTable),
             'idMap'      => $this->bridge->preloadIdentityMap('workspace', $mod, 'cms', $mod),
-            'skuLookup'  => $this->bridge->preloadUniqueLookup($cmsTable, 'sku'),
-            'slugLookup' => $this->bridge->preloadUniqueLookup($cmsTable, 'slug'),
+            'skuLookup'          => $this->bridge->preloadUniqueLookup($cmsTable, 'sku'),
+            'slugLookup'         => $this->bridge->preloadUniqueLookup($cmsTable, 'slug'),
+            'preserveLocalStock' => $isProduct
+                && CmsCatalogReplicationPostProcessor::hasPendingCmsOrderOutbox($this->rawPdo),
             'defaults'   => array_merge($filterMeta, [
                 'default_tax_rate' => $taxContext['default_rate'],
                 'base_currency'    => $this->catalogReader->resolveBaseCurrency(),
@@ -346,6 +332,9 @@ final class WorkflowCmsTierReplicator
             return true;
         }
         $writePayload = $this->payloadBuilder->filterUpdatePayload($payload, $existingId, $hasCat);
+        if ($isProduct && $existingId !== null && !empty($ctx['preserveLocalStock'])) {
+            unset($writePayload['stock_quantity']);
+        }
         if ($isProduct && $existingId === null && !isset($writePayload['stock_quantity'])) {
             $writePayload['stock_quantity'] = RuntimeSettingResolver::getInt(
                 'sync.default_product_stock_quantity', $this->rawPdo, AppTier::panel()->prefix(), 50
@@ -353,6 +342,10 @@ final class WorkflowCmsTierReplicator
         }
         $targetId = $this->bridge->upsertRecord($cmsTable, $ctx['cmsCols'], $writePayload, $existingId);
         if ($targetId > 0) {
+            $this->lastMutatedCount++;
+            if ($isProduct && $isForSale === 1 && $specialAccess === 1) {
+                $this->lastChangedProductSlugs[] = (string) ($writePayload['slug'] ?? $slug);
+            }
             $this->correlate($mod, $wsId, $targetId, $payload, $workflowId, $ctx['rule']);
         }
 

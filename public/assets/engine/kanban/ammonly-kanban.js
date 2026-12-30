@@ -206,7 +206,7 @@
         const payload = transitionReason
             ? { status: newStatus, transition_reason: transitionReason } : { status: newStatus };
         const headers = {
-            "Content-Type": "application/json", "Accept": "application/json", "X-CSRF-Token": getCsrfToken(),
+            "Content-Type": "application/json", Accept: "application/json", "X-CSRF-Token": getCsrfToken(),
         };
         const res = await globalThis.AmmonlyApiClient.raw(url, {
             method: "PATCH", headers, body: JSON.stringify(payload),
@@ -220,7 +220,8 @@
         }
         if (!res.ok) {
             fromBody?.appendChild?.(cardEl);
-            globalThis.showToast?.("danger", json?.error || __t("Stage transition blocked."));
+            const msg = globalThis.AmmonlyApiClient.extractError(json, __t("Stage transition blocked."));
+            globalThis.showToast?.("danger", msg);
             return;
         }
         cardEl.dataset.status = newStatus;

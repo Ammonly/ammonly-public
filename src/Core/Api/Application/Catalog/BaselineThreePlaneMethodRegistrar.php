@@ -9,7 +9,8 @@ namespace App\Core\Api\Application\Catalog;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Domain\Model\{ApiAccessLevel, ApiMethodDefinition, ApiPlane};
-use App\Core\Tier\{Application\Policy\TierAccessPolicy, Domain\Model\AppTier};
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
+use App\Core\Tier\Domain\Model\AppTier;
 
 /**
  * Registers 3-Plane (`system`, `user`, `guest`), CMS, Engine Sub-Resource,
@@ -56,6 +57,8 @@ final class BaselineThreePlaneMethodRegistrar
             ['system.sync.ack', 'POST', '/api/v1/system/sync/ack', $allTiers, false, 'system'],
             ['system.sync.newsletter.pull', 'GET', '/api/v1/system/sync/newsletter', $newsTiers, false, 'system'],
             ['system.sync.newsletter.push', 'PUT', '/api/v1/system/sync/newsletter', $newsTiers, false, 'system'],
+            ['system.sync.commerce.pull', 'GET', '/api/v1/system/sync/commerce', $newsTiers, false, 'system'],
+            ['system.sync.commerce.push', 'PUT', '/api/v1/system/sync/commerce', $newsTiers, false, 'system'],
             ['system.mail_servers.sync', 'PUT', '/api/v1/system/mail-servers/sync', $mailTiers, false, 'system'],
             ['system.api_compiler.rebuild', 'POST', '/api/v1/system/api-compiler/rebuild', $panel, true, null],
             ['system.api_accounts.list', 'GET', '/api/v1/system/api-accounts', $panel, true, null],

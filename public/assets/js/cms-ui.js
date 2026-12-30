@@ -357,11 +357,21 @@
         document.body?.addEventListener("htmx:afterSwap", (e) => {
             const target = e.detail?.target || e.target;
             propagatePreviewQueryToLinks(target || document);
+            centerActiveAccountMobilePill();
             if (target instanceof HTMLElement && target.id === "shopQuickViewBody") {
                 const modalEl = document.getElementById("shopQuickViewModal");
                 globalThis.bootstrap?.Modal?.getOrCreateInstance?.(modalEl)?.show();
                 document.getElementById("shopQuickViewTitle")?.focus?.();
             }
+        });
+    }
+    function centerActiveAccountMobilePill() {
+        document.querySelectorAll?.(".shop-account-mobile-tabs__track")?.forEach?.((track) => {
+            const pill = track.querySelector?.(".shop-account-pill.is-active");
+            if (!pill || !(track.clientWidth > 0)) return;
+            const targetLeft = Math.max(0, pill.offsetLeft - (track.clientWidth - pill.offsetWidth) / 2);
+            if (typeof track.scrollTo === "function") track.scrollTo({ left: targetLeft, behavior: "instant" });
+            else track.scrollLeft = targetLeft;
         });
     }
     function initCartSteppers() {
@@ -381,6 +391,7 @@
             initTemplateTokensAndHoverCards, propagatePreviewQueryToLinks, initHtmxPreviewAndQuickView,
             initThemeToggle, initSearchShortcut, initStoreToasts, initCartFeedback,
             initPrintButtons, initCartSteppers, initCookieConsent, initHtmxValidationSwap,
+            centerActiveAccountMobilePill,
         ].forEach((fn) => fn());
     }
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initStorefrontUi);

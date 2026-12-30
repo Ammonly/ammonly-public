@@ -1,0 +1,52 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% if is_shop|default(false) %}
+    <form class="d-flex my-2 my-lg-0 position-relative shop-search-box"
+          action="{{ shop_action|default('/cms/search') }}"
+          method="GET"
+          role="search">
+        <div class="shop-search-wrap">
+            <input type="search"
+                   name="q"
+                   class="shop-search-input"
+                   autocomplete="off"
+                   hx-get="{{ shop_suggest|default('/cms/search/suggest') }}"
+                   hx-trigger="input changed delay:220ms, search"
+                   hx-target="#shop-search-suggestions"
+                   hx-swap="innerHTML"
+                   placeholder="{{ placeholder|default('Search...') }}"
+                   value="{{ search_query|default('') }}"
+                   aria-label="{{ placeholder|default('Search...') }}">
+            <kbd class="shop-kbd-hint me-1" aria-hidden="true">/</kbd>
+            <button class="shop-search-btn"
+                    type="submit"
+                    title="{{ search_label|default('Search') }}"
+                    aria-label="{{ search_label|default('Search') }}">
+                <i class="bi bi-search" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div id="shop-search-suggestions" class="shop-search-dropdown" role="region" aria-live="polite"></div>
+    </form>
+{% else %}
+    {% set mob_cls = is_wcag|default(false)
+        ? 'btn btn-ghost-dark border-0 rounded-1 d-sm-none px-2 py-1'
+        : 'btn btn-icon btn-ghost-secondary rounded-circle d-sm-none' %}
+    <button class="{{ mob_cls }}"
+            type="button"
+            id="btn-topbar-mobile-search"
+            data-bs-toggle="modal"
+            data-bs-target="#global-search-modal"
+            title="{{ search_label|default('Search') }}"
+            aria-label="{{ search_label|default('Search') }}">
+        <i class="bi bi-search fs-3 text-body" aria-hidden="true"></i>
+    </button>
+    <search class="topbar-search d-none d-sm-flex position-relative align-items-center"
+            id="topbar-search-box"
+            aria-label="{{ search_label|default('Search') }}">
+        <input type="search"
+               class="topbar-search__input form-control form-control-sm"
+               id="topbar-global-search"
+               placeholder="{{ search_label|default('Search') }}"
+               aria-label="{{ search_label|default('Search') }}"
+               autocomplete="off">
+    </search>
+{% endif %}

@@ -8,21 +8,18 @@ namespace App\Core\Assistant\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Api\Client\TierApiClientInterface;
-use App\Core\Api\Client\TierApiResponse;
+use Exception;
+use PDO;
+use App\Core\Api\Client\{TierApiClientInterface, TierApiResponse};
+use App\Core\Assistant\Application\Security\{AiChatAvailabilityGate, AiSchemaPolicyGuard};
+use App\Core\Assistant\Domain\Model\{AiHardPolicy, AiIntegrationConfig};
+use App\Core\Assistant\Infrastructure\Repository\{SqlAiChatAuditLogger, SqlAiThreadAndProposalRepository};
 use App\Core\Assistant\Application\Context\AiExecutionAttributionContext;
-use App\Core\Assistant\Application\Security\AiChatAvailabilityGate;
-use App\Core\Assistant\Application\Security\AiSchemaPolicyGuard;
 use App\Core\Assistant\Domain\Exception\AiCopilotException;
-use App\Core\Assistant\Domain\Model\AiHardPolicy;
-use App\Core\Assistant\Domain\Model\AiIntegrationConfig;
-use App\Core\Assistant\Infrastructure\Repository\SqlAiChatAuditLogger;
-use App\Core\Assistant\Infrastructure\Repository\SqlAiThreadAndProposalRepository;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfileMfaPermissionRepositoryInterface;
-use Exception;
-use PDO;
+use App\Modules\Workspace\Accounting\CostInvoices\Infrastructure\Repository\SqlCostInvoiceImportPersistenceRepository;
 use Yiisoft\Session\SessionInterface;
 
 /**
@@ -177,16 +174,14 @@ final readonly class AiProposalConfirmationService
         $policy = AiHardPolicy::fromJson($config->rawHardPolicyJson, $currentTier);
         $decoded = json_decode((string) ($proposal['payload_json'] ?? '{}'), true);
         $payloadArr = is_array($decoded) ? $decoded : [];
+        $metaKey = AiCostInvoiceChatInterceptorService::VERIFIED_META_KEY;
+        $verifiedMeta = is_array($payloadArr[$metaKey] ?? null) ? $payloadArr[$metaKey] : [];
+        unset($payloadArr[$metaKey]);
         $method = strtoupper((string) $proposal['http_method']);
         $moduleName = (string) $proposal['target_module'];
 
         $targetTier = $this->policyGuard->assertOperationPermitted(
-            $currentTier,
-            $policy,
-            $method,
-            $moduleName,
-            (string) $proposal['target_tier'],
-            $payloadArr
+            $currentTier, $policy, $method, $moduleName, (string) $proposal['target_tier'], $payloadArr
         );
         $this->assertProfileMfaIfRequired($humanContext, $moduleName, $method);
         $this->verifySnapshotUnchanged($currentTier, $targetTier, $proposal, $moduleName, $ownTx);
@@ -199,11 +194,10 @@ final readonly class AiProposalConfirmationService
         );
         if (!$apiResp->isSuccessful()) {
             $this->failConfirmedMutation($currentTier, $humanContext, $config, $proposal, $apiResp, [
-                'follow_ups' => $selectedFollowUps,
-                'request_id' => $requestId,
-                'own_tx'     => $ownTx,
+                'follow_ups' => $selectedFollowUps, 'request_id' => $requestId, 'own_tx' => $ownTx,
             ]);
         }
+        $this->applyVerifiedCostInvoiceMeta($targetTier, $method, $moduleName, $apiResp->data, $verifiedMeta);
 
         $summary = (string) $proposal['summary_text'];
         $followUps = $this->executeSelectedFollowUps($targetTier, $aiUserId, $selectedFollowUps, $summary);
@@ -318,6 +312,18 @@ final readonly class AiProposalConfirmationService
         if ($ownTx && $this->pdo->inTransaction()) {
             $this->pdo->commit();
         }
+    }
+
+    /** @param array<string, mixed> $respData @param array<string, mixed> $verifiedMeta */
+    private function applyVerifiedCostInvoiceMeta(
+        AppTier $tier, string $method, string $module, array $respData, array $verifiedMeta,
+    ): void {
+        $createdId = (int) ($respData['id'] ?? 0);
+        if ($method !== 'POST' || $module !== 'cost_invoices' || $createdId <= 0 || $verifiedMeta === []) {
+            return;
+        }
+        (new SqlCostInvoiceImportPersistenceRepository($this->pdo, null, $tier->prefix()))
+            ->applyVerifiedImportMetadata($createdId, $verifiedMeta);
     }
 
     /** @param array<string, mixed> $payload */

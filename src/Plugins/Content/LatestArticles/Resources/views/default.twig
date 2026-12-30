@@ -1,0 +1,62 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{% if variant in ['cards', 'card'] %}
+    <section class="shop-articles-widget shop-articles-widget--cards">
+        {% if not wrapped_by_chrome and title != '' %}
+            <h3 class="shop-widget-title">{{ title }}</h3>
+        {% endif %}
+        <div class="shop-articles-cards-grid">
+            {% for art in articles %}
+                <article class="shop-card shop-article-v2-card">
+                    {% if art.image_url != '' %}
+                        <a href="{{ art.card_href }}" class="shop-article-v2-card__media">
+                            <img src="{{ art.image_url }}"
+                                 alt="{{ art.image_alt }}"
+                                 width="480"
+                                 height="270"
+                                 loading="lazy"
+                                 class="shop-article-v2-card__img">
+                        </a>
+                    {% endif %}
+                    <div class="shop-article-v2-card__body">
+                        <div class="shop-article-v2-card__meta tabular-nums">
+                            {{- (art.date != '' ? art.date ~ ' · ' : '') ~ art.read_minutes ~ ' min' -}}
+                        </div>
+                        <h4 class="shop-article-v2-card__title">
+                            <a href="{{ art.card_href }}">{{ art.title }}</a>
+                        </h4>
+                        {% if art.excerpt != '' %}
+                            <p class="shop-article-v2-card__excerpt">{{ art.excerpt }}</p>
+                        {% endif %}
+                    </div>
+                </article>
+            {% endfor %}
+        </div>
+    </section>
+{% elseif wrapped_by_chrome %}
+    <ul class="shop-articles-compact-list">
+        {% for art in articles %}
+            <li class="shop-articles-compact-item">
+                <a href="{{ art.compact_href }}" class="shop-articles-compact-link">
+                    <span>{{ art.title }}</span>
+                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                </a>
+            </li>
+        {% endfor %}
+    </ul>
+{% else %}
+    <section class="shop-card shop-articles-widget shop-articles-widget--compact">
+        {% if title != '' %}
+            <h3 class="shop-widget-title">{{ title }}</h3>
+        {% endif %}
+        <ul class="shop-articles-compact-list">
+            {% for art in articles %}
+                <li class="shop-articles-compact-item">
+                    <a href="{{ art.compact_href }}" class="shop-articles-compact-link">
+                        <span>{{ art.title }}</span>
+                        <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                    </a>
+                </li>
+            {% endfor %}
+        </ul>
+    </section>
+{% endif %}

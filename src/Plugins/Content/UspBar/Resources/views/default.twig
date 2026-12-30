@@ -1,0 +1,30 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+<section class="shop-usp-bar shop-usp-bar--{{ variant }}">
+    <ul class="shop-usp-bar__list">
+        {% for it in items %}
+            <li class="shop-usp-bar__item">
+                {% if it.url != '' %}
+                    <a href="{{ it.url }}" class="shop-usp-bar__link">
+                        <span class="shop-usp-bar__icon" aria-hidden="true"><i class="{{ it.icon }}"></i></span>
+                        <span class="shop-usp-bar__text">
+                            <strong class="shop-usp-bar__title">{{ it.title }}</strong>
+                            {% if it.subtitle != '' %}
+                                <span class="shop-usp-bar__sub">{{ it.subtitle }}</span>
+                            {% endif %}
+                        </span>
+                    </a>
+                {% else %}
+                    <div class="shop-usp-bar__content">
+                        <span class="shop-usp-bar__icon" aria-hidden="true"><i class="{{ it.icon }}"></i></span>
+                        <span class="shop-usp-bar__text">
+                            <strong class="shop-usp-bar__title">{{ it.title }}</strong>
+                            {% if it.subtitle != '' %}
+                                <span class="shop-usp-bar__sub">{{ it.subtitle }}</span>
+                            {% endif %}
+                        </span>
+                    </div>
+                {% endif %}
+            </li>
+        {% endfor %}
+    </ul>
+</section>

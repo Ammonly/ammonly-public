@@ -8,22 +8,17 @@ namespace App\Core\Assistant\Presentation\Api;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Assistant\Application\Schema\DefaultAiSchemaFactory;
-use App\Core\Assistant\Application\Schema\TierAiAtlasCompiler;
+use stdClass;
+use App\Core\Assistant\Application\Schema\{DefaultAiSchemaFactory, TierAiAtlasCompiler};
+use App\Core\Engine\Domain\Model\{PermissionContext, UiTypeId};
+use App\Core\Search\Domain\Model\{SearchMode, SearchQuery};
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 use App\Core\Assistant\Presentation\Dto\McpJsonRpcRequestDto;
 use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Domain\Model\UiTypeId;
 use App\Core\Search\Application\Service\GlobalSearchServiceInterface;
-use App\Core\Search\Domain\Model\SearchMode;
-use App\Core\Search\Domain\Model\SearchQuery;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
-use stdClass;
 
 /**
  * CBAC-enforced Model Context Protocol (MCP) discovery manifest and read-only JSON-RPC 2.0 controller.

@@ -133,7 +133,7 @@
         });
         const json = await res.json().catch(() => null);
         if (!res.ok || json?.success === false) {
-            throw new Error(json?.error || `HTTP ${res.status}`);
+            throw new Error(globalThis.AmmonlyApiClient.extractError(json, `HTTP ${res.status}`));
         }
         return json?.data || json || {};
     }

@@ -284,7 +284,9 @@
             );
             const result = await resp.json();
             if (!result.success) {
-                showModalAlert(result.error || __t("An error occurred while saving."));
+                showModalAlert(
+                    globalThis.AmmonlyApiClient.extractError(result, __t("An error occurred while saving."))
+                );
                 return;
             }
             hideModalById('modal-picklist-val-form');
@@ -359,7 +361,10 @@
             } else {
                 showToastNotification(
                     __t('Error'),
-                    result.error || __t("An error occurred while deleting the item."),
+                    globalThis.AmmonlyApiClient.extractError(
+                        result,
+                        __t("An error occurred while deleting the item.")
+                    ),
                     false
                 );
             }

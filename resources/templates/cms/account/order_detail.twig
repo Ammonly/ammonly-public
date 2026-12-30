@@ -12,8 +12,7 @@
 {% import 'cms/macros/ui.twig' as ui %}
 
 {% block title %}
-    {{- 'order_col'|trans('cms')|default('Order') ~ ' ' ~ order.order_number|e('html')
-        ~ ' - ' ~ app_name|default('Ammonly Store')|e('html') -}}
+    {{- 'order_col'|trans('cms')|default('Order') ~ ' ' ~ order.order_number -}}
 {% endblock %}
 
 {% block content %}
@@ -192,10 +191,15 @@
 
                         <div class="d-md-none p-3 d-flex flex-column gap-2">
                             {% for it in items %}
+                                {% set item_href = it.product_slug|default('') != ''
+                                    ? (acc_base ~ '/p/' ~ (it.product_slug|e('url')))
+                                    : (it.service_slug|default('') != ''
+                                        ? (acc_base ~ '/service/' ~ (it.service_slug|e('url'))) : '') %}
                                 {% set sku_sub = it.sku
                                     ? (('sku_prefix'|trans('cms')|default('SKU')) ~ ': ' ~ it.sku) : '' %}
                                 {% include 'cms/account/_record_card.twig' with {
                                     'title': it.name,
+                                    'title_href': item_href,
                                     'subtitle': sku_sub,
                                     'badge_label': '×' ~ it.quantity,
                                     'badge_kind': 'neutral',
@@ -231,9 +235,20 @@
                                 </thead>
                                 <tbody>
                                     {% for it in items %}
+                                    {% set item_href = it.product_slug|default('') != ''
+                                        ? (acc_base ~ '/p/' ~ (it.product_slug|e('url')))
+                                        : (it.service_slug|default('') != ''
+                                            ? (acc_base ~ '/service/' ~ (it.service_slug|e('url'))) : '') %}
                                     <tr>
                                         <td class="ps-4">
-                                            <strong class="shop-text-heading">{{ it.name|e('html') }}</strong>
+                                            {% if item_href != '' %}
+                                                <a href="{{ item_href|e('html_attr') }}"
+                                                   class="fw-bold shop-text-heading text-decoration-none">
+                                                    {{- it.name|e('html') -}}
+                                                </a>
+                                            {% else %}
+                                                <strong class="shop-text-heading">{{ it.name|e('html') }}</strong>
+                                            {% endif %}
                                             {% if it.sku %}
                                                 <div class="extra-small shop-text-muted font-monospace">
                                                     {{ 'sku_prefix'|trans('cms')|default('SKU') }}:

@@ -284,26 +284,26 @@ ON DUPLICATE KEY UPDATE `is_permitted` = VALUES(`is_permitted`);
 
 -- 8. Pre-installed Monitoring Widgets & Default 12/12 Gridstack Layout
 INSERT INTO `t1_core_widget_records`
-(`name`, `label`, `category`, `handler_class`, `default_w`, `default_h`, `min_w`, `max_w`, `min_h`, `max_h`,
+(`id`, `name`, `label`, `category`, `handler_class`, `default_w`, `default_h`, `min_w`, `max_w`, `min_h`, `max_h`,
  `is_resizable`, `is_movable`, `is_active`, `is_system`, `status`, `target_tier`, `description`,
  `default_params`, `special_access`, `created_by`, `owner`)
 VALUES
-('lockout_security_kpi_summary', 'Lockout KPI & Adaptive Policy', 'security',
+(70, 'lockout_security_kpi_summary', 'Lockout KPI & Adaptive Policy', 'security',
  'App\\Modules\\Panel\\Security\\AccountLockouts\\Presentation\\Widgets\\LockoutSecurityKpiWidgetRenderer',
  12, 3, 6, 12, 2, 6, 1, 1, 1, 1, 'active', 'all',
  'Real-time lockout KPI counters and active adaptive protection thresholds',
  '{"source_module":"account_lockouts"}', 1, 1, 1),
-('lockout_incidents_timeline_chart', 'Lockout Incidents Timeline', 'security',
+(71, 'lockout_incidents_timeline_chart', 'Lockout Incidents Timeline', 'security',
  'App\\Modules\\Panel\\Security\\AccountLockouts\\Presentation\\Widgets\\LockoutTimelineChartWidgetRenderer',
  6, 5, 4, 12, 4, 10, 1, 1, 1, 1, 'active', 'all',
  'Daily lockout trend grouped by brute force, IP abuse, and manual lockouts',
  '{"days":14,"date_range":"14d","chart_type":"stacked_bar","source_module":"account_lockouts"}', 1, 1, 1),
-('lockout_status_breakdown_chart', 'Lockout Breakdown by Status', 'security',
+(72, 'lockout_status_breakdown_chart', 'Lockout Breakdown by Status', 'security',
  'App\\Modules\\Panel\\Security\\AccountLockouts\\Presentation\\Widgets\\LockoutBreakdownChartWidgetRenderer',
  6, 5, 4, 12, 4, 10, 1, 1, 1, 1, 'active', 'all',
  'Distribution of lockouts by status with interactive drill-down to the CRUD list',
  '{"date_range":"30d","chart_type":"doughnut","source_module":"account_lockouts"}', 1, 1, 1),
-('lockout_active_threats_list', 'Active Lockouts & Top Blocked IPs', 'security',
+(73, 'lockout_active_threats_list', 'Active Lockouts & Top Blocked IPs', 'security',
  'App\\Modules\\Panel\\Security\\AccountLockouts\\Presentation\\Widgets\\LockoutActiveThreatsWidgetRenderer',
  12, 5, 6, 12, 4, 12, 1, 1, 1, 1, 'active', 'all',
  'Live active lockouts queue with instant unlock and top aggressive source IPs',

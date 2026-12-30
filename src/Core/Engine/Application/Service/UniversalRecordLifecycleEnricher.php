@@ -8,35 +8,34 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Exception;
 use App\Core\Access\Application\Service\DefaultUserRoleAssignmentResolver;
 use App\Core\Assistant\Application\Context\AiExecutionAttributionContext;
-use App\Core\Engine\Application\{
-    Persistence\UniversalPersistenceManager, Security\PermissionGuard, Security\PostHookPayloadSanitizer,
-    Service\Support\MarketingRecordPayloadNormalizer, Transformer\PolymorphicRelationTransformer,
-    Validator\FieldDefinitionUiTypeValidator
+use App\Core\Engine\Application\Persistence\UniversalPersistenceManager;
+use App\Core\Engine\Application\Security\{PermissionGuard, PostHookPayloadSanitizer};
+use App\Core\Engine\Application\Service\Support\MarketingRecordPayloadNormalizer;
+use App\Core\Engine\Application\Transformer\PolymorphicRelationTransformer;
+use App\Core\Engine\Application\Validator\FieldDefinitionUiTypeValidator;
+use App\Core\Engine\Domain\Exception\{PermissionDeniedException, ValidationException};
+use App\Core\Engine\Domain\Model\{FieldMetadata, ModuleMetadata, PermissionContext};
+use App\Core\Engine\Domain\Repository\LineItemRecordRepositoryInterface;
+use App\Core\Engine\Domain\Service\WorkflowEngineInterface;
+use App\Core\Engine\Infrastructure\Repository\{
+    SqlLineItemRecordRepository, SqlMetadataRepository, SqlNestedSetTreeRepository
 };
-use App\Core\Engine\Domain\{
-    Exception\PermissionDeniedException, Exception\ValidationException, Model\FieldMetadata,
-    Model\ModuleMetadata, Model\PermissionContext, Repository\LineItemRecordRepositoryInterface,
-    Service\WorkflowEngineInterface
-};
-use App\Core\Engine\Infrastructure\{
-    Repository\SqlLineItemRecordRepository, Repository\SqlMetadataRepository,
-    Repository\SqlNestedSetTreeRepository, Schema\SqlTableSchemaHelper
-};
-use App\Core\Process\{
-    Application\Service\StageTransitionOrchestrator, Infrastructure\Repository\SqlProcessMetadataRepository
-};
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Process\Application\Service\StageTransitionOrchestrator;
+use App\Core\Process\Infrastructure\Repository\SqlProcessMetadataRepository;
 use App\Core\Search\Application\Service\SearchIndexOptimizer;
 use App\Core\Security\Password\PasswordTimingEqualizer;
 use App\Core\Settings\Domain\Service\SettingsSecretMasker;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
-use App\Core\Sync\{Application\Service\SyncExecutionContext, Domain\Policy\SharedRecordPolicy};
+use App\Core\Sync\Application\Service\SyncExecutionContext;
+use App\Core\Sync\Domain\Policy\SharedRecordPolicy;
 use App\Core\Tier\Domain\Service\TierRegistry;
-use App\Modules\Workspace\Desk\Maps\Application\Service\MapGeocodingService;
 use App\Modules\Panel\Identity\Profiles\Application\Service\ProfilePermissionService;
 use App\Modules\Panel\Identity\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
-use Exception;
+use App\Modules\Workspace\Desk\Maps\Application\Service\MapGeocodingService;
 
 /** Handles record lifecycle enrichment, integration configurations, geocoding, and post-create side effects. */
 final readonly class UniversalRecordLifecycleEnricher

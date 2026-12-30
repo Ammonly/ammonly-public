@@ -8,12 +8,12 @@ namespace App\Core\Updater\Validator;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Updater\Contract\{KeyRingInterface, UpdatePolicyInterface};
 use App\Core\Updater\Dto\{KeyRingEntryDto, UpdateManifestDto};
-use App\Core\Updater\Security\{
-    Algorithm\SignatureAlgorithmRegistry, KeyRing\JsonFileKeyRing, Policy\ThresholdQuorumPolicy,
-};
+use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Core\Updater\Security\Algorithm\SignatureAlgorithmRegistry;
+use App\Core\Updater\Security\KeyRing\JsonFileKeyRing;
+use App\Core\Updater\Security\Policy\ThresholdQuorumPolicy;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
 
 /** Validates release and manual hotfix manifests against runtime environment and cryptographic keys. */

@@ -8,14 +8,14 @@ namespace App\Core\Installer\PostInstall;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Exception;
+use PDO;
+use PDOException;
 use App\Core\Api\Application\Catalog\ApiMethodCatalog;
 use App\Core\Api\Application\Compiler\TierApiCompilerService;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Installer\Contract\PostInstallHookInterface;
 use App\Core\Tier\Domain\Model\AppTier;
-use Exception;
-use PDO;
-use PDOException;
 
 /**
  * Seeds and synchronizes REST API methods and tier access matrices during tier installation

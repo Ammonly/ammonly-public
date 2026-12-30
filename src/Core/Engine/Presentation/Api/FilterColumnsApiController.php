@@ -8,9 +8,12 @@ namespace App\Core\Engine\Presentation\Api;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Application\Security\{FieldVisibilityPolicyInterface, PermissionGuard};
+use App\Core\Engine\Application\Security\FieldVisibilityPolicyInterface;
+use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\FilterViewCustomizationService;
-use App\Core\Engine\Domain\Model\{FieldMetadata, ModuleMetadata, PermissionContext};
+use App\Core\Engine\Domain\Model\FieldMetadata;
+use App\Core\Engine\Domain\Model\ModuleMetadata;
+use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Presentation\Api\Dto\SaveFilterColumnsRequestDto;
 use App\Core\Engine\Presentation\Api\Support\FilterCustomizationGuard;
 use App\Core\Grid\AlphabetFilterProvider;

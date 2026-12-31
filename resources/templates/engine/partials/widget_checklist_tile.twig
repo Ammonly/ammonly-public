@@ -7,6 +7,9 @@
   @var int            record_id       Active record primary key.
   @var array|null     checklist_state Initial SSR evaluation payload.
 #}
+{% do use_plugin_style('/assets/css/checklist/checklist.css') %}
+{% do use_plugin_script('/assets/modules/checklist/checklist-record-renderers.js') %}
+{% do use_plugin_script('/assets/modules/checklist/checklist-record-widget.js') %}
 {% set chk = checklist_state|default({'has_checklist': false, 'stages': [], 'progress': {'percent': 0}}) %}
 {% set chk_json = chk|json_encode(15) %}
 {% set prog = chk.progress|default({}) %}

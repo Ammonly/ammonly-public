@@ -122,8 +122,8 @@ php bin/clear-cache
    (multiple extensions are aggregated automatically). Always preserve unidirectional `Panel -> Workload Tiers`
    orchestration (`panel` pulls outboxes or pushes downward via signed `/api/v1/{tier}/system/*` endpoints;
    workload tiers never query foreign prefixes directly).
-3. **Custom Field Archetypes (`54` Built-In `UITypes`, `UiTypeRegistry` & `UiTypeProviderManifestInterface`)**:
-   Beyond the `54` built-in `UITypes` (`UiTypeId` `1001..9001`), register custom UiTypes using unique machine `name`
+3. **Custom Field Archetypes (`55` Built-In `UITypes`, `UiTypeRegistry` & `UiTypeProviderManifestInterface`)**:
+   Beyond the `55` built-in `UITypes` (`UiTypeId` `1001..9001`), register custom UiTypes using unique machine `name`
    identity (`AUTO_INCREMENT` primary keys in `*_core_uitype_records` protected via `origin = 'extension' | 'custom'`
    and `owner_module` ownership protection): declare metadata in the module manifest
    (`UiTypeProviderManifestInterface::getUiTypes()`) and register

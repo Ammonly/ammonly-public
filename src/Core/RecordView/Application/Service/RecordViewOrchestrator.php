@@ -40,10 +40,11 @@ final readonly class RecordViewOrchestrator
      * Dedicated Panel (`p_`) builder/studio modules that retain specialized 8/12 configuration studios.
      */
     private const array PANEL_DEDICATED_STUDIO_MODULES = [
-        'access', 'categories', 'layout_widgets', 'menu', 'modules', 'pages', 'picklists', 'profiles',
-        'cms_categories', 'cms_pages', 'structure', 'sync_profiles', 'system_access', 'system_languages',
-        'system_menu', 'system_modules', 'system_picklists', 'system_profiles', 'system_structure',
-        'system_tags', 'system_users', 'system_widgets', 'system_widgets_layout', 'tags', 'users', 'widgets',
+        'access', 'categories', 'layout_widgets', 'mail_templates', 'menu', 'modules', 'pages', 'pdf_templates',
+        'picklists', 'profiles', 'cms_categories', 'cms_pages', 'structure', 'sync_profiles', 'system_access',
+        'system_languages', 'system_menu', 'system_modules', 'system_picklists', 'system_profiles',
+        'system_structure', 'system_tags', 'system_users', 'system_widgets', 'system_widgets_layout', 'tags',
+        'users', 'widgets',
     ];
 
     /** @var array<string, RecordViewProviderInterface> */
@@ -208,7 +209,7 @@ final readonly class RecordViewOrchestrator
                 viewCode: 'ACC_CONFIGURATION',
                 targetModule: $moduleName,
                 slug: 'configuration',
-                label: 'Data Access Management',
+                label: 'Access Rules View',
                 iconClass: 'bi bi-shield-lock-fill',
                 viewKind: RecordViewDefinition::KIND_CUSTOM,
                 providerKey: AccessConfigurationRecordViewProvider::PROVIDER_KEY,

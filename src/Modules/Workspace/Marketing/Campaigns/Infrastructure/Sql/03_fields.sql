@@ -86,6 +86,16 @@ VALUES
  NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Campaign notes and execution plan...',
  1, 1, 1),
 
+-- Section 10505: GDPR Processing & Consent
+(105, 'processing_purpose', 'cmpg.processing_purpose', 'Processing Purpose', 1001,
+ 1, 1, 0, 0, 0, 0, 240, 10505, NULL, NULL,
+ NULL, NULL, NULL, NULL, '{"max_length":255}', NULL, NULL, 'e.g. Direct marketing of products and services',
+ 1, 1, 1),
+(105, 'consent_text', 'cmpg.consent_text', 'Consent Clause Text', 1002,
+ 0, 0, 0, 0, 0, 0, 250, 10505, NULL, NULL,
+ NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Exact GDPR consent wording accepted by the contact...',
+ 1, 1, 1),
+
 -- Section 10504: System Information
 (105, 'id', 'cmpg.id', 'ID', 2001,
  1, 1, 0, 0, 1, 1, 900, 10504, NULL, NULL,

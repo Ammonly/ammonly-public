@@ -7,7 +7,9 @@ declare(strict_types=1);
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
+    'id' => 1062,
     'name' => 'sync_monitor',
+    'is_panel_managed' => true,
     'is_configuration' => true,
     'label' => 'Sync Logs',
     'type' => 'log',
@@ -18,6 +20,7 @@ return [
     'api_endpoint' => '/api/v1/engine/sync_monitor/list',
     'icon_class' => 'bi bi-arrow-repeat',
     'description' => 'Synchronization operations and REST API audit log registry',
+    'tier_id' => 1,
     'tier' => 'panel',
     'pack' => 'Logs',
     'allowed_profiles' => ['panel'],

@@ -21,7 +21,7 @@ interface SystemVersionRepositoryInterface
      * Canonical single-source-of-truth codebase release version seeded into `{prefix}core_system_version`
      * when installing directly from source without an archive `manifest.json`.
      */
-    public const string INITIAL_BASELINE_VERSION = '0.1.1';
+    public const string INITIAL_BASELINE_VERSION = '0.1.2';
 
     /**
      * Lowest installed system version eligible for automated in-place upgrades (`0.0.x` previews require fresh setup).
@@ -29,7 +29,7 @@ interface SystemVersionRepositoryInterface
     public const string MIN_SUPPORTED_UPGRADE_VERSION = '0.1.0';
 
     /**
-     * Resolves the currently active installed system version (e.g. `'0.1.1'`), or `null` if uninitialized.
+     * Resolves the currently active installed system version (e.g. `'0.1.2'`), or `null` if uninitialized.
      */
     public function findCurrentVersion(): ?string;
 

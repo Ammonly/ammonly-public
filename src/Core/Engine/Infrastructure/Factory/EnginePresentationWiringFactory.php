@@ -274,9 +274,12 @@ final readonly class EnginePresentationWiringFactory
 
     public static function createTagCatalogServiceFromConnection(
         ?object $connection,
-        string $tablePrefix
+        string $tablePrefix,
+        ?PermissionGuard $guard = null,
     ): ?TagCatalogService {
-        return $connection instanceof PDO ? new TagCatalogService($connection, $tablePrefix) : null;
+        return $connection instanceof PDO
+            ? new TagCatalogService($connection, $tablePrefix, permissionGuard: $guard)
+            : null;
     }
 
     public static function createGridTabsQueryServiceFromCrud(

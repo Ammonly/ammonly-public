@@ -33,7 +33,7 @@ VALUES
  NULL,NULL,NULL,'0',NULL,1,1),
 (118,'ip_address',      'ag.ip_address',      'IP Address',      1004,1,1,0,0,1,1,75,NULL,NULL,NULL,NULL,NULL,
  NULL,NULL,NULL,NULL,NULL,1,1),
-(118,'country_code',    'ag.country_code',    'Country',         1001,1,1,0,0,1,1,80,NULL,NULL,NULL,NULL,NULL,
+(118,'country_code',    'ag.country_code',    'Country',         6016,1,1,0,0,1,1,80,NULL,NULL,NULL,NULL,NULL,
  NULL,NULL,NULL,NULL,NULL,1,1),
 (118,'device_type',     'ag.device_type',     'Device',          6001,1,1,0,0,1,1,85,205,NULL,NULL,NULL,NULL,
  NULL,NULL,NULL,'unknown',NULL,1,1),

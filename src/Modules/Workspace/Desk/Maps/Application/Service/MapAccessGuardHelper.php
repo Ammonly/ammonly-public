@@ -141,9 +141,11 @@ final class MapAccessGuardHelper
                 ? $tier->moduleTable('structure')
                 : null,
             $tier->hasCapability('cms') && !$tier->hasCapability('workspace') => null,
-            default => in_array($module, ['companies', 'partners', 'contacts', 'leads', 'structure'], true)
-                ? $tier->moduleTable($module)
-                : null,
+            default => in_array(
+                $module,
+                ['companies', 'partners', 'contacts', 'warehouses', 'leads', 'structure'],
+                true
+            ) ? $tier->moduleTable($module) : null,
         };
     }
 

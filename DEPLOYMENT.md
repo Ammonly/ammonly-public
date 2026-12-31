@@ -5,7 +5,7 @@ node pairing, diagnostics, and cryptographically signed updates for the **Ammonl
 `cms`, plus custom tiers).
 
 > [!WARNING]
-> **Early Public Preview (`v0.1.1`) — Sandbox & Testing Environments Only (NOT for Production):**
+> **Early Public Preview (`v0.1.2`) — Sandbox & Testing Environments Only (NOT for Production):**
 > This public preview is published to gather community feedback and invite early **security and architectural review**
 > of our deployment topologies, cluster pairing, and tier isolation. **Do not deploy it for live production workloads**
 > — several UX surfaces are still under active development, and **live KSeF e-Invoicing communication is intentionally
@@ -110,8 +110,8 @@ php bin/clear-cache
 
 # Apply an Ed25519-signed universal release archive sequentially version-by-version starting from 0.1.0+
 # (0.0.x previews cannot be upgraded in place; install v0.1.0+ cleanly first):
-sudo ./install.sh ammonly-v0.1.1.zip --secrets=.secrets.env --force
-AMMONLY_DB_ADMIN_PASS="YourSchemaAdminPass!" php bin/yii system:update ammonly-v0.1.1.zip --force
+sudo ./install.sh ammonly-v0.1.2.zip --secrets=.secrets.env --force
+AMMONLY_DB_ADMIN_PASS="YourSchemaAdminPass!" php bin/yii system:update ammonly-v0.1.2.zip --force
 
 # When a v{A} -> v{B} step ships a source-version transition hotfix attached to v{A}, apply it before v{B}:
 php bin/yii system:update ammonly-hotfix-v{A}-<slug>.zip --force

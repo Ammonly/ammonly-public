@@ -139,6 +139,11 @@ final class CmsContactInquiryDto
         ];
     }
 
+    public function isHoneypotTriggered(): bool
+    {
+        return trim($this->website) !== '';
+    }
+
     private static function normalizeOrderNumber(?string $orderNumber): ?string
     {
         $trimmed = $orderNumber !== null ? trim($orderNumber) : '';

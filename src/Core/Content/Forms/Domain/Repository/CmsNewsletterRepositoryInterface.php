@@ -105,7 +105,16 @@ interface CmsNewsletterRepositoryInterface
     /**
      * Fetches allowed public campaign names configured across Shop widgets, settings, and recorded events.
      *
-     * @return array<string, array{code: string, label: string, is_default: bool, icon_class: string}>
+     * @return array<string, array{
+     *     code: string,
+     *     label: string,
+     *     is_default: bool,
+     *     icon_class: string,
+     *     purpose?: string,
+     *     consent_text?: string,
+     *     consent_version?: string,
+     *     required?: bool
+     * }>
      */
     public function fetchAllowedCampaignCatalog(): array;
 }

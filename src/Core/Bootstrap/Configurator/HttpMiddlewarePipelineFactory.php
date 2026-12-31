@@ -12,6 +12,7 @@ use App\Core\Audit\Presentation\Middleware\GuestActivityAuditMiddleware;
 use App\Core\Diagnostics\ServerTimingMiddleware;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Security\Middleware\GlobalAuthenticationMiddleware;
+use App\Core\Security\Middleware\HttpFramingDesyncGuardMiddleware;
 use App\Core\Security\Middleware\InputSanitizerMiddleware;
 use App\Core\Security\Middleware\PermissionContextMiddleware;
 use App\Core\Security\Middleware\QueryParameterGuardMiddleware;
@@ -89,9 +90,12 @@ final readonly class HttpMiddlewarePipelineFactory
             default                                  => $tier->value,
         };
         $scopeMiddleware = new ScopeResolverMiddleware($defaultScope);
+        $framingGuard = new HttpFramingDesyncGuardMiddleware();
         $trustedProxyMiddleware = TrustedProxyMiddleware::fromEnvironment();
 
         $middlewares = [
+            fn(ServerRequestInterface $r, RequestHandlerInterface $h): ResponseInterface =>
+                $framingGuard->process($r, $h),
             fn(ServerRequestInterface $r, RequestHandlerInterface $h): ResponseInterface =>
                 $trustedProxyMiddleware->process($r, $h),
             fn(ServerRequestInterface $r, RequestHandlerInterface $h): ResponseInterface =>

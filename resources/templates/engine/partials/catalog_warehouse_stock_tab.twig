@@ -1,0 +1,40 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/catalog_warehouse_stock_tab.twig
+  @description Lazy HTMX loader for the "Warehouse Stock" detail tab on `products`, `services`, and `digitals`.
+  @var ModuleMetadata module       Active catalog module metadata.
+  @var array|null     record       Catalog record data.
+  @var int|null       record_id    Catalog record primary key.
+  @var string|null    module_name  Active module slug.
+#}
+{% set target_record_id = record_id|default(record.id|default(0)) %}
+{% set active_mod = (module_name|default(module.name|default('products')))|lower %}
+{% set item_type_slug = active_mod == 'services'
+    ? 'service'
+    : (active_mod == 'digitals' ? 'digital' : 'product') %}
+{% set stock_url = base_path|default('')
+    ~ '/htmx/logistics/catalog/' ~ (item_type_slug|e('url')) ~ '/' ~ (target_record_id|e('url')) ~ '/warehouse-stock' %}
+
+<div class="p-3"
+     id="catalog-warehouse-stock-tab-{{ target_record_id|e('html_attr') }}"
+     data-item-type="{{ item_type_slug|e('html_attr') }}"
+     data-record-id="{{ target_record_id|e('html_attr') }}">
+    <div id="catalog-warehouse-stock-zone-{{ target_record_id|e('html_attr') }}"
+         hx-get="{{ stock_url|e('html_attr') }}"
+         hx-trigger="load"
+         hx-swap="innerHTML"
+         aria-busy="true"
+         role="status"
+         class="placeholder-glow">
+        <span class="visually-hidden">{{ 'loading'|trans('app')|default('Loading...') }}</span>
+        <div class="row g-2 mb-3">
+            <div class="col-6 col-md-3"><span class="placeholder col-12 rounded py-4">&nbsp;</span></div>
+            <div class="col-6 col-md-3"><span class="placeholder col-12 rounded py-4">&nbsp;</span></div>
+            <div class="col-6 col-md-3"><span class="placeholder col-12 rounded py-4">&nbsp;</span></div>
+            <div class="col-6 col-md-3"><span class="placeholder col-12 rounded py-4">&nbsp;</span></div>
+        </div>
+        <p class="mb-2"><span class="placeholder col-12 rounded py-3">&nbsp;</span></p>
+        <p class="mb-0"><span class="placeholder col-10 rounded py-2">&nbsp;</span></p>
+    </div>
+</div>

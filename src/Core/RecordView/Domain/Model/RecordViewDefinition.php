@@ -8,6 +8,8 @@ namespace App\Core\RecordView\Domain\Model;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\RecordView\Domain\Service\RecordViewLabelCatalog;
+
 /**
  * Immutable Value Object representing a single-record view definition.
  *
@@ -82,14 +84,15 @@ final readonly class RecordViewDefinition
     public static function createDefaultFallback(string $moduleName): self
     {
         $mod = strtolower(trim($moduleName));
+        [$label, $icon] = RecordViewLabelCatalog::resolveRecordView($mod, false);
 
         return new self(
             id: 0,
             viewCode: strtoupper($mod) . '_DEFAULT',
             targetModule: $mod,
             slug: 'default',
-            label: 'Record Card',
-            iconClass: 'bi bi-file-earmark-text',
+            label: $label,
+            iconClass: $icon,
             viewKind: self::KIND_PRESET,
             isDefault: true,
             sortOrder: 10,
@@ -102,14 +105,15 @@ final readonly class RecordViewDefinition
     public static function createDefault360Workspace(string $moduleName): self
     {
         $mod = strtolower(trim($moduleName));
+        [$label, $icon] = RecordViewLabelCatalog::resolveRecordView($mod, true);
 
         return new self(
             id: 0,
             viewCode: strtoupper($mod) . '_360_DEFAULT',
             targetModule: $mod,
             slug: 'summary_360',
-            label: '360° View',
-            iconClass: 'bi bi-bullseye',
+            label: $label,
+            iconClass: $icon,
             viewKind: self::KIND_CUSTOM,
             providerKey: 'record_360_workspace',
             isDefault: true,

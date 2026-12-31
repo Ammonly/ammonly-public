@@ -22,7 +22,23 @@
                 {{ shipping.postal_code|default(billing.postal_code)|e('html') }}
                 {{ shipping.city|default(billing.city)|e('html') }}
             </div>
-            <div>{{ shipping.country|default(shipping.country_code|default(''))|e('html') }}</div>
+            {% set oa_locale = current_locale|default(app_locale|default('en')) %}
+            {% set ship_cnt_raw = shipping.country|default(shipping.country_code|default('')) %}
+            {% set ship_cnt_flag = ship_cnt_raw|country_flag_url %}
+            {% set ship_cnt_lbl = ship_cnt_raw|country_name(oa_locale) %}
+            {% if ship_cnt_lbl != '' %}
+                <div class="d-inline-flex align-items-center gap-1 mt-1">
+                    {% if ship_cnt_flag != '' %}
+                        <img src="{{ ship_cnt_flag|e('html_attr') }}"
+                             alt=""
+                             width="16"
+                             height="12"
+                             class="am-country-flag"
+                             loading="lazy">
+                    {% endif %}
+                    <span>{{ ship_cnt_lbl|e('html') }}</span>
+                </div>
+            {% endif %}
             <div class="mt-2">
                 <i class="bi bi-telephone me-1" aria-hidden="true"></i>
                 {{ shipping.phone|default(billing.phone|default('-'))|e('html') }}
@@ -52,6 +68,22 @@
             {% endif %}
             <div>{{ billing.street|e('html') }} {{ billing.building_number|e('html') }}</div>
             <div>{{ billing.postal_code|e('html') }} {{ billing.city|e('html') }}</div>
+            {% set bill_cnt_raw = billing.country|default(billing.country_code|default('')) %}
+            {% set bill_cnt_flag = bill_cnt_raw|country_flag_url %}
+            {% set bill_cnt_lbl = bill_cnt_raw|country_name(oa_locale) %}
+            {% if bill_cnt_lbl != '' %}
+                <div class="d-inline-flex align-items-center gap-1 mt-1">
+                    {% if bill_cnt_flag != '' %}
+                        <img src="{{ bill_cnt_flag|e('html_attr') }}"
+                             alt=""
+                             width="16"
+                             height="12"
+                             class="am-country-flag"
+                             loading="lazy">
+                    {% endif %}
+                    <span>{{ bill_cnt_lbl|e('html') }}</span>
+                </div>
+            {% endif %}
             <div class="mt-2">
                 <i class="bi bi-envelope me-1" aria-hidden="true"></i>
                 {{ billing.email|e('html') }}

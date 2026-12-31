@@ -103,6 +103,18 @@
                         </button>
                     </li>
                 {% endfor %}
+                <li><hr class="dropdown-divider my-1"></li>
+                <li>
+                    <button type="button"
+                            class="dropdown-item text-warning-emphasis js-btn-reset-view-mode"
+                            data-action="reset-view-mode"
+                            data-default-view="{{ current_view_obj.id|e('html_attr') }}">
+                        <i class="bi bi-arrow-counterclockwise engine-view-item-icon" aria-hidden="true"></i>
+                        <span class="engine-view-item-label">
+                            {{ 'Reset to default'|trans('action')|default('Reset to default') }}
+                        </span>
+                    </button>
+                </li>
             </ul>
         </div>
     </div>

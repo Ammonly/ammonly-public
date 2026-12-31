@@ -119,12 +119,29 @@
                             + `<span class="fw-medium">${escape(data.text)}</span>${sublabelHtml}</div>`;
                     },
                     item: function (data, escape) {
-                        return `<div class="d-inline-flex align-items-center">${escape(data.text)}</div>`;
+                        const tip = data.sublabel ? `${data.text} — ${data.sublabel}` : data.text;
+                        return `<div class="d-inline-flex align-items-center" title="${escape(tip)}">`
+                            + `${escape(data.text)}</div>`;
                     },
-                    no_results: function () {
-                        return '<div class="no-results p-2 text-secondary small fst-italic">' + __t("No results") +
-                            '</div>';
+                    no_results: function (_data, escape) {
+                        const esc = escape || globalThis.AmmonlyUtils?.escapeHtml || String;
+                        const hasQuickCreate = Boolean(group?.querySelector('.btn-entity-relation-create'));
+                        const qcBtn = hasQuickCreate
+                            ? `<button type="button" class="btn btn-xs btn-outline-primary ms-2 `
+                              + `js-entity-inline-quick-create">+ ${esc(__t("Quick create"))}</button>`
+                            : '';
+                        return '<div class="no-results p-2 text-secondary small d-flex align-items-center '
+                            + 'justify-content-between"><span class="fst-italic">' + esc(__t("No results"))
+                            + '</span>' + qcBtn + '</div>';
                     }
+                }
+            });
+
+            ts.dropdown?.addEventListener?.('mousedown', function (ev) {
+                if (ev.target?.closest?.('.js-entity-inline-quick-create')) {
+                    ev.preventDefault();
+                    const createBtn = group?.querySelector('.btn-entity-relation-create');
+                    if (createBtn) handleQuickCreateClick(createBtn);
                 }
             });
 

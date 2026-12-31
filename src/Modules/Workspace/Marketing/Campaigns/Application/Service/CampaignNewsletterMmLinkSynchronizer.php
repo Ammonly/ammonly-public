@@ -8,6 +8,7 @@ namespace App\Modules\Workspace\Marketing\Campaigns\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Content\Forms\Domain\Service\NewsletterPluginConsentSpecParser;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Service\Support\MarketingRecordPayloadNormalizer;
 use App\Core\Engine\Domain\Exception\ValidationException;
@@ -22,12 +23,14 @@ use PDO;
 use PDOException;
 
 /**
- * Keeps manual M:M `campaigns <-> contacts` links synchronized with the `#95 Newsletter` consent ledger.
+ * Keeps manual M:M `campaigns <-> contacts` links and unlinks bidirectionally synchronized
+ * with the `#145 Forms` GDPR consent ledger (`t2_mod_form_submissions_records`).
  *
- * - Non-`newsletter` campaigns (e.g. LinkedIn, Google Ads, Phone, Webinar) link solely in M:M.
- * - `newsletter`-category campaigns require `campaign_status = 'active'` (`special_access = 1`) for new
- *   manual M:M participant assignments and automatically record a `confirmed` consent event in `#95 Newsletter`
- *   when the contact's latest effective state for that campaign is not already `confirmed`.
+ * - Non-consent acquisition campaigns (e.g. LinkedIn, Google Ads without consent clause) link solely in M:M.
+ * - Consent-tracked campaigns (`campaign_category = 'newsletter'` OR defining `processing_purpose` /
+ *   `consent_text`) require `campaign_status = 'active'` (`special_access = 1`) for new M:M links,
+ *   freeze `{campaign, purpose, consent_text, consent_version, granted}` in `#145 Forms` on link,
+ *   and append an immutable `unsubscribed` withdrawal event on M:M unlink.
  */
 final readonly class CampaignNewsletterMmLinkSynchronizer
 {
@@ -79,16 +82,29 @@ final readonly class CampaignNewsletterMmLinkSynchronizer
     }
 
     /**
-     * Validates whether a manual M:M link is allowed and returns newsletter campaign details if a ledger
+     * @param array<string, mixed> $campaignRow
+     */
+    public static function isConsentTrackedCampaign(array $campaignRow): bool
+    {
+        if (strtolower(trim((string) ($campaignRow['campaign_category'] ?? ''))) === 'newsletter') {
+            return true;
+        }
+
+        return trim((string) ($campaignRow['consent_text'] ?? '')) !== ''
+            || trim((string) ($campaignRow['processing_purpose'] ?? '')) !== '';
+    }
+
+    /**
+     * Validates whether a manual M:M link is allowed and returns consent campaign details if a ledger
      * event must be written after pivot insertion.
      *
-     * @return array{id: int, public_name: ?string}|null
-     * @throws ValidationException When trying to add a participant to an inactive/closed newsletter campaign.
+     * @return array{id: int, public_name: ?string, processing_purpose: string, consent_text: string}|null
+     * @throws ValidationException When trying to add a participant to an inactive/closed consent campaign.
      */
     public function assertLinkAllowed(ModuleMetadata $campaignModule, int $campaignId): ?array
     {
         $row = $this->repository->findCampaignById($campaignModule->tableName, $campaignId);
-        if (!is_array($row) || strtolower(trim((string) ($row['campaign_category'] ?? ''))) !== 'newsletter') {
+        if (!is_array($row) || !self::isConsentTrackedCampaign($row)) {
             return null;
         }
 
@@ -96,32 +112,67 @@ final readonly class CampaignNewsletterMmLinkSynchronizer
         $access = (int) ($row['special_access'] ?? 0);
         if ($access !== 1 || $status !== 'active') {
             throw new ValidationException([
-                'campaign_status' => 'Cannot subscribe contact to an inactive or closed newsletter campaign.',
+                'campaign_status' => 'Cannot subscribe contact to an inactive or closed consent campaign.',
             ]);
         }
 
-        $publicName = trim((string) ($row['public_name'] ?? ''));
-        if ($publicName === '') {
-            $publicName = trim((string) ($row['name'] ?? ''));
-        }
-
-        return [
-            'id'          => (int) $row['id'],
-            'public_name' => $publicName !== '' ? $publicName : null,
-        ];
+        return $this->buildConsentCampaignDescriptor($row);
     }
 
     /**
-     * Appends a `confirmed` event row into `#95 Newsletter` if the contact's latest non-`error` state for
+     * Resolves consent campaign details before an M:M unlink (allowed even if the campaign was later closed).
+     *
+     * @return array{id: int, public_name: ?string, processing_purpose: string, consent_text: string}|null
+     */
+    public function resolveUnlinkTarget(ModuleMetadata $campaignModule, int $campaignId): ?array
+    {
+        $row = $this->repository->findCampaignById($campaignModule->tableName, $campaignId);
+        if (!is_array($row) || !self::isConsentTrackedCampaign($row)) {
+            return null;
+        }
+
+        return $this->buildConsentCampaignDescriptor($row);
+    }
+
+    /**
+     * Appends a `confirmed` event row into `#145 Forms` if the contact's latest non-`error` state for
      * the campaign is not already `confirmed`.
      *
-     * @param array{id: int, public_name: ?string} $newsletterCampaign
+     * @param array{id: int, public_name: ?string, processing_purpose?: string, consent_text?: string} $consentCampaign
      */
     public function recordManualConfirmationIfNeeded(
-        array $newsletterCampaign,
+        array $consentCampaign,
         ModuleMetadata $contactModule,
         int $contactId,
         ?PermissionContext $context = null,
+    ): void {
+        $this->appendManualConsentDecision($consentCampaign, $contactModule, $contactId, true, $context);
+    }
+
+    /**
+     * Appends an `unsubscribed` withdrawal event into `#145 Forms` when a consent-tracked campaign is
+     * unlinked from a contact in CRM and the latest recorded status is not already `unsubscribed`.
+     *
+     * @param array{id: int, public_name: ?string, processing_purpose?: string, consent_text?: string} $consentCampaign
+     */
+    public function recordManualUnsubscribeIfNeeded(
+        array $consentCampaign,
+        ModuleMetadata $contactModule,
+        int $contactId,
+        ?PermissionContext $context = null,
+    ): void {
+        $this->appendManualConsentDecision($consentCampaign, $contactModule, $contactId, false, $context);
+    }
+
+    /**
+     * @param array{id: int, public_name: ?string, processing_purpose?: string, consent_text?: string} $campaign
+     */
+    private function appendManualConsentDecision(
+        array $campaign,
+        ModuleMetadata $contactModule,
+        int $contactId,
+        bool $granted,
+        ?PermissionContext $context,
     ): void {
         $newsletterTable = $this->resolveNewsletterTableName();
         if ($newsletterTable === null) {
@@ -132,29 +183,60 @@ final readonly class CampaignNewsletterMmLinkSynchronizer
             $latest = $this->repository->findLatestNonErrorNewsletterStatus(
                 $newsletterTable,
                 $contactId,
-                $newsletterCampaign['id']
+                $campaign['id']
             );
-            if ($latest === 'confirmed') {
+            $targetStatus = $granted ? 'confirmed' : 'unsubscribed';
+            if ($latest === $targetStatus) {
                 return;
             }
 
+            $occurredAt = gmdate('Y-m-d H:i:s.u');
             $actorId = ($context !== null && $context->actorUserId > 0) ? $context->actorUserId : 1;
             $actorIp = ($context !== null && $context->actorIp !== '') ? substr($context->actorIp, 0, 45) : null;
             $locale = $this->repository->findContactLocale($contactModule->tableName, $contactId);
+            $cmpLabel = (string) ($campaign['public_name'] ?? ('campaign_' . $campaign['id']));
+            $frozen = NewsletterPluginConsentSpecParser::freezeDecision($cmpLabel, $campaign, $granted, $occurredAt);
 
-            $this->repository->insertConfirmedNewsletterEvent($newsletterTable, [
+            $event = [
                 'event_uuid'           => MarketingRecordPayloadNormalizer::generateUuidV4(),
                 'contact_id'           => $contactId,
-                'campaign_id'          => $newsletterCampaign['id'],
-                'campaign_public_name' => $newsletterCampaign['public_name'],
-                'occurred_at'          => gmdate('Y-m-d H:i:s.u'),
+                'campaign_id'          => $campaign['id'],
+                'campaign_public_name' => $campaign['public_name'],
+                'occurred_at'          => $occurredAt,
                 'ip_address'           => $actorIp,
                 'language_code'        => $locale,
                 'actor_id'             => $actorId,
-            ]);
+                'consent_version'      => $frozen['version'],
+                'consents_json'        => $frozen['json'],
+            ];
+
+            if ($granted) {
+                $this->repository->insertConfirmedNewsletterEvent($newsletterTable, $event);
+            } else {
+                $this->repository->insertUnsubscribedNewsletterEvent($newsletterTable, $event);
+            }
         } catch (PDOException $e) {
             error_log('CampaignNewsletterMmLinkSynchronizer failed: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array{id: int, public_name: ?string, processing_purpose: string, consent_text: string}
+     */
+    private function buildConsentCampaignDescriptor(array $row): array
+    {
+        $publicName = trim((string) ($row['public_name'] ?? ''));
+        if ($publicName === '') {
+            $publicName = trim((string) ($row['name'] ?? ''));
+        }
+
+        return [
+            'id'                 => (int) $row['id'],
+            'public_name'        => $publicName !== '' ? $publicName : null,
+            'processing_purpose' => trim((string) ($row['processing_purpose'] ?? '')),
+            'consent_text'       => trim((string) ($row['consent_text'] ?? '')),
+        ];
     }
 
     private function resolveNewsletterTableName(): ?string

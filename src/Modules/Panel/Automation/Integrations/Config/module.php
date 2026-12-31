@@ -40,6 +40,7 @@ return [
         'also_when_modules' => ['logs_ai_chat'],
         'shell_scripts'     => [
             '/assets/engine/ai/ai-copilot-admin.js',
+            '/assets/engine/asr/tinyasr-integration-admin.js',
         ],
     ],
     'permissions' => [

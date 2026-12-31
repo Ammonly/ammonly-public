@@ -4,7 +4,7 @@
   @file resources/templates/uitypes/form/sla_countdown_badge.twig
   @description UIType 8004: SLA Live Countdown & Pause Indicator with manual SLA pause and pending timer quick presets.
 #}
-{% set raw_dt = record[field.fieldKey]|default('') %}
+{% set raw_dt = (record[field.fieldKey]|default(''))|ui_scalar %}
 {% set is_paused = record.sla_is_paused is defined and record.sla_is_paused in [1, '1', true] %}
 {% set sla_state = record.sla_status|default('within_sla') %}
 {% set badge_cls = is_paused

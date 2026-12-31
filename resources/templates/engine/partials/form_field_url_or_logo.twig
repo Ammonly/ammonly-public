@@ -9,7 +9,7 @@
   @var string        view_mode         Current view mode ('create', 'edit', 'detail').
   @var string        field_trans_label Translated field label string.
 #}
-{% set url_val = record[field.fieldKey]|default('')|trim %}
+{% set url_val = (record[field.fieldKey]|default(''))|ui_scalar|trim %}
 {% set is_safe_local_media = url_val is not empty
     and (url_val matches '#^/(assets|uploads|shop)/#')
     and ('..' not in url_val) %}

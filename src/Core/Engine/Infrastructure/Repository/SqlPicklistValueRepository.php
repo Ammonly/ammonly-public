@@ -97,6 +97,17 @@ final class SqlPicklistValueRepository implements PicklistValueRepositoryInterfa
         return SqlIdentifierValidator::quote($this->picklistValueTableName());
     }
 
+    private function extraFindValueColumns(): string
+    {
+        if (!SqlModuleCatalogReader::isRealDriver($this->pdo)) {
+            return '';
+        }
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->picklistValueTableName());
+        $extra = isset($cols['locks_record_edit']) ? ', ' . self::LOCK_SELECT_COLS : '';
+
+        return $extra . (isset($cols['is_editable']) ? ', is_editable' : '');
+    }
+
     private function supportsLockPolicyColumns(): bool
     {
         if (!SqlModuleCatalogReader::isRealDriver($this->pdo)) {
@@ -258,8 +269,7 @@ final class SqlPicklistValueRepository implements PicklistValueRepositoryInterfa
         if (BoundedLruMap::has(self::$valueCache, $cacheKey)) {
             return BoundedLruMap::get(self::$valueCache, $cacheKey);
         }
-        $lockCols = $this->supportsLockPolicyColumns() ? ', ' . self::LOCK_SELECT_COLS : '';
-        $sql = 'SELECT id, value, label' . $lockCols
+        $sql = 'SELECT id, value, label' . $this->extraFindValueColumns()
             . ' FROM ' . $this->picklistValueTable() . ' ' . self::WHERE_ID_PICKLIST;
         try {
             $stmt = $this->pdo->prepare($sql);

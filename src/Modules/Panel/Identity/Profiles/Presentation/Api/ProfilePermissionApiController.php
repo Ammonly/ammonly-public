@@ -8,16 +8,18 @@ namespace App\Modules\Panel\Identity\Profiles\Presentation\Api;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Application\Security\PermissionContextFactory;
+use App\Core\Engine\Application\Security\{PermissionContextFactory, PermissionGuard};
+use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Modules\Panel\Identity\Profiles\Application\Service\ProfilePermissionServiceInterface;
+use App\Core\Security\StepUp\Exception\MfaStepUpRequiredException;
+use App\Core\Security\StepUp\Http\MfaStepUpResponseBuilder;
+use App\Modules\Panel\Identity\Profiles\Application\DTO\ProfilePermissionMutationDto;
+use App\Modules\Panel\Identity\Profiles\Application\Service\{
+    ProfilePermissionService, ProfilePermissionServiceInterface,
+};
 use App\Modules\Panel\Identity\Profiles\Domain\Model\PermissionProfile;
-use App\Shared\Infrastructure\Http\ApiResponseTrait;
-use App\Shared\Infrastructure\Validation\RequestValidationService;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
+use App\Shared\Infrastructure\{Http\ApiResponseTrait, Validation\RequestValidationService};
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 
 /**
  * Profile Permission REST API Controller.
@@ -40,7 +42,8 @@ final readonly class ProfilePermissionApiController
         private ProfilePermissionServiceInterface $service,
         private PermissionContextFactory          $contextFactory,
         private ResponseFactoryInterface          $responseFactory,
-        private ?PermissionGuard                  $permissionGuard = null
+        private ?PermissionGuard                  $permissionGuard = null,
+        private RequestValidationService          $validationService = new RequestValidationService(),
     ) {
     }
 
@@ -137,30 +140,16 @@ final readonly class ProfilePermissionApiController
         ]);
     }
 
-    /**
-     * Saves full permissions matrix (modules and fields) in one atomic transaction.
-     *
-     * @param ServerRequestInterface $request   Incoming HTTP request with JSON body.
-     * @param int                    $profileId Target profile ID.
-     * @return ResponseInterface JSON response.
-     */
+    /** Saves full permissions matrix (modules, fields, actions) in one atomic transaction. */
     public function saveMatrix(ServerRequestInterface $request, int $profileId): ResponseInterface
     {
-        $denied = $this->requireManagePermission($request, $profileId);
-        if ($denied !== null) {
-            return $denied;
+        [$dto, $denied] = $this->authorizeAndHydrate($request, $profileId);
+        if ($denied !== null || $dto === null) {
+            return $denied ?? $this->jsonResponse(['error' => 'Invalid permission matrix payload'], 422);
         }
 
-        $data = (new RequestValidationService())->extractSanitizedBody($request);
-        /** @var list<array<string, mixed>> $modules */
-        $modules = is_array($data['modules'] ?? null) ? $data['modules'] : [];
-        /** @var list<array<string, mixed>> $fields */
-        $fields = is_array($data['fields'] ?? null) ? $data['fields'] : [];
-        /** @var list<array<string, mixed>> $actions */
-        $actions = is_array($data['actions'] ?? null) ? $data['actions'] : [];
-
         try {
-            $this->service->savePermissionMatrix($profileId, $modules, $fields, $actions);
+            $this->service->savePermissionMatrix($profileId, $dto->modules, $dto->fields, $dto->actions);
         } catch (\InvalidArgumentException $e) {
             error_log('[ProfilePermissionApiController::saveMatrix] ' . $e->getMessage());
 
@@ -173,41 +162,25 @@ final readonly class ProfilePermissionApiController
     /** Updates module-level permissions for a specific module in a profile. */
     public function updateModule(ServerRequestInterface $request, int $profileId): ResponseInterface
     {
-        $denied = $this->requireManagePermission($request, $profileId);
-        if ($denied !== null) {
-            return $denied;
+        [$dto, $denied] = $this->authorizeAndHydrate($request, $profileId);
+        if ($denied !== null || $dto === null) {
+            return $denied ?? $this->jsonResponse(['error' => 'Missing module_name'], 422);
         }
-
-        $data = (new RequestValidationService())->extractSanitizedBody($request);
-        $moduleName = trim((string) ($data['module_name'] ?? ''));
+        $moduleName = trim($dto->moduleName);
         if ($moduleName === '') {
             return $this->jsonResponse(['error' => 'Missing module_name'], 422);
         }
 
-        $canView = (bool) ($data['can_view'] ?? false);
-        $canCreate = (bool) ($data['can_create'] ?? false);
-        $canEdit = (bool) ($data['can_edit'] ?? false);
-        $canDelete = (bool) ($data['can_delete'] ?? false);
         $this->service->updateModulePermission(
-            profileId:  $profileId,
-            moduleName: $moduleName,
-            canView:    $canView,
-            canCreate:  $canCreate,
-            canEdit:    $canEdit,
-            canDelete:  $canDelete,
+            $profileId, $moduleName, $dto->canView, $dto->canCreate, $dto->canEdit, $dto->canDelete
         );
-        if (
-            $this->service instanceof \App\Modules\Panel\Identity\Profiles\Application\Service\ProfilePermissionService
-            && (array_key_exists('mfa_create', $data)
-                || array_key_exists('mfa_edit', $data)
-                || array_key_exists('mfa_delete', $data))
-        ) {
+        if ($this->service instanceof ProfilePermissionService && $dto->hasModuleMfaOverride()) {
             $this->service->updateModuleMfaPermissions(
                 $profileId,
                 $moduleName,
-                $canCreate && (bool) ($data['mfa_create'] ?? false),
-                $canEdit && (bool) ($data['mfa_edit'] ?? false),
-                $canDelete && (bool) ($data['mfa_delete'] ?? false),
+                $dto->canCreate && (bool) $dto->mfaCreate,
+                $dto->canEdit && (bool) $dto->mfaEdit,
+                $dto->canDelete && (bool) $dto->mfaDelete,
             );
         }
 
@@ -217,112 +190,72 @@ final readonly class ProfilePermissionApiController
     /** Bulk updates a specific action across all modules for a profile. */
     public function bulkUpdateModule(ServerRequestInterface $request, int $profileId): ResponseInterface
     {
-        $denied = $this->requireManagePermission($request, $profileId);
-        if ($denied !== null) {
-            return $denied;
+        [$dto, $denied] = $this->authorizeAndHydrate($request, $profileId);
+        if ($denied !== null || $dto === null) {
+            return $denied ?? $this->jsonResponse(['error' => 'Invalid action type or missing value'], 422);
         }
-
-        $data = (new RequestValidationService())->extractSanitizedBody($request);
-        $action = (string) ($data['action'] ?? '');
-        if (!in_array($action, ['view', 'create', 'edit', 'delete'], true) || !array_key_exists('value', $data)) {
+        if (!in_array($dto->action, ['view', 'create', 'edit', 'delete'], true) || $dto->value === null) {
             return $this->jsonResponse(['error' => 'Invalid action type or missing value'], 422);
         }
 
-        $this->service->bulkUpdateModulePermission($profileId, $action, (bool) $data['value']);
+        $this->service->bulkUpdateModulePermission($profileId, $dto->action, $dto->value);
 
         return $this->jsonResponse(['success' => true]);
     }
 
-    /**
-     * Updates field-level security permission for a single field in a profile.
-     *
-     * @param ServerRequestInterface $request   Incoming HTTP request with JSON body.
-     * @param int                    $profileId Target profile ID.
-     * @return ResponseInterface JSON response.
-     */
+    /** Updates field-level security permission for a single field in a profile. */
     public function updateField(ServerRequestInterface $request, int $profileId): ResponseInterface
     {
-        $denied = $this->requireManagePermission($request, $profileId);
-        if ($denied !== null) {
-            return $denied;
+        [$dto, $denied] = $this->authorizeAndHydrate($request, $profileId);
+        if ($denied !== null || $dto === null) {
+            return $denied ?? $this->jsonResponse(['error' => 'Invalid module_name, field_key, or permission'], 422);
         }
-
-        $data = (new RequestValidationService())->extractSanitizedBody($request);
-        $moduleName = trim((string) ($data['module_name'] ?? ''));
-        $fieldKey = trim((string) ($data['field_key'] ?? ''));
-        $permission = (string) ($data['permission'] ?? '');
-
-        if ($moduleName === '' || $fieldKey === '' || !in_array($permission, ['edit', 'view', 'hide'], true)) {
+        $moduleName = trim($dto->moduleName);
+        $fieldKey = trim($dto->fieldKey);
+        if ($moduleName === '' || $fieldKey === '' || !in_array($dto->permission, ['edit', 'view', 'hide'], true)) {
             return $this->jsonResponse(['error' => 'Invalid module_name, field_key, or permission'], 422);
         }
 
-        $this->service->updateFieldPermission($profileId, $moduleName, $fieldKey, $permission);
+        $this->service->updateFieldPermission($profileId, $moduleName, $fieldKey, $dto->permission);
 
         return $this->jsonResponse(['success' => true]);
     }
 
-    /**
-     * Bulk updates all fields of a module to the specified permission level.
-     *
-     * @param ServerRequestInterface $request   Incoming HTTP request with JSON body.
-     * @param int                    $profileId Target profile ID.
-     * @return ResponseInterface JSON response.
-     */
+    /** Bulk updates all fields of a module to the specified permission level. */
     public function bulkUpdateField(ServerRequestInterface $request, int $profileId): ResponseInterface
     {
-        $denied = $this->requireManagePermission($request, $profileId);
-        if ($denied !== null) {
-            return $denied;
+        [$dto, $denied] = $this->authorizeAndHydrate($request, $profileId);
+        if ($denied !== null || $dto === null) {
+            return $denied ?? $this->jsonResponse(['error' => 'Invalid module_name or permission'], 422);
         }
-
-        $data = (new RequestValidationService())->extractSanitizedBody($request);
-        $moduleName = trim((string) ($data['module_name'] ?? ''));
-        $permission = (string) ($data['permission'] ?? '');
-
-        if ($moduleName === '' || !in_array($permission, ['edit', 'view', 'hide'], true)) {
+        $moduleName = trim($dto->moduleName);
+        if ($moduleName === '' || !in_array($dto->permission, ['edit', 'view', 'hide'], true)) {
             return $this->jsonResponse(['error' => 'Invalid module_name or permission'], 422);
         }
 
-        $this->service->bulkUpdateFieldPermissions($profileId, $moduleName, $permission);
+        $this->service->bulkUpdateFieldPermissions($profileId, $moduleName, $dto->permission);
 
         return $this->jsonResponse(['success' => true]);
     }
 
-    /**
-     * Updates permission for a single action in a profile.
-     *
-     * @param ServerRequestInterface $request   Incoming HTTP request with JSON body.
-     * @param int                    $profileId Target profile ID.
-     * @return ResponseInterface JSON response.
-     */
+    /** Updates permission for a single action in a profile. */
     public function updateAction(ServerRequestInterface $request, int $profileId): ResponseInterface
     {
-        $denied = $this->requireManagePermission($request, $profileId);
-        if ($denied !== null) {
-            return $denied;
+        [$dto, $denied] = $this->authorizeAndHydrate($request, $profileId);
+        if ($denied !== null || $dto === null) {
+            return $denied ?? $this->jsonResponse(['error' => 'Missing action_name'], 422);
         }
-
-        $data = (new RequestValidationService())->extractSanitizedBody($request);
-        $actionName = trim((string) ($data['action_name'] ?? ''));
-        $moduleName = isset($data['module_name']) && trim((string) $data['module_name']) !== ''
-            ? trim((string) $data['module_name'])
-            : null;
-        $isPermitted = (bool) ($data['is_permitted'] ?? $data['is_granted'] ?? false);
-
+        $actionName = trim($dto->actionName);
         if ($actionName === '') {
             return $this->jsonResponse(['error' => 'Missing action_name'], 422);
         }
+        $moduleName = trim($dto->moduleName) !== '' ? trim($dto->moduleName) : null;
+        $isPermitted = $dto->resolveEffectiveActionGrant();
 
         $this->service->updateActionPermission($profileId, $actionName, $moduleName, $isPermitted);
-        if (
-            $this->service instanceof \App\Modules\Panel\Identity\Profiles\Application\Service\ProfilePermissionService
-            && array_key_exists('require_mfa', $data)
-        ) {
+        if ($this->service instanceof ProfilePermissionService && $dto->requireMfa !== null) {
             $this->service->updateActionMfaPermission(
-                $profileId,
-                $actionName,
-                $moduleName,
-                $isPermitted && (bool) $data['require_mfa']
+                $profileId, $actionName, $moduleName, $isPermitted && $dto->requireMfa
             );
         }
 
@@ -335,17 +268,48 @@ final readonly class ProfilePermissionApiController
         return $this->buildJsonResponse($this->responseFactory, $data, $status);
     }
 
+    /** @return array{0: ?ProfilePermissionMutationDto, 1: ?ResponseInterface} */
+    private function authorizeAndHydrate(ServerRequestInterface $request, int $profileId): array
+    {
+        $denied = $this->requireManagePermission($request, $profileId);
+        if ($denied !== null) {
+            return [null, $denied];
+        }
+        $val = $this->validationService->validateRequest($request, ProfilePermissionMutationDto::class);
+        if (!$val->isValid || !$val->dto instanceof ProfilePermissionMutationDto) {
+            return [null, $this->jsonResponse(['error' => $val->getFirstError() ?? 'Invalid payload'], 422)];
+        }
+
+        return [$val->dto, null];
+    }
+
     private function requireManagePermission(ServerRequestInterface $request, int $profileId): ?ResponseInterface
     {
         $context = $this->contextFactory->createFromRequest($request);
-
-        return match (true) {
+        $response = match (true) {
             !$context->isAuthenticated() => $this->jsonResponse(['error' => self::ERR_AUTH_REQUIRED], 401),
             !$this->canManagePermissions($context) =>
                 $this->jsonResponse(['error' => self::ERR_SUPERUSER_REQUIRED], 403),
             $profileId <= 0 => $this->jsonResponse(['error' => 'Invalid profile_id'], 422),
+            !PermissionGuard::hasSuperuserCapability($context)
+                && $context->actorProfileId !== null && $context->actorProfileId === $profileId
+                => $this->jsonResponse(['error' => 'Self-profile privilege modification is forbidden.'], 403),
             default => null,
         };
+        if ($response === null) {
+            try {
+                $this->permissionGuard?->assertOperationMfaStepUp($context, self::MODULE_PROFILES, 'edit');
+                $this->permissionGuard?->assertDelegatedIdentityCeiling(
+                    self::MODULE_PROFILES, $context, $context->actorTierId, $profileId, mutatesProfileGrants: true
+                );
+            } catch (MfaStepUpRequiredException $e) {
+                $response = MfaStepUpResponseBuilder::buildFromException($this->responseFactory, $e, $request);
+            } catch (PermissionDeniedException) {
+                $response = $this->jsonResponse(['error' => self::ERR_ACCESS_DENIED], 403);
+            }
+        }
+
+        return $response;
     }
 
     private function canViewProfiles(PermissionContext $context): bool

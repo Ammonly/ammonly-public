@@ -129,17 +129,15 @@ final readonly class CmsPluginBlockRegistrar
     {
         $rootDir = TierRegistry::getRootDir();
         $registry = UnifiedPluginRegistry::forProject($rootDir, 'cms');
-        PluginArchetypeRegistry::setDefaultCatalog($registry);
+        $isWebTier = self::isWebFeatureTierContext($twig->getGlobals());
+        if ($isWebTier) {
+            PluginArchetypeRegistry::setDefaultCatalog($registry);
+        }
         $container = PluginBlockContainer::forTier($rootDir, 'cms', $runtimeServices);
         $pm = $twig->hasExtension(TwigPositionExtension::class)
             ? $twig->getExtension(TwigPositionExtension::class)->getPositionManager()
             : null;
-        $pm?->setPluginRegistry($registry);
-        if ($twig->hasExtension(TwigAssetExtension::class)) {
-            $collector = $twig->getExtension(TwigAssetExtension::class)->getCollector();
-            $collector->setPluginRegistry($registry);
-            $pm?->setAssetCollector($collector);
-        }
+        self::bindCmsCatalogIfEligible($twig, $pm, $registry, $isWebTier);
 
         $shortcodes = [];
         foreach ($registry->all() as $manifest) {
@@ -156,6 +154,35 @@ final readonly class CmsPluginBlockRegistrar
         }
 
         return $shortcodes;
+    }
+
+    /** @param array<string, mixed> $existingGlobals */
+    private static function isWebFeatureTierContext(array $existingGlobals): bool
+    {
+        $slug = is_string($existingGlobals['active_tier'] ?? null) ? trim($existingGlobals['active_tier']) : '';
+        if ($slug === '') {
+            return true;
+        }
+        $tier = \App\Core\Tier\Domain\Model\AppTier::tryFromProfile($slug);
+
+        return $tier === null || \App\Core\Tier\Application\Service\ActiveTierContext::isFeatureCapable($tier);
+    }
+
+    private static function bindCmsCatalogIfEligible(
+        TwigEnvironment $twig,
+        ?\App\Core\Layout\Application\Service\PositionManager $pm,
+        UnifiedPluginRegistry $registry,
+        bool $isWebTier,
+    ): void {
+        if ($pm === null || (!$isWebTier && $pm->getPluginRegistry() !== null)) {
+            return;
+        }
+        $pm->setPluginRegistry($registry);
+        if ($twig->hasExtension(TwigAssetExtension::class)) {
+            $collector = $twig->getExtension(TwigAssetExtension::class)->getCollector();
+            $collector->setPluginRegistry($registry);
+            $pm->setAssetCollector($collector);
+        }
     }
 
     /**
@@ -238,16 +265,7 @@ final readonly class CmsPluginBlockRegistrar
                     $isShopContext,
                     $pdo,
                 );
-                $existing = $twig->getGlobals();
-                $preserveIfSet = [
-                    'active_shell_template', 'available_shell_templates',
-                    'base_path', 'tier_search_indexable', 'offline_mode_banner',
-                ];
-                foreach ($globals as $name => $value) {
-                    if (!in_array($name, $preserveIfSet, true) || !array_key_exists($name, $existing)) {
-                        $twig->addGlobal($name, $value);
-                    }
-                }
+                self::mergeStorefrontTwigGlobals($twig, $globals, $isShopContext);
             } catch (LogicException $e) {
                 error_log('[CmsPluginBlockRegistrar] Twig globals already locked: ' . $e->getMessage());
             }
@@ -267,5 +285,26 @@ final readonly class CmsPluginBlockRegistrar
             $configService->logoUrl(),
             $configService->priceDisplayMode(),
         );
+    }
+
+    /** @param array<string, mixed> $globals */
+    private static function mergeStorefrontTwigGlobals(
+        TwigEnvironment $twig,
+        array $globals,
+        bool $isShopContext,
+    ): void {
+        $existing = $twig->getGlobals();
+        $preserveAllExisting = !$isShopContext || !self::isWebFeatureTierContext($existing);
+        $preserveIfSet = [
+            'active_shell_template', 'available_shell_templates',
+            'base_path', 'tier_search_indexable', 'offline_mode_banner',
+        ];
+        foreach ($globals as $name => $value) {
+            $shouldKeep = ($preserveAllExisting || in_array($name, $preserveIfSet, true))
+                && array_key_exists($name, $existing);
+            if (!$shouldKeep) {
+                $twig->addGlobal($name, $value);
+            }
+        }
     }
 }

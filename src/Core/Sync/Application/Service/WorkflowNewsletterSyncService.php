@@ -252,7 +252,8 @@ final readonly class WorkflowNewsletterSyncService
             'ip_address' => $crmRow['ip_address'] ?? null, 'user_agent' => $crmRow['user_agent'] ?? null,
             'source' => (string) (($crmRow['source'] ?? '') ?: 'crm_manual'),
             'language_code' => (string) (($crmRow['language_code'] ?? '') ?: 'en'),
-            'consent_version' => $crmRow['consent_version'] ?? null, 'special_access' => 1,
+            'consent_version' => $crmRow['consent_version'] ?? null,
+            'consents_json' => $crmRow['consents_json'] ?? null, 'special_access' => 1,
         ];
         $shopId = $this->repository->upsertShopEvent($shopPayload, null);
         if ($shopId > 0) {
@@ -336,6 +337,7 @@ final readonly class WorkflowNewsletterSyncService
             'source'                   => (string) (($shopRow['source'] ?? '') ?: 'shop_plugin'),
             'language_code'            => (string) (($shopRow['language_code'] ?? '') ?: 'en'),
             'consent_version'          => $shopRow['consent_version'] ?? null,
+            'consents_json'            => $shopRow['consents_json'] ?? null,
             'raw_contact_payload_json' => json_encode(
                 $contactMap,
                 JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES

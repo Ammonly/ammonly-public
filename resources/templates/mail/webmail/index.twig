@@ -4,7 +4,10 @@
   @file resources/templates/mail/webmail/index.twig
   @description Main Roundcube Elastic style 3-column Webmail interface for Ammonly.
 #}
-{% extends is_standalone ? 'layouts/popup_window.twig' : 'layouts/admin_main.twig' %}
+{% set webmail_parent_shell = is_standalone
+    ? 'layouts/popup_window.twig'
+    : (active_shell_template.twig_template|default('layouts/admin_main.twig')) %}
+{% extends webmail_parent_shell %}
 {% import 'shared/macros/ui.twig' as ui %}
 
 {% block styles %}

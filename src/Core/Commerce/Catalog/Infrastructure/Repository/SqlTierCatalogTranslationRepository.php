@@ -123,13 +123,29 @@ final readonly class SqlTierCatalogTranslationRepository implements CmsCatalogTr
     /** {@inheritdoc} */
     public function parentEntityExists(string $entityType, int $entityId): bool
     {
+        return $this->findParentAuthorizationRecord($entityType, $entityId) !== null;
+    }
+
+    /** {@inheritdoc} */
+    public function findParentAuthorizationRecord(string $entityType, int $entityId): ?array
+    {
         $meta = $this->resolveTableMeta($entityType);
         if ($entityId <= 0 || !$this->tableExists($meta['parent_table'])) {
-            return false;
+            return null;
         }
-        $stmt = $this->pdo->prepare("SELECT 1 FROM `{$meta['parent_table']}` WHERE `id` = :id LIMIT 1");
+        $available = SqlTableSchemaHelper::getTableColumns($this->pdo, $meta['parent_table']);
+        $selectCols = ['`id`'];
+        foreach (['special_access', 'owner', 'owner_id', 'created_by', 'company_id'] as $candidate) {
+            if (isset($available[$candidate])) {
+                $selectCols[] = "`{$candidate}`";
+            }
+        }
+        $sql = 'SELECT ' . implode(', ', $selectCols) . " FROM `{$meta['parent_table']}` WHERE `id` = :id LIMIT 1";
+        $stmt = $this->pdo->prepare($sql);
         $stmt->execute([':id' => $entityId]);
-        return $stmt->fetchColumn() !== false;
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return is_array($row) ? $row : null;
     }
 
     /** {@inheritdoc} */

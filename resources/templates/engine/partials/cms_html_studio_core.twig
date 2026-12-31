@@ -172,10 +172,12 @@
             {% endif %}
             <div class="cms-studio-live-render card border-secondary-subtle p-4 bg-body js-studio-preview-box"></div>
             {% if safe_preview_url != '' %}
-                <iframe class="cms-studio-iframe w-100 rounded border bg-body mt-3 d-none js-studio-preview-iframe"
-                        sandbox="allow-same-origin"
-                        title="{{ 'Live Theme Preview'|trans('app')|default('Live Theme Preview') }}"
-                        src="about:blank"></iframe>
+                {% include 'shared/components/sandboxed_preview_iframe.twig' with {
+                    frame_class: 'cms-studio-iframe w-100 rounded border bg-body mt-3 d-none js-studio-preview-iframe',
+                    sandbox: 'allow-same-origin',
+                    title: 'Live Theme Preview'|trans('app')|default('Live Theme Preview'),
+                    src: 'about:blank'
+                } only %}
             {% endif %}
         </div>
     </div>

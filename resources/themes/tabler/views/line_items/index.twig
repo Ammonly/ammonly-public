@@ -2,59 +2,44 @@
 
 {#
   @file resources/themes/tabler/views/line_items/index.twig
-  @description Dynamic Inventory Fields Management main view with HTMX live interaction.
+  @description Dynamic Line Item Fields Management main view with HTMX live interaction.
 #}
-{% extends "layouts/admin_main.twig" %}
+{% extends active_shell_template.twig_template|default('layouts/admin_main.twig') %}
 
-{% block workspace_breadcrumbs %}{% endblock %}
+{% block workspace_breadcrumbs %}
+    {% set mod_route = module.routeUrl|default('/' ~ (module.name|lower)) %}
+    {% include 'engine/components/workspace_breadcrumbs.twig' with {
+        title: 'Line Item Fields'|trans('line_items')|default('Line Item Fields'),
+        icon: 'bi-table',
+        section_label: module.label,
+        section_url: (base_path|default('')) ~ mod_route,
+        base_path: base_path|default('')
+    } only %}
+{% endblock %}
 
 {% block content %}
-<div class="page-header d-print-none mb-3">
-    <div class="w-100">
-        <div class="row g-2 align-items-center">
-            <div class="col">
-                <nav aria-label="breadcrumb">
-                    <ol class="breadcrumb">
-                        <li class="breadcrumb-item">
-                            <a href="{{ base_path|default('') }}/dashboard">
-                                {{- 'dashboard'|trans('app')|default('Home') -}}
-                            </a>
-                        </li>
-                        <li class="breadcrumb-item text-secondary">
-                            <span>{{ 'settings'|trans('app')|default('Settings') }}</span>
-                        </li>
-                        <li class="breadcrumb-item">
-                            <a href="{{ base_path|default('') }}/{{ module.name|lower }}">
-                                {{- module.label|e('html') -}}
-                            </a>
-                        </li>
-                        <li class="breadcrumb-item active" aria-current="page">
-                            {{ 'Inventory Fields'|trans('line_items')|default('Inventory Fields') }}
-                        </li>
-                    </ol>
-                </nav>
-                <h1 class="page-title text-truncate">
-                    <i class="bi bi-table me-2 text-primary"></i>
-                    {{ page_title|default('Dynamic Inventory Fields') }}
-                </h1>
-                <p class="text-body-secondary mb-0 small">
-                    {{- 'Configure columns, tax visibility, and custom fields for line items table'
-                        |trans('line_items') -}}
-                </p>
-            </div>
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+    <div>
+        <h1 class="h3 mb-1 fw-bold text-body hstack gap-2">
+            <i class="bi bi-table text-primary" aria-hidden="true"></i>
+            <span>{{ page_title|default('Dynamic Line Item Fields') }}</span>
+        </h1>
+        <p class="text-body-secondary mb-0 small">
+            {{- 'Configure columns, tax visibility, and custom fields for line items table'
+                |trans('line_items') -}}
+        </p>
+    </div>
             <div class="col-auto ms-auto d-print-none">
                 <div class="btn-list">
                     <button type="button" class="btn btn-primary"
                             hx-get="{{ base_path|default('') }}/htmx/line-item-fields/{{ module.id }}/modal"
                             hx-target="#line-items-modal-container"
                             hx-swap="innerHTML">
-                        <i class="bi bi-plus-lg me-1"></i>
-                        {{ 'Add Inventory Field'|trans('line_items')|default('Add Inventory Field') }}
+                        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>
+                        {{ 'Add Line Item Field'|trans('line_items')|default('Add Line Item Field') }}
                     </button>
                 </div>
             </div>
-        </div>
-    </div>
 </div>
 
 <div class="w-100">

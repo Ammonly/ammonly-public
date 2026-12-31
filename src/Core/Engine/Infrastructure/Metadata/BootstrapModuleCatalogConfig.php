@@ -19,7 +19,7 @@ final class BootstrapModuleCatalogConfig implements ResettableCacheInterface
 {
     public const array PANEL_ONLY_MODULES = [
         'settings_parameters', 'system_clusters', 'system_api', 'server_instances', 'system_record_views',
-        'sso_providers', 'sync_monitor', 'sync_profiles', 'system_debugging', 'system_sharing', 'system_updates',
+        'sso_providers', 'sync_profiles', 'system_debugging', 'system_sharing', 'system_updates',
     ];
 
     /** @var array<string, mixed>|null */

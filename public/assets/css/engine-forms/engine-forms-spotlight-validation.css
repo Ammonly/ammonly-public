@@ -186,9 +186,17 @@
     filter: none;
 }
 
-/* Spotlighted Invalid Field Elevation & Focus Glow */
+/* Spotlighted Invalid Field Elevation (No outer box-shadow wrapping .invalid-feedback row) */
 .engine-form-spotlight-active .engine-form-field-group.is-invalid,
-.engine-form-spotlight-active .engine-form-field-group:has(.is-invalid),
+.engine-form-spotlight-active .engine-form-field-group:has(.is-invalid) {
+    position: relative;
+    z-index: var(--am-z-elevated);
+    opacity: 1;
+    filter: none;
+    box-shadow: none;
+    transition: opacity 0.25s ease;
+}
+
 .engine-form-spotlight-active .engine-descriptive-field-card.is-invalid,
 .engine-form-spotlight-active .engine-descriptive-field-card:has(.is-invalid),
 .engine-form-spotlight-active .engine-hero-title-group.is-invalid,
@@ -197,7 +205,7 @@
     z-index: var(--am-z-elevated);
     opacity: 1;
     filter: none;
-    box-shadow: 0 0 0 3px rgba(214, 57, 57, 0.35), 0 8px 24px rgba(214, 57, 57, 0.15);
+    box-shadow: 0 0 0 2px rgba(214, 57, 57, 0.28);
     border-color: #d63939;
     transition: box-shadow 0.25s ease, opacity 0.25s ease;
 }

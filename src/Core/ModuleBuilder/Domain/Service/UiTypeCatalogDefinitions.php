@@ -11,7 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Domain\Model\UiTypeId;
 
 /**
- * Raw metadata catalog definitions for all 54 canonical system UiTypes (`1001..9001`).
+ * Raw metadata catalog definitions for all 55 canonical system UiTypes (`1001..9001`).
  *
  * @package App\Core\ModuleBuilder\Domain\Service
  */
@@ -40,7 +40,7 @@ final class UiTypeCatalogDefinitions
     ];
 
     /**
-     * Returns full catalog definitions array covering all 54 canonical UiTypes.
+     * Returns full catalog definitions array covering all 55 canonical UiTypes.
      *
      * @return array<string, array<string, mixed>>
      */
@@ -258,6 +258,12 @@ final class UiTypeCatalogDefinitions
             'multi_select' => self::entry(
                 ['id' => 6015, 'cat' => 'selection', 'icon' => 'bi bi-ui-checks', 'sql' => 'JSON'],
                 'multi_select', 'Multi-Select Picklist', 'Multi-choice dropdown menu bound to a picklist'
+            ),
+            'country_picker' => self::entry(
+                ['id' => 6016, 'cat' => 'selection', 'icon' => 'bi bi-flag', 'sql' => self::V64],
+                'country_picker',
+                'Country Selector (ISO + Flag)',
+                'ISO 3166-1 alpha-2 country dictionary selector with SVG flag preview'
             ),
             'badge_status' => self::entry(
                 ['id' => 8001, 'cat' => 'selection', 'icon' => 'bi bi-patch-check', 'sql' => self::V32],

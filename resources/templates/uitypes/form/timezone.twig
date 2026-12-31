@@ -8,9 +8,10 @@
   @var bool          is_readonly_mode Whether the field is in read-only mode.
   @var string        view_mode        Current view mode ('create', 'edit', 'detail', 'modal_create').
 #}
-{% set current_tz = record[field.fieldKey]|default(field.defaultValue|default('UTC')) %}
+{% set current_tz = (record[field.fieldKey]|default(field.defaultValue|default('UTC')))|ui_scalar('UTC') %}
 {% set common_timezones = [
-    'UTC', 'Europe/London', 'Europe/Berlin', 'Europe/Paris', 'Europe/Zurich',
+    'UTC', 'Europe/Warsaw', 'Europe/London', 'Europe/Berlin', 'Europe/Paris', 'Europe/Zurich',
+    'Europe/Prague', 'Europe/Vienna', 'Europe/Amsterdam', 'Europe/Stockholm',
     'Europe/Rome', 'Europe/Madrid', 'Europe/Kyiv',
     'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles',
     'America/Sao_Paulo', 'Asia/Tokyo', 'Asia/Shanghai', 'Asia/Singapore',

@@ -25,14 +25,30 @@ final class PayloadSanitizer
         'cookie',
         'set-cookie',
         'x-api-key',
+        'x-api-secret',
+        'x-client-secret',
         'x-auth-token',
         'x-csrf-token',
         'x-actor-token',
         'x-sudo-token',
         'x-signature',
         'x-order-token',
+        'x-chat-thread-token',
         'x-webhook-signature',
+        'x-hub-signature',
+        'x-hub-signature-256',
         'php-auth-pw',
+    ];
+
+    /** @var list<string> Header name substrings that trigger automatic redaction. */
+    private const array SENSITIVE_HEADER_PATTERNS = [
+        'secret',
+        'token',
+        'signature',
+        'api-key',
+        'apikey',
+        'password',
+        'passwd',
     ];
 
     /** @var list<string> Sensitive parameter / field key patterns (lowercase). */
@@ -85,7 +101,7 @@ final class PayloadSanitizer
             $lowerName = strtolower($name);
             $joinedValue = is_array($values) ? implode(', ', $values) : (string) $values;
 
-            if (in_array($lowerName, self::SENSITIVE_HEADERS, true)) {
+            if ($this->isSensitiveHeaderName($lowerName)) {
                 $sanitized[$name] = $this->maskHeaderValue($lowerName, $joinedValue);
             } else {
                 $sanitized[$name] = $joinedValue;
@@ -93,6 +109,15 @@ final class PayloadSanitizer
         }
 
         return $sanitized;
+    }
+
+    private function isSensitiveHeaderName(string $lowerName): bool
+    {
+        return in_array($lowerName, self::SENSITIVE_HEADERS, true)
+            || array_any(
+                self::SENSITIVE_HEADER_PATTERNS,
+                static fn(string $pattern): bool => str_contains($lowerName, $pattern)
+            );
     }
 
     /**

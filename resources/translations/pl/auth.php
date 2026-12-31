@@ -20,6 +20,12 @@ return [
     'caps_lock_on' => 'Klawisz Caps Lock jest włączony',
     'close' => 'Zamknij',
     'confirm_new_password' => 'Potwierdź nowe hasło',
+    'csrf_forbidden_badge' => '403 Brak dostępu',
+    'csrf_session_expired_body' =>
+        'Sesja wygasła podczas bezczynności karty lub przesłany token bezpieczeństwa utracił ważność. '
+        . 'Wróć do poprzedniej strony, aby odświeżyć formularz, i spróbuj ponownie.',
+    'csrf_session_expired_cta' => 'Wróć i odśwież stronę',
+    'csrf_session_expired_title' => 'Sesja wygasła lub nieprawidłowy token bezpieczeństwa',
     'device_desktop' => 'Komputer',
     'device_mobile' => 'Smartfon',
     'device_mode' => 'Układ docelowego urządzenia',

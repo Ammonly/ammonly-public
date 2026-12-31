@@ -57,6 +57,34 @@
         }
     }
 
+    function bindCropAndPasteEnhancements() {
+        const modalEl = document.getElementById("modal-avatar-photo-picker");
+        if (modalEl && !boundElements.has(modalEl)) {
+            boundElements.add(modalEl);
+            modalEl.addEventListener("paste", (e) => {
+                const files = globalThis.AmmonlyImageCropper?.extractClipboardImageFiles?.(e) || [];
+                if (files[0]) { e.preventDefault(); handleSelectedPhoto(files[0]); }
+            });
+        }
+        const previewArea = document.getElementById("avatar-upload-preview-area");
+        if (!previewArea || previewArea.querySelector?.(".js-avatar-crop-btn") || !globalThis.AmmonlyImageCropper) {
+            return;
+        }
+        const cropBtn = Object.assign(document.createElement("button"), {
+            type: "button",
+            className: "btn btn-sm btn-outline-primary me-1 js-avatar-crop-btn",
+            textContent: __t("Crop 1:1"),
+        });
+        cropBtn.addEventListener("click", async () => {
+            if (!currentSelectedFile || !globalThis.AmmonlyImageCropper?.openCropModal) return;
+            const cropped = await globalThis.AmmonlyImageCropper.openCropModal(currentSelectedFile, {
+                aspectRatio: 1, maxDimension: 512,
+            });
+            if (cropped) handleSelectedPhoto(cropped);
+        });
+        document.getElementById("btn-confirm-photo-upload")?.before?.(cropBtn);
+    }
+
     function initPhotoUpload(onSuccess, contextProvider = null) {
         if (typeof onSuccess === "function") onUploadSuccessCallback = onSuccess;
         if (typeof contextProvider === "function") activeContextProvider = contextProvider;
@@ -70,6 +98,7 @@
             document.getElementById("btn-cancel-photo-upload"),
             document.getElementById("btn-confirm-photo-upload")
         );
+        bindCropAndPasteEnhancements();
     }
 
     function handleSelectedPhoto(file) {

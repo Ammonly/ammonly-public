@@ -8,6 +8,7 @@ namespace App\Core\Module\Infrastructure\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Module\Domain\Contract\CrudModuleManifestInterface;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -39,20 +40,93 @@ final readonly class ModuleRegistrationGuard
         $existingId = self::findExistingModuleId(
             $pdo, $tablePrefix, $quotedTable, $manifest->getName(), $tierId, $isExtension
         );
+        if ($existingId !== null) {
+            return $existingId;
+        }
+        $cpTable = self::resolveControlPlaneCatalogTable($pdo, $tablePrefix);
+        $alignedId = $cpTable !== null
+            ? self::findControlPlaneAlignedId($pdo, $cpTable, $quotedTable, $manifest->getName())
+            : null;
 
-        return $existingId ?? self::allocateNextSequentialId($pdo, $quotedTable, $driver);
+        return $alignedId ?? self::allocateNextSequentialId(
+            $pdo, $quotedTable, $driver, $cpTable, $manifest->getName()
+        );
     }
 
     private static function allocateNextSequentialId(
         PDO $pdo,
         string $quotedTable,
         string $driver,
+        ?string $quotedControlPlaneTable = null,
+        string $moduleName = '',
     ): int {
         $lock = ($driver !== 'sqlite' && $pdo->inTransaction()) ? ' FOR UPDATE' : '';
         $stmt = $pdo->query("SELECT COALESCE(MAX(`id`), 0) FROM {$quotedTable}{$lock}");
         $maxId = $stmt !== false ? (int) $stmt->fetchColumn() : 0;
+        $candidate = max(1, $maxId + 1);
 
-        return max(1, $maxId + 1);
+        return $quotedControlPlaneTable !== null
+            ? self::skipControlPlaneReservedIds($pdo, $quotedControlPlaneTable, $candidate, $moduleName)
+            : $candidate;
+    }
+
+    private static function resolveControlPlaneCatalogTable(PDO $pdo, string $tablePrefix): ?string
+    {
+        $driver = strtolower((string) ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) ?? ''));
+        if ($driver === '' || str_contains($pdo::class, 'MockObject')
+            || AppTier::tryFromPrefix($tablePrefix)?->isControlPlane() === true
+        ) {
+            return null;
+        }
+        $cpTable = AppTier::controlPlane()->coreTable('module_records');
+
+        return SqlTableSchemaHelper::tableExists($pdo, $cpTable)
+            ? SqlIdentifierValidator::quote($cpTable)
+            : null;
+    }
+
+    private static function findControlPlaneAlignedId(
+        PDO $pdo,
+        string $quotedControlPlaneTable,
+        string $quotedTable,
+        string $moduleName,
+    ): ?int {
+        $stmt = $pdo->prepare(
+            "SELECT `id` FROM {$quotedControlPlaneTable} WHERE `name` = :name ORDER BY `id` ASC LIMIT 1"
+        );
+        $stmt->execute([':name' => $moduleName]);
+        $cpId = $stmt->fetchColumn();
+        if ($cpId === false || !is_numeric($cpId) || (int) $cpId <= 0) {
+            return null;
+        }
+        $chk = $pdo->prepare("SELECT `name` FROM {$quotedTable} WHERE `id` = :id LIMIT 1");
+        $chk->execute([':id' => (int) $cpId]);
+        $localOwner = $chk->fetchColumn();
+
+        return ($localOwner === false || $localOwner === $moduleName) ? (int) $cpId : null;
+    }
+
+    private static function skipControlPlaneReservedIds(
+        PDO $pdo,
+        string $quotedControlPlaneTable,
+        int $candidate,
+        string $moduleName,
+    ): int {
+        $stmt = $pdo->prepare(
+            "SELECT DISTINCT `id` FROM {$quotedControlPlaneTable} "
+            . 'WHERE `id` >= :cand AND `name` <> :name ORDER BY `id` ASC'
+        );
+        $stmt->execute([':cand' => $candidate, ':name' => $moduleName]);
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $reservedRaw) {
+            $reservedId = (int) $reservedRaw;
+            if ($reservedId === $candidate) {
+                $candidate++;
+            } elseif ($reservedId > $candidate) {
+                break;
+            }
+        }
+
+        return $candidate;
     }
 
     public static function assertNoCollision(

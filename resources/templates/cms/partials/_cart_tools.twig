@@ -65,7 +65,8 @@
     {% set est_countries = shippable_countries|default(
         storefront_config.shippable_countries|default(['AT', 'CZ', 'DE', 'FR', 'NL', 'PL', 'SK'])
     ) %}
-    {% set est_def_cnt = default_country|default(storefront_config.default_country|default('')) %}
+    {% set est_locale = current_locale|default(app_locale|default('en')) %}
+    {% set est_def_cnt = (default_country|default(storefront_config.default_country|default('')))|country_code %}
     <div class="shop-shipping-estimator"
          data-shipping-estimator
          data-cart-gross="{{ cart.totalGross }}"
@@ -92,8 +93,11 @@
                     {% for cc in est_countries %}
                         {% set c_key = 'country_name_' ~ (cc|lower) %}
                         {% set c_tr = c_key|trans('cms') %}
-                        <option value="{{ cc|e('html_attr') }}"{% if cc == est_def_cnt %} selected{% endif %}>
-                            {{- (c_tr != c_key ? c_tr : cc)|e('html') -}}
+                        {% set c_icu = cc|country_name(est_locale) %}
+                        <option value="{{ cc|e('html_attr') }}"
+                                data-flag="{{ cc|country_flag_url|e('html_attr') }}"
+                                {% if cc == est_def_cnt %}selected{% endif %}>
+                            {{- (c_tr != c_key ? c_tr : (c_icu != '' ? c_icu : cc))|e('html') -}}
                         </option>
                     {% endfor %}
                 </select>

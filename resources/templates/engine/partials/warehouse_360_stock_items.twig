@@ -1,0 +1,97 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/warehouse_360_stock_items.twig
+  @description Center-column interactive stock assortment explorer on Warehouse 360° Record Views.
+               Provides live search, catalog type filtering (`product`, `service`, `digital`),
+               direct vs subtree toggle, and quantity sorting via `/htmx/logistics/warehouses/{id}/stock-items`.
+  @var int|null   record_id   Warehouse primary key.
+  @var array|null record      Warehouse record payload.
+  @var string     base_path   Active tier base path.
+#}
+{% set wh_id = record_id|default(record.id|default(0)) %}
+{% set items_url = base_path|default('') ~ '/htmx/logistics/warehouses/' ~ (wh_id|e('url')) ~ '/stock-items' %}
+{% set form_id = 'wh-360-stock-filter-' ~ wh_id %}
+{% set zone_id = 'wh-360-stock-zone-' ~ wh_id %}
+
+<div class="p-3 vstack gap-3" id="wh-360-stock-root-{{ wh_id|e('html_attr') }}">
+    <form id="{{ form_id|e('html_attr') }}"
+          class="row g-2 align-items-center"
+          hx-get="{{ items_url|e('html_attr') }}"
+          hx-target="#{{ zone_id|e('html_attr') }}"
+          hx-swap="innerHTML"
+          hx-trigger="submit, change from:select, change from:input[type=checkbox]">
+        <input type="hidden" name="page" value="1">
+
+        <div class="col-12 col-md-5">
+            <div class="input-group input-group-sm">
+                <span class="input-group-text text-body-secondary">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                </span>
+                <input type="search"
+                       name="search"
+                       class="form-control form-control-sm"
+                       placeholder="{{ 'Search item name or SKU...'|trans('logistics')
+                           |default('Search item name or SKU...')|e('html_attr') }}"
+                       aria-label="{{ 'Search item name or SKU...'|trans('logistics')
+                           |default('Search item name or SKU...')|e('html_attr') }}"
+                       hx-get="{{ items_url|e('html_attr') }}"
+                       hx-target="#{{ zone_id|e('html_attr') }}"
+                       hx-include="#{{ form_id|e('html_attr') }}"
+                       hx-trigger="keyup changed delay:300ms, search">
+            </div>
+        </div>
+
+        <div class="col-6 col-md-3">
+            <select name="item_type"
+                    class="form-select form-select-sm"
+                    aria-label="{{ 'Assortment Type'|trans('logistics')|default('Assortment Type')|e('html_attr') }}">
+                <option value="all">{{ 'All Assortment'|trans('logistics')|default('All Assortment') }}</option>
+                <option value="product">{{ 'Products'|trans('logistics')|default('Products') }}</option>
+                <option value="service">{{ 'Services'|trans('logistics')|default('Services') }}</option>
+                <option value="digital">{{ 'Digitals'|trans('logistics')|default('Digitals') }}</option>
+            </select>
+        </div>
+
+        <div class="col-6 col-md-2">
+            <select name="sort_by"
+                    class="form-select form-select-sm"
+                    aria-label="{{ 'Sort by'|trans('logistics')|default('Sort by')|e('html_attr') }}">
+                <option value="stock_quantity">{{ 'By Quantity'|trans('logistics')|default('By Quantity') }}</option>
+                <option value="item_name">{{ 'By Name'|trans('logistics')|default('By Name') }}</option>
+                <option value="reserved_net">{{ 'By Reserved'|trans('logistics')|default('By Reserved') }}</option>
+            </select>
+        </div>
+
+        <div class="col-6 col-md-2">
+            <select name="sort_dir"
+                    class="form-select form-select-sm"
+                    aria-label="{{ 'Sort direction'|trans('logistics')|default('Sort direction')|e('html_attr') }}">
+                <option value="DESC">{{ 'Desc'|trans('logistics')|default('Desc') }}</option>
+                <option value="ASC">{{ 'Asc'|trans('logistics')|default('Asc') }}</option>
+            </select>
+        </div>
+
+        <div class="col-12 d-flex align-items-center justify-content-between pt-1">
+            <label class="form-check form-switch m-0 small cursor-pointer">
+                <input class="form-check-input" type="checkbox" name="include_subwarehouses" value="1">
+                <span class="form-check-label text-body-secondary">
+                    {{ 'Include sub-warehouses'|trans('logistics')|default('Include sub-warehouses') }}
+                </span>
+            </label>
+        </div>
+    </form>
+
+    <div id="{{ zone_id|e('html_attr') }}"
+         hx-get="{{ items_url|e('html_attr') }}"
+         hx-trigger="load"
+         hx-swap="innerHTML"
+         aria-busy="true"
+         role="status"
+         class="placeholder-glow">
+        <span class="visually-hidden">{{ 'loading'|trans('app')|default('Loading...') }}</span>
+        <p class="mb-2"><span class="placeholder col-12 rounded py-3">&nbsp;</span></p>
+        <p class="mb-2"><span class="placeholder col-12 rounded py-3">&nbsp;</span></p>
+        <p class="mb-0"><span class="placeholder col-8 rounded py-2">&nbsp;</span></p>
+    </div>
+</div>

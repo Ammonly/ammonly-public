@@ -1,0 +1,377 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/components/customizers/modal_customize_fields.twig
+  @description Canonical upper-layer Fields & Section Format Customizer modal shared across:
+               - User view personalization (`config_scope = 'user'`) on 360°, Record Card, Edit, Create, Studio
+               - Admin Module Default Views Studio (`config_scope = 'module_default'`) in `Panel -> [Tier] -> Modules`
+#}
+{% types {
+    module: 'object',
+    fields?: 'iterable',
+    sections?: 'iterable',
+    record_id?: 'int|string|null',
+    customizer_id?: 'string|null',
+    customizer_view_slug?: 'string|null',
+    view_context?: 'string',
+    config_scope?: 'string',
+    managed_tier?: 'string|null',
+    has_user_override?: 'bool',
+    supports_collapsible_fields_column?: 'bool',
+    active_show_fields_column?: 'bool',
+    active_fields_display_mode?: 'string|null',
+    active_visible_fields?: 'iterable',
+    has_explicit_visible_fields?: 'bool',
+    active_highlighted_fields?: 'iterable',
+    active_hide_empty_fields?: 'bool',
+    active_hide_header_duplicates?: 'bool',
+    current_level?: 'string|null',
+    current_base?: 'string|null'
+} %}
+{% set UiType = enum('App\\Core\\Engine\\Domain\\Model\\UiTypeId') %}
+{% set ctx_mode = view_context|default('detail') %}
+{% set scope_mode = config_scope|default('user') %}
+{% set is_mod_def = scope_mode == 'module_default' %}
+{% set eff_tier = managed_tier|default(current_level|default('')) %}
+{% set slug_val = customizer_view_slug|default('summary_360') %}
+{% set scope_key = customizer_id|default((module.name|default('mod')) ~ '-' ~ (record_id|default(ctx_mode))) %}
+{% set cur_mode = active_fields_display_mode|default('') %}
+{% set cur_vis = active_visible_fields|default([]) %}
+{% set has_exp_vis = has_explicit_visible_fields|default(false) %}
+{% set cur_hl = active_highlighted_fields|default([]) %}
+{% set cur_hide_empty = active_hide_empty_fields|default(false) %}
+{% set cur_hide_hdr_dups = active_hide_header_duplicates is defined ? active_hide_header_duplicates : true %}
+{% set has_col_toggle = supports_collapsible_fields_column|default(false) %}
+{% set cur_show_col = active_show_fields_column is defined ? active_show_fields_column : (not has_col_toggle) %}
+{% set internal_skip = ['id', 'c_uid', 'c_etag', 'sequence'] %}
+{% if ctx_mode != 'detail' %}
+    {% set internal_skip = internal_skip|merge([
+        'created_at', 'created_by', 'updated_at', 'updated_by', 'special_access'
+    ]) %}
+{% endif %}
+
+{% set perm_op = ctx_mode == 'detail' ? 'read' : 'write' %}
+{% set auth_fields = (fields|default([]))
+    |filter(f => f.fieldKey not in internal_skip and can_field(module.name, f.fieldKey, perm_op))
+    |values %}
+{% set auth_map = auth_fields|index_by('fieldKey') %}
+
+{% set ordered_fields = [] %}
+{% set placed_keys = [] %}
+{% if has_exp_vis %}
+    {% for vk in cur_vis %}
+        {% if auth_map[vk] is defined and vk not in placed_keys %}
+            {% set ordered_fields = ordered_fields|merge([auth_map[vk]]) %}
+            {% set placed_keys = placed_keys|merge([vk]) %}
+        {% endif %}
+    {% endfor %}
+{% endif %}
+{% for f in auth_fields %}
+    {% if f.fieldKey not in placed_keys %}
+        {% set ordered_fields = ordered_fields|merge([f]) %}
+        {% set placed_keys = placed_keys|merge([f.fieldKey]) %}
+    {% endif %}
+{% endfor %}
+
+{% set raw_sections = (sections is defined and sections is iterable) ? (sections|values) : [] %}
+{% set active_sec_defs = raw_sections|filter(s => s.isActive is not defined or s.isActive)|values %}
+{% set known_sec_ids = active_sec_defs|map(s => s.id)|values %}
+{% set section_groups = [] %}
+{% for sec in active_sec_defs %}
+    {% set is_first_sec = loop.first %}
+    {% set sec_fields = [] %}
+    {% set sec_vis_count = 0 %}
+    {% set sec_tog_count = 0 %}
+    {% set sec_tog_vis = 0 %}
+    {% for f in ordered_fields %}
+        {% set is_orph = (f.sectionId is null) or (f.sectionId == 0) or (f.sectionId not in known_sec_ids) %}
+        {% if f.sectionId == sec.id or (is_first_sec and is_orph) %}
+            {% set sec_fields = sec_fields|merge([f]) %}
+            {% set sf_virt = f.uitypeId in [UiType.VirtualComposite.value, UiType.VirtualRelationOmnibox.value]
+                or f.isVirtualField() %}
+            {% set sf_def = ctx_mode == 'detail' ? f.isVisibleInDetail() : f.isVisibleInCreate() %}
+            {% set sf_lock = (ctx_mode != 'detail') and f.isMandatory and not sf_virt %}
+            {% set sf_vis = sf_lock ? true : (has_exp_vis ? (f.fieldKey in cur_vis) : sf_def) %}
+            {% if sf_vis %}{% set sec_vis_count = sec_vis_count + 1 %}{% endif %}
+            {% if not sf_lock %}
+                {% set sec_tog_count = sec_tog_count + 1 %}
+                {% if sf_vis %}{% set sec_tog_vis = sec_tog_vis + 1 %}{% endif %}
+            {% endif %}
+        {% endif %}
+    {% endfor %}
+    {% if sec_fields|length > 0 %}
+        {% set sec_lbl = (sec.label is not empty ? sec.label|trans('section') : sec.name|trans('section'))
+            |default(sec.label|default(sec.name)) %}
+        {% set section_groups = section_groups|merge([{
+            'section': sec,
+            'label': sec_lbl,
+            'fields': sec_fields,
+            'total': sec_fields|length,
+            'vis_count': sec_vis_count,
+            'checked': sec_tog_count > 0 ? (sec_tog_vis > 0) : (sec_vis_count > 0),
+            'locked': sec_tog_count == 0
+        }]) %}
+    {% endif %}
+{% endfor %}
+
+{% set modal_title = is_mod_def
+    ? ('Default Module Fields & Layout'|trans('app')|default('Default Module Fields & Layout'))
+    : ('r360_customize_fields_title'|trans('app')|default('Customize Fields & Layout')) %}
+{% set reset_lbl = is_mod_def
+    ? ('Restore factory defaults'|trans('action')|default('Restore factory defaults'))
+    : ('Reset to default'|trans('action')|default('Reset to default')) %}
+{% set save_lbl = is_mod_def
+    ? ('Save as module default'|trans('action')|default('Save as module default'))
+    : ('save'|trans('action')|default('Save')) %}
+{% set modal_data = {
+    'fields-customizer': '1',
+    'config-scope': scope_mode,
+    'module': module.name,
+    'view-slug': slug_val,
+    'view-context': ctx_mode,
+    'base-path': current_base|default(base_path|default('')),
+    'tier': eff_tier != '' ? eff_tier : null
+} %}
+
+{% embed 'shared/components/modal.twig' with {
+    id: 'r360-fields-customizer-' ~ scope_key,
+    title_id: 'r360-fields-cust-title-' ~ scope_key,
+    title: modal_title,
+    icon: 'bi-sliders',
+    size: 'lg',
+    centered: true,
+    scrollable: true,
+    blur: false,
+    modal_class: 'engine-r360-fields-customizer',
+    data_attrs: modal_data,
+    is_mod_def: is_mod_def,
+    eff_tier: eff_tier,
+    has_user_override: has_user_override|default(false),
+    scope_key: scope_key,
+    cur_mode: cur_mode,
+    ctx_mode: ctx_mode,
+    has_col_toggle: has_col_toggle,
+    cur_show_col: cur_show_col,
+    cur_hide_hdr_dups: cur_hide_hdr_dups,
+    cur_hide_empty: cur_hide_empty,
+    section_groups: section_groups,
+    ordered_fields: ordered_fields,
+    has_exp_vis: has_exp_vis,
+    cur_vis: cur_vis,
+    cur_hl: cur_hl,
+    reset_lbl: reset_lbl,
+    save_lbl: save_lbl
+} only %}
+    {% block header_actions %}
+        {% if is_mod_def and eff_tier != '' %}
+            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle">
+                {{ eff_tier|upper }}
+            </span>
+        {% elseif has_user_override|default(false) %}
+            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+                {{ 'customized'|trans('app')|default('Customized') }}
+            </span>
+        {% endif %}
+    {% endblock %}
+
+    {% block sub_header %}
+        <div class="px-3 py-2 border-bottom bg-body d-flex flex-wrap align-items-center
+                    justify-content-between gap-2">
+            <div class="hstack gap-2 flex-grow-1 flex-wrap">
+                <label class="small fw-semibold text-body-secondary text-nowrap mb-0"
+                       for="r360-fields-mode-select-{{ scope_key|e('html_attr') }}">
+                    {{ 'r360_fields_display_mode_label'|trans('app')|default('Format') }}:
+                </label>
+                <select class="form-select form-select-sm w-auto"
+                        id="r360-fields-mode-select-{{ scope_key|e('html_attr') }}"
+                        data-fld-cust-role="display-mode">
+                    <option value="tabs_icons" {{ cur_mode in ['', 'tabs_icons'] ? 'selected' : '' }}>
+                        {{ 'r360_mode_tabs_icons'|trans('app')|default('Tabs with icons') }}
+                    </option>
+                    <option value="tabs_full" {{ cur_mode == 'tabs_full' ? 'selected' : '' }}>
+                        {{ 'r360_mode_tabs_full'|trans('app')|default('Tabs with icons and labels') }}
+                    </option>
+                    <option value="accordion" {{ cur_mode == 'accordion' ? 'selected' : '' }}>
+                        {{ 'r360_mode_accordion'|trans('app')|default('Collapsible sections') }}
+                    </option>
+                    <option value="flat" {{ cur_mode == 'flat' ? 'selected' : '' }}>
+                        {{ 'r360_mode_flat'|trans('app')|default('All fields flat (no sections)') }}
+                    </option>
+                    <option value="highlights_only" {{ cur_mode == 'highlights_only' ? 'selected' : '' }}>
+                        {{ 'r360_mode_highlights_only'|trans('app')|default('Highlighted fields only') }}
+                    </option>
+                </select>
+
+                <div class="input-group input-group-sm flex-grow-1">
+                    <span class="input-group-text bg-body-tertiary px-2">
+                        <i class="bi bi-search text-body-secondary" aria-hidden="true"></i>
+                    </span>
+                    <input type="search"
+                           class="form-control form-control-sm"
+                           data-fld-cust-role="search"
+                           placeholder="{{ 'r360_search_fields_placeholder'|trans('app')
+                               |default('Filter fields...')|e('html_attr') }}"
+                           aria-label="{{ 'r360_search_fields_placeholder'|trans('app')
+                               |default('Filter fields...')|e('html_attr') }}">
+                </div>
+            </div>
+
+            {% if ctx_mode == 'detail' or has_col_toggle %}
+                <div class="d-flex flex-wrap align-items-center gap-3 w-100 pt-1 border-top">
+                    {% if has_col_toggle %}
+                        <div class="form-check form-switch m-0">
+                            <input class="form-check-input"
+                                   type="checkbox"
+                                   id="r360-show-fields-col-{{ scope_key|e('html_attr') }}"
+                                   data-fld-cust-role="show-fields-column"
+                                   {{ cur_show_col ? 'checked' : '' }}>
+                            <label class="form-check-label fs-xs fw-medium text-nowrap"
+                                   for="r360-show-fields-col-{{ scope_key|e('html_attr') }}">
+                                {{ 'Show fields column in studio view'|trans('app')
+                                    |default('Show fields column in studio view') }}
+                            </label>
+                        </div>
+                    {% endif %}
+                    {% if ctx_mode == 'detail' %}
+                        <div class="form-check form-switch m-0">
+                            <input class="form-check-input"
+                                   type="checkbox"
+                                   id="r360-hide-hdr-dups-{{ scope_key|e('html_attr') }}"
+                                   data-fld-cust-role="hide-header-duplicates"
+                                   {{ cur_hide_hdr_dups ? 'checked' : '' }}>
+                            <label class="form-check-label fs-xs fw-medium text-nowrap"
+                                   for="r360-hide-hdr-dups-{{ scope_key|e('html_attr') }}">
+                                {{ 'r360_hide_header_duplicates'|trans('app')
+                                    |default('Hide fields shown in header') }}
+                            </label>
+                        </div>
+                        <div class="form-check form-switch m-0">
+                            <input class="form-check-input"
+                                   type="checkbox"
+                                   id="r360-hide-empty-{{ scope_key|e('html_attr') }}"
+                                   data-fld-cust-role="hide-empty"
+                                   {{ cur_hide_empty ? 'checked' : '' }}>
+                            <label class="form-check-label fs-xs fw-medium text-nowrap"
+                                   for="r360-hide-empty-{{ scope_key|e('html_attr') }}">
+                                {{ 'r360_hide_empty_fields'|trans('app')|default('Hide empty fields') }}
+                            </label>
+                        </div>
+                    {% endif %}
+                </div>
+            {% endif %}
+        </div>
+    {% endblock %}
+
+    {% block body %}
+        <div class="text-body-secondary fs-xs mb-2 px-1">
+            {{ 'r360_fields_order_hint'|trans('app')
+                |default('Drag or use arrows to reorder, toggle visibility, or star fields.') }}
+        </div>
+
+        {% set up_lbl = 'r360_move_up'|trans('app')|default('Move up') %}
+        {% set dn_lbl = 'r360_move_down'|trans('app')|default('Move down') %}
+        {% set hl_lbl = 'r360_highlight_field'|trans('app')|default('Highlight above fields') %}
+        {% set tog_sec_lbl = 'r360_toggle_section_visibility'|trans('app')|default('Toggle entire section') %}
+        {% set col_sec_lbl = 'r360_toggle_section_collapse'|trans('app')|default('Collapse / expand section') %}
+
+        {% if section_groups|length > 0 %}
+            <div class="vstack gap-2" data-fld-cust-role="list">
+                {% for grp in section_groups %}
+                    {% set sec_body_id = 'r360-cust-sec-body-' ~ scope_key ~ '-' ~ grp.section.id %}
+                    {% set sec_tog_title = tog_sec_lbl ~ ': ' ~ grp.label %}
+                    {% set sec_col_title = col_sec_lbl ~ ': ' ~ grp.label %}
+                    {% set cnt_cls = grp.vis_count > 0
+                        ? 'bg-primary-subtle text-primary-emphasis border-primary-subtle'
+                        : 'bg-secondary-subtle text-secondary-emphasis border-secondary-subtle' %}
+                    <section class="engine-fld-cust-section js-fld-cust-section{{
+                                 grp.vis_count == 0 ? ' is-section-off' : '' }}"
+                             data-section-id="{{ grp.section.id }}"
+                             data-section-name="{{ grp.section.name|e('html_attr') }}"
+                             data-section-label="{{ grp.label|lower|e('html_attr') }}">
+                        <div class="engine-fld-cust-section__header">
+                            <button type="button"
+                                    class="engine-fld-cust-section__collapse js-fld-cust-section-collapse focus-ring"
+                                    aria-expanded="true"
+                                    aria-controls="{{ sec_body_id|e('html_attr') }}"
+                                    title="{{ sec_col_title|e('html_attr') }}"
+                                    aria-label="{{ sec_col_title|e('html_attr') }}">
+                                <i class="bi bi-chevron-down engine-fld-cust-section__chevron" aria-hidden="true"></i>
+                                <i class="{{ grp.section.getIconClass()
+                                    |default('bi bi-folder2-open')|e('html_attr') }} text-primary flex-shrink-0"
+                                   aria-hidden="true"></i>
+                                <span class="fw-semibold small text-body text-truncate">
+                                    {{ grp.label|e('html') }}
+                                </span>
+                                <span class="badge {{ cnt_cls }} border rounded-pill fs-xs px-2 js-fld-cust-sec-count">
+                                    {{ grp.vis_count }}/{{ grp.total }}
+                                </span>
+                            </button>
+                            <div class="form-check form-switch m-0 flex-shrink-0">
+                                <input class="form-check-input m-0 js-fld-cust-section-toggle"
+                                       type="checkbox"
+                                       title="{{ sec_tog_title|e('html_attr') }}"
+                                       aria-label="{{ sec_tog_title|e('html_attr') }}"
+                                       {{ grp.checked ? 'checked' : '' }}
+                                       {{ grp.locked ? 'disabled' : '' }}>
+                            </div>
+                        </div>
+                        <div class="engine-fld-cust-section__body js-fld-cust-section-body"
+                             id="{{ sec_body_id|e('html_attr') }}">
+                            <div class="engine-fld-cust-grid" data-fld-cust-role="section-list">
+                                {% for f in grp.fields %}
+                                    {% include 'engine/components/customizers/_customize_field_item.twig' with {
+                                        f: f,
+                                        ctx_mode: ctx_mode,
+                                        has_exp_vis: has_exp_vis,
+                                        cur_vis: cur_vis,
+                                        cur_hl: cur_hl,
+                                        up_lbl: up_lbl,
+                                        dn_lbl: dn_lbl,
+                                        hl_lbl: hl_lbl
+                                    } only %}
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </section>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="engine-fld-cust-grid" data-fld-cust-role="list">
+                {% for f in ordered_fields %}
+                    {% include 'engine/components/customizers/_customize_field_item.twig' with {
+                        f: f,
+                        ctx_mode: ctx_mode,
+                        has_exp_vis: has_exp_vis,
+                        cur_vis: cur_vis,
+                        cur_hl: cur_hl,
+                        up_lbl: up_lbl,
+                        dn_lbl: dn_lbl,
+                        hl_lbl: hl_lbl
+                    } only %}
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endblock %}
+
+    {% block footer %}
+        <button type="button"
+                class="btn btn-sm btn-outline-warning hstack gap-1"
+                data-fld-cust-role="reset">
+            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+            <span>{{ reset_lbl|e('html') }}</span>
+        </button>
+        <div class="hstack gap-2">
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary"
+                    data-bs-dismiss="modal">
+                {{ 'cancel'|trans('action')|default('Cancel') }}
+            </button>
+            <button type="button"
+                    class="btn btn-sm btn-primary hstack gap-1"
+                    data-fld-cust-role="save">
+                <i class="bi bi-check-lg" aria-hidden="true"></i>
+                <span>{{ save_lbl|e('html') }}</span>
+            </button>
+        </div>
+    {% endblock %}
+{% endembed %}

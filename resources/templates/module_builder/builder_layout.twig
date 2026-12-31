@@ -8,7 +8,7 @@
   @var array metadata          UiTypes, picklists, modules metadata dictionary
   @var array|null existing_schema Pre-loaded schema in edit mode
 #}
-{% extends 'layouts/admin_main.twig' %}
+{% extends active_shell_template.twig_template|default('layouts/admin_main.twig') %}
 
 {% block styles %}
     <link rel="stylesheet" href="{{ asset('/assets/engine/module-builder/module-builder-stepper.css') }}">
@@ -20,7 +20,7 @@
 
 {% block content %}
 {% set current_base = base_path|default('') %}
-<main class="container-fluid px-3 px-lg-4 py-3" id="module-builder-app">
+<div class="container-fluid px-3 px-lg-4 py-3" id="module-builder-app">
     {# Builder header #}
     <header class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4 border-bottom pb-3">
         <div>
@@ -77,53 +77,7 @@
     </header>
 
     {# Navigation stepper (Step progress bar) #}
-    <nav class="card border-secondary-subtle shadow-sm mb-4" aria-label="{{ 'Wizard steps'|trans }}">
-        <div class="card-body p-2">
-            <ol class="builder-stepper list-unstyled m-0 d-flex justify-content-between">
-                <li class="stepper-item active" data-step-target="1">
-                    <button type="button" class="btn btn-sm btn-link text-decoration-none stepper-btn" data-step="1">
-                        <span class="stepper-badge">1</span>
-                        <span class="stepper-label d-none d-md-inline">{{ 'Module'|trans }}</span>
-                    </button>
-                </li>
-                <li class="stepper-divider" aria-hidden="true"></li>
-                <li class="stepper-item" data-step-target="2">
-                    <button type="button" class="btn btn-sm btn-link text-decoration-none stepper-btn" data-step="2">
-                        <span class="stepper-badge">2</span>
-                        <span class="stepper-label d-none d-md-inline">{{ 'Sections'|trans }}</span>
-                    </button>
-                </li>
-                <li class="stepper-divider" aria-hidden="true"></li>
-                <li class="stepper-item" data-step-target="3">
-                    <button type="button" class="btn btn-sm btn-link text-decoration-none stepper-btn" data-step="3">
-                        <span class="stepper-badge">3</span>
-                        <span class="stepper-label d-none d-md-inline">{{ 'Fields & UiTypes'|trans }}</span>
-                    </button>
-                </li>
-                <li class="stepper-divider" aria-hidden="true"></li>
-                <li class="stepper-item" data-step-target="4">
-                    <button type="button" class="btn btn-sm btn-link text-decoration-none stepper-btn" data-step="4">
-                        <span class="stepper-badge">4</span>
-                        <span class="stepper-label d-none d-md-inline">{{ 'Filters & List'|trans }}</span>
-                    </button>
-                </li>
-                <li class="stepper-divider" aria-hidden="true"></li>
-                <li class="stepper-item" data-step-target="5">
-                    <button type="button" class="btn btn-sm btn-link text-decoration-none stepper-btn" data-step="5">
-                        <span class="stepper-badge">5</span>
-                        <span class="stepper-label d-none d-md-inline">{{ 'Relations'|trans }}</span>
-                    </button>
-                </li>
-                <li class="stepper-divider" aria-hidden="true"></li>
-                <li class="stepper-item" data-step-target="6">
-                    <button type="button" class="btn btn-sm btn-link text-decoration-none stepper-btn" data-step="6">
-                        <span class="stepper-badge">6</span>
-                        <span class="stepper-label d-none d-md-inline">{{ 'Summary'|trans }}</span>
-                    </button>
-                </li>
-            </ol>
-        </div>
-    </nav>
+    {% include 'module_builder/partials/module_builder_stepper.twig' only %}
 
     {# Form errors alert #}
     <div class="alert alert-danger d-none mb-4" id="builder-error-alert" role="alert">
@@ -186,7 +140,7 @@
 
     {# Module creation progress bar modal #}
     {% include 'module_builder/progress_modal.twig' %}
-</main>
+</div>
 {% endblock %}
 
 {% block scripts %}

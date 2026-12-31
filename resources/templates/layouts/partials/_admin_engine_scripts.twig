@@ -40,5 +40,7 @@
     surface_profile|default('')
 ) %}
 {% for script_path in shell_script_paths %}
-<script {{ csp_script_attr() }} src="{{ asset(script_path) }}" defer></script>
+{% set script_sri = asset_integrity(script_path) %}
+<script {{ csp_script_attr() }} src="{{ asset(script_path) }}"{%
+    if script_sri %} integrity="{{ script_sri|e('html_attr') }}" crossorigin="anonymous"{% endif %} defer></script>
 {% endfor %}

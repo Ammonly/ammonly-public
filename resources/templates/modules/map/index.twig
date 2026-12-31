@@ -6,7 +6,7 @@
                 Full Tabler UI integration, address geocoding, multi-point routes,
                 and company hierarchy visualization.
 #}
-{% extends 'layouts/admin_main.twig' %}
+{% extends active_shell_template.twig_template|default('layouts/admin_main.twig') %}
 
 {% block styles %}
     <link rel="stylesheet" href="{{ asset('/assets/vendor/leaflet/leaflet.css') }}">

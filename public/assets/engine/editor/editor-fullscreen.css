@@ -278,3 +278,86 @@
     border-radius: 0;
   }
 }
+
+/* ==========================================================================
+   Fast-Entry UIType Controls (Slash Menu, ISO Week & Range Calendar, NLP Pill)
+   ========================================================================== */
+
+.engine-editor-slash-menu {
+  z-index: calc(var(--am-z-fullscreen, 1090) + 10);
+  min-width: 230px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.engine-dt-popover { width: 340px; }
+.engine-dt-popover.has-time-pane { width: 448px; }
+
+@media (max-width: 575.98px) {
+  .engine-dt-popover,
+  .engine-dt-popover.has-time-pane {
+    width: auto; max-width: 390px; left: 8px; right: 8px;
+  }
+  .engine-dt-popover.has-time-pane .engine-dt-body { flex-direction: column; }
+  .engine-dt-popover.has-time-pane .engine-dt-time-pane {
+    width: 100%; border-left: 0; border-top: 1px solid var(--tblr-border-color, #e6e8eb);
+    padding-left: 0; padding-top: 8px;
+  }
+}
+
+.js-am-pattern-chips, .js-am-dup-banner { grid-column: 1 / -1; }
+
+.engine-cropper-stage, .js-cropper-canvas { touch-action: none; }
+.engine-dt-weekdays--with-kw, .engine-dt-grid--with-kw { grid-template-columns: 26px repeat(7, minmax(0, 1fr)); }
+
+.engine-dt-kw-head,
+.engine-dt-kw-cell {
+  font-size: 0.68rem; font-family: var(--tblr-font-monospace, monospace);
+  color: var(--tblr-secondary); opacity: 0.7; display: flex; align-items: center; justify-content: center;
+}
+
+.js-dt-year-jump {
+  width: 68px; height: 24px; padding: 0 4px; font-size: 0.78rem;
+  text-align: center; font-family: var(--tblr-font-monospace, monospace);
+}
+
+.engine-dt-day.is-in-range {
+  background: var(--tblr-primary-subtle, rgba(32, 107, 196, 0.14));
+  color: var(--tblr-primary, #206bc4); border-radius: 4px;
+}
+
+.engine-dt-day.is-range-start,
+.engine-dt-day.is-range-end { background: var(--tblr-primary, #206bc4); color: #ffffff; font-weight: 700; }
+
+.js-am-email-suggestion { top: 50%; transform: translateY(-50%); z-index: 4; font-size: 0.68rem; }
+.engine-field-input-wrapper:has(> .js-am-email-suggestion:not(.d-none)) > input,
+.engine-form-field-group:has(> .js-am-email-suggestion:not(.d-none)) > input[type="email"] {
+  padding-inline-end: 6.25rem;
+}
+.js-am-dt-nlp-badge {
+  right: 36px; top: 50%; transform: translateY(-50%); z-index: 4; pointer-events: none; font-size: 0.68rem;
+}
+.engine-form-field-group > :is(.js-am-dt-nlp-badge, .js-am-math-badge, .js-am-email-suggestion) { top: 14px; }
+.mobile-app-shell .engine-form-field-group > :is(.js-am-dt-nlp-badge, .js-am-math-badge, .js-am-email-suggestion) {
+  top: 17px;
+}
+
+.engine-form-field-group > .js-am-smart-dt-display { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.engine-form-field-group > .js-am-phone-prefix-btn { border-radius: 0; }
+.engine-form-field-group > .js-trigger-dt-picker { border-radius: 0 6px 6px 0; }
+
+.engine-form-field-group > .js-trigger-dt-picker,
+.engine-form-field-group > .js-am-phone-prefix-btn {
+  height: 28px; min-height: 28px; padding: 0 0.45rem;
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+
+:root[data-theme="wcag"] .engine-dt-popover,
+:root[data-theme="wcag"] .engine-editor-slash-menu {
+  box-shadow: none;
+  border: 2px solid var(--wcag-text, #000000);
+}
+
+:root[data-theme="wcag"] .engine-dt-day.is-in-range {
+  border: 1px dashed var(--wcag-primary, #003e8a);
+}

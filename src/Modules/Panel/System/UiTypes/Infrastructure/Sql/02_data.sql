@@ -286,7 +286,13 @@ VALUES
  'resources/templates/uitypes/form/counterparty_roles.twig','resources/templates/uitypes/search/relation.twig',
  'INT UNSIGNED','10',
  'Multi-role document counterparty selector (Buyer, Recipient, Payer) with immutable copied fiscal/address snapshots',
- 'bi bi-buildings',1,1,1,1)
+ 'bi bi-buildings',1,1,1,1),
+(6016,'selection','country_picker','Country Selector (ISO + Flag)',
+ 'App\\Core\\Engine\\Application\\Transformer\\CountryPickerTransformer',
+ 'resources/templates/uitypes/form/country_picker.twig','resources/templates/uitypes/search/select.twig',
+ 'VARCHAR(64)','PL',
+ 'Standard ISO 3166-1 alpha-2 country dictionary selector with SVG flag preview and localized names',
+ 'bi bi-flag',1,0,1,1)
 ON DUPLICATE KEY UPDATE
     `label`                = VALUES(`label`),
     `icon_class`           = VALUES(`icon_class`),

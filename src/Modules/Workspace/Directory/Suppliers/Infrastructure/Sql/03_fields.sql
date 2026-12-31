@@ -55,9 +55,9 @@ VALUES
  0, 1, 0, 0, 0, 0, 40, 9602, NULL, NULL,
  NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Street, postal code, city',
  1, 1, 1),
-(96, 'country_code', 'sup.country_code', 'Country ISO Code (GPSR)', 1001,
+(96, 'country_code', 'sup.country_code', 'Country (GPSR)', 6016,
  1, 1, 0, 0, 0, 0, 50, 9602, NULL, NULL,
- NULL, NULL, NULL, NULL, NULL, NULL, 'PL', 'e.g. PL, DE, US',
+ NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
  1, 1, 1),
 (96, 'eu_responsible_name', 'sup.eu_responsible_name', 'EU Responsible Person (GPSR)', 1001,
  0, 1, 0, 0, 0, 0, 60, 9602, NULL, NULL,
@@ -116,6 +116,8 @@ VALUES
 ON DUPLICATE KEY UPDATE
     `label` = VALUES(`label`),
     `uitype_id` = VALUES(`uitype_id`),
+    `default_value` = VALUES(`default_value`),
+    `placeholder` = VALUES(`placeholder`),
     `section_id` = VALUES(`section_id`),
     `sort_order` = VALUES(`sort_order`);
 

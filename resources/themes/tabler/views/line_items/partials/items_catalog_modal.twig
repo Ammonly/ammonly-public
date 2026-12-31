@@ -6,6 +6,7 @@
 #}
 <div class="modal fade line-items-catalog-modal"
      id="line-items-catalog-modal-{{ record_id }}"
+     data-quantitative="{{ is_quantitative|default(false) ? '1' : '0' }}"
      tabindex="-1"
      aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
@@ -47,8 +48,10 @@
                                 <th class="w-1">{{ 'Type'|trans('line_items') }}</th>
                                 <th>{{ 'Item / SKU'|trans('line_items') }}</th>
                                 <th class="text-center w-1">{{ 'Unit'|trans('line_items') }}</th>
-                                <th class="text-end">{{ 'Net Price'|trans('line_items') }}</th>
-                                <th class="text-center w-1">{{ 'VAT'|trans('line_items') }}</th>
+                                {% if not is_quantitative|default(false) %}
+                                    <th class="text-end">{{ 'Net Price'|trans('line_items') }}</th>
+                                    <th class="text-center w-1">{{ 'VAT'|trans('line_items') }}</th>
+                                {% endif %}
                                 <th class="w-1 text-end">{{ 'Select'|trans('line_items') }}</th>
                             </tr>
                         </thead>
@@ -70,12 +73,16 @@
                                     {% if catItem.purchase_price is defined and catItem.purchase_price is not null %}
                                     data-purchase-price="{{ catItem.purchase_price }}"
                                     {% endif %}
+                                    data-stock="{{ catItem.stock_quantity|default(0) }}"
+                                    data-min-stock="{{ catItem.min_stock_level|default(0) }}"
                                     data-unit="{{ catItem.unit|default('szt') }}"
                                     data-quantity-format="{{ catItem.quantity_format|default('decimal_2') }}"
                                     data-tax="{{ catItem.tax|default(default_tax_percent|default(0)) }}"
                                     data-tax-id="{{ catItem.tax_id|default('') }}"
                                     data-tax-code="{{ catItem.tax_code|default('')|e('html_attr') }}"
+                                    {% if not is_quantitative|default(false) %}
                                     data-tax-rates="{{ catItem.tax_rates|default([])|json_encode(15)|e('html_attr') }}"
+                                    {% endif %}
                                     data-type="{{ catItem.type }}"
                                     title="{{ 'Click to select'|trans('line_items') }}">
                                     <td>
@@ -109,34 +116,17 @@
                                         {% endif %}
                                     </td>
                                     <td class="text-center small">{{ catItem.unit|default('szt') }}</td>
-                                    <td class="text-end font-monospace fw-bold text-nowrap">
-                                        {{ catItem.price|number_format(2, '.', ' ') }} {{ current_curr_symbol }}
-                                    </td>
-                                    <td class="text-center font-monospace small text-nowrap">
-                                        {{ catItem.tax|number_format(0, '.', '') }}%
-                                    </td>
+                                    {% if not is_quantitative|default(false) %}
+                                        <td class="text-end font-monospace fw-bold text-nowrap">
+                                            {{ catItem.price|number_format(2, '.', ' ') }} {{ current_curr_symbol }}
+                                        </td>
+                                        <td class="text-center font-monospace small text-nowrap">
+                                            {{ catItem.tax|number_format(0, '.', '') }}%
+                                        </td>
+                                    {% endif %}
                                     <td class="text-end text-nowrap">
                                         <button type="button"
-                                                class="btn btn-sm btn-primary btn-select-catalog-item"
-                                                data-id="{{ catItem.id }}"
-                                                data-name="{{ catItem.name|e('html_attr') }}"
-                                                data-barcode="{{ catItem.barcode|default('')|e('html_attr') }}"
-                                                data-price="{{ catItem.price }}"
-                                                {% if catItem.purchase_price is defined
-                                                    and catItem.purchase_price is not null %}
-                                                data-purchase-price="{{ catItem.purchase_price }}"
-                                                {% endif %}
-                                                data-unit="{{ catItem.unit|default('szt') }}"
-                                                data-quantity-format="{{
-                                                    catItem.quantity_format|default('decimal_2')
-                                                }}"
-                                                data-tax="{{ catItem.tax|default(default_tax_percent|default(0)) }}"
-                                                data-tax-id="{{ catItem.tax_id|default('') }}"
-                                                data-tax-code="{{ catItem.tax_code|default('')|e('html_attr') }}"
-                                                data-tax-rates="{{
-                                                    catItem.tax_rates|default([])|json_encode(15)|e('html_attr')
-                                                }}"
-                                                data-type="{{ catItem.type }}">
+                                                class="btn btn-sm btn-primary btn-pick-catalog-item">
                                             <i class="bi bi-check2 me-1"></i>
                                             {{ 'Select'|trans('line_items') }}
                                         </button>
@@ -144,7 +134,8 @@
                                 </tr>
                             {% endfor %}
                             <tr class="catalog-empty-row d-none">
-                                <td colspan="6" class="text-center text-body-secondary py-4">
+                                <td colspan="{{ is_quantitative|default(false) ? 4 : 6 }}"
+                                    class="text-center text-body-secondary py-4">
                                     <i class="bi bi-search me-2"></i>
                                     {{ 'No items matching the search criteria.'|trans('line_items') }}
                                 </td>

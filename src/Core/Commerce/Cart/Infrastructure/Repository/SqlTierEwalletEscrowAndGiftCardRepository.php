@@ -338,10 +338,12 @@ final readonly class SqlTierEwalletEscrowAndGiftCardRepository
     private function lockAndZeroGiftCard(string $code, string $nowStr): ?array
     {
         $giftCardsTable = $this->tablePrefix . 'mod_gift_cards_records';
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $giftCardsTable);
+        $currencyCol = isset($cols['currency']) ? ', `currency`' : '';
         $isSqlite = ((string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) === 'sqlite';
         $lockSql = $isSqlite ? '' : ' FOR UPDATE';
         $stmt = $this->pdo->prepare(
-            "SELECT `id`, `remaining_amount_gross` FROM `{$giftCardsTable}` "
+            "SELECT `id`, `remaining_amount_gross`{$currencyCol} FROM `{$giftCardsTable}` "
             . 'WHERE `code` = :code AND `special_access` = 1 '
             . "AND (`expires_at` IS NULL OR `expires_at` > :now) LIMIT 1{$lockSql}"
         );

@@ -8,7 +8,8 @@
   @var bool          is_readonly_mode Whether the field is in read-only mode.
   @var string        view_mode        Current view mode ('create', 'edit', 'detail', 'modal_create').
 #}
-{% set current_color = record[field.fieldKey]|default(field.defaultValue|default('primary')) %}
+{% set current_color = (record[field.fieldKey]|default(field.defaultValue|default('primary')))
+    |ui_scalar('primary') %}
 {% set palette = [
     {'name': 'primary',   'label': 'Blue',        'hex': '#206bc4'},
     {'name': 'success',   'label': 'Green',       'hex': '#2fb344'},
@@ -74,8 +75,16 @@
             {% endfor %}
         </div>
 
-        {# Controls: Generator Button + Native Picker #}
+        {# Controls: Eyedropper + Generator Button + Native Picker + WCAG Contrast Badge #}
         <div class="d-flex align-items-center gap-1 flex-shrink-0 ms-1">
+            <button type="button"
+                    class="btn btn-sm btn-icon btn-ghost-secondary d-none js-color-eyedropper-btn"
+                    data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                    title="{{ 'Pick color from screen'|trans('action')|default('Pick color from screen') }}"
+                    aria-label="{{ 'Pick color from screen'|trans('action')|default('Pick color from screen') }}"
+                    {% if is_readonly_mode %}disabled{% endif %}>
+                <i class="bi bi-eyedropper fs-6" aria-hidden="true"></i>
+            </button>
             <button type="button"
                     class="btn btn-sm btn-icon btn-ghost-secondary engine-btn-generate-colors"
                     id="btn-gen-colors-{{ field.fieldKey|e('html_attr') }}"
@@ -103,6 +112,10 @@
                    placeholder="#206BC4"
                    title="{{ 'color_hex_code'|trans('app')|default('Color HEX code') }}"
                    {% if is_readonly_mode %}disabled{% endif %}>
+            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle
+                         font-monospace extra-small px-1 js-color-contrast-badge"
+                  id="contrast-badge-{{ field.fieldKey|e('html_attr') }}"
+                  title="{{ 'WCAG text contrast ratio'|trans('app')|default('WCAG text contrast ratio') }}">AA</span>
         </div>
 
         <input type="hidden"

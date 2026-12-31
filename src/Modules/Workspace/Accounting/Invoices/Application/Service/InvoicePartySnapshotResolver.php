@@ -16,6 +16,7 @@ use App\Modules\Workspace\Accounting\Invoices\Domain\Enum\TaxIdentifierKind;
 use App\Modules\Workspace\Accounting\Invoices\Domain\Exception\InvoiceDomainException;
 use App\Modules\Workspace\Accounting\Invoices\Domain\Repository\InvoicePersistenceRepositoryInterface;
 use App\Modules\Workspace\Accounting\Invoices\Infrastructure\Repository\SqlInvoicePersistenceRepository;
+use App\Shared\Domain\Country\IsoCountryCatalog;
 
 /**
  * Resolves buyer (B2B COMP with NIP/EU-VAT/Foreign-ID/No-ID vs B2C PERS), seller (`#82` Structure + `#110` Bank
@@ -311,9 +312,7 @@ final readonly class InvoicePartySnapshotResolver
 
     private static function normalizeCountryCode(mixed $raw): string
     {
-        $upper = strtoupper(trim((string) ($raw ?? '')));
-
-        return preg_match('/^[A-Z]{2}$/', $upper) === 1 ? $upper : '';
+        return is_scalar($raw) ? IsoCountryCatalog::normalizeToCode((string) $raw) : '';
     }
 
     /** @param array<string, mixed> $row */

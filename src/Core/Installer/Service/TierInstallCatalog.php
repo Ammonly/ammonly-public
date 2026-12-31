@@ -138,6 +138,7 @@ final class TierInstallCatalog implements ResettableCacheInterface
             . "  --agent: install all tiers with isolated per-tier demo data and agent accounts\n"
             . "  --tier, -p: single tier ({$names}) | --table-prefix: {$prefixes}\n"
             . "  --languages=<codes> | --templates=<codes>: selective extension record packages\n"
+            . "  --status [--json]: display installed tier and cluster diagnostics status\n"
             . "  --check, --dry-run | --verbose, -v | --force, -f | --cleanup-installer | --no-cleanup\n";
     }
 

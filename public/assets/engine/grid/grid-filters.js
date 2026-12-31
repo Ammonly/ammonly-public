@@ -190,6 +190,7 @@
             }
         });
 
+        globalThis.AmmonlyCountryCatalog?.initCountryTomSelects?.(container);
         const iconList = globalThis.AMMONLY_BOOTSTRAP_ICONS || [];
         container.querySelectorAll('select.engine-icon-select:not(.tomselected)').forEach(el => {
             if (el?.tagName !== 'SELECT' || el.tomselect || el.classList.contains('tomselected')) {

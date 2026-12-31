@@ -28,9 +28,7 @@ use App\Modules\Workspace\Accounting\Invoices\Domain\ValueObject\InvoiceLineCalc
 use Brick\Math\{BigDecimal, RoundingMode};
 
 /**
- * Converts CRM Sales Orders (`#69`) into Draft Sales Invoices (`#70`) exclusively on the CRM tier,
- * preserving full relational lineage (`quote_id`, `order_id`, `proforma_id`, `contract_id`, `project_id`,
- * `seller_bank_account_id`) and proportional multi-rate `ZAL -> ROZ` VAT allocations.
+ * Converts Workspace Sales Orders (`#69`) into Draft Sales Invoices (`#70`) exclusively on the Workspace tier.
  */
 final readonly class OrderToInvoiceConversionService
 {
@@ -96,6 +94,12 @@ final readonly class OrderToInvoiceConversionService
                 : null;
             $rawCurrency = (string) ($options['currency'] ?? $order['currency'] ?? '');
             $sellerSnapshot = $this->partyResolver->resolveSellerSnapshot($structureId, $explicitBankId, $rawCurrency);
+            $resolvedStructId = isset($sellerSnapshot['structure_id']) ? (int) $sellerSnapshot['structure_id'] : null;
+            InvoiceRecordAuthorizationGuard::assertStructureAuthorized(
+                $resolvedStructId,
+                $context,
+                $this->permissionGuard
+            );
 
             $currency = $this->partyResolver->resolveOrderCurrency($order, $options, $sellerSnapshot);
             [$exchangeRate, $rateDate, $rateTableNo] = $this->partyResolver->resolveFiscalExchangeRate(

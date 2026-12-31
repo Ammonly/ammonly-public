@@ -9,6 +9,7 @@ namespace App\Core\Installer\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Sharing\Domain\Model\SharingFieldPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
@@ -51,12 +52,7 @@ final readonly class SystemOwnershipFieldProvisioner
         return $provisioned;
     }
 
-    /**
-     * Builds DDL clauses to add missing `owner`, `shared_with`, and `created_by` columns.
-     *
-     * @param array<string, bool> $existingCols
-     * @return list<string>
-     */
+    /** @param array<string, bool> $existingCols @return list<string> */
     public static function buildColumnAlterClauses(string $tableName, array $existingCols, string $driver): array
     {
         $safeTable = SqlIdentifierValidator::assertIdentifier($tableName, 'table_name');
@@ -89,11 +85,7 @@ final readonly class SystemOwnershipFieldProvisioner
 
     /** @param array<string, array<string, bool>> $schemaMap */
     private static function provisionForTier(
-        PDO $pdo,
-        string $prefix,
-        int $tierId,
-        string $driver,
-        array &$schemaMap
+        PDO $pdo, string $prefix, int $tierId, string $driver, array &$schemaMap
     ): int {
         $modulesTable = $prefix . 'core_module_records';
         $fieldsTable = $prefix . 'core_field_records';
@@ -136,47 +128,39 @@ final readonly class SystemOwnershipFieldProvisioner
     }
 
     /**
-     * @param list<array<string, mixed>>         $modules
+     * @param list<array<string, mixed>> $modules
      * @param array<string, array<string, bool>> $schemaMap
      * @param array{
-     *     fields_table: string, policy_table: ?string, tier_id: int,
-     *     policy_flags: array{0: int, 1: int, 2: int}, users_table: string,
-     *     users_module: string, driver: string,
+     *     fields_table: string, policy_table: ?string, tier_id: int, policy_flags: array{0: int, 1: int, 2: int},
+     *     users_table: string, users_module: string, driver: string,
      *     existing_fields: array<int, array<string, bool>>, section_map: array<int, int>
      * } $ctx
      */
-    private static function persistOwnershipMetadata(
-        PDO $pdo, array $modules, array $schemaMap, array $ctx
-    ): int {
+    private static function persistOwnershipMetadata(PDO $pdo, array $modules, array $schemaMap, array $ctx): int
+    {
         $specs = self::buildOwnershipFieldSpecs($ctx['users_table'], $ctx['users_module']);
-        $policyFlags = $ctx['policy_flags'];
         $existingFields = $ctx['existing_fields'];
-
         $count = 0;
         $startedTx = false;
         try {
-            if (!$pdo->inTransaction()) {
-                $startedTx = $pdo->beginTransaction();
-            }
+            if (!$pdo->inTransaction()) { $startedTx = $pdo->beginTransaction(); }
             $fieldStmt = self::prepareFieldInsert($pdo, $ctx['fields_table']);
             $policyStmt = $ctx['policy_table'] !== null
-                ? self::preparePolicyInsert($pdo, $ctx['policy_table'], $ctx['driver'])
-                : null;
+                ? self::preparePolicyInsert($pdo, $ctx['policy_table'], $ctx['driver']) : null;
             $stmts = ['field' => $fieldStmt, 'policy' => $policyStmt];
             $runCtx = [
                 'specs' => $specs, 'section_map' => $ctx['section_map'],
-                'tier_id' => $ctx['tier_id'], 'policy_flags' => $policyFlags,
+                'tier_id' => $ctx['tier_id'], 'policy_flags' => $ctx['policy_flags'],
             ];
             foreach ($modules as $mod) {
                 $count += self::persistSingleModuleOwnership($mod, $schemaMap, $existingFields, $runCtx, $stmts);
             }
-            if ($startedTx && $pdo->inTransaction()) {
-                $pdo->commit();
+            if ($ctx['policy_table'] !== null) {
+                self::convergeInternalOnlyModulePolicies($pdo, $ctx['policy_table'], $schemaMap);
             }
+            if ($startedTx && $pdo->inTransaction()) { $pdo->commit(); }
         } catch (PDOException $e) {
-            if ($startedTx && $pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
+            if ($startedTx && $pdo->inTransaction()) { $pdo->rollBack(); }
             error_log('[SystemOwnershipFieldProvisioner] Metadata notice: ' . $e->getMessage());
         }
 
@@ -244,9 +228,10 @@ final readonly class SystemOwnershipFieldProvisioner
         }
         if ($stmts['policy'] instanceof PDOStatement) {
             $flags = $runCtx['policy_flags'];
+            $sharedFlag = SharingFieldPolicy::isInternalOnlyModule($moduleName) ? 0 : $flags[2];
             $stmts['policy']->execute([
                 ':tid' => $runCtx['tier_id'], ':mid' => $moduleId, ':mname' => $moduleName,
-                ':own' => $flags[0], ':co' => $flags[1], ':sh' => $flags[2],
+                ':own' => $flags[0], ':co' => $flags[1], ':sh' => $sharedFlag,
             ]);
         }
 
@@ -280,6 +265,25 @@ final readonly class SystemOwnershipFieldProvisioner
         );
 
         return $stmt instanceof PDOStatement ? $stmt : null;
+    }
+
+    /** @param array<string, array<string, bool>> $schemaMap */
+    private static function convergeInternalOnlyModulePolicies(PDO $pdo, string $policyTable, array $schemaMap): void
+    {
+        if (!isset($schemaMap[$policyTable]['enable_shared_with'])) {
+            return;
+        }
+        $mods = SharingFieldPolicy::INTERNAL_ONLY_MODULES;
+        $quoted = SqlIdentifierValidator::quote($policyTable);
+        $inPlaceholders = implode(', ', array_fill(0, count($mods), '?'));
+        $guard = isset($schemaMap[$policyTable]['updated_by']) ? ' AND `updated_by` IS NULL' : '';
+        $stmt = $pdo->prepare(
+            "UPDATE {$quoted} SET `enable_shared_with` = 0 "
+            . "WHERE `module_name` IN ({$inPlaceholders}) AND `enable_shared_with` != 0{$guard}"
+        );
+        if ($stmt instanceof PDOStatement) {
+            $stmt->execute($mods);
+        }
     }
 
     /** @param array{key: string, label: string, uitype: int, sort: int, users: ?string, rel_mod: ?string} $spec */

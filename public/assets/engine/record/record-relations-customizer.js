@@ -195,7 +195,9 @@
 
         const host = workspaceEl || drawer.closest?.('[data-r360-workspace="1"]') || drawer;
         const mod = encodeURIComponent(drawer.dataset.module || host.dataset?.module || "");
-        const slug = encodeURIComponent(drawer.dataset.viewSlug || host.dataset?.viewSlug || "summary_360");
+        const rawSlug = drawer.dataset.viewSlug || host.dataset?.viewSlug || "summary_360";
+        const slug = encodeURIComponent(rawSlug);
+        const isModDef = drawer.dataset?.configScope === "module_default";
         const tier = resolveScopedTier(drawer, host);
         const relList = drawer.querySelector?.('[data-r360-role="relation-blocks-list"]');
         const sysList = drawer.querySelector?.('[data-r360-role="system-blocks-list"]');
@@ -223,7 +225,8 @@
         const loadPalette = () => {
             if (blocksLoaded || !mod || !globalThis.AmmonlyApiClient?.raw) return Promise.resolve();
             if (loadPromise) return loadPromise;
-            const blocksUrl = prefixPath(`/api/v1/engine/${mod}/record-views/${slug}/blocks`, host);
+            const scopeQs = isModDef ? "?scope=module_default" : "";
+            const blocksUrl = prefixPath(`/api/v1/engine/${mod}/record-views/${slug}/blocks${scopeQs}`, host);
             loadPromise = (async () => {
                 try {
                     const reqInit = tier ? { method: "GET", tier } : { method: "GET" };
@@ -260,6 +263,9 @@
         drawer.addEventListener?.("show.bs.offcanvas", loadPalette);
 
         const endpoint = prefixPath(`/api/v1/engine/${mod}/record-views/${slug}/preferences`, host);
+        const modDefUrl = prefixPath(
+            `/api/v1/system/modules/${encodeURIComponent(tier || "panel")}/${mod}/view-defaults`, host
+        );
         const tierOpt = tier ? { tier } : {};
         drawer.querySelector?.('[data-r360-role="save-preferences"]')?.addEventListener("click", async () => {
             const hiddenBlocks = [], pinnedRelations = [], highlightedRelations = [], overflowRelations = [];
@@ -275,21 +281,30 @@
                     if (more?.getAttribute("aria-pressed") === "true") overflowRelations.push(tgt);
                 }
             });
-            const ok = await sendPreferenceRequest(drawer, endpoint, {
-                method: "PUT", headers: jsonReqHeaders(), ...tierOpt,
-                body: JSON.stringify({
-                    layout_archetype: archSelect?.value || "workspace_three_column",
-                    pinned_relations: pinnedRelations, highlighted_relations: highlightedRelations,
-                    overflow_relations: overflowRelations, hidden_blocks: hiddenBlocks,
-                    hide_empty_relations: hideEmptyToggle ? Boolean(hideEmptyToggle.checked) : true,
-                }),
+            const prefs = {
+                layout_archetype: archSelect?.value || "workspace_three_column",
+                pinned_relations: pinnedRelations, highlighted_relations: highlightedRelations,
+                overflow_relations: overflowRelations, hidden_blocks: hiddenBlocks,
+                hide_empty_relations: hideEmptyToggle ? Boolean(hideEmptyToggle.checked) : true,
+            };
+            const body = isModDef ? { scope: "surface", view_slug: rawSlug, preferences: prefs } : prefs;
+            const ok = await sendPreferenceRequest(drawer, isModDef ? modDefUrl : endpoint, {
+                method: "PUT", headers: jsonReqHeaders(), ...(isModDef ? {} : tierOpt),
+                body: JSON.stringify(body),
             }, "Record view layout saved.", "Failed to save view layout.");
             if (ok) refreshSurface();
         });
         drawer.querySelector?.('[data-r360-role="reset-preferences"]')?.addEventListener("click", async () => {
-            const ok = await sendPreferenceRequest(drawer, `${endpoint}?scope=relations`, {
-                method: "DELETE", headers: delReqHeaders(), ...tierOpt,
-            }, "Default record view layout restored.", "Failed to save view layout.");
+            const reqOpt = isModDef
+                ? {
+                    method: "PUT", headers: jsonReqHeaders(),
+                    body: JSON.stringify({ scope: "surface", view_slug: rawSlug, reset_scope: true }),
+                }
+                : { method: "DELETE", headers: delReqHeaders(), ...tierOpt };
+            const ok = await sendPreferenceRequest(
+                drawer, isModDef ? modDefUrl : `${endpoint}?scope=relations`, reqOpt,
+                "Default record view layout restored.", "Failed to save view layout."
+            );
             if (ok) refreshSurface();
         });
     }

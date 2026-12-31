@@ -17,7 +17,7 @@ return [
     'plugin_type'      => 'content',
     'editor_archetype' => 'html',
     'label'            => 'Custom HTML & Rich Content',
-    'summary'          => 'Sanitized rich-text HTML block with allowlisted {{ store.* }} token resolution.',
+    'summary'          => 'Sanitized rich-text HTML block with allowlisted [store.*] token resolution.',
     'icon'             => 'bi bi-code-slash',
     'block_class'      => CustomHtmlWidgetBlock::class,
     'class_aliases'    => [

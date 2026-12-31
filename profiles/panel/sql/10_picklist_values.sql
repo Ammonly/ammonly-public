@@ -249,6 +249,7 @@ VALUES
 (9636, 182, 'google_merchant_feed', 'Google Merchant Center RSS Feed', 145, 'primary', 'bi bi-google',     0, 1, 1, 1),
 (9637, 182, 'ai_commerce_feed', 'AI Commerce Product JSON Feed', 150, 'purple', 'bi bi-cpu',               0, 1, 1, 1),
 (9647, 182, 'mail_password_api', 'Mail Server Password Change HTTP API', 170, 'primary', 'bi bi-key',      0, 1, 1, 1),
+(9657, 182, 'tinyasr_local', 'TinyASR Local Voice-to-Text (On-Device CPU / WASM)', 96, 'teal', 'bi bi-mic', 0, 1, 1, 1),
 -- Picklist 183: queue_job_type
 (1060, 183, 'data_import', 'Data Import', 10, 'primary', 'bi bi-file-earmark-arrow-up', 1, 1, 1, 1),
 (1061, 183, 'picklist_value_reassign', 'Picklist Reassign', 20, 'info', 'bi bi-arrow-repeat', 0, 1, 1, 1),

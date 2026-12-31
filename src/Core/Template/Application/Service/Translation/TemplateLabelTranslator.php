@@ -58,6 +58,9 @@ final class TemplateLabelTranslator
         ],
     ];
 
+    /** @var array<string, array<string, string>> */
+    private static array $pdfCatalogCache = [];
+
     /**
      * Resolves a localized label for a technical field key or document phrase.
      *
@@ -68,12 +71,36 @@ final class TemplateLabelTranslator
      */
     public static function translate(string $fieldKey, ?string $fallback = null, string $lang = 'pl'): string
     {
-        $langCode = strtolower(trim($lang));
-        $resolved = self::TRANSLATION_MAP[$fieldKey][$langCode]
+        $langCode = in_array(strtolower(trim($lang)), ['pl', 'en'], true) ? strtolower(trim($lang)) : 'en';
+        $catalog = self::loadPdfCatalog($langCode);
+        $enCatalog = $langCode === 'en' ? $catalog : self::loadPdfCatalog('en');
+        $resolved = $catalog[$fieldKey]
+            ?? $enCatalog[$fieldKey]
+            ?? self::TRANSLATION_MAP[$fieldKey][$langCode]
             ?? self::TRANSLATION_MAP[$fieldKey]['en']
             ?? self::TRANSLATION_MAP[$fieldKey]['pl']
             ?? (trim((string)($fallback ?? '')) !== '' ? (string)$fallback : $fieldKey);
 
         return htmlspecialchars($resolved, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
+    /** @return array<string, string> */
+    private static function loadPdfCatalog(string $langCode): array
+    {
+        if (isset(self::$pdfCatalogCache[$langCode])) {
+            return self::$pdfCatalogCache[$langCode];
+        }
+        $file = dirname(__DIR__, 5) . '/resources/translations/' . $langCode . '/pdf.php';
+        $raw = is_file($file) ? (static fn(string $p): mixed => include $p)($file) : null;
+        $clean = [];
+        if (is_array($raw)) {
+            foreach ($raw as $k => $v) {
+                if (is_string($k) && is_string($v)) {
+                    $clean[$k] = $v;
+                }
+            }
+        }
+
+        return self::$pdfCatalogCache[$langCode] = $clean;
     }
 }

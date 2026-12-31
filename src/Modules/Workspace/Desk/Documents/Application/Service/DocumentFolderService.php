@@ -54,8 +54,11 @@ final readonly class DocumentFolderService
         }
 
         $scopedCompanyId = $this->resolveScopedCompanyId($ctx);
+        $ownerOnlyUserId = ($ctx->ownerScopeEnabled && !PermissionGuard::hasSuperuserCapability($ctx))
+            ? $ctx->actorUserId
+            : null;
         $rawFolders = $this->repository->listActiveFolders($scopedCompanyId);
-        $countsByFolder = $this->repository->countDocumentsByFolder($scopedCompanyId, null);
+        $countsByFolder = $this->repository->countDocumentsByFolder($scopedCompanyId, $ownerOnlyUserId);
 
         $totalDocuments = array_sum($countsByFolder);
         $unfiledDocuments = $countsByFolder[0] ?? 0;
@@ -66,9 +69,12 @@ final readonly class DocumentFolderService
         $nodesById = [];
         $childrenMap = [];
         foreach ($rawFolders as $row) {
+            $recordWithMod = $row + ['module_name' => self::MODULE_DOCUMENTS];
+            if (!$this->guard->canRecord($ctx, $recordWithMod, 'read')) {
+                continue;
+            }
             $id = (int) $row['id'];
             $parentId = isset($row['parent_id']) && (int) $row['parent_id'] > 0 ? (int) $row['parent_id'] : null;
-            $recordWithMod = $row + ['module_name' => self::MODULE_DOCUMENTS];
             $nodesById[$id] = [
                 'id'           => $id,
                 'folder_name'  => (string) $row['folder_name'],

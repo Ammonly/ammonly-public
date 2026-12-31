@@ -110,21 +110,22 @@
         }
     }
 
-    async function openCustomizeModal(moduleName, filterId) {
+    async function openCustomizeModal(moduleName, filterId, opts = {}) {
         let container = document.getElementById('modal-filter-columns-container');
         if (!container) {
             container = Object.assign(document.createElement('div'), { id: 'modal-filter-columns-container' });
             document.body.appendChild(container);
         }
         try {
+            const isModDef = opts?.scope === 'module_default';
+            const qs = isModDef ? '?scope=module_default' : '';
+            const headers = { 'Accept': 'text/html' };
+            if (isModDef && opts.tier) headers['X-Ammonly-Tier'] = String(opts.tier);
+            const reqOpt = { credentials: 'same-origin', headers };
             const res = await globalThis.AmmonlyApiClient.raw(
-                prefixPath(`/api/v1/engine/${moduleName}/filters/${filterId}/columns-modal`), {
-                credentials: 'same-origin',
-                headers: { 'Accept': 'text/html' },
-            });
-            if (!res.ok) {
-                throw new Error(`HTTP ${res.status}`);
-            }
+                prefixPath(`/api/v1/engine/${moduleName}/filters/${filterId}/columns-modal${qs}`), reqOpt
+            );
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const modalHtml = await res.text();
             const ModalApi = resolveModalApi();
             const prevModalEl = document.getElementById('modal-customize-columns');
@@ -209,25 +210,28 @@
     }
 
     function bindCustomizeModalActions(modalEl, sortableList, moduleName, filterId, modalInstance) {
+        const isModDef = modalEl.dataset?.configScope === 'module_default';
+        const modTier = modalEl.dataset?.tier || 'panel';
         modalEl.querySelector('.btn-modal-save-columns')?.addEventListener('click', async function () {
             if (!sortableList) return;
             const selectedColumns = Array.from(sortableList.querySelectorAll('.filter-col-checkbox:checked'))
                 .map(cb => cb.value).filter(Boolean);
             if (selectedColumns.length === 0) {
                 (globalThis.AmmonlyUtils?.showToast || globalThis.showToast)?.(
-                    'warning',
-                    __t("Select at least one visible column.")
+                    'warning', __t("Select at least one visible column.")
                 );
                 return;
             }
             const letterField = modalEl.querySelector('#customize-columns-letter-field')?.value || null;
-            await saveCustomizedColumns(moduleName, filterId, selectedColumns, letterField, modalInstance);
+            await saveCustomizedColumns(
+                moduleName, filterId, selectedColumns, letterField, modalInstance, isModDef, modTier
+            );
         });
 
         modalEl.querySelector('.btn-modal-reset-columns')?.addEventListener('click', async function () {
             const confirmPrompt = __t("Are you sure you want to restore the default column layout for this filter?");
             if (await askConfirm(confirmPrompt)) {
-                await resetColumnsToDefaults(moduleName, filterId, modalInstance);
+                await resetColumnsToDefaults(moduleName, filterId, modalInstance, isModDef, modTier);
             }
         });
     }
@@ -284,28 +288,30 @@
         updateCounter();
     }
 
-    async function saveCustomizedColumns(moduleName, filterId, columns, letterField, modalInstance) {
-        const payload = letterField ? { columns, letter_field: letterField } : { columns };
+    async function saveCustomizedColumns(
+        moduleName, filterId, columns, letterField, modalInstance, isModDef = false, modTier = 'panel'
+    ) {
+        const prefs = letterField ? { columns, letter_field: letterField } : { columns };
         const showToast = globalThis.AmmonlyUtils?.showToast || globalThis.showToast;
+        const url = isModDef
+            ? `/api/v1/system/modules/${encodeURIComponent(modTier)}/${encodeURIComponent(moduleName)}/view-defaults`
+            : `/api/v1/engine/${moduleName}/filters/${filterId}/columns`;
+        const body = isModDef ? { scope: 'datagrid', preferences: prefs } : prefs;
         try {
-            const res = await globalThis.AmmonlyApiClient.raw(
-                prefixPath(`/api/v1/engine/${moduleName}/filters/${filterId}/columns`), {
-                method: 'POST',
-                credentials: 'same-origin',
+            const res = await globalThis.AmmonlyApiClient.raw(prefixPath(url), {
+                method: isModDef ? 'PUT' : 'POST', credentials: 'same-origin',
                 headers: {
                     'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': getCsrfToken(),
                 },
-                body: JSON.stringify(payload),
+                body: JSON.stringify(body),
             });
             const data = await res.json();
             if (data.success) {
                 modalInstance?.hide();
                 globalThis.location.reload();
             } else {
-                showToast?.(
-                    'danger',
-                    globalThis.AmmonlyApiClient.extractError(data, __t("Failed to save column layout."))
-                );
+                const errTxt = globalThis.AmmonlyApiClient.extractError(data, __t("Failed to save column layout."));
+                showToast?.('danger', errTxt);
             }
         } catch (err) {
             console.error('Save columns error:', err);
@@ -313,24 +319,30 @@
         }
     }
 
-    async function resetColumnsToDefaults(moduleName, filterId, modalInstance = null) {
+    async function resetColumnsToDefaults(
+        moduleName, filterId, modalInstance = null, isModDef = false, modTier = 'panel'
+    ) {
         const showToast = globalThis.AmmonlyUtils?.showToast || globalThis.showToast;
+        const url = isModDef
+            ? `/api/v1/system/modules/${encodeURIComponent(modTier)}/${encodeURIComponent(moduleName)}/view-defaults`
+            : `/api/v1/engine/${moduleName}/filters/${filterId}/columns/reset`;
         try {
-            const res = await globalThis.AmmonlyApiClient.raw(
-                prefixPath(`/api/v1/engine/${moduleName}/filters/${filterId}/columns/reset`), {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: { 'Accept': 'application/json', 'X-CSRF-Token': getCsrfToken() },
+            const res = await globalThis.AmmonlyApiClient.raw(prefixPath(url), {
+                method: isModDef ? 'PUT' : 'POST', credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': getCsrfToken(),
+                },
+                body: isModDef ? JSON.stringify({ scope: 'datagrid', reset_scope: true }) : undefined,
             });
             const data = await res.json();
             if (data.success) {
                 modalInstance?.hide();
                 globalThis.location.reload();
             } else {
-                showToast?.(
-                    'danger',
-                    globalThis.AmmonlyApiClient.extractError(data, __t("Failed to restore default column layout."))
+                const errTxt = globalThis.AmmonlyApiClient.extractError(
+                    data, __t("Failed to restore default column layout.")
                 );
+                showToast?.('danger', errTxt);
             }
         } catch (err) {
             console.error('Reset columns error:', err);

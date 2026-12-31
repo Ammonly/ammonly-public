@@ -9,6 +9,7 @@ namespace App\Modules\Workspace\Catalog\PricingLookup\Config;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
+    'id' => 1052,
     'name' => 'pricing_lookup',
     'label' => 'Pricing Lookup',
     'type' => 'dynamic',

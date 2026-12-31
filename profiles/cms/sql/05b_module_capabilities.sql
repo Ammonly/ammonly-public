@@ -11,7 +11,7 @@ SET `has_nested_set` = 1,
     `has_tree` = 1,
     `workspace_partial` = 'engine/partials/categories_tree_board.twig',
     `assets_json` = CONCAT(
-        '{"tree_label":"Tree","tree_icon":"bi bi-diagram-3",',
+        '{"tree_label":"Category Tree","tree_icon":"bi bi-diagram-3",',
         '"tree_scripts":["/assets/modules/categories/categories-tree-manager.js"],',
         '"detail_scripts":["/assets/engine/cms/cms-studio-snippets.js",',
         '"/assets/engine/cms/cms-visual-studio.js",',
@@ -22,7 +22,7 @@ SET `has_nested_set` = 1,
         '"/assets/engine/cms/cms-visual-studio.js",',
         '"/assets/engine/cms/cms-seo-and-versions-studio.js"]}'
     )
-WHERE `name` = 'cms_categories';
+WHERE `name` IN ('cms_categories', 'categories');
 
 UPDATE `t3_core_module_records`
 SET `assets_json` = CONCAT(

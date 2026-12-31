@@ -10,20 +10,15 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Concurrency\Application\Service\DistributedLockService;
 use App\Core\Engine\Application\Dto\DuplicatePreviewRequestDto;
-use App\Core\Engine\Application\FieldMechanism\FuzzyEntityNameTokenizer;
-use App\Core\Engine\Application\FieldMechanism\SmartPatternEngine;
-use App\Core\Engine\Application\Registry\FieldMechanismRegistry;
-use App\Core\Engine\Application\Registry\FieldMechanismRegistryFactory;
-use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
-use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\FieldMechanism\{FuzzyEntityNameTokenizer, SmartPatternEngine};
+use App\Core\Engine\Application\Registry\{FieldMechanismRegistry, FieldMechanismRegistryFactory};
+use App\Core\Engine\Application\Security\{CrossTierBoundaryGuard, PermissionGuard};
 use App\Core\Engine\Application\Service\Support\DuplicateCollisionCardFormatter;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
-use App\Core\Engine\Domain\Model\FieldMetadata;
-use App\Core\Engine\Domain\Model\ModuleMetadata;
-use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Infrastructure\Repository\SqlDuplicateFingerprintRepository;
-use App\Core\Engine\Infrastructure\Repository\SqlRecordDuplicateRepository;
+use App\Core\Engine\Domain\Model\{FieldMetadata, ModuleMetadata, PermissionContext};
+use App\Core\Engine\Infrastructure\Repository\{SqlDuplicateFingerprintRepository, SqlRecordDuplicateRepository};
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
@@ -31,11 +26,6 @@ use PDO;
 
 /**
  * Central Axis-3 single-field Duplicate Detection & Fingerprint Synchronization Engine (`#622`).
- *
- * Executes strictly within the active tier (`{prefix}core_duplicate_fingerprints` + `{prefix}mod_*`),
- * never performing cross-prefix SQL reads.
- *
- * @package App\Core\Engine\Application\Service
  */
 final readonly class LiveDuplicateCheckService
 {
@@ -66,10 +56,7 @@ final readonly class LiveDuplicateCheckService
         $this->fpRepo = $fpRepo ?? new SqlDuplicateFingerprintRepository($this->pdo, $this->defaultPrefix);
         $this->modRepo = new SqlRecordDuplicateRepository($this->pdo, $this->defaultPrefix);
         $this->cardFormatter = new DuplicateCollisionCardFormatter(
-            $this->pdo,
-            $this->guard,
-            $this->fpRepo,
-            $this->modRepo
+            $this->pdo, $this->guard, $this->fpRepo, $this->modRepo
         );
     }
 
@@ -100,13 +87,10 @@ final readonly class LiveDuplicateCheckService
         return $this->executeFieldDuplicateLookup($prefix, $mod, $modRow, $field, $dto, $context);
     }
 
-    /**
-     * @param array<int, FieldMetadata> $fields
-     * @param array<string, mixed>      $data
-     * @return array<string, string>
-     */
-    public function validateBlockingDuplicates(array $fields, array $data, string $table, ?int $recordId): array
-    {
+    /** @param array<int, FieldMetadata> $fields @param array<string, mixed> $data @return array<string, string> */
+    public function validateBlockingDuplicates(
+        array $fields, array $data, string $table, ?int $recordId, ?PermissionContext $context = null,
+    ): array {
         $cols = ($this->pdo !== null && $fields !== [])
             ? SqlTableSchemaHelper::getTableColumns($this->pdo, $table)
             : [];
@@ -115,6 +99,7 @@ final readonly class LiveDuplicateCheckService
         }
         $prefix = TierRegistry::extractTablePrefix(strtolower($table)) ?? $this->defaultPrefix;
         $enriched = $this->withTierCountryContext($prefix, $data);
+        $enriched['_scoped_company_id'] = $this->resolveWriteScopedCompanyId($context, $enriched);
         $reason = trim((string) ($data[self::OVERRIDE_REASON_KEY] ?? ''));
         $errors = [];
         foreach ($fields as $field) {
@@ -134,7 +119,12 @@ final readonly class LiveDuplicateCheckService
      * @return T
      */
     public function executeWithBlockingDuplicateLocks(
-        array $fields, array $data, string $table, ?int $recordId, callable $callback,
+        array $fields,
+        array $data,
+        string $table,
+        ?int $recordId,
+        callable $callback,
+        ?PermissionContext $context = null,
     ): mixed {
         $prefix = TierRegistry::extractTablePrefix(strtolower($table)) ?? $this->defaultPrefix;
         $enriched = $this->withTierCountryContext($prefix, $data);
@@ -152,7 +142,7 @@ final readonly class LiveDuplicateCheckService
             }
         }
         return (new DuplicateBlockConcurrencyGuard($this->pdo, $this->lockService, $this))
-            ->execute($fields, $data, $table, $recordId, $lockKeys, $callback);
+            ->execute($fields, $data, $table, $recordId, $lockKeys, $callback, $context);
     }
 
     /** @param array<int, FieldMetadata> $fields @param array<string, mixed> $recordData */
@@ -246,9 +236,13 @@ final readonly class LiveDuplicateCheckService
             return null;
         }
         [$norm, $hashes] = $this->computeValueAndTokenHashes($field, (string) $rawVal, $enriched, true);
+        $scopedCid = isset($enriched['_scoped_company_id']) && is_int($enriched['_scoped_company_id'])
+            ? $enriched['_scoped_company_id']
+            : null;
         $matches = $this->fpRepo->findMatchingRows($prefix, $table, $cols, [
             'module_id' => $field->moduleId, 'field_key' => $field->fieldKey, 'token_hashes' => $hashes,
             'normalized_value' => $norm, 'exclude_id' => $recordId ?? 0, 'title_col' => null,
+            'company_id' => $scopedCid,
         ], true);
         $msg = $mode === 'require_reason'
             ? sprintf('Field "%s" matches an existing record. Provide a reason to continue.', $field->label)
@@ -308,6 +302,7 @@ final readonly class LiveDuplicateCheckService
                 'module_id' => (int) ($modRow['id'] ?? 0), 'field_key' => $field->fieldKey,
                 'token_hashes' => $hashes, 'normalized_value' => $norm,
                 'exclude_id' => max(0, (int) ($dto->excludeRecordId ?? 0)), 'title_col' => $titleCol,
+                'company_id' => $this->resolveReadScopedCompanyId($mod, $context),
             ])
             : [];
         if ($rows === []) {
@@ -350,10 +345,38 @@ final readonly class LiveDuplicateCheckService
         return $tierPrefix ?? $this->defaultPrefix;
     }
 
+    /** @param array<string, mixed> $enriched */
+    private function resolveWriteScopedCompanyId(?PermissionContext $context, array $enriched): ?int
+    {
+        if (
+            $context === null
+            || !TierAccessPolicy::hasCompanyIsolationForContext($context)
+            || PermissionGuard::hasSuperuserCapability($context)
+        ) {
+            return null;
+        }
+        $payloadCid = isset($enriched['company_id']) && is_numeric($enriched['company_id'])
+            ? (int) $enriched['company_id']
+            : 0;
+        $cid = $payloadCid > 0 ? $payloadCid : (int) ($context->actorCompanyId ?? 0);
+
+        return $cid > 0 ? $cid : null;
+    }
+
+    private function resolveReadScopedCompanyId(string $mod, PermissionContext $context): ?int
+    {
+        $isolated = TierAccessPolicy::hasCompanyIsolationForContext($context)
+            && !($this->guard?->canView($context, 'all_companies', $mod) ?? false);
+
+        return ($isolated && $context->actorCompanyId !== null && $context->actorCompanyId > 0)
+            ? $context->actorCompanyId
+            : null;
+    }
+
     private function assertHelpdeskCompanyBound(string $mod, PermissionContext $context): void
     {
         if (
-            \App\Core\Tier\Application\Policy\TierAccessPolicy::hasCompanyIsolationForContext($context)
+            TierAccessPolicy::hasCompanyIsolationForContext($context)
             && !($this->guard?->canView($context, 'all_companies', $mod) ?? false)
             && ($context->actorCompanyId === null || $context->actorCompanyId <= 0)
         ) {

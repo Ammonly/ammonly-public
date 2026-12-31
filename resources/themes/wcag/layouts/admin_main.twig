@@ -6,6 +6,7 @@
 #}
 <!DOCTYPE html>
 {% import 'shared/macros/shell_layout.twig' as shell_layout %}
+{% use 'shared/blocks/admin_shell_blocks.twig' with shell_workspace_breadcrumbs as workspace_breadcrumbs %}
 {% set active_tier_obj = admin_active_tier() %}
 {% set active_tier_val = active_tier_obj.value|default('') %}
 {% set runtime_tier_val = active_tier|default(active_tier_val) %}
@@ -38,6 +39,10 @@
         schema_json_ld: schema_json_ld|default(null)
     } only %}
     <meta name="theme-color" content="#ffffff">
+    {% set htmx_cfg = {
+        historyCacheSize: 0, refreshOnHistoryMiss: true, selfRequestsOnly: true, includeIndicatorStyles: false
+    } %}
+    <meta name="htmx-config" content="{{ htmx_cfg|json_encode(15)|e('html_attr') }}">
     {{ render_position('head-scripts', 'wcag', {'chrome': 'raw'}) }}
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/trusted-types-policy.js') }}"></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/theme-init.js') }}"></script>
@@ -92,9 +97,12 @@
           id="theme-version-css"
           href="{{ asset('/assets/themes/wcag/' ~ safeUserMode ~ '/theme.css') }}">
     <link rel="stylesheet" href="{{ asset('/assets/themes/wcag/shared/custom-views.css') }}">
+    {{ render_extension_css() }}
     {{ csrf_meta()|raw }}
+    {% set ts_sri = asset_integrity('/assets/vendor/tom-select/tom-select.complete.min.js') %}
     <script {{ csp_script_attr() }}
             src="{{ asset('/assets/vendor/tom-select/tom-select.complete.min.js') }}"
+            {% if ts_sri %}integrity="{{ ts_sri|e('html_attr') }}" crossorigin="anonymous"{% endif %}
             charset="utf-8" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/error-logger.js') }}" defer></script>
 </head>
@@ -130,6 +138,9 @@
        aria-label="{{ 'app.skip_to_content'|trans|default('Skip to main content') }}">
         {{ 'app.skip_to_content'|trans|default('Skip to main content') }}
     </a>
+    {% if offline_mode_banner|default(false) %}
+        {% include 'partials/_offline_mode_banner.twig' only %}
+    {% endif %}
 
     {% set admin_layout_cfg = style_config|default(layout_config|default({})) %}
     {% set shell_layout_mode = active_shell_template.layout_mode
@@ -192,18 +203,7 @@
                     </div>
                     {% endif %}
                     <div id="ammonly-workspace-outlet" class="d-flex flex-column flex-grow-1 min-w-0">
-                    {% block workspace_breadcrumbs %}
-                        {% if has_configured_plugins() %}
-                            {% if count_position('breadcrumbs', 'wcag') > 0 %}
-                                {{ render_position('breadcrumbs', 'wcag') }}
-                            {% endif %}
-                        {% else %}
-                            {% include 'engine/partials/breadcrumbs.twig' with {
-                                'module': module|default(null),
-                                'view_type': view_type|default(view_mode|default('list'))
-                            } %}
-                        {% endif %}
-                    {% endblock %}
+                    {{ block('workspace_breadcrumbs') }}
                     {% if count_position('main-top or top', 'wcag') > 0 %}
                         {{ render_position('main-top', 'wcag') }}
                         {{ render_position('top', 'wcag') }}
@@ -272,6 +272,7 @@
 
     {# Dynamic Page Scripts (Calendar, Maps, DataGrid, Dashboard Widgets) #}
     {% block scripts %}{% endblock %}
+    {{ render_extension_js() }}
     {{ render_position('debug', 'wcag') }}
     {{ render_position_companions() }}
 </body>

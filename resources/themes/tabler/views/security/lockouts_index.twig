@@ -8,7 +8,7 @@
   @var int active_count Count of currently active lockouts.
   @var string current_url Base URL for this panel (/admin/security/lockouts or /user/security/lockouts).
 #}
-{% extends 'layouts/admin_main.twig' %}
+{% extends active_shell_template.twig_template|default('layouts/admin_main.twig') %}
 
 {% block title %}
     {{ 'security.page_title'|trans('security')|default('Account Lockouts & Adaptive Defense') }}
@@ -21,38 +21,18 @@
          data-module-name="security_lockouts"
          aria-labelledby="page-title-lockouts">
 
-    <div class="engine-breadcrumbs-bar d-flex align-items-center justify-content-between w-100">
-        <div class="d-flex align-items-center flex-wrap gap-2">
-            <nav aria-label="{{ 'breadcrumb'|trans('app')|default('Navigation') }}"
-                 class="d-inline-flex align-items-center">
-                <ol class="breadcrumb m-0 p-0 d-inline-flex align-items-center small gap-1">
-                    <li class="breadcrumb-item d-inline-flex align-items-center">
-                        <a href="{{ base_path|default('') }}/dashboard"
-                           class="text-secondary text-decoration-none d-inline-flex align-items-center gap-1"
-                           title="{{ 'home'|trans('app')|default('Home') }}">
-                            <i class="bi bi-house-door" aria-hidden="true"></i>
-                            <span class="visually-hidden">{{ 'home'|trans('app')|default('Home') }}</span>
-                        </a>
-                    </li>
-                    <li class="breadcrumb-item d-inline-flex align-items-center">
-                        <span class="text-secondary">
-                            {{ 'security.security'|trans('security')|default('Security') }}
-                        </span>
-                    </li>
-                    <li class="breadcrumb-item active d-inline-flex align-items-center fw-semibold text-body"
-                        aria-current="page">
-                        <i class="bi bi-shield-slash me-1 text-danger" aria-hidden="true"></i>
-                        <span id="page-title-lockouts">
-                            {{ 'security.account_lockouts'|trans('security')|default('Account Lockouts') }}
-                        </span>
-                    </li>
-                </ol>
-            </nav>
-        </div>
-
-        <div class="d-flex align-items-center gap-2">
-            {% set is_control_plane = is_control_plane_tier
-                |default('control_plane' in (active_tier_capabilities|default([]))) %}
+    {% set is_control_plane = is_control_plane_tier
+        |default('control_plane' in (active_tier_capabilities|default([]))) %}
+    {% embed 'engine/components/workspace_breadcrumbs.twig' with {
+        title: 'security.account_lockouts'|trans('security')|default('Account Lockouts'),
+        title_id: 'page-title-lockouts',
+        icon: 'bi-shield-slash',
+        icon_class: 'text-danger',
+        section_label: 'security.security'|trans('security')|default('Security'),
+        base_path: base_path|default(''),
+        is_control_plane: is_control_plane
+    } only %}
+        {% block actions %}
             {% if is_control_plane %}
             <a href="{{ base_path|default('') }}/settings/parameters"
                class="btn btn-sm btn-outline-secondary">
@@ -60,8 +40,8 @@
                 {{ 'security.configure_parameters'|trans('security')|default('Configure Parameters') }}
             </a>
             {% endif %}
-        </div>
-    </div>
+        {% endblock %}
+    {% endembed %}
 
     <div class="row row-cards mb-4">
         <div class="col-sm-6 col-lg-3">

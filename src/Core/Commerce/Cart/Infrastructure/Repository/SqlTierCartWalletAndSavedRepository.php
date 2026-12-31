@@ -9,6 +9,7 @@ namespace App\Core\Commerce\Cart\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Content\Settings\Application\Service\CmsCurrencyService;
 use App\Core\Tier\Application\Service\ActiveTierContext;
 use App\Core\Commerce\Cart\Domain\Model\CartItem;
 use PDO;
@@ -46,7 +47,7 @@ final readonly class SqlTierCartWalletAndSavedRepository
         return is_array($row) ? $row : null;
     }
 
-    public function ensureWalletRow(int $userId): void
+    public function ensureWalletRow(int $userId, ?string $currency = null): void
     {
         $accountsTable = $this->accountsTable();
         $chk = $this->pdo->prepare("SELECT `id` FROM `{$accountsTable}` WHERE `user_id` = :u LIMIT 1");
@@ -54,11 +55,20 @@ final readonly class SqlTierCartWalletAndSavedRepository
         if ($chk->fetchColumn() !== false) {
             return;
         }
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $accountsTable);
         $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-        $sql = $driver === 'sqlite'
-            ? "INSERT OR IGNORE INTO `{$accountsTable}` (`user_id`) VALUES (:u)"
-            : "INSERT IGNORE INTO `{$accountsTable}` (`user_id`) VALUES (:u)";
-        $this->pdo->prepare($sql)->execute([':u' => $userId]);
+        $ignore = $driver === 'sqlite' ? 'INSERT OR IGNORE' : 'INSERT IGNORE';
+        if (isset($cols['currency'])) {
+            $cur = ($currency !== null && trim($currency) !== '')
+                ? strtoupper(trim($currency))
+                : (new CmsCurrencyService($this->pdo))->resolveBaseCurrencyCode();
+            $this->pdo->prepare("{$ignore} INTO `{$accountsTable}` (`user_id`, `currency`) VALUES (:u, :cur)")
+                ->execute([':u' => $userId, ':cur' => $cur]);
+
+            return;
+        }
+        $this->pdo->prepare("{$ignore} INTO `{$accountsTable}` (`user_id`) VALUES (:u)")
+            ->execute([':u' => $userId]);
     }
 
     public function insertLedgerAndCreditBalance(

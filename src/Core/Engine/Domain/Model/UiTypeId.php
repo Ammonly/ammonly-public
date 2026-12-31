@@ -9,7 +9,7 @@ namespace App\Core\Engine\Domain\Model;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 /**
- * Canonical integer-backed catalog of all 54 system UITypes (`1001..9001`).
+ * Canonical integer-backed catalog of all 55 system UITypes (`1001..9001`).
  *
  * Centralizes UIType numeric identifiers, canonical snake_case slugs, default SQL column types,
  * and pure domain classification predicates so engine, validator, OpenAPI, AI schema, and module
@@ -59,6 +59,7 @@ enum UiTypeId: int
     case Tags = 6013;
     case BusinessHoursSchedule = 6014;
     case MultiSelect = 6015;
+    case CountryPicker = 6016;
 
     case EntityReference = 7001;
     case Autocomplete = 7002;
@@ -118,6 +119,7 @@ enum UiTypeId: int
         self::Tags->value                   => 'tags',
         self::BusinessHoursSchedule->value  => 'business_hours_schedule',
         self::MultiSelect->value            => 'multi_select',
+        self::CountryPicker->value          => 'country_picker',
         self::EntityReference->value        => 'entity_reference',
         self::Autocomplete->value           => 'autocomplete',
         self::ModuleReference->value        => 'module_reference',
@@ -165,6 +167,7 @@ enum UiTypeId: int
         'record_status' => 6010,
         'domains_input' => 6011,
         'avatar_photo_picker' => 6012,
+        'country' => 6016, 'iso_country' => 6016,
         'entity_relation' => 7001, 'reference' => 7001, 'relation' => 7001, 'relation_select' => 7001,
         'lookup' => 7002,
         'module_relation' => 7003,
@@ -205,7 +208,7 @@ enum UiTypeId: int
             self::EmailInput, self::RelationPolymorphic => 'VARCHAR(128)',
             self::IpAddress => 'VARCHAR(45)',
             self::Autonumber, self::PhoneInput, self::SingleSelect,
-            self::IconPicker, self::FieldSortSelector, self::Timezone => 'VARCHAR(64)',
+            self::IconPicker, self::FieldSortSelector, self::Timezone, self::CountryPicker => 'VARCHAR(64)',
             self::VirtualComposite, self::QrCode, self::VirtualRelationOmnibox => 'VARCHAR(500)',
             self::EditorFullscreen => 'MEDIUMTEXT',
             self::IntegerNumber => 'INT',

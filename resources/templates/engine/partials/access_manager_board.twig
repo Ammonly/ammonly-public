@@ -103,8 +103,21 @@
             </select>
         </div>
 
-        {# Header Actions (Details, Recompile & Refresh) #}
+        {# Header Actions (Details, Studio Fields Drawer, Recompile & Refresh) #}
         <div class="d-flex align-items-center gap-1">
+            {% if is_rec_view and not (studio_show_fields_column|default(false)) %}
+                {% set fld_drw_lbl = 'Record Fields'|trans('app')|default('Record Fields') %}
+                <button type="button"
+                        class="btn btn-sm btn-outline-secondary hstack gap-1 shadow-none"
+                        id="btn-studio-fields-drawer-access-{{ bound_access_id }}"
+                        data-bs-toggle="offcanvas"
+                        data-bs-target="#studio-fields-drawer-access-{{ bound_access_id }}"
+                        title="{{ fld_drw_lbl|e('html_attr') }}"
+                        aria-label="{{ fld_drw_lbl|e('html_attr') }}">
+                    <i class="bi bi-card-list" aria-hidden="true"></i>
+                    <span class="d-none d-lg-inline">{{ fld_drw_lbl }}</span>
+                </button>
+            {% endif %}
             {% if not is_rec_view %}
             <a href="{{ contextual_route|e('html_attr') }}"
                id="btn-access-open-record"
@@ -251,6 +264,27 @@
         </div>
     </div>
 </article>
+
+{% if is_rec_view %}
+    {% include 'engine/components/studio_fields_drawer.twig' with {
+        drawer_id: 'studio-fields-drawer-access-' ~ bound_access_id,
+        module: module,
+        record: bound_access_row,
+        record_id: bound_access_id,
+        record_title: bound_access_name,
+        fields: fields|default([]),
+        sections: sections|default([]),
+        field_prefs: record_field_prefs|default({}),
+        module_options: module_options|default({}),
+        user_options: user_options|default({}),
+        current_user_id: current_user_id|default(null),
+        return_url: return_url|default(null),
+        current_base: current_base,
+        current_level: current_level|default(''),
+        active_record_view_slug: active_record_view_slug|default('configuration'),
+        show_fields_column: studio_show_fields_column|default(false)
+    } only %}
+{% endif %}
 
 <div class="modal fade" id="accessRulesModal" tabindex="-1"
      aria-labelledby="rulesModalTitle" aria-hidden="true">

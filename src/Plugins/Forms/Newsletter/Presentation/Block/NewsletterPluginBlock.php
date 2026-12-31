@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Layout\Presentation\Block\AbstractConfigurablePluginBlock;
 use App\Core\Security\Captcha\PowChallengeService;
 use App\Core\Content\Forms\Domain\Service\CampaignPublicNameListParser;
+use App\Core\Content\Forms\Domain\Service\NewsletterPluginConsentSpecParser;
 use App\Core\Content\Forms\Domain\Service\NewsletterPluginFieldSpecParser;
 use App\Core\Content\Settings\Application\Service\CmsConfigService;
 use App\Core\Content\Settings\Presentation\Block\CmsBlockSupport;
@@ -96,7 +97,10 @@ final readonly class NewsletterPluginBlock extends AbstractConfigurablePluginBlo
     {
         $locale = CmsBlockSupport::locale($options);
         $base = CmsBlockSupport::shopBase($options);
-        $campaigns = $this->resolveCampaignNames($options);
+        $consentSpecs = NewsletterPluginConsentSpecParser::parse($options['consents'] ?? null);
+        $campaigns = $consentSpecs !== []
+            ? array_column($consentSpecs, 'campaign')
+            : $this->resolveCampaignNames($options);
         $primaryCampaign = $campaigns[0];
         $containerId = preg_replace(
             '/[^A-Za-z0-9_\-]/',
@@ -106,7 +110,12 @@ final readonly class NewsletterPluginBlock extends AbstractConfigurablePluginBlo
         $showLastName = $variant !== 'compact'
             && (!array_key_exists('show_last_name', $options) || (bool) $options['show_last_name']);
         $formFields = $this->resolveFormFields($options, $variant, $showLastName);
-        $campaignLabels = $this->resolveCampaignLabels($campaigns, $options, $locale);
+        [$campaignLabels, $campaignPurposes, $campaignRequired] = $this->resolveConsentDisplayMaps(
+            $campaigns,
+            $consentSpecs,
+            $options,
+            $locale,
+        );
         $nonEmailFields = $this->buildNonEmailFieldPayloads($formFields);
 
         $rawAction = trim((string) ($options['action_url'] ?? ($base . '/newsletter/subscribe')));
@@ -118,6 +127,8 @@ final readonly class NewsletterPluginBlock extends AbstractConfigurablePluginBlo
                 'container_id'      => $containerId,
                 'campaigns'         => $campaigns,
                 'campaign_labels'   => $campaignLabels,
+                'campaign_purposes' => $campaignPurposes,
+                'campaign_required' => $campaignRequired,
                 'single_campaign'   => count($campaigns) === 1,
                 'category_code'     => $primaryCampaign,
                 'category_label'    => $campaignLabels[$primaryCampaign] ?? $primaryCampaign,
@@ -245,6 +256,43 @@ final readonly class NewsletterPluginBlock extends AbstractConfigurablePluginBlo
         }
 
         return NewsletterPluginFieldSpecParser::defaultFields($showLastName);
+    }
+
+    /**
+     * @param list<string>                                                                             $campaigns
+     * @param list<array{campaign: string, purpose: string, consent_text: string, required: bool}>     $consentSpecs
+     * @param array<string, mixed>                                                                     $options
+     * @return array{0: array<string, string>, 1: array<string, string>, 2: array<string, bool>}
+     */
+    private function resolveConsentDisplayMaps(
+        array $campaigns,
+        array $consentSpecs,
+        array $options,
+        string $locale,
+    ): array {
+        if ($consentSpecs === []) {
+            $labels = $this->resolveCampaignLabels($campaigns, $options, $locale);
+            $req = count($campaigns) === 1 ? [$campaigns[0] => true] : [];
+
+            return [$labels, [], $req];
+        }
+
+        $labels = [];
+        $purposes = [];
+        $required = [];
+        $isSingle = count($consentSpecs) === 1;
+        foreach ($consentSpecs as $spec) {
+            $cmp = $spec['campaign'];
+            $labels[$cmp] = $spec['consent_text'] !== ''
+                ? $spec['consent_text']
+                : $this->translateCampaignLabel($cmp, $isSingle, $locale);
+            if ($spec['purpose'] !== '') {
+                $purposes[$cmp] = $spec['purpose'];
+            }
+            $required[$cmp] = $isSingle || $spec['required'];
+        }
+
+        return [$labels, $purposes, $required];
     }
 
     /**

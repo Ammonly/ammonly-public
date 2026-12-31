@@ -261,8 +261,20 @@
         });
     }
 
+    const mapTuples = (list, fn) => (Array.isArray(list) ? list.map((x) => (Array.isArray(x) ? fn(x) : x)) : null);
+    function normalizeParsedSettings(p) {
+        if (!p || typeof p !== "object") return {};
+        p.status_field = p.status_field || p.sf || "";
+        p.available_columns = p.available_columns || mapTuples(p.c, (x) => ({ key: x[0], label: x[1] ?? x[0] })) || [];
+        p.statuses = p.statuses || mapTuples(p.s, (x) => ({ value: x[0], label: x[1] ?? x[0] })) || [];
+        p.filters = p.filters
+            || mapTuples(p.f, (x) => ({ id: x[0], label: x[1], visible_fields: x[2] || [] })) || [];
+        return p;
+    }
     function parseSettingsAttr(raw) {
-        try { return JSON.parse(raw || "{}"); } catch (err) { globalThis.AmmonlyDebug?.(err); return {}; }
+        try { return normalizeParsedSettings(JSON.parse(raw || "{}")); } catch (err) {
+            globalThis.AmmonlyDebug?.(err); return {};
+        }
     }
 
     function openBlockSettingsModal(btn) {

@@ -82,12 +82,13 @@
         modalEl.classList?.remove("show");
     }
     async function sendPreferenceRequest(drawer, url, options, okMsgKey, errMsgKey) {
-        if (!globalThis.AmmonlyApiClient?.raw) return false;
+        if (!globalThis.AmmonlyApiClient?.raw) return null;
         const res = await globalThis.AmmonlyApiClient.raw(url, options);
-        if (!res.ok) { notify(__t(errMsgKey), "danger"); return false; }
+        if (!res.ok) { notify(__t(errMsgKey), "danger"); return null; }
+        const json = await res.json?.().catch?.(() => ({})) ?? {};
         closeCustomizerModal(drawer);
         notify(__t(okMsgKey), "success");
-        return true;
+        return json?.data || {};
     }
 
     function setRowHighlight(row, active) {
@@ -250,7 +251,8 @@
 
     function collectFieldsPayload(drawer) {
         const role = (r) => drawer.querySelector?.(`[data-fld-cust-role="${r}"]`);
-        const hideHdrEl = role("hide-header-duplicates"), visibleFields = [], highlightedFields = [];
+        const hideHdrEl = role("hide-header-duplicates"), showColEl = role("show-fields-column");
+        const visibleFields = [], highlightedFields = [];
         (drawer.querySelectorAll?.(".js-fld-cust-row") || []).forEach((row) => {
             const key = (row.dataset?.fieldKey || "").trim();
             if (!key) return;
@@ -259,12 +261,14 @@
             if (Boolean(vis?.checked) || row.dataset?.isMandatory === "1" || isHl) visibleFields.push(key);
             if (isHl) highlightedFields.push(key);
         });
-        return {
+        const out = {
             fields_display_mode: role("display-mode")?.value || "tabs_icons",
             hide_empty_fields: Boolean(role("hide-empty")?.checked),
             hide_header_duplicates: hideHdrEl ? Boolean(hideHdrEl.checked) : true,
             visible_fields: visibleFields, highlighted_fields: highlightedFields,
         };
+        if (showColEl) out.show_fields_column = Boolean(showColEl.checked);
+        return out;
     }
 
     function mountFieldsDrawer(drawer) {
@@ -321,33 +325,49 @@
             }
         });
 
-        const mod = encodeURIComponent(drawer.dataset?.module || "");
-        const slug = encodeURIComponent(drawer.dataset?.viewSlug || "summary_360");
+        const rawMod = drawer.dataset?.module || "", mod = encodeURIComponent(rawMod);
+        const rawSlug = drawer.dataset?.viewSlug || "summary_360", slug = encodeURIComponent(rawSlug);
         const ctxMode = drawer.dataset?.viewContext || "detail";
+        const isModDef = drawer.dataset?.configScope === "module_default";
         const tier = resolveScopedTier(drawer), tierOpt = tier ? { tier } : {};
+        const modDefUrl = prefixPath(
+            `/api/v1/system/modules/${encodeURIComponent(tier || "panel")}/${mod}/view-defaults`, drawer
+        );
         const endpoint = prefixPath(`/api/v1/engine/${mod}/record-views/${slug}/preferences`, drawer);
         drawer.querySelector?.('[data-fld-cust-role="save"]')?.addEventListener("click", async () => {
             if (!mod) return;
             const payload = collectFieldsPayload(drawer);
-            const ok = await sendPreferenceRequest(drawer, endpoint, {
-                method: "PUT", headers: jsonReqHeaders(), ...tierOpt, body: JSON.stringify(payload),
+            const url = isModDef ? modDefUrl : endpoint;
+            const body = isModDef ? { scope: "surface", view_slug: rawSlug, preferences: payload } : payload;
+            const data = await sendPreferenceRequest(drawer, url, {
+                method: "PUT", headers: jsonReqHeaders(), ...(isModDef ? {} : tierOpt), body: JSON.stringify(body),
             }, "r360_fields_saved", "r360_fields_save_error");
-            if (!ok) return;
-            const liveApplied = ctxMode === "create"
+            if (!data) return;
+            const liveApplied = !isModDef && ctxMode === "create"
                 && applyLiveFormChanges(drawer, { ...payload, has_explicit_visible_fields: true });
             if (!liveApplied) refreshSurface();
         });
         drawer.querySelector?.('[data-fld-cust-role="reset"]')?.addEventListener("click", async () => {
             if (!mod) return;
-            const ok = await sendPreferenceRequest(drawer, `${endpoint}?scope=fields`, {
-                method: "DELETE", headers: delReqHeaders(), ...tierOpt,
-            }, "r360_fields_reset", "r360_fields_save_error");
-            if (!ok) return;
-            if (ctxMode === "create") {
+            const reqOpt = isModDef
+                ? {
+                    method: "PUT", headers: jsonReqHeaders(),
+                    body: JSON.stringify({ scope: "surface", view_slug: rawSlug, reset_scope: true }),
+                }
+                : { method: "DELETE", headers: delReqHeaders(), ...tierOpt };
+            const data = await sendPreferenceRequest(
+                drawer, isModDef ? modDefUrl : `${endpoint}?scope=fields`, reqOpt,
+                "r360_fields_reset", "r360_fields_save_error"
+            );
+            if (!data) return;
+            if (!isModDef && ctxMode === "create") {
+                const md = data.module_defaults || {};
                 resetDrawerDomState(drawer);
                 applyLiveFormChanges(drawer, {
-                    fields_display_mode: "tabs_icons", visible_fields: [],
-                    has_explicit_visible_fields: false, highlighted_fields: [],
+                    fields_display_mode: md.fields_display_mode || "tabs_icons",
+                    visible_fields: md.visible_fields || [],
+                    has_explicit_visible_fields: Boolean(md.has_explicit_visible_fields),
+                    highlighted_fields: md.highlighted_fields || [],
                 });
             } else refreshSurface();
         });

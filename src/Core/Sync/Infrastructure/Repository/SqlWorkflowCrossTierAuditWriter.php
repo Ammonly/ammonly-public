@@ -75,35 +75,58 @@ final readonly class SqlWorkflowCrossTierAuditWriter
             }
         }
 
-        if ($this->schema->tableExists(AppTier::panel()->moduleTable('sync_monitor'))) {
-            $shortHash = substr($hash, 0, 8);
-            $uuid = sprintf('wf-%d-%s-%s-%d-%d-%s', $workflowId, $tTier, $sMod, $sId, $tId, $shortHash);
-            $summary = json_encode([
-                'workflow_id' => $workflowId, 'declarative_rule' => $ruleExpression, 'delta' => $shortHash,
-            ]);
-            try {
-                $upsertCallback(
-                    AppTier::panel()->moduleTable('sync_monitor'),
-                    $this->schema->getColumns(AppTier::panel()->moduleTable('sync_monitor')),
-                    [
-                        'event_uuid' => $uuid, 'trace_id' => $uuid, 'profile_id' => $workflowId,
-                        'source_tier' => $sTier, 'source_module' => $sMod, 'module_name' => $sMod,
-                        'source_record_id' => $sId, 'target_tier' => $tTier, 'target_module' => $tMod,
-                        'target_record_id' => $tId, 'direction' => "{$sTier}_to_{$tTier}",
-                        'operation' => 'workflow_sync', 'http_method' => 'WORKFLOW',
-                        'endpoint_url' => "/workflows/{$workflowId}/{$sMod}", 'http_status' => 200,
-                        'status' => 'success', 'duration_ms' => 1,
-                        'payload_summary' => $summary, 'diff_summary' => $summary,
-                        'owner' => 1, 'created_by' => 1, 'special_access' => 1,
-                    ],
-                    null
-                );
-            } catch (Exception $e) {
-                if (!str_contains(strtolower($e->getMessage()), 'duplicate')
-                    && !str_contains(strtolower($e->getMessage()), 'unique')
-                ) {
-                    error_log('[SqlWorkflowCrossTierAuditWriter] Audit log notice: ' . $e->getMessage());
-                }
+        $shortHash = substr($hash, 0, 8);
+        $uuid = sprintf('wf-%d-%s-%s-%d-%d-%s', $workflowId, $tTier, $sMod, $sId, $tId, $shortHash);
+        $summary = json_encode([
+            'workflow_id' => $workflowId, 'declarative_rule' => $ruleExpression, 'delta' => $shortHash,
+        ]);
+        $rowPayload = [
+            'event_uuid' => $uuid, 'trace_id' => $uuid, 'profile_id' => $workflowId,
+            'source_tier' => $sTier, 'source_module' => $sMod, 'module_name' => $sMod,
+            'source_record_id' => $sId, 'target_tier' => $tTier, 'target_module' => $tMod,
+            'target_record_id' => $tId, 'direction' => "{$sTier}_to_{$tTier}",
+            'operation' => 'workflow_sync', 'http_method' => 'WORKFLOW',
+            'endpoint_url' => "/workflows/{$workflowId}/{$sMod}", 'http_status' => 200,
+            'status' => 'success', 'duration_ms' => 1,
+            'payload_summary' => $summary, 'diff_summary' => $summary,
+            'owner' => 1, 'created_by' => 1, 'special_access' => 1,
+        ];
+        foreach ($this->resolveExistingMonitorTables($sTier, $tTier) as $monitorTable) {
+            $this->upsertMonitorAuditRow($monitorTable, $rowPayload, $upsertCallback);
+        }
+    }
+
+    /** @return list<string> */
+    private function resolveExistingMonitorTables(string $sourceTier, string $targetTier): array
+    {
+        $tables = [];
+        $candidates = [
+            AppTier::panel(),
+            AppTier::tryFromProfile($sourceTier),
+            AppTier::tryFromProfile($targetTier),
+        ];
+        foreach ($candidates as $tier) {
+            $table = $tier?->moduleTable('sync_monitor');
+            if ($table !== null && !in_array($table, $tables, true) && $this->schema->tableExists($table)) {
+                $tables[] = $table;
+            }
+        }
+
+        return $tables;
+    }
+
+    /**
+     * @param array<string, mixed>                                           $rowPayload
+     * @param callable(string, list<string>, array<string, mixed>, ?int): int $upsertCallback
+     */
+    private function upsertMonitorAuditRow(string $monitorTable, array $rowPayload, callable $upsertCallback): void
+    {
+        try {
+            $upsertCallback($monitorTable, $this->schema->getColumns($monitorTable), $rowPayload, null);
+        } catch (Exception $e) {
+            $low = strtolower($e->getMessage());
+            if (!str_contains($low, 'duplicate') && !str_contains($low, 'unique')) {
+                error_log('[SqlWorkflowCrossTierAuditWriter] Audit log notice: ' . $e->getMessage());
             }
         }
     }

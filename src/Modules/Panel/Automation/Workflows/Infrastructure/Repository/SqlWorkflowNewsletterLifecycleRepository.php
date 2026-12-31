@@ -58,7 +58,7 @@ final readonly class SqlWorkflowNewsletterLifecycleRepository
             '`requested_action`', '`error_reason`', '`language_code`', '`source`',
             '`raw_contact_payload_json`', '`created_by`', '`owner`',
         ];
-        foreach (['email', 'first_name', 'last_name'] as $identityCol) {
+        foreach (['email', 'first_name', 'last_name', 'consents_json', 'consent_version'] as $identityCol) {
             if (isset($nwlCols[$identityCol])) {
                 $selectList[] = "`{$identityCol}`";
             }
@@ -149,15 +149,22 @@ final readonly class SqlWorkflowNewsletterLifecycleRepository
         if ($this->pdo === null || ($campaignId <= 0 && $publicName === '')) {
             return null;
         }
-        $qCamp = SqlIdentifierValidator::quote($this->crmPrefix . 'mod_campaigns_records');
+        $campTable = $this->crmPrefix . 'mod_campaigns_records';
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $campTable);
+        $select = ['`id`', '`name`', '`public_name`', '`campaign_status`', '`campaign_category`'];
+        $consentChecks = ["`campaign_category` = 'newsletter'"];
+        foreach (['processing_purpose', 'consent_text'] as $optCol) {
+            if (isset($cols[$optCol])) {
+                $select[] = "`{$optCol}`";
+                $consentChecks[] = "(`{$optCol}` IS NOT NULL AND TRIM(`{$optCol}`) != '')";
+            }
+        }
+        $qCamp = SqlIdentifierValidator::quote($campTable);
         $whereCol = $campaignId > 0 ? '`id` = :val' : 'LOWER(`public_name`) = LOWER(:val)';
+        $consentWhere = '(' . implode(' OR ', $consentChecks) . ')';
         $stmt = $this->pdo->prepare(
-            "SELECT `id`, `name`, `public_name`, `campaign_status`
-             FROM {$qCamp}
-             WHERE {$whereCol}
-               AND `special_access` = 1
-               AND `campaign_category` = 'newsletter'
-             LIMIT 1"
+            'SELECT ' . implode(', ', $select)
+            . " FROM {$qCamp} WHERE {$whereCol} AND `special_access` = 1 AND {$consentWhere} LIMIT 1"
         );
         $stmt->execute([':val' => $campaignId > 0 ? $campaignId : $publicName]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -209,6 +216,17 @@ final readonly class SqlWorkflowNewsletterLifecycleRepository
             ? "INSERT OR IGNORE INTO {$qPivot} (`campaign_id`, `contact_id`) VALUES (:cmp, :cnt)"
             : "INSERT IGNORE INTO {$qPivot} (`campaign_id`, `contact_id`) VALUES (:cmp, :cnt)";
         $this->pdo->prepare($sql)->execute([':cmp' => $campaignId, ':cnt' => $contactId]);
+    }
+
+    public function deleteCampaignContactMmLink(int $campaignId, int $contactId): void
+    {
+        if ($this->pdo === null || $campaignId <= 0 || $contactId <= 0) {
+            return;
+        }
+        $qPivot = SqlIdentifierValidator::quote($this->crmPrefix . 'rel_campaigns_contacts_records');
+        $this->pdo->prepare(
+            "DELETE FROM {$qPivot} WHERE `campaign_id` = :cmp AND `contact_id` = :cnt"
+        )->execute([':cmp' => $campaignId, ':cnt' => $contactId]);
     }
 
     /** @param array<string, mixed> $columns */

@@ -7,9 +7,9 @@
                be selected manually, but users can execute quick transitions (complete, cancel, postpone).
 #}
 {% set raw_cal_key = field.fieldKey ~ '_raw' %}
-{% set cur_status = record[raw_cal_key]|default(
+{% set cur_status = (record[raw_cal_key]|default(
     record[field.fieldKey]|default(record.status_raw|default(record.status|default('planned')))
-) %}
+))|ui_scalar('planned') %}
 {% set event_id = record.id|default(record_id|default(0)) %}
 
 {% set status_configs = {

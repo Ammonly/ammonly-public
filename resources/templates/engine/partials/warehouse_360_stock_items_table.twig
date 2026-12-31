@@ -1,0 +1,131 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/warehouse_360_stock_items_table.twig
+  @description Server-rendered HTMX table of products, services, and digital items held in a warehouse.
+  @var int    warehouse_id  Warehouse primary key.
+  @var array  stock_data    Paginated result from `WarehouseStockQueryService::getWarehouseCatalogItems()`.
+  @var string base_path     Active tier base path.
+#}
+{% set items = stock_data.items|default([]) %}
+{% set total_cnt = stock_data.total_count|default(0) %}
+{% set cur_page = stock_data.page|default(1) %}
+{% set total_pages = stock_data.total_pages|default(1) %}
+{% set items_url = base_path|default('') ~ '/htmx/logistics/warehouses/' ~ (warehouse_id|e('url')) ~ '/stock-items' %}
+{% set form_sel = '#wh-360-stock-filter-' ~ warehouse_id %}
+{% set zone_sel = '#wh-360-stock-zone-' ~ warehouse_id %}
+
+{% if items is empty %}
+    <div class="border border-secondary-subtle rounded p-4 text-center text-body-secondary small bg-body-tertiary">
+        <i class="bi bi-inbox fs-3 d-block mb-1" aria-hidden="true"></i>
+        {{ 'No assortment with recorded stock movements on this warehouse.'
+            |trans('logistics')|default('No assortment with recorded stock movements on this warehouse.') }}
+    </div>
+{% else %}
+    <div class="border border-secondary-subtle rounded overflow-hidden">
+        <div class="table-responsive">
+            <table class="table table-sm table-vcenter table-hover m-0">
+                <thead>
+                    <tr>
+                        <th class="text-body-secondary extra-small">
+                            {{ 'Assortment'|trans('logistics')|default('Assortment') }}
+                        </th>
+                        <th class="text-body-secondary extra-small text-center">
+                            {{ 'Type'|trans('logistics')|default('Type') }}
+                        </th>
+                        <th class="text-body-secondary extra-small text-end">
+                            {{ 'Accepted'|trans('logistics')|default('Accepted') }}
+                        </th>
+                        <th class="text-body-secondary extra-small text-end">
+                            {{ 'Reserved'|trans('logistics')|default('Reserved') }}
+                        </th>
+                        <th class="text-body-secondary extra-small text-end">
+                            {{ 'Current Stock'|trans('logistics')|default('Current Stock') }}
+                        </th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in items %}
+                        {% set itype = row.item_type|default('product') %}
+                        {% set qty = row.stock_quantity|default(0) %}
+                        {% set min_lvl = row.min_stock_level|default(0) %}
+                        {% set href = base_path|default('') ~ (row.item_url|default('/products/' ~ row.item_id)) %}
+                        {% set type_badge = itype == 'service'
+                            ? ['Services', 'bg-info-subtle text-info-emphasis', 'bi bi-tools']
+                            : (itype == 'digital'
+                                ? ['Digitals', 'bg-primary-subtle text-primary-emphasis', 'bi bi-cloud-check']
+                                : ['Products', 'bg-secondary-subtle text-secondary-emphasis', 'bi bi-box-seam']) %}
+                        {% set qty_cls = qty <= 0
+                            ? 'bg-danger-subtle text-danger-emphasis'
+                            : (min_lvl > 0 and qty < min_lvl
+                                ? 'bg-warning-subtle text-warning-emphasis'
+                                : 'bg-success-subtle text-success-emphasis') %}
+                        <tr>
+                            <td class="min-w-0">
+                                <a href="{{ href|e('html_attr') }}"
+                                   class="fw-medium text-body text-decoration-none small d-block text-truncate">
+                                    {{ row.item_name }}
+                                </a>
+                                {% if row.sku|default('') != '' or row.item_number|default('') != '' %}
+                                    <div class="extra-small text-body-secondary font-monospace text-truncate">
+                                        {{ row.sku|default(row.item_number) }}
+                                    </div>
+                                {% endif %}
+                            </td>
+                            <td class="text-center">
+                                <span class="badge {{ type_badge[1] }} extra-small">
+                                    <i class="{{ type_badge[2] }} me-1" aria-hidden="true"></i>
+                                    {{ type_badge[0]|trans('logistics')|default(type_badge[0]) }}
+                                </span>
+                            </td>
+                            <td class="text-end font-monospace small tabular-nums">
+                                {{ row.accepted_net|default(0)|user_number(2) }}
+                            </td>
+                            <td class="text-end font-monospace small tabular-nums text-body-secondary">
+                                {{ row.reserved_net|default(0)|user_number(2) }}
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <span class="badge {{ qty_cls }} font-monospace tabular-nums">
+                                    {{ qty|user_number(2) }} {{ row.unit|default('pcs') }}
+                                </span>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="bg-body-tertiary px-3 py-2 border-top border-secondary-subtle d-flex align-items-center
+                    justify-content-between extra-small text-body-secondary">
+            <span class="tabular-nums">
+                {{ 'Total items'|trans('logistics')|default('Total items') }}:
+                <strong class="text-body">{{ total_cnt }}</strong>
+            </span>
+            {% if total_pages > 1 %}
+                <div class="hstack gap-1">
+                    {% if cur_page > 1 %}
+                        <button type="button"
+                                class="btn btn-xs btn-outline-secondary"
+                                hx-get="{{ items_url|e('html_attr') }}"
+                                hx-target="{{ zone_sel|e('html_attr') }}"
+                                hx-include="{{ form_sel|e('html_attr') }}"
+                                hx-vals='{{ {"page": cur_page - 1}|json_encode(15)|e('html_attr') }}'>
+                            &laquo; {{ 'Previous'|trans('app')|default('Previous') }}
+                        </button>
+                    {% endif %}
+                    <span class="px-2 tabular-nums">{{ cur_page }} / {{ total_pages }}</span>
+                    {% if cur_page < total_pages %}
+                        <button type="button"
+                                class="btn btn-xs btn-outline-secondary"
+                                hx-get="{{ items_url|e('html_attr') }}"
+                                hx-target="{{ zone_sel|e('html_attr') }}"
+                                hx-include="{{ form_sel|e('html_attr') }}"
+                                hx-vals='{{ {"page": cur_page + 1}|json_encode(15)|e('html_attr') }}'>
+                            {{ 'Next'|trans('app')|default('Next') }} &raquo;
+                        </button>
+                    {% endif %}
+                </div>
+            {% endif %}
+        </div>
+    </div>
+{% endif %}

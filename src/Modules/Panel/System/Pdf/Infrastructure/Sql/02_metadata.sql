@@ -60,6 +60,7 @@ INSERT INTO `t1_core_picklist_value_records`
  `created_by`, `owner`)
 VALUES
 (700, 140, 'record', 'Record', 10, 'primary', 'bi bi-file-earmark-text', 1, 1, 1, 1),
+(702, 140, 'record_only', 'Record Only', 15, 'teal', 'bi bi-person-badge', 0, 1, 1, 1),
 (701, 140, 'list', 'Aggregation / List', 20, 'info', 'bi bi-table', 0, 1, 1, 1),
 (710, 141, 'A4', 'A4', 10, 'secondary', 'bi bi-file-earmark', 1, 1, 1, 1),
 (711, 141, 'A3', 'A3', 20, 'secondary', 'bi bi-file-earmark', 0, 1, 1, 1),

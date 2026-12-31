@@ -51,6 +51,10 @@
 
     function syncRecurrenceWidget(widget) {
         if (!widget) return;
+        if (widget.querySelector(".engine-recurrence-rrule-input") && root.AmmonlyRecurrenceRruleEngine?.syncWidget) {
+            root.AmmonlyRecurrenceRruleEngine.syncWidget(widget);
+            return;
+        }
         const hiddenInp = widget.querySelector(".engine-recurrence-json");
         if (!hiddenInp) return;
 
@@ -211,7 +215,8 @@
             if (
                 e.target.classList.contains("engine-recurrence-preset-select") ||
                 e.target.classList.contains("engine-recurrence-end-radio") ||
-                e.target.classList.contains("engine-recurrence-day-check")
+                e.target.classList.contains("engine-recurrence-day-check") ||
+                e.target.classList.contains("js-recurrence-interval-input")
             ) {
                 if (e.target.classList.contains("engine-recurrence-day-check")) {
                     const label = e.target.closest(".engine-recurrence-day-label");
@@ -226,7 +231,8 @@
             if (!widget) return;
             if (
                 e.target.classList.contains("engine-recurrence-count-input") ||
-                e.target.classList.contains("engine-recurrence-until-input")
+                e.target.classList.contains("engine-recurrence-until-input") ||
+                e.target.classList.contains("js-recurrence-interval-input")
             ) {
                 syncRecurrenceWidget(widget);
             }

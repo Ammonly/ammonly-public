@@ -7,7 +7,8 @@
   @var array         record             The active record payload.
   @var bool          is_readonly_mode   Whether the field is in read-only mode.
 #}
-{% set current_icon = record[field.fieldKey]|default(field.defaultValue)|default('bi bi-box-seam') %}
+{% set current_icon = (record[field.fieldKey]|default(field.defaultValue)|default('bi bi-box-seam'))
+    |ui_scalar('bi bi-box-seam') %}
 <div class="input-group input-group-sm engine-icon-picker-group">
     <span class="input-group-text engine-icon-preview-addon"
           id="addon-icon-{{ field.fieldKey|e('html_attr') }}">

@@ -20,6 +20,13 @@ final readonly class SharingFieldPolicy
 {
     public const array GOVERNED_FIELDS = ['owner', 'co_owners', 'shared_with'];
 
+    /** @var list<string> Internal back-office modules never shared with external guest/portal emails by default. */
+    public const array INTERNAL_ONLY_MODULES = [
+        'warehouses', 'goods_receipts', 'goods_issues', 'internal_receipts',
+        'internal_issues', 'warehouse_returns', 'warehouse_transfers_out', 'warehouse_transfers_in',
+        'purchase_orders',
+    ];
+
     public function __construct(
         public int $tierId,
         public int $moduleId,
@@ -32,6 +39,7 @@ final readonly class SharingFieldPolicy
 
     public static function defaultForTier(int $tierId, string $moduleName, int $moduleId = 0): self
     {
+        $allowExternalEmails = !self::isInternalOnlyModule($moduleName);
         $tier = AppTier::tryFromTierId($tierId);
         if ($tier !== null && $tier->isControlPlane()) {
             return new self($tierId, $moduleId, $moduleName, true, true, false);
@@ -41,10 +49,15 @@ final readonly class SharingFieldPolicy
             || $tier->hasCapability('company_isolation')
         );
         if ($isPublicOrCompanyScoped) {
-            return new self($tierId, $moduleId, $moduleName, true, false, true);
+            return new self($tierId, $moduleId, $moduleName, true, false, $allowExternalEmails);
         }
 
-        return new self($tierId, $moduleId, $moduleName, true, true, true);
+        return new self($tierId, $moduleId, $moduleName, true, true, $allowExternalEmails);
+    }
+
+    public static function isInternalOnlyModule(string $moduleName): bool
+    {
+        return in_array(strtolower(trim($moduleName)), self::INTERNAL_ONLY_MODULES, true);
     }
 
     public static function allEnabled(int $tierId, string $moduleName, int $moduleId = 0): self

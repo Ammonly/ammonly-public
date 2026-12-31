@@ -22,17 +22,12 @@ use App\Modules\Workspace\Desk\Emails\Domain\Service\SpecialFolderPathResolver;
 
 /**
  * Handles message state mutations: flag toggling, moving within or cross-mailbox, and deletion.
- *
- * @package App\Modules\Workspace\Desk\Emails\Application\Service\Message
  */
 final readonly class WebmailMessageMutationService
 {
     private const string MODULE_NAME = 'user_mailboxes';
     private const string FLAG_SEEN = '\\Seen';
 
-    /**
-     * WebmailMessageMutationService constructor.
-     */
     public function __construct(
         private WebmailConnectionManagerInterface $connectionManager,
         private WebmailMessageCacheManager $cacheManager,
@@ -194,12 +189,11 @@ final readonly class WebmailMessageMutationService
         }
     }
 
-    /**
-     * Permanently deletes all messages inside Trash or Spam folder.
-     */
+    /** Permanently deletes all messages inside Trash or Spam folder. */
     public function emptyFolder(int $mailboxId, int $userId, string $folder): int
     {
         $mailbox = $this->assertMailboxAccess($mailboxId, $userId);
+        $this->assertEmptyFolderAllowed($mailbox, $mailboxId, $userId, $folder);
         $driver  = $this->connectionManager->connectDriver($mailbox);
 
         try {
@@ -214,6 +208,25 @@ final readonly class WebmailMessageMutationService
             return count($uids);
         } finally {
             $driver->disconnect();
+        }
+    }
+
+    private function assertEmptyFolderAllowed(UserMailbox $mailbox, int $mailboxId, int $userId, string $folder): void
+    {
+        if (
+            $mailbox->isShared
+            && $mailbox->owner !== $userId
+            && !$this->coOwnerRepo->isCoOwner(self::MODULE_NAME, $mailboxId, $userId)
+        ) {
+            throw new WebmailMessageException('Only the mailbox owner or co-owner can empty shared mailbox folders.');
+        }
+
+        $trimmed = trim($folder);
+        $resolver = new SpecialFolderPathResolver();
+        $trash = $resolver->resolveTrash($mailbox);
+        $spam = $resolver->resolveSpam($mailbox);
+        if ($trimmed === '' || (strcasecmp($trimmed, $trash) !== 0 && strcasecmp($trimmed, $spam) !== 0)) {
+            throw new WebmailMessageException('Only Trash or Spam folders can be permanently emptied.');
         }
     }
 
@@ -258,12 +271,7 @@ final readonly class WebmailMessageMutationService
     /**
      * Moves messages across two different mailboxes for the authorized user.
      *
-     * @param int           $sourceMailboxId Source mailbox ID.
-     * @param int           $targetMailboxId Destination mailbox ID.
-     * @param int           $userId          Current authenticated user ID.
-     * @param string        $sourceFolder    Source folder path.
-     * @param string        $targetFolder    Destination folder path.
-     * @param array<string> $uids            Message UIDs to transfer.
+     * @param array<string> $uids
      */
     public function moveMessagesCrossMailbox(
         int $sourceMailboxId,

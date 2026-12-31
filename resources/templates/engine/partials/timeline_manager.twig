@@ -9,6 +9,9 @@
   @var int    tab_limit   Limit of events to fetch per page.
 #}
 {% import 'shared/macros/ui.twig' as ui %}
+{% do use_plugin_script('/assets/engine/timeline/timeline-feed.js') %}
+{% do use_plugin_script('/assets/engine/timeline/timeline-stepper.js') %}
+{% do use_plugin_script('/assets/engine/record-timeline.js') %}
 {% set field_labels_map = ((fields|default([]))|index_by('fieldKey'))|map(f =>
     (f.fieldKey|trans('field') is not empty and f.fieldKey|trans('field') != f.fieldKey)
         ? (f.fieldKey|trans('field'))

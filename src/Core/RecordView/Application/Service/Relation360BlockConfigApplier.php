@@ -46,11 +46,19 @@ final readonly class Relation360BlockConfigApplier
             'expanded' => $expanded, 'overflow' => $overflow, 'hide_empty' => $hideEmpty,
             'default_limit' => $defLim, 'base_limits' => $rawAllowed !== [] ? $rawAllowed : [3, 5, 10, 15, 25],
         ];
+        $targetMods = [];
+        foreach ($blocks as $rel) {
+            $tMod = strtolower(trim((string) ($rel['target_module'] ?? '')));
+            if ($tMod !== '') {
+                $targetMods[] = $tMod;
+            }
+        }
+        $metaMap = $this->metaRepo->preloadForTargetModules($pdo, $prefix, $targetMods, $context, $guard);
         $enriched = [];
         foreach ($blocks as $rel) {
             $tMod = strtolower(trim((string) ($rel['target_module'] ?? '')));
             if ($tMod !== '') {
-                $meta = $this->metaRepo->loadForTargetModule($pdo, $prefix, $tMod, $context, $guard);
+                $meta = $metaMap[$tMod] ?? $this->metaRepo->loadForTargetModule($pdo, $prefix, $tMod, $context, $guard);
                 $rawCfg = is_array($blockCfgs[$tMod] ?? null) ? $blockCfgs[$tMod] : [];
                 $enriched[] = $this->enrichSingleBlock($rel, $tMod, $meta, $rawCfg, $ctx);
             }
@@ -108,8 +116,10 @@ final readonly class Relation360BlockConfigApplier
             $rel['total_count'] = count($matched);
         }
 
+        $isExpanded = in_array('relation:' . $tMod, $ctx['expanded'], true);
+        $railSliceMax = $isExpanded ? max(8, $limit) : max(6, $limit);
         $projection = $this->cellProjector->projectRowsAndColumns(
-            array_slice($matched, 0, 100), $effectiveCols, $statusField, $colMetaMap, $explicitCols !== []
+            array_slice($matched, 0, $railSliceMax), $effectiveCols, $statusField, $colMetaMap, $explicitCols !== []
         );
         $projectedAll = $projection['rows'];
         $activeCfg = [
@@ -121,11 +131,6 @@ final readonly class Relation360BlockConfigApplier
             'sort_by'       => $sortBy,
             'sort_dir'      => $sortDir,
         ];
-        $fltOut = array_map(static fn(array $f): array => [
-            'id' => (int) $f['id'], 'label' => (string) $f['label'], 'is_default' => !empty($f['is_default']),
-            'visible_fields' => array_slice($f['visible_fields'] ?? [], 0, 3),
-        ], $filters);
-
         $isEmptyCollapse = $ctx['hide_empty'] && $rel['unfiltered_count'] === 0 && !$isFiltered;
         $isManualOverflow = in_array($tMod, $ctx['overflow'], true);
 
@@ -134,18 +139,59 @@ final readonly class Relation360BlockConfigApplier
             'page_limit' => $limit, 'default_limit' => $defLim, 'allowed_limits' => $allowedLimits,
             'primary_column_label' => $primaryLabel, 'display_columns' => $projection['display_columns'],
             'show_controls' => $showControls, 'sort_by' => $sortBy, 'sort_dir' => $sortDir,
-            'is_expanded' => in_array('relation:' . $tMod, $ctx['expanded'], true),
+            'is_expanded' => $isExpanded,
             'is_overflow' => $isManualOverflow || $isEmptyCollapse,
             'is_empty_collapse' => $isEmptyCollapse,
             'has_custom_config' => $isFiltered || $limit !== $defLim || $explicitCols !== []
                 || $showControls || $sortBy !== '',
             'active_config' => $activeCfg,
-            'settings_payload' => [
-                'target_module' => $tMod, 'label' => (string) ($rel['label'] ?? $tMod), 'status_field' => $statusField,
-                'statuses' => $statuses, 'filters' => $fltOut, 'available_columns' => array_slice($availCols, 0, 50),
-                'active_config' => $activeCfg,
-            ],
+            'settings_payload' => $this->buildCompactSettingsPayload(
+                $tMod, (string) ($rel['label'] ?? $tMod), $statusField, $statuses, $filters, $availCols, $activeCfg
+            ),
         ]);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $statuses
+     * @param list<array<string, mixed>> $filters
+     * @param list<array<string, mixed>> $availCols
+     * @param array<string, mixed>       $activeCfg
+     * @return array<string, mixed>
+     */
+    private function buildCompactSettingsPayload(
+        string $tMod,
+        string $label,
+        string $statusField,
+        array $statuses,
+        array $filters,
+        array $availCols,
+        array $activeCfg,
+    ): array {
+        $fltOut = array_map(static function (array $f): array {
+            $item = ['id' => (int) $f['id'], 'label' => (string) $f['label']];
+            if (!empty($f['is_default'])) {
+                $item['is_default'] = true;
+            }
+            $vis = array_slice($f['visible_fields'] ?? [], 0, 3);
+            if ($vis !== []) {
+                $item['visible_fields'] = $vis;
+            }
+            return $item;
+        }, array_slice($filters, 0, 5));
+        $compactCols = array_map(static fn(array $c): array => [
+            'key' => (string) ($c['key'] ?? ''), 'label' => (string) ($c['label'] ?? ''),
+        ], array_slice($availCols, 0, 8));
+        $compactStatuses = array_map(static function (array $s): array {
+            $val = (string) ($s['value'] ?? '');
+            $lbl = (string) ($s['label'] ?? $val);
+            return $lbl !== $val ? ['value' => $val, 'label' => $lbl] : ['value' => $val];
+        }, array_slice($statuses, 0, 10));
+
+        return [
+            'target_module' => $tMod, 'label' => $label, 'status_field' => $statusField,
+            'statuses' => $compactStatuses, 'filters' => $fltOut,
+            'available_columns' => $compactCols, 'active_config' => $activeCfg,
+        ];
     }
 
     /** @param array<string, mixed> $rawCfg @return array{0: string, 1: string} */

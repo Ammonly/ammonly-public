@@ -8,7 +8,7 @@
   @var bool          is_readonly_mode Readonly state.
   @var string        view_mode        Mode: create | edit | detail.
 #}
-{% set val = record[field.fieldKey]|default(field.defaultValue) %}
+{% set val = (record[field.fieldKey]|default(field.defaultValue))|ui_json_text %}
 {% set is_lead = (field.fieldKey in ['lead_in', 'lead']) %}
 <div class="editor-fullscreen-wrapper w-100 js-editor-fullscreen-component"
      id="editor-wrapper-{{ field.fieldKey|e('html_attr') }}"

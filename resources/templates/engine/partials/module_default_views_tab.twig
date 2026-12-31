@@ -1,0 +1,350 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/module_default_views_tab.twig
+  @description Authoritative Module Default Views Configuration Studio tab (`Panel -> [Tier] -> Modules`).
+               Reuses 1:1 the canonical upper-layer customizer modals (`modal_customize_fields`,
+               `modal_customize_record_blocks`, `modal_customize_columns`, `modal_customize_cards`)
+               with `config_scope = 'module_default'` so users inherit these defaults and fall back
+               to them immediately upon clicking `Reset`.
+#}
+{% do use_plugin_script('/assets/modules/modules/module-default-views-studio.js') %}
+{% set studio = managed_target_studio|default(null) %}
+{% set tgt_mod = studio.module|default(null) %}
+{% set tgt_fields = studio.fields|default([]) %}
+{% set tgt_sections = studio.sections|default([]) %}
+{% set tgt_tier = studio.tier|default(record.tier|default(current_level|default('panel'))) %}
+{% set tgt_defs = studio.view_defaults|default({}) %}
+{% set tgt_surfaces = tgt_defs.surfaces|default({}) %}
+{% set tgt_col = tgt_defs.collection|default({}) %}
+{% set can_edit_mod = can_action('edit', 'system_modules') or can_tool('module_builder') %}
+{% set base_url = base_path|default('') %}
+
+{% if tgt_mod is null %}
+    <div class="p-4 text-center text-body-secondary small">
+        {{ 'Save the module first to configure its default views.'|trans('app')
+            |default('Save the module first to configure its default views.') }}
+    </div>
+{% else %}
+    {% set avail_views = tgt_mod.availableViews|default([]) %}
+    {% set eff_def_view = tgt_col.default_view|default(tgt_mod.defaultView|default('list')) %}
+    {% set eff_per_page = tgt_col.per_page|default(25) %}
+    {% set eff_tabs_style = tgt_col.filter_tabs_style|default('full') %}
+    {% set det_surf = tgt_surfaces.default|default({}) %}
+    {% set r360_surf = tgt_surfaces.summary_360|default(det_surf) %}
+    {% set crt_surf = tgt_surfaces.create_form|default({}) %}
+    {% set edt_surf = tgt_surfaces.edit_form|default({}) %}
+    {% set is_studio_tgt = (tgt_mod.isProfileModule is defined and tgt_mod.isProfileModule())
+        or (tgt_mod.isAccessModule is defined and tgt_mod.isAccessModule())
+        or tgt_mod.name == 'workflows' %}
+
+    <div class="p-3 vstack gap-3"
+         data-module-default-views-studio="1"
+         data-target-module="{{ tgt_mod.name|e('html_attr') }}"
+         data-target-tier="{{ tgt_tier|e('html_attr') }}"
+         data-base-path="{{ base_url|e('html_attr') }}">
+
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 border-bottom">
+            <div class="vstack gap-1">
+                <div class="hstack gap-2 flex-wrap">
+                    <i class="bi bi-sliders2-vertical text-primary fs-5" aria-hidden="true"></i>
+                    <h3 class="h6 fw-bold mb-0">
+                        {{ 'Default Views Configuration'|trans('app')|default('Default Views Configuration') }}
+                    </h3>
+                    <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle">
+                        {{ tgt_tier|upper }} &bull; {{ tgt_mod.name|e('html') }}
+                    </span>
+                </div>
+                <p class="text-body-secondary small mb-0">
+                    {{ 'module_default_views_studio_hint'|trans('app')|default(
+                        'Configure default layouts for all users. Clicking Reset in any user view loads these defaults.'
+                    ) }}
+                </p>
+            </div>
+            {% if can_edit_mod %}
+                <button type="button"
+                        class="btn btn-sm btn-outline-danger hstack gap-1"
+                        data-studio-action="clear-user-overrides">
+                    <i class="bi bi-people" aria-hidden="true"></i>
+                    <span>
+                        {{ 'Clear personal user overrides'|trans('action')
+                            |default('Clear personal user overrides') }}
+                    </span>
+                </button>
+            {% endif %}
+        </div>
+
+        {# 1. Collection Views, DataGrid Columns & Business Cards #}
+        <section class="card border-secondary-subtle shadow-none">
+            <header class="card-header py-2 px-3 bg-body-tertiary hstack justify-content-between gap-2 flex-wrap">
+                <span class="fw-semibold small text-uppercase text-body-secondary hstack gap-2">
+                    <i class="bi bi-table text-primary" aria-hidden="true"></i>
+                    <span>{{ 'Collection & List View Defaults'|trans('app')
+                        |default('Collection & List View Defaults') }}</span>
+                </span>
+                {% if tgt_defs.datagrid is defined or tgt_defs.cards is defined or tgt_defs.collection is defined %}
+                    <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">
+                        {{ 'Configured'|trans('app')|default('Configured') }}
+                    </span>
+                {% endif %}
+            </header>
+            <div class="card-body p-3 vstack gap-3">
+                <div class="row g-2 align-items-end">
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-semibold mb-1"
+                               for="studio-def-view-{{ tgt_mod.name|e('html_attr') }}">
+                            {{ 'Default opening view'|trans('app')|default('Default opening view') }}
+                        </label>
+                        <select class="form-select form-select-sm"
+                                id="studio-def-view-{{ tgt_mod.name|e('html_attr') }}"
+                                data-studio-role="default-view"
+                                {{ not can_edit_mod ? 'disabled' : '' }}>
+                            {% for v in avail_views %}
+                                <option value="{{ v.id|e('html_attr') }}"
+                                        {{ eff_def_view == v.id ? 'selected' : '' }}>
+                                    {{ v.label|trans('app')|default(v.label)|e('html') }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small fw-semibold mb-1"
+                               for="studio-per-page-{{ tgt_mod.name|e('html_attr') }}">
+                            {{ 'Default rows per page'|trans('app')|default('Default rows per page') }}
+                        </label>
+                        <select class="form-select form-select-sm"
+                                id="studio-per-page-{{ tgt_mod.name|e('html_attr') }}"
+                                data-studio-role="per-page"
+                                {{ not can_edit_mod ? 'disabled' : '' }}>
+                            {% for n in [15, 25, 50, 100] %}
+                                <option value="{{ n }}" {{ eff_per_page == n ? 'selected' : '' }}>{{ n }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small fw-semibold mb-1"
+                               for="studio-tabs-style-{{ tgt_mod.name|e('html_attr') }}">
+                            {{ 'Filter tabs display'|trans('app')|default('Filter tabs display') }}
+                        </label>
+                        <select class="form-select form-select-sm"
+                                id="studio-tabs-style-{{ tgt_mod.name|e('html_attr') }}"
+                                data-studio-role="filter-tabs-style"
+                                {{ not can_edit_mod ? 'disabled' : '' }}>
+                            <option value="full" {{ eff_tabs_style == 'full' ? 'selected' : '' }}>
+                                {{ 'Icons & labels'|trans('app')|default('Icons & labels') }}
+                            </option>
+                            <option value="icons_only" {{ eff_tabs_style == 'icons_only' ? 'selected' : '' }}>
+                                {{ 'Icons only'|trans('app')|default('Icons only') }}
+                            </option>
+                        </select>
+                    </div>
+                    {% if can_edit_mod %}
+                        <div class="col-12 col-md-2 d-flex gap-1">
+                            <button type="button"
+                                    class="btn btn-sm btn-primary flex-grow-1 hstack justify-content-center gap-1"
+                                    data-studio-action="save-collection">
+                                <i class="bi bi-check-lg" aria-hidden="true"></i>
+                                <span>{{ 'save'|trans('action')|default('Save') }}</span>
+                            </button>
+                            {% set rst_col_lbl = 'Restore factory defaults'|trans('action')
+                                |default('Restore factory defaults') %}
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-warning btn-icon"
+                                    data-studio-action="reset-collection"
+                                    title="{{ rst_col_lbl|e('html_attr') }}"
+                                    aria-label="{{ rst_col_lbl|e('html_attr') }}">
+                                <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                    {% endif %}
+                </div>
+
+                {% if can_edit_mod %}
+                    <div class="d-flex flex-wrap gap-2 pt-2 border-top">
+                        {% if tgt_mod.hasList %}
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-primary hstack gap-2"
+                                    data-studio-action="open-columns-modal">
+                                <i class="bi bi-layout-three-columns" aria-hidden="true"></i>
+                                <span>
+                                    {{ 'Default DataGrid Columns'|trans('app')|default('Default DataGrid Columns') }}
+                                </span>
+                            </button>
+                        {% endif %}
+                        {% if tgt_mod.supportsCards() or tgt_mod.hasList %}
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-primary hstack gap-2"
+                                    data-studio-action="open-cards-modal">
+                                <i class="bi bi-person-vcard" aria-hidden="true"></i>
+                                <span>
+                                    {{ 'Default Business Card Layout'|trans('app')
+                                        |default('Default Business Card Layout') }}
+                                </span>
+                            </button>
+                        {% endif %}
+                    </div>
+                {% endif %}
+            </div>
+        </section>
+
+        {# 2. Record Card, 360° Workspace, Create & Edit Form Defaults #}
+        {% if can_edit_mod %}
+            <section class="card border-secondary-subtle shadow-none">
+                <header class="card-header py-2 px-3 bg-body-tertiary hstack justify-content-between gap-2 flex-wrap">
+                    <span class="fw-semibold small text-uppercase text-body-secondary hstack gap-2">
+                        <i class="bi bi-window-sidebar text-primary" aria-hidden="true"></i>
+                        <span>{{ 'Record & Form View Defaults'|trans('app')
+                            |default('Record & Form View Defaults') }}</span>
+                    </span>
+                    {% if tgt_surfaces is not empty %}
+                        <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">
+                            {{ 'Configured'|trans('app')|default('Configured') }}
+                        </span>
+                    {% endif %}
+                </header>
+                <div class="card-body p-3">
+                    <div class="row g-2">
+                        <div class="col-12 col-sm-6">
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-secondary w-100 hstack justify-content-between p-2"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#r360-fields-customizer-moddef-detail-{{
+                                        tgt_mod.name|e('html_attr') }}">
+                                <span class="hstack gap-2 text-start">
+                                    <i class="bi bi-card-heading text-primary fs-5" aria-hidden="true"></i>
+                                    <span>
+                                        {{ 'Record Card / 360° Fields Column'|trans('app')
+                                            |default('Record Card / 360° Fields Column') }}
+                                    </span>
+                                </span>
+                                <i class="bi bi-sliders text-body-secondary" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                        <div class="col-12 col-sm-6">
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-secondary w-100 hstack justify-content-between p-2"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#r360-customize-drawer-moddef-blocks-{{
+                                        tgt_mod.name|e('html_attr') }}">
+                                <span class="hstack gap-2 text-start">
+                                    <i class="bi bi-columns-gap text-primary fs-5" aria-hidden="true"></i>
+                                    <span>
+                                        {{ '360° Archetype & Relation Blocks'|trans('app')
+                                            |default('360° Archetype & Relation Blocks') }}
+                                    </span>
+                                </span>
+                                <i class="bi bi-sliders text-body-secondary" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                        {% if tgt_mod.isWritable() %}
+                            <div class="col-12 col-sm-6">
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-secondary w-100 hstack
+                                               justify-content-between p-2"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#r360-fields-customizer-moddef-create-{{
+                                            tgt_mod.name|e('html_attr') }}">
+                                    <span class="hstack gap-2 text-start">
+                                        <i class="bi bi-plus-square text-primary fs-5" aria-hidden="true"></i>
+                                        <span>
+                                            {{ 'Create Form Fields & Sections'|trans('app')
+                                                |default('Create Form Fields & Sections') }}
+                                        </span>
+                                    </span>
+                                    <i class="bi bi-sliders text-body-secondary" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                            <div class="col-12 col-sm-6">
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-secondary w-100 hstack
+                                               justify-content-between p-2"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#r360-fields-customizer-moddef-edit-{{
+                                            tgt_mod.name|e('html_attr') }}">
+                                    <span class="hstack gap-2 text-start">
+                                        <i class="bi bi-pencil-square text-primary fs-5" aria-hidden="true"></i>
+                                        <span>
+                                            {{ 'Edit Form Fields & Sections'|trans('app')
+                                                |default('Edit Form Fields & Sections') }}
+                                        </span>
+                                    </span>
+                                    <i class="bi bi-sliders text-body-secondary" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </section>
+
+            {# Shared Canonical Customizer Modals Rendered in `module_default` Scope #}
+            {% include 'engine/components/customizers/modal_customize_fields.twig' with {
+                module: tgt_mod,
+                fields: tgt_fields,
+                sections: tgt_sections,
+                customizer_id: 'moddef-detail-' ~ tgt_mod.name,
+                customizer_view_slug: 'default',
+                view_context: 'detail',
+                config_scope: 'module_default',
+                managed_tier: tgt_tier,
+                supports_collapsible_fields_column: is_studio_tgt,
+                active_show_fields_column: det_surf.show_fields_column is defined
+                    ? det_surf.show_fields_column : (not is_studio_tgt),
+                active_fields_display_mode: det_surf.fields_display_mode|default(''),
+                active_visible_fields: det_surf.visible_fields|default([]),
+                has_explicit_visible_fields: det_surf.visible_fields is defined,
+                active_highlighted_fields: det_surf.highlighted_fields|default([]),
+                active_hide_empty_fields: det_surf.hide_empty_fields|default(false),
+                active_hide_header_duplicates: det_surf.hide_header_duplicates is defined
+                    ? det_surf.hide_header_duplicates : true,
+                current_level: tgt_tier,
+                current_base: base_url
+            } only %}
+
+            {% include 'engine/components/customizers/modal_customize_record_blocks.twig' with {
+                module: tgt_mod,
+                customizer_dom_id: 'moddef-blocks-' ~ tgt_mod.name,
+                active_record_view_slug: 'summary_360',
+                config_scope: 'module_default',
+                managed_tier: tgt_tier,
+                current_level: tgt_tier,
+                ws: r360_surf
+            } only %}
+
+            {% if tgt_mod.isWritable() %}
+                {% include 'engine/components/customizers/modal_customize_fields.twig' with {
+                    module: tgt_mod,
+                    fields: tgt_fields,
+                    sections: tgt_sections,
+                    customizer_id: 'moddef-create-' ~ tgt_mod.name,
+                    customizer_view_slug: 'create_form',
+                    view_context: 'create',
+                    config_scope: 'module_default',
+                    managed_tier: tgt_tier,
+                    active_fields_display_mode: crt_surf.fields_display_mode|default(''),
+                    active_visible_fields: crt_surf.visible_fields|default([]),
+                    has_explicit_visible_fields: crt_surf.visible_fields is defined,
+                    active_highlighted_fields: crt_surf.highlighted_fields|default([]),
+                    current_level: tgt_tier,
+                    current_base: base_url
+                } only %}
+
+                {% include 'engine/components/customizers/modal_customize_fields.twig' with {
+                    module: tgt_mod,
+                    fields: tgt_fields,
+                    sections: tgt_sections,
+                    customizer_id: 'moddef-edit-' ~ tgt_mod.name,
+                    customizer_view_slug: 'edit_form',
+                    view_context: 'edit',
+                    config_scope: 'module_default',
+                    managed_tier: tgt_tier,
+                    active_fields_display_mode: edt_surf.fields_display_mode|default(''),
+                    active_visible_fields: edt_surf.visible_fields|default([]),
+                    has_explicit_visible_fields: edt_surf.visible_fields is defined,
+                    active_highlighted_fields: edt_surf.highlighted_fields|default([]),
+                    current_level: tgt_tier,
+                    current_base: base_url
+                } only %}
+            {% endif %}
+        {% endif %}
+    </div>
+{% endif %}

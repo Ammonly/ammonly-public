@@ -5,7 +5,7 @@
   @description Enterprise Time Picker control with manual input and iOS/Android visual wheel picker.
   @package Ammonly\Core\Engine\UiTypes
 #}
-{% set time_val = record[field.fieldKey]|default(field.defaultValue|default('')) %}
+{% set time_val = (record[field.fieldKey]|default(field.defaultValue|default('')))|ui_scalar %}
 {% if time_val and time_val|length > 5 %}
     {% set time_val = time_val|slice(0, 5) %}
 {% endif %}

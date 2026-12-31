@@ -14,6 +14,7 @@
 #}
 {% set items = inv.items|default([]) %}
 {% set items_cnt = inv.items_count|default(items|length) %}
+{% set is_quantitative = inv.quantitative_only|default(false) %}
 {% set curr = inv.currency|default('') %}
 {% set curr_suffix = curr != '' ? (' ' ~ curr) : '' %}
 {% set show_disc = inv.has_discounts|default(false) %}
@@ -96,21 +97,23 @@
                         <th class="text-body-secondary extra-small text-end">
                             {{ 'Qty'|trans('line_items')|default('Qty') }}
                         </th>
-                        <th class="text-body-secondary extra-small text-end">
-                            {{ 'Net Price'|trans('line_items')|default('Net Price') }}
-                        </th>
-                        {% if show_disc %}
+                        {% if not is_quantitative %}
                             <th class="text-body-secondary extra-small text-end">
-                                {{ 'Discount'|trans('line_items')|default('Discount') }}
+                                {{ 'Net Price'|trans('line_items')|default('Net Price') }}
+                            </th>
+                            {% if show_disc %}
+                                <th class="text-body-secondary extra-small text-end">
+                                    {{ 'Discount'|trans('line_items')|default('Discount') }}
+                                </th>
+                            {% endif %}
+                            <th class="text-body-secondary extra-small text-end">VAT</th>
+                            <th class="text-body-secondary extra-small text-end">
+                                {{ 'Net'|trans('line_items')|default('Net') }}
+                            </th>
+                            <th class="text-body-secondary extra-small text-end">
+                                {{ 'Gross'|trans('line_items')|default('Gross') }}
                             </th>
                         {% endif %}
-                        <th class="text-body-secondary extra-small text-end">VAT</th>
-                        <th class="text-body-secondary extra-small text-end">
-                            {{ 'Net'|trans('line_items')|default('Net') }}
-                        </th>
-                        <th class="text-body-secondary extra-small text-end">
-                            {{ 'Gross'|trans('line_items')|default('Gross') }}
-                        </th>
                     </tr>
                 </thead>
                 <tbody>
@@ -145,33 +148,35 @@
                             <td class="text-end small tabular-nums text-nowrap">
                                 {{ row.quantity|user_number(2) }}{% if row.unit != '' %} {{ row.unit }}{% endif %}
                             </td>
-                            <td class="text-end small tabular-nums text-nowrap">
-                                {{ row.unit_price|user_number(2) }}
-                            </td>
-                            {% if show_disc %}
-                                <td class="text-end small tabular-nums text-nowrap text-body-secondary">
-                                    {% if row.discount_percent > 0 %}
-                                        -{{ row.discount_percent|user_number(1) }}%
-                                    {% elseif row.discount_amount > 0 %}
-                                        -{{ row.discount_amount|user_number(2) }}
+                            {% if not is_quantitative %}
+                                <td class="text-end small tabular-nums text-nowrap">
+                                    {{ row.unit_price|user_number(2) }}
+                                </td>
+                                {% if show_disc %}
+                                    <td class="text-end small tabular-nums text-nowrap text-body-secondary">
+                                        {% if row.discount_percent > 0 %}
+                                            -{{ row.discount_percent|user_number(1) }}%
+                                        {% elseif row.discount_amount > 0 %}
+                                            -{{ row.discount_amount|user_number(2) }}
+                                        {% else %}
+                                            &mdash;
+                                        {% endif %}
+                                    </td>
+                                {% endif %}
+                                <td class="text-end extra-small tabular-nums text-nowrap text-body-secondary">
+                                    {% if row.tax_code != '' %}
+                                        {{ row.tax_code }}
                                     {% else %}
-                                        &mdash;
+                                        {{ row.tax_percent|user_number(0) }}%
                                     {% endif %}
                                 </td>
+                                <td class="text-end small tabular-nums text-nowrap">
+                                    {{ row.net_amount|user_number(2) }}
+                                </td>
+                                <td class="text-end small fw-semibold tabular-nums text-nowrap">
+                                    {{ row.gross_amount|user_number(2) }}
+                                </td>
                             {% endif %}
-                            <td class="text-end extra-small tabular-nums text-nowrap text-body-secondary">
-                                {% if row.tax_code != '' %}
-                                    {{ row.tax_code }}
-                                {% else %}
-                                    {{ row.tax_percent|user_number(0) }}%
-                                {% endif %}
-                            </td>
-                            <td class="text-end small tabular-nums text-nowrap">
-                                {{ row.net_amount|user_number(2) }}
-                            </td>
-                            <td class="text-end small fw-semibold tabular-nums text-nowrap">
-                                {{ row.gross_amount|user_number(2) }}
-                            </td>
                         </tr>
                     {% endfor %}
                 </tbody>
@@ -180,28 +185,37 @@
 
         <div class="card-footer bg-body-tertiary py-2 px-3 d-flex align-items-center justify-content-end
                     flex-wrap gap-3 small">
-            <span class="text-body-secondary tabular-nums">
-                {{ 'Net'|trans('line_items')|default('Net') }}:
-                <strong class="text-body">{{ inv.subtotal_net|default(0)|user_number(2) }}{{ curr_suffix }}</strong>
-            </span>
-            {% if show_disc and inv.discount_total|default(0) > 0 %}
+            {% if is_quantitative %}
+                <span class="text-body tabular-nums">
+                    {{ 'Total Quantity'|trans('logistics')|default('Total Quantity') }}:
+                    <strong class="text-primary fs-5">
+                        {{ inv.total_quantity|default(0)|user_number(2) }}
+                    </strong>
+                </span>
+            {% else %}
                 <span class="text-body-secondary tabular-nums">
-                    {{ 'Discount'|trans('line_items')|default('Discount') }}:
-                    <strong class="text-danger-emphasis">
-                        -{{ inv.discount_total|default(0)|user_number(2) }}{{ curr_suffix }}
+                    {{ 'Net'|trans('line_items')|default('Net') }}:
+                    <strong class="text-body">{{ inv.subtotal_net|default(0)|user_number(2) }}{{ curr_suffix }}</strong>
+                </span>
+                {% if show_disc and inv.discount_total|default(0) > 0 %}
+                    <span class="text-body-secondary tabular-nums">
+                        {{ 'Discount'|trans('line_items')|default('Discount') }}:
+                        <strong class="text-danger-emphasis">
+                            -{{ inv.discount_total|default(0)|user_number(2) }}{{ curr_suffix }}
+                        </strong>
+                    </span>
+                {% endif %}
+                <span class="text-body-secondary tabular-nums">
+                    VAT:
+                    <strong class="text-body">{{ inv.tax_total|default(0)|user_number(2) }}{{ curr_suffix }}</strong>
+                </span>
+                <span class="text-body tabular-nums">
+                    {{ 'Total Gross'|trans('line_items')|default('Total Gross') }}:
+                    <strong class="text-primary fs-5">
+                        {{ inv.grand_total|default(0)|user_number(2) }}{{ curr_suffix }}
                     </strong>
                 </span>
             {% endif %}
-            <span class="text-body-secondary tabular-nums">
-                VAT:
-                <strong class="text-body">{{ inv.tax_total|default(0)|user_number(2) }}{{ curr_suffix }}</strong>
-            </span>
-            <span class="text-body tabular-nums">
-                {{ 'Total Gross'|trans('line_items')|default('Total Gross') }}:
-                <strong class="text-primary fs-5">
-                    {{ inv.grand_total|default(0)|user_number(2) }}{{ curr_suffix }}
-                </strong>
-            </span>
         </div>
     {% endif %}
 </section>

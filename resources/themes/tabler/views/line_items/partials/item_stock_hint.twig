@@ -1,0 +1,42 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/themes/tabler/views/line_items/partials/item_stock_hint.twig
+  @description Compact stock availability indicator below the quantity input on quotes, orders, and purchase_orders.
+#}
+{% if show_stock_hint|default(false) %}
+    {% set has_cat_id = (item.item_id|default(0) + 0) > 0 and item.stock_quantity is defined %}
+    {% set st_qty = item.stock_quantity|default(0) + 0 %}
+    {% set st_min = item.min_stock_level|default(0) + 0 %}
+    {% set ln_qty = item.quantity|default(0) + 0 %}
+    {% set st_unit = item.unit|default('pcs') %}
+    {% set is_po_mode = stock_hint_mode|default('sales') == 'purchase' %}
+    {% set is_short = (not is_po_mode) and (ln_qty > st_qty) %}
+    {% set is_below_min = is_po_mode and st_min > 0 and st_qty < st_min %}
+    {% set tone_cls = is_short
+        ? 'text-warning-emphasis'
+        : (is_below_min ? 'text-danger-emphasis' : 'text-body-secondary') %}
+    <div class="item-stock-hint extra-small font-monospace text-end mt-1
+                {{ tone_cls }}{% if not has_cat_id %} d-none{% endif %}"
+         data-stock="{{ st_qty }}"
+         data-min-stock="{{ st_min }}"
+         data-unit="{{ st_unit|e('html_attr') }}">
+        {% if is_po_mode %}
+            <span>
+                {{ 'Stock'|trans('line_items')|default('Stock') }}: {{ st_qty|user_number(q_dec|default(2)) }}
+                | {{ 'Min'|trans('line_items')|default('Min') }}: {{ st_min|user_number(q_dec|default(2)) }}
+            </span>
+        {% elseif is_short %}
+            <span>
+                <i class="bi bi-exclamation-triangle me-0.5" aria-hidden="true"></i>
+                {{ 'Stock'|trans('line_items')|default('Stock') }}: {{ st_qty|user_number(q_dec|default(2)) }}
+                ({{ 'shortage'|trans('line_items')|default('shortage') }}
+                {{ (ln_qty - st_qty)|user_number(q_dec|default(2)) }})
+            </span>
+        {% else %}
+            <span>
+                {{ 'Stock'|trans('line_items')|default('Stock') }}: {{ st_qty|user_number(q_dec|default(2)) }}
+            </span>
+        {% endif %}
+    </div>
+{% endif %}

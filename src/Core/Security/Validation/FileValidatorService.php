@@ -8,21 +8,12 @@ namespace App\Core\Security\Validation;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Security\Sanitizer\SvgXmlSanitizerService;
-use App\Core\Security\Sanitizer\SvgXmlSanitizerServiceInterface;
-use Closure;
+use App\Core\Security\Sanitizer\{SvgXmlSanitizerService, SvgXmlSanitizerServiceInterface};
 use finfo;
 use InvalidArgumentException;
 
 /**
  * Centralized Zero-Trust file upload validator (`ADR-0042`).
- *
- * Consolidates magic-byte (`finfo`) MIME detection, extension-to-MIME allowlist parity,
- * binary header signature checks, active HTML/PHP/script polyglot & null-byte guards,
- * PDF active-action (`/JavaScript`, `/JS`, `/OpenAction`, `/AA`, `/Launch`) rejection,
- * SVG/XML DOM sanitization delegation, and 8192x8192 / 25 MP image pixel-bomb protection.
- *
- * @package App\Core\Security\Validation
  */
 final readonly class FileValidatorService
 {
@@ -41,9 +32,10 @@ final readonly class FileValidatorService
 
     /** @var list<string> */
     public const array FORBIDDEN_EXTENSIONS = [
-        'php', 'php3', 'php4', 'php5', 'php8', 'phtml', 'pht', 'phtm', 'phar',
-        'html', 'htm', 'xhtml', 'svgz', 'js', 'mjs', 'cjs',
+        'php', 'php3', 'php4', 'php5', 'php6', 'php7', 'php8', 'phtml', 'pht', 'phtm', 'phar', 'inc',
+        'htaccess', 'htpasswd', 'shtml', 'html', 'htm', 'xhtml', 'svgz', 'js', 'mjs', 'cjs',
         'exe', 'dll', 'so', 'sh', 'bash', 'bat', 'cmd', 'com', 'msi', 'ps1', 'hta',
+        'jsp', 'jspx', 'asp', 'aspx', 'cgi', 'pl', 'py',
     ];
 
     /** @var list<string> */
@@ -95,14 +87,12 @@ final readonly class FileValidatorService
     public function isForbiddenExtension(string $extension): bool
     {
         $clean = strtolower(trim($extension, ". \t\n\r\0\x0B"));
-
         return $clean === '' || in_array($clean, self::FORBIDDEN_EXTENSIONS, true);
     }
 
     public function isForbiddenMime(string $mimeType): bool
     {
         $lower = strtolower(trim($mimeType));
-
         return array_any(
             self::FORBIDDEN_MIMES,
             static fn(string $bad): bool => $lower === $bad || str_contains($lower, $bad)
@@ -300,10 +290,34 @@ final readonly class FileValidatorService
             }
         } elseif (in_array($detectedMime, self::RASTER_IMAGE_MIMES, true)) {
             $this->assertBoundedImageDimensions($filePath);
-        } elseif (in_array($ext, ['txt', 'csv'], true) && $this->fileContainsNullByte($filePath)) {
-            throw new InvalidArgumentException('Text payload contains forbidden null byte.');
+        } elseif (in_array($ext, ['txt', 'csv', 'json', 'xml', 'svg', 'dxf'], true)) {
+            if (in_array($ext, ['txt', 'csv'], true) && $this->fileContainsNullByte($filePath)) {
+                throw new InvalidArgumentException('Text payload contains forbidden null byte.');
+            }
+            $this->assertFileStreamNoActiveMarkup($filePath, $ext === 'svg');
         }
         return $detectedMime;
+    }
+
+    private function assertFileStreamNoActiveMarkup(string $filePath, bool $allowSvgTag): void
+    {
+        $fh = $this->invokeQuietly(static fn(): mixed => fopen($filePath, 'rb'));
+        if (!is_resource($fh)) {
+            throw new InvalidArgumentException('Uploaded file is empty or unreadable.');
+        }
+        $tail = '';
+        try {
+            while (!feof($fh)) {
+                $chunk = fread($fh, 65536);
+                if (is_string($chunk) && $chunk !== '') {
+                    $window = $tail . $chunk;
+                    $this->assertNoActiveMarkup($window, $allowSvgTag);
+                    $tail = substr($window, -32);
+                }
+            }
+        } finally {
+            fclose($fh);
+        }
     }
 
     private function assertMagicSignatureMatchesExtension(
@@ -350,32 +364,25 @@ final readonly class FileValidatorService
         };
     }
 
-    /**
-     * @param array<int|string, mixed>|false $info
-     * @return array{0: int, 1: int, 2: string}
-     */
+    /** @param array<int|string, mixed>|false $info @return array{0: int, 1: int, 2: string} */
     private function validateImageSizeTuple(array|false $info, int $maxDimension, int $maxPixels): array
     {
         if (!is_array($info) || (int) ($info[0] ?? 0) <= 0 || (int) ($info[1] ?? 0) <= 0) {
             throw new InvalidArgumentException('Corrupted or unreadable image dimensions.');
         }
-        $width = (int) $info[0];
-        $height = (int) $info[1];
+        [$width, $height] = [(int) $info[0], (int) $info[1]];
         if ($width > $maxDimension || $height > $maxDimension || ($width * $height) > $maxPixels) {
-            throw new InvalidArgumentException(
-                'Image dimensions exceed maximum allowed bounds (8192x8192 / 25 MP).'
-            );
+            throw new InvalidArgumentException('Image dimensions exceed maximum allowed bounds (8192x8192 / 25 MP).');
         }
-
         return [$width, $height, strtolower((string) ($info['mime'] ?? self::MIME_OCTET_STREAM))];
     }
 
     /**
      * @template T
-     * @param Closure(): T $callback
+     * @param callable(): T $callback
      * @return T
      */
-    private function invokeQuietly(Closure $callback): mixed
+    private function invokeQuietly(callable $callback): mixed
     {
         set_error_handler(static fn(): bool => true);
         try {

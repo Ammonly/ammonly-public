@@ -19,7 +19,7 @@ use App\Core\Api\Middleware\{
 use App\Core\Api\Presentation\Controller\GuestPreAuthPreferencesApiController;
 use App\Core\Api\Presentation\Group\{
     CommerceApiRouteGroup, ControlPlaneSystemApiRouteGroup, EngineApiRouteGroup, InvoicesApiRouteGroup,
-    SystemApiRouteGroup
+    LogisticsApiRouteGroup, SystemApiRouteGroup
 };
 use App\Core\Api\Presentation\Support\ApiDispatcherGroupAssembler;
 use App\Core\Audit\Presentation\Api\AuditApiController;
@@ -88,6 +88,7 @@ readonly class ApiDispatcher
     private EngineApiRouteGroup $engineRouteGroup;
     private CommerceApiRouteGroup $commerceRouteGroup;
     private InvoicesApiRouteGroup $invoicesRouteGroup;
+    private LogisticsApiRouteGroup $logisticsRouteGroup;
     private SystemApiRouteGroup $systemRouteGroup;
     private ControlPlaneSystemApiRouteGroup $controlPlaneRouteGroup;
     private ApiPublicRouteResolver $publicRouteResolver;
@@ -184,13 +185,17 @@ readonly class ApiDispatcher
         $this->engineRouteGroup = $groups['engine'];
         $this->commerceRouteGroup = $groups['commerce'];
         $this->invoicesRouteGroup = $groups['invoices'];
+        $this->logisticsRouteGroup = $groups['logistics'];
         $this->systemRouteGroup = $groups['system'];
         $this->controlPlaneRouteGroup = $groups['control_plane'];
+        $resolvedSession = $this->session ?? $this->tokenMiddleware->getSession();
         $this->publicRouteResolver = $publicRouteResolver ?? new ApiPublicRouteResolver(
             $this->authApi, $this->localeApi, $this->loginLimiter, $this->csrf, null, $this->webAuthnApi,
-            $this->clusterNodeApi, new GuestPreAuthPreferencesApiController($this->factory)
+            $this->clusterNodeApi, new GuestPreAuthPreferencesApiController($this->factory),
+            \App\Core\Api\Factory\TinyAsrApiFactory::createPackAndSyncController(
+                $this->factory, $resolvedSession, $this->engineApi
+            )
         );
-        $resolvedSession = $this->session ?? $this->tokenMiddleware->getSession();
         $this->pipelineBuilder = $pipelineBuilder ?? new ApiMiddlewarePipelineBuilder(
             $this->requestIdMiddleware, $this->corsMiddleware, $this->apiPayloadGuardMiddleware,
             $this->apiLimiter, $this->idempotency, $this->csrf, $this->tokenMiddleware,
@@ -325,6 +330,7 @@ readonly class ApiDispatcher
                     ?? $this->engineRouteGroup->route($normPath, $req, $context)
                     ?? $this->commerceRouteGroup->route($normPath, $req, $context)
                     ?? $this->invoicesRouteGroup->route($normPath, $req, $context)
+                    ?? $this->logisticsRouteGroup->route($normPath, $req, $context)
                     ?? $this->systemRouteGroup->route($normPath, $req, $context)
                     ?? ($domainFallback !== null ? $domainFallback($req) : null)
                     ?? $this->jsonError($this->factory, 'API endpoint not found.', 404, $req),

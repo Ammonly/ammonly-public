@@ -4,7 +4,7 @@
   @file resources/templates/uitypes/form/multi_image.twig
   @description Multi-image upload gallery component with thumbnail previews, drag&drop, and lightbox.
 #}
-{% set raw_val = record[field.fieldKey]|default('[]') %}
+{% set raw_val = (record[field.fieldKey]|default('[]'))|ui_json_text('[]') %}
 <div class="multi-image-container w-100 js-multi-image-component"
      id="multi-image-container-{{ field.fieldKey|e('html_attr') }}"
      data-field-key="{{ field.fieldKey|e('html_attr') }}"

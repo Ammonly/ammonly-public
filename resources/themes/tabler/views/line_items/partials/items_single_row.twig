@@ -10,75 +10,72 @@
 {% set item_disc = item.discount_percent|default(0) %}
 {% set item_tax = item.tax_percent|default(default_tax_percent|default(0)) %}
 
+{% set calc_swap_target = form_region_target|default('#line-items-form-region-' ~ record_id) %}
+{% set item_type_label = item.item_type == 'service'
+    ? ('Service'|trans('line_items')|default('Service'))
+    : (item.item_type == 'digital'
+        ? ('Digital'|trans('line_items')|default('Digital'))
+        : ('Product'|trans('line_items')|default('Product'))) %}
 {% set item_details_tooltip %}
-    <strong>{{ 'Item Details'|trans('line_items') }}:</strong>
-    {% if show_currencies %}
-        <br>{{ 'Currency'|trans('line_items') }}: {{ item_curr }}
-    {% endif %}
-    {% if show_currencies and item_curr != row_base_curr %}
-        <br>{{ 'Rate'|trans('line_items') }}: {{ item_rate|number_format(4, '.', '') }}
-    {% endif %}
-    {% if show_discounts %}
-        <br>{{ 'Discount'|trans('line_items') }}: {{ item_disc }}%
-    {% endif %}
-    {% if show_taxes %}
-        <br>{{ 'VAT'|trans('line_items') }}: {{ item_tax }}%
+    {% if is_quantitative|default(false) %}
+        <strong>{{ item_type_label }}</strong>
+    {% else %}
+        <strong>{{ 'Item Details'|trans('line_items') }}:</strong>
+        {% if show_currencies %}
+            <br>{{ 'Currency'|trans('line_items') }}: {{ item_curr }}
+        {% endif %}
+        {% if show_currencies and item_curr != row_base_curr %}
+            <br>{{ 'Rate'|trans('line_items') }}: {{ item_rate|number_format(4, '.', '') }}
+        {% endif %}
+        {% if show_discounts %}
+            <br>{{ 'Discount'|trans('line_items') }}: {{ item_disc }}%
+        {% endif %}
+        {% if show_taxes %}
+            <br>{{ 'VAT'|trans('line_items') }}: {{ item_tax }}%
+        {% endif %}
     {% endif %}
 {% endset %}
 
 <tr class="line-items-item-row{% if item_group_slug %} group-member-{{ item_group_slug }}{% endif %}"
     data-index="{{ index }}"
     {% if item_group %}data-group="{{ item_group|e('html_attr') }}"{% endif %}>
-    <td class="text-center text-secondary align-middle engine-action-col p-1">
-        <div class="d-inline-flex align-items-center gap-1">
-            <button type="button"
-                    class="btn btn-sm btn-icon btn-ghost-secondary p-0 btn-move-item-up"
-                    title="{{ 'Move item up'|trans('line_items')|default('Move item up') }}"
-                    aria-label="{{ 'Move item up'|trans('line_items')|default('Move item up') }}">
-                <i class="bi bi-chevron-up"></i>
-            </button>
-            <span class="cursor-grab text-secondary p-1 rounded hover-bg-subtle d-inline-flex align-items-center"
+    <td class="text-center text-secondary align-middle engine-action-col">
+        <div class="line-items-reorder-controls">
+            <span class="cursor-grab text-secondary rounded hover-bg-subtle d-inline-flex align-items-center"
                   title="{{ 'Drag up / down'|trans('line_items')|default('Drag up / down') }}"
                   aria-label="{{ 'Drag up / down'|trans('line_items')|default('Drag up / down') }}">
-                <i class="bi bi-arrows-vertical fs-5"></i>
+                <i class="bi bi-grip-vertical"></i>
             </span>
-            <button type="button"
-                    class="btn btn-sm btn-icon btn-ghost-secondary p-0 btn-move-item-down"
-                    title="{{ 'Move item down'|trans('line_items')|default('Move item down') }}"
-                    aria-label="{{ 'Move item down'|trans('line_items')|default('Move item down') }}">
-                <i class="bi bi-chevron-down"></i>
-            </button>
+            <span class="line-items-move-stack">
+                {% set up_lbl = 'Move item up'|trans('line_items')|default('Move item up') %}
+                {% set dn_lbl = 'Move item down'|trans('line_items')|default('Move item down') %}
+                <button type="button" class="btn btn-ghost-secondary btn-line-items-move btn-move-item-up"
+                        title="{{ up_lbl }}" aria-label="{{ up_lbl }}"><i class="bi bi-chevron-up"></i></button>
+                <button type="button" class="btn btn-ghost-secondary btn-line-items-move btn-move-item-down"
+                        title="{{ dn_lbl }}" aria-label="{{ dn_lbl }}"><i class="bi bi-chevron-down"></i></button>
+            </span>
         </div>
         <input type="hidden" name="items[{{ index }}][sort_order]"
                value="{{ item.sort_order|default(loop.index * 10) }}">
-        <input type="hidden" name="items[{{ index }}][item_id]"
-               class="input-item-id"
+        <input type="hidden" name="items[{{ index }}][item_id]" class="input-item-id"
                value="{{ item.item_id|default('') }}">
-        <input type="hidden" name="items[{{ index }}][item_type]"
-               value="{{ item.item_type|default('product') }}">
-        <input type="hidden" name="items[{{ index }}][group_name]"
-               value="{{ item.group_name|e('html_attr') }}">
+        <input type="hidden" name="items[{{ index }}][item_type]" value="{{ item.item_type|default('product') }}">
+        <input type="hidden" name="items[{{ index }}][group_name]" value="{{ item.group_name|e('html_attr') }}">
         <input type="hidden" name="items[{{ index }}][discount_mode]"
                value="{{ item.discount_mode|default(discount_mode)|default('individual')|e('html_attr') }}">
         <input type="hidden" name="items[{{ index }}][tax_mode]"
                value="{{ item.tax_mode|default(tax_mode)|default('individual')|e('html_attr') }}">
-        <input type="hidden" name="items[{{ index }}][tax_rate_id]"
-               class="input-tax-rate-id"
+        <input type="hidden" name="items[{{ index }}][tax_rate_id]" class="input-tax-rate-id"
                value="{{ item.tax_rate_id|default('') }}">
-        <input type="hidden" name="items[{{ index }}][tax_code]"
-               class="input-tax-code"
+        <input type="hidden" name="items[{{ index }}][tax_code]" class="input-tax-code"
                value="{{ item.tax_code|default('')|e('html_attr') }}">
-        <input type="hidden" name="items[{{ index }}][discount_type]"
-               class="input-discount-type"
+        <input type="hidden" name="items[{{ index }}][discount_type]" class="input-discount-type"
                value="{{ item.discount_type|default('percentage')|e('html_attr') }}">
-        <input type="hidden" name="items[{{ index }}][discount_snapshot_json]"
-               class="input-discount-snapshot"
+        <input type="hidden" name="items[{{ index }}][discount_snapshot_json]" class="input-discount-snapshot"
                value="{{ item.discount_snapshot_json|default('')|e('html_attr') }}">
-        <input type="hidden" name="items[{{ index }}][currency_rate_date]"
-               class="input-currency-rate-date"
+        <input type="hidden" name="items[{{ index }}][currency_rate_date]" class="input-currency-rate-date"
                value="{{ item.currency_rate_date|default('')|e('html_attr') }}">
-        <input type="hidden" name="items[{{ index }}][currency_table_no]"
-               class="input-currency-table-no"
+        <input type="hidden" name="items[{{ index }}][currency_table_no]" class="input-currency-table-no"
                value="{{ item.currency_table_no|default('')|e('html_attr') }}">
         {% if item.tax_param_json is defined and item.tax_param_json %}
         <input type="hidden" name="items[{{ index }}][tax_param_json]"
@@ -115,10 +112,12 @@
                    class="form-control form-control-sm input-item-name"
                    value="{{ item.item_name|e('html_attr') }}"
                    placeholder="{{ 'Enter item name...'|trans('line_items') }}"
-                   hx-post="{{ base_path|default('') }}/htmx/line-items/{{ module.name }}/{{ record_id }}/calculate"
+                   {% if not is_quantitative|default(false) %}
+                   hx-post="{{ calc_url }}"
                    hx-trigger="change delay:300ms"
-                   hx-target="#line-items-container-{{ record_id }}"
+                   hx-target="{{ calc_swap_target }}"
                    hx-swap="innerHTML"
+                   {% endif %}
                    data-record-id="{{ record_id }}"
                    data-index="{{ index }}"
                    autocomplete="off"
@@ -134,10 +133,10 @@
             {% include 'line_items/partials/item_payment_badge.twig' %}
         </div>
 
-        <div class="comment-field-wrapper mt-1 d-none"
+        <div class="comment-field-wrapper mt-1{% if item.comment|default('')|trim == '' %} d-none{% endif %}"
              id="comment-wrapper-{{ index }}">
             <input type="text" name="items[{{ index }}][comment]"
-                   class="form-control form-control-sm text-secondary"
+                   class="form-control form-control-sm text-secondary input-item-comment"
                    value="{{ item.comment|e('html_attr') }}"
                    placeholder="{{ 'Optional description or notes...'|trans('line_items') }}">
         </div>
@@ -151,18 +150,22 @@
         {% set q_cfg = q_map[q_fmt]|default(['0.01', 2]) %}
         {% set q_step = q_cfg[0] %}
         {% set q_dec = q_cfg[1] %}
+        {% set q_min = is_quantitative|default(false) ? q_step : '0' %}
         {% set q_val = (item.quantity is defined and item.quantity is not null)
             ? item.quantity|number_format(q_dec, '.', '')
             : (q_fmt == 'integer' ? '1' : '1.00') %}
-        <input type="number" step="{{ q_step }}" min="0" name="items[{{ index }}][quantity]"
+        <input type="number" step="{{ q_step }}" min="{{ q_min }}" name="items[{{ index }}][quantity]"
                class="form-control form-control-sm text-end font-monospace input-item-quantity"
                value="{{ q_val }}"
                data-format="{{ q_fmt }}"
-               hx-post="{{ base_path|default('') }}/htmx/line-items/{{ module.name }}/{{ record_id }}/calculate"
+               {% if not is_quantitative|default(false) %}
+               hx-post="{{ calc_url }}"
                hx-trigger="change delay:200ms"
-               hx-target="#line-items-container-{{ record_id }}"
+               hx-target="{{ calc_swap_target }}"
                hx-swap="innerHTML"
+               {% endif %}
                required>
+        {% include 'line_items/partials/item_stock_hint.twig' %}
     </td>
 
     <td class="text-center align-middle">
@@ -184,7 +187,7 @@
                     hx-post="{{ base_path|default('') }}/htmx/line-items/{{ module.name }}/{{ record_id }}/calculate"
                     hx-trigger="change"
                     hx-include="{{ form_id }}"
-                    hx-target="#line-items-container-{{ record_id }}"
+                    hx-target="{{ calc_swap_target }}"
                     hx-swap="innerHTML"
                     title="{{ 'Select item currency'|trans('line_items') }}">
                 {% for curr in currencies %}
@@ -221,134 +224,143 @@
                value="{{ item.purchase_cost|default('0.00')|e('html_attr') }}">
     {% endif %}
 
-    <td>
-        <input type="number" step="0.01" min="0" name="items[{{ index }}][unit_price]"
-               class="form-control form-control-sm text-end font-monospace"
-               value="{{ item.unit_price|default('0.00') }}"
-               hx-post="{{ base_path|default('') }}/htmx/line-items/{{ module.name }}/{{ record_id }}/calculate"
-               hx-trigger="change delay:200ms"
-               hx-target="#line-items-container-{{ record_id }}"
-               hx-swap="innerHTML"
-               required>
-    </td>
-
-    {% if show_discounts %}
-        <td class="line-items-col-discount">
-            <div class="input-group input-group-sm flex-nowrap line-items-discount-group">
-                <input type="number" step="0.01" min="0"
-                       name="items[{{ index }}][discount_amount]"
-                       class="form-control form-control-sm text-end font-monospace input-discount-amount px-1"
-                       value="{{ item.discount_amount|default('0.00') }}"
-                       hx-post="{{ base_path|default('') }}/htmx/line-items/{{ module.name }}/{{ record_id }}/calculate"
-                       hx-trigger="change delay:200ms"
-                       hx-include="{{ form_id }}"
-                       hx-target="#line-items-container-{{ record_id }}"
-                       hx-swap="innerHTML">
-                <input type="hidden" name="items[{{ index }}][discount_percent]"
-                       class="input-discount-percent"
-                       value="{{ item.discount_percent|default('0.00') }}">
-                <button type="button"
-                        class="btn btn-outline-secondary dropdown-toggle-no-caret btn-line-items-discount-toggle"
-                        data-bs-toggle="dropdown"
-                        data-bs-boundary="viewport"
-                        data-bs-popper-config='{"strategy":"fixed"}'
-                        aria-expanded="false"
-                        title="{{ 'Quick discount'|trans('line_items') }}"
-                        aria-label="{{ 'Quick discount'|trans('line_items') }}">
-                    <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
-                </button>
-                <ul class="dropdown-menu dropdown-menu-end shadow-sm border-secondary-subtle p-1">
-                    <li class="dropdown-header px-2 py-1 text-uppercase small text-secondary">
-                        {{ 'Quick discount %'|trans('line_items') }}
-                    </li>
-                    {% for preset_pct in [5, 10, 15] %}
-                        <li>
-                            <button type="button"
-                                    class="dropdown-item d-flex align-items-center justify-content-between py-1
-                                           px-2 rounded btn-set-discount-preset"
-                                    data-index="{{ index }}" data-preset="{{ preset_pct }}">
-                                <span>{{ preset_pct }}%</span>
-                                <span class="badge bg-secondary-subtle text-secondary-emphasis">{{ preset_pct }}%</span>
-                            </button>
-                        </li>
-                    {% endfor %}
-                    <li><hr class="dropdown-divider my-1"></li>
-                    <li>
-                        <button type="button"
-                                class="dropdown-item d-flex align-items-center gap-2 py-1 px-2 rounded
-                                       text-danger btn-clear-discount"
-                                data-index="{{ index }}">
-                            <i class="bi bi-x-circle text-danger"></i>
-                            <span>{{ 'Clear discount'|trans('line_items') }}</span>
-                        </button>
-                    </li>
-                </ul>
-            </div>
-        </td>
-
-        <td class="text-end font-monospace align-middle text-secondary">
-            {{ item.unit_price_after_discount|default(item.unit_price)|user_number(2) }}
-        </td>
-    {% else %}
+    {% if is_quantitative|default(false) %}
+        <input type="hidden" name="items[{{ index }}][unit_price]" value="0.00">
         <input type="hidden" name="items[{{ index }}][discount_amount]" value="0.00">
         <input type="hidden" name="items[{{ index }}][discount_percent]" value="0.00">
-    {% endif %}
-
-    {% if show_margins|flag(true) %}
-        {% set margin_tooltip %}
-            {{ 'Margin'|trans('line_items')|default('Margin') }}:
-            {{ item.margin_percent|default(0)|user_number(1) }}%,
-            {{ 'Markup'|trans('line_items')|default('Markup') }}:
-            {{ item.markup_percent|default(0)|user_number(1) }}%
-        {% endset %}
-        <td class="text-end font-monospace align-middle text-secondary small"
-            data-bs-toggle="tooltip"
-            data-bs-placement="top"
-            title="{{ margin_tooltip|trim|e('html_attr') }}">
-            {{ item.margin_percent|user_number(0) }} %
-        </td>
-
-        <td class="text-end font-monospace align-middle text-secondary">
-            {{ item.margin_amount|user_number(2) }}
-        </td>
-    {% endif %}
-
-    <td class="text-end font-monospace fw-bold align-middle">
-        {{ item.price_after_discount|user_number(2) }}
-    </td>
-
-    {% if show_taxes %}
-        <td>
-            <select name="items[{{ index }}][tax_percent]"
-                    class="form-select form-select-sm text-end font-monospace"
-                    hx-post="{{ base_path|default('') }}/htmx/line-items/{{ module.name }}/{{ record_id }}/calculate"
-                    hx-trigger="change"
-                    hx-include="{{ form_id }}"
-                    hx-target="#line-items-container-{{ record_id }}"
-                    hx-swap="innerHTML"
-                    title="{{ 'Select tax rate'|trans('line_items')|default('Tax rate') }}">
-                {% if available_taxes is defined and available_taxes|length > 0 %}
-                    {% set matched_tax = false %}
-                    {% for tax in available_taxes %}
-                        {% if item.tax_percent == tax.rate %}{% set matched_tax = true %}{% endif %}
-                        <option value="{{ tax.rate }}" {% if item.tax_percent == tax.rate %}selected{% endif %}>
-                            {{ tax.name|default(tax.rate ~ '%') }}
-                        </option>
-                    {% endfor %}
-                    {% if not matched_tax and item.tax_percent is defined %}
-                        <option value="{{ item.tax_percent }}" selected>{{ item.tax_percent }}%</option>
-                    {% endif %}
-                {% else %}
-                    <option value="{{ item_tax }}" selected>{{ item_tax }}%</option>
-                {% endif %}
-            </select>
-        </td>
-
-        <td class="text-end font-monospace fw-bold text-primary align-middle">
-            {{ item.gross_amount|user_number(2) }}
-        </td>
-    {% else %}
         <input type="hidden" name="items[{{ index }}][tax_percent]" value="0">
+    {% else %}
+        <td>
+            <input type="number" step="0.01" min="0" name="items[{{ index }}][unit_price]"
+                   class="form-control form-control-sm text-end font-monospace"
+                   value="{{ item.unit_price|default('0.00') }}"
+                   hx-post="{{ base_path|default('') }}/htmx/line-items/{{ module.name }}/{{ record_id }}/calculate"
+                   hx-trigger="change delay:200ms"
+                   hx-target="#line-items-container-{{ record_id }}"
+                   hx-swap="innerHTML"
+                   required>
+        </td>
+
+        {% if show_discounts %}
+            <td class="line-items-col-discount">
+                <div class="input-group input-group-sm flex-nowrap line-items-discount-group">
+                    <input type="number" step="0.01" min="0"
+                           name="items[{{ index }}][discount_amount]"
+                           class="form-control form-control-sm text-end font-monospace input-discount-amount px-1"
+                           value="{{ item.discount_amount|default('0.00') }}"
+                           hx-post="{{ calc_url }}"
+                           hx-trigger="change delay:200ms"
+                           hx-include="{{ form_id }}"
+                           hx-target="{{ calc_swap_target }}"
+                           hx-swap="innerHTML">
+                    <input type="hidden" name="items[{{ index }}][discount_percent]"
+                           class="input-discount-percent"
+                           value="{{ item.discount_percent|default('0.00') }}">
+                    <button type="button"
+                            class="btn btn-outline-secondary dropdown-toggle-no-caret btn-line-items-discount-toggle"
+                            data-bs-toggle="dropdown"
+                            data-bs-boundary="viewport"
+                            data-bs-popper-config='{"strategy":"fixed"}'
+                            aria-expanded="false"
+                            title="{{ 'Quick discount'|trans('line_items') }}"
+                            aria-label="{{ 'Quick discount'|trans('line_items') }}">
+                        <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm border-secondary-subtle p-1">
+                        <li class="dropdown-header px-2 py-1 text-uppercase small text-secondary">
+                            {{ 'Quick discount %'|trans('line_items') }}
+                        </li>
+                        {% for preset_pct in [5, 10, 15] %}
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item d-flex align-items-center justify-content-between py-1
+                                               px-2 rounded btn-set-discount-preset"
+                                        data-index="{{ index }}" data-preset="{{ preset_pct }}">
+                                    <span>{{ preset_pct }}%</span>
+                                    <span class="badge bg-secondary-subtle text-secondary-emphasis">
+                                        {{ preset_pct }}%
+                                    </span>
+                                </button>
+                            </li>
+                        {% endfor %}
+                        <li><hr class="dropdown-divider my-1"></li>
+                        <li>
+                            <button type="button"
+                                    class="dropdown-item d-flex align-items-center gap-2 py-1 px-2 rounded
+                                           text-danger btn-clear-discount"
+                                    data-index="{{ index }}">
+                                <i class="bi bi-x-circle text-danger"></i>
+                                <span>{{ 'Clear discount'|trans('line_items') }}</span>
+                            </button>
+                        </li>
+                    </ul>
+                </div>
+            </td>
+
+            <td class="text-end font-monospace align-middle text-secondary">
+                {{ item.unit_price_after_discount|default(item.unit_price)|user_number(2) }}
+            </td>
+        {% else %}
+            <input type="hidden" name="items[{{ index }}][discount_amount]" value="0.00">
+            <input type="hidden" name="items[{{ index }}][discount_percent]" value="0.00">
+        {% endif %}
+
+        {% if show_margins|flag(true) %}
+            {% set margin_tooltip %}
+                {{ 'Margin'|trans('line_items')|default('Margin') }}:
+                {{ item.margin_percent|default(0)|user_number(1) }}%,
+                {{ 'Markup'|trans('line_items')|default('Markup') }}:
+                {{ item.markup_percent|default(0)|user_number(1) }}%
+            {% endset %}
+            <td class="text-end font-monospace align-middle text-secondary small"
+                data-bs-toggle="tooltip"
+                data-bs-placement="top"
+                title="{{ margin_tooltip|trim|e('html_attr') }}">
+                {{ item.margin_percent|user_number(0) }} %
+            </td>
+
+            <td class="text-end font-monospace align-middle text-secondary">
+                {{ item.margin_amount|user_number(2) }}
+            </td>
+        {% endif %}
+
+        <td class="text-end font-monospace fw-bold align-middle">
+            {{ item.price_after_discount|user_number(2) }}
+        </td>
+
+        {% if show_taxes %}
+            <td>
+                <select name="items[{{ index }}][tax_percent]"
+                        class="form-select form-select-sm text-end font-monospace"
+                        hx-post="{{ calc_url }}"
+                        hx-trigger="change"
+                        hx-include="{{ form_id }}"
+                        hx-target="{{ calc_swap_target }}"
+                        hx-swap="innerHTML"
+                        title="{{ 'Select tax rate'|trans('line_items')|default('Tax rate') }}">
+                    {% if available_taxes is defined and available_taxes|length > 0 %}
+                        {% set matched_tax = false %}
+                        {% for tax in available_taxes %}
+                            {% if item.tax_percent == tax.rate %}{% set matched_tax = true %}{% endif %}
+                            <option value="{{ tax.rate }}" {% if item.tax_percent == tax.rate %}selected{% endif %}>
+                                {{ tax.name|default(tax.rate ~ '%') }}
+                            </option>
+                        {% endfor %}
+                        {% if not matched_tax and item.tax_percent is defined %}
+                            <option value="{{ item.tax_percent }}" selected>{{ item.tax_percent }}%</option>
+                        {% endif %}
+                    {% else %}
+                        <option value="{{ item_tax }}" selected>{{ item_tax }}%</option>
+                    {% endif %}
+                </select>
+            </td>
+
+            <td class="text-end font-monospace fw-bold text-primary align-middle">
+                {{ item.gross_amount|user_number(2) }}
+            </td>
+        {% else %}
+            <input type="hidden" name="items[{{ index }}][tax_percent]" value="0">
+        {% endif %}
     {% endif %}
 
     {% for cf in custom_inv_fields|default([]) %}
@@ -363,10 +375,13 @@
     <td class="text-center align-middle p-1">
         <button type="button"
                 class="btn btn-sm btn-icon btn-ghost-danger border-0 rounded-circle btn-remove-item-row"
+                data-remove-index="{{ index }}"
+                {% if not is_quantitative|default(false) %}
                 hx-post="{{ calc_url }}"
-                hx-target="{{ target_container }}"
+                hx-target="{{ calc_swap_target }}"
                 hx-swap="innerHTML"
                 hx-vals='{"remove_index": {{ index }}}'
+                {% endif %}
                 title="{{ 'Remove line item'|trans('line_items')|default('Remove line item') }}"
                 aria-label="{{ 'Remove line item'|trans('line_items')|default('Remove line item') }}">
             <i class="bi bi-x-lg"></i>

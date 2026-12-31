@@ -155,10 +155,12 @@
                      is_pdf ? 'templates-preview-sheet--a4-portrait' : 'templates-preview-sheet--email-desktop'
                  }}"
                  id="templates-preview-sheet">
-                <iframe id="templates-manager-preview-frame"
-                        class="templates-preview-iframe"
-                        sandbox=""
-                        title="{{ 'Sandboxed Template Preview'|trans }}"></iframe>
+                {% include 'shared/components/sandboxed_preview_iframe.twig' with {
+                    id: 'templates-manager-preview-frame',
+                    frame_class: 'templates-preview-iframe',
+                    sandbox: '',
+                    title: 'Sandboxed Template Preview'|trans
+                } only %}
             </div>
         </div>
     </div>

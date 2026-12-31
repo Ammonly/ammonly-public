@@ -5,9 +5,7 @@
   @description Compact TomSelect-based multi-field selection & ordering widget.
 #}
 {% set initial_fields_val = (record[field.fieldKey] is defined
-    ? (record[field.fieldKey] is iterable
-        ? record[field.fieldKey]|json_encode(15)
-        : record[field.fieldKey])
+    ? (record[field.fieldKey]|ui_json_text('[]'))
     : '[]') %}
 <select class="form-select form-select-sm fields-selector-tomselect"
         id="field-{{ field.fieldKey|e('html_attr') }}"

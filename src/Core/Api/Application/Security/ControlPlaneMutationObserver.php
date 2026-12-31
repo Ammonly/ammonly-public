@@ -275,6 +275,7 @@ final readonly class ControlPlaneMutationObserver
             str_starts_with($path, '/api/v1/system/access')               => ['system_access', false, true],
             str_starts_with($path, '/api/v1/security/sharing')            => ['sharing_policies', false, true],
             str_starts_with($path, '/api/v1/system/module-builder')       => ['system_modules', true, false],
+            str_starts_with($path, '/api/v1/system/modules/')             => ['system_modules', false, false],
             str_starts_with($path, '/api/v1/system/sso-providers'),
             str_starts_with($path, '/api/v1/sso-providers')               => ['sso_providers', false, true],
             str_starts_with($path, '/api/v1/system/view-templates/import') => ['view_templates', true, false],

@@ -1,0 +1,98 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/components/studio_fields_drawer.twig
+  @description Collapsible / offcanvas studio wrapper around the canonical `record_fields_column.twig`
+               for wide dedicated studio views (`system_access`, `workflows`, `system_profiles`).
+               Hidden by default (`show_fields_column = false`) so matrices and DAG diagrams keep full 12/12 width,
+               while allowing 1-click drawer inspection or enabling `show_fields_column` in view configuration.
+#}
+{% types {
+    drawer_id: 'string',
+    module: 'object',
+    record?: 'iterable',
+    record_id?: 'int|string|null',
+    record_title?: 'string|null',
+    fields?: 'iterable',
+    sections?: 'iterable',
+    field_prefs?: 'iterable',
+    module_options?: 'iterable',
+    user_options?: 'iterable',
+    structure_options?: 'iterable',
+    picklist_options?: 'iterable',
+    uitype_options?: 'iterable',
+    current_user_id?: 'int|string|null',
+    return_url?: 'string|null',
+    current_base?: 'string|null',
+    current_level?: 'string|null',
+    active_record_view_slug?: 'string|null',
+    show_fields_column?: 'bool'
+} %}
+{% set is_visible_inline = show_fields_column|default(false) %}
+{% set drawer_title = 'Record Fields'|trans('app')|default('Record Fields') %}
+
+{% if is_visible_inline %}
+    <div class="col-12 col-xl-3" id="{{ drawer_id|e('html_attr') }}-inline">
+        {% include 'engine/components/record_fields_column.twig' with {
+            module: module,
+            surface_mode: 'detail',
+            record: record|default({}),
+            record_id: record_id|default(0),
+            record_title: record_title|default(null),
+            fields: fields|default([]),
+            sections: sections|default([]),
+            field_prefs: field_prefs|default({}),
+            module_options: module_options|default({}),
+            user_options: user_options|default({}),
+            structure_options: structure_options|default({}),
+            picklist_options: picklist_options|default({}),
+            uitype_options: uitype_options|default({}),
+            current_user_id: current_user_id|default(null),
+            return_url: return_url|default(null),
+            current_base: current_base|default(''),
+            current_level: current_level|default(''),
+            active_record_view_slug: active_record_view_slug|default('configuration'),
+            supports_collapsible_fields_column: true,
+            active_show_fields_column: true
+        } only %}
+    </div>
+{% else %}
+    <div class="offcanvas offcanvas-end shadow-lg border-start"
+         tabindex="-1"
+         id="{{ drawer_id|e('html_attr') }}"
+         aria-labelledby="{{ drawer_id|e('html_attr') }}-label">
+        <header class="offcanvas-header border-bottom py-2 px-3 bg-body-tertiary">
+            <h2 class="offcanvas-title h5 mb-0 hstack gap-2" id="{{ drawer_id|e('html_attr') }}-label">
+                <i class="bi bi-card-list text-primary" aria-hidden="true"></i>
+                <span>{{ drawer_title|e('html') }}</span>
+            </h2>
+            {% set close_lbl = 'close'|trans('action')|default('Close') %}
+            <button type="button"
+                    class="btn-close"
+                    data-bs-dismiss="offcanvas"
+                    title="{{ close_lbl|e('html_attr') }}"
+                    aria-label="{{ close_lbl|e('html_attr') }}"></button>
+        </header>
+        <div class="offcanvas-body p-3">
+            {% include 'engine/components/record_fields_column.twig' with {
+                module: module,
+                surface_mode: 'detail',
+                record: record|default({}),
+                record_id: record_id|default(0),
+                record_title: record_title|default(null),
+                fields: fields|default([]),
+                sections: sections|default([]),
+                field_prefs: field_prefs|default({}),
+                module_options: module_options|default({}),
+                user_options: user_options|default({}),
+                current_user_id: current_user_id|default(null),
+                return_url: return_url|default(null),
+                current_base: current_base|default(''),
+                current_level: current_level|default(''),
+                active_record_view_slug: active_record_view_slug|default('configuration'),
+                supports_collapsible_fields_column: true,
+                active_show_fields_column: false
+            } only %}
+        </div>
+    </div>
+{% endif %}

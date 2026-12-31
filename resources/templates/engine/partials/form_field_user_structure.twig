@@ -24,12 +24,7 @@
 } %}
 {% if field.fieldKey == 'co_owners' or field.uitypeName == 'multi_user_reference' %}
     {% set is_co_owners = (field.fieldKey == 'co_owners') %}
-    {% set raw_co_owners = record[field.fieldKey]|default([]) %}
-    {% set current_co_owners = raw_co_owners is iterable
-        ? raw_co_owners
-        : (raw_co_owners|slice(0, 1) == '['
-            ? (raw_co_owners|json_decode|default([]))
-            : (raw_co_owners ? raw_co_owners|split(',') : [])) %}
+    {% set current_co_owners = (record[field.fieldKey]|default([]))|ui_id_list %}
 
     {% if (view_mode is defined and view_mode == 'detail') or is_readonly_mode %}
         <div class="form-control form-control-sm d-flex flex-wrap align-items-center gap-1 py-0.5">
@@ -96,9 +91,11 @@
     {% set autocomplete_endpoint = is_owner
         ? '/api/v1/engine/ownership/autocomplete'
         : '/api/v1/users/autocomplete' %}
-    {% set cur_val = (is_owner and record.owner_type is defined and record.owner_type == 'structure')
-        ? ('struct_' ~ record[field.fieldKey])
-        : (record[field.fieldKey] is defined ? record[field.fieldKey] : null) %}
+    {% set owner_raw = record[field.fieldKey] is defined ? (record[field.fieldKey]|ui_scalar) : '' %}
+    {% set is_struct_owner = is_owner and record.owner_type is defined and record.owner_type == 'structure' %}
+    {% set cur_val = (is_struct_owner and owner_raw != '')
+        ? ('struct_' ~ owner_raw)
+        : (owner_raw != '' ? owner_raw : null) %}
     {% if is_owner %}
         <input type="hidden"
                name="owner_type"
@@ -135,12 +132,7 @@
 
 {% elseif field.fieldKey == 'structures'
     or (field.relationTable is not empty and (field.relationTable ends with 'mod_structure_records')) %}
-    {% set raw_struct_ids = record[field.fieldKey]|default([]) %}
-    {% set current_struct_ids = raw_struct_ids is iterable
-        ? raw_struct_ids
-        : (raw_struct_ids|slice(0, 1) == '['
-            ? (raw_struct_ids|json_decode|default([]))
-            : (raw_struct_ids ? raw_struct_ids|split(',') : [])) %}
+    {% set current_struct_ids = (record[field.fieldKey]|default([]))|ui_id_list %}
 
     {% set sorted_struct_opts = (structure_options is defined and structure_options is not empty)
         ? (structure_options|locale_sort('label', current_locale|default('en')))

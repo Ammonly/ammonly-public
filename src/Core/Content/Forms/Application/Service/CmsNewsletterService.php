@@ -16,6 +16,7 @@ use App\Core\Content\Settings\Application\Service\CmsConfigService;
 use App\Core\Content\Forms\Application\DTO\CmsNewsletterSubscribeDto;
 use App\Core\Content\Forms\Domain\Repository\CmsNewsletterRepositoryInterface;
 use App\Core\Content\Forms\Domain\Service\CampaignPublicNameListParser;
+use App\Core\Content\Forms\Domain\Service\NewsletterPluginConsentSpecParser;
 
 /**
  * Storefront Newsletter subscription & 24h Double Opt-In confirmation service backed by
@@ -92,7 +93,7 @@ final readonly class CmsNewsletterService
                 'locale' => $effectiveLocale, 'owner_id' => $ownerId,
                 'ip' => $clientIp, 'ua' => $userAgent, 'now' => $now,
             ]);
-            $token = $this->issueDoiToken($dto, $newToConfirm, $effectiveLocale, $ownerId, $userAgent);
+            $token = $this->issueDoiToken($dto, $newToConfirm, $catalog, $effectiveLocale, $ownerId, $userAgent);
             $labels = $this->mapCampaignLabels($newToConfirm, $catalog, $effectiveLocale);
             $scope = count($newToConfirm) === 1 ? $newToConfirm[0] : '*';
             $this->mailerService->sendDoiConfirmationEmail(
@@ -118,7 +119,7 @@ final readonly class CmsNewsletterService
 
         return [
             'valid' => true, 'reason' => 'ok',
-            'masked_email' => $this->maskEmail((string) $row['email']),
+            'masked_email' => \App\Shared\Utils\ScalarNormalizer::maskEmail((string) $row['email']),
             'categories' => $this->mapCampaignLabels($campaigns, $catalog, $effectiveLocale),
         ];
     }
@@ -145,15 +146,24 @@ final readonly class CmsNewsletterService
         }
 
         $lang = $meta['language_code'] ?: $this->configService->newsletterDefaultLanguage();
+        $tokenConsents = is_string($row['consents_json'] ?? null) ? $row['consents_json'] : null;
         foreach ($tokenCampaigns as $campaignName) {
+            $fallbackVer = $meta['consent_version'] ?: self::CONSENT_VERSION;
+            $fromToken = NewsletterPluginConsentSpecParser::extractConfirmedFromTokenJson(
+                $tokenConsents,
+                $campaignName,
+                $now,
+                $fallbackVer,
+            );
             $eventId = $this->repository->appendEvent([
                 'campaign_public_name' => $campaignName, 'email' => $email,
                 'first_name' => (string) ($row['first_name'] ?? ''), 'last_name' => $row['last_name'] ?? null,
                 'contact_payload_json' => $row['contact_payload_json'] ?? null,
+                'consents_json' => $fromToken['json'] ?? null,
                 'newsletter_status' => 'confirmed', 'requested_action' => 'confirm', 'occurred_at' => $now,
                 'ip_address' => $clientIp, 'user_agent' => $userAgent ?? ($meta['user_agent'] ?: null),
                 'source' => $meta['source'] ?: 'shop_doi', 'language_code' => $lang,
-                'consent_version' => $meta['consent_version'] ?: self::CONSENT_VERSION,
+                'consent_version' => $fromToken['version'] ?? $fallbackVer,
                 'created_by' => $ownerId, 'owner' => $ownerId,
             ]);
             $this->outboxService?->enqueueImmediateSync('cms_newsletter', $eventId, 'create');
@@ -243,20 +253,27 @@ final readonly class CmsNewsletterService
         }
     }
 
-    /** @param list<string> $campaigns @return array{raw: string, hash: string} */
+    /**
+     * @param list<string>                        $campaigns
+     * @param array<string, array<string, mixed>> $catalog
+     * @return array{raw: string, hash: string}
+     */
     private function issueDoiToken(
-        CmsNewsletterSubscribeDto $dto, array $campaigns, string $locale, int $ownerId, ?string $userAgent,
+        CmsNewsletterSubscribeDto $dto, array $campaigns, array $catalog, string $locale, int $ownerId, ?string $ua,
     ): array {
         $token = $this->tokenService->generateSingleUseToken();
         $ttl = max(1, $this->configService->newsletterDoiTtlHours()) * 3600;
+        $batch = NewsletterPluginConsentSpecParser::freezeCatalogBatch(
+            $campaigns, $catalog, gmdate(self::TS_FORMAT), self::CONSENT_VERSION
+        );
         $this->repository->createToken([
             'email' => $dto->email, 'first_name' => $dto->firstName, 'last_name' => $dto->lastName,
-            'contact_payload' => $dto->sanitizedContactPayload(), 'purpose' => self::PURPOSE_DOI,
-            'token_hash' => $token['hash'], 'campaigns' => $campaigns,
+            'contact_payload' => $dto->sanitizedContactPayload(), 'consents_json' => $batch['records'],
+            'purpose' => self::PURPOSE_DOI, 'token_hash' => $token['hash'], 'campaigns' => $campaigns,
             'owner_user_id' => $ownerId > 1 ? $ownerId : null, 'expires_at' => gmdate(self::TS_FORMAT, time() + $ttl),
             'metadata' => [
                 'language_code' => $locale, 'source' => $dto->source,
-                'consent_version' => self::CONSENT_VERSION, 'user_agent' => $userAgent ?? '',
+                'consent_version' => $batch['version'], 'user_agent' => $ua ?? '',
             ],
         ]);
         return $token;
@@ -332,11 +349,6 @@ final readonly class CmsNewsletterService
         }
 
         return $labels;
-    }
-
-    private function maskEmail(string $email): string
-    {
-        return \App\Shared\Utils\ScalarNormalizer::maskEmail($email);
     }
 
     /**

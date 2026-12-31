@@ -77,11 +77,8 @@ final class SqlLineItemRecordRepository implements LineItemRecordRepositoryInter
         if (is_array($cached)) {
             return $cached;
         }
-
-        $schemaCols = SqlTableSchemaHelper::getTableColumns($this->getPdo(), $table);
-        $result = array_keys($schemaCols);
+        $result = array_keys(SqlTableSchemaHelper::getTableColumns($this->getPdo(), $table));
         BoundedLruMap::put(self::$columnCache, $table, $result, self::MAX_COLUMN_CACHE_ENTRIES, self::class);
-
         return $result;
     }
 
@@ -93,14 +90,12 @@ final class SqlLineItemRecordRepository implements LineItemRecordRepositoryInter
         if ($tableCols === []) {
             return [];
         }
-
         $colList = implode(', ', array_map(SqlIdentifierValidator::quote(...), $tableCols));
         $sql = "SELECT {$colList} FROM {$quotedTable} WHERE `record_id` = " . self::PARAM_RECORD_ID
             . ' ORDER BY `sort_order` ASC, `id` ASC';
         $stmt = $this->getPdo()->prepare($sql);
         $stmt->bindValue(self::PARAM_RECORD_ID, $recordId, PDO::PARAM_INT);
         $stmt->execute();
-
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
@@ -305,6 +300,7 @@ final class SqlLineItemRecordRepository implements LineItemRecordRepositoryInter
             'tax_amount'             => (float) ($item['tax_amount'] ?? 0.0),
             'gross_amount'           => (float) ($item['gross_amount'] ?? 0.0),
             'comment'                => ($item['comment'] ?? '') !== '' ? (string) $item['comment'] : null,
+            'line_uuid'              => self::resolveOrGenerateLineUuid($item['line_uuid'] ?? null),
             'created_by', 'owner'    => $owner,
             'group_name'             => ($item['group_name'] ?? '') !== '' ? (string) $item['group_name'] : null,
             'item_type'              => (string) ($item['item_type'] ?? 'product'),
@@ -317,8 +313,7 @@ final class SqlLineItemRecordRepository implements LineItemRecordRepositoryInter
             'calculation_basis'      => (string) ($item['calculation_basis'] ?? 'net'),
             'is_mpp_annex15'         => !empty($item['is_mpp_annex15']) ? 1 : 0,
             'exchange_rate'          => (float) ($item['exchange_rate'] ?? 1.0),
-            'unit_price_gross'       => (float) ($item['unit_price_gross'] ?? 0.0),
-            'paid_amount'            => (float) ($item['paid_amount'] ?? 0.0),
+            'unit_price_gross', 'paid_amount', 'settled_cost_net' => (float) ($item[$col] ?? 0.0),
             'currency'               => (string) ($item['currency'] ?? ''),
             'currency_rate_date'     => self::strOrNull($item['currency_rate_date'] ?? null),
             'currency_table_no'      => self::strOrNull($item['currency_table_no'] ?? null),
@@ -327,7 +322,7 @@ final class SqlLineItemRecordRepository implements LineItemRecordRepositoryInter
             'discount_snapshot_json' => $this->formatSnapshotJson($item['discount_snapshot_json'] ?? null),
             'tax_mode'               => (string) ($item['tax_mode'] ?? 'individual'),
             'tax_rate_id'            => !empty($item['tax_rate_id']) ? (int) $item['tax_rate_id'] : null,
-            'tax_code'               => !empty($item['tax_code']) ? (string) $item['tax_code'] : null,
+            'tax_code'               => !empty($item['tax_code']) ? (string) $item['tax_code'] : '',
             default                  => array_key_exists($col, $item)
                 ? $this->formatCustomColumnValue($item[$col])
                 : null,
@@ -345,6 +340,18 @@ final class SqlLineItemRecordRepository implements LineItemRecordRepositoryInter
     }
 
     private static function strOrNull(mixed $val): ?string { return !empty($val) ? (string) $val : null; }
+
+    private static function resolveOrGenerateLineUuid(mixed $existing): string
+    {
+        $trimmed = is_string($existing) ? trim($existing) : '';
+        if ($trimmed !== '' && strlen($trimmed) <= 50) {
+            return $trimmed;
+        }
+        $b = random_bytes(16);
+        $b[6] = chr((ord($b[6]) & 0x0f) | 0x40);
+        $b[8] = chr((ord($b[8]) & 0x3f) | 0x80);
+        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($b), 4));
+    }
 
     private function formatSnapshotJson(mixed $val): ?string
     {

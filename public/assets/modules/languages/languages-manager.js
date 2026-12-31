@@ -117,7 +117,7 @@
         }
         try {
             const resp = await globalThis.AmmonlyApiClient.raw(
-                `/api/v1/engine/system_languages/${state.languageId}/translations?per_page=1`,
+                `/api/v1/engine/system_languages/${state.languageId}/translations?per_page=10`,
                 { headers: { Accept: "application/json" } }
             );
             if (resp.ok) {
@@ -129,44 +129,44 @@
         }
     }
 
+    function buildTranslationQueryParams() {
+        const params = new URLSearchParams({
+            page: String(state.page),
+            limit: String(state.perPage),
+            per_page: String(state.perPage),
+            sort: state.sortBy || "category",
+            dir: state.sortOrder || "ASC",
+            status: state.status || "all",
+        });
+        if (state.search) { params.set("search", state.search); }
+        if (state.category) { params.set("category", state.category); }
+        return params.toString();
+    }
+
+    function applyTranslationsPayload(data, elements) {
+        const rend = globalThis.AmmonlyLanguageTranslationsRenderers;
+        if (!rend) { return; }
+        rend.renderCategories(data.categories || [], elements);
+        rend.renderStats(data.stats || {}, elements);
+        rend.renderTable(data.items || [], state, elements, getCsrfToken, refreshStatsOnly);
+        rend.renderPagination(data.pagination || {}, state, elements);
+    }
+
     async function loadTranslations(elements) {
         if (state.isLoading || state.languageId <= 0) {
             return;
         }
         state.isLoading = true;
         elements.loadingOverlay?.classList.remove("d-none");
-
-        const params = new URLSearchParams({
-            page: String(state.page),
-            limit: String(state.perPage),
-            per_page: String(state.perPage),
-            sort: state.sortBy,
-            dir: state.sortOrder,
-            search: state.search,
-            category: state.category,
-            status: state.status,
-        });
         try {
             const resp = await globalThis.AmmonlyApiClient.raw(
-                `/api/v1/engine/system_languages/${state.languageId}/translations?${params.toString()}`,
-                {
-                    headers: {
-                        Accept: "application/json",
-                        "X-CSRF-Token": getCsrfToken(),
-                    },
-                }
+                `/api/v1/engine/system_languages/${state.languageId}/translations?${buildTranslationQueryParams()}`,
+                { headers: { Accept: "application/json", "X-CSRF-Token": getCsrfToken() } }
             );
             if (!resp.ok) {
                 throw new Error(`HTTP ${resp.status}`);
             }
-            const data = await resp.json();
-            const rend = globalThis.AmmonlyLanguageTranslationsRenderers;
-            if (rend) {
-                rend.renderCategories(data.categories || [], elements);
-                rend.renderStats(data.stats || {}, elements);
-                rend.renderTable(data.items || [], state, elements, getCsrfToken, refreshStatsOnly);
-                rend.renderPagination(data.pagination || {}, state, elements);
-            }
+            applyTranslationsPayload(await resp.json(), elements);
         } catch (err) {
             if (elements.tbody) {
                 globalThis.AmmonlyDom.emptyState(elements.tbody, {

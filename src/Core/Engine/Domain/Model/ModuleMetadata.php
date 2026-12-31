@@ -323,8 +323,10 @@ final readonly class ModuleMetadata implements ResettableCacheInterface
             $views[] = ['id' => 'gantt', 'label' => self::GANTT_LABEL, 'icon' => self::GANTT_ICON];
         }
         if ($this->hasTree) {
-            $treeLabel = $this->getAssetString('tree_label', 'Configuration');
-            $treeIcon = $this->getAssetString('tree_icon', 'bi bi-diagram-3');
+            [$defTreeLabel, $defTreeIcon] = \App\Core\RecordView\Domain\Service\RecordViewLabelCatalog
+                ::resolveCollectionTree($this->name);
+            $treeLabel = $this->getAssetString('tree_label', $defTreeLabel);
+            $treeIcon = $this->getAssetString('tree_icon', $defTreeIcon);
             $views[] = ['id' => 'tree', 'label' => $treeLabel, 'icon' => $treeIcon];
         }
 

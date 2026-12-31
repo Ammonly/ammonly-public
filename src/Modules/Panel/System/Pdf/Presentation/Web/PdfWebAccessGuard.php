@@ -162,7 +162,13 @@ final readonly class PdfWebAccessGuard
         }
 
         return $templateId !== null
-            ? $this->verifyTemplateForExport($templateId, $module, $context, $guard)
+            ? $this->verifyTemplateForExport(
+                $templateId,
+                $module,
+                $context,
+                $guard,
+                in_array('bulk_pdf', $requiredActions, true)
+            )
             : null;
     }
 
@@ -170,7 +176,8 @@ final readonly class PdfWebAccessGuard
         int $templateId,
         string $module,
         PermissionContext $context,
-        PermissionGuard $guard
+        PermissionGuard $guard,
+        bool $isBulkExport = false,
     ): ?ResponseInterface {
         if ($this->templateService === null) {
             return $this->plainTextResponse(self::MSG_SERVICE_UNAVAILABLE, 403);
@@ -184,6 +191,8 @@ final readonly class PdfWebAccessGuard
         $errorMsg = null;
         if ($moduleMismatch) {
             $errorMsg = 'PDF template does not belong to the requested module.';
+        } elseif ($isBulkExport && $template->templateScope === 'record_only') {
+            $errorMsg = 'This PDF template is restricted to single-record export.';
         } elseif (!$this->accessPolicy->canReadTemplate($context, $guard, $template, $module)) {
             $errorMsg = self::MSG_TEMPLATE_FORBIDDEN;
         }

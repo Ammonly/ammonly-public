@@ -5,9 +5,7 @@
 /**
  * @file trusted-types-policy.js
  * @description Registers W3C Trusted Types allowlist policies for Ammonly to prevent DOM XSS and DOM clobbering.
- * @module Security/TrustedTypes
  */
-
 (function () {
     if (typeof globalThis.trustedTypes === 'undefined' || !globalThis.trustedTypes.createPolicy) return;
 
@@ -101,11 +99,7 @@
     function isSameOriginUrl(rawUrl) {
         const origin = globalThis.location?.origin;
         if (!origin) return false;
-        try {
-            return new URL(rawUrl, origin).origin === origin;
-        } catch {
-            return false;
-        }
+        try { return new URL(rawUrl, origin).origin === origin; } catch { return false; }
     }
 
     function isSafeAttributeUrl(attrName, rawValue) {
@@ -167,18 +161,33 @@
         });
     }
 
+    function extractActiveSrcdocHead(str) {
+        if (str.includes('<!--') && !/<!--[\s\S]*?-->/.test(str)) return null;
+        const noComments = str.replaceAll(/<!--[\s\S]*?-->/g, '');
+        const badTagRe = /<\s*\/?\s*(?:script|object|embed|applet|i?frame|base)\b/i;
+        if (noComments.includes('<!--') || badTagRe.test(noComments)) return null;
+        const noRcdata = noComments.replaceAll(/<\s*(title|style|textarea|xmp)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '');
+        const headOpen = /<\s*head\b[^>]*>/i.exec(noRcdata);
+        const bodyIdx = noRcdata.search(/<\s*body\b/i);
+        if (!headOpen || (bodyIdx !== -1 && bodyIdx < headOpen.index)) return null;
+        const afterHead = noRcdata.slice(headOpen.index + headOpen[0].length);
+        const endRel = afterHead.search(/<\s*(?:\/\s*head|body)\b/i);
+        return endRel === -1 ? afterHead : afterHead.slice(0, endRel);
+    }
+
     function isSafeSandboxedSrcdoc(rawValue) {
         const str = String(rawValue ?? '');
-        if (str === '' || str.includes('\u0000') || /<\s*(?:script|object|embed|applet|i?frame)\b/i.test(str)) {
-            return false;
-        }
-        const cspMatch = str.match(/<meta\s+[^>]*http-equiv\s*=\s*["']Content-Security-Policy["'][^>]*>/i);
+        if (str === '' || str.includes('\u0000')) return false;
+        const headHtml = extractActiveSrcdocHead(str);
+        if (!headHtml) return false;
+        const cspMatch = headHtml.match(/<meta\s+[^>]*http-equiv\s*=\s*["']Content-Security-Policy["'][^>]*>/i);
         if (!cspMatch) return false;
         const contentMatch = cspMatch[0].match(/\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
         const policy = decodeHtmlAttrEntities(contentMatch?.[1] ?? contentMatch?.[2] ?? '').toLowerCase();
         if (policy.includes('\u0000') || policy.includes('<') || policy.includes('>')) return false;
-        const scriptMatch = policy.match(/\bscript-src\s+([^;]+)/);
-        return /\bdefault-src\s+'none'/.test(policy) && (!scriptMatch || scriptMatch[1].trim() === "'none'");
+        const scriptDirectives = Array.from(policy.matchAll(/\bscript-src(?:-(?:elem|attr))?\s+([^;]+)/g));
+        return /\bdefault-src\s+'none'/.test(policy)
+            && scriptDirectives.every((m) => m[1].trim() === "'none'");
     }
 
     function readElAttr(el, lowerName) {
@@ -318,11 +327,7 @@
         const policy = defaultPolicyRef || globalThis.trustedTypes?.defaultPolicy;
         if (!policy || typeof policy.createHTML !== 'function') return sanitizeViaDomParser(raw, true, true);
         allowServerFragmentContext = true;
-        try {
-            return policy.createHTML(raw);
-        } finally {
-            allowServerFragmentContext = false;
-        }
+        try { return policy.createHTML(raw); } finally { allowServerFragmentContext = false; }
     }
 
     function parseTrustedScriptOrigins(targetSet) {
@@ -368,31 +373,17 @@
 
     try {
         defaultPolicyRef = globalThis.trustedTypes.defaultPolicy || globalThis.trustedTypes.createPolicy('default', {
-            createHTML: sanitizeDefaultHTML,
-            createScript: blockDynamicScript,
-            createScriptURL: sanitizeScriptURL,
+            createHTML: sanitizeDefaultHTML, createScript: blockDynamicScript, createScriptURL: sanitizeScriptURL,
         });
-    } catch (err) {
-        console.warn('[TrustedTypes] Default policy initialization skipped:', err);
-    }
-
+    } catch (err) { console.warn('[TrustedTypes] Default policy initialization skipped:', err); }
     try {
         Object.defineProperty(globalThis, 'AmmonlyTrustedTypes', {
-            value: Object.freeze({ createServerFragmentHTML }),
-            writable: false,
-            configurable: false,
+            value: Object.freeze({ createServerFragmentHTML }), writable: false, configurable: false,
         });
-    } catch (err) {
-        globalThis.AmmonlyDebug?.(err);
-    }
-
+    } catch (err) { globalThis.AmmonlyDebug?.(err); }
     try {
         globalThis.trustedTypes.createPolicy('ammonly-policy', {
-            createHTML: sanitizeHTML,
-            createScript: blockDynamicScript,
-            createScriptURL: sanitizeScriptURL,
+            createHTML: sanitizeHTML, createScript: blockDynamicScript, createScriptURL: sanitizeScriptURL,
         });
-    } catch (err) {
-        console.warn('[TrustedTypes] Ammonly policy initialization skipped:', err);
-    }
+    } catch (err) { console.warn('[TrustedTypes] Ammonly policy initialization skipped:', err); }
 })();

@@ -20,13 +20,17 @@
     is_readonly_mode?: 'bool',
     fields?: 'iterable'
 } %}
+{% set active_locale = current_locale|default('en') %}
 {% set composite_keys = field.getCompositeFields()|values %}
-{% set composite_display_val = record[field.fieldKey]|default('') %}
+{% set raw_country_sub = (record.address_country|default(''))|ui_scalar %}
+{% set detail_country_iso = raw_country_sub|country_code %}
+{% set detail_country_flag = detail_country_iso != '' ? (detail_country_iso|country_flag_url) : '' %}
+{% set composite_display_val = (record[field.fieldKey]|default(''))|ui_scalar %}
 
 {% if composite_display_val is empty and composite_keys|length > 0 %}
     {% set composite_display_val = composite_keys
         |filter(k => record[k] is defined and record[k] is not empty)
-        |map(k => record[k])
+        |map(k => record[k]|ui_scalar)
         |join(' ') %}
 {% endif %}
 
@@ -63,9 +67,20 @@
 {% if is_detail_view %}
     <div class="form-control form-control-sm bg-body-tertiary d-flex align-items-center
                 justify-content-between js-detail-display-box">
-        <span class="engine-field-value-text text-truncate min-w-0"
-              title="{{ composite_display_val|e('html_attr') }}">
-            {{ composite_display_val|default('—')|e('html') }}
+        <span class="d-inline-flex align-items-center gap-1.5 min-w-0 text-truncate">
+            {% if detail_country_flag != '' %}
+                <img src="{{ detail_country_flag|e('html_attr') }}"
+                     alt=""
+                     width="18"
+                     height="14"
+                     loading="lazy"
+                     aria-hidden="true"
+                     class="am-country-flag js-country-flag-img">
+            {% endif %}
+            <span class="engine-field-value-text text-truncate min-w-0"
+                  title="{{ composite_display_val|e('html_attr') }}">
+                {{ composite_display_val|default('—')|e('html') }}
+            </span>
         </span>
         <div class="d-flex align-items-center gap-1 ms-1 flex-shrink-0{%
             if composite_display_val is empty %} d-none{% endif %} js-composite-actions-box">
@@ -89,7 +104,9 @@
                 {% set sub_key = item.key %}
                 {% set sub_field = fields_by_key[sub_key]|default(null) %}
                 {% set sub_label = sub_field ? sub_field.label|trans('field')|default(sub_key) : sub_key %}
-                {% set sub_val = record[sub_key]|default(sub_field ? sub_field.defaultValue|default('') : '') %}
+                {% set sub_val = (record[sub_key]|default(
+                    sub_field ? sub_field.defaultValue|default('') : ''
+                ))|ui_scalar %}
                 {% set is_sub_mandatory = sub_field ? sub_field.isMandatory : false %}
                 {% set is_sub_readonly = is_readonly_mode or (sub_field and sub_field.isReadonly) %}
 
@@ -111,17 +128,49 @@
                 {% endif %}
 
                 <div class="engine-composite-segment-item {{ segment_mod }}">
-                    <input type="text"
-                           class="form-control form-control-sm px-2 py-0 border-secondary-subtle js-composite-sub-input"
-                           id="field-sub-{{ sub_key|e('html_attr') }}"
-                           name="{{ sub_key|e('html_attr') }}"
-                           data-sub-key="{{ sub_key|e('html_attr') }}"
-                           value="{{ sub_val|e('html_attr') }}"
-                           placeholder="{{ sub_label|e('html_attr') }}"
-                           title="{{ sub_label|e('html_attr') }}"
-                           aria-label="{{ sub_label|e('html_attr') }}"
-                           {% if is_sub_mandatory and not is_sub_readonly %}required{% endif %}
-                           {% if is_sub_readonly %}disabled readonly{% endif %}>
+                    {% set is_country_sub = (sub_field and sub_field.uitypeName in ['country_picker', 'country'])
+                        or sub_key == 'address_country' %}
+                    {% if is_country_sub %}
+                        {% set sub_iso = sub_val|country_code %}
+                        {% set sub_sel = sub_iso != '' ? sub_iso : sub_val %}
+                        {% set sub_countries = iso_countries(active_locale) %}
+                        <select class="form-select form-select-sm px-2 py-0 border-secondary-subtle
+                                       engine-country-select js-composite-sub-input"
+                                id="field-sub-{{ sub_key|e('html_attr') }}"
+                                name="{{ sub_key|e('html_attr') }}"
+                                data-sub-key="{{ sub_key|e('html_attr') }}"
+                                data-uitype="country_picker"
+                                data-placeholder="{{ sub_label|e('html_attr') }}"
+                                title="{{ sub_label|e('html_attr') }}"
+                                aria-label="{{ sub_label|e('html_attr') }}"
+                                {% if is_sub_mandatory and not is_sub_readonly %}required{% endif %}
+                                {% if is_sub_readonly %}disabled{% endif %}>
+                            <option value="">{{ sub_label|e('html') }}</option>
+                            {% if sub_sel != '' and sub_countries[sub_sel] is not defined %}
+                                <option value="{{ sub_sel|e('html_attr') }}" selected>{{ sub_sel|e('html') }}</option>
+                            {% endif %}
+                            {% for c_iso, c_lbl in sub_countries %}
+                                <option value="{{ c_iso|e('html_attr') }}"
+                                        data-flag="{{ c_iso|country_flag_url|e('html_attr') }}"
+                                        {% if sub_sel == c_iso %}selected{% endif %}>
+                                    {{- c_lbl|e('html') }} ({{ c_iso|e('html') -}})
+                                </option>
+                            {% endfor %}
+                        </select>
+                    {% else %}
+                        <input type="text"
+                               class="form-control form-control-sm px-2 py-0 border-secondary-subtle
+                                      js-composite-sub-input"
+                               id="field-sub-{{ sub_key|e('html_attr') }}"
+                               name="{{ sub_key|e('html_attr') }}"
+                               data-sub-key="{{ sub_key|e('html_attr') }}"
+                               value="{{ sub_val|e('html_attr') }}"
+                               placeholder="{{ sub_label|e('html_attr') }}"
+                               title="{{ sub_label|e('html_attr') }}"
+                               aria-label="{{ sub_label|e('html_attr') }}"
+                               {% if is_sub_mandatory and not is_sub_readonly %}required{% endif %}
+                               {% if is_sub_readonly %}disabled readonly{% endif %}>
+                    {% endif %}
                 </div>
             {% endfor %}
         </div>

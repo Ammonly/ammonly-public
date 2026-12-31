@@ -40,5 +40,8 @@ return [
         'form_fields' => [
             'uitype' => 1001, 'label' => 'Contact Field Spec', 'default' => '', 'max_length' => 255,
         ],
+        'consents' => [
+            'uitype' => 8002, 'label' => 'GDPR Consents (Campaign, Purpose & Clause)', 'default' => [],
+        ],
     ],
 ];

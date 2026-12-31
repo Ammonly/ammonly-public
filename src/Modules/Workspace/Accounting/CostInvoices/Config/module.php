@@ -39,6 +39,7 @@ return [
         'detail_scripts' => [
             '/assets/engine/ksef/ksef-modals.js',
             '/assets/engine/ksef/cost-invoice-import.js',
+            '/assets/engine/accounting/cost-invoice-order-allocation.js',
         ],
         'edit_scripts' => [
             '/assets/engine/ksef/cost-invoice-import.js',

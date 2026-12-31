@@ -331,13 +331,19 @@
         });
     }
 
+    function initCountryTomSelects(scope) {
+        root.AmmonlyCountryCatalog?.initCountryTomSelects?.(scope || document);
+    }
+
     root.AmmonlyRecordFormTomSelect = Object.freeze({
         initTomSelects,
         initUserTomSelects,
         initIconTomSelects,
         initDomainTomSelects,
+        initCountryTomSelects,
         cleanupTomSelects,
         initAll: () => {
+            try { initCountryTomSelects(); } catch (e) { console.warn(e); }
             try { initTomSelects(); } catch (e) { console.warn(e); }
             try { initUserTomSelects(); } catch (e) { console.warn(e); }
             try { initIconTomSelects(); } catch (e) { console.warn(e); }

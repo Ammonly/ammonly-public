@@ -275,15 +275,26 @@
             Object.assign(a.style, { maxWidth: "260px", verticalAlign: "middle" });
             return a;
         },
-        virtual_composite: function (val, key) {
+        virtual_composite: function (val, key, record) {
             const str = formatValue(val).trim();
             if (str === "" || str === "-") return document.createTextNode("-");
-            const span = el("span", { className: "d-inline-flex align-items-center gap-1 text-truncate", title: str });
+            const cls = "d-inline-flex align-items-center gap-1.5 text-truncate";
+            const span = el("span", { className: cls, title: str });
             span.style.maxWidth = "280px";
-            if (key.includes("address") || key.includes("city")) {
+            const cat = globalThis.AmmonlyCountryCatalog;
+            const flagEl = (key.includes("address") && record?.address_country && cat?.createFlagElement)
+                ? cat.createFlagElement(record.address_country) : null;
+            if (flagEl) { span.append(flagEl, document.createTextNode(str)); }
+            else if (key.includes("address") || key.includes("city")) {
                 setIconText(span, "bi bi-geo-alt text-secondary opacity-75", str, " ");
             } else { span.textContent = str; }
             return span;
+        },
+        country_picker: function (val, key, record) {
+            const raw = formatValue(record?.[`${key}_raw`] ?? val).trim();
+            const cat = globalThis.AmmonlyCountryCatalog;
+            if (cat?.renderGridCell) return cat.renderGridCell(raw);
+            return raw === "" || raw === "-" ? document.createTextNode("-") : el("span", { textContent: raw });
         },
         qrcode: function (val) {
             const str = formatValue(val).trim();
@@ -375,10 +386,11 @@
         "1019": specialized.editor_fullscreen, rich_editor: specialized.editor_fullscreen,
         wysiwyg: specialized.editor_fullscreen, "8004": specialized.sla_countdown_badge,
         "6014": specialized.color_picker, business_hours_schedule: specialized.color_picker,
-        "6015": specialized.multi_select, relation_mm_badges: specialized.multi_select,
+        "6015": specialized.multi_select, "6016": specialized.country_picker,
+        country: specialized.country_picker, iso_country: specialized.country_picker,
+        relation_mm_badges: specialized.multi_select,
         "7010": specialized.multi_select, virtual_relation_omnibox: specialized.multi_select,
         "7011": specialized.multi_select, "7012": specialized.counterparty_roles,
     });
-
     globalThis.AmmonlyGridSpecializedRenderers = { renderers: specialized };
 })();

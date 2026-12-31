@@ -8,7 +8,7 @@
 #}
 {% set items_key = field.fieldKey ~ '_items' %}
 {% set mm_items = (record[items_key] is defined and record[items_key] is iterable) ? record[items_key] : [] %}
-{% set raw_text = record[field.fieldKey]|default('') %}
+{% set raw_text = (record[field.fieldKey]|default(''))|ui_scalar %}
 {% set target_mod = field.relationModule|default('') %}
 {% set can_open_target = target_mod != ''
     and tier_has_module(target_mod)

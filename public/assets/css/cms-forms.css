@@ -302,3 +302,44 @@ body.shop-body-light .checkout-field-error {
     color: var(--shop-accent-emerald);
     font-weight: 700;
 }
+
+/* 7. ISO 3166-1 Country Flag Badge (4:3 crisp vector SVG) */
+.am-country-flag {
+    display: inline-block;
+    width: 1.25rem;
+    height: 0.9375rem;
+    object-fit: cover;
+    border-radius: 2px;
+    box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.16);
+    vertical-align: -2px;
+    flex-shrink: 0;
+}
+
+body.shop-body-dark .am-country-flag {
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+
+/* 8. TinyASR Local Voice Dictation Controls (CMS Portal & Forms) */
+.tinyasr-field-host { position: relative; width: 100%; }
+.tinyasr-has-mic-input { padding-right: 2rem; }
+.tinyasr-has-mic-area { padding-bottom: 1.9rem; }
+.tinyasr-mic-cluster { display: inline-flex; align-items: center; gap: 0.25rem; z-index: 5; }
+.tinyasr-mic-cluster--input {
+    position: absolute; right: 0.4rem; top: 50%; transform: translateY(-50%);
+    opacity: 0; pointer-events: none; transition: opacity 0.14s ease;
+}
+.tinyasr-host--input:is(:hover, :focus-within) .tinyasr-mic-cluster--input,
+.tinyasr-mic-cluster--input:has(.is-recording, .is-loading) { opacity: 1; pointer-events: auto; }
+.tinyasr-mic-cluster--textarea { position: absolute; right: 0.5rem; bottom: 0.45rem; }
+.tinyasr-mic-btn {
+    width: 1.6rem; height: 1.6rem; padding: 0; border-radius: 0.4rem; border: 0;
+    background: transparent; color: #64748b; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 0.875rem;
+}
+.tinyasr-mic-btn:hover, .tinyasr-mic-btn:focus-visible { color: #1e3a8a; background: #eff6ff; }
+.tinyasr-mic-btn.is-recording { color: #ffffff; background: #b91c1c; }
+.tinyasr-lang-pill {
+    border: 1px solid #cbd5e1; border-radius: 0.35rem; background: #ffffff; color: #0f172a;
+    font-size: 0.65rem; font-weight: 700; line-height: 1; padding: 0.2rem 0.32rem; cursor: pointer;
+}
+[data-bs-theme="dark"] .tinyasr-lang-pill { background: #1e293b; color: #f8fafc; border-color: #475569; }

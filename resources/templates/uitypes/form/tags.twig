@@ -19,15 +19,22 @@
 {% set raw_tags = record[field.fieldKey]|default(field.defaultValue|default([])) %}
 {% if raw_tags is iterable %}
     {% set raw_tag_items = raw_tags %}
-{% elseif raw_tags is not empty and raw_tags|slice(0, 1) == '[' %}
-    {% set raw_tag_items = raw_tags|json_decode|default([]) %}
-{% elseif raw_tags is not empty %}
-    {% set raw_tag_items = raw_tags|split(',') %}
 {% else %}
-    {% set raw_tag_items = [] %}
+    {% set raw_tags_str = raw_tags|ui_scalar %}
+    {% if raw_tags_str is not empty and raw_tags_str|slice(0, 1) == '[' %}
+        {% set raw_tag_items = raw_tags_str|json_decode|default([]) %}
+    {% elseif raw_tags_str is not empty %}
+        {% set raw_tag_items = raw_tags_str|split(',') %}
+    {% else %}
+        {% set raw_tag_items = [] %}
+    {% endif %}
 {% endif %}
 
-{% set current_tags = raw_tag_items|map(i => (i ~ '')|trim)|filter(v => v != '')|unique %}
+{% set current_tags = (raw_tag_items is iterable ? raw_tag_items : [])
+    |filter(i => not (i is iterable))
+    |map(i => (i|ui_scalar)|trim)
+    |filter(v => v != '')
+    |unique %}
 
 {% set filter_opts = field.filterOptions|default({}) %}
 

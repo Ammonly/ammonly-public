@@ -327,7 +327,7 @@
             const autoSubmitInput = event.target?.closest?.('[data-auto-submit="true"], [data-auto-submit="change"]');
             const form = autoSubmitInput?.form;
             if (!form || form.tagName !== 'FORM') return;
-            const rawAction = typeof form.getAttribute === 'function' ? form.getAttribute('action') : form.action;
+            const rawAction = typeof form.getAttribute === 'function' ? (form.getAttribute('action') || '') : '';
             if (isSameOriginFormAction(rawAction)) submitFormWithoutClobbering(form);
         });
 
@@ -337,7 +337,8 @@
                 event.preventDefault();
                 return;
             }
-            const formAction = String(form?.getAttribute?.('action') || form?.action || '');
+            const rawFormAction = typeof form?.getAttribute === 'function' ? form.getAttribute('action') : '';
+            const formAction = String(rawFormAction || '');
             if (/\/logout(?:[/?#]|$)/i.test(formAction) || form?.hasAttribute?.('data-ammonly-logout')) {
                 clearClientAuthStorage();
             }

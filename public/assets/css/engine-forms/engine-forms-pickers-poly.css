@@ -313,3 +313,47 @@ input[type="time"]::-webkit-calendar-picker-indicator:hover {
 [data-bs-theme="dark"] .engine-polymorphic-module-item {
     color: var(--tblr-body-color);
 }
+
+/* ==========================================================================
+   ISO 3166-1 Country Picker & Vector Flag Badges (UiType 6016)
+   ========================================================================== */
+
+.am-country-flag {
+    width: 18px;
+    height: 13.5px;
+    border-radius: 2px;
+    object-fit: cover;
+    display: inline-block;
+    vertical-align: middle;
+    flex-shrink: 0;
+    box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.14);
+    background-color: var(--tblr-bg-surface-secondary, #f1f5f9);
+}
+
+[data-bs-theme="dark"] .am-country-flag,
+:root[data-theme="wcag"] .am-country-flag {
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.24);
+}
+
+.engine-composite-segment-item--country {
+    flex: 1.25 1 135px;
+    min-width: 115px;
+}
+
+.engine-composite-segment-item--country .ts-wrapper {
+    width: 100%;
+    min-width: 0;
+    min-height: 24px;
+}
+
+.engine-composite-segment-item--country .ts-wrapper .ts-control {
+    min-height: 24px;
+    height: 24px;
+    padding: 0 0.35rem;
+    font-size: 0.78125rem;
+    border-radius: var(--tblr-border-radius-sm, 4px);
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    overflow: hidden;
+}

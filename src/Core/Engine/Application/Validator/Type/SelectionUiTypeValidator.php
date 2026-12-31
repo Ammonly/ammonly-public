@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Application\Transformer\MultiSelectTransformer;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\UiTypeId;
+use App\Shared\Domain\Country\IsoCountryCatalog;
 use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Regex;
 use Yiisoft\Validator\Validator;
@@ -45,10 +46,11 @@ final readonly class SelectionUiTypeValidator
 
     /** @var string Safe SVG avatar path or trusted avatar URL pattern. */
     private const string AVATAR_REGEX
-        = '#^(/assets/images/(?:avatars|brands|shop)/[a-zA-Z0-9_\-./]+|https?://[a-zA-Z0-9_\-./]+)$#';
+        = '#^(/assets/images/(?:avatars|brand|brands|cms|shop)/[a-zA-Z0-9_\-./]+|https?://[a-zA-Z0-9_\-./]+)$#';
 
     /** @var string Safe picklist option key regex. */
     private const string PICKLIST_KEY_REGEX = '/^[a-z0-9_\-.:]{1,64}$/i';
+    private const string MSG_FIELD_REQUIRED = 'Field "%s" is required.';
 
     private ValidatorInterface $validator;
 
@@ -69,6 +71,7 @@ final readonly class SelectionUiTypeValidator
         return match (UiTypeId::tryFromSlugOrCode($field->uitypeName)) {
             UiTypeId::BooleanToggle            => $this->validateBoolean($field, $value),
             UiTypeId::Favorite, UiTypeId::Pin  => $this->validateBinaryFlag($field, $value),
+            UiTypeId::SingleSelect             => $this->validateSingleSelect($field, $value),
             UiTypeId::IconPicker               => $this->validateIcon($field, $value),
             UiTypeId::FieldSortSelector        => $this->validateFieldSort($field, $value),
             UiTypeId::ColorPicker              => $this->validateColor($field, $value),
@@ -78,9 +81,23 @@ final readonly class SelectionUiTypeValidator
             UiTypeId::MultiDomain              => $this->validateMultiDomain($field, $value),
             UiTypeId::AvatarPicker             => $this->validateAvatar($field, $value),
             UiTypeId::MultiSelect              => $this->validateMultiSelect($field, $value),
+            UiTypeId::CountryPicker            => $this->validateCountryPicker($field, $value),
             UiTypeId::BadgeStatus              => $this->validateBadgeStatus($field, $value),
             default => null,
         };
+    }
+
+    private function validateSingleSelect(FieldMetadata $field, mixed $value): ?string
+    {
+        if (!is_scalar($value) && $value !== null) {
+            return sprintf('Field "%s" must be a valid picklist option.', $field->label);
+        }
+        $key = trim((string) ($value ?? ''));
+        if ($key === '') {
+            return $field->isMandatory ? sprintf(self::MSG_FIELD_REQUIRED, $field->label) : null;
+        }
+
+        return $this->validateMultiSelectKeys($field, [$key]);
     }
 
     private function validateMultiSelect(FieldMetadata $field, mixed $value): ?string
@@ -92,7 +109,7 @@ final readonly class SelectionUiTypeValidator
 
         $keys = MultiSelectTransformer::parseKeys($value);
         if ($keys === []) {
-            return $field->isMandatory ? sprintf('Field "%s" is required.', $field->label) : null;
+            return $field->isMandatory ? sprintf(self::MSG_FIELD_REQUIRED, $field->label) : null;
         }
 
         return $this->validateMultiSelectKeys($field, $keys);
@@ -193,6 +210,21 @@ final readonly class SelectionUiTypeValidator
         return $result->isValid()
             ? null
             : sprintf('Field "%s" must be a valid IANA timezone identifier (e.g. Europe/Warsaw).', $field->label);
+    }
+
+    private function validateCountryPicker(FieldMetadata $field, mixed $value): ?string
+    {
+        if (!is_scalar($value) && $value !== null) {
+            return sprintf('Field "%s" must be a valid ISO 3166-1 country code.', $field->label);
+        }
+        $raw = trim((string) ($value ?? ''));
+        if ($raw === '') {
+            return $field->isMandatory ? sprintf(self::MSG_FIELD_REQUIRED, $field->label) : null;
+        }
+
+        return IsoCountryCatalog::normalizeToCode($raw) !== ''
+            ? null
+            : sprintf('Field "%s" must be a valid ISO 3166-1 country code (e.g. PL, DE, US).', $field->label);
     }
 
     private function validateRecurrence(FieldMetadata $field, mixed $value): ?string

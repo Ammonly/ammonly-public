@@ -65,7 +65,10 @@ final class PdfGeneratorService implements PdfGeneratorServiceInterface
         }
 
         $verificationHash = (string) ($options['verification_hash'] ?? bin2hex(random_bytes(16)));
-        $overrides = ['verification_hash' => $verificationHash];
+        $overrides = [
+            'verification_hash'      => $verificationHash,
+            'template_language_code' => $template->languageCode,
+        ];
         [$permCtx, $permGuard, $driverOptions] = $this->extractPermissionScope($options);
         $context = $template->templateScope === 'list'
             ? $this->resolver->resolveListContext($moduleName, [$recordId], $user, $permCtx, $permGuard)
@@ -77,28 +80,13 @@ final class PdfGeneratorService implements PdfGeneratorServiceInterface
             $recordId,
             $context,
         );
-
-        if (!empty($options['filename'])) {
-            $rawName = str_replace(["\r", "\n", "\0", '/', '\\'], '_', basename((string) $options['filename']));
-            $filename = preg_replace('/[^A-Za-z0-9._-]/', '_', $rawName) ?? 'document.pdf';
-            $filename = trim($filename, '.');
-            if ($filename === '') {
-                $filename = 'document';
-            }
-        } else {
-            $recordRow = is_array($context['record'] ?? null) ? $context['record'] : [];
-            $filename = (new PdfFilenameGenerator())->generate(
-                $moduleName,
-                $recordId,
-                $recordRow,
-                $template->filenamePattern,
-                $this->pdo,
-                $this->tablePrefix
-            );
-        }
-        if (!str_ends_with(strtolower($filename), '.pdf')) {
-            $filename .= '.pdf';
-        }
+        $filename = $this->resolveOutputFilename(
+            $moduleName,
+            $recordId,
+            $context,
+            $template->filenamePattern,
+            $options
+        );
 
         $renderOptions = array_merge([
             'format'         => $template->pageFormat,
@@ -148,6 +136,38 @@ final class PdfGeneratorService implements PdfGeneratorServiceInterface
     }
 
     /**
+     * @param array<string, mixed> $context
+     * @param array<string, mixed> $options
+     */
+    private function resolveOutputFilename(
+        string $moduleName,
+        int $recordId,
+        array $context,
+        ?string $filenamePattern,
+        array $options,
+    ): string {
+        if (!empty($options['filename'])) {
+            $rawName = str_replace(["\r", "\n", "\0", '/', '\\'], '_', basename((string) $options['filename']));
+            $filename = trim(preg_replace('/[^A-Za-z0-9._-]/', '_', $rawName) ?? 'document.pdf', '.');
+            if ($filename === '') {
+                $filename = 'document';
+            }
+        } else {
+            $recordRow = is_array($context['record'] ?? null) ? $context['record'] : [];
+            $filename = (new PdfFilenameGenerator())->generate(
+                $moduleName,
+                $recordId,
+                $recordRow,
+                $filenamePattern,
+                $this->pdo,
+                $this->tablePrefix
+            );
+        }
+
+        return str_ends_with(strtolower($filename), '.pdf') ? $filename : ($filename . '.pdf');
+    }
+
+    /**
      * Generates a consolidated multi-record PDF document for bulk actions.
      *
      * @param array<int>                $recordIds
@@ -166,11 +186,22 @@ final class PdfGeneratorService implements PdfGeneratorServiceInterface
         if ($template === null) {
             throw new InvalidArgumentException("PDF Template ID {$templateId} not found.");
         }
+        if ($template->templateScope === 'record_only') {
+            throw new InvalidArgumentException('PDF template is restricted to single-record export.');
+        }
 
         [$permCtx, $permGuard, $driverOptions] = $this->extractPermissionScope($options);
+        $headerHtml = '';
+        $footerHtml = '';
         if ($template->templateScope === 'list' || $template->category === 'list') {
             $context = $this->resolver->resolveListContext($moduleName, $recordIds, $user, $permCtx, $permGuard);
             $fullBody = $this->compiler->render($template->bodyHtml, $context);
+            $headerHtml = $template->headerHtml !== null
+                ? $this->compiler->render($template->headerHtml, $context)
+                : '';
+            $footerHtml = $template->footerHtml !== null
+                ? $this->compiler->render($template->footerHtml, $context)
+                : '';
         } else {
             $aggregatedBodies = [];
             foreach ($recordIds as $recId) {
@@ -190,6 +221,8 @@ final class PdfGeneratorService implements PdfGeneratorServiceInterface
             'margin_left'    => $template->marginLeft,
             'margin_right'   => $template->marginRight,
             'watermark_text' => $template->watermarkText,
+            'header_html'    => $headerHtml,
+            'footer_html'    => $footerHtml,
             'css_styles'     => $template->cssStyles ?? '',
             'title'          => 'Bulk print - ' . $template->name,
             'language_code'  => $template->languageCode,
@@ -223,7 +256,10 @@ final class PdfGeneratorService implements PdfGeneratorServiceInterface
         }
 
         [$permCtx, $permGuard] = $this->extractPermissionScope($options);
-        $context = $this->resolver->resolveContext($moduleName, $recordId, [], $user, $permCtx, $permGuard);
+        $overrides = ['template_language_code' => $template->languageCode];
+        $context = ($template->templateScope === 'list' || $template->category === 'list')
+            ? $this->resolver->resolveListContext($moduleName, [$recordId], $user, $permCtx, $permGuard)
+            : $this->resolver->resolveContext($moduleName, $recordId, $overrides, $user, $permCtx, $permGuard);
         [$bodyHtml, $headerHtml, $footerHtml] = $this->compileTemplateParts(
             $template,
             $moduleName,

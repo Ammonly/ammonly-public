@@ -62,8 +62,10 @@ final readonly class IntegrationLifecyclePolicyGuard
             || ($driver === 'openai_compatible' && $allowLan);
         $hasValidKey = $apiKey !== '' && !str_starts_with($apiKey, 'demo_key_');
         $isIndexNowReady = $driver === 'indexnow' && $hasValidKey && $apiUrl !== '';
-        $isStandardReady = $driver !== 'indexnow' && ($hasValidKey || ($isKeylessUrl && $apiUrl !== ''));
-        $isConfigured = $isFeed || $isIndexNowReady || $isStandardReady;
+        $isTinyAsrReady = $driver === 'tinyasr_local' && $this->isTinyAsrConfigured($data, $snapshot);
+        $isStandardReady = !in_array($driver, ['indexnow', 'tinyasr_local'], true)
+            && ($hasValidKey || ($isKeylessUrl && $apiUrl !== ''));
+        $isConfigured = $isFeed || $isIndexNowReady || $isTinyAsrReady || $isStandardReady;
 
         $data['setup_status'] = $isConfigured ? 'configured' : 'requires_configuration';
         $effectiveStatus = (string) ($data['status'] ?? $snapshot['status'] ?? 'inactive');
@@ -72,10 +74,11 @@ final readonly class IntegrationLifecyclePolicyGuard
         }
 
         if (!$isConfigured) {
-            throw new ValidationException([
-                'status' => 'Cannot activate an integration that requires configuration. '
-                    . 'Please enter a valid API key or endpoint URL before activating the service.',
-            ]);
+            $message = $driver === 'tinyasr_local'
+                ? 'Cannot activate TinyASR before installing and enabling at least one language pack.'
+                : 'Cannot activate an integration that requires configuration. '
+                    . 'Please enter a valid API key or endpoint URL before activating the service.';
+            throw new ValidationException(['status' => $message]);
         }
 
         if (in_array($driver, self::MUTUALLY_EXCLUSIVE_RATE_DRIVERS, true)) {
@@ -107,5 +110,32 @@ final readonly class IntegrationLifecyclePolicyGuard
                 ),
             ]);
         }
+    }
+
+    /**
+     * @param array<string, mixed>      $data
+     * @param array<string, mixed>|null $snapshot
+     */
+    private function isTinyAsrConfigured(array $data, ?array $snapshot): bool
+    {
+        $rawParams = $data['config_parameters'] ?? $snapshot['config_parameters'] ?? null;
+        $params = [];
+        if (is_array($rawParams)) {
+            $params = $rawParams;
+        } elseif (is_string($rawParams) && trim($rawParams) !== '') {
+            try {
+                $decoded = json_decode($rawParams, true, 16, JSON_THROW_ON_ERROR);
+                $params = is_array($decoded) ? $decoded : [];
+            } catch (\JsonException) {
+                return false;
+            }
+        }
+
+        $langs = $params['enabled_languages'] ?? [];
+        if (!is_array($langs) || $langs === []) {
+            return false;
+        }
+
+        return !empty($params['packs_ready']);
     }
 }

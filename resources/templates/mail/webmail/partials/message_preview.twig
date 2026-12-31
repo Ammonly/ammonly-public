@@ -163,6 +163,7 @@
                         activeFormat == 'text' ? 'd-none' : ''
                     }}"
                     sandbox="allow-popups"
+                    referrerpolicy="no-referrer"
                     data-iframe-css-b64="{{ iframeCssB64|e('html_attr') }}"
                     srcdoc="{{ iframeSrcdoc|e('html_attr') }}"
                     title="{{ 'Email message body'|trans }}">

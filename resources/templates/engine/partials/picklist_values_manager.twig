@@ -7,6 +7,12 @@
   @var boolean is_system   Whether picklist is a protected system dictionary.
   @var boolean readonly    Whether values are in readonly mode.
 #}
+{% do use_plugin_script('/assets/engine/icons-catalog.js') %}
+{% do use_plugin_script('/assets/engine/picklist/picklist-icon-picker.js') %}
+{% do use_plugin_script('/assets/engine/picklist/picklist-modal.js') %}
+{% do use_plugin_script('/assets/engine/record/picklist-stage-metadata.js') %}
+{% do use_plugin_script('/assets/engine/picklist/picklist-table.js') %}
+{% do use_plugin_script('/assets/engine/picklist-values.js') %}
 <section class="card shadow-sm h-100 border-secondary-subtle border-top-0 rounded-top-0 d-flex flex-column"
          id="picklist-values-card"
          data-picklist-id="{{ picklist_id|default(0) }}"

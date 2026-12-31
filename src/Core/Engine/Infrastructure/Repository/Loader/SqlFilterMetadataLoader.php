@@ -19,7 +19,9 @@ use App\Core\Engine\Domain\Repository\FilterUserColumnsRepositoryInterface;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Infrastructure\Repository\SqlFilterUserColumnsRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\RecordView\Application\Service\ModuleViewDefaultsCacheService;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use Exception;
 use PDO;
 
 /**
@@ -70,16 +72,12 @@ final readonly class SqlFilterMetadataLoader
             $filter = $this->buildFallbackFilter($moduleId, $metadataRepo);
         }
 
-        return $this->applyUserOverrides($filter, $userId);
+        return $this->applyUserOverrides($this->applyModuleDefaults($filter, $moduleId, $metadataRepo), $userId);
     }
 
-    /**
-     * @return array<int, FilterMetadata>
-     */
+    /** @return array<int, FilterMetadata> */
     public function findModuleFilters(
-        int $moduleId,
-        PermissionContext $context,
-        MetadataRepositoryInterface $metadataRepo
+        int $moduleId, PermissionContext $context, MetadataRepositoryInterface $metadataRepo,
     ): array {
         $filterTable = $this->tablePrefix . self::FILTER_TABLE;
         SqlIdentifierValidator::assertIdentifier($filterTable);
@@ -107,7 +105,12 @@ final readonly class SqlFilterMetadataLoader
             return [$this->buildFallbackFilter($moduleId, $metadataRepo)];
         }
 
-        $filters = array_map(static fn(array $r): FilterMetadata => FilterMetadata::fromRow($r), $rows);
+        $filters = array_map(
+            fn(array $r): FilterMetadata => $this->applyModuleDefaults(
+                FilterMetadata::fromRow($r), $moduleId, $metadataRepo
+            ),
+            $rows
+        );
         if ($this->userColumnsRepo !== null && $context->actorUserId > 0) {
             $filters = array_map(
                 fn(FilterMetadata $flt): FilterMetadata => $this->applyUserOverrides($flt, $context->actorUserId),
@@ -116,6 +119,23 @@ final readonly class SqlFilterMetadataLoader
         }
 
         return $filters;
+    }
+
+    private function applyModuleDefaults(
+        FilterMetadata $flt, int $moduleId, MetadataRepositoryInterface $repo,
+    ): FilterMetadata {
+        if (!$flt->isDefault && !$flt->isSystem) {
+            return $flt;
+        }
+        try {
+            $modName = $repo->findModuleById($moduleId)->name;
+        } catch (Exception $e) {
+            error_log('[SqlFilterMetadataLoader::applyModuleDefaults] ' . $e->getMessage());
+            return $flt;
+        }
+        $dg = ModuleViewDefaultsCacheService::getDatagridDefaults($this->pdo, $this->tablePrefix, $modName);
+
+        return $dg !== [] ? $flt->withUserState($dg, false) : $flt;
     }
 
     public function clearCache(): void

@@ -181,7 +181,43 @@ VALUES
 (143,'log','logs_ai_chat',1,'panel','panel.logs_ai_chat',1,'AI Chat Logs','/logs/ai-chat',
  '/api/v1/engine/logs_ai_chat/list','bi bi-stars','1.0.0',1,1,1,'list',
  'Immutable chronological audit log of AI Copilot prompts, responses, and proposals',
- 't1_logs_ai_chat_records','laic','id','[1]',1,1)
+ 't1_logs_ai_chat_records','laic','id','[1]',1,1),
+(150,'crud','warehouses',2,'workspace','workspace.warehouses',0,'Warehouses','/warehouses',
+ '/api/v1/engine/warehouses/list','bi bi-boxes','1.0.0',1,1,1,'list',
+ 'Hierarchical physical, digital, and service-capacity warehouses registry',
+ 't2_mod_warehouses_records','wh','id','[]',1,1),
+(151,'crud','goods_receipts',2,'workspace','workspace.goods_receipts',0,'Goods Receipts','/logistics/pz',
+ '/api/v1/engine/goods_receipts/list','bi bi-box-arrow-in-down','1.0.0',1,1,1,'list',
+ 'External warehouse goods receipt documents (PZ) increasing warehouse stock',
+ 't2_mod_goods_receipts_records','wpz','id','[]',1,1),
+(152,'crud','goods_issues',2,'workspace','workspace.goods_issues',0,'Goods Issues','/logistics/wz',
+ '/api/v1/engine/goods_issues/list','bi bi-box-arrow-up','1.0.0',1,1,1,'list',
+ 'External warehouse goods issue documents (WZ) decreasing warehouse stock',
+ 't2_mod_goods_issues_records','wwz','id','[]',1,1),
+(153,'crud','internal_receipts',2,'workspace','workspace.internal_receipts',0,'Internal Receipts',
+ '/logistics/pw','/api/v1/engine/internal_receipts/list','bi bi-box-arrow-in-right','1.0.0',1,1,1,'list',
+ 'Internal warehouse receipt documents (PW) increasing warehouse stock',
+ 't2_mod_internal_receipts_records','wpw','id','[]',1,1),
+(154,'crud','internal_issues',2,'workspace','workspace.internal_issues',0,'Internal Issues','/logistics/rw',
+ '/api/v1/engine/internal_issues/list','bi bi-box-arrow-left','1.0.0',1,1,1,'list',
+ 'Internal warehouse issue documents (RW) decreasing warehouse stock',
+ 't2_mod_internal_issues_records','wrw','id','[]',1,1),
+(155,'crud','warehouse_returns',2,'workspace','workspace.warehouse_returns',0,'Warehouse Returns','/logistics/zw',
+ '/api/v1/engine/warehouse_returns/list','bi bi-arrow-return-left','1.0.0',1,1,1,'list',
+ 'Warehouse return documents (ZW) returning items back into warehouse stock',
+ 't2_mod_warehouse_returns_records','wzw','id','[]',1,1),
+(156,'crud','warehouse_transfers_out',2,'workspace','workspace.warehouse_transfers_out',0,'Transfer Issues',
+ '/logistics/mw','/api/v1/engine/warehouse_transfers_out/list','bi bi-arrow-up-right-square','1.0.0',1,1,1,'list',
+ 'Inter-warehouse transfer issue documents (MW) deducting stock from issuing warehouse',
+ 't2_mod_warehouse_transfers_out_records','wmw','id','[]',1,1),
+(157,'crud','warehouse_transfers_in',2,'workspace','workspace.warehouse_transfers_in',0,'Transfer Receipts',
+ '/logistics/mp','/api/v1/engine/warehouse_transfers_in/list','bi bi-arrow-down-left-square','1.0.0',1,1,1,'list',
+ 'Inter-warehouse transfer receipt documents (MP) adding stock to receiving warehouse',
+ 't2_mod_warehouse_transfers_in_records','wmp','id','[]',1,1),
+(158,'crud','purchase_orders',2,'workspace','workspace.purchase_orders',0,'Purchase Orders',
+ '/logistics/purchase-orders','/api/v1/engine/purchase_orders/list','bi bi-bag-plus','1.0.0',1,1,1,'list',
+ 'Supplier purchase orders targeting a delivery warehouse with commercial line items',
+ 't2_mod_purchase_orders_records','wpo','id','[]',1,1)
 ON DUPLICATE KEY UPDATE
  `type` = VALUES(`type`), `label` = VALUES(`label`), `route_url` = VALUES(`route_url`),
  `api_endpoint` = VALUES(`api_endpoint`), `icon_class` = VALUES(`icon_class`),
@@ -201,7 +237,7 @@ WHERE `name` IN ('system_profiles', 'system_api');
 UPDATE `t1_core_module_records` SET `has_list` = 1, `has_grid` = 1, `has_tree` = 0, `default_view` = 'list'
 WHERE `name` IN ('workflows', 'sync_profiles', 'view_templates');
 UPDATE `t1_core_module_records` SET `has_tree` = 1
-WHERE `name` IN ('categories', 'cms_categories');
+WHERE `name` IN ('categories', 'cms_categories', 'warehouses');
 UPDATE `t1_core_module_records` SET `has_calendar` = 1, `default_view` = 'calendar'
 WHERE `name` = 'calendar' OR (`name` = 'work_time' AND `tier_id` = 2);
 UPDATE `t1_core_module_records`
@@ -220,7 +256,8 @@ SET `has_line_items` = 1, `has_kanban` = 1, `kanban_field_name` = 'invoice_statu
     `assets_json` = CONCAT(
         '{"supports_ksef_sync":true,"supports_ksef_qr_scan":true,"ksef_inbound_sync":true,',
         '"grid_scripts":["/assets/engine/ksef/ksef-modals.js"],',
-        '"detail_scripts":["/assets/engine/ksef/ksef-modals.js"]}'
+        '"detail_scripts":["/assets/engine/ksef/ksef-modals.js",',
+        '"/assets/engine/accounting/cost-invoice-order-allocation.js"]}'
     )
 WHERE `id` = 72;
 UPDATE `t1_core_module_records` SET `has_line_items` = 1, `has_kanban` = 1, `kanban_field_name` = 'proforma_status'
@@ -228,6 +265,12 @@ WHERE `id` = 73;
 UPDATE `t1_core_module_records`
 SET `assets_json` = '{"detail_scripts":["/assets/engine/accounting/payment-line-settlement.js"]}'
 WHERE `id` = 74;
+UPDATE `t1_core_module_records`
+SET `assets_json` = CONCAT(
+    '{"supports_purchase_order_reorder":true,',
+    '"grid_scripts":["/assets/engine/logistics/catalog-reorder-modal.js"]}'
+)
+WHERE `id` IN (90, 91, 99);
 DELETE FROM `t1_core_module_records` WHERE `id` = 71 AND `name` = 'ksef_sync_logs';
 -- Panel Managed Multi-Tier Classification
 UPDATE `t1_core_module_records` SET `is_panel_managed` = 1 WHERE `name` IN (
@@ -242,7 +285,8 @@ UPDATE `t1_core_module_records` SET `is_panel_managed` = 1 WHERE `name` IN (
     'categories', 'cms_pages', 'cms_shipping_methods',
     'cms_payment_methods', 'view_templates', 'layout_widgets',
     'logs_auth', 'logs_sessions', 'logs_cron', 'logs_audit_create', 'logs_audit_read',
-    'logs_audit_update', 'logs_audit_delete', 'logs_audit_guest', 'logs_audit_actions', 'logs_api', 'logs_ai_chat'
+    'logs_audit_update', 'logs_audit_delete', 'logs_audit_guest', 'logs_audit_actions', 'logs_api', 'logs_ai_chat',
+    'sync_monitor'
 ) OR `id` = 1063;
 UPDATE `t1_core_module_records` SET `is_panel_managed` = 0 WHERE `name` IN (
     'dashboard', 'maps', 'about_licenses', 'about_libraries', 'contacts', 'companies', 'partners', 'tickets',
@@ -251,7 +295,9 @@ UPDATE `t1_core_module_records` SET `is_panel_managed` = 0 WHERE `name` IN (
     'project_stages', 'project_tasks', 'work_time', 'documents', 'calendar', 'comments', 'opportunities',
     'products', 'services', 'digitals', 'sold_items', 'knowledge_base', 'inquiries', 'carts', 'reviews',
     'campaigns', 'newsletter', 'forms', 'cms_categories', 'cms_inquiries', 'cms_tickets', 'process_targets',
-    'server_instances', 'sso_providers', 'sync_monitor', 'sync_profiles',
+    'warehouses', 'goods_receipts', 'goods_issues', 'internal_receipts', 'internal_issues',
+    'warehouse_returns', 'warehouse_transfers_out', 'warehouse_transfers_in', 'purchase_orders',
+    'server_instances', 'sso_providers', 'sync_profiles',
     'system_api', 'system_debugging', 'system_record_views', 'system_sharing', 'system_updates'
 );
 UPDATE `t1_core_module_records` SET `has_kanban` = 1, `kanban_field_name` = 'inquiry_status' WHERE `name` = 'inquiries';
@@ -260,6 +306,11 @@ UPDATE `t1_core_module_records` SET `has_kanban` = 1, `kanban_field_name` = 'cam
 WHERE `name` = 'campaigns';
 UPDATE `t1_core_module_records` SET `has_line_items` = 1, `has_kanban` = 1, `kanban_field_name` = 'cart_status'
 WHERE `name` = 'carts';
+UPDATE `t1_core_module_records` SET `has_nested_set` = 1 WHERE `id` = 150 AND `name` = 'warehouses';
+UPDATE `t1_core_module_records` SET `has_line_items` = 1, `has_kanban` = 1, `kanban_field_name` = 'document_status'
+WHERE `id` IN (151, 152, 153, 154, 155, 156, 157);
+UPDATE `t1_core_module_records` SET `has_line_items` = 1, `has_kanban` = 1, `kanban_field_name` = 'po_status'
+WHERE `id` = 158;
 UPDATE `t1_core_module_records` SET `has_list` = 0, `has_grid` = 0
 WHERE `id` IN (129, 142) OR `name` IN ('cms_inquiries', 'cms_tickets');
 

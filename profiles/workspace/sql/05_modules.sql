@@ -162,6 +162,9 @@ VALUES
 (45,'log','logs_api','API Logs','/system/logs-api',
  '/api/v1/engine/logs_api/list','bi bi-activity','1.0.0',1,1,1,'list', 2, 'workspace',
  'REST/HTMX API requests performance registry','t2_logs_api_requests_records','lapi','id','[1]',1,1),
+(1062,'log','sync_monitor','Sync Logs','/logs/sync',
+ '/api/v1/engine/sync_monitor/list','bi bi-arrow-repeat','1.0.0',1,1,0,'list', 2, 'workspace',
+ 'REST API Sync Audit Logs','t2_mod_sync_monitor_records','mon','id','[1]',1,1),
 (53,'crud','mail_servers','Mail Servers','/mail/servers',
  '/api/v1/engine/mail_servers/list','bi bi-hdd-network','1.0.0',1,1,1,'list', 2, 'workspace',
  'Mail servers and relay connections','t2_mod_mail_servers_records','msrv','id','[1]',1,1),
@@ -176,7 +179,43 @@ VALUES
  'CRM user accounts management module','t2_mod_users_records','usr','id','[1,2]',1,1),
 (270,'crud','account_lockouts','Account Lockouts','/security/lockouts',
  '/api/v1/engine/account_lockouts/list','bi bi-shield-slash','1.1.0',1,1,1,'list', 2, 'workspace',
- 'User account security lockout registry and incident monitoring','t2_sys_account_lockouts','lck','id','[1]',1,1)
+ 'User account security lockout registry and incident monitoring','t2_sys_account_lockouts','lck','id','[1]',1,1),
+(150,'crud','warehouses','Warehouses','/warehouses',
+ '/api/v1/engine/warehouses/list','bi bi-boxes','1.0.0',1,1,1,'list', 2, 'workspace',
+ 'Hierarchical physical, digital, and service-capacity warehouses registry',
+ 't2_mod_warehouses_records','wh','id','[]',1,1),
+(151,'crud','goods_receipts','Goods Receipts','/logistics/pz',
+ '/api/v1/engine/goods_receipts/list','bi bi-box-arrow-in-down','1.0.0',1,1,1,'list', 2, 'workspace',
+ 'External warehouse goods receipt documents (PZ) increasing warehouse stock',
+ 't2_mod_goods_receipts_records','wpz','id','[]',1,1),
+(152,'crud','goods_issues','Goods Issues','/logistics/wz',
+ '/api/v1/engine/goods_issues/list','bi bi-box-arrow-up','1.0.0',1,1,1,'list', 2, 'workspace',
+ 'External warehouse goods issue documents (WZ) decreasing warehouse stock',
+ 't2_mod_goods_issues_records','wwz','id','[]',1,1),
+(153,'crud','internal_receipts','Internal Receipts','/logistics/pw',
+ '/api/v1/engine/internal_receipts/list','bi bi-box-arrow-in-right','1.0.0',1,1,1,'list', 2, 'workspace',
+ 'Internal warehouse receipt documents (PW) increasing warehouse stock',
+ 't2_mod_internal_receipts_records','wpw','id','[]',1,1),
+(154,'crud','internal_issues','Internal Issues','/logistics/rw',
+ '/api/v1/engine/internal_issues/list','bi bi-box-arrow-left','1.0.0',1,1,1,'list', 2, 'workspace',
+ 'Internal warehouse issue documents (RW) decreasing warehouse stock',
+ 't2_mod_internal_issues_records','wrw','id','[]',1,1),
+(155,'crud','warehouse_returns','Warehouse Returns','/logistics/zw',
+ '/api/v1/engine/warehouse_returns/list','bi bi-arrow-return-left','1.0.0',1,1,1,'list', 2, 'workspace',
+ 'Warehouse return documents (ZW) returning items back into warehouse stock',
+ 't2_mod_warehouse_returns_records','wzw','id','[]',1,1),
+(156,'crud','warehouse_transfers_out','Transfer Issues','/logistics/mw',
+ '/api/v1/engine/warehouse_transfers_out/list','bi bi-arrow-up-right-square','1.0.0',1,1,1,'list', 2, 'workspace',
+ 'Inter-warehouse transfer issue documents (MW) deducting stock from issuing warehouse',
+ 't2_mod_warehouse_transfers_out_records','wmw','id','[]',1,1),
+(157,'crud','warehouse_transfers_in','Transfer Receipts','/logistics/mp',
+ '/api/v1/engine/warehouse_transfers_in/list','bi bi-arrow-down-left-square','1.0.0',1,1,1,'list', 2, 'workspace',
+ 'Inter-warehouse transfer receipt documents (MP) adding stock to receiving warehouse',
+ 't2_mod_warehouse_transfers_in_records','wmp','id','[]',1,1),
+(158,'crud','purchase_orders','Purchase Orders','/logistics/purchase-orders',
+ '/api/v1/engine/purchase_orders/list','bi bi-bag-plus','1.0.0',1,1,1,'list', 2, 'workspace',
+ 'Supplier purchase orders targeting a delivery warehouse with commercial line items',
+ 't2_mod_purchase_orders_records','wpo','id','[]',1,1)
 ON DUPLICATE KEY UPDATE
  `type` = VALUES(`type`),
  `label` = VALUES(`label`),
@@ -207,7 +246,8 @@ SET `has_line_items` = 1, `has_kanban` = 1, `kanban_field_name` = 'invoice_statu
     `assets_json` = CONCAT(
         '{"supports_ksef_sync":true,"supports_ksef_qr_scan":true,"ksef_inbound_sync":true,',
         '"grid_scripts":["/assets/engine/ksef/ksef-modals.js"],',
-        '"detail_scripts":["/assets/engine/ksef/ksef-modals.js"]}'
+        '"detail_scripts":["/assets/engine/ksef/ksef-modals.js",',
+        '"/assets/engine/accounting/cost-invoice-order-allocation.js"]}'
     )
 WHERE `id` = 72;
 
@@ -218,6 +258,13 @@ WHERE `id` = 73;
 UPDATE `t2_core_module_records`
 SET `assets_json` = '{"detail_scripts":["/assets/engine/accounting/payment-line-settlement.js"]}'
 WHERE `id` = 74;
+
+UPDATE `t2_core_module_records`
+SET `assets_json` = CONCAT(
+    '{"supports_purchase_order_reorder":true,',
+    '"grid_scripts":["/assets/engine/logistics/catalog-reorder-modal.js"]}'
+)
+WHERE `id` IN (90, 91, 99);
 
 UPDATE `t2_core_module_records`
 SET `has_calendar` = 1, `default_view` = 'calendar'
@@ -238,6 +285,18 @@ WHERE `name` = 'campaigns';
 UPDATE `t2_core_module_records`
 SET `has_line_items` = 1, `has_kanban` = 1, `kanban_field_name` = 'cart_status'
 WHERE `name` = 'carts';
+
+UPDATE `t2_core_module_records`
+SET `has_tree` = 1, `has_nested_set` = 1
+WHERE `id` = 150 AND `name` = 'warehouses';
+
+UPDATE `t2_core_module_records`
+SET `has_line_items` = 1, `has_kanban` = 1, `kanban_field_name` = 'document_status'
+WHERE `id` IN (151, 152, 153, 154, 155, 156, 157);
+
+UPDATE `t2_core_module_records`
+SET `has_line_items` = 1, `has_kanban` = 1, `kanban_field_name` = 'po_status'
+WHERE `id` = 158;
 
 UPDATE `t2_core_module_records`
 SET `has_kanban` = 1,
@@ -270,7 +329,7 @@ WHERE `name` = 'forms';
 
 UPDATE `t2_core_module_records`
 SET `is_configuration` = 1, `is_panel_managed` = 1
-WHERE `id` IN (6, 7, 16, 20, 21, 23, 45, 53, 55, 65, 270);
+WHERE `id` IN (6, 7, 16, 20, 21, 23, 45, 53, 55, 65, 270, 1062);
 
 DELETE FROM `t2_core_module_records` WHERE `id` = 71 AND `name` = 'ksef_sync_logs';
 
@@ -289,3 +348,7 @@ WHERE `id` = 105 AND `name` = 'campaigns' AND (`system_key` IS NULL OR `system_k
 UPDATE `t2_core_module_records`
 SET `system_key` = CONCAT('crm.', `name`)
 WHERE `id` IN (73, 74, 110, 145) AND (`system_key` IS NULL OR `system_key` = '');
+
+UPDATE `t2_core_module_records`
+SET `system_key` = CONCAT('workspace.', `name`)
+WHERE `id` BETWEEN 150 AND 158 AND (`system_key` IS NULL OR `system_key` = '');

@@ -8,7 +8,28 @@ SET NAMES utf8mb4;
 
 UPDATE `t2_core_module_records`
 SET `has_nested_set` = 1
-WHERE `name` = 'categories';
+WHERE `name` IN ('categories', 'warehouses');
+
+UPDATE `t2_core_module_records`
+SET `has_tree` = 1
+WHERE `name` = 'warehouses';
+
+UPDATE `t2_core_module_records`
+SET `has_line_items` = 1,
+    `has_kanban` = 1,
+    `kanban_field_name` = 'document_status',
+    `kanban_config_json` = '{"status_col":"document_status","name_col":"document_number","picklist_id":422}'
+WHERE `name` IN (
+    'goods_receipts', 'goods_issues', 'internal_receipts', 'internal_issues',
+    'warehouse_returns', 'warehouse_transfers_out', 'warehouse_transfers_in'
+);
+
+UPDATE `t2_core_module_records`
+SET `has_line_items` = 1,
+    `has_kanban` = 1,
+    `kanban_field_name` = 'po_status',
+    `kanban_config_json` = '{"status_col":"po_status","name_col":"po_number","picklist_id":423}'
+WHERE `name` = 'purchase_orders';
 
 UPDATE `t2_core_module_records`
 SET `has_email_thread` = 1
@@ -115,7 +136,7 @@ UPDATE `t2_core_module_records`
 SET `geocoding_config_json` = CONCAT(
     '{"enabled":true,"supports_map_link":true,"supports_bulk_map":true,"supports_bulk_trip":true}'
 )
-WHERE `name` IN ('companies', 'partners', 'contacts');
+WHERE `name` IN ('companies', 'partners', 'contacts', 'warehouses');
 
 UPDATE `t2_core_module_records`
 SET `assets_json` = CONCAT(
@@ -137,7 +158,7 @@ SET `is_title` = 1
 WHERE `field_key` IN (
     'name', 'subject', 'title', 'username', 'last_name', 'contract_name',
     'project_name', 'stage_name', 'task_name', 'product_name', 'service_name',
-    'digital_name', 'sold_item_name', 'order_number', 'quote_number',
+    'digital_name', 'sold_item_name', 'order_number', 'quote_number', 'document_number',
     'cart_number', 'category_name', 'inquiry_number', 'review_number', 'login_identifier', 'company_name'
 ) AND `is_system` = 0;
 
@@ -145,6 +166,6 @@ UPDATE `t2_core_field_records`
 SET `is_subtitle` = 1
 WHERE `field_key` IN (
     'first_name', 'ticket_no', 'contract_no', 'campaign_no',
-    'tax_identifier', 'code', 'sku', 'slug'
+    'tax_identifier', 'code', 'warehouse_code', 'po_number', 'sku', 'slug'
 )
   AND `is_system` = 0;

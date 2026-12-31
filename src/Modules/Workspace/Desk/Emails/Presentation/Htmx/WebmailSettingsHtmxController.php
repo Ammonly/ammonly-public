@@ -88,6 +88,7 @@ final readonly class WebmailSettingsHtmxController
         $ctx       = $this->resolvePermissionContext($request);
 
         try {
+            $this->mfaAccessGuard?->assertNotImpersonated();
             if ($mailboxId > 0) {
                 $this->authService->reauthenticateMailbox($mailboxId, $userId, $password, $remember);
                 $targetId = $mailboxId;
@@ -184,8 +185,15 @@ final readonly class WebmailSettingsHtmxController
         $ctx = $this->resolvePermissionContext($request);
 
         try {
-            if (trim((string) ($body['smime_private_key'] ?? '')) !== '' || $this->containsSieveRedirect($body)) {
-                $this->mfaAccessGuard?->assertSensitiveMutationAllowed($userId, null, $ctx);
+            $this->mfaAccessGuard?->assertNotImpersonated();
+            if ($this->mfaAccessGuard !== null && $this->hasSensitivePayloadKeys($body)) {
+                $targetMailbox = array_find(
+                    $this->authService->getUserMailboxes($userId),
+                    static fn($m): bool => $m->id === $mailboxId
+                );
+                if ($this->isSensitiveSettingsPayload($body, $targetMailbox)) {
+                    $this->mfaAccessGuard->assertSensitiveMutationAllowed($userId, $targetMailbox, $ctx);
+                }
             }
             $success = $this->authService->updateMailboxSettings($mailboxId, $userId, $body, $ctx);
             $sieveError = $success ? $this->trySyncSieveDuringMainSave($mailboxId, $userId, $body) : null;
@@ -247,7 +255,8 @@ final readonly class WebmailSettingsHtmxController
         }
 
         try {
-            if ($this->containsSieveRedirect($body)) {
+            $this->mfaAccessGuard?->assertNotImpersonated();
+            if ($mailbox->requireMfaUnlock || $this->containsSieveRedirect($body)) {
                 $this->mfaAccessGuard?->assertSensitiveMutationAllowed(
                     $userId,
                     $mailbox,
@@ -258,6 +267,14 @@ final readonly class WebmailSettingsHtmxController
             $response = $this->renderAlert($res['type'], $res['message'], $res['status'], self::ALERT_CLASS_SMALL);
         } catch (MfaStepUpRequiredException $e) {
             $response = MfaStepUpResponseBuilder::buildFromException($this->responseFactory, $e, $request);
+        } catch (WebmailAuthException $e) {
+            error_log('[WebmailSettingsHtmxController] saveSieveSettings denied: ' . $e->getMessage());
+            $response = $this->renderAlert(
+                'danger',
+                'Access denied to ManageSieve filters.',
+                403,
+                self::ALERT_CLASS_SMALL
+            );
         } catch (Exception $e) {
             error_log('[WebmailSettingsHtmxController] saveSieveSettings failed: ' . $e->getMessage());
             $msg = 'Failed to synchronize ManageSieve script with server.';
@@ -296,6 +313,29 @@ final readonly class WebmailSettingsHtmxController
         }
 
         return $this->contextFactory?->createFromRequest($request);
+    }
+
+    /** @param array<string, mixed> $body */
+    private function hasSensitivePayloadKeys(array $body): bool
+    {
+        return array_key_exists('require_mfa_unlock_present', $body)
+            || trim((string) ($body['smime_private_key'] ?? '')) !== ''
+            || !empty($body['sieve_form_present'])
+            || $this->containsSieveRedirect($body);
+    }
+
+    /** @param array<string, mixed> $body */
+    private function isSensitiveSettingsPayload(
+        array $body,
+        ?\App\Modules\Workspace\Desk\Emails\Domain\Model\UserMailbox $targetMailbox
+    ): bool {
+        $mutatesMfaFlag = array_key_exists('require_mfa_unlock_present', $body)
+            && ($targetMailbox === null || !empty($body['require_mfa_unlock']) !== $targetMailbox->requireMfaUnlock);
+
+        return trim((string) ($body['smime_private_key'] ?? '')) !== ''
+            || $mutatesMfaFlag
+            || !empty($body['sieve_form_present'])
+            || $this->containsSieveRedirect($body);
     }
 
     /** @param array<string, mixed> $body */

@@ -8,6 +8,7 @@ namespace App\Shared\Domain\Validation;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Shared\Domain\Country\IsoCountryCatalog;
 use libphonenumber\NumberParseException;
 use libphonenumber\PhoneNumber;
 use libphonenumber\PhoneNumberFormat;
@@ -234,10 +235,9 @@ final class PhoneNumberParserService
 
         $util = PhoneNumberUtil::getInstance();
         $supported = $util->getSupportedRegions();
-        if (preg_match('/^[A-Za-z]{2}$/', $clean) === 1) {
-            $iso = strtoupper($clean);
-
-            return in_array($iso, $supported, true) ? $iso : null;
+        $catalogIso = IsoCountryCatalog::normalizeToCode($clean);
+        if ($catalogIso !== '') {
+            return in_array($catalogIso, $supported, true) ? $catalogIso : null;
         }
 
         $key = self::asciiUpperKey($clean);

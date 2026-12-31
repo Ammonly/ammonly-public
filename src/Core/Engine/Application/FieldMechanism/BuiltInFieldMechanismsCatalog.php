@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\FieldMechanism;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\FieldMechanism\Internal\ExtendedPatternFunctionsCatalog;
 use App\Core\Engine\Domain\Contract\DuplicateMatcherInterface;
 use App\Core\Engine\Domain\Contract\FieldUiWidgetDefinitionInterface;
 use App\Core\Engine\Domain\Contract\PatternFunctionInterface;
@@ -19,7 +20,7 @@ use App\Shared\Domain\Validation\TaxIdentifierValidator;
 
 /**
  * Canonical catalog of built-in Axis-1 `<:fn:>` smart regex functions, Axis-2 UI/UX widgets,
- * and Axis-3 single-field duplicate matchers across Ammonly's 54 `UITypes`.
+ * and Axis-3 single-field duplicate matchers across Ammonly's 55 `UITypes`.
  *
  * @package App\Core\Engine\Application\FieldMechanism
  */
@@ -148,6 +149,10 @@ final readonly class BuiltInFieldMechanismsCatalog
                 ),
                 ['type' => 'phone_international'],
             ),
+            ...ExtendedPatternFunctionsCatalog::create(
+                $txt,
+                static fn(array $ctx, ?string $arg): ?string => self::resolveContextCountry($ctx, $arg)
+            ),
         ];
     }
 
@@ -203,6 +208,31 @@ final readonly class BuiltInFieldMechanismsCatalog
                 'Auto-Grow Textarea with Counter',
                 ['text_area'],
             ),
+            new BuiltInUiWidgetDefinition(
+                'email_typo_guard_input',
+                'Email Input with Domain Typo Guard',
+                ['email_input'],
+            ),
+            new BuiltInUiWidgetDefinition(
+                'password_entropy_input',
+                'Secret Input with Offline Entropy Meter',
+                ['password_input', 'encrypted_string'],
+            ),
+            new BuiltInUiWidgetDefinition(
+                'json_tree_code_editor',
+                'Interactive JSON Code & Tree Editor',
+                ['json_display'],
+            ),
+            new BuiltInUiWidgetDefinition(
+                'image_webp_cropper',
+                'Image Upload with Cropper & WebP Optimizer',
+                ['avatar_picker', 'multi_image'],
+            ),
+            new BuiltInUiWidgetDefinition(
+                'qrcode_live_svg',
+                'Live Vector SVG QR Preview & Download',
+                ['qrcode'],
+            ),
         ];
     }
 
@@ -214,7 +244,7 @@ final readonly class BuiltInFieldMechanismsCatalog
         $searchableScalars = [
             'string_input', 'email_input', 'ip_address', 'phone_input', 'url_input',
             'integer_number', 'bigint_number', 'date_picker', 'datetime_picker',
-            'single_select', 'entity_reference', 'autocomplete', 'relation_1m',
+            'single_select', 'country_picker', 'entity_reference', 'autocomplete', 'relation_1m',
         ];
 
         return [

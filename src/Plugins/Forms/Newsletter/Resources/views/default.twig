@@ -63,12 +63,19 @@
             </div>
             {% for cmp in campaigns %}
                 {% set input_id = container_id ~ '-cmp-' ~ loop.index0 %}
+                {% set cmp_purp = campaign_purposes[cmp]|default('') %}
+                {% set is_req = campaign_required[cmp] is defined ? campaign_required[cmp] : single_campaign %}
                 <div class="form-check mb-2">
                     <input class="form-check-input" type="checkbox"
                            {{- ' ' }}name="campaigns[]" id="{{ input_id }}" value="{{ cmp }}"
-                           {%- if single_campaign %} required{% endif %}>
+                           {%- if is_req %} required{% endif %}>
                     <label class="form-check-label extra-small shop-text-muted"
-                           for="{{ input_id }}">{{ campaign_labels[cmp]|default(cmp) }}</label>
+                           for="{{ input_id }}">
+                        {%- if cmp_purp != '' -%}
+                            <strong class="d-block text-body">{{ cmp_purp }}</strong>
+                        {%- endif -%}
+                        {{- campaign_labels[cmp]|default(cmp) -}}
+                    </label>
                 </div>
             {% endfor %}
             <div class="extra-small">

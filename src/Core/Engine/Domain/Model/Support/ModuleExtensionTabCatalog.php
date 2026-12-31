@@ -110,7 +110,10 @@ final class ModuleExtensionTabCatalog
             'App\\Modules\\Workspace\\Desk\\Emails\\Domain\\Extension\\MailExtensionTabProvider',
             'App\\Modules\\Panel\\Automation\\SyncProfiles\\Domain\\Extension\\SyncProfileExtensionTabProvider',
             'App\\Modules\\Panel\\System\\LayoutWidgets\\Domain\\Extension\\CmsStudioExtensionTabProvider',
-            'App\\Core\\Sync\\Domain\\Extension\\RecordSyncAuditExtensionTabProvider',
+            'App\\Modules\\Workspace\\Logistics\\Warehouses\\Domain\\Extension\\'
+                . 'CatalogWarehouseStockExtensionTabProvider',
+            'App\\Modules\\Workspace\\Logistics\\Warehouses\\Domain\\Extension\\'
+                . 'WarehouseStockItemsExtensionTabProvider',
         ];
 
         $this->providers = [];

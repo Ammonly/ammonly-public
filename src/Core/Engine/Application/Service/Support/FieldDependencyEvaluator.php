@@ -52,7 +52,10 @@ final class FieldDependencyEvaluator
      *     field_dependencies: list<array<string, mixed>>,
      *     picklist_dependencies: list<array<string, mixed>>,
      *     has_pdf_templates: bool,
-     *     create_view_prefs: array<string, mixed>
+     *     create_view_prefs: array<string, mixed>,
+     *     edit_view_prefs: array<string, mixed>,
+     *     record_field_prefs: array<string, mixed>,
+     *     studio_show_fields_column: bool
      * }
      */
     public static function buildModuleTemplateExtras(
@@ -62,23 +65,27 @@ final class FieldDependencyEvaluator
         string $moduleName,
         ?PermissionContext $context = null,
         ?string $level = null,
+        string $detailViewSlug = 'default',
     ): array {
         $pdo = $connection instanceof PDO ? $connection : null;
         $repo = $connection instanceof EngineRecordCompanionStructureRepositoryInterface
             ? $connection
             : self::resolveRepository($pdo);
         $deps = self::loadForModule($repo, $tablePrefix, $moduleId, $moduleName);
-        $createPrefs = (new RecordViewBlockCustomizationService(
-            $pdo,
-            null,
-            $tablePrefix
-        ))->resolveCreateFormPreferences($moduleName, $context, $level);
+        $custService = new RecordViewBlockCustomizationService($pdo, null, $tablePrefix);
+        $createPrefs = $custService->resolveCreateFormPreferences($moduleName, $context, $level);
+        $editPrefs = $custService->resolveSurfaceFieldPreferences($moduleName, 'edit_form', $context, $level);
+        $detailPrefs = $custService->resolveSurfaceFieldPreferences($moduleName, $detailViewSlug, $context, $level);
 
         return [
-            'field_dependencies'    => $deps['field_dependencies'],
-            'picklist_dependencies' => $deps['picklist_dependencies'],
-            'has_pdf_templates'     => $repo !== null && $repo->hasActiveModulePdfTemplates($tablePrefix, $moduleName),
-            'create_view_prefs'     => $createPrefs,
+            'field_dependencies'        => $deps['field_dependencies'],
+            'picklist_dependencies'     => $deps['picklist_dependencies'],
+            'has_pdf_templates'         => $repo !== null
+                && $repo->hasActiveModulePdfTemplates($tablePrefix, $moduleName),
+            'create_view_prefs'         => $createPrefs,
+            'edit_view_prefs'           => $editPrefs,
+            'record_field_prefs'        => $detailPrefs,
+            'studio_show_fields_column' => (bool) ($detailPrefs['show_fields_column'] ?? false),
         ];
     }
 

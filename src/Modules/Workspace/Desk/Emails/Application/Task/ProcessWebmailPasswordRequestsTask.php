@@ -45,6 +45,7 @@ final readonly class ProcessWebmailPasswordRequestsTask implements CronTaskInter
         ?WebmailPasswordTransitCipher $transitCipher = null,
         private ?EncryptionServiceInterface $encryption = null,
         ?SqlWebmailPasswordQueueRepository $queueRepository = null,
+        private ?string $tablePrefix = null,
     ) {
         $this->panelPdo = $panelPdo ?? FallbackPdoResolver::resolveDefaultConnection();
         $this->transitCipher = $transitCipher ?? new WebmailPasswordTransitCipher();
@@ -59,6 +60,12 @@ final readonly class ProcessWebmailPasswordRequestsTask implements CronTaskInter
     /** {@inheritdoc} */
     public function run(): string
     {
+        $activePrefix = $this->tablePrefix ?? (defined('AMMONLY_APP_PROFILE') && is_string(AMMONLY_APP_PROFILE)
+            ? (AppTier::tryFromProfile(AMMONLY_APP_PROFILE)?->prefix() ?? AppTier::panel()->prefix())
+            : AppTier::panel()->prefix());
+        if ($activePrefix !== AppTier::panel()->prefix()) {
+            return 'Skipped: control-plane worker runs exclusively on the panel tier.';
+        }
         if ($this->panelPdo === null || $this->remoteApi === null) {
             return 'Skipped: Panel PDO connection is unavailable.';
         }

@@ -14,11 +14,7 @@ use PDO;
 use PDOException;
 
 /**
- * Applies Panel-owned dictionary SQL to a workload tier in missing-only mode.
- *
- * Only `INSERT` statements targeting the tier's `core_picklist_records` / `core_picklist_value_records` are executed,
- * rewritten to `INSERT IGNORE` (SQLite: `INSERT OR IGNORE`) without `ON DUPLICATE KEY UPDATE`, so options shipped by
- * an update are added while labels, colors and other operator customizations on the tier stay untouched.
+ * Applies Panel-owned dictionary SQL to a workload tier in missing-only mode (`INSERT IGNORE` / `INSERT OR IGNORE`).
  */
 final readonly class WorkloadDictionarySqlApplier
 {
@@ -214,31 +210,29 @@ final readonly class WorkloadDictionarySqlApplier
         return $isSafePk ? strtolower($pm[1]) : null;
     }
 
-    /**
-     * Synchronizes core manifest `assets_json` for a single tier across fresh installs and upgrades.
-     */
+    /** Synchronizes core manifest `assets_json` for a single tier across fresh installs and upgrades. */
     public function syncCoreManifestAssets(string $prefix, string $profile, string $projectRoot): int
     {
-        $modTbl = $prefix . 'core_module_records';
-        $qMod = SqlIdentifierValidator::quote($modTbl);
+        $qMod = SqlIdentifierValidator::quote($prefix . 'core_module_records');
+        $stmt = null;
         $repairs = 0;
-        foreach (\App\Core\Module\Application\Service\ModuleAutoRegistrar::discoverModulePackages(
-            $projectRoot, $profile
-        ) as $pkg) {
-            $assets = $pkg['manifest']->getAssets();
-            if ($assets === []) {
-                continue;
+        try {
+            foreach (\App\Core\Module\Application\Service\ModuleAutoRegistrar::discoverModulePackages(
+                $projectRoot, $profile
+            ) as $pkg) {
+                $assets = $pkg['manifest']->getAssets();
+                $json = $assets !== [] ? json_encode($assets, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : false;
+                if (!is_string($json)) { continue; }
+                $stmt ??= $this->pdo->prepare(
+                    "UPDATE {$qMod} SET `assets_json` = :assets WHERE `name` = :name "
+                    . 'AND (`assets_json` IS NULL OR `assets_json` != :assets_cmp)'
+                );
+                if (!$stmt instanceof \PDOStatement) { return 0; }
+                $stmt->execute([':assets' => $json, ':assets_cmp' => $json, ':name' => $pkg['manifest']->getName()]);
+                $repairs += $stmt->rowCount();
             }
-            $json = json_encode($assets, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-            if (!is_string($json)) {
-                continue;
-            }
-            $stmt = $this->pdo->prepare(
-                "UPDATE {$qMod} SET `assets_json` = :assets WHERE `name` = :name "
-                . 'AND (`assets_json` IS NULL OR `assets_json` != :assets_cmp)'
-            );
-            $stmt->execute([':assets' => $json, ':assets_cmp' => $json, ':name' => $pkg['manifest']->getName()]);
-            $repairs += $stmt->rowCount();
+        } catch (PDOException) {
+            return $repairs;
         }
 
         return $repairs;

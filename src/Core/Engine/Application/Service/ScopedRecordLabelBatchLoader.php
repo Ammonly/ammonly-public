@@ -121,7 +121,12 @@ final class ScopedRecordLabelBatchLoader implements ResettableCacheInterface
         $moduleName = trim($targetSpec['module']);
         $normalizedIds = $this->normalizeUniqueIds($ids);
         $validIds = $table !== '' && SqlIdentifierValidator::isValid($table) && SqlIdentifierValidator::isValid($pk);
-        if ($normalizedIds === [] || !$validIds || $this->isContextDenied($context, $moduleName)) {
+        if (
+            $normalizedIds === []
+            || !$validIds
+            || $this->isContextDenied($context, $moduleName)
+            || $this->isMissingPhysicalTable($pdo, $table)
+        ) {
             return ['labels' => [], 'unlinked' => []];
         }
         $safeCols = array_values(array_unique(array_filter(
@@ -371,6 +376,13 @@ final class ScopedRecordLabelBatchLoader implements ResettableCacheInterface
             }
         }
         return [$labels, $unlinked, $missing];
+    }
+
+    private function isMissingPhysicalTable(PDO $pdo, string $table): bool
+    {
+        return $this->repository === null
+            && SqlModuleCatalogReader::isRealDriver($pdo)
+            && !SqlTableSchemaHelper::tableExists($pdo, $table);
     }
 
     private static function getPdoKey(PDO $pdo): int

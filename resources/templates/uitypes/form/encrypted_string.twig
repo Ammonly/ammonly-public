@@ -6,7 +6,7 @@
                Masks stored values and provides a secure input with visibility toggle.
   @package Ammonly\Core\Engine\UiTypes
 #}
-{% set current_val = value|default(record[field.fieldKey]|default('')) %}
+{% set current_val = (value|default(record[field.fieldKey]|default('')))|ui_scalar %}
 {% set is_masked = current_val starts with '••••' or current_val starts with 'enc:v1:' %}
 
 <div class="input-group input-group-flat input-group-sm">

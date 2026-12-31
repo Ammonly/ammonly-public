@@ -62,7 +62,7 @@ final readonly class TierAccessPolicy
     /** @var list<string> API path prefixes restricted to `control_plane` or `commerce_catalog` tiers. */
     private const array COMMERCE_API_PREFIXES = [
         '/api/v1/tax', '/api/v1/currencies', '/api/v1/line-items', '/api/v1/discounts',
-        '/api/v1/quotes', '/api/v1/inquiries', '/api/v1/carts',
+        '/api/v1/quotes', '/api/v1/inquiries', '/api/v1/carts', '/api/v1/logistics',
     ];
 
     /** @var list<string> Exact sales/pricing conversion endpoints restricted to `sales_conversions`. */

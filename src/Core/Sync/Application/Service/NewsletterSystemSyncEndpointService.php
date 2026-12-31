@@ -9,7 +9,7 @@ namespace App\Core\Sync\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Sync\Application\DTO\NewsletterSystemSyncDto;
-use App\Core\Sync\Infrastructure\Repository\SqlNewsletterSystemSyncRepository;
+use App\Core\Sync\Infrastructure\Repository\{SqlNewsletterSystemSyncRepository, SqlSyncAuditRepository};
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
@@ -27,7 +27,7 @@ final readonly class NewsletterSystemSyncEndpointService
     private SqlNewsletterSystemSyncRepository $repository;
 
     public function __construct(
-        PDO $pdo,
+        private PDO $pdo,
         ?SqlNewsletterSystemSyncRepository $repository = null,
     ) {
         $this->repository = $repository ?? new SqlNewsletterSystemSyncRepository($pdo);
@@ -73,16 +73,35 @@ final readonly class NewsletterSystemSyncEndpointService
             }
             if ($dto->operation === 'delete' && $dto->recordId !== null) {
                 $id = $this->repository->upsertTierSubscription($tier, ['special_access' => 3], $dto->recordId);
+                $this->recordNewsletterMonitorEvent($tier, $isCms, $moduleName, $dto->recordId, $id);
 
                 return ['tier' => $tier->value, 'operation' => 'delete', 'record_id' => $id];
             }
 
             $id = $this->repository->upsertTierSubscription($tier, $dto->record, $dto->recordId);
+            $this->recordNewsletterMonitorEvent($tier, $isCms, $moduleName, $scopeId > 0 ? $scopeId : $id, $id);
 
             return ['tier' => $tier->value, 'operation' => 'upsert', 'record_id' => $id];
         } finally {
             SyncExecutionContext::leave($moduleName, $scopeId);
         }
+    }
+
+    private function recordNewsletterMonitorEvent(
+        AppTier $tier,
+        bool $isCms,
+        string $moduleName,
+        int $sourceId,
+        int $localId,
+    ): void {
+        $srcTier = $isCms ? AppTier::workspace()->value : AppTier::cms()->value;
+        SqlSyncAuditRepository::recordLocalTierEvent($this->pdo, $tier, [
+            'direction' => "{$srcTier}_to_{$tier->value}", 'source_tier' => $srcTier,
+            'target_tier' => $tier->value, 'module_name' => $moduleName, 'source_record_id' => $sourceId,
+            'target_record_id' => $localId > 0 ? $localId : null, 'http_method' => 'PUT',
+            'endpoint_url' => "/api/v1/{$tier->folderName()}/system/sync/newsletter",
+            'http_status' => 200, 'status' => 'success',
+        ]);
     }
 
     /**

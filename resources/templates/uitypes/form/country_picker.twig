@@ -1,0 +1,84 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/country_picker.twig
+  @description UiType #6016 (`country_picker`) — ISO 3166-1 alpha-2 Country Selector with crisp SVG flags
+               and ICU localized names across Detail, Create, and Edit views.
+  @var FieldMetadata field            The active field metadata.
+  @var array         record           The active record payload.
+  @var bool          is_readonly_mode Whether the field is in read-only mode.
+  @var string        view_mode        Current view mode ('create', 'edit', 'detail', 'modal_create').
+#}
+{% types {
+    field: 'object',
+    record?: 'iterable',
+    is_readonly_mode?: 'bool',
+    view_mode?: 'string'
+} %}
+{% set active_locale = current_locale|default('en') %}
+{% set is_existing = (view_mode is defined and view_mode in ['edit', 'detail'])
+    or (record is defined and record.id is defined) %}
+{% set raw_key = field.fieldKey ~ '_raw' %}
+{% set raw_candidate = (record is defined and record[raw_key] is defined)
+    ? record[raw_key]
+    : (record[field.fieldKey] ?? (value ?? null)) %}
+{% set candidate_scalar = (raw_candidate is not null ? raw_candidate : '')|ui_scalar %}
+{% set raw_selected = is_existing
+    ? candidate_scalar
+    : (candidate_scalar != '' ? candidate_scalar : (field.defaultValue|ui_scalar)) %}
+{% set resolved_iso = raw_selected|country_code %}
+{% set resolved_name = raw_selected != '' ? (raw_selected|country_name(active_locale)) : '' %}
+{% set flag_url = resolved_iso != '' ? (resolved_iso|country_flag_url) : '' %}
+{% set allowed_list = field.validationRules.allowed_countries|default(null) %}
+{% set country_options = iso_countries(active_locale, allowed_list is iterable ? allowed_list : null) %}
+
+{% if view_mode is defined and view_mode == 'detail' %}
+    <div class="form-control form-control-sm d-flex align-items-center gap-2 min-w-0 js-detail-display-box">
+        {% if resolved_iso != '' %}
+            <img src="{{ flag_url|e('html_attr') }}"
+                 alt=""
+                 width="18"
+                 height="14"
+                 loading="lazy"
+                 aria-hidden="true"
+                 class="am-country-flag js-country-flag-img">
+            <span class="engine-field-value-text text-body text-truncate"
+                  title="{{ (resolved_name ~ ' (' ~ resolved_iso ~ ')')|e('html_attr') }}">
+                {{- resolved_name|e('html') -}}
+            </span>
+            <span class="badge bg-secondary-subtle text-body-secondary border border-secondary-subtle
+                         font-monospace extra-small px-1 ms-auto js-country-iso-badge">
+                {{- resolved_iso|e('html') -}}
+            </span>
+        {% elseif raw_selected != '' %}
+            <span class="engine-field-value-text text-body text-truncate" title="{{ raw_selected|e('html_attr') }}">
+                {{- raw_selected|e('html') -}}
+            </span>
+        {% else %}
+            <span class="engine-field-value-text text-body-secondary">-</span>
+        {% endif %}
+    </div>
+{% else %}
+    {% set select_val = resolved_iso != '' ? resolved_iso : raw_selected %}
+    <select class="form-select form-select-sm engine-country-select"
+            id="field-{{ field.fieldKey|e('html_attr') }}"
+            name="{{ field.fieldKey|e('html_attr') }}"
+            data-uitype="country_picker"
+            data-placeholder="{{ ('Select country...'|trans('app')|default('Select country...'))|e('html_attr') }}"
+            {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+            {% if is_readonly_mode %}disabled{% endif %}>
+        {% if not field.isMandatory or select_val == '' %}
+            <option value="">-- {{ 'select'|trans('app')|default('Select') }} --</option>
+        {% endif %}
+        {% if select_val != '' and country_options[select_val] is not defined %}
+            <option value="{{ select_val|e('html_attr') }}" selected>{{ select_val|e('html') }}</option>
+        {% endif %}
+        {% for iso_code, country_label in country_options %}
+            <option value="{{ iso_code|e('html_attr') }}"
+                    data-flag="{{ iso_code|country_flag_url|e('html_attr') }}"
+                    {% if select_val == iso_code %}selected{% endif %}>
+                {{- country_label|e('html') }} ({{ iso_code|e('html') -}})
+            </option>
+        {% endfor %}
+    </select>
+{% endif %}

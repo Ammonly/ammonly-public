@@ -54,22 +54,14 @@ $projectStatusDefaults = [
 ];
 
 $ticketPriorityDefaults = [
-    'p1_critical' => [
-        'label' => 'Critical (P1)', 'color' => 'danger', 'stage_category' => 'open',
-        'meta' => ['sla_response_minutes' => 60, 'sla_resolution_minutes' => 240, 'hex_color' => $hexDanger],
-    ],
-    'p2_high' => [
-        'label' => 'High (P2)', 'color' => 'orange', 'stage_category' => 'open',
-        'meta' => ['sla_response_minutes' => 120, 'sla_resolution_minutes' => 480, 'hex_color' => $hexOrange],
-    ],
-    'p3_medium' => [
-        'label' => 'Medium (P3)', 'color' => 'yellow', 'stage_category' => 'open',
-        'meta' => ['sla_response_minutes' => 240, 'sla_resolution_minutes' => 960, 'hex_color' => $hexWarning],
-    ],
-    'p4_low' => [
-        'label' => 'Low (P4)', 'color' => 'azure', 'stage_category' => 'open',
-        'meta' => ['sla_response_minutes' => 480, 'sla_resolution_minutes' => 1920, 'hex_color' => $hexAzure],
-    ],
+    'p1_critical' => ['label' => 'Critical (P1)', 'color' => 'danger', 'stage_category' => 'open',
+        'meta' => ['sla_response_minutes' => 60, 'sla_resolution_minutes' => 240, 'hex_color' => $hexDanger]],
+    'p2_high' => ['label' => 'High (P2)', 'color' => 'orange', 'stage_category' => 'open',
+        'meta' => ['sla_response_minutes' => 120, 'sla_resolution_minutes' => 480, 'hex_color' => $hexOrange]],
+    'p3_medium' => ['label' => 'Medium (P3)', 'color' => 'yellow', 'stage_category' => 'open',
+        'meta' => ['sla_response_minutes' => 240, 'sla_resolution_minutes' => 960, 'hex_color' => $hexWarning]],
+    'p4_low' => ['label' => 'Low (P4)', 'color' => 'azure', 'stage_category' => 'open',
+        'meta' => ['sla_response_minutes' => 480, 'sla_resolution_minutes' => 1920, 'hex_color' => $hexAzure]],
 ];
 
 $calendarPostponePresets = [
@@ -90,6 +82,14 @@ $dec3UnitMeta = ['quantity_format' => 'decimal_3', 'decimal_places' => 3, 'allow
 $dec4UnitMeta = ['quantity_format' => 'decimal_4', 'decimal_places' => 4, 'allow_decimal' => true];
 $zeroBillMeta = ['billing_multiplier' => 0.00];
 
+$invoiceExempt = [
+    'payment_status', 'paid_amount', 'remaining_amount', 'paid_date',
+    'allocated_cost_net', 'unallocated_cost_net', 'cost_allocation_status',
+    'is_shared', 'owner', 'co_owners',
+];
+$warehouseExempt = ['notes', 'paired_mw_id', 'paired_mp_id', 'is_shared', 'owner', 'co_owners'];
+$fiscalMeta = ['fiscal_lock' => true];
+
 return [
     'color_palette_hex' => [
         'success' => $hexSuccess, 'green' => $hexSuccess, 'teal' => $hexTeal,
@@ -100,13 +100,9 @@ return [
         'secondary' => $hexSecondary, 'dark' => '#1e293b',
     ],
     'picklist_aliases' => [
-        'ticket_priority'       => 'priority',
-        'stage_status'          => 'project_status',
-        'task_status'           => 'project_status',
-        'cms_invoice_status'    => 'invoice_status',
-        'credit_note_status'    => 'invoice_status',
-        'fiscal_receipt_status' => 'invoice_status',
-        'document_status'       => 'invoice_status',
+        'ticket_priority' => 'priority', 'stage_status' => 'project_status', 'task_status' => 'project_status',
+        'cms_invoice_status' => 'invoice_status', 'credit_note_status' => 'invoice_status',
+        'fiscal_receipt_status' => 'invoice_status', 'po_status' => 'purchase_order_status',
     ],
     'picklists' => [
         'ticket_status' => [
@@ -122,71 +118,55 @@ return [
             'awaiting_response' => [
                 'label' => 'Awaiting Response', 'color' => 'orange', 'stage_category' => 'on_hold',
                 'default_probability' => 60,
-                'meta' => [
-                    'hex_color' => $hexOrange, 'pauses_sla' => true, 'wakes_on_reply' => true,
-                    'wakeup_target_status' => 'in_progress',
-                ],
+                'meta' => ['hex_color' => $hexOrange, 'pauses_sla' => true, 'wakes_on_reply' => true,
+                    'wakeup_target_status' => 'in_progress'],
             ],
             'awaiting_acceptance' => [
                 'label' => 'Awaiting Approval', 'color' => 'purple', 'stage_category' => 'on_hold',
                 'default_probability' => 85,
-                'meta' => [
-                    'hex_color' => $hexPurple, 'pauses_sla' => true, 'wakes_on_reply' => true,
-                    'wakeup_target_status' => 'in_progress',
-                ],
+                'meta' => ['hex_color' => $hexPurple, 'pauses_sla' => true, 'wakes_on_reply' => true,
+                    'wakeup_target_status' => 'in_progress'],
             ],
             'pending' => [
                 'label' => 'Pending', 'color' => 'warning', 'stage_category' => 'on_hold', 'default_probability' => 40,
-                'meta' => [
-                    'hex_color' => $hexWarning, 'pauses_sla' => true, 'wakes_on_reply' => true,
-                    'is_pending_timer' => true, 'wakeup_target_status' => 'in_progress',
-                ],
+                'meta' => ['hex_color' => $hexWarning, 'pauses_sla' => true, 'wakes_on_reply' => true,
+                    'is_pending_timer' => true, 'wakeup_target_status' => 'in_progress'],
             ],
             'pending_reminder' => [
                 'label' => 'Pending Reminder', 'color' => 'warning', 'stage_category' => 'on_hold',
                 'default_probability' => 40,
-                'meta' => [
-                    'hex_color' => $hexWarning, 'pauses_sla' => true, 'wakes_on_reply' => true,
-                    'is_pending_timer' => true, 'wakeup_target_status' => 'in_progress',
-                ],
+                'meta' => ['hex_color' => $hexWarning, 'pauses_sla' => true, 'wakes_on_reply' => true,
+                    'is_pending_timer' => true, 'wakeup_target_status' => 'in_progress'],
             ],
             'pending_auto_close_plus' => [
                 'label' => 'Pending Auto-Close (+)', 'color' => 'teal', 'stage_category' => 'on_hold',
                 'default_probability' => 80,
-                'meta' => [
-                    'hex_color' => $hexTeal, 'pauses_sla' => true, 'wakes_on_reply' => true,
+                'meta' => ['hex_color' => $hexTeal, 'pauses_sla' => true, 'wakes_on_reply' => true,
                     'is_pending_timer' => true, 'expired_target_status' => 'closed',
-                    'expired_resolution_code' => 'resolved_success', 'wakeup_target_status' => 'in_progress',
-                ],
+                    'expired_resolution_code' => 'resolved_success', 'wakeup_target_status' => 'in_progress'],
             ],
             'pending_auto_close_minus' => [
                 'label' => 'Pending Auto-Close (-)', 'color' => 'orange', 'stage_category' => 'on_hold',
                 'default_probability' => 20,
-                'meta' => [
-                    'hex_color' => $hexOrange, 'pauses_sla' => true, 'wakes_on_reply' => true,
+                'meta' => ['hex_color' => $hexOrange, 'pauses_sla' => true, 'wakes_on_reply' => true,
                     'is_pending_timer' => true, 'expired_target_status' => 'rejected',
-                    'expired_resolution_code' => 'rejected', 'wakeup_target_status' => 'in_progress',
-                ],
+                    'expired_resolution_code' => 'rejected', 'wakeup_target_status' => 'in_progress'],
             ],
             'pending_auto_close_success' => [
                 'label' => 'Pending Auto-Close (+)', 'color' => 'teal', 'stage_category' => 'on_hold',
                 'default_probability' => 80,
-                'meta' => [
-                    'hex_color' => $hexTeal, 'pauses_sla' => true, 'wakes_on_reply' => true,
+                'meta' => ['hex_color' => $hexTeal, 'pauses_sla' => true, 'wakes_on_reply' => true,
                     'is_pending_timer' => true, 'expired_target_status' => 'closed',
-                    'expired_resolution_code' => 'resolved_success', 'wakeup_target_status' => 'in_progress',
-                ],
+                    'expired_resolution_code' => 'resolved_success', 'wakeup_target_status' => 'in_progress'],
             ],
             'pending_auto_close_unsuccessful' => [
                 'label' => 'Pending Auto-Close (-)', 'color' => 'orange', 'stage_category' => 'on_hold',
                 'default_probability' => 20,
-                'meta' => [
-                    'hex_color' => $hexOrange, 'pauses_sla' => true, 'wakes_on_reply' => true,
+                'meta' => ['hex_color' => $hexOrange, 'pauses_sla' => true, 'wakes_on_reply' => true,
                     'is_pending_timer' => true, 'expired_target_status' => 'rejected',
-                    'expired_resolution_code' => 'rejected', 'wakeup_target_status' => 'in_progress',
-                ],
+                    'expired_resolution_code' => 'rejected', 'wakeup_target_status' => 'in_progress'],
             ],
-            'resolved' => [
+            'resolved'         => [
                 'label' => 'Resolved', 'color' => 'success', 'stage_category' => 'won', 'default_probability' => 100,
                 'meta' => ['hex_color' => $hexSuccess, 'issues_csat' => true],
             ],
@@ -194,15 +174,15 @@ return [
                 'label' => 'Resolved Successfully', 'color' => 'success', 'stage_category' => 'won',
                 'default_probability' => 100, 'meta' => ['hex_color' => $hexSuccess, 'issues_csat' => true],
             ],
-            'closed' => [
+            'closed'           => [
                 'label' => 'Closed', 'color' => 'success', 'stage_category' => 'won', 'default_probability' => 100,
                 'meta' => ['hex_color' => $hexSuccess, 'issues_csat' => true],
             ],
-            'rejected' => [
+            'rejected'         => [
                 'label' => 'Rejected', 'color' => 'danger', 'stage_category' => 'lost', 'default_probability' => 0,
                 'meta' => ['hex_color' => $hexDanger],
             ],
-            'cancelled' => [
+            'cancelled'        => [
                 'label' => 'Cancelled', 'color' => 'secondary', 'stage_category' => 'cancelled',
                 'default_probability' => 0, 'meta' => ['hex_color' => $hexSecondary],
             ],
@@ -254,30 +234,18 @@ return [
             "m\u{00B3}"  => ['label' => 'cubic meter', 'color' => 'teal', 'meta' => $dec4UnitMeta],
         ],
         'calendar_status' => [
-            'planned'     => [
-                'label' => 'Planned', 'color' => 'info', 'stage_category' => 'open',
-                'meta' => ['is_overdue_flag' => false],
-            ],
-            'in_progress' => [
-                'label' => 'In Progress', 'color' => 'warning', 'stage_category' => 'open',
-                'meta' => ['is_overdue_flag' => false],
-            ],
-            'overdue'     => [
-                'label' => 'Overdue', 'color' => 'danger', 'stage_category' => 'open',
-                'meta' => ['is_overdue_flag' => true],
-            ],
-            'completed'   => [
-                'label' => 'Completed', 'color' => 'success', 'stage_category' => 'won',
-                'default_probability' => 100,
-            ],
-            'cancelled'   => [
-                'label' => 'Cancelled', 'color' => 'secondary', 'stage_category' => 'cancelled',
-                'default_probability' => 0,
-            ],
-            'postponed'   => [
-                'label' => 'Postponed', 'color' => 'dark', 'stage_category' => 'on_hold',
-                'followup_preset' => ['presets' => $calendarPostponePresets],
-            ],
+            'planned' => ['label' => 'Planned', 'color' => 'info', 'stage_category' => 'open',
+                'meta' => ['is_overdue_flag' => false]],
+            'in_progress' => ['label' => 'In Progress', 'color' => 'warning', 'stage_category' => 'open',
+                'meta' => ['is_overdue_flag' => false]],
+            'overdue' => ['label' => 'Overdue', 'color' => 'danger', 'stage_category' => 'open',
+                'meta' => ['is_overdue_flag' => true]],
+            'completed' => ['label' => 'Completed', 'color' => 'success', 'stage_category' => 'won',
+                'default_probability' => 100],
+            'cancelled' => ['label' => 'Cancelled', 'color' => 'secondary', 'stage_category' => 'cancelled',
+                'default_probability' => 0],
+            'postponed' => ['label' => 'Postponed', 'color' => 'dark', 'stage_category' => 'on_hold',
+                'followup_preset' => ['presets' => $calendarPostponePresets]],
         ],
         'opportunity_status' => [
             'verification' => ['color' => 'secondary', 'stage_category' => 'open', 'default_probability' => 10],
@@ -345,44 +313,75 @@ return [
             'rejected'         => ['label' => 'Rejected', 'color' => 'danger', 'stage_category' => 'lost'],
         ],
         'invoice_status' => [
-            'draft'            => ['label' => 'Draft', 'color' => 'secondary', 'stage_category' => 'open'],
-            'verification'     => ['label' => 'In Verification', 'color' => 'info', 'stage_category' => 'open'],
+            'draft' => ['label' => 'Draft', 'color' => 'secondary', 'stage_category' => 'open'],
+            'verification' => ['label' => 'In Verification', 'color' => 'info', 'stage_category' => 'open'],
             'pending_approval' => ['label' => 'Pending Approval', 'color' => 'warning', 'stage_category' => 'open'],
-            'accepted'         => [
+            'accepted' => [
                 'label' => 'Accepted', 'color' => 'success', 'stage_category' => 'won', 'locks_record_edit' => 1,
                 'is_lock_irreversible' => 1, 'required_transition_action' => 'approve_invoice',
-                'lock_exempt_fields' => [
-                    'payment_status', 'paid_amount', 'remaining_amount', 'paid_date', 'is_shared', 'owner', 'co_owners',
-                ],
-                'meta' => ['fiscal_lock' => true],
+                'lock_exempt_fields' => $invoiceExempt, 'meta' => $fiscalMeta,
             ],
-            'issued'           => [
-                'label' => 'Issued', 'color' => 'success', 'stage_category' => 'won',
-                'locks_record_edit' => 1, 'is_lock_irreversible' => 1, 'required_transition_action' => 'issue_invoice',
-                'lock_exempt_fields' => [
-                    'payment_status', 'paid_amount', 'remaining_amount', 'paid_date', 'is_shared', 'owner', 'co_owners',
-                ],
-                'meta' => ['fiscal_lock' => true],
+            'issued' => [
+                'label' => 'Issued', 'color' => 'success', 'stage_category' => 'won', 'locks_record_edit' => 1,
+                'is_lock_irreversible' => 1, 'required_transition_action' => 'issue_invoice',
+                'lock_exempt_fields' => $invoiceExempt, 'meta' => $fiscalMeta,
             ],
-            'paid'             => [
-                'label' => 'Paid', 'color' => 'success', 'stage_category' => 'won',
-                'locks_record_edit' => 1, 'is_lock_irreversible' => 1,
-                'lock_exempt_fields' => [
-                    'payment_status', 'paid_amount', 'remaining_amount', 'paid_date', 'is_shared', 'owner', 'co_owners',
-                ],
-                'meta' => ['fiscal_lock' => true],
+            'paid' => [
+                'label' => 'Paid', 'color' => 'success', 'stage_category' => 'won', 'locks_record_edit' => 1,
+                'is_lock_irreversible' => 1, 'lock_exempt_fields' => $invoiceExempt, 'meta' => $fiscalMeta,
             ],
-            'fiscalized'       => [
+            'fiscalized' => [
                 'label' => 'Fiscalized', 'color' => 'success', 'stage_category' => 'won',
-                'locks_record_edit' => 1, 'is_lock_irreversible' => 1, 'meta' => ['fiscal_lock' => true],
+                'locks_record_edit' => 1, 'is_lock_irreversible' => 1, 'meta' => $fiscalMeta,
             ],
-            'closed'           => [
+            'closed' => [
                 'label' => 'Closed', 'color' => 'dark', 'stage_category' => 'won',
-                'locks_record_edit' => 1, 'is_lock_irreversible' => 1, 'meta' => ['fiscal_lock' => true],
+                'locks_record_edit' => 1, 'is_lock_irreversible' => 1, 'meta' => $fiscalMeta,
             ],
-            'cancelled'        => [
+            'cancelled' => [
                 'label' => 'Cancelled', 'color' => 'danger', 'stage_category' => 'cancelled',
-                'locks_record_edit' => 1, 'is_lock_irreversible' => 1, 'meta' => ['fiscal_lock' => true],
+                'locks_record_edit' => 1, 'is_lock_irreversible' => 1, 'meta' => $fiscalMeta,
+            ],
+        ],
+        'document_status' => [
+            'draft' => ['label' => 'Draft', 'color' => 'secondary', 'stage_category' => 'open'],
+            'verification' => ['label' => 'Verification', 'color' => 'warning', 'stage_category' => 'open'],
+            'accepted' => ['label' => 'Approved', 'color' => 'success', 'stage_category' => 'won'],
+            'rejected' => ['label' => 'Rejected', 'color' => 'danger', 'stage_category' => 'lost'],
+        ],
+        'warehouse_document_status' => [
+            'draft' => ['label' => 'Draft', 'color' => 'secondary', 'stage_category' => 'open'],
+            'verification' => ['label' => 'In Verification', 'color' => 'info', 'stage_category' => 'open'],
+            'pending_approval' => ['label' => 'Pending Approval', 'color' => 'warning', 'stage_category' => 'open'],
+            'reserved' => [
+                'label' => 'Reserved', 'color' => 'primary', 'stage_category' => 'on_hold', 'locks_record_edit' => 1,
+                'is_lock_irreversible' => 0, 'unlock_action' => 'edit', 'lock_exempt_fields' => $warehouseExempt,
+            ],
+            'accepted' => [
+                'label' => 'Accepted', 'color' => 'success', 'stage_category' => 'won', 'locks_record_edit' => 1,
+                'is_lock_irreversible' => 0, 'unlock_action' => 'edit', 'lock_exempt_fields' => $warehouseExempt,
+            ],
+            'cancelled' => [
+                'label' => 'Cancelled', 'color' => 'danger', 'stage_category' => 'cancelled',
+                'locks_record_edit' => 1, 'is_lock_irreversible' => 1,
+            ],
+        ],
+        'purchase_order_status' => [
+            'draft' => ['label' => 'Draft', 'color' => 'secondary', 'stage_category' => 'open'],
+            'sent' => ['label' => 'Sent to Supplier', 'color' => 'info', 'stage_category' => 'open'],
+            'confirmed' => ['label' => 'Confirmed', 'color' => 'primary', 'stage_category' => 'open'],
+            'partially_received' => ['label' => 'Partially Received', 'color' => 'warning', 'stage_category' => 'open'],
+            'received' => [
+                'label' => 'Received', 'color' => 'success', 'stage_category' => 'won', 'locks_record_edit' => 1,
+                'is_lock_irreversible' => 0, 'unlock_action' => 'edit',
+                'lock_exempt_fields' => [
+                    'notes', 'settled_cost_net', 'remaining_cost_net', 'cost_settlement_status',
+                    'is_shared', 'owner', 'co_owners',
+                ],
+            ],
+            'cancelled' => [
+                'label' => 'Cancelled', 'color' => 'danger', 'stage_category' => 'cancelled',
+                'locks_record_edit' => 1, 'is_lock_irreversible' => 1,
             ],
         ],
         'newsletter_category' => [

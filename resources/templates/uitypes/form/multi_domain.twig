@@ -10,20 +10,25 @@
 #}
 {% set raw_domains = record[field.fieldKey]|default([]) %}
 {% if raw_domains is iterable %}
-    {% set domain_items = raw_domains %}
-{% elseif raw_domains is not empty and raw_domains|slice(0, 1) == '[' %}
-    {% set domain_items = raw_domains|json_decode|default([]) %}
-{% elseif raw_domains is not empty %}
-    {% set domain_items = raw_domains|split(',') %}
+    {% set domain_items = raw_domains|filter(d => not (d is iterable))|values %}
 {% else %}
-    {% set domain_items = [] %}
+    {% set raw_domains_str = raw_domains|ui_scalar %}
+    {% if raw_domains_str is not empty and raw_domains_str|slice(0, 1) == '[' %}
+        {% set decoded_domains = raw_domains_str|json_decode|default([]) %}
+        {% set domain_items = (decoded_domains is iterable ? decoded_domains : [])
+            |filter(d => not (d is iterable))|values %}
+    {% elseif raw_domains_str is not empty %}
+        {% set domain_items = raw_domains_str|split(',') %}
+    {% else %}
+        {% set domain_items = [] %}
+    {% endif %}
 {% endif %}
 
 {% if view_mode is defined and view_mode == 'detail' %}
     <div class="d-flex flex-wrap gap-1 align-items-center py-1">
         {% set has_domains = false %}
         {% for dom in domain_items %}
-            {% set clean_dom = dom|trim %}
+            {% set clean_dom = (dom|ui_scalar)|trim %}
             {% if clean_dom is not empty %}
                 {% set has_domains = true %}
                 <span class="badge bg-primary-subtle text-primary-emphasis border d-inline-flex align-items-center
@@ -47,7 +52,7 @@
             {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
             {% if is_readonly_mode %}disabled readonly{% endif %}>
         {% for dom in domain_items %}
-            {% set clean_dom = dom|trim %}
+            {% set clean_dom = (dom|ui_scalar)|trim %}
             {% if clean_dom is not empty %}
                 <option value="{{ clean_dom|e('html_attr') }}" selected>
                     {{ clean_dom|e('html') }}

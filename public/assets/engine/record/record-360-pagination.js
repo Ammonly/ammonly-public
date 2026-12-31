@@ -74,25 +74,18 @@
     }
 
     function createPageItem(labelOrIcon, targetPage, disabled, active, title) {
-        const li = document.createElement("li");
-        li.className = `page-item${disabled ? " disabled" : ""}${active ? " active" : ""}`;
-        const a = document.createElement("a");
-        a.className = "page-link";
-        a.href = "#";
+        const li = Object.assign(document.createElement("li"), {
+            className: `page-item${disabled ? " disabled" : ""}${active ? " active" : ""}`,
+        });
+        const a = Object.assign(document.createElement("a"), { className: "page-link", href: "#" });
         a.dataset.page = String(targetPage);
-        if (title) {
-            a.title = title;
-            a.setAttribute("aria-label", title);
-        }
+        if (title) { a.title = title; a.setAttribute("aria-label", title); }
         if (active) a.setAttribute("aria-current", "page");
         if (typeof labelOrIcon === "string" && labelOrIcon.startsWith("bi-")) {
-            const icon = document.createElement("i");
-            icon.className = `bi ${labelOrIcon}`;
+            const icon = Object.assign(document.createElement("i"), { className: `bi ${labelOrIcon}` });
             icon.setAttribute("aria-hidden", "true");
             a.appendChild(icon);
-        } else {
-            a.textContent = String(labelOrIcon);
-        }
+        } else a.textContent = String(labelOrIcon);
         li.appendChild(a);
         return li;
     }
@@ -103,23 +96,15 @@
         start = Math.max(1, end - windowSize + 1);
         return { start, end };
     }
-
     function replaceListChildren(parentEl, items) {
         if (!parentEl) return;
-        if (typeof parentEl.replaceChildren === "function") {
-            parentEl.replaceChildren(...items);
-            return;
-        }
+        if (typeof parentEl.replaceChildren === "function") { parentEl.replaceChildren(...items); return; }
         parentEl.textContent = "";
         if (Array.isArray(parentEl.children)) parentEl.children.length = 0;
         items.forEach((item) => parentEl.appendChild(item));
     }
-
-    function resolveActiveTimelineFilter(timelineCard) {
-        const activeBtn = timelineCard?.querySelector?.("[data-r360-timeline-filter].active");
-        return activeBtn?.dataset?.r360TimelineFilter || "all";
-    }
-
+    const resolveActiveTimelineFilter = (tc) =>
+        tc?.querySelector?.("[data-r360-timeline-filter].active")?.dataset?.r360TimelineFilter || "all";
     function itemMatchesTimelineFilter(item, filterType) {
         if (filterType === "all") return true;
         const ds = item?.dataset || {};
@@ -130,41 +115,31 @@
         }
         return ds.r360TimelineType === filterType;
     }
-
     function syncTimelineFilterEmptyState(feedEl, totalAll, totalMatched, filterType) {
         const emptyBox = feedEl?.querySelector?.('[data-r360-role="timeline-filter-empty"]');
         if (!emptyBox) return;
         const showEmpty = totalAll > 0 && totalMatched === 0;
         emptyBox.classList?.toggle?.("d-none", !showEmpty);
-        if (showEmpty) {
-            const txtEl = emptyBox.querySelector?.('[data-r360-role="timeline-filter-empty-text"]');
-            const msg = filterType === "call"
-                ? (emptyBox.dataset?.emptyCall || __t("r360_no_call_timeline_entries"))
-                : (emptyBox.dataset?.emptyDefault || __t("r360_no_filtered_timeline_entries"));
-            if (txtEl) txtEl.textContent = msg;
-        }
+        if (!showEmpty) return;
+        const txtEl = emptyBox.querySelector?.('[data-r360-role="timeline-filter-empty-text"]');
+        const msg = filterType === "call"
+            ? (emptyBox.dataset?.emptyCall || __t("r360_no_call_timeline_entries"))
+            : (emptyBox.dataset?.emptyDefault || __t("r360_no_filtered_timeline_entries"));
+        if (txtEl) txtEl.textContent = msg;
     }
 
     function renderTimelinePageControls(footerEl, page, totalPages, total, limit) {
         if (!footerEl) return;
         const ds = footerEl.dataset || {};
-        const lblOf = ds.labelOf || __t("of");
-        const lblZero = ds.labelZero || __t("0 records");
-        const lblFirst = ds.labelFirst || __t("First page");
-        const lblPrev = ds.labelPrev || __t("Previous page");
-        const lblNext = ds.labelNext || __t("Next page");
-        const lblLast = ds.labelLast || __t("Last page");
-        const lblPage = ds.labelPage || __t("Page");
-
+        const [lblOf, lblZero, lblFirst, lblPrev, lblNext, lblLast, lblPage] = [
+            ds.labelOf || __t("of"), ds.labelZero || __t("0 records"),
+            ds.labelFirst || __t("First page"), ds.labelPrev || __t("Previous page"),
+            ds.labelNext || __t("Next page"), ds.labelLast || __t("Last page"), ds.labelPage || __t("Page"),
+        ];
         const infoEl = footerEl.querySelector?.('[data-r360-tl-pager="info"]');
         if (infoEl) {
-            if (total === 0) {
-                infoEl.textContent = lblZero;
-            } else {
-                const start = ((page - 1) * limit) + 1;
-                const end = Math.min(total, page * limit);
-                infoEl.textContent = `${start}–${end} ${lblOf} ${total}`;
-            }
+            infoEl.textContent = total === 0
+                ? lblZero : `${((page - 1) * limit) + 1}–${Math.min(total, page * limit)} ${lblOf} ${total}`;
         }
 
         const pagesEl = footerEl.querySelector?.('[data-r360-tl-pager="pages"]');
@@ -228,65 +203,54 @@
         return { total, page, limit, totalPages };
     }
 
-    function applyTimelineFilterAndPaginate(timelineCard, filterType) {
-        return syncTimelinePagination(timelineCard, { filterType, page: 1 });
-    }
-
-    function bindTimelinePagination(workspaceEl, timelineCard) {
-        const footerEl = timelineCard?.querySelector?.('[data-r360-tl-pager="footer"]');
-        if (!footerEl || !markOnce(footerEl)) return;
-        const limitSelect = footerEl.querySelector?.('[data-r360-tl-pager="limit"]');
-        const pagesEl = footerEl.querySelector?.('[data-r360-tl-pager="pages"]');
-
-        limitSelect?.addEventListener?.("change", () => {
-            const nextLimit = Number.parseInt(limitSelect.value || "10", 10) || 10;
-            syncTimelinePagination(timelineCard, { limit: nextLimit, page: 1 });
-            persistPreferencePatch(workspaceEl, { timeline_limit: nextLimit });
-        });
-
+    const applyTimelineFilterAndPaginate = (tc, filterType) => syncTimelinePagination(tc, { filterType, page: 1 });
+    function bindPageLinkClicks(pagesEl, onPage) {
         pagesEl?.addEventListener?.("click", (e) => {
             const link = e.target?.closest?.("[data-page]");
             if (!link) return;
             e.preventDefault?.();
             if (link.closest?.(".disabled")) return;
             const nextPage = Number.parseInt(link.dataset.page || "1", 10);
-            if (!Number.isInteger(nextPage) || nextPage < 1) return;
-            syncTimelinePagination(timelineCard, { page: nextPage });
+            if (Number.isInteger(nextPage) && nextPage >= 1) onPage(nextPage);
         });
-
+    }
+    function bindTimelinePagination(workspaceEl, timelineCard) {
+        const footerEl = timelineCard?.querySelector?.('[data-r360-tl-pager="footer"]');
+        if (!footerEl || !markOnce(footerEl)) return;
+        const limitSelect = footerEl.querySelector?.('[data-r360-tl-pager="limit"]');
+        limitSelect?.addEventListener?.("change", () => {
+            const nextLimit = Number.parseInt(limitSelect.value || "10", 10) || 10;
+            syncTimelinePagination(timelineCard, { limit: nextLimit, page: 1 });
+            persistPreferencePatch(workspaceEl, { timeline_limit: nextLimit });
+        });
+        bindPageLinkClicks(footerEl.querySelector?.('[data-r360-tl-pager="pages"]'), (p) =>
+            syncTimelinePagination(timelineCard, { page: p }));
         syncTimelinePagination(timelineCard);
     }
-
     function resolveMiniPagerLimit(pagerEl, limitSelect, explicitLimit) {
-        const raw = explicitLimit
-            ?? (limitSelect ? Number.parseInt(limitSelect.value, 10) : null)
+        const raw = explicitLimit ?? (limitSelect ? Number.parseInt(limitSelect.value, 10) : null)
             ?? Number.parseInt(pagerEl.dataset?.limit || "5", 10);
         const limit = Number.isInteger(raw) && raw > 0 ? raw : 5;
-        if (limitSelect && String(limitSelect.value) !== String(limit)) {
-            limitSelect.value = String(limit);
-        }
+        if (limitSelect && String(limitSelect.value) !== String(limit)) limitSelect.value = String(limit);
         return limit;
     }
-
     function renderMiniPageControls(pagerEl, page, totalPages, total, startIdx, endIdx) {
         const infoEl = pagerEl.querySelector?.('[data-r360-mini-role="info"]');
-        if (infoEl) {
-            infoEl.textContent = total > 0 ? `${startIdx + 1}–${Math.min(total, endIdx)} / ${total}` : "0";
-        }
+        if (infoEl) infoEl.textContent = total > 0 ? `${startIdx + 1}–${Math.min(total, endIdx)} / ${total}` : "0";
         const pagesEl = pagerEl.querySelector?.('[data-r360-mini-role="pages"]');
         if (!pagesEl) return;
         const ds = pagerEl.dataset || {};
-        const lblPrev = ds.labelPrev || __t("Previous page");
-        const lblNext = ds.labelNext || __t("Next page");
-        const lblPage = ds.labelPage || __t("Page");
+        const [lblPrev, lblNext, lblPage] = [
+            ds.labelPrev || __t("Previous page"), ds.labelNext || __t("Next page"), ds.labelPage || __t("Page"),
+        ];
         const items = [createPageItem("bi-chevron-left", Math.max(1, page - 1), page <= 1, false, lblPrev)];
         const { start, end } = buildSlidingWindow(page, totalPages, 3);
         for (let p = start; p <= end; p += 1) {
             items.push(createPageItem(String(p), p, false, p === page, `${lblPage} ${p}`));
         }
-        items.push(
-            createPageItem("bi-chevron-right", Math.min(totalPages, page + 1), page >= totalPages, false, lblNext)
-        );
+        items.push(createPageItem(
+            "bi-chevron-right", Math.min(totalPages, page + 1), page >= totalPages, false, lblNext
+        ));
         replaceListChildren(pagesEl, items);
     }
 
@@ -330,8 +294,6 @@
         const pagerEl = scopeEl?.querySelector?.('[data-r360-mini-pager="1"]');
         if (!pagerEl || !markOnce(pagerEl)) return;
         const limitSelect = pagerEl.querySelector?.('[data-r360-mini-role="limit"]');
-        const pagesEl = pagerEl.querySelector?.('[data-r360-mini-role="pages"]');
-
         limitSelect?.addEventListener?.("change", () => {
             const nextLimit = Number.parseInt(limitSelect.value || "5", 10) || 5;
             syncMiniPagerScope(scopeEl, { limit: nextLimit, page: 1 });
@@ -341,44 +303,93 @@
                 persistPreferencePatch(workspaceEl, { relation_block_configs: allConfigs });
             }
         });
-
-        pagesEl?.addEventListener?.("click", (e) => {
-            const link = e.target?.closest?.("[data-page]");
-            if (!link) return;
-            e.preventDefault?.();
-            if (link.closest?.(".disabled")) return;
-            const nextPage = Number.parseInt(link.dataset.page || "1", 10);
-            if (!Number.isInteger(nextPage) || nextPage < 1) return;
-            syncMiniPagerScope(scopeEl, { page: nextPage });
-        });
-
+        bindPageLinkClicks(pagerEl.querySelector?.('[data-r360-mini-role="pages"]'), (p) =>
+            syncMiniPagerScope(scopeEl, { page: p }));
         syncMiniPagerScope(scopeEl);
     }
-
+    const isSafeRelativeUrl = (raw) => {
+        const val = String(raw || "").trim();
+        return val.startsWith("/") && !val.startsWith("//");
+    };
+    function appendLazyMenuItem(menu, tag, iconCls, labelText, setupFn) {
+        const li = document.createElement("li");
+        const el = Object.assign(document.createElement(tag), {
+            className: "dropdown-item hstack gap-2 py-1 px-3 small",
+        });
+        setupFn(el);
+        const ico = Object.assign(document.createElement("i"), { className: iconCls });
+        ico.setAttribute("aria-hidden", "true");
+        const sp = Object.assign(document.createElement("span"), {
+            className: "text-truncate", textContent: labelText,
+        });
+        el.appendChild(ico); el.appendChild(sp); li.appendChild(el); menu.appendChild(li);
+    }
+    function composeLazyRowEmail(workspaceEl, ds, ev) {
+        ev.preventDefault?.(); ev.stopPropagation?.();
+        const mod = ds.parentModule || workspaceEl?.dataset?.module || "";
+        const recId = Number.parseInt(ds.parentId || workspaceEl?.dataset?.recordId || "0", 10) || 0;
+        if (typeof globalThis.openMailComposer === "function") {
+            globalThis.openMailComposer({ to: ds.rowEmail, presentation: "modal", module: mod, recordId: recId });
+            return;
+        }
+        const url = prefixPath(`/webmail?compose=1&to=${encodeURIComponent(ds.rowEmail)}`, workspaceEl);
+        globalThis.AmmonlySafeRedirector?.safeRedirect?.(url, "/webmail");
+    }
+    function resolveLazyMenuElements(targetEl) {
+        const wrap = targetEl?.classList?.contains?.("dropdown") ? targetEl : targetEl?.closest?.(".dropdown");
+        const btn = wrap?.querySelector?.('[data-r360-row-menu-btn="1"]');
+        const menu = wrap?.querySelector?.('[data-r360-lazy-menu="1"]');
+        const row = wrap?.closest?.(".engine-r360-single-row-item");
+        return (btn && menu && !(menu.children && menu.children.length > 0)) ? { btn, menu, row } : null;
+    }
+    function hydrateLazyRowDropdownMenu(workspaceEl, targetEl) {
+        const pair = resolveLazyMenuElements(targetEl);
+        if (!pair) return;
+        const { btn, menu, row } = pair, ds = btn.dataset || {};
+        const primaryLink = row?.querySelector?.(".engine-r360-row-primary");
+        const openUrl = ds.rowOpenUrl || primaryLink?.getAttribute?.("href") || primaryLink?.href || "";
+        if (ds.rowEmail) {
+            appendLazyMenuItem(menu, "button", "bi bi-envelope text-primary", __t("r360_send_email"), (b) => {
+                b.type = "button";
+                b.addEventListener("click", (ev) => composeLazyRowEmail(workspaceEl, ds, ev));
+            });
+        }
+        const safePhone = String(ds.rowPhone || "").trim();
+        if (safePhone && /^[+0-9()\-\s.]{3,32}$/.test(safePhone)) {
+            const callLbl = `${__t("r360_call_phone")} (${safePhone})`;
+            appendLazyMenuItem(menu, "a", "bi bi-telephone text-success", callLbl, (a) => {
+                a.href = `tel:${safePhone}`;
+            });
+        }
+        if (isSafeRelativeUrl(ds.rowEditUrl)) {
+            appendLazyMenuItem(menu, "a", "bi bi-pencil text-primary", __t("r360_edit_record"), (a) => {
+                a.href = ds.rowEditUrl;
+            });
+        }
+        if (isSafeRelativeUrl(openUrl)) {
+            const openIco = "bi bi-box-arrow-up-right text-body-secondary";
+            appendLazyMenuItem(menu, "a", openIco, __t("r360_open_full_record"), (a) => { a.href = openUrl; });
+        }
+    }
     function bindRowActionMenus(workspaceEl) {
         if (!markOnce(workspaceEl)) return;
         workspaceEl.addEventListener?.("show.bs.dropdown", (e) => {
+            hydrateLazyRowDropdownMenu(workspaceEl, e.target);
             e.target?.closest?.(".engine-r360-single-row-item")?.classList?.add?.("is-menu-open");
         });
         workspaceEl.addEventListener?.("hide.bs.dropdown", (e) => {
             e.target?.closest?.(".engine-r360-single-row-item")?.classList?.remove?.("is-menu-open");
         });
     }
-
     function mountWorkspacePagination(workspaceEl) {
         if (!workspaceEl) return;
         const tlCard = workspaceEl.querySelector?.('[data-r360-timeline="1"]');
         if (tlCard) bindTimelinePagination(workspaceEl, tlCard);
-        (workspaceEl.querySelectorAll?.('[data-r360-paged-scope="1"]') || []).forEach((scopeEl) => {
-            bindMiniPagerScope(workspaceEl, scopeEl);
-        });
+        (workspaceEl.querySelectorAll?.('[data-r360-paged-scope="1"]') || [])
+            .forEach((s) => bindMiniPagerScope(workspaceEl, s));
         bindRowActionMenus(workspaceEl);
     }
-
     root.AmmonlyRecord360Pagination = Object.freeze({
-        mountWorkspacePagination,
-        syncTimelinePagination,
-        applyTimelineFilterAndPaginate,
-        syncMiniPagerScope,
+        mountWorkspacePagination, syncTimelinePagination, applyTimelineFilterAndPaginate, syncMiniPagerScope,
     });
 })(globalThis);

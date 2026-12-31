@@ -8,7 +8,7 @@
   @var bool          is_readonly_mode   Whether the field is in read-only mode.
   @var string        view_mode          Current view mode: 'create', 'edit', 'detail'.
 #}
-{% set current_val = record[field.fieldKey]|default('') %}
+{% set current_val = (record[field.fieldKey]|default(''))|ui_scalar %}
 {% if view_mode is defined and view_mode in ['create', 'modal_create']
     and (current_val is empty or current_val == '[auto]') %}
     <input type="text"

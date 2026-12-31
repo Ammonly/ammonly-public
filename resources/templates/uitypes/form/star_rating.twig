@@ -8,8 +8,8 @@
   @var bool          is_readonly_mode   Whether the field is in read-only mode.
   @var string        view_mode          Current view mode: 'create', 'edit', 'detail'.
 #}
-{% set raw_val = record[field.fieldKey]|default(null) %}
-{% set current_val = (raw_val is not null and raw_val != '') ? (raw_val|round) : 0 %}
+{% set raw_val = (record[field.fieldKey]|default(null))|ui_scalar %}
+{% set current_val = (raw_val matches '/^-?[0-9]+(\\.[0-9]+)?$/') ? (raw_val|round) : 0 %}
 {% set is_disabled = is_readonly_mode|default(false) or (view_mode is defined and view_mode == 'detail') %}
 
 <div class="star-rating d-inline-flex align-items-center gap-1 flex-wrap

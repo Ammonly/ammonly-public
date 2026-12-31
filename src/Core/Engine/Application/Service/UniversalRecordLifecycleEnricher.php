@@ -136,7 +136,7 @@ final readonly class UniversalRecordLifecycleEnricher
             $this->copyPicklistValues((int) $input['duplicate_from'], $newId, $context->actorUserId);
         }
         if (isset($input['items']) && is_array($input['items'])
-            && $this->guard->canField($context, $module->name, 'items', 'write')
+            && ($module->hasLineItems || $this->guard->canField($context, $module->name, 'items', 'write'))
         ) {
             $this->saveLineItemsIfApplicable($module, $newId, $input['items'], $context->actorUserId);
         }
@@ -280,6 +280,10 @@ final readonly class UniversalRecordLifecycleEnricher
                 $data['is_shared'] = SharedRecordPolicy::resolveSubmittedOrDefault(
                     $data['is_shared'] ?? null, $module->tableName, SyncExecutionContext::isOriginatingFromSync()
                 );
+            } elseif (in_array($f->uitypeName, ['date', 'date_picker'], true) && empty($data[$f->fieldKey])
+                && strtoupper(trim((string) $f->defaultValue)) === 'TODAY'
+            ) {
+                $data[$f->fieldKey] = date('Y-m-d');
             }
         }
     }
@@ -302,18 +306,23 @@ final readonly class UniversalRecordLifecycleEnricher
     public function autoGeocodeRecordData(array &$data, ?array $snapshot = null): void
     {
         if (!empty($data['address_latitude']) && !empty($data['address_longitude'])) { return; }
+        $addrKeys = ['street', 'building_number', 'postal_code', 'city', 'country'];
         $parts = [];
-        foreach (['street', 'building_number', 'postal_code', 'city', 'country'] as $k) {
+        $changed = false;
+        foreach ($addrKeys as $k) {
+            $changed = $changed || array_key_exists('address_' . $k, $data);
             $parts[$k] = trim((string) ($data['address_' . $k] ?? $snapshot['address_' . $k] ?? ''));
         }
         $missing = empty($snapshot['address_latitude']) || empty($snapshot['address_longitude']);
-        $changed = isset($data['address_street']) || isset($data['address_city']) || isset($data['address_country'])
-            || isset($data['address_building_number']) || isset($data['address_postal_code']);
         if (($parts['street'] === '' && $parts['city'] === '') || ($snapshot !== null && !$missing && !$changed)) {
             return;
         }
+        $iso = \App\Shared\Domain\Country\IsoCountryCatalog::normalizeToCode($parts['country']);
+        if ($iso !== '') { unset($parts['country']); }
         try {
-            $points = $this->geocodingService?->searchAddress(trim(implode(' ', array_filter($parts))), 1);
+            $points = $this->geocodingService?->searchAddress(
+                trim(implode(' ', array_filter($parts))), 1, $iso !== '' ? $iso : null
+            );
             if (!empty($points[0])) {
                 [$data['address_latitude'], $data['address_longitude']] = [$points[0]->latitude, $points[0]->longitude];
             }

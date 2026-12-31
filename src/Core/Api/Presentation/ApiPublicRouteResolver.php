@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Api\Domain\Model\ApiPlane;
 use App\Core\Api\Domain\Model\ResolvedApiRouteContext;
 use App\Core\Api\Presentation\Controller\GuestPreAuthPreferencesApiController;
+use App\Core\Asr\Presentation\Api\TinyAsrPackAndSyncApiController;
 use App\Core\Security\Middleware\CsrfMiddleware;
 use App\Core\Security\Middleware\RateLimiterMiddleware;
 use App\Core\Tier\Presentation\Api\ClusterNodeHandshakeApiController;
@@ -41,6 +42,7 @@ final readonly class ApiPublicRouteResolver
         private ?WebAuthnApiController $webAuthnApi = null,
         private ?ClusterNodeHandshakeApiController $clusterNodeApi = null,
         private ?GuestPreAuthPreferencesApiController $guestUiApi = null,
+        private ?TinyAsrPackAndSyncApiController $tinyAsrPackApi = null,
     ) {
     }
 
@@ -74,8 +76,9 @@ final readonly class ApiPublicRouteResolver
                 fn(ServerRequestInterface $r): ResponseInterface => $this->localeApi->setLocale($r)
             ));
         }
-        if ($this->guestUiApi === null) {
-            return null;
+        $asrResponse = $this->tryRouteTinyAsrPack($normPath, $method, $req);
+        if ($asrResponse !== null || $this->guestUiApi === null) {
+            return $asrResponse;
         }
 
         $uiApi = $this->guestUiApi;
@@ -97,6 +100,30 @@ final readonly class ApiPublicRouteResolver
             ),
             default => null,
         };
+    }
+
+    private function tryRouteTinyAsrPack(
+        string $normPath,
+        string $method,
+        ServerRequestInterface $req,
+    ): ?ResponseInterface {
+        $asrMatch = [];
+        if (
+            $this->tinyAsrPackApi === null
+            || $method !== 'GET'
+            || preg_match('#^/api/v1/guest/asr/packs/([a-zA-Z0-9._-]+)$#', $normPath, $asrMatch) !== 1
+        ) {
+            return null;
+        }
+        $packApi = $this->tinyAsrPackApi;
+        $file = $asrMatch[1];
+
+        return $this->loginLimiter->process(
+            $req,
+            $this->closureHandler(
+                static fn(ServerRequestInterface $r): ResponseInterface => $packApi->serveRuntimePack($r, $file)
+            )
+        );
     }
 
     /**

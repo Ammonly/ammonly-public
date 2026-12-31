@@ -97,8 +97,26 @@ CREATE TABLE IF NOT EXISTS `t1_core_access_user_owners` (
   PRIMARY KEY (`tier_id`, `user_id`, `module_name`, `owner_type`, `owner_id`),
   INDEX `idx_fast_join` (`tier_id`, `module_name`, `user_id`, `owner_type`, `owner_id`, `can_read`, `is_deny`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS `t1_mod_access_records_co_owners` (
+  `id`           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `record_id`    INT UNSIGNED NOT NULL,
+  `owner_type`   ENUM('user', 'structure') NOT NULL DEFAULT 'user',
+  `user_id`      INT UNSIGNED DEFAULT NULL,
+  `structure_id` INT UNSIGNED DEFAULT NULL,
+  `created_at`   DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_access_co_user` (`record_id`, `owner_type`, `user_id`),
+  UNIQUE KEY `uk_access_co_structure` (`record_id`, `owner_type`, `structure_id`),
+  KEY `idx_access_co_user` (`user_id`, `record_id`),
+  KEY `idx_access_co_structure` (`structure_id`, `record_id`),
+  CONSTRAINT `fk_access_co_record` FOREIGN KEY (`record_id`)
+    REFERENCES `t1_mod_access_records` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `t2_mod_access_records` LIKE `t1_mod_access_records`;
 CREATE TABLE IF NOT EXISTS `t3_mod_access_records` LIKE `t1_mod_access_records`;
+CREATE TABLE IF NOT EXISTS `t2_mod_access_records_co_owners` LIKE `t1_mod_access_records_co_owners`;
+CREATE TABLE IF NOT EXISTS `t3_mod_access_records_co_owners` LIKE `t1_mod_access_records_co_owners`;
 CREATE TABLE IF NOT EXISTS `t2_core_access_modules` LIKE `t1_core_access_modules`;
 CREATE TABLE IF NOT EXISTS `t3_core_access_modules` LIKE `t1_core_access_modules`;
 CREATE TABLE IF NOT EXISTS `t2_core_access_rules` LIKE `t1_core_access_rules`;
@@ -112,7 +130,7 @@ INSERT INTO `t1_mod_access_records`
  `created_by`, `owner`, `owner_type`)
 VALUES
 (1, 1, 'Full Access (Administrator)', 'admin_full',
- 'Unrestricted full access to all platform records', 1, 'active', 1, 1, 1, 'user'),
+ 'Unrestricted full access to all control plane records', 1, 'active', 1, 1, 1, 'user'),
 (2, 1, 'Standard Access', 'standard',
  'Access to own records and records within own team / organizational unit', 0, 'active', 1, 1, 1, 'user')
 ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `description` = VALUES(`description`),
@@ -122,20 +140,20 @@ INSERT INTO `t2_mod_access_records`
 (`id`, `tier_id`, `name`, `code`, `description`, `is_default`, `status`, `special_access`,
  `created_by`, `owner`, `owner_type`)
 VALUES
-(1, 3, 'CRM Full Access', 'admin_full',
- 'Unrestricted full access to all CRM business records', 1, 'active', 1, 1, 1, 'user'),
-(2, 3, 'CRM Standard Access', 'standard',
- 'Access to own CRM records and records within own department', 0, 'active', 1, 1, 1, 'user')
-ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `description` = VALUES(`description`),
- `is_default` = VALUES(`is_default`);
+(1, 2, 'Workspace Full Access', 'admin_full',
+ 'Unrestricted full access to all workspace business records', 1, 'active', 1, 1, 1, 'user'),
+(2, 2, 'Workspace Standard Access', 'standard',
+ 'Access to own workspace records and records within own department', 0, 'active', 1, 1, 1, 'user')
+ON DUPLICATE KEY UPDATE `tier_id` = VALUES(`tier_id`), `name` = VALUES(`name`),
+ `description` = VALUES(`description`), `is_default` = VALUES(`is_default`);
 
 INSERT INTO `t3_mod_access_records`
 (`id`, `tier_id`, `name`, `code`, `description`, `is_default`, `status`, `special_access`,
  `created_by`, `owner`, `owner_type`)
 VALUES
-(1, 4, 'Storefront Full Access', 'admin_full',
- 'Full access to storefront catalog and customer orders', 0, 'active', 1, 1, 1, 'user'),
-(2, 4, 'Customer Own Records Access', 'standard',
- 'Access strictly to customer own storefront orders, returns, and complaints', 1, 'active', 1, 1, 1, 'user')
-ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `description` = VALUES(`description`),
- `is_default` = VALUES(`is_default`);
+(1, 3, 'CMS Full Access', 'admin_full',
+ 'Full access to CMS content, catalog, and customer orders', 0, 'active', 1, 1, 1, 'user'),
+(2, 3, 'Customer Own Records Access', 'standard',
+ 'Access strictly to customer own CMS orders, returns, and inquiries', 1, 'active', 1, 1, 1, 'user')
+ON DUPLICATE KEY UPDATE `tier_id` = VALUES(`tier_id`), `name` = VALUES(`name`),
+ `description` = VALUES(`description`), `is_default` = VALUES(`is_default`);

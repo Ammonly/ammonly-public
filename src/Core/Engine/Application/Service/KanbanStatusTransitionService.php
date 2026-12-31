@@ -52,7 +52,7 @@ final readonly class KanbanStatusTransitionService
                 ? $pdo
                 : new SqlEngineKanbanSignalsRepository($pdo));
         $this->guard = $guard;
-        $this->stateLockGuard = $stateLockGuard ?? new BusinessRecordStateLockGuard();
+        $this->stateLockGuard = $stateLockGuard ?? new BusinessRecordStateLockGuard($this->pdo);
     }
 
     /**

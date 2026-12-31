@@ -287,7 +287,19 @@ final readonly class RelationMmManager
         /** @var RelationMmMetadata $relation */
         $info = $this->resolveRelationIdentifiers($sourceModule, $targetModule, $relation);
 
-        return $this->repository->executeMmPivotUnlink($info, $sourceRecordId, $targetRecordId);
+        return $this->repository->runInTransaction(function () use (
+            $sourceModule, $sourceRecordId, $targetModule, $targetRecordId, $context, $info,
+        ): bool {
+            $pending = $this->linkHookRegistry->runBeforeUnlink(
+                $sourceModule, $sourceRecordId, $targetModule, $targetRecordId, $context
+            );
+            $unlinked = $this->repository->executeMmPivotUnlink($info, $sourceRecordId, $targetRecordId);
+            if ($unlinked && $pending !== []) {
+                $this->linkHookRegistry->runAfterUnlink($pending, $context);
+            }
+
+            return $unlinked;
+        });
     }
 
     /** Resolves foreign key column name based on module name. */

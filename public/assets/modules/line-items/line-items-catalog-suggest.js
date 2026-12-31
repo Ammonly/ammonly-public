@@ -18,6 +18,35 @@
     let activeSuggestSelectedIndex = -1;
     let activeSuggestMatches = [];
 
+    const readAttr = (d, key, fallback = "") => d[key] || fallback;
+
+    function mapCatalogRowDataset(row) {
+        const d = row.dataset;
+        const name = readAttr(d, "name");
+        const sku = readAttr(d, "sku");
+        const barcode = readAttr(d, "barcode");
+        const type = readAttr(d, "type", "product");
+
+        return {
+            id: readAttr(d, "id"),
+            name,
+            sku,
+            barcode,
+            price: readAttr(d, "price", "0.00"),
+            purchasePrice: readAttr(d, "purchasePrice", "0.00"),
+            stock: readAttr(d, "stock", "0"),
+            minStock: readAttr(d, "minStock", "0"),
+            unit: readAttr(d, "unit", "szt"),
+            quantityFormat: readAttr(d, "quantityFormat", "decimal_2"),
+            tax: readAttr(d, "tax", "23"),
+            taxId: readAttr(d, "taxId"),
+            taxCode: readAttr(d, "taxCode"),
+            taxRates: readAttr(d, "taxRates", "[]"),
+            type,
+            search: readAttr(d, "search", `${name} ${sku} ${barcode} ${type}`).toLowerCase(),
+        };
+    }
+
     /**
      * Extracts preloaded catalog items from modal in the DOM.
      *
@@ -31,31 +60,7 @@
             return [];
         }
 
-        const rows = modal.querySelectorAll(".catalog-item-row");
-        const items = [];
-        rows.forEach((row) => {
-            const id = row.dataset.id || "";
-            const name = row.dataset.name || "";
-            const sku = row.dataset.sku || "";
-            const barcode = row.dataset.barcode || "";
-            const price = row.dataset.price || "0.00";
-            const purchasePrice = row.dataset.purchasePrice || "0.00";
-            const unit = row.dataset.unit || "szt";
-            const quantityFormat = row.dataset.quantityFormat || "decimal_2";
-            const tax = row.dataset.tax || "23";
-            const taxId = row.dataset.taxId || "";
-            const taxCode = row.dataset.taxCode || "";
-            const taxRates = row.dataset.taxRates || "[]";
-            const type = row.dataset.type || "product";
-            const search = (row.dataset.search || `${name} ${sku} ${barcode} ${type}`).toLowerCase();
-
-            items.push({
-                id, name, sku, barcode, price, purchasePrice, unit, quantityFormat,
-                tax, taxId, taxCode, taxRates, type, search,
-            });
-        });
-
-        return items;
+        return Array.from(modal.querySelectorAll(".catalog-item-row"), mapCatalogRowDataset);
     }
 
     /**
@@ -194,11 +199,19 @@
             return;
         }
 
+        const wrapper = input.closest("[id^='line-items-editor-wrapper-']");
+        const isQuantitative = wrapper?.dataset?.quantitative === "1";
+        const usePurchasePrice = wrapper?.dataset?.usePurchasePrice === "1";
+        const productLabel = wrapper?.dataset?.productLabel || "Product";
+        const serviceLabel = wrapper?.dataset?.serviceLabel || "Service";
+        const digitalLabel = wrapper?.dataset?.digitalLabel || "Digital";
+
         const typeBadges = {
-            service: { cls: "bg-primary-subtle text-primary", icon: "bi-person-gear", label: "Service" },
-            license: { cls: "bg-purple-lt text-purple", icon: "bi-key", label: "License" },
+            service: { cls: "bg-primary-subtle text-primary", icon: "bi-person-gear", label: serviceLabel },
+            digital: { cls: "bg-purple-lt text-purple", icon: "bi-cloud-check", label: digitalLabel },
+            license: { cls: "bg-purple-lt text-purple", icon: "bi-key", label: digitalLabel },
         };
-        const defaultBadge = { cls: "bg-secondary-subtle text-secondary", icon: "bi-box-seam", label: "Product" };
+        const defaultBadge = { cls: "bg-secondary-subtle text-secondary", icon: "bi-box-seam", label: productLabel };
 
         let html = '<div class="list-group list-group-flush w-100">';
         matches.forEach((item, idx) => {
@@ -207,26 +220,34 @@
             const skuHtml = item.sku
                 ? '<span class="font-monospace text-muted">SKU: ' + escapeHtml(item.sku) + '</span>'
                 : "";
-            const taxText = item.tax ? `${escapeHtml(item.tax)}%` : "23%";
-            const formattedPrice = Number.parseFloat(item.price || 0).toFixed(2);
+            const taxText = item.tax ? `${escapeHtml(item.tax)}%` : "0%";
+            const effectivePrice = usePurchasePrice ? (item.purchasePrice || item.price) : item.price;
+            const formattedPrice = Number.parseFloat(effectivePrice || 0).toFixed(2);
+            const rightColHtml = isQuantitative
+                ? `<span class="badge bg-secondary-subtle text-secondary-emphasis font-monospace">`
+                    + `${escapeHtml(item.unit)}</span>`
+                : `<span class="fw-bold font-monospace text-primary fs-6">${formattedPrice}</span>`
+                    + `<span class="text-secondary small"> / ${escapeHtml(item.unit)}</span>`;
+            const vatBadgeHtml = isQuantitative
+                ? ""
+                : `<div><span class="badge bg-secondary-subtle text-secondary font-monospace small">`
+                    + `VAT ${taxText}</span></div>`;
 
             html += `<button type="button" class="list-group-item list-group-item-action `
                 + `line-items-suggest-item py-2 px-3 text-start w-100" data-suggest-index="${idx}">`
                 + `<div class="d-flex align-items-center justify-content-between gap-3 mb-1">`
                 + `<div class="d-flex align-items-center gap-2 flex-grow-1 min-w-0">`
                 + `<span class="badge ${badge.cls} d-inline-flex align-items-center gap-1 flex-shrink-0">`
-                + `<i class="bi ${badge.icon}"></i><span>${badge.label}</span></span>`
+                + `<i class="bi ${badge.icon}"></i><span>${escapeHtml(badge.label)}</span></span>`
                 + `<span class="fw-semibold text-body text-truncate">${highlightedName}</span>`
                 + `</div>`
                 + `<div class="d-flex align-items-baseline gap-1 flex-shrink-0 text-nowrap ms-2">`
-                + `<span class="fw-bold font-monospace text-primary fs-6">${formattedPrice}</span>`
-                + `<span class="text-secondary small"> / ${escapeHtml(item.unit)}</span>`
-                + `</div></div>`
-                + `<div class="d-flex align-items-center justify-content-between gap-2 text-secondary small">`
-                + `<div>${skuHtml}</div>`
-                + `<div><span class="badge bg-secondary-subtle text-secondary font-monospace small">`
-                + `VAT ${taxText}</span></div>`
-                + `</div></button>`;
+                + `${rightColHtml}</div></div>`
+                + (skuHtml || vatBadgeHtml
+                    ? `<div class="d-flex align-items-center justify-content-between gap-2 text-secondary small">`
+                        + `<div>${skuHtml}</div>${vatBadgeHtml}</div>`
+                    : "")
+                + `</button>`;
         });
         html += "</div>";
 

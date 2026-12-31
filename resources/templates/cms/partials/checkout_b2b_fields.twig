@@ -153,8 +153,22 @@
             </div>
 
             <div class="col-md-3">
-                <label class="form-label small fw-semibold shop-text-heading" for="company-country-select">
-                    {{ 'checkout_country_label'|trans('cms')|default('Country:') }}
+                {% set b_locale = current_locale|default(app_locale|default('en')) %}
+                {% set c_cnt = (form_data.company_country|default(
+                    default_country|default(storefront_config.default_country|default(''))
+                ))|country_code %}
+                {% set b_sel_flag = c_cnt|country_flag_url %}
+                <label class="form-label small fw-semibold shop-text-heading d-inline-flex align-items-center gap-1"
+                       for="company-country-select">
+                    {% if b_sel_flag != '' %}
+                        <img src="{{ b_sel_flag|e('html_attr') }}"
+                             alt=""
+                             width="18"
+                             height="14"
+                             class="am-country-flag"
+                             loading="lazy">
+                    {% endif %}
+                    <span>{{ 'checkout_country_label'|trans('cms')|default('Country:') }}</span>
                     <span class="text-danger" aria-hidden="true">*</span>
                 </label>
                 {% set b2b_countries = shippable_countries|default(
@@ -164,17 +178,20 @@
                         name="company_country"
                         autocomplete="section-billing country"
                         class="form-select shop-input">
-                    {% set c_cnt = form_data.company_country|default(
-                        default_country|default(storefront_config.default_country|default(''))
-                    ) %}
                     {% if c_cnt == '' %}
                         <option value="" selected>&mdash;</option>
                     {% endif %}
                     {% for b_code in b2b_countries %}
                         {% set b_key = 'country_name_' ~ (b_code|lower) %}
                         {% set b_tr = b_key|trans('cms') %}
-                        <option value="{{ b_code|e('html_attr') }}"{% if c_cnt == b_code %} selected{% endif %}>
-                            {{- (dyn_cnt_labels[b_code]|default(b_tr != b_key ? b_tr : b_code))|e('html') -}}
+                        {% set b_icu = b_code|country_name(b_locale) %}
+                        {% set b_lbl = dyn_cnt_labels[b_code]|default(
+                            b_tr != b_key ? b_tr : (b_icu != '' ? b_icu : b_code)
+                        ) %}
+                        <option value="{{ b_code|e('html_attr') }}"
+                                data-flag="{{ b_code|country_flag_url|e('html_attr') }}"
+                                {% if c_cnt == b_code %}selected{% endif %}>
+                            {{- b_lbl|e('html') -}}
                         </option>
                     {% endfor %}
                 </select>

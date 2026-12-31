@@ -59,17 +59,11 @@ final readonly class WebmailApiController
         private ?WebmailMfaAccessGuard $mfaAccessGuard = null,
     ) {
         $this->messagesController = $messagesController ?? new WebmailMessagesApiController(
-            $this->responseFactory,
-            $this->currentUser,
-            $this->authService,
-            $this->messageService,
-            $this->senderService,
-            $this->permissionGuard,
+            $this->responseFactory, $this->currentUser, $this->authService,
+            $this->messageService, $this->senderService, $this->permissionGuard,
         );
         $this->passwordController = $passwordController ?? new WebmailPasswordApiController(
-            $this->responseFactory,
-            $this->currentUser,
-            $this->authService,
+            $this->responseFactory, $this->currentUser, $this->authService, null, $this->mfaAccessGuard,
         );
     }
 
@@ -128,13 +122,9 @@ final readonly class WebmailApiController
         ?PermissionContext $ctx
     ): ResponseInterface {
         try {
+            $this->mfaAccessGuard?->assertNotImpersonated();
             $mailbox = $this->authService->connectAndLinkMailbox(
-                $userId,
-                $email,
-                $password,
-                $serverId,
-                $remember,
-                $ctx
+                $userId, $email, $password, $serverId, $remember, $ctx
             );
             return $this->jsonSuccess($this->responseFactory, [
                 'mailbox_id' => $mailbox->id,
@@ -156,7 +146,8 @@ final readonly class WebmailApiController
         ?ServerRequestInterface $request = null,
         ?PermissionContext $ctx = null,
     ): ResponseInterface {
-        $denied = $this->authorizeConfiguredGuard($request, $ctx);
+        $denied = $this->authorizeConfiguredGuard($request, $ctx)
+            ?? ($request !== null ? $this->guardMailboxMfaUnlock($request, $id) : null);
         if ($denied !== null) {
             return $denied;
         }
@@ -279,13 +270,19 @@ final readonly class WebmailApiController
     private function executeCheckNew(int $userId, bool $force, bool $silent): ResponseInterface
     {
         try {
-            $mailboxes = $this->authService->getUserMailboxes($userId);
+            $allMailboxes = $this->authService->getUserMailboxes($userId);
+            $mailboxes = $this->mfaAccessGuard === null
+                ? $allMailboxes
+                : array_values(array_filter(
+                    $allMailboxes,
+                    fn($m): bool => $this->mfaAccessGuard->isMailboxUnlockedForSession($m)
+                ));
             $result = $mailboxes !== []
                 ? $this->syncService->syncMailboxes($mailboxes, $force)
                 : ['has_new' => false, 'new_count' => 0, 'total_unseen' => 0, 'badge_text' => '0', 'messages' => []];
 
             return $this->jsonSuccess($this->responseFactory, [
-                'has_mailboxes'  => $mailboxes !== [],
+                'has_mailboxes'  => $allMailboxes !== [],
                 'has_new'        => $silent ? false : $result['has_new'],
                 'new_count'      => $silent ? 0 : $result['new_count'],
                 'total_unseen'   => $result['total_unseen'],
@@ -374,9 +371,7 @@ final readonly class WebmailApiController
         return $this->contextFactory?->createFromRequest($request);
     }
 
-    /**
-     * GET /api/v1/mail/webmail/organization-domains
-     */
+    /** GET /api/v1/mail/webmail/organization-domains */
     public function organizationDomains(
         ?ServerRequestInterface $request = null,
         ?PermissionContext $ctx = null,

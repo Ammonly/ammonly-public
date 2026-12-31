@@ -116,6 +116,7 @@ final class DefaultTransformersFactory
             new FieldsSelectorTransformer(),
             new ColorPickerTransformer(),
             new TimezoneTransformer(),
+            new CountryPickerTransformer(),
             new ReminderBuilderTransformer(),
             new EventAttendeesTransformer(),
             new SharedEmailsTransformer(),

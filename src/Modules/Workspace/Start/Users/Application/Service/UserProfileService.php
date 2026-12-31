@@ -131,15 +131,14 @@ final readonly class UserProfileService
         string $confirmPassword,
         array $clientMeta = [],
     ): ?string {
-        if ($user === null) {
-            return 'User account not found.';
-        }
+        $precheckError = match (true) {
+            $user === null => 'User account not found.',
+            strtolower($user->getUsername()) === self::SYSTEM_USERNAME => 'System account password cannot be modified.',
+            !$user->allowsLocalPasswordLogin() => 'Password change is not available for SSO-only accounts.',
+            default => null,
+        };
 
-        if (strtolower($user->getUsername()) === self::SYSTEM_USERNAME) {
-            return 'System account password cannot be modified.';
-        }
-
-        return $this->validatePasswordChange(
+        return $precheckError ?? $this->validatePasswordChange(
             $user, $currentPassword, $newPassword, $confirmPassword, $clientMeta
         );
     }

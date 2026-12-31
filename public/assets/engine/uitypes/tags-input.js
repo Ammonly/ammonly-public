@@ -157,6 +157,9 @@
                     create: isDisabled ? false : createTagInlineHandler(moduleId, fieldKey),
                     render: buildTagRenderers(),
                 });
+                el._ammonlyTomSelect.control_input?.addEventListener?.("keydown", (ev) => {
+                    if (ev.key === "Enter") { ev.preventDefault(); }
+                }, true);
             } catch (err) {
                 console.warn("[TagsInput] Error initializing tags TomSelect:", err);
             }

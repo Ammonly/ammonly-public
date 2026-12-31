@@ -75,11 +75,15 @@
 .engine-form-field-group:has(.is-invalid) .form-control,
 .engine-form-field-group:has(.is-invalid) .form-select,
 .engine-form-field-group:has(.is-invalid) .ts-control,
+.engine-form-field-group:has(.is-invalid) .js-trigger-dt-picker,
+.engine-form-field-group:has(.is-invalid) .js-am-phone-prefix-btn,
 .engine-form-field-group.is-invalid .engine-field-icon-addon,
 .engine-form-field-group.is-invalid .engine-field-label-addon,
 .engine-form-field-group.is-invalid .form-control,
 .engine-form-field-group.is-invalid .form-select,
-.engine-form-field-group.is-invalid .ts-control {
+.engine-form-field-group.is-invalid .ts-control,
+.engine-form-field-group.is-invalid .js-trigger-dt-picker,
+.engine-form-field-group.is-invalid .js-am-phone-prefix-btn {
     border-color: var(--tblr-danger, #d63939);
 }
 
@@ -95,18 +99,18 @@
 .engine-form-field-group.is-invalid .form-control:focus,
 .engine-form-field-group.is-invalid .form-select:focus,
 .engine-form-field-group.is-invalid .ts-wrapper.focus .ts-control {
-    box-shadow: 0 0 0 3px rgba(214, 57, 57, 0.18);
+    box-shadow: inset 0 0 0 1px rgba(214, 57, 57, 0.35);
 }
 
 .engine-descriptive-field-card:has(.is-invalid),
 .engine-descriptive-field-card.is-invalid {
     border-color: var(--tblr-danger, #d63939);
-    box-shadow: 0 0 0 3px rgba(214, 57, 57, 0.12);
+    box-shadow: 0 0 0 2px rgba(214, 57, 57, 0.12);
 }
 
 .engine-form-field-group .ts-wrapper.is-invalid .ts-control {
     border-color: var(--tblr-danger, #d63939);
-    box-shadow: 0 0 0 3px rgba(214, 57, 57, 0.15);
+    box-shadow: none;
 }
 
 /* Shake Micro-Animation for Form Validation Failure (Snappy 60fps) */

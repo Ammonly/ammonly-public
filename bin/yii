@@ -11,6 +11,7 @@ $basePath = dirname(__DIR__);
 require_once $basePath . '/vendor/autoload.php';
 \App\Core\Console\Kernel\CliKernel::bootstrap($basePath);
 
+use App\Core\Asr\Presentation\Cli\TinyAsrProvisionConsoleCommand;
 use App\Core\Console\Command\CacheClearCommand;
 use App\Core\Console\Command\CronRunCommand;
 use App\Core\Console\Command\DatabaseBackupCommand;
@@ -60,6 +61,7 @@ $commands = [
     new ClusterJoinTokenConsoleCommand($basePath),
     new ClusterPairConsoleCommand($basePath),
     new ClusterStatusConsoleCommand($basePath),
+    new TinyAsrProvisionConsoleCommand($basePath),
     ...WorkspaceExtensionBridge::getConsoleCommands(),
 ];
 $app->addCommands($commands);

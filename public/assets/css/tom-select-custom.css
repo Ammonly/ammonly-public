@@ -14,9 +14,9 @@
 .input-group > .ts-wrapper,
 .input-group > .ts-wrapper.form-control,
 .input-group > .ts-wrapper.form-select {
-    flex: 1 1 auto;
-    width: auto;
-    min-width: 140px;
+    flex: 1 1 0%;
+    width: 1%;
+    min-width: 0;
     height: 28px;
     min-height: 28px;
     max-height: 28px;
@@ -209,19 +209,17 @@
     text-overflow: ellipsis;
 }
 
-/* Single-select: When item is selected, completely eliminate search input */
-.ts-wrapper.single.has-items .ts-control > input,
-.ts-wrapper.single.full .ts-control > input {
-    display: none;
-    width: 0;
+/* Single-select: When item is selected and idle, collapse search input width while keeping it focusable */
+.ts-wrapper.single.has-items:not(.input-active) .ts-control > input,
+.ts-wrapper.single.full:not(.input-active) .ts-control > input {
+    width: 1px;
     min-width: 0;
-    max-width: 0;
+    max-width: 1px;
+    height: 1px;
     padding: 0;
     margin: 0;
     border: none;
-    pointer-events: none;
     position: absolute;
-    left: -9999px;
     opacity: 0;
 }
 
@@ -246,6 +244,27 @@
     color: #94a3b8;
     -webkit-text-fill-color: #94a3b8;
     opacity: 1;
+}
+
+/* Global <select> normalization: single chevron, zero Chromium ::picker-icon bottom-left triangle */
+select.form-select:not([multiple]):not([size]),
+select.form-select[size="1"] {
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+select.form-select::-ms-expand {
+    display: none;
+}
+
+@supports selector(::picker-icon) {
+    select.form-select::picker-icon {
+        display: none;
+    }
 }
 
 /* Ensure selected item in single select occupies full width with clean truncation */

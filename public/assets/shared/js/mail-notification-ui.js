@@ -10,9 +10,15 @@
 (() => {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const escapeHtml = (s) => globalThis.AmmonlyUtils.escapeHtml(s);
-    const STORAGE_LAST_NOTIFIED = "ammonly_mail_last_notified_hash";
-    const STORAGE_PROMPT_SESSION = "ammonly_mail_perm_prompted_session";
-    const STORAGE_PROMPT_DISMISSED = "ammonly_mail_perm_dismissed";
+    const STORAGE_LAST_NOTIFIED = "last_notified_hash";
+    const STORAGE_PROMPT_SESSION = "perm_prompted_session";
+    const STORAGE_PROMPT_DISMISSED = "perm_dismissed";
+
+    function scopedNotifKey(baseKey) {
+        const tier = document.body?.dataset?.appTier || document.documentElement?.dataset?.tier || "app";
+        const uid = document.body?.dataset?.userId || "0";
+        return `ammonly_mail_${tier}:${uid}:${baseKey}`;
+    }
 
     /**
      * Formats digest body for notifications.
@@ -155,12 +161,13 @@
         if (isSilent || !data.has_new || !Array.isArray(data.messages) || data.messages.length === 0) {
             return;
         }
-        const uids = data.messages.map((m) => String(m.uid)).sort().join("-");
-        const lastNotified = localStorage.getItem(STORAGE_LAST_NOTIFIED);
+        const uids = data.messages.map((m) => String(Number.parseInt(String(m.uid || 0), 10) || 0)).sort().join("-");
+        const key = scopedNotifKey(STORAGE_LAST_NOTIFIED);
+        const lastNotified = sessionStorage.getItem(key);
         if (lastNotified === uids) {
             return;
         }
-        localStorage.setItem(STORAGE_LAST_NOTIFIED, uids);
+        sessionStorage.setItem(key, uids);
         showWindowsDesktopNotification(data.messages, data.new_count);
         showInAppMailToast(data.messages, data.new_count);
         if (typeof refreshWebmailCallback === "function") {
@@ -171,8 +178,8 @@
     function canPromptDesktopNotifications() {
         return "Notification" in globalThis
             && Notification.permission === "default"
-            && sessionStorage.getItem(STORAGE_PROMPT_SESSION) !== "1"
-            && localStorage.getItem(STORAGE_PROMPT_DISMISSED) !== "1";
+            && sessionStorage.getItem(scopedNotifKey(STORAGE_PROMPT_SESSION)) !== "1"
+            && localStorage.getItem(scopedNotifKey(STORAGE_PROMPT_DISMISSED)) !== "1";
     }
 
     function bindPermissionPromptButtons(promptToast) {
@@ -199,7 +206,7 @@
         if (!canPromptDesktopNotifications()) {
             return;
         }
-        sessionStorage.setItem(STORAGE_PROMPT_SESSION, "1");
+        sessionStorage.setItem(scopedNotifKey(STORAGE_PROMPT_SESSION), "1");
 
         const container = resolveTopLevelToastContainer();
         if (!container) {

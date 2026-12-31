@@ -50,7 +50,17 @@
         setImportBusyState(alertEl, submitBtn, true);
 
         try {
-            const response = await globalThis.AmmonlyApiClient.raw(form.action, {
+            let actionUrl = '';
+            if (typeof form.getAttribute === 'function') {
+                actionUrl = form.getAttribute('action') || '';
+            } else if (typeof form.action === 'string') {
+                actionUrl = form.action;
+            }
+            if (!actionUrl) {
+                showImportError(alertEl, 'Missing form action endpoint.');
+                return;
+            }
+            const response = await globalThis.AmmonlyApiClient.raw(actionUrl, {
                 method: 'POST',
                 headers: {
                     'X-CSRF-Token': resolveCsrfToken(),

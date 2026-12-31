@@ -65,6 +65,8 @@ CREATE TABLE IF NOT EXISTS `t1_core_module_records` (
         CHECK (json_valid(`route_aliases_json`)),
     `process_config_json`      LONGTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL DEFAULT NULL
         CHECK (json_valid(`process_config_json`)),
+    `view_defaults_json`       LONGTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL DEFAULT NULL
+        CHECK (json_valid(`view_defaults_json`)),
     `origin`                   VARCHAR(16) NOT NULL DEFAULT 'core' COMMENT 'Catalog row origin',
     `special_access`           TINYINT UNSIGNED NOT NULL DEFAULT 1
         COMMENT '0=Hidden, 1=Available, 2=Archived, 3=Deleted',

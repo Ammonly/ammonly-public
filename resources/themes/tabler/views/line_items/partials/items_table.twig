@@ -13,13 +13,19 @@
 {% endfor %}
 {% set calc_url = base_path|default('') ~ '/htmx/line-items/' ~ module.name ~ '/' ~ record_id ~ '/calculate' %}
 {% set target_container = '#line-items-container-' ~ record_id %}
+{% set form_region_target = '#line-items-form-region-' ~ record_id %}
 {% set form_id = '#line-items-form-' ~ record_id %}
+{% set is_partial_form = partial_form_only|default(false) %}
 
-{% set show_discounts = (has_discounts_module is not defined or has_discounts_module)
+{% set is_quantitative = quantitative_only|default(false) %}
+{% set show_discounts = not is_quantitative
+    and (has_discounts_module is not defined or has_discounts_module)
     and (enable_discounts is not defined or enable_discounts) %}
-{% set show_taxes = (has_taxes_module is not defined or has_taxes_module)
+{% set show_taxes = not is_quantitative
+    and (has_taxes_module is not defined or has_taxes_module)
     and (enable_taxes is not defined or enable_taxes) %}
-{% set show_currencies = (has_currencies_module is not defined or has_currencies_module)
+{% set show_currencies = not is_quantitative
+    and (has_currencies_module is not defined or has_currencies_module)
     and (enable_currencies is not defined or enable_currencies) %}
 
 {% set control_cols = (has_discounts_module|flag(true) ? 1 : 0)
@@ -47,7 +53,8 @@
         {% set has_margin_item = true %}
     {% endif %}
 {% endfor %}
-{% set show_margins = (module.name not in ['invoices', 'cost_invoices', 'proforma_invoices']) or has_margin_item %}
+{% set show_margins = not is_quantitative
+    and ((module.name not in ['invoices', 'cost_invoices', 'proforma_invoices']) or has_margin_item) %}
 {% set custom_inv_fields = [] %}
 {% for f in fields|default([]) %}
     {% set f_key = f.fieldKey|default(f.field_key|default(f.column_name|default(''))) %}
@@ -56,15 +63,34 @@
         {% set custom_inv_fields = custom_inv_fields|merge([{'key': f_key, 'label': f.label|default(f_key)}]) %}
     {% endif %}
 {% endfor %}
-{% set table_columns_count = (show_margins ? 10 : 7) + (custom_inv_fields|length) %}
+{% set table_columns_count = (is_quantitative ? 5 : (show_margins ? 10 : 7)) + (custom_inv_fields|length) %}
 {% if show_currencies and currency_mode == 'individual' %}
     {% set table_columns_count = table_columns_count + 1 %}
 {% endif %}
 {% if show_discounts %}{% set table_columns_count = table_columns_count + 2 %}{% endif %}
 {% if show_taxes %}{% set table_columns_count = table_columns_count + 2 %}{% endif %}
 
+{% if not is_partial_form %}
 <div class="p-3{% if is_fullscreen|default(false) %} line-items-fullscreen-modal{% endif %}"
-     id="line-items-editor-wrapper-{{ record_id }}">
+     id="line-items-editor-wrapper-{{ record_id }}"
+     data-record-id="{{ record_id }}"
+     data-quantitative="{{ is_quantitative ? '1' : '0' }}"
+     data-table-cols="{{ table_columns_count }}"
+     data-has-products="{{ has_products_module|flag(true) ? '1' : '0' }}"
+     data-has-services="{{ has_services_module|flag(true) ? '1' : '0' }}"
+     data-has-digitals="{{ has_digitals_module|flag(true) ? '1' : '0' }}"
+     data-group-label="{{ 'Group'|trans('line_items')|default('Group')|e('html_attr') }}"
+     data-collapse-label="{{ 'Collapse / expand'|trans('line_items')|default('Collapse / expand')|e('html_attr') }}"
+     data-total-label="{{ 'Total'|trans('line_items')|default('Total')|e('html_attr') }}"
+     data-product-label="{{ 'Product'|trans('line_items')|default('Product')|e('html_attr') }}"
+     data-service-label="{{ 'Service'|trans('line_items')|default('Service')|e('html_attr') }}"
+     data-digital-label="{{ 'Digital'|trans('line_items')|default('Digital')|e('html_attr') }}"
+     data-use-purchase-price="{{ use_purchase_price_default|default(false) ? '1' : '0' }}"
+     data-show-stock-hint="{{ show_stock_hint|default(false) ? '1' : '0' }}"
+     data-stock-hint-mode="{{ stock_hint_mode|default('sales')|e('html_attr') }}"
+     data-stock-label="{{ 'Stock'|trans('line_items')|default('Stock')|e('html_attr') }}"
+     data-min-stock-label="{{ 'Min'|trans('line_items')|default('Min')|e('html_attr') }}"
+     data-shortage-label="{{ 'shortage'|trans('line_items')|default('shortage')|e('html_attr') }}">
     {% if saved_success|default(false) %}
         <div class="d-none"
              data-auto-toast="success"
@@ -76,13 +102,17 @@
           hx-target="#line-items-container-{{ record_id }}"
           hx-swap="innerHTML"
           hx-include="{{ form_id }}">
+        <div id="line-items-form-region-{{ record_id }}">
+{% endif %}
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <input type="hidden" name="previous_currency" value="{{ current_currency }}">
         <input type="hidden" name="is_fullscreen" class="input-is-fullscreen"
                value="{% if is_fullscreen|default(false) %}1{% else %}0{% endif %}">
 
         {# Top control bar: discount mode, tax mode, currency, exchange rate #}
-        {% include 'line_items/partials/items_controls_card.twig' %}
+        {% if not is_quantitative %}
+            {% include 'line_items/partials/items_controls_card.twig' %}
+        {% endif %}
 
         {# Optional Correction Section 1: Before Correction (read-only) #}
         {% include 'line_items/partials/correction_sections_before.twig' %}
@@ -94,50 +124,46 @@
         {% include 'line_items/partials/correction_sections_change.twig' %}
 
         {# Summary cards: discount, VAT breakdown, multi-currency #}
-        {% include 'line_items/partials/items_summary_card.twig' %}
+        {% if not is_quantitative %}
+            {% include 'line_items/partials/items_summary_card.twig' %}
+        {% endif %}
 
         {# Footer actions bar #}
-        <div class="d-flex justify-content-between align-items-center">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div class="btn-list">
-                {% if module.name == 'quotes' and record_id > 0 %}
-                    <button type="button" class="btn btn-success"
-                            hx-post="{{ base_path|default('') }}/quotes/{{ record_id }}/convert-to-order"
-                            id="btn-convert-quote-to-order-{{ record_id }}">
-                        <i class="bi bi-cart-check me-1"></i>
-                        {{ 'Convert to Order'|trans('quotes')|default('Convert to Order') }}
+                {% for conv in conversion_actions|default([]) %}
+                    {% set conv_url = base_path|default('') ~ conv.url %}
+                    {% set conv_lbl = conv.label|trans(conv.domain|default('app'))|default(conv.label) %}
+                    <button type="button"
+                            class="btn btn-sm {{ conv.btn_class|default('btn-outline-primary')|e('html_attr') }}"
+                            hx-post="{{ conv_url|e('html_attr') }}"
+                            {% if conv.confirm|default('') != '' %}
+                                hx-confirm="{{ (conv.confirm|trans(conv.domain|default('app'))
+                                    |default(conv.confirm))|e('html_attr') }}"
+                            {% endif %}>
+                        <i class="{{ conv.icon|default('bi bi-arrow-right-circle')|e('html_attr') }} me-1"
+                           aria-hidden="true"></i>
+                        {{ conv_lbl }}
                     </button>
-                {% elseif module.name == 'carts' and record_id > 0 %}
-                    {% set oppConfirm = 'Create a new Sales Opportunity from this cart?'|trans('carts') %}
-                    {% set quoteConfirm = 'Convert this cart into a Quote with current prices?'|trans('carts') %}
-                    {% set orderConfirm = 'Convert this cart into an Order with current prices?'|trans('carts') %}
-                    <button type="button" class="btn btn-outline-info"
-                            hx-post="{{ base_path|default('') }}/carts/{{ record_id }}/convert/opportunity"
-                            hx-confirm="{{ oppConfirm }}"
-                            id="btn-convert-cart-to-opportunity-{{ record_id }}">
-                        <i class="bi bi-bullseye me-1"></i>
-                        {{ 'Convert to Opportunity'|trans('carts')|default('Convert to Opportunity') }}
-                    </button>
-                    <button type="button" class="btn btn-outline-primary"
-                            hx-post="{{ base_path|default('') }}/carts/{{ record_id }}/convert/quote"
-                            hx-confirm="{{ quoteConfirm }}"
-                            id="btn-convert-cart-to-quote-{{ record_id }}">
-                        <i class="bi bi-file-earmark-richtext me-1"></i>
-                        {{ 'Convert to Quote'|trans('carts')|default('Convert to Quote') }}
-                    </button>
-                    <button type="button" class="btn btn-success"
-                            hx-post="{{ base_path|default('') }}/carts/{{ record_id }}/convert/order"
-                            hx-confirm="{{ orderConfirm }}"
-                            id="btn-convert-cart-to-order-{{ record_id }}">
-                        <i class="bi bi-bag-check me-1"></i>
-                        {{ 'Convert to Order'|trans('carts')|default('Convert to Order') }}
-                    </button>
-                {% endif %}
+                {% endfor %}
             </div>
 
-            <button type="submit" class="btn btn-primary px-4">
-                <i class="bi bi-check-lg me-1"></i>
-                {{ 'Save Items'|trans('line_items')|default('Save Items') }}
-            </button>
+            {% if record_id > 0 %}
+                <button type="submit" class="btn btn-primary px-4">
+                    <i class="bi bi-check-lg me-1"></i>
+                    {{ 'Save Items'|trans('line_items')|default('Save Items') }}
+                </button>
+            {% else %}
+                <span class="text-body-secondary small d-inline-flex align-items-center gap-1">
+                    <i class="bi bi-info-circle text-primary" aria-hidden="true"></i>
+                    <span>
+                        {{ 'Items will be saved together with the document.'|trans('line_items')
+                            |default('Items will be saved together with the document.') }}
+                    </span>
+                </span>
+            {% endif %}
+        </div>
+{% if not is_partial_form %}
         </div>
     </form>
 
@@ -145,5 +171,8 @@
     {% include 'line_items/partials/items_catalog_modal.twig' %}
 
     {# Currency Change Recalculation Modal #}
-    {% include 'line_items/partials/items_currency_modal.twig' %}
+    {% if not is_quantitative %}
+        {% include 'line_items/partials/items_currency_modal.twig' %}
+    {% endif %}
 </div>
+{% endif %}

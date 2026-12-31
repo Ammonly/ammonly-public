@@ -123,7 +123,8 @@ final class Record360CommunicationCapabilityResolver implements ResettableCacheI
         return [
             'module_type'            => $modType,
             'has_line_items'          => $hasLineItems,
-            'has_communication_axis' => $this->computeHasCommunicationAxis($channels, $hidden),
+            'has_communication_axis' => $mod !== 'warehouses'
+                && $this->computeHasCommunicationAxis($channels, $hidden),
             'has_relation_blocks'    => $this->computeHasRelationBlocks(
                 $pdo, $scope, $channels['calendar'], $viewConfig, $context, $guard
             ),

@@ -17,7 +17,9 @@ use App\Core\Audit\Application\Service\{
 };
 use App\Core\Engine\Application\Security\{PermissionContextFactory, PermissionGuard};
 use App\Core\Memory\Domain\Support\{BoundedLruMap, RuntimeMemoryRegistry};
-use App\Core\Security\Csrf\{CsrfTokenManagerInterface, TwigCsrfExtension, YiiSessionCsrfTokenManager};
+use App\Core\Security\Csrf\{
+    CsrfTokenManagerInterface, StatelessGuestCsrfCookieService, TwigCsrfExtension, YiiSessionCsrfTokenManager
+};
 use App\Core\Security\Middleware\{
     CsrfMiddleware, HostOnlySessionMiddleware, InputSanitizerMiddleware, QueryParameterGuardMiddleware,
     SecurityHeadersMiddleware
@@ -99,6 +101,8 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
     public readonly ProfilePermissionRepositoryInterface $profileRepo;
     public readonly PermissionGuard $permissionGuard;
     public readonly bool $sessionStrictUa;
+    private AppTier $sessionTier;
+    private bool $sessionHostCookiePrefix = true;
 
     public function __construct(
         string $basePath, PDO $pdo, string $prefix,
@@ -120,32 +124,29 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
         $this->auditRetentionService = new AuditRetentionService($pdo, $prefix);
         $contextFactory = new PermissionContextFactory($this->session, $pdo, $appProfile);
         $tierPrefix = AppTier::tryFromPrefix($prefix)?->prefix();
-        $this->accessRepo = new CachedAccessRepository(
-            new SqlAccessRepository($pdo, tablePrefix: $tierPrefix),
-            $cache
-        );
+        $this->accessRepo = new CachedAccessRepository(new SqlAccessRepository($pdo, tablePrefix: $tierPrefix), $cache);
         $this->profileRepo = new CachedProfilePermissionRepository(
-            new SqlProfilePermissionRepository($pdo, tablePrefix: $tierPrefix),
-            null,
-            $cache
+            new SqlProfilePermissionRepository($pdo, tablePrefix: $tierPrefix), null, $cache
         );
         $this->permissionGuard = $guard = new PermissionGuard(
-            accessRepo: $this->accessRepo,
-            profileRepo: $this->profileRepo,
+            accessRepo: $this->accessRepo, profileRepo: $this->profileRepo,
             sharingPolicyService: SharingFieldPolicyService::fromPdo($pdo),
         );
         $this->auditApiController = new AuditApiController(
             $psr17Factory, $this->auditIntegrityService, $this->securityAuditRepo, $this->auditRetentionService,
             $contextFactory, $guard, new \App\Core\Audit\Application\Service\ActionAuditHashChainService($pdo)
         );
-        $this->sessionMiddleware = new HostOnlySessionMiddleware($this->session);
+        $guestCsrfCookies = new StatelessGuestCsrfCookieService($this->sessionTier, $this->sessionHostCookiePrefix);
+        $this->sessionMiddleware = new HostOnlySessionMiddleware($this->session, $guestCsrfCookies);
         $cspNonceManager = new \App\Core\Security\Csp\CspNonceManager();
         $indexingPolicy = new \App\Core\Tier\Application\Service\TierSearchIndexingPolicy($pdo);
         $this->securityHeadersMiddleware = new SecurityHeadersMiddleware(true, $cspNonceManager, $indexingPolicy);
         $this->inputSanitizerMiddleware = new InputSanitizerMiddleware();
         $this->queryParameterGuardMiddleware = new QueryParameterGuardMiddleware($psr17Factory);
-        $this->csrfTokenManager = new YiiSessionCsrfTokenManager($this->session);
-        $this->csrfMiddleware = new CsrfMiddleware($this->csrfTokenManager, $psr17Factory, $this->securityAuditLogger);
+        $this->csrfTokenManager = new YiiSessionCsrfTokenManager($this->session, $guestCsrfCookies);
+        $this->csrfMiddleware = new CsrfMiddleware(
+            $this->csrfTokenManager, $psr17Factory, $this->securityAuditLogger, $this->session
+        );
         $this->twigCsrfExtension = new TwigCsrfExtension($this->csrfTokenManager);
         $this->twigCspExtension = new \App\Core\Security\Csp\TwigCspExtension($cspNonceManager);
 
@@ -173,32 +174,40 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
         $assetManager = new \App\Core\Asset\YiiAssetManager($publicPath);
         $aliases = new Aliases(['@root' => $publicPath]);
         $yiiAssetManager = new AssetManager($aliases, new AssetLoader($aliases));
-        $this->twig->addExtension(
-            new \App\Core\Asset\TwigAssetExtension($assetManager, $yiiAssetManager, $cspNonceManager)
+        $ep = $_SERVER['AMMONLY_APP_PROFILE'] ?? ($_ENV['AMMONLY_APP_PROFILE'] ?? getenv('AMMONLY_APP_PROFILE'));
+        $configuredProf = defined('AMMONLY_APP_PROFILE') ? (string) constant('AMMONLY_APP_PROFILE') : (string) $ep;
+        $isStandaloneNode = AppTier::tryFromProfile($configuredProf) === $activeTier;
+        $basePathGlobal = \App\Core\Tier\Application\Service\TierMountPrefixResolver::resolve(
+            $activeTier, $reqUri, $isStandaloneNode
         );
+        $asrBoot = new \App\Core\Asr\Presentation\Twig\TinyAsrFrontendBootstrapper(
+            $pdo, $activeTier, $this->session, $basePathGlobal
+        );
+        $this->twig->addExtension(new \App\Core\Asset\TwigAssetExtension(
+            $assetManager, $yiiAssetManager, $cspNonceManager, null, $asrBoot
+        ));
         if (!$this->twig->hasExtension(\App\Core\Asset\TwigViewAssetExtension::class)) {
             $this->twig->addExtension(new \App\Core\Asset\TwigViewAssetExtension());
         }
         $this->twig->addExtension($this->twigCsrfExtension);
         $this->twig->addExtension($this->twigCspExtension);
-        if (!$this->twig->hasExtension(\App\Core\Translation\Presentation\Twig\LocaleCollateTwigExtension::class)) {
-            $this->twig->addExtension(new \App\Core\Translation\Presentation\Twig\LocaleCollateTwigExtension());
+        $coreExts = [
+            \App\Core\Translation\Presentation\Twig\LocaleCollateTwigExtension::class,
+            \App\Core\Template\Infrastructure\Twig\FlagTwigExtension::class,
+            \App\Core\Template\Infrastructure\Twig\UiValueNormalizerTwigExtension::class,
+            \App\Core\Template\Infrastructure\Twig\CountryTwigExtension::class,
+        ];
+        foreach ($coreExts as $ext) {
+            if (!$this->twig->hasExtension($ext)) { $this->twig->addExtension(new $ext()); }
         }
-        if (!$this->twig->hasExtension(\App\Core\Template\Infrastructure\Twig\FlagTwigExtension::class)) {
-            $this->twig->addExtension(new \App\Core\Template\Infrastructure\Twig\FlagTwigExtension());
-        }
-        $this->userRepository = new SqlUserRepository($pdo, $userPrefix);
-        $impersonationRepo = new SqlUserImpersonationRepository($pdo, $userPrefix);
+        $this->userRepository = $userRepo = new SqlUserRepository($pdo, $userPrefix);
         $this->impersonationService = new UserImpersonationService(
-            $impersonationRepo, $this->userRepository, null, null, null, $guard, $activeTier
+            new SqlUserImpersonationRepository($pdo, $userPrefix), $userRepo, null, null, null, $guard, $activeTier
         );
-        $this->twigUserExtension = new TwigUserExtension(
-            $this->session, $this->userRepository, $this->impersonationService
-        );
+        $this->twigUserExtension = new TwigUserExtension($this->session, $userRepo, $this->impersonationService);
         $this->twig->addExtension($this->twigUserExtension);
         $this->twigPermissionExtension = new TwigPermissionExtension($guard, $this->session);
         $this->twig->addExtension($this->twigPermissionExtension);
-        $userRepo = $this->userRepository;
         $sessionRef = $this->session;
         \App\Core\Template\Infrastructure\Twig\LazyTwigRuntimeLoader::registerLazyExtension(
             $this->twig,
@@ -212,65 +221,53 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
                 );
             }
         );
-        $this->twig->addGlobal('app_env', $appEnv);
-        $this->twig->addGlobal('app_debug', $appDebug);
-        $this->twig->addGlobal('app_profile', $appProfile);
-        $this->twig->addGlobal('app_name', $settings['appName']);
-        $ep = $_SERVER['AMMONLY_APP_PROFILE'] ?? ($_ENV['AMMONLY_APP_PROFILE'] ?? getenv('AMMONLY_APP_PROFILE'));
-        $configuredProf = defined('AMMONLY_APP_PROFILE') ? (string) constant('AMMONLY_APP_PROFILE') : (string) $ep;
-        $isStandaloneNode = AppTier::tryFromProfile($configuredProf) === $activeTier;
+        $this->seedLayoutTwigGlobals($pdo, $activeTier, $shellResolver, $publicPath, $isJsonApiUri, $isHtmxPartialUri);
         foreach ([
-            'active_tier' => $activeTier->value, 'active_tier_capabilities' => $activeTier->capabilities(),
+            'app_env' => $appEnv, 'app_debug' => $appDebug, 'app_profile' => $appProfile,
+            'app_name' => $settings['appName'], 'active_tier' => $activeTier->value,
+            'active_tier_id' => $activeTier->tierId(), 'active_tier_prefix' => $activeTier->prefix(),
+            'active_tier_capabilities' => $activeTier->capabilities(),
             'active_tier_display_name' => $activeTier->displayName(), 'active_tier_icon' => $activeTier->iconClass(),
             'is_storefront_tier' => $activeTier->hasCapability('cms'),
-            'is_control_plane_tier' => $activeTier->isControlPlane(),
+            'is_control_plane_tier' => $activeTier->isControlPlane(), 'base_path' => $basePathGlobal,
+            'tier_search_indexable' => !$isJsonApiUri && $indexingPolicy->isTierIndexable($activeTier),
+            'record_sections_display_mode' => $settings['recordSectionsDisplayMode'],
+            'price_display_mode' => $settings['priceDisplayMode'],
+            'mail_sync_interval' => $settings['mailSyncInterval'], 'offline_mode_banner' => false,
+            'execution_time_ms' => new \App\Core\Template\Presentation\Twig\ExecutionTimeTracker(),
         ] as $gk => $gv) {
             $this->twig->addGlobal($gk, $gv);
         }
-        $this->twig->addGlobal(
-            'base_path',
-            \App\Core\Tier\Application\Service\TierMountPrefixResolver::resolve($activeTier, $reqUri, $isStandaloneNode)
-        );
-        $isTierIndexable = !$isJsonApiUri && $indexingPolicy->isTierIndexable($activeTier);
-        $this->twig->addGlobal('tier_search_indexable', $isTierIndexable);
-        $this->seedLayoutTwigGlobals($pdo, $activeTier, $shellResolver, $publicPath, $isJsonApiUri, $isHtmxPartialUri);
-        $this->twig->addGlobal('record_sections_display_mode', $settings['recordSectionsDisplayMode']);
-        $this->twig->addGlobal('price_display_mode', $settings['priceDisplayMode']);
-        $this->twig->addGlobal('mail_sync_interval', $settings['mailSyncInterval']);
-        $this->twig->addGlobal('offline_mode_banner', false);
-        $this->twig->addGlobal('execution_time_ms', new \App\Core\Template\Presentation\Twig\ExecutionTimeTracker());
     }
 
     private function initSession(PDO $pdo, string $prefix = ''): Session
     {
         $isHttps = \App\Core\Security\Http\ClientIpResolver::isServerHttps($_SERVER);
-
         $uriPath = (string) ($_SERVER['REQUEST_URI'] ?? '');
-        $tier = AppTier::fromPath($uriPath);
         $envProfile = $_SERVER['AMMONLY_APP_PROFILE']
             ?? ($_ENV['AMMONLY_APP_PROFILE'] ?? (getenv('AMMONLY_APP_PROFILE') ?: null));
-        if (defined('AMMONLY_APP_PROFILE')) {
-            $tier = AppTier::requireFromProfile((string) AMMONLY_APP_PROFILE);
-        } elseif (is_string($envProfile) && trim($envProfile) !== '') {
-            $tier = AppTier::requireFromProfile(trim($envProfile));
-        } elseif ($uriPath === '' && $prefix !== '') {
-            $tier = AppTier::requireFromPrefix($prefix);
-        }
-
-        $useHost = $isHttps && TierOriginIsolationPolicyEvaluator::shouldUseHostCookiePrefix($pdo, $tier->prefix());
-        $cookieName = $tier->effectiveSessionCookieName($isHttps, $useHost);
+        $tier = match (true) {
+            defined('AMMONLY_APP_PROFILE') => AppTier::requireFromProfile((string) AMMONLY_APP_PROFILE),
+            is_string($envProfile) && trim($envProfile) !== '' => AppTier::requireFromProfile(trim($envProfile)),
+            $uriPath === '' && $prefix !== '' => AppTier::requireFromPrefix($prefix),
+            default => AppTier::fromPath($uriPath),
+        };
+        $this->sessionTier = $tier;
+        $this->sessionHostCookiePrefix = TierOriginIsolationPolicyEvaluator::shouldUseHostCookiePrefix(
+            $pdo, $tier->prefix()
+        );
+        $cookieName = $tier->effectiveSessionCookieName($isHttps, $isHttps && $this->sessionHostCookiePrefix);
         $idle = \App\Core\Session\Application\Service\SessionLifetimePolicyResolver::resolveIdleTimeout(
             $pdo, $tier->prefix()
         );
         $abs = \App\Core\Session\Application\Service\SessionLifetimePolicyResolver::resolveAbsoluteLifetime(
             $pdo, $tier->prefix()
         );
-        $sessionHandler = new SqlSessionHandler($pdo, $tier->prefix(), $idle, $abs, $this->sessionStrictUa);
+        $handler = new SqlSessionHandler($pdo, $tier->prefix(), $idle, $abs, $this->sessionStrictUa);
         return new Session([
-            'name' => $cookieName, 'cookie_path' => '/', 'cookie_domain' => '',
-            'cookie_secure' => $isHttps ? 1 : 0, 'cookie_httponly' => 1,
-            'cookie_samesite' => 'Lax', 'use_strict_mode' => 1,
-        ], $sessionHandler);
+            'name' => $cookieName, 'cookie_path' => '/', 'cookie_domain' => '', 'cookie_secure' => $isHttps ? 1 : 0,
+            'cookie_httponly' => 1, 'cookie_samesite' => 'Lax', 'use_strict_mode' => 1,
+        ], $handler);
     }
 
     private function resolveAppLogo(SqlStructureRepository $repo, string $publicPath, string $cacheKey): ?string
@@ -343,10 +340,8 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
         $defaultDarkLogo = '/assets/images/brand/ammonly-logo-white.svg';
         $fallbackVer = InstallerReleaseVersionResolver::resolveVersion(dirname($publicPath));
         if ($isJsonApiUri) {
-            $emptyGlobals = ['app_logo' => null, 'active_shell_template' => null, 'available_shell_templates' => []];
-            foreach ($emptyGlobals as $k => $v) {
-                $this->twig->addGlobal($k, $v);
-            }
+            $empty = ['app_logo' => null, 'active_shell_template' => null, 'available_shell_templates' => []];
+            foreach ($empty as $k => $v) { $this->twig->addGlobal($k, $v); }
             $this->twig->addGlobal('app_logo_dark', $defaultDarkLogo . '?v=1');
             $this->twig->addGlobal('system_version', $fallbackVer);
             return;
@@ -394,6 +389,7 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
         \App\Core\Translation\Presentation\Twig\TwigTranslationExtension::resetMemoryState();
         self::$logoCache = []; self::$darkLogoCache = []; self::$systemVersionCache = [];
         self::$coreSettingsCache = []; self::$activeSession = null;
+        \App\Core\Asr\Presentation\Twig\TinyAsrFrontendBootstrapper::resetMemoryState();
         \App\Core\Engine\Application\Service\ReleasedSessionValueReader::reset();
     }
 }

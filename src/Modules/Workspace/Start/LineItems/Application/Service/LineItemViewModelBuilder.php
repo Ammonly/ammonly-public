@@ -12,8 +12,10 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\LineItemsCalculationService;
 use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
+use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
+use App\Core\RecordView\Application\Service\Record360ConversionActionsResolver;
 use App\Core\Settings\Application\Service\DefaultCurrencyResolver;
 use App\Modules\Workspace\Start\LineItems\Infrastructure\Repository\SqlLineItemCatalogRepository;
 use App\Modules\Workspace\Accounting\Invoices\Domain\Enum\CalculationBasis;
@@ -40,125 +42,94 @@ final readonly class LineItemViewModelBuilder
     }
 
     /**
-     * Resolves PDO-backed collaborators from options without exposing PDO in HTMX controllers.
-     *
      * @param array<string, mixed> $options
      * @return array{0: LineItemCatalogProvider, 1: LineItemRecordSynchronizer, 2: self}
      */
     public static function createCollaborators(
-        MetadataRepositoryInterface $metadataRepository,
-        ?PermissionGuard $permissionGuard,
-        array $options
+        MetadataRepositoryInterface $metadataRepository, ?PermissionGuard $permissionGuard, array $options
     ): array {
         $contextMgr = $options['instanceContextManager'] ?? null;
         $remoteGateway = $options['remoteGateway'] ?? null;
         $pdo = ($options['pdo'] ?? null) instanceof PDO ? $options['pdo'] : null;
-        $crudService = ($options['crudService'] ?? null) instanceof UniversalCrudServiceInterface
-            ? $options['crudService']
-            : null;
-
+        $crud = ($options['crudService'] ?? null) instanceof UniversalCrudServiceInterface
+            ? $options['crudService'] : null;
         $catalogProvider = ($options['catalogProvider'] ?? null) instanceof LineItemCatalogProvider
             ? $options['catalogProvider']
-            : new LineItemCatalogProvider(
-                $contextMgr, $remoteGateway, $pdo, null, null, null, $permissionGuard
-            );
+            : new LineItemCatalogProvider($contextMgr, $remoteGateway, $pdo, null, null, null, $permissionGuard);
         $synchronizer = ($options['recordSynchronizer'] ?? null) instanceof LineItemRecordSynchronizer
             ? $options['recordSynchronizer']
             : new LineItemRecordSynchronizer(
-                $metadataRepository,
-                $remoteGateway,
-                $pdo,
-                $contextMgr,
-                null,
-                $permissionGuard,
-                $crudService
+                $metadataRepository, $remoteGateway, $pdo, $contextMgr, null, $permissionGuard, $crud
             );
         $builder = ($options['viewModelBuilder'] ?? null) instanceof self
-            ? $options['viewModelBuilder']
-            : new self($metadataRepository, $catalogProvider, $pdo);
+            ? $options['viewModelBuilder'] : new self($metadataRepository, $catalogProvider, $pdo);
 
         return [$catalogProvider, $synchronizer, $builder];
     }
 
-    /**
-     * @return array{discounts: bool, taxes: bool, currencies: bool, products: bool, services: bool, digitals: bool}
-     */
+    /** @return array{discounts: bool, taxes: bool, currencies: bool, products: bool, services: bool, digitals: bool} */
     public function detectActiveFeatures(): array
     {
-        $activeModules = $this->metadataRepository->findAllActiveModules();
-
+        $a = $this->metadataRepository->findAllActiveModules();
         return [
-            'discounts'  => isset($activeModules['discounts']),
-            'taxes'      => isset($activeModules['taxes']),
-            'currencies' => isset($activeModules['currencies']),
-            'products'   => isset($activeModules['products']),
-            'services'   => isset($activeModules['services']),
-            'digitals'   => isset($activeModules['digitals']),
+            'discounts' => isset($a['discounts']), 'taxes' => isset($a['taxes']),
+            'currencies' => isset($a['currencies']), 'products' => isset($a['products']),
+            'services' => isset($a['services']), 'digitals' => isset($a['digitals']),
         ];
     }
 
-    /**
-     * @return array{discount_mode: string, tax_mode: string, currency_mode: string}
-     */
-    public function loadRecordModes(string $tableName, int $recordId): array
+    /** @return array{discount_mode: string, tax_mode: string, currency_mode: string} */
+    public function loadRecordModes(string $tableName, int $recordId, string $moduleName = ''): array
     {
-        return $this->catalogRepository->fetchRecordModes($tableName, $recordId);
+        return ModuleMetadata::matchesBootstrapCapability($moduleName, 'quantitative_line_items')
+            ? ['discount_mode' => 'disabled', 'tax_mode' => 'disabled', 'currency_mode' => 'disabled']
+            : $this->catalogRepository->fetchRecordModes($tableName, $recordId);
     }
 
     /**
-     * @param array<string, mixed>             $body
-     * @param array<string, bool>              $features
+     * @param array<string, mixed> $body
+     * @param array<string, bool> $features
      * @param array<int, array<string, mixed>> $rawItems
      * @return array<string, mixed>
      */
     public function resolveRequestModes(
-        LineItemRowHydrator $rowHydrator,
-        LineItemCurrencyResolver $currencyResolver,
-        array $body,
-        array $features,
-        array $rawItems = []
+        LineItemRowHydrator $rowHydrator, LineItemCurrencyResolver $currencyResolver,
+        array $body, array $features, array $rawItems = [], string $moduleName = '',
     ): array {
-        $enableDiscounts = $rowHydrator->resolveFeatureToggle($body, 'enable_discounts', $features['discounts']);
-        $enableTaxes = $rowHydrator->resolveFeatureToggle($body, 'enable_taxes', $features['taxes']);
-        $enableCurrencies = $rowHydrator->resolveFeatureToggle($body, 'enable_currencies', $features['currencies']);
-
+        if (ModuleMetadata::matchesBootstrapCapability($moduleName, 'quantitative_line_items')) {
+            return [
+                'discount_mode' => 'disabled', 'tax_mode' => 'disabled', 'currency_mode' => 'disabled',
+                'enable_discounts' => false, 'enable_taxes' => false, 'enable_currencies' => false,
+            ];
+        }
+        $enDisc = $rowHydrator->resolveFeatureToggle($body, 'enable_discounts', $features['discounts']);
+        $enTax = $rowHydrator->resolveFeatureToggle($body, 'enable_taxes', $features['taxes']);
+        $enCurr = $rowHydrator->resolveFeatureToggle($body, 'enable_currencies', $features['currencies']);
         return [
-            'discount_mode'     => $enableDiscounts ? (string) ($body['discount_mode'] ?? 'global') : 'disabled',
-            'tax_mode'          => $enableTaxes ? (string) ($body['tax_mode'] ?? 'global') : 'disabled',
-            'currency_mode'     => $currencyResolver->resolveCurrencyMode($body, $rawItems, $enableCurrencies),
-            'enable_discounts'  => $enableDiscounts,
-            'enable_taxes'      => $enableTaxes,
-            'enable_currencies' => $enableCurrencies,
+            'discount_mode' => $enDisc ? (string) ($body['discount_mode'] ?? 'global') : 'disabled',
+            'tax_mode' => $enTax ? (string) ($body['tax_mode'] ?? 'global') : 'disabled',
+            'currency_mode' => $currencyResolver->resolveCurrencyMode($body, $rawItems, $enCurr),
+            'enable_discounts' => $enDisc, 'enable_taxes' => $enTax, 'enable_currencies' => $enCurr,
         ];
     }
 
     /**
      * @param array<int, array<string, mixed>> $rawItems
-     * @param array<string, mixed>             $body
-     * @param array<string, float>             $currencyRates
+     * @param array<string, mixed> $body
+     * @param array<string, float> $currencyRates
      * @return array<int, array<string, mixed>>
      */
     public function applyCurrencyPricing(
-        LineItemsCalculationService $calculationService,
-        array $rawItems,
-        array $body,
-        string $currencyCode,
-        float $exchangeRate,
-        array $currencyRates
+        LineItemsCalculationService $calculationService, array $rawItems, array $body,
+        string $currencyCode, float $exchangeRate, array $currencyRates
     ): array {
-        $recalculatePrices = ((string) ($body['recalculate_currency_prices'] ?? '0')) === '1';
-        $prevCurrency = strtoupper(trim((string) ($body['previous_currency'] ?? '')));
-        if ($recalculatePrices && $prevCurrency !== '' && $prevCurrency !== $currencyCode) {
-            return $calculationService->convertItemPricesForCurrency(
-                $rawItems,
-                $prevCurrency,
-                $currencyCode,
-                $currencyRates
-            );
+        $recalc = ((string) ($body['recalculate_currency_prices'] ?? '0')) === '1';
+        $prev = strtoupper(trim((string) ($body['previous_currency'] ?? '')));
+        if ($recalc && $prev !== '' && $prev !== $currencyCode) {
+            return $calculationService->convertItemPricesForCurrency($rawItems, $prev, $currencyCode, $currencyRates);
         }
         foreach ($rawItems as &$item) {
-            $item['currency'] = $currencyCode;
-            $item['exchange_rate'] = $exchangeRate;
+            [$item['currency'], $item['exchange_rate']] = [$currencyCode, $exchangeRate];
         }
         unset($item);
 
@@ -166,28 +137,22 @@ final readonly class LineItemViewModelBuilder
     }
 
     /**
-     * @param array<string, mixed>             $modes
+     * @param array<string, mixed> $modes
      * @param array<int, array<string, mixed>> $currencies
-     * @param array<string, bool>              $features
+     * @param array<string, bool> $features
      * @return array<string, mixed>
      */
     public function buildContextEnvelope(
-        array $modes,
-        array $currencies,
-        string $currencyCode,
-        float $exchangeRate,
-        array $features,
-        ?string $baseCurrency = null
+        array $modes, array $currencies, string $currencyCode, float $exchangeRate,
+        array $features, ?string $baseCurrency = null
     ): array {
-        $resolvedBase = $baseCurrency ?? $this->resolveBaseCurrencyFromList($currencies);
-
         return [
-            'modes'    => $modes,
+            'modes' => $modes,
             'currency' => [
-                'currencies'       => $currencies,
-                'base_currency'    => $resolvedBase,
+                'currencies' => $currencies,
+                'base_currency' => $baseCurrency ?? $this->resolveBaseCurrencyFromList($currencies),
                 'current_currency' => $currencyCode,
-                'exchange_rate'    => $exchangeRate,
+                'exchange_rate' => $exchangeRate,
             ],
             'features' => $features,
         ];
@@ -200,66 +165,127 @@ final readonly class LineItemViewModelBuilder
      * @return array<string, mixed>
      */
     public function buildViewParams(
-        object $module,
-        int $recordId,
-        mixed $fields,
-        array $calculated,
-        array $inventoryContext,
+        object $module, int $recordId, mixed $fields, array $calculated, array $inventoryContext,
         array $extraOptions = [],
     ): array {
         $actorContext = ($extraOptions['actor_context'] ?? null) instanceof PermissionContext
-            ? $extraOptions['actor_context']
-            : null;
+            ? $extraOptions['actor_context'] : null;
         $guard = ($extraOptions['permission_guard'] ?? null) instanceof PermissionGuard
-            ? $extraOptions['permission_guard']
-            : null;
+            ? $extraOptions['permission_guard'] : null;
         unset($extraOptions['actor_context'], $extraOptions['permission_guard']);
+        $modName = isset($module->name) ? (string) $module->name : '';
+        $isQuant = ModuleMetadata::matchesBootstrapCapability($modName, 'quantitative_line_items');
+        $showStockHint = in_array($modName, ['quotes', 'orders', 'purchase_orders'], true);
+        $stockHintMode = $modName === 'purchase_orders' ? 'purchase' : 'sales';
+        $usePurchasePrice = in_array($modName, ['purchase_orders', 'cost_invoices'], true);
+        $catalogItems = $this->resolveCatalogItemsForView(
+            !empty($extraOptions['partial_form_only']),
+            (array) ($inventoryContext['features'] ?? []),
+            $actorContext,
+            $guard
+        );
+        $itemsList = is_array($calculated['items'] ?? null) ? array_values($calculated['items']) : [];
+        if ($showStockHint && $itemsList !== []) {
+            $itemsList = LineItemStockSnapshotEnricher::enrich(
+                $itemsList,
+                $catalogItems,
+                $this->catalogProvider,
+                (array) ($inventoryContext['features'] ?? []),
+                $actorContext,
+                $guard
+            );
+        }
+        $totalQty = array_reduce(
+            $itemsList, static fn(float $acc, array $row): float => $acc + (float) ($row['quantity'] ?? 0.0), 0.0
+        );
+        return array_merge([
+            'module' => $module, 'record_id' => $recordId, 'fields' => $fields, 'items' => $itemsList,
+            'correction_sections' => $isQuant
+                ? null : $this->resolveCorrectionViewSections($module, $recordId, $itemsList),
+            'summary' => $calculated['summary'] ?? [], 'quantitative_only' => $isQuant, 'total_quantity' => $totalQty,
+            'read_only' => false, 'is_fullscreen' => false,
+            'show_stock_hint' => $showStockHint, 'stock_hint_mode' => $stockHintMode,
+            'use_purchase_price_default' => $usePurchasePrice, 'catalog_items' => $catalogItems,
+            'conversion_actions' => Record360ConversionActionsResolver::resolve(
+                $modName,
+                $recordId,
+                $actorContext,
+                $guard
+            ),
+        ], $this->resolvePricingAndTaxViewContext($isQuant, $inventoryContext), $extraOptions);
+    }
+
+    /**
+     * @param array<string, mixed> $inventoryContext
+     * @return array<string, mixed>
+     */
+    private function resolvePricingAndTaxViewContext(bool $isQuantitative, array $inventoryContext): array
+    {
         $modes = (array) ($inventoryContext['modes'] ?? []);
         $currencyContext = (array) ($inventoryContext['currency'] ?? []);
         $features = (array) ($inventoryContext['features'] ?? []);
         $currencies = is_array($currencyContext['currencies'] ?? null) ? $currencyContext['currencies'] : [];
-        $rawBase = trim((string) ($currencyContext['base_currency'] ?? ''));
-        $baseCurrency = $rawBase !== '' ? strtoupper($rawBase) : $this->resolveBaseCurrencyFromList($currencies);
-        $defaultTax = $this->catalogRepository->fetchDefaultTaxRate();
-        $activeTaxes = $this->catalogRepository->fetchActiveTaxRates();
-        $itemsList = is_array($calculated['items'] ?? null) ? array_values($calculated['items']) : [];
-        $corrSections = $this->resolveCorrectionViewSections($module, $recordId, $itemsList);
+        $baseCurrency = $this->resolveViewBaseCurrency($isQuantitative, $currencyContext, $currencies);
+        $defaultTax = $isQuantitative ? ['rate_percent' => 0.0] : $this->catalogRepository->fetchDefaultTaxRate();
+        $activeTaxes = $isQuantitative ? [] : $this->catalogRepository->fetchActiveTaxRates();
 
-        return array_merge([
-            'module'                => $module,
-            'record_id'             => $recordId,
-            'fields'                => $fields,
-            'items'                 => $itemsList,
-            'correction_sections'   => $corrSections,
-            'summary'               => $calculated['summary'] ?? [],
-            'discount_mode'         => $modes['discount_mode'] ?? 'global',
-            'tax_mode'              => $modes['tax_mode'] ?? 'global',
-            'currency_mode'         => $modes['currency_mode'] ?? 'global',
+        return [
+            'discount_mode'         => $isQuantitative ? 'disabled' : ($modes['discount_mode'] ?? 'global'),
+            'tax_mode'              => $isQuantitative ? 'disabled' : ($modes['tax_mode'] ?? 'global'),
+            'currency_mode'         => $isQuantitative ? 'disabled' : ($modes['currency_mode'] ?? 'global'),
             'currencies'            => $currencies,
             'base_currency'         => $baseCurrency,
             'current_currency'      => $currencyContext['current_currency'] ?? $baseCurrency,
             'exchange_rate'         => $currencyContext['exchange_rate'] ?? 1.0,
             'available_taxes'       => $activeTaxes,
             'default_tax_percent'   => $defaultTax['rate_percent'],
-            'has_discounts_module'  => $features['discounts'] ?? false,
-            'has_taxes_module'      => $features['taxes'] ?? false,
-            'has_currencies_module' => $features['currencies'] ?? false,
+            'has_discounts_module'  => !$isQuantitative && ($features['discounts'] ?? false),
+            'has_taxes_module'      => !$isQuantitative && ($features['taxes'] ?? false),
+            'has_currencies_module' => !$isQuantitative && ($features['currencies'] ?? false),
             'has_products_module'   => $features['products'] ?? false,
             'has_services_module'   => $features['services'] ?? false,
             'has_digitals_module'   => $features['digitals'] ?? false,
-            'enable_discounts'      => $modes['enable_discounts'] ?? false,
-            'enable_taxes'          => $modes['enable_taxes'] ?? false,
-            'enable_currencies'     => $modes['enable_currencies'] ?? false,
-            'read_only'             => false,
-            'is_fullscreen'         => false,
-            'catalog_items'         => $this->catalogProvider->getCatalogItems(
-                $features['products'] ?? false,
-                $features['services'] ?? false,
-                $features['digitals'] ?? false,
-                $actorContext,
-                $guard
-            ),
-        ], $extraOptions);
+            'enable_discounts'      => !$isQuantitative && ($modes['enable_discounts'] ?? false),
+            'enable_taxes'          => !$isQuantitative && ($modes['enable_taxes'] ?? false),
+            'enable_currencies'     => !$isQuantitative && ($modes['enable_currencies'] ?? false),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $currencyContext
+     * @param array<int, mixed>    $currencies
+     */
+    private function resolveViewBaseCurrency(bool $isQuantitative, array $currencyContext, array $currencies): string
+    {
+        if ($isQuantitative) {
+            return '';
+        }
+        $rawBase = trim((string) ($currencyContext['base_currency'] ?? ''));
+
+        return $rawBase !== '' ? strtoupper($rawBase) : $this->resolveBaseCurrencyFromList($currencies);
+    }
+
+    /**
+     * @param array<string, mixed> $features
+     * @return array<int, array<string, mixed>>
+     */
+    private function resolveCatalogItemsForView(
+        bool $isPartialForm,
+        array $features,
+        ?PermissionContext $actorContext,
+        ?PermissionGuard $guard,
+    ): array {
+        if ($isPartialForm) {
+            return [];
+        }
+
+        return $this->catalogProvider->getCatalogItems(
+            (bool) ($features['products'] ?? false),
+            (bool) ($features['services'] ?? false),
+            (bool) ($features['digitals'] ?? false),
+            $actorContext,
+            $guard
+        );
     }
 
     /**
@@ -273,8 +299,12 @@ final readonly class LineItemViewModelBuilder
         ?PermissionContext $actorContext = null,
         ?PermissionGuard $guard = null,
     ): array {
-        if ($items === []) {
-            return [];
+        $needsHydration = array_any(
+            $items,
+            static fn(array $r): bool => trim((string) ($r['item_name'] ?? '')) === '' && (int) ($r['item_id'] ?? 0) > 0
+        );
+        if (!$needsHydration) {
+            return $items;
         }
         $catalog = $this->catalogProvider->getCatalogItems(
             $features['products'] ?? false,

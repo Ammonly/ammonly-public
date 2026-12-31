@@ -2,31 +2,73 @@
 
 {#
   @file resources/templates/uitypes/form/qrcode.twig
-  @description Enterprise QR Code field presentation control (UiType 1020 / qrcode).
+  @description Enterprise QR Code field control with live vector SVG preview & download (UiType 1020 / qrcode).
   @package Ammonly\Core\Engine\UiTypes
 #}
-{% set current_val = value|default(record[field.fieldKey]|default('')) %}
+{% set raw_candidate = record[field.fieldKey ~ '_raw'] is defined
+    ? record[field.fieldKey ~ '_raw']
+    : (value|default(record[field.fieldKey]|default(field.defaultValue|default('')))) %}
+{% set current_val = raw_candidate|ui_scalar %}
+{% set is_data_uri = current_val starts with 'data:image/' %}
+{% set editable_val = is_data_uri ? '' : current_val %}
 
-<div class="hstack gap-3 p-2 border rounded bg-body-tertiary">
-    {% if current_val %}
-        <div class="flex-shrink-0 am-qr-pad p-1 rounded border shadow-xs engine-qrcode-preview">
-            <img src="{{ current_val|e('html_attr') }}"
-                 alt="QR Code"
-                 class="w-100 h-100 object-fit-contain d-block"
-                 loading="lazy">
-        </div>
-        <div class="flex-grow-1 overflow-hidden">
-            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle mb-1">
-                <i class="bi bi-qr-code me-1" aria-hidden="true"></i>{{ 'QR Code'|trans('app')|default('QR Code') }}
-            </span>
-            <div class="small text-body-secondary text-truncate font-monospace">
-                {{ field.label|default(field.fieldKey)|trans('field') }}
+{% if view_mode is defined and view_mode == 'detail' %}
+    <div class="hstack gap-3 p-2 border rounded bg-body-tertiary">
+        {% if current_val %}
+            <div class="flex-shrink-0 am-qr-pad p-1 rounded border shadow-xs engine-qrcode-preview">
+                <img src="{{ current_val|e('html_attr') }}"
+                     alt="QR Code"
+                     class="w-100 h-100 object-fit-contain d-block"
+                     loading="lazy">
             </div>
+            <div class="flex-grow-1 overflow-hidden">
+                <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle mb-1">
+                    <i class="bi bi-qr-code me-1" aria-hidden="true"></i>{{ 'QR Code'|trans('app')|default('QR Code') }}
+                </span>
+                <div class="small text-body-secondary text-truncate font-monospace">
+                    {{ field.label|default(field.fieldKey)|trans('field') }}
+                </div>
+            </div>
+        {% else %}
+            <div class="text-secondary small fst-italic">
+                <i class="bi bi-qr-code-scan me-1" aria-hidden="true"></i>
+                {{ 'No QR code value'|trans('app')|default('No QR code value') }}
+            </div>
+        {% endif %}
+    </div>
+{% else %}
+    <div class="vstack gap-1.5 flex-grow-1 min-w-0 js-am-qrcode-component">
+        <div class="input-group input-group-sm">
+            <span class="input-group-text"><i class="bi bi-qr-code" aria-hidden="true"></i></span>
+            <input type="text"
+                   class="form-control form-control-sm font-monospace js-qrcode-payload-input"
+                   id="field-{{ field.fieldKey|e('html_attr') }}"
+                   name="{{ field.fieldKey|e('html_attr') }}"
+                   value="{{ editable_val|e('html_attr') }}"
+                   maxlength="2048"
+                   placeholder="{{ field.placeholder
+                       |default('Enter URL, text, or Wi-Fi payload for live QR...'|trans('app'))|e('html_attr') }}"
+                   {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+                   {% if is_readonly_mode %}disabled readonly{% endif %}>
+            <button type="button"
+                   class="btn btn-sm btn-outline-secondary d-none js-qrcode-download-btn"
+                   title="{{ 'Download QR SVG'|trans('app')|default('Download QR SVG') }}"
+                   aria-label="{{ 'Download QR SVG'|trans('app')|default('Download QR SVG') }}">
+                <i class="bi bi-download" aria-hidden="true"></i>
+            </button>
         </div>
-    {% else %}
-        <div class="text-secondary small fst-italic">
-            <i class="bi bi-qr-code-scan me-1" aria-hidden="true"></i>
-            {{ 'QR code will be generated on record save'|trans('app')|default('QR code generated on save') }}
+        <div class="hstack gap-2">
+            <div class="flex-shrink-0 am-qr-pad p-1 rounded border bg-white shadow-xs engine-qrcode-preview
+                        {% if not current_val %}d-none{% endif %} js-qrcode-live-preview">
+                {% if is_data_uri %}
+                    <img src="{{ current_val|e('html_attr') }}"
+                         alt="QR Code"
+                         class="w-100 h-100 object-fit-contain d-block">
+                {% endif %}
+            </div>
+            <span class="extra-small text-body-secondary">
+                {{ 'Live vector QR preview updates automatically while typing.'|trans('app') }}
+            </span>
         </div>
-    {% endif %}
-</div>
+    </div>
+{% endif %}

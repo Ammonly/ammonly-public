@@ -90,6 +90,13 @@ final readonly class Record360WorkspaceViewProvider implements RecordViewProvide
         $prefix = $this->resolveActiveTierPrefix($context, $level);
         $hasOrchestratorSlug = is_string($record['_record_view_slug'] ?? null) && $record['_record_view_slug'] !== '';
         $viewSlug = $hasOrchestratorSlug ? $record['_record_view_slug'] : 'summary_360';
+        $modDefaults = \App\Core\RecordView\Application\Service\ModuleViewDefaultsCacheService::getSurfaceDefaults(
+            $this->pdo,
+            $prefix,
+            $moduleName,
+            $viewSlug
+        );
+        $baseCfg = $modDefaults !== [] ? array_replace($cfg, $modDefaults) : $cfg;
         $userPrefs = $hasOrchestratorSlug
             ? $this->blockRegistry->readUserPreferences(
                 $this->pdo,
@@ -99,22 +106,22 @@ final readonly class Record360WorkspaceViewProvider implements RecordViewProvide
                 $viewSlug
             )
             : [];
-        $effectiveCfg = $this->blockRegistry->resolveEffectiveConfig($cfg, $userPrefs);
+        $effectiveCfg = $this->blockRegistry->resolveEffectiveConfig($baseCfg, $userPrefs);
+        $hydrated = $this->hydrator->hydrateHeroShell(
+            $this->pdo,
+            $prefix,
+            $moduleName,
+            $recordId,
+            array_merge($record, [
+                '_record_view_config' => $effectiveCfg,
+                '_record_view_slug'   => $viewSlug,
+            ]),
+            $context,
+            $this->guard
+        );
+        $hydrated['has_user_override'] = $userPrefs !== [];
 
-        return [
-            'workspace_360' => $this->hydrator->hydrateHeroShell(
-                $this->pdo,
-                $prefix,
-                $moduleName,
-                $recordId,
-                array_merge($record, [
-                    '_record_view_config' => $effectiveCfg,
-                    '_record_view_slug'   => $viewSlug,
-                ]),
-                $context,
-                $this->guard
-            ),
-        ];
+        return ['workspace_360' => $hydrated];
     }
 
     private function resolveActiveTierPrefix(PermissionContext $context, ?string $level): string

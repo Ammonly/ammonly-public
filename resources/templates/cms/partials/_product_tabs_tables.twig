@@ -68,7 +68,25 @@
                     <td>
                         {{ gpsr_info.postal_address|e('html') }}
                         {% if gpsr_info.country_code|default('') != '' %}
-                            ({{ gpsr_info.country_code|e('html') }})
+                            {% set gpsr_locale = current_locale|default(app_locale|default('en')) %}
+                            {% set gpsr_flag = gpsr_info.country_code|country_flag_url %}
+                            {% set gpsr_cnt_lbl = gpsr_info.country_code|country_name(gpsr_locale) %}
+                            <span class="d-inline-flex align-items-center gap-1 ms-1">
+                                {% if gpsr_flag != '' %}
+                                    <img src="{{ gpsr_flag|e('html_attr') }}"
+                                         alt=""
+                                         width="16"
+                                         height="12"
+                                         class="am-country-flag"
+                                         loading="lazy">
+                                {% endif %}
+                                <span>
+                                    {%- set gpsr_out = gpsr_cnt_lbl != ''
+                                        ? gpsr_cnt_lbl
+                                        : gpsr_info.country_code -%}
+                                    ({{ gpsr_out|e('html') }})
+                                </span>
+                            </span>
                         {% endif %}
                     </td>
                 </tr>

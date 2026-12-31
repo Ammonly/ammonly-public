@@ -71,7 +71,7 @@ final readonly class ReadOnlySqlSelectGuard
 
     private static function assertNoCommentsOrStackedStatements(string $sql): void
     {
-        $stripped = self::stripSingleQuotedLiterals($sql);
+        $stripped = self::stripQuotedLiteralsAndIdentifiers($sql);
         if (
             str_contains($stripped, ';')
             || str_contains($stripped, '--')
@@ -87,6 +87,57 @@ final readonly class ReadOnlySqlSelectGuard
 
     private static function stripSingleQuotedLiterals(string $sql): string
     {
-        return (string) preg_replace("/'(?:''|\\\\'|[^'\\\\])*'/", "''", $sql);
+        return self::stripQuotedLiteralsAndIdentifiers($sql);
+    }
+
+    /**
+     * Stateful SQL lexer that replaces `'...'`, `"..."`, and `` `...` `` bodies with inert placeholders
+     * so quotes embedded inside backtick identifiers can never hide stacked statements or comments.
+     */
+    private static function stripQuotedLiteralsAndIdentifiers(string $sql): string
+    {
+        $len = strlen($sql);
+        $out = '';
+        $i = 0;
+        while ($i < $len) {
+            $ch = $sql[$i];
+            if ($ch === "'" || $ch === '"' || $ch === '`') {
+                [$nextIdx, $closed] = self::consumeQuotedToken($sql, $i, $len, $ch);
+                if (!$closed) {
+                    throw new AnalyticalReportException('Unclosed quote or identifier delimiter in report SQL.');
+                }
+                $out .= $ch === '`' ? '`__id__`' : "''";
+                $i = $nextIdx;
+                continue;
+            }
+            $out .= $ch;
+            $i++;
+        }
+
+        return $out;
+    }
+
+    /** @return array{0: int, 1: bool} */
+    private static function consumeQuotedToken(string $sql, int $start, int $len, string $quote): array
+    {
+        $i = $start + 1;
+        while ($i < $len) {
+            $cur = $sql[$i];
+            if ($quote !== '`' && $cur === '\\') {
+                $i += 2;
+                continue;
+            }
+            if ($cur === $quote) {
+                if (($i + 1) < $len && $sql[$i + 1] === $quote) {
+                    $i += 2;
+                    continue;
+                }
+
+                return [$i + 1, true];
+            }
+            $i++;
+        }
+
+        return [$len, false];
     }
 }

@@ -1,0 +1,36 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/module_builder/partials/module_builder_stepper.twig
+  @description Reusable 6-step Module Builder navigation progress stepper component.
+#}
+{% types {
+    steps?: 'iterable'
+} %}
+{% set builder_steps = steps|default([
+    {'num': 1, 'label': 'Module'|trans},
+    {'num': 2, 'label': 'Sections'|trans},
+    {'num': 3, 'label': 'Fields & UiTypes'|trans},
+    {'num': 4, 'label': 'Filters & List'|trans},
+    {'num': 5, 'label': 'Relations'|trans},
+    {'num': 6, 'label': 'Summary'|trans}
+]) %}
+<nav class="card border-secondary-subtle shadow-sm mb-4" aria-label="{{ 'Wizard steps'|trans|e('html_attr') }}">
+    <div class="card-body p-2">
+        <ol class="builder-stepper list-unstyled m-0 d-flex justify-content-between">
+            {% for step in builder_steps %}
+                <li class="stepper-item{{ loop.first ? ' active' : '' }}" data-step-target="{{ step.num }}">
+                    <button type="button"
+                            class="btn btn-sm btn-link text-decoration-none stepper-btn focus-ring"
+                            data-step="{{ step.num }}">
+                        <span class="stepper-badge">{{ step.num }}</span>
+                        <span class="stepper-label d-none d-md-inline">{{ step.label|e('html') }}</span>
+                    </button>
+                </li>
+                {% if not loop.last %}
+                    <li class="stepper-divider" aria-hidden="true"></li>
+                {% endif %}
+            {% endfor %}
+        </ol>
+    </div>
+</nav>

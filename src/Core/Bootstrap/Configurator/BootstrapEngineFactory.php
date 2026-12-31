@@ -196,6 +196,7 @@ final readonly class BootstrapEngineFactory
             \PDO::class => $context->pdo,
             MetadataRepositoryInterface::class => $context->metadataRepo,
             PermissionGuard::class => $permissionGuard,
+            \Psr\EventDispatcher\EventDispatcherInterface::class => $context->eventDispatcher,
         ];
         $diLifecycleHooks = ModuleDiKeyAggregator::resolveListFromBasePath(
             $basePath, $context->appProfile, ModuleDiKeyAggregator::RECORD_LIFECYCLE_HOOKS_KEY, $hookDeps

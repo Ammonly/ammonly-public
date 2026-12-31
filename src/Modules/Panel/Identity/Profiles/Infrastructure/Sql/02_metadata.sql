@@ -276,6 +276,10 @@ VALUES
 (1, 2, 'webmail', 'webmail_download_raw', 1),
 (1, 2, 'webmail', 'webmail_create_record', 1),
 (1, 2, 'contacts', 'browser_extension_capture', 1),
+(1, 2, 'products', 'create_purchase_order', 1),
+(1, 2, 'services', 'create_purchase_order', 1),
+(1, 2, 'digitals', 'create_purchase_order', 1),
+(1, 2, 'cost_invoices', 'allocate_cost_invoice_orders', 1),
 (2, 2, 'webmail', 'webmail_download_attachment', 1),
 (2, 2, 'webmail', 'webmail_download_raw', 1)
 ON DUPLICATE KEY UPDATE `is_permitted` = VALUES(`is_permitted`);

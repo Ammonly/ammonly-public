@@ -40,6 +40,7 @@ final class SqlWorkflowCrossTierSchemaHelper
 
         return [
             $p->coreTable('sync_identity_map'), $p->moduleTable('sync_monitor'),
+            $c->moduleTable('sync_monitor'), $s->moduleTable('sync_monitor'),
             $s->coreTable('view_template_records'),
             $p->moduleTable('workflows'), $c->moduleTable('workflows'),
             $p->moduleTable('workflow_runs'), $c->moduleTable('workflow_runs'),
@@ -52,6 +53,7 @@ final class SqlWorkflowCrossTierSchemaHelper
             $c->moduleTable('categories'), $s->moduleTable('categories'),
             $c->moduleTable('products'), $s->moduleTable('products'),
             $c->moduleTable('services'), $s->moduleTable('services'),
+            $c->moduleTable('warehouses'), $c->moduleTable('warehouse_stock'),
             $c->moduleTable('orders'), $s->moduleTable('orders'),
             $s->moduleTable('order_items'), $c->moduleSubTable('orders_line_items'),
             $c->moduleTable('product_variants'), $s->moduleTable('product_variants'),

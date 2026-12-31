@@ -47,7 +47,7 @@ final readonly class SalesConversionExecutor
         $this->soldItemsProvisioner = $soldItemsProvisioner ?? new SoldItemsProvisioner($this->tablePrefix);
         $this->opportunityLinker = $opportunityLinker ?? new OpportunityRelationLinker($this->tablePrefix);
         $this->payloadBuilder = $payloadBuilder
-            ?? new SalesConversionPayloadBuilder(null, $this->pdo, $this->tablePrefix);
+            ?? new SalesConversionPayloadBuilder(null, $this->pdo, $this->tablePrefix, $this->metadataRepo);
     }
 
     /** @param array<string, mixed> $inquiry  @param array<string, mixed> $spec */

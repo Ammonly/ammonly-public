@@ -12,6 +12,7 @@ use App\Core\Concurrency\Application\Service\DistributedLockService;
 use App\Core\Database\Transaction\SqlTransactionManager;
 use App\Core\Engine\Domain\Exception\ValidationException;
 use App\Core\Engine\Domain\Model\FieldMetadata;
+use App\Core\Engine\Domain\Model\PermissionContext;
 use PDO;
 use Yiisoft\Mutex\MutexInterface;
 
@@ -43,6 +44,7 @@ final readonly class DuplicateBlockConcurrencyGuard
         array $data,
         string $tableName,
         callable $txCallback,
+        ?PermissionContext $context = null,
     ): int {
         $tx = SqlTransactionManager::forPdo($pdo);
 
@@ -51,7 +53,8 @@ final readonly class DuplicateBlockConcurrencyGuard
             $data,
             $tableName,
             null,
-            static fn(): int => $tx->transactional($txCallback)
+            static fn(): int => $tx->transactional($txCallback),
+            $context
         );
     }
 
@@ -72,6 +75,7 @@ final readonly class DuplicateBlockConcurrencyGuard
         ?int $recordId,
         array $lockKeys,
         callable $callback,
+        ?PermissionContext $context = null,
     ): mixed {
         if ($lockKeys === []) {
             return $callback();
@@ -88,7 +92,7 @@ final readonly class DuplicateBlockConcurrencyGuard
                 }
             }
 
-            $errors = $this->duplicateService->validateBlockingDuplicates($fields, $data, $table, $recordId);
+            $errors = $this->duplicateService->validateBlockingDuplicates($fields, $data, $table, $recordId, $context);
             if ($errors !== []) {
                 throw new ValidationException($errors);
             }

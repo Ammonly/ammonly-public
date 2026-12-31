@@ -148,7 +148,7 @@ final readonly class FilterMetadata
      * @param array<string, mixed> $state Persisted user filter state payload.
      * @return self New immutable instance.
      */
-    public function withUserState(array $state): self
+    public function withUserState(array $state, bool $markCustomized = true): self
     {
         $visibleFields = (isset($state['columns']) && is_array($state['columns']) && $state['columns'] !== [])
             ? array_values(array_filter($state['columns'], 'is_string'))
@@ -187,7 +187,7 @@ final readonly class FilterMetadata
             conditions:        $this->conditions,
             iconClass:         $this->iconClass,
             recordStatus:      $this->recordStatus,
-            isCustomized:      true,
+            isCustomized:      $markCustomized ? true : $this->isCustomized,
             letterFilterField: $letterField,
             userFilters:       $this->resolveUserFiltersFromState($state),
             userRecordStatus:  $userRecordStatus,

@@ -42,30 +42,19 @@ final readonly class SqlRecordLockPolicyRepository implements RecordLockPolicyRe
         }
         $hasExemptCol = isset($fCols['is_editable_when_locked']);
         $selExempt = $hasExemptCol ? ', f.`is_editable_when_locked`' : '';
+        [$selPkName, $joinPk] = $this->buildOptionalPicklistJoin($tablePrefix, 'f.`picklist_id`');
         $qf = SqlIdentifierValidator::quote($fTbl);
         $qm = SqlIdentifierValidator::quote($mTbl);
 
         try {
             $stmt = $this->pdo->prepare(
-                "SELECT f.`field_key`, f.`picklist_id`{$selExempt} FROM {$qf} f "
-                . "INNER JOIN {$qm} m ON m.`id` = f.`module_id` WHERE LOWER(m.`name`) = :mod"
+                "SELECT f.`field_key`, f.`picklist_id`{$selExempt}{$selPkName} FROM {$qf} f "
+                . "INNER JOIN {$qm} m ON m.`id` = f.`module_id`{$joinPk} WHERE LOWER(m.`name`) = :mod"
             );
             $stmt->execute([':mod' => strtolower(trim($moduleName))]);
             /** @var list<array<string, mixed>> $rows */
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-            foreach ($rows as $row) {
-                $key = (string) ($row['field_key'] ?? '');
-                if ($key === '') {
-                    continue;
-                }
-                if ($hasExemptCol && !empty($row['is_editable_when_locked'])) {
-                    $meta['editable_when_locked'][$key] = true;
-                }
-                $pid = (int) ($row['picklist_id'] ?? 0);
-                if ($pid > 0 && $key !== 'special_access') {
-                    $meta['picklist_fields'][$key] = ['picklist_id' => $pid, 'picklist_name' => $key];
-                }
-            }
+            $this->accumulateModuleLockRows($rows, $hasExemptCol, $meta);
         } catch (PDOException $e) {
             error_log('[SqlRecordLockPolicyRepository] meta query error: ' . $e->getMessage());
         }
@@ -81,12 +70,15 @@ final readonly class SqlRecordLockPolicyRepository implements RecordLockPolicyRe
             return [];
         }
         $qv = SqlIdentifierValidator::quote($vTbl);
-        $hasMeta = isset($vCols['meta_json']) ? ', `meta_json`' : '';
+        $hasMeta = isset($vCols['meta_json']) ? ', v.`meta_json`' : '';
+        [$selPkName, $joinPk] = $this->buildOptionalPicklistJoin($tablePrefix, 'v.`picklist_id`');
 
         try {
             $stmt = $this->pdo->prepare(
-                "SELECT `value`, `locks_record_edit`, `is_lock_irreversible`, `required_transition_action`, "
-                . "`unlock_action`, `lock_exempt_fields_json`{$hasMeta} FROM {$qv} WHERE `picklist_id` = :pid"
+                'SELECT v.`value`, v.`locks_record_edit`, v.`is_lock_irreversible`, '
+                . 'v.`required_transition_action`, v.`unlock_action`, '
+                . "v.`lock_exempt_fields_json`{$hasMeta}{$selPkName} FROM {$qv} v{$joinPk} "
+                . 'WHERE v.`picklist_id` = :pid'
             );
             $stmt->execute([':pid' => $picklistId]);
 
@@ -96,6 +88,47 @@ final readonly class SqlRecordLockPolicyRepository implements RecordLockPolicyRe
             error_log('[SqlRecordLockPolicyRepository] picklist query error: ' . $e->getMessage());
 
             return [];
+        }
+    }
+
+    /** @return array{0: string, 1: string} */
+    private function buildOptionalPicklistJoin(string $tablePrefix, string $fkExpr): array
+    {
+        $pTbl = $tablePrefix . 'core_picklist_records';
+        $pCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $pTbl);
+        if (!isset($pCols['id'], $pCols['name'])) {
+            return ['', ''];
+        }
+        $qp = SqlIdentifierValidator::quote($pTbl);
+
+        return [', p.`name` AS `picklist_name`', " LEFT JOIN {$qp} p ON p.`id` = {$fkExpr}"];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     * @param array{
+     *     picklist_fields: array<string, array{picklist_id: int, picklist_name: string}>,
+     *     editable_when_locked: array<string, bool>
+     * } $meta
+     */
+    private function accumulateModuleLockRows(array $rows, bool $hasExemptCol, array &$meta): void
+    {
+        foreach ($rows as $row) {
+            $key = (string) ($row['field_key'] ?? '');
+            if ($key === '') {
+                continue;
+            }
+            if ($hasExemptCol && !empty($row['is_editable_when_locked'])) {
+                $meta['editable_when_locked'][$key] = true;
+            }
+            $pid = (int) ($row['picklist_id'] ?? 0);
+            if ($pid > 0 && $key !== 'special_access') {
+                $pkName = trim((string) ($row['picklist_name'] ?? ''));
+                $meta['picklist_fields'][$key] = [
+                    'picklist_id' => $pid,
+                    'picklist_name' => $pkName !== '' ? $pkName : $key,
+                ];
+            }
         }
     }
 }

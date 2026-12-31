@@ -53,8 +53,11 @@ use Yiisoft\Cache\CacheInterface;
 use Yiisoft\Di\ServiceProviderInterface;
 use Yiisoft\User\CurrentUser;
 use App\Modules\Workspace\Desk\Emails\Application\Service\Auth\WebmailOAuth2TokenService;
+use App\Modules\Workspace\Desk\Emails\Application\Service\Auth\WebmailPasswordChangeService;
 use App\Modules\Workspace\Desk\Emails\Application\Service\Folder\WebmailFolderCacheManager;
+use App\Modules\Workspace\Desk\Emails\Application\Service\Security\WebmailMfaAccessGuard;
 use App\Modules\Panel\Identity\Structure\Application\Service\OrganizationDomainService;
+use Yiisoft\Session\SessionInterface;
 
 /**
  * Configures DI container definitions for Webmail, protocol drivers, sanitizers, and controllers.
@@ -118,6 +121,24 @@ final class MailModuleServiceProvider implements ServiceProviderInterface
                 EncryptionServiceInterface $enc
             ): \App\Modules\Workspace\Desk\Emails\Application\Service\Auth\WebmailOAuth2TokenService =>
                 new WebmailOAuth2TokenService($enc, null, null, $pdo),
+            WebmailMfaAccessGuard::class => static function (ContainerInterface $c): WebmailMfaAccessGuard {
+                $session = $c->has(SessionInterface::class) ? $c->get(SessionInterface::class) : null;
+                $reAuth = $c->has(\App\Core\Security\StepUp\ReAuthenticationServiceInterface::class)
+                    ? $c->get(\App\Core\Security\StepUp\ReAuthenticationServiceInterface::class)
+                    : null;
+
+                return new WebmailMfaAccessGuard(
+                    $session instanceof SessionInterface ? $session : null,
+                    $reAuth instanceof \App\Core\Security\StepUp\ReAuthenticationServiceInterface ? $reAuth : null,
+                    self::optionalGuard($c)
+                );
+            },
+            WebmailPasswordChangeService::class => static fn(
+                PDO $pdo,
+                WebmailAuthService $auth,
+                EncryptionServiceInterface $enc,
+                MailProtocolDriverRegistryInterface $registry
+            ): WebmailPasswordChangeService => new WebmailPasswordChangeService($pdo, $auth, $enc, $registry),
             WebmailMessageService::class => static function (ContainerInterface $c): WebmailMessageService {
                 return WebmailPresentationBootstrapFactory::createMessageRuntime([
                     'mail_repo'           => $c->get(SqlMailRepository::class),
@@ -215,9 +236,10 @@ final class MailModuleServiceProvider implements ServiceProviderInterface
                 CurrentUser $user,
                 Psr17Factory $psr17,
                 WebmailAuthService $auth,
+                WebmailMfaAccessGuard $mfaGuard,
                 ContainerInterface $c
             ): WebmailWebController => new WebmailWebController(
-                $twig, $user, $psr17, $auth, null, self::optionalGuard($c), self::optionalContextFactory($c)
+                $twig, $user, $psr17, $auth, null, self::optionalGuard($c), self::optionalContextFactory($c), $mfaGuard
             ),
             EmailContextAssociationServiceInterface::class => static fn(
                 PDO $pdo,
@@ -271,7 +293,9 @@ final class MailModuleServiceProvider implements ServiceProviderInterface
                     $c->get(WebmailRecipientSearchService::class),
                     null,
                     self::optionalContextFactory($c) ?? new PermissionContextFactory(),
-                    self::optionalGuard($c)
+                    self::optionalGuard($c),
+                    null,
+                    $c->has(WebmailMfaAccessGuard::class) ? $c->get(WebmailMfaAccessGuard::class) : null
                 ),
             WebmailEventsApiController::class => static fn(
                 Psr17Factory $psr17,

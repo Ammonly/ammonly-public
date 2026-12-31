@@ -172,6 +172,10 @@ final readonly class HostedModulePicklistSqlResolver
             '/src/Modules/Panel/Logs/LogsKsef/Infrastructure/Sql/04_filters.sql',
             '/src/Modules/Panel/Automation/Integrations/Infrastructure/Sql/05_ksef_metadata.sql',
             '/src/Modules/Panel/Identity/Structure/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Cms/Ecommerce/Companies/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Cms/Ecommerce/Companies/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Cms/Ecommerce/Contacts/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Cms/Ecommerce/Contacts/Infrastructure/Sql/03_fields.sql',
             '/src/Modules/Cms/Ecommerce/Products/Infrastructure/Sql/02_sections.sql',
             '/src/Modules/Cms/Ecommerce/Products/Infrastructure/Sql/03_fields.sql',
             '/src/Modules/Cms/Ecommerce/Services/Infrastructure/Sql/02_sections.sql',
@@ -238,13 +242,22 @@ final readonly class HostedModulePicklistSqlResolver
             '/src/Modules/Workspace/Marketing/Reviews/Infrastructure/Sql/03_fields.sql',
             '/src/Modules/Workspace/Marketing/Reviews/Infrastructure/Sql/05_relations.sql',
             '/src/Modules/Workspace/Marketing/Reviews/Infrastructure/Sql/06_filters.sql',
+            '/src/Modules/Workspace/Catalog/Products/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Workspace/Catalog/Products/Infrastructure/Sql/06_filters.sql',
+            '/src/Modules/Workspace/Catalog/Services/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Workspace/Catalog/Services/Infrastructure/Sql/06_filters.sql',
+            '/src/Modules/Workspace/Catalog/Digitals/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Workspace/Catalog/Digitals/Infrastructure/Sql/06_filters.sql',
             // Pre-M4 fallback paths during staged verification
             '/src/Modules/User/Contracts/Infrastructure/Sql/03_fields.sql',
             '/src/Modules/User/Documents/Infrastructure/Sql/03_fields.sql',
             '/src/Modules/User/Reviews/Infrastructure/Sql/03_fields.sql',
         ];
+        $logisticsFiles = glob($root . '/src/Modules/Workspace/Logistics/*/Infrastructure/Sql/*.sql') ?: [];
+        natsort($logisticsFiles);
+        $logisticsMeta = array_values(array_filter($logisticsFiles, self::isMetadataSqlFile(...)));
 
-        return array_map(static fn(string $rel): string => $root . $rel, $rels);
+        return array_merge(array_map(static fn(string $rel): string => $root . $rel, $rels), $logisticsMeta);
     }
 
     /** @return list<string> */
@@ -308,6 +321,10 @@ final readonly class HostedModulePicklistSqlResolver
         $rels = [
             '/src/Modules/Cms/Ecommerce/Customer/Infrastructure/Sql/02_sections.sql',
             '/src/Modules/Cms/Ecommerce/Customer/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Cms/Ecommerce/Companies/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Cms/Ecommerce/Companies/Infrastructure/Sql/03_fields.sql',
+            '/src/Modules/Cms/Ecommerce/Contacts/Infrastructure/Sql/02_sections.sql',
+            '/src/Modules/Cms/Ecommerce/Contacts/Infrastructure/Sql/03_fields.sql',
             '/src/Modules/Cms/Ecommerce/Products/Infrastructure/Sql/02_sections.sql',
             '/src/Modules/Cms/Ecommerce/Products/Infrastructure/Sql/03_fields.sql',
             '/src/Modules/Cms/Ecommerce/Services/Infrastructure/Sql/02_sections.sql',

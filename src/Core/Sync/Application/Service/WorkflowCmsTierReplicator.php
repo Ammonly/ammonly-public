@@ -43,11 +43,7 @@ final class WorkflowCmsTierReplicator
         $this->payloadBuilder = $payloadBuilder ?? new WorkflowCmsCatalogPayloadBuilder($this->catalogReader);
     }
 
-    /**
-     * @param array<string, string> $skuImageMap
-     * @param array<string, string> $skuCatSlugMap
-     * @return array<string, int>
-     */
+    /** @param array<string, string> $skuImageMap @return array<string, int> */
     public function replicateFromCrmToShop(
         int $workflowId = 3, array $skuImageMap = [], array $skuCatSlugMap = []
     ): array {
@@ -59,32 +55,19 @@ final class WorkflowCmsTierReplicator
         return $stats;
     }
 
-    /**
-     * @param array<string, string> $skuImageMap
-     * @param array<string, string> $skuCatSlugMap
-     * @return array<string, int>
-     */
+    /** @param array<string, string> $skuImageMap @return array<string, int> */
     public function replicateCatalogOnly(
         int $workflowId = 2, array $skuImageMap = [], array $skuCatSlugMap = []
     ): array {
         return SyncExecutionContext::runSuppressed(function () use ($workflowId, $skuImageMap, $skuCatSlugMap): array {
-            $this->lastMutatedCount = 0;
-            $this->lastChangedProductSlugs = [];
+            [$this->lastMutatedCount, $this->lastChangedProductSlugs] = [0, []];
             $run = function () use ($workflowId, $skuImageMap, $skuCatSlugMap): array {
-                $supplierMap = $this->syncSuppliers($workflowId);
-                $categoryMap = $this->syncCategories($workflowId);
-                $productsCount = $this->syncProducts(
-                    $supplierMap, $categoryMap, $workflowId, $skuImageMap, $skuCatSlugMap
-                );
-                $servicesCount = $this->syncServices(
-                    $supplierMap, $categoryMap, $workflowId, $skuImageMap, $skuCatSlugMap
-                );
-
+                [$supMap, $catMap] = [$this->syncSuppliers($workflowId), $this->syncCategories($workflowId)];
                 return [
-                    'suppliers'  => count($supplierMap),
-                    'categories' => count($categoryMap),
-                    'products'   => $productsCount,
-                    'services'   => $servicesCount,
+                    'suppliers'  => count($supMap),
+                    'categories' => count($catMap),
+                    'products'   => $this->syncProducts($supMap, $catMap, $workflowId, $skuImageMap, $skuCatSlugMap),
+                    'services'   => $this->syncServices($supMap, $catMap, $workflowId, $skuImageMap, $skuCatSlugMap),
                 ];
             };
             $stats = $this->bridge->runInTransaction($run);
@@ -290,6 +273,11 @@ final class WorkflowCmsTierReplicator
             'slugLookup'         => $this->bridge->preloadUniqueLookup($cmsTable, 'slug'),
             'preserveLocalStock' => $isProduct
                 && CmsCatalogReplicationPostProcessor::hasPendingCmsOrderOutbox($this->rawPdo),
+            'warehouseStock'     => $isProduct
+                ? $this->bridge->preloadStorefrontWarehouseStocks(
+                    AppTier::workspace()->moduleTable('warehouses'),
+                    AppTier::workspace()->moduleTable('warehouse_stock')
+                ) : [],
             'defaults'   => array_merge($filterMeta, [
                 'default_tax_rate' => $taxContext['default_rate'],
                 'base_currency'    => $this->catalogReader->resolveBaseCurrency(),
@@ -332,13 +320,8 @@ final class WorkflowCmsTierReplicator
             return true;
         }
         $writePayload = $this->payloadBuilder->filterUpdatePayload($payload, $existingId, $hasCat);
-        if ($isProduct && $existingId !== null && !empty($ctx['preserveLocalStock'])) {
-            unset($writePayload['stock_quantity']);
-        }
-        if ($isProduct && $existingId === null && !isset($writePayload['stock_quantity'])) {
-            $writePayload['stock_quantity'] = RuntimeSettingResolver::getInt(
-                'sync.default_product_stock_quantity', $this->rawPdo, AppTier::panel()->prefix(), 50
-            );
+        if ($isProduct) {
+            $writePayload = $this->applyProductStockPolicy($writePayload, $wsId, $existingId, $ctx);
         }
         $targetId = $this->bridge->upsertRecord($cmsTable, $ctx['cmsCols'], $writePayload, $existingId);
         if ($targetId > 0) {
@@ -373,5 +356,27 @@ final class WorkflowCmsTierReplicator
     {
         $dto = new SyncIdentityMapPayloadDto($wfId, 'workspace', $mod, $wsId, 'cms', $mod, $targetId);
         $this->bridge->recordSyncCorrelation($dto, $payload, $rule);
+    }
+
+    /**
+     * @param array<string, mixed> $writePayload
+     * @param array<string, mixed> $ctx
+     * @return array<string, mixed>
+     */
+    private function applyProductStockPolicy(array $writePayload, int $wsId, ?int $existingId, array $ctx): array
+    {
+        $whMap = is_array($ctx['warehouseStock'] ?? null) ? $ctx['warehouseStock'] : [];
+        if (array_key_exists($wsId, $whMap)) {
+            $writePayload['stock_quantity'] = (int) $whMap[$wsId];
+        }
+        if ($existingId !== null && !empty($ctx['preserveLocalStock'])) {
+            unset($writePayload['stock_quantity']);
+        } elseif ($existingId === null && !isset($writePayload['stock_quantity'])) {
+            $writePayload['stock_quantity'] = RuntimeSettingResolver::getInt(
+                'sync.default_product_stock_quantity', $this->rawPdo, AppTier::panel()->prefix(), 50
+            );
+        }
+
+        return $writePayload;
     }
 }

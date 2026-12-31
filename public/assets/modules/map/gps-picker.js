@@ -87,6 +87,23 @@
         });
     }
 
+    function buildFormGeocodeUrl(form) {
+        const readVal = (sel) => form.querySelector(sel)?.value.trim() || "";
+        const query = [
+            readVal('input[name="address_street"]'),
+            readVal('input[name="address_building_number"]'),
+            readVal('input[name="address_postal_code"]'),
+            readVal('input[name="address_city"]'),
+        ].filter(Boolean).join(" ").trim();
+        if (query.length < 3) {
+            return "";
+        }
+        const rawCountry = readVal('select[name="address_country"], input[name="address_country"]');
+        const country = globalThis.AmmonlyCountryCatalog?.normalizeCode?.(rawCountry) || rawCountry;
+        const countryParam = country !== "" ? `&country=${encodeURIComponent(country)}` : "";
+        return `/api/v1/maps/geocode?q=${encodeURIComponent(query)}&limit=1${countryParam}`;
+    }
+
     /**
      * Resolves initial coordinates from inputs or geocoding address.
      *
@@ -101,25 +118,14 @@
             return { lat: rawLat, lon: rawLon, hasPin: true };
         }
 
-        // Try geocoding from street + city if present
-        const street = form.querySelector('input[name="address_street"]')?.value.trim() || "";
-        const bldg = form.querySelector('input[name="address_building_number"]')?.value.trim() || "";
-        const city = form.querySelector('input[name="address_city"]')?.value.trim() || "";
-
-        const query = `${street} ${bldg} ${city}`.trim();
-        if (query.length >= 3) {
+        const geocodeUrl = buildFormGeocodeUrl(form);
+        if (geocodeUrl !== "") {
             try {
-                const resp = await globalThis.AmmonlyApiClient.raw(
-                    `/api/v1/maps/geocode?q=${encodeURIComponent(query)}&limit=1`);
-                if (resp.ok) {
-                    const data = await resp.json();
-                    if (data.results && data.results.length > 0) {
-                        return {
-                            lat: data.results[0].latitude,
-                            lon: data.results[0].longitude,
-                            hasPin: true,
-                        };
-                    }
+                const resp = await globalThis.AmmonlyApiClient.raw(geocodeUrl);
+                const data = resp.ok ? await resp.json() : null;
+                const hit = data?.results?.[0];
+                if (hit) {
+                    return { lat: hit.latitude, lon: hit.longitude, hasPin: true };
                 }
             } catch (err) {
                 console.warn("GPS initial geocode fallback:", err);

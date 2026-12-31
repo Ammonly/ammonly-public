@@ -96,12 +96,15 @@ final class TierRegistry implements ResettableCacheInterface
     {
         $root = self::getRootDir($rootDir);
         $hasOwnTiersConfig = is_file($root . self::TIERS_CONFIG_REL_PATH);
-        $baseline = $hasOwnTiersConfig ? self::loadTiersConfigDescriptors($root, $root) : self::loadRepoBaseline();
+        if ($hasOwnTiersConfig) {
+            return self::all($root);
+        }
+        $baseline = self::loadRepoBaseline();
         $coreReservedNames = TierDescriptorValidator::collectReservedCoreNames($baseline);
-        $discovered = $hasOwnTiersConfig ? $baseline : [];
+        $discovered = [];
         $repoRoot = self::defaultRepositoryRoot();
 
-        foreach (self::collectManifestFiles($root, !$hasOwnTiersConfig) as $manifestFile) {
+        foreach (self::collectManifestFiles($root, true) as $manifestFile) {
             $loaded = self::loadManifestArray($manifestFile);
             if ($loaded !== null) {
                 $enriched = TierManifestModuleDiscoverer::enrichManifestModules(

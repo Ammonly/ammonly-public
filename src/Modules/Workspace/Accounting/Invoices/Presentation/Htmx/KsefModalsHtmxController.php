@@ -10,7 +10,9 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Modules\Workspace\Accounting\Invoices\Application\Security\InvoiceRecordAuthorizationGuard;
 use App\Modules\Workspace\Accounting\Invoices\Application\Service\KsefModuleReadinessInspector;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
@@ -51,6 +53,11 @@ final readonly class KsefModalsHtmxController
 
         $invoiceId = isset($q['invoice_id']) && (int) $q['invoice_id'] > 0 ? (int) $q['invoice_id'] : null;
         $structureId = isset($q['structure_id']) && (int) $q['structure_id'] > 0 ? (int) $q['structure_id'] : null;
+        try {
+            InvoiceRecordAuthorizationGuard::assertStructureAuthorized($structureId, $ctx, $this->permissionGuard);
+        } catch (PermissionDeniedException) {
+            return $this->htmlResponse('', 403);
+        }
         $readiness = $this->readinessInspector->inspect($module, $structureId);
 
         $html = $this->twig->render('engine/modals/modal_ksef_sync.twig', [

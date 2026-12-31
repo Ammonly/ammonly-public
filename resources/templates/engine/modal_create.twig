@@ -175,17 +175,17 @@
         </form>
     </div>
 
-    {% include 'engine/record_360/_modal_customize_fields.twig' with {
-        'module': module,
-        'fields': fields|default([]),
-        'sections': sections|default([]),
-        'customizer_id': cust_id,
-        'customizer_view_slug': 'create_form',
-        'view_context': 'create',
-        'active_fields_display_mode': c_prefs.fields_display_mode|default(''),
-        'active_visible_fields': c_prefs.visible_fields|default([]),
-        'has_explicit_visible_fields': c_prefs.has_explicit_visible_fields|default(false),
-        'active_highlighted_fields': c_prefs.highlighted_fields|default([]),
-        'current_base': base_path|default('')
-    } %}
+    {% include 'engine/components/customizers/modal_customize_fields.twig' with {
+        module: module,
+        fields: fields|default([]),
+        sections: sections|default([]),
+        customizer_id: cust_id,
+        customizer_view_slug: 'create_form',
+        view_context: 'create',
+        active_fields_display_mode: c_prefs.fields_display_mode|default(''),
+        active_visible_fields: c_prefs.visible_fields|default([]),
+        has_explicit_visible_fields: c_prefs.has_explicit_visible_fields|default(false),
+        active_highlighted_fields: c_prefs.highlighted_fields|default([]),
+        current_base: base_path|default('')
+    } only %}
 </div>

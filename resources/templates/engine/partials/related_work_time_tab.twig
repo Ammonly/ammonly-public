@@ -4,6 +4,7 @@
   @file resources/templates/engine/partials/related_work_time_tab.twig
   @description Related work time records tab for 8 core business modules.
 #}
+{% do use_plugin_script('/assets/engine/worktime/related-work-time-tab.js') %}
 {% set target_record_id = record_id|default(record.id|default('')) %}
 {% set active_module = module_name|default(module.name|default('')) %}
 

@@ -59,8 +59,10 @@ final class ViewAssetCapabilities
         '/assets/engine/form/engine-autofill.js',
         '/assets/engine/form/engine-uitype-duration.js',
         '/assets/engine/form/engine-uitype-attendees.js',
+        '/assets/engine/uitypes/recurrence-rrule-engine.js',
         '/assets/engine/form/engine-advanced-uitypes.js',
         '/assets/engine/form/engine-field-help.js',
+        '/assets/engine/uitypes/image-cropper-modal.js',
         '/assets/engine/uitypes/multi-image.js',
         '/assets/vendor/treeselectjs/treeselectjs.umd.js',
         '/assets/vendor/sortable/sortable.min.js',
@@ -70,6 +72,13 @@ final class ViewAssetCapabilities
         '/assets/js/record-password-hibp.js',
         '/assets/js/password-creator.js',
         '/assets/js/engine-time-picker.js',
+        '/assets/engine/uitypes/datetime-fast-input.js',
+        '/assets/js/engine-datetime-picker.js',
+        '/assets/engine/uitypes/numeric-currency-input.js',
+        '/assets/engine/uitypes/textual-fast-entry.js',
+        '/assets/engine/uitypes/json-smart-editor.js',
+        '/assets/engine/uitypes/qrcode-live.js',
+        '/assets/engine/uitypes/tomselect-fast-entry.js',
         '/assets/js/user-avatar-selector.js',
         '/assets/js/user-profile.js',
         '/assets/js/user-mfa-enroll.js',
@@ -81,6 +90,7 @@ final class ViewAssetCapabilities
         '/assets/engine/editor/editor-sync.js',
         '/assets/engine/editor/editor-media-code-dialog.js',
         '/assets/engine/editor/editor-commands.js',
+        '/assets/engine/editor/editor-smart-input.js',
     ];
 
     private const array GLOBAL_SEARCH_SCRIPTS = [

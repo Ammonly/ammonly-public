@@ -189,7 +189,9 @@
      */
     function handleCatalogFilter(event) {
         const input = event.target;
-        if (!input?.classList?.contains("catalog-search-input")) {
+        const isFilterInput = input?.classList?.contains("catalog-search-input")
+            || input?.classList?.contains("line-items-catalog-filter-input");
+        if (!isFilterInput) {
             return;
         }
 
@@ -200,7 +202,7 @@
         }
 
         const rows = modal.querySelectorAll(".catalog-item-row");
-        const emptyMsg = modal.querySelector(".catalog-empty-message");
+        const emptyMsg = modal.querySelector(".catalog-empty-message") || modal.querySelector(".catalog-empty-row");
         let visibleCount = 0;
 
         rows.forEach((row) => {
@@ -217,9 +219,21 @@
         }
     }
 
+    function clearCatalogFilter(button) {
+        const modal = button.closest(".modal");
+        const input = modal?.querySelector(".line-items-catalog-filter-input, .catalog-search-input");
+        if (!input) {
+            return;
+        }
+        input.value = "";
+        handleCatalogFilter({ target: input });
+        input.focus();
+    }
+
     globalThis.AmmonlyLineItemsModal = {
         openCatalogModal,
         selectCatalogItem,
         handleCatalogFilter,
+        clearCatalogFilter,
     };
 })();

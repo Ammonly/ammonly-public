@@ -135,10 +135,10 @@ INSERT INTO `t1_core_record_view_records`
 (`id`, `view_code`, `target_module`, `slug`, `label`, `icon_class`, `view_kind`, `provider_key`,
  `config_json`, `is_default`, `sort_order`, `description`, `special_access`, `created_by`, `owner`)
 VALUES
-(1, 'WF_CONFIGURATION', 'workflows', 'configuration', 'Configuration', 'bi bi-diagram-3-fill',
+(1, 'WF_CONFIGURATION', 'workflows', 'configuration', 'Workflow DAG View', 'bi bi-diagram-3-fill',
  'custom', 'workflow_configuration', NULL, 1, 10,
  'Interactive workflow DAG editor, summary, execution mode, and live run monitor', 1, 1, 1),
-(2, 'WF_RECORD_DETAILS', 'workflows', 'summary_360', '360° View', 'bi bi-bullseye',
+(2, 'WF_RECORD_DETAILS', 'workflows', 'summary_360', 'Record Card', 'bi bi-file-earmark-text',
  'custom', 'record_360_workspace', '{}', 0, 20,
  'Unified 360-degree record overview, audit history, and metadata card', 1, 1, 1),
 (5, 'OPP_360_SUMMARY', 'opportunities', 'summary_360', '360° View', 'bi bi-bullseye',

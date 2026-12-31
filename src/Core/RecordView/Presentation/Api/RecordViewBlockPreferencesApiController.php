@@ -48,7 +48,8 @@ final readonly class RecordViewBlockPreferencesApiController
         PermissionContext $context,
     ): ResponseInterface {
         $level = SystemLevelResolver::extractRequestTier($request);
-        $result = $this->service->listAuthorizedBlocks($moduleName, $viewSlug, $context, $level);
+        $isModDef = ($request->getQueryParams()['scope'] ?? '') === 'module_default';
+        $result = $this->service->listAuthorizedBlocks($moduleName, $viewSlug, $context, $level, $isModDef);
 
         return $this->buildEnvelopeResponse($result);
     }

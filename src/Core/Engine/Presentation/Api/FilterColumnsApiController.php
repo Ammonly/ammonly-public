@@ -83,19 +83,28 @@ final readonly class FilterColumnsApiController
             $module = $this->accessGuard->authorizeModuleRead($moduleName, $ctx);
             $resolvedId = $this->accessGuard->resolveTargetFilterId($module, $filterId, $ctx);
             $permittedFields = $this->customizationService->findPermittedFields($module->id, $moduleName, $ctx);
+            $qParams = $request->getQueryParams();
+            $cfgScope = ($qParams['scope'] ?? '') === 'module_default' ? 'module_default' : 'user';
+            $hdrTier = trim($request->getHeaderLine('X-Ammonly-Tier'));
+            $attrTier = $request->getAttribute('managed_tier');
+            $fallbackTier = is_string($attrTier) && $attrTier !== '' ? $attrTier : null;
+            $managedTier = $hdrTier !== '' ? $hdrTier : $fallbackTier;
             $filter = $this->customizationService->findFilter(
                 $module->id,
                 $resolvedId > 0 ? $resolvedId : null,
-                $ctx->actorUserId
+                $cfgScope === 'module_default' ? 0 : $ctx->actorUserId
             );
             $activeLetter = $this->alphabetProvider->resolveActiveLetterField($filter, $permittedFields);
-            $html = $this->twig->render('engine/partials/modal_customize_columns.twig', [
+            $hasCustom = $cfgScope !== 'module_default'
+                && $this->customizationService->hasUserColumns($filter->id, $ctx->actorUserId);
+            $html = $this->twig->render('engine/components/customizers/modal_customize_columns.twig', [
                 'module' => $module, 'filter' => $filter,
                 'modal_fields' => $this->buildOrderedModalFields($permittedFields, $filter->visibleFields),
                 'active_letter_field' => $activeLetter !== null
                     ? $activeLetter->fieldKey : AlphabetFilterProvider::DISABLED_SENTINEL,
-                'has_custom' => $this->customizationService->hasUserColumns($filter->id, $ctx->actorUserId),
-                'current_user' => $ctx->actorUserId, 'request_params' => $request->getQueryParams(),
+                'has_custom' => $hasCustom,
+                'config_scope' => $cfgScope, 'managed_tier' => $managedTier,
+                'current_user' => $ctx->actorUserId, 'request_params' => $qParams,
             ]);
             $response = $this->psr17->createResponse(200);
             $response->getBody()->write($html);
@@ -360,8 +369,12 @@ final readonly class FilterColumnsApiController
             $err = $this->accessGuard->assertFilterAccessibleForModule($module, $resolvedId, $ctx);
             if ($err === null) {
                 $this->customizationService->resetUserColumns($module->id, $resolvedId, $ctx->actorUserId);
+                $fresh = $this->customizationService->findFilter($module->id, $resolvedId, 0);
                 $err = $this->jsonSuccess($this->psr17, [
                     'filter_id' => $resolvedId, 'reset' => true, 'method' => $request->getMethod(),
+                    'module_defaults' => [
+                        'columns' => $fresh->visibleFields, 'letter_field' => $fresh->letterFilterField,
+                    ],
                 ]);
             }
 

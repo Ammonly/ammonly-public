@@ -283,4 +283,27 @@ final class WorkflowCrossTierPersistenceBridge
     ): void {
         $this->repository->recordWorkflowExecution($workflowId, $direction, $stats, $durationMs, $declarativeRules);
     }
+
+    /** @return array<int, int> */
+    public function preloadStorefrontWarehouseStocks(string $whTable, string $stockTable): array
+    {
+        if (!$this->tableExists($whTable) || !$this->tableExists($stockTable)) {
+            return [];
+        }
+        $feedWhIds = [];
+        foreach ($this->fetchRows($whTable, ['special_access' => 1]) as $wh) {
+            if (($wh['warehouse_status'] ?? '') === 'active' && (int) ($wh['feeds_cms_storefront'] ?? 0) === 1) {
+                $feedWhIds[(int) $wh['id']] = true;
+            }
+        }
+        $sums = [];
+        foreach ($this->fetchRows($stockTable, ['item_type' => 'product']) as $st) {
+            $pid = (int) ($st['item_id'] ?? 0);
+            $wid = (int) ($st['warehouse_id'] ?? 0);
+            $qty = isset($feedWhIds[$wid]) ? (float) ($st['stock_quantity'] ?? 0.0) : 0.0;
+            $sums[$pid] = ($sums[$pid] ?? 0.0) + $qty;
+        }
+
+        return array_map(static fn(float $v): int => max(0, (int) floor($v)), $sums);
+    }
 }

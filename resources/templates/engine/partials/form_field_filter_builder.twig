@@ -9,9 +9,7 @@
 
 {% elseif field.fieldKey == 'conditions' %}
     {% set initial_conds_val = (record[field.fieldKey] is defined
-        ? (record[field.fieldKey] is iterable
-            ? record[field.fieldKey]|json_encode(15)
-            : record[field.fieldKey])
+        ? (record[field.fieldKey]|ui_json_text('[]'))
         : '[]') %}
     <div class="filter-conditions-builder-widget w-100"
          id="filter-conditions-widget"
@@ -25,9 +23,11 @@
         {% if is_readonly_mode %}
             <div class="p-2 bg-body-tertiary rounded border w-100">
                 {% set raw_conds = record[field.fieldKey] %}
-                {% set parsed_conds = raw_conds is iterable
+                {% set raw_parsed_conds = raw_conds is iterable
                     ? raw_conds
-                    : (raw_conds|default('[]')|json_decode|default([])) %}
+                    : ((raw_conds|ui_scalar('[]'))|json_decode|default([])) %}
+                {% set parsed_conds = (raw_parsed_conds is iterable ? raw_parsed_conds : [])
+                    |filter(c => c is iterable) %}
                 {% if parsed_conds is iterable and parsed_conds|length > 0 %}
                     <div class="d-flex flex-column gap-1.5">
                         {% for cond in parsed_conds %}
@@ -42,9 +42,10 @@
                                 <span class="badge bg-info-subtle text-info-emphasis font-monospace">
                                     {{ cond.operator|default('equals') }}
                                 </span>
-                                {% if (cond.value ?? '') != '' %}
+                                {% set cond_val_scalar = (cond.value ?? '')|ui_scalar %}
+                                {% if cond_val_scalar != '' %}
                                     <span class="badge bg-body-tertiary text-body border font-monospace">
-                                        {{ cond.value }}
+                                        {{ cond_val_scalar }}
                                     </span>
                                 {% endif %}
                             </div>

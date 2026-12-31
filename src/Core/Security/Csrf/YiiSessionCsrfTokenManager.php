@@ -13,13 +13,14 @@ use Yiisoft\Csrf\MaskedCsrfToken;
 use Yiisoft\Session\SessionInterface;
 
 /**
- * Yii Session-Backed CSRF Token Manager with `yiisoft/csrf` BREACH Masking.
+ * Yii Session-Backed & Stateless Pre-Session Guest CSRF Token Manager with `yiisoft/csrf` BREACH Masking.
  *
- * Implements both `CsrfTokenManagerInterface` and `Yiisoft\Csrf\CsrfTokenInterface`,
- * storing cryptographically strong 256-bit tokens in Yii3 Session storage while
- * emitting per-render XOR-masked tokens (`MaskedCsrfToken`) to defeat BREACH/CRIME.
- *
- * @package App\Core\Security\Csrf
+ * Implements both `CsrfTokenManagerInterface` and `Yiisoft\Csrf\CsrfTokenInterface`:
+ * - Uses cryptographically strong 256-bit tokens stored in Yii3 Session storage once a stateful or
+ *   authenticated session exists,
+ * - Delegates cookieless/stateless anonymous guest requests to `StatelessGuestCsrfCookieService` when
+ *   configured so read-only anonymous GET traffic never inserts rows into `{prefix}mod_user_sessions`,
+ * - Emits per-render XOR-masked tokens (`MaskedCsrfToken`) to defeat BREACH/CRIME.
  */
 final class YiiSessionCsrfTokenManager implements CsrfTokenManagerInterface, CsrfTokenInterface
 {
@@ -28,13 +29,9 @@ final class YiiSessionCsrfTokenManager implements CsrfTokenManagerInterface, Csr
 
     private readonly MaskedCsrfToken $maskedToken;
 
-    /**
-     * YiiSessionCsrfTokenManager constructor.
-     *
-     * @param SessionInterface $session Active Yii3 session instance.
-     */
     public function __construct(
-        private readonly SessionInterface $session
+        private readonly SessionInterface $session,
+        private readonly ?StatelessGuestCsrfCookieService $guestCsrfCookies = null,
     ) {
         $this->maskedToken = new MaskedCsrfToken(new class ($this) implements CsrfTokenInterface {
             public function __construct(private readonly YiiSessionCsrfTokenManager $manager)
@@ -76,6 +73,73 @@ final class YiiSessionCsrfTokenManager implements CsrfTokenManagerInterface, Csr
      */
     public function getToken(): string
     {
+        if ($this->guestCsrfCookies === null) {
+            return $this->getOrCreateSessionToken();
+        }
+
+        $existingSessionToken = $this->readExistingSessionToken();
+        if ($existingSessionToken !== '') {
+            return $existingSessionToken;
+        }
+
+        return $this->hasStatefulSessionPayload()
+            ? $this->getOrCreateSessionToken()
+            : $this->guestCsrfCookies->getOrIssueToken();
+    }
+
+    /**
+     * {@inheritdoc}
+     */
+    public function validateToken(?string $token): bool
+    {
+        if ($token === null || $token === '') {
+            return false;
+        }
+
+        if ($this->guestCsrfCookies === null) {
+            $activeToken = $this->getOrCreateSessionToken();
+
+            return $activeToken !== ''
+                && ($this->maskedToken->validate($token) || hash_equals($activeToken, $token));
+        }
+
+        return $this->validateHybridSessionOrGuestToken($token);
+    }
+
+    /**
+     * {@inheritdoc}
+     */
+    public function regenerateToken(): string
+    {
+        if ($this->guestCsrfCookies !== null && !$this->hasStatefulSessionPayload()) {
+            return $this->guestCsrfCookies->regenerateToken();
+        }
+
+        $this->ensureSessionActive();
+
+        return $this->generateAndStoreToken();
+    }
+
+    private function validateHybridSessionOrGuestToken(string $token): bool
+    {
+        $existingSessionToken = $this->readExistingSessionToken();
+        if ($existingSessionToken !== '') {
+            $matchesSession = $this->validateAgainstKnownSecret($existingSessionToken, $token);
+            if ($matchesSession || $this->hasAuthenticatedSessionActor()) {
+                return $matchesSession;
+            }
+        } elseif ($this->hasAuthenticatedSessionActor()) {
+            $this->generateAndStoreToken();
+
+            return false;
+        }
+
+        return $this->guestCsrfCookies !== null
+            && $this->guestCsrfCookies->validateSubmittedToken($token);
+    }
+
+    private function getOrCreateSessionToken(): string
+    {
         $this->ensureSessionActive();
 
         try {
@@ -92,37 +156,81 @@ final class YiiSessionCsrfTokenManager implements CsrfTokenManagerInterface, Csr
         return $this->generateAndStoreToken();
     }
 
-    /**
-     * {@inheritdoc}
-     */
-    public function validateToken(?string $token): bool
+    private function readExistingSessionToken(): string
     {
-        if ($token === null || $token === '') {
+        if (!$this->session->isActive() && $this->session->getId() === null) {
+            return '';
+        }
+
+        try {
+            if ($this->session->has(self::SESSION_CSRF_KEY)) {
+                return (string) $this->session->get(self::SESSION_CSRF_KEY);
+            }
+        } catch (\Exception $e) {
+            error_log('[YiiSessionCsrfTokenManager] Existing session read failed: ' . $e->getMessage());
+        }
+
+        return '';
+    }
+
+    private function hasStatefulSessionPayload(): bool
+    {
+        if (!$this->session->isActive() && $this->session->getId() === null) {
             return false;
         }
 
-        $activeToken = $this->getToken();
-        if ($activeToken === '') {
+        try {
+            return $this->session->all() !== [];
+        } catch (\Exception $e) {
+            error_log('[YiiSessionCsrfTokenManager] Session inspection failed: ' . $e->getMessage());
+
+            return false;
+        }
+    }
+
+    private function hasAuthenticatedSessionActor(): bool
+    {
+        if (!$this->session->isActive() && $this->session->getId() === null) {
             return false;
         }
 
-        return $this->maskedToken->validate($token) || hash_equals($activeToken, $token);
+        try {
+            return (int) $this->session->get('user_id', 0) > 0
+                || is_array($this->session->get('user'))
+                || (int) $this->session->get('cms_customer_id', 0) > 0
+                || (int) $this->session->get('portal_actor_id', 0) > 0;
+        } catch (\Exception $e) {
+            error_log('[YiiSessionCsrfTokenManager] Session actor check failed: ' . $e->getMessage());
+
+            return false;
+        }
     }
 
-    /**
-     * {@inheritdoc}
-     */
-    public function regenerateToken(): string
+    private function validateAgainstKnownSecret(string $secret, string $candidate): bool
     {
-        $this->ensureSessionActive();
-        return $this->generateAndStoreToken();
+        if (hash_equals($secret, $candidate)) {
+            return true;
+        }
+
+        $verifier = new MaskedCsrfToken(new class ($secret) implements CsrfTokenInterface {
+            public function __construct(private readonly string $secret)
+            {
+            }
+
+            public function getValue(): string
+            {
+                return $this->secret;
+            }
+
+            public function validate(string $token): bool
+            {
+                return $token !== '' && hash_equals($this->secret, $token);
+            }
+        });
+
+        return $verifier->validate($candidate);
     }
 
-    /**
-     * Generates a random 32-byte hex token and persists it to active session.
-     *
-     * @return string Generated CSRF token.
-     */
     private function generateAndStoreToken(): string
     {
         $newToken = bin2hex(random_bytes(32));
@@ -131,12 +239,10 @@ final class YiiSessionCsrfTokenManager implements CsrfTokenManagerInterface, Csr
         } catch (\Exception $e) {
             error_log('[YiiSessionCsrfTokenManager] Session set failed: ' . $e->getMessage());
         }
+
         return $newToken;
     }
 
-    /**
-     * Ensures session storage is active.
-     */
     private function ensureSessionActive(): void
     {
         if (!$this->session->isActive()) {
@@ -148,4 +254,3 @@ final class YiiSessionCsrfTokenManager implements CsrfTokenManagerInterface, Csr
         }
     }
 }
-

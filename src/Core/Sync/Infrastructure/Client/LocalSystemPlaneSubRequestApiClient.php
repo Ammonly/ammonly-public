@@ -18,6 +18,8 @@ use App\Core\Sync\Application\DTO\NewsletterSystemSyncDto;
 use App\Core\Sync\Application\DTO\SyncHubBatchPayloadDto;
 use App\Core\Sync\Application\DTO\SyncHubPayloadDto;
 use App\Core\Sync\Application\DTO\SyncOutboxAckDto;
+use App\Core\Sync\Application\DTO\ViewDefaultsSystemSyncDto;
+use App\Core\RecordView\Application\Service\ModuleViewDefaultsManagementService;
 use App\Core\Sync\Application\Service\CommerceSystemSyncEndpointService;
 use App\Core\Sync\Application\Service\LocalTierSyncOutboxInboxService;
 use App\Core\Sync\Application\Service\NewsletterSystemSyncEndpointService;
@@ -255,8 +257,20 @@ final class LocalSystemPlaneSubRequestApiClient implements TierApiClientInterfac
             ),
             '/sync/newsletter' => $this->handleNewsletterSync($method, $targetTier, $pdo, $payload, $queryParams),
             '/sync/commerce'   => $this->handleCommerceSync($method, $targetTier, $pdo, $payload, $queryParams),
+            '/sync/view-defaults' => $this->handleViewDefaultsSync($method, $targetTier, $pdo, $payload),
             default            => TierApiResponse::failure('System sync endpoint not found.', 404),
         };
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function handleViewDefaultsSync(string $method, AppTier $tier, PDO $pdo, array $payload): TierApiResponse
+    {
+        $dto = $method === 'PUT' ? $this->hydrateDto($payload, ViewDefaultsSystemSyncDto::class) : null;
+        $svc = new ModuleViewDefaultsManagementService($pdo);
+
+        return $dto instanceof ViewDefaultsSystemSyncDto
+            ? TierApiResponse::success($svc->applyInboundTierSync($tier, $dto))
+            : TierApiResponse::failure('Invalid view defaults sync payload.', 422);
     }
 
     /** @param array<string, mixed> $payload */

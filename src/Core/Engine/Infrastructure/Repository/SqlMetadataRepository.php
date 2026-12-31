@@ -16,7 +16,10 @@ use App\Core\Engine\Domain\Model\{
 use App\Core\Engine\Domain\Repository\{DefaultModuleFilterMaterializerInterface, MetadataRepositoryInterface};
 use App\Core\Engine\Infrastructure\Metadata\{BootstrapModuleCatalogConfig, SqlModuleCatalogReader};
 use App\Core\Engine\Infrastructure\Repository\Loader\{SqlFieldMetadataLoader, SqlFilterMetadataLoader};
-use App\Core\Tier\{Application\Service\TierPrefixResolver, Domain\Model\AppTier, Domain\Service\TierRegistry};
+use App\Core\Tier\{
+    Application\Policy\TierAccessPolicy, Application\Service\TierPrefixResolver,
+    Domain\Model\AppTier, Domain\Service\TierRegistry
+};
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\ModuleNotFoundException;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
@@ -71,16 +74,13 @@ final readonly class SqlMetadataRepository implements
         /** @var array<string, mixed>|false $row */
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         foreach ($this->buildFallbackModuleNames($moduleName) as $alt) {
-            if ($row !== false) {
-                break;
-            }
+            if ($row !== false) { break; }
             $stmt->execute([':kname' => $alt, ':mname' => $alt, ':sname' => $alt]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
         }
         if ($row === false || !$this->isRowAllowedForActiveTier($row)) {
             throw ModuleNotFoundException::forName($moduleName);
         }
-
         return ModuleMetadata::fromRow($row);
     }
 
@@ -90,21 +90,18 @@ final readonly class SqlMetadataRepository implements
         if (str_contains($moduleName, '.')) {
             return [$moduleName, substr($moduleName, (int) strpos($moduleName, '.') + 1)];
         }
-        $scoped = SqlModuleCatalogReader::resolveScopedSystemKey(
+        $sc = SqlModuleCatalogReader::resolveScopedSystemKey(
             $moduleName, $activeTier->value, $this->pdo, $this->tablePrefix
         );
-        return [$scoped, $scoped !== $moduleName
+        return [$sc, $sc !== $moduleName
             ? BootstrapModuleCatalogConfig::resolveCanonicalAlias($moduleName) : $moduleName];
     }
 
     /** @return list<string> */
     private function buildFallbackModuleNames(string $moduleName): array
     {
-        $fallbacks = str_contains($moduleName, '-') ? [str_replace('-', '_', $moduleName)] : [];
-        if (str_starts_with($moduleName, 'system_')) {
-            $fallbacks[] = substr($moduleName, 7);
-        }
-        return $fallbacks;
+        $fb = str_contains($moduleName, '-') ? [str_replace('-', '_', $moduleName)] : [];
+        return str_starts_with($moduleName, 'system_') ? [...$fb, substr($moduleName, 7)] : $fb;
     }
 
     /** {@inheritdoc} */
@@ -138,6 +135,7 @@ final readonly class SqlMetadataRepository implements
             }
             $name = (string) $row['name'];
             $metadata = ModuleMetadata::fromRow($row);
+            if (!$this->isOperationalForCatalog($activeTier, $name, $metadata)) { continue; }
             if (!isset($modules[$name]) || ($row['tier'] ?? '') === $activeTier->value) {
                 $modules[$name] = $metadata;
             }
@@ -162,6 +160,14 @@ final readonly class SqlMetadataRepository implements
         return $explicitTier === null || $explicitTier === $activeTier;
     }
 
+    private function isOperationalForCatalog(AppTier $tier, string $name, ModuleMetadata $meta): bool
+    {
+        return $tier->isControlPlane() || (
+            $meta->isAvailableForHost($tier->tierId())
+            && TierAccessPolicy::isModuleOperationalOnTier($tier, $name, $this->pdo)
+        );
+    }
+
     /** @param array<string, mixed> $row */
     private function resolveRowExplicitTier(array $row): ?AppTier
     {
@@ -181,22 +187,14 @@ final readonly class SqlMetadataRepository implements
     public function findGlobalSearchFields(int $id): array { return $this->fieldLoader->findGlobalSearchFields($id); }
     public function findSections(int $moduleId): array { return $this->fieldLoader->findSections($moduleId); }
     public function findFilter(int $m, ?int $f, ?int $u = null): FilterMetadata
-    {
-        return $this->filterLoader->findFilter($m, $f, $this, $u);
-    }
+    { return $this->filterLoader->findFilter($m, $f, $this, $u); }
     public function findModuleFilters(int $m, PermissionContext $c): array
-    {
-        return $this->filterLoader->findModuleFilters($m, $c, $this);
-    }
+    { return $this->filterLoader->findModuleFilters($m, $c, $this); }
     public function ensureDefaultModuleFilterId(int $m, int $u = 1): int
-    {
-        return $this->filterLoader->ensureDefaultModuleFilterId($m, $this, $u);
-    }
+    { return $this->filterLoader->ensureDefaultModuleFilterId($m, $this, $u); }
     public function findAllModuleOptions(): array { return $this->optionsResolver->findAllModuleOptions(); }
     public function findFacetedFilterOptions(ModuleMetadata $m, array $fields, PermissionContext $ctx): array
-    {
-        return $this->optionsResolver->findFacetedFilterOptions($fields, $m, $ctx);
-    }
+    { return $this->optionsResolver->findFacetedFilterOptions($fields, $m, $ctx); }
     public function findRelationsBySourceModule(int $sourceModuleId): array
     {
         $modTable = "{$this->tablePrefix}core_module_records";
@@ -316,17 +314,11 @@ final readonly class SqlMetadataRepository implements
     }
 
     public function findAllUserOptions(?string $p = null, ?PermissionContext $c = null): array
-    {
-        return $this->optionsResolver->findAllUserOptions($p, 0, $c);
-    }
+    { return $this->optionsResolver->findAllUserOptions($p, 0, $c); }
     public function findAllStructureOptions(?string $p = null, ?PermissionContext $c = null): array
-    {
-        return $this->optionsResolver->findAllStructureOptions($p, $c);
-    }
+    { return $this->optionsResolver->findAllStructureOptions($p, $c); }
     public function findAllPicklistOptions(?int $m = null): array
-    {
-        return $this->optionsResolver->findAllPicklistOptions($m);
-    }
+    { return $this->optionsResolver->findAllPicklistOptions($m); }
     public function findAllUitypeOptions(): array { return $this->optionsResolver->findAllUitypeOptions(); }
     public function findWidget(int $widgetId): ?WidgetMetadata
     {
@@ -384,13 +376,13 @@ final readonly class SqlMetadataRepository implements
             'id' => $r['w_id'] ?? $r['widget_id'] ?? 0, 'name' => $r['w_name'] ?? $r['widget_name'] ?? '',
             'label' => $r['w_label'] ?? $r['widget_label'] ?? '',
             'category' => $r['w_category'] ?? $r['widget_category'] ?? 'general',
-            'handler_class' => $r['w_handler_class'] ?? null,
+            'handler_class' => $r['w_handler_class'] ?? null, 'description' => $r['w_description'] ?? null,
             'default_w' => $r['w_default_w'] ?? 6, 'default_h' => $r['w_default_h'] ?? 4,
             'min_w' => $r['w_min_w'] ?? 2, 'max_w' => $r['w_max_w'] ?? 12,
             'min_h' => $r['w_min_h'] ?? 2, 'max_h' => $r['w_max_h'] ?? 12,
             'is_resizable' => $r['w_is_resizable'] ?? 1, 'is_movable' => $r['w_is_movable'] ?? 1,
             'is_active' => $r['w_is_active'] ?? 1, 'is_system' => $r['w_is_system'] ?? 0,
-            'description' => $r['w_description'] ?? null, 'default_params' => $r['w_default_params'] ?? null,
+            'default_params' => $r['w_default_params'] ?? null,
         ]));
     }
     public function findPicklistValues(int $id): array { return $this->optionsResolver->findPicklistValues($id); }

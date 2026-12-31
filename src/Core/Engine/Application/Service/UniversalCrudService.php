@@ -340,7 +340,7 @@ final readonly class UniversalCrudService implements UniversalCrudServiceInterfa
         $this->syncIdentityStructuresOnUpdate($m, $id, $data, $safeInput, $ctx);
         $this->persistProfileMatrixOnUpdate($m, $id, $safeInput, $ctx);
         if (isset($safeInput['items']) && is_array($safeInput['items'])
-            && $this->guard->canField($ctx, $m->name, 'items', 'write')
+            && ($m->hasLineItems || $this->guard->canField($ctx, $m->name, 'items', 'write'))
         ) {
             $this->components->lifecycleEnricher->saveLineItemsIfApplicable(
                 $m, $id, $safeInput['items'], $ctx->actorUserId

@@ -180,6 +180,7 @@ final readonly class ApiAccountProvisioningService
         int $actorUserId = 1,
         ?string $requestId = null,
         ?string $secretMode = null,
+        ?PermissionContext $actorContext = null,
     ): ProvisionedApiAccountResult {
         $existing = $this->accountRepo->findById($tierId, $accountId);
         if ($existing === null) {
@@ -188,6 +189,9 @@ final readonly class ApiAccountProvisioningService
         $plane = ApiPlane::tryFromSegment((string) ($existing['api_plane'] ?? 'user')) ?? ApiPlane::User;
         if (!empty($existing['is_system_account']) && !$plane->isUser()) {
             throw ApiAccountProvisioningException::builtInSystemAccountProtected('credential_rotation');
+        }
+        if ($actorContext !== null) {
+            $this->assertRotationAuthorized($tierId, $existing, $actorContext);
         }
 
         $effectiveMode = $this->resolveEffectiveSecretMode($secretMode, $rotateClientSecret);
@@ -270,11 +274,55 @@ final readonly class ApiAccountProvisioningService
         }
     }
 
+    /** @param array<string, mixed> $existing */
+    private function assertRotationAuthorized(
+        int $tierId,
+        array $existing,
+        PermissionContext $actorContext,
+    ): void {
+        if ($this->permissionGuard === null) {
+            throw ApiAccountProvisioningException::privilegeCeilingExceeded('Missing PermissionGuard context.');
+        }
+        $this->permissionGuard->assertOperationMfaStepUp($actorContext, self::ENTITY_TYPE, 'edit');
+        $boundUserId = (int) ($existing['bound_user_id'] ?? 0);
+        if (
+            !PermissionGuard::hasSuperuserCapability($actorContext)
+            && $boundUserId > 0
+            && $this->accountRepo->isTierUserSuperuser($tierId, $boundUserId)
+        ) {
+            throw ApiAccountProvisioningException::privilegeCeilingExceeded(
+                'Cannot rotate credentials for a superuser-bound API account.'
+            );
+        }
+        $rawScopes = $existing['scopes'] ?? [];
+        if (is_string($rawScopes) && trim($rawScopes) !== '') {
+            $rawScopes = json_decode($rawScopes, true);
+        }
+        $scopes = is_array($rawScopes) ? array_values(array_filter($rawScopes, 'is_string')) : [];
+        $profileId = (int) ($existing['profile_id'] ?? 0);
+        $accessId = isset($existing['access_id']) ? (int) $existing['access_id'] : null;
+        try {
+            $this->permissionGuard->assertDelegatedIdentityCeiling(
+                self::ENTITY_TYPE,
+                $actorContext,
+                $tierId,
+                $profileId,
+                $accessId,
+                $scopes
+            );
+        } catch (PermissionDeniedException) {
+            throw ApiAccountProvisioningException::privilegeCeilingExceeded(
+                'Requested tier, profile, access rule, or scopes exceed the acting user capabilities.'
+            );
+        }
+    }
+
     private function assertActorCeiling(ProvisionApiAccountDto $dto, PermissionContext $actorContext): void
     {
         if ($this->permissionGuard === null) {
             throw ApiAccountProvisioningException::privilegeCeilingExceeded('Missing PermissionGuard context.');
         }
+        $this->permissionGuard->assertOperationMfaStepUp($actorContext, self::ENTITY_TYPE, 'edit');
         try {
             $this->permissionGuard->assertDelegatedIdentityCeiling(
                 self::ENTITY_TYPE,

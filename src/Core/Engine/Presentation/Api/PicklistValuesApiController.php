@@ -171,18 +171,14 @@ final readonly class PicklistValuesApiController
             return $ctxOrErr;
         }
         $currentRecord = $this->picklistService->findValue($actualValueId, $actualPicklistId);
-        $valResult = $currentRecord
+        $isProtected = PicklistValuesApplicationService::isProtectedValue($currentRecord);
+        $valResult = ($currentRecord && !$isProtected)
             ? $this->validationService->validateRequest($request, DeletePicklistValueRequestDto::class)
             : null;
         $dto = $valResult !== null && $valResult->isValid() && $valResult->dto instanceof DeletePicklistValueRequestDto
             ? $valResult->dto : null;
-        if (!$currentRecord || $dto === null) {
-            return $currentRecord
-                ? $this->jsonResponse([
-                    'success' => false,
-                    'error'   => $valResult?->getFirstError() ?? 'Invalid reassignment target.',
-                ], 422)
-                : $this->jsonResponse(['success' => false, 'error' => 'Picklist value not found.'], 404);
+        if ($isProtected || !$currentRecord || $dto === null) {
+            return $this->buildDeleteErrorResponse($currentRecord, $isProtected, $valResult?->getFirstError());
         }
 
         return $this->jsonResponse(
@@ -193,6 +189,28 @@ final readonly class PicklistValuesApiController
                 $dto->reassignToValueId
             )
         );
+    }
+
+    /** @param array<string, mixed>|null $currentRecord */
+    private function buildDeleteErrorResponse(
+        ?array $currentRecord,
+        bool $isProtected,
+        ?string $validationError,
+    ): ResponseInterface {
+        if ($isProtected) {
+            return $this->jsonResponse([
+                'success' => false,
+                'error'   => PicklistValuesApplicationService::ERR_PROTECTED_VALUE,
+            ], 403);
+        }
+        if ($currentRecord === null) {
+            return $this->jsonResponse(['success' => false, 'error' => 'Picklist value not found.'], 404);
+        }
+
+        return $this->jsonResponse([
+            'success' => false,
+            'error'   => $validationError ?? 'Invalid reassignment target.',
+        ], 422);
     }
 
     /** Reorders picklist values based on array of IDs. */

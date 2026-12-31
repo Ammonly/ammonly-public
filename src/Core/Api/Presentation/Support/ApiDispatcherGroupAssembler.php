@@ -10,11 +10,14 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Factory\AiCopilotApiFactory;
 use App\Core\Api\Factory\ApiControlPlaneServiceFactory;
+use App\Core\Api\Factory\LogisticsApiFactory;
 use App\Core\Api\Factory\McpApiFactory;
+use App\Core\Api\Factory\TinyAsrApiFactory;
 use App\Core\Api\Presentation\Group\CommerceApiRouteGroup;
 use App\Core\Api\Presentation\Group\ControlPlaneSystemApiRouteGroup;
 use App\Core\Api\Presentation\Group\EngineApiRouteGroup;
 use App\Core\Api\Presentation\Group\InvoicesApiRouteGroup;
+use App\Core\Api\Presentation\Group\LogisticsApiRouteGroup;
 use App\Core\Api\Presentation\Group\SystemApiRouteGroup;
 use App\Core\Api\Presentation\Group\SystemUpdatesApiRouteGroup;
 use App\Core\Api\Middleware\ApiTokenMiddleware;
@@ -40,6 +43,7 @@ final readonly class ApiDispatcherGroupAssembler
      *     engine: EngineApiRouteGroup,
      *     commerce: CommerceApiRouteGroup,
      *     invoices: InvoicesApiRouteGroup,
+     *     logistics: LogisticsApiRouteGroup,
      *     system: SystemApiRouteGroup,
      *     control_plane: ControlPlaneSystemApiRouteGroup
      * }
@@ -97,6 +101,10 @@ final readonly class ApiDispatcherGroupAssembler
                 $guard,
                 $factory
             ),
+            'logistics' => new LogisticsApiRouteGroup(
+                $deps['logisticsApi'] ?? LogisticsApiFactory::createApiController($engineApi, $factory, $guard),
+                $factory
+            ),
             'system' => self::assembleSystemGroup($engineApi, $guard, $factory, $deps),
             'control_plane' => new ControlPlaneSystemApiRouteGroup(
                 $factory,
@@ -113,7 +121,9 @@ final readonly class ApiDispatcherGroupAssembler
                 ),
                 $guard,
                 $deps['systemVaultApi']
-                    ?? ApiControlPlaneServiceFactory::createSystemVaultApi($engineApi, $factory)
+                    ?? ApiControlPlaneServiceFactory::createSystemVaultApi($engineApi, $factory),
+                $deps['tinyAsrSyncApi']
+                    ?? TinyAsrApiFactory::createPackAndSyncController($factory, null, $engineApi)
             ),
         ];
     }
@@ -178,6 +188,8 @@ final readonly class ApiDispatcherGroupAssembler
             commentsApi: $deps['commentsApi'] ?? null,
             dashboardApi: $deps['dashboardApi'] ?? null,
             moduleBuilderApi: $deps['moduleBuilderApi'] ?? null,
+            moduleViewDefaultsApi: $deps['moduleViewDefaultsApi']
+                ?? ApiControlPlaneServiceFactory::createModuleViewDefaultsApi($engineApi, $factory, $guard),
             permissionGuard: $guard,
             accessDefinitionApi: $deps['accessDefinitionApi'] ?? null,
             webAuthnApi: $deps['webAuthnApi'] ?? null,
@@ -197,6 +209,8 @@ final readonly class ApiDispatcherGroupAssembler
                 ?? ApiControlPlaneServiceFactory::createIntegrationsDiagnosticApi($engineApi, $factory, $guard),
             mcpApi: $deps['mcpApi']
                 ?? McpApiFactory::createController($engineApi, $factory, $guard, $deps['searchApi'] ?? null),
+            tinyAsrAdminApi: $deps['tinyAsrAdminApi']
+                ?? TinyAsrApiFactory::createAdminController($engineApi, $factory, $guard),
         );
     }
 }

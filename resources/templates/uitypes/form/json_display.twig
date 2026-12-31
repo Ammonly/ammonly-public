@@ -1,32 +1,77 @@
 {# For full copyright and license information, please see the LICENSE.md file. #}
 {#
   @file resources/templates/uitypes/form/json_display.twig
-  @description Structured JSON viewer (pretty-printed monospace block in Detail mode)
-               and formatted monospace JSON textarea editor in Create/Edit modes.
+  @description Structured JSON viewer & interactive collapsible Tree / Smart Code editor (UIType 8002).
 #}
 {% set raw_json = record[field.fieldKey]|default(field.defaultValue|default('')) %}
-{% set raw_str = raw_json is iterable ? (raw_json|json_encode(448)) : (raw_json ~ '') %}
+{% set raw_str = raw_json is iterable ? (raw_json|json_encode(448)) : (raw_json|ui_scalar) %}
 {% set decoded_json = raw_str|trim != '' ? raw_str|json_decode : [] %}
 {% set pretty_json = decoded_json is not empty ? (decoded_json|json_encode(448)) : raw_str %}
 
 {% if view_mode is defined and view_mode == 'detail' %}
-    {% if pretty_json|trim != '' %}
-        <pre class="engine-json-viewer mb-0 p-2 rounded border bg-body-tertiary font-monospace extra-small
-                    overflow-auto">{{ pretty_json|e('html') }}</pre>
-    {% else %}
-        <div class="text-secondary extra-small py-1">-</div>
-    {% endif %}
-    <textarea class="d-none"
-              id="field-{{ field.fieldKey|e('html_attr') }}"
-              name="{{ field.fieldKey|e('html_attr') }}"
-              disabled readonly>{{ pretty_json|e('html') }}</textarea>
+    <div class="w-100 js-am-json-component">
+        {% if pretty_json|trim != '' %}
+            <div class="d-flex align-items-center justify-content-end mb-1">
+                <button type="button"
+                        class="btn btn-xs btn-ghost-secondary py-0 px-1.5 js-json-btn-tree"
+                        title="{{ 'Toggle JSON tree view'|trans('app')|default('Toggle JSON tree view') }}"
+                        aria-label="{{ 'Toggle JSON tree view'|trans('app')|default('Toggle JSON tree view') }}">
+                    <i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>
+                    <span class="extra-small">{{ 'Tree'|trans('app')|default('Tree') }}</span>
+                </button>
+            </div>
+            <pre class="engine-json-viewer mb-0 p-2 rounded border bg-body-tertiary font-monospace extra-small
+                        overflow-auto">{{ pretty_json|e('html') }}</pre>
+            <div class="p-2 rounded border bg-body-tertiary overflow-auto d-none js-json-tree-pane"></div>
+        {% else %}
+            <div class="text-secondary extra-small py-1">-</div>
+        {% endif %}
+        <textarea class="d-none"
+                  id="field-{{ field.fieldKey|e('html_attr') }}"
+                  name="{{ field.fieldKey|e('html_attr') }}"
+                  disabled readonly>{{ pretty_json|e('html') }}</textarea>
+    </div>
 {% else %}
-    <textarea class="form-control form-control-sm font-monospace engine-json-editor"
-              id="field-{{ field.fieldKey|e('html_attr') }}"
-              name="{{ field.fieldKey|e('html_attr') }}"
-              rows="6"
-              spellcheck="false"
-              {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
-              {% if is_readonly_mode %}disabled readonly{% endif %}
-    >{{ pretty_json|e('html') }}</textarea>
+    <div class="w-100 js-am-json-component">
+        <div class="d-flex align-items-center justify-content-between gap-1 mb-1 flex-wrap">
+            <span class="badge bg-secondary-subtle text-body-secondary border extra-small
+                         font-monospace js-json-status-badge">JSON</span>
+            <div class="d-flex align-items-center gap-1">
+                {% if not is_readonly_mode %}
+                    <button type="button"
+                            class="btn btn-xs btn-ghost-secondary py-0 px-1.5 js-json-btn-format"
+                            title="{{ 'Format JSON'|trans('app')|default('Format JSON') }}">
+                        <i class="bi bi-braces me-1" aria-hidden="true"></i>
+                        <span class="extra-small">{{ 'Format'|trans('app')|default('Format') }}</span>
+                    </button>
+                    <button type="button"
+                            class="btn btn-xs btn-ghost-secondary py-0 px-1.5 js-json-btn-compact"
+                            title="{{ 'Compact JSON'|trans('app')|default('Compact JSON') }}">
+                        <span class="extra-small font-monospace">{ }</span>
+                    </button>
+                {% endif %}
+                <button type="button"
+                        class="btn btn-xs btn-ghost-secondary py-0 px-1.5 js-json-btn-tree"
+                        title="{{ 'Toggle JSON tree view'|trans('app')|default('Toggle JSON tree view') }}">
+                    <i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>
+                    <span class="extra-small">{{ 'Tree'|trans('app')|default('Tree') }}</span>
+                </button>
+                <button type="button"
+                        class="btn btn-xs btn-ghost-secondary py-0 px-1.5 js-json-btn-copy"
+                        title="{{ 'Copy'|trans('app')|default('Copy') }}"
+                        aria-label="{{ 'Copy'|trans('app')|default('Copy') }}">
+                    <i class="bi bi-clipboard" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+        <textarea class="form-control form-control-sm font-monospace engine-json-editor"
+                  id="field-{{ field.fieldKey|e('html_attr') }}"
+                  name="{{ field.fieldKey|e('html_attr') }}"
+                  rows="6"
+                  spellcheck="false"
+                  {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
+                  {% if is_readonly_mode %}disabled readonly{% endif %}
+        >{{ pretty_json|e('html') }}</textarea>
+        <div class="p-2 rounded border bg-body-tertiary overflow-auto d-none js-json-tree-pane"></div>
+    </div>
 {% endif %}

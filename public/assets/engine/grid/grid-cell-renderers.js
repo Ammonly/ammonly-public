@@ -113,6 +113,27 @@
         if (key === "last_test_status") return renderLastTestStatusBadge(str, record);
         return document.createTextNode(str);
     }
+    function renderStockMinDiffCell(val, text, record) {
+        const num = Number.parseFloat(String(val ?? ""));
+        const minLvl = Number.parseFloat(String(record?.min_stock_level ?? "0"));
+        if (!Number.isFinite(num) || (num >= 0 && minLvl <= 0)) {
+            return Object.assign(document.createElement("span"), { className: "font-monospace", textContent: text });
+        }
+        let tone = "success";
+        let icon = "bi-check2-circle";
+        if (num < 0) {
+            tone = "danger";
+            icon = "bi-exclamation-triangle-fill";
+        } else if (num <= minLvl) {
+            tone = "warning";
+            icon = "bi-exclamation-circle";
+        }
+        const badge = Object.assign(document.createElement("span"), {
+            className: `badge bg-${tone}-subtle text-${tone}-emphasis border border-${tone}-subtle `
+                + "font-monospace tabular-nums",
+        });
+        return setIconText(badge, `bi ${icon} me-1`, num > 0 ? `+${text}` : text);
+    }
     const UiTypeeCellRenderers = {
         string_input: (val, key, record) => document.createTextNode(formatValue(pickDisplay(val, key, record))),
         ip_address: function (val) {
@@ -136,8 +157,12 @@
             });
         },
         decimal_number: function (val, key, record) {
+            const text = formatValue(pickDisplay(val, key, record));
+            if (key === "stock_min_diff") {
+                return renderStockMinDiffCell(val, text, record);
+            }
             return Object.assign(document.createElement("span"), {
-                className: "font-monospace", textContent: formatValue(pickDisplay(val, key, record)),
+                className: "font-monospace", textContent: text,
             });
         },
         bigint_number: function (val, key, record, relationModule, moduleName, canViewRel) {

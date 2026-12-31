@@ -13,7 +13,9 @@
 {% if field.uitypeName in ['relation_1m_picklist', '1M_picklist']
     or field.fieldKey == 'picklist_id' %}
     {% set current_val = record[field.fieldKey]|default(field.defaultValue) %}
-    {% set current_val_scalar = current_val is iterable ? (current_val|first|default('')) : current_val %}
+    {% set current_val_scalar = current_val is iterable
+        ? ((current_val|ui_id_list)|first|default(''))
+        : (current_val|ui_scalar) %}
     {% set selected_picklist_label = '' %}
     {% if current_val_scalar and picklist_options is defined %}
         {% for opt in picklist_options %}
@@ -76,13 +78,14 @@
     or (field.hasRelation()
         and not (field.relationTable ends with 'core_module_records')
         and (not (field.relationTable ends with 'mod_users_records') or field.fieldKey == 'parent_id')) %}
-    {% set current_val = record[field.fieldKey]|default(field.defaultValue) %}
+    {% set raw_rel_val = record[field.fieldKey]|default(field.defaultValue) %}
+    {% set current_val = raw_rel_val|ui_scalar %}
     {% set is_unlinked_relation = record[field.fieldKey ~ '_unlinked']|default(false) %}
-    {% set current_label = record[field.fieldKey ~ '_label']|default('') %}
+    {% set current_label = (record[field.fieldKey ~ '_label']|default(''))|ui_scalar %}
     {% if not current_label and current_val and not is_unlinked_relation %}
         {% set current_label = '#' ~ current_val %}
     {% endif %}
-    {% set current_record_id = record.id|default(record_id|default('')) %}
+    {% set current_record_id = (record.id|default(record_id|default('')))|ui_scalar %}
 
     {% if view_mode is defined and view_mode == 'detail' %}
         <div class="form-control form-control-sm d-flex align-items-center justify-content-between flex-grow-1">

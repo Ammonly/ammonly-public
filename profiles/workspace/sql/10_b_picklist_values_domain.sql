@@ -167,6 +167,7 @@ VALUES
 (9636, 182, 'google_merchant_feed', 'Google Merchant Center RSS Feed', 145, 'primary', 'bi bi-google',     0, 1, 1, 1),
 (9637, 182, 'ai_commerce_feed', 'AI Commerce Product JSON Feed', 150, 'purple', 'bi bi-cpu',               0, 1, 1, 1),
 (9647, 182, 'mail_password_api', 'Mail Server Password Change HTTP API', 170, 'primary', 'bi bi-key',      0, 1, 1, 1),
+(9657, 182, 'tinyasr_local', 'TinyASR Local Voice-to-Text (On-Device CPU / WASM)', 96, 'teal', 'bi bi-mic', 0, 1, 1, 1),
 -- Picklist 183: queue_job_type
 (1060, 183, 'data_import', 'Data Import', 10, 'primary', 'bi bi-file-earmark-arrow-up', 1, 1, 1, 1),
 (1061, 183, 'picklist_value_reassign', 'Picklist Reassign', 20, 'info', 'bi bi-arrow-repeat', 0, 1, 1, 1),
@@ -304,7 +305,9 @@ VALUES
 (19001, 190, 'workspace', 'Workspace', 60, 'success', 'bi bi-briefcase', 0, 1, 1, 1),
 (19002, 190, 'offer', 'Offer', 70, 'info', 'bi bi-file-earmark-richtext', 0, 1, 1, 1),
 (19003, 190, 'order', 'Order', 80, 'primary', 'bi bi-bag-check', 0, 1, 1, 1),
-(19004, 190, 'pmo', 'Project Management', 90, 'purple', 'bi bi-kanban', 0, 1, 1, 1)
+(19004, 190, 'pmo', 'Project Management', 90, 'purple', 'bi bi-kanban', 0, 1, 1, 1),
+(19005, 190, 'logistics', 'Logistics & Warehouse', 100, 'teal', 'bi bi-box-seam', 0, 1, 1, 1),
+(19006, 190, 'inventory', 'Inventory Count', 110, 'warning', 'bi bi-clipboard-check', 0, 1, 1, 1)
 ON DUPLICATE KEY UPDATE
  `picklist_id` = VALUES(`picklist_id`),
  `value` = VALUES(`value`),

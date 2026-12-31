@@ -22,7 +22,7 @@
         or not (can_write_field|flag(true))
         or is_protected_self_toggle %}
     <div class="form-control form-control-sm d-flex align-items-center justify-content-between">
-        <div class="form-check form-switch mb-0 d-flex align-items-center gap-2">
+        <div class="form-check form-switch ps-0 mb-0 d-flex align-items-center gap-2">
             {% set is_toggle_checked = (record[field.fieldKey] is defined and (
                 record[field.fieldKey] == '1' or record[field.fieldKey] == 1
                 or record[field.fieldKey] === true
@@ -84,10 +84,7 @@
     } only %}
 
 {% elseif field.fieldKey == 'hidden_views' %}
-    {% set raw_hidden_val = record[field.fieldKey]|default('') %}
-    {% set current_hidden_views = raw_hidden_val is iterable
-        ? raw_hidden_val
-        : (raw_hidden_val ? raw_hidden_val|split(',') : []) %}
+    {% set current_hidden_views = (record[field.fieldKey]|default(''))|ui_id_list %}
     {% set hidden_view_opts = [
         {'value': 'list', 'label': 'view_list'|trans('app')|default('List')},
         {'value': 'create', 'label': 'view_create'|trans('app')|default('Create')},
@@ -128,10 +125,7 @@
     {% endif %}
 
 {% elseif field.fieldKey in ['source_module_ids', 'target_module_ids'] %}
-    {% set raw_mod_val = record[field.fieldKey]|default([]) %}
-    {% set current_mod_ids = raw_mod_val is iterable
-        ? raw_mod_val
-        : (raw_mod_val|slice(0, 1) == '[' ? (raw_mod_val|json_decode|default([])) : raw_mod_val|split(',')) %}
+    {% set current_mod_ids = (record[field.fieldKey]|default([]))|ui_id_list %}
     <select class="form-select form-select-sm engine-tom-select"
             id="field-{{ field.fieldKey|e('html_attr') }}"
             name="{{ field.fieldKey|e('html_attr') }}[]"
@@ -234,7 +228,7 @@
     } %}
 
 {% elseif field.uitypeName == 'icon_picker' or field.fieldKey == 'icon_class' %}
-    {% set current_icon = record[field.fieldKey]|default(field.defaultValue) %}
+    {% set current_icon = (record[field.fieldKey]|default(field.defaultValue))|ui_scalar %}
     <select class="form-select form-select-sm engine-icon-select"
             id="field-{{ field.fieldKey|e('html_attr') }}"
             name="{{ field.fieldKey|e('html_attr') }}"
@@ -251,9 +245,7 @@
 
 {% elseif field.uitypeName == 'fields_selector' or field.fieldKey == 'visible_fields' %}
     {% set initial_fields_val = (record[field.fieldKey] is defined
-        ? (record[field.fieldKey] is iterable
-            ? record[field.fieldKey]|json_encode(15)
-            : record[field.fieldKey])
+        ? (record[field.fieldKey]|ui_json_text('[]'))
         : '[]') %}
     <select class="form-select form-select-sm fields-selector-tomselect"
             id="field-{{ field.fieldKey|e('html_attr') }}"
@@ -267,7 +259,7 @@
     </select>
 
 {% elseif field.uitypeName == 'field_sort_selector' or field.fieldKey == 'default_sort' %}
-    {% set current_sort_val = record[field.fieldKey]|default(field.defaultValue|default('id')) %}
+    {% set current_sort_val = (record[field.fieldKey]|default(field.defaultValue|default('id')))|ui_scalar('id') %}
     <select class="form-select form-select-sm field-sort-selector-select"
             id="field-{{ field.fieldKey|e('html_attr') }}"
             name="{{ field.fieldKey|e('html_attr') }}"
@@ -306,13 +298,14 @@
     {% set raw_candidate = (record is defined and record[raw_select_key] is defined)
         ? record[raw_select_key]
         : (record[field.fieldKey] ?? null) %}
+    {% set candidate_scalar = raw_candidate|ui_scalar %}
     {% set current_selected_val = is_existing_rec
-        ? raw_candidate
-        : ((raw_candidate ~ '') != '' ? raw_candidate : field.defaultValue) %}
+        ? candidate_scalar
+        : (candidate_scalar != '' ? candidate_scalar : (field.defaultValue|ui_scalar)) %}
     {% set filter_opts = field.filterOptions|default({}) %}
     {% if view_mode is defined and view_mode == 'detail' %}
-        {% set fallback_opt = filter_opts[current_selected_val ~ '']|default(current_selected_val|default('-')) %}
-        {% set display_label = filter_opts[current_selected_val]|default(fallback_opt) %}
+        {% set fallback_opt = filter_opts[current_selected_val]|default(current_selected_val|default('-')) %}
+        {% set display_label = (filter_opts[current_selected_val]|default(fallback_opt))|ui_scalar('-') %}
         {% set trans_detail_val = trans_option(display_label, current_selected_val)|default(display_label) %}
         <div class="form-control form-control-sm d-flex align-items-center min-w-0">
             {% if field.uitypeName == 'badge_status' %}
@@ -343,11 +336,11 @@
                 <option value="">-- {{ 'select'|trans('app')|default('Select') }} --</option>
             {% endif %}
             {% for optVal, optLabel in filter_opts %}
-                {% set optIsSelected = (current_selected_val is not null
-                    and (current_selected_val == optVal or (current_selected_val ~ '') == (optVal ~ ''))) %}
+                {% set optValStr = optVal|ui_scalar %}
+                {% set optIsSelected = (current_selected_val != '' and current_selected_val == optValStr) %}
                 {% if optIsSelected %}{% set matched_opt = true %}{% endif %}
-                {% set trans_opt_val = trans_option(optLabel, optVal)|default(optLabel) %}
-                <option value="{{ optVal|e('html_attr') }}" {% if optIsSelected %}selected{% endif %}>
+                {% set trans_opt_val = trans_option(optLabel, optValStr)|default(optLabel) %}
+                <option value="{{ optValStr|e('html_attr') }}" {% if optIsSelected %}selected{% endif %}>
                     {{ trans_opt_val|e('html') }}
                 </option>
             {% endfor %}

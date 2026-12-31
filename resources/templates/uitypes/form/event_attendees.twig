@@ -11,13 +11,19 @@
 {% set raw_val = record[field.fieldKey]|default('{}') %}
 {% set att_data = raw_val is iterable
     ? raw_val
-    : (raw_val|default('{}')|json_decode|default({'attendees': [], 'permissions': {}})) %}
-{% set attendees = att_data.attendees|default([]) %}
-{% set perms = att_data.permissions|default({
-    'modify_event': false,
-    'invite_others': true,
-    'see_guest_list': true
-}) %}
+    : ((raw_val|ui_scalar('{}'))|json_decode|default({'attendees': [], 'permissions': {}})) %}
+{% set raw_attendees = (att_data is iterable and att_data.attendees is defined and att_data.attendees is iterable)
+    ? att_data.attendees
+    : [] %}
+{% set attendees = raw_attendees
+    |filter(a => a is iterable and (a.name is defined or a.email is defined))|values %}
+{% set perms = (att_data is iterable and att_data.permissions is defined and att_data.permissions is iterable)
+    ? att_data.permissions
+    : {
+        'modify_event': false,
+        'invite_others': true,
+        'see_guest_list': true
+    } %}
 
 {% if view_mode is defined and view_mode == 'detail' %}
     <div class="d-flex flex-column gap-2 p-1">

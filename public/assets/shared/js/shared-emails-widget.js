@@ -53,7 +53,7 @@
         return Array.from(byEmail.values());
     }
 
-    function buildChipElement(entry, isReadonly, onRemove) {
+    function buildChipElement(entry, isReadonly, onRemove, removeLabel = "Remove person") {
         const chip = document.createElement("span");
         chip.className = "badge bg-info-subtle text-info border border-info-subtle "
             + "d-inline-flex align-items-center gap-1 py-1 px-2 js-shared-email-chip";
@@ -76,8 +76,8 @@
             btn.type = "button";
             btn.className = "btn-close btn-close-sm ms-1 p-0 js-shared-email-remove";
             btn.dataset.email = entry.email;
-            btn.title = "Remove person";
-            btn.setAttribute("aria-label", `Remove person: ${entry.email}`);
+            btn.title = removeLabel;
+            btn.setAttribute("aria-label", `${removeLabel}: ${entry.email}`);
             btn.addEventListener("click", () => onRemove(entry.email));
             chip.appendChild(btn);
         }
@@ -96,6 +96,9 @@
             return;
         }
         const isReadonly = root.dataset.readonly === "1";
+        const initialEmpty = root.querySelector(".js-shared-emails-placeholder")?.textContent?.trim();
+        const emptyText = root.dataset.emptyLabel || initialEmpty || "No external email recipients assigned.";
+        const removeLabel = root.dataset.removeLabel || "Remove person";
         let entries = parseEntries(hidden.value);
 
         const syncState = () => {
@@ -104,12 +107,12 @@
             if (entries.length === 0) {
                 const empty = document.createElement("span");
                 empty.className = "text-secondary small js-shared-emails-placeholder";
-                empty.textContent = "No external email recipients assigned.";
+                empty.textContent = emptyText;
                 chipsBox.appendChild(empty);
                 return;
             }
             for (const entry of entries) {
-                chipsBox.appendChild(buildChipElement(entry, isReadonly, removeByEmail));
+                chipsBox.appendChild(buildChipElement(entry, isReadonly, removeByEmail, removeLabel));
             }
         };
 

@@ -8,6 +8,7 @@ namespace App\Shared\Domain\Validation;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Shared\Domain\Country\IsoCountryCatalog;
 use InvalidArgumentException;
 
 /**
@@ -123,10 +124,8 @@ final readonly class IbanValidator
         if ($countryContext === null || trim($countryContext) === '') {
             return null;
         }
-        if (TaxIdentifierValidator::isPolishCountryContext($countryContext)) {
-            return 'PL';
-        }
-        $candidate = strtoupper(trim($countryContext));
+        $iso = IsoCountryCatalog::normalizeToCode($countryContext);
+        $candidate = $iso !== '' ? $iso : strtoupper(trim($countryContext));
 
         return isset(self::COUNTRY_LENGTHS[$candidate]) ? $candidate : null;
     }

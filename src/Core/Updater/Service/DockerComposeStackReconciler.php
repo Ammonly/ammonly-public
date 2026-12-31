@@ -111,6 +111,7 @@ final readonly class DockerComposeStackReconciler
             "    security_opt:\n      - no-new-privileges:true",
             "    tmpfs:\n      - " . self::APP_TMP_TMPFS . "\n      - /var/run:rw,noexec,nosuid,size=16m",
             "    command:\n      - sh\n      - -c\n      - \"" . $loopCmd . '"',
+            "    healthcheck:\n      disable: true",
             ...$volumeLines,
             ...$envLines,
             ...$networkLines,
@@ -228,6 +229,9 @@ final readonly class DockerComposeStackReconciler
         } elseif (self::isTierRuntimeService($activeSvc)) {
             $svcBlock = self::ensureServiceMaintenanceLockVolume($activeSvc, $svcBlock);
             $svcBlock = self::ensureServiceMaintenanceLockEnv($svcBlock);
+            if (str_starts_with($activeSvc, 'cron_')) {
+                $svcBlock = self::ensureCronHealthcheckDisabled($svcBlock);
+            }
         }
 
         return [...$svcBlock, ...$trailing];
@@ -250,6 +254,19 @@ final readonly class DockerComposeStackReconciler
                 break;
             }
         }
+
+        return $block;
+    }
+
+    /** @param list<string> $block @return list<string> */
+    private static function ensureCronHealthcheckDisabled(array $block): array
+    {
+        if (self::findLineIndex($block, '/^\s{4}healthcheck:\s*(?:#.*)?$/') !== null) {
+            return $block;
+        }
+        $insertAt = self::findLineIndex($block, '/^\s{4}(?:volumes|environment|networks|depends_on):\s*$/')
+            ?? count($block);
+        array_splice($block, $insertAt, 0, ['    healthcheck:', '      disable: true']);
 
         return $block;
     }

@@ -13,6 +13,7 @@ use App\Core\Access\Domain\Model\ModuleAccessLevel;
 use App\Core\Access\Domain\Repository\AccessDefinitionRepositoryInterface;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Service\SystemLevelResolver;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 use InvalidArgumentException;
@@ -20,31 +21,21 @@ use PDO;
 
 /**
  * SQL persistence implementation of AccessDefinitionRepositoryInterface.
- *
- * Manages named access definitions and module-level permission assignments with atomic upserts.
- *
- * @package App\Core\Access\Infrastructure\Repository
  */
 final readonly class SqlAccessDefinitionRepository implements AccessDefinitionRepositoryInterface
 {
     private const string ACCESS_COLUMNS = '`id`, `name`, `code`, `description`, `status`, `special_access`, '
-        . '`created_at`, `updated_at`, `created_by`, `owner`, `owner_type`, `co_owners`';
+        . '`created_at`, `updated_at`, `created_by`, `owner`, `owner_type`';
 
     private int $tierId;
     private string $tableAccess;
+    private string $rawTableCoOwners;
+    private string $tableCoOwners;
     private string $tableModules;
     private string $tableRules;
 
-    /**
-     * SqlAccessDefinitionRepository constructor.
-     *
-     * @param PDO         $pdo         Active PDO database connection.
-     * @param string|null $tablePrefix Optional explicit database prefix.
-     */
-    public function __construct(
-        private PDO $pdo,
-        ?string $tablePrefix = null
-    ) {
+    public function __construct(private PDO $pdo, ?string $tablePrefix = null)
+    {
         $resolved = $tablePrefix ?? (new SystemLevelResolver())->resolvePrefix('');
         $tier = AppTier::tryFromPrefix($resolved);
         if ($tier === null || $tier->prefix() !== $resolved) {
@@ -53,6 +44,8 @@ final readonly class SqlAccessDefinitionRepository implements AccessDefinitionRe
         $this->tierId = $tier->tierId();
         $prefix = $tier->prefix();
         $this->tableAccess = SqlIdentifierValidator::quote($prefix . 'mod_access_records');
+        $this->rawTableCoOwners = $prefix . 'mod_access_records_co_owners';
+        $this->tableCoOwners = SqlIdentifierValidator::quote($this->rawTableCoOwners);
         $this->tableModules = SqlIdentifierValidator::quote($prefix . 'core_access_modules');
         $this->tableRules = SqlIdentifierValidator::quote($prefix . 'core_access_rules');
     }
@@ -67,8 +60,15 @@ final readonly class SqlAccessDefinitionRepository implements AccessDefinitionRe
             return [];
         }
 
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if ($rows === []) {
+            return [];
+        }
+        $coOwnerMap = $this->loadCoOwnersBatch(array_map(static fn(array $r): int => (int) $r['id'], $rows));
         $list = [];
-        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        foreach ($rows as $row) {
+            $id = (int) $row['id'];
+            $row['co_owners'] = $coOwnerMap[$id] ?? null;
             $list[] = $this->hydrateRow($row);
         }
 
@@ -83,8 +83,13 @@ final readonly class SqlAccessDefinitionRepository implements AccessDefinitionRe
         );
         $stmt->execute([':id' => $id]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
+            return null;
+        }
+        $coOwnerMap = $this->loadCoOwnersBatch([(int) $row['id']]);
+        $row['co_owners'] = $coOwnerMap[(int) $row['id']] ?? null;
 
-        return is_array($row) ? $this->hydrateRow($row) : null;
+        return $this->hydrateRow($row);
     }
 
     public function create(array $data, int $createdBy = 1): AccessEntity
@@ -110,8 +115,8 @@ final readonly class SqlAccessDefinitionRepository implements AccessDefinitionRe
         $stmt = $this->pdo->prepare(
             "INSERT INTO {$this->tableAccess} "
             . '(`name`, `code`, `description`, `status`, `special_access`, '
-            . '`created_by`, `owner`, `owner_type`, `co_owners`) '
-            . 'VALUES (:name, :code, :description, :status, 1, :created_by, :owner, :owner_type, :co_owners)'
+            . '`created_by`, `owner`, `owner_type`) '
+            . 'VALUES (:name, :code, :description, :status, 1, :created_by, :owner, :owner_type)'
         );
         $stmt->execute([
             ':name'        => $name,
@@ -121,21 +126,13 @@ final readonly class SqlAccessDefinitionRepository implements AccessDefinitionRe
             ':created_by'  => $createdBy,
             ':owner'       => $owner,
             ':owner_type'  => $ownerType,
-            ':co_owners'   => $coOwners,
         ]);
 
         $newId = (int) $this->pdo->lastInsertId();
 
         return new AccessEntity(
-            id:          $newId,
-            name:        $name,
-            code:        $code,
-            description: $description,
-            status:      $status,
-            createdBy:   $createdBy,
-            owner:       $owner,
-            ownerType:   $ownerType,
-            coOwners:    $coOwners,
+            id: $newId, name: $name, code: $code, description: $description, status: $status,
+            createdBy: $createdBy, owner: $owner, ownerType: $ownerType, coOwners: $coOwners,
         );
     }
 
@@ -171,17 +168,10 @@ final readonly class SqlAccessDefinitionRepository implements AccessDefinitionRe
         ]);
 
         return new AccessEntity(
-            id:            $id,
-            name:          $name,
-            code:          $code,
-            description:   $description,
-            status:        $status,
-            specialAccess: $existing->specialAccess,
-            createdAt:     $existing->createdAt,
-            createdBy:     $existing->createdBy,
-            owner:         $existing->owner,
-            ownerType:     $existing->ownerType,
-            coOwners:      $existing->coOwners,
+            id: $id, name: $name, code: $code, description: $description, status: $status,
+            specialAccess: $existing->specialAccess, createdAt: $existing->createdAt,
+            createdBy: $existing->createdBy, owner: $existing->owner,
+            ownerType: $existing->ownerType, coOwners: $existing->coOwners,
         );
     }
 
@@ -292,6 +282,55 @@ final readonly class SqlAccessDefinitionRepository implements AccessDefinitionRe
 
         $delRules = $this->pdo->prepare("DELETE FROM {$this->tableRules} WHERE `access_id` = :aid");
         $delRules->execute([':aid' => $accessId]);
+
+        if (SqlTableSchemaHelper::tableExists($this->pdo, $this->rawTableCoOwners)) {
+            $delCo = $this->pdo->prepare("DELETE FROM {$this->tableCoOwners} WHERE `record_id` = :aid");
+            $delCo->execute([':aid' => $accessId]);
+        }
+    }
+
+    /**
+     * @param list<int> $ids
+     * @return array<int, string>
+     */
+    private function loadCoOwnersBatch(array $ids): array
+    {
+        $cleanIds = array_values(array_unique(array_filter($ids, static fn(int $id): bool => $id > 0)));
+        if ($cleanIds === [] || !SqlTableSchemaHelper::tableExists($this->pdo, $this->rawTableCoOwners)) {
+            return [];
+        }
+        $placeholders = implode(', ', array_fill(0, count($cleanIds), '?'));
+        $stmt = $this->pdo->prepare(
+            "SELECT `record_id`, `owner_type`, `user_id`, `structure_id` FROM {$this->tableCoOwners} "
+            . "WHERE `record_id` IN ({$placeholders}) ORDER BY `id` ASC"
+        );
+        $stmt->execute($cleanIds);
+        $grouped = [];
+        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            $rid = (int) $row['record_id'];
+            $tok = $this->formatCoOwnerRowToken($row);
+            if ($tok !== '') {
+                $grouped[$rid][] = $tok;
+            }
+        }
+        $serialized = [];
+        foreach ($grouped as $rid => $tokens) {
+            $serialized[$rid] = implode(',', array_values(array_unique($tokens)));
+        }
+
+        return $serialized;
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private function formatCoOwnerRowToken(array $row): string
+    {
+        if (($row['owner_type'] ?? 'user') === 'structure' && isset($row['structure_id'])) {
+            return 'struct_' . (int) $row['structure_id'];
+        }
+
+        return isset($row['user_id']) ? (string) (int) $row['user_id'] : '';
     }
 
     /**
@@ -316,12 +355,7 @@ final readonly class SqlAccessDefinitionRepository implements AccessDefinitionRe
         return $trimmed !== '' ? $trimmed : null;
     }
 
-    /**
-     * Hydrates associative row into AccessEntity domain model.
-     *
-     * @param array<string, mixed> $row Database row.
-     * @return AccessEntity Domain entity.
-     */
+    /** @param array<string, mixed> $row */
     private function hydrateRow(array $row): AccessEntity
     {
         return new AccessEntity(

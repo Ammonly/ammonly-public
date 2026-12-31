@@ -4,13 +4,13 @@
   @file resources/templates/uitypes/form/relation_1m.twig
   @description Dedicated 1:M entity relation input control with autocomplete and modal picker.
 #}
-{% set current_val = record[field.fieldKey]|default(field.defaultValue) %}
+{% set current_val = (record[field.fieldKey]|default(field.defaultValue))|ui_scalar %}
 {% set is_unlinked_relation = record[field.fieldKey ~ '_unlinked']|default(false) %}
-{% set current_label = record[field.fieldKey ~ '_label']|default('') %}
+{% set current_label = (record[field.fieldKey ~ '_label']|default(''))|ui_scalar %}
 {% if not current_label and current_val and not is_unlinked_relation %}
     {% set current_label = '#' ~ current_val %}
 {% endif %}
-{% set current_record_id = record.id|default(record_id|default('')) %}
+{% set current_record_id = (record.id|default(record_id|default('')))|ui_scalar %}
 
 {% if view_mode is defined and view_mode == 'detail' %}
     <div class="form-control form-control-sm d-flex align-items-center justify-content-between flex-grow-1">

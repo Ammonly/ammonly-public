@@ -29,7 +29,7 @@ use PDO;
 final class TemplateLineItemsEnricher implements ResettableCacheInterface
 {
     private const array INVENTORY_COLUMNS = [
-        'id', 'record_id', 'group_name', 'item_type', 'item_name', 'unit',
+        'id', 'record_id', 'item_id', 'sku', 'group_name', 'item_type', 'item_name', 'unit',
         'quantity', 'unit_price', 'net_amount', 'discount_percent', 'discount_amount',
         'price_after_discount', 'purchase_cost', 'margin_percent', 'margin_amount',
         'tax_percent', 'tax_amount', 'gross_amount', 'comment', 'sort_order',

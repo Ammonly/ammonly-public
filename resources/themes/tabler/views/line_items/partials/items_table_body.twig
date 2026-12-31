@@ -23,38 +23,40 @@
                 </th>
                 <th class="w-8 text-end">{{ 'Qty'|trans('line_items')|default('Qty') }}</th>
                 <th class="w-5 text-center">{{ 'Unit'|trans('line_items')|default('Unit') }}</th>
-                {% if show_currencies and currency_mode == 'individual' %}
-                    <th class="w-6 text-center">{{ 'Currency'|trans('line_items')|default('Currency') }}</th>
-                {% endif %}
-                {% if show_margins|flag(true) %}
-                    <th class="w-8 text-end">{{ 'Purchase'|trans('line_items')|default('Purchase') }}</th>
-                {% endif %}
-                <th class="w-10 text-end">{{ 'Unit Price'|trans('line_items')|default('Unit Price') }}</th>
-                {% if show_discounts %}
-                    <th class="line-items-col-discount text-end">
-                        {{ 'Discount'|trans('line_items')|default('Discount') }}
-                    </th>
-                    <th class="w-8 text-end text-nowrap"
-                        title="{{ 'Price after discount'|trans('line_items')|default('Price after discount') }}">
-                        {{ 'After Disc.'|trans('line_items')|default('After Disc.') }}
-                    </th>
-                {% endif %}
-                {% if show_margins|flag(true) %}
-                    <th class="w-4 text-end text-nowrap"
-                        title="{{ 'Margin (%)'|trans('line_items')|default('Margin (%)') }}"
-                        data-bs-toggle="tooltip">
-                        {{ 'M (%)'|trans('line_items')|default('M (%)') }}
-                    </th>
-                    <th class="w-5 text-end text-nowrap"
-                        title="{{ 'Margin'|trans('line_items')|default('Margin') }}"
-                        data-bs-toggle="tooltip">
-                        {{ 'M'|trans('line_items')|default('M') }}
-                    </th>
-                {% endif %}
-                <th class="w-10 text-end">{{ 'Net'|trans('line_items')|default('Net') }}</th>
-                {% if show_taxes %}
-                    <th class="w-8 text-end">{{ 'Tax'|trans('line_items')|default('Tax') }}</th>
-                    <th class="w-10 text-end">{{ 'Gross'|trans('line_items')|default('Gross') }}</th>
+                {% if not is_quantitative|default(false) %}
+                    {% if show_currencies and currency_mode == 'individual' %}
+                        <th class="w-6 text-center">{{ 'Currency'|trans('line_items')|default('Currency') }}</th>
+                    {% endif %}
+                    {% if show_margins|flag(true) %}
+                        <th class="w-8 text-end">{{ 'Purchase'|trans('line_items')|default('Purchase') }}</th>
+                    {% endif %}
+                    <th class="w-10 text-end">{{ 'Unit Price'|trans('line_items')|default('Unit Price') }}</th>
+                    {% if show_discounts %}
+                        <th class="line-items-col-discount text-end">
+                            {{ 'Discount'|trans('line_items')|default('Discount') }}
+                        </th>
+                        <th class="w-8 text-end text-nowrap"
+                            title="{{ 'Price after discount'|trans('line_items')|default('Price after discount') }}">
+                            {{ 'After Disc.'|trans('line_items')|default('After Disc.') }}
+                        </th>
+                    {% endif %}
+                    {% if show_margins|flag(true) %}
+                        <th class="w-4 text-end text-nowrap"
+                            title="{{ 'Margin (%)'|trans('line_items')|default('Margin (%)') }}"
+                            data-bs-toggle="tooltip">
+                            {{ 'M (%)'|trans('line_items')|default('M (%)') }}
+                        </th>
+                        <th class="w-5 text-end text-nowrap"
+                            title="{{ 'Margin'|trans('line_items')|default('Margin') }}"
+                            data-bs-toggle="tooltip">
+                            {{ 'M'|trans('line_items')|default('M') }}
+                        </th>
+                    {% endif %}
+                    <th class="w-10 text-end">{{ 'Net'|trans('line_items')|default('Net') }}</th>
+                    {% if show_taxes %}
+                        <th class="w-8 text-end">{{ 'Tax'|trans('line_items')|default('Tax') }}</th>
+                        <th class="w-10 text-end">{{ 'Gross'|trans('line_items')|default('Gross') }}</th>
+                    {% endif %}
                 {% endif %}
                 {% for cf in custom_inv_fields|default([]) %}
                     <th class="w-8 text-start">{{ cf.label|trans('line_items')|default(cf.label) }}</th>
@@ -73,18 +75,23 @@
                         ' ': '-', '/': '-', '\\': '-', '"': '', "'": '', '.': '-', '#': '', '[': '', ']': ''
                     }) %}
                     {% set group_count = 0 %}
+                    {% set group_qty = 0 %}
                     {% set group_net = 0 %}
                     {% set group_gross = 0 %}
                     {% for gi in items %}
                         {% if gi.group_name|default('')|trim == item_group %}
                             {% set group_count = group_count + 1 %}
+                            {% set group_qty = group_qty + (gi.quantity|default(0)) %}
                             {% set group_net = group_net + (gi.net_amount|default(0)) %}
                             {% set group_gross = group_gross + (gi.gross_amount|default(0)) %}
                         {% endif %}
                     {% endfor %}
 
                     {# Collapsible Group Section Header Bar #}
-                    <tr class="line-items-group-header-row" data-group-target="{{ group_slug|e('html_attr') }}">
+                    {% set calc_swap_target = form_region_target|default('#line-items-form-region-' ~ record_id) %}
+                    <tr class="line-items-group-header-row"
+                        data-group-name="{{ item_group|e('html_attr') }}"
+                        data-group-target="{{ group_slug|e('html_attr') }}">
                         <td colspan="{{ table_columns_count }}" class="border-top border-bottom">
                             <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
                                 <div class="d-flex align-items-center gap-1">
@@ -100,21 +107,25 @@
                                     </button>
                                     <span class="line-items-group-accent me-1"></span>
                                     <i class="bi bi-folder2 text-primary fs-5" aria-hidden="true"></i>
-                                    <span class="fw-bold fs-6 text-body ms-1">{{ item_group }}</span>
+                                    <span class="fw-bold fs-6 text-body ms-1 js-group-title">{{ item_group }}</span>
                                     <span class="badge bg-secondary-subtle text-secondary-emphasis rounded-pill small
-                                                 me-2">
+                                                 me-2 js-group-count-badge">
                                         {{ group_count }}
                                     </span>
                                     <div class="btn-list d-inline-flex align-items-center gap-1">
                                         {% if has_products_module|flag(true) %}
                                             <button type="button"
                                                     class="btn-line-items-group-add"
+                                                    data-quick-add-type="product"
+                                                    data-target-group="{{ item_group|e('html_attr') }}"
+                                                    {% if not is_quantitative|default(false) %}
                                                     hx-post="{{ calc_url }}"
-                                                    hx-target="{{ target_container }}"
+                                                    hx-target="{{ calc_swap_target }}"
                                                     hx-swap="innerHTML"
                                                     hx-vals='{{ {
                                                         "add_to_group": item_group, "add_product": 1
                                                     }|json_encode(15)|e('html_attr') }}'
+                                                    {% endif %}
                                                     title="{{ 'Add product to group'|trans('line_items')
                                                         |default('Add product to group') }}"
                                                     aria-label="{{ 'Add product to group'|trans('line_items')
@@ -126,12 +137,16 @@
                                         {% if has_services_module|flag(true) %}
                                             <button type="button"
                                                     class="btn-line-items-group-add"
+                                                    data-quick-add-type="service"
+                                                    data-target-group="{{ item_group|e('html_attr') }}"
+                                                    {% if not is_quantitative|default(false) %}
                                                     hx-post="{{ calc_url }}"
-                                                    hx-target="{{ target_container }}"
+                                                    hx-target="{{ calc_swap_target }}"
                                                     hx-swap="innerHTML"
                                                     hx-vals='{{ {
                                                         "add_to_group": item_group, "add_service": 1
                                                     }|json_encode(15)|e('html_attr') }}'
+                                                    {% endif %}
                                                     title="{{ 'Add service to group'|trans('line_items')
                                                         |default('Add service to group') }}"
                                                     aria-label="{{ 'Add service to group'|trans('line_items')
@@ -143,12 +158,16 @@
                                         {% if has_digitals_module|flag(true) %}
                                             <button type="button"
                                                     class="btn-line-items-group-add"
+                                                    data-quick-add-type="digital"
+                                                    data-target-group="{{ item_group|e('html_attr') }}"
+                                                    {% if not is_quantitative|default(false) %}
                                                     hx-post="{{ calc_url }}"
-                                                    hx-target="{{ target_container }}"
+                                                    hx-target="{{ calc_swap_target }}"
                                                     hx-swap="innerHTML"
                                                     hx-vals='{{ {
                                                         "add_to_group": item_group, "add_digital": 1
                                                     }|json_encode(15)|e('html_attr') }}'
+                                                    {% endif %}
                                                     title="{{ 'Add digital item to group'|trans('line_items')
                                                         |default('Add digital item to group') }}"
                                                     aria-label="{{ 'Add digital item to group'|trans('line_items')
@@ -163,14 +182,20 @@
                                 <div class="d-flex align-items-center gap-3">
                                     <div class="text-secondary small font-monospace d-none d-md-inline-block">
                                         <span>{{ 'Total'|trans('line_items') }}:</span>
-                                        <strong class="text-body ms-1">
-                                            {{ group_net|user_number(2) }} {{ current_curr_symbol }}
-                                        </strong>
-                                        {% if show_taxes %}
-                                            <span class="ms-1 text-body-secondary small">
-                                                ({{ group_gross|user_number(2) }}
-                                                {{ 'gross'|trans('line_items')|default('gross') }})
-                                            </span>
+                                        {% if is_quantitative|default(false) %}
+                                            <strong class="text-body ms-1 js-group-total-qty">
+                                                {{ group_qty|user_number(2) }}
+                                            </strong>
+                                        {% else %}
+                                            <strong class="text-body ms-1">
+                                                {{ group_net|user_number(2) }} {{ current_curr_symbol }}
+                                            </strong>
+                                            {% if show_taxes %}
+                                                <span class="ms-1 text-body-secondary small">
+                                                    ({{ group_gross|user_number(2) }}
+                                                    {{ 'gross'|trans('line_items')|default('gross') }})
+                                                </span>
+                                            {% endif %}
                                         {% endif %}
                                     </div>
                                 </div>
@@ -188,17 +213,23 @@
             {% endfor %}
         </tbody>
         <tfoot class="line-items-table-foot fw-bold font-monospace small">
+            {% set calc_swap_target = form_region_target|default('#line-items-form-region-' ~ record_id) %}
             <tr>
-                {% set summary_colspan = (show_currencies and currency_mode == 'individual') ? 5 : 4 %}
+                {% set summary_colspan = is_quantitative|default(false)
+                    ? 2
+                    : ((show_currencies and currency_mode == 'individual') ? 5 : 4) %}
                 <td colspan="{{ summary_colspan }}" class="align-middle py-1 px-2 font-sans">
                     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
                         <div class="d-inline-flex align-items-center gap-1">
                             <button type="button"
                                     class="btn btn-outline-primary btn-line-items-foot-add"
+                                    data-quick-add-group="1"
+                                    {% if not is_quantitative|default(false) %}
                                     hx-post="{{ calc_url }}"
-                                    hx-target="{{ target_container }}"
+                                    hx-target="{{ calc_swap_target }}"
                                     hx-swap="innerHTML"
                                     hx-vals='{"add_group": 1}'
+                                    {% endif %}
                                     title="{{ 'Add group'|trans('line_items')|default('Add group') }}">
                                 <i class="bi bi-folder-plus me-1"></i>
                                 <span>{{ 'Add group'|trans('line_items')|default('Add group') }}</span>
@@ -206,10 +237,13 @@
                             {% if has_products_module|flag(true) %}
                                 <button type="button"
                                         class="btn-line-items-group-add"
+                                        data-quick-add-type="product"
+                                        {% if not is_quantitative|default(false) %}
                                         hx-post="{{ calc_url }}"
-                                        hx-target="{{ target_container }}"
+                                        hx-target="{{ calc_swap_target }}"
                                         hx-swap="innerHTML"
                                         hx-vals='{"add_product": 1}'
+                                        {% endif %}
                                         title="{{ 'Product'|trans('line_items')|default('Product') }}">
                                     <span class="plus-sign" aria-hidden="true">+</span>
                                     <span>{{ 'Product'|trans('line_items')|default('Product') }}</span>
@@ -218,10 +252,13 @@
                             {% if has_services_module|flag(true) %}
                                 <button type="button"
                                         class="btn-line-items-group-add"
+                                        data-quick-add-type="service"
+                                        {% if not is_quantitative|default(false) %}
                                         hx-post="{{ calc_url }}"
-                                        hx-target="{{ target_container }}"
+                                        hx-target="{{ calc_swap_target }}"
                                         hx-swap="innerHTML"
                                         hx-vals='{"add_service": 1}'
+                                        {% endif %}
                                         title="{{ 'Service'|trans('line_items')|default('Service') }}">
                                     <span class="plus-sign" aria-hidden="true">+</span>
                                     <span>{{ 'Service'|trans('line_items')|default('Service') }}</span>
@@ -230,10 +267,13 @@
                             {% if has_digitals_module|flag(true) %}
                                 <button type="button"
                                         class="btn-line-items-group-add"
+                                        data-quick-add-type="digital"
+                                        {% if not is_quantitative|default(false) %}
                                         hx-post="{{ calc_url }}"
-                                        hx-target="{{ target_container }}"
+                                        hx-target="{{ calc_swap_target }}"
                                         hx-swap="innerHTML"
                                         hx-vals='{"add_digital": 1}'
+                                        {% endif %}
                                         title="{{ 'Digital'|trans('line_items')|default('Digital') }}">
                                     <span class="plus-sign" aria-hidden="true">+</span>
                                     <span>{{ 'Digital'|trans('line_items')|default('Digital') }}</span>
@@ -245,26 +285,33 @@
                         </span>
                     </div>
                 </td>
-                {% if show_margins|flag(true) %}
-                    <td class="text-end">{{ summary.total_purchase|user_number(2) }}</td>
-                {% endif %}
-                <td></td>
-                {% if show_discounts %}
-                    <td class="text-end text-danger">
-                        {{ summary.total_discount|user_number(2) }}
+                {% if is_quantitative|default(false) %}
+                    <td class="text-end fw-bold text-primary js-quantitative-total-qty">
+                        {{ total_quantity|default(0)|user_number(2) }}
                     </td>
                     <td></td>
-                {% endif %}
-                {% if show_margins|flag(true) %}
-                    <td class="text-end">{{ summary.total_margin_percent|user_number(0) }} %</td>
-                    <td class="text-end">{{ summary.total_margin_amount|user_number(2) }}</td>
-                {% endif %}
-                <td class="text-end fw-bold">{{ summary.total_after_discount|user_number(2) }}</td>
-                {% if show_taxes %}
-                    <td class="text-end">{{ summary.total_tax|user_number(2) }}</td>
-                    <td class="text-end text-primary fw-bold">
-                        {{ summary.total_gross|user_number(2) }}
-                    </td>
+                {% else %}
+                    {% if show_margins|flag(true) %}
+                        <td class="text-end">{{ summary.total_purchase|user_number(2) }}</td>
+                    {% endif %}
+                    <td></td>
+                    {% if show_discounts %}
+                        <td class="text-end text-danger">
+                            {{ summary.total_discount|user_number(2) }}
+                        </td>
+                        <td></td>
+                    {% endif %}
+                    {% if show_margins|flag(true) %}
+                        <td class="text-end">{{ summary.total_margin_percent|user_number(0) }} %</td>
+                        <td class="text-end">{{ summary.total_margin_amount|user_number(2) }}</td>
+                    {% endif %}
+                    <td class="text-end fw-bold">{{ summary.total_after_discount|user_number(2) }}</td>
+                    {% if show_taxes %}
+                        <td class="text-end">{{ summary.total_tax|user_number(2) }}</td>
+                        <td class="text-end text-primary fw-bold">
+                            {{ summary.total_gross|user_number(2) }}
+                        </td>
+                    {% endif %}
                 {% endif %}
                 {% for cf in custom_inv_fields|default([]) %}
                     <td></td>

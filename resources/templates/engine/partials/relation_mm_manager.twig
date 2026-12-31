@@ -9,6 +9,8 @@
   @var string target_module_name Target module machine name.
   @var string tab_label          Relation tab title.
 #}
+{% do use_plugin_script('/assets/engine/relations/relation-mm-picker.js') %}
+{% do use_plugin_script('/assets/engine/relations/relation-mm.js') %}
 <section class="card shadow-sm h-100 border-secondary-subtle border-top-0 rounded-top-0 d-flex flex-column"
          id="relation-mm-card-{{ target_module_name|e('html_attr') }}"
          data-source-module="{{ module_name|e('html_attr') }}"

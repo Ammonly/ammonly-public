@@ -20,6 +20,12 @@ return [
     'caps_lock_on' => 'Caps Lock is on',
     'close' => 'Close',
     'confirm_new_password' => 'Confirm new password',
+    'csrf_forbidden_badge' => '403 Forbidden',
+    'csrf_session_expired_body' =>
+        'Your session expired while this page was open, or the submitted security token is no longer valid. '
+        . 'Return to the previous page to reload the form and try again.',
+    'csrf_session_expired_cta' => 'Return and reload',
+    'csrf_session_expired_title' => 'Session expired or invalid security token',
     'device_desktop' => 'Desktop',
     'device_mobile' => 'Mobile',
     'device_mode' => 'Target workspace layout',

@@ -69,7 +69,7 @@ final readonly class Relation360GroupClassifier
                 continue;
             }
             $pool = is_array($enriched['all_items'] ?? null) ? $enriched['all_items'] : ($enriched['items'] ?? []);
-            $enriched['paged_items'] = $pool;
+            $enriched['paged_items'] = array_slice($pool, 0, max(10, $defaultLimit));
             $enriched['items'] = array_slice($pool, 0, $defaultLimit);
             $enriched['page_limit'] = $defaultLimit;
             $enriched['allowed_limits'] = $allowedLimits;
@@ -116,7 +116,8 @@ final readonly class Relation360GroupClassifier
             $enriched['items'] = array_slice($rawItems, 0, 5);
             $blocks[] = $enriched;
         }
-        $this->sortPinnedCards($blocks, $pinnedOrder, $highlightedRels);
+        $prioritizeNonEmpty = empty($effectiveConfig['has_explicit_pinned']);
+        $this->sortPinnedCards($blocks, $pinnedOrder, $highlightedRels, $prioritizeNonEmpty);
 
         return $blocks;
     }
@@ -211,24 +212,74 @@ final readonly class Relation360GroupClassifier
      * @param list<string>               $pinnedTargets
      * @param list<string>               $highlightedRels
      */
-    private function sortPinnedCards(array &$pinnedCards, array $pinnedTargets, array $highlightedRels = []): void
-    {
-        usort($pinnedCards, static function (array $a, array $b) use ($pinnedTargets, $highlightedRels): int {
-            $modA = (string) ($a['target_module'] ?? '');
-            $modB = (string) ($b['target_module'] ?? '');
-            $posA = array_search($modA, $pinnedTargets, true);
-            $posB = array_search($modB, $pinnedTargets, true);
-            if (is_int($posA) && is_int($posB)) {
-                return $posA <=> $posB;
-            }
-            $hlA = in_array($modA, $highlightedRels, true) ? 0 : 1;
-            $hlB = in_array($modB, $highlightedRels, true) ? 0 : 1;
-            if ($hlA !== $hlB) {
-                return $hlA <=> $hlB;
-            }
+    private function sortPinnedCards(
+        array &$pinnedCards,
+        array $pinnedTargets,
+        array $highlightedRels = [],
+        bool $prioritizeNonEmpty = false,
+    ): void {
+        usort(
+            $pinnedCards,
+            fn(array $a, array $b): int => $this->compareRelationBlocks(
+                $a, $b, $pinnedTargets, $highlightedRels, $prioritizeNonEmpty
+            )
+        );
+    }
 
-            return (is_int($posA) ? $posA : 999) <=> (is_int($posB) ? $posB : 999);
-        });
+    /**
+     * @param array<string, mixed> $a
+     * @param array<string, mixed> $b
+     * @param list<string>         $pinnedTargets
+     * @param list<string>         $highlightedRels
+     */
+    private function compareRelationBlocks(
+        array $a,
+        array $b,
+        array $pinnedTargets,
+        array $highlightedRels,
+        bool $prioritizeNonEmpty,
+    ): int {
+        $nonEmptyDiff = $prioritizeNonEmpty ? $this->compareNonEmptyPriority($a, $b) : 0;
+        if ($nonEmptyDiff !== 0) {
+            return $nonEmptyDiff;
+        }
+        $modA = (string) ($a['target_module'] ?? '');
+        $modB = (string) ($b['target_module'] ?? '');
+        $rankA = $this->resolvePinnedRank($modA, $pinnedTargets);
+        $rankB = $this->resolvePinnedRank($modB, $pinnedTargets);
+        if ($rankA < 999 && $rankB < 999) {
+            return $rankA <=> $rankB;
+        }
+        $hlDiff = $this->resolveHighlightRank($modA, $highlightedRels)
+            <=> $this->resolveHighlightRank($modB, $highlightedRels);
+
+        return $hlDiff !== 0 ? $hlDiff : ($rankA <=> $rankB);
+    }
+
+    /**
+     * @param array<string, mixed> $a
+     * @param array<string, mixed> $b
+     */
+    private function compareNonEmptyPriority(array $a, array $b): int
+    {
+        $rankA = ((int) ($a['total_count'] ?? 0) > 0) ? 0 : 1;
+        $rankB = ((int) ($b['total_count'] ?? 0) > 0) ? 0 : 1;
+
+        return $rankA <=> $rankB;
+    }
+
+    /** @param list<string> $pinnedTargets */
+    private function resolvePinnedRank(string $moduleName, array $pinnedTargets): int
+    {
+        $pos = array_search($moduleName, $pinnedTargets, true);
+
+        return is_int($pos) ? $pos : 999;
+    }
+
+    /** @param list<string> $highlightedRels */
+    private function resolveHighlightRank(string $moduleName, array $highlightedRels): int
+    {
+        return in_array($moduleName, $highlightedRels, true) ? 0 : 1;
     }
 
     private function isExcludedFromPortfolio(string $targetMod): bool

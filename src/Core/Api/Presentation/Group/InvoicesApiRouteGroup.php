@@ -36,6 +36,8 @@ final readonly class InvoicesApiRouteGroup
     private const string ROUTE_COST_VIS = '/api/v1/cost-invoices/{id}/visualization';
     private const string ROUTE_COST_IMPORT = '/api/v1/cost-invoices/import';
     private const string ROUTE_COST_SUPPLIER = '/api/v1/cost-invoices/{id}/create-supplier';
+    private const string ROUTE_COST_ALLOC_LIST = '/api/v1/cost-invoices/{id}/allocatable-orders';
+    private const string ROUTE_COST_ALLOC_SAVE = '/api/v1/cost-invoices/{id}/allocate-orders';
     private const string ROUTE_PAY_ALLOC = '/api/v1/invoice-payments/{id}/allocate';
     private const string ROUTE_PAY_DOCS = '/api/v1/invoice-payments/{id}/settleable-documents';
     private const string ROUTE_KSEF_READY = '/api/v1/ksef/readiness';
@@ -76,15 +78,20 @@ final readonly class InvoicesApiRouteGroup
         ServerRequestInterface $req,
         ?CostInvoiceImportApiController $costImport,
     ): ?ResponseInterface {
-        if ($costImport === null || strtoupper($req->getMethod()) !== 'POST') {
+        if ($costImport === null) {
             return null;
         }
+        $method = strtoupper($req->getMethod());
         $m = [];
 
         return match (true) {
-            $path === self::ROUTE_COST_IMPORT => $costImport->importBatch($req),
-            preg_match('#^/api/v1/cost-invoices/(\d+)/create-supplier$#', $path, $m) === 1
+            $method === 'POST' && $path === self::ROUTE_COST_IMPORT => $costImport->importBatch($req),
+            $method === 'POST' && preg_match('#^/api/v1/cost-invoices/(\d+)/create-supplier$#', $path, $m) === 1
                 => $costImport->createSupplier($req->withAttribute('id', (int) $m[1])),
+            $method === 'GET' && preg_match('#^/api/v1/cost-invoices/(\d+)/allocatable-orders$#', $path, $m) === 1
+                => $costImport->listAllocatableOrders($req->withAttribute('id', (int) $m[1])),
+            $method === 'POST' && preg_match('#^/api/v1/cost-invoices/(\d+)/allocate-orders$#', $path, $m) === 1
+                => $costImport->allocateOrders($req->withAttribute('id', (int) $m[1])),
             default => null,
         };
     }
@@ -180,6 +187,8 @@ final readonly class InvoicesApiRouteGroup
             self::ROUTE_COST_VIS,
             self::ROUTE_COST_IMPORT,
             self::ROUTE_COST_SUPPLIER,
+            self::ROUTE_COST_ALLOC_LIST,
+            self::ROUTE_COST_ALLOC_SAVE,
             self::ROUTE_PAY_ALLOC,
             self::ROUTE_PAY_DOCS,
             self::ROUTE_KSEF_READY,

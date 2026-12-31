@@ -20,6 +20,10 @@ return [
     'tier' => 'workspace',
     'pack' => 'Catalog',
     'allowed_profiles' => ['workspace'],
+    'assets' => [
+        'supports_purchase_order_reorder' => true,
+        'grid_scripts' => ['/assets/engine/logistics/catalog-reorder-modal.js'],
+    ],
     'menu' => [
         'parent' => 'catalog',
         'parent_label' => 'Products & Services',

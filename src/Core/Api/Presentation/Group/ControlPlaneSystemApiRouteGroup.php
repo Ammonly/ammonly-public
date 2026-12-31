@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Domain\Model\ApiKey;
 use App\Core\Api\Domain\Model\ApiPlane;
+use App\Core\Asr\Presentation\Api\TinyAsrPackAndSyncApiController;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Sync\Presentation\Api\SystemSyncOutboxInboxApiController;
@@ -38,9 +39,11 @@ final readonly class ControlPlaneSystemApiRouteGroup
     private const string PATH_SYNC_MAIL_SERVERS = '/api/v1/system/mail-servers/sync';
     private const string PATH_SYNC_NEWSLETTER = '/api/v1/system/sync/newsletter';
     private const string PATH_SYNC_COMMERCE = '/api/v1/system/sync/commerce';
+    private const string PATH_SYNC_VIEW_DEFAULTS = '/api/v1/system/sync/view-defaults';
     private const string PATH_VAULT_QUERY = '/api/v1/system/vault/query';
     private const string PATH_VAULT_VERIFY_GRANT = '/api/v1/system/vault/verify-grant';
     private const string PATH_VAULT_PUBLIC_FAQ = '/api/v1/system/vault/public-faq';
+    private const string PATH_ASR_SYNC_PACK = '/api/v1/system/asr/sync-pack';
 
     public function __construct(
         private ResponseFactoryInterface $factory,
@@ -50,6 +53,7 @@ final readonly class ControlPlaneSystemApiRouteGroup
         private ?SystemUpdatesApiRouteGroup $updatesRouteGroup = null,
         private ?PermissionGuard $permissionGuard = null,
         private ?SystemVaultApiController $systemVaultApi = null,
+        private ?TinyAsrPackAndSyncApiController $tinyAsrSyncApi = null,
     ) {
     }
 
@@ -63,6 +67,7 @@ final readonly class ControlPlaneSystemApiRouteGroup
         return $this->updatesRouteGroup?->route($path, $req, $ctx)
             ?? $this->routeSyncOutboxInbox($path, $method, $req)
             ?? $this->routeSystemVault($path, $method, $req)
+            ?? $this->routeTinyAsrSync($path, $method, $req)
             ?? $this->routeInspectorEndpoints($path, $method, $req, $ctx);
     }
 
@@ -78,6 +83,7 @@ final readonly class ControlPlaneSystemApiRouteGroup
             self::PATH_SYNC_MAIL_SERVERS,
             self::PATH_SYNC_NEWSLETTER,
             self::PATH_SYNC_COMMERCE,
+            self::PATH_SYNC_VIEW_DEFAULTS,
         ];
         if ($this->syncOutboxInboxApi === null || !in_array($path, $syncPaths, true)) {
             return null;
@@ -107,6 +113,8 @@ final readonly class ControlPlaneSystemApiRouteGroup
                 => $this->syncOutboxInboxApi->pullCommerce($req),
             $path === self::PATH_SYNC_COMMERCE && $method === 'PUT'
                 => $this->syncOutboxInboxApi->syncCommerce($req),
+            $path === self::PATH_SYNC_VIEW_DEFAULTS && $method === 'PUT'
+                => $this->syncOutboxInboxApi->syncViewDefaults($req),
             default => null,
         };
     }
@@ -135,6 +143,24 @@ final readonly class ControlPlaneSystemApiRouteGroup
                 => $this->systemVaultApi->listPublicProductFaq($req),
             default => null,
         };
+    }
+
+    private function routeTinyAsrSync(string $path, string $method, ServerRequestInterface $req): ?ResponseInterface
+    {
+        if ($this->tinyAsrSyncApi === null || $path !== self::PATH_ASR_SYNC_PACK || $method !== 'POST') {
+            return null;
+        }
+        if (!$this->isAuthorizedForSyncPlane($req)) {
+            return (new ApiJsonResponder($this->factory))->error(
+                'Forbidden: System ASR sync plane requires verified Panel S2S transport.',
+                403,
+                null,
+                null,
+                $req
+            );
+        }
+
+        return $this->tinyAsrSyncApi->receiveSystemSync($req);
     }
 
     private function isAuthorizedForSyncPlane(ServerRequestInterface $req): bool

@@ -8,6 +8,7 @@ namespace App\Core\Api\Presentation\Group;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Asr\Presentation\Api\TinyAsrAdminApiController;
 use App\Core\Assistant\Presentation\Api\AiCopilotApiController;
 use App\Core\Assistant\Presentation\Api\McpDiscoveryAndRpcController;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -34,6 +35,7 @@ final readonly class AiCopilotApiRouteGroup
         ?ResponseFactoryInterface $factory = null,
         private ?IntegrationsDiagnosticApiController $integrationsDiagnosticApi = null,
         private ?McpDiscoveryAndRpcController $mcpApi = null,
+        private ?TinyAsrAdminApiController $tinyAsrAdminApi = null,
     ) {
         $this->factory = $factory ?? new Psr17Factory();
     }
@@ -64,7 +66,45 @@ final readonly class AiCopilotApiRouteGroup
                 => $this->integrationsDiagnosticApi !== null
                     ? $this->integrationsDiagnosticApi->test($req, $context, (int) $m[1])
                     : $this->unavailableResponse(),
+            default => $this->routeTinyAsrAdmin($path, $method, $req, $context),
+        };
+    }
+
+    private function routeTinyAsrAdmin(
+        string $path,
+        string $method,
+        ServerRequestInterface $req,
+        PermissionContext $context,
+    ): ?ResponseInterface {
+        $m = [];
+        $matched = match (true) {
+            preg_match('#^/api/v1/integrations/(\d+)/asr-status$#', $path, $m) === 1 && $method === 'GET'
+                => ['status', (int) $m[1], ''],
+            preg_match('#^/api/v1/integrations/(\d+)/asr-config$#', $path, $m) === 1 && $method === 'PUT'
+                => ['config', (int) $m[1], ''],
+            preg_match('#^/api/v1/integrations/(\d+)/asr-packs/install$#', $path, $m) === 1 && $method === 'POST'
+                => ['install', (int) $m[1], ''],
+            preg_match('#^/api/v1/integrations/(\d+)/asr-packs/upload-chunk$#', $path, $m) === 1 && $method === 'POST'
+                => ['upload', (int) $m[1], ''],
+            preg_match('#^/api/v1/integrations/(\d+)/asr-packs/([a-zA-Z0-9._-]+)$#', $path, $m) === 1
+                && $method === 'DELETE'
+                => ['delete', (int) $m[1], $m[2]],
             default => null,
+        };
+        if ($matched === null) {
+            return null;
+        }
+        if ($this->tinyAsrAdminApi === null) {
+            return $this->unavailableResponse();
+        }
+        [$op, $id, $file] = $matched;
+
+        return match ($op) {
+            'status'  => $this->tinyAsrAdminApi->status($req, $context, $id),
+            'config'  => $this->tinyAsrAdminApi->updateConfig($req, $context, $id),
+            'install' => $this->tinyAsrAdminApi->installPacks($req, $context, $id),
+            'upload'  => $this->tinyAsrAdminApi->uploadPackChunk($req, $context, $id),
+            default   => $this->tinyAsrAdminApi->deletePack($req, $context, $id, $file),
         };
     }
 

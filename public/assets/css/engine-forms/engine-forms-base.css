@@ -342,12 +342,27 @@
     height: 64px;
 }
 
-/* Flex & Zero-Margin Form Check / Switch Containment */
+/* Flex & Zero-Margin Form Check / Switch Containment (Unified Left Alignment) */
+.form-check.d-flex,
+.form-check.d-inline-flex,
+.form-switch.d-flex,
+.form-switch.d-inline-flex,
+.engine-form-field-group .form-check,
+.engine-form-field-group .form-switch {
+    padding-left: 0;
+    padding-inline-start: 0;
+}
+
 .form-check.d-flex .form-check-input,
 .form-check.d-inline-flex .form-check-input,
+.form-switch.d-flex .form-check-input,
+.form-switch.d-inline-flex .form-check-input,
+.engine-form-field-group .form-check .form-check-input,
+.engine-form-field-group .form-switch .form-check-input,
 .form-check .form-check-input.m-0,
 .form-check .form-check-input.ms-0 {
     float: none;
+    margin-left: 0;
     margin-inline-start: 0;
 }
 

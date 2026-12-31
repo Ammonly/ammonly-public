@@ -32,46 +32,35 @@ final readonly class RecordViewBlockCustomizationService
     private RecordSectionBlockRegistry $registry;
 
     public function __construct(
-        private ?PDO $pdo,
-        private ?PermissionGuard $guard,
-        private ?string $defaultPrefix = null,
-        ?RecordSectionBlockRegistry $registry = null,
+        private ?PDO $pdo, private ?PermissionGuard $guard,
+        private ?string $defaultPrefix = null, ?RecordSectionBlockRegistry $registry = null,
     ) {
         $this->registry = $registry ?? new RecordSectionBlockRegistry();
     }
 
-    /**
-     * @return array{status: int, data?: array<string, mixed>, message?: string}
-     */
+    /** @return array{status: int, data?: array<string, mixed>, message?: string} */
     public function listAuthorizedBlocks(
         string $moduleName,
         string $viewSlug,
         PermissionContext $context,
         ?string $level = null,
+        bool $ignoreUserPrefs = false,
     ): array {
         $gate = $this->authorizeModuleAccess($moduleName, $context, $level);
         if ($gate['status'] !== 200 || $this->pdo === null || $this->guard === null) {
             return $gate;
         }
-
         $prefix = $gate['prefix'];
         $safeSlug = RecordViewDefinition::sanitizeSlug($viewSlug);
         $baseCfg = $this->resolveBaseViewConfig($this->pdo, $prefix, $moduleName, $safeSlug);
-        $userPrefs = $this->registry->readUserPreferences(
-            $this->pdo,
-            $prefix,
-            $context->actorUserId,
-            $moduleName,
-            $safeSlug
-        );
+        $userPrefs = $ignoreUserPrefs
+            ? []
+            : $this->registry->readUserPreferences(
+                $this->pdo, $prefix, $context->actorUserId, $moduleName, $safeSlug
+            );
         $effective = $this->registry->resolveEffectiveConfig($baseCfg, $userPrefs);
         $blocks = $this->registry->discoverAuthorizedBlocks(
-            $this->pdo,
-            $prefix,
-            $moduleName,
-            $context,
-            $this->guard,
-            $effective
+            $this->pdo, $prefix, $moduleName, $context, $this->guard, $effective
         );
 
         return [
@@ -92,38 +81,27 @@ final readonly class RecordViewBlockCustomizationService
                 'hide_empty_relations'   => $effective['hide_empty_relations'],
                 'timeline_limit'         => $effective['timeline_limit'],
                 'has_user_prefs'         => $userPrefs !== [],
-                'blocks'                => array_map(
-                    static fn(RecordSectionBlockDescriptor $b): array => $b->toArray(),
-                    $blocks
+                'blocks'                 => array_map(
+                    static fn(RecordSectionBlockDescriptor $b): array => $b->toArray(), $blocks
                 ),
             ],
         ];
     }
 
-    /**
-     * @return array{status: int, data?: array<string, mixed>, message?: string}
-     */
+    /** @return array{status: int, data?: array<string, mixed>, message?: string} */
     public function savePreferences(
-        string $moduleName,
-        string $viewSlug,
-        SaveRecordViewPreferenceRequestDto $dto,
-        PermissionContext $context,
-        ?string $level = null,
+        string $moduleName, string $viewSlug, SaveRecordViewPreferenceRequestDto $dto,
+        PermissionContext $context, ?string $level = null,
     ): array {
         $gate = $this->authorizeModuleAccess($moduleName, $context, $level);
         if ($gate['status'] !== 200 || $this->pdo === null || $this->guard === null) {
             return $gate;
         }
-
         $prefix = $gate['prefix'];
         $safeSlug = RecordViewDefinition::sanitizeSlug($viewSlug);
         $baseCfg = $this->resolveBaseViewConfig($this->pdo, $prefix, $moduleName, $safeSlug);
         $existing = $this->registry->readUserPreferences(
-            $this->pdo,
-            $prefix,
-            $context->actorUserId,
-            $moduleName,
-            $safeSlug
+            $this->pdo, $prefix, $context->actorUserId, $moduleName, $safeSlug
         );
         $mergedPrefs = array_merge($existing, $dto->toPreferencesArray());
         $sanitized = $this->registry->resolveEffectiveConfig($baseCfg, $mergedPrefs);
@@ -146,6 +124,9 @@ final readonly class RecordViewBlockCustomizationService
             'hide_header_duplicates' => $sanitized['hide_header_duplicates'],
             'hide_empty_relations'   => $sanitized['hide_empty_relations'],
         ];
+        if (is_bool($sanitized['show_fields_column'] ?? null)) {
+            $toPersist['show_fields_column'] = $sanitized['show_fields_column'];
+        }
         if ($sanitized['timeline_limit'] !== null) {
             $toPersist['timeline_limit'] = $sanitized['timeline_limit'];
         }
@@ -156,21 +137,14 @@ final readonly class RecordViewBlockCustomizationService
             unset($toPersist['pinned_relations']);
         }
         $this->registry->saveUserPreferences(
-            $this->pdo,
-            $prefix,
-            $context->actorUserId,
-            $moduleName,
-            $safeSlug,
-            $toPersist
+            $this->pdo, $prefix, $context->actorUserId, $moduleName, $safeSlug, $toPersist
         );
 
         return [
             'status' => 200,
             'data'   => [
-                'module'           => $moduleName,
-                'view_slug'        => $safeSlug,
-                'layout_archetype' => $toPersist['layout_archetype'],
-                'preferences'      => $toPersist,
+                'module' => $moduleName, 'view_slug' => $safeSlug,
+                'layout_archetype' => $toPersist['layout_archetype'], 'preferences' => $toPersist,
             ],
         ];
     }
@@ -190,21 +164,33 @@ final readonly class RecordViewBlockCustomizationService
             return $gate;
         }
 
+        $prefix = $gate['prefix'];
         $safeSlug = RecordViewDefinition::sanitizeSlug($viewSlug);
         $normScope = strtolower(trim((string) $scope));
         if ($this->isPartialResetScope($normScope)) {
             $this->applyScopedPreferenceReset(
-                $this->pdo, $gate['prefix'], $context->actorUserId, $moduleName, $safeSlug, $normScope
+                $this->pdo, $prefix, $context->actorUserId, $moduleName, $safeSlug, $normScope
             );
         } else {
             $this->registry->resetUserPreferences(
-                $this->pdo, $gate['prefix'], $context->actorUserId, $moduleName, $safeSlug
+                $this->pdo, $prefix, $context->actorUserId, $moduleName, $safeSlug
             );
         }
+        $baseCfg = $this->resolveBaseViewConfig($this->pdo, $prefix, $moduleName, $safeSlug);
+        $remainingUser = $this->registry->readUserPreferences(
+            $this->pdo, $prefix, $context->actorUserId, $moduleName, $safeSlug
+        );
+        $moduleDefaults = $this->registry->resolveEffectiveConfig($baseCfg, $remainingUser);
 
         return [
             'status' => 200,
-            'data'   => ['module' => $moduleName, 'view_slug' => $safeSlug, 'reset' => true, 'scope' => $normScope],
+            'data'   => [
+                'module'          => $moduleName,
+                'view_slug'       => $safeSlug,
+                'reset'           => true,
+                'scope'           => $normScope,
+                'module_defaults' => $moduleDefaults,
+            ],
         ];
     }
 
@@ -228,7 +214,7 @@ final readonly class RecordViewBlockCustomizationService
             $keys = $normScope === 'fields'
                 ? [
                     'visible_fields', 'highlighted_fields', 'fields_display_mode',
-                    'hide_empty_fields', 'hide_header_duplicates', 'pinned_fields',
+                    'hide_empty_fields', 'hide_header_duplicates', 'pinned_fields', 'show_fields_column',
                 ]
                 : [
                     'layout_archetype', 'pinned_relations', 'highlighted_relations', 'overflow_relations',
@@ -261,36 +247,61 @@ final readonly class RecordViewBlockCustomizationService
         ?PermissionContext $context,
         ?string $level = null,
     ): array {
+        return $this->resolveSurfaceFieldPreferences($moduleName, 'create_form', $context, $level);
+    }
+
+    /**
+     * Resolves merged `ModuleDefaultCache -> UserOverrideCache` field preferences for any record surface
+     * (`default`, `summary_360`, `create_form`, `edit_form`, `configuration`).
+     *
+     * @return array<string, mixed>
+     */
+    public function resolveSurfaceFieldPreferences(
+        string $moduleName,
+        string $viewSlug,
+        ?PermissionContext $context,
+        ?string $level = null,
+    ): array {
+        $safeSlug = RecordViewDefinition::sanitizeSlug($viewSlug);
         $empty = [
+            'view_slug'                   => $safeSlug,
             'visible_fields'              => [],
             'has_explicit_visible_fields' => false,
             'highlighted_fields'          => [],
             'fields_display_mode'         => '',
+            'hide_empty_fields'           => false,
+            'hide_header_duplicates'      => true,
+            'show_fields_column'          => null,
+            'has_user_override'           => false,
         ];
-        if ($context === null || $this->pdo === null || !$context->isAuthenticated() || $context->actorUserId <= 0) {
+        if ($this->pdo === null) {
             return $empty;
         }
-        $prefix = $this->resolvePrefix($context, $level);
+        $prefix = $context !== null ? $this->resolvePrefix($context, $level) : ($this->defaultPrefix ?? '');
+        if ($prefix === '' || !TierRegistry::isValidPrefix($prefix)) {
+            $prefix = AppTier::panel()->prefix();
+        }
+        $baseCfg = ModuleViewDefaultsCacheService::getSurfaceDefaults($this->pdo, $prefix, $moduleName, $safeSlug);
         $isCmsPrefix = AppTier::tryFromPrefix($prefix)?->hasCapability('cms') === true;
-        $userPrefs = $isCmsPrefix
-            ? []
-            : $this->registry->readUserPreferences(
-                $this->pdo,
-                $prefix,
-                $context->actorUserId,
-                $moduleName,
-                'create_form'
-            );
-        if ($userPrefs === []) {
+        $canReadUser = $context !== null && !$isCmsPrefix && $context->isAuthenticated() && $context->actorUserId > 0;
+        $userPrefs = $canReadUser
+            ? $this->registry->readUserPreferences($this->pdo, $prefix, $context->actorUserId, $moduleName, $safeSlug)
+            : [];
+        if ($baseCfg === [] && $userPrefs === []) {
             return $empty;
         }
-        $effective = $this->registry->resolveEffectiveConfig([], $userPrefs);
+        $effective = $this->registry->resolveEffectiveConfig($baseCfg, $userPrefs);
 
         return [
+            'view_slug'                   => $safeSlug,
             'visible_fields'              => $effective['visible_fields'],
             'has_explicit_visible_fields' => $effective['has_explicit_visible_fields'],
             'highlighted_fields'          => $effective['highlighted_fields'],
             'fields_display_mode'         => $effective['fields_display_mode'],
+            'hide_empty_fields'           => $effective['hide_empty_fields'],
+            'hide_header_duplicates'      => $effective['hide_header_duplicates'],
+            'show_fields_column'          => $effective['show_fields_column'] ?? null,
+            'has_user_override'           => $userPrefs !== [],
         ];
     }
 
@@ -348,13 +359,19 @@ final readonly class RecordViewBlockCustomizationService
     private function resolveBaseViewConfig(PDO $pdo, string $prefix, string $moduleName, string $slug): array
     {
         $defs = (new SqlRecordViewRepository($pdo, $prefix))->findActiveForModule($moduleName, $prefix);
+        $dbConfig = [];
         foreach ($defs as $def) {
             if ($def->slug === $slug) {
-                return $def->config;
+                $dbConfig = $def->config;
+                break;
             }
         }
+        if ($dbConfig === [] && isset($defs[0]) && !in_array($slug, ['create_form', 'edit_form'], true)) {
+            $dbConfig = $defs[0]->config;
+        }
+        $modDefaults = ModuleViewDefaultsCacheService::getSurfaceDefaults($pdo, $prefix, $moduleName, $slug);
 
-        return $defs[0]->config ?? [];
+        return $modDefaults !== [] ? array_replace($dbConfig, $modDefaults) : $dbConfig;
     }
 
     private function resolvePrefix(PermissionContext $context, ?string $level): string

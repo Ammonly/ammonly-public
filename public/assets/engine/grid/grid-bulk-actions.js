@@ -188,6 +188,8 @@
 
         if (actionTypee === 'bulk_edit') {
             openBulkEditModal(moduleName);
+        } else if (actionTypee === 'create_purchase_order') {
+            globalThis.AmmonlyCatalogReorderModal?.openFromGrid(moduleName);
         } else if (actionTypee === 'bulk_merge' || actionTypee === 'merge_records') {
             openBulkMergeFromGrid(moduleName)?.catch?.((err) => globalThis.AmmonlyDebug?.(err));
         } else if (actionTypee === 'bulk_archive' || actionTypee === 'bulk_restore' || actionTypee === 'bulk_delete') {

@@ -96,6 +96,7 @@
                 {% elseif kind == 'pdf' %}
                     <iframe src="{{ inline_url }}"
                             sandbox="allow-same-origin"
+                            referrerpolicy="no-referrer"
                             class="w-100 rounded border bg-body webmail-pdf-preview-frame"
                             title="{{ filename|e('html_attr') }}"></iframe>
                 {% elseif kind == 'text' and text_preview is not null %}
@@ -118,6 +119,7 @@
                         <div class="card-body p-0">
                             <iframe class="w-100 border-0 webmail-eml-preview-frame"
                                     sandbox="allow-popups"
+                                    referrerpolicy="no-referrer"
                                     srcdoc="{{ eml_detail.srcdoc|e('html_attr') }}"
                                     title="{{ eml_detail.subject|e('html_attr') }}"></iframe>
                         </div>

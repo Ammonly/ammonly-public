@@ -33,7 +33,8 @@ final readonly class UiPreferencesHttpAdapter
         ?SessionInterface $session = null,
     ): string {
         unset($session);
-        $prof = defined('AMMONLY_APP_PROFILE') ? strtolower(trim((string) AMMONLY_APP_PROFILE)) : '';
+        $cfgTier = AppTier::tryFromConfiguredProfile();
+        $prof = $cfgTier !== null ? $cfgTier->value : '';
 
         return self::resolveTierFromAttributes($request)
             ?? self::resolveTierFromUriAndHost($request)
@@ -216,12 +217,17 @@ final readonly class UiPreferencesHttpAdapter
 
     private static function resolveTierFromAttributes(?ServerRequestInterface $request): ?string
     {
-        $a = $request?->getAttribute('tier');
-        $attrVal = ($a instanceof AppTier || $a instanceof BackedEnum) ? $a->value : $a;
-        if (is_string($attrVal) && UiPreferencesContract::isValidTier($attrVal)) {
-            return $attrVal;
+        if ($request === null) {
+            return null;
         }
-        $cleanBase = is_string($b = $request?->getAttribute('base_path')) ? strtolower(trim($b, '/')) : '';
+        foreach (['tier', 'request_tier', 'app_tier', 'active_tier'] as $attrKey) {
+            $a = $request->getAttribute($attrKey);
+            $attrVal = ($a instanceof AppTier || $a instanceof BackedEnum) ? $a->value : $a;
+            if (is_string($attrVal) && UiPreferencesContract::isValidTier($attrVal)) {
+                return $attrVal;
+            }
+        }
+        $cleanBase = is_string($b = $request->getAttribute('base_path')) ? strtolower(trim($b, '/')) : '';
 
         return UiPreferencesContract::isValidTier($cleanBase) ? $cleanBase : null;
     }

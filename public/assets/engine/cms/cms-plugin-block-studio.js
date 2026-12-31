@@ -4,8 +4,8 @@
 
 /** @file public/assets/engine/cms/cms-plugin-block-studio.js */
 (function () {
-    const t = (key, fb) => {
-        const out = globalThis.AmmonlyUtils?.t?.(key, fb);
+    const t = (k, fb) => {
+        const out = globalThis.AmmonlyUtils?.t?.(k, fb);
         return typeof out === "string" && out !== "" ? out : fb;
     };
     const mkEl = (tag, props = {}) => Object.assign(document.createElement(tag), props);
@@ -13,8 +13,8 @@
     const toDefs = (rows) => rows.map(([key, label, type = "text"]) => ({ key, label, type }));
     const SCHEMA_DEFS = {
         hero_banner: toDefs([
-            ["badge_lead", "Top Badge Lead"], ["badge_tag", "Top Badge Tag"],
-            ["title_lead", "Headline Main"], ["title_accent", "Headline Accent"], ["subtitle", "Subtitle", "textarea"],
+            ["badge_lead", "Top Badge Lead"], ["badge_tag", "Top Badge Tag"], ["title_lead", "Headline Main"],
+            ["title_accent", "Headline Accent"], ["subtitle", "Subtitle", "textarea"],
             ["primary_cta_label", "Primary Button Label"], ["primary_cta_url", "Primary Button URL"],
             ["secondary_cta_label", "Secondary Button Label"], ["secondary_cta_url", "Secondary Button URL"],
         ]),
@@ -61,20 +61,16 @@
     ]);
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
         || globalThis.AmmonlyUtils?.getCsrfToken?.();
-
-    function parseJsonObj(raw) {
+    const parseJsonObj = (raw) => {
         try {
             const p = JSON.parse(String(raw || "{}"));
             return p && typeof p === "object" && !Array.isArray(p) ? p : {};
         } catch { return {}; }
-    }
-
-    function normalizeOptionsList(rawOpts) {
-        if (Array.isArray(rawOpts)) return rawOpts.map((v) => [String(v), String(v)]);
-        return (rawOpts && typeof rawOpts === "object")
-            ? Object.entries(rawOpts).map(([k, v]) => [String(k), String(v)])
-            : [];
-    }
+    };
+    const normalizeOptionsList = (raw) => {
+        if (Array.isArray(raw)) return raw.map((v) => [String(v), String(v)]);
+        return (raw && typeof raw === "object") ? Object.entries(raw).map(([k, v]) => [String(k), String(v)]) : [];
+    };
 
     function mapUiTypeToControlType(uitype, options) {
         if (options.length > 0) return "select";
@@ -85,8 +81,7 @@
         if (["2002", "3001", "decimal_number", "decimal", "currency_amount", "currency"].includes(code)) return "float";
         if (TEXTAREA_CODES.has(code)) return "textarea";
         if (["1007", "url_input", "url"].includes(code)) return "url";
-        if (["6005", "color_picker", "color"].includes(code)) return "color";
-        return "text";
+        return ["6005", "color_picker", "color"].includes(code) ? "color" : "text";
     }
 
     function parseSchemaDefsFromManifest(rawSchema) {
@@ -98,8 +93,8 @@
                 const uCode = String(spec.uitype ?? "");
                 return {
                     key, label: String(spec.label || (fb ? fb[0] : key)),
-                    type: mapUiTypeToControlType(spec.uitype, options), options,
-                    min: spec.min, max: spec.max, maxLength: spec.max_length,
+                    type: key === "consents" ? "consents_repeater" : mapUiTypeToControlType(spec.uitype, options),
+                    options, min: spec.min, max: spec.max, maxLength: spec.max_length,
                     placeholder: String(spec.placeholder ?? (fb ? fb[2] : "")),
                     defaultVal: spec.default, isIntBool: typeof spec.default === "number",
                     isJson: uCode === "8002" || uCode === "json_display",
@@ -107,13 +102,85 @@
             });
     }
 
-    function resolveBooleanWriteValue(def, isChecked) {
-        if (!def.isIntBool) return isChecked;
-        return isChecked ? 1 : 0;
+    function buildRepeaterColControl(state, specKey, idx, item, colDef, canEdit, onChange) {
+        const [colKey, ph, colCls, isBool] = colDef;
+        const col = mkEl("div", { className: colCls });
+        if (isBool) {
+            const lbl = mkEl("label", { className: "form-check mb-0 extra-small" });
+            const chk = mkEl("input", {
+                type: "checkbox", className: "form-check-input", checked: Boolean(item?.[colKey]), disabled: !canEdit,
+            });
+            chk.addEventListener("change", () => { state[specKey][idx][colKey] = chk.checked; onChange(); });
+            lbl.append(chk, mkNode("span", "form-check-label", t(ph, ph)));
+            col.appendChild(lbl);
+            return col;
+        }
+        const inp = mkEl("input", {
+            type: "text", className: "form-control form-control-sm",
+            placeholder: t(ph, ph), value: String(item?.[colKey] || ""), disabled: !canEdit,
+        });
+        inp.addEventListener("input", () => { state[specKey][idx][colKey] = inp.value; onChange(); });
+        col.appendChild(inp);
+        return col;
+    }
+
+    function renderRepeaterListEditor(parent, state, spec, canEdit, onChange) {
+        const header = mkNode("div", "d-flex align-items-center justify-content-between mt-2 mb-2");
+        header.appendChild(mkNode("strong", "small", t(spec.title, spec.title)));
+        const listWrap = mkNode("div", "d-flex flex-column gap-2");
+        const rebuild = () => {
+            listWrap.replaceChildren();
+            if (!Array.isArray(state[spec.key])) state[spec.key] = [];
+            state[spec.key].forEach((item, idx) => {
+                const row = mkEl("div", { className: "border rounded p-2 bg-body-tertiary" });
+                const g = mkEl("div", { className: "row g-2 align-items-center" });
+                spec.cols.forEach((c) => g.appendChild(
+                    buildRepeaterColControl(state, spec.key, idx, item, c, canEdit, onChange)
+                ));
+                row.appendChild(g);
+                if (canEdit) {
+                    const rm = mkEl("button", {
+                        type: "button", className: "btn btn-xs btn-ghost-danger mt-1",
+                        textContent: t(spec.rmText, spec.rmText),
+                    });
+                    rm.addEventListener("click", () => { state[spec.key].splice(idx, 1); rebuild(); onChange(); });
+                    row.appendChild(rm);
+                }
+                listWrap.appendChild(row);
+            });
+        };
+        if (canEdit) {
+            const addBtn = mkEl("button", {
+                type: "button", className: "btn btn-xs btn-outline-primary",
+                textContent: `+ ${t(spec.addText, spec.addText)}`,
+            });
+            addBtn.addEventListener("click", () => {
+                if (!Array.isArray(state[spec.key])) state[spec.key] = [];
+                state[spec.key].push({ ...spec.defaultRow }); rebuild(); onChange();
+            });
+            header.appendChild(addBtn);
+        }
+        parent.append(header, listWrap); rebuild();
     }
 
     function buildParamFieldNode(def, state, canEdit, colClass, onChange) {
-        if (state[def.key] === undefined && def.defaultVal !== undefined) state[def.key] = def.defaultVal;
+        if (state[def.key] === undefined && def.defaultVal !== undefined) {
+            state[def.key] = Array.isArray(def.defaultVal) ? [...def.defaultVal] : def.defaultVal;
+        }
+        if (def.type === "consents_repeater") {
+            const col = mkEl("div", { className: "col-12" });
+            renderRepeaterListEditor(col, state, {
+                key: "consents", title: def.label, addText: "Add consent", rmText: "Remove consent",
+                cols: [
+                    ["campaign", "Campaign Public Name", "col-12 col-md-3", false],
+                    ["purpose", "Processing Purpose", "col-12 col-md-3", false],
+                    ["consent_text", "GDPR Consent Clause Text", "col-12 col-md-4", false],
+                    ["required", "Required", "col-12 col-md-2", true],
+                ],
+                defaultRow: { campaign: "Store News", purpose: "", consent_text: "", required: false },
+            }, canEdit, onChange);
+            return col;
+        }
         const col = mkEl("div", { className: def.type === "textarea" ? "col-12" : colClass });
         if (def.type === "boolean") {
             col.className = `${colClass} d-flex align-items-end pb-1`;
@@ -124,12 +191,11 @@
             });
             chk.dataset.paramKey = def.key;
             chk.addEventListener("change", () => {
-                state[def.key] = resolveBooleanWriteValue(def, chk.checked);
-                onChange();
+                let nextVal = chk.checked;
+                if (def.isIntBool) nextVal = chk.checked ? 1 : 0;
+                state[def.key] = nextVal; onChange();
             });
-            wrap.append(chk, mkEl("span", {
-                className: "form-check-label small fw-semibold", textContent: t(def.label, def.label),
-            }));
+            wrap.append(chk, mkNode("span", "form-check-label small fw-semibold", t(def.label, def.label)));
             col.appendChild(wrap);
             return col;
         }
@@ -145,20 +211,17 @@
                 className: "form-select form-select-sm js-plugin-param-control", disabled: !canEdit,
             });
             const cur = String(state[def.key] ?? def.defaultVal ?? "");
-            def.options.forEach(([val, text]) => {
-                sel.appendChild(mkEl("option", { value: val, textContent: t(text, text), selected: val === cur }));
-            });
+            def.options.forEach(([v, txt]) => sel.appendChild(mkEl("option", { value: v, textContent: t(txt, txt) })));
             sel.value = cur;
             sel.addEventListener("change", () => { state[def.key] = sel.value; onChange(); });
             return sel;
         }
         const isArea = def.type === "textarea";
-        const isNum = def.type === "int" || def.type === "float" || def.type === "number";
+        const isNum = ["int", "float", "number"].includes(def.type);
         const el = mkEl(isArea ? "textarea" : "input", {
             className: "form-control form-control-sm js-plugin-param-control", disabled: !canEdit,
         });
-        if (isArea) el.rows = 2;
-        else el.type = isNum ? "number" : def.type;
+        if (isArea) el.rows = 2; else el.type = isNum ? "number" : def.type;
         if (def.placeholder) el.placeholder = def.placeholder;
         if (def.min !== undefined) el.setAttribute("min", String(def.min));
         if (def.max !== undefined) el.setAttribute("max", String(def.max));
@@ -174,19 +237,16 @@
         return el;
     }
 
-    function buildApiUrl(root) {
+    async function putRecord(root, payload) {
         const mod = root.dataset.module || "layout_widgets";
         const id = Number.parseInt(root.dataset.recordId || "0", 10);
         const rawPath = `/api/v1/engine/${encodeURIComponent(mod)}/${id}`;
         let b = String(root.dataset.basePath || "");
         while (b.endsWith("/")) b = b.slice(0, -1);
-        if (b) return rawPath.startsWith(`${b}/`) ? rawPath : `${b}${rawPath}`;
-        return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawPath) : rawPath;
-    }
-
-    async function putRecord(root, payload) {
+        let url = globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawPath) : rawPath;
+        if (b) url = rawPath.startsWith(`${b}/`) ? rawPath : `${b}${rawPath}`;
         const tier = (root.dataset.tier || "").trim();
-        const resp = await globalThis.AmmonlyApiClient.raw(buildApiUrl(root), {
+        const resp = await globalThis.AmmonlyApiClient.raw(url, {
             method: "PUT",
             headers: {
                 "Content-Type": "application/json", "Accept": "application/json",
@@ -204,8 +264,7 @@
     function syncFormParams(jsonStr) {
         const field = document.getElementById("record-form")?.querySelector('#field-params_json, [name="params_json"]');
         if (field && "value" in field) {
-            field.value = jsonStr;
-            field.dispatchEvent(new Event("change", { bubbles: true }));
+            field.value = jsonStr; field.dispatchEvent(new Event("change", { bubbles: true }));
         }
     }
 
@@ -215,98 +274,48 @@
         if (kind === "feature_pillars") {
             const grid = mkNode("div", "row g-2");
             (Array.isArray(state.pillars) ? state.pillars : []).forEach((p) => {
-                const col = mkNode("div", "col-6");
                 const tile = mkNode("div", "p-2 border rounded bg-body-tertiary h-100");
                 tile.append(
                     mkNode("div", "small fw-semibold", String(p?.title || "Pillar")),
                     mkNode("div", "extra-small text-secondary", String(p?.description || ""))
                 );
-                col.appendChild(tile); grid.appendChild(col);
+                const col = mkNode("div", "col-6"); col.appendChild(tile); grid.appendChild(col);
             });
             box.appendChild(grid);
         } else {
-            const badgeText = state.badge_tag || state.badge || state.pill_text || "";
-            if (badgeText) box.appendChild(mkNode("span", "badge bg-primary-lt text-primary mb-2", String(badgeText)));
-            const headMain = state.title_lead || state.title || state.message || "Preview";
-            box.appendChild(mkNode("h4", "h5 fw-bold mb-1", `${headMain} ${state.title_accent || ""}`.trim()));
+            const badge = state.badge_tag || state.badge || state.pill_text || "";
+            if (badge) box.appendChild(mkNode("span", "badge bg-primary-lt text-primary mb-2", String(badge)));
+            const head = state.title_lead || state.title || state.message || "Preview";
+            box.appendChild(mkNode("h4", "h5 fw-bold mb-1", `${head} ${state.title_accent || ""}`.trim()));
             if (state.subtitle) box.appendChild(mkNode("p", "small text-secondary mb-2", String(state.subtitle)));
-            const ctaLbl = state.primary_cta_label || state.cta_label || "";
-            if (ctaLbl) box.appendChild(mkNode("span", "btn btn-sm btn-primary disabled", String(ctaLbl)));
+            const cta = state.primary_cta_label || state.cta_label || "";
+            if (cta) box.appendChild(mkNode("span", "btn btn-sm btn-primary disabled", String(cta)));
         }
         container.appendChild(box);
-    }
-
-    function renderPillarsEditor(parent, state, canEdit, onChange) {
-        const header = mkNode("div", "d-flex align-items-center justify-content-between mt-3 mb-2");
-        header.appendChild(mkNode("strong", "small", t("Feature Pillar Cards", "Feature Pillar Cards")));
-        const listWrap = mkNode("div", "d-flex flex-column gap-2");
-        const pillarCols = [["icon", "Icon (bi bi-...)"], ["title", "Title"], ["description", "Description"]];
-        const rebuild = () => {
-            listWrap.replaceChildren();
-            if (!Array.isArray(state.pillars)) state.pillars = [];
-            state.pillars.forEach((pillar, idx) => {
-                const row = mkEl("div", { className: "border rounded p-2 bg-body-tertiary" });
-                const g = mkEl("div", { className: "row g-2 align-items-center" });
-                pillarCols.forEach(([k, ph]) => {
-                    const col = mkEl("div", { className: "col-4" });
-                    const inp = mkEl("input", {
-                        type: "text", className: "form-control form-control-sm",
-                        placeholder: ph, value: String(pillar?.[k] || ""), disabled: !canEdit,
-                    });
-                    inp.addEventListener("input", () => { state.pillars[idx][k] = inp.value; onChange(); });
-                    col.appendChild(inp); g.appendChild(col);
-                });
-                row.appendChild(g);
-                if (canEdit) {
-                    const rm = mkEl("button", {
-                        type: "button", className: "btn btn-xs btn-ghost-danger mt-1",
-                        textContent: t("Remove card", "Remove card"),
-                    });
-                    rm.addEventListener("click", () => { state.pillars.splice(idx, 1); rebuild(); onChange(); });
-                    row.appendChild(rm);
-                }
-                listWrap.appendChild(row);
-            });
-        };
-        if (canEdit) {
-            const addBtn = mkEl("button", {
-                type: "button", className: "btn btn-xs btn-outline-primary",
-                textContent: `+ ${t("Add card", "Add card")}`,
-            });
-            addBtn.addEventListener("click", () => {
-                if (!Array.isArray(state.pillars)) state.pillars = [];
-                state.pillars.push({ icon: "bi bi-check2-circle", title: "New Feature", description: "" });
-                rebuild(); onChange();
-            });
-            header.appendChild(addBtn);
-        }
-        parent.append(header, listWrap); rebuild();
     }
 
     function bindSaveAction(btn, canEdit, statusEl, busyKey, doneKey, runSave) {
         btn?.addEventListener("click", async () => {
             if (!canEdit) return;
-            btn.disabled = true;
-            if (statusEl) statusEl.textContent = t(busyKey, busyKey);
+            btn.disabled = true; if (statusEl) statusEl.textContent = t(busyKey, busyKey);
             try {
-                await runSave();
-                if (statusEl) statusEl.textContent = t(doneKey, doneKey);
+                await runSave(); if (statusEl) statusEl.textContent = t(doneKey, doneKey);
                 globalThis.AmmonlyUtils?.showToast?.("success", t(doneKey, doneKey));
-            } catch (err) {
-                if (statusEl) statusEl.textContent = `${t("Save failed", "Save failed")}: ${err.message}`;
-            } finally { btn.disabled = false; }
+            } catch (err) { if (statusEl) statusEl.textContent = `${t("Save failed", "Save failed")}: ${err.message}`; }
+            finally { btn.disabled = false; }
         });
     }
 
     function resolveQuickCardDefs(manifestDefs, rawConfigFields) {
         if (manifestDefs.length > 0) return manifestDefs;
-        let configFields = [];
-        try { configFields = JSON.parse(rawConfigFields || "[]"); } catch { configFields = []; }
-        if (!Array.isArray(configFields)) return [];
-        return configFields.map((key) => {
-            const fb = DYNAMIC_PARAM_TUPLES[key];
-            return { key, label: fb ? fb[0] : key, type: fb ? fb[1] : "text", placeholder: fb ? fb[2] : "" };
-        });
+        let fields = [];
+        try { fields = JSON.parse(rawConfigFields || "[]"); } catch { fields = []; }
+        return Array.isArray(fields)
+            ? fields.map((k) => ({
+                key: k, label: DYNAMIC_PARAM_TUPLES[k]?.[0] || k,
+                type: DYNAMIC_PARAM_TUPLES[k]?.[1] || "text", placeholder: DYNAMIC_PARAM_TUPLES[k]?.[2] || "",
+            }))
+            : [];
     }
 
     function initStructuredBlockStudio(root) {
@@ -322,17 +331,23 @@
         const manifestDefs = parseSchemaDefsFromManifest(root.dataset.parameterSchema);
         const defs = manifestDefs.length > 0 ? manifestDefs : (SCHEMA_DEFS[kind] || SCHEMA_DEFS.promo_banner);
         const row = mkEl("div", { className: "row g-2.5" });
-        const onStateChange = () => {
+        const onChg = () => {
             renderStructuredPreview(previewWrap, kind, state);
             syncFormParams(JSON.stringify(state));
         };
-        defs.forEach((def) => {
-            row.appendChild(buildParamFieldNode(def, state, canEdit, "col-12 col-md-6", onStateChange));
-        });
+        defs.forEach((def) => row.appendChild(buildParamFieldNode(def, state, canEdit, "col-12 col-md-6", onChg)));
         fieldsWrap.appendChild(row);
-        if (kind === "feature_pillars") renderPillarsEditor(fieldsWrap, state, canEdit, onStateChange);
-        onStateChange();
-
+        if (kind === "feature_pillars") {
+            renderRepeaterListEditor(fieldsWrap, state, {
+                key: "pillars", title: "Feature Pillar Cards", addText: "Add card", rmText: "Remove card",
+                cols: [
+                    ["icon", "Icon (bi bi-...)", "col-4", false], ["title", "Title", "col-4", false],
+                    ["description", "Description", "col-4", false],
+                ],
+                defaultRow: { icon: "bi bi-check2-circle", title: "New Feature", description: "" },
+            }, canEdit, onChg);
+        }
+        onChg();
         bindSaveAction(
             root.querySelector(".js-block-studio-save"), canEdit, root.querySelector(".js-block-studio-status"),
             "Saving block...", "Block saved.", () => putRecord(root, { params_json: JSON.stringify(state) })
@@ -346,28 +361,23 @@
         const dynWrap = root.querySelector(".js-plugin-dynamic-params");
         const params = parseJsonObj(root.dataset.initialParams);
         const defs = resolveQuickCardDefs(
-            parseSchemaDefsFromManifest(root.dataset.parameterSchema),
-            root.dataset.configFields
+            parseSchemaDefsFromManifest(root.dataset.parameterSchema), root.dataset.configFields
         );
-
         if (dynWrap && defs.length > 0) {
-            const onParamChange = () => syncFormParams(JSON.stringify(params));
-            defs.forEach((def) => {
-                dynWrap.appendChild(buildParamFieldNode(def, params, canEdit, "col-12 col-md-4", onParamChange));
-            });
+            const onChg = () => syncFormParams(JSON.stringify(params));
+            defs.forEach((d) => dynWrap.appendChild(buildParamFieldNode(d, params, canEdit, "col-12 col-md-4", onChg)));
         }
-
         bindSaveAction(
             root.querySelector(".js-plugin-quick-save"), canEdit, root.querySelector(".js-plugin-quick-status"),
             "Saving settings...", "Plugin settings saved.", () => {
                 const payload = {};
                 root.querySelectorAll(".js-pq-field").forEach((el) => {
-                    const key = el.dataset.pqKey;
-                    if (!key) return;
-                    if (el instanceof HTMLInputElement && el.type === "checkbox") payload[key] = el.checked ? 1 : 0;
+                    const k = el.dataset.pqKey;
+                    if (!k) return;
+                    if (el instanceof HTMLInputElement && el.type === "checkbox") payload[k] = el.checked ? 1 : 0;
                     else if (el instanceof HTMLInputElement && el.type === "number") {
-                        payload[key] = Number.parseInt(el.value || "1", 10);
-                    } else if ("value" in el) payload[key] = el.value;
+                        payload[k] = Number.parseInt(el.value || "1", 10);
+                    } else if ("value" in el) payload[k] = el.value;
                 });
                 if (defs.length > 0) payload.params_json = JSON.stringify(params);
                 return putRecord(root, payload);
@@ -376,15 +386,13 @@
     }
 
     function initAll(scope) {
-        const container = scope instanceof Element || scope instanceof Document ? scope : document;
-        container.querySelectorAll(".js-cms-block-studio").forEach(initStructuredBlockStudio);
-        container.querySelectorAll(".js-cms-plugin-quick-card").forEach(initQuickSettingsCard);
+        const c = scope instanceof Element || scope instanceof Document ? scope : document;
+        c.querySelectorAll(".js-cms-block-studio").forEach(initStructuredBlockStudio);
+        c.querySelectorAll(".js-cms-plugin-quick-card").forEach(initQuickSettingsCard);
     }
-
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => initAll(document));
     else initAll(document);
     document.addEventListener("htmx:afterSwap", (evt) => initAll(evt.target || document));
-
     globalThis.AmmonlyCmsPluginBlockStudio = {
         initAll, initStructuredBlockStudio, initQuickSettingsCard, parseSchemaDefsFromManifest,
     };

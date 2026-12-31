@@ -9,21 +9,22 @@ namespace App\Modules\Panel\Security\SsoProviders\Presentation\Api;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\Sso\Oidc\OidcDiscoveryService;
-use App\Core\Security\StepUp\ReAuthenticationService;
-use App\Core\Security\StepUp\ReAuthenticationServiceInterface;
+use App\Core\Security\StepUp\{
+    Exception\MfaStepUpRequiredException, Http\MfaStepUpResponseBuilder,
+    ReAuthenticationService, ReAuthenticationServiceInterface,
+};
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Panel\Security\SsoProviders\Application\DTO\SsoProviderDeleteRequestDto;
-use App\Modules\Panel\Security\SsoProviders\Application\DTO\SsoProviderUpsertRequestDto;
+use App\Modules\Panel\Security\SsoProviders\Application\DTO\{
+    SsoProviderDeleteRequestDto, SsoProviderUpsertRequestDto,
+};
 use App\Modules\Panel\Security\SsoProviders\Application\Service\SsoProviderManagementApplicationService;
-use App\Shared\Infrastructure\Http\ApiResponseTrait;
-use App\Shared\Infrastructure\Validation\RequestValidationService;
+use App\Shared\Infrastructure\{Http\ApiResponseTrait, Validation\RequestValidationService};
 use Closure;
 use InvalidArgumentException;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 use RuntimeException;
 use Yiisoft\Session\SessionInterface;
 
@@ -65,14 +66,11 @@ final readonly class SsoProviderManagementApiController
     public function list(ServerRequestInterface $request, PermissionContext $context): ResponseInterface
     {
         [$tierId, $denied] = $this->authorizeTierRead(
-            $request,
-            $context,
-            'Access denied to SSO provider configurations.'
+            $request, $context, 'Access denied to SSO provider configurations.'
         );
         if ($denied !== null) {
             return $denied;
         }
-
         $items = $this->managementService->listManageableSummaries($tierId);
 
         return $this->jsonSuccess($this->responseFactory, ['tier_id' => $tierId, 'providers' => $items]);
@@ -81,14 +79,11 @@ final readonly class SsoProviderManagementApiController
     public function detail(ServerRequestInterface $request, int $id, PermissionContext $context): ResponseInterface
     {
         [$tierId, $denied] = $this->authorizeTierRead(
-            $request,
-            $context,
-            'Access denied to SSO provider configuration.'
+            $request, $context, 'Access denied to SSO provider configuration.'
         );
         if ($denied !== null) {
             return $denied;
         }
-
         $provider = $this->managementService->findProvider($tierId, $id);
 
         return $provider !== null
@@ -107,7 +102,6 @@ final readonly class SsoProviderManagementApiController
         if ($denied !== null || $dto === null) {
             return $denied ?? $this->jsonError($this->responseFactory, self::ERR_STEP_UP, 403);
         }
-
         try {
             $saved = $this->managementService->createProvider($dto, $context->actorUserId);
 
@@ -119,11 +113,8 @@ final readonly class SsoProviderManagementApiController
         }
     }
 
-    public function update(
-        ServerRequestInterface $request,
-        int $id,
-        PermissionContext $context,
-    ): ResponseInterface {
+    public function update(ServerRequestInterface $request, int $id, PermissionContext $context): ResponseInterface
+    {
         [$dto, $denied] = $this->validateUpsertWithStepUp(
             $request,
             $context,
@@ -133,7 +124,6 @@ final readonly class SsoProviderManagementApiController
         if ($denied !== null || $dto === null) {
             return $denied ?? $this->jsonError($this->responseFactory, self::ERR_STEP_UP, 403);
         }
-
         $existing = $this->managementService->findProvider($dto->tierId, $id);
         if ($existing === null) {
             return $this->jsonError($this->responseFactory, self::ERR_NOT_FOUND, 404);
@@ -150,7 +140,6 @@ final readonly class SsoProviderManagementApiController
     ): ResponseInterface {
         try {
             $saved = $this->managementService->updateProvider($id, $dto, $existing, $actorUserId);
-
             return $this->jsonSuccess($this->responseFactory, ['provider' => $saved->toAdminSummary()]);
         } catch (InvalidArgumentException|RuntimeException $e) {
             error_log('[SsoProviderManagementApiController::update] ' . $e->getMessage());
@@ -172,11 +161,12 @@ final readonly class SsoProviderManagementApiController
     }
 
     public function testConnection(
-        ServerRequestInterface $request,
-        int $id,
-        PermissionContext $context,
+        ServerRequestInterface $req, int $id, PermissionContext $ctx
     ): ResponseInterface {
-        [$tierId, $denied] = $this->authorizeTierRead($request, $context, 'Access denied to test SSO provider.');
+        [$tierId, $denied] = $this->authorizeTierRead($req, $ctx, 'Access denied to test SSO provider.');
+        if ($denied === null && !$this->canMutate($ctx, 'edit')) {
+            $denied = $this->jsonError($this->responseFactory, 'Access denied to test SSO provider.', 403);
+        }
         if ($denied !== null) {
             return $denied;
         }
@@ -207,15 +197,13 @@ final readonly class SsoProviderManagementApiController
 
     /** @return array{0: int, 1: ?ResponseInterface} */
     private function authorizeTierRead(
-        ServerRequestInterface $request,
-        PermissionContext $context,
-        string $deniedMessage,
+        ServerRequestInterface $req, PermissionContext $ctx, string $deniedMsg
     ): array {
-        $tierId = $this->resolveTargetTierId($request);
+        $tierId = $this->resolveTargetTierId($req);
         $err = match (true) {
-            !$context->isAuthenticated() => $this->jsonError($this->responseFactory, self::ERR_AUTH_REQUIRED, 401),
-            !$this->canRead($context) => $this->jsonError($this->responseFactory, $deniedMessage, 403),
-            !$this->isCrossTierAllowed($context, $tierId) =>
+            !$ctx->isAuthenticated() => $this->jsonError($this->responseFactory, self::ERR_AUTH_REQUIRED, 401),
+            !$this->canRead($ctx) => $this->jsonError($this->responseFactory, $deniedMsg, 403),
+            !$this->isCrossTierAllowed($ctx, $tierId) =>
                 $this->jsonError($this->responseFactory, 'Cross-tier SSO access denied.', 403),
             default => null,
         };
@@ -247,36 +235,65 @@ final readonly class SsoProviderManagementApiController
 
     /** @return array{0: ?SsoProviderUpsertRequestDto, 1: ?ResponseInterface} */
     private function validateUpsertWithStepUp(
-        ServerRequestInterface $request,
-        PermissionContext $context,
-        string $action,
-        string $deniedMessage,
+        ServerRequestInterface $req, PermissionContext $ctx, string $action, string $deniedMsg
     ): array {
         $authErr = match (true) {
-            !$context->isAuthenticated() => $this->jsonError($this->responseFactory, self::ERR_AUTH_REQUIRED, 401),
-            !$this->canMutate($context, $action) => $this->jsonError($this->responseFactory, $deniedMessage, 403),
+            !$ctx->isAuthenticated() => $this->jsonError($this->responseFactory, self::ERR_AUTH_REQUIRED, 401),
+            !$this->canMutate($ctx, $action) => $this->jsonError($this->responseFactory, $deniedMsg, 403),
             default => null,
         };
         if ($authErr !== null) {
             return [null, $authErr];
         }
-        $val = $this->validationService->validateRequest($request, SsoProviderUpsertRequestDto::class);
+        $val = $this->validationService->validateRequest($req, SsoProviderUpsertRequestDto::class);
         if (!$val->isValid || !$val->dto instanceof SsoProviderUpsertRequestDto) {
             return [null, $this->jsonError($this->responseFactory, $val->getFirstError() ?? 'Invalid payload.', 422)];
         }
         $dto = $val->dto;
-        $err = $this->checkTierAndStepUp($request, $context, $dto->tierId, $dto->currentPassword, $dto->mfaCode);
+        $err = $this->checkTierAndStepUp($req, $ctx, $dto->tierId, $dto->currentPassword, $dto->mfaCode, $action)
+            ?? $this->checkDelegatedProfileCeiling($ctx, $dto);
 
         return $err === null ? [$dto, null] : [null, $err];
     }
 
-    private function checkTierAndStepUp(
-        ServerRequestInterface $req,
-        PermissionContext $ctx,
-        int $tierId,
-        string $pw,
-        string $code,
+    private function checkDelegatedProfileCeiling(
+        PermissionContext $ctx, SsoProviderUpsertRequestDto $dto,
     ): ?ResponseInterface {
+        $targetTierId = AppTier::tryFromTierId($dto->tierId)?->tierId() ?? 1;
+        /** @var list<array{0: ?int, 1: ?int}> $targets */
+        $targets = ($dto->defaultProfileId !== null || $dto->defaultAccessId !== null)
+            ? [[$dto->defaultProfileId, $dto->defaultAccessId]]
+            : [];
+        foreach ($dto->groupProfileMapping as $entry) {
+            $pid = isset($entry['profile_id']) && $entry['profile_id'] > 0 ? $entry['profile_id'] : null;
+            $aid = isset($entry['access_id']) && $entry['access_id'] > 0 ? $entry['access_id'] : null;
+            if ($pid !== null || $aid !== null) {
+                $targets[] = [$pid, $aid];
+            }
+        }
+        try {
+            foreach ($targets as [$pid, $aid]) {
+                $this->permissionGuard->assertDelegatedIdentityCeiling(
+                    self::MODULE_NAME, $ctx, $targetTierId, $pid, $aid
+                );
+            }
+        } catch (PermissionDeniedException) {
+            return $this->jsonError(
+                $this->responseFactory, 'Requested SSO profile exceeds actor privilege ceiling.', 403
+            );
+        }
+        return null;
+    }
+
+    private function checkTierAndStepUp(
+        ServerRequestInterface $req, PermissionContext $ctx, int $tierId, string $pw, string $code,
+        string $operation = 'delete',
+    ): ?ResponseInterface {
+        try {
+            $this->permissionGuard->assertOperationMfaStepUp($ctx, self::MODULE_NAME, $operation);
+        } catch (MfaStepUpRequiredException $e) {
+            return MfaStepUpResponseBuilder::buildFromException($this->responseFactory, $e, $req);
+        }
         return match (true) {
             !$this->isCrossTierAllowed($ctx, $tierId) =>
                 $this->jsonError($this->responseFactory, 'Cross-tier SSO mutation denied.', 403),
@@ -326,9 +343,7 @@ final readonly class SsoProviderManagementApiController
 
     private function resolveTargetTierId(ServerRequestInterface $request): int
     {
-        $query = $request->getQueryParams();
-        $tierId = (int) ($query['tier_id'] ?? 1);
-
+        $tierId = (int) ($request->getQueryParams()['tier_id'] ?? 1);
         return AppTier::tryFromTierId($tierId)?->tierId() ?? 1;
     }
 }

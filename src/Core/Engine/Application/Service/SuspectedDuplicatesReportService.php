@@ -139,9 +139,14 @@ final readonly class SuspectedDuplicatesReportService
                 continue;
             }
             $fieldMeta = $this->modRepo->loadFieldMetadata($prefix, $moduleId, $fk);
+            $scopedCid = (
+                \App\Core\Tier\Application\Policy\TierAccessPolicy::hasCompanyIsolationForContext($context)
+                && !$this->guard->canView($context, 'all_companies', $mod)
+            ) ? $context->actorCompanyId : null;
             $rows = $this->fpRepo->findMatchingRows($prefix, $table, $cols, [
                 'module_id' => $moduleId, 'field_key' => $fk, 'token_hashes' => [$cluster['token_hash']],
                 'normalized_value' => '', 'exclude_id' => 0, 'title_col' => $titleCol,
+                'company_id' => $scopedCid,
             ]);
             $authorized = $this->filterAuthorizedClusterRows($mod, $fk, $fieldMeta?->duplicateMatcher, $rows, $context);
             if (count($authorized) < 2) {

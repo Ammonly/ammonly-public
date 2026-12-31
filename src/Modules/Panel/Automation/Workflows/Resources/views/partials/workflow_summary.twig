@@ -148,5 +148,5 @@
 </section>
 
 {% if not embedded_in_manager|default(false) %}
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/workflow_suite.js') }}" defer></script>
+{% do use_plugin_script('/assets/engine/workflow_suite.js') %}
 {% endif %}

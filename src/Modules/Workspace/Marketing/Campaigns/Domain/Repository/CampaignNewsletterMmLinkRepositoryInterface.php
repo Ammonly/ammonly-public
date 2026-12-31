@@ -9,21 +9,22 @@ namespace App\Modules\Workspace\Marketing\Campaigns\Domain\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 /**
- * Persistence contract synchronizing manual M:M `campaigns <-> contacts` links with the `#95 Newsletter` ledger.
+ * Persistence contract synchronizing manual M:M `campaigns <-> contacts` links and unlinks
+ * with the `#145 Forms` GDPR consent evidence ledger.
  *
  * @package App\Modules\Workspace\Marketing\Campaigns\Domain\Repository
  */
 interface CampaignNewsletterMmLinkRepositoryInterface
 {
     /**
-     * Loads campaign category, status, names, and `special_access` from the campaign table.
+     * Loads campaign category, status, names, GDPR purpose/consent text, and `special_access`.
      *
      * @return array<string, mixed>|null
      */
     public function findCampaignById(string $campaignTable, int $campaignId): ?array;
 
     /**
-     * Returns the latest non-`error` `newsletter_status` for `(contact_id, campaign_id)`, or `''` if none exists.
+     * Returns the latest non-`error` `submission_status` for `(contact_id, campaign_id)`, or `''` if none exists.
      */
     public function findLatestNonErrorNewsletterStatus(
         string $newsletterTable,
@@ -37,18 +38,16 @@ interface CampaignNewsletterMmLinkRepositoryInterface
     public function findContactLocale(string $contactTable, int $contactId): string;
 
     /**
-     * Appends an immutable `confirmed` consent event into the `#95 Newsletter` ledger table.
+     * Appends an immutable `confirmed` consent event into the `#145 Forms` ledger table.
      *
-     * @param array{
-     *     event_uuid: string,
-     *     contact_id: int,
-     *     campaign_id: int,
-     *     campaign_public_name: ?string,
-     *     occurred_at: string,
-     *     ip_address: ?string,
-     *     language_code: string,
-     *     actor_id: int
-     * } $event
+     * @param array<string, mixed> $event
      */
     public function insertConfirmedNewsletterEvent(string $newsletterTable, array $event): void;
+
+    /**
+     * Appends an immutable `unsubscribed` consent withdrawal event into the `#145 Forms` ledger table.
+     *
+     * @param array<string, mixed> $event
+     */
+    public function insertUnsubscribedNewsletterEvent(string $newsletterTable, array $event): void;
 }

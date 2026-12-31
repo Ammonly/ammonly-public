@@ -13,6 +13,7 @@ use PDO;
 use App\Modules\Workspace\Desk\Maps\Domain\Model\{GeoPoint, RouteResultDto};
 use App\Core\Security\Http\SsrfGuard;
 use App\Modules\Workspace\Desk\Maps\Domain\Repository\MapApiClientInterface;
+use App\Shared\Domain\Country\IsoCountryCatalog;
 
 /**
  * Ammonly Maps Engine HTTP Client Implementation.
@@ -21,17 +22,6 @@ use App\Modules\Workspace\Desk\Maps\Domain\Repository\MapApiClientInterface;
  */
 final class AmmonlyMapApiClient implements MapApiClientInterface
 {
-    private const array COUNTRY_NAME_TO_ISO = [
-        'polska' => 'pl', 'poland' => 'pl', 'niemcy' => 'de', 'germany' => 'de', 'deutschland' => 'de',
-        'czechy' => 'cz', 'czechia' => 'cz', 'czech republic' => 'cz', 'slowacja' => 'sk', 'slovakia' => 'sk',
-        'ukraina' => 'ua', 'ukraine' => 'ua', 'litwa' => 'lt', 'lithuania' => 'lt', 'wielka brytania' => 'gb',
-        'united kingdom' => 'gb', 'uk' => 'gb', 'great britain' => 'gb', 'stany zjednoczone' => 'us',
-        'united states' => 'us', 'usa' => 'us', 'francja' => 'fr', 'france' => 'fr', 'hiszpania' => 'es',
-        'spain' => 'es', 'wlochy' => 'it', 'italy' => 'it', 'holandia' => 'nl', 'niderlandy' => 'nl',
-        'netherlands' => 'nl', 'belgia' => 'be', 'belgium' => 'be', 'austria' => 'at', 'szwajcaria' => 'ch',
-        'switzerland' => 'ch', 'szwecja' => 'se', 'sweden' => 'se', 'norwegia' => 'no', 'norway' => 'no',
-        'dania' => 'dk', 'denmark' => 'dk', 'kanada' => 'ca', 'canada' => 'ca',
-    ];
 
     private string $apiUrl;
     private string $apiKey;
@@ -95,22 +85,21 @@ final class AmmonlyMapApiClient implements MapApiClientInterface
     /** Resolves country names or ISO codes into comma-separated lowercase ISO 3166-1 alpha-2 codes. */
     public function resolveCountryCodes(string $input): string
     {
-        $clean = mb_strtolower(trim($input));
+        $clean = trim($input);
         if ($clean === '') {
             return '';
         }
 
-        if (isset(self::COUNTRY_NAME_TO_ISO[$clean])) {
-            return self::COUNTRY_NAME_TO_ISO[$clean];
+        $single = IsoCountryCatalog::normalizeToCode($clean);
+        if ($single !== '') {
+            return strtolower($single);
         }
 
-        $parts = array_filter(array_map('trim', explode(',', $clean)));
         $codes = [];
-        foreach ($parts as $part) {
-            if (isset(self::COUNTRY_NAME_TO_ISO[$part])) {
-                $codes[] = self::COUNTRY_NAME_TO_ISO[$part];
-            } elseif (preg_match('/^[a-z]{2}$/', $part) === 1) {
-                $codes[] = $part;
+        foreach (array_filter(array_map('trim', explode(',', $clean))) as $part) {
+            $iso = IsoCountryCatalog::normalizeToCode($part);
+            if ($iso !== '') {
+                $codes[] = strtolower($iso);
             }
         }
 

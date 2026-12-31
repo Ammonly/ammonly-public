@@ -153,11 +153,11 @@ VALUES
  NULL, NULL, NULL, NULL,
  NULL, NULL, NULL, 'Warsaw',
  1, 1, 1),
-(82, 'address_country', 'str.address_country', 'Country', 1001,
+(82, 'address_country', 'str.address_country', 'Country', 6016,
  1, 1, 0, 0, 0,
  0, 260, 8203, NULL, NULL,
  NULL, NULL, NULL, NULL,
- NULL, NULL, NULL, 'Poland',
+ NULL, NULL, NULL, NULL,
  1, 1, 1),
 (82, 'address_latitude', 'str.address_latitude', 'GPS Latitude', 1001,
  1, 1, 0, 0, 0,
@@ -239,6 +239,7 @@ ON DUPLICATE KEY UPDATE
     `relation_label` = VALUES(`relation_label`),
     `validation_rules` = VALUES(`validation_rules`),
     `default_value` = VALUES(`default_value`),
+    `placeholder` = VALUES(`placeholder`),
     `special_access` = VALUES(`special_access`);
 
 UPDATE `t1_core_field_records`

@@ -17,6 +17,7 @@ use App\Core\Template\Domain\Repository\TemplateEnrichmentReadRepositoryInterfac
 use App\Core\Template\Infrastructure\Repository\SqlTemplateContextReadRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Shared\Domain\Country\IsoCountryCatalog;
 use PDO;
 
 /**
@@ -75,8 +76,10 @@ final readonly class TemplateCounterpartyEnricher
 
         $recordData = $this->enrichCompany($recordData, $activeContext, $activeGuard);
         $recordData = $this->enrichPartner($recordData, $activeContext, $activeGuard);
+        $recordData = $this->enrichContact($recordData, $activeContext, $activeGuard);
 
-        return $this->enrichContact($recordData, $activeContext, $activeGuard);
+        return (new TemplateLogisticsEnricher($this->repository, $this->tablePrefix))
+            ->enrich($recordData, $activeContext, $activeGuard);
     }
 
     /**
@@ -96,11 +99,12 @@ final readonly class TemplateCounterpartyEnricher
         $bAddr = trim(((string) ($buyerSnap['address_line_1'] ?? '')) . ' '
             . ((string) ($buyerSnap['address_line_2'] ?? '')));
 
+        $bCountry = IsoCountryCatalog::normalizeToCode((string) ($buyerSnap['country_code'] ?? ''));
         $recordData['buyer_name'] = $bName;
         $recordData['buyer_nip'] = $bTax;
         $recordData['buyer_tax_id'] = $bTax;
         $recordData['buyer_address'] = $bAddr;
-        $recordData['buyer_country_code'] = (string) ($buyerSnap['country_code'] ?? '');
+        $recordData['buyer_country_code'] = $bCountry !== '' ? $bCountry : (string) ($buyerSnap['country_code'] ?? '');
         $recordData['company_name'] = $bName;
         $recordData['company_short_name'] = $bName;
         $recordData['company_tax_id'] = $bTax;
@@ -109,6 +113,7 @@ final readonly class TemplateCounterpartyEnricher
         $recordData['company_street'] = (string) ($buyerSnap['street'] ?? '');
         $recordData['company_postal_code'] = (string) ($buyerSnap['postal_code'] ?? '');
         $recordData['company_city'] = (string) ($buyerSnap['city'] ?? '');
+        $recordData['company_country_code'] = $recordData['buyer_country_code'];
         $recordData['company_email'] = (string) ($buyerSnap['email'] ?? '');
         $recordData['company_phone'] = (string) ($buyerSnap['phone'] ?? '');
         $recordData['counterparty_name'] = $bName;
@@ -179,10 +184,13 @@ final readonly class TemplateCounterpartyEnricher
         $recordData['company_tax_id'] = (string) ($comp['tax_identifier'] ?? '');
         $recordData['company_nip'] = (string) ($comp['tax_identifier'] ?? '');
         $recordData['company_address'] = trim($street . ' ' . $bld . ', ' . $post . ' ' . $city);
+        $compCountry = trim((string) ($comp['address_country'] ?? ''));
         $recordData['company_street'] = $street;
         $recordData['company_building'] = $bld;
         $recordData['company_postal_code'] = $post;
         $recordData['company_city'] = $city;
+        $recordData['company_country'] = $compCountry;
+        $recordData['company_country_code'] = IsoCountryCatalog::normalizeToCode($compCountry);
         $recordData['company_email'] = (string) ($comp['email'] ?? '');
         $recordData['company_phone'] = (string) ($comp['phone'] ?? '');
         $recordData['counterparty_name'] = $compName;
@@ -219,11 +227,14 @@ final readonly class TemplateCounterpartyEnricher
 
         $partnerName = (string) ($partner['name'] ?? '');
         $shortName = (string) ($partner['short_name'] ?? '');
+        $partnerCountry = trim((string) ($partner['address_country'] ?? ''));
         $recordData['partner_name'] = $partnerName;
         $recordData['partner_short_name'] = $shortName;
         $recordData['partner_tax_id'] = (string) ($partner['tax_identifier'] ?? '');
         $recordData['partner_email'] = (string) ($partner['email'] ?? '');
         $recordData['partner_phone'] = (string) ($partner['phone'] ?? '');
+        $recordData['partner_country'] = $partnerCountry;
+        $recordData['partner_country_code'] = IsoCountryCatalog::normalizeToCode($partnerCountry);
 
         if (empty($recordData['counterparty_name'])) {
             $recordData['counterparty_name'] = $partnerName;

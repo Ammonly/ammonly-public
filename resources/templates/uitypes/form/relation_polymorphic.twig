@@ -15,9 +15,9 @@
     module_name?: 'string',
     base_path?: 'string'
 } %}
-{% set current_val = record[field.fieldKey]|default(field.defaultValue|default('')) %}
-{% set current_label = record[field.fieldKey ~ '_label']|default('') %}
-{% set current_record_id = record.id|default(record_id|default('')) %}
+{% set current_val = (record[field.fieldKey]|default(field.defaultValue|default('')))|ui_scalar %}
+{% set current_label = (record[field.fieldKey ~ '_label']|default(''))|ui_scalar %}
+{% set current_record_id = (record.id|default(record_id|default('')))|ui_scalar %}
 
 {% set raw_catalog = (field.getAllowedRelationModuleCatalog is defined)
     ? field.getAllowedRelationModuleCatalog()

@@ -156,9 +156,7 @@ final readonly class WebmailFolderMutationService
         ?callable $refreshCallback = null
     ): void {
         $mailbox = $this->authService->getMailboxForUser($mailboxId, $userId);
-        if ($this->organizer->isSystemFolder($mailbox, $folderPath)) {
-            throw new WebmailFolderException('Cannot delete system mailbox folder.');
-        }
+        $this->assertCanDeleteFolder($mailbox, $userId, $folderPath);
 
         $driver = $this->connectDriver($mailbox);
         $driver->deleteFolder($folderPath);
@@ -181,9 +179,7 @@ final readonly class WebmailFolderMutationService
         ?callable $refreshCallback = null
     ): void {
         $mailbox = $this->authService->getMailboxForUser($mailboxId, $userId);
-        if ($this->organizer->isSystemFolder($mailbox, $sourceFolder)) {
-            throw new WebmailFolderException('Cannot delete system mailbox folder.');
-        }
+        $this->assertCanDeleteFolder($mailbox, $userId, $sourceFolder);
 
         $driver = $this->connectDriver($mailbox);
         try {
@@ -331,6 +327,16 @@ final readonly class WebmailFolderMutationService
         array $newSiblings
     ): void {
         $this->positionService->applyNewOrder($mailboxId, $mailbox, $flatList, $newSiblings);
+    }
+
+    private function assertCanDeleteFolder(UserMailbox $mailbox, int $userId, string $folderPath): void
+    {
+        if ($this->organizer->isSystemFolder($mailbox, $folderPath)) {
+            throw new WebmailFolderException('Cannot delete system mailbox folder.');
+        }
+        if ($mailbox->isShared && $mailbox->owner !== $userId && !in_array($userId, $mailbox->coOwners, true)) {
+            throw new WebmailFolderException('Only the mailbox owner or co-owner can delete shared mailbox folders.');
+        }
     }
 
     private function connectDriver(UserMailbox $mailbox): MailProtocolDriverInterface

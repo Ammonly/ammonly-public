@@ -9,33 +9,34 @@ namespace App\Core\Engine\Application\Service\Relation;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Contract\RelationMmLinkHookInterface;
+use App\Core\Engine\Domain\Contract\RelationMmUnlinkHookInterface;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
 
 /**
- * Registry of module-provided M:M link hooks decoupled from `RelationMmManager`.
+ * Registry of module-provided M:M link and unlink hooks decoupled from `RelationMmManager`.
  */
 final class RelationMmLinkHookRegistry implements ResettableCacheInterface
 {
-    /** @var array<string, RelationMmLinkHookInterface> */
+    /** @var array<string, RelationMmLinkHookInterface|RelationMmUnlinkHookInterface> */
     private static array $globalHooks = [];
 
-    /** @var array<string, RelationMmLinkHookInterface> */
+    /** @var array<string, RelationMmLinkHookInterface|RelationMmUnlinkHookInterface> */
     private array $hooks = [];
 
     /** @param iterable<mixed> $hooks */
     public function __construct(iterable $hooks = [])
     {
         foreach ($hooks as $hook) {
-            if ($hook instanceof RelationMmLinkHookInterface) {
+            if ($hook instanceof RelationMmLinkHookInterface || $hook instanceof RelationMmUnlinkHookInterface) {
                 $this->register($hook);
             }
         }
     }
 
-    public static function registerGlobal(RelationMmLinkHookInterface $hook): void
+    public static function registerGlobal(RelationMmLinkHookInterface|RelationMmUnlinkHookInterface $hook): void
     {
         RuntimeMemoryRegistry::register(self::class);
         self::$globalHooks[self::resolveHookKey($hook)] = $hook;
@@ -51,7 +52,7 @@ final class RelationMmLinkHookRegistry implements ResettableCacheInterface
         self::clearGlobalHooks();
     }
 
-    public function register(RelationMmLinkHookInterface $hook): self
+    public function register(RelationMmLinkHookInterface|RelationMmUnlinkHookInterface $hook): self
     {
         $this->hooks[self::resolveHookKey($hook)] = $hook;
 
@@ -71,6 +72,9 @@ final class RelationMmLinkHookRegistry implements ResettableCacheInterface
         $merged = array_replace(self::$globalHooks, $this->hooks);
         $pending = [];
         foreach ($merged as $hook) {
+            if (!$hook instanceof RelationMmLinkHookInterface) {
+                continue;
+            }
             $state = $hook->beforeLink($sourceModule, $sourceRecordId, $targetModule, $targetRecordId, $context);
             if ($state !== null) {
                 $pending[] = [$hook, $state];
@@ -88,7 +92,40 @@ final class RelationMmLinkHookRegistry implements ResettableCacheInterface
         }
     }
 
-    private static function resolveHookKey(RelationMmLinkHookInterface $hook): string
+    /**
+     * @return list<array{0: RelationMmUnlinkHookInterface, 1: array<string, mixed>}>
+     */
+    public function runBeforeUnlink(
+        ModuleMetadata $sourceModule,
+        int $sourceRecordId,
+        ModuleMetadata $targetModule,
+        int $targetRecordId,
+        ?PermissionContext $context = null,
+    ): array {
+        $merged = array_replace(self::$globalHooks, $this->hooks);
+        $pending = [];
+        foreach ($merged as $hook) {
+            if (!$hook instanceof RelationMmUnlinkHookInterface) {
+                continue;
+            }
+            $state = $hook->beforeUnlink($sourceModule, $sourceRecordId, $targetModule, $targetRecordId, $context);
+            if ($state !== null) {
+                $pending[] = [$hook, $state];
+            }
+        }
+
+        return $pending;
+    }
+
+    /** @param list<array{0: RelationMmUnlinkHookInterface, 1: array<string, mixed>}> $pending */
+    public function runAfterUnlink(array $pending, ?PermissionContext $context = null): void
+    {
+        foreach ($pending as [$hook, $state]) {
+            $hook->afterUnlink($state, $context);
+        }
+    }
+
+    private static function resolveHookKey(object $hook): string
     {
         $cls = $hook::class;
 

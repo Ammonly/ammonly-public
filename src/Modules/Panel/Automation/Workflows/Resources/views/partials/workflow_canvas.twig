@@ -180,7 +180,7 @@
          data-graph-data="{{ record.graph_data|default('')|e('html_attr') }}"
          data-target-module="{{ record.target_module|default('tickets')|e('html_attr') }}"
          data-trigger-type="{{ record.trigger_type|default('after_create')|e('html_attr') }}"
-         aria-label="Canvas diagramu Drawflow">
+         aria-label="{{ 'Workflow canvas'|trans('app')|default('Workflow canvas') }}">
     </div>
 </article>
 
@@ -188,8 +188,8 @@
 {% include '@Workflows/partials/_workflow_node_inspector.twig' only %}
 
 {% if not embedded_in_manager|default(false) %}
-<script {{ csp_script_attr() }} src="{{ asset('/assets/js/workflow/ammonly-dag-renderer.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/js/workflow/ammonly-dag-canvas.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/js/workflow/workflow_nodes.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/js/workflow/workflow_editor.js') }}" defer></script>
+{% do use_plugin_script('/assets/js/workflow/ammonly-dag-renderer.js') %}
+{% do use_plugin_script('/assets/js/workflow/ammonly-dag-canvas.js') %}
+{% do use_plugin_script('/assets/js/workflow/workflow_nodes.js') %}
+{% do use_plugin_script('/assets/js/workflow/workflow_editor.js') %}
 {% endif %}

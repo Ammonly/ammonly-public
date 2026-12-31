@@ -219,6 +219,15 @@ final readonly class UniversalRecordSecurityPolicy implements FieldVisibilityPol
         ) {
             $sanitized = $this->retainKeys($sanitized, $input, ['new_picklist_name', 'new_picklist_values']);
         }
+        $rawItems = $input['items'] ?? ($input['inventory_items'] ?? null);
+        if (
+            is_array($rawItems)
+            && ($module->hasLineItems || ModuleMetadata::matchesBootstrapCapability($moduleName, 'line_items'))
+            && ($this->guard->canAction($context, 'create', $moduleName)
+                || $this->guard->canAction($context, 'edit', $moduleName))
+        ) {
+            $sanitized['items'] = $rawItems;
+        }
 
         return $sanitized;
     }

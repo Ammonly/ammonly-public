@@ -131,7 +131,7 @@
         {# 4. Field Control Control driven by field type #}
         {% if field.uitypeName in ['boolean', 'toggle', 'boolean_toggle'] %}
             <div class="form-control form-control-sm d-flex align-items-center engine-bulk-input-wrap">
-                <div class="form-check form-switch mb-0 d-flex align-items-center gap-2">
+                <div class="form-check form-switch ps-0 mb-0 d-flex align-items-center gap-2">
                     <input type="checkbox"
                            class="form-check-input engine-bulk-input"
                            id="bulk-field-{{ field.fieldKey|e('html_attr') }}"
@@ -248,6 +248,21 @@
                 {% endif %}
             </select>
 
+        {% elseif field.uitypeName in ['country_picker', 'country'] %}
+            <select class="form-select form-select-sm engine-bulk-input engine-country-select"
+                    id="bulk-field-{{ field.fieldKey|e('html_attr') }}"
+                    name="{{ field.fieldKey|e('html_attr') }}"
+                    data-field-key="{{ field.fieldKey|e('html_attr') }}"
+                    data-uitype="country_picker"
+                    disabled>
+                <option value="">-- {{ 'select_value'|trans('app')|default('Select new value...') }} --</option>
+                {% for b_iso, b_name in iso_countries(current_locale|default('en')) %}
+                    <option value="{{ b_iso|e('html_attr') }}"
+                            data-flag="{{ b_iso|country_flag_url|e('html_attr') }}">
+                        {{- b_name|e('html') }} ({{ b_iso|e('html') -}})
+                    </option>
+                {% endfor %}
+            </select>
         {% elseif (field.filterOptions is defined and field.filterOptions is not empty)
             or (field.picklistId is not null and field.picklistId > 0)
             or field.uitypeName in ['single_select', 'picklist', 'badge_status'] %}
@@ -260,41 +275,22 @@
                 {% if field.filterOptions is defined and field.filterOptions is not empty %}
                     {% for optVal, optLabel in field.filterOptions %}
                         {% set trans_bulk_opt = optLabel|trans('field')|default(optLabel) %}
-                        <option value="{{ optVal|e('html_attr') }}">
-                            {{ trans_bulk_opt|e('html') }}
-                        </option>
+                        <option value="{{ optVal|e('html_attr') }}">{{ trans_bulk_opt|e('html') }}</option>
                     {% endfor %}
                 {% endif %}
             </select>
-
         {% elseif field.uitypeName in ['integer_number', 'bigint_number'] %}
-            <input type="number"
-                   step="1"
-                   class="form-control form-control-sm engine-bulk-input"
-                   id="bulk-field-{{ field.fieldKey|e('html_attr') }}"
-                   name="{{ field.fieldKey|e('html_attr') }}"
-                   data-field-key="{{ field.fieldKey|e('html_attr') }}"
-                   autocomplete="off"
-                   disabled>
-
+            <input type="number" step="1" class="form-control form-control-sm engine-bulk-input"
+                   id="bulk-field-{{ field.fieldKey|e('html_attr') }}" name="{{ field.fieldKey|e('html_attr') }}"
+                   data-field-key="{{ field.fieldKey|e('html_attr') }}" autocomplete="off" disabled>
         {% elseif field.uitypeName in ['decimal_number', 'currency_amount'] %}
-            <input type="number"
-                   step="0.01"
-                   class="form-control form-control-sm engine-bulk-input"
-                   id="bulk-field-{{ field.fieldKey|e('html_attr') }}"
-                   name="{{ field.fieldKey|e('html_attr') }}"
-                   data-field-key="{{ field.fieldKey|e('html_attr') }}"
-                   autocomplete="off"
-                   disabled>
-
+            <input type="number" step="0.01" class="form-control form-control-sm engine-bulk-input"
+                   id="bulk-field-{{ field.fieldKey|e('html_attr') }}" name="{{ field.fieldKey|e('html_attr') }}"
+                   data-field-key="{{ field.fieldKey|e('html_attr') }}" autocomplete="off" disabled>
         {% elseif field.uitypeName in ['date', 'date_picker'] %}
-            <input type="date"
-                   class="form-control form-control-sm engine-bulk-input"
-                   id="bulk-field-{{ field.fieldKey|e('html_attr') }}"
-                   name="{{ field.fieldKey|e('html_attr') }}"
-                   data-field-key="{{ field.fieldKey|e('html_attr') }}"
-                   autocomplete="off"
-                   disabled>
+            <input type="date" class="form-control form-control-sm engine-bulk-input"
+                   id="bulk-field-{{ field.fieldKey|e('html_attr') }}" name="{{ field.fieldKey|e('html_attr') }}"
+                   data-field-key="{{ field.fieldKey|e('html_attr') }}" autocomplete="off" disabled>
 
         {% elseif field.uitypeName in ['datetime', 'datetime_picker'] %}
             <input type="datetime-local"

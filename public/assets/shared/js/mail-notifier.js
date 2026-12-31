@@ -19,6 +19,16 @@
     let pollIntervalTimer = null;
     let broadcastChannel = null;
 
+    function resolveMailStorageScope() {
+        const tier = document.body?.dataset?.appTier || document.documentElement?.dataset?.tier || "app";
+        const uid = document.body?.dataset?.userId || "0";
+        return `${tier}:${uid}:`;
+    }
+
+    function scopedMailKey(baseKey) {
+        return "ammonly_mail_" + resolveMailStorageScope() + baseKey;
+    }
+
     /** Verifies if any mail-related UI component is present in the current DOM tree. */
     function hasMailContext() {
         return Boolean(
@@ -70,11 +80,17 @@
         const badge = document.getElementById("topbar-mail-badge");
         const displayInfo = resolveBadgeDisplay(totalUnseen, badgeText);
         try {
-            localStorage.setItem("ammonly_mail_last_unseen", displayInfo.label);
+            sessionStorage.setItem(scopedMailKey("last_unseen"), displayInfo.label);
             if (Array.isArray(mailboxCounts)) {
-                localStorage.setItem("ammonly_mail_mailbox_counts", JSON.stringify(mailboxCounts));
-                mailboxCounts.forEach(function (entry) {
-                    if (entry && entry.mailbox_id && typeof entry.unseen === "number") {
+                const safeCounts = mailboxCounts
+                    .filter((entry) => entry && Number.isInteger(Number(entry.mailbox_id)))
+                    .map((entry) => ({
+                        mailbox_id: Number(entry.mailbox_id),
+                        unseen: typeof entry.unseen === "number" ? entry.unseen : 0,
+                    }));
+                sessionStorage.setItem(scopedMailKey("mailbox_counts"), JSON.stringify(safeCounts));
+                safeCounts.forEach(function (entry) {
+                    if (entry.mailbox_id > 0) {
                         globalThis.AmmonlyWebmailCache?.setFolderUnreadCount?.(entry.mailbox_id, "INBOX", entry.unseen);
                     }
                 });
@@ -104,7 +120,7 @@
             return false;
         }
         const intervalMs = getPollIntervalMs();
-        const lastPollTs = Number.parseInt(localStorage.getItem(STORAGE_LAST_POLL) || "0", 10);
+        const lastPollTs = Number.parseInt(localStorage.getItem(scopedMailKey(STORAGE_LAST_POLL)) || "0", 10);
         return (now - lastPollTs < intervalMs * 0.9);
     }
 
@@ -167,7 +183,7 @@
         }
 
         isSyncing = true;
-        localStorage.setItem(STORAGE_LAST_POLL, String(now));
+        localStorage.setItem(scopedMailKey(STORAGE_LAST_POLL), String(now));
 
         try {
             const url = buildCheckNewUrl(isManual, isSilent);
@@ -229,7 +245,7 @@
         setTimeout(() => {
             if (isLeaderTab) {
                 const now = Date.now();
-                const lastPollTs = Number.parseInt(localStorage.getItem(STORAGE_LAST_POLL) || "0", 10);
+                const lastPollTs = Number.parseInt(localStorage.getItem(scopedMailKey(STORAGE_LAST_POLL)) || "0", 10);
                 if (now - lastPollTs >= intervalMs) {
                     executeMailSync(false);
                 }
@@ -319,9 +335,9 @@
             return;
         }
         try {
-            const cached = localStorage.getItem("ammonly_mail_last_unseen");
+            const cached = sessionStorage.getItem(scopedMailKey("last_unseen"));
             let cachedCounts = null;
-            const rawCounts = localStorage.getItem("ammonly_mail_mailbox_counts");
+            const rawCounts = sessionStorage.getItem(scopedMailKey("mailbox_counts"));
             if (rawCounts) {
                 cachedCounts = JSON.parse(rawCounts);
             }

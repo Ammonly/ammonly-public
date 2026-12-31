@@ -121,7 +121,10 @@
      */
     function resolveInitialViewMode(modName, scriptEl, els) {
         const caps = resolveCapabilities(scriptEl, els);
-        const storageKey = `ammonly_view_mode_${modName}`;
+        const rawTier = String(document.body?.dataset?.tier || document.body?.dataset?.level || "").trim();
+        const rawUid = String(document.body?.dataset?.userId || "").trim();
+        const scopePfx = (rawTier || rawUid) ? `${rawTier || "app"}_${rawUid || "0"}_` : "";
+        const storageKey = `ammonly_view_mode_${scopePfx}${modName}`;
         const urlParams = new URLSearchParams(globalThis.location.search);
         const hasRecordDeepLink = Boolean(urlParams.get("record_id") || urlParams.get("workflow_id"));
         const isGridRoute = /\/grid\/?$/.test(String(globalThis.location?.pathname || ""));
@@ -131,7 +134,10 @@
         const stored = globalThis.localStorage?.getItem(storageKey);
         const currentView = sanitizeViewMode(urlViewMode || stored || caps.defaultView, caps);
 
-        return { currentView, hasList: caps.hasList, hasGrid: caps.hasGrid, storageKey };
+        return {
+            currentView, defaultView: caps.defaultView || "list",
+            hasList: caps.hasList, hasGrid: caps.hasGrid, storageKey,
+        };
     }
 
     /**
@@ -320,7 +326,7 @@
     function initCoinToggleAndViewMode(modName) {
         const els = collectViewToggleElements(modName);
         const scriptEl = document.querySelector(`script[data-module="${modName}"]`);
-        const { currentView: initView, hasList, hasGrid, storageKey } =
+        const { currentView: initView, defaultView, hasList, hasGrid, storageKey } =
             resolveInitialViewMode(modName, scriptEl, els);
         let currentView = initView;
         const applyView = (viewMode) => dispatchViewModeRender(viewMode, els, modName);
@@ -340,6 +346,15 @@
         });
 
         els.viewSelector?.addEventListener("click", function (e) {
+            const rstBtn = e.target.closest(".js-btn-reset-view-mode");
+            if (rstBtn) {
+                e.preventDefault();
+                globalThis.localStorage?.removeItem(storageKey);
+                const fallbackMode = rstBtn.dataset.defaultView || defaultView || "list";
+                currentView = fallbackMode;
+                applyView(currentView);
+                return;
+            }
             const btn = e.target.closest(".engine-btn-view-mode");
             if (btn) {
                 e.preventDefault();

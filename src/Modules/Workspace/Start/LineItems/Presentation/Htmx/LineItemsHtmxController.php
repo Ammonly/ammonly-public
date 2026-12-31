@@ -46,9 +46,7 @@ final class LineItemsHtmxController
     private readonly ?PermissionContextFactory $contextFactory;
     private readonly ?UniversalCrudServiceInterface $crudService;
 
-    /**
-     * @param array<string, mixed> $options Optional collaborators and security guards.
-     */
+    /** @param array<string, mixed> $options Optional collaborators and security guards. */
     public function __construct(
         private readonly LineItemsApplicationService $inventoryService,
         private readonly TwigEnvironment $twig,
@@ -62,19 +60,14 @@ final class LineItemsHtmxController
             ? $options['contextFactory'] : null;
         $this->crudService = ($options['crudService'] ?? null) instanceof UniversalCrudServiceInterface
             ? $options['crudService'] : null;
-
-        $calcService = $options['calculationService'] ?? null;
-        $rowHydrator = $options['rowHydrator'] ?? null;
-        $this->calculationService = $calcService instanceof LineItemsCalculationService
-            ? $calcService : new LineItemsCalculationService();
-        $this->rowHydrator = $rowHydrator instanceof LineItemRowHydrator ? $rowHydrator : new LineItemRowHydrator();
+        $this->calculationService = ($options['calculationService'] ?? null) instanceof LineItemsCalculationService
+            ? $options['calculationService'] : new LineItemsCalculationService();
+        $this->rowHydrator = ($options['rowHydrator'] ?? null) instanceof LineItemRowHydrator
+            ? $options['rowHydrator'] : new LineItemRowHydrator();
         $this->currencyResolver = $currencyResolver ?? LineItemCurrencyResolver::fromOptions(null, $options);
-
         [$this->catalogProvider, $this->recordSynchronizer, $this->viewModelBuilder] =
             LineItemViewModelBuilder::createCollaborators(
-                $this->inventoryService->getMetadataRepository(),
-                $this->permissionGuard,
-                $options
+                $this->inventoryService->getMetadataRepository(), $this->permissionGuard, $options
             );
     }
 
@@ -104,17 +97,18 @@ final class LineItemsHtmxController
         $features = $this->viewModelBuilder->detectActiveFeatures();
         $effectiveGuard = $this->resolveEffectiveGuard();
         $items = $this->viewModelBuilder->hydrateMissingCatalogNames($items, $features, $ctx, $effectiveGuard);
-        $modes = $this->viewModelBuilder->loadRecordModes((string) $module->tableName, $recordId);
+        $modes = $this->viewModelBuilder->loadRecordModes((string) $module->tableName, $recordId, $module->name);
         $modes['enable_discounts'] = $features['discounts'] && $modes['discount_mode'] !== 'disabled';
         $modes['enable_taxes'] = $features['taxes'] && $modes['tax_mode'] !== 'disabled';
-        $modes['enable_currencies'] = $features['currencies'];
+        $modes['enable_currencies'] = $features['currencies'] && $modes['currency_mode'] !== 'disabled';
 
-        $currencies = $this->currencyResolver->getActiveCurrencies();
-        $baseCurrency = $this->currencyResolver->resolveBaseCurrencyCode($currencies);
+        $isQuantitative = ModuleMetadata::matchesBootstrapCapability($module->name, 'quantitative_line_items');
+        $currencies = $isQuantitative ? [] : $this->currencyResolver->getActiveCurrencies();
+        $baseCurrency = $isQuantitative ? '' : $this->currencyResolver->resolveBaseCurrencyCode($currencies);
         $defCurr = $currencies[0] ?? ['code' => $baseCurrency, 'symbol' => $baseCurrency, 'exchange_rate' => 1.0];
-        $currencyCode = $modes['enable_currencies']
+        $currencyCode = (!$isQuantitative && $modes['enable_currencies'])
             ? (string) ($items[0]['currency'] ?? $defCurr['code']) : $baseCurrency;
-        $exchangeRate = $modes['enable_currencies']
+        $exchangeRate = (!$isQuantitative && $modes['enable_currencies'])
             ? (float) ($items[0]['exchange_rate'] ?? $defCurr['exchange_rate']) : 1.0;
 
         $calculated = $this->calculationService->calculateItemsSummary(
@@ -147,9 +141,11 @@ final class LineItemsHtmxController
 
         $features = $this->viewModelBuilder->detectActiveFeatures();
         $modes = $this->viewModelBuilder->resolveRequestModes(
-            $this->rowHydrator, $this->currencyResolver, $body, $features, $rawItems
+            $this->rowHydrator, $this->currencyResolver, $body, $features, $rawItems, $module->name
         );
-        [$currencies, $currencyCode, $exchangeRate, $currencyRates] = $this->resolveCurrencyState($body, $modes);
+        $isQuantitative = ModuleMetadata::matchesBootstrapCapability($module->name, 'quantitative_line_items');
+        [$currencies, $currencyCode, $exchangeRate, $currencyRates] =
+            $this->resolveCurrencyState($body, $modes, $isQuantitative);
 
         if ((bool) $modes['enable_currencies'] && $modes['currency_mode'] === 'global') {
             $rawItems = $this->viewModelBuilder->applyCurrencyPricing(
@@ -165,13 +161,17 @@ final class LineItemsHtmxController
         $envelope = $this->viewModelBuilder->buildContextEnvelope(
             $modes, $currencies, $currencyCode, $exchangeRate, $features
         );
+        $hxTarget = trim($request->getHeaderLine('HX-Target'));
+        $extraOpts = [
+            'is_fullscreen' => !empty($body['is_fullscreen']),
+            'actor_context' => $ctx,
+            'permission_guard' => $this->resolveEffectiveGuard(),
+        ];
+        if (str_starts_with($hxTarget, 'line-items-form-region-')) {
+            $extraOpts['partial_form_only'] = true;
+        }
         $viewParams = $this->viewModelBuilder->buildViewParams(
-            $module, $recordId, $fields, $calculated, $envelope,
-            [
-                'is_fullscreen' => !empty($body['is_fullscreen']),
-                'actor_context' => $ctx,
-                'permission_guard' => $this->resolveEffectiveGuard(),
-            ]
+            $module, $recordId, $fields, $calculated, $envelope, $extraOpts
         );
 
         return $this->htmlResponse($this->twig->render(self::TEMPLATE_ITEMS_TABLE, $viewParams));
@@ -181,12 +181,12 @@ final class LineItemsHtmxController
     public function save(ServerRequestInterface $request, string $moduleName, int $recordId): ResponseInterface
     {
         try {
-            $action = $recordId > 0 ? 'edit' : 'create';
-            $denied = $this->authorizeAccess($request, $moduleName, $recordId, $action, $ctx, $module);
+            $denied = $this->authorizeAccess(
+                $request, $moduleName, $recordId, $recordId > 0 ? 'edit' : 'create', $ctx, $module
+            );
             if ($denied !== null || $module === null) {
                 return $denied ?? $this->alertResponse(self::MSG_MODULE_NOT_FOUND, 404);
             }
-
             $body = RequestValidationService::extractBody($request);
             $submittedItems = (isset($body['items']) && is_array($body['items'])) ? $body['items'] : [];
             $effectiveGuard = $this->resolveEffectiveGuard();
@@ -196,16 +196,16 @@ final class LineItemsHtmxController
                 $features['digitals'] ?? false, $ctx, $effectiveGuard
             );
             $rawItems = $this->rowHydrator->hydrateItemsFromRequest($submittedItems, $catalog);
-
             $modes = $this->viewModelBuilder->resolveRequestModes(
-                $this->rowHydrator, $this->currencyResolver, $body, $features, $rawItems
+                $this->rowHydrator, $this->currencyResolver, $body, $features, $rawItems, $module->name
             );
-            $body['discount_mode'] = $modes['discount_mode'];
-            $body['tax_mode'] = $modes['tax_mode'];
-            $body['currency_mode'] = $modes['currency_mode'];
-            [$currencies, $currencyCode, $exchangeRate, $currencyRates] = $this->resolveCurrencyState($body, $modes);
-            $body['resolved_currency'] = $currencyCode;
-            $body['resolved_exchange_rate'] = $exchangeRate;
+            [$body['discount_mode'], $body['tax_mode'], $body['currency_mode']] = [
+                $modes['discount_mode'], $modes['tax_mode'], $modes['currency_mode'],
+            ];
+            $isQuantitative = ModuleMetadata::matchesBootstrapCapability($module->name, 'quantitative_line_items');
+        [$currencies, $currencyCode, $exchangeRate, $currencyRates] =
+            $this->resolveCurrencyState($body, $modes, $isQuantitative);
+            [$body['resolved_currency'], $body['resolved_exchange_rate']] = [$currencyCode, $exchangeRate];
 
             if ((bool) $modes['enable_currencies'] && $modes['currency_mode'] === 'global') {
                 foreach ($rawItems as &$item) {
@@ -232,25 +232,17 @@ final class LineItemsHtmxController
                 $modes, $currencies, $currencyCode, $exchangeRate, $features
             );
             $viewParams = $this->viewModelBuilder->buildViewParams(
-                $module, $recordId, $fields, $calculated, $envelope,
-                [
-                    'saved_success' => true,
-                    'is_fullscreen' => !empty($body['is_fullscreen']),
-                    'actor_context' => $ctx,
-                    'permission_guard' => $effectiveGuard,
+                $module, $recordId, $fields, $calculated, $envelope, [
+                    'saved_success' => true, 'is_fullscreen' => !empty($body['is_fullscreen']),
+                    'actor_context' => $ctx, 'permission_guard' => $effectiveGuard,
                 ]
             );
-            $triggerPayload = [
-                'recordUpdated' => [
-                    'id' => $recordId, 'module' => $moduleName,
-                    'currency' => $currencyCode, 'exchange_rate' => $exchangeRate,
-                    'summary' => $calculated['summary'],
-                ],
-            ];
-
             return HtmxTriggerResponder::withTriggers(
                 $this->htmlResponse($this->twig->render(self::TEMPLATE_ITEMS_TABLE, $viewParams)),
-                $triggerPayload
+                ['recordUpdated' => [
+                    'id' => $recordId, 'module' => $moduleName,
+                    'currency' => $currencyCode, 'exchange_rate' => $exchangeRate, 'summary' => $calculated['summary'],
+                ]]
             );
         } catch (Exception $e) {
             error_log('[LineItemsHtmxController] Save failed: ' . $e->getMessage());
@@ -351,8 +343,11 @@ final class LineItemsHtmxController
      * @param array<string, mixed> $modes
      * @return array{0: array<int, array<string, mixed>>, 1: string, 2: float, 3: array<string, float>}
      */
-    private function resolveCurrencyState(array $body, array $modes): array
+    private function resolveCurrencyState(array $body, array $modes, bool $isQuantitative = false): array
     {
+        if ($isQuantitative) {
+            return [[], '', 1.0, []];
+        }
         $enableCurrencies = (bool) $modes['enable_currencies'];
         $currencies = $this->currencyResolver->getActiveCurrencies();
         $baseCurrency = $this->currencyResolver->resolveBaseCurrencyCode($currencies);
@@ -366,12 +361,20 @@ final class LineItemsHtmxController
     /** @param array<string, mixed> $body @return array<int, array<string, mixed>> */
     private function prepareItemsForCalculation(array $body, ?PermissionContext $ctx = null): array
     {
-        $features = $this->viewModelBuilder->detectActiveFeatures();
-        $catalog = $this->catalogProvider->getCatalogItems(
-            $features['products'] ?? false, $features['services'] ?? false,
-            $features['digitals'] ?? false, $ctx, $this->resolveEffectiveGuard()
-        );
         $rawItems = (isset($body['items']) && is_array($body['items'])) ? array_values($body['items']) : [];
+        $needsCatalog = array_any(
+            $rawItems,
+            static fn(mixed $r): bool => is_array($r) && (int) ($r['item_id'] ?? 0) > 0
+                && (trim((string) ($r['item_name'] ?? '')) === '' || !isset($r['unit_price']))
+        );
+        $catalog = [];
+        if ($needsCatalog) {
+            $features = $this->viewModelBuilder->detectActiveFeatures();
+            $catalog = $this->catalogProvider->getCatalogItems(
+                $features['products'] ?? false, $features['services'] ?? false,
+                $features['digitals'] ?? false, $ctx, $this->resolveEffectiveGuard()
+            );
+        }
         $rawItems = $this->rowHydrator->hydrateItemsFromRequest($rawItems, $catalog);
         $rawItems = $this->calculationService->processRowMutations($body, $rawItems);
 

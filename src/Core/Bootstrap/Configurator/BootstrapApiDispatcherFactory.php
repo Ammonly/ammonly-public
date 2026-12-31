@@ -134,6 +134,9 @@ final readonly class BootstrapApiDispatcherFactory
                 $this->psr17Factory,
                 $this->session,
                 new \App\Core\Translation\Infrastructure\Repository\SqlLanguageRepository($pdo, $prefix)
+            ),
+            \App\Core\Api\Factory\TinyAsrApiFactory::createPackAndSyncController(
+                $this->psr17Factory, $this->session, $this->centralEngineApiController, $pdo
             )
         );
         $apiLimiter = RateLimiterMiddleware::createWithCache(

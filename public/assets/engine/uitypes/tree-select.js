@@ -123,9 +123,45 @@
 
             wrapper._treeselectInstance = treeselectInstance;
             wrapper.dataset.treeselectInitialized = "true";
+            const hasNested = !isReadOnly && options.some((o) => Array.isArray(o?.children) && o.children.length > 0);
+            if (hasNested && !wrapper.querySelector(".js-tree-select-actions")) {
+                mountTreeExpandCollapseBar(wrapper, mountContainer);
+            }
         } catch (err) {
             console.error("TreeSelect initialization error:", err);
         }
+    }
+
+    function toggleAllTreeNodes(wrapper, mountContainer, shouldExpand) {
+        const inst = wrapper._treeselectInstance;
+        const listEl = inst?.srcElement?.querySelector?.(".treeselect-list")
+            || mountContainer.querySelector(".treeselect-list")
+            || document.querySelector(".treeselect-list");
+        if (!listEl) return;
+        const groups = listEl.querySelectorAll(".treeselect-list__item--group");
+        groups.forEach((grp) => {
+            const isClosed = grp.classList.contains("treeselect-list__item--closed");
+            if ((shouldExpand && isClosed) || (!shouldExpand && !isClosed)) {
+                grp.querySelector(".treeselect-list__item-icon")?.dispatchEvent(
+                    new MouseEvent("mousedown", { bubbles: true })
+                );
+            }
+        });
+    }
+
+    function mountTreeExpandCollapseBar(wrapper, mountContainer) {
+        const bar = document.createElement("div");
+        bar.className = "d-flex justify-content-end gap-2 mb-1 extra-small js-tree-select-actions";
+        const mkBtn = (label, expand) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "btn btn-link btn-sm p-0 text-decoration-none extra-small";
+            btn.textContent = label;
+            btn.addEventListener("click", () => toggleAllTreeNodes(wrapper, mountContainer, expand));
+            return btn;
+        };
+        bar.append(mkBtn(__t("Expand all"), true), mkBtn(__t("Collapse all"), false));
+        wrapper.insertBefore(bar, mountContainer);
     }
 
     /**

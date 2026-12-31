@@ -32,16 +32,16 @@ return [
         'dashboard', 'calendar', 'webmail',
     ],
     'geocoding_modules' => [
-        'companies', 'partners', 'contacts', 'places',
+        'companies', 'partners', 'contacts', 'warehouses', 'places',
     ],
     'control_plane_only' => [
-        'server_instances', 'sso_providers', 'sync_monitor', 'sync_profiles',
+        'server_instances', 'sso_providers', 'sync_profiles',
         'system_api', 'system_debugging', 'system_record_views', 'system_sharing', 'system_updates',
     ],
     'workload_system_modules' => [
         'account_lockouts', 'automation_cron', 'automation_queue',
         'logs_api', 'logs_cron', 'mail_queue', 'mail_servers', 'mail_smtp',
-        'user_password_resets', 'workflows',
+        'sync_monitor', 'user_password_resets', 'workflows',
     ],
     'configuration_modules' => [
         'about_libraries', 'about_licenses', 'about_requirements',
@@ -83,6 +83,15 @@ return [
         'inquiries'              => [$wsId],
         'reviews'                => [$wsId],
         'campaigns'              => [$wsId],
+        'warehouses'             => [$wsId],
+        'goods_receipts'         => [$wsId],
+        'goods_issues'           => [$wsId],
+        'internal_receipts'      => [$wsId],
+        'internal_issues'        => [$wsId],
+        'warehouse_returns'      => [$wsId],
+        'warehouse_transfers_out' => [$wsId],
+        'warehouse_transfers_in' => [$wsId],
+        'purchase_orders'        => [$wsId],
         'orders'                 => [$wsId, $cmsId],
         'order'                  => [$wsId, $cmsId],
         'cms_categories'         => [$cpId, $cmsId],
@@ -109,6 +118,8 @@ return [
             'mailboxes', 'mailbox', 'user_mailboxes', 'usermailboxes', 'line_items', 'pricing_lookup',
             'carts', 'inquiries', 'reviews', 'campaigns', 'process_targets', 'accounts', 'invoices',
             'cost_invoices', 'proforma_invoices', 'invoice_payments', 'bank_accounts',
+            'warehouses', 'goods_receipts', 'goods_issues', 'internal_receipts', 'internal_issues',
+            'warehouse_returns', 'warehouse_transfers_out', 'warehouse_transfers_in', 'purchase_orders',
         ],
         'cms' => [
             'cart', 'checkout',
@@ -139,7 +150,7 @@ return [
         'layout_widgets', 'system_widgets_layout', 'system_menu', 'menu',
         'data_mapping', 'user_password_resets', 'account_lockouts',
         'mail_smtp', 'mail_queue', 'mail_servers', 'user_mailboxes',
-        'mail_reputation', 'mail_reputation_events', 'ksef_sync_logs',
+        'mail_reputation', 'mail_reputation_events', 'ksef_sync_logs', 'sync_monitor',
     ],
     'route_aliases' => [
         'user_password_resets' => ['/logs/password-resets'],
@@ -193,6 +204,38 @@ return [
             'picklist_id' => 1052,
             'mod_id'      => 105,
         ],
+        'goods_receipts' => [
+            'table' => $wsTier->moduleTable('goods_receipts'),
+            'status_col' => 'document_status', 'name_col' => 'document_number', 'picklist_id' => 422, 'mod_id' => 151,
+        ],
+        'goods_issues' => [
+            'table' => $wsTier->moduleTable('goods_issues'),
+            'status_col' => 'document_status', 'name_col' => 'document_number', 'picklist_id' => 422, 'mod_id' => 152,
+        ],
+        'internal_receipts' => [
+            'table' => $wsTier->moduleTable('internal_receipts'),
+            'status_col' => 'document_status', 'name_col' => 'document_number', 'picklist_id' => 422, 'mod_id' => 153,
+        ],
+        'internal_issues' => [
+            'table' => $wsTier->moduleTable('internal_issues'),
+            'status_col' => 'document_status', 'name_col' => 'document_number', 'picklist_id' => 422, 'mod_id' => 154,
+        ],
+        'warehouse_returns' => [
+            'table' => $wsTier->moduleTable('warehouse_returns'),
+            'status_col' => 'document_status', 'name_col' => 'document_number', 'picklist_id' => 422, 'mod_id' => 155,
+        ],
+        'warehouse_transfers_out' => [
+            'table' => $wsTier->moduleTable('warehouse_transfers_out'),
+            'status_col' => 'document_status', 'name_col' => 'document_number', 'picklist_id' => 422, 'mod_id' => 156,
+        ],
+        'warehouse_transfers_in' => [
+            'table' => $wsTier->moduleTable('warehouse_transfers_in'),
+            'status_col' => 'document_status', 'name_col' => 'document_number', 'picklist_id' => 422, 'mod_id' => 157,
+        ],
+        'purchase_orders' => [
+            'table' => $wsTier->moduleTable('purchase_orders'),
+            'status_col' => 'po_status', 'name_col' => 'po_number', 'picklist_id' => 423, 'mod_id' => 158,
+        ],
     ],
     'calendar_projection' => [
         'title_candidates' => [
@@ -218,11 +261,15 @@ return [
         'project_tasks'  => ['task_id', 'subprocess_ref'],
         'tickets'        => ['ticket_id', 'subprocess_ref'],
         'quotes'            => ['quote_id', 'subprocess_ref'],
-        'orders'            => ['order_id', 'subprocess_ref'],
+        'orders'            => ['order_id', 'source_order_id', 'subprocess_ref'],
+        'purchase_orders'   => ['purchase_order_id', 'subprocess_ref'],
         'proforma_invoices' => ['proforma_id', 'subprocess_ref'],
         'invoices'          => ['invoice_id', 'corrected_invoice_id', 'subprocess_ref'],
         'cost_invoices'     => ['cost_invoice_id', 'corrected_cost_invoice_id', 'subprocess_ref'],
         'bank_accounts'     => ['bank_account_id', 'seller_bank_account_id', 'supplier_bank_account_id'],
+        'warehouses'        => ['warehouse_id', 'source_warehouse_id', 'target_warehouse_id', 'parent_id'],
+        'warehouse_transfers_out' => ['paired_document_id'],
+        'warehouse_transfers_in'  => ['paired_document_id'],
     ],
     'mm_primary_fields' => [
         'contacts'          => ['first_name', 'last_name', 'job_title', 'email', 'phone', 'address_city'],
@@ -236,6 +283,7 @@ return [
         'proforma_invoices' => ['proforma_number', 'proforma_status', 'grand_total', 'currency', 'issue_date'],
         'invoice_payments'  => ['payment_number', 'title', 'payment_direction', 'amount', 'currency', 'payment_date'],
         'orders'            => ['order_number', 'subject', 'order_status', 'grand_total', 'currency'],
+        'purchase_orders'   => ['po_number', 'subject', 'po_status', 'grand_total', 'currency'],
     ],
     'module_assets' => require __DIR__ . '/bootstrap_module_assets.php',
     'canonical_module_aliases' => ['system_users' => 'users'],
@@ -276,8 +324,8 @@ return [
         'polymorphic_prefill'   => ['calendar', 'work_time', 'documents', 'emails'],
         'duration_autocalc'     => ['work_time'],
         'email_thread'          => ['tickets', 'contacts', 'companies'],
-        'bulk_map'              => ['companies', 'partners', 'contacts', 'leads', 'logs_auth'],
-        'bulk_trip'             => ['companies', 'partners', 'contacts', 'leads'],
+        'bulk_map'              => ['companies', 'partners', 'contacts', 'warehouses', 'leads', 'logs_auth'],
+        'bulk_trip'             => ['companies', 'partners', 'contacts', 'warehouses', 'leads'],
         'cms_page'                  => ['cms_pages', 'pages'],
         'menu_navigation'           => ['system_menu', 'menu'],
         // Other tiers' records are managed only in the module board; there are no generic record pages for them.
@@ -290,8 +338,18 @@ return [
         'exclusive_default_by_type'    => ['view_templates', 'system_view_templates'],
         'exclusive_default_global'     => ['system_languages'],
         'exclusive_cms_default'        => ['structure', 'system_structure'],
-        'document_actions'             => ['quotes', 'orders', 'proforma_invoices', 'invoices', 'cost_invoices'],
-        'line_items'                   => ['quotes', 'orders', 'proforma_invoices', 'invoices', 'cost_invoices'],
+        'document_actions'             => [
+            'quotes', 'orders', 'purchase_orders', 'proforma_invoices', 'invoices', 'cost_invoices',
+        ],
+        'line_items'                   => [
+            'quotes', 'orders', 'purchase_orders', 'proforma_invoices', 'invoices', 'cost_invoices',
+            'goods_receipts', 'goods_issues', 'internal_receipts', 'internal_issues',
+            'warehouse_returns', 'warehouse_transfers_out', 'warehouse_transfers_in',
+        ],
+        'quantitative_line_items'      => [
+            'goods_receipts', 'goods_issues', 'internal_receipts', 'internal_issues',
+            'warehouse_returns', 'warehouse_transfers_out', 'warehouse_transfers_in',
+        ],
         'related_activities'           => [
             'companies', 'partners', 'contacts', 'projects', 'project_stages',
             'project_tasks', 'tickets', 'contracts', 'products', 'services', 'documents',

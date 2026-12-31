@@ -59,6 +59,15 @@
                         and (tab.target_module_name|default('') != '')
                         and (tab.supports_kanban|default(false) or tab.supports_calendar|default(false)) %}
                     {% if is_1m_switchable %}
+                    {% if tab.supports_kanban|default(false) %}
+                        {% do use_plugin_style('/assets/engine/kanban/ammonly-kanban.css') %}
+                        {% do use_plugin_script('/assets/engine/kanban/ammonly-kanban-card.js') %}
+                        {% do use_plugin_script('/assets/engine/kanban/ammonly-kanban.js') %}
+                    {% endif %}
+                    {% if tab.supports_calendar|default(false) %}
+                        {% do use_plugin_script('/assets/engine/calendar/ammonly-calendar-engine.js') %}
+                    {% endif %}
+                    {% do use_plugin_script('/assets/engine/relations/relation-view-mode-switcher.js') %}
                     <section class="d-flex flex-column h-100 js-relation-surface-root"
                              data-base-path="{{ base_path|default('')|e('html_attr') }}"
                              data-target-module="{{ tab.target_module_name|e('html_attr') }}"

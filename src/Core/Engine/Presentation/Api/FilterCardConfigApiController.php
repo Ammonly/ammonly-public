@@ -143,7 +143,8 @@ final readonly class FilterCardConfigApiController
         PermissionContext $ctx,
     ): ResponseInterface {
         $eligibleFields = $this->resolveEligibleFields($module, $moduleName, $ctx);
-        $filter = $this->customizationService->findFilter($module->id, $filterId, $ctx->actorUserId);
+        $isModDef = ($request->getQueryParams()['scope'] ?? '') === 'module_default';
+        $filter = $this->customizationService->findFilter($module->id, $filterId, $isModDef ? 0 : $ctx->actorUserId);
         $cardConfig = $this->cardResolver->resolve($module, $filter, $eligibleFields);
         $activeLetter = $this->alphabetProvider->resolveActiveLetterField($filter, $eligibleFields);
         $letterKey = $activeLetter !== null
@@ -159,18 +160,25 @@ final readonly class FilterCardConfigApiController
             ]);
         }
 
-        return $this->renderHtmlModal($module, $filter, $cardConfig, $eligibleFields, $letterKey);
+        return $this->renderHtmlModal($request, $module, $filter, $cardConfig, $eligibleFields, $letterKey);
     }
 
     /** @param list<FieldMetadata> $eligibleFields */
     private function renderHtmlModal(
+        ServerRequestInterface $request,
         ModuleMetadata $module,
         FilterMetadata $filter,
         CardViewConfig $cardConfig,
         array $eligibleFields,
         string $letterKey,
     ): ResponseInterface {
-        $html = $this->twig->render('engine/partials/modal_customize_cards.twig', [
+        $qParams = $request->getQueryParams();
+        $cfgScope = ($qParams['scope'] ?? '') === 'module_default' ? 'module_default' : 'user';
+        $hdrTier = trim($request->getHeaderLine('X-Ammonly-Tier'));
+        $attrTier = $request->getAttribute('managed_tier');
+        $fallbackTier = is_string($attrTier) && $attrTier !== '' ? $attrTier : null;
+        $managedTier = $hdrTier !== '' ? $hdrTier : $fallbackTier;
+        $html = $this->twig->render('engine/components/customizers/modal_customize_cards.twig', [
             'module'              => $module,
             'filter'              => $filter,
             'card_config'         => $cardConfig,
@@ -180,6 +188,8 @@ final readonly class FilterCardConfigApiController
             'letter_fields'       => $this->filterLetterEligibleFields($eligibleFields),
             'active_letter_field' => $letterKey,
             'has_custom'          => $filter->cardConfig !== null,
+            'config_scope'        => $cfgScope,
+            'managed_tier'        => $managedTier,
         ]);
         $response = $this->psr17->createResponse(200);
         $response->getBody()->write($html);
@@ -223,9 +233,10 @@ final readonly class FilterCardConfigApiController
         $defaultConfig = $this->cardResolver->resolve($module, $freshFilter, $eligibleFields);
 
         return $this->jsonSuccess($this->psr17, [
-            'filter_id'   => $filterId,
-            'card_config' => $defaultConfig->toArray(),
-            'reset'       => true,
+            'filter_id'       => $filterId,
+            'card_config'     => $defaultConfig->toArray(),
+            'module_defaults' => $defaultConfig->toArray(),
+            'reset'           => true,
         ]);
     }
 

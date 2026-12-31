@@ -49,6 +49,21 @@ button.htmx-request svg {
 }
 
 /* ==========================================================================
+   HTMX Explicit Indicator Elements (.htmx-indicator under strict CSP style-src)
+   ========================================================================== */
+.htmx-indicator {
+    display: none;
+    opacity: 0;
+    transition: opacity 150ms ease-in;
+}
+
+.htmx-request .htmx-indicator,
+.htmx-request.htmx-indicator {
+    display: inline-block;
+    opacity: 1;
+}
+
+/* ==========================================================================
    HTMX View Transitions Baselines (WCAG 2.2 prefers-reduced-motion respected)
    ========================================================================== */
 @media (prefers-reduced-motion: no-preference) {

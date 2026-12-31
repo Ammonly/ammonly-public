@@ -294,8 +294,9 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
         if ($baseName === 'core_widget_records' && str_contains($cols, '`target_tier`')) {
             return " WHERE `target_tier` IN ('all', '{$tierName}')";
         }
-        if ($baseName !== 'mod_integrations_records' || !str_contains($cols, '`target_tiers`')) {
-            return '';
+        $isCronWorkload = $baseName === 'mod_cron_records' && $isWorkload && str_contains($cols, '`name`');
+        if ($isCronWorkload || $baseName !== 'mod_integrations_records' || !str_contains($cols, '`target_tiers`')) {
+            return $isCronWorkload ? " WHERE `name` NOT IN ('webmail_password_queue_worker')" : '';
         }
         $clauses = ["`target_tiers` = 'all'", ...self::buildCsvTokenClauses($tierName)];
         if ($isWorkload) {

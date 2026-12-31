@@ -120,9 +120,9 @@ VALUES
  1, 1, 0, 0, 0, 0, 150, 3803, NULL, NULL,
  NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Warsaw',
  1, 1, 1),
-(38, 'address_country', 'cnt.address_country', 'Country', 1001,
+(38, 'address_country', 'cnt.address_country', 'Country', 6016,
  1, 1, 0, 0, 0, 0, 160, 3803, NULL, NULL,
- NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Poland',
+ NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
  1, 1, 1),
 (38, 'address_latitude', 'cnt.address_latitude', 'GPS Latitude', 1001,
  1, 1, 0, 0, 0, 0, 162, 3803, NULL, NULL,
@@ -189,7 +189,8 @@ ON DUPLICATE KEY UPDATE
     `uitype_id` = VALUES(`uitype_id`),
     `sort_order` = VALUES(`sort_order`),
     `section_id` = VALUES(`section_id`),
-    `validation_rules` = VALUES(`validation_rules`);
+    `validation_rules` = VALUES(`validation_rules`),
+    `placeholder` = VALUES(`placeholder`);
 
 UPDATE `t1_core_field_records`
 SET `hidden_views` = 'create,edit,detail,list'

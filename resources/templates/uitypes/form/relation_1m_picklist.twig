@@ -10,7 +10,9 @@
   @var bool          is_readonly_mode
 #}
 {% set current_val = record[field.fieldKey]|default(field_value|default('')) %}
-{% set current_val_scalar = current_val is iterable ? (current_val|first|default('')) : current_val %}
+{% set current_val_scalar = current_val is iterable
+    ? ((current_val|ui_id_list)|first|default(''))
+    : (current_val|ui_scalar) %}
 {% set selected_picklist_label = '' %}
 {% if current_val_scalar and picklist_options is defined %}
     {% for opt in picklist_options %}

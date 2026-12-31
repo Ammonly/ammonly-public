@@ -76,6 +76,10 @@ final class TemplateVariableCatalogResolver
                         ['token' => 'context.today', 'label' => 'Current date (YYYY-MM-DD)'],
                         ['token' => 'context.date', 'label' => 'Current date (DD.MM.YYYY)'],
                         ['token' => 'context.locale', 'label' => 'Template language (pl, en, de)'],
+                        [
+                            'token' => 'related_modules_summary',
+                            'label' => 'Related modules summary (non-empty modules)',
+                        ],
                     ],
                 ],
             ],

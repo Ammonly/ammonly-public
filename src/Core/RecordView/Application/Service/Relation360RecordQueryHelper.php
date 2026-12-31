@@ -14,6 +14,7 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Security\Support\CompanyIsolationKeyPolicy;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\RecordView\Application\Service\Support\Relation360BatchExistenceProber;
 use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
@@ -58,11 +59,7 @@ final readonly class Relation360RecordQueryHelper
         );
     }
 
-    /**
-     * @param array{module_name: string, record_id: int, limit?: int} $reqScope
-     * @param list<string>|null                                       $onlyTargetModules
-     * @return list<array<string, mixed>>
-     */
+    /** @param array<string, mixed> $reqScope @param list<string>|null $onlyTargetModules */
     public function fetchAuthorizedRelationsWithLimit(
         PDO $pdo, string $prefix, array $reqScope,
         PermissionContext $context, PermissionGuard $guard, ?array $onlyTargetModules = null,
@@ -77,14 +74,10 @@ final readonly class Relation360RecordQueryHelper
         $srcId = (int) ($srcModule['id'] ?? 0);
         $srcType = strtolower(trim((string) ($srcModule['type'] ?? 'crud')));
         $srcTable = $this->catalog->resolvePhysicalTable($pdo, $prefix, $moduleName, $srcModule);
-        $canEditParent = $this->canEditParentRecord($pdo, $srcTable, $moduleName, $recordId, $context, $guard);
         $scope = [
-            'module_name'     => $moduleName,
-            'module_id'       => $srcId,
-            'record_id'       => $recordId,
-            'module_type'     => $srcType,
-            'query_limit'     => $safeLimit,
-            'can_edit_parent' => $canEditParent,
+            'module_name' => $moduleName, 'module_id' => $srcId, 'record_id' => $recordId,
+            'module_type' => $srcType, 'query_limit' => $safeLimit,
+            'can_edit_parent' => $this->canEditParentRecord($pdo, $srcTable, $moduleName, $recordId, $context, $guard),
         ];
         $seenTargets = [];
         $relations = $this->hydrateAll1mRelations(
@@ -104,17 +97,13 @@ final readonly class Relation360RecordQueryHelper
         );
     }
 
-    /**
-     * @param array{module_name: string, module_id: int, record_id: int, module_type: string} $scope
-     * @param list<string>|null                                                               $onlyTargets
-     * @param array<string, bool>                                                             $seenTargets
-     * @return list<array<string, mixed>>
-     */
+    /** @param array<string, mixed> $scope @param list<string>|null $onlyTargets */
     private function hydrateAll1mRelations(
         PDO $pdo, string $prefix, array $scope,
         PermissionContext $ctx, PermissionGuard $guard, ?array $onlyTargets, array &$seenTargets,
     ): array {
-        $relations = [];
+        $specs = [];
+        $probes = [];
         foreach ($this->catalog->load1mDefinitions($pdo, $prefix, $scope['module_id']) as $def) {
             $tName = (string) ($def['target_name'] ?? '');
             $skip = in_array($tName, ['emails', 'comments'], true)
@@ -122,25 +111,34 @@ final readonly class Relation360RecordQueryHelper
             if ($skip) {
                 continue;
             }
-            $hydrated = $this->hydrate1mRelation(
+            $spec = $this->prepare1mRelationSpec(
                 $pdo, $prefix, $scope['module_name'], $scope['record_id'],
                 $def + ['_query_limit' => $scope['query_limit'] ?? 100], $ctx, $guard
             );
-            if ($hydrated !== null) {
-                $seenTargets[$hydrated['target_module'] . ':1m:' . $hydrated['target_field_key']] = true;
-                $relations[] = $hydrated;
+            if ($spec !== null) {
+                $idx = count($specs);
+                $specs[$idx] = $spec;
+                $probes[$idx] = [
+                    'sql_from_where' => SqlIdentifierValidator::quote($spec['table']) . ' WHERE ' . $spec['where'],
+                    'params'         => $spec['params'],
+                ];
             }
+        }
+        $nonEmpty = Relation360BatchExistenceProber::probeNonEmptyIndices($pdo, $this->catalog, $probes);
+        $relations = [];
+        foreach ($specs as $idx => $spec) {
+            $rows = ($nonEmpty[$idx] ?? true) ? $this->catalog->safeFetch($pdo, $spec['sql'], $spec['params']) : [];
+            $hydrated = $this->projector->packageHydratedRelation(
+                $spec['def'], $spec['target_mod'], $spec['fk_key'], '1:M', $rows, $ctx, $guard
+            );
+            $seenTargets[$hydrated['target_module'] . ':1m:' . $hydrated['target_field_key']] = true;
+            $relations[] = $hydrated;
         }
 
         return $relations;
     }
 
-    /**
-     * @param array{module_name: string, module_id: int, record_id: int, module_type: string} $scope
-     * @param list<array<string, mixed>>                                                      $relations
-     * @param list<string>|null                                                               $onlyTargets
-     * @return list<array<string, mixed>>
-     */
+    /** @param array<string, mixed> $scope @param list<array<string, mixed>> $relations */
     private function appendActivityModuleRelations(
         PDO $pdo, string $prefix, array $scope, array $relations,
         PermissionContext $ctx, PermissionGuard $guard, ?array $onlyTargets,
@@ -194,12 +192,7 @@ final readonly class Relation360RecordQueryHelper
             );
     }
 
-    /**
-     * @param array{
-     *     fk: string, pid: int, meta: array{module: string, label: string, icon: string}, extra_cols: list<string>
-     * } $spec
-     * @return array<string, mixed>|null
-     */
+    /** @param array<string, mixed> $spec @return array<string, mixed>|null */
     private function resolveAuthorizedParentFkLink(
         PDO $pdo, string $prefix, array $spec, RecordSecurityRowReader $reader,
         PermissionContext $context, PermissionGuard $guard,
@@ -263,7 +256,7 @@ final readonly class Relation360RecordQueryHelper
     }
 
     /** @param array<string, mixed> $def @return array<string, mixed>|null */
-    private function hydrate1mRelation(
+    private function prepare1mRelationSpec(
         PDO $pdo, string $prefix, string $parentModule, int $recordId,
         array $def, PermissionContext $context, PermissionGuard $guard,
     ): ?array {
@@ -292,10 +285,15 @@ final readonly class Relation360RecordQueryHelper
         $sql = "SELECT {$sel} FROM " . SqlIdentifierValidator::quote($table)
             . " WHERE {$where} ORDER BY `{$orderCol}` DESC LIMIT {$qLim}";
 
-        return $this->projector->packageHydratedRelation(
-            $def + ['_parent_module' => $parentModule, '_parent_id' => $recordId, '_max_items' => $qLim],
-            $targetMod, $fkKey, '1:M', $this->catalog->safeFetch($pdo, $sql, $params), $context, $guard
-        );
+        $parentDef = $def + [
+            '_parent_module' => $parentModule,
+            '_parent_id'     => $recordId,
+            '_max_items'     => $qLim,
+        ];
+        return [
+            'def' => $parentDef, 'target_mod' => $targetMod, 'fk_key' => $fkKey,
+            'table' => $table, 'where' => $where, 'sql' => $sql, 'params' => $params,
+        ];
     }
 
     /** @param list<string> $cols @param array<string, mixed> $params */
@@ -318,12 +316,7 @@ final readonly class Relation360RecordQueryHelper
         return count($clauses) > 1 ? '(' . implode(' OR ', $clauses) . ')' : $clauses[0];
     }
 
-    /**
-     * @param array<string, string> $columnParamMap
-     * @param list<string>          $availableCols
-     * @param list<string>          $clauses
-     * @param array<string, mixed>  $params
-     */
+    /** @param array<string, string> $columnParamMap @param list<string> $availableCols @param list<string> $clauses */
     private function appendOptionalEqualClauses(
         array $columnParamMap, int|string $value, array $availableCols, array &$clauses, array &$params,
     ): void {

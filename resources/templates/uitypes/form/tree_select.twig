@@ -4,12 +4,7 @@
   @file resources/templates/uitypes/form/tree_select.twig
   @description Hierarchical folder and category selection tree with live search and multi-select tags.
 #}
-{% set current_val = record[field.fieldKey]|default(field.defaultValue) %}
-{% if current_val is iterable %}
-    {% set val_str = current_val|json_encode(15) %}
-{% else %}
-    {% set val_str = current_val|default('[]') %}
-{% endif %}
+{% set val_str = (record[field.fieldKey]|default(field.defaultValue))|ui_json_text('[]') %}
 {% set tree_options_json = (field.filterOptions is not empty) ? (field.filterOptions|json_encode(15)) : '[]' %}
 
 {% set resolved_labels = record[field.fieldKey ~ '_labels']|default([]) %}

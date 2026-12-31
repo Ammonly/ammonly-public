@@ -101,6 +101,10 @@
     max-width: 260px;
 }
 
+#avatar-search-filter {
+    padding-inline-start: 2.25rem;
+}
+
 /* Category Toolbar Icon Buttons (High contrast & distinct active state) */
 .avatar-cat-btn {
     width: 30px;
@@ -305,5 +309,33 @@
     background-color: #451a1a;
     color: #fca5a5;
     border: 1px solid rgba(239, 68, 68, 0.4);
+}
+
+/* Image Cropper Stage & Accessible Thumbnail Action Controls */
+.engine-cropper-stage {
+    min-height: 260px;
+    max-height: 440px;
+}
+
+.engine-cropper-zoom {
+    width: 110px;
+}
+
+.engine-thumb-action-btn {
+    width: 24px;
+    height: 24px;
+    line-height: 1;
+}
+
+.engine-thumb-action-btn:hover,
+.engine-thumb-action-btn:focus-visible {
+    opacity: 1;
+}
+
+@media (pointer: coarse) {
+    .engine-thumb-action-btn {
+        width: 34px;
+        height: 34px;
+    }
 }
 

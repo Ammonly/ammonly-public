@@ -1,0 +1,242 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/catalog_warehouse_stock_panel.twig
+  @description Renders global stock KPIs, hierarchical per-warehouse stock tree (direct + subtree totals),
+               and recent stock ledger entries for a Product, Service, or Digital item.
+  @var array  overview   Hydrated payload from `WarehouseStockQueryService::getCatalogItemStockOverview()`.
+  @var string base_path  Active tier URL base path.
+#}
+{% set item = overview.item|default({}) %}
+{% set warehouses = overview.warehouses|default([]) %}
+{% set ledger = overview.ledger|default([]) %}
+{% set unit_lbl = item.unit|default('pcs') %}
+{% set global_qty = item.stock_quantity|default(0) %}
+{% set reserved_qty = item.stock_reserved_net|default(0) %}
+{% set accepted_qty = global_qty - reserved_qty %}
+{% set min_qty = item.min_stock_level|default(0) %}
+{% set allow_neg = item.allow_negative_stock|default(false) %}
+{% set qty_tone = global_qty <= 0
+    ? 'text-danger-emphasis'
+    : (min_qty > 0 and global_qty < min_qty ? 'text-warning-emphasis' : 'text-success-emphasis') %}
+
+<div class="vstack gap-3">
+    <div class="row g-2">
+        <div class="col-6 col-md-3">
+            <div class="p-2 px-3 rounded border border-secondary-subtle bg-body-tertiary h-100">
+                <div class="text-body-secondary extra-small text-uppercase fw-semibold">
+                    {{ 'Current Global Stock'|trans('logistics')|default('Current Global Stock') }}
+                </div>
+                <div class="fs-3 fw-bold font-monospace tabular-nums {{ qty_tone }}">
+                    {{ global_qty|user_number(2) }}
+                    <span class="fs-6 fw-normal text-body-secondary">{{ unit_lbl }}</span>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="p-2 px-3 rounded border border-secondary-subtle bg-body-tertiary h-100">
+                <div class="text-body-secondary extra-small text-uppercase fw-semibold">
+                    {{ 'Accepted Documents'|trans('logistics')|default('Accepted Documents') }}
+                </div>
+                <div class="fs-3 fw-semibold font-monospace tabular-nums text-body">
+                    {{ accepted_qty|user_number(2) }}
+                    <span class="fs-6 fw-normal text-body-secondary">{{ unit_lbl }}</span>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="p-2 px-3 rounded border border-secondary-subtle bg-body-tertiary h-100">
+                <div class="text-body-secondary extra-small text-uppercase fw-semibold">
+                    {{ 'In Reservations'|trans('logistics')|default('In Reservations') }}
+                </div>
+                <div class="fs-3 fw-semibold font-monospace tabular-nums text-info-emphasis">
+                    {{ reserved_qty|user_number(2) }}
+                    <span class="fs-6 fw-normal text-body-secondary">{{ unit_lbl }}</span>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="p-2 px-3 rounded border border-secondary-subtle bg-body-tertiary h-100">
+                <div class="text-body-secondary extra-small text-uppercase fw-semibold">
+                    {{ 'Negative Stock Policy'|trans('logistics')|default('Negative Stock Policy') }}
+                </div>
+                <div class="mt-1">
+                    {% if allow_neg %}
+                        <span class="badge bg-warning-subtle text-warning-emphasis">
+                            {{ 'Negative stock allowed'|trans('logistics')|default('Negative stock allowed') }}
+                        </span>
+                    {% else %}
+                        <span class="badge bg-success-subtle text-success-emphasis">
+                            {{ 'Negative stock blocked'|trans('logistics')|default('Negative stock blocked') }}
+                        </span>
+                    {% endif %}
+                </div>
+                {% if min_qty > 0 %}
+                    <div class="extra-small text-body-secondary mt-1 tabular-nums">
+                        {{ 'Min. Stock'|trans('logistics')|default('Min. Stock') }}:
+                        <strong>{{ min_qty|user_number(2) }} {{ unit_lbl }}</strong>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="border border-secondary-subtle rounded overflow-hidden">
+        <div class="bg-body-tertiary px-3 py-2 border-bottom border-secondary-subtle d-flex align-items-center
+                    justify-content-between">
+            <span class="fw-semibold small text-body">
+                <i class="bi bi-diagram-3 me-1 text-primary" aria-hidden="true"></i>
+                {{ 'Stock by Warehouse Hierarchy'|trans('logistics')|default('Stock by Warehouse Hierarchy') }}
+            </span>
+            <span class="badge bg-secondary-subtle text-secondary-emphasis rounded-pill tabular-nums">
+                {{ warehouses|length }}
+            </span>
+        </div>
+
+        {% if warehouses is empty %}
+            <div class="p-3 text-center text-body-secondary small">
+                {{ 'No warehouses configured yet.'|trans('logistics')|default('No warehouses configured yet.') }}
+            </div>
+        {% else %}
+            <div class="table-responsive">
+                <table class="table table-sm table-vcenter table-hover m-0">
+                    <thead>
+                        <tr>
+                            <th class="text-body-secondary extra-small">
+                                {{ 'Warehouse'|trans('logistics')|default('Warehouse') }}
+                            </th>
+                            <th class="text-body-secondary extra-small text-center">
+                                {{ 'Status'|trans('logistics')|default('Status') }}
+                            </th>
+                            <th class="text-body-secondary extra-small text-end">
+                                {{ 'Direct Stock'|trans('logistics')|default('Direct Stock') }}
+                            </th>
+                            <th class="text-body-secondary extra-small text-end">
+                                {{ 'Reserved'|trans('logistics')|default('Reserved') }}
+                            </th>
+                            <th class="text-body-secondary extra-small text-end">
+                                {{ 'With Sub-warehouses'|trans('logistics')|default('With Sub-warehouses') }}
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for wh in warehouses %}
+                            {% set wh_depth = max(0, (wh.level|default(1)) - 1) %}
+                            {% set wh_path = wh.warehouse_url|default('/warehouses/' ~ wh.id) %}
+                            {% set wh_href = base_path|default('') ~ wh_path %}
+                            <tr>
+                                <td>
+                                    <div class="d-flex align-items-center gap-1">
+                                        {% if wh_depth > 0 %}
+                                            <span class="text-body-secondary font-monospace" aria-hidden="true">
+                                                {% for _ in 1..wh_depth %}&mdash;{% endfor %}&rsaquo;
+                                            </span>
+                                        {% endif %}
+                                        <a href="{{ wh_href|e('html_attr') }}"
+                                           class="fw-medium text-body text-decoration-none">
+                                            {{ wh.name }}
+                                        </a>
+                                        <span class="badge bg-secondary-subtle text-secondary-emphasis font-monospace
+                                                     extra-small ms-1">
+                                            {{ wh.warehouse_code }}
+                                        </span>
+                                    </div>
+                                </td>
+                                <td class="text-center">
+                                    {% set st = wh.warehouse_status|default('active') %}
+                                    {% set st_cls = st == 'active'
+                                        ? 'bg-success-subtle text-success-emphasis'
+                                        : (st == 'stocktake'
+                                            ? 'bg-warning-subtle text-warning-emphasis'
+                                            : 'bg-secondary-subtle text-secondary-emphasis') %}
+                                    <span class="badge {{ st_cls }} extra-small">
+                                        {{ st|trans('picklist')|default(st) }}
+                                    </span>
+                                </td>
+                                <td class="text-end font-monospace small tabular-nums">
+                                    {{ wh.own_stock_quantity|default(0)|user_number(2) }} {{ unit_lbl }}
+                                </td>
+                                <td class="text-end font-monospace small tabular-nums text-body-secondary">
+                                    {{ wh.own_reserved_net|default(0)|user_number(2) }}
+                                </td>
+                                <td class="text-end font-monospace small fw-semibold tabular-nums">
+                                    {{ wh.subtree_stock_quantity|default(0)|user_number(2) }} {{ unit_lbl }}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </div>
+
+    {% if ledger is not empty %}
+        <details class="border border-secondary-subtle rounded overflow-hidden">
+            <summary class="bg-body-tertiary px-3 py-2 fw-semibold small text-body cursor-pointer">
+                <i class="bi bi-journal-text me-1 text-primary" aria-hidden="true"></i>
+                {{ 'Recent Stock Movements'|trans('logistics')|default('Recent Stock Movements') }}
+                <span class="badge bg-secondary-subtle text-secondary-emphasis rounded-pill ms-1 tabular-nums">
+                    {{ ledger|length }}
+                </span>
+            </summary>
+            <div class="table-responsive border-top border-secondary-subtle">
+                <table class="table table-sm table-vcenter m-0">
+                    <thead>
+                        <tr>
+                            <th class="text-body-secondary extra-small">
+                                {{ 'Date'|trans('logistics')|default('Date') }}
+                            </th>
+                            <th class="text-body-secondary extra-small">
+                                {{ 'Document'|trans('logistics')|default('Document') }}
+                            </th>
+                            <th class="text-body-secondary extra-small">
+                                {{ 'Warehouse'|trans('logistics')|default('Warehouse') }}
+                            </th>
+                            <th class="text-body-secondary extra-small text-end">
+                                {{ 'Change'|trans('logistics')|default('Change') }}
+                            </th>
+                            <th class="text-body-secondary extra-small text-end">
+                                {{ 'Warehouse After'|trans('logistics')|default('Warehouse After') }}
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in ledger %}
+                            {% set delta = row.qty_delta|default(0) %}
+                            {% set doc_href = row.document_url|default('') != ''
+                                ? (base_path|default('') ~ row.document_url) : '' %}
+                            <tr>
+                                <td class="extra-small text-body-secondary font-monospace text-nowrap">
+                                    {{ row.occurred_at|default('')|slice(0, 16) }}
+                                </td>
+                                <td class="small">
+                                    <span class="badge bg-primary-subtle text-primary-emphasis font-monospace me-1">
+                                        {{ row.document_code|default('DOC') }}
+                                    </span>
+                                    {% if doc_href != '' %}
+                                        <a href="{{ doc_href|e('html_attr') }}"
+                                           class="text-body fw-medium text-decoration-none font-monospace">
+                                            {{ row.document_number|default('#' ~ row.document_id) }}
+                                        </a>
+                                    {% else %}
+                                        <span class="font-monospace">
+                                            {{ row.document_number|default('#' ~ row.document_id) }}
+                                        </span>
+                                    {% endif %}
+                                </td>
+                                <td class="small text-body">{{ row.warehouse_name|default('') }}</td>
+                                <td class="text-end font-monospace small fw-semibold tabular-nums
+                                           {{ delta >= 0 ? 'text-success-emphasis' : 'text-danger-emphasis' }}">
+                                    {{ delta >= 0 ? '+' : '' }}{{ delta|user_number(2) }}
+                                </td>
+                                <td class="text-end font-monospace small tabular-nums">
+                                    {{ row.warehouse_balance_after|default(0)|user_number(2) }}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </details>
+    {% endif %}
+</div>

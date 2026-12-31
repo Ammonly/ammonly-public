@@ -74,7 +74,7 @@ final readonly class CmsCatalogTranslationApiController
     private function handleList(
         ServerRequestInterface $request, string $entityType, string $moduleSlug, int $id
     ): ResponseInterface {
-        $authErr = $this->authorize($request, $moduleSlug, 'view');
+        $authErr = $this->authorize($request, $entityType, $moduleSlug, $id, 'view');
         if ($authErr !== null) {
             return $authErr;
         }
@@ -100,7 +100,8 @@ final readonly class CmsCatalogTranslationApiController
     private function handleUpsert(
         ServerRequestInterface $request, string $entityType, string $moduleSlug, int $id, string $lang
     ): ResponseInterface {
-        $precheckError = $this->authorize($request, $moduleSlug, 'edit') ?? $this->validateLangError($lang);
+        $precheckError = $this->authorize($request, $entityType, $moduleSlug, $id, 'edit')
+            ?? $this->validateLangError($lang);
         if ($precheckError !== null) {
             return $precheckError;
         }
@@ -135,7 +136,8 @@ final readonly class CmsCatalogTranslationApiController
     private function handleDelete(
         ServerRequestInterface $request, string $entityType, string $moduleSlug, int $id, string $lang
     ): ResponseInterface {
-        $precheckError = $this->authorize($request, $moduleSlug, 'delete') ?? $this->validateLangError($lang);
+        $precheckError = $this->authorize($request, $entityType, $moduleSlug, $id, 'delete')
+            ?? $this->validateLangError($lang);
         if ($precheckError !== null) {
             return $precheckError;
         }
@@ -150,8 +152,10 @@ final readonly class CmsCatalogTranslationApiController
         ], 200);
     }
 
-    private function authorize(ServerRequestInterface $req, string $moduleSlug, string $intent): ?ResponseInterface
-    {
+    /** @param 'product'|'service' $entityType */
+    private function authorize(
+        ServerRequestInterface $req, string $entityType, string $moduleSlug, int $id, string $intent
+    ): ?ResponseInterface {
         if ($this->isVerifiedControlPlaneIssuer($req)) {
             return null;
         }
@@ -160,9 +164,46 @@ final readonly class CmsCatalogTranslationApiController
         if ($ctx === null || !$ctx->isAuthenticated()) {
             return $this->jsonErrorCode(401, 'UNAUTHORIZED', 'Authentication required.');
         }
-        $allowed = $this->permissionGuard !== null && $this->hasModuleCapability($ctx, $moduleSlug, $intent);
+        $allowed = $this->permissionGuard !== null
+            && $this->hasModuleCapability($ctx, $moduleSlug, $intent)
+            && $this->canAccessTargetRecord($ctx, $entityType, $moduleSlug, $id, $intent);
 
         return $allowed ? null : $this->jsonErrorCode(403, 'FORBIDDEN', 'Insufficient catalog permissions.');
+    }
+
+    /** @param 'product'|'service' $entityType */
+    private function canAccessTargetRecord(
+        PermissionContext $ctx, string $entityType, string $moduleSlug, int $id, string $intent
+    ): bool {
+        if ($this->permissionGuard === null) {
+            return false;
+        }
+        $record = $this->translationService->findParentAuthorizationRecord($entityType, $id);
+        if ($record === null) {
+            return true;
+        }
+        $recordAction = $intent === 'view' ? 'read' : $intent;
+        $hasOwnerCols = array_key_exists('owner', $record) || array_key_exists('owner_id', $record);
+
+        return $hasOwnerCols
+            ? $this->permissionGuard->canRecord($ctx, ['module_name' => $moduleSlug] + $record, $recordAction)
+            : $this->passesOwnerlessCatalogLifecycle($ctx, $record, $recordAction);
+    }
+
+    /** @param array<string, mixed> $record */
+    private function passesOwnerlessCatalogLifecycle(
+        PermissionContext $ctx, array $record, string $recordAction
+    ): bool {
+        $specialAccess = (int) ($record['special_access'] ?? 1);
+        $isPriv = PermissionGuard::hasSuperuserCapability($ctx);
+        $lifecycleOk = $recordAction === 'read' ? ($specialAccess === 1 || $isPriv) : $specialAccess === 1;
+
+        return $lifecycleOk && (
+            !isset($record['company_id'])
+            || $ctx->actorCompanyId === null
+            || (int) $record['company_id'] === $ctx->actorCompanyId
+            || $isPriv
+        );
     }
 
     private function hasModuleCapability(PermissionContext $ctx, string $moduleSlug, string $intent): bool

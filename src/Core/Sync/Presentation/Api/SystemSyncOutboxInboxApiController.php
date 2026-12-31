@@ -12,8 +12,9 @@ use DomainException;
 use App\Core\Api\Domain\Model\{ApiKey, ApiPlane};
 use App\Core\Sync\Application\DTO\{
     CommerceSystemSyncDto, MailServerSystemSyncDto, NewsletterSystemSyncDto, SyncHubBatchPayloadDto,
-    SyncHubPayloadDto, SyncOutboxAckDto
+    SyncHubPayloadDto, SyncOutboxAckDto, ViewDefaultsSystemSyncDto
 };
+use App\Core\RecordView\Application\Service\ModuleViewDefaultsManagementService;
 use App\Core\Sync\Application\Service\{
     CommerceSystemSyncEndpointService, LocalTierSyncOutboxInboxService, NewsletterSystemSyncEndpointService,
     PanelMailServerSyncService
@@ -48,6 +49,7 @@ final readonly class SystemSyncOutboxInboxApiController extends AbstractTierApiC
         private ?PanelMailServerSyncService $mailServerSyncService = null,
         private ?NewsletterSystemSyncEndpointService $newsletterSyncApiService = null,
         private ?CommerceSystemSyncEndpointService $commerceSyncApiService = null,
+        private ?ModuleViewDefaultsManagementService $viewDefaultsSyncService = null,
     ) {
         parent::__construct($responseFactory, $permissionGuard);
     }
@@ -160,12 +162,7 @@ final readonly class SystemSyncOutboxInboxApiController extends AbstractTierApiC
             return $errorResponse ?? $this->jsonError($this->responseFactory, 'Mail server sync unavailable.', 503);
         }
 
-        $result = $this->mailServerSyncService->applyInboundSync(
-            $tier,
-            $dto->operation,
-            $dto->recordId,
-            $dto->record
-        );
+        $result = $this->mailServerSyncService->applyInboundSync($tier, $dto->operation, $dto->recordId, $dto->record);
 
         return $this->jsonSuccess($this->responseFactory, $result);
     }
@@ -223,8 +220,23 @@ final readonly class SystemSyncOutboxInboxApiController extends AbstractTierApiC
                 : $this->jsonError($this->responseFactory, 'Invalid commerce sync payload.', 422);
         }
         return $this->jsonSuccess(
-            $this->responseFactory,
-            $this->commerceSyncApiService->handleInboundMutation($tier, $val->dto)
+            $this->responseFactory, $this->commerceSyncApiService->handleInboundMutation($tier, $val->dto)
+        );
+    }
+
+    public function syncViewDefaults(ServerRequestInterface $request): ResponseInterface
+    {
+        $denied = $this->authorizeAndResolveTier($request, $tier);
+        if ($denied !== null || $tier === null || $this->viewDefaultsSyncService === null) {
+            return $denied ?? $this->jsonError($this->responseFactory, 'View defaults sync unavailable.', 503);
+        }
+        $val = $this->validateDto($request, ViewDefaultsSystemSyncDto::class);
+        if (!$val->isValid || !$val->dto instanceof ViewDefaultsSystemSyncDto) {
+            return $this->jsonValidation($this->responseFactory, $val->errors);
+        }
+
+        return $this->jsonSuccess(
+            $this->responseFactory, $this->viewDefaultsSyncService->applyInboundTierSync($tier, $val->dto)
         );
     }
 
@@ -267,24 +279,18 @@ final readonly class SystemSyncOutboxInboxApiController extends AbstractTierApiC
     }
 
     private function authorizeAndVerifyMailServerTier(
-        ServerRequestInterface $request,
-        ?AppTier &$tier,
+        ServerRequestInterface $request, ?AppTier &$tier,
     ): ?ResponseInterface {
         $denied = $this->authorizeAndResolveTier($request, $tier);
         if ($denied !== null || $tier === null) {
             return $denied ?? $this->jsonError($this->responseFactory, self::ERR_MISSING_TIER, 403);
         }
-        if (
-            !$tier->isWorkloadTier()
-            || $tier->hasCapability('cms')
-            || $tier->descriptor()->exposesGuestPlane()
-        ) {
+        if (!$tier->isWorkloadTier() || $tier->hasCapability('cms') || $tier->descriptor()->exposesGuestPlane()) {
             return $this->jsonError($this->responseFactory, 'Forbidden: Invalid target tier for mail_servers.', 403);
         }
 
         return $this->mailServerSyncService === null
-            ? $this->jsonError($this->responseFactory, 'Mail server sync service unavailable.', 503)
-            : null;
+            ? $this->jsonError($this->responseFactory, 'Mail server sync service unavailable.', 503) : null;
     }
 
     /** @return array{0: ?SyncHubPayloadDto, 1: ?ResponseInterface} */

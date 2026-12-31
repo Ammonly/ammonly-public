@@ -8,6 +8,7 @@ namespace App\Core\Asset;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Asr\Presentation\Twig\TinyAsrFrontendBootstrapper;
 use App\Core\Security\Csp\CspNonceManagerInterface;
 use App\Core\Template\Infrastructure\Twig\AbstractAttributeTwigExtension;
 use Twig\Attribute\AsTwigFunction;
@@ -27,6 +28,7 @@ final class TwigAssetExtension extends AbstractAttributeTwigExtension
         private readonly ?AssetManager $yiiAssetManager = null,
         private readonly ?CspNonceManagerInterface $cspNonceManager = null,
         ?PageAssetCollector $collector = null,
+        private readonly ?TinyAsrFrontendBootstrapper $asrBootstrapper = null,
     ) {
         $this->collector = $collector ?? new PageAssetCollector($assetManager);
     }
@@ -86,7 +88,15 @@ final class TwigAssetExtension extends AbstractAttributeTwigExtension
     public function renderExtensionJs(): string
     {
         $nonceAttr = $this->resolveNonceAttr();
-        $html = $this->renderCollectedStylesHtml();
+        $asrJsonIsland = '';
+        if ($this->asrBootstrapper !== null) {
+            $asrJsonIsland = $this->asrBootstrapper->bootstrapForHtmlResponse($this->cspNonceManager);
+            if ($asrJsonIsland !== '') {
+                $this->collector->useScript(TinyAsrFrontendBootstrapper::ENGINE_CLIENT_SCRIPT_PATH);
+                $this->collector->useScript(TinyAsrFrontendBootstrapper::DICTATION_SCRIPT_PATH);
+            }
+        }
+        $html = $this->renderCollectedStylesHtml() . $asrJsonIsland;
         foreach ($this->collector->drainUnemittedScripts() as $scriptPath) {
             $url = $this->assetManager->getAssetUrl($scriptPath);
             $html .= $this->buildScriptTag($url, $nonceAttr, $this->assetManager->getAssetIntegrity($scriptPath));

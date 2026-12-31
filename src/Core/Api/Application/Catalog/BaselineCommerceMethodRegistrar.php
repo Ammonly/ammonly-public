@@ -314,6 +314,22 @@ final class BaselineCommerceMethodRegistrar
             allowedTiers: $workspaceOnly
         ));
         $catalog->register(new ApiMethodDefinition(
+            'commerce.cost_invoices.allocatable_orders',
+            'GET',
+            '/api/v1/cost-invoices/{id}/allocatable-orders',
+            'CostInvoices',
+            accessLevel: ApiAccessLevel::Authenticated,
+            allowedTiers: $workspaceOnly
+        ));
+        $catalog->register(new ApiMethodDefinition(
+            'commerce.cost_invoices.allocate_orders',
+            'POST',
+            '/api/v1/cost-invoices/{id}/allocate-orders',
+            'CostInvoices',
+            accessLevel: ApiAccessLevel::Authenticated,
+            allowedTiers: $workspaceOnly
+        ));
+        $catalog->register(new ApiMethodDefinition(
             'commerce.invoice_payments.allocate',
             'POST',
             '/api/v1/invoice-payments/{id}/allocate',

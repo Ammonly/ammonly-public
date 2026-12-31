@@ -13,6 +13,7 @@ use App\Core\Template\Domain\Repository\TemplateEnrichmentReadRepositoryInterfac
 use App\Core\Template\Infrastructure\Repository\SqlTemplateContextReadRepository;
 use App\Core\Tier\Application\Service\AppUrlResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Shared\Domain\Country\IsoCountryCatalog;
 use PDO;
 
 /**
@@ -41,6 +42,7 @@ final class TemplateStructureIssuerEnricher
         'address_postal_code'      => '',
         'address_city'             => '',
         'address_country'          => '',
+        'country_code'             => '',
         'address'                  => '',
     ];
 
@@ -141,6 +143,7 @@ final class TemplateStructureIssuerEnricher
             'address_postal_code'      => $post,
             'address_city'             => $city,
             'address_country'          => $country,
+            'country_code'             => IsoCountryCatalog::normalizeToCode($country),
             'address'                  => $fullAddr,
         ];
     }

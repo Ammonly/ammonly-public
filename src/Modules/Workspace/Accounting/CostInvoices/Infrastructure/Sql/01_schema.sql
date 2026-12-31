@@ -36,6 +36,9 @@ CREATE TABLE IF NOT EXISTS `t2_mod_cost_invoices_records` (
   `grand_total` decimal(19,2) NOT NULL DEFAULT 0.00,
   `paid_amount` decimal(19,2) NOT NULL DEFAULT 0.00,
   `remaining_amount` decimal(19,2) NOT NULL DEFAULT 0.00,
+  `allocated_cost_net` decimal(19,2) NOT NULL DEFAULT 0.00,
+  `unallocated_cost_net` decimal(19,2) NOT NULL DEFAULT 0.00,
+  `cost_allocation_status` varchar(32) NOT NULL DEFAULT 'unsettled',
   `is_split_payment_p18a` tinyint(1) unsigned NOT NULL DEFAULT 0,
   `source_file_sha256` char(64) DEFAULT NULL COMMENT 'SHA-256 of original uploaded PDF/image/XML file',
   `dedup_business_key` varchar(191) DEFAULT NULL COMMENT 'Canonical normalized <TAX_ID>|<KIND>|<INV_NO> key',
@@ -71,7 +74,8 @@ CREATE TABLE IF NOT EXISTS `t2_mod_cost_invoices_records` (
   KEY `idx_cost_inv_file_sha256` (`source_file_sha256`, `special_access`),
   KEY `idx_cost_inv_xml_sha256` (`xml_sha256_hex`, `special_access`),
   KEY `idx_cost_inv_dedup_key` (`dedup_business_key`, `special_access`, `invoice_status`),
-  KEY `idx_cost_inv_status` (`invoice_status`, `payment_status`)
+  KEY `idx_cost_inv_status` (`invoice_status`, `payment_status`),
+  KEY `idx_cost_inv_alloc_status` (`cost_allocation_status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `t2_mod_cost_invoices_line_items` (
@@ -99,8 +103,17 @@ CREATE TABLE IF NOT EXISTS `t2_mod_cost_invoices_line_items` (
   `unit_price_gross` decimal(28,8) NOT NULL DEFAULT 0.00000000,
   `discount_percent` decimal(5,2) NOT NULL DEFAULT 0.00,
   `discount_amount` decimal(28,8) NOT NULL DEFAULT 0.00000000,
+  `discount_mode` varchar(20) NOT NULL DEFAULT 'individual',
+  `discount_type` varchar(32) NOT NULL DEFAULT 'percentage',
+  `discount_snapshot_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
+    CHECK (json_valid(`discount_snapshot_json`)),
+  `price_after_discount` decimal(28,8) NOT NULL DEFAULT 0.00000000,
+  `purchase_cost` decimal(28,8) NOT NULL DEFAULT 0.00000000,
+  `margin_percent` decimal(8,2) NOT NULL DEFAULT 0.00,
+  `margin_amount` decimal(28,8) NOT NULL DEFAULT 0.00000000,
   `net_amount` decimal(28,8) NOT NULL DEFAULT 0.00000000,
   `tax_percent` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `tax_rate_id` int(10) unsigned DEFAULT NULL,
   `tax_code` varchar(32) NOT NULL DEFAULT '',
   `tax_amount` decimal(28,8) NOT NULL DEFAULT 0.00000000,
   `gross_amount` decimal(28,8) NOT NULL DEFAULT 0.00000000,
@@ -146,4 +159,38 @@ CREATE TABLE IF NOT EXISTS `t2_mod_cost_invoices_records_relations` (
   KEY `idx_t2_cinv_rel_fld` (`field_key`,`target_module_id`,`target_record_id`,`record_id`),
   CONSTRAINT `fk_t2_cinv_rel_rec` FOREIGN KEY (`record_id`)
     REFERENCES `t2_mod_cost_invoices_records` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `t2_rel_cost_invoice_order_allocations` (
+  `cost_invoice_id` int(10) unsigned NOT NULL,
+  `target_module` varchar(32) NOT NULL,
+  `target_record_id` int(10) unsigned NOT NULL,
+  `allocated_net` decimal(19,2) NOT NULL DEFAULT 0.00,
+  `allocated_gross` decimal(19,2) NOT NULL DEFAULT 0.00,
+  `target_currency_net` decimal(19,2) NOT NULL DEFAULT 0.00,
+  `exchange_rate_used` decimal(18,6) NOT NULL DEFAULT 1.000000,
+  `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6),
+  PRIMARY KEY (`cost_invoice_id`, `target_module`, `target_record_id`),
+  KEY `idx_rel_cinv_ord_target` (`target_module`, `target_record_id`),
+  CONSTRAINT `fk_rel_cinv_ord_inv`
+    FOREIGN KEY (`cost_invoice_id`) REFERENCES `t2_mod_cost_invoices_records` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `t2_rel_cost_invoice_line_allocations` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `cost_invoice_id` int(10) unsigned NOT NULL,
+  `target_module` varchar(32) NOT NULL,
+  `target_record_id` int(10) unsigned NOT NULL,
+  `target_line_id` int(10) unsigned NOT NULL DEFAULT 0,
+  `target_line_uuid` varchar(50) NOT NULL DEFAULT '',
+  `allocated_net` decimal(19,2) NOT NULL DEFAULT 0.00,
+  `allocated_gross` decimal(19,2) NOT NULL DEFAULT 0.00,
+  `target_currency_net` decimal(19,2) NOT NULL DEFAULT 0.00,
+  `notes` varchar(255) DEFAULT NULL,
+  `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
+  PRIMARY KEY (`id`),
+  KEY `idx_rel_cinv_ln_doc` (`cost_invoice_id`, `target_module`, `target_record_id`),
+  KEY `idx_rel_cinv_ln_target` (`target_module`, `target_record_id`, `target_line_uuid`),
+  CONSTRAINT `fk_rel_cinv_ln_inv`
+    FOREIGN KEY (`cost_invoice_id`) REFERENCES `t2_mod_cost_invoices_records` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

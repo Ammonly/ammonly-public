@@ -216,8 +216,8 @@ final readonly class SqlPersistentVaultRelationExtractor
         $row['postal_code'] ??= $row['address_postal_code'] ?? null;
         $row['city'] ??= $row['address_city'] ?? null;
         if (!isset($row['country_code']) && isset($row['address_country'])) {
-            $cc = strtoupper(trim((string) $row['address_country']));
-            $row['country_code'] = strlen($cc) === 2 ? $cc : '';
+            $cc = (string) $row['address_country'];
+            $row['country_code'] = \App\Shared\Domain\Country\IsoCountryCatalog::normalizeToCode($cc);
         }
         if (!isset($row['credit_limit_gross'])) {
             $row += $this->deriveCorporateTradeCredit($persistentTier, $companyId);

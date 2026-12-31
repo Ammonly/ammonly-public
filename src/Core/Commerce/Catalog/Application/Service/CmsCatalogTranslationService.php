@@ -146,6 +146,15 @@ final readonly class CmsCatalogTranslationService
 
     /**
      * @param 'product'|'service' $entityType
+     * @return array<string, mixed>|null
+     */
+    public function findParentAuthorizationRecord(string $entityType, int $entityId): ?array
+    {
+        return $this->repository->findParentAuthorizationRecord($entityType, $entityId);
+    }
+
+    /**
+     * @param 'product'|'service' $entityType
      * @return array<string, CatalogEntityTranslation>|null Null when parent entity does not exist.
      */
     public function listTranslations(string $entityType, int $entityId): ?array

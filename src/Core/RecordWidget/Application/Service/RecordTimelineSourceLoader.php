@@ -9,8 +9,7 @@ namespace App\Core\RecordWidget\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
-use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
+use App\Core\Engine\Application\Persistence\{CoOwnerSnapshotColumn, RecordSecurityRowReader};
 use App\Core\Engine\Application\Service\RecordEmailAccessPolicy;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -50,10 +49,7 @@ final readonly class RecordTimelineSourceLoader
         $this->securityFilter = $securityFilter ?? new RecordTimelineSecurityFilter();
         $this->formatter = $formatter ?? new RecordTimelineEntryFormatter();
         $this->auditLoader = $auditLoader ?? new RecordTimelineAuditLoader(
-            $this->pdo,
-            $this->securityFilter,
-            $this->formatter,
-            queryRepository: $this->queryRepository
+            $this->pdo, $this->securityFilter, $this->formatter, queryRepository: $this->queryRepository
         );
         $this->iconResolver = $iconResolver ?? new TimelinePicklistIconResolver();
     }
@@ -67,15 +63,12 @@ final readonly class RecordTimelineSourceLoader
             : null;
         $cols = $this->getTableColumns($table);
         $params = [':mod' => $mod, ':rid' => $recordId];
-        $hdSuffix = $table !== null
-            ? $this->securityFilter->buildHelpdeskCompanySuffix(
-                $prefix, $cols, self::MOD_COMMENTS, $context, $guard, $params
-            )
-            : null;
+        $hdSuffix = $table !== null ? $this->securityFilter->buildHelpdeskCompanySuffix(
+            $prefix, $cols, self::MOD_COMMENTS, $context, $guard, $params
+        ) : null;
         if ($table === null || $hdSuffix === null) {
             return [];
         }
-
         $optCols = ['updated_at', 'is_locked', ...$this->securityColumnsExcept(['created_by', 'owner'])];
         $extra = $this->buildOptionalSelectList($cols, array_values(array_unique($optCols)), $table);
         $sql = 'SELECT `id`, `content`, `is_pinned`, `created_by`, `owner`, `created_at`' . $extra . ' '
@@ -86,10 +79,14 @@ final readonly class RecordTimelineSourceLoader
             $this->safeFetchAll($sql, $params), self::MOD_COMMENTS, $context, $guard
         );
         $canActEdit = $guard->canAction($context, 'edit', self::MOD_COMMENTS);
+        $hideCols = $this->buildUnreadableColumnMask($context, $guard, self::MOD_COMMENTS, [
+            'content' => ['content'], 'is_pinned' => ['is_pinned'],
+        ]);
 
         return array_map(
             fn(array $r): array => $this->formatter->formatComment(
-                $r + ['_can_edit_entry' => $this->canMutateRow($r, self::MOD_COMMENTS, $canActEdit, $context, $guard)]
+                array_diff_key($r, $hideCols)
+                + ['_can_edit_entry' => $this->canMutateRow($r, self::MOD_COMMENTS, $canActEdit, $context, $guard)]
             ),
             $rows
         );
@@ -128,14 +125,13 @@ final readonly class RecordTimelineSourceLoader
         $rows = $this->securityFilter->filterAuthorizedRows(
             $this->safeFetchAll($sql, $params), self::MOD_CALENDAR, $context, $guard
         );
-        $canDesc = $guard->canField($context, self::MOD_CALENDAR, 'description', 'read');
-        $canLoc = $guard->canField($context, self::MOD_CALENDAR, 'location', 'read');
-        $canType = $guard->canField($context, self::MOD_CALENDAR, 'event_type', 'read');
+        $hidden = $this->buildUnreadableColumnMask($context, $guard, self::MOD_CALENDAR, [
+            'description' => ['description'], 'location' => ['location'], 'event_type' => ['event_type'],
+        ]);
         $iconMap = $this->iconResolver->resolveFieldIconMap(
             $this->pdo, $prefix, self::MOD_CALENDAR, 'event_type', $context, $guard
         );
         $canActEdit = $guard->canAction($context, 'edit', self::MOD_CALENDAR);
-        $hidden = array_filter(['description' => !$canDesc, 'location' => !$canLoc, 'event_type' => !$canType]);
 
         return array_map(fn(array $r): array => $this->formatter->formatCalendar(
             array_diff_key($r, $hidden) + [
@@ -154,15 +150,12 @@ final readonly class RecordTimelineSourceLoader
             : null;
         $cols = $this->getTableColumns($table);
         $params = [':mod' => $mod, ':rid' => $recordId];
-        $hdSuffix = $table !== null
-            ? $this->securityFilter->buildHelpdeskCompanySuffix(
-                $prefix, $cols, self::MOD_CHECKLIST, $context, $guard, $params
-            )
-            : null;
+        $hdSuffix = $table !== null ? $this->securityFilter->buildHelpdeskCompanySuffix(
+            $prefix, $cols, self::MOD_CHECKLIST, $context, $guard, $params
+        ) : null;
         if ($table === null || $hdSuffix === null) {
             return [];
         }
-
         $extra = $this->buildOptionalSelectList($cols, $this->securityColumnsExcept(), $table);
         $sql = 'SELECT `id`, `item_title_snapshot`, `is_completed`, `completion_note`, '
              . '`completed_by`, `completed_at`, `updated_at`' . $extra . ' '
@@ -172,8 +165,14 @@ final readonly class RecordTimelineSourceLoader
         $rows = $this->securityFilter->filterAuthorizedRows(
             $this->safeFetchAll($sql, $params), self::MOD_CHECKLIST, $context, $guard
         );
+        $hideCols = $this->buildUnreadableColumnMask($context, $guard, self::MOD_CHECKLIST, [
+            'name' => ['item_title_snapshot'], 'completion_note' => ['completion_note'],
+        ]);
 
-        return array_map($this->formatter->formatChecklist(...), $rows);
+        return array_map(
+            fn(array $r): array => $this->formatter->formatChecklist(array_diff_key($r, $hideCols)),
+            $rows
+        );
     }
 
     /** @return list<array<string, mixed>> */
@@ -192,12 +191,14 @@ final readonly class RecordTimelineSourceLoader
         if ($table === null || $matchClause === '') {
             return [];
         }
-        $scopedCtx = ($context->ownerScopeEnabled || $context->isSuperuser) ? $context : new PermissionContext(
-            $context->actorUserId, $context->actorIp, false, true, $context->requestId, $context->actorStructureIds,
-            $context->actorProfileId, $context->realUserId, $context->realUserName, $context->actorTierId,
-            $context->actorCompanyId, $context->actorAccessId, $context->actorStructureId,
-            $context->actorParentId, $context->actorEmail
-        );
+        $scopedCtx = ($context->ownerScopeEnabled || PermissionGuard::hasSuperuserCapability($context))
+            ? $context
+            : new PermissionContext(
+                $context->actorUserId, $context->actorIp, false, true, $context->requestId,
+                $context->actorStructureIds, $context->actorProfileId, $context->realUserId,
+                $context->realUserName, $context->actorTierId, $context->actorCompanyId,
+                $context->actorAccessId, $context->actorStructureId, $context->actorParentId, $context->actorEmail
+            );
         $scopeSql = (new RecordEmailAccessPolicy($this->pdo, $prefix, $guard))
             ->appendEmailScope($table, $scopedCtx, $params);
         $dateCol = isset($cols['received_at']) ? 'received_at' : 'created_at';
@@ -213,16 +214,18 @@ final readonly class RecordTimelineSourceLoader
              . $extra . ' ' . self::SQL_FROM . SqlIdentifierValidator::quote($table)
              . " WHERE ({$matchClause}) AND `special_access` = 1{$scopeSql} "
              . 'ORDER BY `id` DESC LIMIT 60';
-        $canBody = $guard->canField($context, self::MOD_EMAILS, 'body_html', 'read');
-        $canDir = $guard->canField($context, self::MOD_EMAILS, 'direction', 'read');
         $iconMap = $this->iconResolver->resolveFieldIconMap(
             $this->pdo, $prefix, self::MOD_EMAILS, 'direction', $context, $guard
         );
-        $hideCols = array_filter(['body_html' => !$canBody, 'body_text' => !$canBody, 'direction' => !$canDir]);
+        $hideEmail = $this->buildUnreadableColumnMask($context, $guard, self::MOD_EMAILS, [
+            'subject' => ['subject'], 'from_email' => ['from_email', 'from_name'],
+            'to_email' => ['to_email'], 'cc' => ['cc', 'cc_email'],
+            'direction' => ['direction'], 'body_html' => ['body_html', 'body_text'],
+        ]);
 
         return array_map(
             fn(array $r): array => $this->formatter->formatEmail(
-                array_diff_key($r, $hideCols)
+                array_diff_key($r, $hideEmail)
                 + ['_type_icon' => $iconMap[strtolower(trim((string) ($r['direction'] ?? '')))] ?? '']
             ),
             $this->safeFetchAll($sql, $params)
@@ -264,13 +267,12 @@ final readonly class RecordTimelineSourceLoader
         $rows = $this->securityFilter->filterAuthorizedRows(
             $this->safeFetchAll($sql, $params), self::MOD_DOCUMENTS, $context, $guard
         );
-        $canDesc = $guard->canField($context, self::MOD_DOCUMENTS, 'description', 'read');
-        $canLink = $guard->canField($context, self::MOD_DOCUMENTS, 'link_url', 'read');
-        $canType = $guard->canField($context, self::MOD_DOCUMENTS, 'document_type', 'read');
+        $hideCols = $this->buildUnreadableColumnMask($context, $guard, self::MOD_DOCUMENTS, [
+            'description' => ['description'], 'link_url' => ['link_url'], 'document_type' => ['document_type'],
+        ]);
         $iconMap = $this->iconResolver->resolveFieldIconMap(
             $this->pdo, $prefix, self::MOD_DOCUMENTS, 'document_type', $context, $guard
         );
-        $hideCols = array_filter(['description' => !$canDesc, 'link_url' => !$canLink, 'document_type' => !$canType]);
         $canActEdit = $guard->canAction($context, 'edit', self::MOD_DOCUMENTS);
 
         return array_map(
@@ -360,6 +362,21 @@ final readonly class RecordTimelineSourceLoader
     {
         return ($this->pdo !== null && SqlIdentifierValidator::isValid($tableName)
             && SqlTableSchemaHelper::getTableColumns($this->pdo, $tableName) !== []) ? $tableName : null;
+    }
+
+    /** @param array<string, list<string>> $fieldToColumns @return array<string, true> */
+    private function buildUnreadableColumnMask(
+        PermissionContext $ctx, PermissionGuard $guard, string $mod, array $fieldToColumns,
+    ): array {
+        $masked = [];
+        foreach ($fieldToColumns as $fieldKey => $cols) {
+            if (!$guard->canField($ctx, $mod, $fieldKey, 'read')) {
+                foreach ($cols as $col) {
+                    $masked[$col] = true;
+                }
+            }
+        }
+        return $masked;
     }
 
     /** @param array<string, mixed> $row */

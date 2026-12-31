@@ -9,7 +9,11 @@
             {{- 'saved_addresses_heading'|trans('cms')|default('Saved Address Book:') -}}
         </div>
         <div class="d-flex flex-wrap gap-2">
+            {% set ab_locale = current_locale|default(app_locale|default('en')) %}
             {% for addr in customer_addresses %}
+                {% set addr_cc = (addr.country_code|default(default_country|default('')))|country_code %}
+                {% set addr_flag = addr_cc|country_flag_url %}
+                {% set addr_country_name = addr_cc|country_name(ab_locale) %}
                 <button type="button"
                         class="shop-btn shop-btn--secondary shop-btn--sm text-start shop-address-pick-card"
                         data-address-card="1"
@@ -21,16 +25,27 @@
                         data-addr-postal="{{ addr.postal_code|e('html_attr') }}"
                         data-addr-city="{{ addr.city|e('html_attr') }}"
                         data-addr-phone="{{ addr.phone|default('')|e('html_attr') }}"
-                        data-addr-country="{{ addr.country_code|default(default_country|default(''))|e('html_attr') }}"
+                        data-addr-country="{{ addr_cc|e('html_attr') }}"
                         data-addr-company="{{ addr.company_name|default('')|e('html_attr') }}"
                         data-addr-vat="{{ addr.vat_id|default('')|e('html_attr') }}"
                         data-addr-locker="{{ addr.locker_code|default('')|e('html_attr') }}">
                     <span>
-                        <strong class="d-block">{{ addr.label|e('html') }}</strong>
+                        <strong class="d-flex align-items-center gap-1">
+                            {% if addr_flag != '' %}
+                                <img src="{{ addr_flag|e('html_attr') }}"
+                                     alt=""
+                                     width="16"
+                                     height="12"
+                                     class="am-country-flag"
+                                     loading="lazy">
+                            {% endif %}
+                            <span>{{ addr.label|e('html') }}</span>
+                        </strong>
                         <span class="extra-small shop-text-muted">
                             {{- addr.street|e('html') }}
                             {{ addr.building_number|default('')|e('html') }},
                             {{ addr.city|e('html') -}}
+                            {%- if addr_country_name != '' %}, {{ addr_country_name|e('html') }}{% endif -%}
                         </span>
                     </span>
                 </button>

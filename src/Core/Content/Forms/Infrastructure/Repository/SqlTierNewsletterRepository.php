@@ -15,6 +15,7 @@ use App\Core\Sync\Vault\Infrastructure\Repository\SqlOnDemandEvictionRepository;
 use App\Core\Tier\Application\Service\ActiveTierContext;
 use App\Core\Content\Forms\Domain\Repository\CmsNewsletterRepositoryInterface;
 use App\Core\Content\Forms\Domain\Service\CampaignPublicNameListParser;
+use App\Core\Content\Forms\Domain\Service\NewsletterPluginConsentSpecParser;
 use PDO;
 
 /**
@@ -26,6 +27,7 @@ final readonly class SqlTierNewsletterRepository implements CmsNewsletterReposit
     private const string TS_FORMAT = 'Y-m-d H:i:s.u';
     private const string SUBMISSIONS_TABLE = 'mod_form_submissions_records';
     private const string TOKENS_TABLE = 'mod_form_tokens';
+    private const string COL_CONSENTS_SQL = '`consents_json`, ';
 
     private string $prefix;
 
@@ -44,44 +46,50 @@ final readonly class SqlTierNewsletterRepository implements CmsNewsletterReposit
             return (int) $existing['id'];
         }
         $uuid = $uuid !== '' ? $uuid : self::generateUuidV4();
-
         $email = strtolower(trim((string) ($event['email'] ?? '')));
         $campaign = CampaignPublicNameListParser::parse($event['campaign_public_name'] ?? '')[0]
             ?? self::DEFAULT_CAMPAIGN_NAME;
         $status = $this->normalizeStatus((string) ($event['newsletter_status'] ?? 'subscribed'));
         $action = $this->normalizeAction((string) ($event['requested_action'] ?? ''), $status);
         $now = gmdate(self::TS_FORMAT);
+        $occ = trim((string) ($event['occurred_at'] ?? '')) ?: $now;
         $ownerId = $this->resolveOwnerId($event['owner'] ?? null, $email);
         $createdBy = isset($event['created_by']) && (int) $event['created_by'] > 0
             ? (int) $event['created_by'] : $ownerId;
         $rawPayload = $event['contact_payload_json'] ?? ($event['contact_payload'] ?? null);
+        [$consentVer, $consentsJson] = NewsletterPluginConsentSpecParser::resolveEventConsentPair(
+            $event, $this->fetchAllowedCampaignCatalog(), $campaign, $status, $occ
+        );
 
         $table = $this->prefix . self::SUBMISSIONS_TABLE;
+        $hasConsents = $this->hasColumn($table, 'consents_json');
+        $cCol = $hasConsents ? self::COL_CONSENTS_SQL : '';
+        $cPh = $hasConsents ? ':cjson, ' : '';
         $sql = "INSERT INTO `{$table}` "
             . '(`event_uuid`, `form_key`, `form_type`, `campaign_public_name`, `email`, `first_name`, `last_name`, '
-            . '`contact_payload_json`, `submission_status`, `requested_action`, `occurred_at`, '
+            . "`contact_payload_json`, {$cCol}`submission_status`, `requested_action`, `occurred_at`, "
             . '`ip_address`, `user_agent`, `source`, `language_code`, `consent_version`, '
             . '`special_access`, `created_at`, `updated_at`, `created_by`, `owner`) '
-            . "VALUES (:uuid, 'newsletter', 'newsletter', :cmp, :email, :fn, :ln, :payload, :st, :act, :occ, "
+            . "VALUES (:uuid, 'newsletter', 'newsletter', :cmp, :email, :fn, :ln, :payload, {$cPh}:st, :act, :occ, "
             . ':ip, :ua, :src, :lang, :ver, :acc, :cat, :uat, :cby, :own)';
 
-        $this->pdo->prepare($sql)->execute([
+        $params = [
             ':uuid' => $uuid, ':cmp' => $campaign, ':email' => $email,
             ':fn' => mb_substr(trim((string) ($event['first_name'] ?? '')), 0, 64, 'UTF-8'),
             ':ln' => $this->nullableTrim($event['last_name'] ?? null, 64),
-            ':payload' => $this->encodeOptionalJson($rawPayload),
-            ':st' => $status, ':act' => $action,
-            ':occ' => trim((string) ($event['occurred_at'] ?? '')) ?: $now,
+            ':payload' => $this->encodeOptionalJson($rawPayload), ':st' => $status, ':act' => $action, ':occ' => $occ,
             ':ip' => $this->nullableTrim($event['ip_address'] ?? null, 45),
             ':ua' => $this->nullableTrim($event['user_agent'] ?? null, 512),
             ':src' => trim((string) ($event['source'] ?? '')) ?: 'shop_plugin',
             ':lang' => trim((string) ($event['language_code'] ?? '')) ?: 'en',
-            ':ver' => $this->nullableTrim($event['consent_version'] ?? null, 32),
-            ':acc' => (int) ($event['special_access'] ?? 1),
+            ':ver' => $this->nullableTrim($consentVer, 64), ':acc' => (int) ($event['special_access'] ?? 1),
             ':cat' => trim((string) ($event['created_at'] ?? '')) ?: $now,
-            ':uat' => trim((string) ($event['updated_at'] ?? '')) ?: $now,
-            ':cby' => $createdBy, ':own' => $ownerId,
-        ]);
+            ':uat' => trim((string) ($event['updated_at'] ?? '')) ?: $now, ':cby' => $createdBy, ':own' => $ownerId,
+        ];
+        if ($hasConsents) {
+            $params[':cjson'] = $consentsJson;
+        }
+        $this->pdo->prepare($sql)->execute($params);
 
         return (int) $this->pdo->lastInsertId();
     }
@@ -111,12 +119,9 @@ final readonly class SqlTierNewsletterRepository implements CmsNewsletterReposit
             ? ' AND (`owner` = :uid OR `owner` = 1)' : '';
         $sql = "SELECT {$this->eventColumns()} FROM `{$table}` "
             . "WHERE `email` = :email AND `form_type` = 'newsletter' AND `special_access` = 1 "
-            . "AND `submission_status` != 'error'{$ownerClause} "
-            . 'ORDER BY `occurred_at` DESC, `id` DESC';
-        $params = [':email' => $cleanEmail];
-        if ($strictOwnerUserId !== null && $strictOwnerUserId > 1) {
-            $params[':uid'] = $strictOwnerUserId;
-        }
+            . "AND `submission_status` != 'error'{$ownerClause} ORDER BY `occurred_at` DESC, `id` DESC";
+        $params = [':email' => $cleanEmail]
+            + (($strictOwnerUserId !== null && $strictOwnerUserId > 1) ? [':uid' => $strictOwnerUserId] : []);
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($params);
@@ -179,23 +184,29 @@ final readonly class SqlTierNewsletterRepository implements CmsNewsletterReposit
         $table = $this->prefix . self::TOKENS_TABLE;
         $campaigns = CampaignPublicNameListParser::parse($tokenData['campaigns'] ?? []);
         $campaignsJson = json_encode(array_values($campaigns), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '[]';
-        $metaJson = $this->encodeOptionalJson($tokenData['metadata'] ?? null);
         $ownerUserId = isset($tokenData['owner_user_id']) && (int) $tokenData['owner_user_id'] > 0
             ? (int) $tokenData['owner_user_id'] : null;
+        $hasConsents = $this->hasColumn($table, 'consents_json');
+        $cCol = $hasConsents ? self::COL_CONSENTS_SQL : '';
+        $cPh = $hasConsents ? ':cjson, ' : '';
 
         $sql = "INSERT INTO `{$table}` "
-            . '(`email`, `first_name`, `last_name`, `contact_payload_json`, `purpose`, `token_hash`, '
+            . "(`email`, `first_name`, `last_name`, `contact_payload_json`, {$cCol}`purpose`, `token_hash`, "
             . '`campaigns_json`, `metadata_json`, `owner_user_id`, `expires_at`, `created_at`) '
-            . 'VALUES (:email, :fn, :ln, :payload, :purpose, :hash, :cmps, :meta, :uid, :exp, :cat)';
-        $this->pdo->prepare($sql)->execute([
+            . "VALUES (:email, :fn, :ln, :payload, {$cPh}:purpose, :hash, :cmps, :meta, :uid, :exp, :cat)";
+        $params = [
             ':email' => strtolower(trim((string) ($tokenData['email'] ?? ''))),
             ':fn' => mb_substr(trim((string) ($tokenData['first_name'] ?? '')), 0, 64, 'UTF-8'),
             ':ln' => $this->nullableTrim($tokenData['last_name'] ?? null, 64),
             ':payload' => $this->encodeOptionalJson($tokenData['contact_payload'] ?? null),
             ':purpose' => (string) $tokenData['purpose'], ':hash' => (string) $tokenData['token_hash'],
-            ':cmps' => $campaignsJson, ':meta' => $metaJson, ':uid' => $ownerUserId,
-            ':exp' => (string) $tokenData['expires_at'], ':cat' => gmdate(self::TS_FORMAT),
-        ]);
+            ':cmps' => $campaignsJson, ':meta' => $this->encodeOptionalJson($tokenData['metadata'] ?? null),
+            ':uid' => $ownerUserId, ':exp' => (string) $tokenData['expires_at'], ':cat' => gmdate(self::TS_FORMAT),
+        ];
+        if ($hasConsents) {
+            $params[':cjson'] = $this->encodeOptionalJson($tokenData['consents_json'] ?? null);
+        }
+        $this->pdo->prepare($sql)->execute($params);
 
         return (int) $this->pdo->lastInsertId();
     }
@@ -203,7 +214,8 @@ final readonly class SqlTierNewsletterRepository implements CmsNewsletterReposit
     public function findTokenByHash(string $tokenHash, string $purpose): ?array
     {
         $table = $this->prefix . self::TOKENS_TABLE;
-        $sql = 'SELECT `id` AS `token_id`, `email`, `first_name`, `last_name`, `contact_payload_json`, '
+        $cSel = $this->hasColumn($table, 'consents_json') ? self::COL_CONSENTS_SQL : '';
+        $sql = "SELECT `id` AS `token_id`, `email`, `first_name`, `last_name`, `contact_payload_json`, {$cSel}"
             . '`purpose`, `token_hash`, `campaigns_json`, `metadata_json`, `owner_user_id`, '
             . '`expires_at`, `used_at`, `revoked_at`, `created_at` '
             . "FROM `{$table}` WHERE `token_hash` = :hash AND `purpose` = :purpose LIMIT 1";
@@ -266,42 +278,36 @@ final readonly class SqlTierNewsletterRepository implements CmsNewsletterReposit
 
     public function fetchAllowedCampaignCatalog(): array
     {
-        $widgetRows = $this->fetchRawColumnList(
-            $this->prefix . 'core_layout_widgets',
-            "SELECT `config_json` FROM `%s` WHERE `widget_type` = 'newsletter' AND `special_access` = 1 "
-            . 'ORDER BY `sort_order` ASC, `id` ASC'
-        );
-        $rawCandidates = [];
-        foreach ($widgetRows as $json) {
-            $cfg = is_string($json) && $json !== '' ? json_decode($json, true) : null;
-            if (is_array($cfg)) {
-                $rawCandidates[] = $cfg['campaign_names'] ?? ($cfg['campaigns'] ?? ($cfg['category_code'] ?? null));
+        $wTable = $this->prefix . 'core_layout_widgets';
+        $widgetRows = [];
+        foreach (['params_json', 'config_json'] as $col) {
+            if ($this->hasColumn($wTable, $col)) {
+                array_push(
+                    $widgetRows,
+                    ...$this->fetchRawColumnList(
+                        $wTable,
+                        "SELECT `{$col}` FROM `%s` WHERE `widget_type` = 'newsletter' AND `special_access` = 1 "
+                        . 'ORDER BY `sort_order` ASC, `id` ASC'
+                    )
+                );
             }
         }
-        array_push(
-            $rawCandidates,
-            ...$this->fetchRawColumnList(
+        $fallbacks = array_merge(
+            $this->fetchRawColumnList(
                 $this->prefix . 'core_settings_records',
-                "SELECT `setting_value` FROM `%s` "
-                . "WHERE `setting_key` IN ('cms.newsletter_campaigns', 'cms.newsletter_default_category') "
-                . 'AND `special_access` = 1 ORDER BY `id` ASC'
+                "SELECT `setting_value` FROM `%s` WHERE `setting_key` IN ('cms.newsletter_campaigns', "
+                . "'cms.newsletter_default_category') AND `special_access` = 1 ORDER BY `id` ASC"
             ),
-            ...$this->fetchRawColumnList(
+            $this->fetchRawColumnList(
                 $this->prefix . self::SUBMISSIONS_TABLE,
-                "SELECT DISTINCT `campaign_public_name` FROM `%s` "
-                . "WHERE `form_type` = 'newsletter' AND `special_access` = 1 ORDER BY `id` ASC LIMIT 50"
+                "SELECT DISTINCT `campaign_public_name` FROM `%s` WHERE `form_type` = 'newsletter' "
+                . 'AND `special_access` = 1 ORDER BY `id` ASC LIMIT 50'
             )
         );
-        $names = CampaignPublicNameListParser::parse($rawCandidates) ?: [self::DEFAULT_CAMPAIGN_NAME];
-        $catalog = [];
-        foreach ($names as $idx => $name) {
-            $catalog[$name] = [
-                'code' => $name, 'label' => $name, 'is_default' => $idx === 0,
-                'icon_class' => $idx === 0 ? 'bi bi-megaphone' : 'bi bi-envelope-paper',
-            ];
-        }
 
-        return $catalog;
+        return NewsletterPluginConsentSpecParser::buildCatalogFromWidgetPayloads(
+            $widgetRows, $fallbacks, self::DEFAULT_CAMPAIGN_NAME
+        );
     }
 
     public static function generateUuidV4(): string
@@ -310,6 +316,11 @@ final readonly class SqlTierNewsletterRepository implements CmsNewsletterReposit
         $b[6] = chr((ord($b[6]) & 0x0f) | 0x40);
         $b[8] = chr((ord($b[8]) & 0x3f) | 0x80);
         return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($b), 4));
+    }
+
+    private function hasColumn(string $table, string $column): bool
+    {
+        return isset(SqlTableSchemaHelper::getTableColumns($this->pdo, $table)[$column]);
     }
 
     /** @param array<string, mixed> $params @return array<string, mixed>|null */
@@ -372,8 +383,11 @@ final readonly class SqlTierNewsletterRepository implements CmsNewsletterReposit
 
     private function eventColumns(): string
     {
+        $hasConsents = $this->hasColumn($this->prefix . self::SUBMISSIONS_TABLE, 'consents_json');
+        $cCol = $hasConsents ? self::COL_CONSENTS_SQL : '';
+
         return '`id`, `event_uuid`, `campaign_public_name`, `email`, `first_name`, `last_name`, '
-            . '`contact_payload_json`, `submission_status` AS `newsletter_status`, `requested_action`, '
+            . "`contact_payload_json`, {$cCol}`submission_status` AS `newsletter_status`, `requested_action`, "
             . '`occurred_at`, `ip_address`, `user_agent`, `source`, `language_code`, `consent_version`, '
             . '`special_access`, `created_at`, `updated_at`, `created_by`, `owner`';
     }

@@ -88,8 +88,9 @@ final readonly class WebmailWebController
         }
 
         $activeMailbox = $this->resolveActiveMailbox($mailboxes, $selectedMailboxId);
-        $mfaUnlocked = $this->mfaAccessGuard === null
-            || $this->mfaAccessGuard->isMailboxUnlockedForSession($activeMailbox);
+        $mfaUnlocked = $this->mfaAccessGuard !== null
+            ? $this->mfaAccessGuard->isMailboxUnlockedForSession($activeMailbox)
+            : !$activeMailbox->requireMfaUnlock;
 
         $mailboxAccounts = $this->buildMailboxAccounts($mailboxes, $activeMailbox);
         $activeHasAutoLogin = $activeMailbox->hasAutoLogin();

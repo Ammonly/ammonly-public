@@ -15,8 +15,11 @@ use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Exception\RecordNotFoundException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Workspace\Accounting\CostInvoices\Application\DTO\AllocatableOrdersQueryDto;
+use App\Modules\Workspace\Accounting\CostInvoices\Application\DTO\AllocateCostInvoiceOrdersDto;
 use App\Modules\Workspace\Accounting\CostInvoices\Application\DTO\CostInvoiceImportRequestDto;
 use App\Modules\Workspace\Accounting\CostInvoices\Application\Service\CostInvoiceIntakeOrchestrator;
+use App\Modules\Workspace\Accounting\CostInvoices\Application\Service\CostInvoiceOrderAllocationService;
 use App\Modules\Workspace\Accounting\Invoices\Domain\Exception\InvoiceDomainException;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
@@ -36,6 +39,8 @@ final readonly class CostInvoiceImportApiController
 
     private const string MODULE_COST_INVOICES = 'cost_invoices';
     private const string ERR_ACCESS_DENIED = 'Access denied.';
+    private const string ERR_AUTH_REQUIRED = 'Authentication required.';
+    private const string ERR_UNAVAILABLE = 'Service unavailable.';
     private ResponseFactoryInterface $responseFactory;
 
     public function __construct(
@@ -44,8 +49,77 @@ final readonly class CostInvoiceImportApiController
         private ?PermissionGuard $permissionGuard = null,
         private RequestValidationService $validationService = new RequestValidationService(),
         ?ResponseFactoryInterface $responseFactory = null,
+        private ?CostInvoiceOrderAllocationService $orderAllocationService = null,
     ) {
         $this->responseFactory = $responseFactory ?? new Psr17Factory();
+    }
+
+    /** GET /api/v1/cost-invoices/{id}/allocatable-orders */
+    public function listAllocatableOrders(ServerRequestInterface $request): ResponseInterface
+    {
+        $ctx = $this->resolveContext($request);
+        $invoiceId = (int) ($request->getAttribute('id') ?? 0);
+        $preErr = $this->checkAllocationPrecondition($ctx, $invoiceId);
+        if ($preErr !== null || $this->orderAllocationService === null) {
+            return $preErr ?? $this->json(['success' => false, 'error' => self::ERR_UNAVAILABLE], 503);
+        }
+        $val = $this->validationService->validateRequest($request, AllocatableOrdersQueryDto::class);
+        if (!$val->isValid() || !$val->dto instanceof AllocatableOrdersQueryDto) {
+            return $this->json(['success' => false, 'errors' => $val->getErrors()], 422);
+        }
+
+        return $this->executeAllocationAction(
+            fn (): array => $this->orderAllocationService->listAllocatableOrders($invoiceId, $val->dto, $ctx)
+        );
+    }
+
+    /** POST /api/v1/cost-invoices/{id}/allocate-orders */
+    public function allocateOrders(ServerRequestInterface $request): ResponseInterface
+    {
+        $ctx = $this->resolveContext($request);
+        $invoiceId = (int) ($request->getAttribute('id') ?? 0);
+        $preErr = $this->checkAllocationPrecondition($ctx, $invoiceId);
+        if ($preErr !== null || $this->orderAllocationService === null) {
+            return $preErr ?? $this->json(['success' => false, 'error' => self::ERR_UNAVAILABLE], 503);
+        }
+        $val = $this->validationService->validateRequest($request, AllocateCostInvoiceOrdersDto::class);
+        if (!$val->isValid() || !$val->dto instanceof AllocateCostInvoiceOrdersDto) {
+            return $this->json(['success' => false, 'errors' => $val->getErrors()], 422);
+        }
+
+        return $this->executeAllocationAction(
+            fn (): array => $this->orderAllocationService->allocateOrders($invoiceId, $val->dto, $ctx)
+        );
+    }
+
+    private function checkAllocationPrecondition(PermissionContext $ctx, int $invoiceId): ?ResponseInterface
+    {
+        if (!$ctx->isAuthenticated()) {
+            return $this->json(['success' => false, 'error' => self::ERR_AUTH_REQUIRED], 401);
+        }
+        if ($invoiceId <= 0) {
+            return $this->json(['success' => false, 'error' => 'Invalid cost invoice ID.'], 400);
+        }
+
+        return $this->orderAllocationService === null
+            ? $this->json(['success' => false, 'error' => self::ERR_UNAVAILABLE], 503)
+            : null;
+    }
+
+    /** @param callable(): array<string, mixed> $op */
+    private function executeAllocationAction(callable $op): ResponseInterface
+    {
+        try {
+            $response = $this->json(['success' => true, 'data' => $op()], 200);
+        } catch (PermissionDeniedException) {
+            $response = $this->json(['success' => false, 'error' => self::ERR_ACCESS_DENIED], 403);
+        } catch (RecordNotFoundException) {
+            $response = $this->json(['success' => false, 'error' => 'Requested record was not found.'], 404);
+        } catch (InvoiceDomainException $e) {
+            $response = $this->json(['success' => false, 'error' => $e->getMessage(), 'codes' => $e->errors], 422);
+        }
+
+        return $response;
     }
 
     /** POST /api/v1/cost-invoices/import */
@@ -114,7 +188,7 @@ final readonly class CostInvoiceImportApiController
     private function checkCreateSupplierGate(PermissionContext $ctx, int $invoiceId): ?ResponseInterface
     {
         if (!$ctx->isAuthenticated()) {
-            return $this->json(['success' => false, 'error' => 'Authentication required.'], 401);
+            return $this->json(['success' => false, 'error' => self::ERR_AUTH_REQUIRED], 401);
         }
         if ($invoiceId <= 0) {
             return $this->json(['success' => false, 'error' => 'Invalid cost invoice ID.'], 400);
@@ -128,7 +202,7 @@ final readonly class CostInvoiceImportApiController
     private function assertImportAccess(PermissionContext $ctx): ?ResponseInterface
     {
         if (!$ctx->isAuthenticated()) {
-            return $this->json(['success' => false, 'error' => 'Authentication required.'], 401);
+            return $this->json(['success' => false, 'error' => self::ERR_AUTH_REQUIRED], 401);
         }
         $tier = AppTier::tryFromTierId($ctx->actorTierId);
         $allowed = $tier !== null

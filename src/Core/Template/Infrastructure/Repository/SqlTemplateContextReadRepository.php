@@ -158,7 +158,11 @@ final class SqlTemplateContextReadRepository implements
         if ($this->pdo === null || $columns === [] || $recordId <= 0) {
             return [];
         }
-        $escCols = implode(', ', array_map(SqlIdentifierValidator::quote(...), $columns));
+        $selectCols = $this->resolveSelectableColumns($lineItemsTable, $columns);
+        if ($selectCols === []) {
+            return [];
+        }
+        $escCols = implode(', ', array_map(SqlIdentifierValidator::quote(...), $selectCols));
         $stmt = $this->pdo->prepare(
             "SELECT {$escCols} FROM {$quotedTable} WHERE `record_id` = :rid ORDER BY `sort_order` ASC, `id` ASC"
         );

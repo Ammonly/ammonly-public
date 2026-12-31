@@ -38,6 +38,7 @@ final class BaselineThreePlaneMethodRegistrar
     {
         self::registerSystemPlaneMethods($catalog, $allTiers);
         SystemVaultMethodRegistrar::register($catalog, $allTiers);
+        TinyAsrMethodRegistrar::register($catalog, $allTiers);
         self::registerGuestAndCmsMethods($catalog, $allTiers);
         self::registerEngineExtendedAndConfigMethods($catalog, $allTiers);
         self::registerUserAndPlatformMethods($catalog, $allTiers);
@@ -59,6 +60,7 @@ final class BaselineThreePlaneMethodRegistrar
             ['system.sync.newsletter.push', 'PUT', '/api/v1/system/sync/newsletter', $newsTiers, false, 'system'],
             ['system.sync.commerce.pull', 'GET', '/api/v1/system/sync/commerce', $newsTiers, false, 'system'],
             ['system.sync.commerce.push', 'PUT', '/api/v1/system/sync/commerce', $newsTiers, false, 'system'],
+            ['system.sync.view_defaults', 'PUT', '/api/v1/system/sync/view-defaults', $allTiers, false, 'system'],
             ['system.mail_servers.sync', 'PUT', '/api/v1/system/mail-servers/sync', $mailTiers, false, 'system'],
             ['system.api_compiler.rebuild', 'POST', '/api/v1/system/api-compiler/rebuild', $panel, true, null],
             ['system.api_accounts.list', 'GET', '/api/v1/system/api-accounts', $panel, true, null],

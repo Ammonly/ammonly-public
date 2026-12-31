@@ -114,10 +114,11 @@ final readonly class CmsEwalletService
         }
         try {
             $row = $this->repo->consumeGiftCardRow($code, (new DateTimeImmutable())->format(self::DT_FMT));
-            $amount = $row !== null ? round((float) $row['remaining_amount_gross'], 2) : 0.0;
-            if ($row === null || $amount <= 0.0) {
+            $rawAmount = $row !== null ? round((float) $row['remaining_amount_gross'], 2) : 0.0;
+            if ($row === null || $rawAmount <= 0.0) {
                 throw new InvalidArgumentException('Gift card is invalid, expired, or has zero remaining balance.');
             }
+            $amount = $this->resolveGiftCardAmountForWallet($userId, $rawAmount, (string) ($row['currency'] ?? ''));
             $this->creditReward($userId, $amount, 0, 'gift_card', null, 0);
             if ($ownTx) {
                 $this->pdo->commit();
@@ -130,6 +131,22 @@ final readonly class CmsEwalletService
             }
             throw $e;
         }
+    }
+
+    private function resolveGiftCardAmountForWallet(int $userId, float $rawAmount, string $rawCardCurrency): float
+    {
+        $cardCurrency = strtoupper(trim($rawCardCurrency));
+        $walletCurrency = strtoupper(trim($this->getWalletSummary($userId)['currency']));
+        if ($cardCurrency === '' || $walletCurrency === '' || $cardCurrency === $walletCurrency) {
+            return $rawAmount;
+        }
+        $currencySvc = new CmsCurrencyService($this->pdo);
+        if (!$currencySvc->isCurrencyActive($cardCurrency) || !$currencySvc->isCurrencyActive($walletCurrency)) {
+            throw new InvalidArgumentException('Gift card currency cannot be redeemed into this eWallet currency.');
+        }
+        $baseAmount = $currencySvc->convertToBase($rawAmount, $cardCurrency);
+
+        return max(0.01, $currencySvc->convertFromBase($baseAmount, $walletCurrency));
     }
 
     public function debitAvailableBalance(int $userId, float $maxGrossToApply, ?int $orderId = null): float

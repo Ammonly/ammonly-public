@@ -14,6 +14,7 @@ use App\Core\Api\Application\Security\ControlPlaneMutationObserver;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\ModuleBuilder\Presentation\Api\ModuleBuilderApiController;
+use App\Core\RecordView\Presentation\Api\ModuleViewDefaultsApiController;
 use App\Core\Search\Presentation\Api\GlobalSearchApiController;
 use App\Core\Search\Presentation\Api\SearchSettingsApiController;
 use App\Core\Sharing\Presentation\Api\SharingPolicyApiController;
@@ -53,6 +54,7 @@ final readonly class SystemAdministrationApiRouteGroup
         private ?SharingPolicyApiController $sharingPolicyApi = null,
         ?ViewTemplateImportApiController $viewTemplateImportApi = null,
         private ?ControlPlaneMutationObserver $mutationObserver = null,
+        private ?ModuleViewDefaultsApiController $moduleViewDefaultsApi = null,
     ) {
         $this->clusterAndInstancesGroup = new SystemClusterAndInstancesRouteGroup(
             $serverInstancesApi,
@@ -72,7 +74,8 @@ final readonly class SystemAdministrationApiRouteGroup
             ?? $this->routeAccessDefinitionEndpoints($path, $req)
             ?? $this->routeProfileEndpoints($path, $req, $ctx)
             ?? $this->routeSearchEndpoints($path, $req, $ctx)
-            ?? $this->routeModuleBuilderEndpoints($path, $req, $ctx);
+            ?? $this->routeModuleBuilderEndpoints($path, $req, $ctx)
+            ?? $this->routeModuleViewDefaultsEndpoints($path, $req, $ctx);
         if ($res !== null) {
             $this->mutationObserver?->observeAdminRouteMutation($path, $req, $ctx, $res->getStatusCode());
         }
@@ -293,11 +296,11 @@ final readonly class SystemAdministrationApiRouteGroup
         if (!$ctx->isAuthenticated() || $ctx->actorUserId <= 0) {
             return $this->jsonError(self::ERR_DENIED, 403);
         }
-        $canEdit = $this->permissionGuard !== null;
+        $hasGuard = $this->permissionGuard !== null;
 
         return match ($method) {
             'GET'  => $this->searchSettingsApi?->getSettings($req),
-            'POST' => $canEdit
+            'POST' => $hasGuard
                 ? $this->searchSettingsApi?->saveSettings($req)
                 : $this->jsonError(self::ERR_DENIED, 403),
             default => null,
@@ -355,6 +358,23 @@ final readonly class SystemAdministrationApiRouteGroup
             ? ($this->permissionGuard->canView($ctx, 'system_modules', 'system_modules')
                 || $this->permissionGuard->canAction($ctx, 'read', 'system_modules'))
             : $this->permissionGuard->canAction($ctx, $requiredAction, 'system_modules');
+    }
+
+    private function routeModuleViewDefaultsEndpoints(
+        string $path, ServerRequestInterface $req, PermissionContext $ctx,
+    ): ?ResponseInterface {
+        $pat = '#^/api/v1/system/modules/([a-z0-9_-]+)/([a-z0-9_.-]+)/(view-defaults|user-view-overrides)$#i';
+        if ($this->moduleViewDefaultsApi === null || preg_match($pat, $path, $m) !== 1) {
+            return null;
+        }
+
+        return match ([strtolower($m[3]), $req->getMethod()]) {
+            ['view-defaults', 'GET']          => $this->moduleViewDefaultsApi->actionGet($req, $m[1], $m[2], $ctx),
+            ['view-defaults', 'PUT']          => $this->moduleViewDefaultsApi->actionSave($req, $m[1], $m[2], $ctx),
+            ['user-view-overrides', 'DELETE'] => $this->moduleViewDefaultsApi
+                ->actionResetUserOverrides($req, $m[1], $m[2], $ctx),
+            default => $this->factory?->createResponse(405),
+        };
     }
 
     private function jsonError(string $message, int $status): ResponseInterface

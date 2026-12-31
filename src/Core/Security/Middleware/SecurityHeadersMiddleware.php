@@ -70,12 +70,17 @@ final readonly class SecurityHeadersMiddleware implements MiddlewareInterface
         $trustedTypes = 'trusted-types ammonly-policy default svelte-trusted-html'
             . ($ttExtra !== '' ? ' ' . $ttExtra : '') . " 'allow-duplicates'";
 
+        $imgSrc = $this->isRestrictedAdminOrWorkspaceTier($enrichedRequest)
+            ? "img-src 'self' data: blob:"
+            : "img-src 'self' data: https: blob:";
+
         $cspDirectives = [
             "default-src 'self'",
             $scriptSrc,
+            "script-src-attr 'none'",
             "style-src 'self' 'unsafe-inline'",
             "font-src 'self' data:",
-            "img-src 'self' data: https: blob:",
+            $imgSrc,
             $connectSrc,
             "object-src 'none'",
             $frameSrc,
@@ -83,7 +88,7 @@ final readonly class SecurityHeadersMiddleware implements MiddlewareInterface
             "manifest-src 'self'",
             "media-src 'self' data:",
             "frame-ancestors 'self'",
-            "base-uri 'self'",
+            "base-uri 'none'",
             "form-action 'self'",
             "require-trusted-types-for 'script'",
             $trustedTypes,
@@ -109,7 +114,7 @@ final readonly class SecurityHeadersMiddleware implements MiddlewareInterface
             'geolocation=()',
             'gyroscope=()',
             'magnetometer=()',
-            'microphone=()',
+            'microphone=(self)',
             'midi=()',
             'payment=()',
             'picture-in-picture=()',
@@ -123,10 +128,13 @@ final readonly class SecurityHeadersMiddleware implements MiddlewareInterface
         $enrichedResponse = $response
             ->withHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload')
             ->withHeader('X-Content-Type-Options', 'nosniff')
+            ->withHeader('X-Permitted-Cross-Domain-Policies', 'none')
             ->withHeader('X-XSS-Protection', '0')
             ->withHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
             ->withHeader('Cross-Origin-Opener-Policy', 'same-origin')
             ->withHeader('Permissions-Policy', implode(', ', $permissionsPolicy));
+
+        $enrichedResponse = $this->applyAuthenticatedHtmlCacheHeaders($enrichedRequest, $enrichedResponse);
 
         if (!$enrichedResponse->hasHeader('Cross-Origin-Resource-Policy')) {
             $enrichedResponse = $enrichedResponse->withHeader('Cross-Origin-Resource-Policy', 'same-origin');
@@ -171,6 +179,67 @@ final readonly class SecurityHeadersMiddleware implements MiddlewareInterface
         }
 
         return implode(' ', array_values($origins));
+    }
+
+    private function isRestrictedAdminOrWorkspaceTier(ServerRequestInterface $request): bool
+    {
+        $rawAttr = $request->getAttribute('active_tier')
+            ?? $request->getAttribute('tier')
+            ?? $request->getAttribute('request_tier')
+            ?? '';
+        $attrTier = is_string($rawAttr) ? strtolower(trim($rawAttr)) : '';
+        if ($attrTier !== '') {
+            return in_array($attrTier, ['panel', 'workspace'], true);
+        }
+        $path = strtolower($request->getUri()->getPath());
+
+        return $path === '/panel'
+            || str_starts_with($path, '/panel/')
+            || $path === '/workspace'
+            || str_starts_with($path, '/workspace/');
+    }
+
+    private function applyAuthenticatedHtmlCacheHeaders(
+        ServerRequestInterface $request,
+        ResponseInterface $response,
+    ): ResponseInterface {
+        $path = strtolower($request->getUri()->getPath());
+        $isHtmx = $request->getHeaderLine('HX-Request') === 'true'
+            || str_contains($path, '/htmx/')
+            || $request->hasHeader('X-Ammonly-Surface');
+        $isHtml = str_starts_with(strtolower($response->getHeaderLine('Content-Type')), 'text/html');
+        $hasSessCookie = str_contains($request->getHeaderLine('Cookie'), '_sess=')
+            || array_any(
+                array_keys($request->getCookieParams()),
+                static fn(int|string $k): bool => str_ends_with((string) $k, '_sess')
+            );
+        $hasAuthSession = $hasSessCookie
+            || $request->getAttribute('authenticated_user_id') !== null
+            || $this->isRestrictedAdminOrWorkspaceTier($request);
+
+        if (($isHtml || $isHtmx) && $hasAuthSession && !$response->hasHeader('Cache-Control')) {
+            $response = $response->withHeader('Cache-Control', 'no-store, private');
+        }
+        if ($isHtml || $isHtmx) {
+            $response = $this->mergeVaryTokens($response, ['HX-Request', 'X-Ammonly-Surface']);
+        }
+
+        return $response;
+    }
+
+    /** @param list<string> $requiredTokens */
+    private function mergeVaryTokens(ResponseInterface $response, array $requiredTokens): ResponseInterface
+    {
+        $existing = array_filter(array_map('trim', explode(',', $response->getHeaderLine('Vary'))));
+        $lowerSeen = array_map('strtolower', $existing);
+        foreach ($requiredTokens as $tok) {
+            if (!in_array(strtolower($tok), $lowerSeen, true)) {
+                $existing[] = $tok;
+                $lowerSeen[] = strtolower($tok);
+            }
+        }
+
+        return $response->withHeader('Vary', implode(', ', $existing));
     }
 
     private function isHttps(ServerRequestInterface $request): bool

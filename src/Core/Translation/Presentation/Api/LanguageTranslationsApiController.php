@@ -231,6 +231,15 @@ final readonly class LanguageTranslationsApiController
         $params['sort'] ??= $params['sort_by'] ?? null;
         $params['dir'] ??= $params['sort_order'] ?? null;
 
+        foreach (['category', 'search', 'sort', 'dir'] as $key) {
+            if (isset($params[$key]) && is_string($params[$key]) && trim($params[$key]) === '') {
+                unset($params[$key]);
+            }
+        }
+        if (isset($params['status']) && is_string($params['status']) && trim($params['status']) === '') {
+            $params['status'] = 'all';
+        }
+
         return $request->withQueryParams(array_filter($params, static fn(mixed $v): bool => $v !== null));
     }
 

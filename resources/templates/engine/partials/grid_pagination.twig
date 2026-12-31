@@ -35,6 +35,24 @@
                         <li class="dropdown-header">
                             {{ 'actions_selected'|trans('app')|default('Actions on selected') }}
                         </li>
+                        {% if module.getAssetFlag('supports_purchase_order_reorder')
+                            and can_action('create_purchase_order', module.name)
+                            and can_action('create', 'purchase_orders') %}
+                        <li>
+                            <button type="button"
+                                    class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-3
+                                           btn-bulk-action-item engine-bulk-action-item disabled"
+                                    data-action="create_purchase_order"
+                                    data-requires-selection="true"
+                                    data-module="{{ module.name|e('html_attr') }}"
+                                    disabled>
+                                <i class="bi bi-bag-plus-fill text-success fs-5" aria-hidden="true"></i>
+                                <span class="text-success-emphasis fw-medium">
+                                    {{ 'create_purchase_order'|trans('action')|default('Create Purchase Order') }}
+                                </span>
+                            </button>
+                        </li>
+                        {% endif %}
                         <li>
                             <button type="button"
                                     class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-3

@@ -1,0 +1,322 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/components/record_fields_column.twig
+  @description Canonical upper-layer Record Fields Column component shared across:
+               - 360° Record Workspace (`workspace_360.twig`)
+               - Standard Record Card (`record_widgets_canvas.twig` in `detail` mode)
+               - Record Edit View (`record_widgets_canvas.twig` in `edit` mode)
+               - Record Create View (`create.twig` full `col-12` two-column responsive form)
+               - Studio Record Views (`studio_fields_drawer.twig` collapsible `.offcanvas-lg` drawer)
+               Exposes named Twig blocks (`header`, `section_card`, `fields_body`, `footer`) so `{% embed %}`
+               and `TemplateWrapper::renderBlock('section_card', $ctx)` render 1:1 SSR and HTMX markup.
+#}
+{% types {
+    module: 'object',
+    surface_mode?: 'string',
+    record?: 'iterable',
+    record_id?: 'int|string|null',
+    record_title?: 'string|null',
+    fields?: 'iterable',
+    sections?: 'iterable',
+    ws?: 'iterable',
+    field_prefs?: 'iterable',
+    module_options?: 'iterable',
+    user_options?: 'iterable',
+    structure_options?: 'iterable',
+    picklist_options?: 'iterable',
+    uitype_options?: 'iterable',
+    current_user_id?: 'int|string|null',
+    field_dependencies?: 'iterable',
+    picklist_dependencies?: 'iterable',
+    quick_status_context?: 'iterable|object|null',
+    has_hierarchy?: 'bool',
+    has_pdf_templates?: 'bool',
+    is_system_record?: 'bool',
+    is_record_state_locked?: 'bool',
+    detail_actions?: 'iterable',
+    return_url?: 'string|null',
+    mod_route?: 'string|null',
+    current_base?: 'string|null',
+    current_level?: 'string|null',
+    standalone_two_col?: 'bool',
+    create_mode?: 'string|null',
+    duplicate_from?: 'int|string|null',
+    active_record_view_slug?: 'string|null',
+    supports_collapsible_fields_column?: 'bool',
+    active_show_fields_column?: 'bool'
+} %}
+{% set mode = surface_mode|default('detail') %}
+{% set rec = record|default({}) %}
+{% set rec_id = record_id|default(rec.id|default(0)) %}
+{% set title_txt = record_title|default('#' ~ rec_id) %}
+{% set base_url = current_base|default(base_path|default('')) %}
+{% set resolved_route = mod_route|default(module.routeUrl|default('')) %}
+{% if base_url and resolved_route != '' and not (resolved_route starts with base_url) %}
+    {% set resolved_route = base_url ~ (resolved_route starts with '/' ? resolved_route : ('/' ~ resolved_route)) %}
+{% endif %}
+{% set prefs_src = field_prefs|default(ws|default({})) %}
+{% set hero = prefs_src.hero|default({}) %}
+{% set hidden_blocks = prefs_src.hidden_blocks|default([]) %}
+{% set vis_keys = prefs_src.visible_fields|default([]) %}
+{% set has_exp_vis = prefs_src.has_explicit_visible_fields|default(false) %}
+{% set hl_keys = prefs_src.highlighted_fields|default([]) %}
+{% set fld_mode = prefs_src.fields_display_mode|default('') %}
+{% set hide_empty = prefs_src.hide_empty_fields|default(false) %}
+{% set hide_hdr_dups = (mode == 'detail')
+    ? (prefs_src.hide_header_duplicates is defined ? prefs_src.hide_header_duplicates : true)
+    : false %}
+{% set view_slug = prefs_src.view_slug
+    |default(active_record_view_slug|default(
+        mode == 'create' ? 'create_form' : (mode == 'edit' ? 'edit_form' : 'default')
+    )) %}
+{% set fld_cust_id = mode == 'create'
+    ? ('page-create-' ~ (module.name|default('mod')))
+    : ((module.name|default('mod')) ~ '-' ~ mode ~ '-' ~ (rec_id|default('0'))) %}
+
+{% set rec_ctx = rec|merge({'module_name': module.name}) %}
+{% set is_locked = rec.is_locked|default(0) == 1 %}
+{% set is_state_lock = is_record_state_locked|default(false) %}
+{% set is_sys_ro = is_system_record|default(false)
+    or rec.is_system|default(0) == 1
+    or rec.is_readonly|default(0) == 1 %}
+{% set locked_other = is_locked
+    and rec.locked_by|default(0) > 0
+    and rec.locked_by|default(0) != current_user_id|default(0)
+    and not can_action('force_unlock_record', module.name) %}
+{% set can_edit_rec = rec_id > 0
+    and module.isWritable is defined and module.isWritable()
+    and not is_sys_ro and not locked_other and not is_state_lock
+    and can_action('edit', module.name) and can_record(rec_ctx, 'edit') %}
+{% set can_delete_rec = module.isWritable is defined and module.isWritable()
+    and not is_sys_ro and not locked_other
+    and can_action('delete', module.name) and can_record(rec_ctx, 'delete') %}
+{% set can_export_docs = rec_id > 0
+    and has_pdf_templates|default(false)
+    and can_action('export_pdf', module.name) %}
+
+{% set auth_fields = (fields|default([]))|values %}
+{% set field_by_key = auth_fields|index_by('fieldKey') %}
+{% set effective_fields = [] %}
+{% set pref_hidden_keys = [] %}
+{% if has_exp_vis %}
+    {% set placed_keys = [] %}
+    {% for vk in vis_keys %}
+        {% if field_by_key[vk] is defined and vk not in placed_keys %}
+            {% set effective_fields = effective_fields|merge([field_by_key[vk].withHiddenViews('')]) %}
+            {% set placed_keys = placed_keys|merge([vk]) %}
+        {% endif %}
+    {% endfor %}
+    {% if mode in ['create', 'edit'] %}
+        {% for f in auth_fields %}
+            {% if f.fieldKey not in placed_keys %}
+                {% set is_req = f.isMandatory and not f.isVirtualField()
+                    and can_field(module.name, f.fieldKey, 'write')
+                    and (mode == 'create' ? f.isVisibleInCreate() : f.isVisibleInEdit()) %}
+                {% set effective_fields = effective_fields|merge([is_req ? f : f.withHiddenViews('')]) %}
+                {% set placed_keys = placed_keys|merge([f.fieldKey]) %}
+                {% if not is_req %}{% set pref_hidden_keys = pref_hidden_keys|merge([f.fieldKey]) %}{% endif %}
+            {% endif %}
+        {% endfor %}
+    {% endif %}
+{% else %}
+    {% set effective_fields = auth_fields %}
+{% endif %}
+
+{% if mode == 'detail' and hide_hdr_dups %}
+    {% set cur_status_opt = (quick_status_context.options|default([]))
+        |filter(o => o.is_current|default(false))|first|default(null) %}
+    {% set tax_val = (rec.tax_identifier|default(rec.nip|default('')))|ui_scalar %}
+    {% set hdr_dup_keys = ['logo', 'logo_url', 'avatar', 'avatar_url', 'name', 'title', 'subject', 'document_name']
+        |merge(hl_keys) %}
+    {% if rec.first_name is defined and rec.last_name is defined %}
+        {% set hdr_dup_keys = hdr_dup_keys|merge(['first_name', 'last_name', 'full_name']) %}
+    {% endif %}
+    {% if cur_status_opt is not null and quick_status_context.field_key|default('') != '' %}
+        {% set hdr_dup_keys = hdr_dup_keys|merge([quick_status_context.field_key]) %}
+    {% elseif hero.status|default('') != '' %}
+        {% set hdr_dup_keys = hdr_dup_keys|merge(['status', 'stage', 'ticket_status', 'project_status']) %}
+    {% endif %}
+    {% if hero.owner is defined and hero.owner is not null %}
+        {% set hdr_dup_keys = hdr_dup_keys|merge(['owner']) %}
+    {% endif %}
+    {% if tax_val|trim != '' %}
+        {% set hdr_dup_keys = hdr_dup_keys|merge(['tax_identifier', 'nip']) %}
+    {% endif %}
+    {% set parent_dup_keys = (hero.parent_links|default([]))
+        |filter(pl => pl.field|default('') != '')|map(pl => pl.field)|values %}
+    {% set hdr_dup_keys = hdr_dup_keys|merge(parent_dup_keys) %}
+    {% set effective_fields = effective_fields|filter(f => f.fieldKey not in hdr_dup_keys)|values %}
+{% endif %}
+
+{% if mode == 'detail' and hide_empty %}
+    {% set effective_fields = effective_fields|filter(f =>
+        (rec[f.fieldKey ~ '_badges']|default([]) is iterable and rec[f.fieldKey ~ '_badges']|default([])|length > 0)
+        or (rec[f.fieldKey]|default(null) is iterable and rec[f.fieldKey]|default([])|length > 0)
+        or (rec[f.fieldKey]|default(null) is not iterable
+            and rec[f.fieldKey]|default(null) is not null
+            and (rec[f.fieldKey]|ui_scalar)|trim != '')
+    )|values %}
+{% endif %}
+
+{% set eff_sections = (mode == 'detail' and fld_mode in ['flat', 'highlights_only']) ? [] : (sections|default([])) %}
+{% set eff_sec_layout = fld_mode in ['accordion', 'flat']
+    ? 'accordion'
+    : (fld_mode == 'highlights_only' and mode != 'detail'
+        ? 'summary'
+        : (fld_mode in ['tabs_icons', 'tabs_full'] ? 'tabs' : null)) %}
+{% set eff_tabs_disp = fld_mode == 'tabs_full' ? 'icons_and_labels' : 'icons_only' %}
+
+{% block section_card %}
+    {% set is_form_surface = mode in ['create', 'edit'] %}
+    {% set form_action = mode == 'edit'
+        ? (base_url ~ '/htmx/engine/' ~ module.name ~ '/' ~ rec_id)
+        : (base_url ~ '/htmx/engine/' ~ module.name) %}
+    {% set form_redirect = return_url|default(mode == 'edit' ? (resolved_route ~ '/' ~ rec_id) : resolved_route) %}
+
+    {% if is_form_surface %}
+        <form id="record-form"
+              method="post"
+              action="{{ form_action|e('html_attr') }}"
+              data-module="{{ module.name|e('html_attr') }}"
+              data-route-url="{{ resolved_route|e('html_attr') }}"
+              {% if mode == 'edit' %}data-id="{{ rec_id|e('html_attr') }}"{% endif %}
+              data-mode="{{ mode|e('html_attr') }}"
+              data-redirect-url="{{ form_redirect|e('html_attr') }}"
+              {% if module.isFieldDefinitionModule is defined and module.isFieldDefinitionModule() %}
+              data-mechanism-catalog="{{ field_mechanism_catalog()|json_encode(15)|e('html_attr') }}"
+              {% endif %}
+              novalidate
+              class="d-flex flex-column m-0 p-0">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            {% if mode == 'create' and duplicate_from|default(null) %}
+                <input type="hidden"
+                       name="duplicate_from"
+                       id="duplicate_from"
+                       value="{{ duplicate_from|e('html_attr') }}">
+            {% endif %}
+    {% endif %}
+
+    <section class="card shadow-sm border-secondary-subtle engine-r360-profile-card"
+             data-record-fields-column="1"
+             data-surface-mode="{{ mode|e('html_attr') }}"
+             aria-label="{{ title_txt|e('html_attr') }}">
+        {% block header %}
+            {% include 'engine/components/_record_fields_column_header.twig' with {
+                surface_mode: mode,
+                module: module,
+                record: rec,
+                record_id: rec_id,
+                record_title: title_txt,
+                fields: fields|default([]),
+                hero: hero,
+                highlighted_keys: hl_keys,
+                quick_status_context: quick_status_context|default(null),
+                is_locked: is_locked,
+                is_state_locked: is_state_lock,
+                can_edit_rec: can_edit_rec,
+                fld_cust_id: fld_cust_id,
+                mod_route: resolved_route,
+                current_base: base_url,
+                return_url: return_url|default(null)
+            } only %}
+        {% endblock %}
+
+        {% block fields_body %}
+            {% if mode != 'detail' or 'system:key_fields' not in hidden_blocks %}
+                {% if mode == 'detail' and fld_mode == 'highlights_only' %}
+                    {% if hl_keys|length == 0 %}
+                        <div class="card-body p-3 border-top text-center text-body-secondary small">
+                            {{ 'r360_no_highlighted_fields'|trans('app')
+                                |default('No highlighted fields selected yet. Use Customize Fields to star fields.') }}
+                        </div>
+                    {% endif %}
+                {% else %}
+                    <div class="card-body p-3 {{ mode == 'detail' ? 'border-top' : '' }}">
+                        {% if is_form_surface %}
+                            <div id="form-alert-container"></div>
+                            {% if mode == 'edit' and module.isIntegrationModule is defined
+                                and module.isIntegrationModule() %}
+                                {% include 'engine/partials/integration_status_banner.twig' with {
+                                    'record': rec
+                                } %}
+                            {% endif %}
+                        {% endif %}
+                        {% include 'engine/partials/form_fields.twig' with {
+                            'module': module,
+                            'fields': effective_fields,
+                            'sections': eff_sections,
+                            'sections_layout': eff_sec_layout,
+                            'is_flat_fields_mode': fld_mode == 'flat',
+                            'pref_hidden_keys': pref_hidden_keys,
+                            'highlighted_field_keys': hl_keys,
+                            'record_sections_display_mode': eff_tabs_disp,
+                            'hide_inline_section_edit': mode == 'detail',
+                            'standalone_two_col': standalone_two_col|default(false),
+                            'record': rec,
+                            'record_id': rec_id,
+                            'module_options': module_options|default({}),
+                            'user_options': user_options|default({}),
+                            'structure_options': structure_options|default({}),
+                            'picklist_options': picklist_options|default({}),
+                            'uitype_options': uitype_options|default({}),
+                            'current_user_id': current_user_id|default(null),
+                            'view_mode': mode,
+                            'create_mode': create_mode|default('standard'),
+                            'field_dependencies': field_dependencies|default([]),
+                            'picklist_dependencies': picklist_dependencies|default([])
+                        } %}
+                    </div>
+                {% endif %}
+            {% endif %}
+        {% endblock %}
+
+        {% block footer %}
+            {% if mode != 'detail' or 'system:key_fields' not in hidden_blocks %}
+                {% include 'engine/components/_record_fields_column_footer.twig' with {
+                    surface_mode: mode,
+                    module: module,
+                    record: rec,
+                    record_id: rec_id,
+                    record_title: title_txt,
+                    fld_cust_id: fld_cust_id,
+                    can_export_docs: can_export_docs,
+                    can_edit_rec: can_edit_rec,
+                    can_delete_rec: can_delete_rec,
+                    is_sys_ro: is_sys_ro,
+                    has_hierarchy: has_hierarchy|default(false),
+                    detail_actions: detail_actions|default([]),
+                    current_base: base_url,
+                    mod_route: resolved_route,
+                    return_url: return_url|default(null)
+                } only %}
+            {% endif %}
+        {% endblock %}
+    </section>
+
+    {% if is_form_surface %}
+        </form>
+    {% endif %}
+{% endblock %}
+
+{% include 'engine/components/customizers/modal_customize_fields.twig' with {
+    module: module,
+    fields: fields|default([]),
+    sections: sections|default([]),
+    record_id: rec_id,
+    customizer_id: fld_cust_id,
+    customizer_view_slug: view_slug,
+    view_context: mode,
+    config_scope: 'user',
+    has_user_override: prefs_src.has_user_override|default(false),
+    supports_collapsible_fields_column: supports_collapsible_fields_column|default(false),
+    active_show_fields_column: active_show_fields_column|default(false),
+    active_fields_display_mode: fld_mode,
+    active_visible_fields: vis_keys,
+    has_explicit_visible_fields: has_exp_vis,
+    active_highlighted_fields: hl_keys,
+    active_hide_empty_fields: hide_empty,
+    active_hide_header_duplicates: hide_hdr_dups,
+    current_level: current_level|default(''),
+    current_base: base_url
+} only %}

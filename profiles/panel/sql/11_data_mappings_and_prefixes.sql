@@ -187,6 +187,66 @@ VALUES
         '{"source_field":"discount_total","target_field":"discount_total","type":"copy"},',
         '{"source_field":"tax_total","target_field":"tax_total","type":"copy"},',
         '{"source_field":"grand_total","target_field":"grand_total","type":"copy"}]}'),
+ 1, 1, 1, 1),
+(69, 152, 'orders', 'goods_issues', 'create_wz_from_order', NULL, 1,
+ '{"document_status":"draft"}',
+ '{}',
+ 'Order to Goods Issue (WZ)',
+ CONCAT('{"copy_inventory_items":true,"polymorphic_target_link_field":"source_document_ref",',
+        '"default_today_date_field":"operation_date","fields":[',
+        '{"source_field":"subject","target_field":"subject","type":"copy"},',
+        '{"source_field":"company_id","target_field":"company_id","type":"copy"},',
+        '{"source_field":"description","target_field":"notes","type":"copy"}]}'),
+ 1, 1, 1, 1),
+(70, 152, 'invoices', 'goods_issues', 'create_wz_from_invoice', NULL, 1,
+ '{"document_status":"draft"}',
+ '{}',
+ 'Sales Invoice to Goods Issue (WZ)',
+ CONCAT('{"copy_inventory_items":true,"polymorphic_target_link_field":"source_document_ref",',
+        '"default_today_date_field":"operation_date","fields":[',
+        '{"source_field":"subject","target_field":"subject","type":"copy"},',
+        '{"source_field":"company_id","target_field":"company_id","type":"copy"},',
+        '{"source_field":"notes","target_field":"notes","type":"copy"}]}'),
+ 1, 1, 1, 1),
+(72, 151, 'cost_invoices', 'goods_receipts', 'create_pz_from_cost_invoice', NULL, 1,
+ '{"document_status":"draft"}',
+ '{}',
+ 'Purchase Invoice to Goods Receipt (PZ)',
+ CONCAT('{"copy_inventory_items":true,"default_today_date_field":"operation_date","fields":[',
+        '{"source_field":"id","target_field":"cost_invoice_id","type":"copy"},',
+        '{"source_field":"invoice_number","target_field":"subject","type":"copy"},',
+        '{"source_field":"supplier_id","target_field":"supplier_id","type":"copy"},',
+        '{"source_field":"notes","target_field":"notes","type":"copy"}]}'),
+ 1, 1, 1, 1),
+(66, 70, 'quotes', 'invoices', 'convert_quote_to_invoice', NULL, 1,
+ '{"invoice_status":"draft","invoice_kind":"VAT"}', '{}', 'Quote to VAT Invoice',
+ CONCAT('{"copy_inventory_items":true,"auto_copy_matching_fields":true,',
+        '"fields":[{"source_field":"id","target_field":"quote_id","type":"copy"}]}'),
+ 1, 1, 1, 1),
+(69, 151, 'orders', 'goods_receipts', 'create_pz_from_order', NULL, 1,
+ '{"document_status":"draft"}', '{}', 'Order to Goods Receipt (PZ)',
+ '{"copy_inventory_items":true,"auto_copy_matching_fields":true,"default_today_date_field":"operation_date"}',
+ 1, 1, 1, 1),
+(69, 158, 'orders', 'purchase_orders', 'create_po_from_order', NULL, 1,
+ '{"po_status":"draft"}', '{}', 'Order to Purchase Order',
+ CONCAT('{"copy_inventory_items":true,"auto_copy_matching_fields":true,',
+        '"fields":[{"source_field":"id","target_field":"source_order_id","type":"copy"}]}'),
+ 1, 1, 1, 1),
+(158, 151, 'purchase_orders', 'goods_receipts', 'create_pz_from_po', NULL, 1,
+ '{"document_status":"draft"}', '{}', 'Purchase Order to Goods Receipt (PZ)',
+ CONCAT('{"copy_inventory_items":true,"auto_copy_matching_fields":true,',
+        '"fields":[{"source_field":"id","target_field":"purchase_order_id","type":"copy"}]}'),
+ 1, 1, 1, 1),
+(158, 72, 'purchase_orders', 'cost_invoices', 'create_cost_invoice_from_po', NULL, 1,
+ '{"invoice_status":"verification","invoice_kind":"VAT"}', '{}', 'Purchase Order to Cost Invoice',
+ '{"copy_inventory_items":true,"auto_copy_matching_fields":true}',
+ 1, 1, 1, 1),
+(156, 157, 'warehouse_transfers_out', 'warehouse_transfers_in', 'create_mp_from_mw', 'paired_mp_id', 1,
+ '{"document_status":"draft"}', '{}', 'Inter-Warehouse Issue (MW) to Receipt (MP)',
+ CONCAT('{"copy_inventory_items":true,"auto_copy_matching_fields":true,"fields":[',
+        '{"source_field":"id","target_field":"paired_mw_id","type":"copy"},',
+        '{"source_field":"warehouse_id","target_field":"source_warehouse_id","type":"copy"},',
+        '{"source_field":"target_warehouse_id","target_field":"warehouse_id","type":"copy"}]}'),
  1, 1, 1, 1)
 ON DUPLICATE KEY UPDATE
     `source_module_name`         = VALUES(`source_module_name`),
@@ -234,12 +294,24 @@ SELECT
         WHEN 'partners' THEN 'PT'
         WHEN 'work_time' THEN 'WT'
         WHEN 'knowledge_base' THEN 'KB'
+        WHEN 'goods_receipts' THEN 'PZ'
+        WHEN 'goods_issues' THEN 'WZ'
+        WHEN 'internal_receipts' THEN 'PW'
+        WHEN 'internal_issues' THEN 'RW'
+        WHEN 'warehouse_returns' THEN 'ZW'
+        WHEN 'warehouse_transfers_out' THEN 'MW'
+        WHEN 'warehouse_transfers_in' THEN 'MP'
+        WHEN 'purchase_orders' THEN 'PO'
         ELSE UPPER(LEFT(m.`name`, 2))
     END,
     '',
     CASE
         WHEN m.`name` IN ('inquiries', 'reviews') THEN '{PREFIX}-{NUMBER}'
         WHEN m.`name` = 'invoices' THEN '{PREFIX}/{picklist:buyer_entity_type}/{NUMBER}'
+        WHEN m.`name` IN (
+            'goods_receipts', 'goods_issues', 'internal_receipts', 'internal_issues',
+            'warehouse_returns', 'warehouse_transfers_out', 'warehouse_transfers_in', 'purchase_orders'
+        ) THEN '{PREFIX}/{YYYY}/{NUMBER}'
         ELSE '{PREFIX}{NUMBER}'
     END,
     5, 1, 1, 1, 'never', 1, 'active', 1, 1, 1

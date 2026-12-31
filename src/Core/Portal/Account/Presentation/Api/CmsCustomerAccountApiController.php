@@ -8,6 +8,7 @@ namespace App\Core\Portal\Account\Presentation\Api;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Security\Http\ClientIpResolver;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Core\Content\Settings\Application\Security\CmsCapabilityGateService;
 use App\Core\Portal\Account\Application\DTO\CmsCustomerProfileUpdateDto;
@@ -90,14 +91,17 @@ final readonly class CmsCustomerAccountApiController
         /** @var CmsCustomerProfileUpdateDto $dto */
         $dto = $valResult->dto;
 
-        return $this->performProfileUpdate($customerId, $dto);
+        return $this->performProfileUpdate($request, $customerId, $dto);
     }
 
-    private function performProfileUpdate(int $customerId, CmsCustomerProfileUpdateDto $dto): ResponseInterface
-    {
+    private function performProfileUpdate(
+        ServerRequestInterface $request, int $customerId, CmsCustomerProfileUpdateDto $dto
+    ): ResponseInterface {
         try {
             $keepToken = ($this->session !== null && $this->session->isActive()) ? $this->session->getId() : null;
-            $updated = $this->customerService->updateProfile($customerId, $dto, $keepToken);
+            $clientIp = ClientIpResolver::fromEnvironment()->resolve($request);
+            $ua = $request->getHeaderLine('User-Agent');
+            $updated = $this->customerService->updateProfile($customerId, $dto, $keepToken, $clientIp, $ua);
             return $this->jsonSuccess($this->responseFactory, [
                 'message'    => 'Profile updated successfully.',
                 'first_name' => $updated->firstName,

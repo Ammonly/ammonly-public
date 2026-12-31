@@ -1,0 +1,154 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/components/customizers/modal_customize_record_blocks.twig
+  @description Canonical upper-layer Record View Archetype & Relation Blocks Customizer modal shared across:
+               - User 360° / Record View personalization (`config_scope = 'user'`)
+               - Admin Module Default Views Studio (`config_scope = 'module_default'`) in `Panel -> [Tier] -> Modules`
+#}
+{% types {
+    module: 'object',
+    record_id?: 'int|string',
+    ws?: 'iterable',
+    active_record_view_slug?: 'string|null',
+    config_scope?: 'string',
+    managed_tier?: 'string|null',
+    current_level?: 'string|null',
+    customizer_dom_id?: 'string|null'
+} %}
+{% set ws_cfg = ws|default({}) %}
+{% set scope_mode = config_scope|default('user') %}
+{% set is_mod_def = scope_mode == 'module_default' %}
+{% set eff_tier = managed_tier|default(current_level|default('')) %}
+{% set rec_suffix = customizer_dom_id|default(record_id|default('default') ~ '') %}
+{% set modal_dom_id = 'r360-customize-drawer-' ~ rec_suffix %}
+{% set active_arch = ws_cfg.layout_archetype|default('workspace_three_column') %}
+{% set hide_empty_rel = ws_cfg.hide_empty_relations is defined ? ws_cfg.hide_empty_relations : true %}
+{% set modal_title = is_mod_def
+    ? ('Default Record View & Relation Blocks'|trans('app')|default('Default Record View & Relation Blocks'))
+    : ('Customize Record View'|trans('app')|default('Customize Record View')) %}
+{% set reset_lbl = is_mod_def
+    ? ('Restore factory defaults'|trans('action')|default('Restore factory defaults'))
+    : ('Reset to default'|trans('action')|default('Reset to default')) %}
+{% set save_lbl = is_mod_def
+    ? ('Save as module default'|trans('action')|default('Save as module default'))
+    : ('save'|trans('action')|default('Save')) %}
+{% set modal_data = {
+    'r360-customizer': '1',
+    'config-scope': scope_mode,
+    'module': module.name,
+    'view-slug': ws_cfg.view_slug|default(active_record_view_slug|default('summary_360')),
+    'tier': eff_tier != '' ? eff_tier : null
+} %}
+
+{% embed 'shared/components/modal.twig' with {
+    id: modal_dom_id,
+    title_id: 'r360-customize-title-' ~ rec_suffix,
+    title: modal_title,
+    icon: 'bi-sliders',
+    size: 'lg',
+    centered: true,
+    scrollable: true,
+    blur: false,
+    modal_class: 'engine-r360-customizer-drawer',
+    body_class: 'p-3 vstack gap-2',
+    data_attrs: modal_data,
+    is_mod_def: is_mod_def,
+    eff_tier: eff_tier,
+    rec_suffix: rec_suffix,
+    active_arch: active_arch,
+    hide_empty_rel: hide_empty_rel,
+    reset_lbl: reset_lbl,
+    save_lbl: save_lbl
+} only %}
+    {% block header_actions %}
+        {% if is_mod_def and eff_tier != '' %}
+            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle">
+                {{ eff_tier|upper }}
+            </span>
+        {% endif %}
+    {% endblock %}
+
+    {% block sub_header %}
+        <div class="px-3 py-2 border-bottom bg-body hstack gap-2 flex-wrap">
+            <label class="small fw-semibold text-body-secondary text-nowrap mb-0"
+                   for="r360-archetype-select-{{ rec_suffix|e('html_attr') }}">
+                {{ 'Column Layout Archetype'|trans('app')|default('Column Layout Archetype') }}:
+            </label>
+            <select class="form-select form-select-sm w-auto flex-grow-1"
+                    id="r360-archetype-select-{{ rec_suffix|e('html_attr') }}"
+                    data-r360-role="archetype-select">
+                <option value="workspace_three_column"
+                        {{ active_arch == 'workspace_three_column' ? 'selected' : '' }}>
+                    {{ '3-Column Workspace (Fields | Activity | Relations)'|trans('app')
+                        |default('3-Column Workspace (Fields | Activity | Relations)') }}
+                </option>
+                <option value="ops_two_column"
+                        {{ active_arch == 'ops_two_column' ? 'selected' : '' }}>
+                    {{ '2-Column Operational (Main 8/12 | Side Rail 4/12)'|trans('app')
+                        |default('2-Column Operational (Main 8/12 | Side Rail 4/12)') }}
+                </option>
+            </select>
+        </div>
+    {% endblock %}
+
+    {% block body %}
+        <div>
+            <div class="hstack justify-content-between gap-2 flex-wrap mb-1 px-1">
+                <span class="fw-semibold fs-xs text-uppercase text-body-secondary">
+                    {{ 'Related Module Blocks'|trans('app')|default('Related Module Blocks') }}
+                </span>
+                <span class="text-body-secondary fs-xs">
+                    {{ 'r360_customizer_relations_order_hint'|trans('app')
+                        |default('Drag to reorder, star to spotlight, or toggle visibility.') }}
+                </span>
+            </div>
+            <div class="form-check form-switch m-0 px-1 mb-2">
+                <input class="form-check-input"
+                       type="checkbox"
+                       id="r360-hide-empty-rel-{{ rec_suffix|e('html_attr') }}"
+                       data-r360-role="hide-empty-relations"
+                       {{ hide_empty_rel ? 'checked' : '' }}>
+                <label class="form-check-label small text-body"
+                       for="r360-hide-empty-rel-{{ rec_suffix|e('html_attr') }}">
+                    {{ 'r360_hide_empty_relations'|trans('app')
+                        |default('Collapse empty relations at the bottom by default') }}
+                </label>
+            </div>
+            <div class="engine-fld-cust-list" data-r360-role="relation-blocks-list">
+                <div class="py-2 px-3 text-center text-body-secondary small">
+                    {{ 'loading'|trans('app')|default('Loading...') }}
+                </div>
+            </div>
+        </div>
+
+        <div>
+            <div class="fw-semibold fs-xs text-uppercase text-body-secondary mb-1 px-1">
+                {{ 'System Workspace Sections'|trans('app')|default('System Workspace Sections') }}
+            </div>
+            <div class="engine-fld-cust-grid" data-r360-role="system-blocks-list"></div>
+        </div>
+    {% endblock %}
+
+    {% block footer %}
+        <button type="button"
+                class="btn btn-sm btn-outline-warning hstack gap-1"
+                data-r360-role="reset-preferences">
+            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+            <span>{{ reset_lbl|e('html') }}</span>
+        </button>
+        <div class="hstack gap-2">
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary"
+                    data-bs-dismiss="modal">
+                {{ 'cancel'|trans('action')|default('Cancel') }}
+            </button>
+            <button type="button"
+                    class="btn btn-sm btn-primary hstack gap-1"
+                    data-r360-role="save-preferences">
+                <i class="bi bi-check-lg" aria-hidden="true"></i>
+                <span>{{ save_lbl|e('html') }}</span>
+            </button>
+        </div>
+    {% endblock %}
+{% endembed %}

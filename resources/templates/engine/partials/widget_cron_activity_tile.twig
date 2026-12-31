@@ -7,6 +7,8 @@
   @var array record Record data payload.
   @var array cron_data Aggregated metrics, chart series, and recent logs.
 #}
+{% do use_plugin_script('/assets/vendor/echarts/echarts.min.js') %}
+{% do use_plugin_script('/assets/engine/cron/cron-activity-chart.js') %}
 {% set current_range = cron_data.range|default('24h') %}
 {% set current_chart_type = cron_data.chart_type|default('bar') %}
 {% set summary = cron_data.summary|default({

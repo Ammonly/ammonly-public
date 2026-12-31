@@ -39,7 +39,11 @@ final readonly class SqlRelation360CatalogRepository implements Relation360Catal
         }
 
         $sel = ['`id`', '`name`'];
-        foreach (['label', 'table_name', 'route_url', 'icon_class', 'type', 'has_line_items'] as $optCol) {
+        $optCols = [
+            'label', 'table_name', 'route_url', 'icon_class', 'type',
+            'has_line_items', 'system_key', 'view_defaults_json',
+        ];
+        foreach ($optCols as $optCol) {
             if (isset($cols[$optCol])) {
                 $sel[] = SqlIdentifierValidator::quote($optCol);
             }

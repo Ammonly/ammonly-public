@@ -133,22 +133,20 @@ final readonly class AnalyticalReportEngine implements AnalyticalReportEngineInt
             report: $compileReport, columns: $readableColumns, rows: $projectedRows, totalRows: count($projectedRows),
             summaries: $this->summaryCalculator->calculate($readableColumns, $projectedRows),
             appliedParameters: $appliedParams,
-            parameterOptions: $this->optionsResolver->resolveAll($report, $this->tablePrefix),
+            parameterOptions: $this->optionsResolver->resolveAll(
+                $report, $this->tablePrefix, $ownerUserId, $tenantScope, $context
+            ),
         );
     }
 
-    /** {@inheritdoc} */
+    /** @inheritdoc */
     public function previewJson(string $reportKey, array $rawParams, PermissionContext $context): array
-    {
-        return $this->execute($reportKey, $rawParams, $context)->toArray();
-    }
+    { return $this->execute($reportKey, $rawParams, $context)->toArray(); }
 
-    /** {@inheritdoc} */
+    /** @inheritdoc */
     public function previewHtml(
         string $reportKey, array $rawParams, PermissionContext $context, string $basePath = '',
-    ): string {
-        return $this->htmlRenderer->render($this->execute($reportKey, $rawParams, $context), $basePath);
-    }
+    ): string { return $this->htmlRenderer->render($this->execute($reportKey, $rawParams, $context), $basePath); }
 
     private function resolveAvailableReport(
         string $reportKey, PermissionContext $context, string $verb,
@@ -208,7 +206,7 @@ final readonly class AnalyticalReportEngine implements AnalyticalReportEngineInt
                 $context
             );
         } catch (ModuleNotFoundException) {
-            $applyOwner = $context->ownerScopeEnabled && !$context->isSuperuser;
+            $applyOwner = $context->ownerScopeEnabled && !PermissionGuard::hasSuperuserCapability($context);
         }
         return $applyOwner ? $context->actorUserId : null;
     }

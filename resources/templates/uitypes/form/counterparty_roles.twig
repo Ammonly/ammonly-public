@@ -103,16 +103,26 @@
                     </div>
                 {% endif %}
                 {% if p_addr is not empty or p_country is not empty %}
-                    <div class="small text-body-secondary">
-                        {{ p_addr|e('html') }}{{ (p_addr and p_country) ? ' (' ~ (p_country|e('html')) ~ ')' : (
-                            p_country|e('html')
-                        ) }}
+                    {% set p_flag = p_country|country_flag_url %}
+                    {% set p_cname = p_country|country_name(current_locale|default('en')) %}
+                    <div class="small text-body-secondary d-flex align-items-center gap-1.5 flex-wrap">
+                        {% if p_addr is not empty %}<span>{{ p_addr|e('html') }}</span>{% endif %}
+                        {% if p_country is not empty %}
+                            <span class="d-inline-flex align-items-center gap-1">
+                                {% if p_flag != '' %}
+                                    <img src="{{ p_flag|e('html_attr') }}" alt="" width="16" height="12"
+                                         loading="lazy" aria-hidden="true" class="am-country-flag">
+                                {% endif %}
+                                <span>{{ (p_cname ?: p_country)|e('html') }} ({{ p_country|e('html') }})</span>
+                            </span>
+                        {% endif %}
                     </div>
                 {% endif %}
             </div>
         {% endfor %}
     </div>
 {% else %}
+    {% set cp_countries = iso_countries(current_locale|default('en')) %}
     {% set bsnap_str = bsnap is not empty ? (bsnap|json_encode(15)) : '' %}
     {% set rsnap_str = (has_rec and rsnap is not empty) ? (rsnap|json_encode(15)) : '' %}
     {% set psnap_str = (has_pay and psnap is not empty) ? (psnap|json_encode(15)) : '' %}
@@ -181,13 +191,13 @@
                                |default('Search company or tax ID...')|e('html_attr') }}"
                            {% if is_readonly_mode %}disabled readonly{% endif %}>
                     {% if not is_readonly_mode %}
-                        {% set edit_copy_lbl = ('Edit copied document data'|trans('field')
-                            |default('Edit copied document data'))|e('html_attr') %}
+                        {% set edit_copy_lbl = 'Edit copied document data'|trans('field')
+                            |default('Edit copied document data') %}
                         <button type="button"
                                 class="btn btn-outline-secondary js-cp-edit-copy-btn"
                                 data-role="buyer"
-                                title="{{ edit_copy_lbl }}"
-                                aria-label="{{ edit_copy_lbl }}">
+                                title="{{ edit_copy_lbl|e('html_attr') }}"
+                                aria-label="{{ edit_copy_lbl|e('html_attr') }}">
                             <i class="bi bi-pencil-square" aria-hidden="true"></i>
                         </button>
                     {% endif %}
@@ -214,9 +224,17 @@
                                |default('Address')|e('html_attr') }}">
                 </div>
                 <div class="col-sm-4">
-                    <input type="text" class="form-control form-control-sm font-monospace js-cp-snap-field"
-                           data-snap-key="country_code" maxlength="2"
-                           placeholder="{{ 'Country (ISO)'|trans('field')|default('ISO')|e('html_attr') }}">
+                    <select class="form-select form-select-sm engine-country-select js-cp-snap-field"
+                            data-snap-key="country_code"
+                            data-placeholder="{{ ('Country (ISO)'|trans('field')|default('Country'))|e('html_attr') }}">
+                        <option value="">{{ 'Country (ISO)'|trans('field')|default('Country')|e('html') }}</option>
+                        {% for cp_iso, cp_lbl in cp_countries %}
+                            <option value="{{ cp_iso|e('html_attr') }}"
+                                    data-flag="{{ cp_iso|country_flag_url|e('html_attr') }}">
+                                {{- cp_lbl|e('html') }} ({{ cp_iso|e('html') -}})
+                            </option>
+                        {% endfor %}
+                    </select>
                 </div>
             </div>
         </div>
@@ -281,13 +299,13 @@
                                    |default('Search company or tax ID...')|e('html_attr') }}"
                                {% if is_readonly_mode %}disabled readonly{% endif %}>
                         {% if not is_readonly_mode %}
-                            {% set role_copy_lbl = ('Edit copied document data'|trans('field')
-                                |default('Edit copied document data'))|e('html_attr') %}
+                            {% set role_copy_lbl = 'Edit copied document data'|trans('field')
+                                |default('Edit copied document data') %}
                             <button type="button"
                                     class="btn btn-outline-secondary js-cp-edit-copy-btn"
                                     data-role="{{ opt_role.code|e('html_attr') }}"
-                                    title="{{ role_copy_lbl }}"
-                                    aria-label="{{ role_copy_lbl }}">
+                                    title="{{ role_copy_lbl|e('html_attr') }}"
+                                    aria-label="{{ role_copy_lbl|e('html_attr') }}">
                                 <i class="bi bi-pencil-square" aria-hidden="true"></i>
                             </button>
                         {% endif %}
@@ -317,9 +335,18 @@
                                    |default('Address')|e('html_attr') }}">
                     </div>
                     <div class="col-sm-4">
-                        <input type="text" class="form-control form-control-sm font-monospace js-cp-snap-field"
-                               data-snap-key="country_code" maxlength="2"
-                               placeholder="{{ 'Country (ISO)'|trans('field')|default('ISO')|e('html_attr') }}">
+                        <select class="form-select form-select-sm engine-country-select js-cp-snap-field"
+                                data-snap-key="country_code"
+                                data-placeholder="{{ ('Country (ISO)'|trans('field')
+                                    |default('Country'))|e('html_attr') }}">
+                            <option value="">{{ 'Country (ISO)'|trans('field')|default('Country')|e('html') }}</option>
+                            {% for cp_iso, cp_lbl in cp_countries %}
+                                <option value="{{ cp_iso|e('html_attr') }}"
+                                        data-flag="{{ cp_iso|country_flag_url|e('html_attr') }}">
+                                    {{- cp_lbl|e('html') }} ({{ cp_iso|e('html') -}})
+                                </option>
+                            {% endfor %}
+                        </select>
                     </div>
                 </div>
             </div>

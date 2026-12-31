@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS `t2_mod_campaigns_records` (
   `tags` TEXT DEFAULT NULL,
   `target_audience` TEXT DEFAULT NULL,
   `description` TEXT DEFAULT NULL,
+  `processing_purpose` VARCHAR(255) DEFAULT NULL,
+  `consent_text` TEXT DEFAULT NULL,
   `is_pinned` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
   `special_access` TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '0=Hidden, 1=Available, 2=Archived, 3=Deleted',
   `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),

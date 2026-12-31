@@ -21,11 +21,11 @@ final class TierPhysicalTableSynchronizer implements ResettableCacheInterface
 {
     private const array CORE_CATALOG_TABLES = [
         'core_picklist_records', 'core_picklist_value_records', 'core_tag_records', 'core_tag_value_records',
-        'core_uitype_records', 'core_relation_mm_records', 'core_widget_records',
-        'core_record_view_records', 'core_action_records', 'mod_access_records', 'core_access_modules',
-        'core_access_rules', 'mod_cron_records', 'mod_integrations_records', 'mod_mail_template_records',
-        'core_language_records', 'core_language_associations', 'core_system_requirements', 'core_api_methods',
-        'core_tier_api_methods', 'core_data_mapping_records', 'mod_currencies_records', 'mod_discounts_records',
+        'core_uitype_records', 'core_relation_mm_records', 'core_widget_records', 'core_record_view_records',
+        'core_action_records', 'mod_access_records', 'core_access_modules', 'core_access_rules', 'mod_cron_records',
+        'mod_integrations_records', 'mod_mail_template_records', 'core_language_records', 'core_language_associations',
+        'core_system_requirements', 'core_api_methods', 'core_tier_api_methods', 'core_data_mapping_records',
+        'mod_currencies_records', 'mod_discounts_records',
     ];
     private const array CRM_CATALOG_TABLES = [
         'core_picklist_records', 'core_picklist_value_records', 'core_tag_records', 'core_tag_value_records',
@@ -43,8 +43,19 @@ final class TierPhysicalTableSynchronizer implements ResettableCacheInterface
         'quotes' => ['mod_quotes_line_items'], 'orders' => ['mod_orders_line_items'],
         'carts' => ['mod_carts_line_items'], 'invoices' => ['mod_invoices_line_items'],
         'cost_invoices' => ['mod_cost_invoices_line_items'],
+        'warehouses' => ['mod_warehouse_stock_records', 'logs_stock_ledger_records'],
+        'goods_receipts' => ['mod_goods_receipts_line_items', 'rel_goods_receipts_contacts_records'],
+        'goods_issues' => ['mod_goods_issues_line_items', 'mod_goods_issues_records_relations',
+            'rel_goods_issues_contacts_records'],
+        'internal_receipts' => ['mod_internal_receipts_line_items', 'rel_internal_receipts_contacts_records'],
+        'internal_issues' => ['mod_internal_issues_line_items', 'rel_internal_issues_contacts_records'],
+        'warehouse_returns' => ['mod_warehouse_returns_line_items', 'mod_warehouse_returns_records_relations',
+            'rel_warehouse_returns_contacts_records'],
+        'warehouse_transfers_out' => ['mod_warehouse_transfers_out_line_items', 'rel_transfers_out_contacts_records'],
+        'warehouse_transfers_in' => ['mod_warehouse_transfers_in_line_items', 'rel_transfers_in_contacts_records'],
+        'purchase_orders' => ['mod_purchase_orders_line_items', 'mod_purchase_orders_records_relations',
+            'rel_purchase_orders_contacts_records', 'rel_purchase_orders_payments_records'],
     ];
-
     public static function resetMemoryState(): void { TierCatalogTableSyncHelper::resetMemoryState(); }
 
     public static function synchronize(PDO $pdo): void
@@ -83,30 +94,26 @@ final class TierPhysicalTableSynchronizer implements ResettableCacheInterface
             LogModuleOwnershipFieldPruner::prune($pdo, dirname(__DIR__, 4), $liveMap);
             foreach (TierRegistry::prefixes() as $pfx) {
                 if (isset($liveMap[$pfx . 'core_action_records'])) {
-                    TierCatalogTableSyncHelper::execSafe(
-                        $pdo, "UPDATE `{$pfx}core_action_records` SET `is_shared` = 0 WHERE `is_shared` != 0"
-                    );
+                    $q = "UPDATE `{$pfx}core_action_records` SET `is_shared` = 0 WHERE `is_shared` != 0";
+                    TierCatalogTableSyncHelper::execSafe($pdo, $q);
                 }
             }
-            if ($isMysql) { self::applyPostSyncAssetsAndCapabilities($pdo, $liveMap); }
+            if ($isMysql) { self::applyPostSyncAssetsAndCapabilities($pdo, $liveCols); }
         } finally {
             if ($isMysql) { $pdo->exec('SET FOREIGN_KEY_CHECKS = 1;'); }
         }
     }
-
-    /** @param array<string, bool> $liveMap */
-    private static function applyPostSyncAssetsAndCapabilities(PDO $pdo, array $liveMap): void
+    /** @param array<string, array<string, bool>> $liveCols */
+    private static function applyPostSyncAssetsAndCapabilities(PDO $pdo, array $liveCols): void
     {
-        $rootDir = dirname(__DIR__, 4);
-        $applier = new WorkloadDictionarySqlApplier($pdo);
+        [$rootDir, $applier] = [dirname(__DIR__, 4), new WorkloadDictionarySqlApplier($pdo)];
         foreach (TierRegistry::all($rootDir) as $tName => $tDesc) {
-            if (isset($liveMap[$tDesc->prefix . 'core_module_records'])) {
+            if (isset($liveCols[$tDesc->prefix . 'core_module_records']['assets_json'])) {
                 $applier->syncCoreManifestAssets($tDesc->prefix, $tName, $rootDir);
             }
         }
         WorkloadDictionarySqlApplier::applyPostSyncProfileCapabilities($pdo, $rootDir);
     }
-
     /** Upserts 2-step language and record-view package rows from Control Plane into workload tier tables. */
     public static function syncExtensionPackageTables(PDO $pdo): void
     {
@@ -123,11 +130,10 @@ final class TierPhysicalTableSynchronizer implements ResettableCacheInterface
     {
         $pMenu = AppTier::controlPlane()->menuTable();
         foreach (TierRegistry::workloadPrefixIdMap() as $prefix => $tierId) {
-            $tierTable = $prefix . 'core_menu_records';
-            $cols = TierCatalogTableSyncHelper::resolveSharedColumnList($pdo, $pMenu, $tierTable);
-            if ($cols !== '') {
+            $tTbl = $prefix . 'core_menu_records';
+            if (($cols = TierCatalogTableSyncHelper::resolveSharedColumnList($pdo, $pMenu, $tTbl)) !== '') {
                 TierCatalogTableSyncHelper::execBatch(
-                    $pdo, TierCatalogTableSyncHelper::buildWorkloadMenuSyncBatch($tierTable, $cols, $tierId)
+                    $pdo, TierCatalogTableSyncHelper::buildWorkloadMenuSyncBatch($tTbl, $cols, $tierId)
                 );
             }
         }
@@ -208,14 +214,11 @@ final class TierPhysicalTableSynchronizer implements ResettableCacheInterface
     private static function resolveTierModuleSqlClauses(PDO $pdo, string $cols, int $tierId): array
     {
         $desc = TierRegistry::findById($tierId);
-        $resolvedTier = AppTier::tryFromTierId($tierId);
-        $tierName = $desc->name ?? $resolvedTier->value ?? AppTier::controlPlane()->value;
+        $tierName = $desc->name ?? AppTier::tryFromTierId($tierId)->value ?? AppTier::controlPlane()->value;
         $lookupPdo = str_contains($cols, '`is_control_plane_only`') ? $pdo : null;
         $allowsWf = $desc !== null && $desc->allowsOperationalModule('workflows');
-        $cpRaw = array_merge(
-            BootstrapModuleCatalogConfig::PANEL_ONLY_MODULES,
-            EngineModuleTierGuard::getControlPlaneOnlyModules($lookupPdo)
-        );
+        $cpRaw = [...BootstrapModuleCatalogConfig::PANEL_ONLY_MODULES,
+            ...EngineModuleTierGuard::getControlPlaneOnlyModules($lookupPdo)];
         $cpOnly = array_values(array_unique(array_filter(
             $cpRaw,
             static fn(string $n): bool => preg_match('/^[a-z0-9_]+$/', $n) === 1 && !($allowsWf && $n === 'workflows')
@@ -231,7 +234,6 @@ final class TierPhysicalTableSynchronizer implements ResettableCacheInterface
             static fn(string $n): bool => preg_match('/^[a-z0-9_]+$/', $n) === 1 && !in_array($n, $excluded, true)
         ));
         $inMods = implode(', ', array_map(static fn(string $n): string => "'{$n}'", $allowedMods));
-
         return [$tierName, $cpOnly, $excludedSql, $allowedMods !== [] ? " OR `name` IN ({$inMods})" : ''];
     }
 
@@ -244,14 +246,12 @@ final class TierPhysicalTableSynchronizer implements ResettableCacheInterface
         foreach (self::MODULE_PHYSICAL_TABLES as $mod => $modSuffixes) {
             if (isset($names[$mod])) { array_push($suffixes, ...$modSuffixes); }
         }
-        $templatePfx = array_values(array_unique([
-            AppTier::workspace()->prefix(),
-            AppTier::panel()->prefix(),
-            ...TierRegistry::prefixes(),
+        $tplPfx = array_values(array_unique([
+            AppTier::workspace()->prefix(), AppTier::panel()->prefix(), ...TierRegistry::prefixes(),
         ]));
         foreach (array_unique($suffixes) as $sfx) {
             $dst = $prefix . $sfx;
-            foreach (!TierCatalogTableSyncHelper::isBaseTable($pdo, $dst) ? $templatePfx : [] as $srcPfx) {
+            foreach (!TierCatalogTableSyncHelper::isBaseTable($pdo, $dst) ? $tplPfx : [] as $srcPfx) {
                 if (TierCatalogTableSyncHelper::isBaseTable($pdo, $srcPfx . $sfx)) {
                     $ddl = "CREATE TABLE IF NOT EXISTS `{$dst}` LIKE `{$srcPfx}{$sfx}`";
                     TierCatalogTableSyncHelper::execSafe($pdo, $ddl);
@@ -313,8 +313,7 @@ final class TierPhysicalTableSynchronizer implements ResettableCacheInterface
             ]);
         }
         [$r1m, $pR1m] = [$prefix . 'core_relation_1m_records', $pPfx . 'core_relation_1m_records'];
-        $relCols = TierCatalogTableSyncHelper::resolveSharedColumnList($pdo, $pR1m, $r1m);
-        if ($relCols !== '') {
+        if (($relCols = TierCatalogTableSyncHelper::resolveSharedColumnList($pdo, $pR1m, $r1m)) !== '') {
             $relAliased = TierCatalogTableSyncHelper::resolveSharedColumnList($pdo, $pR1m, $r1m, 'r');
             TierCatalogTableSyncHelper::execSafe($pdo, "REPLACE INTO `{$r1m}` ({$relCols}) "
                 . "SELECT {$relAliased} FROM `{$pR1m}` r WHERE r.`source_module_id` IN "
@@ -350,8 +349,9 @@ final class TierPhysicalTableSynchronizer implements ResettableCacheInterface
         [$pTiers, $target] = [AppTier::controlPlane()->coreTable('tiers'), $prefix . 'core_tiers'];
         $cols = TierCatalogTableSyncHelper::resolveSharedColumnList($pdo, $pTiers, $target);
         if ($cols !== '' && TierCatalogTableSyncHelper::isBaseTable($pdo, $target)) {
-            $sql = "REPLACE INTO `{$target}` ({$cols}) SELECT {$cols} FROM `{$pTiers}` WHERE `id` = {$tierId}";
-            TierCatalogTableSyncHelper::execSafe($pdo, $sql);
+            TierCatalogTableSyncHelper::execSafe(
+                $pdo, "REPLACE INTO `{$target}` ({$cols}) SELECT {$cols} FROM `{$pTiers}` WHERE `id` = {$tierId}"
+            );
         }
     }
 
@@ -377,13 +377,15 @@ final class TierPhysicalTableSynchronizer implements ResettableCacheInterface
             . "WHEN 'inquiries' THEN 'INQ' WHEN 'carts' THEN 'CRT' WHEN 'projects' THEN 'PJ' "
             . "WHEN 'project_tasks' THEN 'ZD' WHEN 'documents' THEN 'D' WHEN 'companies' THEN 'F' "
             . "WHEN 'contacts' THEN 'KT' WHEN 'partners' THEN 'PT' WHEN 'suppliers' THEN 'DS' "
+            . "WHEN 'goods_receipts' THEN 'PZ' WHEN 'goods_issues' THEN 'WZ' WHEN 'internal_receipts' THEN 'PW' "
+            . "WHEN 'warehouse_returns' THEN 'ZW' WHEN 'warehouse_transfers_out' THEN 'MW' "
+            . "WHEN 'warehouse_transfers_in' THEN 'MP' WHEN 'purchase_orders' THEN 'PO' "
             . "WHEN 'work_time' THEN 'WT' WHEN 'knowledge_base' THEN 'KB' ELSE UPPER(LEFT(m.`name`, 2)) END";
         foreach (TierRegistry::prefixes() as $pfx) {
             [$pT, $fT, $mT] = [$pfx . 'core_prefix_records', $pfx . 'core_field_records', $pfx . 'core_module_records'];
             if (TierCatalogTableSyncHelper::isBaseTable($pdo, $pT)
                 && TierCatalogTableSyncHelper::isBaseTable($pdo, $fT)
-                && TierCatalogTableSyncHelper::isBaseTable($pdo, $mT)
-            ) {
+                && TierCatalogTableSyncHelper::isBaseTable($pdo, $mT)) {
                 TierCatalogTableSyncHelper::execSafe($pdo, "INSERT IGNORE INTO `{$pT}` (`module_id`, `field_id`, "
                     . '`name`, `prefix`, `postfix`, `pattern`, `leading_zeros`, `start_number`, `current_number`, '
                     . '`step`, `reset_frequency`, `is_active`, `status`, `special_access`, `created_by`, `owner`) '

@@ -26,6 +26,21 @@ final readonly class MailExtensionTabProvider implements ModuleExtensionTabProvi
     /** {@inheritdoc} */
     public function getTabs(string $moduleName, string $moduleType): array
     {
-        return [];
+        if (!$this->supports($moduleName)) {
+            return [];
+        }
+
+        return [
+            [
+                'id'        => 'email_preview',
+                'label'     => 'Template Preview',
+                'category'  => 'app',
+                'icon'      => 'bi bi-envelope-paper',
+                'partial'   => 'engine/partials/email_preview_tab.twig',
+                'has_add'   => false,
+                'add_title' => '',
+                'views'     => ['detail'],
+            ],
+        ];
     }
 }

@@ -109,11 +109,13 @@
                     </div>
                     <div class="sf-studio-stage-canvas flex-grow-1 d-flex justify-content-center
                                 align-items-stretch p-2">
-                        <iframe id="sf-studio-iframe"
-                                sandbox="allow-same-origin"
-                                class="sf-studio-iframe sf-studio-iframe--desktop rounded border-0 bg-body"
-                                title="{{ 'Storefront live preview'|trans('app')|default('Storefront live preview') }}"
-                                src="about:blank"></iframe>
+                        {% include 'shared/components/sandboxed_preview_iframe.twig' with {
+                            id: 'sf-studio-iframe',
+                            sandbox: 'allow-same-origin',
+                            frame_class: 'sf-studio-iframe sf-studio-iframe--desktop rounded border-0 bg-body',
+                            title: 'Storefront live preview'|trans('app')|default('Storefront live preview'),
+                            src: 'about:blank'
+                        } only %}
                     </div>
                 </div>
             </div>

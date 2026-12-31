@@ -134,22 +134,23 @@ final readonly class Record360LineItemsSummaryHydrator
         PermissionGuard $guard,
     ): array {
         $record = $docSpec['record'];
-        $currency = $this->resolveDocumentCurrency($pdo, $prefix, $record, $rawRows);
+        $quantOnly = ModuleMetadata::matchesBootstrapCapability($docSpec['mod'], 'quantitative_line_items');
+        $currency = $quantOnly ? '' : $this->resolveDocumentCurrency($pdo, $prefix, $record, $rawRows);
         $activeRows = array_values(array_filter(
             $rawRows,
             static fn(array $r): bool => (int) ($r['is_before_correction'] ?? 0) !== 1
         ));
         $catalogMeta = $this->resolveCatalogNamesAndLinks($pdo, $prefix, $activeRows, $context, $guard);
         $calculated = $activeRows !== []
-            ? $this->calculator->calculateItemsSummary($activeRows, $currency, 1.0, true, true, false)
+            ? $this->calculator->calculateItemsSummary($activeRows, $currency, 1.0, !$quantOnly, !$quantOnly, false)
             : ['items' => [], 'summary' => []];
 
-        $items = [];
-        $hasDiscounts = false;
+        [$items, $hasDiscounts, $totalQty] = [[], false, 0.0];
         foreach ($calculated['items'] ?? [] as $idx => $item) {
             [$projected, $lineHasDiscount] = $this->projectCalculatedItem((int) $idx, $item, $catalogMeta);
             $items[] = $projected;
             $hasDiscounts = $hasDiscounts || $lineHasDiscount;
+            $totalQty += (float) ($projected['quantity'] ?? 0.0);
         }
 
         $sum = is_array($calculated['summary'] ?? null) ? $calculated['summary'] : [];
@@ -161,13 +162,20 @@ final readonly class Record360LineItemsSummaryHydrator
         return [
             'items'              => $items,
             'items_count'        => count($items),
+            'quantitative_only'  => $quantOnly,
+            'total_quantity'     => $totalQty,
             'currency'           => $currency,
-            'has_discounts'      => $hasDiscounts || abs($discTotal) > 0.0001,
+            'has_discounts'      => !$quantOnly && ($hasDiscounts || abs($discTotal) > 0.0001),
             'subtotal_net'       => $netTotal,
             'discount_total'     => $discTotal,
             'tax_total'          => $taxTotal,
             'grand_total'        => $grossTotal,
-            'conversion_actions' => $this->resolveConversionActions($docSpec['mod'], $docSpec['id'], $context, $guard),
+            'conversion_actions' => Record360ConversionActionsResolver::resolve(
+                $docSpec['mod'],
+                $docSpec['id'],
+                $context,
+                $guard
+            ),
         ];
     }
 
@@ -208,55 +216,6 @@ final readonly class Record360LineItemsSummaryHydrator
             'tax_amount'       => (float) ($item['tax_amount'] ?? 0.0),
             'gross_amount'     => (float) ($item['gross_amount'] ?? 0.0),
         ], $hasDiscount];
-    }
-
-    /**
-     * @return list<array{url: string, label: string, domain: string, icon: string, btn_class: string, confirm: string}>
-     */
-    private function resolveConversionActions(
-        string $mod,
-        int $recordId,
-        PermissionContext $context,
-        PermissionGuard $guard,
-    ): array {
-        if ($recordId <= 0 || !in_array($mod, ['quotes', 'carts'], true)) {
-            return [];
-        }
-        if ($mod === 'quotes') {
-            return $guard->canAction($context, 'create', 'orders')
-                ? [[
-                    'url'       => "/quotes/{$recordId}/convert-to-order",
-                    'label'     => 'Convert to Order',
-                    'domain'    => 'quotes',
-                    'icon'      => 'bi bi-cart-check',
-                    'btn_class' => 'btn-success',
-                    'confirm'   => '',
-                ]]
-                : [];
-        }
-        $specs = [
-            ['orders', 'order', 'Convert to Order', 'bi bi-bag-check', 'btn-success',
-                'Convert this cart into an Order with current prices?'],
-            ['quotes', 'quote', 'Convert to Quote', 'bi bi-file-earmark-richtext', 'btn-outline-primary',
-                'Convert this cart into a Quote with current prices?'],
-            ['opportunities', 'opportunity', 'Convert to Opportunity', 'bi bi-bullseye', 'btn-outline-info',
-                'Create a new Sales Opportunity from this cart?'],
-        ];
-        $actions = [];
-        foreach ($specs as [$targetMod, $slug, $label, $icon, $cls, $confirm]) {
-            if ($guard->canAction($context, 'create', $targetMod)) {
-                $actions[] = [
-                    'url'       => "/carts/{$recordId}/convert/{$slug}",
-                    'label'     => $label,
-                    'domain'    => 'carts',
-                    'icon'      => $icon,
-                    'btn_class' => $cls,
-                    'confirm'   => $confirm,
-                ];
-            }
-        }
-
-        return $actions;
     }
 
     /**

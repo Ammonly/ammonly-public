@@ -183,7 +183,8 @@ final readonly class CmsExtendedServicesAssembler
                 $d->twig, $d->psr17Factory, $shared['sessionMgr'], $d->session, capabilityGate: $gate
             ),
             'api'     => new \App\Core\Portal\Account\Presentation\Api\CmsCustomerTicketsApiController(
-                $d->psr17Factory, $service, $shared['sessionMgr'], $d->session
+                $d->psr17Factory, $service, $shared['sessionMgr'], $d->session,
+                customerService: $shared['account'], capabilityGate: $gate
             ),
         ];
     }

@@ -127,7 +127,9 @@
             const apartment = String(payload.address_apartment_number ?? "").trim();
             const postal = String(payload.address_postal_code ?? "").trim();
             const city = String(payload.address_city ?? "").trim();
-            const country = String(payload.address_country ?? "").trim();
+            const rawCountry = String(payload.address_country ?? "").trim();
+            const country = (rawCountry && globalThis.AmmonlyCountryCatalog?.getDisplayName)
+                ? globalThis.AmmonlyCountryCatalog.getDisplayName(rawCountry) : rawCountry;
             const numPart = building !== "" && apartment !== "" ? `${building}/${apartment}` : (building || apartment);
             const line1 = [street, numPart].filter(Boolean).join(" ");
             const line2 = [postal, city].filter(Boolean).join(" ");
@@ -144,7 +146,13 @@
         notify?.("success", "Field updated successfully.");
         const valBox = cell.querySelector(".engine-cell-value-container");
         if (valBox) {
-            if (json?.data?.[fieldKey] !== undefined) {
+            const rawNext = json?.data?.[fieldKey] ?? payload?.[fieldKey];
+            const specRenderer = globalThis.AmmonlyGridSpecializedRenderers?.renderers?.[cell.dataset.uitype];
+            const canRenderCountry = cell.dataset.uitype === "country_picker"
+                && typeof specRenderer === "function" && rawNext !== undefined;
+            if (canRenderCountry) {
+                valBox.replaceChildren(specRenderer(rawNext, fieldKey, { [fieldKey]: rawNext }));
+            } else if (json?.data?.[fieldKey] !== undefined) {
                 valBox.textContent = String(json.data[fieldKey]);
             } else if (cell.dataset.uitype === "virtual_composite" && payload) {
                 const formatted = formatCompositePayload(payload);

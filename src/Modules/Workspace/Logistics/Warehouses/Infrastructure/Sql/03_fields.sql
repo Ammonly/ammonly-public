@@ -1,0 +1,125 @@
+-- For full copyright and license information, please see the LICENSE.md file.
+
+INSERT INTO `t1_core_field_records`
+(`module_id`, `field_key`, `column_expression`, `label`, `uitype_id`,
+ `is_sortable`, `is_filterable`, `is_mandatory`, `is_unique`, `is_system`,
+ `is_readonly`, `sort_order`, `section_id`, `picklist_id`, `relation_module`,
+ `relation_table`, `relation_key`, `relation_label`, `relation_display`,
+ `validation_rules`, `filter_options`, `default_value`, `placeholder`,
+ `special_access`, `created_by`, `owner`)
+VALUES
+-- Section 15001: Basic
+(150, 'warehouse_code', 'wh.warehouse_code', 'Warehouse Code', 1001,
+ 1, 1, 1, 1, 0, 0, 10, 15001, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, NULL, 'e.g. WH-MAIN', 1, 1, 1),
+(150, 'name', 'wh.name', 'Warehouse Name', 1001,
+ 1, 1, 1, 0, 0, 0, 20, 15001, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, NULL, 'Main Warehouse', 1, 1, 1),
+(150, 'parent_id', 'wh.parent_id', 'Parent Warehouse', 7001,
+ 1, 1, 0, 0, 0, 0, 30, 15001, NULL, 'warehouses', 't2_mod_warehouses_records', 'id', 'name', NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+(150, 'warehouse_type', 'wh.warehouse_type', 'Warehouse Type', 6001,
+ 1, 1, 1, 0, 0, 0, 40, 15001, 420, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, 'physical', NULL, 1, 1, 1),
+(150, 'warehouse_status', 'wh.warehouse_status', 'Status', 6001,
+ 1, 1, 1, 0, 0, 0, 50, 15001, 421, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, 'active', NULL, 1, 1, 1),
+(150, 'feeds_cms_storefront', 'wh.feeds_cms_storefront', 'Feeds Storefront Stock (CMS)', 5001,
+ 1, 1, 0, 0, 0, 0, 60, 15001, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, '1', NULL, 1, 1, 1),
+(150, 'sort_order', 'wh.sort_order', 'Sort Order', 2001,
+ 1, 1, 0, 0, 0, 0, 70, 15001, NULL, NULL, NULL, NULL, NULL, NULL,
+ '{"min":0,"max":9999,"step":10}', NULL, '10', NULL, 1, 1, 1),
+(150, 'description', 'wh.description', 'Description', 1002,
+ 0, 0, 0, 0, 0, 0, 80, 15001, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+
+-- Section 15002: Contact & Address
+(150, 'phone', 'wh.phone', 'Phone', 1006,
+ 1, 1, 0, 0, 0, 0, 110, 15002, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+(150, 'email', 'wh.email', 'Email', 1003,
+ 1, 1, 0, 0, 0, 0, 120, 15002, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+(150, 'address_full',
+ CONCAT(
+   'CONCAT_WS(\' \', NULLIF(wh.address_street, \'\'), NULLIF(wh.address_building_number, \'\'), ',
+   'NULLIF(wh.address_apartment_number, \'\'), NULLIF(wh.address_postal_code, \'\'), ',
+   'NULLIF(wh.address_city, \'\'), NULLIF(wh.address_country, \'\'))'
+ ),
+ 'Address', 1010,
+ 1, 1, 0, 0, 0, 0, 205, 15002, NULL, NULL, NULL, NULL, NULL, NULL,
+ CONCAT(
+   '{"composite_fields":["address_street","address_building_number","address_apartment_number",',
+   '"address_postal_code","address_city","address_country"],"separator":" ","format":"address"}'
+ ),
+ NULL, NULL, NULL, 1, 1, 1),
+(150, 'address_street', 'wh.address_street', 'Street', 1001,
+ 1, 1, 0, 0, 0, 0, 210, 15002, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+(150, 'address_building_number', 'wh.address_building_number', 'Building No.', 1001,
+ 1, 1, 0, 0, 0, 0, 220, 15002, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+(150, 'address_apartment_number', 'wh.address_apartment_number', 'Unit / Hall No.', 1001,
+ 1, 1, 0, 0, 0, 0, 230, 15002, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+(150, 'address_postal_code', 'wh.address_postal_code', 'Postal Code', 1001,
+ 1, 1, 0, 0, 0, 0, 240, 15002, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+(150, 'address_city', 'wh.address_city', 'City', 1001,
+ 1, 1, 0, 0, 0, 0, 250, 15002, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+(150, 'address_country', 'wh.address_country', 'Country', 6016,
+ 1, 1, 0, 0, 0, 0, 260, 15002, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+(150, 'address_latitude', 'wh.address_latitude', 'GPS Latitude', 1001,
+ 1, 1, 0, 0, 0, 0, 270, 15002, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, NULL, '52.2297', 1, 1, 1),
+(150, 'address_longitude', 'wh.address_longitude', 'GPS Longitude', 1001,
+ 1, 1, 0, 0, 0, 0, 280, 15002, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, NULL, '21.0122', 1, 1, 1),
+
+-- Section 15003: System
+(150, 'id', 'wh.id', 'ID', 2001,
+ 1, 1, 0, 0, 1, 1, 900, 15003, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+(150, 'owner', 'wh.owner', 'Owner', 7004,
+ 1, 1, 0, 0, 0, 0, 910, 15003, NULL, 'users', 't2_mod_users_records', 'id', 'username', NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+(150, 'co_owners', 'wh.co_owners', 'Co-owners', 7005,
+ 0, 1, 0, 0, 0, 0, 920, 15003, NULL, 'users', 't2_mod_users_records', 'id', 'username', NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+(150, 'created_by', 'wh.created_by', 'Created By', 7004,
+ 1, 1, 0, 0, 1, 1, 930, 15003, NULL, 'users', 't2_mod_users_records', 'id', 'username', NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+(150, 'created_at', 'wh.created_at', 'Created At', 4002,
+ 1, 1, 0, 0, 1, 1, 940, 15003, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+(150, 'updated_at', 'wh.updated_at', 'Updated At', 4002,
+ 1, 1, 1, 0, 1, 1, 950, 15003, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+(150, 'is_shared', 'wh.is_shared', 'Shared', 5001,
+ 1, 1, 0, 0, 1, 0, 955, 15003, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, '0', NULL, 1, 1, 1),
+(150, 'special_access', 'wh.special_access', 'Special Access', 6010,
+ 1, 1, 0, 0, 1, 1, 960, 15003, 80, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, '1', NULL, 1, 1, 1)
+ON DUPLICATE KEY UPDATE
+    `label`             = VALUES(`label`),
+    `column_expression` = VALUES(`column_expression`),
+    `uitype_id`         = VALUES(`uitype_id`),
+    `is_mandatory`      = VALUES(`is_mandatory`),
+    `is_readonly`       = VALUES(`is_readonly`),
+    `default_value`     = VALUES(`default_value`),
+    `section_id`        = VALUES(`section_id`),
+    `picklist_id`       = VALUES(`picklist_id`),
+    `validation_rules`  = VALUES(`validation_rules`),
+    `sort_order`        = VALUES(`sort_order`);
+
+UPDATE `t1_core_field_records`
+SET `hidden_views` = 'create,edit,detail,list'
+WHERE `module_id` = 150
+  AND `field_key` IN (
+      'address_street', 'address_building_number', 'address_apartment_number',
+      'address_postal_code', 'address_city', 'address_country'
+  );

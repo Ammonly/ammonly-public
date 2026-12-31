@@ -1,0 +1,20 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/shared/blocks/admin_shell_blocks.twig
+  @description Horizontal Twig `{% use %}` block trait shared 1:1 between `tabler/layouts/admin_main.twig`
+               and `wcag/layouts/admin_main.twig` so shell extension points never drift across themes.
+#}
+{% block shell_workspace_breadcrumbs %}
+    {% set shell_theme_code = active_theme|default('tabler') %}
+    {% if has_configured_plugins() %}
+        {% if count_position('breadcrumbs', shell_theme_code) > 0 %}
+            {{ render_position('breadcrumbs', shell_theme_code) }}
+        {% endif %}
+    {% else %}
+        {% include 'engine/partials/breadcrumbs.twig' with {
+            'module': module|default(null),
+            'view_type': view_type|default(view_mode|default('list'))
+        } %}
+    {% endif %}
+{% endblock %}

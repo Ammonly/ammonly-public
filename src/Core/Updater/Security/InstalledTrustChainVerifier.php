@@ -293,7 +293,9 @@ final readonly class InstalledTrustChainVerifier
         SignatureAlgorithmRegistry $registry,
     ): bool {
         if ($entry === null || !$entry->isActive() || $entry->isRevoked()
-            || !in_array($entry->role, $allowedRoles, true) || !$entry->isTimeValid($manifest->signedAt)
+            || !in_array($entry->role, $allowedRoles, true)
+            || !$entry->isTimeValid($manifest->signedAt)
+            || !$entry->isTimeValid()
         ) {
             return false;
         }

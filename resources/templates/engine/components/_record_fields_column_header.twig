@@ -1,0 +1,238 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/components/_record_fields_column_header.twig
+  @description Header block for the unified `record_fields_column.twig` component across
+               `detail` (360° & Record Card), `edit`, and `create` surfaces.
+               Guarantees a single Record Title heading and a single primary Edit action (`#btn-edit-record-{id}`).
+#}
+{% types {
+    surface_mode: 'string',
+    module: 'object',
+    record?: 'iterable',
+    record_id?: 'int|string|null',
+    record_title?: 'string',
+    fields?: 'iterable',
+    hero?: 'iterable',
+    highlighted_keys?: 'iterable',
+    quick_status_context?: 'iterable|object|null',
+    is_locked?: 'bool',
+    is_state_locked?: 'bool',
+    can_edit_rec?: 'bool',
+    fld_cust_id: 'string',
+    mod_route: 'string',
+    current_base: 'string',
+    return_url?: 'string|null'
+} %}
+{% set rec = record|default({}) %}
+{% set rec_id = record_id|default(0) %}
+{% set title_txt = record_title|default('#' ~ rec_id) %}
+{% set hero_data = hero|default({}) %}
+{% set hl_keys = highlighted_keys|default([]) %}
+
+{% if surface_mode in ['create', 'edit'] %}
+    {% set is_create = surface_mode == 'create' %}
+    {% set edit_lbl = 'edit'|trans('action')|default('Edit') %}
+    {% set hdr_title = is_create
+        ? ('add_record'|trans('action')|default('Add record'))
+        : (edit_lbl ~ ': ' ~ title_txt) %}
+    {% set cust_lbl = 'r360_customize_fields'|trans('app')|default('Customize Fields') %}
+    {% set back_lbl = is_create
+        ? ('cancel'|trans('action')|default('Cancel'))
+        : ('back'|trans('action')|default('Return')) %}
+    {% set back_id = is_create ? 'btn-cancel-card-header' : 'btn-back-card-header' %}
+    {% set back_href = return_url|default(is_create ? mod_route : (mod_route ~ '/' ~ rec_id)) %}
+    {% set save_lbl = 'save'|trans('action')|default('Save') %}
+    <div class="card-header record-detail-card-header bg-body-tertiary px-3 py-2 border-bottom
+                d-flex align-items-center justify-content-between gap-2"
+         data-amm-command-header="{{ surface_mode|e('html_attr') }}">
+        <div class="hstack gap-2 min-w-0 flex-grow-1 overflow-hidden">
+            <i class="bi {{ is_create ? 'bi-plus-circle' : 'bi-pencil' }} text-primary fs-4 flex-shrink-0"
+               aria-hidden="true"></i>
+            <h1 class="card-title m-0 fs-4 fw-semibold text-body text-truncate"
+                title="{{ hdr_title|e('html_attr') }}">
+                {{ hdr_title|e('html') }}
+            </h1>
+        </div>
+        <div class="hstack gap-1 flex-shrink-0 record-header-actions">
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary"
+                    data-bs-toggle="modal"
+                    data-bs-target="#r360-fields-customizer-{{ fld_cust_id|e('html_attr') }}"
+                    title="{{ cust_lbl|e('html_attr') }}"
+                    aria-label="{{ cust_lbl|e('html_attr') }}">
+                <i class="bi bi-sliders fs-4" aria-hidden="true"></i>
+            </button>
+            <a href="{{ back_href|e('html_attr') }}"
+               class="btn btn-icon btn-sm btn-ghost-secondary"
+               id="{{ back_id }}"
+               title="{{ back_lbl|e('html_attr') }}"
+               aria-label="{{ back_lbl|e('html_attr') }}">
+                <i class="bi bi-arrow-left fs-4" aria-hidden="true"></i>
+            </a>
+            <button type="submit"
+                    id="btn-submit-card-header"
+                    class="btn btn-icon btn-sm btn-ghost-primary"
+                    title="{{ save_lbl|e('html_attr') }}"
+                    aria-label="{{ save_lbl|e('html_attr') }}">
+                <i class="bi bi-check-lg fs-4" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+{% else %}
+    {% set cur_status_opt = (quick_status_context.options|default([]))
+        |filter(o => o.is_current|default(false))|first|default(null) %}
+    {% set raw_avatar = (rec.logo|default(rec.logo_url|default(rec.avatar|default(rec.avatar_url|default('')))))
+        |ui_scalar %}
+    {% set tax_val = (rec.tax_identifier|default(rec.nip|default('')))|ui_scalar %}
+    <div class="card-body p-3"
+         data-amm-command-header="{{ surface_mode|e('html_attr') }}">
+        <div class="d-flex align-items-start gap-2">
+            <div class="engine-r360-hero-avatar flex-shrink-0 overflow-hidden" aria-hidden="true">
+                {% if raw_avatar starts with '/assets/' %}
+                    <img src="{{ asset(raw_avatar)|e('html_attr') }}" alt="" class="w-100 h-100 object-fit-cover">
+                {% elseif raw_avatar starts with '/uploads/' or raw_avatar starts with '/storage/' %}
+                    <img src="{{ (current_base ~ raw_avatar)|e('html_attr') }}"
+                         alt=""
+                         class="w-100 h-100 object-fit-cover">
+                {% elseif raw_avatar starts with 'bi-' or raw_avatar starts with 'bi ' %}
+                    {% set av_icon = raw_avatar starts with 'bi ' ? raw_avatar : ('bi ' ~ raw_avatar) %}
+                    <i class="{{ av_icon|e('html_attr') }}"></i>
+                {% else %}
+                    <i class="{{ module.getIconClass is defined
+                        ? module.getIconClass()|e('html_attr') : 'bi bi-bullseye' }}"></i>
+                {% endif %}
+            </div>
+
+            <div class="min-w-0 flex-grow-1 vstack gap-2">
+                <div class="d-flex align-items-start justify-content-between gap-2">
+                    <div class="min-w-0 flex-grow-1 vstack gap-1">
+                        <h1 class="h4 m-0 fw-bold text-body text-break engine-r360-profile-title">
+                            {{ title_txt|e('html') }}
+                        </h1>
+
+                        {% if cur_status_opt is not null or hero_data.status|default('') != ''
+                            or (hero_data.progress is defined and hero_data.progress is not null) %}
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                {% if cur_status_opt is not null %}
+                                    {% set st_col = cur_status_opt.color|default('primary')|e('html_attr') %}
+                                    {% set st_lbl = trans_option(
+                                        cur_status_opt.label, cur_status_opt.id|default(null)
+                                    ) %}
+                                    <span class="hstack gap-1 fs-xs fw-semibold text-{{ st_col }}-emphasis lh-1">
+                                        <span class="engine-r360-status-dot bg-{{ st_col }}" aria-hidden="true"></span>
+                                        <span>{{ st_lbl|e('html') }}</span>
+                                    </span>
+                                {% elseif hero_data.status|default('') != '' %}
+                                    <span class="hstack gap-1 fs-xs fw-semibold text-primary-emphasis lh-1">
+                                        <span class="engine-r360-status-dot bg-primary" aria-hidden="true"></span>
+                                        <span>{{ hero_data.status|trans('picklist')
+                                            |default(hero_data.status)|e('html') }}</span>
+                                    </span>
+                                {% endif %}
+                                {% if hero_data.progress is defined and hero_data.progress is not null %}
+                                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle
+                                                 font-monospace">{{ hero_data.progress }}%</span>
+                                {% endif %}
+                            </div>
+                        {% endif %}
+                    </div>
+
+                    <div class="hstack gap-1 flex-shrink-0 record-header-actions">
+                        {% if is_locked|default(false) or is_state_locked|default(false) %}
+                            {% set lock_txt = ((is_state_locked|default(false)) ? 'Finalized' : 'Locked')
+                                |trans('app')|default('Locked') %}
+                            <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle"
+                                  id="badge-record-lock-status-{{ rec_id }}"
+                                  title="{{ lock_txt|e('html_attr') }}">
+                                <i class="bi bi-lock-fill" aria-hidden="true"></i>
+                            </span>
+                        {% endif %}
+                        {% if module.hasTree|default(false) %}
+                            {% set raw_tree_lbl = module.getAssetString is defined
+                                ? module.getAssetString('tree_label') : '' %}
+                            {% set tree_lbl = raw_tree_lbl != ''
+                                ? (raw_tree_lbl|trans('app')|default(raw_tree_lbl))
+                                : ('Tree View'|trans('app')|default('Tree View')) %}
+                            <a href="{{ (mod_route ~ '?view_mode=tree&record_id=' ~ rec_id
+                                   ~ '&workflow_id=' ~ rec_id)|e('html_attr') }}"
+                               class="btn btn-icon btn-sm btn-outline-secondary"
+                               id="btn-open-configuration-header-{{ rec_id }}"
+                               title="{{ tree_lbl|e('html_attr') }}"
+                               aria-label="{{ tree_lbl|e('html_attr') }}">
+                                <i class="bi bi-diagram-3" aria-hidden="true"></i>
+                            </a>
+                        {% endif %}
+                        {% if can_edit_rec|default(false) %}
+                            {% set wizard_cls = module.getWizardEditClass is defined
+                                ? module.getWizardEditClass() : '' %}
+                            {% if wizard_cls is not empty %}
+                                {% set wiz_lbl = 'edit_in_wizard'|trans('action')|default('Edit in Wizard') %}
+                                <button type="button"
+                                        class="btn btn-icon btn-sm btn-ghost-primary {{ wizard_cls|e('html_attr') }}"
+                                        id="btn-wizard-edit-record-{{ rec_id }}"
+                                        data-record-id="{{ rec_id }}"
+                                        title="{{ wiz_lbl|e('html_attr') }}"
+                                        aria-label="{{ wiz_lbl|e('html_attr') }}">
+                                    <i class="bi bi-magic" aria-hidden="true"></i>
+                                </button>
+                            {% endif %}
+                            {% set edit_lbl = 'edit'|trans('action')|default('Edit') %}
+                            <a {{ amm_nav(module, 'edit', rec_id, {'return_url': return_url|default(null)}) }}
+                               class="btn btn-icon btn-sm btn-primary shadow-xs engine-r360-edit-btn"
+                               id="btn-edit-record-{{ rec_id }}"
+                               title="{{ edit_lbl|e('html_attr') }}"
+                               aria-label="{{ edit_lbl|e('html_attr') }}">
+                                <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                            </a>
+                        {% endif %}
+                    </div>
+                </div>
+
+                {% if (hero_data.parent_links|default([])|length > 0)
+                    or (hero_data.owner is defined and hero_data.owner is not null)
+                    or tax_val|trim != '' %}
+                    <div class="d-flex flex-wrap align-items-center gap-1 small text-body-secondary">
+                        {% for pl in hero_data.parent_links|default([]) %}
+                            {% set pl_url = (current_base and not (pl.url starts with current_base))
+                                ? (current_base ~ pl.url) : pl.url %}
+                            <a href="{{ pl_url|e('html_attr') }}"
+                               class="engine-r360-parent-chip text-decoration-none">
+                                <i class="{{ pl.icon|default('bi bi-link-45deg')|e('html_attr') }} text-primary"
+                                   aria-hidden="true"></i>
+                                <span class="fw-medium text-body text-truncate">{{ pl.title|e('html') }}</span>
+                            </a>
+                        {% endfor %}
+                        {% if hero_data.owner is defined and hero_data.owner is not null %}
+                            <span class="engine-r360-owner-pill hstack gap-1">
+                                <i class="bi bi-person-badge text-body-secondary" aria-hidden="true"></i>
+                                <span class="text-truncate">{{ hero_data.owner.name|e('html') }}</span>
+                            </span>
+                        {% endif %}
+                        {% if tax_val|trim != '' %}
+                            {% set copy_txt = ('Copy'|trans('action')|default('Copy')) ~ ': ' ~ tax_val|trim %}
+                            <button type="button"
+                                    class="engine-r360-copy-chip"
+                                    data-r360-copy="{{ tax_val|trim|e('html_attr') }}"
+                                    title="{{ copy_txt|e('html_attr') }}"
+                                    aria-label="{{ copy_txt|e('html_attr') }}">
+                                <span class="font-monospace">{{ tax_val|trim|e('html') }}</span>
+                                <i class="bi bi-copy text-body-secondary" aria-hidden="true"></i>
+                            </button>
+                        {% endif %}
+                    </div>
+                {% endif %}
+
+                {% if hl_keys|length > 0 %}
+                    {% include 'engine/record_360/_highlighted_fields_hero.twig' with {
+                        'module': module,
+                        'fields': fields|default([]),
+                        'record': rec,
+                        'highlighted_keys': hl_keys,
+                        'current_base': current_base
+                    } %}
+                {% endif %}
+            </div>
+        </div>
+    </div>
+{% endif %}

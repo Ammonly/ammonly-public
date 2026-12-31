@@ -115,6 +115,9 @@ VALUES
 (45, 'log', 'logs_api', 'API Logs', '/system/logs-api',
  '/api/v1/engine/logs_api/list', 'bi bi-activity', '1.0.0', 1, 1, 1, 'list', 3, 'cms',
  'REST/HTMX API requests performance registry', 't3_logs_api_requests_records', 'lapi', 'id', '[1]', 1, 1),
+(1062, 'log', 'sync_monitor', 'Sync Logs', '/logs/sync',
+ '/api/v1/engine/sync_monitor/list', 'bi bi-arrow-repeat', '1.0.0', 1, 1, 0, 'list', 3, 'cms',
+ 'REST API Sync Audit Logs', 't3_mod_sync_monitor_records', 'mon', 'id', '[1]', 1, 1),
 (53, 'crud', 'mail_servers', 'Mail Servers', '/mail/servers',
  '/api/v1/engine/mail_servers/list', 'bi bi-hdd-network', '1.0.0', 1, 1, 1, 'list', 3, 'cms',
  'Mail servers and relay connections', 't3_mod_mail_servers_records', 'msrv', 'id', '[1]', 1, 1),
@@ -196,7 +199,7 @@ WHERE `name` = 'cms_forms';
 
 UPDATE `t3_core_module_records`
 SET `is_configuration` = 1, `is_panel_managed` = 1
-WHERE `id` IN (6, 7, 20, 21, 23, 45, 53, 55, 65, 270);
+WHERE `id` IN (6, 7, 20, 21, 23, 45, 53, 55, 65, 270, 1062);
 
 UPDATE `t3_core_module_records`
 SET `has_grid` = 0, `has_tree` = 1, `default_view` = 'tree'

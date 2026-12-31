@@ -259,13 +259,24 @@
         </div>
 
         <div class="col-md-4">
-            <label class="form-label small fw-semibold shop-text-heading" for="country-select">
-                {{ 'checkout_country_label'|trans('cms')|default('Country:') }}
+            {% set c_locale = current_locale|default(app_locale|default('en')) %}
+            {% set sel_cnt = (form_data.country|default(
+                default_country|default(sf_cfg.default_country|default(''))
+            ))|country_code %}
+            {% set sel_flag = sel_cnt|country_flag_url %}
+            <label class="form-label small fw-semibold shop-text-heading d-inline-flex align-items-center gap-1"
+                   for="country-select">
+                {% if sel_flag != '' %}
+                    <img src="{{ sel_flag|e('html_attr') }}"
+                         alt=""
+                         width="18"
+                         height="14"
+                         class="am-country-flag"
+                         loading="lazy">
+                {% endif %}
+                <span>{{ 'checkout_country_label'|trans('cms')|default('Country:') }}</span>
                 <span class="text-danger" aria-hidden="true">*</span>
             </label>
-            {% set sel_cnt = form_data.country|default(
-                default_country|default(sf_cfg.default_country|default(''))
-            ) %}
             <select id="country-select"
                     name="country"
                     autocomplete="section-shipping country"
@@ -276,10 +287,15 @@
                 {% for c_code in country_codes %}
                     {% set c_key = 'country_name_' ~ (c_code|lower) %}
                     {% set c_tr = c_key|trans('cms') %}
+                    {% set c_icu = c_code|country_name(c_locale) %}
                     {% set c_lbl = dyn_cnt_labels[c_code]|default(
-                        c_tr != c_key ? (c_tr ~ ' (' ~ c_code ~ ')') : c_code
+                        c_tr != c_key ? (c_tr ~ ' (' ~ c_code ~ ')') : (
+                            c_icu != '' and c_icu != c_code ? (c_icu ~ ' (' ~ c_code ~ ')') : c_code
+                        )
                     ) %}
-                    <option value="{{ c_code|e('html_attr') }}"{% if sel_cnt == c_code %} selected{% endif %}>
+                    <option value="{{ c_code|e('html_attr') }}"
+                            data-flag="{{ c_code|country_flag_url|e('html_attr') }}"
+                            {% if sel_cnt == c_code %}selected{% endif %}>
                         {{- c_lbl|e('html') -}}
                     </option>
                 {% endfor %}

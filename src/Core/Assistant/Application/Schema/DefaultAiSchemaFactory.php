@@ -247,6 +247,7 @@ final readonly class DefaultAiSchemaFactory
             UiTypeId::SingleSelect->value  => 'Picklist Dropdown (Single Select)',
             UiTypeId::IconPicker->value    => 'Icon Class Selector',
             UiTypeId::MultiSelect->value   => 'Multi-Select Picklist',
+            UiTypeId::CountryPicker->value => 'ISO 3166-1 Alpha-2 Country Selector (e.g. "PL", "DE", "US")',
             UiTypeId::SpecialAccess->value =>
                 'Special Access Lifecycle (1=Available, 0=Blocked, 2=Archived, 3=Deleted)',
             UiTypeId::EntityReference->value => '1:M Module Record Relation',

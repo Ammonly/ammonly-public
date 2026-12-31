@@ -69,6 +69,11 @@ final class CspNonceManager implements
         }
     }
 
+    public function allowWasmEvaluation(): void
+    {
+        $this->scriptOrigins["'wasm-unsafe-eval'"] = "'wasm-unsafe-eval'";
+    }
+
     /** @return list<string> */
     public function getAllowedScriptOrigins(): array
     {

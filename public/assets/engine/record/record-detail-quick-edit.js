@@ -58,19 +58,33 @@
         const safeSrc = toSafeEncodedUrl(strVal, false);
         if (safeSrc && !/[<>'"]/.test(strVal)) imgEl.setAttribute("src", safeSrc);
     }
+    function syncCountryBadgeAndFlag(row, rawValue) {
+        const cat = globalThis.AmmonlyCountryCatalog;
+        if (!cat) return;
+        const iso = cat.normalizeCode(rawValue);
+        const flagImg = row.querySelector(".js-country-flag-img");
+        if (flagImg && iso) flagImg.setAttribute("src", cat.getFlagUrl(iso));
+        const isoBadge = row.querySelector(".js-country-iso-badge");
+        if (isoBadge && iso) isoBadge.textContent = iso;
+    }
     function syncRowDisplayValue(row, _fieldKey, rawValue) {
         const tagsBox = row.querySelector(".js-tags-badge-container");
         if (tagsBox && typeof globalThis.AmmonlyTagsInput?.renderTagsDetailBadges === "function") {
             globalThis.AmmonlyTagsInput.renderTagsDetailBadges(tagsBox, rawValue);
             return;
         }
-        const strVal = rawValue !== null && rawValue !== undefined ? String(rawValue) : "";
+        let strVal = rawValue !== null && rawValue !== undefined ? String(rawValue) : "";
+        if (row.dataset?.uitype === "country_picker" && globalThis.AmmonlyCountryCatalog) {
+            const iso = globalThis.AmmonlyCountryCatalog.normalizeCode(strVal);
+            if (iso) strVal = globalThis.AmmonlyCountryCatalog.getDisplayName(iso);
+        }
         const textEl = row.querySelector(".engine-field-value-text");
         if (textEl) {
             textEl.textContent = strVal !== "" ? strVal : "-";
             if (textEl.tagName === "A") syncAnchorElementHref(textEl, strVal);
         }
         syncLogoThumbnailSrc(row, strVal);
+        syncCountryBadgeAndFlag(row, rawValue);
     }
 
     function flashRowSuccess(row) {
@@ -196,13 +210,16 @@
     function formatCompositeValues(vals) {
         if ("address_street" in vals || "address_city" in vals || "address_postal_code" in vals) {
             const g = (k) => (vals[k] || "").trim();
+            const cat = globalThis.AmmonlyCountryCatalog;
+            const rawC = g("address_country");
+            const dispC = (rawC && cat?.getDisplayName) ? cat.getDisplayName(rawC) : rawC;
             const numPart = g("address_building_number") && g("address_apartment_number")
                 ? `${g("address_building_number")}/${g("address_apartment_number")}`
                 : (g("address_building_number") || g("address_apartment_number"));
             return [
                 [g("address_street"), numPart].filter(Boolean).join(" "),
                 [g("address_postal_code"), g("address_city")].filter(Boolean).join(" "),
-                g("address_country")
+                dispC
             ].filter(Boolean).join(", ");
         }
         return Object.values(vals).map((v) => v.trim()).filter(Boolean).join(" ");
@@ -219,7 +236,11 @@
         editor.classList.remove("d-none");
         row.classList.add("engine-detail-inline-active");
         const origMap = {};
-        inputs.forEach((inp) => { origMap[inp.name] = inp.value; inp.disabled = false; inp.readOnly = false; });
+        inputs.forEach((inp) => {
+            origMap[inp.name] = inp.value; inp.disabled = false; inp.readOnly = false;
+            if (inp.tomselect) inp.tomselect.enable();
+        });
+        globalThis.AmmonlyCountryCatalog?.initCountryTomSelects?.(editor);
         inputs[0].focus();
 
         const actionsWrapper = createInlineActionsWrapper();
@@ -235,6 +256,7 @@
                 inp.removeEventListener("keydown", keydownHandler);
                 inp.disabled = true;
                 inp.readOnly = true;
+                if (inp.tomselect) inp.tomselect.disable();
             });
             editor.classList.add("d-none");
             if (displayBox) displayBox.classList.remove("d-none");
@@ -242,7 +264,10 @@
             actionsWrapper.remove();
         };
         const cancelHandler = () => {
-            inputs.forEach((inp) => { inp.value = origMap[inp.name] ?? ""; });
+            inputs.forEach((inp) => {
+                inp.value = origMap[inp.name] ?? "";
+                if (inp.tomselect) inp.tomselect.setValue(inp.value, true);
+            });
             finishEdit();
         };
         const saveHandler = async () => {
@@ -254,6 +279,7 @@
                 ? String(json.data[fieldKey]) : formatCompositeValues(payload);
             notify("success", __t("Field updated successfully."));
             syncRowDisplayValue(row, fieldKey, formatted);
+            if (payload.address_country) syncCountryBadgeAndFlag(row, payload.address_country);
             const copyBtn = row.querySelector(".js-composite-copy-btn");
             if (copyBtn) copyBtn.dataset.copyValue = formatted;
             finishEdit();

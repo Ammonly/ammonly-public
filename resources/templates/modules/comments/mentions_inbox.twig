@@ -1,6 +1,6 @@
 {# For full copyright and license information, please see the LICENSE.md file. #}
 
-{% extends 'layouts/admin_main.twig' %}
+{% extends active_shell_template.twig_template|default('layouts/admin_main.twig') %}
 
 {#
   @file resources/templates/modules/comments/mentions_inbox.twig
@@ -13,33 +13,18 @@
 {% set current_base = base_path|default('') %}
 <section class="w-100 p-0 m-0 mentions-inbox-section flex-grow-1" aria-labelledby="mentions-inbox-title">
     {# 1. Breadcrumbs Bar (Top of the page) #}
-    <nav aria-label="breadcrumb"
-         class="engine-breadcrumbs-bar d-flex flex-row align-items-center justify-content-between
-                w-100 flex-wrap gap-2">
-        <ol class="breadcrumb m-0 p-0 d-flex align-items-center small gap-1">
-            <li class="breadcrumb-item d-inline-flex align-items-center">
-                <a href="{{ current_base }}/dashboard"
-                   class="text-secondary text-decoration-none d-inline-flex align-items-center gap-1"
-                   title="{{ 'menu_dashboard'|trans('menu')|default('Dashboard') }}">
-                    <i class="bi bi-house-door" aria-hidden="true"></i>
-                    <span class="visually-hidden">{{ 'menu_dashboard'|trans('menu')|default('Dashboard') }}</span>
-                </a>
-            </li>
-            <li class="breadcrumb-item d-inline-flex align-items-center text-secondary">
-                <span>{{ 'menu_communication'|trans('menu')|default('Communication') }}</span>
-            </li>
-            <li class="breadcrumb-item active d-inline-flex align-items-center fw-semibold text-body"
-                aria-current="page">
-                <i class="bi bi-at me-1" aria-hidden="true"></i>
-                <span id="mentions-inbox-title">
-                    {{ 'menu_mentions'|trans('menu')|default('Comment mentions') }}
-                </span>
-            </li>
-        </ol>
-
-        <div class="d-flex align-items-center gap-2">
+    {% embed 'engine/components/workspace_breadcrumbs.twig' with {
+        title: 'menu_mentions'|trans('menu')|default('Comment mentions'),
+        title_id: 'mentions-inbox-title',
+        icon: 'bi-at',
+        section_label: 'menu_communication'|trans('menu')|default('Communication'),
+        base_path: current_base,
+        current_base: current_base,
+        active_scope: active_scope|default('unread')
+    } only %}
+        {% block actions %}
             <button type="button"
-                    class="btn btn-sm btn-outline-success d-flex align-items-center gap-1.5"
+                    class="btn btn-sm btn-outline-success hstack gap-1"
                     id="btn-mark-all-mentions-read"
                     hx-post="{{ current_base }}/htmx/comments/mentions/mark-all-read"
                     hx-vals="{{ {'scope': active_scope|default('unread')}|json_encode(15)|e('html_attr') }}"
@@ -51,8 +36,8 @@
                     {{ 'mark_all_as_read'|trans('action')|default('Mark all as read') }}
                 </span>
             </button>
-        </div>
-    </nav>
+        {% endblock %}
+    {% endembed %}
 
     {# 2. Controls Bar: Filter Tabs & Real-time Search #}
     <div class="card mb-3 shadow-sm border-secondary-subtle">

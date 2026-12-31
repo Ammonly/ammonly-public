@@ -221,9 +221,6 @@ final readonly class CmsCustomerTicketsWebController
         if ($customerId === null) {
             return [null, $this->redirect(self::ROUTE_LOGIN)];
         }
-        if ($this->capabilityGate === null) {
-            return [$customerId, null];
-        }
         $cust = $this->customerService->getCustomer($customerId);
         $denied = match (true) {
             $cust === null || !$cust->canAccessAuthenticatedAccount() => $this->redirect(self::ROUTE_LOGIN),

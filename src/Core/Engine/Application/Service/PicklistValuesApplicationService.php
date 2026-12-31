@@ -27,6 +27,7 @@ use App\Modules\Panel\Automation\Queue\Domain\Repository\QueueRepositoryInterfac
  */
 final readonly class PicklistValuesApplicationService
 {
+    public const string ERR_PROTECTED_VALUE = 'Protected system picklist option cannot be modified or deleted.';
     private const string ERR_SYSTEM_PICKLIST = 'System picklist values cannot be modified.';
     private const string ERR_INVALID_STAGE_CAT = 'Invalid stage category.';
 
@@ -164,6 +165,12 @@ final readonly class PicklistValuesApplicationService
         return ['status' => 200, 'error' => null];
     }
 
+    /** @param array<string, mixed>|null $row */
+    public static function isProtectedValue(?array $row): bool
+    {
+        return is_array($row) && array_key_exists('is_editable', $row) && (int) $row['is_editable'] === 0;
+    }
+
     /**
      * @return array{status: int, error: ?string}
      */
@@ -179,6 +186,9 @@ final readonly class PicklistValuesApplicationService
         [$confirmErr, $previous] = $error === null
             ? $this->lockAuditService->validateUpdateConfirmation($picklistId, $valueId, $dto)
             : [$error, null];
+        if (self::isProtectedValue($previous)) {
+            return ['status' => 403, 'error' => self::ERR_PROTECTED_VALUE];
+        }
         if ($confirmErr !== null) {
             return ['status' => 422, 'error' => $confirmErr];
         }

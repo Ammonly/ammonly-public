@@ -136,6 +136,8 @@ final class TwigLoaderPathRegistrar implements ResettableCacheInterface
         ]);
         $twig->addExtension(new \App\Core\Translation\Presentation\Twig\LocaleCollateTwigExtension());
         $twig->addExtension(new \App\Core\Template\Infrastructure\Twig\FlagTwigExtension());
+        $twig->addExtension(new \App\Core\Template\Infrastructure\Twig\UiValueNormalizerTwigExtension());
+        $twig->addExtension(new \App\Core\Template\Infrastructure\Twig\CountryTwigExtension());
         $twig->addExtension(new \App\Core\Engine\Presentation\Twig\TwigSurfaceNavigationExtension());
         $twig->addExtension(new \App\Core\Engine\Presentation\Twig\TwigUiTypeExtension($uiTypeRegistry));
 

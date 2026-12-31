@@ -1,7 +1,7 @@
 ---
 name: customize-fields-and-picklists
 description: >-
-  Add custom fields, form sections, dictionary picklists, DataGrid filters, and entity relations using all 54 UITypes.
+  Add custom fields, form sections, dictionary picklists, DataGrid filters, and entity relations using all 55 UITypes.
 ---
 
 # Customize Fields, Picklists & Relations (`customize-fields-and-picklists`)
@@ -114,6 +114,7 @@ Then set `picklist_id = @fuel_picklist_id` on the field row in `t1_core_field_re
 | `6013` | `tags` | `TEXT` | Inline user tags indexed in global search. |
 | `6014` | `business_hours_schedule` | `TEXT` | Working hours & holiday calendar matrix for SLA rules. |
 | `6015` | `multi_select` | `JSON` | Multi-choice dropdown bound to `picklist_id`. |
+| `6016` | `country_picker` | `VARCHAR(64)` | ISO 3166-1 alpha-2 country dictionary selector with SVG flags. |
 | `7001` | `entity_reference` | `INT UNSIGNED` | Standard foreign-key dropdown (`LEFT JOIN` lookup). |
 | `7002` | `autocomplete` | `INT UNSIGNED` | Async live-search foreign key for large tables. |
 | `7003` | `module_reference` | `INT UNSIGNED` | Reference to a system module (`t1_core_module_records`). |

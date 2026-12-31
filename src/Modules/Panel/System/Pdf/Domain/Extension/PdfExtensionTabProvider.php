@@ -26,6 +26,21 @@ final readonly class PdfExtensionTabProvider implements ModuleExtensionTabProvid
     /** {@inheritdoc} */
     public function getTabs(string $moduleName, string $moduleType): array
     {
-        return [];
+        if (!$this->supports($moduleName)) {
+            return [];
+        }
+
+        return [
+            [
+                'id'        => 'pdf_preview',
+                'label'     => 'Template Preview',
+                'category'  => 'app',
+                'icon'      => 'bi bi-file-earmark-pdf',
+                'partial'   => 'engine/partials/pdf_preview_tab.twig',
+                'has_add'   => false,
+                'add_title' => '',
+                'views'     => ['detail'],
+            ],
+        ];
     }
 }

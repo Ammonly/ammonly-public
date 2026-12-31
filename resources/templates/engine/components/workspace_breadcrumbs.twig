@@ -1,0 +1,59 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/components/workspace_breadcrumbs.twig
+  @description Upper-layer standalone workspace breadcrumbs component (`{% embed ... only %}`)
+               with optional parent section, active icon/title, and right-aligned `actions` slot.
+#}
+{% types {
+    title: 'string',
+    title_id?: 'string|null',
+    icon?: 'string|null',
+    icon_class?: 'string',
+    section_label?: 'string|null',
+    section_url?: 'string|null',
+    base_path?: 'string|null',
+    bar_class?: 'string'
+} %}
+{% set base_url = base_path|default('') %}
+{% set home_lbl = 'home'|trans('app')|default('Home') %}
+{% set ic_cls = icon_class|default('text-primary') %}
+
+<nav aria-label="{{ 'breadcrumb'|trans('app')|default('Navigation')|e('html_attr') }}"
+     class="engine-breadcrumbs-bar d-flex align-items-center justify-content-between w-100 flex-wrap gap-2 {{
+         bar_class|default('mb-2')|e('html_attr') }}">
+    <ol class="breadcrumb m-0 p-0 d-inline-flex align-items-center small gap-1">
+        <li class="breadcrumb-item d-inline-flex align-items-center">
+            <a href="{{ base_url|e('html_attr') }}/dashboard"
+               class="engine-breadcrumb-link text-body-secondary text-decoration-none hstack gap-1"
+               title="{{ home_lbl|e('html_attr') }}"
+               aria-label="{{ home_lbl|e('html_attr') }}">
+                <i class="bi bi-house-door" aria-hidden="true"></i>
+                <span class="visually-hidden">{{ home_lbl|e('html') }}</span>
+            </a>
+        </li>
+        {% if section_label|default(null) %}
+            <li class="breadcrumb-item d-inline-flex align-items-center text-body-secondary">
+                {% if section_url|default(null) %}
+                    <a href="{{ section_url|e('html_attr') }}" class="text-body-secondary text-decoration-none">
+                        {{ section_label|e('html') }}
+                    </a>
+                {% else %}
+                    <span>{{ section_label|e('html') }}</span>
+                {% endif %}
+            </li>
+        {% endif %}
+        <li class="breadcrumb-item active d-inline-flex align-items-center fw-semibold text-body" aria-current="page">
+            {% if icon|default(null) %}
+                <i class="bi {{ icon|e('html_attr') }} me-1 {{ ic_cls|e('html_attr') }}" aria-hidden="true"></i>
+            {% endif %}
+            <span{% if title_id|default(null) %} id="{{ title_id|e('html_attr') }}"{% endif %}>
+                {{- title|e('html') -}}
+            </span>
+        </li>
+    </ol>
+
+    <div class="hstack gap-2 ms-auto">
+        {% block actions %}{% endblock %}
+    </div>
+</nav>

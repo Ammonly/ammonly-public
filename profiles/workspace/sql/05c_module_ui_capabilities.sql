@@ -3,7 +3,7 @@
 SET NAMES utf8mb4;
 
 -- ============================================================================
--- Declarative UI Capabilities (CRM Tier 3)
+-- Declarative UI Capabilities (Workspace Tier 2)
 -- ============================================================================
 
 UPDATE `t2_core_module_records`
@@ -50,7 +50,7 @@ UPDATE `t2_core_module_records`
 SET `has_tree` = 1,
     `workspace_partial` = 'engine/partials/categories_tree_board.twig',
     `assets_json` = CONCAT(
-        '{"tree_label":"Tree","tree_icon":"bi bi-diagram-3",',
+        '{"tree_label":"Category Tree","tree_icon":"bi bi-diagram-3",',
         '"tree_scripts":["/assets/modules/categories/categories-tree-manager.js"],',
         '"detail_scripts":["/assets/engine/cms/cms-studio-snippets.js",',
         '"/assets/engine/cms/cms-visual-studio.js",',
@@ -62,3 +62,12 @@ SET `has_tree` = 1,
         '"/assets/engine/cms/cms-seo-and-versions-studio.js"]}'
     )
 WHERE `name` = 'categories';
+
+UPDATE `t2_core_module_records`
+SET `has_tree` = 1,
+    `workspace_partial` = 'engine/partials/warehouses_tree_board.twig',
+    `assets_json` = CONCAT(
+        '{"tree_label":"Warehouse Tree","tree_icon":"bi bi-diagram-3",',
+        '"tree_scripts":["/assets/modules/warehouses/warehouses-tree-manager.js"]}'
+    )
+WHERE `name` = 'warehouses';

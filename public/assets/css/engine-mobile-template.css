@@ -223,15 +223,23 @@
   }
 }
 
-/* Mobile Form Touch Controls */
-.mobile-app-shell .form-control,
-.mobile-app-shell .form-select {
+/* Mobile Form Touch Controls (Preserve single-row unified height inside .engine-form-field-group) */
+.mobile-app-shell .form-control:not(.engine-form-field-group *),
+.mobile-app-shell .form-select:not(.engine-form-field-group *) {
   min-height: 46px;
   font-size: 1rem; /* >=16px prevents iOS automatic zoom */
   border-radius: 8px;
 }
 
-.mobile-app-shell .btn {
+.mobile-app-shell .engine-form-field-group :is(
+  .engine-field-icon-addon, .engine-field-label-addon, .form-control, .form-select,
+  .ts-wrapper.single, .ts-wrapper.single .ts-control, .btn
+) {
+  min-height: 34px;
+  height: 34px;
+}
+
+.mobile-app-shell .btn:not(.engine-form-field-group *) {
   min-height: var(--mobile-tap-target-min);
   display: inline-flex;
   align-items: center;

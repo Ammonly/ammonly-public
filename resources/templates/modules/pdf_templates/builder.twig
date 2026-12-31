@@ -4,7 +4,7 @@
   @file resources/templates/modules/pdf_templates/builder.twig
   @description Standalone 2D GridStack & A4 Sheet template builder for PDF and Email templates.
 #}
-{% extends 'layouts/admin_main.twig' %}
+{% extends active_shell_template.twig_template|default('layouts/admin_main.twig') %}
 
 {% block styles %}
     <link rel="stylesheet" href="{{ asset('/assets/vendor/gridstack/gridstack.min.css') }}">

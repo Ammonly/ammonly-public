@@ -4,6 +4,7 @@
   @file resources/templates/engine/partials/related_calendar_tab.twig
   @description Related calendar events tab for 8 core business modules.
 #}
+{% do use_plugin_script('/assets/engine/calendar/related-calendar-tab.js') %}
 {% set target_record_id = record_id|default(record.id|default('')) %}
 {% set active_module = module_name|default(module.name|default('')) %}
 

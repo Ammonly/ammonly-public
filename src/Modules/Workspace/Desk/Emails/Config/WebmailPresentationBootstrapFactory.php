@@ -197,6 +197,14 @@ final readonly class WebmailPresentationBootstrapFactory
                 $c,
                 \App\Modules\Workspace\Desk\Emails\Application\Service\Auth\WebmailOAuth2TokenService::class
             ),
+            'password_service'    => self::getOptional(
+                $c,
+                \App\Modules\Workspace\Desk\Emails\Application\Service\Auth\WebmailPasswordChangeService::class
+            ),
+            'mfa_access_guard'    => self::getOptional(
+                $c,
+                \App\Modules\Workspace\Desk\Emails\Application\Service\Security\WebmailMfaAccessGuard::class
+            ),
         ]);
     }
 

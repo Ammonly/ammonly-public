@@ -35,7 +35,7 @@ VALUES
  NULL,NULL,NULL,1,1),
 (5,'os_family',     'ls.os_family',     'Operating System',1001,1,1,0,0,1,1,33,NULL,NULL,NULL,NULL,NULL,NULL,NULL,
  NULL,NULL,NULL,1,1),
-(5,'country_code',  'ls.country_code',  'Country',       1001,1,1,0,0,1,1,34,NULL,NULL,NULL,NULL,NULL,NULL,NULL,
+(5,'country_code',  'ls.country_code',  'Country',       6016,1,1,0,0,1,1,34,NULL,NULL,NULL,NULL,NULL,NULL,NULL,
  NULL,NULL,NULL,1,1),
 (5,'accept_language','ls.accept_language','Language',    1001,1,1,0,0,1,1,36,NULL,NULL,NULL,NULL,NULL,NULL,NULL,
  NULL,NULL,NULL,1,1),

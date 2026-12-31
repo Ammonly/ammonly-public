@@ -247,7 +247,7 @@ final readonly class DockerRuntimeVolumeSynchronizer
             ? '&& touch /var/www/html/runtime/.opcache_reset ' : '';
         $fixAndReload = 'mkdir -p /var/www/html/storage/cluster /var/www/html/storage/runtime '
             . '/var/www/html/storage/cache /var/www/html/storage/logs /var/www/html/storage/updates '
-            . '/var/www/html/storage/uploads /var/www/html/storage/temp '
+            . '/var/www/html/storage/uploads /var/www/html/storage/temp /var/www/html/storage/asr/tinyasr '
             . '&& touch /var/www/html/storage/runtime/.opcache_reset ' . $sharedReset
             . '&& (kill -USR2 1 2>/dev/null || true)';
         $this->runDockerOrFail(

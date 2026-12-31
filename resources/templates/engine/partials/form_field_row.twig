@@ -103,7 +103,8 @@
                           rounded-0 px-0 fs-3 fw-semibold text-body bg-transparent shadow-none"
                    id="field-{{ field.fieldKey|e('html_attr') }}"
                    name="{{ field.fieldKey|e('html_attr') }}"
-                   value="{{ record[field.fieldKey]|default(field.defaultValue|default(''))|e('html_attr') }}"
+                   value="{{ (record[field.fieldKey]|default(field.defaultValue|default('')))
+                       |ui_scalar|e('html_attr') }}"
                    placeholder="{{ field.placeholder|default(field.label)|trans('field')|e('html_attr') }}"
                    {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
                    {% if is_readonly_mode %}readonly disabled{% endif %}
@@ -218,7 +219,8 @@
                 <input type="hidden"
                        id="field-{{ field.fieldKey|e('html_attr') }}"
                        name="{{ field.fieldKey|e('html_attr') }}"
-                       value="{{ record[field.fieldKey]|default(field.defaultValue|default(''))|e('html_attr') }}">
+                       value="{{ (record[field.fieldKey]|default(field.defaultValue|default('')))
+                           |ui_scalar|e('html_attr') }}">
                 <div class="form-control form-control-sm d-flex align-items-center justify-content-between">
                     {% if current_record_id %}
                         <a href="{{ builder_url }}"

@@ -4,7 +4,7 @@
 
 /**
  * @file AmmonlyUiTypes.js
- * @description Canonical frontend registry of all 54 system UITypes (`1001..9001`),
+ * @description Canonical frontend registry of all 55 system UITypes (`1001..9001`),
  * mirroring `App\Core\Engine\Domain\Model\UiTypeId` 1:1 with zero ghost UIType IDs.
  * @module Shared/AmmonlyUiTypes
  */
@@ -48,6 +48,7 @@
         TAGS: 6013,
         BUSINESS_HOURS_SCHEDULE: 6014,
         MULTI_SELECT: 6015,
+        COUNTRY_PICKER: 6016,
         ENTITY_REFERENCE: 7001,
         AUTOCOMPLETE: 7002,
         MODULE_REFERENCE: 7003,
@@ -98,6 +99,7 @@
         record_status: ID.SPECIAL_ACCESS,
         domains_input: ID.MULTI_DOMAIN,
         avatar_photo_picker: ID.AVATAR_PICKER,
+        country: ID.COUNTRY_PICKER, iso_country: ID.COUNTRY_PICKER,
         entity_relation: ID.ENTITY_REFERENCE, reference: ID.ENTITY_REFERENCE,
         relation: ID.ENTITY_REFERENCE, relation_select: ID.ENTITY_REFERENCE,
         lookup: ID.AUTOCOMPLETE, module_relation: ID.MODULE_REFERENCE,
@@ -182,6 +184,7 @@
         isVirtual: (raw) => VIRTUAL_SET.has(resolveId(raw, 0)),
         isOmnibox: (raw) => resolveId(raw, 0) === ID.VIRTUAL_RELATION_OMNIBOX,
         isTags: (raw) => resolveId(raw, 0) === ID.TAGS,
+        isCountryPicker: (raw) => resolveId(raw, 0) === ID.COUNTRY_PICKER,
     });
 
     globalThis.AmmonlyUiTypes = AmmonlyUiTypes;

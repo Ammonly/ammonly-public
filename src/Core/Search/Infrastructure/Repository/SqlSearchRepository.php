@@ -8,32 +8,24 @@ namespace App\Core\Search\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Tier\Application\Policy\TierAccessPolicy;
-use App\Core\Database\Security\SqlParameterSanitizer;
-use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
-use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
-use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Application\Security\Support\CompanyIsolationKeyPolicy;
-use App\Core\Engine\Domain\Model\FieldMetadata;
-use App\Core\Engine\Domain\Model\ModuleMetadata;
-use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Database\Security\{SqlIdentifierValidator, SqlParameterSanitizer};
+use App\Core\Engine\Application\{
+    Persistence\CoOwnerSnapshotColumn, Query\Clause\Filter\SecurityFilterClauseBuilder,
+    Security\PermissionGuard, Security\Support\CompanyIsolationKeyPolicy,
+};
+use App\Core\Engine\Domain\Model\{FieldMetadata, ModuleMetadata, PermissionContext};
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Search\Application\Service\SearchQueryParser;
 use App\Core\Search\Domain\Exception\SearchException;
-use App\Core\Search\Domain\Model\SearchQuery;
-use App\Core\Search\Domain\Model\SearchResultGroup;
+use App\Core\Search\Domain\Model\{SearchQuery, SearchResultGroup};
 use App\Core\Search\Domain\Repository\SearchRepositoryInterface;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use Exception;
 use PDO;
 
-/**
- * SQL Implementation of Search Persistence Repository with fail-closed BOLA & field-level CBAC.
- *
- * @package App\Core\Search\Infrastructure\Repository
- */
+/** SQL Implementation of Search Persistence Repository with fail-closed BOLA & field-level CBAC. */
 final readonly class SqlSearchRepository implements SearchRepositoryInterface
 {
     private string $tablePrefix;
@@ -214,15 +206,9 @@ final readonly class SqlSearchRepository implements SearchRepositoryInterface
         ];
     }
 
-    /**
-     * @param list<FieldMetadata> $fields
-     * @return list<FieldMetadata>
-     */
+    /** @param list<FieldMetadata> $fields @return list<FieldMetadata> */
     private function filterReadableValidFields(
-        PermissionGuard $guard,
-        array $fields,
-        ModuleMetadata $module,
-        PermissionContext $ctx
+        PermissionGuard $guard, array $fields, ModuleMetadata $module, PermissionContext $ctx
     ): array {
         return array_values(array_filter(
             $fields,
@@ -231,10 +217,7 @@ final readonly class SqlSearchRepository implements SearchRepositoryInterface
     }
 
     private function isReadableSearchField(
-        PermissionGuard $guard,
-        FieldMetadata $field,
-        string $moduleName,
-        PermissionContext $ctx
+        PermissionGuard $guard, FieldMetadata $field, string $moduleName, PermissionContext $ctx
     ): bool {
         if (
             !SqlIdentifierValidator::isValid($field->fieldKey)
@@ -262,32 +245,9 @@ final readonly class SqlSearchRepository implements SearchRepositoryInterface
         PermissionContext $context,
         array &$params
     ): array {
-        $where = [];
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $effectiveTable);
-        if ($cols === [] || isset($cols['special_access'])) {
-            $where[] = '`t`.`special_access` = 1';
-        } elseif (isset($cols['deleted'])) {
-            $where[] = '`t`.`deleted` = 0';
-        }
-
-        $isCompanyIsolated = TierAccessPolicy::hasCompanyIsolationForTable($effectiveTable)
-            || TierAccessPolicy::hasCompanyIsolationForContext($context);
-        $tenantCol = $isCompanyIsolated
-            ? CompanyIsolationKeyPolicy::tenantColumn(
-                $scopedModule->name,
-                $cols === [] || isset($cols['company_id'])
-            )
-            : null;
-        if ($tenantCol !== null) {
-            if ($context->actorCompanyId !== null && $context->actorCompanyId > 0) {
-                $where[] = '`t`.' . SqlIdentifierValidator::quote($tenantCol) . ' = :sr_hd_cid';
-                $params[':sr_hd_cid'] = $context->actorCompanyId;
-            } elseif (
-                !$guard->canRecord($context, [$tenantCol => -1, 'module_name' => $scopedModule->name], 'read')
-            ) {
-                $where[] = '1 = 0';
-            }
-        }
+        $where = $this->buildLifecycleAndCmsClauses($cols, $effectiveTable, $context);
+        $this->appendCompanyIsolationWhere($where, $guard, $scopedModule, $effectiveTable, $cols, $context, $params);
 
         $canViewHidden = $guard->canView($context, 'hidden_record', $scopedModule->name);
         if ($guard->shouldApplyOwnerScope($scopedModule, $context)) {
@@ -301,6 +261,57 @@ final readonly class SqlSearchRepository implements SearchRepositoryInterface
         }
 
         return $where;
+    }
+
+    /** @param array<string, mixed> $cols @return list<string> */
+    private function buildLifecycleAndCmsClauses(
+        array $cols, string $effectiveTable, PermissionContext $context
+    ): array {
+        $where = [];
+        if ($cols === [] || isset($cols['special_access'])) {
+            $where[] = '`t`.`special_access` = 1';
+        } elseif (isset($cols['deleted'])) {
+            $where[] = '`t`.`deleted` = 0';
+        }
+        if (isset($cols['is_for_sale']) && $this->isCmsSurface($effectiveTable, $context)) {
+            $where[] = '`t`.`is_for_sale` = 1';
+        }
+
+        return $where;
+    }
+
+    /**
+     * @param list<string> $where
+     * @param array<string, mixed> $cols
+     * @param array<string, mixed> $params
+     */
+    private function appendCompanyIsolationWhere(
+        array &$where, PermissionGuard $guard, ModuleMetadata $scopedModule,
+        string $effectiveTable, array $cols, PermissionContext $context, array &$params
+    ): void {
+        $isIsolated = TierAccessPolicy::hasCompanyIsolationForTable($effectiveTable)
+            || TierAccessPolicy::hasCompanyIsolationForContext($context);
+        $tenantCol = $isIsolated
+            ? CompanyIsolationKeyPolicy::tenantColumn($scopedModule->name, $cols === [] || isset($cols['company_id']))
+            : null;
+        if ($tenantCol === null) {
+            return;
+        }
+        if ($context->actorCompanyId !== null && $context->actorCompanyId > 0) {
+            $where[] = '`t`.' . SqlIdentifierValidator::quote($tenantCol) . ' = :sr_hd_cid';
+            $params[':sr_hd_cid'] = $context->actorCompanyId;
+        } elseif (!$guard->canRecord($context, [$tenantCol => -1, 'module_name' => $scopedModule->name], 'read')) {
+            $where[] = '1 = 0';
+        }
+    }
+
+    private function isCmsSurface(string $effectiveTable, PermissionContext $context): bool
+    {
+        $cmsTier = AppTier::cms();
+
+        return $this->tablePrefix === $cmsTier->prefix()
+            || str_starts_with($effectiveTable, $cmsTier->prefix())
+            || $context->actorTierId === $cmsTier->tierId();
     }
 
     private function buildOwnershipVerificationColumns(string $effectiveTable): string

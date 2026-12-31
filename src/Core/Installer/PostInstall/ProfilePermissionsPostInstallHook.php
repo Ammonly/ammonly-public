@@ -239,6 +239,9 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
         $pdo->exec(
             "{$ignoreVerb} {$actionsTable} (`profile_id`, `tier_id`, `module_name`, `action_name`, `is_permitted`) "
             . "VALUES (1, {$tierId}, '', 'add_widget', 1), (1, {$tierId}, 'workflows', 'manage', 1)"
+            . ($tierId === 2 ? ", (1, 2, 'products', 'create_purchase_order', 1), "
+                . "(1, 2, 'services', 'create_purchase_order', 1), (1, 2, 'digitals', 'create_purchase_order', 1), "
+                . "(1, 2, 'cost_invoices', 'allocate_cost_invoice_orders', 1)" : '')
         );
     }
 
@@ -346,11 +349,14 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
     {
         if (!TierCatalogTableSyncHelper::isBaseTable($pdo, $pAct)) { return; }
         $actCols = TierCatalogTableSyncHelper::resolveColumnList($pdo, $pAct);
+        $wsExtra = $tid === 2 ? ", (1, 2, 'products', 'create_purchase_order', 1), "
+            . "(1, 2, 'services', 'create_purchase_order', 1), (1, 2, 'digitals', 'create_purchase_order', 1), "
+            . "(1, 2, 'cost_invoices', 'allocate_cost_invoice_orders', 1)" : '';
         $sql = str_contains($actCols, '`tier_id`')
             ? "{$verb} `{$pAct}` (`profile_id`, `tier_id`, `module_name`, `action_name`, `is_permitted`) VALUES "
                 . "(1, {$tid}, '', 'api_documentation', 1), (1, {$tid}, '', 'ai_chat', 1), "
                 . "(1, {$tid}, '', 'add_widget', 1), (1, {$tid}, 'workflows', 'manage', 1), "
-                . "(2, {$tid}, '', 'api_documentation', 1), (2, {$tid}, '', 'ai_chat', 1)"
+                . "(2, {$tid}, '', 'api_documentation', 1), (2, {$tid}, '', 'ai_chat', 1)" . $wsExtra
             : "{$verb} `{$pAct}` (`profile_id`, `action_name`, `is_permitted`) VALUES "
                 . "(1, 'api_documentation', 1), (1, 'ai_chat', 1), (1, 'add_widget', 1), "
                 . "(2, 'api_documentation', 1), (2, 'ai_chat', 1)";

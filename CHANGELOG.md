@@ -7,6 +7,56 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.1.2] - 2026-12-31 (Early Public Preview — Not for Production)
+
+> [!WARNING]
+> **Early Public Preview (`v0.1.2`) — Testing & Evaluation Only (Not for Production):**
+> Supports both clean fresh installations and sequential in-place upgrades from `v0.1.1` via the single universal
+> archive `ammonly-v0.1.2.zip`. Upgrades from `0.0.x` (`<= v0.0.24`) remain unsupported and cryptographically blocked
+> (`min_upgrade_version: "0.1.0"`).
+
+### Added
+
+- **Multi-Warehouse Stock Engine, Purchasing & 8 Logistics Modules (`#615`)**: Added the `Logistics` pack in
+  `workspace` (`t2_`) with Nested Set `#150 warehouses` (`feeds_cms_storefront`), quantitative warehouse documents
+  `#151..#157` (`PZ`, `WZ`, `PW`, `RW`, `ZW`, `MW`, `MP`), `#158 purchase_orders`, `StockPostingEngine` (`SELECT ...
+  FOR UPDATE` sorted locking and append-only `t2_logs_stock_ledger_records`), catalog `min_stock_level` /
+  `stock_min_diff` reorder filters, supplier-grouped bulk PO creation, cost allocations, universal document conversions,
+  360° stock tabs, and 15 predefined logistics and physical inventory PDF templates.
+- **On-Device 1-Click TinyASR Voice-to-Text, ISO 3166-1 Country Picker & Fast-Entry UX**: Added browser-side WASM
+  voice-to-text across tiers and inputs with S2S-only tier sync, introduced UIType `#6016` (`country_picker`) with SVG
+  flags and unified country standards, and delivered single-row fast-entry form UX with 3-axis field masks, inline
+  email domain suggestion pills, left-aligned form switches, and mobile-bounded datetime popovers.
+- **GDPR Art. 15 Contact Report & Declarative Consent Snapshots (`#621`)**: Added `record_only` PDF template scope with
+  localized PL/EN Contact Personal Data Summary templates, campaign `processing_purpose` and `consent_text` fields,
+  declarative CMS newsletter `consents` repeater arrays freezing SHA-256 clause versions, and bidirectional M:M
+  campaign unsubscribe proof hooks.
+- **Module Default Views Studio & Upper-Layer Twig 3.32 Components**: Added Panel Module Default Views Studio with
+  `User -> Module Default -> Factory` cascade caching, signed `Panel -> Tiers` sync, and shared upper-layer Twig 3.32
+  components across 54 UITypes, cutting `/htmx/record-360/*/relations` HTML payloads by 79%.
+
+### Security
+
+- **Stateless `__Host-` Guest CSRF Cookies, HTML 403 Recovery & Guest Theme Switch (`#730`, `#731`)**: Added
+  `StatelessGuestCsrfCookieService` issuing HKDF-SHA256 HMAC pre-session `__Host-ammonly_<tier>_csrf` cookies (avoiding
+  eager guest DB session rows), localized Tabler HTML 403 recovery cards, and `GuestUiPreferenceSameOriginPolicy` for
+  post-expiry guest theme and UI-mode switching.
+- **OWASP ASVS v5.0 V3 Framing/CSP, CBAC Ceilings & Webmail MFA Hardening**: Enforced `script-src-attr 'none'`, private
+  `no-store` headers, `HttpFramingDesyncGuardMiddleware`, CBAC delegation ceilings, Webmail MFA gates, BOLA checks,
+  Trusted Types, and supply-chain verification.
+
+### Fixed
+
+- **Updater Cron Relocation, Panel-Only Queue Worker & Docker Sidecar Healthchecks (`#727`, `#728`, `#729`)**:
+  Reconciled relocated cron `command_class` values during metadata sync while preserving custom schedules, restricted
+  `webmail_password_queue_worker` exclusively to `panel`, and disabled inherited `php-fpm` healthchecks on
+  `cron_<tier>` Docker sidecars.
+- **Record 360 Navigation, Warehouse Lock Policy & Asset Path Validation**: Preserved tier topbar search and adaptive
+  Record 360 timeline headers, decoupled `warehouse_document_status` locks from fiscal `invoice_status`, and permitted
+  `/assets/images/cms` and `/assets/images/brand` prefixes in `SelectionUiTypeValidator`.
+
+---
+
 ## [0.1.1] - 2026-12-29 (Early Public Preview — Not for Production)
 
 > [!WARNING]

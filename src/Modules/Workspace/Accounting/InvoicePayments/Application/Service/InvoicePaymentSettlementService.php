@@ -8,22 +8,19 @@ namespace App\Modules\Workspace\Accounting\InvoicePayments\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use PDO;
-use Brick\Math\{BigDecimal, RoundingMode};
+use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\{PermissionDeniedException, RecordNotFoundException};
+use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Modules\Workspace\Accounting\InvoicePayments\Infrastructure\Repository\{
     SqlInvoicePaymentSettlementRepository, SqlPaymentLineAllocationRepository
 };
-use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Modules\Workspace\Accounting\Invoices\Application\Security\InvoiceRecordAuthorizationGuard;
+use App\Modules\Workspace\Accounting\Invoices\Domain\Enum\InvoiceKind;
 use App\Modules\Workspace\Accounting\Invoices\Domain\Exception\InvoiceDomainException;
+use Brick\Math\{BigDecimal, RoundingMode};
+use PDO;
 
-/**
- * Atomically settles and allocates CRM Payments (`#74`) per document line item across Sales Invoices
- * & Corrections (`#70`), Cost Invoices (`#72`), Proforma Invoices (`#73`), and Orders (`#69`),
- * computing non-duplicating `paid_amount` balances across relational document lineages (`#673`, `#674`, `#675`).
- */
+/** Atomically settles and allocates Workspace Payments (`#74`) per document line item across lineages. */
 final readonly class InvoicePaymentSettlementService
 {
     private PDO $pdo;
@@ -75,32 +72,12 @@ final readonly class InvoicePaymentSettlementService
             $payDate = (string) ($payment['payment_date'] ?? date('Y-m-d'));
             $touchedTargets = [];
             foreach ($allocations as $idx => $item) {
-                [$mod, $targetId, $docAmt, $requestedLines] = $this->parseAllocationItem($item, $idx + 1);
-                $spec = DocumentLineageSettlementCalculator::TARGET_SPECS[$mod];
-                $doc = $this->repository->findRowForUpdate($pfx . $spec['table'], $targetId);
-                if ($doc === null) {
-                    throw RecordNotFoundException::forId($mod, $targetId);
-                }
-                InvoiceRecordAuthorizationGuard::assertRecordAccessible(
-                    $doc, $mod, $context, $this->permissionGuard, 'write'
+                $this->applySingleAllocationItem(
+                    $paymentId, $payment, $payDate, $item, $idx + 1, $context, $touchedTargets
                 );
-                if (self::currenciesDiffer($payment, $doc)) {
-                    throw InvoiceDomainException::validationFailed([sprintf(
-                        'allocation_currency_mismatch_%d: Payment currency differs from the document currency.',
-                        $idx + 1
-                    )]);
-                }
-
-                [$resolvedDocAmt, $lineRows] = $this->resolveAndValidateLineBreakdown(
-                    $mod, $targetId, $doc, $paymentId, $docAmt, $requestedLines, $idx + 1
-                );
-                $this->lineRepository->replaceDocumentLineAllocations($paymentId, $mod, $targetId, $lineRows, $payDate);
-                $this->repository->upsertPivotAllocation(
-                    $pfx . $spec['pivot'], $spec['fk'], $targetId, $paymentId, $resolvedDocAmt->__toString(), $payDate
-                );
-                $touchedTargets[$mod . ':' . $targetId] = [$mod, $targetId];
             }
 
+            $this->assertNoCrossLineageOverAllocation($touchedTargets);
             $paymentSummary = $this->recalculatePaymentTotals($paymentId, $payment);
             foreach ($touchedTargets as [$mod, $targetId]) {
                 $this->lineageCalculator->syncDocumentAndDownstreamBalances($mod, $targetId);
@@ -108,6 +85,71 @@ final readonly class InvoicePaymentSettlementService
 
             return $paymentSummary;
         });
+    }
+
+    /**
+     * @param array<string, mixed>                                       $payment
+     * @param array<string, array{0: string, 1: int, 2: array<string, mixed>}> $touchedTargets
+     */
+    private function applySingleAllocationItem(
+        int $paymentId, array $payment, string $payDate, mixed $item,
+        int $pos, PermissionContext $context, array &$touchedTargets,
+    ): void {
+        [$mod, $targetId, $docAmt, $requestedLines] = $this->parseAllocationItem($item, $pos);
+        $targetKey = $mod . ':' . $targetId;
+        if (isset($touchedTargets[$targetKey])) {
+            throw InvoiceDomainException::validationFailed([
+                "duplicate_allocation_target_{$pos}: Duplicate allocation target {$targetKey}.",
+            ]);
+        }
+        $pfx = $this->repository->prefix();
+        $spec = DocumentLineageSettlementCalculator::TARGET_SPECS[$mod];
+        $doc = $this->repository->findRowForUpdate($pfx . $spec['table'], $targetId)
+            ?? throw RecordNotFoundException::forId($mod, $targetId);
+        InvoiceRecordAuthorizationGuard::assertRecordAccessible($doc, $mod, $context, $this->permissionGuard, 'write');
+        if (self::currenciesDiffer($payment, $doc)) {
+            throw InvoiceDomainException::validationFailed([
+                "allocation_currency_mismatch_{$pos}: Payment currency differs from the document currency.",
+            ]);
+        }
+        [$resolvedDocAmt, $lineRows] = $this->resolveAndValidateLineBreakdown(
+            $mod, $targetId, $doc, $paymentId, $docAmt, $requestedLines, $pos
+        );
+        $this->lineRepository->replaceDocumentLineAllocations($paymentId, $mod, $targetId, $lineRows, $payDate);
+        $this->repository->upsertPivotAllocation(
+            $pfx . $spec['pivot'], $spec['fk'], $targetId, $paymentId, $resolvedDocAmt->__toString(), $payDate
+        );
+        $touchedTargets[$targetKey] = [$mod, $targetId, $doc];
+    }
+
+    /** @param array<string, array{0: string, 1: int, 2: array<string, mixed>}> $touchedTargets */
+    private function assertNoCrossLineageOverAllocation(array $touchedTargets): void
+    {
+        if (count($touchedTargets) < 2) {
+            return;
+        }
+        foreach ($touchedTargets as [$mod, $targetId, $doc]) {
+            if ($this->isCorrectionTarget($mod, $doc)) {
+                continue;
+            }
+            $rem = $this->lineageCalculator->evaluateDocument($mod, $targetId, $doc, null)['remaining_amount'];
+            if ($rem->isNegative()) {
+                throw InvoiceDomainException::validationFailed([
+                    'lineage_overallocated: Combined allocations across linked document lineage exceed balance.',
+                ]);
+            }
+        }
+    }
+
+    private function isCorrectionTarget(string $mod, array $doc): bool
+    {
+        $kind = (string) ($doc['invoice_kind'] ?? '');
+        $kor = [
+            InvoiceKind::Correction->value, InvoiceKind::AdvanceCorrection->value,
+            InvoiceKind::SettlementCorrection->value,
+        ];
+        return ($mod === 'invoices' && in_array($kind, $kor, true))
+            || ($mod === 'cost_invoices' && in_array($kind, ['KOR', 'KOR_ZAL', 'KOR_ROZ'], true));
     }
 
     public function syncAutoAllocationOnMmLink(string $targetModule, int $targetId, int $paymentId): void
@@ -134,18 +176,8 @@ final readonly class InvoicePaymentSettlementService
         });
     }
 
-    /**
-     * @param array<string, mixed>                     $payment
-     * @param array<string, mixed>                     $doc
-     * @param array{table: string, pivot: string, fk: string} $spec
-     */
     private function maybeAutoAllocateLinkedDocument(
-        string $targetModule,
-        int $targetId,
-        int $paymentId,
-        array $payment,
-        array $doc,
-        array $spec,
+        string $targetModule, int $targetId, int $paymentId, array $payment, array $doc, array $spec,
     ): void {
         $pivotTable = $this->repository->prefix() . $spec['pivot'];
         $existingAmt = $this->repository->findExistingPivotAmount($pivotTable, $spec['fk'], $targetId, $paymentId);
@@ -154,13 +186,13 @@ final readonly class InvoicePaymentSettlementService
         }
         $unalloc = BigDecimal::of((string) ($payment['unallocated_amount'] ?? $payment['amount'] ?? '0.00'));
         $eval = $this->lineageCalculator->evaluateDocument($targetModule, $targetId, $doc, $paymentId);
-        $open = $eval['open_ceiling'];
-        $autoAmt = ($open->isLessThan($unalloc) ? $open : $unalloc)->toScale(2, RoundingMode::HalfUp);
+        $autoAmt = ($eval['open_ceiling']->isLessThan($unalloc) ? $eval['open_ceiling'] : $unalloc)
+            ->toScale(2, RoundingMode::HalfUp);
         if ($autoAmt->isPositive()) {
             $payDate = (string) ($payment['payment_date'] ?? date('Y-m-d'));
-            $lineRows = $this->autoDistributeAcrossOpenLines($eval['lines'], $autoAmt);
+            $lines = $this->autoDistributeAcrossOpenLines($eval['lines'], $autoAmt);
             $this->lineRepository->replaceDocumentLineAllocations(
-                $paymentId, $targetModule, $targetId, $lineRows, $payDate
+                $paymentId, $targetModule, $targetId, $lines, $payDate
             );
             $this->repository->upsertPivotAllocation(
                 $pivotTable, $spec['fk'], $targetId, $paymentId, $autoAmt->__toString(), $payDate
@@ -203,9 +235,7 @@ final readonly class InvoicePaymentSettlementService
         }
     }
 
-    /**
-     * @return array{0: string, 1: int, 2: ?BigDecimal, 3: list<array{line_id: int, amount: BigDecimal}>}
-     */
+    /** @return array{0: string, 1: int, 2: ?BigDecimal, 3: list<array{line_id: int, amount: BigDecimal}>} */
     private function parseAllocationItem(mixed $item, int $pos): array
     {
         if (!is_array($item)) {
@@ -222,28 +252,22 @@ final readonly class InvoicePaymentSettlementService
         if ($rawLines === [] && !empty($item['line_id'])) {
             $rawLines = [['line_id' => $item['line_id'], 'amount' => $item['amount'] ?? '']];
         }
-        if ($rawLines !== []) {
-            $parsedLines = [];
-            foreach ($rawLines as $rawLine) {
-                if (!is_array($rawLine)) {
-                    throw InvoiceDomainException::validationFailed([
-                        "invalid_line_allocation_{$pos}: Object expected.",
-                    ]);
-                }
-                $lid = (int) ($rawLine['line_id'] ?? 0);
-                $amt = $this->parsePositiveAmount((string) ($rawLine['amount'] ?? ''), $pos);
-                if ($lid <= 0) {
-                    throw InvoiceDomainException::validationFailed([
-                        "invalid_line_id_{$pos}: Positive line_id required.",
-                    ]);
-                }
-                $parsedLines[] = ['line_id' => $lid, 'amount' => $amt];
+        if ($rawLines === []) {
+            return [$mod, $targetId, $this->parsePositiveAmount((string) ($item['amount'] ?? ''), $pos), []];
+        }
+        $parsedLines = [];
+        foreach ($rawLines as $rawLine) {
+            if (!is_array($rawLine) || ($lid = (int) ($rawLine['line_id'] ?? 0)) <= 0) {
+                $err = !is_array($rawLine)
+                    ? "invalid_line_allocation_{$pos}: Object expected."
+                    : "invalid_line_id_{$pos}: Positive line_id required.";
+                throw InvoiceDomainException::validationFailed([$err]);
             }
-
-            return [$mod, $targetId, null, $parsedLines];
+            $lineAmt = $this->parsePositiveAmount((string) ($rawLine['amount'] ?? ''), $pos);
+            $parsedLines[] = ['line_id' => $lid, 'amount' => $lineAmt];
         }
 
-        return [$mod, $targetId, $this->parsePositiveAmount((string) ($item['amount'] ?? ''), $pos), []];
+        return [$mod, $targetId, null, $parsedLines];
     }
 
     private function parsePositiveAmount(string $rawAmount, int $pos): BigDecimal
@@ -258,40 +282,20 @@ final readonly class InvoicePaymentSettlementService
         if (!$amt->isPositive()) {
             throw InvoiceDomainException::validationFailed(["invalid_allocation_{$pos}: Amount must exceed 0.00."]);
         }
-
         return $amt;
     }
 
-    /**
-     * @param array<string, mixed>                             $doc
-     * @param list<array{line_id: int, amount: BigDecimal}>    $requestedLines
-     * @return array{0: BigDecimal, 1: list<array{line_id: int, line_uuid: string, amount: string}>}
-     */
     private function resolveAndValidateLineBreakdown(
-        string $mod,
-        int $targetId,
-        array $doc,
-        int $paymentId,
-        ?BigDecimal $docAmt,
-        array $requestedLines,
-        int $pos,
+        string $mod, int $targetId, array $doc, int $paymentId, ?BigDecimal $docAmt, array $requestedLines, int $pos,
     ): array {
         $this->lineRepository->fetchDocumentLines($mod, $targetId, true);
         $eval = $this->lineageCalculator->evaluateDocument($mod, $targetId, $doc, $paymentId);
         $openDoc = $eval['open_ceiling'];
-
         if ($requestedLines === []) {
             $amt = $docAmt ?? BigDecimal::zero()->toScale(2);
-            if ($amt->isGreaterThan($openDoc)) {
-                throw InvoiceDomainException::validationFailed([sprintf(
-                    'allocation_exceeds_document_%d: Amount (%s) exceeds the outstanding document balance (%s).',
-                    $pos, $amt->__toString(), $openDoc->__toString()
-                )]);
-            }
-
+            $this->assertWithinCeiling($amt, $openDoc, $pos);
             return [$amt, $this->autoDistributeAcrossOpenLines($eval['lines'], $amt)];
         }
-
         $linesById = [];
         foreach ($eval['lines'] as $l) {
             $linesById[(int) ($l['id'] ?? 0)] = $l;
@@ -301,12 +305,10 @@ final readonly class InvoicePaymentSettlementService
         foreach ($requestedLines as $reqLine) {
             $lid = $reqLine['line_id'];
             $amt = $reqLine['amount'];
-            if (!isset($linesById[$lid])) {
-                throw InvoiceDomainException::validationFailed([
-                    "line_not_found_{$pos}: Line #{$lid} does not belong to {$mod} #{$targetId}.",
-                ]);
-            }
-            $lineOpen = BigDecimal::of((string) $linesById[$lid]['open_ceiling'])->toScale(2, RoundingMode::HalfUp);
+            $line = $linesById[$lid] ?? throw InvoiceDomainException::validationFailed([
+                "line_not_found_{$pos}: Line #{$lid} does not belong to {$mod} #{$targetId}.",
+            ]);
+            $lineOpen = BigDecimal::of((string) $line['open_ceiling'])->toScale(2, RoundingMode::HalfUp);
             if ($amt->isGreaterThan($lineOpen)) {
                 throw InvoiceDomainException::validationFailed([sprintf(
                     'allocation_exceeds_line_%d: Line #%d amount (%s) exceeds open line balance (%s).',
@@ -314,24 +316,25 @@ final readonly class InvoicePaymentSettlementService
                 )]);
             }
             $sum = $sum->plus($amt);
-            $uid = (string) ($linesById[$lid]['line_uuid'] ?? '');
+            $uid = (string) ($line['line_uuid'] ?? '');
             $out[] = ['line_id' => $lid, 'line_uuid' => $uid, 'amount' => $amt->__toString()];
         }
         $sumScaled = $sum->toScale(2, RoundingMode::HalfUp);
-        if ($sumScaled->isGreaterThan($openDoc)) {
-            throw InvoiceDomainException::validationFailed([sprintf(
-                'allocation_exceeds_document_%d: Amount (%s) exceeds the outstanding document balance (%s).',
-                $pos, $sumScaled->__toString(), $openDoc->__toString()
-            )]);
-        }
-
+        $this->assertWithinCeiling($sumScaled, $openDoc, $pos);
         return [$sumScaled, $out];
     }
 
-    /**
-     * @param list<array<string, mixed>> $evaluatedLines
-     * @return list<array{line_id: int, line_uuid: string, amount: string}>
-     */
+    private function assertWithinCeiling(BigDecimal $amt, BigDecimal $openDoc, int $pos): void
+    {
+        if ($amt->isGreaterThan($openDoc)) {
+            throw InvoiceDomainException::validationFailed([sprintf(
+                'allocation_exceeds_document_%d: Amount (%s) exceeds the outstanding document balance (%s).',
+                $pos, $amt->__toString(), $openDoc->__toString()
+            )]);
+        }
+    }
+
+    /** @return list<array{line_id: int, line_uuid: string, amount: string}> */
     private function autoDistributeAcrossOpenLines(array $evaluatedLines, BigDecimal $amount): array
     {
         if ($evaluatedLines === [] || !$this->lineRepository->hasLineAllocationTable()) {
@@ -355,14 +358,10 @@ final readonly class InvoicePaymentSettlementService
                 $rem = $rem->minus($chunk);
             }
         }
-
         return $out;
     }
 
-    /**
-     * @param array<string, mixed> $payment
-     * @return array<string, mixed>
-     */
+    /** @param array<string, mixed> $payment @return array<string, mixed> */
     private function recalculatePaymentTotals(int $paymentId, array $payment): array
     {
         $pfx = $this->repository->prefix();

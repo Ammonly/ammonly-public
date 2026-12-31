@@ -112,7 +112,7 @@ final readonly class WebmailHtmxController
 
     public function foldersTree(ServerRequestInterface $request, ?bool $preferCache = null): ResponseInterface
     {
-        return $this->guardView($request) ?? $this->foldersController->foldersTree($request, $preferCache);
+        return $this->guardView($request, true) ?? $this->foldersController->foldersTree($request, $preferCache);
     }
 
     public function accountFolders(ServerRequestInterface $request): ResponseInterface
@@ -122,16 +122,12 @@ final readonly class WebmailHtmxController
 
     public function messagesList(ServerRequestInterface $request): ResponseInterface
     {
-        return $this->guardView($request)
-            ?? $this->guardMailboxMfa($request)
-            ?? $this->listController->messagesList($request);
+        return $this->guardView($request) ?? $this->listController->messagesList($request);
     }
 
     public function messagePreview(ServerRequestInterface $request): ResponseInterface
     {
-        return $this->guardView($request)
-            ?? $this->guardMailboxMfa($request)
-            ?? $this->detailController->messagePreview($request);
+        return $this->guardView($request) ?? $this->detailController->messagePreview($request);
     }
 
     public function trustSender(ServerRequestInterface $request): ResponseInterface
@@ -238,7 +234,7 @@ final readonly class WebmailHtmxController
     public function changePassword(ServerRequestInterface $req): ResponseInterface
     { return $this->guardAccount($req) ?? $this->passwordHtmx()->changePassword($req); }
     public function unlockMailbox(ServerRequestInterface $req): ResponseInterface
-    { return $this->guardView($req) ?? $this->passwordHtmx()->unlockMailbox($req); }
+    { return $this->guardView($req, true) ?? $this->passwordHtmx()->unlockMailbox($req); }
     public function folderModal(ServerRequestInterface $req): ResponseInterface
     { return $this->guardFolder($req) ?? $this->foldersController->folderModal($req); }
     public function createFolder(ServerRequestInterface $req): ResponseInterface
@@ -347,11 +343,13 @@ final readonly class WebmailHtmxController
         );
     }
 
-    private function guardView(ServerRequestInterface $request): ?ResponseInterface
+    private function guardView(ServerRequestInterface $request, bool $skipMfa = false): ?ResponseInterface
     {
-        return $this->authorizer->canAccessWebmail($request)
-            ? null
-            : $this->authorizer->createHtmxForbiddenResponse($this->responseFactory);
+        if (!$this->authorizer->canAccessWebmail($request)) {
+            return $this->authorizer->createHtmxForbiddenResponse($this->responseFactory);
+        }
+
+        return $skipMfa ? null : $this->guardMailboxMfa($request);
     }
 
     private function guardAction(
@@ -359,9 +357,11 @@ final readonly class WebmailHtmxController
         string $action,
         string $fallback = 'edit'
     ): ?ResponseInterface {
-        return $this->authorizer->canPerformAction($request, $action, $fallback)
-            ? null
-            : $this->authorizer->createHtmxForbiddenResponse($this->responseFactory);
+        if (!$this->authorizer->canPerformAction($request, $action, $fallback)) {
+            return $this->authorizer->createHtmxForbiddenResponse($this->responseFactory);
+        }
+
+        return $this->guardMailboxMfa($request);
     }
 
     private function guardAccount(ServerRequestInterface $req): ?ResponseInterface
@@ -376,13 +376,11 @@ final readonly class WebmailHtmxController
 
     private function guardMailboxMfa(ServerRequestInterface $req): ?ResponseInterface
     {
-        return $this->mfaAccessGuard?->guardMailboxHttpRequest(
+        return $this->mfaAccessGuard?->guardHtmxRequest(
             $req,
-            (int) ($req->getQueryParams()['mailbox_id'] ?? 0),
             (int) ($this->currentUser->getId() ?? 0),
             $this->authService,
             $this->responseFactory,
-            false
         );
     }
 }

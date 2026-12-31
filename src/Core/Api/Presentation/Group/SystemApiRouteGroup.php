@@ -98,7 +98,8 @@ final readonly class SystemApiRouteGroup
             $extraApis['clusterNodeApi'] ?? null,
             $extraApis['sharingPolicyApi'] ?? null,
             $extraApis['viewTemplateImportApi'] ?? null,
-            $extraApis['mutationObserver'] ?? null
+            $extraApis['mutationObserver'] ?? null,
+            $extraApis['moduleViewDefaultsApi'] ?? null
         );
         $this->communicationGroup = new SystemCommunicationApiRouteGroup(
             $extraApis['webmailApi'] ?? null,
@@ -128,7 +129,8 @@ final readonly class SystemApiRouteGroup
             $extraApis['aiCopilotApi'] ?? null,
             $this->factory,
             $extraApis['integrationsDiagnosticApi'] ?? null,
-            $extraApis['mcpApi'] ?? null
+            $extraApis['mcpApi'] ?? null,
+            $extraApis['tinyAsrAdminApi'] ?? null
         );
     }
 

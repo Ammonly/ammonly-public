@@ -31,14 +31,14 @@ final readonly class SqlNewsletterSystemSyncRepository
         'id', 'event_uuid', 'form_key', 'form_type', 'contact_id', 'campaign_id', 'campaign_public_name',
         'email', 'first_name', 'last_name',
         'submission_status', 'newsletter_status', 'requested_action', 'error_reason', 'occurred_at',
-        'ip_address', 'user_agent', 'source', 'language_code', 'consent_version',
+        'ip_address', 'user_agent', 'source', 'language_code', 'consent_version', 'consents_json',
         'raw_contact_payload_json', 'special_access', 'updated_at', 'created_by', 'owner',
     ];
 
     public const array SHOP_COLUMNS = [
         'id', 'event_uuid', 'form_key', 'form_type', 'campaign_public_name', 'email', 'first_name', 'last_name',
         'contact_payload_json', 'submission_status', 'newsletter_status', 'requested_action', 'occurred_at',
-        'ip_address', 'user_agent', 'source', 'language_code', 'consent_version',
+        'ip_address', 'user_agent', 'source', 'language_code', 'consent_version', 'consents_json',
         'special_access', 'updated_at', 'created_by', 'owner',
     ];
 

@@ -21,6 +21,8 @@ interface CspDynamicPolicyInterface
 {
     public function allowScriptOrigin(string $origin): void;
 
+    public function allowWasmEvaluation(): void;
+
     /** @return list<string> */
     public function getAllowedScriptOrigins(): array;
 

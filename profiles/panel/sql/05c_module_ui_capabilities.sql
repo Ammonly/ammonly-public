@@ -155,7 +155,7 @@ WHERE `name` = 'cms_pages';
 UPDATE `t1_core_module_records`
 SET `workspace_partial` = 'engine/partials/categories_tree_board.twig',
     `assets_json` = CONCAT(
-        '{"tree_label":"Tree","tree_icon":"bi bi-diagram-3",',
+        '{"tree_label":"Category Tree","tree_icon":"bi bi-diagram-3",',
         '"tree_scripts":["/assets/modules/categories/categories-tree-manager.js"],',
         '"detail_scripts":["/assets/engine/cms/cms-studio-snippets.js",',
         '"/assets/engine/cms/cms-visual-studio.js",',
@@ -207,7 +207,7 @@ WHERE `field_key` IN (
 UPDATE `t1_core_module_records`
 SET `workspace_partial` = 'engine/partials/structure_hierarchy_board.twig',
     `assets_json` = CONCAT(
-        '{"tree_label":"Hierarchy","tree_icon":"bi bi-diagram-3","supports_hierarchy_modal":true,',
+        '{"tree_label":"Structure Tree","tree_icon":"bi bi-diagram-3","supports_hierarchy_modal":true,',
         '"capability_exclusive_storefront_default":true,',
         '"tree_scripts":["/assets/vendor/echarts/echarts.min.js",',
         '"/assets/modules/structure/structure-hierarchy-tree.js"],',
@@ -222,7 +222,7 @@ WHERE `name` = 'system_structure';
 UPDATE `t1_core_module_records`
 SET `workspace_partial` = 'engine/partials/settings_configuration_board.twig',
     `assets_json` = CONCAT(
-        '{"tree_label":"Configuration","tree_icon":"bi bi-sliders2",',
+        '{"tree_label":"Parameters Console","tree_icon":"bi bi-sliders2",',
         '"grid_styles":["/assets/modules/settings/settings-configuration.css"],',
         '"tree_scripts":["/assets/modules/settings/settings-configuration-validator.js",',
         '"/assets/modules/settings/settings-configuration-renderers.js",',
@@ -259,7 +259,7 @@ WHERE `name` = 'checklist';
 UPDATE `t1_core_module_records`
 SET `workspace_partial` = '@Workflows/partials/workflow_wizard_board.twig',
     `assets_json` = CONCAT(
-        '{"tree_label":"Wizard","tree_icon":"bi bi-magic",',
+        '{"tree_label":"Sync Wizard","tree_icon":"bi bi-magic",',
         '"tree_scripts":["/assets/engine/workflow_wizard.js","/assets/engine/workflow_suite.js"]}'
     )
 WHERE `name` = 'sync_profiles';
@@ -314,6 +314,15 @@ UPDATE `t1_core_module_records`
 SET `workspace_partial` = 'engine/partials/sharing_manager_board.twig',
     `assets_json` = '{"tree_scripts":["/assets/modules/security/sharing-manager.js"]}'
 WHERE `name` = 'system_sharing';
+
+UPDATE `t1_core_module_records`
+SET `has_tree` = 1,
+    `workspace_partial` = 'engine/partials/warehouses_tree_board.twig',
+    `assets_json` = CONCAT(
+        '{"tree_label":"Warehouse Tree","tree_icon":"bi bi-diagram-3",',
+        '"tree_scripts":["/assets/modules/warehouses/warehouses-tree-manager.js"]}'
+    )
+WHERE `name` = 'warehouses';
 
 UPDATE `t1_core_module_records`
 SET `type` = 'dynamic'

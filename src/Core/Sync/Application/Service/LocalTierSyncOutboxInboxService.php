@@ -11,8 +11,9 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Sync\Application\DTO\SyncHubPayloadDto;
-use App\Core\Sync\Infrastructure\Repository\SqlCoreSyncInboxRepository;
-use App\Core\Sync\Infrastructure\Repository\SqlCoreSyncOutboxRepository;
+use App\Core\Sync\Infrastructure\Repository\{
+    SqlCoreSyncInboxRepository, SqlCoreSyncOutboxRepository, SqlSyncAuditRepository
+};
 use App\Core\Sync\Vault\Application\Service\PostSyncEvictionService;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Commerce\Catalog\Infrastructure\Repository\SqlTierCatalogRepository;
@@ -107,6 +108,14 @@ final readonly class LocalTierSyncOutboxInboxService
             }
             $inbox->markApplied($uuid, $localId);
             $this->commitIfStarted($startedTx);
+            $srcSlug = AppTier::tryFromTierId($sourceTierId)->value ?? AppTier::controlPlane()->value;
+            SqlSyncAuditRepository::recordLocalTierEvent($this->pdo, $tier, [
+                'trace_id' => $uuid, 'direction' => "{$srcSlug}_to_{$tier->value}", 'source_tier' => $srcSlug,
+                'target_tier' => $tier->value, 'module_name' => $normalizedModule,
+                'source_record_id' => $sourceRecordId, 'target_record_id' => $localId, 'http_method' => 'POST',
+                'status' => 'success', 'endpoint_url' => "/api/v1/{$tier->folderName()}/system/sync/inbox",
+                'http_status' => 200,
+            ]);
             if ($tier->hasCapability('cms') && in_array($normalizedModule, self::CMS_CACHE_MODULES, true)) {
                 CmsGlobalsDiskCache::invalidateAll();
                 SqlTierCatalogRepository::resetCategorySnapshotCache();

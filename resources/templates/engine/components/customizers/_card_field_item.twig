@@ -1,0 +1,60 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/components/customizers/_card_field_item.twig
+  @description Single sortable field row inside the Business Card Customizer modal
+               (`engine/components/customizers/modal_customize_cards.twig`).
+#}
+{% types {
+    field: 'object',
+    is_checked: 'bool',
+    drag_lbl: 'string',
+    up_lbl: 'string',
+    down_lbl: 'string'
+} %}
+<li class="list-group-item d-flex align-items-center justify-content-between py-2 px-3
+           card-field-item {{ is_checked ? 'bg-body' : 'bg-body-tertiary text-body-secondary' }}"
+    data-field-key="{{ field.fieldKey|e('html_attr') }}"
+    data-field-label="{{ field.label|trans('field')|lower|e('html_attr') }}"
+    role="option"
+    aria-selected="{{ is_checked ? 'true' : 'false' }}">
+    <div class="d-flex align-items-center gap-2 flex-grow-1 overflow-hidden me-2">
+        <span class="card-field-drag-handle cursor-grab text-body-secondary p-1"
+              title="{{ drag_lbl|e('html_attr') }}"
+              aria-hidden="true">
+            <i class="bi bi-grip-vertical fs-5"></i>
+        </span>
+        <div class="form-check m-0 d-flex align-items-center">
+            <input class="form-check-input card-field-checkbox m-0 cursor-pointer"
+                   type="checkbox"
+                   id="card-chk-{{ field.fieldKey|e('html_attr') }}"
+                   value="{{ field.fieldKey|e('html_attr') }}"
+                   {% if is_checked %}checked{% endif %}>
+            <label class="form-check-label ms-2 cursor-pointer text-truncate fw-medium"
+                   for="card-chk-{{ field.fieldKey|e('html_attr') }}">
+                <i class="{{ field.getIconClass()|e('html_attr') }} text-body-secondary me-2"
+                   aria-hidden="true"></i>
+                {{ field.label|trans('field')|default(field.label)|e('html') }}
+            </label>
+        </div>
+    </div>
+    <div class="hstack gap-1 flex-shrink-0">
+        <span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle small me-1">
+            {{ field.uitypeName|e('html') }}
+        </span>
+        <div class="btn-group btn-group-sm" role="group">
+            <button type="button"
+                    class="btn btn-sm btn-ghost-secondary px-1 py-0 btn-move-card-field-up"
+                    title="{{ up_lbl|e('html_attr') }}"
+                    aria-label="{{ up_lbl|e('html_attr') }}">
+                <i class="bi bi-arrow-up-short fs-5" aria-hidden="true"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-sm btn-ghost-secondary px-1 py-0 btn-move-card-field-down"
+                    title="{{ down_lbl|e('html_attr') }}"
+                    aria-label="{{ down_lbl|e('html_attr') }}">
+                <i class="bi bi-arrow-down-short fs-5" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+</li>

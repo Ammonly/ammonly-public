@@ -72,6 +72,7 @@ final class DomainDispatcherRegistry implements ResettableCacheInterface
             self::createCoreSystemDispatcher($d),
             self::createDashboardDispatcher($d),
             AnalyticalReportsRouteDispatcher::fromRouteDispatcher($d),
+            LogisticsHtmxRouteDispatcher::fromRouteDispatcher($d),
             Record360HtmxRouteDispatcher::fromRouteDispatcher($d),
         ];
         if ($d->twig !== null) {

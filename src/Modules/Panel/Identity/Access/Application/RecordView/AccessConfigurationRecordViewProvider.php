@@ -44,6 +44,7 @@ final readonly class AccessConfigurationRecordViewProvider implements RecordView
     public function getScripts(): array
     {
         return [
+            '/assets/engine/record/record-fields-customizer.js',
             '/assets/access/access-rules-pagination.js',
             '/assets/access/access-rules-modal.js',
             '/assets/modules/access/access-manager-renderers.js',

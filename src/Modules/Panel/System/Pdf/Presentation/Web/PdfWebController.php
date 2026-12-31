@@ -98,6 +98,9 @@ readonly class PdfWebController
         $templates = $this->templateService?->listActiveTemplatesForModule($module) ?? [];
         $allowedTemplate = null;
         foreach ($templates as $candidate) {
+            if ($candidate->templateScope === 'list') {
+                continue;
+            }
             $tplError = $this->accessGuard->checkExportPermission(
                 $request,
                 $module,
@@ -143,13 +146,16 @@ readonly class PdfWebController
             static fn(int $id): bool => $id > 0
         ));
 
-        if ($templateId <= 0 || $recordIds === [] || count($recordIds) > 50) {
+        $template = $templateId > 0 ? $this->templateService?->findTemplate($templateId) : null;
+        $maxRecords = ($template !== null && $template->templateScope === 'list') ? 500 : 50;
+
+        if ($templateId <= 0 || $recordIds === [] || count($recordIds) > $maxRecords) {
             $msg = $this->accessGuard->translate(
                 'pdf.error.invalid_bulk_params',
                 'Invalid bulk download parameters.'
             );
 
-            return $this->accessGuard->plainTextResponse($msg, count($recordIds) > 50 ? 422 : 400);
+            return $this->accessGuard->plainTextResponse($msg, count($recordIds) > $maxRecords ? 422 : 400);
         }
 
         $permError = $this->accessGuard->checkExportPermission(

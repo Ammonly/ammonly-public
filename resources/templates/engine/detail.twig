@@ -17,15 +17,11 @@
 {% extends active_shell_template.twig_template|default('layouts/admin_main.twig') %}
 
 {% block styles %}
-    <link rel="stylesheet" href="{{ asset('/assets/engine/kanban/ammonly-kanban.css') }}">
     {% for css_path in module.getAssetList('detail_styles') %}
-    <link rel="stylesheet" href="{{ asset(css_path) }}">
+        {% do use_plugin_style(css_path) %}
     {% endfor %}
-    {% if has_checklist|default(false) %}
-    <link rel="stylesheet" href="{{ asset('/assets/css/checklist/checklist.css') }}">
-    {% endif %}
     {% for css_path in record_view_stylesheets|default([]) %}
-    <link rel="stylesheet" href="{{ asset(css_path) }}">
+        {% do use_plugin_style(css_path) %}
     {% endfor %}
 {% endblock %}
 
@@ -103,12 +99,17 @@
                 'record_title': record_title,
                 'fields': fields,
                 'sections': sections|default([]),
+                'record_field_prefs': record_field_prefs|default({}),
+                'studio_show_fields_column': studio_show_fields_column|default(false),
                 'visible_relation_keys': visible_relation_keys|default([]),
                 'resolved_extension_tabs': resolved_extension_tabs|default(null),
                 'active_record_tab': active_record_tab|default(null),
                 'active_record_view_slug': active_record_view_slug|default('default'),
-                'module_options': module_options,
-                'user_options': user_options,
+                'module_options': module_options|default({}),
+                'user_options': user_options|default({}),
+                'structure_options': structure_options|default({}),
+                'picklist_options': picklist_options|default({}),
+                'uitype_options': uitype_options|default({}),
                 'current_user_id': current_user_id,
                 'view_mode': 'detail',
                 'return_url': return_url,
@@ -133,94 +134,45 @@
 {% endblock %}
 
 {% block scripts %}
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/engine/record/filter-builder-conditions.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/engine/record/filter-builder-columns.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/engine/record/record-filter-builder.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/uitypes/tags-input.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/record-form-tomselect.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/record-form-validation.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/record-form-payload.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/record-form-widgets.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/record-form.js') }}" defer></script>
-{% if cron_activity_data is defined and cron_activity_data is not null %}
-<script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/echarts/echarts.min.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/cron/cron-activity-chart.js') }}" defer></script>
+{% set needs_filter_builder = fields|default([])|filter(
+    f => f.fieldKey in ['conditions', 'visible_fields'] or f.uitypeName in ['filter_conditions', 'filter_fields']
+) is not empty %}
+{% if needs_filter_builder %}
+    {% do use_plugin_script('/assets/engine/record/filter-builder-conditions.js') %}
+    {% do use_plugin_script('/assets/engine/record/filter-builder-columns.js') %}
+    {% do use_plugin_script('/assets/engine/record/record-filter-builder.js') %}
 {% endif %}
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/record-tabs.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/record-detail-actions.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/quick-edit-modal.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/uitypes/counterparty-roles.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/record-detail-quick-edit.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-data-exchange.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-bulk-merge.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/record-hierarchy.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/engine/relations/relation-mm-picker.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/engine/relations/relation-mm.js') }}" defer></script>
+{% do use_plugin_script('/assets/engine/uitypes/tags-input.js') %}
+{% do use_plugin_script('/assets/engine/record/record-form-tomselect.js') %}
+{% do use_plugin_script('/assets/engine/record/record-form-validation.js') %}
+{% do use_plugin_script('/assets/engine/record/record-form-payload.js') %}
+{% do use_plugin_script('/assets/engine/record/record-form-widgets.js') %}
+{% do use_plugin_script('/assets/engine/record/record-form.js') %}
+{% do use_plugin_script('/assets/engine/record/record-tabs.js') %}
+{% do use_plugin_script('/assets/engine/record/record-detail-actions.js') %}
+{% do use_plugin_script('/assets/engine/quick-edit-modal.js') %}
+{% do use_plugin_script('/assets/engine/uitypes/counterparty-roles.js') %}
+{% do use_plugin_script('/assets/engine/record/record-detail-quick-edit.js') %}
+{% do use_plugin_script('/assets/engine/record.js') %}
+{% if has_hierarchy|default(false) %}
+    {% do use_plugin_script('/assets/engine/record/record-hierarchy.js') %}
+{% endif %}
 {% if module.hasEmailThread %}
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/engine/tickets/ticket-emails-picker.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/engine/tickets/ticket-emails-composer.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/engine/tickets/ticket-emails.js') }}" defer></script>
+    {% do use_plugin_script('/assets/engine/tickets/ticket-emails-picker.js') %}
+    {% do use_plugin_script('/assets/engine/tickets/ticket-emails-composer.js') %}
+    {% do use_plugin_script('/assets/engine/tickets/ticket-emails.js') %}
 {% endif %}
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/engine/calendar/related-calendar-tab.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/engine/worktime/related-work-time-tab.js') }}" defer></script>
+{% if has_record_view_switcher|default(false) or (record_views|default([])|length > 1) %}
+    {% do use_plugin_script('/assets/engine/record/record-view-switcher.js') %}
+{% endif %}
+{% do use_plugin_script('/assets/engine/record/record-registry-and-duplicates.js') %}
+{% do use_plugin_script('/assets/js/engine-datetime-picker.js') %}
+{% do use_plugin_script('/assets/engine/record/engine-field-pattern-core.js') %}
+{% do use_plugin_script('/assets/engine/record/engine-field-mechanisms.js') %}
 {% for js_path in module.getAssetList('detail_scripts') %}
-    <script {{ csp_script_attr() }} src="{{ asset(js_path) }}" defer></script>
+    {% do use_plugin_script(js_path) %}
 {% endfor %}
-{% if module.hasExtensionTabs() %}
-    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/timeline/timeline-feed.js') }}" defer></script>
-    <script {{ csp_script_attr() }}
-            src="{{ asset('/assets/engine/timeline/timeline-stepper.js') }}" defer></script>
-    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record-timeline.js') }}" defer></script>
-{% endif %}
-{% if has_checklist|default(false) %}
-    <script {{ csp_script_attr() }}
-            src="{{ asset('/assets/modules/checklist/checklist-record-renderers.js') }}" defer></script>
-    <script {{ csp_script_attr() }}
-            src="{{ asset('/assets/modules/checklist/checklist-record-widget.js') }}" defer></script>
-{% endif %}
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/engine/record/record-view-switcher.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/kanban/ammonly-kanban-card.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/kanban/ammonly-kanban.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/engine/calendar/ammonly-calendar-engine.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/engine/relations/relation-view-mode-switcher.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/engine/record/record-timeline-and-cadence.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/engine/record/record-registry-and-duplicates.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/js/engine-datetime-picker.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/engine/record/engine-field-pattern-core.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/engine/record/engine-field-mechanisms.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/engine/record/process-analytics-echarts.js') }}" defer></script>
-{% set already_loaded_js = [
-    '/assets/vendor/sortable/sortable.min.js',
-    '/assets/engine/kanban/ammonly-kanban-card.js',
-    '/assets/engine/kanban/ammonly-kanban.js',
-    '/assets/engine/calendar/ammonly-calendar-engine.js',
-    '/assets/engine/record/record-view-switcher.js',
-    '/assets/engine/record/record-timeline-and-cadence.js',
-    '/assets/engine/record/record-registry-and-duplicates.js',
-    '/assets/engine/record/process-analytics-echarts.js'
-] %}
 {% for js_path in record_view_scripts|default([]) %}
-    {% if js_path not in already_loaded_js %}
-    <script {{ csp_script_attr() }} src="{{ asset(js_path) }}" defer></script>
-    {% endif %}
+    {% do use_plugin_script(js_path) %}
 {% endfor %}
 {% endblock %}

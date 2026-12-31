@@ -37,6 +37,7 @@ function buildSwaggerConfig(container, specUrl, urls) {
         defaultModelsExpandDepth: 1,
         tryItOutEnabled: true,
         persistAuthorization: false,
+        validatorUrl: null,
         unifiedJSONSchemaEnabled: true,
         jsonSchemaDialect: OAS_31_DIALECT,
         syntaxHighlight: {

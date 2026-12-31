@@ -6,6 +6,7 @@
 #}
 <!DOCTYPE html>
 {% import 'shared/macros/shell_layout.twig' as shell_layout %}
+{% use 'shared/blocks/admin_shell_blocks.twig' with shell_workspace_breadcrumbs as workspace_breadcrumbs %}
 {% set shell_cfg = style_config|default(active_shell_template.style_config|default(layout_config|default({}))) %}
 {% set active_tier_obj = admin_active_tier() %}
 {% set active_tier_val = active_tier_obj.value|default('') %}
@@ -41,6 +42,10 @@
     } only %}
     <meta name="theme-color" content="#206bc4" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#0b0f17" media="(prefers-color-scheme: dark)">
+    {% set htmx_cfg = {
+        historyCacheSize: 0, refreshOnHistoryMiss: true, selfRequestsOnly: true, includeIndicatorStyles: false
+    } %}
+    <meta name="htmx-config" content="{{ htmx_cfg|json_encode(15)|e('html_attr') }}">
     {{ render_position('head-scripts', 'tabler', {'chrome': 'raw'}) }}
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/trusted-types-policy.js') }}"></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/theme-init.js') }}"></script>
@@ -90,8 +95,10 @@
     {% block styles %}{% endblock %}
     {{ render_extension_css() }}
     {{ csrf_meta()|raw }}
+    {% set ts_sri = asset_integrity('/assets/vendor/tom-select/tom-select.complete.min.js') %}
     <script {{ csp_script_attr() }}
             src="{{ asset('/assets/vendor/tom-select/tom-select.complete.min.js') }}"
+            {% if ts_sri %}integrity="{{ ts_sri|e('html_attr') }}" crossorigin="anonymous"{% endif %}
             charset="utf-8" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/error-logger.js') }}" defer></script>
 </head>
@@ -199,18 +206,7 @@
                     </div>
                     {% endif %}
                     <div id="ammonly-workspace-outlet" class="d-flex flex-column flex-grow-1 min-w-0">
-                    {% block workspace_breadcrumbs %}
-                        {% if has_configured_plugins() %}
-                            {% if count_position('breadcrumbs', 'tabler') > 0 %}
-                                {{ render_position('breadcrumbs', 'tabler') }}
-                            {% endif %}
-                        {% else %}
-                            {% include 'engine/partials/breadcrumbs.twig' with {
-                                'module': module|default(null),
-                                'view_type': view_type|default(view_mode|default('list'))
-                            } %}
-                        {% endif %}
-                    {% endblock %}
+                    {{ block('workspace_breadcrumbs') }}
                     {% if count_position('main-top or top', 'tabler') > 0 %}
                         {{ render_position('main-top', 'tabler') }}
                         {{ render_position('top', 'tabler') }}

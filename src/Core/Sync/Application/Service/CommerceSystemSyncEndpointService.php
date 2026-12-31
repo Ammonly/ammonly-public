@@ -9,7 +9,7 @@ namespace App\Core\Sync\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Sync\Application\DTO\CommerceSystemSyncDto;
-use App\Core\Sync\Infrastructure\Repository\SqlCommerceSystemSyncRepository;
+use App\Core\Sync\Infrastructure\Repository\{SqlCommerceSystemSyncRepository, SqlSyncAuditRepository};
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
@@ -25,7 +25,7 @@ final readonly class CommerceSystemSyncEndpointService
     private SqlCommerceSystemSyncRepository $repository;
 
     public function __construct(
-        PDO $pdo,
+        private PDO $pdo,
         ?SqlCommerceSystemSyncRepository $repository = null,
     ) {
         $this->repository = $repository ?? new SqlCommerceSystemSyncRepository($pdo);
@@ -91,6 +91,18 @@ final readonly class CommerceSystemSyncEndpointService
                     $dto->items
                 ),
             };
+
+            if (!in_array($dto->operation, ['resolve_party', 'resolve_skus'], true)) {
+                $srcTier = $isCms ? AppTier::workspace()->value : AppTier::cms()->value;
+                $targetId = (int) ($result['record_id'] ?? $result['id'] ?? $scopeId);
+                SqlSyncAuditRepository::recordLocalTierEvent($this->pdo, $tier, [
+                    'direction' => "{$srcTier}_to_{$tier->value}", 'source_tier' => $srcTier,
+                    'target_tier' => $tier->value, 'module_name' => $scopeModule, 'source_record_id' => $scopeId,
+                    'target_record_id' => $targetId > 0 ? $targetId : null, 'http_method' => 'PUT',
+                    'endpoint_url' => "/api/v1/{$tier->folderName()}/system/sync/commerce",
+                    'http_status' => 200, 'status' => 'success',
+                ]);
+            }
 
             return [
                 'tier'      => $tier->value,

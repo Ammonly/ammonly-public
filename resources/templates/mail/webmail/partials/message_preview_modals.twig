@@ -34,6 +34,7 @@
                   data-mailbox-id="{{ mailbox_id|e('html_attr') }}"
                   data-folder="{{ folder|e('html_attr') }}"
                   data-uid="{{ uid|e('html_attr') }}">
+                {{ csrf_field() }}
                 <div class="mb-3">
                     <label class="form-label" for="webmail-folder-op-select">
                         {{ 'Folder operation'|trans }}

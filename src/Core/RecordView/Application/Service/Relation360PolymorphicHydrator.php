@@ -14,6 +14,7 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\PolymorphicRelationManager;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\RecordView\Application\Service\Support\Relation360BatchExistenceProber;
 use PDO;
 
 /**
@@ -33,34 +34,18 @@ final readonly class Relation360PolymorphicHydrator
     ) {
     }
 
-    /**
-     * Appends or merges inbound polymorphic `_relations` groups into the 360° relations list.
-     *
-     * @param array{module_name: string, module_id: int, record_id: int} $targetScope
-     * @param list<array<string, mixed>>                                 $existingRelations
-     * @param list<string>|null                                          $onlyTargetModules
-     * @return list<array<string, mixed>>
-     */
+    /** @param array<string, mixed> $targetScope @param list<array<string, mixed>> $existingRelations */
     public function appendInboundPolymorphicRelations(
-        PDO $pdo,
-        string $prefix,
-        array $targetScope,
-        array $existingRelations,
-        PermissionContext $context,
-        PermissionGuard $guard,
-        ?array $onlyTargetModules = null,
+        PDO $pdo, string $prefix, array $targetScope, array $existingRelations,
+        PermissionContext $context, PermissionGuard $guard, ?array $onlyTargetModules = null,
     ): array {
         $targetModuleId = $targetScope['module_id'];
         $targetRecordId = $targetScope['record_id'];
         if ($targetModuleId <= 0 || $targetRecordId <= 0) {
             return $existingRelations;
         }
-        $polyMgr = new PolymorphicRelationManager($prefix);
-        $sources = $polyMgr->discoverPolymorphicSourcesTargeting(
-            $pdo,
-            $targetScope['module_name'],
-            $onlyTargetModules,
-            $prefix
+        $sources = (new PolymorphicRelationManager($prefix))->discoverPolymorphicSourcesTargeting(
+            $pdo, $targetScope['module_name'], $onlyTargetModules, $prefix
         );
         if ($sources === []) {
             return $existingRelations;
@@ -74,45 +59,34 @@ final readonly class Relation360PolymorphicHydrator
             }
         }
 
+        [$eligible, $probes] = $this->collectAuthorizedInboundSources(
+            $sources, $targetModuleId, $targetRecordId, $context, $guard
+        );
+        $nonEmpty = Relation360BatchExistenceProber::probeNonEmptyIndices($pdo, $this->catalog, $probes);
         $helper = new Relation360RecordQueryHelper($this->projector, $this->catalog);
-        foreach ($sources as $srcSpec) {
-            $srcMod = (string) ($srcSpec['name'] ?? '');
-            if ($srcMod === '' || $srcMod === 'emails' || !$guard->canView($context, 'module', $srcMod)) {
+        $qLim = max(10, min(2000, (int) ($targetScope['query_limit'] ?? 100)));
+        foreach ($eligible as $idx => $srcSpec) {
+            $srcMod = (string) $srcSpec['name'];
+            $hasRows = $nonEmpty[$idx] ?? true;
+            if (!$hasRows && isset($byTargetMod[$srcMod])) {
                 continue;
             }
-            $hydrated = $this->hydrateInboundSource($pdo, $prefix, $srcSpec, $targetScope, $context, $guard, $helper);
-            if ($hydrated === null) {
-                continue;
-            }
-            if (isset($byTargetMod[$srcMod])) {
-                $idx = $byTargetMod[$srcMod];
-                $qLim = max(10, min(2000, (int) ($targetScope['query_limit'] ?? 100)));
-                $existingRelations[$idx] = $this->mergeRelationItems($existingRelations[$idx], $hydrated, $qLim);
-            } else {
-                $byTargetMod[$srcMod] = count($existingRelations);
-                $existingRelations[] = $hydrated;
+            $specWithFlag = $srcSpec + ['_fetch_rows' => $hasRows];
+            $hydrated = $this->hydrateInboundSource(
+                $pdo, $prefix, $specWithFlag, $targetScope, $context, $guard, $helper
+            );
+            if ($hydrated !== null) {
+                $this->appendOrMergeInboundRelation($existingRelations, $byTargetMod, $srcMod, $hydrated, $qLim);
             }
         }
 
         return $existingRelations;
     }
 
-    /**
-     * Resolves outbound UIType 7008 references on the current record into BOLA-verified parent chips.
-     *
-     * @param array{module_name: string, record_id: int, probe_companion?: bool} $currentScope
-     * @param array<string, mixed>                                               $record
-     * @param list<array<string, mixed>>                                         $existingLinks
-     * @return list<array<string, mixed>>
-     */
+    /** @param array<string, mixed> $currentScope @param array<string, mixed> $record */
     public function appendOutboundPolymorphicParentLinks(
-        PDO $pdo,
-        string $prefix,
-        array $currentScope,
-        array $record,
-        array $existingLinks,
-        PermissionContext $context,
-        PermissionGuard $guard,
+        PDO $pdo, string $prefix, array $currentScope, array $record,
+        array $existingLinks, PermissionContext $context, PermissionGuard $guard,
     ): array {
         $seen = [];
         foreach ($existingLinks as $lnk) {
@@ -120,30 +94,20 @@ final readonly class Relation360PolymorphicHydrator
         }
         $pairs = ($currentScope['probe_companion'] ?? true)
             ? $this->collectOutboundPolymorphicPairs(
-                $pdo,
-                $prefix,
-                $currentScope['module_name'],
-                $currentScope['record_id'],
-                $record
+                $pdo, $prefix, $currentScope['module_name'], $currentScope['record_id'], $record
             )
             : $this->extractInlinePolymorphicPairs($record);
         if ($pairs === []) {
             return $existingLinks;
         }
-
         $helper = new Relation360RecordQueryHelper($this->projector, $this->catalog);
         foreach ($pairs as $fieldKey => [$targetMod, $targetId]) {
             if ($targetId <= 0 || isset($seen[$targetMod . ':' . $targetId])) {
                 continue;
             }
             $chip = $this->resolveSingleOutboundParentChip(
-                $pdo,
-                $prefix,
-                ['source_module' => $currentScope['module_name'], 'field' => $fieldKey],
-                ['module' => $targetMod, 'id' => $targetId],
-                $context,
-                $guard,
-                $helper
+                $pdo, $prefix, ['source_module' => $currentScope['module_name'], 'field' => $fieldKey],
+                ['module' => $targetMod, 'id' => $targetId], $context, $guard, $helper
             );
             if ($chip !== null) {
                 $seen[$targetMod . ':' . $targetId] = true;
@@ -154,19 +118,10 @@ final readonly class Relation360PolymorphicHydrator
         return $existingLinks;
     }
 
-    /**
-     * @param array{source_module: string, field: string} $fieldScope
-     * @param array{module: string, id: int}              $target
-     * @return array<string, mixed>|null
-     */
+    /** @param array{source_module: string, field: string} $fieldScope @param array{module: string, id: int} $target */
     private function resolveSingleOutboundParentChip(
-        PDO $pdo,
-        string $prefix,
-        array $fieldScope,
-        array $target,
-        PermissionContext $context,
-        PermissionGuard $guard,
-        Relation360RecordQueryHelper $helper,
+        PDO $pdo, string $prefix, array $fieldScope, array $target,
+        PermissionContext $context, PermissionGuard $guard, Relation360RecordQueryHelper $helper,
     ): ?array {
         $srcMod = $fieldScope['source_module'];
         $fieldKey = $fieldScope['field'];
@@ -197,18 +152,60 @@ final readonly class Relation360PolymorphicHydrator
             && $guard->canRecord($context, $row + ['module_name' => $targetMod], 'edit');
 
         return [
-            'field'    => $fieldKey,
-            'module'   => $targetMod,
-            'label'    => (string) ($modRow['label'] ?? ucfirst(str_replace('_', ' ', $targetMod))),
-            'icon'     => (string) ($modRow['icon_class'] ?? 'bi bi-link-45deg'),
-            'id'       => $targetId,
-            'title'    => $this->projector->extractDisplayTitle($safeRow),
-            'url'      => $itemUrl,
-            'email'    => (string) ($safeRow['email'] ?? ''),
-            'phone'    => (string) ($safeRow['phone'] ?? $safeRow['mobile'] ?? ''),
-            'can_edit' => $canEdit,
-            'edit_url' => $canEdit ? ($itemUrl . '/edit') : '',
+            'field' => $fieldKey, 'module' => $targetMod, 'id' => $targetId,
+            'label' => (string) ($modRow['label'] ?? ucfirst(str_replace('_', ' ', $targetMod))),
+            'icon' => (string) ($modRow['icon_class'] ?? 'bi bi-link-45deg'),
+            'title' => $this->projector->extractDisplayTitle($safeRow), 'url' => $itemUrl,
+            'email' => (string) ($safeRow['email'] ?? ''),
+            'phone' => (string) ($safeRow['phone'] ?? $safeRow['mobile'] ?? ''),
+            'can_edit' => $canEdit, 'edit_url' => $canEdit ? ($itemUrl . '/edit') : '',
         ];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $sources
+     * @return array{
+     *     0: array<int, array<string, mixed>>,
+     *     1: array<int, array{sql_from_where: string, params: array<string, mixed>}>
+     * }
+     */
+    private function collectAuthorizedInboundSources(
+        array $sources, int $targetModId, int $targetRecId, PermissionContext $ctx, PermissionGuard $guard,
+    ): array {
+        $eligible = [];
+        $probes = [];
+        foreach ($sources as $srcSpec) {
+            $srcMod = (string) ($srcSpec['name'] ?? '');
+            if ($srcMod === '' || $srcMod === 'emails' || !$guard->canView($ctx, 'module', $srcMod)) {
+                continue;
+            }
+            $idx = count($eligible);
+            $eligible[$idx] = $srcSpec;
+            $probes[$idx] = [
+                'sql_from_where' => SqlIdentifierValidator::quote((string) ($srcSpec['relations_table'] ?? ''))
+                    . ' rel WHERE rel.`target_module_id` = :tmod AND rel.`target_record_id` = :trid',
+                'params'         => [':tmod' => $targetModId, ':trid' => $targetRecId],
+            ];
+        }
+
+        return [$eligible, $probes];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $existingRelations
+     * @param array<string, int>         $byTargetMod
+     * @param array<string, mixed>       $hydrated
+     */
+    private function appendOrMergeInboundRelation(
+        array &$existingRelations, array &$byTargetMod, string $srcMod, array $hydrated, int $qLim,
+    ): void {
+        if (isset($byTargetMod[$srcMod])) {
+            $eIdx = $byTargetMod[$srcMod];
+            $existingRelations[$eIdx] = $this->mergeRelationItems($existingRelations[$eIdx], $hydrated, $qLim);
+        } else {
+            $byTargetMod[$srcMod] = count($existingRelations);
+            $existingRelations[] = $hydrated;
+        }
     }
 
     /**
@@ -236,22 +233,25 @@ final readonly class Relation360PolymorphicHydrator
             return null;
         }
 
-        $params = array_merge(
-            [':tmod' => $targetScope['module_id'], ':trid' => $targetScope['record_id']],
-            $hdFragment[1]
-        );
-        $where = 'rel.`target_module_id` = :tmod AND rel.`target_record_id` = :trid';
-        if (in_array('special_access', $cols, true)) {
-            $where .= ' AND t.`special_access` = 1';
-        }
-        $where .= $hdFragment[0];
-
         $qLim = max(10, min(2000, (int) ($targetScope['query_limit'] ?? 100)));
-        $orderCol = in_array('start_date', $cols, true) ? 'start_date' : 'id';
-        $sel = $this->projector->buildSafeSelectColumns($cols, 't.', $pdo, $srcTable);
-        $sql = "SELECT DISTINCT {$sel} FROM " . SqlIdentifierValidator::quote($srcTable) . ' t '
-            . 'INNER JOIN ' . SqlIdentifierValidator::quote($relTable) . ' rel ON rel.`record_id` = t.`id` '
-            . "WHERE {$where} ORDER BY t.`{$orderCol}` DESC LIMIT {$qLim}";
+        $rows = [];
+        if ((bool) ($srcSpec['_fetch_rows'] ?? true)) {
+            $params = array_merge(
+                [':tmod' => $targetScope['module_id'], ':trid' => $targetScope['record_id']],
+                $hdFragment[1]
+            );
+            $where = 'rel.`target_module_id` = :tmod AND rel.`target_record_id` = :trid';
+            if (in_array('special_access', $cols, true)) {
+                $where .= ' AND t.`special_access` = 1';
+            }
+            $where .= $hdFragment[0];
+            $orderCol = in_array('start_date', $cols, true) ? 'start_date' : 'id';
+            $sel = $this->projector->buildSafeSelectColumns($cols, 't.', $pdo, $srcTable);
+            $sql = "SELECT DISTINCT {$sel} FROM " . SqlIdentifierValidator::quote($srcTable) . ' t '
+                . 'INNER JOIN ' . SqlIdentifierValidator::quote($relTable) . ' rel ON rel.`record_id` = t.`id` '
+                . "WHERE {$where} ORDER BY t.`{$orderCol}` DESC LIMIT {$qLim}";
+            $rows = $this->catalog->safeFetch($pdo, $sql, $params);
+        }
 
         $modRow = $this->catalog->findActiveModuleRow($pdo, $prefix, $srcMod);
         $def = [
@@ -263,8 +263,7 @@ final readonly class Relation360PolymorphicHydrator
         ];
 
         return $this->projector->packageHydratedRelation(
-            $def, $srcMod, 'related_party_ref', '1:M',
-            $this->catalog->safeFetch($pdo, $sql, $params), $context, $guard
+            $def, $srcMod, 'related_party_ref', '1:M', $rows, $context, $guard
         );
     }
 

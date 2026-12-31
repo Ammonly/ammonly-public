@@ -11,9 +11,9 @@
     is_readonly_mode?: 'bool'
 } %}
 {% set raw_icon_key = field.fieldKey ~ '_raw' %}
-{% set current_val = (record is defined and record[raw_icon_key] is defined)
+{% set current_val = ((record is defined and record[raw_icon_key] is defined)
     ? record[raw_icon_key]
-    : (record[field.fieldKey]|default(field.defaultValue|default(''))) %}
+    : (record[field.fieldKey]|default(field.defaultValue|default(''))))|ui_scalar %}
 
 {% if field.fieldKey == 'event_type' %}
     {% set options_list = [

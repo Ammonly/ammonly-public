@@ -38,6 +38,7 @@ final class BaselineApiMethodRegistrar
         BaselineEngineMethodRegistrar::register($catalog, $allTiers);
         BaselineAdministrationMethodRegistrar::register($catalog, $allTiers);
         BaselineCommerceMethodRegistrar::register($catalog);
+        BaselineLogisticsMethodRegistrar::register($catalog);
         BaselineOperationsMethodRegistrar::register($catalog, $allTiers);
         BaselineSsoAndWebAuthnMethodRegistrar::register($catalog, $allTiers);
         BaselineThreePlaneMethodRegistrar::register($catalog, $allTiers);

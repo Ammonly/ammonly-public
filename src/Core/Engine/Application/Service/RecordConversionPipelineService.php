@@ -69,7 +69,12 @@ final readonly class RecordConversionPipelineService implements RecordConversion
             soldItemsProvisioner: $soldItemsProvisioner ?? new SoldItemsProvisioner($this->tablePrefix),
             opportunityLinker: $opportunityLinker ?? new OpportunityRelationLinker($this->tablePrefix),
             payloadBuilder: $payloadBuilder
-                ?? new SalesConversionPayloadBuilder($this->dataMappingService, $this->pdo, $this->tablePrefix),
+                ?? new SalesConversionPayloadBuilder(
+                    $this->dataMappingService,
+                    $this->pdo,
+                    $this->tablePrefix,
+                    $this->metadataRepo
+                ),
             cartConversionNotifier: $cartConversionNotifier,
             pdo: $this->pdo,
             tablePrefix: $this->tablePrefix,
@@ -109,11 +114,7 @@ final readonly class RecordConversionPipelineService implements RecordConversion
         return $this->runTransactionalConversion($request, $context, $spec, $sourceRecordValidator);
     }
 
-    /**
-     * Builds the transactional row-lock SQL statement, appending `FOR UPDATE` on MariaDB/MySQL/PostgreSQL.
-     *
-     * @param list<string> $columns
-     */
+    /** @param list<string> $columns */
     public static function buildSourceLockSql(
         string $driver,
         string $tableName,
@@ -157,6 +158,7 @@ final readonly class RecordConversionPipelineService implements RecordConversion
             if ($sourceRecordValidator !== null) {
                 $sourceRecordValidator($sourceRecord);
             }
+            $this->assertSourceRecordMutable($request, $context, $sourceRecord);
             $this->assertNotAlreadyConverted($request->sourceModule, $request->targetModule, $sourceRecord, $spec);
 
             $result = $this->executeTransition($request, $context, $sourceRecord, $spec);
@@ -175,12 +177,7 @@ final readonly class RecordConversionPipelineService implements RecordConversion
         }
     }
 
-    /**
-     * Locks the source row inside the active transaction before verifying conversion eligibility.
-     *
-     * @param array<string, mixed> $spec
-     * @return array<string, mixed>|null
-     */
+    /** @param array<string, mixed> $spec @return array<string, mixed>|null */
     private function lockSourceRecordForUpdate(string $sourceModule, int $sourceRecordId, array $spec): ?array
     {
         if ($this->pdo === null || !SqlModuleCatalogReader::isRealDriver($this->pdo)) {
@@ -317,16 +314,27 @@ final readonly class RecordConversionPipelineService implements RecordConversion
         string $targetModule,
         string $actionName
     ): void {
-        if ($this->permissionGuard === null) {
+        if ($this->permissionGuard === null || !$this->permissionGuard->canAction($context, 'create', $targetModule)) {
             throw PermissionDeniedException::superuserRequired($targetModule);
         }
 
-        $hasExplicitAction = $this->permissionGuard->canAction($context, $actionName, $sourceModule);
-        $hasCrudPath = $this->permissionGuard->canAction($context, 'edit', $sourceModule)
-            && $this->permissionGuard->canAction($context, 'create', $targetModule);
-
-        if (!$hasExplicitAction && !$hasCrudPath) {
+        if (
+            !$this->permissionGuard->canAction($context, $actionName, $sourceModule)
+            && !$this->permissionGuard->canAction($context, 'edit', $sourceModule)
+        ) {
             throw PermissionDeniedException::superuserRequired($targetModule);
+        }
+    }
+
+    /** @param array<string, mixed> $sourceRecord */
+    private function assertSourceRecordMutable(
+        ConversionRequestDto $request,
+        PermissionContext $context,
+        array $sourceRecord
+    ): void {
+        $recordPayload = ['module_name' => $request->sourceModule] + $sourceRecord;
+        if ($this->permissionGuard === null || !$this->permissionGuard->canRecord($context, $recordPayload, 'edit')) {
+            throw PermissionDeniedException::ownerRequired($request->sourceModule, $request->sourceRecordId);
         }
     }
 

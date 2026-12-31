@@ -64,7 +64,11 @@ final readonly class DockerNginxConfigRenderer
         return "user nginx;\nworker_processes auto;\npid /var/run/nginx.pid;\n"
             . "error_log /var/log/nginx/error.log warn;\nevents { worker_connections 2048; }\nhttp {\n"
             . "    include /etc/nginx/mime.types;\n    default_type application/octet-stream;\n"
-            . "    server_tokens off;\n    client_max_body_size {$defaultBodyMb}M;\n"
+            . "    server_tokens off;\n    ignore_invalid_headers on;\n"
+            . "    fastcgi_hide_header Strict-Transport-Security;\n"
+            . "    fastcgi_hide_header X-Content-Type-Options;\n"
+            . "    fastcgi_hide_header X-Permitted-Cross-Domain-Policies;\n"
+            . "    client_max_body_size {$defaultBodyMb}M;\n"
             . $this->renderRealIpDirectives($envVars)
             . $this->rateLimits->renderZones()
             . $this->renderCompressionDirectives()
@@ -297,6 +301,7 @@ final readonly class DockerNginxConfigRenderer
             . "            add_header Content-Security-Policy \"{$csp}\" always;\n"
             . "            add_header Strict-Transport-Security \"max-age=31536000; includeSubDomains\" always;\n"
             . "            add_header X-Content-Type-Options \"nosniff\" always;\n"
+            . "            add_header X-Permitted-Cross-Domain-Policies \"none\" always;\n"
             . "            add_header X-Frame-Options \"DENY\" always;\n"
             . "            add_header Referrer-Policy \"no-referrer\" always;\n"
             . "            try_files \$uri /index.php?\$query_string;\n        }\n";
@@ -331,15 +336,13 @@ final readonly class DockerNginxConfigRenderer
         $fwdParam = $trustForwarded
             ? "            fastcgi_param HTTP_FORWARDED \$http_forwarded;\n"
             : "            fastcgi_param HTTP_FORWARDED \"\";\n";
-        $base = "            include fastcgi_params;\n"
-            . $cookieFilter
+        $base = "            include fastcgi_params;\n{$cookieFilter}"
             . "            fastcgi_intercept_errors off;\n"
             . "            error_page 502 504 =503 /__ammonly_503.html;\n"
-            . "            fastcgi_pass {$upstream};\n"
-            . $extraParam
+            . "            fastcgi_pass {$upstream};\n{$extraParam}"
             . "            fastcgi_param DOCUMENT_ROOT /var/www/html/public;\n"
             . "            fastcgi_param HTTP_PROXY \"\";\n"
-            . $fwdParam
+            . "            fastcgi_param HTTP_TRANSFER_ENCODING \"\";\n{$fwdParam}"
             . "            fastcgi_param HTTP_X_CLIENT_CERT_FINGERPRINT \"\";\n";
 
         return "        location = /index.php {\n{$base}"
@@ -373,9 +376,11 @@ final readonly class DockerNginxConfigRenderer
     {
         return $indent . "add_header Strict-Transport-Security \"max-age=31536000; includeSubDomains\" always;\n"
             . $indent . "add_header X-Content-Type-Options \"nosniff\" always;\n"
+            . $indent . "add_header X-Permitted-Cross-Domain-Policies \"none\" always;\n"
             . $indent . "add_header X-Frame-Options \"SAMEORIGIN\" always;\n"
             . $indent . "add_header Referrer-Policy \"strict-origin-when-cross-origin\" always;\n"
-            . $indent . 'add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()" always;'
+            . $indent . 'add_header Permissions-Policy'
+            . ' "camera=(), microphone=(self), geolocation=(), payment=()" always;'
             . "\n";
     }
 }

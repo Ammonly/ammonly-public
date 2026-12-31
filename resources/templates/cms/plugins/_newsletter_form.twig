@@ -26,6 +26,8 @@
     ? campaigns
     : [fallback_cmp] %}
 {% set cmp_labels = (campaign_labels is defined and campaign_labels is iterable) ? campaign_labels : {} %}
+{% set cmp_purposes = (campaign_purposes is defined and campaign_purposes is iterable) ? campaign_purposes : {} %}
+{% set cmp_req = (campaign_required is defined and campaign_required is iterable) ? campaign_required : {} %}
 {% set default_cat_lbl = category_label|default(
     'Notify me about store news'|trans('picklist')|default('Notify me about store news')
 ) %}
@@ -144,12 +146,17 @@
         {% for cmp in cmp_list %}
             {% set cmp_id = cmp_list|length == 1 ? (cid ~ '-cat') : (cid ~ '-cmp-' ~ loop.index0) %}
             {% set cmp_lbl = cmp_labels[cmp]|default(cmp_list|length == 1 ? default_cat_lbl : cmp) %}
+            {% set cmp_purp = cmp_purposes[cmp]|default('') %}
+            {% set is_req = cmp_req[cmp] is defined ? cmp_req[cmp] : (cmp_list|length == 1) %}
             <div class="form-check mb-2">
                 <input class="form-check-input" type="checkbox" name="campaigns[]"
                        id="{{ cmp_id|e('html_attr') }}" value="{{ cmp|e('html_attr') }}"
-                       {% if cmp_list|length == 1 %}required{% endif %}>
+                       {% if is_req %}required{% endif %}>
                 <label class="form-check-label extra-small shop-text-muted lh-sm"
                        for="{{ cmp_id|e('html_attr') }}">
+                    {% if cmp_purp != '' %}
+                        <strong class="d-block text-body">{{ cmp_purp|e('html') }}</strong>
+                    {% endif %}
                     {{- cmp_lbl -}}
                 </label>
             </div>

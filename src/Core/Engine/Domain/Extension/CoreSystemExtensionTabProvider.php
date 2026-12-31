@@ -21,6 +21,8 @@ final readonly class CoreSystemExtensionTabProvider implements ModuleExtensionTa
         'system_widgets',
         'system_profiles',
         'profiles',
+        'system_modules',
+        'modules',
         'calendar',
     ];
 
@@ -36,26 +38,28 @@ final readonly class CoreSystemExtensionTabProvider implements ModuleExtensionTa
         return match (strtolower($moduleName)) {
             'system_profiles', 'profiles' => [
                 [
-                    'id'        => 'permissions_matrix',
-                    'label'     => 'Permissions & Actions',
-                    'category'  => 'app',
-                    'icon'      => 'bi bi-shield-lock',
-                    'partial'   => 'profile/partials/profile_permissions_tab.twig',
-                    'has_add'   => false,
-                    'add_title' => '',
-                    'views'     => ['create'],
+                    'id'                  => 'permissions_matrix',
+                    'label'               => 'Permissions & Actions',
+                    'category'            => 'app',
+                    'icon'                => 'bi bi-shield-lock',
+                    'partial'             => 'profile/partials/profile_permissions_tab.twig',
+                    'has_add'             => false,
+                    'add_title'           => '',
+                    'views'               => ['detail', 'edit', 'create'],
+                    'available_on_create' => true,
                 ],
             ],
             'system_picklists' => [
                 [
-                    'id'        => 'values',
-                    'label'     => 'Values',
-                    'category'  => 'app',
-                    'icon'      => 'bi bi-list-ul',
-                    'partial'   => 'engine/partials/picklist_values_manager.twig',
-                    'has_add'   => true,
-                    'add_title' => 'add_value',
-                    'views'     => ['create'],
+                    'id'                  => 'values',
+                    'label'               => 'Values',
+                    'category'            => 'app',
+                    'icon'                => 'bi bi-list-ul',
+                    'partial'             => 'engine/partials/picklist_values_manager.twig',
+                    'has_add'             => true,
+                    'add_title'           => 'add_value',
+                    'views'               => ['detail', 'edit', 'create'],
+                    'available_on_create' => true,
                 ],
             ],
             'system_languages' => [
@@ -80,6 +84,18 @@ final readonly class CoreSystemExtensionTabProvider implements ModuleExtensionTa
                     'has_add'   => false,
                     'add_title' => '',
                     'views'     => ['all'],
+                ],
+            ],
+            'system_modules', 'modules' => [
+                [
+                    'id'        => 'default_views_studio',
+                    'label'     => 'Default Views Configuration',
+                    'category'  => 'app',
+                    'icon'      => 'bi bi-sliders2-vertical',
+                    'partial'   => 'engine/partials/module_default_views_tab.twig',
+                    'has_add'   => false,
+                    'add_title' => '',
+                    'views'     => ['detail', 'edit'],
                 ],
             ],
             'calendar' => [

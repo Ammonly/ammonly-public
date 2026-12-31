@@ -9,6 +9,7 @@ namespace App\Modules\Workspace\Desk\Dav\Config;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
+    'id' => 1053,
     'name' => 'dav',
     'label' => 'DAV Synchronization',
     'type' => 'crud',

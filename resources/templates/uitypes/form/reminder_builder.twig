@@ -9,9 +9,11 @@
   @var string        view_mode        Current view mode ('create', 'edit', 'detail', 'modal_create').
 #}
 {% set raw_reminders = record[field.fieldKey]|default([]) %}
-{% set reminders = raw_reminders is iterable
+{% set raw_rem_list = raw_reminders is iterable
     ? raw_reminders
-    : (raw_reminders|default('[]')|json_decode|default([])) %}
+    : ((raw_reminders|ui_scalar('[]'))|json_decode|default([])) %}
+{% set reminders = (raw_rem_list is iterable ? raw_rem_list : [])
+    |filter(r => r is iterable and (r.type is defined or r.value is defined))|values %}
 {% if reminders is empty and (view_mode is not defined or view_mode != 'detail') %}
     {% set reminders = [{'type': 'notification', 'value': 10, 'unit': 'min'}] %}
 {% endif %}

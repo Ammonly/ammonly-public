@@ -216,7 +216,8 @@ final readonly class CentralEngineWebController
             $tabState = (new RecordTabRegistry($this->engineApi->getCrudService()->getPermissionGuard()))
                 ->resolveWorkspaceTabs($module, 'detail', $context, $visRelKeys, $rawRequestedTab, $tabBadges);
             $resolvedTabs = array_map(static fn(RecordTabDescriptor $d): array => $d->toArray(), $tabState['tabs']);
-            $extras = $this->engineApi->fetchTemplateExtras($module, $moduleName);
+            $slug = (string) ($resolvedViewVars['active_record_view_slug'] ?? 'default');
+            $extras = $this->engineApi->fetchTemplateExtras($module, $moduleName, $context, $level, $slug, $record);
             $fieldsList = is_array($moduleContext['fields'] ?? null) ? $moduleContext['fields'] : [];
             $isStateLocked = $this->editGuard->isRecordStateLocked($moduleName, $record, $fieldsList, $context);
             $viewData = array_merge($moduleContext, $extras, [
@@ -285,7 +286,8 @@ final readonly class CentralEngineWebController
                 $isPopup => 'engine/popup_create.twig',
                 default => 'engine/edit.twig',
             };
-            $extras = $this->engineApi->fetchTemplateExtras($module, $moduleName);
+            $edt = 'edit_form';
+            $extras = $this->engineApi->fetchTemplateExtras($module, $moduleName, $context, $level, $edt, $record);
             $viewData = array_merge($moduleContext, $extras, [
                 'request' => $request, 'record' => $record, 'record_id' => $id, 'record_title' => $title,
                 'target_field_key' => $targetField, 'hierarchy' => $hierarchy,
@@ -326,17 +328,14 @@ final readonly class CentralEngineWebController
 
     private function resolveBasePath(ServerRequestInterface $request): string
     {
-        $attr = $request->getAttribute('base_path');
-        if (is_string($attr)) {
-            return $attr;
-        }
-        $global = $this->twig->getGlobals()['base_path'] ?? null;
-        return is_string($global) ? $global : '';
+        $candidate = $request->getAttribute('base_path') ?? ($this->twig->getGlobals()['base_path'] ?? '');
+
+        return is_string($candidate) ? $candidate : '';
     }
 
-    private function resolveSession(ServerRequestInterface $request): ?SessionInterface
+    private function resolveSession(ServerRequestInterface $req): ?SessionInterface
     {
-        $attr = $request->getAttribute('session');
+        $attr = $req->getAttribute('session');
         return $this->session ?? ($attr instanceof SessionInterface ? $attr : null);
     }
 

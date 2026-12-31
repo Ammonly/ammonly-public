@@ -14,6 +14,7 @@ use App\Core\Content\Application\Service\MenuRouteContextResolver;
 use App\Core\Content\Domain\Model\CmsMenuRouteNode;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Security\Http\SafeHttpHeaderBuilder;
 use App\Core\Template\Application\Service\ViewTemplateResolverService;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
@@ -29,7 +30,7 @@ final readonly class EngineWebResponseOrchestrator
     public const string HEADER_TITLE = 'X-Ammonly-Title';
     public const string HEADER_MENU_ID = 'X-Ammonly-Menu-Id';
     private const string HTML_CONTENT_TYPE = 'text/html; charset=UTF-8';
-    private const string VARY_SURFACE = 'X-Ammonly-Surface, HX-Request';
+    private const string VARY_SURFACE = 'HX-Request, X-Ammonly-Surface';
 
     public function __construct(
         private TwigEnvironment $twig,
@@ -358,14 +359,15 @@ final readonly class EngineWebResponseOrchestrator
         string $html, string $surface, array $assets, string $title,
         int $menuId, string $contentType = self::HTML_CONTENT_TYPE,
     ): ResponseInterface {
-        $response = $this->htmlResponse($html, $contentType)
-            ->withHeader(self::HEADER_SURFACE_RENDERED, $surface)
-            ->withHeader(self::HEADER_ASSETS, (string) json_encode($assets, JSON_UNESCAPED_SLASHES));
+        $assetsJson = SafeHttpHeaderBuilder::stripControlBytes((string) json_encode($assets, JSON_UNESCAPED_SLASHES));
+        $response = $this->htmlResponse($html, $contentType);
+        $response = SafeHttpHeaderBuilder::withSafeHeader($response, self::HEADER_SURFACE_RENDERED, $surface);
+        $response = SafeHttpHeaderBuilder::withSafeHeader($response, self::HEADER_ASSETS, $assetsJson);
         if ($title !== '') {
-            $response = $response->withHeader(self::HEADER_TITLE, rawurlencode($title));
+            $response = SafeHttpHeaderBuilder::withSafeHeader($response, self::HEADER_TITLE, rawurlencode($title));
         }
         if ($menuId > 0) {
-            $response = $response->withHeader(self::HEADER_MENU_ID, (string) $menuId);
+            $response = SafeHttpHeaderBuilder::withSafeHeader($response, self::HEADER_MENU_ID, (string) $menuId);
         }
 
         return $response;
@@ -375,6 +377,7 @@ final readonly class EngineWebResponseOrchestrator
     {
         $response = $this->responseFactory->createResponse(200)
             ->withHeader('Content-Type', $contentType)
+            ->withHeader('Cache-Control', 'no-store, private')
             ->withHeader('Vary', self::VARY_SURFACE);
         $response->getBody()->write($html);
 

@@ -176,7 +176,8 @@ final readonly class CentralEngineApiController implements EngineCrudApiInterfac
     {
         $service = EnginePresentationWiringFactory::createTagCatalogServiceFromConnection(
             $this->connection,
-            $this->tablePrefix
+            $this->tablePrefix,
+            $this->crudService->getPermissionGuard()
         );
         if ($service === null) {
             return null;
@@ -199,15 +200,29 @@ final readonly class CentralEngineApiController implements EngineCrudApiInterfac
         return $this->contextResolver->fetchModuleContext($module, $ctx, $writable, $level);
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * @param array<string, mixed> $record
+     * @return array<string, mixed>
+     */
     public function fetchTemplateExtras(
-        ?object $moduleObj, string $moduleName, ?PermissionContext $context = null, ?string $level = null,
+        ?object $moduleObj,
+        string $moduleName,
+        ?PermissionContext $context = null,
+        ?string $level = null,
+        string $detailViewSlug = 'default',
+        array $record = [],
     ): array {
         $modId = $moduleObj instanceof \App\Core\Engine\Domain\Model\ModuleMetadata ? $moduleObj->id : 0;
-
-        return \App\Core\Engine\Application\Service\Support\FieldDependencyEvaluator::buildModuleTemplateExtras(
-            $this->connection, $this->tablePrefix, $modId, $moduleName, $context, $level
+        $extras = \App\Core\Engine\Application\Service\Support\FieldDependencyEvaluator::buildModuleTemplateExtras(
+            $this->connection, $this->tablePrefix, $modId, $moduleName, $context, $level, $detailViewSlug
         );
+        if (in_array(strtolower($moduleName), ['system_modules', 'modules'], true) && $record !== []) {
+            $metaRepo = $this->crudService->getMetadataRepository();
+            $builder = \App\Core\RecordView\Application\Service\ManagedModuleStudioContextBuilder::class;
+            $extras['managed_target_studio'] = $builder::build($metaRepo, $record, $level);
+        }
+
+        return $extras;
     }
 
     public function fetchGridContext(string $mod, ?int $fid, PermissionContext $ctx, ?string $level = null): array

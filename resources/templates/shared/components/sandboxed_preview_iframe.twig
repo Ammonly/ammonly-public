@@ -1,0 +1,28 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/shared/components/sandboxed_preview_iframe.twig
+  @description Canonical OWASP HTML5 hardened preview iframe enforcing `referrerpolicy="no-referrer"`
+               and stripping `allow-scripts` from sandbox flags so untrusted HTML/PDF/template previews
+               cannot execute scripts or leak parent URLs via Referer.
+#}
+{% types {
+    title: 'string',
+    id?: 'string|null',
+    frame_class?: 'string|null',
+    sandbox?: 'string|null',
+    src?: 'string|null',
+    srcdoc?: 'string|null',
+    data_css_b64?: 'string|null'
+} %}
+{% set raw_tokens = (sandbox|default(''))|split(' ') %}
+{% set safe_tokens = raw_tokens|filter(tok => tok != '' and (tok|lower) != 'allow-scripts')|values %}
+{% set effective_sandbox = safe_tokens|join(' ') %}
+<iframe {% if id|default('') != '' %}id="{{ id|e('html_attr') }}"{% endif %}
+        class="{{ (frame_class|default('w-100 border-0 d-block'))|e('html_attr') }}"
+        sandbox="{{ effective_sandbox|e('html_attr') }}"
+        referrerpolicy="no-referrer"
+        {% if data_css_b64|default('') != '' %}data-iframe-css-b64="{{ data_css_b64|e('html_attr') }}"{% endif %}
+        {% if srcdoc is defined and srcdoc is not null %}srcdoc="{{ srcdoc|e('html_attr') }}"{% endif %}
+        {% if src|default('') != '' %}src="{{ src|e('html_attr') }}"{% endif %}
+        title="{{ title|e('html_attr') }}"></iframe>

@@ -27,7 +27,7 @@ use App\Core\Format\Application\Service\UserNumberFormatService;
 use Yiisoft\Validator\{Validator, ValidatorInterface};
 
 /**
- * Authoritative factory registering all 54 canonical system UiTypes into `UiTypeRegistry`.
+ * Authoritative factory registering all 55 canonical system UiTypes into `UiTypeRegistry`.
  *
  * Unifies SQL column defaults, transformers, CRUD validators, and standalone Twig templates
  * under the exact same `UiTypeDefinitionInterface` contract used by extension modules.
@@ -41,6 +41,7 @@ final readonly class BuiltInUiTypeDefinitions
         UiTypeId::VirtualComposite->value       => 'uitypes/form/virtual_composite.twig',
         UiTypeId::ColorPicker->value            => 'uitypes/form/color_picker.twig',
         UiTypeId::SpecialAccess->value          => 'uitypes/form/special_access.twig',
+        UiTypeId::CountryPicker->value          => 'uitypes/form/country_picker.twig',
         UiTypeId::RelationMmBadges->value       => 'uitypes/form/relation_mm_badges.twig',
         UiTypeId::VirtualRelationOmnibox->value => 'uitypes/form/virtual_relation_omnibox.twig',
         UiTypeId::CounterpartyRoles->value      => 'uitypes/form/counterparty_roles.twig',
@@ -57,7 +58,7 @@ final readonly class BuiltInUiTypeDefinitions
     }
 
     /**
-     * Builds definitions for all 54 canonical system UiTypes.
+     * Builds definitions for all 55 canonical system UiTypes.
      *
      * @return list<UiTypeDefinitionInterface>
      */

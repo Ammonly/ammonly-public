@@ -23,17 +23,7 @@
     : (record is defined and record[field.fieldKey] is defined
         ? record[field.fieldKey]
         : (is_existing_rec ? [] : (field.defaultValue|default([])))) %}
-{% if raw_multi_val is iterable %}
-    {% set raw_multi_items = raw_multi_val %}
-{% elseif raw_multi_val is not empty and (raw_multi_val ~ '')|slice(0, 1) == '[' %}
-    {% set raw_multi_items = (raw_multi_val ~ '')|json_decode|default([]) %}
-{% elseif raw_multi_val is not empty %}
-    {% set raw_multi_items = (raw_multi_val ~ '')|split(',') %}
-{% else %}
-    {% set raw_multi_items = [] %}
-{% endif %}
-
-{% set current_multi_vals = raw_multi_items|map(i => (i ~ '')|trim)|filter(v => v != '')|unique %}
+{% set current_multi_vals = raw_multi_val|ui_id_list %}
 
 {% set filter_opts = field.filterOptions|default({}) %}
 {% set picklist_styles = field.validationRules.picklist_styles|default({}) %}

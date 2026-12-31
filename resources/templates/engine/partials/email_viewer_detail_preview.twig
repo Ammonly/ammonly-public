@@ -171,6 +171,7 @@
             <iframe id="email-viewer-iframe-{{ email_id }}"
                     class="w-100 border-0 email-viewer-body-iframe d-block"
                     sandbox="allow-popups"
+                    referrerpolicy="no-referrer"
                     srcdoc="{{ iframeSrcdoc|e('html_attr') }}"
                     title="{{ 'email_content'|trans('app')|default('Email message content') }} #{{ email_id }}">
             </iframe>

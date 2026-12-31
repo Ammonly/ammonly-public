@@ -207,39 +207,27 @@ final class BaselineAdministrationMethodRegistrar
     private static function registerModuleBuilderEndpoints(ApiMethodCatalog $catalog): void
     {
         $panelOnly = self::controlPlaneTiers();
+        $modDefPath = '/api/v1/system/modules/{tier}/{module}/view-defaults';
+        $modOvrPath = '/api/v1/system/modules/{tier}/{module}/user-view-overrides';
 
-        $catalog->register(new ApiMethodDefinition(
-            'system.builder.options', 'GET', '/api/v1/system/module-builder/metadata-options', 'ModuleBuilder',
-            accessLevel: ApiAccessLevel::PanelOnly, allowedTiers: $panelOnly, isPanelOnly: true
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'system.builder.schema', 'GET', '/api/v1/system/module-builder/schema/{id}', 'ModuleBuilder',
-            accessLevel: ApiAccessLevel::PanelOnly, allowedTiers: $panelOnly, isPanelOnly: true
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'system.builder.suggest', 'POST', '/api/v1/system/module-builder/suggest-field', 'ModuleBuilder',
-            accessLevel: ApiAccessLevel::PanelOnly, allowedTiers: $panelOnly, isPanelOnly: true
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'system.builder.create', 'POST', '/api/v1/system/module-builder/create', 'ModuleBuilder',
-            accessLevel: ApiAccessLevel::PanelOnly, allowedTiers: $panelOnly, isPanelOnly: true
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'system.builder.update', 'PUT', '/api/v1/system/module-builder/update/{id}', 'ModuleBuilder',
-            accessLevel: ApiAccessLevel::PanelOnly, allowedTiers: $panelOnly, isPanelOnly: true
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'system.builder.update_post', 'POST', '/api/v1/system/module-builder/update/{id}', 'ModuleBuilder',
-            accessLevel: ApiAccessLevel::PanelOnly, allowedTiers: $panelOnly, isPanelOnly: true
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'system.builder.delete', 'DELETE', '/api/v1/system/module-builder/{id}', 'ModuleBuilder',
-            accessLevel: ApiAccessLevel::PanelOnly, allowedTiers: $panelOnly, isPanelOnly: true
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'system.extensions.packages', 'GET', '/api/v1/system/extensions/packages', 'ModuleBuilder',
-            accessLevel: ApiAccessLevel::PanelOnly, allowedTiers: $panelOnly, isPanelOnly: true
-        ));
+        foreach ([
+            ['system.builder.options', 'GET', '/api/v1/system/module-builder/metadata-options', 'ModuleBuilder'],
+            ['system.builder.schema', 'GET', '/api/v1/system/module-builder/schema/{id}', 'ModuleBuilder'],
+            ['system.builder.suggest', 'POST', '/api/v1/system/module-builder/suggest-field', 'ModuleBuilder'],
+            ['system.builder.create', 'POST', '/api/v1/system/module-builder/create', 'ModuleBuilder'],
+            ['system.builder.update', 'PUT', '/api/v1/system/module-builder/update/{id}', 'ModuleBuilder'],
+            ['system.builder.update_post', 'POST', '/api/v1/system/module-builder/update/{id}', 'ModuleBuilder'],
+            ['system.builder.delete', 'DELETE', '/api/v1/system/module-builder/{id}', 'ModuleBuilder'],
+            ['system.extensions.packages', 'GET', '/api/v1/system/extensions/packages', 'ModuleBuilder'],
+            ['system.modules.view_defaults.read', 'GET', $modDefPath, 'Modules'],
+            ['system.modules.view_defaults.save', 'PUT', $modDefPath, 'Modules'],
+            ['system.modules.view_defaults.reset_overrides', 'DELETE', $modOvrPath, 'Modules'],
+        ] as [$name, $method, $pattern, $modName]) {
+            $catalog->register(new ApiMethodDefinition(
+                $name, $method, $pattern, $modName,
+                accessLevel: ApiAccessLevel::PanelOnly, allowedTiers: $panelOnly, isPanelOnly: true
+            ));
+        }
     }
 
     private static function registerPlatformOpsEndpoints(ApiMethodCatalog $catalog): void

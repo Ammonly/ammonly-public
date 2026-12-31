@@ -96,6 +96,8 @@ VALUES
 (19002, 190, 'offer', 'Offer', 70, 'info', 'bi bi-file-earmark-richtext', 0, 1, 1, 1),
 (19003, 190, 'order', 'Order', 80, 'primary', 'bi bi-bag-check', 0, 1, 1, 1),
 (19004, 190, 'pmo', 'Project Management', 90, 'purple', 'bi bi-kanban', 0, 1, 1, 1),
+(19005, 190, 'logistics', 'Logistics & Warehouse', 100, 'teal', 'bi bi-box-seam', 0, 1, 1, 1),
+(19006, 190, 'inventory', 'Inventory Count', 110, 'warning', 'bi bi-clipboard-check', 0, 1, 1, 1),
 -- Picklist 191: module_tier
 (1097, 191, 'panel', 'Panel', 10, 'danger', 'bi bi-shield-lock', 0, 1, 1, 1),
 (1099, 191, 'workspace', 'Workspace', 20, 'success', 'bi bi-briefcase', 1, 1, 1, 1),

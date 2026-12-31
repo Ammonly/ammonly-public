@@ -8,8 +8,10 @@ namespace App\Core\Portal\Account\Presentation\Api;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Content\Settings\Application\Security\CmsCapabilityGateService;
 use App\Core\Portal\Account\Application\DTO\CmsCustomerTicketCreateDto;
 use App\Core\Portal\Account\Application\DTO\CmsCustomerTicketReplyDto;
+use App\Core\Portal\Account\Application\Service\CmsCustomerAccountService;
 use App\Core\Portal\Account\Application\Service\CmsCustomerSessionManager;
 use App\Core\Portal\Account\Application\Service\CmsCustomerTicketsService;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
@@ -38,7 +40,9 @@ final readonly class CmsCustomerTicketsApiController
         private CmsCustomerTicketsService $ticketsService,
         private CmsCustomerSessionManager $sessionManager = new CmsCustomerSessionManager(),
         private ?SessionInterface $session = null,
-        private RequestValidationService $validationService = new RequestValidationService()
+        private RequestValidationService $validationService = new RequestValidationService(),
+        private ?CmsCustomerAccountService $customerService = null,
+        private ?CmsCapabilityGateService $capabilityGate = null,
     ) {
     }
 
@@ -47,9 +51,9 @@ final readonly class CmsCustomerTicketsApiController
      */
     public function list(ServerRequestInterface $request): ResponseInterface
     {
-        $customerId = $this->sessionManager->getAuthenticatedCustomerId($request, $this->session);
-        if ($customerId === null) {
-            return $this->jsonError($this->responseFactory, self::MSG_UNAUTHORIZED, 401);
+        [$customerId, $denied] = $this->requireAuthorizedCustomer($request, null);
+        if ($denied !== null || $customerId === null) {
+            return $denied ?? $this->jsonError($this->responseFactory, self::MSG_UNAUTHORIZED, 401);
         }
 
         $query = $request->getQueryParams();
@@ -75,9 +79,9 @@ final readonly class CmsCustomerTicketsApiController
      */
     public function create(ServerRequestInterface $request): ResponseInterface
     {
-        $customerId = $this->sessionManager->getAuthenticatedCustomerId($request, $this->session);
-        if ($customerId === null) {
-            return $this->jsonError($this->responseFactory, self::MSG_UNAUTHORIZED, 401);
+        [$customerId, $denied] = $this->requireAuthorizedCustomer($request, 'create');
+        if ($denied !== null || $customerId === null) {
+            return $denied ?? $this->jsonError($this->responseFactory, self::MSG_UNAUTHORIZED, 401);
         }
 
         $validated = $this->validationService->validateRequest($request, CmsCustomerTicketCreateDto::class);
@@ -101,9 +105,9 @@ final readonly class CmsCustomerTicketsApiController
      */
     public function detail(ServerRequestInterface $request, int $ticketId): ResponseInterface
     {
-        $customerId = $this->sessionManager->getAuthenticatedCustomerId($request, $this->session);
-        if ($customerId === null) {
-            return $this->jsonError($this->responseFactory, self::MSG_UNAUTHORIZED, 401);
+        [$customerId, $denied] = $this->requireAuthorizedCustomer($request, null);
+        if ($denied !== null || $customerId === null) {
+            return $denied ?? $this->jsonError($this->responseFactory, self::MSG_UNAUTHORIZED, 401);
         }
 
         $detail = $this->ticketsService->getTicketDetailWithThread($customerId, $ticketId);
@@ -119,9 +123,9 @@ final readonly class CmsCustomerTicketsApiController
      */
     public function addComment(ServerRequestInterface $request, int $ticketId): ResponseInterface
     {
-        $customerId = $this->sessionManager->getAuthenticatedCustomerId($request, $this->session);
-        if ($customerId === null) {
-            return $this->jsonError($this->responseFactory, self::MSG_UNAUTHORIZED, 401);
+        [$customerId, $denied] = $this->requireAuthorizedCustomer($request, 'edit');
+        if ($denied !== null || $customerId === null) {
+            return $denied ?? $this->jsonError($this->responseFactory, self::MSG_UNAUTHORIZED, 401);
         }
 
         $validated = $this->validationService->validateRequest($request, CmsCustomerTicketReplyDto::class);
@@ -139,5 +143,46 @@ final readonly class CmsCustomerTicketsApiController
         }
 
         return $response;
+    }
+
+    /** @return array{0: ?int, 1: ?ResponseInterface} */
+    private function requireAuthorizedCustomer(ServerRequestInterface $request, ?string $mutation): array
+    {
+        $customerId = $this->sessionManager->getAuthenticatedCustomerId($request, $this->session);
+        if ($customerId === null) {
+            return [null, $this->jsonError($this->responseFactory, self::MSG_UNAUTHORIZED, 401)];
+        }
+        $denied = null;
+        if ($this->customerService !== null) {
+            $cust = $this->customerService->getCustomer($customerId);
+            if ($cust === null || !$cust->canAccessAuthenticatedAccount()) {
+                $denied = $this->jsonError($this->responseFactory, self::MSG_UNAUTHORIZED, 401);
+            } elseif (!$cust->emailVerified) {
+                $denied = $this->jsonError(
+                    $this->responseFactory,
+                    'Verified email is required to access tickets.',
+                    403
+                );
+            }
+        }
+        if ($denied === null && !$this->isTicketCapabilityAllowed($request, $customerId, $mutation)) {
+            $denied = $this->jsonError($this->responseFactory, 'Profile lacks permission to access tickets.', 403);
+        }
+
+        return $denied !== null ? [null, $denied] : [$customerId, null];
+    }
+
+    private function isTicketCapabilityAllowed(
+        ServerRequestInterface $request, int $customerId, ?string $mutation
+    ): bool {
+        if ($this->capabilityGate === null) {
+            return true;
+        }
+
+        return $mutation === null
+            ? ($this->capabilityGate->isViewPermitted($request, $customerId, 'cms_tickets')
+                || $this->capabilityGate->isViewPermitted($request, $customerId, 'tickets'))
+            : ($this->capabilityGate->isRecordMutationPermitted($request, $customerId, $mutation, 'cms_tickets')
+                || $this->capabilityGate->isRecordMutationPermitted($request, $customerId, $mutation, 'tickets'));
     }
 }

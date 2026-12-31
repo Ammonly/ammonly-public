@@ -321,9 +321,10 @@ final readonly class SqlFacetedRelationQueryHelper
         }
         $actorTier = $context->actorTierId > 0 ? AppTier::tryFromTierId($context->actorTierId) : null;
         $relPrefix = TierRegistry::extractTablePrefix($relTable);
-
-        return ($actorTier === null || $actorTier->isControlPlane() || $relPrefix === null)
+        $tierAllowed = ($actorTier === null || $actorTier->isControlPlane() || $relPrefix === null)
             || $relPrefix === $actorTier->prefix();
+
+        return $tierAllowed && SqlTableSchemaHelper::tableExists($this->pdo, $relTable);
     }
 
     private function resolveRelationLabelExpression(FieldMetadata $field): ?string

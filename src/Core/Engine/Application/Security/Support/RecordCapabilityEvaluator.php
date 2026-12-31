@@ -230,10 +230,11 @@ final readonly class RecordCapabilityEvaluator
         if (!$this->isTenantCompanyPermitted($context, $data, $module, $canView)) {
             return false;
         }
-        $hiddenBlocked = $specialAccess !== null
-            && (int) $specialAccess === 0
-            && ($operation !== 'read' || !$canView('hidden_record', $module !== '' ? $module : null));
-        if ($hiddenBlocked) {
+        $status = $specialAccess !== null ? (int) $specialAccess : 1;
+        $isRead = $operation === 'read' || $operation === 'view';
+        $tombstoneOrHiddenBlocked = ($status === 0 && (!$isRead || !$canView('hidden_record', $module ?: null)))
+            || (($status === 2 || $status === 3) && !$isRead);
+        if ($tombstoneOrHiddenBlocked) {
             return false;
         }
 

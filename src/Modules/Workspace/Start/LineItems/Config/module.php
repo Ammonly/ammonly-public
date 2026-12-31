@@ -9,6 +9,7 @@ namespace App\Modules\Workspace\Start\LineItems\Config;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
+    'id' => 1051,
     'name' => 'line_items',
     'label' => 'Line Items Settings',
     'type' => 'crud',
@@ -28,7 +29,10 @@ return [
     'assets' => [
         'disable_engine_create' => true,
         'workload_only'         => true,
-        'also_when_modules'     => ['invoices'],
+        'also_when_modules'     => [
+            'invoices', 'goods_receipts', 'goods_issues', 'internal_receipts',
+            'internal_issues', 'warehouse_returns', 'warehouse_transfers_out', 'warehouse_transfers_in',
+        ],
         'also_when_capability'  => 'sales',
         'shell_scripts'         => [
             '/assets/modules/line-items/line-items-sortable.js',
@@ -38,6 +42,7 @@ return [
             '/assets/modules/line-items/line-items-catalog-apply.js',
             '/assets/modules/line-items/line-items-catalog-modal.js',
             '/assets/modules/line-items/line-items-catalog-suggest.js',
+            '/assets/modules/line-items/line-items-quick-ops.js',
             '/assets/modules/line-items/line-items-items.js',
         ],
     ],

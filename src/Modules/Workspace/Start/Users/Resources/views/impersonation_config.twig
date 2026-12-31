@@ -4,11 +4,11 @@
   @file resources/templates/users/impersonation_config.twig
   @description User impersonation permissions management panel.
 #}
-{% extends 'layouts/admin_main.twig' %}
+{% extends active_shell_template.twig_template|default('layouts/admin_main.twig') %}
 
 {% set pageTitle = 'impersonation_title'|trans('menu')|default('User Impersonation') %}
 
-{% block stylesheets %}
+{% block styles %}
     {{ parent() }}
     <link rel="stylesheet" href="{{ asset('/assets/shared/css/impersonation-config.css') }}">
 {% endblock %}
@@ -67,10 +67,4 @@
 
 <!-- Configured Impersonation Rules List -->
 {% include '@Users/partials/impersonation_configured_list.twig' %}
-{% endblock %}
-
-{% block scripts %}
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/shared/js/impersonation-target-autocomplete.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/impersonation-config.js') }}" defer></script>
 {% endblock %}

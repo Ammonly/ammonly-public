@@ -135,7 +135,8 @@ final class UiPreferencesContract implements ResettableCacheInterface
     public static function resolveTier(?object $request = null, ?object $session = null): string
     {
         unset($session);
-        $prof = defined('AMMONLY_APP_PROFILE') ? strtolower(trim((string) AMMONLY_APP_PROFILE)) : '';
+        $cfgTier = AppTier::tryFromConfiguredProfile();
+        $prof = $cfgTier !== null ? $cfgTier->value : '';
         return self::resolveTierFromAttributes($request) ?? self::resolveTierFromUriAndHost($request)
             ?? (self::isValidTier($prof) ? $prof : null) ?? self::DEFAULT_TIER;
     }
@@ -332,13 +333,17 @@ final class UiPreferencesContract implements ResettableCacheInterface
 
     private static function resolveTierFromAttributes(?object $request): ?string
     {
-        $a = ($request !== null && method_exists($request, 'getAttribute')) ? $request->getAttribute('tier') : null;
-        $attrVal = ($a instanceof AppTier || $a instanceof BackedEnum) ? $a->value : $a;
-        if (is_string($attrVal) && self::isValidTier($attrVal)) {
-            return $attrVal;
+        if ($request === null || !method_exists($request, 'getAttribute')) {
+            return null;
         }
-        $b = ($request !== null && method_exists($request, 'getAttribute'))
-            ? $request->getAttribute('base_path') : null;
+        foreach (['tier', 'request_tier', 'app_tier', 'active_tier'] as $attrKey) {
+            $a = $request->getAttribute($attrKey);
+            $attrVal = ($a instanceof AppTier || $a instanceof BackedEnum) ? $a->value : $a;
+            if (is_string($attrVal) && self::isValidTier($attrVal)) {
+                return $attrVal;
+            }
+        }
+        $b = $request->getAttribute('base_path');
         $cleanBase = is_string($b) ? strtolower(trim($b, '/')) : '';
         return self::isValidTier($cleanBase) ? $cleanBase : null;
     }

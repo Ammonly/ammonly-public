@@ -107,7 +107,7 @@
 
         const compactItems = items.filter((it) => it && typeof it === "object" && Object.keys(it).length > 0);
         if (compactItems.length > 0) {
-            payload.inventory_items = compactItems;
+            payload.items = compactItems;
         }
     }
 

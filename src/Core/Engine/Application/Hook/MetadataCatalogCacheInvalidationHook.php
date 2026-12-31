@@ -12,6 +12,7 @@ use App\Core\Cache\Service\RuntimeCachePurgerService;
 use App\Core\Engine\Domain\Contract\RecordLifecycleHookInterface;
 use App\Core\Engine\Domain\Event\RecordLifecycleHookContext;
 use App\Core\Engine\Infrastructure\Cache\CompiledMetadataFileCleaner;
+use App\Core\RecordView\Application\Service\ModuleViewDefaultsCacheService;
 use App\Core\Tier\Application\Service\TierStoragePathResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
@@ -65,6 +66,7 @@ final readonly class MetadataCatalogCacheInvalidationHook implements RecordLifec
         RuntimeCachePurgerService::purgeTier($root, $tier, false);
         $file = (new TierStoragePathResolver())->getRuntimeCachePath($root) . '/metadata_' . $tier->value . '.php';
         CompiledMetadataFileCleaner::removeFile($file, true, 'MetadataCatalogCacheInvalidationHook');
+        ModuleViewDefaultsCacheService::purgeTier($tier, $root);
     }
 
     public function supportsModule(string $moduleName, string $phase): bool

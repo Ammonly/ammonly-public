@@ -10,7 +10,7 @@ UPDATE `t1_core_module_records`
 SET `is_control_plane_only` = 1,
     `is_panel_managed` = 0
 WHERE `name` IN (
-    'server_instances', 'sso_providers', 'sync_monitor', 'sync_profiles',
+    'server_instances', 'sso_providers', 'sync_profiles',
     'system_api', 'system_debugging', 'system_updates', 'system_record_views', 'system_sharing'
 );
 
@@ -19,7 +19,7 @@ SET `is_control_plane_only` = 0
 WHERE `name` IN (
     'account_lockouts', 'automation_cron', 'automation_queue',
     'logs_api', 'logs_cron', 'mail_queue', 'mail_servers', 'mail_smtp',
-    'user_password_resets', 'workflows'
+    'sync_monitor', 'user_password_resets', 'workflows'
 );
 
 UPDATE `t1_core_module_records`
@@ -51,7 +51,24 @@ WHERE `name` IN (
 UPDATE `t1_core_module_records`
 SET `has_nested_set` = 1,
     `has_tree` = 1
-WHERE `name` IN ('system_menu', 'categories', 'cms_categories');
+WHERE `name` IN ('system_menu', 'categories', 'cms_categories', 'warehouses');
+
+UPDATE `t1_core_module_records`
+SET `has_line_items` = 1,
+    `has_kanban` = 1,
+    `kanban_field_name` = 'document_status',
+    `kanban_config_json` = '{"status_col":"document_status","name_col":"document_number","picklist_id":422}'
+WHERE `name` IN (
+    'goods_receipts', 'goods_issues', 'internal_receipts', 'internal_issues',
+    'warehouse_returns', 'warehouse_transfers_out', 'warehouse_transfers_in'
+);
+
+UPDATE `t1_core_module_records`
+SET `has_line_items` = 1,
+    `has_kanban` = 1,
+    `kanban_field_name` = 'po_status',
+    `kanban_config_json` = '{"status_col":"po_status","name_col":"po_number","picklist_id":423}'
+WHERE `name` = 'purchase_orders';
 
 UPDATE `t1_core_module_records`
 SET `has_email_thread` = 1
@@ -227,6 +244,11 @@ SET `workspace_partial` = 'engine/partials/profiles_manager_board.twig',
         '{"grid_styles":["/assets/modules/profiles/profiles-manager.css"],',
         '"tree_scripts":["/assets/modules/profiles/profiles-manager-renderers.js",',
         '"/assets/modules/profiles/profiles-manager.js"],',
+        '"detail_styles":["/assets/profile/profile-matrix.css","/assets/profile/profile-switch.css"],',
+        '"detail_scripts":["/assets/profile/profile-matrix-renderer.js",',
+        '"/assets/profile/profile-matrix-actions.js",',
+        '"/assets/profile/profile-matrix-filter.js",',
+        '"/assets/profile/profile-matrix.js"],',
         '"create_styles":["/assets/profile/profile-matrix.css","/assets/profile/profile-switch.css"],',
         '"create_scripts":["/assets/profile/profile-matrix-renderer.js",',
         '"/assets/profile/profile-matrix-actions.js",',
@@ -298,7 +320,9 @@ SET `workspace_partial` = 'engine/partials/modules_manager_board.twig',
         '"/assets/engine/module-fields.js",',
         '"/assets/engine/relations/module-relations-filters.js",',
         '"/assets/engine/relations/module-relations-picklists.js",',
-        '"/assets/engine/module-relations.js"]}'
+        '"/assets/engine/module-relations.js",',
+        '"/assets/modules/modules/module-default-views-studio.js"],',
+        '"edit_scripts":["/assets/modules/modules/module-default-views-studio.js"]}'
     )
 WHERE `name` = 'system_modules';
 

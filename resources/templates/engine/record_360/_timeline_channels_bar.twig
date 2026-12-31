@@ -19,9 +19,22 @@
     lbl_all_read: 'string'
 } %}
 {% set read_lbl = unread_cnt > 0 ? lbl_mark_read : lbl_all_read %}
-<div class="d-flex align-items-stretch gap-2">
-    <div class="engine-r360-channels-grid engine-r360-channels-grid--unified flex-grow-1 min-w-0"
+{% set has_note = sup_note or counts.comment|default(0) > 0 %}
+{% set has_mail = sup_mail or counts.email|default(0) > 0 %}
+{% set has_cal = sup_cal or counts.calendar|default(0) > 0 %}
+{% set has_doc = sup_doc or counts.document|default(0) > 0 %}
+{% set has_audit = sup_audit or counts.audit|default(0) > 0 %}
+{% set ch_count = 1
+    + (has_note ? 1 : 0)
+    + (has_mail ? 1 : 0)
+    + (has_cal ? 1 : 0)
+    + (has_doc ? 1 : 0)
+    + (has_audit ? 1 : 0) %}
+<div class="d-flex align-items-stretch gap-2 w-100">
+    <div class="engine-r360-channels-grid engine-r360-channels-grid--unified
+                engine-r360-channels-grid--cols-{{ ch_count }} flex-grow-1 min-w-0"
          data-r360-channels-strip="1"
+         data-r360-channel-count-total="{{ ch_count }}"
          role="toolbar"
          aria-label="{{ 'r360_timeline_title'|trans('app')|default('Unified 360° Timeline')|e('html_attr') }}">
 

@@ -27,8 +27,13 @@
         if (tax) parts.push(`NIP/ID: ${tax}`);
         const addr = [snap.address_line_1, snap.address_line_2].filter(Boolean).join(" ").trim();
         if (addr) parts.push(addr);
-        const country = String(snap.country_code || "").trim();
-        if (country) parts.push(`[${country}]`);
+        const rawCountry = String(snap.country_code || "").trim();
+        if (rawCountry) {
+            const cat = globalThis.AmmonlyCountryCatalog;
+            const iso = cat?.normalizeCode ? (cat.normalizeCode(rawCountry) || rawCountry) : rawCountry;
+            const name = cat?.getDisplayName ? cat.getDisplayName(iso) : "";
+            parts.push(name && name !== iso ? `${name} [${iso}]` : `[${iso}]`);
+        }
         return parts.join(" • ");
     }
 
@@ -45,7 +50,11 @@
         panel.querySelectorAll(".js-cp-snap-field").forEach((inp) => {
             const key = inp.dataset.snapKey;
             if (key && document.activeElement !== inp) {
-                inp.value = String(snap[key] ?? "");
+                const nextVal = String(snap[key] ?? "");
+                inp.value = nextVal;
+                if (inp.tomselect && inp.tomselect.getValue() !== nextVal) {
+                    inp.tomselect.setValue(nextVal, true);
+                }
             }
         });
     }
@@ -179,13 +188,15 @@
         }
 
         panel.querySelectorAll(".js-cp-snap-field").forEach((inp) => {
-            inp.addEventListener("input", () => {
+            const syncField = () => {
                 const key = inp.dataset.snapKey;
                 if (!key) return;
                 const val = key === "country_code" ? inp.value.toUpperCase().trim() : inp.value;
                 writeSnapPatch(widget, role, { [key]: val });
                 if (key === "name" && searchInp) searchInp.value = val;
-            });
+            };
+            inp.addEventListener("input", syncField);
+            inp.addEventListener("change", syncField);
         });
     }
 

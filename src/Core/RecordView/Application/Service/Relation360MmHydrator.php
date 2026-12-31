@@ -12,6 +12,7 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\RecordView\Application\Service\Support\Relation360BatchExistenceProber;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 
@@ -28,7 +29,11 @@ final readonly class Relation360MmHydrator
         'cost_invoices' => 'cost_invoice_id', 'invoice_payments' => 'payment_id', 'contracts' => 'contract_id',
         'projects' => 'project_id', 'project_stages' => 'stage_id', 'project_tasks' => 'task_id',
         'tickets' => 'ticket_id', 'campaigns' => 'campaign_id', 'products' => 'product_id',
-        'services' => 'service_id', 'documents' => 'document_id', 'emails' => 'email_id',
+        'services' => 'service_id', 'digitals' => 'digital_id', 'documents' => 'document_id', 'emails' => 'email_id',
+        'warehouses' => 'warehouse_id', 'goods_receipts' => 'goods_receipt_id', 'goods_issues' => 'goods_issue_id',
+        'internal_receipts' => 'internal_receipt_id', 'internal_issues' => 'internal_issue_id',
+        'warehouse_returns' => 'warehouse_return_id', 'warehouse_transfers_out' => 'transfer_out_id',
+        'warehouse_transfers_in' => 'transfer_in_id', 'purchase_orders' => 'purchase_order_id',
     ];
 
     public function __construct(
@@ -58,20 +63,31 @@ final readonly class Relation360MmHydrator
         $prefix = $env['prefix'];
         $srcId = $sourceScope['module_id'];
 
+        $specs = [];
+        $probes = [];
         foreach ($this->catalog->loadMmDefinitions($pdo, $prefix, $srcId) as $mmDef) {
             foreach ($this->resolveAllowedTargetRows($pdo, $prefix, $mmDef, $onlyTargetModules) as $targetRow) {
-                $hydrated = $this->hydrateSingleMmRelation(
-                    $env,
-                    $sourceScope,
-                    $mmDef + ['_target_row' => $targetRow],
-                    $context,
-                    $guard
+                $tMod = (string) ($targetRow['name'] ?? '');
+                if (isset($seenTargets[$tMod . ':mm'])) {
+                    continue;
+                }
+                $spec = $this->prepareSingleMmRelationSpec(
+                    $env, $sourceScope, $mmDef + ['_target_row' => $targetRow], $context, $guard
                 );
-                if ($hydrated !== null && !isset($seenTargets[$hydrated['target_module'] . ':mm'])) {
-                    $seenTargets[$hydrated['target_module'] . ':mm'] = true;
-                    $relations[] = $hydrated;
+                if ($spec !== null) {
+                    $seenTargets[$tMod . ':mm'] = true;
+                    $idx = count($specs);
+                    $specs[$idx] = $spec;
+                    $probes[$idx] = $spec['probe'];
                 }
             }
+        }
+        $nonEmpty = Relation360BatchExistenceProber::probeNonEmptyIndices($pdo, $this->catalog, $probes);
+        foreach ($specs as $idx => $spec) {
+            $rows = ($nonEmpty[$idx] ?? true) ? $this->catalog->safeFetch($pdo, $spec['sql'], $spec['params']) : [];
+            $relations[] = $this->projector->packageHydratedRelation(
+                $spec['meta'], $spec['target_mod'], $spec['fk_guess'], 'M:M', $rows, $context, $guard
+            );
         }
 
         return $relations;
@@ -112,7 +128,7 @@ final readonly class Relation360MmHydrator
      * @param array<string, mixed>                                                  $mmDef
      * @return array<string, mixed>|null
      */
-    private function hydrateSingleMmRelation(
+    private function prepareSingleMmRelationSpec(
         array $env,
         array $sourceScope,
         array $mmDef,
@@ -144,16 +160,16 @@ final readonly class Relation360MmHydrator
         }
 
         $qLim = max(10, min(2000, (int) ($sourceScope['query_limit'] ?? 100)));
-        [$joinCond, $where, $pivotParams] = $pivotJoin;
+        [$joinCond, $where, $pivotParams, $pivotProbeWhere] = $pivotJoin;
         $params = array_merge($pivotParams, $hdFragment[1]);
         $sel = $this->projector->buildSafeSelectColumns($targetCols, 't.', $pdo, $targetTable);
         if (in_array('special_access', $targetCols, true)) {
             $where .= ' AND t.`special_access` = 1';
         }
         $where .= $hdFragment[0];
+        $qPivot = SqlIdentifierValidator::quote($pivotTable);
         $sql = "SELECT {$sel} FROM " . SqlIdentifierValidator::quote($targetTable) . ' t '
-            . 'INNER JOIN ' . SqlIdentifierValidator::quote($pivotTable) . " p ON ({$joinCond}) "
-            . "WHERE {$where} ORDER BY t.`id` DESC LIMIT {$qLim}";
+            . "INNER JOIN {$qPivot} p ON ({$joinCond}) WHERE {$where} ORDER BY t.`id` DESC LIMIT {$qLim}";
         $meta = array_merge($mmDef, [
             'target_module_label' => $targetRow['label'] ?? '',
             'target_route_url'    => $targetRow['route_url'] ?? '',
@@ -164,18 +180,17 @@ final readonly class Relation360MmHydrator
             '_max_items'          => $qLim,
         ]);
 
-        return $this->projector->packageHydratedRelation(
-            $meta,
-            $targetMod,
-            self::ENTITY_FK_GUESS[$sourceModule] ?? '',
-            'M:M',
-            $this->catalog->safeFetch($pdo, $sql, $params),
-            $context,
-            $guard
-        );
+        return [
+            'meta'       => $meta,
+            'target_mod' => $targetMod,
+            'fk_guess'   => self::ENTITY_FK_GUESS[$sourceModule] ?? '',
+            'sql'        => $sql,
+            'params'     => $params,
+            'probe'      => ['sql_from_where' => "{$qPivot} p WHERE {$pivotProbeWhere}", 'params' => $pivotParams],
+        ];
     }
 
-    /** @param list<string> $pivotCols @return array{0: string, 1: string, 2: array<string, mixed>}|null */
+    /** @param list<string> $pivotCols @return array{0: string, 1: string, 2: array<string, mixed>, 3: string}|null */
     private function buildMmPivotJoinSpec(
         string $sourceModule,
         string $targetMod,
@@ -187,10 +202,12 @@ final readonly class Relation360MmHydrator
             $joinCond = '(p.`source_module` = :smod1 AND p.`source_id` = :sid AND p.`target_module` = :tmod1 '
                 . 'AND p.`target_id` = t.`id`) OR (p.`target_module` = :smod2 AND p.`target_id` = :sid2 '
                 . 'AND p.`source_module` = :tmod2 AND p.`source_id` = t.`id`)';
+            $probeWhere = '(p.`source_module` = :smod1 AND p.`source_id` = :sid AND p.`target_module` = :tmod1) '
+                . 'OR (p.`target_module` = :smod2 AND p.`target_id` = :sid2 AND p.`source_module` = :tmod2)';
             return [$joinCond, '1 = 1', [
                 ':sid' => $recordId, ':smod1' => $sourceModule, ':tmod1' => $targetMod,
                 ':smod2' => $sourceModule, ':sid2' => $recordId, ':tmod2' => $targetMod,
-            ]];
+            ], $probeWhere];
         }
         [$srcPivotCol, $tgtPivotCol] = $this->resolveMmColumns($sourceModule, $targetMod, $pivotCols);
         if ($srcPivotCol === null || $tgtPivotCol === null) {
@@ -204,7 +221,7 @@ final readonly class Relation360MmHydrator
             $where .= ' AND p.`entity_module` = :emod';
         }
 
-        return [$joinCond, $where, $params];
+        return [$joinCond, $where, $params, $where];
     }
 
     /** @param list<string> $pivotCols @return array{0: string|null, 1: string|null} */

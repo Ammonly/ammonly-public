@@ -127,7 +127,8 @@ final readonly class SqlDuplicateFingerprintRepository
      *     token_hashes: list<string>,
      *     normalized_value: string,
      *     exclude_id: int,
-     *     title_col: ?string
+     *     title_col: ?string,
+     *     company_id?: ?int
      * } $query
      * @return list<array<string, mixed>>
      */
@@ -167,8 +168,14 @@ final readonly class SqlDuplicateFingerprintRepository
         $safeTable = SqlIdentifierValidator::quote($table);
         $selectSql = $this->buildSelectColumnList($table, $safeTable, $cols, $fieldKey, $query['title_col']);
         $saClause = isset($cols['special_access']) ? ' AND `special_access` = 1' : '';
+        $companyClause = '';
+        $scopedCompanyId = isset($query['company_id']) && is_int($query['company_id']) ? $query['company_id'] : 0;
+        if ($scopedCompanyId > 0 && isset($cols['company_id'])) {
+            $companyClause = ' AND `company_id` = :scoped_cid';
+            $params[':scoped_cid'] = $scopedCompanyId;
+        }
         $sql = "SELECT {$selectSql} FROM {$safeTable} "
-            . 'WHERE `id` != :self_id' . $saClause . ' AND (' . implode(' OR ', $orClauses) . ') '
+            . 'WHERE `id` != :self_id' . $saClause . $companyClause . ' AND (' . implode(' OR ', $orClauses) . ') '
             . 'ORDER BY `id` ASC LIMIT 5' . $lockClause;
 
         $rows = [];

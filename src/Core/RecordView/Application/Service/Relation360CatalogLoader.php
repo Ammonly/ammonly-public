@@ -47,6 +47,50 @@ final class Relation360CatalogLoader implements ResettableCacheInterface
         self::$rel1mRows = null;
     }
 
+    /**
+     * Extracts decoded `view_defaults_json` entries from an already-loaded active module catalog cache
+     * so `ModuleViewDefaultsCacheService` executes 0 extra SQL SELECTs when 360° catalog rows are warm.
+     *
+     * @return array<string, array<string, mixed>>|null
+     */
+    public static function tryExtractCachedViewDefaultsMap(PDO $pdo, string $prefix): ?array
+    {
+        $rows = self::$moduleRows !== null ? ((self::$moduleRows[$pdo] ?? [])[$prefix] ?? null) : null;
+        if (!is_array($rows)) {
+            return null;
+        }
+        $out = [];
+        foreach ($rows as $row) {
+            if (!array_key_exists('view_defaults_json', $row)) {
+                return null;
+            }
+            self::appendDecodedRowDefaults($out, $row);
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param array<string, array<string, mixed>> $out
+     * @param array<string, mixed> $row
+     */
+    private static function appendDecodedRowDefaults(array &$out, array $row): void
+    {
+        $raw = $row['view_defaults_json'] ?? null;
+        $decoded = is_string($raw) && trim($raw) !== '' ? json_decode($raw, true) : null;
+        if (!is_array($decoded) || $decoded === []) {
+            return;
+        }
+        /** @var array<string, mixed> $typedDecoded */
+        $typedDecoded = $decoded;
+        foreach (['name', 'system_key'] as $col) {
+            $key = strtolower(trim((string) ($row[$col] ?? '')));
+            if ($key !== '') {
+                $out[$key] = $typedDecoded;
+            }
+        }
+    }
+
     /** @return array<string, mixed>|null */
     public function findActiveModuleRow(PDO $pdo, string $prefix, string $moduleName): ?array
     {

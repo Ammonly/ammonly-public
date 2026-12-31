@@ -26,11 +26,34 @@ use Yiisoft\Session\SessionInterface;
  */
 final readonly class WebmailMfaAccessGuard
 {
+    private const array IMPERSONATION_BLOCKED_HTMX_SUFFIXES = [
+        '/htmx/mail/login',
+        '/htmx/mail/oauth2/authorize',
+        '/htmx/mail/oauth2/callback',
+        '/htmx/mail/settings/save',
+        '/htmx/mail/settings/password',
+        '/htmx/mail/settings/sieve-save',
+        '/htmx/mail/account/unassign',
+    ];
+
     public function __construct(
         private ?SessionInterface $session = null,
         private ?ReAuthenticationServiceInterface $reAuthService = null,
         private ?PermissionGuard $permissionGuard = null,
     ) {
+    }
+
+    /**
+     * Asserts that the active session is not an admin impersonation session.
+     *
+     * @throws WebmailAuthException
+     */
+    public function assertNotImpersonated(?SessionInterface $session = null): void
+    {
+        $activeSession = $session ?? $this->session;
+        if ($activeSession !== null && $this->isImpersonatedSession($activeSession)) {
+            throw new WebmailAuthException('Webmail security operation is forbidden during user impersonation.');
+        }
     }
 
     /**
@@ -157,6 +180,65 @@ final readonly class WebmailMfaAccessGuard
         }
 
         return $response;
+    }
+
+    /**
+     * Central HTMX request gate enforcing impersonation blocks and MFA unlock across query/body mailbox IDs.
+     */
+    public function guardHtmxRequest(
+        \Psr\Http\Message\ServerRequestInterface $request,
+        int $userId,
+        \App\Modules\Workspace\Desk\Emails\Application\Service\WebmailAuthService $authService,
+        \Psr\Http\Message\ResponseFactoryInterface $responseFactory,
+    ): ?\Psr\Http\Message\ResponseInterface {
+        $path = $request->getUri()->getPath();
+        if (str_ends_with($path, '/htmx/mail/mfa-unlock')) {
+            return null;
+        }
+        if (
+            $this->session !== null
+            && $this->isImpersonatedSession($this->session)
+            && $this->isImpersonationBlockedPath($path)
+        ) {
+            return $responseFactory->createResponse(403);
+        }
+
+        $denied = null;
+        foreach ($this->extractCandidateMailboxIds($request) as $mailboxId) {
+            $denied = $this->guardMailboxHttpRequest($request, $mailboxId, $userId, $authService, $responseFactory);
+            if ($denied !== null) {
+                break;
+            }
+        }
+
+        return $denied;
+    }
+
+    private function isImpersonationBlockedPath(string $path): bool
+    {
+        foreach (self::IMPERSONATION_BLOCKED_HTMX_SUFFIXES as $suffix) {
+            if (str_ends_with($path, $suffix)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @return list<int> */
+    private function extractCandidateMailboxIds(\Psr\Http\Message\ServerRequestInterface $request): array
+    {
+        $query = $request->getQueryParams();
+        $parsed = $request->getParsedBody();
+        $body = is_array($parsed) ? $parsed : [];
+        $candidates = [
+            (int) ($query['mailbox_id'] ?? 0),
+            (int) ($query['target_mailbox_id'] ?? 0),
+            (int) ($body['mailbox_id'] ?? 0),
+            (int) ($body['target_mailbox_id'] ?? 0),
+        ];
+
+        return array_values(array_unique(array_filter($candidates, static fn(int $id): bool => $id > 0)));
     }
 
     private function isImpersonatedSession(SessionInterface $session): bool

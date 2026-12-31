@@ -189,11 +189,12 @@ final readonly class CmsCheckoutFinancialSettlementService
             $ewalletUsed = $this->ewallet->debitAvailableBalance($userId, $totalGross, $orderId);
         }
         $minOrderGross = $this->configService->loyaltyMinOrderGross();
+        $eligibleGross = max(0.0, round($totalGross - $ewalletUsed, 2));
         $isLoyaltyOk = $this->configService->loyaltyEnabled() && $userId !== null && $userId > 0;
-        if ($isLoyaltyOk && $totalGross >= $minOrderGross) {
+        if ($isLoyaltyOk && $eligibleGross > 0.0 && $eligibleGross >= $minOrderGross) {
             $divisor = max(0.01, $this->configService->loyaltyPointsDivisor());
-            $pts = (int) floor($totalGross / $divisor);
-            $cashback = round($totalGross * $this->configService->loyaltyCashbackRate(), 2);
+            $pts = (int) floor($eligibleGross / $divisor);
+            $cashback = round($eligibleGross * $this->configService->loyaltyCashbackRate(), 2);
             $escrowDays = $this->configService->ewalletEscrowDays();
             $this->ewallet->creditReward($userId, $cashback, $pts, 'loyalty_reward', $orderId, $escrowDays);
         }

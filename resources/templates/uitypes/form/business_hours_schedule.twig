@@ -4,7 +4,8 @@
   @file resources/templates/uitypes/form/business_hours_schedule.twig
   @description UIType 6014: Business Hours & SLA Schedule selector with Mon-Sun visual matrix and holiday calendar.
 #}
-{% set raw_val = record[field.fieldKey]|default(field.defaultValue)|default('business_8_16') %}
+{% set raw_val = (record[field.fieldKey]|default(field.defaultValue)|default('business_8_16'))
+    |ui_scalar('business_8_16') %}
 {% set presets = {
     'business_8_16': 'Mon–Fri 08:00–16:00 (Business Hours + PL Holidays)',
     'business_8_18': 'Mon–Fri 08:00–18:00 (Extended Business Hours + PL Holidays)',

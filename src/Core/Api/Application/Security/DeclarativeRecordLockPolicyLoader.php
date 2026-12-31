@@ -17,6 +17,7 @@ use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Modules\Workspace\Logistics\Warehouses\Domain\Enum\WarehouseDocumentModule;
 use PDO;
 
 /**
@@ -92,7 +93,7 @@ final class DeclarativeRecordLockPolicyLoader implements ResettableCacheInterfac
                 if ($f->picklistId !== null && $f->picklistId > 0 && $f->fieldKey !== 'special_access') {
                     $meta['picklist_fields'][$f->fieldKey] = [
                         'picklist_id' => $f->picklistId,
-                        'picklist_name' => $f->fieldKey,
+                        'picklist_name' => self::resolveCanonicalPicklistName($moduleName, $f->fieldKey),
                     ];
                 }
             }
@@ -155,7 +156,9 @@ final class DeclarativeRecordLockPolicyLoader implements ResettableCacheInterfac
             if ($col === '' || $col === 'special_access' || isset($meta['picklist_fields'][$col])) {
                 continue;
             }
-            $candidate = $col === 'status' ? rtrim($moduleName, 's') . '_status' : $col;
+            $candidate = $col === 'status'
+                ? rtrim($moduleName, 's') . '_status'
+                : self::resolveCanonicalPicklistName($moduleName, $col);
             if (isset($picklists[$candidate]) || isset($aliases[$candidate])) {
                 $meta['picklist_fields'][(string) $rawCol] = ['picklist_id' => 0, 'picklist_name' => $candidate];
             }
@@ -165,16 +168,18 @@ final class DeclarativeRecordLockPolicyLoader implements ResettableCacheInterfac
     /** @return array<string, OptionLockPolicy> */
     private function loadPicklistPolicies(int $picklistId, string $picklistName): array
     {
-        $defaults = self::loadBootstrapPolicies($picklistName);
         if ($this->repository === null || $picklistId <= 0 || !$this->repository->isRealDriver()) {
-            return $defaults;
+            return self::loadBootstrapPolicies($picklistName);
         }
         $cacheKey = $this->sourceCacheId . ':' . $this->tablePrefix . ':pk:' . $picklistId;
         $cached = BoundedLruMap::get(self::$optionPolicyCache, $cacheKey);
         if (is_array($cached)) {
             return $cached;
         }
-        foreach ($this->repository->fetchPicklistPolicyRows($this->tablePrefix, $picklistId) as $row) {
+        $rows = $this->repository->fetchPicklistPolicyRows($this->tablePrefix, $picklistId);
+        $dbPkName = isset($rows[0]['picklist_name']) ? trim((string) $rows[0]['picklist_name']) : '';
+        $defaults = self::loadBootstrapPolicies($dbPkName !== '' ? $dbPkName : $picklistName);
+        foreach ($rows as $row) {
             $valKey = strtolower(trim((string) ($row['value'] ?? '')));
             if ($valKey !== '') {
                 $defaults[$valKey] = self::hydrateDbPolicyRow($row, $defaults[$valKey] ?? null);
@@ -183,6 +188,16 @@ final class DeclarativeRecordLockPolicyLoader implements ResettableCacheInterfac
         BoundedLruMap::put(self::$optionPolicyCache, $cacheKey, $defaults, self::MAX_CACHE_ENTRIES, self::class);
 
         return $defaults;
+    }
+
+    private static function resolveCanonicalPicklistName(string $moduleName, string $fieldKey): string
+    {
+        $cleanKey = strtolower(trim($fieldKey));
+        if ($cleanKey === 'document_status' && WarehouseDocumentModule::isQuantitativeDocument($moduleName)) {
+            return 'warehouse_document_status';
+        }
+
+        return $cleanKey;
     }
 
     /**

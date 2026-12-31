@@ -239,7 +239,15 @@
             meta.city || meta.town || meta.village || meta.municipality
             || meta.hamlet || meta.suburb || meta.city_district || ""
         ).trim();
-        return { street, buildingNumber, postalCode, city, country: String(meta.country || "").trim() };
+        const rawCountry = String(meta.country_code || meta.country || "").trim();
+        const normCountry = globalThis.AmmonlyCountryCatalog?.normalizeCode?.(rawCountry) || "";
+        return {
+            street,
+            buildingNumber,
+            postalCode,
+            city,
+            country: normCountry || (/^[A-Za-z]{2}$/.test(rawCountry) ? rawCountry.toUpperCase() : rawCountry),
+        };
     }
 
     function fillFallbackStreetAndPostal(res, rawAddress, parts) {
@@ -267,7 +275,7 @@
         const isCountryPart = parts.length > 1 && lastPart !== res.city
             && lastPart !== res.postalCode && !/\d/.test(lastPart);
         if (res.country === "" && isCountryPart) {
-            res.country = lastPart;
+            res.country = globalThis.AmmonlyCountryCatalog?.normalizeCode?.(lastPart) || lastPart;
         }
     }
 
@@ -288,11 +296,19 @@
     }
 
     function setFormFieldIfNonEmpty(form, fieldName, value) {
-        const input = form.querySelector(`input[name="${fieldName}"]`);
-        if (input && value !== "") {
-            input.value = value;
-            triggerEvent(input, "change");
+        const el = form.querySelector(`input[name="${fieldName}"], select[name="${fieldName}"]`);
+        if (!el || value === "") {
+            return;
         }
+        const nextVal = el.tagName === "SELECT"
+            ? (globalThis.AmmonlyCountryCatalog?.normalizeCode?.(value) || value.toUpperCase())
+            : value;
+        if (el.tomselect && typeof el.tomselect.setValue === "function") {
+            el.tomselect.setValue(nextVal, true);
+        } else {
+            el.value = nextVal;
+        }
+        triggerEvent(el, "change");
     }
 
     /**

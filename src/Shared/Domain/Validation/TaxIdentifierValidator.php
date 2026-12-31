@@ -8,6 +8,8 @@ namespace App\Shared\Domain\Validation;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Shared\Domain\Country\IsoCountryCatalog;
+
 /**
  * Multi-country Tax & VAT Identifier validator (`#327`).
  *
@@ -26,7 +28,10 @@ final readonly class TaxIdentifierValidator
 
     public static function isPolishCountryContext(?string $countryCode): bool
     {
-        return in_array(strtoupper(trim((string) $countryCode)), self::POLISH_COUNTRY_ALIASES, true);
+        $raw = strtoupper(trim((string) $countryCode));
+
+        return in_array($raw, self::POLISH_COUNTRY_ALIASES, true)
+            || ($raw !== '' && IsoCountryCatalog::normalizeToCode($raw) === 'PL');
     }
 
     /**

@@ -120,9 +120,9 @@
         onChanged();
     }
 
-    async function postCardConfig(url, bodyObj) {
+    async function postCardConfig(url, bodyObj, method = "POST") {
         const res = await globalThis.AmmonlyApiClient.raw(prefixPath(url), {
-            method: "POST",
+            method,
             credentials: "same-origin",
             headers: {
                 "Content-Type": "application/json",
@@ -154,6 +154,11 @@
     }
 
     function bindModalSaveAndReset(modalEl, moduleName, filterId, modalInstance, initialLetterField) {
+        const isModDef = modalEl.dataset?.configScope === "module_default";
+        const modTier = modalEl.dataset?.tier || "panel";
+        const modDefUrl = `/api/v1/system/modules/${encodeURIComponent(modTier)}/`
+            + `${encodeURIComponent(moduleName)}/view-defaults`;
+
         modalEl.querySelector(".btn-modal-save-cards")?.addEventListener("click", async () => {
             const draft = collectDraftCardConfig(modalEl);
             if (draft.title_fields.length === 0) {
@@ -161,13 +166,13 @@
                 return;
             }
             try {
-                const data = await postCardConfig(
-                    `/api/v1/engine/${moduleName}/filters/${filterId}/cards`,
-                    draft
-                );
+                const data = isModDef
+                    ? await postCardConfig(modDefUrl, { scope: "cards", preferences: draft }, "PUT")
+                    : await postCardConfig(`/api/v1/engine/${moduleName}/filters/${filterId}/cards`, draft);
                 modalInstance.hide();
                 showToast("success", __t("Business card layout saved."));
-                applyUpdatedCardState(moduleName, data, initialLetterField, draft.letter_field);
+                if (isModDef) globalThis.location.reload();
+                else applyUpdatedCardState(moduleName, data, initialLetterField, draft.letter_field);
             } catch (err) {
                 showToast("danger", err.message || __t("Failed to save card configuration."));
             }
@@ -175,13 +180,13 @@
 
         modalEl.querySelector(".btn-modal-reset-cards")?.addEventListener("click", async () => {
             try {
-                const data = await postCardConfig(
-                    `/api/v1/engine/${moduleName}/filters/${filterId}/cards/reset`,
-                    null
-                );
+                const data = isModDef
+                    ? await postCardConfig(modDefUrl, { scope: "cards", reset_scope: true }, "PUT")
+                    : await postCardConfig(`/api/v1/engine/${moduleName}/filters/${filterId}/cards/reset`, null);
                 modalInstance.hide();
                 showToast("info", __t("Default card layout restored."));
-                applyUpdatedCardState(moduleName, data, initialLetterField, initialLetterField);
+                if (isModDef) globalThis.location.reload();
+                else applyUpdatedCardState(moduleName, data, initialLetterField, initialLetterField);
             } catch (err) {
                 showToast("danger", err.message || __t("Failed to reset card configuration."));
             }
@@ -245,7 +250,7 @@
         onChanged();
     }
 
-    async function openCardsConfigModal(moduleName, filterId) {
+    async function openCardsConfigModal(moduleName, filterId, opts = {}) {
         if (filterId === null || filterId === undefined || Number.isNaN(filterId) || filterId < 0) {
             return;
         }
@@ -255,11 +260,14 @@
             document.body.appendChild(container);
         }
         try {
+            const isModDef = opts?.scope === "module_default";
+            const qs = isModDef ? "?scope=module_default" : "";
+            const headers = { "Accept": "text/html" };
+            if (isModDef && opts.tier) headers["X-Ammonly-Tier"] = String(opts.tier);
+            const reqOpt = { credentials: "same-origin", headers };
             const res = await globalThis.AmmonlyApiClient.raw(
-                prefixPath(`/api/v1/engine/${moduleName}/filters/${filterId}/cards-modal`), {
-                credentials: "same-origin",
-                headers: { "Accept": "text/html" },
-            });
+                prefixPath(`/api/v1/engine/${moduleName}/filters/${filterId}/cards-modal${qs}`), reqOpt
+            );
             if (!res.ok) {
                 throw new Error(`HTTP ${res.status}`);
             }

@@ -98,6 +98,14 @@ final readonly class SqlWorkflowNewsletterDispatchRepository
         [$qNwl, $qCnt, $qCmp] = $tables;
         $safeLimit = max(1, min(2000, $limit));
 
+        $cmpRaw = $this->crmPrefix . 'mod_campaigns_records';
+        $cmpCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $cmpRaw);
+        $consentClauses = ["cmp.`campaign_category` = 'newsletter'"];
+        foreach (['processing_purpose', 'consent_text'] as $cCol) {
+            if (isset($cmpCols[$cCol])) {
+                $consentClauses[] = "(cmp.`{$cCol}` IS NOT NULL AND TRIM(cmp.`{$cCol}`) != '')";
+            }
+        }
         $where = [
             'nwl.`special_access` = 1',
             "nwl.`form_type` = 'newsletter'",
@@ -107,7 +115,7 @@ final readonly class SqlWorkflowNewsletterDispatchRepository
             'cnt.`special_access` = 1',
             "cnt.`email` IS NOT NULL AND cnt.`email` != ''",
             'cmp.`special_access` = 1',
-            "cmp.`campaign_category` = 'newsletter'",
+            '(' . implode(' OR ', $consentClauses) . ')',
         ];
         $params = [];
         if ($campaignId !== null && $campaignId > 0) {

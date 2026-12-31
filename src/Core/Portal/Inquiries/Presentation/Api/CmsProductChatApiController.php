@@ -68,24 +68,18 @@ final readonly class CmsProductChatApiController
     public function submitContact(ServerRequestInterface $request): ResponseInterface
     {
         $valResult = $this->validationService->validateRequest($request, CmsContactInquiryDto::class);
+        $error = null;
         if (!$valResult->isValid || !$valResult->dto instanceof CmsContactInquiryDto) {
-            return $this->jsonError(
-                $this->responseFactory,
-                $valResult->getFirstError() ?? 'Invalid contact inquiry data.',
-                422
-            );
+            $error = $valResult->getFirstError() ?? 'Invalid contact inquiry data.';
+        } elseif ($valResult->dto->isHoneypotTriggered()) {
+            $error = self::HONEYPOT_MSG;
+        } elseif (!$valResult->dto->privacyAccepted) {
+            $error = 'You must accept the Privacy Policy to submit an inquiry.';
         }
 
-        $dto = $valResult->dto;
-        if (!$dto->privacyAccepted) {
-            return $this->jsonError(
-                $this->responseFactory,
-                'You must accept the Privacy Policy to submit an inquiry.',
-                422
-            );
-        }
-
-        return $this->executeContactSubmission($dto, $request);
+        return $error !== null
+            ? $this->jsonError($this->responseFactory, $error, 422)
+            : $this->executeContactSubmission($valResult->dto, $request);
     }
 
     /**
@@ -134,14 +128,11 @@ final readonly class CmsProductChatApiController
      */
     public function sendMessage(ServerRequestInterface $request, int $productId = 0): ResponseInterface
     {
-        if ($this->isOnDemandMode() || !$this->isLiveChatEnabled()) {
-            $denyMsg = $this->isOnDemandMode()
-                ? 'Direct anonymous thread mutation is disabled on On-Demand tiers.'
-                : self::LIVE_CHAT_DISABLED_MSG;
-
-            return $this->jsonError($this->responseFactory, $denyMsg, 403);
-        }
         $resolvedId = (int) ($request->getAttribute('id') ?? $productId);
+        $guardErr = $this->guardLiveChatThreadAccess($request, $resolvedId, 'mutation');
+        if ($guardErr !== null) {
+            return $guardErr;
+        }
         $valResult = $this->validationService->validateRequest($request, CmsChatSendMessageDto::class);
         if (!$valResult->isValid || !$valResult->dto instanceof CmsChatSendMessageDto) {
             return $this->jsonError(
@@ -184,14 +175,11 @@ final readonly class CmsProductChatApiController
      */
     public function getMessages(ServerRequestInterface $request, int $productId = 0): ResponseInterface
     {
-        if ($this->isOnDemandMode() || !$this->isLiveChatEnabled()) {
-            $denyMsg = $this->isOnDemandMode()
-                ? 'Direct anonymous thread read is disabled on On-Demand tiers.'
-                : self::LIVE_CHAT_DISABLED_MSG;
-
-            return $this->jsonError($this->responseFactory, $denyMsg, 403);
-        }
         $resolvedId = (int) ($request->getAttribute('id') ?? $productId);
+        $guardErr = $this->guardLiveChatThreadAccess($request, $resolvedId, 'read');
+        if ($guardErr !== null) {
+            return $guardErr;
+        }
         $params = $request->getQueryParams();
         $token = trim($request->getHeaderLine('X-Chat-Thread-Token'));
         if (isset($params['token']) || isset($params['thread_token']) || $token === '') {
@@ -211,6 +199,23 @@ final readonly class CmsProductChatApiController
                 'messages'       => $thread['messages'],
             ], 200)
             : $this->jsonError($this->responseFactory, 'Conversation thread does not exist.', 404);
+    }
+
+    private function guardLiveChatThreadAccess(
+        ServerRequestInterface $request, int $resolvedId, string $op
+    ): ?ResponseInterface {
+        if ($this->isOnDemandMode() || !$this->isLiveChatEnabled()) {
+            $denyMsg = $this->isOnDemandMode()
+                ? "Direct anonymous thread {$op} is disabled on On-Demand tiers."
+                : self::LIVE_CHAT_DISABLED_MSG;
+
+            return $this->jsonError($this->responseFactory, $denyMsg, 403);
+        }
+        if ($resolvedId > 0 && !$this->isProductAccessible($request, $resolvedId)) {
+            return $this->jsonError($this->responseFactory, self::PRODUCT_UNAVAILABLE_MSG, 404);
+        }
+
+        return null;
     }
 
     /**

@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Infrastructure\Repository\SqlConversionMappingRepository;
 use PDO;
 
@@ -21,6 +22,7 @@ final readonly class SalesConversionPayloadBuilder
         private ?DataMappingApplicationService $dataMappingService = null,
         private ?PDO $pdo = null,
         private ?string $tablePrefix = null,
+        private ?MetadataRepositoryInterface $metadataRepo = null,
     ) {
     }
 
@@ -212,6 +214,15 @@ final readonly class SalesConversionPayloadBuilder
         if ($srcMod === 'tickets' && !isset($data['source_ticket_id'])) {
             $data['source_ticket_id'] = $sourceId;
         }
+        $rules = is_array($spec['mappingRules'] ?? null) ? $spec['mappingRules'] : [];
+        $polyTargetField = $rules['polymorphic_target_link_field'] ?? null;
+        if (is_string($polyTargetField) && $polyTargetField !== '' && $srcMod !== '' && $sourceId > 0) {
+            $data[$polyTargetField] = "{$srcMod}:{$sourceId}";
+        }
+        $todayField = $rules['default_today_date_field'] ?? null;
+        if (is_string($todayField) && $todayField !== '' && empty($data[$todayField])) {
+            $data[$todayField] = date('Y-m-d');
+        }
 
         return $data;
     }
@@ -240,13 +251,21 @@ final readonly class SalesConversionPayloadBuilder
         int $sourceModuleId,
         int $targetModuleId
     ): array {
-        $data = is_array($spec['defaultTargetValues'] ?? null) ? $spec['defaultTargetValues'] : [];
+        $effectiveSrcId = $sourceModuleId > 0 ? $sourceModuleId : (int) ($spec['sourceModuleId'] ?? 0);
+        $effectiveDstId = $targetModuleId > 0 ? $targetModuleId : (int) ($spec['targetModuleId'] ?? 0);
+        $autoCopyEnabled = ($spec['mappingRules']['auto_copy_matching_fields'] ?? true) !== false;
+        $autoCopied = $autoCopyEnabled
+            ? ConversionFieldAutoCopyHelper::copyMatchingFields(
+                $sourceRecord,
+                ConversionFieldAutoCopyHelper::resolveTargetFieldKeys($this->metadataRepo, $effectiveDstId)
+            )
+            : [];
+        $defaults = is_array($spec['defaultTargetValues'] ?? null) ? $spec['defaultTargetValues'] : [];
+        $data = array_merge($autoCopied, $defaults);
         $rules = is_array($spec['mappingRules']['fields'] ?? null) ? $spec['mappingRules']['fields'] : [];
         $this->applyFieldRules($data, $rules, $sourceRecord);
 
         $loadedFromDb = !empty($spec['loadedFromDb']);
-        $effectiveSrcId = $sourceModuleId > 0 ? $sourceModuleId : (int) ($spec['sourceModuleId'] ?? 0);
-        $effectiveDstId = $targetModuleId > 0 ? $targetModuleId : (int) ($spec['targetModuleId'] ?? 0);
         if (!$loadedFromDb && $this->dataMappingService !== null && $effectiveSrcId > 0 && $effectiveDstId > 0) {
             $overrideMapped = $this->dataMappingService->mapRecordData($effectiveSrcId, $effectiveDstId, $sourceRecord);
             if ($overrideMapped !== []) {

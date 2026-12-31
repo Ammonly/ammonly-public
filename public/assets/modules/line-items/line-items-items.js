@@ -78,6 +78,52 @@
         }
     }
 
+    function tryHandleQuickQuantitativeClick(event, target) {
+        const quickOps = globalThis.AmmonlyLineItemsQuickOps;
+        if (!quickOps?.isQuantitativeWrapper(target)) {
+            return false;
+        }
+        const quickAddBtn = target.closest("[data-quick-add-type]");
+        if (quickAddBtn) {
+            event.preventDefault();
+            quickOps.addQuickItemRow(quickAddBtn, quickAddBtn.dataset.quickAddType || "product");
+            return true;
+        }
+        const quickGroupBtn = target.closest("[data-quick-add-group]");
+        if (quickGroupBtn) {
+            event.preventDefault();
+            quickOps.addQuickGroup(quickGroupBtn);
+            return true;
+        }
+        const quickRemoveBtn = target.closest(".btn-remove-item-row");
+        if (quickRemoveBtn) {
+            event.preventDefault();
+            quickOps.removeQuickRow(quickRemoveBtn);
+            return true;
+        }
+        return false;
+    }
+
+    function handleModalCatalogClicks(event, target) {
+        const clearFilterBtn = target.closest(".btn-clear-catalog-filter");
+        if (clearFilterBtn) {
+            event.preventDefault();
+            globalThis.AmmonlyLineItemsModal?.clearCatalogFilter(clearFilterBtn);
+            return;
+        }
+        const selectBtn = target.closest(".catalog-item-row") || target.closest(".btn-pick-catalog-item");
+        if (selectBtn?.closest(".line-items-catalog-modal")) {
+            event.preventDefault();
+            globalThis.AmmonlyLineItemsModal?.selectCatalogItem(selectBtn);
+            return;
+        }
+        const catalogBtn = target.closest(".btn-open-catalog-modal") || target.closest(".btn-select-catalog-item");
+        if (catalogBtn && !catalogBtn.closest(".line-items-catalog-modal")) {
+            event.preventDefault();
+            globalThis.AmmonlyLineItemsModal?.openCatalogModal(catalogBtn);
+        }
+    }
+
     /**
      * Handles document click events delegation for inventory actions.
      *
@@ -88,67 +134,51 @@
         if (!target || !(target instanceof HTMLElement)) {
             return;
         }
-
-        // Accessible row reordering buttons (WCAG 2.2 SC 2.5.7)
         const moveUpBtn = target.closest(".btn-move-item-up");
         if (moveUpBtn) {
             event.preventDefault();
             globalThis.AmmonlyLineItemsSortable?.moveItemRow(moveUpBtn, true);
             return;
         }
-
         const moveDownBtn = target.closest(".btn-move-item-down");
         if (moveDownBtn) {
             event.preventDefault();
             globalThis.AmmonlyLineItemsSortable?.moveItemRow(moveDownBtn, false);
             return;
         }
-
-        // Fullscreen toggle
         const fsBtn = target.closest(".btn-line-items-toggle-fullscreen");
         if (fsBtn) {
             event.preventDefault();
             globalThis.AmmonlyLineItemsFullscreen?.toggleFullscreen(fsBtn);
             return;
         }
-
-        // Discount presets
         const discountPresetBtn = target.closest("[data-discount-preset]");
         if (discountPresetBtn) {
             event.preventDefault();
             applyDiscountPreset(discountPresetBtn);
             return;
         }
-
-        // Clear discount
         const clearDiscountBtn = target.closest(".btn-clear-discount");
         if (clearDiscountBtn) {
             event.preventDefault();
             clearDiscount(clearDiscountBtn);
             return;
         }
-
-        // Group collapse/expand toggle
+        const toggleCommentsBtn = target.closest(".btn-line-items-toggle-all-comments");
+        if (toggleCommentsBtn) {
+            event.preventDefault();
+            globalThis.AmmonlyLineItemsQuickOps?.toggleAllComments(toggleCommentsBtn);
+            return;
+        }
+        if (tryHandleQuickQuantitativeClick(event, target)) {
+            return;
+        }
         if (target.closest(".btn-toggle-group-collapse")) {
             event.preventDefault();
             handleGroupToggleClick(target);
             return;
         }
-
-        // Open Catalog Selection Modal
-        const catalogBtn = target.closest(".btn-select-catalog-item");
-        if (catalogBtn) {
-            event.preventDefault();
-            globalThis.AmmonlyLineItemsModal?.openCatalogModal(catalogBtn);
-            return;
-        }
-
-        // Select item inside modal
-        const selectBtn = target.closest(".catalog-item-row") || target.closest(".btn-pick-catalog-item");
-        if (selectBtn?.closest(".line-items-catalog-modal")) {
-            event.preventDefault();
-            globalThis.AmmonlyLineItemsModal?.selectCatalogItem(selectBtn);
-        }
+        handleModalCatalogClicks(event, target);
     }
 
     function registerScopedKeydown(scopeId, handler) {
@@ -180,9 +210,26 @@
             if (target instanceof HTMLElement) {
                 if (target.classList.contains("input-item-name")) {
                     globalThis.AmmonlyLineItemsCatalog?.handleItemNameInput(target);
-                } else if (target.classList.contains("catalog-search-input")) {
+                    globalThis.AmmonlyLineItemsApply?.refreshRowStockHint?.(target.closest(".line-items-item-row"));
+                } else if (
+                    target.classList.contains("catalog-search-input")
+                    || target.classList.contains("line-items-catalog-filter-input")
+                ) {
                     globalThis.AmmonlyLineItemsModal?.handleCatalogFilter(event);
+                } else if (target.classList.contains("input-item-quantity")) {
+                    const wrapper = target.closest("[id^='line-items-editor-wrapper-']");
+                    globalThis.AmmonlyLineItemsQuickOps?.recalculateQuantitativeTotals(wrapper);
+                    globalThis.AmmonlyLineItemsApply?.refreshRowStockHint?.(target.closest(".line-items-item-row"));
                 }
+            }
+        });
+
+        document.addEventListener("change", (event) => {
+            const target = event.target;
+            if (target instanceof HTMLElement && target.classList.contains("input-item-quantity")) {
+                const wrapper = target.closest("[id^='line-items-editor-wrapper-']");
+                globalThis.AmmonlyLineItemsQuickOps?.recalculateQuantitativeTotals(wrapper);
+                globalThis.AmmonlyLineItemsApply?.refreshRowStockHint?.(target.closest(".line-items-item-row"));
             }
         });
 

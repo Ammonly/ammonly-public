@@ -59,6 +59,12 @@ VALUES
  1, 0, 0, 0, 0, 1, 45, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '0.00', NULL, 1, 1, 1),
 (72, 7202, 'remaining_amount', 'cinv.remaining_amount', 'Remaining Balance', 3001,
  1, 1, 0, 0, 0, 1, 48, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '0.00', NULL, 1, 1, 1),
+(72, 7202, 'allocated_cost_net', 'cinv.allocated_cost_net', 'Allocated Cost Net', 3001,
+ 1, 1, 0, 0, 1, 1, 52, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '0.00', NULL, 1, 1, 1),
+(72, 7202, 'unallocated_cost_net', 'cinv.unallocated_cost_net', 'Unallocated Cost Net', 3001,
+ 1, 1, 0, 0, 1, 1, 54, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '0.00', NULL, 1, 1, 1),
+(72, 7202, 'cost_allocation_status', 'cinv.cost_allocation_status', 'Order Cost Allocation', 6001,
+ 1, 1, 0, 0, 1, 1, 56, 424, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'unsettled', NULL, 1, 1, 1),
 (72, 7202, 'payment_status', 'cinv.payment_status', 'Payment Status', 6001,
  1, 1, 0, 0, 0, 0, 50, 374, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'unpaid', NULL, 1, 1, 1),
 (72, 7202, 'payment_due_date', 'cinv.payment_due_date', 'Payment Due Date', 4001,
@@ -126,6 +132,7 @@ WHERE `module_id` = 72
   AND `field_key` IN (
       'internal_number', 'acquisition_source', 'subtotal', 'tax_total', 'grand_total',
       'paid_amount', 'remaining_amount', 'payment_status', 'payments',
+      'allocated_cost_net', 'unallocated_cost_net', 'cost_allocation_status',
       'ksef_number', 'ksef_subject_role', 'received_at'
   );
 

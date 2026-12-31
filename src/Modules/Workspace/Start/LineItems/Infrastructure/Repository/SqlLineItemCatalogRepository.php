@@ -325,19 +325,26 @@ final readonly class SqlLineItemCatalogRepository
         $safeNameCol = $spec['name_col'];
         $safeLimit = max(1, min(500, $limit));
         $optStr = static fn(string $c): string => isset($cols[$c]) ? "COALESCE(e.`{$c}`, '')" : "''";
+        $optNum = static fn(string $c, string $d): string => isset($cols[$c]) ? "COALESCE(e.`{$c}`, {$d})" : $d;
+        $barcodeExpr = ($spec['has_barcode'] && isset($cols['barcode'])) ? $optStr('barcode') : "''";
         $selectBase = sprintf(
             "e.`id`, e.`%s` AS `name`, %s AS `sku`, %s AS `price`, %s AS `purchase_price`, "
+            . "%s AS `stock_quantity`, %s AS `min_stock_level`, "
             . "%s AS `unit`, %s AS `quantity_format`, %s AS `barcode`, "
             . "%s AS `pkwiu`, %s AS `cn_code`, %s AS `gtu_code`, %s AS `is_mpp_annex15`",
             $safeNameCol,
             $optStr('sku'),
-            isset($cols['sales_price']) ? 'COALESCE(e.`sales_price`, 0.00)' : '0.00',
-            isset($cols['purchase_price']) ? 'COALESCE(e.`purchase_price`, 0.00)' : '0.00',
+            $optNum('sales_price', '0.00'),
+            $optNum('purchase_price', '0.00'),
+            $optNum('stock_quantity', '0.0000'),
+            $optNum('min_stock_level', '0.0000'),
             isset($cols['unit']) ? "COALESCE(NULLIF(TRIM(e.`unit`), ''), :unit)" : ':unit',
-            isset($cols['quantity_format']) ? 'COALESCE(e.`quantity_format`, :qty_format)' : ':qty_format',
-            ($spec['has_barcode'] && isset($cols['barcode'])) ? "COALESCE(e.`barcode`, '')" : "''",
-            $optStr('pkwiu'), $optStr('cn_code'), $optStr('gtu_code'),
-            isset($cols['is_mpp_annex15']) ? 'COALESCE(e.`is_mpp_annex15`, 0)' : '0'
+            $optNum('quantity_format', ':qty_format'),
+            $barcodeExpr,
+            $optStr('pkwiu'),
+            $optStr('cn_code'),
+            $optStr('gtu_code'),
+            $optNum('is_mpp_annex15', '0')
         );
         $whereParts = array_values(array_filter([
             isset($cols['special_access']) ? 'e.`special_access` = 1' : null,

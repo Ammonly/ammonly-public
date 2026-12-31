@@ -137,6 +137,11 @@ final readonly class AccountingServicesBootstrapFactory
             $permissionGuard,
             $validation,
             $psr17,
+            new \App\Modules\Workspace\Accounting\CostInvoices\Application\Service\CostInvoiceOrderAllocationService(
+                $pdo,
+                $permissionGuard,
+                $workspacePrefix
+            ),
         );
 
         return new InvoicesApiController(

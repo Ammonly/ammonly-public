@@ -10,9 +10,9 @@ or turn on only what your team needs today — invite **unlimited employees and 
 company-size pricing, and adapt the system as your business grows.
 
 > [!WARNING]
-> **Early Public Preview (`v0.1.1`) — For Testing & Evaluation Only (Not for Live Business Use Yet):**
+> **Early Public Preview (`v0.1.2`) — For Testing & Evaluation Only (Not for Live Business Use Yet):**
 > We published Ammonly early so business owners, teams, and reviewers can explore the system and share feedback. **Do
-> not run live company operations on `v0.1.1` yet** — everyday user workflows and visual details are still being
+> not run live company operations on `v0.1.2` yet** — everyday user workflows and visual details are still being
 > refined, and live Polish National e-Invoice System (**KSeF**) submission is intentionally disabled in this preview
 > until full statutory compliance is completed in a future milestone. Share ideas in
 > **[GitHub Discussions](https://github.com/Ammonly/ammonly-public/discussions)**, report bugs in

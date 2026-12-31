@@ -164,6 +164,9 @@
 
         const stopRecording = (micBtn) => {
             isRecording = false;
+            if (globalThis.AmmonlyTinyAsrEngine?.isRecording?.()) {
+                globalThis.AmmonlyTinyAsrEngine.stopSession();
+            }
             if (recognitionInstance) {
                 const activeRec = recognitionInstance;
                 recognitionInstance = null;
@@ -259,12 +262,48 @@
             mediaRecorder.start();
         };
 
+        const startLocalTinyAsrRecording = (localAsr, micBtn, baseText) => {
+            isRecording = true;
+            const prefix = baseText ? `${baseText.trimEnd()} ` : "";
+            setMicVisual(micBtn, true, tr("voice_listening", "Listening..."));
+            localAsr.startSession({
+                lang: cfg.getLocale ? cfg.getLocale() : "pl",
+                onStatus: (st, pct) => {
+                    const msg = st === "loading"
+                        ? `${tr("tinyasr_model_loading", "Loading model...")} ${pct}%`
+                        : tr("voice_listening", "Listening...");
+                    setMicVisual(micBtn, true, msg);
+                },
+                onTranscript: (text, isFinal) => {
+                    cfg.onTranscript?.(`${prefix}${String(text || "").trim()}`.trimEnd(), Boolean(isFinal));
+                },
+                onError: (msg) => {
+                    isRecording = false;
+                    setMicVisual(micBtn, false, msg || tr("voice_failed", "Voice transcription failed."));
+                },
+                onStopped: () => {
+                    isRecording = false;
+                    setMicVisual(micBtn, false, "");
+                },
+            }).catch((err) => {
+                isRecording = false;
+                const denied = /denied|notallowed/i.test(String(err?.name || err?.message || ""));
+                const errText = denied ? tr("voice_mic_denied", "Microphone access was denied.") : "";
+                setMicVisual(micBtn, false, errText || String(err?.message || ""));
+            });
+        };
+
         const toggleRecording = (micBtn, currentPromptText = "") => {
             if (isRecording) {
                 stopRecording(micBtn);
                 return;
             }
             stopSpeaking();
+            const localAsr = globalThis.AmmonlyTinyAsrEngine;
+            if (typeof localAsr?.isEnabledForChat === "function" && localAsr.isEnabledForChat()) {
+                startLocalTinyAsrRecording(localAsr, micBtn, currentPromptText);
+                return;
+            }
             const SpeechCtor = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
             if (!SpeechCtor) {
                 startServerFallbackRecording(micBtn, currentPromptText);
@@ -321,17 +360,9 @@
         };
 
         return {
-            speak,
-            stopSpeaking,
-            toggleAutoRead,
-            syncAutoReadButton,
-            isAutoReadEnabled: () => autoReadEnabled,
-            toggleRecording,
-            stopRecording,
-            stopAll: (micBtn) => {
-                stopSpeaking();
-                if (isRecording) stopRecording(micBtn);
-            },
+            speak, stopSpeaking, toggleAutoRead, syncAutoReadButton,
+            isAutoReadEnabled: () => autoReadEnabled, toggleRecording, stopRecording,
+            stopAll: (micBtn) => { stopSpeaking(); if (isRecording) stopRecording(micBtn); },
         };
     }
 
@@ -358,9 +389,5 @@
         return speech;
     };
 
-    root.AmmonlyAiSpeech = Object.freeze({
-        createSpeechController,
-        bindDrawerVoice,
-        mapLocaleToBcp47,
-    });
+    root.AmmonlyAiSpeech = Object.freeze({ createSpeechController, bindDrawerVoice, mapLocaleToBcp47 });
 })(globalThis);

@@ -53,6 +53,23 @@ final class MultiTierSchemaExpansionHelper
         'carts' => ['mod_carts_line_items'],
         'invoices' => ['mod_invoices_line_items'],
         'cost_invoices' => ['mod_cost_invoices_line_items'],
+        'warehouses' => ['mod_warehouse_stock_records', 'logs_stock_ledger_records'],
+        'goods_receipts' => ['mod_goods_receipts_line_items', 'rel_goods_receipts_contacts_records'],
+        'goods_issues' => [
+            'mod_goods_issues_line_items', 'mod_goods_issues_records_relations', 'rel_goods_issues_contacts_records',
+        ],
+        'internal_receipts' => ['mod_internal_receipts_line_items', 'rel_internal_receipts_contacts_records'],
+        'internal_issues' => ['mod_internal_issues_line_items', 'rel_internal_issues_contacts_records'],
+        'warehouse_returns' => [
+            'mod_warehouse_returns_line_items', 'mod_warehouse_returns_records_relations',
+            'rel_warehouse_returns_contacts_records',
+        ],
+        'warehouse_transfers_out' => ['mod_warehouse_transfers_out_line_items', 'rel_transfers_out_contacts_records'],
+        'warehouse_transfers_in' => ['mod_warehouse_transfers_in_line_items', 'rel_transfers_in_contacts_records'],
+        'purchase_orders' => [
+            'mod_purchase_orders_line_items', 'mod_purchase_orders_records_relations',
+            'rel_purchase_orders_contacts_records', 'rel_purchase_orders_payments_records',
+        ],
     ];
 
     private const array CAPABILITY_SCOPED_MULTI_TIER_SUFFIXES = [

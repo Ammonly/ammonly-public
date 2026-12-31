@@ -18,6 +18,7 @@ use App\Modules\Panel\System\Pdf\Application\Service\PdfFilenameGenerator;
 use App\Modules\Panel\System\Pdf\Application\Service\PdfGeneratorService;
 use App\Modules\Panel\System\Pdf\Application\Service\PdfGeneratorServiceInterface;
 use App\Modules\Panel\System\Pdf\Application\Service\PdfTemplateApplicationService;
+use App\Modules\Panel\System\Pdf\Domain\Model\PdfTemplate;
 use App\Modules\Panel\System\Pdf\Presentation\Web\PdfWebAccessGuard;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -76,11 +77,14 @@ final readonly class PdfHtmxController
             return $this->responseFactory->createResponse(403);
         }
 
-        $templates = $this->accessGuard->filterReadableTemplates(
-            $request,
-            $cleanModule,
-            $this->templateService->listActiveTemplatesForModule($cleanModule)
-        );
+        $templates = array_values(array_filter(
+            $this->accessGuard->filterReadableTemplates(
+                $request,
+                $cleanModule,
+                $this->templateService->listActiveTemplatesForModule($cleanModule)
+            ),
+            static fn(PdfTemplate $tpl): bool => $tpl->templateScope !== 'list'
+        ));
         $selectedTemplate = $templates !== [] ? $templates[0] : null;
         $action = (string) ($request->getQueryParams()['action'] ?? 'print');
         $suggestedFilename = $this->filenameGenerator->generate($cleanModule, $recordId, $recordData);
@@ -116,11 +120,14 @@ final readonly class PdfHtmxController
             return $permErr ?? $this->responseFactory->createResponse(403);
         }
 
-        $templates = $this->accessGuard->filterReadableTemplates(
-            $request,
-            $cleanModule,
-            $this->templateService->listActiveTemplatesForModule($cleanModule)
-        );
+        $templates = array_values(array_filter(
+            $this->accessGuard->filterReadableTemplates(
+                $request,
+                $cleanModule,
+                $this->templateService->listActiveTemplatesForModule($cleanModule)
+            ),
+            static fn(PdfTemplate $tpl): bool => $tpl->templateScope !== 'record_only'
+        ));
         $html = $this->twig->render('modules/pdf_templates/partials/modal_bulk_pdf.twig', [
             'module_name' => $cleanModule,
             'record_ids'  => implode(',', $recordIds),

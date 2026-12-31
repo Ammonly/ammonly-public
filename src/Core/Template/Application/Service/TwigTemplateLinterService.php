@@ -60,7 +60,8 @@ final readonly class TwigTemplateLinterService
 
             return $sandboxErr
                 ?? $this->validateStaticEnumReferences($sourceCode)
-                ?? $this->validateCbacHelperCalls($sourceCode);
+                ?? $this->validateCbacHelperCalls($sourceCode)
+                ?? $this->validateHtml5SecurityContracts($sourceCode);
         } catch (TwigError $e) {
             return sprintf('%s (line %d)', $e->getRawMessage(), $e->getTemplateLine());
         } catch (Exception $e) {
@@ -122,6 +123,69 @@ final readonly class TwigTemplateLinterService
                 if (!in_array(strtolower($m[1]), $crudVerbs, true)) {
                     return sprintf('Reversed `%s` (expected `can_action(action, module)`).', $m[0]);
                 }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Enforces OWASP HTML5 Cheat Sheet invariants:
+     * - `target="_blank"` anchors MUST carry `rel="...noopener...noreferrer..."`,
+     * - `<iframe>` tags MUST declare `referrerpolicy="no-referrer"`,
+     * - `<script>` tags MUST NOT contain inline executable JavaScript (`src=` or `application/*json` only).
+     */
+    private function validateHtml5SecurityContracts(string $sourceCode): ?string
+    {
+        $clean = (string) preg_replace('/\{#[\s\S]*?#\}/', '', $sourceCode);
+
+        return $this->checkTargetBlankAnchors($clean)
+            ?? $this->checkIframeReferrerPolicies($clean)
+            ?? $this->checkScriptTags($clean);
+    }
+
+    private function checkTargetBlankAnchors(string $clean): ?string
+    {
+        if (preg_match_all('/<a\b[\s\S]*?>/i', $clean, $anchors) <= 0) {
+            return null;
+        }
+        foreach ($anchors[0] as $tag) {
+            $isBlank = preg_match('/\btarget\s*=\s*["\']_blank["\']/i', $tag) === 1;
+            $hasSafeRel = preg_match('/\brel\s*=\s*["\'][^"\']*noopener/i', $tag) === 1
+                && preg_match('/\brel\s*=\s*["\'][^"\']*noreferrer/i', $tag) === 1;
+            if ($isBlank && !$hasSafeRel) {
+                return '[TWIG-TARGET-BLANK-NOOPENER] Anchor with target="_blank" must set rel="noopener noreferrer".';
+            }
+        }
+
+        return null;
+    }
+
+    private function checkIframeReferrerPolicies(string $clean): ?string
+    {
+        if (preg_match_all('/<iframe\b[\s\S]*?>/i', $clean, $iframes) <= 0) {
+            return null;
+        }
+        foreach ($iframes[0] as $frame) {
+            if (preg_match('/\breferrerpolicy\s*=\s*["\']no-referrer["\']/i', $frame) !== 1) {
+                return '[TWIG-IFRAME-REFERRER-POLICY] <iframe> must declare referrerpolicy="no-referrer".';
+            }
+        }
+
+        return null;
+    }
+
+    private function checkScriptTags(string $clean): ?string
+    {
+        if (preg_match_all('/<script\b([^>]*)>/i', $clean, $scripts) <= 0) {
+            return null;
+        }
+        foreach ($scripts[1] as $attrs) {
+            $hasSrc = preg_match('/\bsrc\s*=/i', $attrs) === 1;
+            $isJson = preg_match('/\btype\s*=\s*["\']application\/(?:ld\+)?json["\']/i', $attrs) === 1;
+            if (!$hasSrc && !$isJson) {
+                return '[TWIG-INLINE-PARTIAL-SCRIPT] Executable inline <script> is forbidden; '
+                    . 'use external src or use_plugin_script().';
             }
         }
 

@@ -51,11 +51,14 @@
 @media (max-width: 575.98px) {
     .engine-time-picker-popover {
         position: fixed;
-        left: 50%;
+        left: 12px;
+        right: 12px;
         top: auto;
         bottom: 16px;
-        transform: translateX(-50%);
-        width: min(340px, calc(100vw - 32px));
+        margin-inline: auto;
+        transform: none;
+        max-width: 340px;
+        width: auto;
         box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35);
         z-index: var(--am-z-fullscreen);
     }
@@ -274,11 +277,16 @@
 @media (max-width: 575.98px) {
     .engine-dt-popover, .engine-dt-popover.has-time-pane {
         position: fixed;
-        left: 50%;
+        left: 8px;
+        right: 8px;
         top: auto;
         bottom: 14px;
-        transform: translateX(-50%);
-        width: min(390px, calc(100vw - 24px));
+        margin-inline: auto;
+        transform: none;
+        max-width: 390px;
+        width: auto;
+        max-height: calc(100dvh - 28px);
+        overflow-y: auto;
         z-index: calc(var(--am-z-fullscreen) + 5);
     }
 }

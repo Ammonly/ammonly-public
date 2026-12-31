@@ -94,6 +94,7 @@ final readonly class RecordViewPreferenceSanitizer
             'hide_empty_relations'        => (bool) (
                 $userPrefs['hide_empty_relations'] ?? $viewConfig['hide_empty_relations'] ?? true
             ),
+            'show_fields_column'          => $this->pickNullableBool($userPrefs, $viewConfig, 'show_fields_column'),
             'timeline_limit'              => $timelineLimit,
         ]);
     }
@@ -213,6 +214,16 @@ final readonly class RecordViewPreferenceSanitizer
             $this->sanitizeStringMap($raw),
             static fn(string $zone): bool => in_array($zone, $allowed, true)
         );
+    }
+
+    /** @param array<string, mixed> $primary @param array<string, mixed> $fallback */
+    private function pickNullableBool(array $primary, array $fallback, string $key): ?bool
+    {
+        if (array_key_exists($key, $primary) && $primary[$key] !== null) {
+            return (bool) $primary[$key];
+        }
+
+        return (array_key_exists($key, $fallback) && $fallback[$key] !== null) ? (bool) $fallback[$key] : null;
     }
 
     /** @param array<string, mixed> $primary @param array<string, mixed> $fallback */

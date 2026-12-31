@@ -11,7 +11,9 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\AnalyticalReports\Domain\Model\AnalyticalReportDefinition;
 use App\Core\AnalyticalReports\Domain\Model\ReportParameterDefinition;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use PDO;
 use PDOException;
 
@@ -30,17 +32,23 @@ final readonly class SqlReportParameterOptionsResolver
     /**
      * Resolves static + database-backed option maps for all parameters of a report.
      *
+     * @param array{column: ?string, company_id: ?int, deny_all: bool}|null $tenantScope
      * @return array<string, array<string|int, string>>
      */
-    public function resolveAll(AnalyticalReportDefinition $report, string $tablePrefix): array
-    {
+    public function resolveAll(
+        AnalyticalReportDefinition $report,
+        string $tablePrefix,
+        ?int $ownerUserId = null,
+        ?array $tenantScope = null,
+        ?PermissionContext $context = null,
+    ): array {
         $safePrefix = $tablePrefix !== ''
             ? SqlIdentifierValidator::assertIdentifier($tablePrefix, 'table_prefix')
             : '';
 
         $resolved = [];
         foreach ($report->parameters as $param) {
-            $options = $this->resolveSingle($param, $safePrefix);
+            $options = $this->resolveSingle($param, $safePrefix, $ownerUserId, $tenantScope, $context);
             if ($options !== []) {
                 $resolved[$param->name] = $options;
             }
@@ -50,10 +58,16 @@ final readonly class SqlReportParameterOptionsResolver
     }
 
     /**
+     * @param array{column: ?string, company_id: ?int, deny_all: bool}|null $tenantScope
      * @return array<string|int, string>
      */
-    private function resolveSingle(ReportParameterDefinition $param, string $safePrefix): array
-    {
+    private function resolveSingle(
+        ReportParameterDefinition $param,
+        string $safePrefix,
+        ?int $ownerUserId,
+        ?array $tenantScope,
+        ?PermissionContext $context,
+    ): array {
         if ($param->options !== [] || $param->optionsSource === null) {
             return $param->options;
         }
@@ -68,6 +82,9 @@ final readonly class SqlReportParameterOptionsResolver
                 $tableName,
                 $source['id_column'] ?? 'id',
                 $source['label_column'] ?? 'name',
+                $ownerUserId,
+                $tenantScope,
+                $context,
             ),
             default => [],
         };
@@ -102,6 +119,7 @@ final readonly class SqlReportParameterOptionsResolver
     }
 
     /**
+     * @param array{column: ?string, company_id: ?int, deny_all: bool}|null $tenantScope
      * @return array<string|int, string>
      */
     private function loadTableOptions(
@@ -109,6 +127,9 @@ final readonly class SqlReportParameterOptionsResolver
         string $rawTable,
         string $idCol,
         string $labelCol,
+        ?int $ownerUserId = null,
+        ?array $tenantScope = null,
+        ?PermissionContext $context = null,
     ): array {
         $tableName = str_replace('{prefix}', $safePrefix, $rawTable);
         if (!str_contains($rawTable, '{prefix}') && $safePrefix !== '' && !str_starts_with($tableName, $safePrefix)) {
@@ -121,11 +142,20 @@ final readonly class SqlReportParameterOptionsResolver
 
         try {
             $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $tableName);
-            $where = isset($cols['special_access']) ? ' WHERE `special_access` = 1' : '';
+            [$whereSql, $params] = $this->buildTableOptionsSecurityClause(
+                $tableName,
+                $cols,
+                $ownerUserId,
+                $tenantScope,
+                $context
+            );
+            if ($whereSql === null) {
+                return [];
+            }
             $sql = "SELECT {$safeId} AS `opt_id`, {$safeLabel} AS `opt_label` "
-                . "FROM {$safeTable}{$where} ORDER BY {$safeLabel} ASC LIMIT 500";
+                . "FROM {$safeTable}{$whereSql} ORDER BY {$safeLabel} ASC LIMIT 500";
             $stmt = $this->pdo->prepare($sql);
-            $stmt->execute();
+            $stmt->execute($params);
             $options = [];
             foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: [] as $row) {
                 $key = $row['opt_id'] ?? null;
@@ -139,5 +169,75 @@ final readonly class SqlReportParameterOptionsResolver
             error_log('[SqlReportParameterOptionsResolver] loadTableOptions failed: ' . $e->getMessage());
             return [];
         }
+    }
+
+    /**
+     * @param array<string, mixed> $cols
+     * @param array{column: ?string, company_id: ?int, deny_all: bool}|null $tenantScope
+     * @return array{0: ?string, 1: array<string, int>}
+     */
+    private function buildTableOptionsSecurityClause(
+        string $tableName,
+        array $cols,
+        ?int $ownerUserId,
+        ?array $tenantScope,
+        ?PermissionContext $context,
+    ): array {
+        if ($tenantScope !== null && ($tenantScope['deny_all'] ?? false)) {
+            return [null, []];
+        }
+        $clauses = isset($cols['special_access']) ? ['`special_access` = 1'] : [];
+        $params = [];
+        if (!$this->appendCompanyIsolationClause($tableName, $cols, $tenantScope, $context, $clauses, $params)) {
+            return [null, []];
+        }
+        if ($ownerUserId !== null && $ownerUserId > 0 && isset($cols['owner'])) {
+            $clauses[] = '`owner` = :opt_owner';
+            $params[':opt_owner'] = $ownerUserId;
+        }
+
+        return [$clauses !== [] ? (' WHERE ' . implode(' AND ', $clauses)) : '', $params];
+    }
+
+    /**
+     * @param array<string, mixed> $cols
+     * @param array{column: ?string, company_id: ?int, deny_all: bool}|null $tenantScope
+     * @param list<string> $clauses
+     * @param array<string, int> $params
+     */
+    private function appendCompanyIsolationClause(
+        string $tableName,
+        array $cols,
+        ?array $tenantScope,
+        ?PermissionContext $context,
+        array &$clauses,
+        array &$params,
+    ): bool {
+        $effectiveCompanyId = $tenantScope['company_id'] ?? $context?->actorCompanyId;
+        $needsIsolation = ($tenantScope !== null && $effectiveCompanyId !== null)
+            || TierAccessPolicy::hasCompanyIsolationForTable($tableName)
+            || ($context !== null && TierAccessPolicy::hasCompanyIsolationForContext($context));
+        $tenantCol = $needsIsolation ? $this->resolveOptionsTenantColumn($tableName, $cols) : null;
+        if ($tenantCol === null) {
+            return true;
+        }
+        if ($effectiveCompanyId === null || $effectiveCompanyId <= 0) {
+            return false;
+        }
+        $clauses[] = SqlIdentifierValidator::quote($tenantCol) . ' = :opt_cid';
+        $params[':opt_cid'] = $effectiveCompanyId;
+
+        return true;
+    }
+
+    /** @param array<string, mixed> $cols */
+    private function resolveOptionsTenantColumn(string $tableName, array $cols): ?string
+    {
+        $isCompanies = str_ends_with($tableName, '_mod_companies_records') || $tableName === 'mod_companies_records';
+        if ($isCompanies && isset($cols['id'])) {
+            return 'id';
+        }
+
+        return isset($cols['company_id']) ? 'company_id' : null;
     }
 }

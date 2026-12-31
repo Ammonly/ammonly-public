@@ -15,6 +15,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Template\Application\Service\Catalog\TemplateVariableCatalogResolver;
 use App\Core\Template\Application\Service\Enricher\TemplateCounterpartyEnricher;
 use App\Core\Template\Application\Service\Enricher\TemplateLineItemsEnricher;
+use App\Core\Template\Application\Service\Enricher\TemplateRelatedModulesEnricher;
 use App\Core\Template\Application\Service\Enricher\TemplateStructureIssuerEnricher;
 use App\Core\Template\Application\Service\Enricher\TemplateTicketSlaEnricher;
 use App\Core\Template\Application\Service\Locale\TemplateRecipientLocaleDetector;
@@ -42,6 +43,7 @@ final class TemplateVariableResolver implements TemplateVariableResolverInterfac
     private readonly TemplateCounterpartyEnricher $counterpartyEnricher;
     private readonly TemplateStructureIssuerEnricher $issuerEnricher;
     private readonly TemplateTicketSlaEnricher $ticketSlaEnricher;
+    private readonly TemplateRelatedModulesEnricher $relatedModulesEnricher;
     private string $tablePrefix;
 
     public function __construct(
@@ -54,6 +56,7 @@ final class TemplateVariableResolver implements TemplateVariableResolverInterfac
         private readonly ?PermissionContext $defaultContext = null,
         private readonly ?PermissionGuard $defaultGuard = null,
         private readonly bool $allowSystemContext = true,
+        ?TemplateRelatedModulesEnricher $relatedModulesEnricher = null,
     ) {
         if ($pdo instanceof TemplateRecordReadRepositoryInterface) {
             $this->injectedRepository = $pdo;
@@ -75,6 +78,8 @@ final class TemplateVariableResolver implements TemplateVariableResolverInterfac
         $this->issuerEnricher = $issuerEnricher
             ?? new TemplateStructureIssuerEnricher($enrichSource, $this->tablePrefix);
         $this->ticketSlaEnricher = $ticketSlaEnricher ?? new TemplateTicketSlaEnricher($this->pdo, $this->tablePrefix);
+        $this->relatedModulesEnricher = $relatedModulesEnricher
+            ?? new TemplateRelatedModulesEnricher($this->pdo, $this->tablePrefix);
     }
 
     public static function isSensitiveColumn(string $column): bool
@@ -90,21 +95,40 @@ final class TemplateVariableResolver implements TemplateVariableResolverInterfac
         $activeContext = $context ?? $this->defaultContext;
         $activeGuard = $permissionGuard ?? $this->defaultGuard;
         $recordData = $this->loadRecordData($moduleName, $recordId, $activeContext, $activeGuard);
+        $tplLocale = strtolower(trim((string) ($overrides['template_language_code'] ?? '')));
+        unset($overrides['template_language_code']);
         if ($recordId === null || $recordData !== []) {
             $recordData = array_merge($recordData, $overrides);
+        }
+        $effectiveLocale = in_array($tplLocale, ['pl', 'en'], true)
+            ? $tplLocale
+            : TemplateRecipientLocaleDetector::detect($recordData);
+        if ($recordId === null || $recordData !== []) {
             $recordData = $this->ticketSlaEnricher->enrich($moduleName, $recordId, $recordData);
+            $recordData = $this->relatedModulesEnricher->enrich(
+                $moduleName,
+                $recordId,
+                $recordData,
+                $activeContext,
+                $activeGuard,
+                $effectiveLocale
+            );
         }
         $issuer = $this->issuerEnricher->resolveIssuer();
 
         return [
-            'record'   => $recordData, 'sla' => $recordData['sla'] ?? [],
-            'contract' => $recordData['contract'] ?? [], 'csat' => $recordData['csat'] ?? [],
-            'issuer'   => $issuer, 'company' => $issuer,
-            'user'     => $this->buildUserContext($user), 'system' => $this->mergeIssuerSystemContext($issuer),
-            'context'  => [
+            'record'                  => $recordData,
+            'related_modules'         => $recordData['related_modules'] ?? [],
+            'related_modules_summary' => $recordData['related_modules_summary'] ?? '',
+            'sla'                     => $recordData['sla'] ?? [],
+            'contract'                => $recordData['contract'] ?? [], 'csat' => $recordData['csat'] ?? [],
+            'issuer'                  => $issuer, 'company' => $issuer,
+            'user'                    => $this->buildUserContext($user),
+            'system'                  => $this->mergeIssuerSystemContext($issuer),
+            'context'                 => [
                 'today' => date('Y-m-d'), 'now' => date('Y-m-d H:i:s'), 'date' => date('Y-m-d'),
                 'module' => $moduleName, 'record_id' => $recordId,
-                'locale' => TemplateRecipientLocaleDetector::detect($recordData),
+                'locale' => $effectiveLocale,
             ],
         ];
     }

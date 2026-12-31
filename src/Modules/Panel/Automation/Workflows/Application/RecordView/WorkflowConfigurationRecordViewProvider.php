@@ -44,6 +44,7 @@ final readonly class WorkflowConfigurationRecordViewProvider implements RecordVi
     public function getScripts(): array
     {
         return [
+            '/assets/engine/record/record-fields-customizer.js',
             '/assets/js/workflow/ammonly-dag-renderer.js',
             '/assets/js/workflow/ammonly-dag-canvas.js',
             '/assets/js/workflow/workflow_nodes.js',

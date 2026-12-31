@@ -124,7 +124,24 @@ final readonly class ApiControlPlaneServiceFactory
             null,
             new \App\Core\Sync\Application\Service\PanelMailServerSyncService($pdo),
             new \App\Core\Sync\Application\Service\NewsletterSystemSyncEndpointService($pdo),
-            new \App\Core\Sync\Application\Service\CommerceSystemSyncEndpointService($pdo)
+            new \App\Core\Sync\Application\Service\CommerceSystemSyncEndpointService($pdo),
+            new \App\Core\RecordView\Application\Service\ModuleViewDefaultsManagementService($pdo)
+        );
+    }
+
+    public static function createModuleViewDefaultsApi(
+        ?CentralEngineApiController $engineApi,
+        ResponseFactoryInterface $factory,
+        ?PermissionGuard $guard,
+    ): ?\App\Core\RecordView\Presentation\Api\ModuleViewDefaultsApiController {
+        $pdo = self::extractPdo($engineApi);
+        if ($pdo === null || $guard === null) {
+            return null;
+        }
+
+        return new \App\Core\RecordView\Presentation\Api\ModuleViewDefaultsApiController(
+            new \App\Core\RecordView\Application\Service\ModuleViewDefaultsManagementService($pdo, $guard),
+            $factory
         );
     }
 

@@ -102,8 +102,8 @@ final readonly class DeclarativeRecordStateLockEvaluator implements ResettableCa
             if (!array_key_exists($fieldKey, $changes)) {
                 continue;
             }
-            $newVal = strtolower(trim((string) ($changes[$fieldKey] ?? '')));
-            $oldVal = strtolower(trim((string) ($snapshot[$fieldKey] ?? '')));
+            $newVal = self::extractPicklistOptionKey($changes[$fieldKey] ?? null);
+            $oldVal = self::extractPicklistOptionKey($snapshot[$fieldKey] ?? null);
             if ($newVal === '' || ($snapshot !== [] && $newVal === $oldVal)) {
                 continue;
             }
@@ -192,7 +192,7 @@ final readonly class DeclarativeRecordStateLockEvaluator implements ResettableCa
         $isImmutable = !empty($snapshot['is_immutable']);
         $isFiscalLocked = $this->hasExternalFiscalLock($snapshot) || $isImmutable;
         foreach ($meta['picklist_fields'] as $fieldKey => $pkSpec) {
-            $curVal = strtolower(trim((string) ($snapshot[$fieldKey . '_raw'] ?? $snapshot[$fieldKey] ?? '')));
+            $curVal = self::extractPicklistOptionKey($snapshot[$fieldKey . '_raw'] ?? $snapshot[$fieldKey] ?? null);
             if ($curVal === '') {
                 continue;
             }
@@ -217,10 +217,10 @@ final readonly class DeclarativeRecordStateLockEvaluator implements ResettableCa
     /** @param array<string, mixed> $row */
     private function hasExternalFiscalLock(array $row): bool
     {
-        $ksefRef = trim((string) ($row['ksef_number'] ?? $row['ksef_reference_number'] ?? ''));
-        $ksefStatus = strtolower(trim((string) (
-            $row['ksef_status'] ?? $row['ksef_sync_status'] ?? $row['fiscal_status'] ?? ''
-        )));
+        $ksefRef = self::extractPicklistOptionKey($row['ksef_number'] ?? $row['ksef_reference_number'] ?? null);
+        $ksefStatus = self::extractPicklistOptionKey(
+            $row['ksef_status'] ?? $row['ksef_sync_status'] ?? $row['fiscal_status'] ?? null
+        );
 
         return $ksefRef !== ''
             || in_array($ksefStatus, ['accepted', 'submitted', 'fiscalized', 'processing', 'offline_pending'], true);
@@ -324,6 +324,20 @@ final readonly class DeclarativeRecordStateLockEvaluator implements ResettableCa
         }
 
         return $changed;
+    }
+
+    private static function extractPicklistOptionKey(mixed $raw): string
+    {
+        if ($raw instanceof \BackedEnum) {
+            return strtolower(trim((string) $raw->value));
+        }
+        if (is_array($raw)) {
+            $single = $raw['value'] ?? $raw['key'] ?? $raw['id'] ?? (count($raw) === 1 ? reset($raw) : null);
+
+            return is_scalar($single) ? strtolower(trim((string) $single)) : '';
+        }
+
+        return (is_scalar($raw) || $raw instanceof \Stringable) ? strtolower(trim((string) $raw)) : '';
     }
 
     private static function normalizeScalar(mixed $val): string

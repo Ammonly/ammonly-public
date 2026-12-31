@@ -72,6 +72,10 @@
             title: "Multi-Select Picklist", desc: "Multi-choice dropdown list bound to a dictionary picklist"
         },
         {
+            id: uid("COUNTRY_PICKER", 6016), name: "country_picker", category: "picklist", icon: "bi bi-flag",
+            title: "Country (ISO + Flag)", desc: "ISO 3166-1 country dictionary selector with SVG flags"
+        },
+        {
             id: uid("TAGS", 6013), name: "tags", category: "picklist", icon: "bi bi-tags-fill",
             title: "Tags (Multi-Labels)", desc: "Color-coded tags assigned to records"
         },
@@ -172,7 +176,8 @@
     const NO_PLACEHOLDER_IDS = new Set([
         uid("BOOLEAN_TOGGLE", 5001), uid("FAVORITE", 5002), uid("PIN", 5003), uid("SINGLE_SELECT", 6001),
         uid("ICON_PICKER", 6002), uid("COLOR_PICKER", 6005), uid("TREE_SELECT", 6009),
-        uid("MULTI_SELECT", 6015), uid("RELATION_1M_PICKLIST", 7005), uid("BADGE_STATUS", 8001),
+        uid("MULTI_SELECT", 6015), uid("COUNTRY_PICKER", 6016), uid("RELATION_1M_PICKLIST", 7005),
+        uid("BADGE_STATUS", 8001),
         uid("STAR_RATING", 9001), uid("VIRTUAL_COMPOSITE", 1010),
     ]);
 

@@ -345,3 +345,25 @@ body.is-dragging-compose {
         pointer-events: auto;
     }
 }
+
+/* TinyASR Dictation Controls in Standalone Webmail Surface */
+.tinyasr-has-mic-input { padding-right: 1.95rem; }
+.tinyasr-has-mic-area { padding-bottom: 1.85rem; }
+.tinyasr-mic-cluster { display: inline-flex; align-items: center; gap: 0.25rem; z-index: 5; }
+.tinyasr-mic-cluster--input {
+    position: absolute; right: 0.35rem; top: 50%; transform: translateY(-50%);
+    opacity: 0; pointer-events: none; transition: opacity 0.14s ease;
+}
+.tinyasr-host--input:is(:hover, :focus-within) .tinyasr-mic-cluster--input,
+.tinyasr-mic-cluster--input:has(.is-recording, .is-loading) { opacity: 1; pointer-events: auto; }
+.tinyasr-mic-cluster--textarea { position: absolute; right: 0.45rem; bottom: 0.4rem; }
+.tinyasr-mic-btn {
+    width: 1.55rem; height: 1.55rem; padding: 0; border-radius: 0.4rem; border: 0;
+    background: transparent; color: var(--tblr-secondary, #64748b);
+    display: inline-flex; align-items: center; justify-content: center; font-size: 0.85rem;
+}
+.tinyasr-mic-btn.is-recording { color: #ffffff; background: var(--tblr-danger, #d63939); }
+.tinyasr-lang-pill {
+    border: 1px solid var(--tblr-border-color, #cbd5e1); border-radius: 0.35rem;
+    background: var(--tblr-bg-surface, #ffffff); font-size: 0.65rem; font-weight: 700; padding: 0.2rem 0.32rem;
+}

@@ -121,16 +121,34 @@ final readonly class ApiSeederService
 
         $prefixRepo = new SqlPrefixRepository($pdo, $resolvedPrefix);
         $prefixGenerator = new PrefixGeneratorService($prefixRepo);
+        $hookDeps = [
+            PDO::class => $pdo,
+            \App\Core\Engine\Domain\Repository\MetadataRepositoryInterface::class => $metaRepo,
+            PermissionGuard::class => $guard,
+            \Psr\EventDispatcher\EventDispatcherInterface::class => $eventDispatcher,
+        ];
+        $lifecycleHooks = new \App\Core\Engine\Application\Service\RecordLifecycleHookRegistry(
+            stateLockGuard: new \App\Core\Api\Application\Security\BusinessRecordStateLockGuard($pdo, $resolvedPrefix),
+            metadata: $metaRepo,
+            permissionGuard: $guard,
+            initialHooks: \App\Core\Bootstrap\Configurator\ModuleDiKeyAggregator::resolveListFromBasePath(
+                dirname(__DIR__, 3),
+                $profile,
+                \App\Core\Bootstrap\Configurator\ModuleDiKeyAggregator::RECORD_LIFECYCLE_HOOKS_KEY,
+                $hookDeps
+            )
+        );
 
         $collaborators = (new UniversalCrudCollaborators(
             $eventDispatcher,
             $navService,
             $auditRepo,
             null,
-            $prefixGenerator
+            $prefixGenerator,
+            $lifecycleHooks
         ))->withSystemLevelResolver(
             new \App\Core\Engine\Application\Service\SystemLevelResolver($pdo, $resolvedPrefix)
-        );
+        )->withLifecycleHookRegistry($lifecycleHooks);
 
         $crudService = new UniversalCrudService(
             $metaRepo,
@@ -141,7 +159,8 @@ final readonly class ApiSeederService
             $validator,
             $collaborators
         );
-        $engineApi = new CentralEngineApiController($crudService, $psr17);
+        $relationMm = new \App\Core\Engine\Application\Service\RelationMmManager($metaRepo, $pdo, null, null, $guard);
+        $engineApi = new CentralEngineApiController($crudService, $psr17, relationMmManager: $relationMm);
 
         return new self($engineApi, $psr17, $pdo, $resolvedPrefix, $profile, $seedDefinitions);
     }

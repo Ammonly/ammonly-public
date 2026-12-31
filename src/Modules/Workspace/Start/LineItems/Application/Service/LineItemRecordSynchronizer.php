@@ -39,7 +39,7 @@ final class LineItemRecordSynchronizer
 {
     private const array EXCLUDED_KEYS = [
         'id', 'owner', 'owner_type', 'co_owners', 'special_access', 'is_locked',
-        'is_immutable', 'created_by', 'order_status', 'invoice_status', 'payment_status',
+        'is_immutable', 'created_by', 'order_status', 'invoice_status', 'payment_status', 'document_status',
         'quote_stage', 'quote_status', 'ksef_number', 'ksef_sync_status', 'created_at',
         'updated_at', 'subtotal', 'tax_total', 'discount_total', 'grand_total', 'items',
         'previous_currency', 'recalculate_currency_prices', '_csrf', '_token', 'is_fullscreen',
@@ -281,12 +281,14 @@ final class LineItemRecordSynchronizer
                 return;
             }
         }
-        $ownerId = $context !== null && $context->actorUserId > 0 ? $context->actorUserId : 1;
-        $inventoryService->saveRecordItems($module->id, $recordId, $items, $ownerId, $context);
-        $this->syncParentRecordFieldsFromForm($module, $recordId, $body, $context);
         $tableName = (string) ($module->tableName ?? '');
         if ($this->pdo !== null && $tableName !== '' && !$this->isContextDenied($context)) {
             $this->assertParentRecordNotLocked($this->pdo, $moduleName, $tableName, $recordId, $context);
+        }
+        $ownerId = $context !== null && $context->actorUserId > 0 ? $context->actorUserId : 1;
+        $inventoryService->saveRecordItems($module->id, $recordId, $items, $ownerId, $context);
+        $this->syncParentRecordFieldsFromForm($module, $recordId, $body, $context);
+        if ($this->pdo !== null && $tableName !== '' && !$this->isContextDenied($context)) {
             $this->headerRepository->syncDerivedDocumentHeader($this->pdo, $tableName, $recordId, $items, $body);
         }
     }

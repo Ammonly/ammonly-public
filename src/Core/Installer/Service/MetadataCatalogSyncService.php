@@ -314,12 +314,17 @@ final class MetadataCatalogSyncService
             && str_starts_with($targetTbl, AppTier::panel()->prefix())
             && str_ends_with($targetTbl, 'core_picklist_records')
             && preg_match('/`?module_id`?\s*=\s*VALUES\s*\(\s*`?module_id`?\s*\)/i', $trimmed) === 1;
+        $syncCronClass = $driver !== 'sqlite' && $hasOnDup && $isProfileSql
+            && str_ends_with($targetTbl, 'mod_cron_records')
+            && preg_match('/`?command_class`?\s*=\s*VALUES\s*\(\s*`?command_class`?\s*\)/i', $trimmed) === 1;
         $stripped = trim((string) preg_replace('/\s+ON\s+DUPLICATE\s+KEY\s+UPDATE\s+.*$/is', '', $trimmed));
         $verb = $driver === 'sqlite' ? 'INSERT OR IGNORE INTO ' : 'INSERT IGNORE INTO ';
         $rewritten = match (true) {
             $driver !== 'sqlite' && $hasOnDup && $this->isUpsertableCatalogTable($targetTbl, $isProfileSql) => $trimmed,
             $syncModOwner => preg_replace('/^\s*INSERT\s+(?:IGNORE\s+)?INTO\s+/i', 'INSERT INTO ', $stripped)
                 . ' ON DUPLICATE KEY UPDATE `module_id` = VALUES(`module_id`)',
+            $syncCronClass => preg_replace('/^\s*INSERT\s+(?:IGNORE\s+)?INTO\s+/i', 'INSERT INTO ', $stripped)
+                . ' ON DUPLICATE KEY UPDATE `command_class` = VALUES(`command_class`)',
             default => (string) preg_replace('/^\s*INSERT\s+(?:IGNORE\s+)?INTO\s+/i', $verb, $stripped),
         };
         return $this->formatForDriver($rewritten, $driver);

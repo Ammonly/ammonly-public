@@ -11,6 +11,7 @@ VALUES
 (10501, 105, 'basic', 'Basic Information', 'bi bi-megaphone', 10, 1, 1, 1, 1, 1),
 (10502, 105, 'goals_budget', 'Goals & Budget', 'bi bi-bullseye', 20, 0, 1, 1, 1, 1),
 (10503, 105, 'description', 'Audience & Description', 'bi bi-card-text', 30, 0, 1, 1, 1, 1),
+(10505, 105, 'gdpr_consent', 'GDPR Processing & Consent', 'bi bi-shield-check', 35, 0, 1, 1, 1, 1),
 (10504, 105, 'system', 'System Information', 'bi bi-gear', 90, 0, 1, 1, 1, 1)
 ON DUPLICATE KEY UPDATE
     `label` = VALUES(`label`),

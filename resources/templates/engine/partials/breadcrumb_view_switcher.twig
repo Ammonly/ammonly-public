@@ -2,17 +2,16 @@
 
 {#
   @file resources/templates/engine/partials/breadcrumb_view_switcher.twig
-  @description Unified right-aligned view switcher in the breadcrumbs bar:
-               - On single-record detail views: switches between 360° and Standard/Preset record views.
-               - On collection views (list/grid/calendar/kanban/gantt/tree): switches module collection views.
+  @description Unified right-aligned view identity badge & switcher in the breadcrumbs bar:
+               - On single-record detail views: always displays the active dedicated Record View identity
+                 (`Profile Permissions View`, `Access Rules View`, `Record Card`, `360° View`, etc.)
+                 and switches views when multiple presets/workspaces exist.
+               - On collection views (`list`/`grid`): switches module collection views.
   @var object|array|null module    Active module metadata or standalone grid descriptor.
   @var string            view_type Current view type ('list'|'grid'|'detail'|'create'|'edit').
 #}
-{% if view_type == 'detail' %}
-    {% if (has_record_view_switcher|default(false) and record_views|default([])|length > 1)
-        or is_custom_record_view|default(false) %}
-        {% include 'engine/partials/record_view_switcher.twig' %}
-    {% endif %}
+{% if view_type == 'detail' and module is defined and module is not null %}
+    {% include 'engine/partials/record_view_switcher.twig' %}
 {% elseif view_type in ['list', 'grid'] and module is defined and module is not null %}
     {% set has_collection_views = (module.availableViews is defined) and (module.availableViews|length > 1) %}
     {% if has_collection_views %}

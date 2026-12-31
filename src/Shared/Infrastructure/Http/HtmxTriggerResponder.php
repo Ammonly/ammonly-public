@@ -8,6 +8,7 @@ namespace App\Shared\Infrastructure\Http;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Security\Http\SafeHttpHeaderBuilder;
 use Psr\Http\Message\ResponseInterface;
 
 /**
@@ -74,7 +75,9 @@ final readonly class HtmxTriggerResponder
         $merged = self::mergeExistingTriggers($response->getHeaderLine($headerName), $payload);
         $encoded = json_encode($merged, self::JSON_FLAGS);
 
-        return is_string($encoded) ? $response->withHeader($headerName, $encoded) : $response;
+        return is_string($encoded)
+            ? SafeHttpHeaderBuilder::withHxTrigger($response, $encoded, $headerName)
+            : $response;
     }
 
     /**

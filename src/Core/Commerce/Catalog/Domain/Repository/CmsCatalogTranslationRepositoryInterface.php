@@ -54,11 +54,19 @@ interface CmsCatalogTranslationRepositoryInterface
     ): ?CatalogEntityTranslation;
 
     /**
-     * Checks whether the parent `Product` or `CmsService` record exists in `s_mod_*_records`.
+     * Checks whether the parent `Product` or `CmsService` record exists in `t3_mod_*_records`.
      *
      * @param 'product'|'service' $entityType
      */
     public function parentEntityExists(string $entityType, int $entityId): bool;
+
+    /**
+     * Loads authorization metadata (`id`, `special_access`, `owner`, `created_by`, `company_id`) for BOLA checks.
+     *
+     * @param 'product'|'service' $entityType
+     * @return array<string, mixed>|null
+     */
+    public function findParentAuthorizationRecord(string $entityType, int $entityId): ?array;
 
     /**
      * Creates or updates a `(entity_id, language_code)` translation atomically, enforcing slug uniqueness.

@@ -6,6 +6,14 @@
                Provides real-time visual scheduling and synchronizes clicked slots with form fields.
   @var ModuleMetadata module The active module metadata.
 #}
+{% do use_plugin_style('/assets/vendor/event-calendar/event-calendar.min.css') %}
+{% do use_plugin_style('/assets/vendor/ammonly/engine-calendar.min.css') %}
+{% do use_plugin_script('/assets/vendor/event-calendar/event-calendar.min.js') %}
+{% do use_plugin_script('/assets/engine/grid/grid-calendar-utils.js') %}
+{% do use_plugin_script('/assets/engine/grid/grid-calendar-side-panel.js') %}
+{% do use_plugin_script('/assets/engine/grid/grid-calendar-offcanvas.js') %}
+{% do use_plugin_script('/assets/engine/grid/grid-calendar-status-modal.js') %}
+{% do use_plugin_script('/assets/engine/grid/grid-calendar.js') %}
 <div class="card shadow-sm border-secondary-subtle h-100 d-flex flex-column engine-calendar-tab-card"
      id="calendar-tab-card-{{ module.name|e('html_attr') }}">
     <div class="card-body p-2 flex-grow-1 position-relative engine-calendar-embedded-tab-body">

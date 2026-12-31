@@ -233,7 +233,9 @@ final readonly class CmsCustomerAccountWebController
     ): ResponseInterface {
         try {
             $keepToken = ($this->session !== null && $this->session->isActive()) ? $this->session->getId() : null;
-            $updated = $this->customerService->updateProfile($customerId, $dto, $keepToken);
+            $clientIp = ClientIpResolver::fromEnvironment()->resolve($request);
+            $ua = $request->getHeaderLine('User-Agent');
+            $updated = $this->customerService->updateProfile($customerId, $dto, $keepToken, $clientIp, $ua);
             if ($customer instanceof CmsCustomer && strcasecmp($customer->email, $updated->email) !== 0) {
                 $loc = strtolower(trim((string) ($request->getAttribute('storefront_locale') ?? 'en')));
                 $allowedLocales = $this->configService?->allowedLocales() ?? ['en', 'pl'];
@@ -242,7 +244,7 @@ final readonly class CmsCustomerAccountWebController
                     $customer->email,
                     $updated,
                     in_array($loc, $allowedLocales, true) ? $loc : $fallbackLocale,
-                    ClientIpResolver::fromEnvironment()->resolve($request),
+                    $clientIp,
                     $request->getUri()->getHost()
                 );
             }

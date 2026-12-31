@@ -7,6 +7,7 @@ declare(strict_types=1);
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 return [
+    'id' => 1051,
     'name' => 'cms_banners',
     'label' => 'CMS Banners',
     'type' => 'dynamic',

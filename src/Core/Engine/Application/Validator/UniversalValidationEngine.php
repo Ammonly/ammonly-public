@@ -49,7 +49,7 @@ final readonly class UniversalValidationEngine
         ?StructuralIntegrityValidator $structuralValidator = null,
         ?UiTypeValidator $uiTypeValidator = null,
         ?FieldRulesValidator $fieldRulesValidator = null,
-        ?PermissionGuard $guard = null,
+        private ?PermissionGuard $guard = null,
     ) {
         $this->cycleValidator = $cycleValidator ?? new SqlHierarchyCycleValidator($pdo);
         $this->structuralValidator = $structuralValidator ?? new StructuralIntegrityValidator(
@@ -104,8 +104,8 @@ final readonly class UniversalValidationEngine
         }
 
         if ($errors === []) {
-            $errors = (new LiveDuplicateCheckService($this->pdo))
-                ->validateBlockingDuplicates($fields, $data, $table, $recordId);
+            $errors = (new LiveDuplicateCheckService($this->pdo, $this->guard))
+                ->validateBlockingDuplicates($fields, $payload, $table, $recordId, $permContext);
         }
 
         if ($errors === []) {

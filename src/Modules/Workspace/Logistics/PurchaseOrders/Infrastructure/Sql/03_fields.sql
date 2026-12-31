@@ -1,0 +1,126 @@
+-- For full copyright and license information, please see the LICENSE.md file.
+
+INSERT INTO `t1_core_field_records`
+(`module_id`, `field_key`, `column_expression`, `label`, `uitype_id`,
+ `is_sortable`, `is_filterable`, `is_mandatory`, `is_unique`, `is_system`,
+ `is_readonly`, `sort_order`, `section_id`, `picklist_id`, `relation_module`,
+ `relation_table`, `relation_key`, `relation_label`, `relation_display`,
+ `validation_rules`, `filter_options`, `default_value`, `placeholder`,
+ `special_access`, `created_by`, `owner`)
+VALUES
+-- Section 15801: Basic Information
+(158, 'po_number', 'wpo.po_number', 'Number', 1005,
+ 1, 1, 0, 1, 0, 1, 10, 15801, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, '[auto]', 'PO/2026/00001', 1, 1, 1),
+(158, 'subject', 'wpo.subject', 'Subject', 1001,
+ 1, 1, 1, 0, 0, 0, 20, 15801, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+(158, 'po_status', 'wpo.po_status', 'Status', 6001,
+ 1, 1, 1, 0, 0, 0, 30, 15801, 423, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, 'draft', NULL, 1, 1, 1),
+(158, 'order_date', 'wpo.order_date', 'Order Date', 4001,
+ 1, 1, 1, 0, 0, 0, 40, 15801, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, 'TODAY', NULL, 1, 1, 1),
+(158, 'expected_delivery_date', 'wpo.expected_delivery_date', 'Expected Delivery Date', 4001,
+ 1, 1, 0, 0, 0, 0, 50, 15801, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+
+-- Section 15802: Supplier & Delivery Warehouse
+(158, 'supplier_id', 'wpo.supplier_id', 'Supplier', 7001,
+ 1, 1, 0, 0, 0, 0, 10, 15802, NULL, 'suppliers', 't2_mod_suppliers_records', 'id', 'name', NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+(158, 'warehouse_id', 'wpo.warehouse_id', 'Warehouse', 7001,
+ 1, 1, 1, 0, 0, 0, 20, 15802, NULL, 'warehouses', 't2_mod_warehouses_records', 'id', 'name', NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+(158, 'contact_id', 'wpo.contact_id', 'Contact Person', 7001,
+ 1, 1, 0, 0, 0, 0, 30, 15802, NULL, 'contacts', 't2_mod_contacts_records', 'id', 'last_name', NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+(158, 'source_order_id', 'wpo.source_order_id', 'Source Sales Order', 7001,
+ 1, 1, 0, 0, 0, 0, 40, 15802, NULL, 'orders', 't2_mod_orders_records', 'id', 'order_number', NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+(158, 'contacts', 'wpo.id', 'Contacts', 7010,
+ 0, 1, 0, 0, 0, 0, 50, 15802, NULL, 'contacts', 't2_mod_contacts_records', 'id', 'last_name', NULL,
+ '{"pivot_table":"t2_rel_purchase_orders_contacts_records","source_fk":"purchase_order_id","target_fk":"contact_id"}',
+ NULL, NULL, NULL, 1, 1, 1),
+
+-- Section 15803: Financial Summary
+(158, 'currency', 'wpo.currency', 'Currency', 1001,
+ 1, 1, 0, 0, 0, 1, 10, 15803, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+(158, 'exchange_rate', 'wpo.exchange_rate', 'Exchange Rate', 2002,
+ 1, 1, 0, 0, 0, 1, 20, 15803, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, '1.000000', NULL, 1, 1, 1),
+(158, 'subtotal', 'wpo.subtotal', 'Subtotal Net', 3001,
+ 1, 1, 0, 0, 0, 1, 30, 15803, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, '0.00', NULL, 1, 1, 1),
+(158, 'discount_total', 'wpo.discount_total', 'Discount Total', 3001,
+ 1, 1, 0, 0, 0, 1, 40, 15803, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, '0.00', NULL, 1, 1, 1),
+(158, 'tax_total', 'wpo.tax_total', 'Tax Total', 3001,
+ 1, 1, 0, 0, 0, 1, 50, 15803, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, '0.00', NULL, 1, 1, 1),
+(158, 'grand_total', 'wpo.grand_total', 'Grand Total', 3001,
+ 1, 1, 0, 0, 0, 1, 60, 15803, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, '0.00', NULL, 1, 1, 1),
+(158, 'settled_cost_net', 'wpo.settled_cost_net', 'Settled Cost Net', 3001,
+ 1, 1, 0, 0, 1, 1, 70, 15803, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, '0.00', NULL, 1, 1, 1),
+(158, 'remaining_cost_net', 'wpo.remaining_cost_net', 'Remaining Cost Net', 3001,
+ 1, 1, 0, 0, 1, 1, 75, 15803, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, '0.00', NULL, 1, 1, 1),
+(158, 'cost_settlement_status', 'wpo.cost_settlement_status', 'Cost Settlement Status', 6001,
+ 1, 1, 0, 0, 1, 1, 80, 15803, 424, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, 'unsettled', NULL, 1, 1, 1),
+(158, 'payments', 'wpo.id', 'Linked Payments', 7010,
+ 0, 1, 0, 0, 0, 1, 85, 15803, NULL, 'invoice_payments', 't2_mod_invoice_payments_records', 'id', 'payment_number',
+ NULL, CONCAT(
+   '{"pivot_table":"t2_rel_purchase_orders_payments_records",',
+   '"source_fk":"purchase_order_id","target_fk":"payment_id"}'
+ ), NULL, NULL, NULL, 1, 1, 1),
+(158, 'notes', 'wpo.notes', 'Notes', 1002,
+ 0, 0, 0, 0, 0, 0, 90, 15803, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+
+-- Section 15804: System
+(158, 'id', 'wpo.id', 'ID', 2001,
+ 1, 1, 0, 0, 1, 1, 900, 15804, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+(158, 'owner', 'wpo.owner', 'Owner', 7004,
+ 1, 1, 0, 0, 0, 0, 910, 15804, NULL, 'users', 't2_mod_users_records', 'id', 'username', NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+(158, 'co_owners', 'wpo.co_owners', 'Co-owners', 7005,
+ 0, 1, 0, 0, 0, 0, 920, 15804, NULL, 'users', 't2_mod_users_records', 'id', 'username', NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+(158, 'created_by', 'wpo.created_by', 'Created By', 7004,
+ 1, 1, 0, 0, 1, 1, 930, 15804, NULL, 'users', 't2_mod_users_records', 'id', 'username', NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+(158, 'created_at', 'wpo.created_at', 'Created At', 4002,
+ 1, 1, 0, 0, 1, 1, 940, 15804, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+(158, 'updated_at', 'wpo.updated_at', 'Updated At', 4002,
+ 1, 1, 1, 0, 1, 1, 950, 15804, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, NULL, NULL, 1, 1, 1),
+(158, 'is_shared', 'wpo.is_shared', 'Shared', 5001,
+ 1, 1, 0, 0, 1, 0, 955, 15804, NULL, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, '0', NULL, 1, 1, 1),
+(158, 'special_access', 'wpo.special_access', 'Special Access', 6010,
+ 1, 1, 0, 0, 1, 1, 960, 15804, 80, NULL, NULL, NULL, NULL, NULL,
+ NULL, NULL, '1', NULL, 1, 1, 1)
+ON DUPLICATE KEY UPDATE
+    `label`             = VALUES(`label`),
+    `column_expression` = VALUES(`column_expression`),
+    `uitype_id`         = VALUES(`uitype_id`),
+    `is_mandatory`      = VALUES(`is_mandatory`),
+    `is_readonly`       = VALUES(`is_readonly`),
+    `default_value`     = VALUES(`default_value`),
+    `section_id`        = VALUES(`section_id`),
+    `picklist_id`       = VALUES(`picklist_id`),
+    `sort_order`        = VALUES(`sort_order`);
+
+UPDATE `t1_core_field_records`
+SET `hidden_views` = 'create,edit'
+WHERE `module_id` = 158
+  AND `field_key` IN (
+      'currency', 'exchange_rate', 'subtotal', 'discount_total', 'tax_total', 'grand_total',
+      'settled_cost_net', 'remaining_cost_net', 'cost_settlement_status', 'payments'
+  );

@@ -88,22 +88,32 @@
     border-color: rgba(245, 159, 0, 0.55); box-shadow: 0 2px 8px rgba(245, 159, 0, 0.09);
 }
 
-/* Unified Single-Row 360° Channel Blocks */
+/* Unified Single-Row 360° Channel Blocks (Adaptive 1..6 Channels) */
 .engine-r360-channels-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.45rem; }
 .engine-r360-channels-grid--unified {
-    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
-    gap: 0.38rem;
+    flex: 1 1 0%; width: 100%; gap: 0.38rem;
+    grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
 }
+.engine-r360-channels-grid--cols-1 { grid-template-columns: minmax(0, 1fr); }
+.engine-r360-channels-grid--cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.engine-r360-channels-grid--cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.engine-r360-channels-grid--cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.engine-r360-channels-grid--cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.engine-r360-channels-grid--cols-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 @media (max-width: 1279.98px) {
     .engine-r360-channels-grid:not(.engine-r360-channels-grid--unified) {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 @media (max-width: 767.98px) {
-    .engine-r360-channels-grid--unified { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .engine-r360-channels-grid--cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .engine-r360-channels-grid--cols-5,
+    .engine-r360-channels-grid--cols-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 479.98px) {
-    .engine-r360-channels-grid--unified { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .engine-r360-channels-grid--unified:not(.engine-r360-channels-grid--cols-1) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
 .engine-r360-channel-card {
     display: flex; align-items: center; justify-content: flex-start; gap: 0.4rem; padding: 0.38rem 0.48rem;

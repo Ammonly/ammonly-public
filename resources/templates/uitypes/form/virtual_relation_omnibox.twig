@@ -59,9 +59,9 @@
     {% endfor %}
 {% else %}
     {% for s_field in readable_slots %}
-        {% set s_val = record[s_field.fieldKey]|default(s_field.defaultValue|default('')) %}
-        {% if s_val and ':' in (s_val ~ '') %}
-            {% set parts = (s_val ~ '')|split(':') %}
+        {% set s_val = (record[s_field.fieldKey]|default(s_field.defaultValue|default('')))|ui_scalar %}
+        {% if s_val and ':' in s_val %}
+            {% set parts = s_val|split(':') %}
             {% set p_mod = parts[0]|default('') %}
             {% set p_id = parts[1]|default('') %}
             {% if p_mod and p_id %}
@@ -103,7 +103,7 @@
             'slot_key': s_field.fieldKey,
             'slot_label': s_field.label|trans('field')|default(s_field.label),
             'standalone_visible': is_standalone_visible,
-            'current_val': record[s_field.fieldKey]|default(s_field.defaultValue|default('')),
+            'current_val': (record[s_field.fieldKey]|default(s_field.defaultValue|default('')))|ui_scalar,
             'modules': auth_mods
         }]) %}
     {% endif %}

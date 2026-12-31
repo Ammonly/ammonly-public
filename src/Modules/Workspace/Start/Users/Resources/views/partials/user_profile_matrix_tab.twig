@@ -92,4 +92,4 @@
         </table>
     </div>
 </section>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/users/user-profile-matrix.js') }}"></script>
+{% do use_plugin_script('/assets/users/user-profile-matrix.js') %}

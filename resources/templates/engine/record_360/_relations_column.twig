@@ -8,35 +8,35 @@
                   with single-row 2-3 column items, toggleable column headers/sorting/search,
                   universal full-list modal trigger, hover row actions / 3-dots, and mini-pagination.
 #}
-{% macro render_rel_card(rel, ctx) %}
-    {% set rel_label = rel.label|trans('module')|default(rel.label) %}
-    {% set rel_rows = rel.paged_items|default(rel.items|default([])) %}
-    {% set rel_count = rel.total_count|default(rel_rows|length) %}
-    {% set rel_limit = rel.page_limit|default(rel.active_config.limit|default(5)) %}
-    {% set rel_allowed_limits = rel.allowed_limits|default([3, 5, 10, 15, 25]) %}
-    {% set is_spotlight = rel.is_highlighted|default(false) %}
-    {% set is_expanded = rel.is_expanded|default(false) %}
-    {% set has_cfg = rel.has_custom_config|default(false) %}
-    {% set show_controls = rel.show_controls|default(rel.active_config.show_controls|default(false)) %}
-    {% set sort_by = rel.sort_by|default(rel.active_config.sort_by|default('')) %}
-    {% set sort_dir = rel.sort_dir|default(rel.active_config.sort_dir|default('')) %}
-    {% set prim_lbl_raw = rel.primary_column_label|default('Name') %}
-    {% set prim_lbl = prim_lbl_raw|trans('field')|default(prim_lbl_raw) %}
-    {% set disp_cols = rel.display_columns|default([]) %}
-    {% set t_mod = rel.target_module|default('') %}
-    {% set block_key = 'relation:' ~ t_mod %}
-    {% set cnt_cls = rel_count == 0
+{% macro render_rel_card(rel, ctx) -%}
+    {%- set rel_label = rel.label|trans('module')|default(rel.label) -%}
+    {%- set rel_rows = rel.paged_items|default(rel.items|default([])) -%}
+    {%- set rel_count = rel.total_count|default(rel_rows|length) -%}
+    {%- set rel_limit = rel.page_limit|default(rel.active_config.limit|default(5)) -%}
+    {%- set rel_allowed_limits = rel.allowed_limits|default([3, 5, 10, 15, 25]) -%}
+    {%- set is_spotlight = rel.is_highlighted|default(false) -%}
+    {%- set is_expanded = rel.is_expanded|default(false) -%}
+    {%- set has_cfg = rel.has_custom_config|default(false) -%}
+    {%- set show_controls = rel.show_controls|default(rel.active_config.show_controls|default(false)) -%}
+    {%- set sort_by = rel.sort_by|default(rel.active_config.sort_by|default('')) -%}
+    {%- set sort_dir = rel.sort_dir|default(rel.active_config.sort_dir|default('')) -%}
+    {%- set prim_lbl_raw = rel.primary_column_label|default('Name') -%}
+    {%- set prim_lbl = prim_lbl_raw|trans('field')|default(prim_lbl_raw) -%}
+    {%- set disp_cols = rel.display_columns|default([]) -%}
+    {%- set t_mod = rel.target_module|default('') -%}
+    {%- set block_key = 'relation:' ~ t_mod -%}
+    {%- set cnt_cls = rel_count == 0
         ? 'engine-r360-count-circle--zero'
-        : (is_spotlight ? 'engine-r360-count-circle--spotlight' : 'engine-r360-count-circle--active') %}
-    {% set create_href = (ctx.base and not (rel.create_url|default('') starts with ctx.base))
-        ? (ctx.base ~ rel.create_url|default('')) : rel.create_url|default('') %}
-    {% set list_href = t_mod == 'calendar'
+        : (is_spotlight ? 'engine-r360-count-circle--spotlight' : 'engine-r360-count-circle--active') -%}
+    {%- set create_href = (ctx.base and not (rel.create_url|default('') starts with ctx.base))
+        ? (ctx.base ~ rel.create_url|default('')) : rel.create_url|default('') -%}
+    {%- set list_href = t_mod == 'calendar'
         ? ctx.cal_deep_href
         : ((ctx.base and not (rel.list_url|default('') starts with ctx.base))
-            ? (ctx.base ~ rel.list_url|default('')) : rel.list_url|default('')) %}
-    {% set modal_href = ctx.base ~ '/htmx/record-360/' ~ (ctx.mod_name|url_encode)
-        ~ '/' ~ (ctx.record_id|url_encode) ~ '/relations/' ~ (t_mod|url_encode) ~ '/modal' %}
-    {% set raw_settings = rel.settings_payload|default({
+            ? (ctx.base ~ rel.list_url|default('')) : rel.list_url|default('')) -%}
+    {%- set modal_href = ctx.base ~ '/htmx/record-360/' ~ (ctx.mod_name|url_encode)
+        ~ '/' ~ (ctx.record_id|url_encode) ~ '/relations/' ~ (t_mod|url_encode) ~ '/modal' -%}
+    {%- set raw_settings = rel.settings_payload|default({
         'target_module': t_mod,
         'label': rel_label,
         'status_field': '',
@@ -47,164 +47,132 @@
             'filter_id': 0, 'status': '', 'limit': rel_limit, 'columns': [],
             'show_controls': show_controls, 'sort_by': sort_by, 'sort_dir': sort_dir
         }
-    }) %}
-    {% set localized_cols = (raw_settings.available_columns|default([]))|map(c => c|merge({
-        'label': (c.label|default(c.key)|trans('field')|default(c.label|default(c.key)))
-    })) %}
-    {% set settings_json = (raw_settings|merge({'available_columns': localized_cols}))|json_encode(15) %}
-
-    <section class="card shadow-sm engine-r360-rel-block{{
-                 rel_count == 0 ? ' engine-r360-rel-block--empty' : '' }}{{
-                 is_spotlight ? ' engine-r360-rel-block--spotlight' : '' }}"
-             data-r360-relation-block="{{ t_mod|e('html_attr') }}"
-             data-r360-paged-scope="1"
-             data-r360-block-key="{{ block_key|e('html_attr') }}"
-             data-r360-sort-by="{{ sort_by|e('html_attr') }}"
-             data-r360-sort-dir="{{ sort_dir|e('html_attr') }}"
-             data-r360-spotlight="{{ is_spotlight ? '1' : '0' }}">
-        {% include 'engine/record_360/_relation_block_header.twig' with {
-            'rel': rel,
-            'rel_label': rel_label,
-            'rel_count': rel_count,
-            'has_rows': rel_rows|length > 0,
-            'is_spotlight': is_spotlight,
-            'is_expanded': is_expanded,
-            'show_controls': show_controls,
-            't_mod': t_mod,
-            'block_key': block_key,
-            'cnt_cls': cnt_cls,
-            'create_href': create_href,
-            'modal_href': modal_href,
-            'ctx': ctx
-        } only %}
-
-        <div class="js-r360-block-body{{ not is_expanded ? ' d-none' : '' }}"
-             data-block-body="{{ block_key|e('html_attr') }}">
-            {% if rel_rows|length > 0 %}
-                <div class="engine-r360-rel-controls{{ not show_controls ? ' d-none' : '' }}"
-                     data-r360-rel-controls="1">
-                    <div class="engine-r360-rel-search-bar">
-                        <i class="bi bi-search text-body-secondary fs-xs flex-shrink-0" aria-hidden="true"></i>
-                        <input type="search"
-                               class="form-control form-control-sm engine-r360-rel-search-input flex-grow-1"
-                               data-r360-rel-search="1"
-                               placeholder="{{ ctx.lbl_quick_search|e('html_attr') }}"
-                               aria-label="{{ ctx.lbl_quick_search|e('html_attr') }}">
-                    </div>
-                    <div class="engine-r360-rel-col-headers" data-r360-rel-col-headers="1">
-                        <div class="d-flex align-items-center min-w-0 {{
-                            disp_cols|length > 0 ? 'engine-r360-col-primary' : 'flex-grow-1' }}">
-                            <button type="button"
-                                    class="engine-r360-rel-sort-btn{{ sort_by == 'primary' ? ' is-sorted' : '' }}"
-                                    data-r360-rel-sort="primary"
-                                    title="{{ (ctx.lbl_sort_by ~ ': ' ~ prim_lbl)|e('html_attr') }}">
-                                <span class="text-truncate">{{ prim_lbl }}</span>
-                                <i class="bi {{ sort_by == 'primary'
-                                    ? (sort_dir == 'desc' ? 'bi-sort-down' : 'bi-sort-up')
-                                    : 'bi-arrow-down-up opacity-50' }}"
-                                   data-r360-sort-icon="1"
-                                   aria-hidden="true"></i>
-                            </button>
-                        </div>
-                        {% if disp_cols|length > 0 %}
-                            <div class="d-flex align-items-center engine-r360-col-track engine-r360-col-track--{{
-                                disp_cols|length }}">
-                                {% for col in disp_cols %}
-                                    {% set c_key = col.key|default('') %}
-                                    {% set c_lbl_raw = col.label|default(c_key) %}
-                                    {% set c_lbl = c_lbl_raw|trans('field')|default(c_lbl_raw) %}
-                                    {% set is_c_sorted = sort_by != '' and sort_by == c_key %}
-                                    <div class="engine-r360-col-cell{{
-                                        col.is_numeric|default(false) ? ' engine-r360-col-cell--num' : '' }}">
-                                        <button type="button"
-                                                class="engine-r360-rel-sort-btn{{ is_c_sorted ? ' is-sorted' : '' }}"
-                                                data-r360-rel-sort="{{ c_key|e('html_attr') }}"
-                                                title="{{ (ctx.lbl_sort_by ~ ': ' ~ c_lbl)|e('html_attr') }}">
-                                            <span class="text-truncate">{{ c_lbl }}</span>
-                                            <i class="bi {{ is_c_sorted
-                                                ? (sort_dir == 'desc' ? 'bi-sort-down' : 'bi-sort-up')
-                                                : 'bi-arrow-down-up opacity-50' }}"
-                                               data-r360-sort-icon="1"
-                                               aria-hidden="true"></i>
-                                        </button>
-                                    </div>
-                                {% endfor %}
-                                <div class="engine-r360-row-actions-slot flex-shrink-0" aria-hidden="true"></div>
-                            </div>
-                        {% endif %}
-                    </div>
-                </div>
-
-                <div class="card-body p-0 divide-y" data-r360-paged-list="1">
-                    {% for item in rel_rows %}
-                        {% include 'engine/record_360/_right_column_row.twig' with {
-                            'item': item,
-                            'row_index': loop.index,
-                            'page_limit': rel_limit,
-                            'base_path': ctx.base,
-                            'parent_module': ctx.mod_name,
-                            'parent_record_id': ctx.record_id,
-                            'can_send_email': ctx.can_mail,
-                            'row_kind': 'relation'
-                        } only %}
-                    {% endfor %}
-                </div>
-                <div class="engine-r360-rel-empty text-body-secondary fs-xs d-none"
-                     data-r360-rel-search-empty="1">
-                    {{ ctx.lbl_no_search_matches }}
-                </div>
-                {% include 'engine/record_360/_mini_pagination.twig' with {
-                    'total_count': rel_rows|length,
-                    'page_limit': rel_limit,
-                    'allowed_limits': rel_allowed_limits,
-                    'target_module': t_mod
-                } only %}
-            {% else %}
-                <div class="engine-r360-rel-empty text-body-secondary fs-xs">
-                    {{ has_cfg ? ctx.lbl_empty_filtered : ctx.lbl_empty }}
-                </div>
-            {% endif %}
-
-            {# Expanded Block Footer: Amount / Hours Summary + Show All Modal Trigger + Block Settings Trigger #}
-            <div class="card-footer engine-r360-rel-footer d-flex align-items-center justify-content-between gap-2">
-                <div class="d-flex align-items-center gap-2 flex-wrap min-w-0">
-                    {% if rel.total_amount is defined and rel.total_amount is not null and rel_count > 0 %}
-                        <span class="fs-xs fw-semibold text-primary engine-r360-tabular">
-                            Σ {{ rel.total_amount|user_number(2) }}
-                        </span>
-                    {% elseif rel.total_hours is defined and rel.total_hours is not null and rel_count > 0 %}
-                        <span class="fs-xs fw-medium text-body-secondary engine-r360-tabular">
-                            ⏱ {{ rel.total_hours|user_number(1) }} h
-                        </span>
-                    {% endif %}
-                    {% if rel_count > rel_limit %}
-                        <a href="{{ list_href|e('html_attr') }}"
-                           class="fs-xs fw-medium text-primary text-decoration-none d-inline-flex align-items-center
-                                  js-r360-open-relation-modal"
-                           data-relation-modal-url="{{ modal_href|e('html_attr') }}"
-                           data-target-module="{{ t_mod|e('html_attr') }}"
-                           data-relation-label="{{ rel_label|e('html_attr') }}">
-                            <span>{{ ctx.lbl_show_all }} ({{ rel_count }})</span>
-                            <i class="bi bi-arrow-right-short" aria-hidden="true"></i>
-                        </a>
-                    {% endif %}
-                </div>
-                <button type="button"
-                        class="btn btn-xs {{ has_cfg
-                            ? 'btn-ghost-primary text-primary fw-semibold'
-                            : 'btn-ghost-secondary' }} d-inline-flex align-items-center justify-content-center
-                            engine-r360-rel-footer-btn flex-shrink-0 js-r360-block-settings-btn"
-                        data-target-module="{{ t_mod|e('html_attr') }}"
-                        data-block-label="{{ rel_label|e('html_attr') }}"
-                        data-block-settings="{{ settings_json|e('html_attr') }}"
-                        title="{{ ctx.lbl_settings|e('html_attr') }}"
-                        aria-label="{{ ctx.lbl_settings|e('html_attr') }}">
-                    <i class="bi bi-sliders" aria-hidden="true"></i>
-                </button>
-            </div>
-        </div>
-    </section>
-{% endmacro %}
+    }) -%}
+    {%- set localized_cols = (raw_settings.available_columns|default([]))|map(c => [
+        c.key|default(''),
+        (c.label|default(c.key)|trans('field')|default(c.label|default(c.key)))
+    ]) -%}
+    {%- set compact_settings = { 'c': localized_cols } -%}
+    {%- if raw_settings.status_field|default('') != '' -%}
+        {%- set compact_settings = compact_settings|merge({ 'sf': raw_settings.status_field }) -%}
+    {%- endif -%}
+    {%- if (raw_settings.statuses|default([]))|length > 0 -%}
+        {%- set st_tuples = (raw_settings.statuses|default([]))|map(s =>
+            (s.label is defined and s.label != s.value) ? [s.value, s.label] : [s.value]
+        ) -%}
+        {%- set compact_settings = compact_settings|merge({ 's': st_tuples }) -%}
+    {%- endif -%}
+    {%- if (raw_settings.filters|default([]))|length > 0 -%}
+        {%- set flt_tuples = (raw_settings.filters|default([]))|map(f =>
+            (f.visible_fields|default([])|length > 0) ? [f.id, f.label, f.visible_fields] : [f.id, f.label]
+        ) -%}
+        {%- set compact_settings = compact_settings|merge({ 'f': flt_tuples }) -%}
+    {%- endif -%}
+    {%- if has_cfg -%}
+        {%- set compact_settings = compact_settings|merge({ 'active_config': raw_settings.active_config }) -%}
+    {%- endif -%}
+    {%- set settings_json = compact_settings|json_encode(15) -%}
+{%- set sec_cls = 'card shadow-sm engine-r360-rel-block'
+    ~ (rel_count == 0 ? ' engine-r360-rel-block--empty' : '')
+    ~ (is_spotlight ? ' engine-r360-rel-block--spotlight' : '') -%}
+{%- set disp_cols_meta = disp_cols|map(c => {
+    'k': c.key|default(''),
+    'l': (c.label|default(c.key)|trans('field')|default(c.label|default(c.key))),
+    'n': c.is_numeric|default(false) ? 1 : 0
+}) -%}
+<section class="{{ sec_cls }}" data-r360-relation-block="{{ t_mod }}" data-r360-paged-scope="1"
+ data-r360-block-key="{{ block_key }}"{% if sort_by != '' %} data-r360-sort-by="{{ sort_by }}"{% endif %}
+{%- if sort_dir != '' %} data-r360-sort-dir="{{ sort_dir }}"{% endif %}
+{%- if is_spotlight %} data-r360-spotlight="1"{% endif %}
+{%- if rel_rows|length > 0 %} data-prim-label="{{ prim_lbl }}"{% endif %}
+{%- if rel_rows|length > 0 and disp_cols|length > 0 %} data-disp-cols="{{ disp_cols_meta|json_encode(15) }}"{% endif %}>
+{%- include 'engine/record_360/_relation_block_header.twig' with {
+    'rel': rel, 'rel_label': rel_label, 'rel_count': rel_count, 'has_rows': rel_rows|length > 0,
+    'is_spotlight': is_spotlight, 'is_expanded': is_expanded, 'show_controls': show_controls,
+    't_mod': t_mod, 'block_key': block_key, 'cnt_cls': cnt_cls, 'create_href': create_href,
+    'modal_href': modal_href, 'ctx': ctx
+} only -%}
+<div class="js-r360-block-body{{ not is_expanded ? ' d-none' : '' }}" data-block-body="{{ block_key }}">
+{%- if rel_rows|length > 0 -%}
+{%- if show_controls -%}
+<div class="engine-r360-rel-controls" data-r360-rel-controls="1">
+<div class="engine-r360-rel-search-bar">
+<i class="bi bi-search text-body-secondary fs-xs flex-shrink-0" aria-hidden="true"></i>
+<input type="search" class="form-control form-control-sm engine-r360-rel-search-input flex-grow-1"
+ data-r360-rel-search="1" placeholder="{{ ctx.lbl_quick_search }}" aria-label="{{ ctx.lbl_quick_search }}"></div>
+<div class="engine-r360-rel-col-headers" data-r360-rel-col-headers="1">
+<div class="hstack min-w-0 {{ disp_cols|length > 0 ? 'engine-r360-col-primary' : 'flex-grow-1' }}">
+{%- set p_ico = sort_by == 'primary'
+    ? (sort_dir == 'desc' ? 'bi-sort-down' : 'bi-sort-up') : 'bi-arrow-down-up opacity-50' -%}
+<button type="button" class="engine-r360-rel-sort-btn{{ sort_by == 'primary' ? ' is-sorted' : '' }}"
+ data-r360-rel-sort="primary" title="{{ ctx.lbl_sort_by ~ ': ' ~ prim_lbl }}">
+<span class="text-truncate">{{ prim_lbl }}</span>
+<i class="bi {{ p_ico }}" data-r360-sort-icon="1" aria-hidden="true"></i></button></div>
+{%- if disp_cols|length > 0 -%}
+<div class="hstack engine-r360-col-track engine-r360-col-track--{{ disp_cols|length }}">
+{%- for col in disp_cols -%}
+{%- set c_key = col.key|default('') -%}
+{%- set c_lbl_raw = col.label|default(c_key) -%}
+{%- set c_lbl = c_lbl_raw|trans('field')|default(c_lbl_raw) -%}
+{%- set is_c_sorted = sort_by != '' and sort_by == c_key -%}
+{%- set c_ico = is_c_sorted
+    ? (sort_dir == 'desc' ? 'bi-sort-down' : 'bi-sort-up') : 'bi-arrow-down-up opacity-50' -%}
+<div class="engine-r360-col-cell{{ col.is_numeric|default(false) ? ' engine-r360-col-cell--num' : '' }}">
+<button type="button" class="engine-r360-rel-sort-btn{{ is_c_sorted ? ' is-sorted' : '' }}"
+ data-r360-rel-sort="{{ c_key }}" title="{{ ctx.lbl_sort_by ~ ': ' ~ c_lbl }}">
+<span class="text-truncate">{{ c_lbl }}</span>
+<i class="bi {{ c_ico }}" data-r360-sort-icon="1" aria-hidden="true"></i></button></div>
+{%- endfor -%}
+<div class="engine-r360-row-actions-slot flex-shrink-0" aria-hidden="true"></div></div>
+{%- endif -%}
+</div></div>
+{%- endif -%}
+<div class="card-body p-0 divide-y" data-r360-paged-list="1">
+{%- for item in rel_rows -%}
+{%- include 'engine/record_360/_right_column_row.twig' with {
+    'item': item, 'row_index': loop.index, 'page_limit': rel_limit, 'base_path': ctx.base,
+    'parent_module': ctx.mod_name, 'parent_record_id': ctx.record_id, 'can_send_email': ctx.can_mail,
+    'row_kind': 'relation'
+} only -%}
+{%- endfor -%}
+</div>
+<div class="engine-r360-rel-empty text-body-secondary fs-xs d-none" data-r360-rel-search-empty="1">
+{{- ctx.lbl_no_search_matches -}}</div>
+{%- include 'engine/record_360/_mini_pagination.twig' with {
+    'total_count': rel_rows|length, 'page_limit': rel_limit, 'allowed_limits': rel_allowed_limits,
+    'target_module': t_mod
+} only -%}
+{%- else -%}
+<div class="engine-r360-rel-empty text-body-secondary fs-xs">
+{{- has_cfg ? ctx.lbl_empty_filtered : ctx.lbl_empty -}}</div>
+{%- endif -%}
+{%- if rel_count > 0 or has_cfg -%}
+<div class="card-footer engine-r360-rel-footer d-flex align-items-center justify-content-between gap-2">
+<div class="d-flex align-items-center gap-2 flex-wrap min-w-0">
+{%- if rel.total_amount is defined and rel.total_amount is not null and rel_count > 0 -%}
+<span class="fs-xs fw-semibold text-primary engine-r360-tabular">{{- 'Σ ' ~ (rel.total_amount|user_number(2)) -}}</span>
+{%- elseif rel.total_hours is defined and rel.total_hours is not null and rel_count > 0 -%}
+<span class="fs-xs fw-medium text-body-secondary engine-r360-tabular">
+{{- '⏱ ' ~ (rel.total_hours|user_number(1)) ~ ' h' -}}</span>
+{%- endif -%}
+{%- if rel_count > rel_limit -%}
+{%- set all_cls = 'fs-xs fw-medium text-primary text-decoration-none '
+    ~ 'd-inline-flex align-items-center js-r360-open-relation-modal' -%}
+<a href="{{ list_href }}" class="{{ all_cls }}"
+ data-relation-modal-url="{{ modal_href }}" data-target-module="{{ t_mod }}" data-relation-label="{{ rel_label }}">
+<span>{{ ctx.lbl_show_all }} ({{ rel_count }})</span><i class="bi bi-arrow-right-short" aria-hidden="true"></i></a>
+{%- endif -%}
+</div>
+{%- set cfg_btn_cls = 'btn btn-xs ' ~ (has_cfg ? 'btn-ghost-primary text-primary fw-semibold' : 'btn-ghost-secondary')
+    ~ ' d-inline-flex align-items-center justify-content-center '
+    ~ 'engine-r360-rel-footer-btn flex-shrink-0 js-r360-block-settings-btn' -%}
+<button type="button" class="{{ cfg_btn_cls }}" data-target-module="{{ t_mod }}" data-block-label="{{ rel_label }}"
+ data-block-settings="{{ settings_json }}" title="{{ ctx.lbl_settings }}" aria-label="{{ ctx.lbl_settings }}">
+<i class="bi bi-sliders" aria-hidden="true"></i></button>
+</div>
+{%- endif -%}
+</div></section>
+{%- endmacro %}
 
 {% import _self as rel_ui %}
 {% set rail = ws.right_rail|default({}) %}
@@ -256,34 +224,26 @@
     'lbl_toggle': lbl_toggle
 }, with_context = false) }}
 
-{% set immediate_blocks = relation_blocks|filter(r => not (r.is_overflow|default(false)))|values %}
-{% set overflow_blocks = relation_blocks|filter(r => r.is_overflow|default(false))|values %}
-
-{% for rel in immediate_blocks %}
-    {{ rel_ui.render_rel_card(rel, render_ctx) }}
-{% endfor %}
-
-{% if overflow_blocks|length > 0 %}
-    {% set non_empty_ov = overflow_blocks|filter(r => r.total_count|default(0) > 0)|values %}
-    {% set lbl_more = (non_empty_ov|length == 0)
-        ? ('r360_empty_relations_toggle'|trans('app')|default('Empty relations'))
-        : ('r360_more_relations'|trans('app')|default('More')) %}
-    {% set lbl_less = 'r360_show_less_relations'|trans('app')|default('Show less') %}
-    <div class="engine-r360-more-section">
-        <button type="button"
-                class="btn btn-xs btn-ghost-secondary w-100 d-flex align-items-center justify-content-center gap-2
-                       py-1 engine-r360-more-btn js-r360-more-toggle"
-                aria-expanded="false"
-                data-more-count="{{ overflow_blocks|length }}"
-                data-label-more="{{ lbl_more|e('html_attr') }}"
-                data-label-less="{{ lbl_less|e('html_attr') }}">
-            <i class="bi bi-chevron-down js-r360-more-icon" aria-hidden="true"></i>
-            <span class="js-r360-more-text">{{ lbl_more }} ({{ overflow_blocks|length }})</span>
-        </button>
-        <div class="engine-r360-relations-stack mt-2 d-none js-r360-more-container">
-            {% for rel in overflow_blocks %}
-                {{ rel_ui.render_rel_card(rel, render_ctx) }}
-            {% endfor %}
-        </div>
-    </div>
-{% endif %}
+{%- set immediate_blocks = relation_blocks|filter(r => not (r.is_overflow|default(false)))|values -%}
+{%- set overflow_blocks = relation_blocks|filter(r => r.is_overflow|default(false))|values -%}
+{%- for rel in immediate_blocks -%}
+{{- rel_ui.render_rel_card(rel, render_ctx) -}}
+{%- endfor -%}
+{%- if overflow_blocks|length > 0 -%}
+{%- set non_empty_ov = overflow_blocks|filter(r => r.total_count|default(0) > 0)|values -%}
+{%- set lbl_more = (non_empty_ov|length == 0)
+    ? ('r360_empty_relations_toggle'|trans('app')|default('Empty relations'))
+    : ('r360_more_relations'|trans('app')|default('More')) -%}
+{%- set lbl_less = 'r360_show_less_relations'|trans('app')|default('Show less') -%}
+<div class="engine-r360-more-section engine-r360-relations-stack">
+<div class="engine-r360-relations-stack d-none js-r360-more-container">
+{%- for rel in overflow_blocks -%}{{- rel_ui.render_rel_card(rel, render_ctx) -}}{%- endfor -%}
+</div>
+{%- set more_btn_cls = 'btn btn-xs btn-ghost-secondary w-100 hstack justify-content-center gap-2 '
+    ~ 'py-1 engine-r360-more-btn js-r360-more-toggle' -%}
+<button type="button" class="{{ more_btn_cls }}"
+ aria-expanded="false" data-more-count="{{ overflow_blocks|length }}"
+ data-label-more="{{ lbl_more }}" data-label-less="{{ lbl_less }}">
+<i class="bi bi-chevron-down js-r360-more-icon" aria-hidden="true"></i>
+<span class="js-r360-more-text">{{ lbl_more }} ({{ overflow_blocks|length }})</span></button></div>
+{%- endif -%}

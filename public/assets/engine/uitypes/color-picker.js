@@ -91,8 +91,47 @@
         }
     }
 
+    function relativeLuminance(hex) {
+        const clean = String(hex || "").replace(/^#/, "");
+        if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+        const lin = [0, 2, 4].map((idx) => {
+            const c = Number.parseInt(clean.slice(idx, idx + 2), 16) / 255;
+            return c <= 0.03928 ? (c / 12.92) : (((c + 0.055) / 1.055) ** 2.4);
+        });
+        return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+    }
+
+    /** Computes WCAG 2.2 contrast ratio against white/dark text (`{ ratio, level, bestForeground }`). */
+    function computeWcagContrast(hex) {
+        const lum = relativeLuminance(hex);
+        if (lum === null) return null;
+        const vsWhite = (1 + 0.05) / (lum + 0.05);
+        const vsBlack = (lum + 0.05) / (0 + 0.05);
+        const bestRatio = Math.max(vsWhite, vsBlack);
+        const rounded = Math.round(bestRatio * 10) / 10;
+        let level = "Low";
+        if (rounded >= 7) level = "AAA";
+        else if (rounded >= 4.5) level = "AA";
+        return { ratio: rounded, level, bestForeground: vsWhite >= vsBlack ? "#ffffff" : "#000000" };
+    }
+
+    function updateContrastBadge(fieldKey, hexColor, contextNode = null) {
+        const badge = findInContext(contextNode, `#contrast-badge-${fieldKey}`)
+            || document.getElementById(`contrast-badge-${fieldKey}`);
+        if (!badge) return;
+        const info = computeWcagContrast(hexColor);
+        if (!info) return;
+        let tone = "warning";
+        if (info.level === "AAA") tone = "success";
+        else if (info.level === "AA") tone = "primary";
+        badge.className = `badge bg-${tone}-subtle text-${tone}-emphasis border border-${tone}-subtle `
+            + "font-monospace extra-small px-1 js-color-contrast-badge";
+        badge.textContent = info.level;
+        badge.title = `WCAG ${info.ratio}:1 (${info.level})`;
+    }
+
     /**
-     * Synchronizes associated native picker and hex text input elements.
+     * Synchronizes associated native picker, contrast badge, and hex text input elements.
      *
      * @param {string} fieldKey Field identifier.
      * @param {string} hexColor Hex color string.
@@ -113,6 +152,7 @@
         if (hexInput) {
             hexInput.value = hexColor.toUpperCase();
         }
+        updateContrastBadge(fieldKey, hexColor, contextNode);
     }
 
     /**
@@ -232,6 +272,7 @@
         if (hexInput) {
             hexInput.value = hex.toUpperCase();
         }
+        updateContrastBadge(fKey, hex, picker);
 
         const wrapper = findInContext(picker, `#swatches-wrapper-${fKey}`)
             || document.getElementById(`swatches-wrapper-${fKey}`);
@@ -267,6 +308,7 @@
             if (nativePicker) {
                 nativePicker.value = normHex;
             }
+            updateContrastBadge(fKey, normHex, hexInput);
             const wrapper = findInContext(hexInput, `#swatches-wrapper-${fKey}`)
                 || document.getElementById(`swatches-wrapper-${fKey}`);
             wrapper?.querySelectorAll(".engine-color-swatch-inline").forEach((s) => {
@@ -278,13 +320,31 @@
         }
     }
 
-    /**
-     * Applies dynamic background color from data-color-hex attributes to keep Twig free of inline styles.
-     *
-     * @param {ParentNode} [rootElement=document] Root element to search swatches within.
-     * @returns {void}
-     */
+    async function handleEyeDropperClick(e) {
+        const btn = e.target.closest?.(".js-color-eyedropper-btn");
+        if (!btn || typeof globalThis.EyeDropper !== "function") return;
+        e.preventDefault();
+        try {
+            const res = await new globalThis.EyeDropper().open();
+            const hex = String(res?.sRGBHex || "").toLowerCase();
+            if (/^#[0-9a-f]{6}$/.test(hex)) {
+                const fKey = btn.dataset.fieldKey;
+                setTargetInputValue(fKey, hex, btn);
+                syncCompanionInputs(fKey, hex, btn);
+            }
+        } catch (err) {
+            globalThis.AmmonlyDebug?.(err);
+        }
+    }
+
     function applyColorHexBackgrounds(rootElement = document) {
+        const hasEyeDropper = typeof globalThis.EyeDropper === "function";
+        rootElement.querySelectorAll?.(".js-color-eyedropper-btn")?.forEach((btn) => {
+            btn.classList.toggle("d-none", !hasEyeDropper);
+        });
+        rootElement.querySelectorAll?.(".engine-color-hex-input")?.forEach((inp) => {
+            if (inp.dataset?.fieldKey && inp.value) updateContrastBadge(inp.dataset.fieldKey, inp.value, inp);
+        });
         rootElement.querySelectorAll("[data-color-hex]").forEach((el) => {
             const hex = el.dataset.colorHex;
             if (hex && /^#[0-9a-fA-F]{3,8}$/.test(hex)) {
@@ -293,14 +353,10 @@
         });
     }
 
-    /**
-     * Attaches global delegated listeners and initializers.
-     *
-     * @returns {void}
-     */
     function init() {
         document.addEventListener("click", handleGenerateClick);
         document.addEventListener("click", handleSwatchClick);
+        document.addEventListener("click", handleEyeDropperClick);
         document.addEventListener("input", handleNativePickerInput);
         document.addEventListener("input", handleHexTextInput);
         if (document.readyState === "loading") {
@@ -317,6 +373,7 @@
 
     root.AmmonlyColorPicker = Object.freeze({
         applyColorHexBackgrounds,
+        computeWcagContrast,
         generateHarmoniousPalette,
         hslToHex,
         renderFreshSwatches,

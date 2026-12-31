@@ -34,20 +34,12 @@
 {% endblock %}
 
 {% block content %}
-{% set UiType = enum('App\\Core\\Engine\\Domain\\Model\\UiTypeId') %}
-{% set has_fullscreen_editor = false %}
-{% for f in fields %}
-    {% if f.uitypeName == 'editor_fullscreen' or f.uitypeId == UiType.EditorFullscreen.value %}
-        {% set has_fullscreen_editor = true %}
-    {% endif %}
-{% endfor %}
 {% set has_create_tabs = module.getExtensionTabs('create') is not empty %}
-{% set is_full_width = (has_fullscreen_editor or module.getAssetFlag('create_full_width')) and not has_create_tabs %}
+{% set is_full_width = not has_create_tabs %}
 {% set show_cal_split = (module.isCalendarModule() or module.hasCalendar)
     and can_view('module', module.name)
     and can_field(module.name, 'start_date', 'read') %}
 {% set c_prefs = create_view_prefs|default({}) %}
-{% set cust_id = 'page-create-' ~ (module.name|default('mod')) %}
 {% set default_mode = module.isQuickCreateDefault() ? 'quick' : 'standard' %}
 {% set active_create_mode = create_mode|default(is_full_width ? 'standard' : default_mode) %}
 {% set contextual_route = module is defined and module is not null ? module.routeUrl|default('') : '' %}
@@ -56,126 +48,39 @@
     {% set route_suffix = contextual_route starts with '/' ? contextual_route : ('/' ~ contextual_route) %}
     {% set contextual_route = current_base ~ route_suffix %}
 {% endif %}
-{% set tier_query = '' %}
 <section class="w-100 p-0 m-0 engine-module-section"
          data-module-name="{{ module.name|e('html_attr') }}"
          data-ai-prefill-ready="1"
          aria-label="{{ module.label|trans('module')|e('html_attr') }} Create">
 
-    {# 2. Main Grid Layout #}
+    {# Main Grid Layout: Full col-12 two-column form when no create extension tabs exist #}
     <div class="row g-3 align-items-start engine-record-main-row" id="engine-record-main-row">
-        {# Record Creation Form #}
         <div class="engine-record-form-col {% if is_full_width and not show_cal_split %}col-12{%
             elseif show_cal_split %}col-12 col-xl-7 col-lg-7{% else %}col-12 col-xl-4 col-lg-5{% endif %}"
              id="engine-record-form-col">
-            <form id="record-form"
-                  method="post"
-                  action="{{ base_path|default('') }}/htmx/engine/{{ module.name|e('html_attr') }}{{
-                      tier_query|e('html_attr') }}"
-                  data-module="{{ module.name|e('html_attr') }}"
-                  data-route-url="{{ (contextual_route ~ tier_query)|e('html_attr') }}"
-                  data-mode="create"
-                  data-redirect-url="{{ return_url
-                      |default(contextual_route ~ tier_query)|e('html_attr') }}"
-                  {% if module.isFieldDefinitionModule() %}
-                  data-mechanism-catalog="{{ field_mechanism_catalog()|json_encode(15)|e('html_attr') }}"
-                  {% endif %}
-                  novalidate>
-                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-                {% if duplicate_from is defined and duplicate_from %}
-                    <input type="hidden" name="duplicate_from" id="duplicate_from"
-                           value="{{ duplicate_from|e('html_attr') }}">
-                {% endif %}
-                <article class="card shadow-sm border-secondary-subtle">
-                    <div class="card-header bg-body-tertiary py-2 px-3 border-bottom
-                                d-flex align-items-center justify-content-between">
-                        <div class="d-flex align-items-center gap-2">
-                            <i class="bi bi-plus-circle text-primary fs-4" aria-hidden="true"></i>
-                            <h2 class="card-title m-0 fs-4 fw-semibold text-body">
-                                {{ 'add_record'|trans('action')|default('Add record') }}
-                            </h2>
-                        </div>
-                        <div class="d-flex align-items-center gap-1 record-header-actions">
-                            <button type="button"
-                                    class="btn btn-icon btn-sm btn-ghost-secondary"
-                                    data-bs-toggle="modal"
-                                    data-bs-target="#r360-fields-customizer-{{ cust_id|e('html_attr') }}"
-                                    title="{{ 'r360_customize_fields'|trans('app')
-                                        |default('Customize Fields')|e('html_attr') }}"
-                                    aria-label="{{ 'r360_customize_fields'|trans('app')
-                                        |default('Customize Fields')|e('html_attr') }}">
-                                <i class="bi bi-sliders fs-4" aria-hidden="true"></i>
-                            </button>
-                            <a href="{{ return_url|default(contextual_route ~ tier_query)|e('html_attr') }}"
-                               class="btn btn-icon btn-sm btn-ghost-secondary"
-                               id="btn-cancel-card-header"
-                               title="{{ 'cancel'|trans('action')|default('Cancel') }}"
-                               aria-label="{{ 'cancel'|trans('action')|default('Cancel') }}">
-                                <i class="bi bi-arrow-left fs-4" aria-hidden="true"></i>
-                            </a>
-                            <button type="submit"
-                                    id="btn-submit-card-header"
-                                    class="btn btn-icon btn-sm btn-ghost-primary"
-                                    title="{{ 'save'|trans('action')|default('Save') }}"
-                                    aria-label="{{ 'save'|trans('action')|default('Save') }}">
-                                <i class="bi bi-check-lg fs-4" aria-hidden="true"></i>
-                            </button>
-                        </div>
-                    </div>
-
-                    <div class="card-body p-3">
-                        <div id="form-alert-container"></div>
-
-                        {# Stack of Form Fields — rendered with per-user create_form preferences #}
-                        {% include 'engine/partials/_create_fields_with_prefs.twig' with {
-                            'module': module,
-                            'fields': fields,
-                            'sections': sections|default([]),
-                            'record': record,
-                            'view_mode': 'create',
-                            'create_mode': active_create_mode,
-                            'module_options': module_options,
-                            'user_options': user_options,
-                            'current_user_id': current_user_id,
-                            'create_view_prefs': c_prefs,
-                            'field_dependencies': field_dependencies|default([]),
-                            'picklist_dependencies': picklist_dependencies|default([])
-                        } %}
-                    </div>
-
-                    {# Footer Actions #}
-                    <div class="card-footer bg-body-tertiary py-2 px-3 border-top
-                                d-flex justify-content-between align-items-center">
-                        <div>
-                            <button type="button"
-                                    class="btn btn-sm btn-ghost-secondary d-inline-flex align-items-center gap-1"
-                                    data-bs-toggle="modal"
-                                    data-bs-target="#r360-fields-customizer-{{ cust_id|e('html_attr') }}">
-                                <i class="bi bi-sliders" aria-hidden="true"></i>
-                                <span>{{ 'r360_customize_fields'|trans('app')|default('Customize Fields') }}</span>
-                            </button>
-                        </div>
-                        <div class="d-flex align-items-center gap-1 record-footer-crud-actions">
-                            <a href="{{ return_url|default(contextual_route ~ tier_query)|e('html_attr') }}"
-                               class="btn btn-sm btn-ghost-secondary d-inline-flex align-items-center gap-1"
-                               id="btn-cancel-record"
-                               title="{{ 'cancel'|trans('action')|default('Cancel') }}"
-                               aria-label="{{ 'cancel'|trans('action')|default('Cancel') }}">
-                                <i class="bi bi-arrow-left" aria-hidden="true"></i>
-                                <span class="d-none d-sm-inline">{{ 'cancel'|trans('action')|default('Cancel') }}</span>
-                            </a>
-                            <button type="submit"
-                                    id="btn-submit-record"
-                                    class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
-                                    title="{{ 'save'|trans('action')|default('Save') }}"
-                                    aria-label="{{ 'save'|trans('action')|default('Save') }}">
-                                <i class="bi bi-check-lg" aria-hidden="true"></i>
-                                <span>{{ 'save'|trans('action')|default('Save') }}</span>
-                            </button>
-                        </div>
-                    </div>
-                </article>
-            </form>
+            {% include 'engine/components/record_fields_column.twig' with {
+                module: module,
+                surface_mode: 'create',
+                record: record|default({}),
+                fields: fields|default([]),
+                sections: sections|default([]),
+                field_prefs: c_prefs,
+                module_options: module_options|default({}),
+                user_options: user_options|default({}),
+                structure_options: structure_options|default({}),
+                picklist_options: picklist_options|default({}),
+                uitype_options: uitype_options|default({}),
+                current_user_id: current_user_id|default(null),
+                field_dependencies: field_dependencies|default([]),
+                picklist_dependencies: picklist_dependencies|default([]),
+                return_url: return_url|default(null),
+                mod_route: contextual_route,
+                current_base: current_base,
+                current_level: current_level|default(''),
+                standalone_two_col: is_full_width and not show_cal_split,
+                create_mode: active_create_mode,
+                duplicate_from: duplicate_from|default(null)
+            } only %}
         </div>
 
         {% if show_cal_split or not is_full_width %}
@@ -208,20 +113,6 @@
         </div>
         {% endif %}
     </div>
-
-    {% include 'engine/record_360/_modal_customize_fields.twig' with {
-        'module': module,
-        'fields': fields|default([]),
-        'sections': sections|default([]),
-        'customizer_id': cust_id,
-        'customizer_view_slug': 'create_form',
-        'view_context': 'create',
-        'active_fields_display_mode': c_prefs.fields_display_mode|default(''),
-        'active_visible_fields': c_prefs.visible_fields|default([]),
-        'has_explicit_visible_fields': c_prefs.has_explicit_visible_fields|default(false),
-        'active_highlighted_fields': c_prefs.highlighted_fields|default([]),
-        'current_base': current_base
-    } %}
 </section>
 {% endblock %}
 

@@ -8,6 +8,7 @@ namespace App\Modules\Panel\Automation\Workflows\Application\Service\Dag;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Content\Forms\Domain\Service\NewsletterPluginConsentSpecParser;
 use App\Modules\Panel\Automation\Workflows\Domain\Model\WorkflowExecutionContext;
 use App\Modules\Panel\Automation\Workflows\Infrastructure\Repository\SqlWorkflowNewsletterLifecycleRepository;
 use PDO;
@@ -222,6 +223,8 @@ final readonly class WorkflowNewsletterLifecycleActionHandler
         $data['is_campaign_valid'] = $isValid;
         $data['resolved_campaign_id'] = $isValid === 1 ? $campId : null;
         $data['resolved_campaign_public_name'] = $pubName !== '' ? $pubName : null;
+        $data['resolved_processing_purpose'] = trim((string) ($campaign['processing_purpose'] ?? ''));
+        $data['resolved_consent_text'] = trim((string) ($campaign['consent_text'] ?? ''));
         $data['error_reason'] = $errorReason;
 
         return $execContext->withCurrentData($data)->withNodeOutput($nodeId, [
@@ -242,23 +245,53 @@ final readonly class WorkflowNewsletterLifecycleActionHandler
             return $execContext->withNodeOutput($nodeId, ['linked' => false]);
         }
 
-        $this->repository->insertCampaignContactMmLink($campaignId, $contactId);
+        $isUnsubscribe = $this->resolveRequestedAction($data) === 'unsubscribe';
+        if ($isUnsubscribe) {
+            $this->repository->deleteCampaignContactMmLink($campaignId, $contactId);
+        } else {
+            $this->repository->insertCampaignContactMmLink($campaignId, $contactId);
+        }
 
         $pubName = $data['resolved_campaign_public_name'] ?? ($data['campaign_public_name'] ?? null);
         $data['campaign_id'] = $campaignId;
         if (is_string($pubName) && $pubName !== '') {
             $data['campaign_public_name'] = $pubName;
         }
-        $this->repository->updateNewsletterColumns($recordId, [
+        $columns = [
             'campaign_id'          => $campaignId,
             'campaign_public_name' => $data['campaign_public_name'] ?? null,
-        ]);
+        ] + $this->buildCampaignFallbackConsentPatch($data, !$isUnsubscribe);
+        $this->repository->updateNewsletterColumns($recordId, $columns);
 
         return $execContext->withCurrentData($data)->withNodeOutput($nodeId, [
-            'linked'      => true,
+            'linked'      => !$isUnsubscribe,
+            'unlinked'    => $isUnsubscribe,
             'campaign_id' => $campaignId,
             'contact_id'  => $contactId,
         ]);
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @return array<string, string>
+     */
+    private function buildCampaignFallbackConsentPatch(array $data, bool $granted): array
+    {
+        $existingJson = trim((string) ($data['consents_json'] ?? ''));
+        $purpose = trim((string) ($data['resolved_processing_purpose'] ?? ''));
+        $clause = trim((string) ($data['resolved_consent_text'] ?? ''));
+        if (($existingJson !== '' && $existingJson !== '[]') || ($purpose === '' && $clause === '')) {
+            return [];
+        }
+        $cmpName = trim((string) ($data['campaign_public_name'] ?? 'newsletter'));
+        $frozen = NewsletterPluginConsentSpecParser::freezeDecision(
+            $cmpName !== '' ? $cmpName : 'newsletter',
+            ['processing_purpose' => $purpose, 'consent_text' => $clause],
+            $granted,
+            gmdate('Y-m-d H:i:s.u'),
+        );
+
+        return ['consent_version' => $frozen['version'], 'consents_json' => $frozen['json']];
     }
 
     private function finalizeStatus(string $nodeId, WorkflowExecutionContext $execContext): WorkflowExecutionContext

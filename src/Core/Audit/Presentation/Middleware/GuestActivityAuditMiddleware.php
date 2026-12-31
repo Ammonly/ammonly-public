@@ -8,6 +8,7 @@ namespace App\Core\Audit\Presentation\Middleware;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Domain\Service\PayloadSanitizer;
 use App\Core\Audit\Infrastructure\Persistence\GuestActivityAuditWriter;
 use App\Core\Security\Http\ClientCountryResolver;
 use App\Core\Security\Http\ClientIpResolver;
@@ -211,7 +212,8 @@ final readonly class GuestActivityAuditMiddleware implements MiddlewareInterface
         if ($raw === '') {
             return [null, null];
         }
-        $cleanUrl = substr(preg_replace('/[\x00-\x1F\x7F]/', '', $raw) ?? '', 0, 512);
+        $sanitized = (new PayloadSanitizer())->sanitizeUri(preg_replace('/[\x00-\x1F\x7F]/', '', $raw) ?? '');
+        $cleanUrl = substr($sanitized, 0, 512);
         $host = strtolower(trim((string) (parse_url($cleanUrl, PHP_URL_HOST) ?? '')));
 
         return [

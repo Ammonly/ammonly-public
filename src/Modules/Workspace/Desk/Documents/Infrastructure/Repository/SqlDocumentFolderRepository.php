@@ -111,8 +111,18 @@ final readonly class SqlDocumentFolderRepository implements DocumentFolderReposi
             $params[':cid'] = $companyId;
         }
         if ($ownerOnlyUserId !== null && $ownerOnlyUserId > 0) {
-            $where .= ' AND `owner` = :uid';
-            $params[':uid'] = $ownerOnlyUserId;
+            $coTable = $this->prefix . 'core_record_co_owners';
+            if (SqlTableSchemaHelper::getTableColumns($this->pdo, $coTable) !== []) {
+                $coQuoted = SqlIdentifierValidator::quote($coTable);
+                $where .= " AND (`owner` = :uid OR EXISTS (SELECT 1 FROM {$coQuoted} AS `co` "
+                    . "WHERE `co`.`module_name` = 'documents' AND `co`.`record_id` = {$quoted}.`id` "
+                    . 'AND `co`.`user_id` = :co_uid))';
+                $params[':uid'] = $ownerOnlyUserId;
+                $params[':co_uid'] = $ownerOnlyUserId;
+            } else {
+                $where .= ' AND `owner` = :uid';
+                $params[':uid'] = $ownerOnlyUserId;
+            }
         }
 
         $sql = "SELECT COALESCE(`folder_id`, 0) AS `fid`, COUNT(`id`) AS `cnt` "
